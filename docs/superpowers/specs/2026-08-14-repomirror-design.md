@@ -111,8 +111,8 @@ repomirror/
 
 ### Crate Dependency Rules
 
-- `core` depends on: `sqlx`, `tokio`, `serde`, `serde_json`, `tempfile`, `walkdir`, `url`, `glob`, `reqwest` (for GitHub API)
-- `core` has **zero** HTTP framework or UI dependencies — pure business logic, fully testable
+- `core` depends on: `sqlx`, `tokio`, `serde`, `serde_json`, `tempfile`, `walkdir`, `url`, `glob`, `reqwest` (HTTP client for GitHub API only), `cron` (cron expression parsing, Phase 3)
+- `core` has **zero** HTTP server framework or UI dependencies — `reqwest` is an HTTP *client* for outbound GitHub API calls, not an inbound server. Pure business logic, fully testable.
 - `server` depends on: `core`, `axum`, `tower`, `rust-embed`, `tokio`, `serde`
 - `desktop` depends on: `server` (or `core` + `tauri`), Phase 5 only
 - Frontend: React 18, TypeScript, Vite, `lucide-react` (icons) — no state management library
@@ -203,7 +203,7 @@ CREATE TABLE settings (
 | `theme` | `light` | Yes | UI theme |
 | `git_path` | `git` | Yes | Path to git executable |
 | `default_proxy` | `null` | Yes | Global proxy for git operations |
-| `default_storage_strategy` | `owner_repo` | Yes | Auto-naming strategy |
+| `default_storage_strategy` | `owner_repo` | Yes | Auto-naming: `owner_repo` = `{owner}/{repo}` from URL, `repo_only` = `{repo}`, `full_path` = mirrors URL path segments |
 | `log_retention_days` | `30` | Yes | Log retention in days |
 | `auto_start` | `false` | Yes | Start with OS (Phase 5) |
 | `port` | `8080` | Yes | Server listen port |
@@ -299,6 +299,7 @@ Inherited from reference project, extended:
 - `branch` and `sourcePath` must be consistent with `sourceUrl` (both present for directory URLs, both absent for repo URLs)
 - Destination names must not contain `/`, `\`, be `.`, or be `..`
 - No two destinations may resolve to the same path
+- Each sync item must have exactly one destination with `mode: "direct"`; all others must be `copy` or `symlink`
 - Folder groups cannot be inside sync item destinations
 - `deny_unknown_fields` on all structs (strict parsing)
 - Exclude patterns must be valid glob expressions
@@ -340,7 +341,7 @@ apply_sync(source, dest, mirror, excludes) → SyncResult
 ├── Return { files_added, files_modified, files_deleted }
 └── Handle secondary destinations:
     ├── copy mode: recursively copy primary → secondary
-    └── symlink mode: create symlink secondary → primary (or junction on Windows)
+    └── symlink mode: create symlink secondary → primary (directory junction on Windows to avoid admin privilege requirement)
 ```
 
 ### File Comparison
@@ -379,9 +380,9 @@ An item can have multiple destinations:
 |------|----------|
 | `direct` | Synced directly from source (primary destination) |
 | `copy` | Copied from primary destination after sync |
-| `symlink` | Symlinked to primary destination (junction on Windows) |
+| `symlink` | Symlinked to primary destination. On Windows, uses directory junctions (no admin privileges needed); on Unix, uses symlinks |
 
-- Exactly one destination should be `direct` (the primary). Others are derived.
+- Exactly one destination **must** be `direct` (the primary). All others must be `copy` or `symlink`. This is enforced by validation.
 - If primary doesn't exist yet, create it first, then handle copies/symlinks.
 - On move: primary destination moves; copies are re-created, symlinks updated.
 
@@ -466,7 +467,7 @@ DELETE /api/logs                      → ?before=ISO8601 or ?keepLast=N
 **Settings:**
 ```
 GET    /api/settings
-PUT    /api/settings                  → partial update (secrets like llm_api_key are write-only, never read back)
+PUT    /api/settings                  → partial update. Note: `llm_api_key` is write-only — accepted in PUT body but never returned in GET response (returns empty string or omitted)
 POST   /api/settings/llm/test         → test LLM connection
 ```
 
