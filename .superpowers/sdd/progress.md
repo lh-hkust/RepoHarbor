@@ -8,4 +8,6 @@ Task 4: complete (commits ced92d..9ddcd2, review: standard, risk signals hit [mi
 
 Task 5: complete (commits c2aace..37794a, review: standard, risk signals hit [migration, API], per-task review approved, no Critical/Important)
 
-Task 6: in progress (base: afe7fe0, implementer dispatching)
+Task 6: complete (commits bf0401..80cae2, review: standard, risk signals hit [cross-module, concurrency, migration, API, diff>200], per-task review: Changes Needed, 1 fix round, all 4 Important issues fixed)
+
+Task 7: in progress (base: e113bba, implementer dispatching)
