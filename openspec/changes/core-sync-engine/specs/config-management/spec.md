@@ -1,0 +1,128 @@
+## ADDED Requirements
+
+### Requirement: Config schema version 4
+
+系统 SHALL 使用 schemaVersion 4 的 JSON 格式作为配置的可移植表示，包含 settings、rootDirectories、folderGroups、items（含 destinations、schedule、proxy、excludePatterns、releaseFilter）和 llm 部分。
+
+#### Scenario: Valid v4 config import
+
+- **WHEN** 用户导入一个 schemaVersion 为 4 的 JSON 配置
+- **AND** 配置通过所有验证规则
+- **THEN** 系统将配置写入 SQLite 数据库
+- **AND** 返回成功状态
+
+#### Scenario: Export full config
+
+- **WHEN** 用户请求导出配置
+- **THEN** 系统从 SQLite 读取所有配置数据
+- **AND** 生成 schemaVersion 4 的 JSON 文件
+- **AND** llm_api_key 不包含在导出中
+
+### Requirement: Config validation
+
+系统 SHALL 在导入或更新配置时执行全面验证，包括路径存在性、URL 格式、分支/路径一致性、目标名称合法性和目标路径唯一性。
+
+#### Scenario: Invalid source URL
+
+- **WHEN** 配置中某同步项的 sourceUrl 不是 https://github.com/ 开头
+- **THEN** 系统拒绝该配置并返回验证错误
+
+#### Scenario: Branch and sourcePath consistency
+
+- **WHEN** 同步项的 sourceUrl 是仓库 URL（无 /tree/ 路径）
+- **AND** branch 或 sourcePath 不为空
+- **THEN** 系统返回验证错误，要求 branch 和 sourcePath 与 sourceUrl 一致
+
+#### Scenario: Duplicate destination path
+
+- **WHEN** 两个目标解析到相同的本地路径
+- **THEN** 系统返回验证错误
+
+#### Scenario: Multiple direct destinations
+
+- **WHEN** 一个同步项有多个 mode 为 direct 的目标
+- **THEN** 系统返回验证错误，要求仅一个 direct 目标
+
+### Requirement: v3 config migration
+
+系统 SHALL 自动将 schemaVersion 3 的配置迁移到 schemaVersion 4 格式。
+
+#### Scenario: v3 config with single destination
+
+- **WHEN** 导入的配置 schemaVersion 为 3
+- **AND** 同步项有 rootId、folderGroup、destinationName 字段
+- **THEN** 系统将其迁移为 destinations 数组，包含一个 mode 为 direct 的目标
+- **AND** 自动推断 type 字段（有 sourcePath 为 directory，否则为 repo）
+- **AND** 补充默认 schedule、proxy、excludePatterns、releaseFilter、settings、llm
+
+#### Scenario: v2 config rejected
+
+- **WHEN** 导入的配置 schemaVersion 为 2
+- **THEN** 系统拒绝导入并返回错误，提示仅支持 v3 和 v4
+
+### Requirement: SQLite persistence
+
+系统 SHALL 使用 SQLite 数据库持久化所有工作状态，包含 7 张表：root_directories、folder_groups、sync_items、destinations、schedules、run_logs、settings。
+
+#### Scenario: First run database creation
+
+- **WHEN** 系统首次启动且数据库文件不存在
+- **THEN** 系统自动创建数据库文件
+- **AND** 执行 schema 迁移创建所有表
+- **AND** 写入默认 settings
+
+#### Scenario: Settings key-value storage
+
+- **WHEN** 用户更新某个设置项
+- **THEN** 系统在 settings 表中 upsert 该键值对
+- **AND** llm_api_key 仅存储在本地数据库，不包含在 JSON 导出中
+
+### Requirement: Root directory and folder group management
+
+系统 SHALL 支持多个根目录和路径分组，根目录路径必须存在且为目录，文件夹组路径必须为相对路径。
+
+#### Scenario: Add root directory
+
+- **WHEN** 用户添加一个根目录路径
+- **AND** 该路径存在且为目录
+- **THEN** 系统创建 root_directories 记录并返回生成的 ID
+
+#### Scenario: Delete root directory cascade
+
+- **WHEN** 用户删除一个根目录
+- **THEN** 系统级联删除关联的 folder_groups、该根下的 sync_items 和 destinations
+
+#### Scenario: Folder group path validation
+
+- **WHEN** 用户创建一个文件夹组，路径包含 . 或 .. 组件
+- **THEN** 系统返回验证错误
+
+### Requirement: Extended settings
+
+系统 SHALL 支持以下扩展设置项：cache_ttl_days（缓存保留天数，默认 7）、db_path（数据库路径，默认平台数据目录）、pause_timeout_hours（异常暂停超时小时数，默认 24）。
+
+#### Scenario: Default data directory
+
+- **WHEN** 系统首次启动且 db_path 未设置
+- **THEN** 系统使用平台数据目录作为数据存储路径
+- **AND** Windows 上为 %APPDATA%/repomirror/
+- **AND** macOS 上为 ~/Library/Application Support/repomirror/
+- **AND** Linux 上为 ~/.local/share/repomirror/
+
+#### Scenario: Custom database path
+
+- **WHEN** 用户在设置中修改 db_path 为自定义路径
+- **THEN** 系统将数据库文件和缓存目录迁移到新路径
+- **AND** 提示用户需要重启服务
+
+#### Scenario: Cache TTL configuration
+
+- **WHEN** 用户修改 cache_ttl_days 设置
+- **THEN** 系统在下次缓存清理周期使用新的 TTL 值
+- **AND** 已存在的缓存条目按新 TTL 重新计算过期时间
+
+#### Scenario: Pause timeout configuration
+
+- **WHEN** 用户修改 pause_timeout_hours 设置
+- **THEN** 系统在下次暂停超时检查周期使用新的超时值
+- **AND** 已存在的暂停状态按新超时重新计算
