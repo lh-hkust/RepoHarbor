@@ -1,10 +1,10 @@
 # Comet Subagent Progress Checkpoint
 
 ## Current Task
-- **Plan Task**: Task 6: SqliteRepository Implementation
-- **OpenSpec Task**: 3.3-3.9 (数据库实现)
+- **Plan Task**: Task 7: Git CLI Wrapper
+- **OpenSpec Task**: 4.1 (git CLI 封装)
 - **Stage**: dispatching
-- **Base commit**: afe7fe0 (after Task 5 checkoff)
+- **Base commit**: e113bba (after Task 6 checkoff)
 
 ## Configuration
 - **review_mode**: standard
@@ -17,6 +17,7 @@
 - **Task 3**: Paths and License Identification — DONE (commits afcfa78..dcbfa06, no risk signals)
 - **Task 4**: Config Model — DONE (commits ced92dd..9ddcd27, risk signals hit, per-task review approved)
 - **Task 5**: Database Schema and Repository Traits — DONE (commits c2aace7..37794af, risk signals hit, per-task review approved)
+- **Task 6**: SqliteRepository Implementation — DONE (commits bf04010..80cae21, risk signals hit, per-task review: Changes Needed, 1 fix round, all issues fixed)
 
 ## Implementation
 - **Commit**: (pending)
@@ -31,7 +32,7 @@
 - **Unresolved feedback**: none
 
 ## Brief file
-- `.superpowers/sdd/task-6-brief.md`
+- `.superpowers/sdd/task-7-brief.md`
 
 ## Report file
-- `.superpowers/sdd/task-6-report.md`
+- `.superpowers/sdd/task-7-report.md`
