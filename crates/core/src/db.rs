@@ -83,6 +83,21 @@ impl SyncItemRepository for SqliteRepository {
         if let Some(status) = filter.status {
             items.retain(|i| i.last_status.as_deref() == Some(status.as_str()));
         }
+        if filter.root_id.is_some() || filter.folder_group.is_some() {
+            let mut filtered = Vec::new();
+            for item in items {
+                let dests = self.list_by_item(&item.id).await?;
+                let matches = dests.iter().any(|d| {
+                    let root_match = filter.root_id.as_ref().map_or(true, |r| &d.root_id == r);
+                    let folder_match = filter.folder_group.as_ref().map_or(true, |f| &d.folder_group == f);
+                    root_match && folder_match
+                });
+                if matches {
+                    filtered.push(item);
+                }
+            }
+            items = filtered;
+        }
         Ok(items)
     }
     async fn update(&self, id: &str, patch: ItemPatch) -> Result<SyncItem, DbError> {
@@ -211,17 +226,18 @@ impl ConfigRepository for SqliteRepository {
         })
     }
     async fn import_config(&self, config: &Config) -> Result<(), DbError> {
-        sqlx::query("DELETE FROM sync_items").execute(&self.pool).await?;
-        sqlx::query("DELETE FROM folder_groups").execute(&self.pool).await?;
-        sqlx::query("DELETE FROM root_directories").execute(&self.pool).await?;
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("DELETE FROM sync_items").execute(&mut *tx).await?;
+        sqlx::query("DELETE FROM folder_groups").execute(&mut *tx).await?;
+        sqlx::query("DELETE FROM root_directories").execute(&mut *tx).await?;
         for root in &config.root_directories {
             sqlx::query("INSERT INTO root_directories (id, path) VALUES (?, ?)")
-                .bind(&root.id).bind(&root.path).execute(&self.pool).await?;
+                .bind(&root.id).bind(&root.path).execute(&mut *tx).await?;
         }
         for fg in &config.folder_groups {
             let id = uuid::Uuid::new_v4().to_string();
             sqlx::query("INSERT INTO folder_groups (id, root_id, path) VALUES (?, ?, ?)")
-                .bind(&id).bind(&fg.root_id).bind(&fg.path).execute(&self.pool).await?;
+                .bind(&id).bind(&fg.root_id).bind(&fg.path).execute(&mut *tx).await?;
         }
         for item in &config.items {
             let id = uuid::Uuid::new_v4().to_string();
@@ -230,18 +246,27 @@ impl ConfigRepository for SqliteRepository {
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"#)
                 .bind(&id).bind(&item.source_url).bind(&item.repo_url).bind(&item.branch)
                 .bind(&item.source_path).bind(&item.item_type).bind(item.mirror)
-                .bind(&item.proxy).bind(&excludes).execute(&self.pool).await?;
+                .bind(&item.proxy).bind(&excludes).execute(&mut *tx).await?;
             for dest in &item.destinations {
                 let dest_id = uuid::Uuid::new_v4().to_string();
                 sqlx::query("INSERT INTO destinations (id, item_id, root_id, folder_group, destination_name, mode) VALUES (?, ?, ?, ?, ?, ?)")
                     .bind(&dest_id).bind(&id).bind(&dest.root_id).bind(&dest.folder_group)
-                    .bind(&dest.destination_name).bind(&dest.mode).execute(&self.pool).await?;
+                    .bind(&dest.destination_name).bind(&dest.mode).execute(&mut *tx).await?;
             }
         }
-        self.set("cache_ttl_days", &config.settings.cache_ttl_days.to_string()).await?;
-        self.set("pause_timeout_hours", &config.settings.pause_timeout_hours.to_string()).await?;
-        if let Some(ref theme) = config.settings.theme { self.set("theme", theme).await?; }
-        if let Some(ref proxy) = config.settings.default_proxy { self.set("default_proxy", proxy).await?; }
+        sqlx::query("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')")
+            .bind("cache_ttl_days").bind(&config.settings.cache_ttl_days.to_string()).execute(&mut *tx).await?;
+        sqlx::query("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')")
+            .bind("pause_timeout_hours").bind(&config.settings.pause_timeout_hours.to_string()).execute(&mut *tx).await?;
+        if let Some(ref theme) = config.settings.theme {
+            sqlx::query("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')")
+                .bind("theme").bind(theme).execute(&mut *tx).await?;
+        }
+        if let Some(ref proxy) = config.settings.default_proxy {
+            sqlx::query("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')")
+                .bind("default_proxy").bind(proxy).execute(&mut *tx).await?;
+        }
+        tx.commit().await?;
         Ok(())
     }
 }
@@ -253,12 +278,20 @@ fn row_to_sync_item(r: &sqlx::sqlite::SqliteRow) -> SyncItem {
     let excludes_str: String = r.get("exclude_patterns");
     let exclude_patterns: Vec<String> = serde_json::from_str(&excludes_str).unwrap_or_default();
     let last_synced: Option<String> = r.get("last_synced_at");
+    let created_at_str: String = r.get("created_at");
+    let created_at = chrono::NaiveDateTime::parse_from_str(&created_at_str, "%Y-%m-%d %H:%M:%S")
+        .map(|ndt| ndt.and_utc())
+        .unwrap_or_else(|_| chrono::Utc::now());
     SyncItem {
         id: r.get("id"), source_url: r.get("source_url"), repo_url: r.get("repo_url"),
         branch: r.get("branch"), source_path: r.get("source_path"), item_type: r.get("item_type"),
         mirror: r.get("mirror"), proxy: r.get("proxy"), exclude_patterns,
         last_status: r.get("last_status"),
-        last_synced_at: last_synced.and_then(|s| chrono::DateTime::parse_from_str(&s, "%+").ok().map(|d| d.with_timezone(&chrono::Utc))),
-        last_commit: r.get("last_commit"), created_at: chrono::Utc::now(),
+        last_synced_at: last_synced.and_then(|s| {
+            chrono::NaiveDateTime::parse_from_str(&s, "%Y-%m-%d %H:%M:%S")
+                .ok()
+                .map(|ndt| ndt.and_utc())
+        }),
+        last_commit: r.get("last_commit"), created_at,
     }
 }
