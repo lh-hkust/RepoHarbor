@@ -138,6 +138,12 @@ impl DestinationRepository for SqliteRepository {
         Ok(Destination { id, item_id: item_id.to_string(), root_id: dest.root_id,
             folder_group: dest.folder_group, destination_name: dest.destination_name, mode: dest.mode })
     }
+    async fn get(&self, dest_id: &str) -> Result<Option<Destination>, DbError> {
+        let row = sqlx::query("SELECT * FROM destinations WHERE id = ?").bind(dest_id).fetch_optional(&self.pool).await?;
+        Ok(row.map(|r| Destination { id: r.get("id"), item_id: r.get("item_id"),
+            root_id: r.get("root_id"), folder_group: r.get("folder_group"),
+            destination_name: r.get("destination_name"), mode: r.get("mode") }))
+    }
     async fn update(&self, dest_id: &str, patch: DestinationPatch) -> Result<Destination, DbError> {
         let row = sqlx::query("SELECT * FROM destinations WHERE id = ?").bind(dest_id).fetch_optional(&self.pool).await?
             .ok_or_else(|| DbError::NotFound(dest_id.to_string()))?;
