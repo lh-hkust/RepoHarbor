@@ -16,4 +16,6 @@ Task 8: complete (commits 07b73c..992c77, review: standard, risk signals hit [AP
 
 Task 9: complete (commits 05b74d..3c6311, review: standard, risk signal [new public types, expected], no per-task review needed)
 
-Task 10: in progress (base: 2d10616, implementer dispatching)
+Task 10: complete (commits 31ca69..745d21, review: standard, risk signal [new public API, expected], no per-task review needed)
+
+Task 11: in progress (base: fa06eae, implementer dispatching)
