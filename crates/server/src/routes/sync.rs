@@ -21,32 +21,49 @@ pub struct PreviewResponse {
 
 pub async fn preview(State(state): State<Arc<AppState>>, Json(req): Json<PreviewRequest>) -> Result<Json<Vec<PreviewResponse>>, ApiError> {
     let mut results = Vec::new();
+    let mut inserted_ids: Vec<Uuid> = Vec::new();
     for item_id in &req.item_ids {
-        let item_db: &dyn SyncItemRepository = &*state.db;
-        let item = item_db.get(item_id).await?.ok_or_else(|| ApiError::NotFound(format!("Item {} not found", item_id)))?;
-        let default_proxy = state.settings.read().unwrap().default_proxy.clone();
-        let proxy = item.proxy.as_deref().or_else(|| default_proxy.as_deref());
-        let (source_dir, commit) = prepare_source(&item, &state.cache_dir, proxy).map_err(ApiError::from)?;
-        let dest_db: &dyn DestinationRepository = &*state.db;
-        let dest = dest_db.list_by_item(item_id).await?.into_iter().find(|d| d.mode == "direct")
-            .ok_or_else(|| ApiError::NotFound("No direct destination".into()))?;
-        let root_db: &dyn RootDirectoryRepository = &*state.db;
-        let root = root_db.get(&dest.root_id).await?.ok_or_else(|| ApiError::NotFound("Root not found".into()))?;
-        let dest_dir = std::path::PathBuf::from(&root.path).join(&dest.folder_group).join(&dest.destination_name);
-        let changes = compare_trees(&source_dir, &dest_dir, &item.exclude_patterns);
-        let exceptions = detect_exceptions(&changes, &source_dir, &dest_dir);
-        let preview_id = Uuid::new_v4();
-        let now = Utc::now();
-        let expires_at = now + chrono::Duration::minutes(5);
-        let cached = CachedPreview {
-            preview_id, item_id: item_id.clone(), commit: commit.clone(),
-            cache_dir: source_dir.clone(), changes: changes.clone(),
-            exceptions: exceptions.clone(), created_at: now, expires_at,
-        };
-        state.preview_cache.lock().await.insert(preview_id, cached);
-        results.push(PreviewResponse { preview_id, commit, changes, exceptions });
+        let result = process_preview_item(&state, item_id).await;
+        match result {
+            Ok(resp) => {
+                inserted_ids.push(resp.preview_id);
+                results.push(resp);
+            }
+            Err(e) => {
+                for pid in &inserted_ids {
+                    state.preview_cache.lock().await.remove(pid);
+                }
+                return Err(e);
+            }
+        }
     }
     Ok(Json(results))
+}
+
+async fn process_preview_item(state: &AppState, item_id: &str) -> Result<PreviewResponse, ApiError> {
+    let item_db: &dyn SyncItemRepository = &*state.db;
+    let item = item_db.get(item_id).await?.ok_or_else(|| ApiError::NotFound(format!("Item {} not found", item_id)))?;
+    let default_proxy = state.settings.read().unwrap().default_proxy.clone();
+    let proxy = item.proxy.as_deref().or_else(|| default_proxy.as_deref());
+    let (source_dir, commit) = prepare_source(&item, &state.cache_dir, proxy).map_err(ApiError::from)?;
+    let dest_db: &dyn DestinationRepository = &*state.db;
+    let dest = dest_db.list_by_item(item_id).await?.into_iter().find(|d| d.mode == "direct")
+        .ok_or_else(|| ApiError::NotFound("No direct destination".into()))?;
+    let root_db: &dyn RootDirectoryRepository = &*state.db;
+    let root = root_db.get(&dest.root_id).await?.ok_or_else(|| ApiError::NotFound("Root not found".into()))?;
+    let dest_dir = std::path::PathBuf::from(&root.path).join(&dest.folder_group).join(&dest.destination_name);
+    let changes = compare_trees(&source_dir, &dest_dir, &item.exclude_patterns);
+    let exceptions = detect_exceptions(&changes, &source_dir, &dest_dir);
+    let preview_id = Uuid::new_v4();
+    let now = Utc::now();
+    let expires_at = now + chrono::Duration::minutes(5);
+    let cached = CachedPreview {
+        preview_id, item_id: item_id.to_string(), commit: commit.clone(),
+        cache_dir: source_dir.clone(), changes: changes.clone(),
+        exceptions: exceptions.clone(), created_at: now, expires_at,
+    };
+    state.preview_cache.lock().await.insert(preview_id, cached);
+    Ok(PreviewResponse { preview_id, commit, changes, exceptions })
 }
 
 #[derive(Deserialize)]
@@ -76,7 +93,13 @@ pub async fn execute(State(state): State<Arc<AppState>>, Json(req): Json<Execute
     let root_db: &dyn RootDirectoryRepository = &*state.db;
     let root = root_db.get(&dest.root_id).await?.ok_or_else(|| ApiError::NotFound("Root not found".into()))?;
     let dest_dir = std::path::PathBuf::from(&root.path).join(&dest.folder_group).join(&dest.destination_name);
-    let result = apply_sync(&cached.cache_dir, &dest_dir, item.mirror, &item.exclude_patterns).map_err(ApiError::from)?;
+    let result = match apply_sync(&cached.cache_dir, &dest_dir, item.mirror, &item.exclude_patterns) {
+        Ok(r) => r,
+        Err(e) => {
+            let _ = item_db.update_status(&cached.item_id, "failed", None).await;
+            return Err(ApiError::from(e));
+        }
+    };
     item_db.update_status(&cached.item_id, "success", Some(&cached.commit)).await?;
     state.preview_cache.lock().await.remove(&req.preview_id);
     Ok(Json(ExecuteResponse { result, status: "success".into() }))
