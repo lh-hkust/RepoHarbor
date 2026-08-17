@@ -1600,7 +1600,7 @@ git commit -m "feat: add git CLI wrapper with shallow clone and sparse checkout"
 - Consumes: `GitCommand`, `SyncError`/`SyncException`, `PreviewChange`/`ChangeKind`/`SyncResult`, `identify_license`/`detect_license_change`
 - Produces: `prepare_source()`, `collect_files()`, `compare_trees()`, `apply_sync()`, `detect_exceptions()`
 
-- [ ] **Step 1: Write sync.rs**
+- [x] **Step 1: Write sync.rs**
 
 ```rust
 use std::path::{Path, PathBuf};
@@ -1742,7 +1742,7 @@ pub fn detect_exceptions(changes: &[PreviewChange], source: &Path, dest: &Path) 
 }
 ```
 
-- [ ] **Step 2: Write failing sync tests**
+- [x] **Step 2: Write failing sync tests**
 
 ```rust
 // crates/core/tests/sync_test.rs
@@ -1840,12 +1840,12 @@ fn test_no_mass_deletion_under_threshold() {
 }
 ```
 
-- [ ] **Step 3: Run tests**
+- [x] **Step 3: Run tests**
 
 Run: `cargo test --package repomirror-core --test sync_test`
 Expected: All 9 tests PASS
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add crates/core/src/sync.rs crates/core/tests/sync_test.rs
