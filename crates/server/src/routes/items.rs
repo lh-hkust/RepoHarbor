@@ -45,10 +45,13 @@ pub async fn create_items(State(state): State<Arc<AppState>>, Json(req): Json<Cr
             item_type: parsed.item_type, mirror: false, proxy: None, exclude_patterns: vec![],
         }).await?;
         let dest_db: &dyn DestinationRepository = &*state.db;
-        dest_db.create(&item.id, NewDestination {
+        if let Err(e) = dest_db.create(&item.id, NewDestination {
             root_id: req.root_id.clone(), folder_group: req.folder_group.clone(),
             destination_name: parsed.repo_name, mode: "direct".into(),
-        }).await?;
+        }).await {
+            let _ = item_db.delete(&item.id).await;
+            return Err(e.into());
+        }
         items.push(item);
     }
     Ok(Json(items))
