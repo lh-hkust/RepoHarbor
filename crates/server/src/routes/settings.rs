@@ -1,0 +1,51 @@
+use axum::{extract::State, Json};
+use std::sync::Arc;
+use serde::{Deserialize, Serialize};
+use crate::state::AppState;
+use crate::routes::error::ApiError;
+
+#[derive(Serialize)]
+pub struct SettingsResponse {
+    pub default_proxy: Option<String>, pub cache_ttl_days: u32,
+    pub db_path: Option<String>, pub pause_timeout_hours: u32,
+    pub git_path: Option<String>, pub theme: Option<String>,
+    pub llm_api_key: String, pub llm_model: Option<String>,
+}
+
+pub async fn get_settings(State(state): State<Arc<AppState>>) -> Result<Json<SettingsResponse>, ApiError> {
+    let all = state.db.get_all().await?;
+    Ok(Json(SettingsResponse {
+        default_proxy: all.get("default_proxy").cloned(),
+        cache_ttl_days: all.get("cache_ttl_days").and_then(|v| v.parse().ok()).unwrap_or(7),
+        db_path: all.get("db_path").cloned(),
+        pause_timeout_hours: all.get("pause_timeout_hours").and_then(|v| v.parse().ok()).unwrap_or(24),
+        git_path: all.get("git_path").cloned(),
+        theme: all.get("theme").cloned(),
+        llm_api_key: String::new(),
+        llm_model: all.get("llm_model").cloned(),
+    }))
+}
+
+#[derive(Deserialize)]
+pub struct UpdateSettingsBody {
+    pub cache_ttl_days: Option<u32>,
+    pub pause_timeout_hours: Option<u32>,
+    pub theme: Option<String>,
+    pub default_proxy: Option<String>,
+    pub git_path: Option<String>,
+    pub db_path: Option<String>,
+    pub llm_api_key: Option<String>,
+    pub llm_model: Option<String>,
+}
+
+pub async fn update_settings(State(state): State<Arc<AppState>>, Json(body): Json<UpdateSettingsBody>) -> Result<Json<serde_json::Value>, ApiError> {
+    if let Some(v) = body.cache_ttl_days { state.db.set("cache_ttl_days", &v.to_string()).await?; }
+    if let Some(v) = body.pause_timeout_hours { state.db.set("pause_timeout_hours", &v.to_string()).await?; }
+    if let Some(v) = body.theme { state.db.set("theme", &v).await?; }
+    if let Some(v) = body.default_proxy { state.db.set("default_proxy", &v).await?; }
+    if let Some(v) = body.git_path { state.db.set("git_path", &v).await?; }
+    if let Some(v) = body.db_path { state.db.set("db_path", &v).await?; }
+    if let Some(v) = body.llm_api_key { state.db.set("llm_api_key", &v).await?; }
+    if let Some(v) = body.llm_model { state.db.set("llm_model", &v).await?; }
+    Ok(Json(serde_json::json!({"status": "ok"})))
+}
