@@ -3268,7 +3268,7 @@ git commit -m "feat: implement core React UI components"
 **Interfaces:**
 - Produces: verified single-binary build, E2E test scenarios
 
-- [ ] **Step 1: Ensure frontend/src/main.tsx mounts App**
+- [x] **Step 1: Ensure frontend/src/main.tsx mounts App**
 
 ```tsx
 // frontend/src/main.tsx
@@ -3281,12 +3281,12 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
 );
 ```
 
-- [ ] **Step 2: Build frontend**
+- [x] **Step 2: Build frontend**
 
 Run: `cd frontend && npm run build`
 Expected: `frontend/dist/` contains `index.html`, `assets/` with JS and CSS
 
-- [ ] **Step 3: Build server (release)**
+- [x] **Step 3: Build server (release)**
 
 Run: `cargo build --release -p repomirror-server`
 Expected: Binary at `target/release/repomirror-server.exe` (Windows)
@@ -3340,7 +3340,7 @@ Expected: React UI loads with sidebar and theme.
 3. Select a directory
 4. Verify root directory created
 
-- [ ] **Step 11: Commit final state**
+- [x] **Step 11: Commit final state**
 
 ```bash
 git add -A
