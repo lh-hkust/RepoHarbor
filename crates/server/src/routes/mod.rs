@@ -32,5 +32,6 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         .route("/api/sync/preview", post(sync::preview))
         .route("/api/sync/execute", post(sync::execute))
         .route("/api/sync/cancel", post(sync::cancel))
+        .fallback(crate::embed::serve_static)
         .with_state(state)
 }
