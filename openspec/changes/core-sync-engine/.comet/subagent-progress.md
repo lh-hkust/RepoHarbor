@@ -1,10 +1,10 @@
 # Comet Subagent Progress Checkpoint
 
 ## Current Task
-- **Plan Task**: Task 7: Git CLI Wrapper
-- **OpenSpec Task**: 4.1 (git CLI 封装)
+- **Plan Task**: Task 8: Sync Engine — prepare_source, compare_trees, apply_sync, detect_exceptions
+- **OpenSpec Task**: 4.2-4.5, 5.1-5.5 (同步引擎 + 异常检测)
 - **Stage**: dispatching
-- **Base commit**: e113bba (after Task 6 checkoff)
+- **Base commit**: d6330eb (after Task 7 checkoff)
 
 ## Configuration
 - **review_mode**: standard
@@ -18,6 +18,7 @@
 - **Task 4**: Config Model — DONE (commits ced92dd..9ddcd27, risk signals hit, per-task review approved)
 - **Task 5**: Database Schema and Repository Traits — DONE (commits c2aace7..37794af, risk signals hit, per-task review approved)
 - **Task 6**: SqliteRepository Implementation — DONE (commits bf04010..80cae21, risk signals hit, per-task review: Changes Needed, 1 fix round, all issues fixed)
+- **Task 7**: Git CLI Wrapper — DONE (commits 9b19f09..0299701, risk signal [new public struct], no per-task review needed)
 
 ## Implementation
 - **Commit**: (pending)
@@ -32,7 +33,7 @@
 - **Unresolved feedback**: none
 
 ## Brief file
-- `.superpowers/sdd/task-7-brief.md`
+- `.superpowers/sdd/task-8-brief.md`
 
 ## Report file
-- `.superpowers/sdd/task-7-report.md`
+- `.superpowers/sdd/task-8-report.md`
