@@ -478,7 +478,7 @@ git commit -m "feat: add error types and domain models"
 - Produces: `default_data_dir()`, `resolve_db_path()`, `resolve_cache_dir()`
 - Produces: `LicenseType` enum, `identify_license()`, `detect_license_change()`, `is_license_file()`
 
-- [ ] **Step 1: Write paths.rs**
+- [x] **Step 1: Write paths.rs**
 
 ```rust
 use std::path::PathBuf;
@@ -505,7 +505,7 @@ pub fn resolve_cache_dir(settings: &Settings) -> PathBuf {
 }
 ```
 
-- [ ] **Step 2: Write license.rs**
+- [x] **Step 2: Write license.rs**
 
 ```rust
 use std::path::Path;
@@ -618,7 +618,7 @@ pub fn detect_license_change(
 }
 ```
 
-- [ ] **Step 3: Write failing tests for license identification**
+- [x] **Step 3: Write failing tests for license identification**
 
 ```rust
 use repomirror_core::license::{identify_license, LicenseType};
@@ -661,12 +661,12 @@ use repomirror_core::license::{identify_license, LicenseType};
 }
 ```
 
-- [ ] **Step 4: Run tests**
+- [x] **Step 4: Run tests**
 
 Run: `cargo test --package repomirror-core --test license_test`
 Expected: All 12 tests PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add crates/core/src/paths.rs crates/core/src/license.rs crates/core/tests/license_test.rs
