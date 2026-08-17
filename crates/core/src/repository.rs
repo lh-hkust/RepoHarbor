@@ -33,6 +33,7 @@ pub trait SyncItemRepository: Send + Sync {
 #[async_trait]
 pub trait DestinationRepository: Send + Sync {
     async fn create(&self, item_id: &str, dest: NewDestination) -> Result<Destination, DbError>;
+    async fn get(&self, dest_id: &str) -> Result<Option<Destination>, DbError>;
     async fn update(&self, dest_id: &str, patch: DestinationPatch) -> Result<Destination, DbError>;
     async fn delete(&self, dest_id: &str) -> Result<(), DbError>;
     async fn list_by_item(&self, item_id: &str) -> Result<Vec<Destination>, DbError>;
