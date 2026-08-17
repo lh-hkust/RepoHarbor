@@ -18,8 +18,12 @@ pub async fn update_destination(State(state): State<Arc<AppState>>, Path((_item_
     let db: &dyn DestinationRepository = &*state.db;
     if let Some(ref mode) = patch.mode {
         if mode == "direct" {
-            let count = db.count_direct(&_item_id).await?;
-            if count >= 1 { return Err(ApiError::Conflict("Item already has a direct destination".into())); }
+            let current = db.get(&dest_id).await?;
+            let already_direct = current.map(|d| d.mode == "direct").unwrap_or(false);
+            if !already_direct {
+                let count = db.count_direct(&_item_id).await?;
+                if count >= 1 { return Err(ApiError::Conflict("Item already has a direct destination".into())); }
+            }
         }
     }
     Ok(Json(db.update(&dest_id, patch).await?))
