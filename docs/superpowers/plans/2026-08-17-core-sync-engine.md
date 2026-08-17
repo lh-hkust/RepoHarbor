@@ -1869,7 +1869,7 @@ git commit -m "feat: implement sync engine with compare_trees, apply_sync, and e
 - Produces: `ApiError` enum, `IntoResponse` impl for unified error format
 - Produces: `serve(port: u16)` in main.rs
 
-- [ ] **Step 1: Write state.rs**
+- [x] **Step 1: Write state.rs**
 
 ```rust
 use std::collections::HashMap;
@@ -1917,7 +1917,7 @@ impl AppState {
 }
 ```
 
-- [ ] **Step 2: Write routes/error.rs**
+- [x] **Step 2: Write routes/error.rs**
 
 ```rust
 use axum::{http::StatusCode, response::{IntoResponse, Response}, Json};
@@ -1964,7 +1964,7 @@ impl From<DbError> for ApiError { fn from(e: DbError) -> Self { ApiError::Db(e) 
 impl From<SyncError> for ApiError { fn from(e: SyncError) -> Self { ApiError::Sync(e) } }
 ```
 
-- [ ] **Step 3: Write routes/mod.rs (placeholder router)**
+- [x] **Step 3: Write routes/mod.rs (placeholder router)**
 
 ```rust
 pub mod config;
@@ -1986,7 +1986,7 @@ pub fn create_router(state: Arc<AppState>) -> Router {
 }
 ```
 
-- [ ] **Step 4: Write main.rs**
+- [x] **Step 4: Write main.rs**
 
 ```rust
 mod state;
@@ -2012,16 +2012,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-- [ ] **Step 5: Create stub files for all route modules + embed.rs**
+- [x] **Step 5: Create stub files for all route modules + embed.rs**
 
 Each file: `// placeholder — implemented in subsequent tasks`
 
-- [ ] **Step 6: Verify compilation**
+- [x] **Step 6: Verify compilation**
 
 Run: `cargo build`
 Expected: Compiles
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add crates/server/
