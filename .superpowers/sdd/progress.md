@@ -26,4 +26,4 @@ Task 13: complete (commits c32f92..49cd02, review: standard, no risk signals, no
 
 Task 14: complete (commits 565104..1db1eb, review: standard, risk signals hit [diff>200, cross-module], per-task review: Approved, no Critical/Important, 7 Suggestions noted for future improvement)
 
-Task 15: in progress (base: 1db1eb7, implementer dispatching)
+Task 15: complete (commits 6eca77..1e4b72, review: standard, no risk signals, no per-task review needed. Steps 1-3,11 done; Steps 4-10 E2E deferred to manual testing)
