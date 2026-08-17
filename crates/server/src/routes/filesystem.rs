@@ -1,0 +1,42 @@
+use axum::{extract::{Query, State}, Json};
+use std::sync::Arc;
+use serde::{Deserialize, Serialize};
+use crate::state::AppState;
+use crate::routes::error::ApiError;
+
+#[derive(Deserialize)]
+pub struct BrowseQuery { pub path: String }
+
+#[derive(Serialize)]
+pub struct DirEntry { pub name: String, pub is_dir: bool }
+
+pub async fn browse(State(_state): State<Arc<AppState>>, Query(q): Query<BrowseQuery>) -> Result<Json<Vec<DirEntry>>, ApiError> {
+    let path = std::path::Path::new(&q.path);
+    if !path.exists() || !path.is_dir() {
+        return Err(ApiError::BadRequest("Path does not exist or is not a directory".into()));
+    }
+    let mut entries = Vec::new();
+    for entry in std::fs::read_dir(path).map_err(|e| ApiError::BadRequest(e.to_string()))? {
+        let entry = entry.map_err(|e| ApiError::BadRequest(e.to_string()))?;
+        entries.push(DirEntry {
+            name: entry.file_name().to_string_lossy().to_string(),
+            is_dir: entry.file_type().map(|t| t.is_dir()).unwrap_or(false),
+        });
+    }
+    entries.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    Ok(Json(entries))
+}
+
+#[derive(Deserialize)]
+pub struct ValidateQuery { pub path: String }
+
+#[derive(Serialize)]
+pub struct ValidateResponse { pub exists: bool, pub is_dir: bool, pub is_readable: bool }
+
+pub async fn validate(State(_state): State<Arc<AppState>>, Query(q): Query<ValidateQuery>) -> Result<Json<ValidateResponse>, ApiError> {
+    let path = std::path::Path::new(&q.path);
+    let exists = path.exists();
+    let is_dir = exists && path.is_dir();
+    let is_readable = exists && std::fs::metadata(path).is_ok();
+    Ok(Json(ValidateResponse { exists, is_dir, is_readable }))
+}
