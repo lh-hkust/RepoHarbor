@@ -6,4 +6,6 @@ Task 3: complete (commits afcfa7..dcbfa0, review: standard, no risk signals, no 
 
 Task 4: complete (commits ced92d..9ddcd2, review: standard, risk signals hit [migration, security, API, diff>200], per-task review approved, no Critical)
 
-Task 5: in progress (base: 17b397d, implementer dispatching)
+Task 5: complete (commits c2aace..37794a, review: standard, risk signals hit [migration, API], per-task review approved, no Critical/Important)
+
+Task 6: in progress (base: afe7fe0, implementer dispatching)
