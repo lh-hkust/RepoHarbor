@@ -8,7 +8,7 @@ interface ConfigState {
   items: SyncItem[];
   settings: Settings | null;
   refresh: () => Promise<void>;
-  refreshItems: (filter?: { status?: string }) => Promise<void>;
+  refreshItems: (filter?: { root_id?: string; folder_group?: string; status?: string }) => Promise<void>;
 }
 
 const ConfigContext = createContext<ConfigState | null>(null);
@@ -25,7 +25,7 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
     setSettings(s);
   };
 
-  const refreshItems = async (filter?: { status?: string }) => {
+  const refreshItems = async (filter?: { root_id?: string; folder_group?: string; status?: string }) => {
     const items = await api.listItems(filter);
     setItems(items);
   };
