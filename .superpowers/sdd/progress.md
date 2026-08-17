@@ -18,4 +18,6 @@ Task 9: complete (commits 05b74d..3c6311, review: standard, risk signal [new pub
 
 Task 10: complete (commits 31ca69..745d21, review: standard, risk signal [new public API, expected], no per-task review needed)
 
-Task 11: in progress (base: fa06eae, implementer dispatching)
+Task 11: complete (commits 2cae56..a1b25d, review: standard, risk signals hit [diff>200, API], per-task review: Changes Needed, 1 fix round, all 4 Important issues fixed)
+
+Task 12: in progress (base: ebe454f, implementer dispatching)
