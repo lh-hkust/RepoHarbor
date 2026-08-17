@@ -1,0 +1,143 @@
+## ADDED Requirements
+
+### Requirement: Config API endpoints
+
+系统 SHALL 提供配置管理的 REST API 端点：GET /api/config 获取完整配置，PUT /api/config 替换完整配置，POST /api/config/import 导入 JSON，GET /api/config/export 导出 JSON。
+
+#### Scenario: Get full config
+
+- **WHEN** 客户端发送 GET /api/config
+- **THEN** 系统返回完整配置 JSON（rootDirectories、folderGroups、items、settings）
+- **AND** llm_api_key 不包含在响应中
+
+#### Scenario: Import config
+
+- **WHEN** 客户端发送 POST /api/config/import，body 为 JSON 字符串
+- **AND** 配置通过验证
+- **THEN** 系统替换数据库中的配置并返回成功
+
+### Requirement: Sync item CRUD endpoints
+
+系统 SHALL 提供同步项的 CRUD 端点：POST /api/items 批量创建，GET /api/items 列表查询，GET /api/items/:id 详情，PATCH /api/items/:id 部分更新，DELETE /api/items/:id 删除。
+
+#### Scenario: Create items from URLs
+
+- **WHEN** 客户端发送 POST /api/items，body 包含 urls 数组、rootId、folderGroup
+- **THEN** 系统解析每个 URL，创建 sync_items 记录和 destinations 记录
+- **AND** 返回创建的 items 列表
+
+#### Scenario: Move item to new folder
+
+- **WHEN** 客户端发送 POST /api/items/:id/move，body 包含 rootId、folderGroup、moveFiles
+- **THEN** 系统更新目标的 rootId 和 folderGroup
+- **AND** 若 moveFiles 为 true，物理移动已同步的文件
+
+### Requirement: Destination management endpoints
+
+系统 SHALL 提供目标管理端点：POST /api/items/:id/destinations 创建，PATCH /api/items/:id/destinations/:destId 更新，DELETE /api/items/:id/destinations/:destId 删除。
+
+#### Scenario: Add secondary destination
+
+- **WHEN** 客户端发送 POST /api/items/:id/destinations，mode 为 copy 或 symlink
+- **AND** 该同步项已有且仅有一个 direct 目标
+- **THEN** 系统创建新的 destinations 记录
+
+#### Scenario: Reject second direct destination
+
+- **WHEN** 客户端发送 POST /api/items/:id/destinations，mode 为 direct
+- **AND** 该同步项已有一个 direct 目标
+- **THEN** 系统返回 409 Conflict 错误
+
+### Requirement: Two-phase sync operation endpoints
+
+系统 SHALL 提供两阶段同步操作端点：POST /api/sync/preview 预览变更并返回 previewId，POST /api/sync/execute 使用 previewId 执行同步，POST /api/sync/cancel 使用 previewId 取消暂停的同步。
+
+#### Scenario: Preview returns changes and previewId
+
+- **WHEN** 客户端发送 POST /api/sync/preview，body 包含 itemIds
+- **THEN** 系统执行 clone、compare_trees 和异常检测
+- **AND** 返回 { previewId, commit, changes, exceptions }
+- **AND** 缓存 clone 结果到内存和磁盘供 execute 复用
+
+#### Scenario: Auto-sync without exceptions (preview → execute)
+
+- **WHEN** 客户端发送 POST /api/sync/preview
+- **AND** 返回的 exceptions 为空
+- **AND** 客户端自动发送 POST /api/sync/execute，body 包含 previewId
+- **THEN** 系统复用缓存的 clone 结果执行 apply_sync
+- **AND** 返回 { files_added, files_modified, files_deleted }
+
+#### Scenario: Preview with exception pauses
+
+- **WHEN** 客户端发送 POST /api/sync/preview
+- **AND** 检测到异常（大规模删除、许可证类型变更、源不可用）
+- **THEN** 系统返回 previewId、changes 和 exceptions
+- **AND** 不执行文件变更
+- **AND** 前端展示异常详情供用户确认
+
+#### Scenario: Confirm paused sync with force
+
+- **WHEN** 之前同步因异常暂停
+- **AND** 用户确认继续
+- **AND** 客户端发送 POST /api/sync/execute，body 包含 previewId 和 force=true
+- **THEN** 系统复用缓存的 clone 结果跳过异常检查执行 apply_sync
+
+#### Scenario: Cancel paused sync
+
+- **WHEN** 之前同步因异常暂停
+- **AND** 用户取消同步
+- **AND** 客户端发送 POST /api/sync/cancel，body 包含 previewId
+- **THEN** 系统清理缓存的 clone 结果和预览数据
+- **AND** 不执行任何文件变更
+
+#### Scenario: Preview cache expiry
+
+- **WHEN** 客户端发送 POST /api/sync/execute，body 包含 previewId
+- **AND** previewId 对应的缓存已过期或不存在
+- **THEN** 系统返回错误，提示需要重新执行 preview
+
+### Requirement: Filesystem browse endpoints
+
+系统 SHALL 提供文件系统浏览端点：GET /api/fs/browse 列举目录内容，POST /api/fs/validate 验证路径。
+
+#### Scenario: Browse directory
+
+- **WHEN** 客户端发送 GET /api/fs/browse?path=D:\
+- **THEN** 系统返回该路径下的条目列表（name, isDir）
+
+#### Scenario: Validate path
+
+- **WHEN** 客户端发送 POST /api/fs/validate?path=D:\RepoMirror
+- **THEN** 系统返回 { exists, isDir, isReadable }
+
+### Requirement: Settings endpoints
+
+系统 SHALL 提供设置端点：GET /api/settings 获取设置，PUT /api/settings 部分更新设置。
+
+#### Scenario: Get settings without API key
+
+- **WHEN** 客户端发送 GET /api/settings
+- **THEN** 系统返回所有设置项
+- **AND** llm_api_key 返回空字符串
+
+#### Scenario: Update settings
+
+- **WHEN** 客户端发送 PUT /api/settings，body 包含部分设置项
+- **THEN** 系统更新对应的设置项
+- **AND** 未包含的设置项保持不变
+
+### Requirement: Unified error response format
+
+系统 SHALL 在所有 API 错误响应中使用统一的 JSON 格式：{ "error": "描述", "category": "分类" }。
+
+#### Scenario: Validation error
+
+- **WHEN** 客户端发送无效请求
+- **THEN** 系统返回 HTTP 400
+- **AND** 响应体为 { "error": "具体描述", "category": "validation" }
+
+#### Scenario: Upstream git error
+
+- **WHEN** git 命令执行失败
+- **THEN** 系统返回 HTTP 502
+- **AND** 响应体包含 error 和 category（network/auth/not_found/git_error/api_rate_limit/unknown）
