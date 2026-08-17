@@ -9,7 +9,7 @@ pub mod settings;
 pub mod error;
 
 use axum::Router;
-use axum::routing::{get, post, delete};
+use axum::routing::{get, post, delete, patch};
 use std::sync::Arc;
 use crate::state::AppState;
 
@@ -24,5 +24,13 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         .route("/api/settings", get(settings::get_settings).put(settings::update_settings))
         .route("/api/fs/browse", get(filesystem::browse))
         .route("/api/fs/validate", post(filesystem::validate))
+        .route("/api/items", post(items::create_items).get(items::list_items))
+        .route("/api/items/:id", get(items::get_item).patch(items::update_item).delete(items::delete_item))
+        .route("/api/items/:id/move", post(items::move_item))
+        .route("/api/items/:id/destinations", get(destinations::list_destinations).post(destinations::create_destination))
+        .route("/api/items/:id/destinations/:dest_id", patch(destinations::update_destination).delete(destinations::delete_destination))
+        .route("/api/sync/preview", post(sync::preview))
+        .route("/api/sync/execute", post(sync::execute))
+        .route("/api/sync/cancel", post(sync::cancel))
         .with_state(state)
 }
