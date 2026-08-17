@@ -2641,7 +2641,7 @@ git commit -m "feat: add rust-embed static file serving with SPA fallback"
 - Produces: `api` object with all REST endpoint methods
 - Produces: `ConfigProvider`, `useConfig()` hook
 
-- [ ] **Step 1: Write domain.ts**
+- [x] **Step 1: Write domain.ts**
 
 ```typescript
 // frontend/src/domain.ts
@@ -2682,7 +2682,7 @@ export interface DirEntry { name: string; is_dir: boolean }
 export interface ValidateResponse { exists: boolean; is_dir: boolean; is_readable: boolean }
 ```
 
-- [ ] **Step 2: Write api.ts**
+- [x] **Step 2: Write api.ts**
 
 ```typescript
 // frontend/src/api.ts
@@ -2763,7 +2763,7 @@ export const api = {
 };
 ```
 
-- [ ] **Step 3: Write ConfigContext.tsx**
+- [x] **Step 3: Write ConfigContext.tsx**
 
 ```tsx
 // frontend/src/context/ConfigContext.tsx
@@ -2815,12 +2815,12 @@ export function useConfig() {
 }
 ```
 
-- [ ] **Step 4: Verify TypeScript compiles**
+- [x] **Step 4: Verify TypeScript compiles**
 
 Run: `cd frontend && npx tsc --noEmit`
 Expected: No errors
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add frontend/src/domain.ts frontend/src/api.ts frontend/src/context/
