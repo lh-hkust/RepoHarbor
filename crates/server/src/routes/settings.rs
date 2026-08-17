@@ -47,5 +47,17 @@ pub async fn update_settings(State(state): State<Arc<AppState>>, Json(body): Jso
     if let Some(v) = body.db_path { state.db.set("db_path", &v).await?; }
     if let Some(v) = body.llm_api_key { state.db.set("llm_api_key", &v).await?; }
     if let Some(v) = body.llm_model { state.db.set("llm_model", &v).await?; }
+    let all = state.db.get_all().await?;
+    {
+        let mut settings = state.settings.write().unwrap();
+        settings.default_proxy = all.get("default_proxy").cloned();
+        settings.cache_ttl_days = all.get("cache_ttl_days").and_then(|v| v.parse().ok()).unwrap_or(7);
+        settings.db_path = all.get("db_path").cloned();
+        settings.pause_timeout_hours = all.get("pause_timeout_hours").and_then(|v| v.parse().ok()).unwrap_or(24);
+        settings.git_path = all.get("git_path").cloned();
+        settings.theme = all.get("theme").cloned();
+        settings.llm_api_key = all.get("llm_api_key").cloned();
+        settings.llm_model = all.get("llm_model").cloned();
+    }
     Ok(Json(serde_json::json!({"status": "ok"})))
 }
