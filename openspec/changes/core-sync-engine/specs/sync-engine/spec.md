@@ -1,0 +1,182 @@
+## ADDED Requirements
+
+### Requirement: Auto-sync repository
+
+系统 SHALL 在用户触发同步操作时自动执行仓库同步，无需用户逐次确认文件变更。
+
+#### Scenario: Normal auto-sync
+
+- **WHEN** 用户对一个 repo 类型的同步项触发同步
+- **AND** 源仓库可正常访问
+- **AND** 变更中不存在异常情况（大规模删除、许可证变更）
+- **THEN** 系统自动执行 shallow clone、文件对比、写入目标目录
+- **AND** 同步完成后更新 sync_items 表的 last_status、last_synced_at、last_commit
+
+#### Scenario: Subdirectory auto-sync
+
+- **WHEN** 用户对一个 directory 类型的同步项触发同步（sourcePath 不为空）
+- **THEN** 系统执行 `git clone --depth 1 --filter=blob:none --sparse --branch <branch>` 后执行 `git sparse-checkout set --no-cone <source_path>`
+- **AND** 仅同步指定子目录的文件到目标位置
+
+### Requirement: Mirror mode deletion
+
+系统 SHALL 在镜像模式（mirror=true）下自动删除目标目录中不存在于源仓库的文件。
+
+#### Scenario: Mirror mode removes absent files
+
+- **WHEN** 同步项 mirror 设置为 true
+- **AND** 源仓库中某文件已被删除
+- **AND** 该文件存在于目标目录
+- **AND** 不在排除列表中
+- **THEN** 系统在 apply_sync 阶段删除目标目录中的该文件
+- **AND** 清理空目录
+
+### Requirement: Exception detection - mass deletion
+
+系统 SHALL 在检测到变更中删除文件数量超过总文件数 50% 时暂停同步并请求用户确认。
+
+#### Scenario: Mass deletion pauses sync
+
+- **WHEN** compare_trees 结果中 delete 类型的变更数量 > 总文件数的 50%
+- **THEN** 系统暂停同步执行
+- **AND** 返回异常状态，包含删除文件列表和比例
+- **AND** 等待用户确认后才继续执行
+
+#### Scenario: User confirms mass deletion
+
+- **WHEN** 系统因大规模删除暂停同步
+- **AND** 用户确认继续
+- **THEN** 系统执行 apply_sync 完成同步
+
+#### Scenario: User cancels mass deletion sync
+
+- **WHEN** 系统因大规模删除暂停同步
+- **AND** 用户取消同步
+- **THEN** 系统不执行任何文件变更
+- **AND** 记录同步状态为 cancelled
+
+### Requirement: Exception detection - source unavailable
+
+系统 SHALL 在源仓库不可访问时暂停同步并返回分类错误。
+
+#### Scenario: Repository not found
+
+- **WHEN** git clone 返回 HTTP 404 或 "Repository not found"
+- **THEN** 系统返回错误，category 为 not_found
+- **AND** 不执行任何文件变更
+
+#### Scenario: Authentication failed
+
+- **WHEN** git clone 返回 HTTP 401/403 或 "Authentication failed"
+- **THEN** 系统返回错误，category 为 auth
+- **AND** 不执行任何文件变更
+
+#### Scenario: Network failure
+
+- **WHEN** git clone 返回连接超时、DNS 失败或 "Could not resolve host"
+- **THEN** 系统返回错误，category 为 network
+- **AND** 不执行任何文件变更
+
+### Requirement: License type identification
+
+系统 SHALL 通过解析许可证文件头部内容识别许可证类型，支持识别 MIT、Apache 2.0、GPL v2、GPL v3、LGPL、AGPL、BSD 2-Clause、BSD 3-Clause、MPL、Unlicense、Proprietary 和 Unknown 类型。
+
+#### Scenario: Identify MIT license
+
+- **WHEN** 许可证文件内容包含 "MIT License" 或 "Permission is hereby granted, free of charge"
+- **THEN** 系统识别为 LicenseType::Mit
+
+#### Scenario: Identify Apache 2.0 license
+
+- **WHEN** 许可证文件内容包含 "Apache License" 且包含 "Version 2.0"
+- **THEN** 系统识别为 LicenseType::Apache2
+
+#### Scenario: Identify GPL license
+
+- **WHEN** 许可证文件内容包含 "GNU General Public License"
+- **AND** 包含 "version 3" 或 "v3"
+- **THEN** 系统识别为 LicenseType::GplV3
+
+#### Scenario: Identify proprietary license
+
+- **WHEN** 许可证文件内容包含 "All rights reserved" 或 "proprietary" 或 "confidential"
+- **THEN** 系统识别为 LicenseType::Proprietary
+
+#### Scenario: Unknown license type
+
+- **WHEN** 许可证文件内容不匹配任何已知模式
+- **THEN** 系统识别为 LicenseType::Unknown
+
+### Requirement: Exception detection - license change
+
+系统 SHALL 在检测到许可证文件变更时，通过对比旧许可证类型和新许可证类型判断变更严重程度，并在类型变更时暂停同步并请求用户确认。
+
+#### Scenario: License type changed (critical)
+
+- **WHEN** 许可证文件（LICENSE、LICENSE.md、LICENSE.txt、COPYING、COPYING.md、NOTICE、UNLICENSE）出现在变更列表中
+- **AND** 识别出的旧许可证类型与新许可证类型不同（如 MIT → GPL）
+- **THEN** 系统暂停同步执行
+- **AND** 返回异常状态（severity: critical），标注旧类型和新类型
+- **AND** 等待用户确认后才继续执行
+
+#### Scenario: License type same, content modified (warning)
+
+- **WHEN** 许可证文件出现在变更列表中
+- **AND** 识别出的旧许可证类型与新许可证类型相同
+- **AND** 文件内容有修改
+- **THEN** 系统暂停同步执行
+- **AND** 返回异常状态（severity: warning），标注类型未变但内容有修改
+
+#### Scenario: License file deleted (critical)
+
+- **WHEN** 许可证文件出现在变更列表中且变更类型为 delete
+- **THEN** 系统暂停同步执行
+- **AND** 返回异常状态（severity: critical），标注许可证文件被删除
+
+#### Scenario: License file added (warning)
+
+- **WHEN** 许可证文件出现在变更列表中且变更类型为 add
+- **AND** 目标目录中之前没有许可证文件
+- **THEN** 系统暂停同步执行
+- **AND** 返回异常状态（severity: warning），标注新增许可证文件
+
+### Requirement: File comparison strategy
+
+系统 SHALL 使用两步文件对比策略：先比较文件大小，大小相同则逐字节比较。
+
+#### Scenario: Different file size
+
+- **WHEN** 源文件和目标文件大小不同
+- **THEN** 系统判定文件已修改，不执行逐字节比较
+
+#### Scenario: Same size, different content
+
+- **WHEN** 源文件和目标文件大小相同
+- **AND** 逐字节比较发现内容不同
+- **THEN** 系统判定文件已修改
+
+#### Scenario: Same size, same content
+
+- **WHEN** 源文件和目标文件大小相同
+- **AND** 逐字节比较确认内容相同
+- **THEN** 系统判定文件未变更，跳过写入
+
+### Requirement: Hardcoded file exclusions
+
+系统 SHALL 在文件遍历过程中始终排除 .git、node_modules 和 .DS_Store 目录/文件。
+
+#### Scenario: Excluded directories not synced
+
+- **WHEN** 源目录中包含 .git 或 node_modules 目录
+- **THEN** 这些目录及其内容不出现在变更列表中
+- **AND** 不被同步到目标目录
+
+### Requirement: Proxy priority
+
+系统 SHALL 按以下优先级使用代理：单项代理 > 全局默认代理 > .gitconfig 代理 > 无代理。
+
+#### Scenario: Per-item proxy overrides global
+
+- **WHEN** 同步项设置了 proxy
+- **AND** 全局 settings 中也设置了 default_proxy
+- **THEN** 系统使用同步项的 proxy 执行 git 操作
