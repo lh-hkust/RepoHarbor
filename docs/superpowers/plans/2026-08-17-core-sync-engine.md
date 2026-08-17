@@ -939,7 +939,7 @@ git commit -m "feat: add config model with v3→v4 migration and validation"
 - Produces: 7-table SQLite schema (root_directories, folder_groups, sync_items, destinations, schedules, run_logs, settings)
 - Produces: `RootDirectoryRepository`, `FolderGroupRepository`, `SyncItemRepository`, `DestinationRepository`, `SettingsRepository`, `ConfigRepository`, `DatabaseRepository` traits
 
-- [ ] **Step 1: Write migration SQL**
+- [x] **Step 1: Write migration SQL**
 
 ```sql
 -- crates/core/migrations/001_initial.sql
@@ -1017,7 +1017,7 @@ INSERT OR IGNORE INTO settings (key, value) VALUES ('pause_timeout_hours', '24')
 INSERT OR IGNORE INTO settings (key, value) VALUES ('theme', 'light');
 ```
 
-- [ ] **Step 2: Write repository traits**
+- [x] **Step 2: Write repository traits**
 
 ```rust
 use async_trait::async_trait;
@@ -1081,12 +1081,12 @@ pub trait DatabaseRepository:
 {}
 ```
 
-- [ ] **Step 3: Verify compilation**
+- [x] **Step 3: Verify compilation**
 
 Run: `cargo build`
 Expected: Compiles
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add crates/core/migrations/ crates/core/src/repository.rs
