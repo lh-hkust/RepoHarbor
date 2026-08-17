@@ -2543,7 +2543,7 @@ git commit -m "feat: implement items, destinations, and sync API routes"
 **Interfaces:**
 - Produces: `serve_static()` handler with rust-embed, SPA fallback to index.html
 
-- [ ] **Step 1: Write embed.rs**
+- [x] **Step 1: Write embed.rs**
 
 ```rust
 use axum::{
@@ -2589,7 +2589,7 @@ async fn serve_index() -> Response {
 }
 ```
 
-- [ ] **Step 2: Add fallback route in routes/mod.rs**
+- [x] **Step 2: Add fallback route in routes/mod.rs**
 
 ```rust
 // Add to create_router, before .with_state(state):
@@ -2607,7 +2607,7 @@ pub fn create_router(state: Arc<AppState>) -> Router {
 }
 ```
 
-- [ ] **Step 3: Create frontend/dist/.gitkeep so embed compiles before frontend build**
+- [x] **Step 3: Create frontend/dist/.gitkeep so embed compiles before frontend build**
 
 ```bash
 mkdir -p frontend/dist
@@ -2615,12 +2615,12 @@ echo "" > frontend/dist/.gitkeep
 echo "<!DOCTYPE html><html><head><title>RepoMirror</title></head><body>Build frontend first</body></html>" > frontend/dist/index.html
 ```
 
-- [ ] **Step 4: Verify compilation**
+- [x] **Step 4: Verify compilation**
 
 Run: `cargo build`
 Expected: Compiles
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add crates/server/src/embed.rs crates/server/src/routes/mod.rs frontend/dist/
