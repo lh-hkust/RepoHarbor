@@ -113,7 +113,7 @@ RepoMirror/
 **Interfaces:**
 - Produces: workspace structure that all subsequent tasks build upon
 
-- [ ] **Step 1: Create workspace root Cargo.toml**
+- [x] **Step 1: Create workspace root Cargo.toml**
 
 ```toml
 [workspace]
@@ -140,7 +140,7 @@ async-trait = "0.1"
 mime_guess = "2"
 ```
 
-- [ ] **Step 2: Create crates/core/Cargo.toml**
+- [x] **Step 2: Create crates/core/Cargo.toml**
 
 ```toml
 [package]
@@ -163,7 +163,7 @@ dirs = { workspace = true }
 async-trait = { workspace = true }
 ```
 
-- [ ] **Step 3: Create crates/core/src/lib.rs with module declarations**
+- [x] **Step 3: Create crates/core/src/lib.rs with module declarations**
 
 ```rust
 pub mod config;
@@ -177,7 +177,7 @@ pub mod repository;
 pub mod sync;
 ```
 
-- [ ] **Step 4: Create crates/server/Cargo.toml**
+- [x] **Step 4: Create crates/server/Cargo.toml**
 
 ```toml
 [package]
@@ -207,7 +207,7 @@ tempfile = { workspace = true }
 reqwest = { version = "0.12", features = ["json"] }
 ```
 
-- [ ] **Step 5: Create crates/server/src/main.rs (minimal)**
+- [x] **Step 5: Create crates/server/src/main.rs (minimal)**
 
 ```rust
 fn main() {
@@ -215,7 +215,7 @@ fn main() {
 }
 ```
 
-- [ ] **Step 6: Create crates/desktop/Cargo.toml + main.rs**
+- [x] **Step 6: Create crates/desktop/Cargo.toml + main.rs**
 
 ```toml
 [package]
@@ -230,22 +230,22 @@ fn main() {
 }
 ```
 
-- [ ] **Step 7: Create stub module files for core (empty modules so workspace compiles)**
+- [x] **Step 7: Create stub module files for core (empty modules so workspace compiles)**
 
 Create each file as empty: `config.rs`, `models.rs`, `repository.rs`, `db.rs`, `sync.rs`, `git.rs`, `license.rs`, `error.rs`, `paths.rs`
 
-- [ ] **Step 8: Verify cargo build succeeds**
+- [x] **Step 8: Verify cargo build succeeds**
 
 Run: `cargo build`
 Expected: Compiles with no errors
 
-- [ ] **Step 9: Initialize frontend**
+- [x] **Step 9: Initialize frontend**
 
 Run: `npm create vite@latest frontend -- --template react-ts`
 
 Edit `frontend/package.json` to ensure react 18 deps. Then run: `cd frontend && npm install`
 
-- [ ] **Step 10: Configure vite.config.ts with API proxy**
+- [x] **Step 10: Configure vite.config.ts with API proxy**
 
 ```typescript
 import { defineConfig } from 'vite'
@@ -262,12 +262,12 @@ export default defineConfig({
 })
 ```
 
-- [ ] **Step 11: Verify npm run dev starts**
+- [x] **Step 11: Verify npm run dev starts**
 
 Run: `cd frontend && npm run dev`
 Expected: Vite dev server starts on http://localhost:5173
 
-- [ ] **Step 12: Commit**
+- [x] **Step 12: Commit**
 
 ```bash
 git add Cargo.toml crates/ frontend/
