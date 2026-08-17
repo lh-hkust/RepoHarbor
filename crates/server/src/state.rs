@@ -1,0 +1,43 @@
+use std::collections::HashMap;
+use std::sync::{Arc, RwLock};
+use tokio::sync::Mutex;
+use uuid::Uuid;
+use repomirror_core::db::SqliteRepository;
+use repomirror_core::models::{CachedPreview, Settings};
+use repomirror_core::repository::{DatabaseRepository, SettingsRepository};
+use repomirror_core::paths;
+
+pub struct AppState {
+    pub db: Arc<dyn DatabaseRepository>,
+    pub preview_cache: Arc<Mutex<HashMap<Uuid, CachedPreview>>>,
+    pub settings: Arc<RwLock<Settings>>,
+    pub cache_dir: std::path::PathBuf,
+}
+
+impl AppState {
+    pub async fn new() -> Result<Self, Box<dyn std::error::Error>> {
+        let tmp_settings = Settings::default();
+        let db_path = paths::resolve_db_path(&tmp_settings);
+        if let Some(parent) = db_path.parent() { std::fs::create_dir_all(parent)?; }
+        let db = SqliteRepository::new(db_path.to_str().unwrap()).await?;
+        let settings_map = db.get_all().await?;
+        let settings = Settings {
+            default_proxy: settings_map.get("default_proxy").cloned(),
+            cache_ttl_days: settings_map.get("cache_ttl_days").and_then(|v| v.parse().ok()).unwrap_or(7),
+            db_path: settings_map.get("db_path").cloned(),
+            pause_timeout_hours: settings_map.get("pause_timeout_hours").and_then(|v| v.parse().ok()).unwrap_or(24),
+            git_path: settings_map.get("git_path").cloned(),
+            theme: settings_map.get("theme").cloned(),
+            llm_api_key: settings_map.get("llm_api_key").cloned(),
+            llm_model: settings_map.get("llm_model").cloned(),
+        };
+        let cache_dir = paths::resolve_cache_dir(&settings);
+        std::fs::create_dir_all(&cache_dir)?;
+        Ok(Self {
+            db: Arc::new(db),
+            preview_cache: Arc::new(Mutex::new(HashMap::new())),
+            settings: Arc::new(RwLock::new(settings)),
+            cache_dir,
+        })
+    }
+}
