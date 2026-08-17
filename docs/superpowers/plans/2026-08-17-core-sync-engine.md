@@ -287,7 +287,7 @@ git commit -m "feat: scaffold 3-crate workspace and Vite frontend"
 - Produces: `SyncException`, `ExceptionSeverity`, `DbError`
 - Produces: domain structs: `RootDirectory`, `FolderGroup`, `SyncItem`, `Destination`, `Schedule`, `Settings`, `NewSyncItem`, `ItemFilter`, `ItemPatch`, `NewDestination`, `DestinationPatch`, `PreviewChange`, `ChangeKind`, `SyncResult`, `CachedPreview`
 
-- [ ] **Step 1: Write error.rs**
+- [x] **Step 1: Write error.rs**
 
 ```rust
 use serde::Serialize;
@@ -363,7 +363,7 @@ impl From<DbError> for SyncError {
 }
 ```
 
-- [ ] **Step 2: Write models.rs**
+- [x] **Step 2: Write models.rs**
 
 ```rust
 use std::path::PathBuf;
@@ -453,12 +453,12 @@ pub struct CachedPreview {
 }
 ```
 
-- [ ] **Step 3: Verify compilation**
+- [x] **Step 3: Verify compilation**
 
 Run: `cargo build`
 Expected: Compiles
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add crates/core/src/error.rs crates/core/src/models.rs
