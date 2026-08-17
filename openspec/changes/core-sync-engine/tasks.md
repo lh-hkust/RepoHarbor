@@ -1,12 +1,12 @@
 ## 1. 项目初始化
 
-- [ ] 1.1 创建 Cargo.toml 工作空间根配置（members: core, server, desktop）
-- [ ] 1.2 创建 crates/core crate（Cargo.toml + src/lib.rs 公共 API 声明）
-- [ ] 1.3 创建 crates/server crate（Cargo.toml + src/main.rs CLI 入口）
-- [ ] 1.4 创建 crates/desktop crate 占位（Cargo.toml + src/main.rs 空实现）
-- [ ] 1.5 创建 frontend/ 目录，初始化 Vite + React 18 + TypeScript 项目
-- [ ] 1.6 配置 vite.config.ts 开发代理（/api → localhost:8080）
-- [ ] 1.7 验证 cargo build 和 npm run dev 均可启动
+- [x] 1.1 创建 Cargo.toml 工作空间根配置（members: core, server, desktop）
+- [x] 1.2 创建 crates/core crate（Cargo.toml + src/lib.rs 公共 API 声明）
+- [x] 1.3 创建 crates/server crate（Cargo.toml + src/main.rs CLI 入口）
+- [x] 1.4 创建 crates/desktop crate 占位（Cargo.toml + src/main.rs 空实现）
+- [x] 1.5 创建 frontend/ 目录，初始化 Vite + React 18 + TypeScript 项目
+- [x] 1.6 配置 vite.config.ts 开发代理（/api → localhost:8080）
+- [x] 1.7 验证 cargo build 和 npm run dev 均可启动
 
 ## 2. 配置模型 (core/config.rs)
 
