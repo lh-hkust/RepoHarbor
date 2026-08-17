@@ -1107,7 +1107,7 @@ git commit -m "feat: add SQLite schema and repository traits"
 - Produces: `SqliteRepository` struct implementing `DatabaseRepository`
 - Produces: test utilities `setup_test_db()`, `create_test_git_repo()`, `commit_file()`
 
-- [ ] **Step 1: Write db.rs — struct + constructor + root_directories impl**
+- [x] **Step 1: Write db.rs — struct + constructor + root_directories impl**
 
 ```rust
 use async_trait::async_trait;
@@ -1154,7 +1154,7 @@ impl RootDirectoryRepository for SqliteRepository {
 }
 ```
 
-- [ ] **Step 2: Add folder_groups + sync_items + destinations + settings impls**
+- [x] **Step 2: Add folder_groups + sync_items + destinations + settings impls**
 
 ```rust
 // Append to db.rs
@@ -1286,7 +1286,7 @@ impl SettingsRepository for SqliteRepository {
 }
 ```
 
-- [ ] **Step 3: Add ConfigRepository impl + helper + DatabaseRepository blanket impl**
+- [x] **Step 3: Add ConfigRepository impl + helper + DatabaseRepository blanket impl**
 
 ```rust
 // Append to db.rs
@@ -1388,7 +1388,7 @@ fn row_to_sync_item(r: &sqlx::sqlite::SqliteRow) -> SyncItem {
 }
 ```
 
-- [ ] **Step 4: Write test utilities**
+- [x] **Step 4: Write test utilities**
 
 ```rust
 // crates/core/tests/common.rs
@@ -1418,7 +1418,7 @@ pub fn commit_file(dir: &std::path::Path, name: &str, content: &str) {
 }
 ```
 
-- [ ] **Step 5: Write failing db tests**
+- [x] **Step 5: Write failing db tests**
 
 ```rust
 // crates/core/tests/db_test.rs
@@ -1495,12 +1495,12 @@ async fn test_cascade_delete() {
 }
 ```
 
-- [ ] **Step 6: Run tests**
+- [x] **Step 6: Run tests**
 
 Run: `cargo test --package repomirror-core --test db_test`
 Expected: All 5 tests PASS
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add crates/core/src/db.rs crates/core/tests/common.rs crates/core/tests/db_test.rs
