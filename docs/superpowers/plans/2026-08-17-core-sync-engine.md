@@ -685,7 +685,7 @@ git commit -m "feat: add path resolution and license type identification"
 - Produces: `Config` struct (schemaVersion 4), `ConfigItem`, `ConfigDestination`, `ConfigSettings`, `ConfigLlm`, `ConfigError`
 - Produces: `parse_config_json()`, `migrate_v3_to_v4()`, `validate_config()`, `config_to_settings()`
 
-- [ ] **Step 1: Write config.rs**
+- [x] **Step 1: Write config.rs**
 
 ```rust
 use serde::{Deserialize, Serialize};
@@ -860,7 +860,7 @@ pub fn config_to_settings(config: &Config) -> Settings {
 }
 ```
 
-- [ ] **Step 2: Write failing tests**
+- [x] **Step 2: Write failing tests**
 
 ```rust
 use repomirror_core::config::*;
@@ -915,12 +915,12 @@ fn valid_v4() -> &'static str {
 }
 ```
 
-- [ ] **Step 3: Run tests**
+- [x] **Step 3: Run tests**
 
 Run: `cargo test --package repomirror-core --test config_test`
 Expected: All 7 tests PASS
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add crates/core/src/config.rs crates/core/tests/config_test.rs
