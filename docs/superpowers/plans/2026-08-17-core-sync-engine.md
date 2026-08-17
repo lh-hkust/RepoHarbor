@@ -2847,7 +2847,7 @@ git commit -m "feat: add frontend domain types, API client, and config context"
 - Consumes: `api`, `useConfig()`, domain types
 - Produces: complete UI with sidebar, item list, detail panel, modals, theme
 
-- [ ] **Step 1: Write theme.css with CSS variables for light/dark**
+- [x] **Step 1: Write theme.css with CSS variables for light/dark**
 
 ```css
 /* frontend/src/styles/theme.css */
@@ -2906,7 +2906,7 @@ body { margin: 0; font-family: system-ui, sans-serif; background: var(--bg-prima
 .status-icon.never { background: var(--bg-tertiary); }
 ```
 
-- [ ] **Step 2: Write Sidebar + FolderTree components**
+- [x] **Step 2: Write Sidebar + FolderTree components**
 
 ```tsx
 // frontend/src/components/Sidebar.tsx
@@ -2995,7 +2995,7 @@ export function FolderTree({ roots, selectedRoot, selectedGroup, onSelect }: Pro
 }
 ```
 
-- [ ] **Step 3: Write ItemList + DetailPanel components**
+- [x] **Step 3: Write ItemList + DetailPanel components**
 
 ```tsx
 // frontend/src/components/ItemList.tsx
@@ -3086,7 +3086,7 @@ export function DetailPanel({ itemId }: { itemId: string | null }) {
 }
 ```
 
-- [ ] **Step 4: Write FolderPickerModal + AddSourcesModal + Toast + ProgressBar**
+- [x] **Step 4: Write FolderPickerModal + AddSourcesModal + Toast + ProgressBar**
 
 ```tsx
 // frontend/src/components/FolderPickerModal.tsx
@@ -3191,7 +3191,7 @@ export function ProgressBar({ progress }: { progress: number }) {
 }
 ```
 
-- [ ] **Step 5: Write App.tsx root component**
+- [x] **Step 5: Write App.tsx root component**
 
 ```tsx
 // frontend/src/App.tsx
@@ -3245,12 +3245,12 @@ export default function App() {
 }
 ```
 
-- [ ] **Step 6: Verify TypeScript compiles**
+- [x] **Step 6: Verify TypeScript compiles**
 
 Run: `cd frontend && npx tsc --noEmit`
 Expected: No errors
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add frontend/src/components/ frontend/src/styles/ frontend/src/App.tsx
