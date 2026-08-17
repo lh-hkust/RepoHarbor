@@ -1,0 +1,8 @@
+{
+  "openspec_proposal": "openspec/changes/core-sync-engine/proposal.md",
+  "openspec_design": "openspec/changes/core-sync-engine/design.md",
+  "openspec_tasks": "openspec/changes/core-sync-engine/tasks.md",
+  "openspec_delta_spec": "openspec/changes/core-sync-engine/specs/config-management/spec.md",
+  "handoff_context": "openspec/changes/core-sync-engine/.comet/handoff/design-context.json",
+  "handoff_markdown": "openspec/changes/core-sync-engine/.comet/handoff/design-context.md"
+}
