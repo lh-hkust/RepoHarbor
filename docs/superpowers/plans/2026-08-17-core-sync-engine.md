@@ -2299,7 +2299,7 @@ git commit -m "feat: implement config, roots, groups, settings, and filesystem A
 - Consumes: `AppState`, `ApiError`, `NewSyncItem`, `ItemPatch`, `ItemFilter`, `NewDestination`, `DestinationPatch`, `CachedPreview`, sync engine functions
 - Produces: HTTP handlers for `/api/items/*`, `/api/items/:id/destinations/*`, `/api/sync/*`
 
-- [ ] **Step 1: Write items routes**
+- [x] **Step 1: Write items routes**
 
 ```rust
 // crates/server/src/routes/items.rs
@@ -2385,7 +2385,7 @@ pub async fn move_item(State(state): State<Arc<AppState>>, Path(id): Path<String
 }
 ```
 
-- [ ] **Step 2: Write destinations routes**
+- [x] **Step 2: Write destinations routes**
 
 ```rust
 // crates/server/src/routes/destinations.rs
@@ -2417,7 +2417,7 @@ pub async fn list_destinations(State(state): State<Arc<AppState>>, Path(item_id)
 }
 ```
 
-- [ ] **Step 3: Write sync routes (preview, execute, cancel)**
+- [x] **Step 3: Write sync routes (preview, execute, cancel)**
 
 ```rust
 // crates/server/src/routes/sync.rs
@@ -2506,7 +2506,7 @@ pub async fn cancel(State(state): State<Arc<AppState>>, Json(req): Json<CancelRe
 }
 ```
 
-- [ ] **Step 4: Update routes/mod.rs to register items, destinations, sync routes**
+- [x] **Step 4: Update routes/mod.rs to register items, destinations, sync routes**
 
 Add to `create_router`:
 ```rust
@@ -2520,12 +2520,12 @@ Add to `create_router`:
         .route("/api/sync/cancel", post(sync::cancel))
 ```
 
-- [ ] **Step 5: Verify compilation**
+- [x] **Step 5: Verify compilation**
 
 Run: `cargo build`
 Expected: Compiles
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add crates/server/src/routes/
