@@ -22,4 +22,6 @@ Task 11: complete (commits 2cae56..a1b25d, review: standard, risk signals hit [d
 
 Task 12: complete (commits 23f614..3950a7, review: standard, no risk signals, no per-task review needed)
 
-Task 13: in progress (base: 79f3899, implementer dispatching)
+Task 13: complete (commits c32f92..49cd02, review: standard, no risk signals, no per-task review needed)
+
+Task 14: in progress (base: 49cd021, implementer dispatching)
