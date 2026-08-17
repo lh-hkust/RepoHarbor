@@ -10,4 +10,6 @@ Task 5: complete (commits c2aace..37794a, review: standard, risk signals hit [mi
 
 Task 6: complete (commits bf0401..80cae2, review: standard, risk signals hit [cross-module, concurrency, migration, API, diff>200], per-task review: Changes Needed, 1 fix round, all 4 Important issues fixed)
 
-Task 7: in progress (base: e113bba, implementer dispatching)
+Task 7: complete (commits 9b19f0..029970, review: standard, risk signal [new public struct, expected], no per-task review needed)
+
+Task 8: in progress (base: d6330eb, implementer dispatching)
