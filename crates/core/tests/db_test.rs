@@ -1,0 +1,71 @@
+mod common;
+use common::setup_test_db;
+use repomirror_core::models::*;
+use repomirror_core::repository::*;
+
+#[tokio::test]
+async fn test_root_crud() {
+    let db = setup_test_db().await;
+    let root = RootDirectoryRepository::create(&db, "D:/test").await.unwrap();
+    assert_eq!(root.path, "D:/test");
+    assert_eq!(RootDirectoryRepository::list(&db).await.unwrap().len(), 1);
+    RootDirectoryRepository::delete(&db, &root.id).await.unwrap();
+    assert!(RootDirectoryRepository::list(&db).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn test_sync_item_crud() {
+    let db = setup_test_db().await;
+    let _root = RootDirectoryRepository::create(&db, "D:/test").await.unwrap();
+    let item = SyncItemRepository::create(&db, NewSyncItem {
+        source_url: "https://github.com/user/repo".into(), repo_url: "https://github.com/user/repo".into(),
+        branch: "main".into(), source_path: "".into(), item_type: "repo".into(),
+        mirror: false, proxy: None, exclude_patterns: vec![],
+    }).await.unwrap();
+    assert_eq!(SyncItemRepository::get(&db, &item.id).await.unwrap().unwrap().source_url, "https://github.com/user/repo");
+    let updated = SyncItemRepository::update(&db, &item.id, ItemPatch { mirror: Some(true), ..Default::default() }).await.unwrap();
+    assert!(updated.mirror);
+    SyncItemRepository::delete(&db, &item.id).await.unwrap();
+    assert!(SyncItemRepository::get(&db, &item.id).await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn test_destination_direct_count() {
+    let db = setup_test_db().await;
+    let root = RootDirectoryRepository::create(&db, "D:/test").await.unwrap();
+    let item = SyncItemRepository::create(&db, NewSyncItem {
+        source_url: "https://github.com/user/repo".into(), repo_url: "https://github.com/user/repo".into(),
+        branch: "".into(), source_path: "".into(), item_type: "repo".into(),
+        mirror: false, proxy: None, exclude_patterns: vec![],
+    }).await.unwrap();
+    DestinationRepository::create(&db, &item.id, NewDestination {
+        root_id: root.id, folder_group: "".into(), destination_name: "repo".into(), mode: "direct".into(),
+    }).await.unwrap();
+    assert_eq!(DestinationRepository::count_direct(&db, &item.id).await.unwrap(), 1);
+}
+
+#[tokio::test]
+async fn test_settings_upsert() {
+    let db = setup_test_db().await;
+    SettingsRepository::set(&db, "theme", "dark").await.unwrap();
+    assert_eq!(SettingsRepository::get(&db, "theme").await.unwrap(), Some("dark".into()));
+    SettingsRepository::set(&db, "theme", "light").await.unwrap();
+    assert_eq!(SettingsRepository::get(&db, "theme").await.unwrap(), Some("light".into()));
+}
+
+#[tokio::test]
+async fn test_cascade_delete() {
+    let db = setup_test_db().await;
+    let root = RootDirectoryRepository::create(&db, "D:/test").await.unwrap();
+    FolderGroupRepository::create(&db, &root.id, "group1").await.unwrap();
+    let item = SyncItemRepository::create(&db, NewSyncItem {
+        source_url: "https://github.com/user/repo".into(), repo_url: "https://github.com/user/repo".into(),
+        branch: "".into(), source_path: "".into(), item_type: "repo".into(),
+        mirror: false, proxy: None, exclude_patterns: vec![],
+    }).await.unwrap();
+    DestinationRepository::create(&db, &item.id, NewDestination {
+        root_id: root.id.clone(), folder_group: "group1".into(), destination_name: "repo".into(), mode: "direct".into(),
+    }).await.unwrap();
+    RootDirectoryRepository::delete(&db, &root.id).await.unwrap();
+    assert!(FolderGroupRepository::list_by_root(&db, &root.id).await.unwrap().is_empty());
+}

@@ -2,16 +2,17 @@
 
 CREATE TABLE IF NOT EXISTS root_directories (
     id TEXT PRIMARY KEY,
-    path TEXT NOT NULL UNIQUE,
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    path TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(path)
 );
 
 CREATE TABLE IF NOT EXISTS folder_groups (
     id TEXT PRIMARY KEY,
     root_id TEXT NOT NULL REFERENCES root_directories(id) ON DELETE CASCADE,
     path TEXT NOT NULL,
-    UNIQUE(root_id, path),
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(root_id, path)
 );
 
 CREATE TABLE IF NOT EXISTS sync_items (
@@ -27,7 +28,7 @@ CREATE TABLE IF NOT EXISTS sync_items (
     last_status TEXT,
     last_synced_at TEXT,
     last_commit TEXT,
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS destinations (
@@ -37,35 +38,35 @@ CREATE TABLE IF NOT EXISTS destinations (
     folder_group TEXT NOT NULL DEFAULT '',
     destination_name TEXT NOT NULL,
     mode TEXT NOT NULL DEFAULT 'direct',
-    UNIQUE(item_id, root_id, folder_group, destination_name),
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(item_id, root_id, folder_group, destination_name)
 );
 
 CREATE TABLE IF NOT EXISTS schedules (
     item_id TEXT PRIMARY KEY REFERENCES sync_items(id) ON DELETE CASCADE,
     cron TEXT NOT NULL,
     enabled INTEGER NOT NULL DEFAULT 1,
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS run_logs (
     id TEXT PRIMARY KEY,
     item_id TEXT NOT NULL REFERENCES sync_items(id) ON DELETE CASCADE,
     status TEXT NOT NULL,
-    commit TEXT,
+    "commit" TEXT,
     files_added INTEGER NOT NULL DEFAULT 0,
     files_modified INTEGER NOT NULL DEFAULT 0,
     files_deleted INTEGER NOT NULL DEFAULT 0,
     error_message TEXT,
     started_at TEXT NOT NULL,
     finished_at TEXT,
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL,
-    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 INSERT OR IGNORE INTO settings (key, value) VALUES ('cache_ttl_days', '7');
