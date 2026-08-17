@@ -1517,7 +1517,7 @@ git commit -m "feat: implement SqliteRepository with all CRUD operations"
 **Interfaces:**
 - Produces: `GitCommand` struct with `clone_shallow()`, `sparse_checkout_set()`, `rev_parse_head()`
 
-- [ ] **Step 1: Write git.rs**
+- [x] **Step 1: Write git.rs**
 
 ```rust
 use std::path::Path;
@@ -1576,12 +1576,12 @@ impl GitCommand {
 }
 ```
 
-- [ ] **Step 2: Verify compilation**
+- [x] **Step 2: Verify compilation**
 
 Run: `cargo build`
 Expected: Compiles
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add crates/core/src/git.rs
