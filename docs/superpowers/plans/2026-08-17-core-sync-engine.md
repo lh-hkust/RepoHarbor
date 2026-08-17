@@ -2044,7 +2044,7 @@ git commit -m "feat: add server state, error handling, and CLI entry"
 - Consumes: `AppState`, `ApiError`, `Config`, `ConfigError`, repository traits
 - Produces: HTTP handlers for `/api/config/*`, `/api/roots/*`, `/api/groups`, `/api/settings`, `/api/fs/*`
 
-- [ ] **Step 1: Write config routes**
+- [x] **Step 1: Write config routes**
 
 ```rust
 // crates/server/src/routes/config.rs
@@ -2077,7 +2077,7 @@ pub async fn export_config(State(state): State<Arc<AppState>>) -> Result<Json<Co
 }
 ```
 
-- [ ] **Step 2: Write roots routes**
+- [x] **Step 2: Write roots routes**
 
 ```rust
 // crates/server/src/routes/roots.rs
@@ -2108,7 +2108,7 @@ pub async fn list_roots(State(state): State<Arc<AppState>>) -> Result<Json<Vec<R
 }
 ```
 
-- [ ] **Step 3: Write groups routes**
+- [x] **Step 3: Write groups routes**
 
 ```rust
 // crates/server/src/routes/groups.rs
@@ -2135,7 +2135,7 @@ pub async fn delete_group(State(state): State<Arc<AppState>>, Json(body): Json<G
 }
 ```
 
-- [ ] **Step 4: Write settings routes**
+- [x] **Step 4: Write settings routes**
 
 ```rust
 // crates/server/src/routes/settings.rs
@@ -2192,7 +2192,7 @@ pub async fn update_settings(State(state): State<Arc<AppState>>, Json(body): Jso
 }
 ```
 
-- [ ] **Step 5: Write filesystem routes**
+- [x] **Step 5: Write filesystem routes**
 
 ```rust
 // crates/server/src/routes/filesystem.rs
@@ -2240,7 +2240,7 @@ pub async fn validate(State(_state): State<Arc<AppState>>, Query(q): Query<Valid
 }
 ```
 
-- [ ] **Step 6: Update routes/mod.rs to register routes**
+- [x] **Step 6: Update routes/mod.rs to register routes**
 
 ```rust
 pub mod config;
@@ -2273,12 +2273,12 @@ pub fn create_router(state: Arc<AppState>) -> Router {
 }
 ```
 
-- [ ] **Step 7: Verify compilation**
+- [x] **Step 7: Verify compilation**
 
 Run: `cargo build`
 Expected: Compiles
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit**
 
 ```bash
 git add crates/server/src/routes/
