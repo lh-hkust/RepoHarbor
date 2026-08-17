@@ -1,10 +1,10 @@
 # Comet Subagent Progress Checkpoint
 
 ## Current Task
-- **Plan Task**: Task 11: REST API Routes — Items, Destinations, Sync
-- **OpenSpec Task**: 6.5, 6.6, 6.7 (items, destinations, sync routes)
+- **Plan Task**: Task 12: Static File Embedding and SPA Fallback
+- **OpenSpec Task**: 6.11 (rust-embed static file serving)
 - **Stage**: dispatching
-- **Base commit**: fa06eae (after Task 10 plan checkoff)
+- **Base commit**: ebe454f (after Task 11 plan checkoff)
 
 ## Configuration
 - **review_mode**: standard
@@ -22,6 +22,7 @@
 - **Task 8**: Sync Engine — DONE
 - **Task 9**: Server State, Error Handling, CLI Entry — DONE
 - **Task 10**: REST API Routes (Config, Roots, Groups, Settings, Filesystem) — DONE
+- **Task 11**: REST API Routes (Items, Destinations, Sync) — DONE (per-task review: Changes Needed, 1 fix round, all 4 issues fixed)
 
 ## Implementation
 - **Commit**: (pending)
@@ -36,7 +37,7 @@
 - **Unresolved feedback**: none
 
 ## Brief file
-- `.superpowers/sdd/task-11-brief.md`
+- `.superpowers/sdd/task-12-brief.md`
 
 ## Report file
-- `.superpowers/sdd/task-11-report.md`
+- `.superpowers/sdd/task-12-report.md`
