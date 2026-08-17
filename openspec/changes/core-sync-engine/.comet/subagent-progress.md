@@ -1,10 +1,10 @@
 # Comet Subagent Progress Checkpoint
 
 ## Current Task
-- **Plan Task**: Task 9: Server State, Error Handling, and CLI Entry
-- **OpenSpec Task**: 6.1, 6.10, 6.12 (AppState, error middleware, CLI entry)
+- **Plan Task**: Task 10: REST API Routes — Config, Roots, Groups, Settings, Filesystem
+- **OpenSpec Task**: 6.2, 6.3, 6.4, 6.8, 6.9 (config, roots, groups, filesystem, settings routes)
 - **Stage**: dispatching
-- **Base commit**: bfc1c30 (after Task 8 ledger + SDD files commit)
+- **Base commit**: 2d10616 (after Task 9 plan checkoff)
 
 ## Configuration
 - **review_mode**: standard
@@ -20,6 +20,7 @@
 - **Task 6**: SqliteRepository Implementation — DONE (commits bf04010..80cae21, risk signals hit, per-task review: Changes Needed, 1 fix round, all issues fixed)
 - **Task 7**: Git CLI Wrapper — DONE (commits 9b19f09..0299701, risk signal [new public struct], no per-task review needed)
 - **Task 8**: Sync Engine — DONE (commits 07b73c5..992c77a, risk signals hit [API, diff>200], per-task review approved)
+- **Task 9**: Server State, Error Handling, CLI Entry — DONE (commits 05b74df..3c63113, risk signal [new public types, expected], no per-task review needed)
 
 ## Implementation
 - **Commit**: (pending)
@@ -34,7 +35,7 @@
 - **Unresolved feedback**: none
 
 ## Brief file
-- `.superpowers/sdd/task-9-brief.md`
+- `.superpowers/sdd/task-10-brief.md`
 
 ## Report file
-- `.superpowers/sdd/task-9-report.md`
+- `.superpowers/sdd/task-10-report.md`
