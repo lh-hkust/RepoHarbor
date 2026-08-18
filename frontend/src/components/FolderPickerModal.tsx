@@ -6,7 +6,19 @@ export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: stri
   const [path, setPath] = useState('C:\\');
   const [entries, setEntries] = useState<DirEntry[]>([]);
   const [notExist, setNotExist] = useState(false);
+  const [driveNotExist, setDriveNotExist] = useState(false);
   const [creating, setCreating] = useState(false);
+
+  const checkDriveExists = async (p: string): Promise<boolean> => {
+    const winMatch = p.match(/^([A-Za-z]:[\\/])/);
+    const root = winMatch ? winMatch[1] : '/';
+    try {
+      await api.browse(root);
+      return true;
+    } catch {
+      return false;
+    }
+  };
 
   const loadDir = async (p: string) => {
     try {
@@ -14,8 +26,11 @@ export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: stri
       setEntries(e.filter((x) => x.is_dir));
       setPath(p);
       setNotExist(false);
+      setDriveNotExist(false);
     } catch {
-      setNotExist(true);
+      const driveOk = await checkDriveExists(p);
+      setNotExist(driveOk);
+      setDriveNotExist(!driveOk);
       setEntries([]);
     }
   };
@@ -27,6 +42,7 @@ export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: stri
     try {
       await api.mkdir(path);
       setNotExist(false);
+      setDriveNotExist(false);
       setCreating(false);
     } catch (e) {
       alert(`Failed to create folder: ${e instanceof Error ? e.message : e}`);
@@ -39,7 +55,9 @@ export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: stri
       await api.browse(path);
       onSelect(path);
     } catch {
-      setNotExist(true);
+      const driveOk = await checkDriveExists(path);
+      setNotExist(driveOk);
+      setDriveNotExist(!driveOk);
       setEntries([]);
     }
   };
@@ -48,7 +66,12 @@ export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: stri
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <h3>Select Folder</h3>
-        <input value={path} onChange={(e) => { setPath(e.target.value); setNotExist(false); }} onKeyDown={(e) => { if (e.key === 'Enter') loadDir(path); }} style={{ width: '100%', marginBottom: '8px' }} />
+        <input value={path} onChange={(e) => { setPath(e.target.value); setNotExist(false); setDriveNotExist(false); }} onKeyDown={(e) => { if (e.key === 'Enter') loadDir(path); }} style={{ width: '100%', marginBottom: '8px' }} />
+        {driveNotExist && (
+          <div style={{ marginBottom: '8px', padding: '8px', background: 'var(--bg-secondary)', borderRadius: '4px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <span style={{ color: 'var(--text-secondary)' }}>Drive does not exist.</span>
+          </div>
+        )}
         {notExist && (
           <div style={{ marginBottom: '8px', padding: '8px', background: 'var(--bg-secondary)', borderRadius: '4px', display: 'flex', alignItems: 'center', gap: '8px' }}>
             <span style={{ color: 'var(--text-secondary)' }}>Folder does not exist.</span>
