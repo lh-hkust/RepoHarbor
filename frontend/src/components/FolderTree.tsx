@@ -1,14 +1,14 @@
 import { RootDirectory } from '../domain';
-import { api } from '../api';
 
 interface Props {
   roots: RootDirectory[];
   selectedRoot: string | null;
   selectedGroup: string | null;
   onSelect: (rootId: string, group: string | null) => void;
+  onMoveItem: (itemId: string, rootId: string) => void;
 }
 
-export function FolderTree({ roots, selectedRoot, selectedGroup, onSelect }: Props) {
+export function FolderTree({ roots, selectedRoot, selectedGroup, onSelect, onMoveItem }: Props) {
   return (
     <div>
       {roots.map((root) => (
@@ -21,7 +21,7 @@ export function FolderTree({ roots, selectedRoot, selectedGroup, onSelect }: Pro
               e.preventDefault();
               const itemId = e.dataTransfer.getData('text/plain');
               if (itemId) {
-                api.moveItem(itemId, root.id, '', true);
+                onMoveItem(itemId, root.id);
               }
             }}
           >
