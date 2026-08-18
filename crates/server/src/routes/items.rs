@@ -1,6 +1,7 @@
 use axum::{extract::{Path, Query, State}, Json};
 use std::sync::Arc;
 use serde::Deserialize;
+use tracing;
 use crate::state::AppState;
 use crate::routes::error::ApiError;
 use repoharbor_core::models::*;
@@ -98,7 +99,8 @@ pub async fn move_item(State(state): State<Arc<AppState>>, Path(id): Path<String
         .ok_or_else(|| ApiError::NotFound("Old root not found".into()))?;
     let new_root = root_db.get(&body.root_id).await?
         .ok_or_else(|| ApiError::NotFound("New root not found".into()))?;
-    let mut warning = String::new();
+    let db: &dyn SyncItemRepository = &*state.db;
+    db.move_item(&id, &body.root_id, &body.folder_group, body.move_files).await?;
     if body.move_files {
         let old_dir = std::path::PathBuf::from(&old_root.path)
             .join(&old_dest.folder_group)
@@ -107,25 +109,20 @@ pub async fn move_item(State(state): State<Arc<AppState>>, Path(id): Path<String
             .join(&body.folder_group)
             .join(&old_dest.destination_name);
         if old_dir.exists() {
-            if let Some(parent) = new_dir.parent() {
-                if let Err(e) = std::fs::create_dir_all(parent) {
-                    warning = format!("Could not create target directory: {}", e);
+            tokio::task::spawn_blocking(move || {
+                if let Some(parent) = new_dir.parent() {
+                    if let Err(e) = std::fs::create_dir_all(parent) {
+                        tracing::error!("Move: failed to create target directory: {}", e);
+                        return;
+                    }
                 }
-            }
-            if warning.is_empty() {
                 if let Err(e) = move_dir(&old_dir, &new_dir) {
-                    warning = format!("Files not moved: {}", e);
+                    tracing::error!("Move: background file move failed: {}", e);
                 }
-            }
+            });
         }
     }
-    let db: &dyn SyncItemRepository = &*state.db;
-    db.move_item(&id, &body.root_id, &body.folder_group, body.move_files).await?;
-    if warning.is_empty() {
-        Ok(Json(serde_json::json!({"status": "ok"})))
-    } else {
-        Ok(Json(serde_json::json!({"status": "warning", "warning": warning})))
-    }
+    Ok(Json(serde_json::json!({"status": "ok"})))
 }
 
 fn move_dir(src: &std::path::Path, dst: &std::path::Path) -> std::io::Result<()> {
