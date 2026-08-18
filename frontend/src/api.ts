@@ -64,4 +64,5 @@ export const api = {
 
   browse: (path: string) => req<DirEntry[]>(`/fs/browse?path=${encodeURIComponent(path)}`),
   validate: (path: string) => req<ValidateResponse>(`/fs/validate?path=${encodeURIComponent(path)}`, { method: 'POST' }),
+  mkdir: (path: string) => req<{ status: string }>('/fs/mkdir', { method: 'POST', body: JSON.stringify({ path }) }),
 };

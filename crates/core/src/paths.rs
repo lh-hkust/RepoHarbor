@@ -3,17 +3,17 @@ use crate::models::Settings;
 
 pub fn default_data_dir() -> PathBuf {
     if cfg!(target_os = "windows") {
-        dirs::data_dir().unwrap_or_else(|| PathBuf::from(".")).join("repomirror")
+        dirs::data_dir().unwrap_or_else(|| PathBuf::from(".")).join("repoharbor")
     } else if cfg!(target_os = "macos") {
-        dirs::data_dir().unwrap_or_else(|| PathBuf::from(".")).join("repomirror")
+        dirs::data_dir().unwrap_or_else(|| PathBuf::from(".")).join("repoharbor")
     } else {
-        dirs::data_dir().unwrap_or_else(|| PathBuf::from("~/.local/share")).join("repomirror")
+        dirs::data_dir().unwrap_or_else(|| PathBuf::from("~/.local/share")).join("repoharbor")
     }
 }
 
 pub fn resolve_db_path(settings: &Settings) -> PathBuf {
     let data_dir = settings.db_path.as_ref().map(PathBuf::from).unwrap_or_else(default_data_dir);
-    data_dir.join("repomirror.db")
+    data_dir.join("repoharbor.db")
 }
 
 pub fn resolve_cache_dir(settings: &Settings) -> PathBuf {

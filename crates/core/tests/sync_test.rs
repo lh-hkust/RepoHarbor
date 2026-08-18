@@ -1,8 +1,8 @@
 mod common;
 use common::*;
-use repomirror_core::sync::*;
-use repomirror_core::models::*;
-use repomirror_core::error::SyncException;
+use repoharbor_core::sync::*;
+use repoharbor_core::models::*;
+use repoharbor_core::error::SyncException;
 
 #[test]
 fn test_collect_files_excludes_git() {

@@ -3,8 +3,8 @@ use std::sync::Arc;
 use serde::Deserialize;
 use crate::state::AppState;
 use crate::routes::error::ApiError;
-use repomirror_core::models::RootDirectory;
-use repomirror_core::repository::RootDirectoryRepository;
+use repoharbor_core::models::RootDirectory;
+use repoharbor_core::repository::RootDirectoryRepository;
 
 #[derive(Deserialize)]
 pub struct CreateRootBody { pub path: String }

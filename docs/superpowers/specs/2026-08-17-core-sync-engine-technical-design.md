@@ -490,13 +490,13 @@ pub async fn create_items(
 pub fn default_data_dir() -> PathBuf {
     if cfg!(target_os = "windows") {
         dirs::data_dir().unwrap_or_else(|| PathBuf::from("."))
-            .join("repomirror")
+            .join("repoharbor")
     } else if cfg!(target_os = "macos") {
         dirs::data_dir().unwrap_or_else(|| PathBuf::from("."))
-            .join("repomirror")
+            .join("repoharbor")
     } else {
         dirs::data_dir().unwrap_or_else(|| PathBuf::from("~/.local/share"))
-            .join("repomirror")
+            .join("repoharbor")
     }
 }
 
@@ -505,7 +505,7 @@ pub fn resolve_db_path(settings: &Settings) -> PathBuf {
         .as_ref()
         .map(PathBuf::from)
         .unwrap_or_else(default_data_dir);
-    data_dir.join("repomirror.db")
+    data_dir.join("repoharbor.db")
 }
 
 pub fn resolve_cache_dir(settings: &Settings) -> PathBuf {

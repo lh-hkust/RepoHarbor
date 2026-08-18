@@ -1,4 +1,4 @@
-use repomirror_core::license::{identify_license, LicenseType};
+use repoharbor_core::license::{identify_license, LicenseType};
 
 #[test] fn test_mit() {
     assert_eq!(identify_license("MIT License\n\nPermission is hereby granted, free of charge"), LicenseType::Mit);

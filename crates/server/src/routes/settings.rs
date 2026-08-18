@@ -3,6 +3,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use crate::state::AppState;
 use crate::routes::error::ApiError;
+use repoharbor_core::paths;
 
 #[derive(Serialize)]
 pub struct SettingsResponse {
@@ -14,10 +15,12 @@ pub struct SettingsResponse {
 
 pub async fn get_settings(State(state): State<Arc<AppState>>) -> Result<Json<SettingsResponse>, ApiError> {
     let all = state.db.get_all().await?;
+    let settings = state.settings.read().unwrap();
+    let resolved_db_path = paths::resolve_db_path(&settings);
     Ok(Json(SettingsResponse {
         default_proxy: all.get("default_proxy").cloned(),
         cache_ttl_days: all.get("cache_ttl_days").and_then(|v| v.parse().ok()).unwrap_or(7),
-        db_path: all.get("db_path").cloned(),
+        db_path: Some(resolved_db_path.to_string_lossy().to_string()),
         pause_timeout_hours: all.get("pause_timeout_hours").and_then(|v| v.parse().ok()).unwrap_or(24),
         git_path: all.get("git_path").cloned(),
         theme: all.get("theme").cloned(),

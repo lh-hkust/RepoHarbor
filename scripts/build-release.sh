@@ -83,8 +83,8 @@ echo ""
 echo "[3/6] Building Rust server (release)..."
 
 cd "$ROOT"
-cargo build --release -p repomirror-server
-BINARY="$ROOT/target/release/repomirror-server"
+cargo build --release -p repoharbor-server
+BINARY="$ROOT/target/release/repoharbor-server"
 if [ ! -f "$BINARY" ]; then
     echo "  ERROR: Binary not found: $BINARY"
     exit 1
@@ -96,7 +96,7 @@ echo ""
 # ── 4. Prepare package directory ─────────────────────────────────────
 echo "[4/6] Preparing package directory..."
 
-PKG_NAME="repomirror-$VERSION-$PLATFORM-$ARCH"
+PKG_NAME="repoharbor-$VERSION-$PLATFORM-$ARCH"
 PKG_DIR="$ROOT/dist/$PKG_NAME"
 rm -rf "$PKG_DIR"
 mkdir -p "$PKG_DIR"
@@ -113,7 +113,7 @@ echo "  RepoHarbor is starting..."
 echo "  Open http://localhost:$PORT in your browser."
 echo "  Press Ctrl+C to stop the server."
 echo ""
-./repomirror-server --port $PORT
+./repoharbor-server --port $PORT
 LAUNCHER
 chmod +x "$PKG_DIR/start.sh"
 
@@ -128,7 +128,7 @@ GETTING STARTED
 ---------------
 
 1. Run start.sh to launch the server.
-   (Or run: ./repomirror-server --port $PORT)
+   (Or run: ./repoharbor-server --port $PORT)
 
 2. Open http://localhost:$PORT in your browser.
 
@@ -146,10 +146,10 @@ SYSTEM REQUIREMENTS
 
 DATA LOCATION
 -------------
-- Database: ~/.local/share/repomirror/repomirror.db  (Linux)
-             ~/Library/Application Support/repomirror/repomirror.db  (macOS)
-- Cache:    ~/.local/share/repomirror/cache/  (Linux)
-             ~/Library/Application Support/repomirror/cache/  (macOS)
+- Database: ~/.local/share/repoharbor/repoharbor.db  (Linux)
+             ~/Library/Application Support/repoharbor/repoharbor.db  (macOS)
+- Cache:    ~/.local/share/repoharbor/cache/  (Linux)
+             ~/Library/Application Support/repoharbor/cache/  (macOS)
 
 SUPPORT
 -------
@@ -175,7 +175,7 @@ echo "[6/6] Build complete!"
 echo ""
 echo "  Release package: $ARCHIVE"
 echo "  Package contents:"
-echo "    - repomirror-server  (server binary with embedded UI)"
+echo "    - repoharbor-server  (server binary with embedded UI)"
 echo "    - start.sh           (launcher script)"
 echo "    - README.txt         (user guide)"
 echo ""

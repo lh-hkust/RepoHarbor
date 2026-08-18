@@ -1,3 +1,3 @@
 fn main() {
-    println!("repomirror-desktop placeholder — Phase 5");
+    println!("repoharbor-desktop placeholder — Phase 5");
 }
