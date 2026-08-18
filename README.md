@@ -30,6 +30,10 @@ GitHub is the ocean of repositories. RepoHarbor is your local harbor where they 
 - Manual single-item synchronization and scope-aware batch synchronization.
 - Drag a sync item to another root directory or folder group, with an option to move its managed local destination too.
 - Multi-destination sync: deliver one source to multiple local folders via copy or symlink.
+- GitHub Releases sync: download release assets (binaries, archives) with platform and format filtering.
+- Release filter: per-item rules for platforms (win/linux/macos), formats (exe/msi/dmg/zip/tar.gz/rpm/deb), and version retention.
+- Glob-pattern exclude rules: exclude files matching patterns like `*.tmp`, `.git/*`, `node_modules`.
+- Per-item HTTP proxy: route individual sync items through a proxy without affecting others.
 - Config import/export, persistent light/dark appearance, and no account or token storage.
 - Scheduled sync with per-item frequency (hourly, daily, weekly, or cron).
 - Run logs with filtering, sorting, and failure classification.
@@ -104,6 +108,16 @@ Toggle **Mirror** on an item. In mirror mode, files that no longer exist in the 
 ### Step 6: Multi-Destination (Optional)
 
 Add additional destinations (copy or symlink mode) to deliver the same source to multiple folders. Each item can have at most one **direct** destination and unlimited copy/symlink destinations.
+
+### Step 7: GitHub Releases (Optional)
+
+For release-type items, RepoHarbor can download GitHub Release assets (binaries, archives) alongside the repository. Use the **Release Filter** button to configure:
+
+- **Platforms:** Filter by target OS (Windows, Linux, macOS)
+- **Formats:** Filter by file extension (exe, msi, dmg, zip, tar.gz, rpm, deb)
+- **Keep Versions:** Limit to the N most recent releases
+
+Assets are downloaded to a `_releases/` subfolder within the item's destination.
 
 ## Configuration
 
@@ -264,7 +278,7 @@ All endpoints are prefixed with `/api`. Responses are JSON. Errors return `{ "er
 | `POST` | `/api/items` | Create sync items from GitHub URLs (body: `{ "urls": [...], "rootId": "...", "folderGroup": "..." }`) |
 | `GET` | `/api/items` | List items (query: `?rootId=&folderGroup=&status=`) |
 | `GET` | `/api/items/:id` | Get item details |
-| `PATCH` | `/api/items/:id` | Update item (mirror, proxy, excludePatterns, branch) |
+| `PATCH` | `/api/items/:id` | Update item (mirror, proxy, excludePatterns, branch, releaseFilter) |
 | `DELETE` | `/api/items/:id` | Delete item |
 | `POST` | `/api/items/:id/move` | Move item to another group (body: `{ "rootId": "...", "folderGroup": "...", "moveFiles": bool }`) |
 
@@ -284,6 +298,13 @@ All endpoints are prefixed with `/api`. Responses are JSON. Errors return `{ "er
 | `POST` | `/api/sync/preview` | Preview sync changes (body: `{ "itemIds": [...] }`) |
 | `POST` | `/api/sync/execute` | Execute sync (body: `{ "previewId": "...", "force": bool }`) |
 | `POST` | `/api/sync/cancel` | Cancel a preview (body: `{ "previewId": "..." }`) |
+
+### GitHub Releases
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/api/releases/list?owner=...&repo=...` | List recent releases from a GitHub repo |
+| `POST` | `/api/releases/sync` | Download release assets for an item (body: `{ "itemId": "..." }`) |
 
 ### Settings
 
@@ -352,6 +373,7 @@ If exceptions exist, `POST /api/sync/execute` with `force: true` is required to 
       "mirror": false,
       "proxy": null,
       "excludePatterns": [],
+      "releaseFilter": null,
       "destinations": [
         { "rootId": "root-1", "folderGroup": "tools/browser", "destinationName": "react", "mode": "direct" }
       ],
@@ -365,6 +387,17 @@ If exceptions exist, `POST /api/sync/execute` with `force: true` is required to 
 ```
 
 **v3 → v4 Migration:** v3 configs are auto-migrated. Each v3 item's `rootId`/`folderGroup`/`destinationName` are wrapped into a `destinations` array with `mode: "direct"`. The `llm.apiKey` field is always dropped during migration.
+
+## Roadmap
+
+| Phase | Name | Status | Key Features |
+|-------|------|--------|--------------|
+| 1 | Core Sync Engine | **Done** | Root/group/item CRUD, git clone/pull, preview-then-confirm sync, mirror mode, drag-and-drop move, config import/export |
+| 2 | Extended Sync | **Done** | GitHub Releases sync, multi-destination (copy/symlink), glob exclude patterns, per-item proxy, release filter (platform/format/version) |
+| 3 | Operations | Planned | Scheduled sync (cron), run logging with filtering, full settings management |
+| 4 | Intelligence | Planned | LLM-assisted safety checks (mass deletion, license change, suspicious artifacts) |
+| 5 | Desktop App | Planned | Tauri 2 wrapper for native desktop experience |
+| 6 | Browser Extension | Planned | One-click mirror from GitHub page |
 
 ## License
 
