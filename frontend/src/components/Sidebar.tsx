@@ -2,6 +2,7 @@ import { useConfig } from '../context/ConfigContext';
 import { FolderTree } from './FolderTree';
 import { useState } from 'react';
 import { FolderPickerModal } from './FolderPickerModal';
+import { MoveConfirmModal } from './MoveConfirmModal';
 import { api } from '../api';
 
 export function Sidebar({ onToast }: { onToast: (toast: { message: string; type: 'success' | 'error' }) => void }) {
@@ -9,16 +10,22 @@ export function Sidebar({ onToast }: { onToast: (toast: { message: string; type:
   const [showPicker, setShowPicker] = useState(false);
   const [selectedRoot, setSelectedRoot] = useState<string | null>(null);
   const [selectedGroup, setSelectedGroup] = useState<string | null>(null);
+  const [moveTarget, setMoveTarget] = useState<{ itemId: string; rootId: string } | null>(null);
 
-  const handleMoveItem = async (itemId: string, rootId: string) => {
-    if (!confirm('Move this source to the selected root? Local files will be moved.')) return;
+  const handleMoveItem = (itemId: string, rootId: string) => {
+    setMoveTarget({ itemId, rootId });
+  };
+
+  const handleMoveConfirm = async (moveFiles: boolean) => {
+    if (!moveTarget) return;
+    const { itemId, rootId } = moveTarget;
+    setMoveTarget(null);
     try {
-      const res = await api.moveItem(itemId, rootId, '', true);
-      if (res.status === 'warning') {
-        onToast({ message: `Moved (with warning): ${res.warning}`, type: 'error' });
-      } else {
-        onToast({ message: 'Source moved successfully', type: 'success' });
-      }
+      await api.moveItem(itemId, rootId, '', moveFiles);
+      onToast({
+        message: moveFiles ? 'Move started (files moving in background)' : 'Source moved (task only)',
+        type: 'success',
+      });
       await refreshItems({ root_id: rootId });
     } catch (e) {
       onToast({ message: `Failed to move: ${e instanceof Error ? e.message : e}`, type: 'error' });
@@ -55,6 +62,9 @@ export function Sidebar({ onToast }: { onToast: (toast: { message: string; type:
           }}
           onClose={() => setShowPicker(false)}
         />
+      )}
+      {moveTarget && (
+        <MoveConfirmModal onConfirm={handleMoveConfirm} onClose={() => setMoveTarget(null)} />
       )}
     </div>
   );
