@@ -48,6 +48,7 @@ pub async fn create_items(State(state): State<Arc<AppState>>, Json(req): Json<Cr
             source_url: parsed.source_url, repo_url: parsed.repo_url,
             branch: parsed.branch, source_path: parsed.source_path,
             item_type: parsed.item_type, mirror: false, proxy: None, exclude_patterns: vec![],
+            release_filter: None,
         }).await?;
         let dest_db: &dyn DestinationRepository = &*state.db;
         if let Err(e) = dest_db.create(&item.id, NewDestination {

@@ -52,3 +52,29 @@ body { margin: 0; font-family: system-ui, sans-serif; background: var(--bg-prima
 .status-icon.failed { background: var(--danger); }
 .status-icon.pending { background: var(--warning); }
 .status-icon.never { background: var(--bg-tertiary); }
+
+.modal-content { background: var(--bg-primary); padding: 24px; border-radius: 8px; min-width: 400px; max-width: 500px; }
+.filter-section { margin-bottom: 16px; }
+.filter-label { display: block; font-weight: 600; margin-bottom: 6px; }
+.filter-hint { margin-left: 8px; color: var(--text-secondary); font-size: 0.85em; }
+.checkbox-group { display: flex; flex-wrap: wrap; gap: 12px; }
+.checkbox-label { display: flex; align-items: center; gap: 4px; cursor: pointer; }
+.number-input { width: 80px; padding: 4px 8px; border: 1px solid var(--border-color); border-radius: 4px; background: var(--bg-primary); color: var(--text-primary); }
+.detail-row { margin: 4px 0; }
+.detail-row span { color: var(--text-secondary); font-weight: 600; margin-right: 8px; }
+.detail-section { margin: 12px 0; padding: 8px 0; border-top: 1px solid var(--border-color); }
+.detail-label { display: block; font-weight: 600; margin-bottom: 4px; }
+.input-row { display: flex; gap: 8px; align-items: center; }
+.text-input { flex: 1; padding: 4px 8px; border: 1px solid var(--border-color); border-radius: 4px; background: var(--bg-primary); color: var(--text-primary); }
+.select-input { padding: 4px 8px; border: 1px solid var(--border-color); border-radius: 4px; background: var(--bg-primary); color: var(--text-primary); }
+.btn-small { padding: 2px 8px; font-size: 0.85em; }
+.dest-list { margin: 8px 0; }
+.dest-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+.dest-mode { padding: 2px 8px; border-radius: 3px; font-size: 0.8em; font-weight: 600; }
+.dest-mode-direct { background: var(--accent); color: white; }
+.dest-mode-copy { background: var(--success); color: white; }
+.dest-mode-symlink { background: var(--warning); color: white; }
+.dest-path { flex: 1; font-family: monospace; font-size: 0.9em; }
+.dest-add-form { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 8px; }
+.dest-add-form .text-input, .dest-add-form .select-input { width: auto; min-width: 80px; }
+.filter-summary { display: block; margin-top: 4px; font-size: 0.85em; color: var(--text-secondary); }

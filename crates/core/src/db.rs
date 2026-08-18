@@ -66,11 +66,12 @@ impl SyncItemRepository for SqliteRepository {
     async fn create(&self, item: NewSyncItem) -> Result<SyncItem, DbError> {
         let id = uuid::Uuid::new_v4().to_string();
         let excludes = serde_json::to_string(&item.exclude_patterns).unwrap_or_default();
-        sqlx::query(r#"INSERT INTO sync_items (id, source_url, repo_url, branch, source_path, item_type, mirror, proxy, exclude_patterns)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"#)
+        let release_filter = item.release_filter.as_ref().map(|f| serde_json::to_string(f).unwrap_or_default());
+        sqlx::query(r#"INSERT INTO sync_items (id, source_url, repo_url, branch, source_path, item_type, mirror, proxy, exclude_patterns, release_filter)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"#)
             .bind(&id).bind(&item.source_url).bind(&item.repo_url).bind(&item.branch)
             .bind(&item.source_path).bind(&item.item_type).bind(item.mirror)
-            .bind(&item.proxy).bind(&excludes).execute(&self.pool).await?;
+            .bind(&item.proxy).bind(&excludes).bind(&release_filter).execute(&self.pool).await?;
         SyncItemRepository::get(self, &id).await?.ok_or_else(|| DbError::NotFound(id))
     }
     async fn get(&self, id: &str) -> Result<Option<SyncItem>, DbError> {
@@ -112,8 +113,13 @@ impl SyncItemRepository for SqliteRepository {
         let excludes = patch.exclude_patterns
             .map(|p| serde_json::to_string(&p).unwrap_or_default())
             .unwrap_or_else(|| serde_json::to_string(&item.exclude_patterns).unwrap_or_default());
-        sqlx::query("UPDATE sync_items SET mirror = ?, proxy = ?, branch = ?, exclude_patterns = ? WHERE id = ?")
-            .bind(mirror).bind(&proxy).bind(&branch).bind(&excludes).bind(id).execute(&self.pool).await?;
+        let release_filter = match &patch.release_filter {
+            Some(Some(f)) => Some(serde_json::to_string(f).unwrap_or_default()),
+            Some(None) => None,
+            None => item.release_filter.as_ref().map(|f| serde_json::to_string(f).unwrap_or_default()),
+        };
+        sqlx::query("UPDATE sync_items SET mirror = ?, proxy = ?, branch = ?, exclude_patterns = ?, release_filter = ? WHERE id = ?")
+            .bind(mirror).bind(&proxy).bind(&branch).bind(&excludes).bind(&release_filter).bind(id).execute(&self.pool).await?;
         SyncItemRepository::get(self, id).await?.ok_or_else(|| DbError::NotFound(id.to_string()))
     }
     async fn delete(&self, id: &str) -> Result<(), DbError> {
@@ -218,6 +224,7 @@ impl ConfigRepository for SqliteRepository {
                 source_url: item.source_url, repo_url: item.repo_url, branch: item.branch,
                 source_path: item.source_path, item_type: item.item_type, mirror: item.mirror,
                 proxy: item.proxy, exclude_patterns: item.exclude_patterns,
+                release_filter: item.release_filter,
                 destinations: config_dests, schedule: None,
             });
         }
@@ -252,11 +259,12 @@ impl ConfigRepository for SqliteRepository {
         for item in &config.items {
             let id = uuid::Uuid::new_v4().to_string();
             let excludes = serde_json::to_string(&item.exclude_patterns).unwrap_or_default();
-            sqlx::query(r#"INSERT INTO sync_items (id, source_url, repo_url, branch, source_path, item_type, mirror, proxy, exclude_patterns)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"#)
+            let release_filter = item.release_filter.as_ref().map(|f| serde_json::to_string(f).unwrap_or_default());
+            sqlx::query(r#"INSERT INTO sync_items (id, source_url, repo_url, branch, source_path, item_type, mirror, proxy, exclude_patterns, release_filter)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"#)
                 .bind(&id).bind(&item.source_url).bind(&item.repo_url).bind(&item.branch)
                 .bind(&item.source_path).bind(&item.item_type).bind(item.mirror)
-                .bind(&item.proxy).bind(&excludes).execute(&mut *tx).await?;
+                .bind(&item.proxy).bind(&excludes).bind(&release_filter).execute(&mut *tx).await?;
             for dest in &item.destinations {
                 let dest_id = uuid::Uuid::new_v4().to_string();
                 sqlx::query("INSERT INTO destinations (id, item_id, root_id, folder_group, destination_name, mode) VALUES (?, ?, ?, ?, ?, ?)")
@@ -287,6 +295,10 @@ impl DatabaseRepository for SqliteRepository {}
 fn row_to_sync_item(r: &sqlx::sqlite::SqliteRow) -> SyncItem {
     let excludes_str: String = r.get("exclude_patterns");
     let exclude_patterns: Vec<String> = serde_json::from_str(&excludes_str).unwrap_or_default();
+    let release_filter_str: Option<String> = r.try_get("release_filter").ok().flatten();
+    let release_filter: Option<ReleaseFilter> = release_filter_str
+        .filter(|s| !s.is_empty())
+        .and_then(|s| serde_json::from_str(&s).ok());
     let last_synced: Option<String> = r.get("last_synced_at");
     let created_at_str: String = r.get("created_at");
     let created_at = chrono::NaiveDateTime::parse_from_str(&created_at_str, "%Y-%m-%d %H:%M:%S")
@@ -296,6 +308,7 @@ fn row_to_sync_item(r: &sqlx::sqlite::SqliteRow) -> SyncItem {
         id: r.get("id"), source_url: r.get("source_url"), repo_url: r.get("repo_url"),
         branch: r.get("branch"), source_path: r.get("source_path"), item_type: r.get("item_type"),
         mirror: r.get("mirror"), proxy: r.get("proxy"), exclude_patterns,
+        release_filter,
         last_status: r.get("last_status"),
         last_synced_at: last_synced.and_then(|s| {
             chrono::NaiveDateTime::parse_from_str(&s, "%Y-%m-%d %H:%M:%S")

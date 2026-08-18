@@ -11,10 +11,24 @@ pub struct RootDirectory { pub id: String, pub path: String }
 pub struct FolderGroup { pub root_id: String, pub path: String }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReleaseFilter {
+    pub platforms: Vec<String>,
+    pub formats: Vec<String>,
+    pub keep_versions: u32,
+}
+
+impl Default for ReleaseFilter {
+    fn default() -> Self {
+        Self { platforms: Vec::new(), formats: Vec::new(), keep_versions: 3 }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SyncItem {
     pub id: String, pub source_url: String, pub repo_url: String,
     pub branch: String, pub source_path: String, pub item_type: String,
     pub mirror: bool, pub proxy: Option<String>, pub exclude_patterns: Vec<String>,
+    pub release_filter: Option<ReleaseFilter>,
     pub last_status: Option<String>, pub last_synced_at: Option<DateTime<Utc>>,
     pub last_commit: Option<String>, pub created_at: DateTime<Utc>,
 }
@@ -41,6 +55,7 @@ pub struct NewSyncItem {
     pub source_url: String, pub repo_url: String, pub branch: String,
     pub source_path: String, pub item_type: String, pub mirror: bool,
     pub proxy: Option<String>, pub exclude_patterns: Vec<String>,
+    pub release_filter: Option<ReleaseFilter>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -48,10 +63,28 @@ pub struct ItemFilter {
     pub root_id: Option<String>, pub folder_group: Option<String>, pub status: Option<String>,
 }
 
+mod double_option {
+    use serde::{Deserialize, Deserializer, Serializer};
+    pub fn serialize<S, T>(value: &Option<Option<T>>, serializer: S) -> Result<S::Ok, S::Error>
+    where S: Serializer, T: serde::Serialize {
+        match value {
+            None | Some(None) => serializer.serialize_none(),
+            Some(Some(v)) => serde::Serialize::serialize(v, serializer),
+        }
+    }
+    pub fn deserialize<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+    where D: Deserializer<'de>, T: serde::Deserialize<'de> {
+        let opt = Option::<T>::deserialize(deserializer)?;
+        Ok(Some(opt))
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct ItemPatch {
     pub mirror: Option<bool>, pub proxy: Option<String>,
     pub exclude_patterns: Option<Vec<String>>, pub branch: Option<String>,
+    #[serde(default, with = "double_option")]
+    pub release_filter: Option<Option<ReleaseFilter>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

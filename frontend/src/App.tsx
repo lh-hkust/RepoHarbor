@@ -40,7 +40,7 @@ function AppInner() {
           </div>
         </div>
         <ItemList onSelectItem={setSelectedItem} onToast={setToast} />
-        <DetailPanel itemId={selectedItem} />
+        <DetailPanel itemId={selectedItem} onToast={setToast} />
       </div>
       {showAdd && <AddSourcesModal onClose={() => setShowAdd(false)} />}
       {showSettings && <SettingsModal onClose={() => setShowSettings(false)} />}
