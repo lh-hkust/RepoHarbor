@@ -41,6 +41,17 @@ impl GitCommand {
         Ok(())
     }
 
+    pub fn sparse_checkout_disable(&self, repo_dir: &Path) -> Result<(), SyncError> {
+        let mut cmd = self.base_command(Some(repo_dir));
+        cmd.args(["sparse-checkout", "disable"]);
+        let output = cmd.output().map_err(|e| SyncError::Other(anyhow::anyhow!("git failed: {}", e)))?;
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            return Err(SyncError::from_git_stderr(&stderr, output.status.code().unwrap_or(-1)));
+        }
+        Ok(())
+    }
+
     pub fn rev_parse_head(&self, repo_dir: &Path) -> Result<String, SyncError> {
         let mut cmd = self.base_command(Some(repo_dir));
         cmd.args(["rev-parse", "HEAD"]);
