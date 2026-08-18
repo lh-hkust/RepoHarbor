@@ -16,7 +16,9 @@ pub fn prepare_source(item: &SyncItem, cache_dir: &Path, proxy: Option<&str>) ->
     std::fs::create_dir_all(&item_cache_dir).map_err(|e| SyncError::Other(anyhow::anyhow!("create cache dir: {}", e)))?;
     let git = GitCommand::new(None);
     let commit = git.clone_shallow(&item.repo_url, &item.branch, &item_cache_dir, proxy)?;
-    if !item.source_path.is_empty() {
+    if item.source_path.is_empty() {
+        git.sparse_checkout_disable(&item_cache_dir)?;
+    } else {
         git.sparse_checkout_set(&item_cache_dir, &item.source_path)?;
     }
     let source_dir = if item.source_path.is_empty() {
