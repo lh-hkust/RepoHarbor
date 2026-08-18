@@ -44,8 +44,16 @@ pub fn collect_files(dir: &Path) -> Vec<PathBuf> {
 }
 
 fn is_excluded(path: &Path, excludes: &[String]) -> bool {
+    if excludes.is_empty() { return false; }
     let path_str = path.to_string_lossy();
-    excludes.iter().any(|e| path_str.contains(e))
+    let path_str = path_str.replace('\\', "/");
+    excludes.iter().any(|pattern| {
+        if let Ok(glob_pat) = glob::Pattern::new(pattern) {
+            glob_pat.matches(&path_str) || glob_pat.matches_path(path)
+        } else {
+            path_str.contains(pattern)
+        }
+    })
 }
 
 fn files_equal(a: &Path, b: &Path) -> bool {
@@ -136,4 +144,74 @@ pub fn detect_exceptions(changes: &[PreviewChange], source: &Path, dest: &Path) 
         exceptions.push(exc);
     }
     exceptions
+}
+
+pub fn apply_multi_destination(
+    primary_dest: &Path,
+    secondary_dests: &[(std::path::PathBuf, String)],
+) -> Vec<(String, Result<(), SyncError>)> {
+    let mut results = Vec::new();
+    for (dest_path, mode) in secondary_dests {
+        let result = match mode.as_str() {
+            "copy" => copy_dir_recursive(primary_dest, dest_path),
+            "symlink" => create_symlink(primary_dest, dest_path),
+            _ => Ok(()),
+        };
+        let mode_label = if mode == "symlink" { "symlink".to_string() } else { "copy".to_string() };
+        results.push((mode_label, result));
+    }
+    results
+}
+
+fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<(), SyncError> {
+    if let Some(parent) = dst.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| SyncError::Other(anyhow::anyhow!("mkdir: {}", e)))?;
+    }
+    if dst.exists() {
+        std::fs::remove_dir_all(dst).map_err(|e| SyncError::Other(anyhow::anyhow!("remove old copy: {}", e)))?;
+    }
+    std::fs::create_dir_all(dst).map_err(|e| SyncError::Other(anyhow::anyhow!("create dest dir: {}", e)))?;
+    for entry in WalkDir::new(src).into_iter().filter_map(|e| e.ok()) {
+        let rel = entry.path().strip_prefix(src).unwrap_or(entry.path());
+        let target = dst.join(rel);
+        if entry.file_type().is_dir() {
+            std::fs::create_dir_all(&target).map_err(|e| SyncError::Other(anyhow::anyhow!("mkdir: {}", e)))?;
+        } else if entry.file_type().is_file() {
+            if let Some(parent) = target.parent() {
+                std::fs::create_dir_all(parent).map_err(|e| SyncError::Other(anyhow::anyhow!("mkdir: {}", e)))?;
+            }
+            std::fs::copy(entry.path(), &target).map_err(|e| SyncError::Other(anyhow::anyhow!("copy: {}", e)))?;
+        }
+    }
+    Ok(())
+}
+
+fn create_symlink(src: &Path, dst: &Path) -> Result<(), SyncError> {
+    if let Some(parent) = dst.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| SyncError::Other(anyhow::anyhow!("mkdir: {}", e)))?;
+    }
+    if dst.exists() || dst.symlink_metadata().is_ok() {
+        #[cfg(windows)]
+        {
+            if dst.is_dir() {
+                let _ = std::fs::remove_dir_all(dst);
+            } else {
+                let _ = std::fs::remove_file(dst);
+            }
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = std::fs::remove_file(dst);
+        }
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs;
+        fs::symlink_dir(src, dst).map_err(|e| SyncError::Other(anyhow::anyhow!("symlink (junction): {}", e)))?;
+    }
+    #[cfg(not(windows))]
+    {
+        std::os::unix::fs::symlink(src, dst).map_err(|e| SyncError::Other(anyhow::anyhow!("symlink: {}", e)))?;
+    }
+    Ok(())
 }

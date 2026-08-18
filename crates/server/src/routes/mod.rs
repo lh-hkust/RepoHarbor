@@ -4,6 +4,7 @@ pub mod groups;
 pub mod items;
 pub mod destinations;
 pub mod sync;
+pub mod releases;
 pub mod filesystem;
 pub mod settings;
 pub mod error;
@@ -33,6 +34,8 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         .route("/api/sync/preview", post(sync::preview))
         .route("/api/sync/execute", post(sync::execute))
         .route("/api/sync/cancel", post(sync::cancel))
+        .route("/api/releases/list", get(releases::list_releases))
+        .route("/api/releases/sync", post(releases::sync_releases))
         .fallback(crate::embed::serve_static)
         .with_state(state)
 }

@@ -5,7 +5,7 @@ use crate::state::AppState;
 use crate::routes::error::ApiError;
 use repoharbor_core::models::*;
 use repoharbor_core::repository::{SyncItemRepository, DestinationRepository, RootDirectoryRepository};
-use repoharbor_core::sync::{prepare_source, compare_trees, apply_sync, detect_exceptions};
+use repoharbor_core::sync::{prepare_source, compare_trees, apply_sync, detect_exceptions, apply_multi_destination};
 use uuid::Uuid;
 use chrono::Utc;
 
@@ -100,6 +100,22 @@ pub async fn execute(State(state): State<Arc<AppState>>, Json(req): Json<Execute
             return Err(ApiError::from(e));
         }
     };
+
+    let all_dests = dest_db.list_by_item(&cached.item_id).await?;
+    let mut secondary_dests: Vec<(std::path::PathBuf, String)> = Vec::new();
+    for d in &all_dests {
+        if d.mode == "direct" { continue; }
+        if let Some(root) = root_db.get(&d.root_id).await? {
+            let path = std::path::PathBuf::from(&root.path)
+                .join(&d.folder_group)
+                .join(&d.destination_name);
+            secondary_dests.push((path, d.mode.clone()));
+        }
+    }
+    if !secondary_dests.is_empty() {
+        apply_multi_destination(&dest_dir, &secondary_dests);
+    }
+
     item_db.update_status(&cached.item_id, "success", Some(&cached.commit)).await?;
     state.preview_cache.lock().await.remove(&req.preview_id);
     Ok(Json(ExecuteResponse { result, status: "success".into() }))
