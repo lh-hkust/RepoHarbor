@@ -98,6 +98,7 @@ pub async fn move_item(State(state): State<Arc<AppState>>, Path(id): Path<String
         .ok_or_else(|| ApiError::NotFound("Old root not found".into()))?;
     let new_root = root_db.get(&body.root_id).await?
         .ok_or_else(|| ApiError::NotFound("New root not found".into()))?;
+    let mut warning = String::new();
     if body.move_files {
         let old_dir = std::path::PathBuf::from(&old_root.path)
             .join(&old_dest.folder_group)
@@ -107,16 +108,24 @@ pub async fn move_item(State(state): State<Arc<AppState>>, Path(id): Path<String
             .join(&old_dest.destination_name);
         if old_dir.exists() {
             if let Some(parent) = new_dir.parent() {
-                std::fs::create_dir_all(parent)
-                    .map_err(|e| ApiError::BadRequest(format!("Failed to create target directory: {}", e)))?;
+                if let Err(e) = std::fs::create_dir_all(parent) {
+                    warning = format!("Could not create target directory: {}", e);
+                }
             }
-            move_dir(&old_dir, &new_dir)
-                .map_err(|e| ApiError::BadRequest(format!("Failed to move files: {}", e)))?;
+            if warning.is_empty() {
+                if let Err(e) = move_dir(&old_dir, &new_dir) {
+                    warning = format!("Files not moved: {}", e);
+                }
+            }
         }
     }
     let db: &dyn SyncItemRepository = &*state.db;
     db.move_item(&id, &body.root_id, &body.folder_group, body.move_files).await?;
-    Ok(Json(serde_json::json!({"status": "ok"})))
+    if warning.is_empty() {
+        Ok(Json(serde_json::json!({"status": "ok"})))
+    } else {
+        Ok(Json(serde_json::json!({"status": "warning", "warning": warning})))
+    }
 }
 
 fn move_dir(src: &std::path::Path, dst: &std::path::Path) -> std::io::Result<()> {
@@ -124,7 +133,7 @@ fn move_dir(src: &std::path::Path, dst: &std::path::Path) -> std::io::Result<()>
         Ok(()) => Ok(()),
         Err(_) => {
             copy_dir_recursive(src, dst)?;
-            std::fs::remove_dir_all(src)?;
+            remove_dir_all_force(src)?;
             Ok(())
         }
     }
@@ -142,5 +151,43 @@ fn copy_dir_recursive(src: &std::path::Path, dst: &std::path::Path) -> std::io::
             std::fs::copy(&src_path, &dst_path)?;
         }
     }
+    Ok(())
+}
+
+fn remove_dir_all_force(path: &std::path::Path) -> std::io::Result<()> {
+    if path.is_dir() {
+        for entry in std::fs::read_dir(path)? {
+            let entry = entry?;
+            let p = entry.path();
+            if p.is_dir() {
+                remove_dir_all_force(&p)?;
+            } else {
+                clear_readonly(&p)?;
+                let _ = std::fs::remove_file(&p);
+            }
+        }
+        std::fs::remove_dir(path)?;
+    } else {
+        clear_readonly(path)?;
+        let _ = std::fs::remove_file(path);
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn clear_readonly(path: &std::path::Path) -> std::io::Result<()> {
+    use std::os::windows::fs::MetadataExt;
+    let metadata = std::fs::metadata(path)?;
+    const READONLY: u32 = 0x1;
+    if metadata.file_attributes() & READONLY != 0 {
+        let mut perms = metadata.permissions();
+        perms.set_readonly(false);
+        std::fs::set_permissions(path, perms)?;
+    }
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn clear_readonly(_path: &std::path::Path) -> std::io::Result<()> {
     Ok(())
 }

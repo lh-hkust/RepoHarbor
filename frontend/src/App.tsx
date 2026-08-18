@@ -30,7 +30,7 @@ function AppInner() {
 
   return (
     <div className="app">
-      <Sidebar />
+      <Sidebar onToast={setToast} />
       <div className="main">
         <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px' }}>
           <button className="btn btn-primary" onClick={() => setShowAdd(true)}>+ Add Sources</button>
