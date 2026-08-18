@@ -17,9 +17,9 @@ fn parse_github_url(url: &str) -> Result<ParsedUrl, ApiError> {
     }
     let parts: Vec<&str> = url.strip_prefix("https://github.com/").unwrap().splitn(4, '/').collect();
     if parts.len() < 2 { return Err(ApiError::BadRequest("Invalid GitHub URL".into())); }
-    let (owner, repo) = (parts[0], parts[1]);
+    let (owner, repo) = (parts[0], parts[1].trim_end_matches(".git"));
     let repo_url = format!("https://github.com/{}/{}", owner, repo);
-    let repo_name = repo.to_string();
+    let repo_name = format!("{}/{}", owner, repo);
     let mut branch = String::new();
     let mut source_path = String::new();
     let mut item_type = "repo".to_string();
@@ -39,6 +39,10 @@ pub async fn create_items(State(state): State<Arc<AppState>>, Json(req): Json<Cr
     for url in &req.urls {
         let parsed = parse_github_url(url)?;
         let item_db: &dyn SyncItemRepository = &*state.db;
+        if let Some(existing) = item_db.find_by_repo_url(&parsed.repo_url).await? {
+            items.push(existing);
+            continue;
+        }
         let item = item_db.create(NewSyncItem {
             source_url: parsed.source_url, repo_url: parsed.repo_url,
             branch: parsed.branch, source_path: parsed.source_path,
