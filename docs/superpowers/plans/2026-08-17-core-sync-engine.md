@@ -38,7 +38,7 @@ base-ref: 79dfc5e51dc7be13552348029c66f94299de1214
 ## File Structure
 
 ```
-RepoMirror/
+repoharbor/
 ├── Cargo.toml                          # workspace root
 ├── crates/
 │   ├── core/
@@ -146,7 +146,7 @@ mime_guess = "2"
 
 ```toml
 [package]
-name = "repomirror-core"
+name = "repoharbor-core"
 version = "0.1.0"
 edition = "2021"
 
@@ -183,12 +183,12 @@ pub mod sync;
 
 ```toml
 [package]
-name = "repomirror-server"
+name = "repoharbor-server"
 version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-repomirror-core = { path = "../core" }
+repoharbor-core = { path = "../core" }
 tokio = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -213,7 +213,7 @@ reqwest = { version = "0.12", features = ["json"] }
 
 ```rust
 fn main() {
-    println!("repomirror-server placeholder");
+    println!("repoharbor-server placeholder");
 }
 ```
 
@@ -221,14 +221,14 @@ fn main() {
 
 ```toml
 [package]
-name = "repomirror-desktop"
+name = "repoharbor-desktop"
 version = "0.1.0"
 edition = "2021"
 ```
 
 ```rust
 fn main() {
-    println!("repomirror-desktop placeholder — Phase 5");
+    println!("repoharbor-desktop placeholder — Phase 5");
 }
 ```
 
@@ -488,17 +488,17 @@ use crate::models::Settings;
 
 pub fn default_data_dir() -> PathBuf {
     if cfg!(target_os = "windows") {
-        dirs::data_dir().unwrap_or_else(|| PathBuf::from(".")).join("repomirror")
+        dirs::data_dir().unwrap_or_else(|| PathBuf::from(".")).join("repoharbor")
     } else if cfg!(target_os = "macos") {
-        dirs::data_dir().unwrap_or_else(|| PathBuf::from(".")).join("repomirror")
+        dirs::data_dir().unwrap_or_else(|| PathBuf::from(".")).join("repoharbor")
     } else {
-        dirs::data_dir().unwrap_or_else(|| PathBuf::from("~/.local/share")).join("repomirror")
+        dirs::data_dir().unwrap_or_else(|| PathBuf::from("~/.local/share")).join("repoharbor")
     }
 }
 
 pub fn resolve_db_path(settings: &Settings) -> PathBuf {
     let data_dir = settings.db_path.as_ref().map(PathBuf::from).unwrap_or_else(default_data_dir);
-    data_dir.join("repomirror.db")
+    data_dir.join("repoharbor.db")
 }
 
 pub fn resolve_cache_dir(settings: &Settings) -> PathBuf {
@@ -623,7 +623,7 @@ pub fn detect_license_change(
 - [x] **Step 3: Write failing tests for license identification**
 
 ```rust
-use repomirror_core::license::{identify_license, LicenseType};
+use repoharbor_core::license::{identify_license, LicenseType};
 
 #[test] fn test_mit() {
     assert_eq!(identify_license("MIT License\n\nPermission is hereby granted, free of charge"), LicenseType::Mit);
@@ -665,7 +665,7 @@ use repomirror_core::license::{identify_license, LicenseType};
 
 - [x] **Step 4: Run tests**
 
-Run: `cargo test --package repomirror-core --test license_test`
+Run: `cargo test --package repoharbor-core --test license_test`
 Expected: All 12 tests PASS
 
 - [x] **Step 5: Commit**
@@ -865,7 +865,7 @@ pub fn config_to_settings(config: &Config) -> Settings {
 - [x] **Step 2: Write failing tests**
 
 ```rust
-use repomirror_core::config::*;
+use repoharbor_core::config::*;
 
 fn valid_v4() -> &'static str {
     r#"{"schemaVersion":4,"settings":{"cacheTtlDays":7,"pauseTimeoutHours":24},
@@ -919,7 +919,7 @@ fn valid_v4() -> &'static str {
 
 - [x] **Step 3: Run tests**
 
-Run: `cargo test --package repomirror-core --test config_test`
+Run: `cargo test --package repoharbor-core --test config_test`
 Expected: All 7 tests PASS
 
 - [x] **Step 4: Commit**
@@ -1394,7 +1394,7 @@ fn row_to_sync_item(r: &sqlx::sqlite::SqliteRow) -> SyncItem {
 
 ```rust
 // crates/core/tests/common.rs
-use repomirror_core::db::SqliteRepository;
+use repoharbor_core::db::SqliteRepository;
 use std::process::Command;
 use tempfile::TempDir;
 
@@ -1426,8 +1426,8 @@ pub fn commit_file(dir: &std::path::Path, name: &str, content: &str) {
 // crates/core/tests/db_test.rs
 mod common;
 use common::setup_test_db;
-use repomirror_core::models::*;
-use repomirror_core::repository::*;
+use repoharbor_core::models::*;
+use repoharbor_core::repository::*;
 
 #[tokio::test]
 async fn test_root_crud() {
@@ -1499,7 +1499,7 @@ async fn test_cascade_delete() {
 
 - [x] **Step 6: Run tests**
 
-Run: `cargo test --package repomirror-core --test db_test`
+Run: `cargo test --package repoharbor-core --test db_test`
 Expected: All 5 tests PASS
 
 - [x] **Step 7: Commit**
@@ -1750,8 +1750,8 @@ pub fn detect_exceptions(changes: &[PreviewChange], source: &Path, dest: &Path) 
 // crates/core/tests/sync_test.rs
 mod common;
 use common::*;
-use repomirror_core::sync::*;
-use repomirror_core::models::*;
+use repoharbor_core::sync::*;
+use repoharbor_core::models::*;
 
 #[test]
 fn test_collect_files_excludes_git() {
@@ -1844,7 +1844,7 @@ fn test_no_mass_deletion_under_threshold() {
 
 - [x] **Step 3: Run tests**
 
-Run: `cargo test --package repomirror-core --test sync_test`
+Run: `cargo test --package repoharbor-core --test sync_test`
 Expected: All 9 tests PASS
 
 - [x] **Step 4: Commit**
@@ -1878,10 +1878,10 @@ use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 use tokio::sync::Mutex;
 use uuid::Uuid;
-use repomirror_core::db::SqliteRepository;
-use repomirror_core::models::{CachedPreview, Settings};
-use repomirror_core::repository::DatabaseRepository;
-use repomirror_core::paths;
+use repoharbor_core::db::SqliteRepository;
+use repoharbor_core::models::{CachedPreview, Settings};
+use repoharbor_core::repository::DatabaseRepository;
+use repoharbor_core::paths;
 
 pub struct AppState {
     pub db: Arc<dyn DatabaseRepository>,
@@ -1924,7 +1924,7 @@ impl AppState {
 ```rust
 use axum::{http::StatusCode, response::{IntoResponse, Response}, Json};
 use serde::Serialize;
-use repomirror_core::error::{DbError, SyncError};
+use repoharbor_core::error::{DbError, SyncError};
 
 #[derive(Debug)]
 pub enum ApiError {
@@ -2007,7 +2007,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let state = Arc::new(state::AppState::new().await?);
     let app = routes::create_router(state).layer(CorsLayer::permissive());
     let addr = format!("0.0.0.0:{}", port);
-    println!("repomirror-server listening on http://{}", addr);
+    println!("repoharbor-server listening on http://{}", addr);
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     axum::serve(listener, app).await?;
     Ok(())
@@ -2055,7 +2055,7 @@ use std::sync::Arc;
 use serde::Deserialize;
 use crate::state::AppState;
 use crate::routes::error::ApiError;
-use repomirror_core::config::{parse_config_json, Config, ConfigError};
+use repoharbor_core::config::{parse_config_json, Config, ConfigError};
 
 #[derive(Deserialize)]
 pub struct ImportBody { pub json: String }
@@ -2088,7 +2088,7 @@ use std::sync::Arc;
 use serde::Deserialize;
 use crate::state::AppState;
 use crate::routes::error::ApiError;
-use repomirror_core::models::RootDirectory;
+use repoharbor_core::models::RootDirectory;
 
 #[derive(Deserialize)]
 pub struct CreateRootBody { pub path: String }
@@ -2310,7 +2310,7 @@ use std::sync::Arc;
 use serde::Deserialize;
 use crate::state::AppState;
 use crate::routes::error::ApiError;
-use repomirror_core::models::*;
+use repoharbor_core::models::*;
 
 #[derive(Deserialize)]
 pub struct CreateItemsRequest { pub urls: Vec<String>, pub root_id: String, pub folder_group: String }
@@ -2395,7 +2395,7 @@ use axum::{extract::{Path, State}, Json};
 use std::sync::Arc;
 use crate::state::AppState;
 use crate::routes::error::ApiError;
-use repomirror_core::models::*;
+use repoharbor_core::models::*;
 
 pub async fn create_destination(State(state): State<Arc<AppState>>, Path(item_id): Path<String>, Json(dest): Json<NewDestination>) -> Result<Json<Destination>, ApiError> {
     if dest.mode == "direct" {
@@ -2428,8 +2428,8 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use crate::state::AppState;
 use crate::routes::error::ApiError;
-use repomirror_core::models::*;
-use repomirror_core::sync::{prepare_source, compare_trees, apply_sync, detect_exceptions};
+use repoharbor_core::models::*;
+use repoharbor_core::sync::{prepare_source, compare_trees, apply_sync, detect_exceptions};
 use uuid::Uuid;
 use chrono::Utc;
 
@@ -2440,7 +2440,7 @@ pub struct PreviewRequest { pub item_ids: Vec<String> }
 pub struct PreviewResponse {
     pub preview_id: Uuid, pub commit: String,
     pub changes: Vec<PreviewChange>,
-    pub exceptions: Vec<repomirror_core::error::SyncException>,
+    pub exceptions: Vec<repoharbor_core::error::SyncException>,
 }
 
 pub async fn preview(State(state): State<Arc<AppState>>, Json(req): Json<PreviewRequest>) -> Result<Json<Vec<PreviewResponse>>, ApiError> {
@@ -2614,7 +2614,7 @@ pub fn create_router(state: Arc<AppState>) -> Router {
 ```bash
 mkdir -p frontend/dist
 echo "" > frontend/dist/.gitkeep
-echo "<!DOCTYPE html><html><head><title>RepoMirror</title></head><body>Build frontend first</body></html>" > frontend/dist/index.html
+echo "<!DOCTYPE html><html><head><title>repoharbor</title></head><body>Build frontend first</body></html>" > frontend/dist/index.html
 ```
 
 - [x] **Step 4: Verify compilation**
@@ -3290,12 +3290,12 @@ Expected: `frontend/dist/` contains `index.html`, `assets/` with JS and CSS
 
 - [x] **Step 3: Build server (release)**
 
-Run: `cargo build --release -p repomirror-server`
-Expected: Binary at `target/release/repomirror-server.exe` (Windows)
+Run: `cargo build --release -p repoharbor-server`
+Expected: Binary at `target/release/repoharbor-server.exe` (Windows)
 
 - [x] **Step 4: Verify single binary serves frontend**
 
-Run: `./target/release/repomirror-server.exe --port 8080`
+Run: `./target/release/repoharbor-server.exe --port 8080`
 Then open `http://localhost:8080` in browser.
 Expected: React UI loads with sidebar and theme.
 

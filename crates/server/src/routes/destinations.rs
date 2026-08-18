@@ -2,8 +2,8 @@ use axum::{extract::{Path, State}, Json};
 use std::sync::Arc;
 use crate::state::AppState;
 use crate::routes::error::ApiError;
-use repomirror_core::models::*;
-use repomirror_core::repository::DestinationRepository;
+use repoharbor_core::models::*;
+use repoharbor_core::repository::DestinationRepository;
 
 pub async fn create_destination(State(state): State<Arc<AppState>>, Path(item_id): Path<String>, Json(dest): Json<NewDestination>) -> Result<Json<Destination>, ApiError> {
     let db: &dyn DestinationRepository = &*state.db;
