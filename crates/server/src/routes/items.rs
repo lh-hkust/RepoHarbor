@@ -3,8 +3,8 @@ use std::sync::Arc;
 use serde::Deserialize;
 use crate::state::AppState;
 use crate::routes::error::ApiError;
-use repomirror_core::models::*;
-use repomirror_core::repository::{SyncItemRepository, DestinationRepository};
+use repoharbor_core::models::*;
+use repoharbor_core::repository::{SyncItemRepository, DestinationRepository};
 
 #[derive(Deserialize)]
 pub struct CreateItemsRequest { pub urls: Vec<String>, pub root_id: String, pub folder_group: String }

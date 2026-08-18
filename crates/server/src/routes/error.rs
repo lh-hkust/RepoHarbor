@@ -1,6 +1,6 @@
 use axum::{http::StatusCode, response::{IntoResponse, Response}, Json};
 use serde::Serialize;
-use repomirror_core::error::{DbError, SyncError};
+use repoharbor_core::error::{DbError, SyncError};
 
 #[derive(Debug)]
 pub enum ApiError {

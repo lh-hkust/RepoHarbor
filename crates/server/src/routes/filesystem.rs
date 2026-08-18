@@ -40,3 +40,18 @@ pub async fn validate(State(_state): State<Arc<AppState>>, Query(q): Query<Valid
     let is_readable = exists && std::fs::metadata(path).is_ok();
     Ok(Json(ValidateResponse { exists, is_dir, is_readable }))
 }
+
+#[derive(Deserialize)]
+pub struct MkdirBody { pub path: String }
+
+pub async fn mkdir(State(_state): State<Arc<AppState>>, Json(body): Json<MkdirBody>) -> Result<Json<serde_json::Value>, ApiError> {
+    let path = std::path::Path::new(&body.path);
+    if path.exists() {
+        if path.is_dir() {
+            return Ok(Json(serde_json::json!({"status": "exists"})));
+        }
+        return Err(ApiError::BadRequest("Path exists but is not a directory".into()));
+    }
+    std::fs::create_dir_all(path).map_err(|e| ApiError::BadRequest(format!("Failed to create directory: {}", e)))?;
+    Ok(Json(serde_json::json!({"status": "created"})))
+}

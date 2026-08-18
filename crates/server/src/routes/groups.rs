@@ -3,7 +3,7 @@ use std::sync::Arc;
 use serde::Deserialize;
 use crate::state::AppState;
 use crate::routes::error::ApiError;
-use repomirror_core::repository::FolderGroupRepository;
+use repoharbor_core::repository::FolderGroupRepository;
 
 #[derive(Deserialize)]
 pub struct GroupBody { pub root_id: String, pub path: String }

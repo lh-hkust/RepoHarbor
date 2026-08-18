@@ -60,9 +60,9 @@ Synchronizing never starts without a preview and confirmation. Mirror mode may r
 
 1. Go to the [Releases page](../../releases) (or run `scripts/build-release.ps1` / `scripts/build-release.sh` to build locally).
 2. Download the archive for your platform:
-   - Windows: `repomirror-0.1.0-windows-x64.zip`
-   - Linux: `repomirror-0.1.0-linux-x64.tar.gz`
-   - macOS: `repomirror-0.1.0-macos-x64.tar.gz` (or `arm64`)
+   - Windows: `repoharbor-0.1.0-windows-x64.zip`
+   - Linux: `repoharbor-0.1.0-linux-x64.tar.gz`
+   - macOS: `repoharbor-0.1.0-macos-x64.tar.gz` (or `arm64`)
 3. Extract the archive to any folder.
 4. Run the launcher:
    - **Windows:** Double-click `start.bat`
@@ -123,9 +123,9 @@ Add additional destinations (copy or symlink mode) to deliver the same source to
 
 | Platform | Database | Cache |
 |----------|----------|-------|
-| **Windows** | `%APPDATA%\repomirror\repomirror.db` | `%APPDATA%\repomirror\cache\` |
-| **macOS** | `~/Library/Application Support/repomirror/repomirror.db` | `~/Library/Application Support/repomirror/cache/` |
-| **Linux** | `~/.local/share/repomirror/repomirror.db` | `~/.local/share/repomirror/cache/` |
+| **Windows** | `%APPDATA%\repoharbor\repoharbor.db` | `%APPDATA%\repoharbor\cache\` |
+| **macOS** | `~/Library/Application Support/repoharbor/repoharbor.db` | `~/Library/Application Support/repoharbor/cache/` |
+| **Linux** | `~/.local/share/repoharbor/repoharbor.db` | `~/.local/share/repoharbor/cache/` |
 
 ### Config Import/Export
 
@@ -154,13 +154,13 @@ npm run build
 cd ..
 
 # 2. Build the server (embeds the frontend via rust-embed)
-cargo build --release -p repomirror-server
+cargo build --release -p repoharbor-server
 
 # 3. Run the server (default port 8080)
-cargo run --release -p repomirror-server
+cargo run --release -p repoharbor-server
 
 # Or specify a custom port:
-cargo run --release -p repomirror-server -- --port 3000
+cargo run --release -p repoharbor-server -- --port 3000
 ```
 
 ### Build Release Package
@@ -181,7 +181,7 @@ chmod +x scripts/build-release.sh
 ```
 
 The archive is output to `dist/` and contains:
-- `repomirror-server` (or `.exe`) — server binary with embedded UI
+- `repoharbor-server` (or `.exe`) — server binary with embedded UI
 - `start.bat` / `start.sh` — launcher script
 - `README.txt` — user quick-start guide
 
@@ -191,7 +191,7 @@ For frontend development with hot reload:
 
 ```bash
 # Terminal 1: Start the Rust API server
-cargo run -p repomirror-server
+cargo run -p repoharbor-server
 
 # Terminal 2: Start Vite dev server (proxies API calls to :8080)
 cd frontend

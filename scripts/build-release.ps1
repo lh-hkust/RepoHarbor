@@ -77,9 +77,9 @@ Write-Host "[3/6] Building Rust server (release)..." -ForegroundColor Yellow
 
 Push-Location $root
 try {
-    cargo build --release -p repomirror-server
+    cargo build --release -p repoharbor-server
     if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
-    $binary = "$root/target/release/repomirror-server.exe"
+    $binary = "$root/target/release/repoharbor-server.exe"
     if (-not (Test-Path $binary)) { throw "Binary not found: $binary" }
     $size = [math]::Round((Get-Item $binary).Length / 1MB, 1)
     Write-Host "  Server binary: $size MB" -ForegroundColor Green
@@ -91,14 +91,14 @@ Write-Host ""
 # ── 4. Prepare package directory ─────────────────────────────────────
 Write-Host "[4/6] Preparing package directory..." -ForegroundColor Yellow
 
-$pkgName = "repomirror-$Version-windows-x64"
+$pkgName = "repoharbor-$Version-windows-x64"
 $pkgDir = "$root/dist/$pkgName"
 
 if (Test-Path $pkgDir) { Remove-Item $pkgDir -Recurse -Force }
 New-Item -ItemType Directory -Path $pkgDir -Force | Out-Null
 
 # Copy binary
-Copy-Item "$root/target/release/repomirror-server.exe" "$pkgDir/"
+Copy-Item "$root/target/release/repoharbor-server.exe" "$pkgDir/"
 
 # Create launcher script
 $launcher = @"
@@ -109,7 +109,7 @@ echo  RepoHarbor is starting...
 echo  Open http://localhost:$Port in your browser.
 echo  Press Ctrl+C to stop the server.
 echo.
-repomirror-server.exe --port $Port
+repoharbor-server.exe --port $Port
 pause
 "@
 Set-Content -Path "$pkgDir/start.bat" -Value $launcher -Encoding ASCII
@@ -125,7 +125,7 @@ GETTING STARTED
 ---------------
 
 1. Double-click start.bat to launch the server.
-   (Or run: repomirror-server.exe --port $Port)
+   (Or run: repoharbor-server.exe --port $Port)
 
 2. Open http://localhost:$Port in your browser.
 
@@ -143,8 +143,8 @@ SYSTEM REQUIREMENTS
 
 DATA LOCATION
 -------------
-- Database: %APPDATA%\repomirror\repomirror.db
-- Cache:    %APPDATA%\repomirror\cache\
+- Database: %APPDATA%\repoharbor\repoharbor.db
+- Cache:    %APPDATA%\repoharbor\cache\
 
 SUPPORT
 -------
@@ -172,7 +172,7 @@ Write-Host "[6/6] Build complete!" -ForegroundColor Green
 Write-Host ""
 Write-Host "  Release package: $zipPath" -ForegroundColor White
 Write-Host "  Package contents:" -ForegroundColor White
-Write-Host "    - repomirror-server.exe  (server binary with embedded UI)" -ForegroundColor White
+Write-Host "    - repoharbor-server.exe  (server binary with embedded UI)" -ForegroundColor White
 Write-Host "    - start.bat              (launcher script)" -ForegroundColor White
 Write-Host "    - README.txt             (user guide)" -ForegroundColor White
 Write-Host ""
