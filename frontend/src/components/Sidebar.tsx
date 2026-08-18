@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { FolderPickerModal } from './FolderPickerModal';
 import { api } from '../api';
 
-export function Sidebar() {
+export function Sidebar({ onToast }: { onToast: (toast: { message: string; type: 'success' | 'error' }) => void }) {
   const { roots, refresh, refreshItems } = useConfig();
   const [showPicker, setShowPicker] = useState(false);
   const [selectedRoot, setSelectedRoot] = useState<string | null>(null);
@@ -13,10 +13,15 @@ export function Sidebar() {
   const handleMoveItem = async (itemId: string, rootId: string) => {
     if (!confirm('Move this source to the selected root? Local files will be moved.')) return;
     try {
-      await api.moveItem(itemId, rootId, '', true);
+      const res = await api.moveItem(itemId, rootId, '', true);
+      if (res.status === 'warning') {
+        onToast({ message: `Moved (with warning): ${res.warning}`, type: 'error' });
+      } else {
+        onToast({ message: 'Source moved successfully', type: 'success' });
+      }
       await refreshItems({ root_id: rootId });
     } catch (e) {
-      alert(`Failed to move: ${e instanceof Error ? e.message : e}`);
+      onToast({ message: `Failed to move: ${e instanceof Error ? e.message : e}`, type: 'error' });
     }
   };
 
