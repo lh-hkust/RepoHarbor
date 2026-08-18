@@ -4,10 +4,16 @@ export interface Destination {
   id: string; item_id: string; root_id: string;
   folder_group: string; destination_name: string; mode: string;
 }
+export interface ReleaseFilter {
+  platforms: string[];
+  formats: string[];
+  keep_versions: number;
+}
 export interface SyncItem {
   id: string; source_url: string; repo_url: string;
   branch: string; source_path: string; item_type: string;
   mirror: boolean; proxy: string | null; exclude_patterns: string[];
+  release_filter: ReleaseFilter | null;
   last_status: string | null; last_synced_at: string | null;
   last_commit: string | null; created_at: string;
 }
@@ -33,3 +39,5 @@ export interface SyncResult {
 export interface ExecuteResponse { result: SyncResult; status: string }
 export interface DirEntry { name: string; is_dir: boolean }
 export interface ValidateResponse { exists: boolean; is_dir: boolean; is_readable: boolean }
+export interface GitHubAsset { name: string; browser_download_url: string; size: number }
+export interface GitHubRelease { tag_name: string; name: string | null; assets: GitHubAsset[] }
