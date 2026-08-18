@@ -5,7 +5,6 @@ import { DirEntry } from '../domain';
 export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: string) => void; onClose: () => void }) {
   const [path, setPath] = useState('C:\\');
   const [entries, setEntries] = useState<DirEntry[]>([]);
-  const [valid, setValid] = useState(false);
   const [notExist, setNotExist] = useState(false);
   const [creating, setCreating] = useState(false);
 
@@ -14,10 +13,8 @@ export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: stri
       const e = await api.browse(p);
       setEntries(e.filter((x) => x.is_dir));
       setPath(p);
-      setValid(true);
       setNotExist(false);
     } catch {
-      setValid(false);
       setNotExist(true);
       setEntries([]);
     }
@@ -29,7 +26,6 @@ export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: stri
     setCreating(true);
     try {
       await api.mkdir(path);
-      setValid(true);
       setNotExist(false);
       setCreating(false);
     } catch (e) {
@@ -38,11 +34,21 @@ export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: stri
     }
   };
 
+  const handleSelect = async () => {
+    try {
+      await api.browse(path);
+      onSelect(path);
+    } catch {
+      setNotExist(true);
+      setEntries([]);
+    }
+  };
+
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <h3>Select Folder</h3>
-        <input value={path} onChange={(e) => setPath(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') loadDir(path); }} style={{ width: '100%', marginBottom: '8px' }} />
+        <input value={path} onChange={(e) => { setPath(e.target.value); setNotExist(false); }} onKeyDown={(e) => { if (e.key === 'Enter') loadDir(path); }} style={{ width: '100%', marginBottom: '8px' }} />
         {notExist && (
           <div style={{ marginBottom: '8px', padding: '8px', background: 'var(--bg-secondary)', borderRadius: '4px', display: 'flex', alignItems: 'center', gap: '8px' }}>
             <span style={{ color: 'var(--text-secondary)' }}>Folder does not exist.</span>
@@ -60,7 +66,7 @@ export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: stri
         </div>
         <div style={{ marginTop: '8px', display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
           <button className="btn" onClick={onClose}>Cancel</button>
-          <button className="btn btn-primary" disabled={!valid} onClick={() => onSelect(path)}>Select</button>
+          <button className="btn btn-primary" onClick={handleSelect}>Select</button>
         </div>
       </div>
     </div>
