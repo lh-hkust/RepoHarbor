@@ -23,7 +23,11 @@ export function Sidebar() {
         onSelect={(rootId, group) => {
           setSelectedRoot(rootId);
           setSelectedGroup(group);
-          refreshItems(group ? { folder_group: group } : undefined);
+          if (group) {
+            refreshItems({ folder_group: group });
+          } else {
+            refreshItems({ root_id: rootId });
+          }
         }}
       />
       {showPicker && (
