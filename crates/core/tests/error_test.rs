@@ -1,4 +1,4 @@
-use repomirror_core::error::{SyncError, SyncException, ExceptionSeverity};
+use repoharbor_core::error::{SyncError, SyncException, ExceptionSeverity};
 
 #[test]
 fn network_error_category_is_network() {

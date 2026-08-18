@@ -6,6 +6,8 @@ export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: stri
   const [path, setPath] = useState('C:\\');
   const [entries, setEntries] = useState<DirEntry[]>([]);
   const [valid, setValid] = useState(false);
+  const [notExist, setNotExist] = useState(false);
+  const [creating, setCreating] = useState(false);
 
   const loadDir = async (p: string) => {
     try {
@@ -13,18 +15,42 @@ export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: stri
       setEntries(e.filter((x) => x.is_dir));
       setPath(p);
       setValid(true);
+      setNotExist(false);
     } catch {
       setValid(false);
+      setNotExist(true);
+      setEntries([]);
     }
   };
 
   useEffect(() => { loadDir(path); }, []);
 
+  const handleCreate = async () => {
+    setCreating(true);
+    try {
+      await api.mkdir(path);
+      setValid(true);
+      setNotExist(false);
+      setCreating(false);
+    } catch (e) {
+      alert(`Failed to create folder: ${e instanceof Error ? e.message : e}`);
+      setCreating(false);
+    }
+  };
+
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <h3>Select Folder</h3>
-        <input value={path} onChange={(e) => setPath(e.target.value)} style={{ width: '100%', marginBottom: '8px' }} />
+        <input value={path} onChange={(e) => setPath(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') loadDir(path); }} style={{ width: '100%', marginBottom: '8px' }} />
+        {notExist && (
+          <div style={{ marginBottom: '8px', padding: '8px', background: 'var(--bg-secondary)', borderRadius: '4px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <span style={{ color: 'var(--text-secondary)' }}>Folder does not exist.</span>
+            <button className="btn btn-primary" disabled={creating} onClick={handleCreate}>
+              {creating ? 'Creating...' : 'Create Folder'}
+            </button>
+          </div>
+        )}
         <div style={{ maxHeight: '300px', overflowY: 'auto', border: '1px solid var(--border-color)' }}>
           {entries.map((e) => (
             <div key={e.name} className="tree-node" onClick={() => loadDir(path.endsWith('\\') || path.endsWith('/') ? path + e.name : path + '/' + e.name)}>

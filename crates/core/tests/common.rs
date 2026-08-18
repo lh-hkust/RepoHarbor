@@ -1,4 +1,4 @@
-use repomirror_core::db::SqliteRepository;
+use repoharbor_core::db::SqliteRepository;
 use std::process::Command;
 use tempfile::TempDir;
 

@@ -3,7 +3,7 @@ use std::sync::Arc;
 use serde::Deserialize;
 use crate::state::AppState;
 use crate::routes::error::ApiError;
-use repomirror_core::config::{parse_config_json, Config, ConfigError};
+use repoharbor_core::config::{parse_config_json, Config, ConfigError};
 
 #[derive(Deserialize)]
 pub struct ImportBody { pub json: String }

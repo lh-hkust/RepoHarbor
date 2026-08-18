@@ -2,25 +2,38 @@ import { useConfig } from '../context/ConfigContext';
 import { useState } from 'react';
 import { api } from '../api';
 
-export function ItemList({ onSelectItem }: { onSelectItem: (id: string) => void }) {
+type ToastFn = (toast: { message: string; type: 'success' | 'error' }) => void;
+
+export function ItemList({ onSelectItem, onToast }: { onSelectItem: (id: string) => void; onToast: ToastFn }) {
   const { items, refreshItems } = useConfig();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [filter, setFilter] = useState<string>('');
+  const [syncingId, setSyncingId] = useState<string | null>(null);
 
   const filtered = filter ? items.filter((i) => i.last_status === filter) : items;
 
   const handleSync = async (itemId: string) => {
-    const previews = await api.preview([itemId]);
-    const preview = previews[0];
-    if (preview.exceptions.length === 0) {
-      await api.execute(preview.preview_id);
-    } else {
-      const ok = confirm(`Sync paused: ${preview.exceptions.length} exception(s) found. Continue?`);
-      if (ok) {
-        await api.execute(preview.preview_id, true);
+    setSyncingId(itemId);
+    try {
+      const previews = await api.preview([itemId]);
+      const preview = previews[0];
+      if (preview.exceptions.length === 0) {
+        const result = await api.execute(preview.preview_id);
+        onToast({ message: `Sync complete: +${result.result.files_added} ~${result.result.files_modified} -${result.result.files_deleted} files`, type: 'success' });
       } else {
-        await api.cancel(preview.preview_id);
+        const ok = confirm(`Sync paused: ${preview.exceptions.length} exception(s) found. Continue?`);
+        if (ok) {
+          const result = await api.execute(preview.preview_id, true);
+          onToast({ message: `Sync complete (forced): +${result.result.files_added} ~${result.result.files_modified} -${result.result.files_deleted} files`, type: 'success' });
+        } else {
+          await api.cancel(preview.preview_id);
+          onToast({ message: 'Sync cancelled', type: 'error' });
+        }
       }
+    } catch (e) {
+      onToast({ message: e instanceof Error ? e.message : 'Sync failed', type: 'error' });
+    } finally {
+      setSyncingId(null);
     }
     await refreshItems();
   };
@@ -48,8 +61,8 @@ export function ItemList({ onSelectItem }: { onSelectItem: (id: string) => void 
           <span style={{ color: 'var(--text-secondary)', fontSize: '0.8em' }}>
             {item.last_synced_at ? new Date(item.last_synced_at).toLocaleString() : 'Never'}
           </span>
-          <button className="btn btn-primary" onClick={(e) => { e.stopPropagation(); handleSync(item.id); }}>
-            Sync
+          <button className="btn btn-primary" disabled={syncingId === item.id} onClick={(e) => { e.stopPropagation(); handleSync(item.id); }}>
+            {syncingId === item.id ? 'Syncing...' : 'Sync'}
           </button>
         </div>
       ))}

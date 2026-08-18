@@ -3,9 +3,9 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use crate::state::AppState;
 use crate::routes::error::ApiError;
-use repomirror_core::models::*;
-use repomirror_core::repository::{SyncItemRepository, DestinationRepository, RootDirectoryRepository};
-use repomirror_core::sync::{prepare_source, compare_trees, apply_sync, detect_exceptions};
+use repoharbor_core::models::*;
+use repoharbor_core::repository::{SyncItemRepository, DestinationRepository, RootDirectoryRepository};
+use repoharbor_core::sync::{prepare_source, compare_trees, apply_sync, detect_exceptions};
 use uuid::Uuid;
 use chrono::Utc;
 
@@ -16,7 +16,7 @@ pub struct PreviewRequest { pub item_ids: Vec<String> }
 pub struct PreviewResponse {
     pub preview_id: Uuid, pub commit: String,
     pub changes: Vec<PreviewChange>,
-    pub exceptions: Vec<repomirror_core::error::SyncException>,
+    pub exceptions: Vec<repoharbor_core::error::SyncException>,
 }
 
 pub async fn preview(State(state): State<Arc<AppState>>, Json(req): Json<PreviewRequest>) -> Result<Json<Vec<PreviewResponse>>, ApiError> {

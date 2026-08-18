@@ -1,7 +1,7 @@
 mod common;
 use common::setup_test_db;
-use repomirror_core::models::*;
-use repomirror_core::repository::*;
+use repoharbor_core::models::*;
+use repoharbor_core::repository::*;
 
 #[tokio::test]
 async fn test_root_crud() {
