@@ -1,6 +1,7 @@
 import type {
   RootDirectory, SyncItem, Destination, Settings,
   PreviewResponse, ExecuteResponse, DirEntry, ValidateResponse,
+  GitHubRelease, SyncResult,
 } from './domain';
 
 const BASE = '/api';
@@ -65,4 +66,9 @@ export const api = {
   browse: (path: string) => req<DirEntry[]>(`/fs/browse?path=${encodeURIComponent(path)}`),
   validate: (path: string) => req<ValidateResponse>(`/fs/validate?path=${encodeURIComponent(path)}`, { method: 'POST' }),
   mkdir: (path: string) => req<{ status: string }>('/fs/mkdir', { method: 'POST', body: JSON.stringify({ path }) }),
+
+  listReleases: (owner: string, repo: string) =>
+    req<GitHubRelease[]>(`/releases/list?owner=${encodeURIComponent(owner)}&repo=${encodeURIComponent(repo)}`),
+  syncReleases: (itemId: string) =>
+    req<{ status: string; result: SyncResult }>('/releases/sync', { method: 'POST', body: JSON.stringify({ item_id: itemId }) }),
 };

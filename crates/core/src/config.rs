@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use crate::models::Settings;
+use crate::models::{Settings, ReleaseFilter};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -41,6 +41,7 @@ pub struct ConfigItem {
     #[serde(rename = "type")] pub item_type: String,
     pub mirror: bool, pub proxy: Option<String>,
     #[serde(rename = "excludePatterns", default)] pub exclude_patterns: Vec<String>,
+    #[serde(rename = "releaseFilter", default)] pub release_filter: Option<ReleaseFilter>,
     pub destinations: Vec<ConfigDestination>,
     #[serde(default)] pub schedule: Option<ConfigSchedule>,
 }
@@ -103,7 +104,7 @@ pub fn migrate_v3_to_v4(value: serde_json::Value) -> Result<Config, ConfigError>
             source_path: source_path.to_string(), item_type: item_type.to_string(),
             mirror: item.get("mirror").and_then(|v| v.as_bool()).unwrap_or(false),
             proxy: item.get("proxy").and_then(|v| v.as_str()).map(String::from),
-            exclude_patterns: vec![], destinations: vec![destination], schedule: None,
+            exclude_patterns: vec![], release_filter: None, destinations: vec![destination], schedule: None,
         });
     }
     let settings = ConfigSettings {
