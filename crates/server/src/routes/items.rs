@@ -4,7 +4,7 @@ use serde::Deserialize;
 use crate::state::AppState;
 use crate::routes::error::ApiError;
 use repoharbor_core::models::*;
-use repoharbor_core::repository::{SyncItemRepository, DestinationRepository};
+use repoharbor_core::repository::{SyncItemRepository, DestinationRepository, RootDirectoryRepository};
 
 #[derive(Deserialize)]
 pub struct CreateItemsRequest { pub urls: Vec<String>, pub root_id: String, pub folder_group: String }
@@ -89,7 +89,58 @@ pub async fn delete_item(State(state): State<Arc<AppState>>, Path(id): Path<Stri
 pub struct MoveBody { pub root_id: String, pub folder_group: String, pub move_files: bool }
 
 pub async fn move_item(State(state): State<Arc<AppState>>, Path(id): Path<String>, Json(body): Json<MoveBody>) -> Result<Json<serde_json::Value>, ApiError> {
+    let dest_db: &dyn DestinationRepository = &*state.db;
+    let old_dest = dest_db.list_by_item(&id).await?
+        .into_iter().find(|d| d.mode == "direct")
+        .ok_or_else(|| ApiError::NotFound("No direct destination found".into()))?;
+    let root_db: &dyn RootDirectoryRepository = &*state.db;
+    let old_root = root_db.get(&old_dest.root_id).await?
+        .ok_or_else(|| ApiError::NotFound("Old root not found".into()))?;
+    let new_root = root_db.get(&body.root_id).await?
+        .ok_or_else(|| ApiError::NotFound("New root not found".into()))?;
+    if body.move_files {
+        let old_dir = std::path::PathBuf::from(&old_root.path)
+            .join(&old_dest.folder_group)
+            .join(&old_dest.destination_name);
+        let new_dir = std::path::PathBuf::from(&new_root.path)
+            .join(&body.folder_group)
+            .join(&old_dest.destination_name);
+        if old_dir.exists() {
+            if let Some(parent) = new_dir.parent() {
+                std::fs::create_dir_all(parent)
+                    .map_err(|e| ApiError::BadRequest(format!("Failed to create target directory: {}", e)))?;
+            }
+            move_dir(&old_dir, &new_dir)
+                .map_err(|e| ApiError::BadRequest(format!("Failed to move files: {}", e)))?;
+        }
+    }
     let db: &dyn SyncItemRepository = &*state.db;
     db.move_item(&id, &body.root_id, &body.folder_group, body.move_files).await?;
     Ok(Json(serde_json::json!({"status": "ok"})))
+}
+
+fn move_dir(src: &std::path::Path, dst: &std::path::Path) -> std::io::Result<()> {
+    match std::fs::rename(src, dst) {
+        Ok(()) => Ok(()),
+        Err(_) => {
+            copy_dir_recursive(src, dst)?;
+            std::fs::remove_dir_all(src)?;
+            Ok(())
+        }
+    }
+}
+
+fn copy_dir_recursive(src: &std::path::Path, dst: &std::path::Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(dst)?;
+    for entry in std::fs::read_dir(src)? {
+        let entry = entry?;
+        let src_path = entry.path();
+        let dst_path = dst.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_dir_recursive(&src_path, &dst_path)?;
+        } else {
+            std::fs::copy(&src_path, &dst_path)?;
+        }
+    }
+    Ok(())
 }
