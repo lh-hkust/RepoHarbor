@@ -42,7 +42,7 @@ export const api = {
   updateItem: (id: string, patch: any) => req<SyncItem>(`/items/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   deleteItem: (id: string) => req(`/items/${id}`, { method: 'DELETE' }),
   moveItem: (id: string, root_id: string, folder_group: string, move_files: boolean) =>
-    req(`/items/${id}/move`, { method: 'POST', body: JSON.stringify({ root_id, folder_group, move_files }) }),
+    req<{ status: string; warning?: string }>(`/items/${id}/move`, { method: 'POST', body: JSON.stringify({ root_id, folder_group, move_files }) }),
 
   listDestinations: (itemId: string) => req<Destination[]>(`/items/${itemId}/destinations`),
   createDestination: (itemId: string, dest: any) =>
