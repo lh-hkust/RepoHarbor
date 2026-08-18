@@ -1,4 +1,4 @@
-# RepoMirror — Design Document
+# repoharbor — Design Document
 
 **Date:** 2026-08-14  
 **Status:** Approved  
@@ -6,7 +6,7 @@
 
 ## Overview
 
-RepoMirror is a cross-platform, low-memory tool for mirroring GitHub repositories, repository subdirectories, and GitHub Releases artifacts to local folder trees. It is built with a Rust core library (Axum web server) and a React frontend, designed for web-first deployment with a Tauri desktop wrapper planned for a later phase.
+repoharbor is a cross-platform, low-memory tool for mirroring GitHub repositories, repository subdirectories, and GitHub Releases artifacts to local folder trees. It is built with a Rust core library (Axum web server) and a React frontend, designed for web-first deployment with a Tauri desktop wrapper planned for a later phase.
 
 The tool uses the operating system's existing `git` executable and credentials — it stores no accounts or tokens. It supports multiple root directories, path-based folder groups, per-item configuration (source, destination, mirror mode, proxy, schedule), preview-then-confirm sync, drag-and-drop item relocation, and config import/export.
 
@@ -21,7 +21,7 @@ The tool uses the operating system's existing `git` executable and credentials �
 
 ### Reference Project
 
-The reference project at `D:\OpenSource\wutongyuonce\RepoMirror` is a macOS-only Tauri 2 + React app. Its core sync logic (`src-tauri/src/lib.rs`, ~810 lines) is well-designed and will be reused. Key functions ported directly:
+The reference project at `D:\OpenSource\wutongyuonce\repoharbor` is a macOS-only Tauri 2 + React app. Its core sync logic (`src-tauri/src/lib.rs`, ~810 lines) is well-designed and will be reused. Key functions ported directly:
 
 - `prepare_source` — shallow clone with sparse-checkout for subdirectories
 - `compare_trees` — file-by-file comparison between source and destination
@@ -36,10 +36,10 @@ The reference project at `D:\OpenSource\wutongyuonce\RepoMirror` is a macOS-only
 ### Cargo Workspace
 
 ```
-repomirror/
+repoharbor/
 ├── Cargo.toml                    # [workspace] root
 ├── crates/
-│   ├── core/                     # repomirror-core: shared library
+│   ├── core/                     # repoharbor-core: shared library
 │   │   ├── Cargo.toml
 │   │   └── src/
 │   │       ├── lib.rs            # public API surface
@@ -51,7 +51,7 @@ repomirror/
 │   │       ├── scheduler.rs     # tokio task scheduler
 │   │       ├── logging.rs        # run log model + queries
 │   │       └── llm.rs            # LLM change analysis (Phase 4)
-│   ├── server/                   # repomirror-server: Axum HTTP binary
+│   ├── server/                   # repoharbor-server: Axum HTTP binary
 │   │   ├── Cargo.toml
 │   │   └── src/
 │   │       ├── main.rs           # CLI entry → starts Axum, opens browser
@@ -65,7 +65,7 @@ repomirror/
 │   │       │   └── filesystem.rs
 │   │       ├── embed.rs          # rust-embed: serve React build from binary
 │   │       └── state.rs          # AppState (DB pool, scheduler handle)
-│   └── desktop/                 # repomirror-desktop: Tauri wrapper (Phase 5)
+│   └── desktop/                 # repoharbor-desktop: Tauri wrapper (Phase 5)
 │       ├── Cargo.toml
 │       └── src/main.rs           # Tauri app, reuses core + embeds server
 ├── frontend/                     # React frontend (shared by server + desktop)
@@ -229,7 +229,7 @@ CREATE TABLE settings (
     "port": 8080
   },
   "rootDirectories": [
-    { "id": "library", "path": "D:\\RepoMirror Library" }
+    { "id": "library", "path": "D:\\repoharbor Library" }
   ],
   "folderGroups": [
     { "rootId": "library", "path": "tools/browser" }
@@ -647,7 +647,7 @@ Some checks can be done without LLM:
 - Folder picker (web-compatible, server-side directory browser)
 - Light/dark theme
 - Single binary with embedded frontend (`rust-embed`)
-- CLI: `repomirror serve [--port 8080]` → starts server, opens browser
+- CLI: `repoharbor serve [--port 8080]` → starts server, opens browser
 
 **Deliverable:** Working web app that can sync GitHub repos and subdirectories with preview-then-confirm.
 

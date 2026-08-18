@@ -2,10 +2,10 @@ use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 use tokio::sync::Mutex;
 use uuid::Uuid;
-use repomirror_core::db::SqliteRepository;
-use repomirror_core::models::{CachedPreview, Settings};
-use repomirror_core::repository::{DatabaseRepository, SettingsRepository};
-use repomirror_core::paths;
+use repoharbor_core::db::SqliteRepository;
+use repoharbor_core::models::{CachedPreview, Settings};
+use repoharbor_core::repository::{DatabaseRepository, SettingsRepository};
+use repoharbor_core::paths;
 
 pub struct AppState {
     pub db: Arc<dyn DatabaseRepository>,

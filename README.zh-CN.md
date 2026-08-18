@@ -60,9 +60,9 @@ GitHub 是仓库的海洋，RepoHarbor 是你本地的港湾。
 
 1. 前往 [Releases 页面](../../releases) 下载（或运行 `scripts/build-release.ps1` / `scripts/build-release.sh` 本地构建）。
 2. 下载对应平台的压缩包：
-   - Windows：`repomirror-0.1.0-windows-x64.zip`
-   - Linux：`repomirror-0.1.0-linux-x64.tar.gz`
-   - macOS：`repomirror-0.1.0-macos-x64.tar.gz`（或 `arm64`）
+   - Windows：`repoharbor-0.1.0-windows-x64.zip`
+   - Linux：`repoharbor-0.1.0-linux-x64.tar.gz`
+   - macOS：`repoharbor-0.1.0-macos-x64.tar.gz`（或 `arm64`）
 3. 解压到任意文件夹。
 4. 运行启动脚本：
    - **Windows：** 双击 `start.bat`
@@ -123,9 +123,9 @@ GitHub 是仓库的海洋，RepoHarbor 是你本地的港湾。
 
 | 平台 | 数据库 | 缓存 |
 |------|--------|------|
-| **Windows** | `%APPDATA%\repomirror\repomirror.db` | `%APPDATA%\repomirror\cache\` |
-| **macOS** | `~/Library/Application Support/repomirror/repomirror.db` | `~/Library/Application Support/repomirror/cache/` |
-| **Linux** | `~/.local/share/repomirror/repomirror.db` | `~/.local/share/repomirror/cache/` |
+| **Windows** | `%APPDATA%\repoharbor\repoharbor.db` | `%APPDATA%\repoharbor\cache\` |
+| **macOS** | `~/Library/Application Support/repoharbor/repoharbor.db` | `~/Library/Application Support/repoharbor/cache/` |
+| **Linux** | `~/.local/share/repoharbor/repoharbor.db` | `~/.local/share/repoharbor/cache/` |
 
 ### 配置导入导出
 
@@ -154,13 +154,13 @@ npm run build
 cd ..
 
 # 2. 构建服务器（通过 rust-embed 内嵌前端）
-cargo build --release -p repomirror-server
+cargo build --release -p repoharbor-server
 
 # 3. 运行服务器（默认端口 8080）
-cargo run --release -p repomirror-server
+cargo run --release -p repoharbor-server
 
 # 或指定自定义端口：
-cargo run --release -p repomirror-server -- --port 3000
+cargo run --release -p repoharbor-server -- --port 3000
 ```
 
 ### 构建发行包
@@ -181,7 +181,7 @@ chmod +x scripts/build-release.sh
 ```
 
 压缩包输出到 `dist/` 目录，包含：
-- `repomirror-server`（或 `.exe`）——内嵌 UI 的服务器二进制
+- `repoharbor-server`（或 `.exe`）——内嵌 UI 的服务器二进制
 - `start.bat` / `start.sh`——启动脚本
 - `README.txt`——用户快速入门指南
 
@@ -191,7 +191,7 @@ chmod +x scripts/build-release.sh
 
 ```bash
 # 终端 1：启动 Rust API 服务器
-cargo run -p repomirror-server
+cargo run -p repoharbor-server
 
 # 终端 2：启动 Vite 开发服务器（API 请求代理到 :8080）
 cd frontend

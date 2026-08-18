@@ -1,4 +1,4 @@
-use repomirror_core::config::*;
+use repoharbor_core::config::*;
 
 fn valid_v4() -> &'static str {
     r#"{"schemaVersion":4,"settings":{"cacheTtlDays":7,"pauseTimeoutHours":24},

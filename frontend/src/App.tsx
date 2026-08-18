@@ -34,7 +34,7 @@ function AppInner() {
           <button className="btn btn-primary" onClick={() => setShowAdd(true)}>+ Add Sources</button>
           <button className="btn" onClick={toggleTheme}>Toggle Theme</button>
         </div>
-        <ItemList onSelectItem={setSelectedItem} />
+        <ItemList onSelectItem={setSelectedItem} onToast={setToast} />
         <DetailPanel itemId={selectedItem} />
       </div>
       {showAdd && <AddSourcesModal onClose={() => setShowAdd(false)} />}
