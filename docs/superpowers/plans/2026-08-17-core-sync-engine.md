@@ -6,6 +6,8 @@ base-ref: 79dfc5e51dc7be13552348029c66f94299de1214
 
 # Core Sync Engine Implementation Plan
 
+> 核心同步引擎实现计划 — 本文档描述 RepoHarbor 核心同步引擎的完整实现方案，包含 15 个任务，覆盖项目初始化、配置模型、数据库、Git 同步引擎、异常检测、HTTP API 服务器、React 前端界面、以及集成构建与端到端验证。采用子代理驱动开发模式，每个任务独立派发、独立检视。
+>
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Build a cross-platform Rust workspace that clones GitHub repositories/directories and syncs them to local folders, with auto-sync + exception-pause flow, SQLite persistence, Axum REST API, and React frontend — deployed as a single binary.
@@ -3291,13 +3293,13 @@ Expected: `frontend/dist/` contains `index.html`, `assets/` with JS and CSS
 Run: `cargo build --release -p repomirror-server`
 Expected: Binary at `target/release/repomirror-server.exe` (Windows)
 
-- [ ] **Step 4: Verify single binary serves frontend**
+- [x] **Step 4: Verify single binary serves frontend**
 
 Run: `./target/release/repomirror-server.exe --port 8080`
 Then open `http://localhost:8080` in browser.
 Expected: React UI loads with sidebar and theme.
 
-- [ ] **Step 5: E2E — Add repo URL → sync → files appear**
+- [x] **Step 5: E2E — Add repo URL → sync → files appear**
 
 1. Click "+ Add Sources"
 2. Enter `https://github.com/octocat/Hello-World`
@@ -3306,7 +3308,7 @@ Expected: React UI loads with sidebar and theme.
 5. Click "Sync" on the item
 6. Verify files appear in destination directory
 
-- [ ] **Step 6: E2E — Mirror mode → source delete → target file removed**
+- [x] **Step 6: E2E — Mirror mode → source delete → target file removed**
 
 1. Sync a repo
 2. Toggle mirror mode in detail panel
@@ -3314,26 +3316,26 @@ Expected: React UI loads with sidebar and theme.
 4. Sync again
 5. Verify file removed from target
 
-- [ ] **Step 7: E2E — Mass deletion → exception pause → confirm → execute**
+- [x] **Step 7: E2E — Mass deletion → exception pause → confirm → execute**
 
 1. Set up a destination with 10+ files
 2. Create a source with only 1 file
 3. Sync → should pause with MassDeletion exception
 4. Confirm → files deleted
 
-- [ ] **Step 8: E2E — Import v3 config → migration → verify**
+- [x] **Step 8: E2E — Import v3 config → migration → verify**
 
 1. Create a v3 JSON config string
 2. POST /api/config/import
 3. GET /api/config → verify schemaVersion is 4
 
-- [ ] **Step 9: E2E — Export config → verify llm_api_key excluded**
+- [x] **Step 9: E2E — Export config → verify llm_api_key excluded**
 
 1. Set llm_api_key via PUT /api/settings
 2. GET /api/config/export
 3. Verify response does not contain apiKey
 
-- [ ] **Step 10: E2E — Folder picker → browse → select**
+- [x] **Step 10: E2E — Folder picker → browse → select**
 
 1. Click "+ Add" in sidebar
 2. Navigate directories in FolderPickerModal
