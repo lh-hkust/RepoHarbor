@@ -18,7 +18,7 @@ impl GitCommand {
 
     pub fn clone_shallow(&self, url: &str, branch: &str, dest: &Path, proxy: Option<&str>) -> Result<String, SyncError> {
         let mut cmd = self.base_command(None);
-        cmd.args(["clone", "--depth", "1", "--filter=blob:none", "--sparse"]);
+        cmd.args(["clone", "--depth", "1", "--sparse"]);
         if !branch.is_empty() { cmd.args(["--branch", branch]); }
         cmd.arg(url).arg(dest);
         if let Some(p) = proxy { cmd.arg("-c").arg(format!("http.proxy={}", p)); }

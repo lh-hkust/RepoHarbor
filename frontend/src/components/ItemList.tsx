@@ -9,8 +9,23 @@ export function ItemList({ onSelectItem, onToast }: { onSelectItem: (id: string)
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [filter, setFilter] = useState<string>('');
   const [syncingId, setSyncingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const filtered = filter ? items.filter((i) => i.last_status === filter) : items;
+
+  const handleDelete = async (itemId: string) => {
+    if (!confirm('Delete this source?')) return;
+    setDeletingId(itemId);
+    try {
+      await api.deleteItem(itemId);
+      onToast({ message: 'Source deleted', type: 'success' });
+    } catch (e) {
+      onToast({ message: e instanceof Error ? e.message : 'Delete failed', type: 'error' });
+    } finally {
+      setDeletingId(null);
+    }
+    await refreshItems();
+  };
 
   const handleSync = async (itemId: string) => {
     setSyncingId(itemId);
@@ -63,6 +78,9 @@ export function ItemList({ onSelectItem, onToast }: { onSelectItem: (id: string)
           </span>
           <button className="btn btn-primary" disabled={syncingId === item.id} onClick={(e) => { e.stopPropagation(); handleSync(item.id); }}>
             {syncingId === item.id ? 'Syncing...' : 'Sync'}
+          </button>
+          <button className="btn" disabled={deletingId === item.id} onClick={(e) => { e.stopPropagation(); handleDelete(item.id); }}>
+            {deletingId === item.id ? 'Deleting...' : 'Delete'}
           </button>
         </div>
       ))}

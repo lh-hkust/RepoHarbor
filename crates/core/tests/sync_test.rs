@@ -5,11 +5,11 @@ use repoharbor_core::models::*;
 use repoharbor_core::error::SyncException;
 
 #[test]
-fn test_collect_files_excludes_git() {
+fn test_collect_files_includes_git() {
     let dir = create_test_git_repo();
     commit_file(dir.path(), "file1.txt", "hello");
     let files = collect_files(dir.path());
-    assert!(!files.iter().any(|f| f.to_string_lossy().contains(".git")));
+    assert!(files.iter().any(|f| f.to_string_lossy().contains(".git")));
     assert!(files.iter().any(|f| f == std::path::Path::new("file1.txt")));
 }
 

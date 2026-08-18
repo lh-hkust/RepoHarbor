@@ -30,7 +30,7 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
     setItems(items);
   };
 
-  useEffect(() => { refresh(); }, []);
+  useEffect(() => { refresh(); refreshItems(); }, []);
 
   return (
     <ConfigContext.Provider value={{ roots, groups, items, settings, refresh, refreshItems }}>
