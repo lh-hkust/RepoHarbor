@@ -76,13 +76,7 @@ pub fn detect_license_change(
         let file_str = change.path.to_string_lossy().to_string();
         match change.kind {
             ChangeKind::Add => {
-                let source_content = std::fs::read_to_string(source_dir.join(&change.path)).ok()?;
-                let new_type = identify_license(&source_content);
-                return Some(SyncException::LicenseTypeChange {
-                    old_type: LicenseType::Unknown.to_string(),
-                    new_type: new_type.to_string(), file: file_str,
-                    severity: ExceptionSeverity::Warning,
-                });
+                continue;
             }
             ChangeKind::Modify => {
                 let source_content = std::fs::read_to_string(source_dir.join(&change.path)).ok()?;
