@@ -6,7 +6,7 @@ use crate::git::GitCommand;
 use crate::license::detect_license_change;
 use crate::models::{ChangeKind, PreviewChange, SyncItem, SyncResult};
 
-const HARDCODED_EXCLUSIONS: &[&str] = &[".git", "node_modules", ".DS_Store"];
+const HARDCODED_EXCLUSIONS: &[&str] = &["node_modules", ".DS_Store"];
 
 pub fn prepare_source(item: &SyncItem, cache_dir: &Path, proxy: Option<&str>) -> Result<(PathBuf, String), SyncError> {
     let item_cache_dir = cache_dir.join(&item.id);
