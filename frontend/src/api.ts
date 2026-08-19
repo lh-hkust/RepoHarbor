@@ -1,5 +1,5 @@
 import type {
-  RootDirectory, SyncItem, Destination, Settings,
+  Dock, GitRepository, SyncItem, SyncTask, Destination, Settings,
   PreviewResponse, ExecuteResponse, DirEntry, ValidateResponse,
   GitHubRelease, SyncResult,
 } from './domain';
@@ -19,40 +19,54 @@ async function req<T>(path: string, options?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  getConfig: () => req<any>('/config'),
-  importConfig: (json: string) => req('/config/import', { method: 'POST', body: JSON.stringify({ json }) }),
-  exportConfig: () => req<any>('/config/export'),
+  // Docks
+  listDocks: () => req<Dock[]>('/docks'),
+  createDock: (name: string, root_path: string, naming_strategy?: string) =>
+    req<Dock>('/docks', { method: 'POST', body: JSON.stringify({ name, root_path, naming_strategy }) }),
+  getDock: (id: string) => req<Dock>(`/docks/${id}`),
+  updateDock: (id: string, patch: any) => req<Dock>(`/docks/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  deleteDock: (id: string) => req(`/docks/${id}`, { method: 'DELETE' }),
 
-  listRoots: () => req<RootDirectory[]>('/roots'),
-  createRoot: (path: string) => req<RootDirectory>('/roots', { method: 'POST', body: JSON.stringify({ path }) }),
-  deleteRoot: (id: string) => req(`/roots/${id}`, { method: 'DELETE' }),
-
-  createGroup: (root_id: string, path: string) => req('/groups', { method: 'POST', body: JSON.stringify({ root_id, path }) }),
-  deleteGroup: (root_id: string, path: string) => req('/groups', { method: 'DELETE', body: JSON.stringify({ root_id, path }) }),
-
-  createItems: (urls: string[], root_id: string, folder_group: string, item_type?: string) =>
-    req<SyncItem[]>('/items', { method: 'POST', body: JSON.stringify({ urls, root_id, folder_group, item_type }) }),
-  listItems: (params?: { root_id?: string; folder_group?: string; status?: string }) => {
-    const qs = new URLSearchParams();
-    if (params?.root_id) qs.set('root_id', params.root_id);
-    if (params?.folder_group) qs.set('folder_group', params.folder_group);
-    if (params?.status) qs.set('status', params.status);
-    return req<SyncItem[]>(`/items?${qs}`);
+  // Repositories
+  listRepositories: (dockId?: string) => {
+    const qs = dockId ? `?dock_id=${encodeURIComponent(dockId)}` : '';
+    return req<GitRepository[]>(`/repositories${qs}`);
   },
-  getItem: (id: string) => req<SyncItem>(`/items/${id}`),
-  updateItem: (id: string, patch: any) => req<SyncItem>(`/items/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
-  deleteItem: (id: string) => req(`/items/${id}`, { method: 'DELETE' }),
-  moveItem: (id: string, root_id: string, folder_group: string, move_files: boolean) =>
-    req<{ status: string; warning?: string }>(`/items/${id}/move`, { method: 'POST', body: JSON.stringify({ root_id, folder_group, move_files }) }),
+  createRepository: (url: string) =>
+    req<GitRepository>('/repositories', { method: 'POST', body: JSON.stringify({ url }) }),
+  getRepository: (id: string) => req<GitRepository>(`/repositories/${id}`),
+  deleteRepository: (id: string) => req(`/repositories/${id}`, { method: 'DELETE' }),
 
-  listDestinations: (itemId: string) => req<Destination[]>(`/items/${itemId}/destinations`),
-  createDestination: (itemId: string, dest: any) =>
-    req<Destination>(`/items/${itemId}/destinations`, { method: 'POST', body: JSON.stringify(dest) }),
-  updateDestination: (itemId: string, destId: string, patch: any) =>
-    req<Destination>(`/items/${itemId}/destinations/${destId}`, { method: 'PATCH', body: JSON.stringify(patch) }),
-  deleteDestination: (itemId: string, destId: string) =>
-    req(`/items/${itemId}/destinations/${destId}`, { method: 'DELETE' }),
+  // Dock-Repository association
+  addRepoToDock: (dockId: string, repoId: string, createDefaultSyncItems?: boolean) =>
+    req(`/docks/${dockId}/repositories`, { method: 'POST', body: JSON.stringify({ repo_id: repoId, create_default_sync_items: createDefaultSyncItems }) }),
+  removeRepoFromDock: (dockId: string, repoId: string) =>
+    req(`/docks/${dockId}/repositories/${repoId}`, { method: 'DELETE' }),
 
+  // Sync Items
+  listSyncItems: (params?: { dock_id?: string; repo_id?: string; status?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.dock_id) qs.set('dock_id', params.dock_id);
+    if (params?.repo_id) qs.set('repo_id', params.repo_id);
+    if (params?.status) qs.set('status', params.status);
+    return req<SyncItem[]>(`/sync-items?${qs}`);
+  },
+  createSyncItem: (repo_id: string, dock_id: string, item_type: string, branch?: string, source_path?: string) =>
+    req<SyncItem>('/sync-items', { method: 'POST', body: JSON.stringify({ repo_id, dock_id, item_type, branch, source_path }) }),
+  getSyncItem: (id: string) => req<SyncItem>(`/sync-items/${id}`),
+  updateSyncItem: (id: string, patch: any) => req<SyncItem>(`/sync-items/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  deleteSyncItem: (id: string) => req(`/sync-items/${id}`, { method: 'DELETE' }),
+  moveSyncItem: (id: string, target_dock_id: string, move_files: boolean) =>
+    req(`/sync-items/${id}/move`, { method: 'POST', body: JSON.stringify({ target_dock_id, move_files }) }),
+
+  // Sync Tasks
+  listSyncTasks: (item_id: string, limit?: number) => {
+    const qs = new URLSearchParams({ item_id });
+    if (limit) qs.set('limit', String(limit));
+    return req<SyncTask[]>(`/sync-tasks?${qs}`);
+  },
+
+  // Sync operations (unchanged)
   preview: (itemIds: string[]) =>
     req<PreviewResponse[]>('/sync/preview', { method: 'POST', body: JSON.stringify({ item_ids: itemIds }) }),
   execute: (previewId: string, force?: boolean) =>
@@ -60,16 +74,24 @@ export const api = {
   cancel: (previewId: string) =>
     req('/sync/cancel', { method: 'POST', body: JSON.stringify({ preview_id: previewId }) }),
 
+  // Releases (unchanged)
+  listReleases: (owner: string, repo: string) =>
+    req<GitHubRelease[]>(`/releases/list?owner=${encodeURIComponent(owner)}&repo=${encodeURIComponent(repo)}`),
+  syncReleases: (itemId: string) =>
+    req<{ status: string; result: SyncResult }>('/releases/sync', { method: 'POST', body: JSON.stringify({ item_id: itemId }) }),
+
+  // Settings (unchanged)
   getSettings: () => req<Settings>('/settings'),
   updateSettings: (settings: any) => req('/settings', { method: 'PUT', body: JSON.stringify(settings) }),
 
+  // Filesystem (unchanged)
   browse: (path: string) => req<DirEntry[]>(`/fs/browse?path=${encodeURIComponent(path)}`),
   validate: (path: string) => req<ValidateResponse>(`/fs/validate?path=${encodeURIComponent(path)}`, { method: 'POST' }),
   mkdir: (path: string) => req<{ status: string }>('/fs/mkdir', { method: 'POST', body: JSON.stringify({ path }) }),
   canonicalize: (path: string) => req<{ path: string }>(`/fs/canonical?path=${encodeURIComponent(path)}`),
 
-  listReleases: (owner: string, repo: string) =>
-    req<GitHubRelease[]>(`/releases/list?owner=${encodeURIComponent(owner)}&repo=${encodeURIComponent(repo)}`),
-  syncReleases: (itemId: string) =>
-    req<{ status: string; result: SyncResult }>('/releases/sync', { method: 'POST', body: JSON.stringify({ item_id: itemId }) }),
+  // Config (unchanged)
+  getConfig: () => req<any>('/config'),
+  importConfig: (json: string) => req('/config/import', { method: 'POST', body: JSON.stringify({ json }) }),
+  exportConfig: () => req<any>('/config/export'),
 };
