@@ -8,6 +8,70 @@ use crate::error::SyncException;
 pub struct RootDirectory { pub id: String, pub path: String }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GitRepository {
+    pub id: String,
+    pub url: String,
+    pub protocol: String,
+    pub platform: String,
+    pub owner: String,
+    pub repo: String,
+    pub repo_created_at: Option<DateTime<Utc>>,
+    pub repo_updated_at: Option<DateTime<Utc>>,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Dock {
+    pub id: String,
+    pub name: String,
+    pub root_path: String,
+    pub naming_strategy: String,
+    pub default_proxy: Option<String>,
+    pub default_sync_frequency: Option<String>,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct DockPatch {
+    pub name: Option<String>,
+    pub root_path: Option<String>,
+    pub naming_strategy: Option<String>,
+    #[serde(default, with = "double_option")]
+    pub default_proxy: Option<Option<String>>,
+    #[serde(default, with = "double_option")]
+    pub default_sync_frequency: Option<Option<String>>,
+    pub apply_to: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SyncTask {
+    pub id: String,
+    pub sync_item_id: String,
+    pub dock_id: Option<String>,
+    pub status: String,
+    pub commit: Option<String>,
+    pub files_added: i64,
+    pub files_modified: i64,
+    pub files_deleted: i64,
+    pub error_message: Option<String>,
+    pub started_at: DateTime<Utc>,
+    pub finished_at: Option<DateTime<Utc>>,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NewSyncTask {
+    pub sync_item_id: String,
+    pub dock_id: Option<String>,
+    pub status: String,
+    pub commit: Option<String>,
+    pub files_added: i64,
+    pub files_modified: i64,
+    pub files_deleted: i64,
+    pub error_message: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FolderGroup { pub root_id: String, pub path: String }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -25,12 +89,23 @@ impl Default for ReleaseFilter {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SyncItem {
-    pub id: String, pub source_url: String, pub repo_url: String,
-    pub branch: String, pub source_path: String, pub item_type: String,
-    pub mirror: bool, pub proxy: Option<String>, pub exclude_patterns: Vec<String>,
+    pub id: String,
+    pub repo_id: String,
+    pub dock_id: String,
+    pub item_type: String,
+    pub branch: String,
+    pub source_path: String,
+    pub mirror: bool,
+    pub proxy: Option<String>,
+    pub exclude_patterns: Vec<String>,
     pub release_filter: Option<ReleaseFilter>,
-    pub last_status: Option<String>, pub last_synced_at: Option<DateTime<Utc>>,
-    pub last_commit: Option<String>, pub created_at: DateTime<Utc>,
+    pub local_path_override: Option<String>,
+    pub sync_frequency: Option<String>,
+    pub last_status: Option<String>,
+    pub last_synced_at: Option<DateTime<Utc>>,
+    pub last_commit: Option<String>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -52,15 +127,24 @@ pub struct Settings {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NewSyncItem {
-    pub source_url: String, pub repo_url: String, pub branch: String,
-    pub source_path: String, pub item_type: String, pub mirror: bool,
-    pub proxy: Option<String>, pub exclude_patterns: Vec<String>,
+    pub repo_id: String,
+    pub dock_id: String,
+    pub item_type: String,
+    pub branch: String,
+    pub source_path: String,
+    pub mirror: bool,
+    pub proxy: Option<String>,
+    pub exclude_patterns: Vec<String>,
     pub release_filter: Option<ReleaseFilter>,
+    pub local_path_override: Option<String>,
+    pub sync_frequency: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct ItemFilter {
-    pub root_id: Option<String>, pub folder_group: Option<String>, pub status: Option<String>,
+    pub dock_id: Option<String>,
+    pub repo_id: Option<String>,
+    pub status: Option<String>,
 }
 
 mod double_option {
@@ -81,10 +165,15 @@ mod double_option {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct ItemPatch {
-    pub mirror: Option<bool>, pub proxy: Option<String>,
-    pub exclude_patterns: Option<Vec<String>>, pub branch: Option<String>,
+    pub mirror: Option<bool>,
+    pub proxy: Option<String>,
+    pub exclude_patterns: Option<Vec<String>>,
+    pub branch: Option<String>,
     #[serde(default, with = "double_option")]
     pub release_filter: Option<Option<ReleaseFilter>>,
+    #[serde(default, with = "double_option")]
+    pub local_path_override: Option<Option<String>>,
+    pub sync_frequency: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
