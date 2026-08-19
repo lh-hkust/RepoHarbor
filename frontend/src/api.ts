@@ -1,5 +1,5 @@
 import type {
-  Dock, GitRepository, SyncItem, SyncTask, Destination, Settings,
+  Dock, GitRepository, SyncItem, SyncTask, Settings,
   PreviewResponse, ExecuteResponse, DirEntry, ValidateResponse,
   GitHubRelease, SyncResult,
 } from './domain';
