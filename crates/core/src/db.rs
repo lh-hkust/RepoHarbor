@@ -82,6 +82,11 @@ impl SyncItemRepository for SqliteRepository {
         let row = sqlx::query("SELECT * FROM sync_items WHERE repo_url = ?").bind(repo_url).fetch_optional(&self.pool).await?;
         Ok(row.map(|r| row_to_sync_item(&r)))
     }
+    async fn find_by_repo_url_and_type(&self, repo_url: &str, item_type: &str) -> Result<Option<SyncItem>, DbError> {
+        let row = sqlx::query("SELECT * FROM sync_items WHERE repo_url = ? AND item_type = ?")
+            .bind(repo_url).bind(item_type).fetch_optional(&self.pool).await?;
+        Ok(row.map(|r| row_to_sync_item(&r)))
+    }
     async fn list(&self, filter: ItemFilter) -> Result<Vec<SyncItem>, DbError> {
         let rows = sqlx::query("SELECT * FROM sync_items ORDER BY created_at DESC").fetch_all(&self.pool).await?;
         let mut items: Vec<SyncItem> = rows.into_iter().map(|r| row_to_sync_item(&r)).collect();

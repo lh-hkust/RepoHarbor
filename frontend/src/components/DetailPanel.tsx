@@ -37,6 +37,8 @@ export function DetailPanel({ itemId, onToast }: { itemId: string | null; onToas
 
   if (!item) return <div className="detail-panel">Select an item</div>;
 
+  const isRelease = item.item_type === 'release';
+
   const toggleMirror = async () => {
     try {
       await api.updateItem(item.id, { mirror: !item.mirror });
@@ -148,11 +150,13 @@ export function DetailPanel({ itemId, onToast }: { itemId: string | null; onToas
       <div className="detail-row"><span>Status:</span> {item.last_status ?? 'not synced'}</div>
       <div className="detail-row"><span>Commit:</span> {item.last_commit ?? 'none'}</div>
 
-      <div className="detail-section">
-        <label className="checkbox-label">
-          <input type="checkbox" checked={item.mirror} onChange={toggleMirror} /> Mirror mode
-        </label>
-      </div>
+      {!isRelease && (
+        <div className="detail-section">
+          <label className="checkbox-label">
+            <input type="checkbox" checked={item.mirror} onChange={toggleMirror} /> Mirror mode
+          </label>
+        </div>
+      )}
 
       <div className="detail-section">
         <label className="detail-label">Proxy</label>
@@ -170,16 +174,18 @@ export function DetailPanel({ itemId, onToast }: { itemId: string | null; onToas
         </div>
       </div>
 
-      <div className="detail-section">
-        <button className="btn" onClick={() => setShowReleaseFilter(true)}>Release Filter</button>
-        {item.release_filter && (
-          <span className="filter-summary">
-            {item.release_filter.platforms.length > 0 && `Platforms: ${item.release_filter.platforms.join(', ')}`}
-            {item.release_filter.formats.length > 0 && ` | Formats: ${item.release_filter.formats.join(', ')}`}
-            {` | Keep: ${item.release_filter.keep_versions}`}
-          </span>
-        )}
-      </div>
+      {isRelease && (
+        <div className="detail-section">
+          <button className="btn" onClick={() => setShowReleaseFilter(true)}>Release Filter</button>
+          {item.release_filter && (
+            <span className="filter-summary">
+              {item.release_filter.platforms.length > 0 && `Platforms: ${item.release_filter.platforms.join(', ')}`}
+              {item.release_filter.formats.length > 0 && ` | Formats: ${item.release_filter.formats.join(', ')}`}
+              {` | Keep: ${item.release_filter.keep_versions}`}
+            </span>
+          )}
+        </div>
+      )}
 
       <div className="detail-section">
         <h4>Destinations</h4>
@@ -214,10 +220,13 @@ export function DetailPanel({ itemId, onToast }: { itemId: string | null; onToas
       </div>
 
       <div className="detail-section">
-        <button className="btn btn-primary" onClick={syncItem}>Sync Now</button>
-        <button className="btn" disabled={syncingReleases} onClick={syncReleases}>
-          {syncingReleases ? 'Syncing Releases...' : 'Sync Releases'}
-        </button>
+        {isRelease ? (
+          <button className="btn btn-primary" disabled={syncingReleases} onClick={syncReleases}>
+            {syncingReleases ? 'Syncing Releases...' : 'Sync Now'}
+          </button>
+        ) : (
+          <button className="btn btn-primary" onClick={syncItem}>Sync Now</button>
+        )}
       </div>
 
       {showReleaseFilter && (

@@ -78,3 +78,8 @@ body { margin: 0; font-family: system-ui, sans-serif; background: var(--bg-prima
 .dest-add-form { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 8px; }
 .dest-add-form .text-input, .dest-add-form .select-input { width: auto; min-width: 80px; }
 .filter-summary { display: block; margin-top: 4px; font-size: 0.85em; color: var(--text-secondary); }
+
+.item-type-badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 0.75em; font-weight: 600; margin-right: 8px; white-space: nowrap; }
+.item-type-repo { background: var(--accent); color: white; }
+.item-type-release { background: var(--warning); color: white; }
+.item-type-directory { background: var(--success); color: white; }
