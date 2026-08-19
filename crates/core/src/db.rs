@@ -67,46 +67,37 @@ impl SyncItemRepository for SqliteRepository {
         let id = uuid::Uuid::new_v4().to_string();
         let excludes = serde_json::to_string(&item.exclude_patterns).unwrap_or_default();
         let release_filter = item.release_filter.as_ref().map(|f| serde_json::to_string(f).unwrap_or_default());
-        sqlx::query(r#"INSERT INTO sync_items (id, source_url, repo_url, branch, source_path, item_type, mirror, proxy, exclude_patterns, release_filter)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"#)
-            .bind(&id).bind(&item.source_url).bind(&item.repo_url).bind(&item.branch)
-            .bind(&item.source_path).bind(&item.item_type).bind(item.mirror)
-            .bind(&item.proxy).bind(&excludes).bind(&release_filter).execute(&self.pool).await?;
+        sqlx::query(r#"INSERT INTO sync_items
+               (id, repo_id, dock_id, item_type, branch, source_path, mirror, proxy, exclude_patterns, release_filter, local_path_override, sync_frequency)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"#)
+            .bind(&id).bind(&item.repo_id).bind(&item.dock_id).bind(&item.item_type)
+            .bind(&item.branch).bind(&item.source_path).bind(item.mirror)
+            .bind(&item.proxy).bind(&excludes).bind(&release_filter)
+            .bind(&item.local_path_override).bind(&item.sync_frequency)
+            .execute(&self.pool).await?;
         SyncItemRepository::get(self, &id).await?.ok_or_else(|| DbError::NotFound(id))
     }
     async fn get(&self, id: &str) -> Result<Option<SyncItem>, DbError> {
         let row = sqlx::query("SELECT * FROM sync_items WHERE id = ?").bind(id).fetch_optional(&self.pool).await?;
         Ok(row.map(|r| row_to_sync_item(&r)))
     }
-    async fn find_by_repo_url(&self, repo_url: &str) -> Result<Option<SyncItem>, DbError> {
-        let row = sqlx::query("SELECT * FROM sync_items WHERE repo_url = ?").bind(repo_url).fetch_optional(&self.pool).await?;
-        Ok(row.map(|r| row_to_sync_item(&r)))
-    }
-    async fn find_by_repo_url_and_type(&self, repo_url: &str, item_type: &str) -> Result<Option<SyncItem>, DbError> {
-        let row = sqlx::query("SELECT * FROM sync_items WHERE repo_url = ? AND item_type = ?")
-            .bind(repo_url).bind(item_type).fetch_optional(&self.pool).await?;
+    async fn find_by_repo_dock_type(&self, repo_id: &str, dock_id: &str, item_type: &str) -> Result<Option<SyncItem>, DbError> {
+        let row = sqlx::query("SELECT * FROM sync_items WHERE repo_id = ? AND dock_id = ? AND item_type = ?")
+            .bind(repo_id).bind(dock_id).bind(item_type).fetch_optional(&self.pool).await?;
         Ok(row.map(|r| row_to_sync_item(&r)))
     }
     async fn list(&self, filter: ItemFilter) -> Result<Vec<SyncItem>, DbError> {
-        let rows = sqlx::query("SELECT * FROM sync_items ORDER BY created_at DESC").fetch_all(&self.pool).await?;
+        let mut query = "SELECT * FROM sync_items WHERE 1=1".to_string();
+        if filter.dock_id.is_some() { query.push_str(" AND dock_id = ?"); }
+        if filter.repo_id.is_some() { query.push_str(" AND repo_id = ?"); }
+        query.push_str(" ORDER BY created_at DESC");
+        let mut q = sqlx::query(&query);
+        if let Some(ref dock_id) = filter.dock_id { q = q.bind(dock_id); }
+        if let Some(ref repo_id) = filter.repo_id { q = q.bind(repo_id); }
+        let rows = q.fetch_all(&self.pool).await?;
         let mut items: Vec<SyncItem> = rows.into_iter().map(|r| row_to_sync_item(&r)).collect();
         if let Some(status) = filter.status {
             items.retain(|i| i.last_status.as_deref() == Some(status.as_str()));
-        }
-        if filter.root_id.is_some() || filter.folder_group.is_some() {
-            let mut filtered = Vec::new();
-            for item in items {
-                let dests = self.list_by_item(&item.id).await?;
-                let matches = dests.iter().any(|d| {
-                    let root_match = filter.root_id.as_ref().map_or(true, |r| &d.root_id == r);
-                    let folder_match = filter.folder_group.as_ref().map_or(true, |f| &d.folder_group == f);
-                    root_match && folder_match
-                });
-                if matches {
-                    filtered.push(item);
-                }
-            }
-            items = filtered;
         }
         Ok(items)
     }
@@ -123,23 +114,50 @@ impl SyncItemRepository for SqliteRepository {
             Some(None) => None,
             None => item.release_filter.as_ref().map(|f| serde_json::to_string(f).unwrap_or_default()),
         };
-        sqlx::query("UPDATE sync_items SET mirror = ?, proxy = ?, branch = ?, exclude_patterns = ?, release_filter = ? WHERE id = ?")
-            .bind(mirror).bind(&proxy).bind(&branch).bind(&excludes).bind(&release_filter).bind(id).execute(&self.pool).await?;
+        let local_path_override = patch.local_path_override.unwrap_or(item.local_path_override);
+        let sync_frequency = patch.sync_frequency.or(item.sync_frequency);
+        sqlx::query("UPDATE sync_items SET mirror = ?, proxy = ?, branch = ?, exclude_patterns = ?, release_filter = ?, local_path_override = ?, sync_frequency = ?, updated_at = datetime('now') WHERE id = ?")
+            .bind(mirror).bind(&proxy).bind(&branch).bind(&excludes).bind(&release_filter)
+            .bind(&local_path_override).bind(&sync_frequency).bind(id)
+            .execute(&self.pool).await?;
         SyncItemRepository::get(self, id).await?.ok_or_else(|| DbError::NotFound(id.to_string()))
     }
     async fn delete(&self, id: &str) -> Result<(), DbError> {
         sqlx::query("DELETE FROM sync_items WHERE id = ?").bind(id).execute(&self.pool).await?;
         Ok(())
     }
-    async fn move_item(&self, id: &str, root_id: &str, folder_group: &str, _move_files: bool) -> Result<(), DbError> {
-        sqlx::query("UPDATE destinations SET root_id = ?, folder_group = ? WHERE item_id = ?")
-            .bind(root_id).bind(folder_group).bind(id).execute(&self.pool).await?;
+    async fn move_item(&self, id: &str, target_dock_id: &str, _move_files: bool) -> Result<(), DbError> {
+        sqlx::query("UPDATE sync_items SET dock_id = ?, updated_at = datetime('now') WHERE id = ?")
+            .bind(target_dock_id).bind(id).execute(&self.pool).await?;
         Ok(())
     }
     async fn update_status(&self, id: &str, status: &str, commit: Option<&str>) -> Result<(), DbError> {
-        sqlx::query("UPDATE sync_items SET last_status = ?, last_synced_at = datetime('now'), last_commit = ? WHERE id = ?")
+        sqlx::query("UPDATE sync_items SET last_status = ?, last_synced_at = datetime('now'), last_commit = ?, updated_at = datetime('now') WHERE id = ?")
             .bind(status).bind(commit).bind(id).execute(&self.pool).await?;
         Ok(())
+    }
+}
+
+#[async_trait]
+impl SyncTaskRepository for SqliteRepository {
+    async fn create(&self, task: NewSyncTask) -> Result<SyncTask, DbError> {
+        let id = uuid::Uuid::new_v4().to_string();
+        sqlx::query(r#"INSERT INTO sync_tasks
+               (id, sync_item_id, dock_id, status, "commit", files_added, files_modified, files_deleted, error_message, started_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"#)
+            .bind(&id).bind(&task.sync_item_id).bind(&task.dock_id)
+            .bind(&task.status).bind(&task.commit)
+            .bind(task.files_added).bind(task.files_modified).bind(task.files_deleted)
+            .bind(&task.error_message)
+            .bind(chrono::Utc::now().to_rfc3339())
+            .execute(&self.pool).await?;
+        let row = sqlx::query("SELECT * FROM sync_tasks WHERE id = ?").bind(&id).fetch_one(&self.pool).await?;
+        Ok(row_to_sync_task(&row))
+    }
+    async fn list_by_item(&self, item_id: &str, limit: i64) -> Result<Vec<SyncTask>, DbError> {
+        let rows = sqlx::query("SELECT * FROM sync_tasks WHERE sync_item_id = ? ORDER BY started_at DESC LIMIT ?")
+            .bind(item_id).bind(limit).fetch_all(&self.pool).await?;
+        Ok(rows.into_iter().map(|r| row_to_sync_task(&r)).collect())
     }
 }
 
@@ -303,12 +321,14 @@ impl ConfigRepository for SqliteRepository {
         let db_items = SyncItemRepository::list(self, ItemFilter::default()).await?;
         let mut config_items = Vec::new();
         for item in db_items {
-            let dests = self.list_by_item(&item.id).await?;
+            let dests = DestinationRepository::list_by_item(self, &item.id).await?;
             let config_dests: Vec<_> = dests.iter().map(|d| crate::config::ConfigDestination {
                 root_id: d.root_id.clone(), folder_group: d.folder_group.clone(),
                 destination_name: d.destination_name.clone(), mode: d.mode.clone() }).collect();
+            let repo = GitRepoRepository::get(self, &item.repo_id).await?
+                .map(|r| r.url).unwrap_or_default();
             config_items.push(crate::config::ConfigItem {
-                source_url: item.source_url, repo_url: item.repo_url, branch: item.branch,
+                source_url: repo.clone(), repo_url: repo, branch: item.branch,
                 source_path: item.source_path, item_type: item.item_type, mirror: item.mirror,
                 proxy: item.proxy, exclude_patterns: item.exclude_patterns,
                 release_filter: item.release_filter,
@@ -391,18 +411,61 @@ fn row_to_sync_item(r: &sqlx::sqlite::SqliteRow) -> SyncItem {
     let created_at = chrono::NaiveDateTime::parse_from_str(&created_at_str, "%Y-%m-%d %H:%M:%S")
         .map(|ndt| ndt.and_utc())
         .unwrap_or_else(|_| chrono::Utc::now());
+    let updated_at_str: Option<String> = r.try_get("updated_at").ok().flatten();
+    let updated_at = updated_at_str
+        .and_then(|s| chrono::NaiveDateTime::parse_from_str(&s, "%Y-%m-%d %H:%M:%S").ok())
+        .map(|ndt| ndt.and_utc())
+        .unwrap_or_else(|| chrono::Utc::now());
     SyncItem {
-        id: r.get("id"), source_url: r.get("source_url"), repo_url: r.get("repo_url"),
-        branch: r.get("branch"), source_path: r.get("source_path"), item_type: r.get("item_type"),
-        mirror: r.get("mirror"), proxy: r.get("proxy"), exclude_patterns,
+        id: r.get("id"),
+        repo_id: r.try_get("repo_id").ok().flatten().unwrap_or_default(),
+        dock_id: r.try_get("dock_id").ok().flatten().unwrap_or_default(),
+        item_type: r.get("item_type"),
+        branch: r.get("branch"),
+        source_path: r.get("source_path"),
+        mirror: r.get("mirror"),
+        proxy: r.get("proxy"),
+        exclude_patterns,
         release_filter,
+        local_path_override: r.try_get("local_path_override").ok().flatten(),
+        sync_frequency: r.try_get("sync_frequency").ok().flatten(),
         last_status: r.get("last_status"),
         last_synced_at: last_synced.and_then(|s| {
             chrono::NaiveDateTime::parse_from_str(&s, "%Y-%m-%d %H:%M:%S")
-                .ok()
-                .map(|ndt| ndt.and_utc())
+                .ok().map(|ndt| ndt.and_utc())
         }),
-        last_commit: r.get("last_commit"), created_at,
+        last_commit: r.get("last_commit"),
+        created_at,
+        updated_at,
+    }
+}
+
+fn row_to_sync_task(r: &sqlx::sqlite::SqliteRow) -> SyncTask {
+    let started_at_str: String = r.get("started_at");
+    let started_at = chrono::DateTime::parse_from_rfc3339(&started_at_str)
+        .map(|dt| dt.with_timezone(&chrono::Utc))
+        .unwrap_or_else(|_| chrono::Utc::now());
+    let finished_at_str: Option<String> = r.try_get("finished_at").ok().flatten();
+    let finished_at = finished_at_str
+        .and_then(|s| chrono::DateTime::parse_from_rfc3339(&s).ok())
+        .map(|dt| dt.with_timezone(&chrono::Utc));
+    let created_at_str: String = r.get("created_at");
+    let created_at = chrono::NaiveDateTime::parse_from_str(&created_at_str, "%Y-%m-%d %H:%M:%S")
+        .map(|ndt| ndt.and_utc())
+        .unwrap_or_else(|_| chrono::Utc::now());
+    SyncTask {
+        id: r.get("id"),
+        sync_item_id: r.get("sync_item_id"),
+        dock_id: r.try_get("dock_id").ok().flatten(),
+        status: r.get("status"),
+        commit: r.try_get("commit").ok().flatten(),
+        files_added: r.get("files_added"),
+        files_modified: r.get("files_modified"),
+        files_deleted: r.get("files_deleted"),
+        error_message: r.try_get("error_message").ok().flatten(),
+        started_at,
+        finished_at,
+        created_at,
     }
 }
 
