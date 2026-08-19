@@ -204,6 +204,88 @@ impl SettingsRepository for SqliteRepository {
 }
 
 #[async_trait]
+impl DockRepository for SqliteRepository {
+    async fn create(&self, name: &str, root_path: &str, naming_strategy: &str) -> Result<Dock, DbError> {
+        let id = uuid::Uuid::new_v4().to_string();
+        sqlx::query("INSERT INTO docks (id, name, root_path, naming_strategy) VALUES (?, ?, ?, ?)")
+            .bind(&id).bind(name).bind(root_path).bind(naming_strategy)
+            .execute(&self.pool).await?;
+        DockRepository::get(self, &id).await?.ok_or_else(|| DbError::NotFound(id))
+    }
+    async fn delete(&self, id: &str) -> Result<(), DbError> {
+        sqlx::query("DELETE FROM docks WHERE id = ?").bind(id).execute(&self.pool).await?;
+        Ok(())
+    }
+    async fn list(&self) -> Result<Vec<Dock>, DbError> {
+        let rows = sqlx::query("SELECT * FROM docks ORDER BY name").fetch_all(&self.pool).await?;
+        Ok(rows.into_iter().map(|r| row_to_dock(&r)).collect())
+    }
+    async fn get(&self, id: &str) -> Result<Option<Dock>, DbError> {
+        let row = sqlx::query("SELECT * FROM docks WHERE id = ?").bind(id).fetch_optional(&self.pool).await?;
+        Ok(row.map(|r| row_to_dock(&r)))
+    }
+    async fn update(&self, id: &str, patch: DockPatch) -> Result<Dock, DbError> {
+        let existing = DockRepository::get(self, id).await?.ok_or_else(|| DbError::NotFound(id.to_string()))?;
+        let name = patch.name.unwrap_or(existing.name);
+        let root_path = patch.root_path.unwrap_or(existing.root_path);
+        let naming_strategy = patch.naming_strategy.unwrap_or(existing.naming_strategy);
+        let default_proxy = patch.default_proxy.unwrap_or(existing.default_proxy);
+        let default_sync_frequency = patch.default_sync_frequency.unwrap_or(existing.default_sync_frequency);
+        sqlx::query("UPDATE docks SET name = ?, root_path = ?, naming_strategy = ?, default_proxy = ?, default_sync_frequency = ? WHERE id = ?")
+            .bind(&name).bind(&root_path).bind(&naming_strategy)
+            .bind(&default_proxy).bind(&default_sync_frequency).bind(id)
+            .execute(&self.pool).await?;
+        DockRepository::get(self, id).await?.ok_or_else(|| DbError::NotFound(id.to_string()))
+    }
+}
+
+#[async_trait]
+impl GitRepoRepository for SqliteRepository {
+    async fn create(&self, url: &str) -> Result<GitRepository, DbError> {
+        let id = uuid::Uuid::new_v4().to_string();
+        let (owner, repo) = parse_github_url_parts(url);
+        sqlx::query("INSERT INTO git_repositories (id, url, protocol, platform, owner, repo) VALUES (?, ?, 'https', 'github', ?, ?)")
+            .bind(&id).bind(url).bind(&owner).bind(&repo)
+            .execute(&self.pool).await?;
+        GitRepoRepository::get(self, &id).await?.ok_or_else(|| DbError::NotFound(id))
+    }
+    async fn delete(&self, id: &str) -> Result<(), DbError> {
+        sqlx::query("DELETE FROM git_repositories WHERE id = ?").bind(id).execute(&self.pool).await?;
+        Ok(())
+    }
+    async fn list(&self) -> Result<Vec<GitRepository>, DbError> {
+        let rows = sqlx::query("SELECT * FROM git_repositories ORDER BY owner, repo").fetch_all(&self.pool).await?;
+        Ok(rows.into_iter().map(|r| row_to_git_repo(&r)).collect())
+    }
+    async fn get(&self, id: &str) -> Result<Option<GitRepository>, DbError> {
+        let row = sqlx::query("SELECT * FROM git_repositories WHERE id = ?").bind(id).fetch_optional(&self.pool).await?;
+        Ok(row.map(|r| row_to_git_repo(&r)))
+    }
+    async fn find_by_url(&self, url: &str) -> Result<Option<GitRepository>, DbError> {
+        let row = sqlx::query("SELECT * FROM git_repositories WHERE url = ?").bind(url).fetch_optional(&self.pool).await?;
+        Ok(row.map(|r| row_to_git_repo(&r)))
+    }
+    async fn list_by_dock(&self, dock_id: &str) -> Result<Vec<GitRepository>, DbError> {
+        let rows = sqlx::query(
+            "SELECT gr.* FROM git_repositories gr
+             JOIN dock_repositories dr ON dr.repo_id = gr.id
+             WHERE dr.dock_id = ? ORDER BY gr.owner, gr.repo"
+        ).bind(dock_id).fetch_all(&self.pool).await?;
+        Ok(rows.into_iter().map(|r| row_to_git_repo(&r)).collect())
+    }
+    async fn add_to_dock(&self, dock_id: &str, repo_id: &str) -> Result<(), DbError> {
+        sqlx::query("INSERT OR IGNORE INTO dock_repositories (dock_id, repo_id) VALUES (?, ?)")
+            .bind(dock_id).bind(repo_id).execute(&self.pool).await?;
+        Ok(())
+    }
+    async fn remove_from_dock(&self, dock_id: &str, repo_id: &str) -> Result<(), DbError> {
+        sqlx::query("DELETE FROM dock_repositories WHERE dock_id = ? AND repo_id = ?")
+            .bind(dock_id).bind(repo_id).execute(&self.pool).await?;
+        Ok(())
+    }
+}
+
+#[async_trait]
 impl ConfigRepository for SqliteRepository {
     async fn export_config(&self) -> Result<Config, DbError> {
         let roots = RootDirectoryRepository::list(self).await?;
@@ -321,5 +403,50 @@ fn row_to_sync_item(r: &sqlx::sqlite::SqliteRow) -> SyncItem {
                 .map(|ndt| ndt.and_utc())
         }),
         last_commit: r.get("last_commit"), created_at,
+    }
+}
+
+fn parse_github_url_parts(url: &str) -> (String, String) {
+    let url = url.trim_end_matches(".git");
+    if let Some(rest) = url.strip_prefix("https://github.com/") {
+        let parts: Vec<&str> = rest.splitn(3, '/').collect();
+        if parts.len() >= 2 {
+            return (parts[0].to_string(), parts[1].to_string());
+        }
+    }
+    ("unknown".to_string(), "unknown".to_string())
+}
+
+fn row_to_dock(r: &sqlx::sqlite::SqliteRow) -> Dock {
+    let created_at_str: String = r.get("created_at");
+    let created_at = chrono::NaiveDateTime::parse_from_str(&created_at_str, "%Y-%m-%d %H:%M:%S")
+        .map(|ndt| ndt.and_utc())
+        .unwrap_or_else(|_| chrono::Utc::now());
+    Dock {
+        id: r.get("id"),
+        name: r.get("name"),
+        root_path: r.get("root_path"),
+        naming_strategy: r.get("naming_strategy"),
+        default_proxy: r.try_get("default_proxy").ok().flatten(),
+        default_sync_frequency: r.try_get("default_sync_frequency").ok().flatten(),
+        created_at,
+    }
+}
+
+fn row_to_git_repo(r: &sqlx::sqlite::SqliteRow) -> GitRepository {
+    let created_at_str: String = r.get("created_at");
+    let created_at = chrono::NaiveDateTime::parse_from_str(&created_at_str, "%Y-%m-%d %H:%M:%S")
+        .map(|ndt| ndt.and_utc())
+        .unwrap_or_else(|_| chrono::Utc::now());
+    GitRepository {
+        id: r.get("id"),
+        url: r.get("url"),
+        protocol: r.get("protocol"),
+        platform: r.get("platform"),
+        owner: r.get("owner"),
+        repo: r.get("repo"),
+        repo_created_at: None,
+        repo_updated_at: None,
+        created_at,
     }
 }
