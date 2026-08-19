@@ -7,13 +7,21 @@ export function AddSourcesModal({ onClose, onToast }: { onClose: () => void; onT
   const [urls, setUrls] = useState('');
   const [rootId, setRootId] = useState(selectedRoot ?? '');
   const [folderGroup, setFolderGroup] = useState('');
+  const [syncType, setSyncType] = useState('repo');
   const [mouseDownPos, setMouseDownPos] = useState<{ x: number; y: number } | null>(null);
 
   const handleAdd = async () => {
     const urlList = urls.split('\n').map((u) => u.trim()).filter((u) => u.startsWith('https://github.com/'));
     if (urlList.length === 0 || !rootId) return;
     try {
-      await api.createItems(urlList, rootId, folderGroup);
+      if (syncType === 'both') {
+        await Promise.all([
+          api.createItems(urlList, rootId, folderGroup, 'repo'),
+          api.createItems(urlList, rootId, folderGroup, 'release'),
+        ]);
+      } else {
+        await api.createItems(urlList, rootId, folderGroup, syncType);
+      }
       await refreshItems(selectedRoot ? { root_id: selectedRoot } : undefined);
       onClose();
     } catch (e) {
@@ -31,6 +39,11 @@ export function AddSourcesModal({ onClose, onToast }: { onClose: () => void; onT
           {roots.map((r) => <option key={r.id} value={r.id}>{r.path}</option>)}
         </select>
         <input value={folderGroup} onChange={(e) => setFolderGroup(e.target.value)} placeholder="folder group" />
+        <select value={syncType} onChange={(e) => setSyncType(e.target.value)}>
+          <option value="repo">Source Code</option>
+          <option value="release">Releases</option>
+          <option value="both">Both</option>
+        </select>
         <div style={{ marginTop: '8px', display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
           <button className="btn" onClick={onClose}>Cancel</button>
           <button className="btn btn-primary" onClick={handleAdd}>Add</button>
