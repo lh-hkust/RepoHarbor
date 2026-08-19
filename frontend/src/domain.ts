@@ -1,3 +1,42 @@
+export interface GitRepository {
+  id: string; url: string; protocol: string; platform: string;
+  owner: string; repo: string;
+  repo_created_at: string | null; repo_updated_at: string | null;
+  created_at: string;
+}
+
+export interface Dock {
+  id: string; name: string; root_path: string; naming_strategy: string;
+  default_proxy: string | null; default_sync_frequency: string | null;
+  created_at: string;
+}
+
+export interface DockPatch {
+  name?: string; root_path?: string; naming_strategy?: string;
+  default_proxy?: string | null; default_sync_frequency?: string | null;
+  apply_to?: 'new_only' | 'all';
+}
+
+export interface SyncTask {
+  id: string; sync_item_id: string; dock_id: string | null;
+  status: string; commit: string | null;
+  files_added: number; files_modified: number; files_deleted: number;
+  error_message: string | null;
+  started_at: string; finished_at: string | null; created_at: string;
+}
+
+export interface SyncItem {
+  id: string; repo_id: string; dock_id: string; item_type: string;
+  branch: string; source_path: string; mirror: boolean;
+  proxy: string | null; exclude_patterns: string[];
+  release_filter: ReleaseFilter | null;
+  local_path_override: string | null; sync_frequency: string | null;
+  last_status: string | null; last_synced_at: string | null;
+  last_commit: string | null;
+  created_at: string; updated_at: string;
+}
+
+// Keep RootDirectory and FolderGroup for backward compatibility
 export interface RootDirectory { id: string; path: string }
 export interface FolderGroup { root_id: string; path: string }
 export interface Destination {
@@ -5,17 +44,7 @@ export interface Destination {
   folder_group: string; destination_name: string; mode: string;
 }
 export interface ReleaseFilter {
-  platforms: string[];
-  formats: string[];
-  keep_versions: number;
-}
-export interface SyncItem {
-  id: string; source_url: string; repo_url: string;
-  branch: string; source_path: string; item_type: string;
-  mirror: boolean; proxy: string | null; exclude_patterns: string[];
-  release_filter: ReleaseFilter | null;
-  last_status: string | null; last_synced_at: string | null;
-  last_commit: string | null; created_at: string;
+  platforms: string[]; formats: string[]; keep_versions: number;
 }
 export interface Settings {
   default_proxy: string | null; cache_ttl_days: number;
