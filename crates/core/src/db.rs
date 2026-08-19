@@ -12,7 +12,7 @@ impl SqliteRepository {
     pub async fn new(db_path: &str) -> Result<Self, DbError> {
         let url = format!("sqlite://{}?mode=rwc", db_path);
         let pool = SqlitePool::connect(&url).await?;
-        sqlx::migrate!("./migrations").run(&pool).await?;
+        crate::migrate::run_migrations(&pool).await?;
         Ok(Self { pool })
     }
     pub fn pool(&self) -> &SqlitePool { &self.pool }
