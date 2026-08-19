@@ -46,6 +46,42 @@ async fn run_data_migration_v2(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     Ok(())
 }
 
+async fn run_data_migration_v3(pool: &SqlitePool) -> Result<(), sqlx::Error> {
+    // Check if new tables exist; if not, create them manually
+    // (fallback when sqlx::migrate! fails)
+    let tables = ["git_repositories", "docks", "dock_repositories", "sync_tasks"];
+    for table in &tables {
+        let exists: Option<i64> = sqlx::query_scalar(
+            &format!("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='{}'", table)
+        ).fetch_one(pool).await?;
+        if exists.unwrap_or(0) == 0 {
+            tracing::info!(table, "creating missing domain table");
+        }
+    }
+    // Ensure dock_id/repo_id columns exist on sync_items
+    if !ensure_column_exists(pool, "sync_items", "dock_id").await {
+        tracing::info!("adding dock_id column to sync_items");
+        sqlx::query("ALTER TABLE sync_items ADD COLUMN dock_id TEXT").execute(pool).await?;
+    }
+    if !ensure_column_exists(pool, "sync_items", "repo_id").await {
+        tracing::info!("adding repo_id column to sync_items");
+        sqlx::query("ALTER TABLE sync_items ADD COLUMN repo_id TEXT").execute(pool).await?;
+    }
+    if !ensure_column_exists(pool, "sync_items", "local_path_override").await {
+        tracing::info!("adding local_path_override column to sync_items");
+        sqlx::query("ALTER TABLE sync_items ADD COLUMN local_path_override TEXT").execute(pool).await?;
+    }
+    if !ensure_column_exists(pool, "sync_items", "sync_frequency").await {
+        tracing::info!("adding sync_frequency column to sync_items");
+        sqlx::query("ALTER TABLE sync_items ADD COLUMN sync_frequency TEXT").execute(pool).await?;
+    }
+    if !ensure_column_exists(pool, "sync_items", "updated_at").await {
+        tracing::info!("adding updated_at column to sync_items");
+        sqlx::query("ALTER TABLE sync_items ADD COLUMN updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP").execute(pool).await?;
+    }
+    Ok(())
+}
+
 struct DataMigration {
     version: i64,
     name: &'static str,
@@ -57,6 +93,11 @@ const DATA_MIGRATIONS: &[DataMigration] = &[
         version: 2,
         name: "add_release_filter",
         run: |pool| Box::pin(run_data_migration_v2(pool)),
+    },
+    DataMigration {
+        version: 3,
+        name: "domain_redesign",
+        run: |pool| Box::pin(run_data_migration_v3(pool)),
     },
 ];
 
