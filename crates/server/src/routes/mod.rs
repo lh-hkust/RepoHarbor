@@ -8,6 +8,9 @@ pub mod releases;
 pub mod filesystem;
 pub mod settings;
 pub mod error;
+pub mod docks;
+pub mod repositories;
+pub mod tasks;
 
 use axum::Router;
 use axum::routing::{get, post, delete, patch};
@@ -37,6 +40,13 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         .route("/api/sync/cancel", post(sync::cancel))
         .route("/api/releases/list", get(releases::list_releases))
         .route("/api/releases/sync", post(releases::sync_releases))
+        .route("/api/docks", get(docks::list_docks).post(docks::create_dock))
+        .route("/api/docks/:id", get(docks::get_dock).patch(docks::update_dock).delete(docks::delete_dock))
+        .route("/api/docks/:id/repositories", post(docks::add_repo_to_dock))
+        .route("/api/docks/:id/repositories/:repo_id", delete(docks::remove_repo_from_dock))
+        .route("/api/repositories", get(repositories::list_repositories).post(repositories::create_repository))
+        .route("/api/repositories/:id", get(repositories::get_repository).delete(repositories::delete_repository))
+        .route("/api/sync-tasks", get(tasks::list_tasks))
         .fallback(crate::embed::serve_static)
         .with_state(state)
 }
