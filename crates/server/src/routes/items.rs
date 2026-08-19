@@ -8,7 +8,7 @@ use repoharbor_core::models::*;
 use repoharbor_core::repository::{SyncItemRepository, DestinationRepository, RootDirectoryRepository};
 
 #[derive(Deserialize)]
-pub struct CreateItemsRequest { pub urls: Vec<String>, pub root_id: String, pub folder_group: String }
+pub struct CreateItemsRequest { pub urls: Vec<String>, pub root_id: String, pub folder_group: String, pub item_type: Option<String> }
 
 struct ParsedUrl { source_url: String, repo_url: String, branch: String, source_path: String, item_type: String, repo_name: String }
 
@@ -39,8 +39,9 @@ pub async fn create_items(State(state): State<Arc<AppState>>, Json(req): Json<Cr
     let mut items = Vec::new();
     for url in &req.urls {
         let parsed = parse_github_url(url)?;
+        let item_type = req.item_type.as_deref().unwrap_or(&parsed.item_type).to_string();
         let item_db: &dyn SyncItemRepository = &*state.db;
-        if let Some(existing) = item_db.find_by_repo_url(&parsed.repo_url).await? {
+        if let Some(existing) = item_db.find_by_repo_url_and_type(&parsed.repo_url, &item_type).await? {
             let dest_db: &dyn DestinationRepository = &*state.db;
             let existing_dests = dest_db.list_by_item(&existing.id).await?;
             let already_has_dest = existing_dests.iter().any(|d|
@@ -55,10 +56,11 @@ pub async fn create_items(State(state): State<Arc<AppState>>, Json(req): Json<Cr
             items.push(existing);
             continue;
         }
+        let source_url = if item_type == "release" { url.to_string() } else { parsed.source_url.clone() };
         let item = item_db.create(NewSyncItem {
-            source_url: parsed.source_url, repo_url: parsed.repo_url,
+            source_url, repo_url: parsed.repo_url,
             branch: parsed.branch, source_path: parsed.source_path,
-            item_type: parsed.item_type, mirror: false, proxy: None, exclude_patterns: vec![],
+            item_type, mirror: false, proxy: None, exclude_patterns: vec![],
             release_filter: None,
         }).await?;
         let dest_db: &dyn DestinationRepository = &*state.db;

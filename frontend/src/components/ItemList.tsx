@@ -72,6 +72,9 @@ export function ItemList({ onSelectItem, onToast }: { onSelectItem: (id: string)
           }}
         >
           <span className={`status-icon ${item.last_status || 'never'}`} />
+          <span className={`item-type-badge item-type-${item.item_type}`}>
+            {item.item_type === 'release' ? '📦 Release' : '📂 Source'}
+          </span>
           <span style={{ flex: 1 }}>{item.source_url}</span>
           <span style={{ color: 'var(--text-secondary)', fontSize: '0.8em' }}>
             {item.last_synced_at ? new Date(item.last_synced_at).toLocaleString() : 'Never'}

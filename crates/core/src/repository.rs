@@ -24,6 +24,7 @@ pub trait SyncItemRepository: Send + Sync {
     async fn create(&self, item: NewSyncItem) -> Result<SyncItem, DbError>;
     async fn get(&self, id: &str) -> Result<Option<SyncItem>, DbError>;
     async fn find_by_repo_url(&self, repo_url: &str) -> Result<Option<SyncItem>, DbError>;
+    async fn find_by_repo_url_and_type(&self, repo_url: &str, item_type: &str) -> Result<Option<SyncItem>, DbError>;
     async fn list(&self, filter: ItemFilter) -> Result<Vec<SyncItem>, DbError>;
     async fn update(&self, id: &str, patch: ItemPatch) -> Result<SyncItem, DbError>;
     async fn delete(&self, id: &str) -> Result<(), DbError>;
