@@ -66,6 +66,7 @@ export const api = {
   browse: (path: string) => req<DirEntry[]>(`/fs/browse?path=${encodeURIComponent(path)}`),
   validate: (path: string) => req<ValidateResponse>(`/fs/validate?path=${encodeURIComponent(path)}`, { method: 'POST' }),
   mkdir: (path: string) => req<{ status: string }>('/fs/mkdir', { method: 'POST', body: JSON.stringify({ path }) }),
+  canonicalize: (path: string) => req<{ path: string }>(`/fs/canonical?path=${encodeURIComponent(path)}`),
 
   listReleases: (owner: string, repo: string) =>
     req<GitHubRelease[]>(`/releases/list?owner=${encodeURIComponent(owner)}&repo=${encodeURIComponent(repo)}`),

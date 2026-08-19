@@ -20,7 +20,7 @@ async fn test_sync_item_crud() {
     let item = SyncItemRepository::create(&db, NewSyncItem {
         source_url: "https://github.com/user/repo".into(), repo_url: "https://github.com/user/repo".into(),
         branch: "main".into(), source_path: "".into(), item_type: "repo".into(),
-        mirror: false, proxy: None, exclude_patterns: vec![],
+        mirror: false, proxy: None, exclude_patterns: vec![], release_filter: None,
     }).await.unwrap();
     assert_eq!(SyncItemRepository::get(&db, &item.id).await.unwrap().unwrap().source_url, "https://github.com/user/repo");
     let updated = SyncItemRepository::update(&db, &item.id, ItemPatch { mirror: Some(true), ..Default::default() }).await.unwrap();
@@ -36,7 +36,7 @@ async fn test_destination_direct_count() {
     let item = SyncItemRepository::create(&db, NewSyncItem {
         source_url: "https://github.com/user/repo".into(), repo_url: "https://github.com/user/repo".into(),
         branch: "".into(), source_path: "".into(), item_type: "repo".into(),
-        mirror: false, proxy: None, exclude_patterns: vec![],
+        mirror: false, proxy: None, exclude_patterns: vec![], release_filter: None,
     }).await.unwrap();
     DestinationRepository::create(&db, &item.id, NewDestination {
         root_id: root.id, folder_group: "".into(), destination_name: "repo".into(), mode: "direct".into(),
@@ -61,7 +61,7 @@ async fn test_cascade_delete() {
     let item = SyncItemRepository::create(&db, NewSyncItem {
         source_url: "https://github.com/user/repo".into(), repo_url: "https://github.com/user/repo".into(),
         branch: "".into(), source_path: "".into(), item_type: "repo".into(),
-        mirror: false, proxy: None, exclude_patterns: vec![],
+        mirror: false, proxy: None, exclude_patterns: vec![], release_filter: None,
     }).await.unwrap();
     DestinationRepository::create(&db, &item.id, NewDestination {
         root_id: root.id.clone(), folder_group: "group1".into(), destination_name: "repo".into(), mode: "direct".into(),
