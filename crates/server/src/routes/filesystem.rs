@@ -55,3 +55,25 @@ pub async fn mkdir(State(_state): State<Arc<AppState>>, Json(body): Json<MkdirBo
     std::fs::create_dir_all(path).map_err(|e| ApiError::BadRequest(format!("Failed to create directory: {}", e)))?;
     Ok(Json(serde_json::json!({"status": "created"})))
 }
+
+#[derive(Deserialize)]
+pub struct CanonicalQuery { pub path: String }
+
+#[derive(Serialize)]
+pub struct CanonicalResponse { pub path: String }
+
+pub async fn canonical(State(_state): State<Arc<AppState>>, Query(q): Query<CanonicalQuery>) -> Result<Json<CanonicalResponse>, ApiError> {
+    let path = std::path::Path::new(&q.path);
+    if !path.exists() {
+        return Err(ApiError::BadRequest("Path does not exist".into()));
+    }
+    let canonical = std::fs::canonicalize(path).map_err(|e| ApiError::BadRequest(e.to_string()))?;
+    let mut s = canonical.to_string_lossy().to_string();
+    #[cfg(windows)]
+    {
+        if s.starts_with(r"\\?\") {
+            s = s[4..].to_string();
+        }
+    }
+    Ok(Json(CanonicalResponse { path: s }))
+}
