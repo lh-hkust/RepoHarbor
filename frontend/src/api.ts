@@ -30,8 +30,8 @@ export const api = {
   createGroup: (root_id: string, path: string) => req('/groups', { method: 'POST', body: JSON.stringify({ root_id, path }) }),
   deleteGroup: (root_id: string, path: string) => req('/groups', { method: 'DELETE', body: JSON.stringify({ root_id, path }) }),
 
-  createItems: (urls: string[], root_id: string, folder_group: string) =>
-    req<SyncItem[]>('/items', { method: 'POST', body: JSON.stringify({ urls, root_id, folder_group }) }),
+  createItems: (urls: string[], root_id: string, folder_group: string, item_type?: string) =>
+    req<SyncItem[]>('/items', { method: 'POST', body: JSON.stringify({ urls, root_id, folder_group, item_type }) }),
   listItems: (params?: { root_id?: string; folder_group?: string; status?: string }) => {
     const qs = new URLSearchParams();
     if (params?.root_id) qs.set('root_id', params.root_id);
