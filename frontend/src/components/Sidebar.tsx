@@ -6,10 +6,8 @@ import { MoveConfirmModal } from './MoveConfirmModal';
 import { api } from '../api';
 
 export function Sidebar({ onToast }: { onToast: (toast: { message: string; type: 'success' | 'error' }) => void }) {
-  const { roots, refresh, refreshItems } = useConfig();
+  const { roots, refresh, refreshItems, selectedRoot, setSelectedRoot, selectedGroup, setSelectedGroup } = useConfig();
   const [showPicker, setShowPicker] = useState(false);
-  const [selectedRoot, setSelectedRoot] = useState<string | null>(null);
-  const [selectedGroup, setSelectedGroup] = useState<string | null>(null);
   const [moveTarget, setMoveTarget] = useState<{ itemId: string; rootId: string } | null>(null);
 
   const handleMoveItem = (itemId: string, rootId: string) => {
@@ -56,8 +54,12 @@ export function Sidebar({ onToast }: { onToast: (toast: { message: string; type:
       {showPicker && (
         <FolderPickerModal
           onSelect={async (path) => {
-            await api.createRoot(path);
-            await refresh();
+            try {
+              await api.createRoot(path);
+              await refresh();
+            } catch (e) {
+              onToast({ message: `Failed to add root: ${e instanceof Error ? e.message : e}`, type: 'error' });
+            }
             setShowPicker(false);
           }}
           onClose={() => setShowPicker(false)}

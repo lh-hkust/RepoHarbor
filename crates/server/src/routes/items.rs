@@ -41,6 +41,17 @@ pub async fn create_items(State(state): State<Arc<AppState>>, Json(req): Json<Cr
         let parsed = parse_github_url(url)?;
         let item_db: &dyn SyncItemRepository = &*state.db;
         if let Some(existing) = item_db.find_by_repo_url(&parsed.repo_url).await? {
+            let dest_db: &dyn DestinationRepository = &*state.db;
+            let existing_dests = dest_db.list_by_item(&existing.id).await?;
+            let already_has_dest = existing_dests.iter().any(|d|
+                d.root_id == req.root_id && d.folder_group == req.folder_group
+            );
+            if !already_has_dest {
+                dest_db.create(&existing.id, NewDestination {
+                    root_id: req.root_id.clone(), folder_group: req.folder_group.clone(),
+                    destination_name: parsed.repo_name, mode: "direct".into(),
+                }).await?;
+            }
             items.push(existing);
             continue;
         }

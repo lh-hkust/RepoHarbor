@@ -18,6 +18,7 @@ export function DetailPanel({ itemId, onToast }: { itemId: string | null; onToas
   const [newDestFolder, setNewDestFolder] = useState('');
   const [newDestName, setNewDestName] = useState('');
   const [newDestMode, setNewDestMode] = useState('copy');
+  const [syncingReleases, setSyncingReleases] = useState(false);
 
   useEffect(() => {
     if (itemId) {
@@ -123,6 +124,22 @@ export function DetailPanel({ itemId, onToast }: { itemId: string | null; onToas
     }
   };
 
+  const syncReleases = async () => {
+    setSyncingReleases(true);
+    try {
+      const result = await api.syncReleases(item.id);
+      onToast({
+        message: `Releases synced: +${result.result.files_added} ~${result.result.files_modified} -${result.result.files_deleted}`,
+        type: 'success',
+      });
+      await refreshItems();
+    } catch (e: any) {
+      onToast({ message: e.message, type: 'error' });
+    } finally {
+      setSyncingReleases(false);
+    }
+  };
+
   return (
     <div className="detail-panel">
       <h3>{item.source_url}</h3>
@@ -153,31 +170,33 @@ export function DetailPanel({ itemId, onToast }: { itemId: string | null; onToas
         </div>
       </div>
 
-      {item.item_type === 'release' && (
-        <div className="detail-section">
-          <button className="btn" onClick={() => setShowReleaseFilter(true)}>Release Filter</button>
-          {item.release_filter && (
-            <span className="filter-summary">
-              {item.release_filter.platforms.length > 0 && `Platforms: ${item.release_filter.platforms.join(', ')}`}
-              {item.release_filter.formats.length > 0 && ` | Formats: ${item.release_filter.formats.join(', ')}`}
-              {` | Keep: ${item.release_filter.keep_versions}`}
-            </span>
-          )}
-        </div>
-      )}
+      <div className="detail-section">
+        <button className="btn" onClick={() => setShowReleaseFilter(true)}>Release Filter</button>
+        {item.release_filter && (
+          <span className="filter-summary">
+            {item.release_filter.platforms.length > 0 && `Platforms: ${item.release_filter.platforms.join(', ')}`}
+            {item.release_filter.formats.length > 0 && ` | Formats: ${item.release_filter.formats.join(', ')}`}
+            {` | Keep: ${item.release_filter.keep_versions}`}
+          </span>
+        )}
+      </div>
 
       <div className="detail-section">
         <h4>Destinations</h4>
         <div className="dest-list">
-          {destinations.map(d => (
+          {destinations.map(d => {
+            const rootPath = roots.find(r => r.id === d.root_id)?.path ?? d.root_id;
+            const fullPath = [rootPath, d.folder_group, d.destination_name].filter(Boolean).join('/');
+            return (
             <div key={d.id} className="dest-row">
               <span className={`dest-mode dest-mode-${d.mode}`}>{d.mode}</span>
-              <span className="dest-path">{d.root_id}/{d.folder_group}/{d.destination_name}</span>
+              <span className="dest-path">{fullPath}</span>
               {d.mode !== 'direct' && (
                 <button className="btn btn-small btn-danger" onClick={() => deleteDestination(d.id)}>Delete</button>
               )}
             </div>
-          ))}
+            );
+          })}
         </div>
         <div className="dest-add-form">
           <select value={newDestRoot} onChange={e => setNewDestRoot(e.target.value)} className="select-input">
@@ -196,6 +215,9 @@ export function DetailPanel({ itemId, onToast }: { itemId: string | null; onToas
 
       <div className="detail-section">
         <button className="btn btn-primary" onClick={syncItem}>Sync Now</button>
+        <button className="btn" disabled={syncingReleases} onClick={syncReleases}>
+          {syncingReleases ? 'Syncing Releases...' : 'Sync Releases'}
+        </button>
       </div>
 
       {showReleaseFilter && (

@@ -26,6 +26,7 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         .route("/api/fs/browse", get(filesystem::browse))
         .route("/api/fs/validate", post(filesystem::validate))
         .route("/api/fs/mkdir", post(filesystem::mkdir))
+        .route("/api/fs/canonical", get(filesystem::canonical))
         .route("/api/items", post(items::create_items).get(items::list_items))
         .route("/api/items/:id", get(items::get_item).patch(items::update_item).delete(items::delete_item))
         .route("/api/items/:id/move", post(items::move_item))
