@@ -8,14 +8,14 @@ use crate::models::{ChangeKind, PreviewChange, SyncItem, SyncResult};
 
 const HARDCODED_EXCLUSIONS: &[&str] = &["node_modules", ".DS_Store"];
 
-pub fn prepare_source(item: &SyncItem, cache_dir: &Path, proxy: Option<&str>) -> Result<(PathBuf, String), SyncError> {
+pub fn prepare_source(item: &SyncItem, repo_url: &str, cache_dir: &Path, proxy: Option<&str>) -> Result<(PathBuf, String), SyncError> {
     let item_cache_dir = cache_dir.join(&item.id);
     if item_cache_dir.exists() {
         std::fs::remove_dir_all(&item_cache_dir).map_err(|e| SyncError::Other(anyhow::anyhow!("cache dir cleanup: {}", e)))?;
     }
     std::fs::create_dir_all(&item_cache_dir).map_err(|e| SyncError::Other(anyhow::anyhow!("create cache dir: {}", e)))?;
     let git = GitCommand::new(None);
-    let commit = git.clone_shallow(&item.repo_url, &item.branch, &item_cache_dir, proxy)?;
+    let commit = git.clone_shallow(repo_url, &item.branch, &item_cache_dir, proxy)?;
     if item.source_path.is_empty() {
         git.sparse_checkout_disable(&item_cache_dir)?;
     } else {
