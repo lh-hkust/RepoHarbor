@@ -123,6 +123,8 @@ pub struct Settings {
     pub db_path: Option<String>, pub pause_timeout_hours: u32,
     pub git_path: Option<String>, pub theme: Option<String>,
     pub llm_api_key: Option<String>, pub llm_model: Option<String>,
+    pub llm_endpoint: Option<String>, pub llm_api_format: Option<String>,
+    pub language: Option<String>, pub font_size: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

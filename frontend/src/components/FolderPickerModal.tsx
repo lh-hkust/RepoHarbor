@@ -1,8 +1,10 @@
 import { useState, useEffect } from 'react';
+import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
-import { DirEntry } from '../domain';
+import type { DirEntry } from '../domain';
 
 export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: string) => void; onClose: () => void }) {
+  const { t } = useConfig();
   const [path, setPath] = useState('C:\\');
   const [entries, setEntries] = useState<DirEntry[]>([]);
   const [notExist, setNotExist] = useState(false);
@@ -58,6 +60,12 @@ export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: stri
 
   useEffect(() => { loadDir(path); }, []);
 
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', handler);
+    return () => document.removeEventListener('keydown', handler);
+  }, [onClose]);
+
   const handleCreate = async () => {
     setCreating(true);
     try {
@@ -66,7 +74,7 @@ export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: stri
       setDriveNotExist(false);
       setCreating(false);
     } catch (e) {
-      alert(`Failed to create folder: ${e instanceof Error ? e.message : e}`);
+      alert(`${e instanceof Error ? e.message : String(e)}`);
       setCreating(false);
     }
   };
@@ -77,6 +85,7 @@ export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: stri
       await api.browse(normalized);
       const canonical = await canonicalizePath(normalized);
       onSelect(canonical);
+      onClose();
     } catch {
       const driveOk = await checkDriveExists(path);
       setNotExist(driveOk);
@@ -88,31 +97,31 @@ export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: stri
   return (
     <div className="modal-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) setMouseDownPos({ x: e.clientX, y: e.clientY }); }} onClick={(e) => { if (e.target === e.currentTarget && mouseDownPos) { const dx = e.clientX - mouseDownPos.x; const dy = e.clientY - mouseDownPos.y; if (Math.sqrt(dx * dx + dy * dy) < 5) onClose(); } setMouseDownPos(null); }}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <h3>Select Folder</h3>
-        <input value={path} onChange={(e) => { setPath(e.target.value); setNotExist(false); setDriveNotExist(false); }} onKeyDown={(e) => { if (e.key === 'Enter') loadDir(path); }} style={{ width: '100%', marginBottom: '8px' }} />
+        <h3 className="modal-title">{t('selectFolder')}</h3>
+        <input className="input" value={path} onChange={e => { setPath(e.target.value); setNotExist(false); setDriveNotExist(false); }} onKeyDown={e => { if (e.key === 'Enter') loadDir(path); }} />
         {driveNotExist && (
-          <div style={{ marginBottom: '8px', padding: '8px', background: 'var(--bg-secondary)', borderRadius: '4px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <span style={{ color: 'var(--text-secondary)' }}>Drive does not exist.</span>
+          <div className="mt-2" style={{ padding: 'var(--space-2)', background: 'var(--surface-2)', borderRadius: 'var(--radius-sm)', display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
+            <span className="text-secondary text-sm">{t('driveNotExist')}</span>
           </div>
         )}
         {notExist && (
-          <div style={{ marginBottom: '8px', padding: '8px', background: 'var(--bg-secondary)', borderRadius: '4px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <span style={{ color: 'var(--text-secondary)' }}>Folder does not exist.</span>
-            <button className="btn btn-primary" disabled={creating} onClick={handleCreate}>
-              {creating ? 'Creating...' : 'Create Folder'}
+          <div className="mt-2" style={{ padding: 'var(--space-2)', background: 'var(--surface-2)', borderRadius: 'var(--radius-sm)', display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
+            <span className="text-secondary text-sm">{t('folderNotExist')}</span>
+            <button className="btn btn-primary btn-sm" disabled={creating} onClick={handleCreate}>
+              {creating ? t('creating') : t('createFolder')}
             </button>
           </div>
         )}
-        <div style={{ maxHeight: '300px', overflowY: 'auto', border: '1px solid var(--border-color)' }}>
+        <div className="mt-2" style={{ maxHeight: '300px', overflowY: 'auto', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}>
           {entries.map((e) => (
             <div key={e.name} className="tree-node" onClick={() => { const sep = /^[A-Za-z]:[\\/]/.test(path) ? '\\' : '/'; const newPath = path.endsWith('\\') || path.endsWith('/') ? path + e.name : path + sep + e.name; loadDir(newPath); }}>
-              📁 {e.name}
+              {e.name}
             </div>
           ))}
         </div>
-        <div style={{ marginTop: '8px', display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
-          <button className="btn" onClick={onClose}>Cancel</button>
-          <button className="btn btn-primary" onClick={handleSelect}>Select</button>
+        <div className="form-actions">
+          <button className="btn" onClick={onClose}>{t('cancel')}</button>
+          <button className="btn btn-primary" onClick={handleSelect}>{t('selectFolder')}</button>
         </div>
       </div>
     </div>

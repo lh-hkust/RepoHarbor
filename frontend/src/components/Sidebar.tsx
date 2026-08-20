@@ -1,0 +1,100 @@
+import { useConfig } from '../context/ConfigContext';
+import { api } from '../api';
+
+export function Sidebar() {
+  const { t, lang, setLang, view, setView, settings, docks, refresh } = useConfig();
+
+  const toggleTheme = async () => {
+    const current = document.documentElement.getAttribute('data-theme');
+    const next = current === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    await api.updateSettings({ theme: next });
+  };
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.currentTarget.classList.add('drag-over');
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    e.currentTarget.classList.remove('drag-over');
+  };
+
+  const handleDrop = async (e: React.DragEvent, dockId: string) => {
+    e.preventDefault();
+    e.currentTarget.classList.remove('drag-over');
+    const repoId = e.dataTransfer.getData('text/repo-id');
+    if (!repoId) return;
+    try {
+      const allItems = await api.listSyncItems({ repo_id: repoId });
+      for (const item of allItems) {
+        if (item.dock_id !== dockId) {
+          await api.moveSyncItem(item.id, dockId, false);
+        }
+      }
+      await refresh();
+    } catch {
+      // ignore
+    }
+  };
+
+  return (
+    <aside className="sidebar">
+      <div className="sidebar-header">
+        <div className="flex-col" style={{ gap: '0' }}>
+          <span className="sidebar-logo">{t('appName')}</span>
+          <span className="sidebar-tagline">{t('appTagline')}</span>
+        </div>
+      </div>
+
+      <nav className="sidebar-nav">
+        <button className={`nav-item ${view === 'repositories' ? 'active' : ''}`} onClick={() => setView('repositories')}>
+          <svg className="nav-icon" viewBox="0 0 16 16" fill="currentColor">
+            <path d="M2 2.5A2.5 2.5 0 014.5 0h7A2.5 2.5 0 0114 2.5v11.25a.75.75 0 01-1.05.68L8 12.5l-4.95 1.93A.75.75 0 012 13.75V2.5z" />
+          </svg>
+          {t('navRepositories')}
+        </button>
+        <button className={`nav-item ${view === 'tasks' ? 'active' : ''}`} onClick={() => setView('tasks')}>
+          <svg className="nav-icon" viewBox="0 0 16 16" fill="currentColor">
+            <path d="M1.5 8a6.5 6.5 0 1113 0 6.5 6.5 0 01-13 0zM8 3a5 5 0 100 10A5 5 0 008 3z" />
+            <path d="M7.25 1.5h1.5v3h-1.5v-3zM7.25 11.5h1.5v3h-1.5v-3zM1.5 7.25h3v1.5h-3v-1.5zM11.5 7.25h3v1.5h-3v-1.5z" />
+          </svg>
+          {t('navTasks')}
+        </button>
+        <button className={`nav-item ${view === 'settings' ? 'active' : ''}`} onClick={() => setView('settings')}>
+          <svg className="nav-icon" viewBox="0 0 16 16" fill="currentColor">
+            <path d="M8 4.754a3.246 3.246 0 100 6.492 3.246 3.246 0 000-6.492zM5.754 8a2.246 2.246 0 114.492 0 2.246 2.246 0 01-4.492 0z" />
+            <path d="M9.796 1.343c-.527-1.79-3.065-1.79-3.592 0l-.094.319a.873.873 0 01-1.255.52l-.292-.16c-1.64-.892-3.43.902-2.54 2.541l.159.292a.873.873 0 01-.52 1.255l-.319.094c-1.79.527-1.79 3.065 0 3.592l.319.094a.873.873 0 01.52 1.255l-.16.292c-.892 1.64.902 3.43 2.541 2.54l.292-.159a.873.873 0 011.255.52l.094.319c.527 1.79 3.065 1.79 3.592 0l.094-.319a.873.873 0 011.255-.52l.292.16c1.64.892 3.43-.902 2.54-2.541l-.159-.292a.873.873 0 01.52-1.255l.319-.094c1.79-.527 1.79-3.065 0-3.592l-.319-.094a.873.873 0 01-.52-1.255l.16-.292c.892-1.64-.902-3.43-2.541-2.54l-.292.159a.873.873 0 01-1.255-.52l-.094-.319z" />
+          </svg>
+          {t('navSettings')}
+        </button>
+
+        {view === 'repositories' && docks.length > 0 && (
+          <div className="sidebar-docks">
+            <div className="sidebar-docks-title">{t('docksSection')}</div>
+            {docks.map(d => (
+              <div
+                key={d.id}
+                className="dock-drop-zone nav-item"
+                onDragOver={handleDragOver}
+                onDragLeave={handleDragLeave}
+                onDrop={e => handleDrop(e, d.id)}
+              >
+                {d.name}
+              </div>
+            ))}
+          </div>
+        )}
+      </nav>
+
+      <div className="sidebar-footer">
+        <button className="lang-toggle" onClick={() => setLang(lang === 'en' ? 'zh' : 'en')}>
+          {lang === 'en' ? '中文' : 'EN'}
+        </button>
+        <button className="theme-toggle" onClick={toggleTheme} title={t('theme')}>
+          {settings?.theme === 'dark' || (!settings?.theme && window.matchMedia('(prefers-color-scheme: dark)').matches) ? '☀' : '☾'}
+        </button>
+      </div>
+    </aside>
+  );
+}

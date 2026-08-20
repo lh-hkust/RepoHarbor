@@ -62,6 +62,7 @@ pub struct MoveBody { pub target_dock_id: String, pub move_files: bool }
 
 pub async fn move_item(State(state): State<Arc<AppState>>, Path(id): Path<String>, Json(body): Json<MoveBody>) -> Result<Json<serde_json::Value>, ApiError> {
     let db: &dyn SyncItemRepository = &*state.db;
+    db.get(&id).await?.ok_or_else(|| ApiError::NotFound(format!("Item {} not found", id)))?;
     db.move_item(&id, &body.target_dock_id, body.move_files).await?;
     Ok(Json(serde_json::json!({"status": "ok"})))
 }

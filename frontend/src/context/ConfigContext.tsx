@@ -1,6 +1,10 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { api } from '../api';
 import type { Dock, GitRepository, SyncItem, SyncTask, Settings } from '../domain';
+import type { Lang, TranslationKey } from '../i18n';
+import { getTranslator } from '../i18n';
+
+export type View = 'repositories' | 'tasks' | 'settings';
 
 interface ConfigState {
   docks: Dock[];
@@ -9,18 +13,23 @@ interface ConfigState {
   syncTasks: SyncTask[];
   settings: Settings | null;
 
-  selectedDock: string | null;
   selectedRepo: string | null;
   selectedSyncItem: string | null;
 
-  setSelectedDock: (id: string | null) => void;
   setSelectedRepo: (id: string | null) => void;
   setSelectedSyncItem: (id: string | null) => void;
 
   refresh: () => Promise<void>;
-  refreshRepositories: (dockId?: string) => Promise<void>;
-  refreshSyncItems: (dockId?: string, repoId?: string) => Promise<void>;
+  refreshRepositories: () => Promise<void>;
+  refreshSyncItems: (repoId?: string) => Promise<void>;
   refreshSyncTasks: (itemId: string) => Promise<void>;
+
+  lang: Lang;
+  setLang: (lang: Lang) => void;
+  t: (key: TranslationKey) => string;
+
+  view: View;
+  setView: (view: View) => void;
 }
 
 const ConfigContext = createContext<ConfigState | null>(null);
@@ -31,36 +40,37 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
   const [syncItems, setSyncItems] = useState<SyncItem[]>([]);
   const [syncTasks, setSyncTasks] = useState<SyncTask[]>([]);
   const [settings, setSettings] = useState<Settings | null>(null);
-  const [selectedDock, setSelectedDock] = useState<string | null>(null);
   const [selectedRepo, setSelectedRepo] = useState<string | null>(null);
   const [selectedSyncItem, setSelectedSyncItem] = useState<string | null>(null);
+  const [lang, setLangState] = useState<Lang>('en');
+  const [view, setView] = useState<View>('repositories');
+
+  const t = getTranslator(lang);
 
   const refresh = async () => {
     const [d, s] = await Promise.all([api.listDocks(), api.getSettings()]);
     setDocks(d);
     setSettings(s);
-    if (d.length > 0 && !selectedDock) {
-      setSelectedDock(d[0].id);
-      await refreshRepositories(d[0].id);
+    if (s.language) {
+      setLangState(s.language as Lang);
+      localStorage.setItem('lang', s.language);
     }
+    await refreshRepositories();
   };
 
-  const refreshRepositories = async (dockId?: string) => {
-    const id = dockId || selectedDock || undefined;
-    const repos = await api.listRepositories(id);
+  const refreshRepositories = async () => {
+    const repos = await api.listRepositories();
     setRepositories(repos);
     if (repos.length > 0 && !selectedRepo) {
       setSelectedRepo(repos[0].id);
-      await refreshSyncItems(id, repos[0].id);
-    } else {
-      setSyncItems([]);
+      await refreshSyncItems(repos[0].id);
     }
   };
 
-  const refreshSyncItems = async (dockId?: string, repoId?: string) => {
-    const dId = dockId || selectedDock || undefined;
+  const refreshSyncItems = async (repoId?: string) => {
     const rId = repoId || selectedRepo || undefined;
-    const items = await api.listSyncItems({ dock_id: dId, repo_id: rId });
+    if (!rId) { setSyncItems([]); return; }
+    const items = await api.listSyncItems({ repo_id: rId });
     setSyncItems(items);
   };
 
@@ -69,31 +79,45 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
     setSyncTasks(tasks);
   };
 
-  useEffect(() => { refresh(); }, []);
+  const setLang = (l: Lang) => {
+    setLangState(l);
+    localStorage.setItem('lang', l);
+    api.updateSettings({ language: l }).catch(() => {});
+  };
+
+  useEffect(() => {
+    const saved = localStorage.getItem('lang') as Lang | null;
+    if (saved === 'en' || saved === 'zh') setLangState(saved);
+    refresh();
+  }, []);
+
+  useEffect(() => {
+    const theme = settings?.theme || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    document.documentElement.setAttribute('data-theme', theme);
+  }, [settings?.theme]);
+
+  useEffect(() => {
+    const fontSize = settings?.font_size || 'medium';
+    document.documentElement.setAttribute('data-font-size', fontSize);
+  }, [settings?.font_size]);
 
   return (
     <ConfigContext.Provider value={{
       docks, repositories, syncItems, syncTasks, settings,
-      selectedDock, selectedRepo, selectedSyncItem,
-      setSelectedDock: (id) => {
-        setSelectedDock(id);
-        setSelectedRepo(null);
-        setSelectedSyncItem(null);
-        setSyncItems([]);
-        setSyncTasks([]);
-        if (id) refreshRepositories(id);
-      },
+      selectedRepo, selectedSyncItem,
       setSelectedRepo: (id) => {
         setSelectedRepo(id);
         setSelectedSyncItem(null);
         setSyncTasks([]);
-        if (id && selectedDock) refreshSyncItems(selectedDock, id);
+        if (id) refreshSyncItems(id);
       },
       setSelectedSyncItem: (id) => {
         setSelectedSyncItem(id);
         if (id) refreshSyncTasks(id);
       },
       refresh, refreshRepositories, refreshSyncItems, refreshSyncTasks,
+      lang, setLang, t,
+      view, setView,
     }}>
       {children}
     </ConfigContext.Provider>
