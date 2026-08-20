@@ -167,6 +167,51 @@ export const translations = {
     dragRepoToDock: 'Drag repo to dock',
     dropToDock: 'Drop to {name}',
     docksSection: 'Docks',
+
+    // Scheduler
+    schedulerRunning: 'Scheduler Running',
+    schedulerPaused: 'Scheduler Paused',
+    schedulerItemsScheduled: '{count} items scheduled',
+
+    // Sync frequency
+    syncFrequencyHint: 'Interval format: 1d, 12h, 30m, 1h30m',
+    syncFrequencyPlaceholder: '1d, 12h, 30m, 1h30m',
+
+    // Log settings
+    logRetentionDays: 'Log Retention (days)',
+    logRetentionCount: 'Log Retention (count)',
+    cleanupLogs: 'Clean Up Logs',
+    logsCleaned: 'Deleted {count} old logs',
+
+    // Error categories
+    errorCategory: 'Error Category',
+    allCategories: 'All categories',
+    network: 'Network',
+    auth: 'Auth',
+    notFound: 'Not Found',
+    gitError: 'Git Error',
+    apiRateLimit: 'API Rate Limit',
+    unknown: 'Unknown',
+
+    // Task history filters
+    dateFrom: 'From',
+    dateTo: 'To',
+    sortBy: 'Sort By',
+    sortDir: 'Direction',
+    ascending: 'Ascending',
+    descending: 'Descending',
+    showingRange: 'Showing {from}-{to} of {total}',
+
+    // Wizard
+    wizardWelcome: 'Welcome to RepoHarbor',
+    wizardWelcomeDesc: 'RepoHarbor helps you mirror and sync Git repositories locally. Let\'s set up your first dock to get started.',
+    wizardStoragePath: 'Default Storage Path',
+    wizardCreateDock: 'Create Your First Dock',
+    wizardGetStarted: 'Get Started!',
+    wizardDockName: 'Dock Name',
+    wizardDockPath: 'Dock Root Path',
+    wizardNext: 'Next',
+    wizardBack: 'Back',
   },
 
   zh: {
@@ -335,6 +380,51 @@ export const translations = {
     dragRepoToDock: '拖拽仓库到渡口',
     dropToDock: '拖至 {name}',
     docksSection: '渡口',
+
+    // Scheduler
+    schedulerRunning: '调度器运行中',
+    schedulerPaused: '调度器已暂停',
+    schedulerItemsScheduled: '{count} 项已调度',
+
+    // Sync frequency
+    syncFrequencyHint: '间隔格式：1d, 12h, 30m, 1h30m',
+    syncFrequencyPlaceholder: '1d, 12h, 30m, 1h30m',
+
+    // Log settings
+    logRetentionDays: '日志保留（天）',
+    logRetentionCount: '日志保留（条数）',
+    cleanupLogs: '清理日志',
+    logsCleaned: '已删除 {count} 条旧日志',
+
+    // Error categories
+    errorCategory: '错误类别',
+    allCategories: '全部类别',
+    network: '网络',
+    auth: '认证',
+    notFound: '未找到',
+    gitError: 'Git 错误',
+    apiRateLimit: 'API 限流',
+    unknown: '未知',
+
+    // Task history filters
+    dateFrom: '开始日期',
+    dateTo: '结束日期',
+    sortBy: '排序',
+    sortDir: '方向',
+    ascending: '升序',
+    descending: '降序',
+    showingRange: '显示 {from}-{to}，共 {total}',
+
+    // Wizard
+    wizardWelcome: '欢迎使用 RepoHarbor',
+    wizardWelcomeDesc: 'RepoHarbor 帮助您在本地镜像和同步 Git 仓库。让我们创建第一个渡口来开始。',
+    wizardStoragePath: '默认存储路径',
+    wizardCreateDock: '创建您的第一个渡口',
+    wizardGetStarted: '开始使用！',
+    wizardDockName: '渡口名称',
+    wizardDockPath: '渡口根目录',
+    wizardNext: '下一步',
+    wizardBack: '上一步',
   },
 } as const;
 

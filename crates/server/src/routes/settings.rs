@@ -13,6 +13,9 @@ pub struct SettingsResponse {
     pub llm_api_key: String, pub llm_model: Option<String>,
     pub llm_endpoint: Option<String>, pub llm_api_format: Option<String>,
     pub language: Option<String>, pub font_size: Option<String>,
+    pub log_retention_days: u32,
+    pub log_retention_count: u32,
+    pub wizard_completed: Option<String>,
 }
 
 pub async fn get_settings(State(state): State<Arc<AppState>>) -> Result<Json<SettingsResponse>, ApiError> {
@@ -32,6 +35,9 @@ pub async fn get_settings(State(state): State<Arc<AppState>>) -> Result<Json<Set
         llm_api_format: all.get("llm_api_format").cloned(),
         language: all.get("language").cloned(),
         font_size: all.get("font_size").cloned(),
+        log_retention_days: all.get("log_retention_days").and_then(|v| v.parse().ok()).unwrap_or(30),
+        log_retention_count: all.get("log_retention_count").and_then(|v| v.parse().ok()).unwrap_or(1000),
+        wizard_completed: all.get("wizard_completed").cloned(),
     }))
 }
 
@@ -49,6 +55,9 @@ pub struct UpdateSettingsBody {
     pub llm_api_format: Option<String>,
     pub language: Option<String>,
     pub font_size: Option<String>,
+    pub log_retention_days: Option<u32>,
+    pub log_retention_count: Option<u32>,
+    pub wizard_completed: Option<String>,
 }
 
 pub async fn update_settings(State(state): State<Arc<AppState>>, Json(body): Json<UpdateSettingsBody>) -> Result<Json<serde_json::Value>, ApiError> {
@@ -64,6 +73,9 @@ pub async fn update_settings(State(state): State<Arc<AppState>>, Json(body): Jso
     if let Some(v) = body.llm_api_format { state.db.set("llm_api_format", &v).await?; }
     if let Some(v) = body.language { state.db.set("language", &v).await?; }
     if let Some(v) = body.font_size { state.db.set("font_size", &v).await?; }
+    if let Some(v) = body.log_retention_days { state.db.set("log_retention_days", &v.to_string()).await?; }
+    if let Some(v) = body.log_retention_count { state.db.set("log_retention_count", &v.to_string()).await?; }
+    if let Some(v) = body.wizard_completed { state.db.set("wizard_completed", &v).await?; }
     let all = state.db.get_all().await?;
     {
         let mut settings = state.settings.write().unwrap();
@@ -79,6 +91,9 @@ pub async fn update_settings(State(state): State<Arc<AppState>>, Json(body): Jso
         settings.llm_api_format = all.get("llm_api_format").cloned();
         settings.language = all.get("language").cloned();
         settings.font_size = all.get("font_size").cloned();
+        settings.log_retention_days = all.get("log_retention_days").and_then(|v| v.parse().ok()).unwrap_or(30);
+        settings.log_retention_count = all.get("log_retention_count").and_then(|v| v.parse().ok()).unwrap_or(1000);
+        settings.wizard_completed = all.get("wizard_completed").cloned();
     }
     Ok(Json(serde_json::json!({"status": "ok"})))
 }

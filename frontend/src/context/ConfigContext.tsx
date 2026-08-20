@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { api } from '../api';
-import type { Dock, GitRepository, SyncItem, SyncTask, Settings } from '../domain';
+import type { Dock, GitRepository, SyncItem, SyncTask, Settings, SchedulerStatus } from '../domain';
 import type { Lang, TranslationKey } from '../i18n';
 import { getTranslator } from '../i18n';
 
@@ -12,6 +12,7 @@ interface ConfigState {
   syncItems: SyncItem[];
   syncTasks: SyncTask[];
   settings: Settings | null;
+  schedulerStatus: SchedulerStatus | null;
 
   selectedRepo: string | null;
   selectedSyncItem: string | null;
@@ -23,6 +24,7 @@ interface ConfigState {
   refreshRepositories: () => Promise<void>;
   refreshSyncItems: (repoId?: string) => Promise<void>;
   refreshSyncTasks: (itemId: string) => Promise<void>;
+  refreshScheduler: () => Promise<void>;
 
   lang: Lang;
   setLang: (lang: Lang) => void;
@@ -40,6 +42,7 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
   const [syncItems, setSyncItems] = useState<SyncItem[]>([]);
   const [syncTasks, setSyncTasks] = useState<SyncTask[]>([]);
   const [settings, setSettings] = useState<Settings | null>(null);
+  const [schedulerStatus, setSchedulerStatus] = useState<SchedulerStatus | null>(null);
   const [selectedRepo, setSelectedRepo] = useState<string | null>(null);
   const [selectedSyncItem, setSelectedSyncItem] = useState<string | null>(null);
   const [lang, setLangState] = useState<Lang>('en');
@@ -55,7 +58,7 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
       setLangState(s.language as Lang);
       localStorage.setItem('lang', s.language);
     }
-    await refreshRepositories();
+    await Promise.all([refreshRepositories(), refreshScheduler()]);
   };
 
   const refreshRepositories = async () => {
@@ -77,6 +80,15 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
   const refreshSyncTasks = async (itemId: string) => {
     const tasks = await api.listSyncTasks(itemId);
     setSyncTasks(tasks);
+  };
+
+  const refreshScheduler = async () => {
+    try {
+      const status = await api.getSchedulerStatus();
+      setSchedulerStatus(status);
+    } catch {
+      setSchedulerStatus(null);
+    }
   };
 
   const setLang = (l: Lang) => {
@@ -103,7 +115,7 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
 
   return (
     <ConfigContext.Provider value={{
-      docks, repositories, syncItems, syncTasks, settings,
+      docks, repositories, syncItems, syncTasks, settings, schedulerStatus,
       selectedRepo, selectedSyncItem,
       setSelectedRepo: (id) => {
         setSelectedRepo(id);
@@ -115,7 +127,7 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
         setSelectedSyncItem(id);
         if (id) refreshSyncTasks(id);
       },
-      refresh, refreshRepositories, refreshSyncItems, refreshSyncTasks,
+      refresh, refreshRepositories, refreshSyncItems, refreshSyncTasks, refreshScheduler,
       lang, setLang, t,
       view, setView,
     }}>

@@ -22,9 +22,14 @@ pub struct ConfigSettings {
     pub theme: Option<String>,
     pub language: Option<String>,
     #[serde(rename = "fontSize")] pub font_size: Option<String>,
+    #[serde(rename = "logRetentionDays", default = "default_log_retention_days")] pub log_retention_days: u32,
+    #[serde(rename = "logRetentionCount", default = "default_log_retention_count")] pub log_retention_count: u32,
+    #[serde(rename = "wizardCompleted")] pub wizard_completed: Option<String>,
 }
 fn default_cache_ttl() -> u32 { 7 }
 fn default_pause_timeout() -> u32 { 24 }
+fn default_log_retention_days() -> u32 { 30 }
+fn default_log_retention_count() -> u32 { 1000 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ConfigRootDirectory { pub id: String, pub path: String }
@@ -178,5 +183,6 @@ pub fn config_to_settings(config: &Config) -> Settings {
         llm_api_key: config.llm.api_key.clone(), llm_model: config.llm.model.clone(),
         llm_endpoint: config.llm.endpoint.clone(), llm_api_format: config.llm.api_format.clone(),
         language: config.settings.language.clone(), font_size: config.settings.font_size.clone(),
+        log_retention_days: config.settings.log_retention_days, log_retention_count: config.settings.log_retention_count, wizard_completed: config.settings.wizard_completed.clone(),
     }
 }

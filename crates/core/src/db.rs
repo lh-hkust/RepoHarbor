@@ -136,6 +136,11 @@ impl SyncItemRepository for SqliteRepository {
             .bind(status).bind(commit).bind(id).execute(&self.pool).await?;
         Ok(())
     }
+    async fn list_with_frequency(&self) -> Result<Vec<SyncItem>, DbError> {
+        let rows = sqlx::query("SELECT * FROM sync_items WHERE sync_frequency IS NOT NULL AND sync_frequency != '' ORDER BY created_at DESC")
+            .fetch_all(&self.pool).await?;
+        Ok(rows.into_iter().map(|r| row_to_sync_item(&r)).collect())
+    }
 }
 
 #[async_trait]
@@ -143,12 +148,12 @@ impl SyncTaskRepository for SqliteRepository {
     async fn create(&self, task: NewSyncTask) -> Result<SyncTask, DbError> {
         let id = uuid::Uuid::new_v4().to_string();
         sqlx::query(r#"INSERT INTO sync_tasks
-               (id, sync_item_id, dock_id, status, "commit", files_added, files_modified, files_deleted, error_message, started_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"#)
+               (id, sync_item_id, dock_id, status, "commit", files_added, files_modified, files_deleted, error_message, error_category, started_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"#)
             .bind(&id).bind(&task.sync_item_id).bind(&task.dock_id)
             .bind(&task.status).bind(&task.commit)
             .bind(task.files_added).bind(task.files_modified).bind(task.files_deleted)
-            .bind(&task.error_message)
+            .bind(&task.error_message).bind(&task.error_category)
             .bind(chrono::Utc::now().to_rfc3339())
             .execute(&self.pool).await?;
         let row = sqlx::query("SELECT * FROM sync_tasks WHERE id = ?").bind(&id).fetch_one(&self.pool).await?;
@@ -158,6 +163,72 @@ impl SyncTaskRepository for SqliteRepository {
         let rows = sqlx::query("SELECT * FROM sync_tasks WHERE sync_item_id = ? ORDER BY started_at DESC LIMIT ?")
             .bind(item_id).bind(limit).fetch_all(&self.pool).await?;
         Ok(rows.into_iter().map(|r| row_to_sync_task(&r)).collect())
+    }
+    async fn list_filtered(&self, filter: TaskFilter, sort: TaskSort, limit: i64, offset: i64) -> Result<TaskListResponse, DbError> {
+        let (where_sql, bind_vals) = build_task_filter_where(&filter);
+        let need_join = filter.dock_id.is_some() || filter.repo_id.is_some();
+        let from_clause = if need_join {
+            "sync_tasks t JOIN sync_items si ON t.sync_item_id = si.id"
+        } else {
+            "sync_tasks t"
+        };
+        let select_prefix = if need_join { "t." } else { "" };
+        let order_field = match sort.field.as_str() {
+            "started_at" => "started_at",
+            "status" => "status",
+            "files_added" => "files_added",
+            "files_modified" => "files_modified",
+            "files_deleted" => "files_deleted",
+            _ => "started_at",
+        };
+        let order_dir = if sort.direction == "asc" { "ASC" } else { "DESC" };
+        let count_sql = format!("SELECT COUNT(*) as cnt FROM {} WHERE 1=1 {}", from_clause, where_sql);
+        let mut count_q = sqlx::query(&count_sql);
+        for val in &bind_vals { count_q = count_q.bind(val); }
+        let total: i64 = count_q.fetch_one(&self.pool).await?.get("cnt");
+        let data_sql = format!(
+            "SELECT t.* FROM {} WHERE 1=1 {} ORDER BY {}{} {} LIMIT ? OFFSET ?",
+            from_clause, where_sql, select_prefix, order_field, order_dir
+        );
+        let mut data_q = sqlx::query(&data_sql);
+        for val in &bind_vals { data_q = data_q.bind(val); }
+        data_q = data_q.bind(limit).bind(offset);
+        let rows = data_q.fetch_all(&self.pool).await?;
+        let tasks: Vec<SyncTask> = rows.into_iter().map(|r| row_to_sync_task(&r)).collect();
+        Ok(TaskListResponse { tasks, total, limit, offset })
+    }
+    async fn count_filtered(&self, filter: TaskFilter) -> Result<i64, DbError> {
+        let (where_sql, bind_vals) = build_task_filter_where(&filter);
+        let need_join = filter.dock_id.is_some() || filter.repo_id.is_some();
+        let from_clause = if need_join {
+            "sync_tasks t JOIN sync_items si ON t.sync_item_id = si.id"
+        } else {
+            "sync_tasks t"
+        };
+        let count_sql = format!("SELECT COUNT(*) as cnt FROM {} WHERE 1=1 {}", from_clause, where_sql);
+        let mut count_q = sqlx::query(&count_sql);
+        for val in &bind_vals { count_q = count_q.bind(val); }
+        let total: i64 = count_q.fetch_one(&self.pool).await?.get("cnt");
+        Ok(total)
+    }
+    async fn cleanup_old_tasks(&self, retention_days: u32, retention_count: u32) -> Result<u64, DbError> {
+        let cutoff = chrono::Utc::now() - chrono::Duration::days(retention_days as i64);
+        let cutoff_str = cutoff.to_rfc3339();
+        let result = sqlx::query("DELETE FROM sync_tasks WHERE started_at < ?")
+            .bind(&cutoff_str)
+            .execute(&self.pool).await?;
+        let mut deleted = result.rows_affected();
+        let count_row = sqlx::query("SELECT COUNT(*) as cnt FROM sync_tasks")
+            .fetch_one(&self.pool).await?;
+        let remaining: i64 = count_row.get("cnt");
+        if remaining > retention_count as i64 {
+            let excess = remaining - retention_count as i64;
+            sqlx::query("DELETE FROM sync_tasks WHERE id IN (SELECT id FROM sync_tasks ORDER BY started_at ASC LIMIT ?)")
+                .bind(excess)
+                .execute(&self.pool).await?;
+            deleted += excess as u64;
+        }
+        Ok(deleted)
     }
 }
 
@@ -345,6 +416,9 @@ impl ConfigRepository for SqliteRepository {
                 db_path: all_settings.get("db_path").cloned(), pause_timeout_hours: pause_timeout,
                 git_path: all_settings.get("git_path").cloned(), theme: all_settings.get("theme").cloned(),
                 language: all_settings.get("language").cloned(), font_size: all_settings.get("font_size").cloned(),
+                log_retention_days: all_settings.get("log_retention_days").and_then(|v| v.parse().ok()).unwrap_or(30),
+                log_retention_count: all_settings.get("log_retention_count").and_then(|v| v.parse().ok()).unwrap_or(1000),
+                wizard_completed: all_settings.get("wizard_completed").cloned(),
             },
             root_directories: root_dirs, folder_groups, items: config_items,
             llm: crate::config::ConfigLlm {
@@ -485,10 +559,45 @@ fn row_to_sync_task(r: &sqlx::sqlite::SqliteRow) -> SyncTask {
         files_modified: r.get("files_modified"),
         files_deleted: r.get("files_deleted"),
         error_message: r.try_get("error_message").ok().flatten(),
+        error_category: r.try_get("error_category").ok().flatten(),
         started_at,
         finished_at,
         created_at,
     }
+}
+
+fn build_task_filter_where(filter: &TaskFilter) -> (String, Vec<String>) {
+    let mut clauses = String::new();
+    let mut vals = Vec::new();
+    if let Some(ref item_id) = filter.item_id {
+        clauses.push_str(" AND t.sync_item_id = ?");
+        vals.push(item_id.clone());
+    }
+    if let Some(ref dock_id) = filter.dock_id {
+        clauses.push_str(" AND si.dock_id = ?");
+        vals.push(dock_id.clone());
+    }
+    if let Some(ref repo_id) = filter.repo_id {
+        clauses.push_str(" AND si.repo_id = ?");
+        vals.push(repo_id.clone());
+    }
+    if let Some(ref status) = filter.status {
+        clauses.push_str(" AND t.status = ?");
+        vals.push(status.clone());
+    }
+    if let Some(ref error_category) = filter.error_category {
+        clauses.push_str(" AND t.error_category = ?");
+        vals.push(error_category.clone());
+    }
+    if let Some(ref date_from) = filter.date_from {
+        clauses.push_str(" AND t.started_at >= ?");
+        vals.push(date_from.to_rfc3339());
+    }
+    if let Some(ref date_to) = filter.date_to {
+        clauses.push_str(" AND t.started_at <= ?");
+        vals.push(date_to.to_rfc3339());
+    }
+    (clauses, vals)
 }
 
 fn parse_github_url_parts(url: &str) -> (String, String) {
