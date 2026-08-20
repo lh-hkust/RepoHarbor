@@ -30,6 +30,10 @@ impl AppState {
             theme: settings_map.get("theme").cloned(),
             llm_api_key: settings_map.get("llm_api_key").cloned(),
             llm_model: settings_map.get("llm_model").cloned(),
+            llm_endpoint: settings_map.get("llm_endpoint").cloned(),
+            llm_api_format: settings_map.get("llm_api_format").cloned(),
+            language: settings_map.get("language").cloned(),
+            font_size: settings_map.get("font_size").cloned(),
         };
         let cache_dir = paths::resolve_cache_dir(&settings);
         std::fs::create_dir_all(&cache_dir)?;

@@ -51,6 +51,8 @@ export interface Settings {
   db_path: string | null; pause_timeout_hours: number;
   git_path: string | null; theme: string | null;
   llm_api_key: string; llm_model: string | null;
+  llm_endpoint: string | null; llm_api_format: string | null;
+  language: string | null; font_size: string | null;
 }
 export type ChangeKind = 'Add' | 'Modify' | 'Delete'
 export interface PreviewChange { path: string; kind: ChangeKind }
