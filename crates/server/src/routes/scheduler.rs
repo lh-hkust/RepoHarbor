@@ -2,7 +2,7 @@ use axum::{extract::State, Json};
 use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use crate::state::AppState;
-use repoharbor_core::repository::SyncItemRepository;
+use repoharbor_core::repository::{SyncItemRepository, SettingsRepository};
 
 #[derive(Serialize)]
 pub struct SchedulerStatus {
@@ -30,5 +30,7 @@ pub struct ToggleResponse { pub enabled: bool }
 
 pub async fn toggle(State(state): State<Arc<AppState>>, Json(req): Json<ToggleRequest>) -> Json<ToggleResponse> {
     *state.scheduler_enabled.write().unwrap() = req.enabled;
+    let db: &dyn SettingsRepository = &*state.db;
+    let _ = db.set("scheduler_enabled", if req.enabled { "true" } else { "false" }).await;
     Json(ToggleResponse { enabled: req.enabled })
 }
