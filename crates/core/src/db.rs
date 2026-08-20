@@ -325,11 +325,14 @@ impl ConfigRepository for SqliteRepository {
             let config_dests: Vec<_> = dests.iter().map(|d| crate::config::ConfigDestination {
                 root_id: d.root_id.clone(), folder_group: d.folder_group.clone(),
                 destination_name: d.destination_name.clone(), mode: d.mode.clone() }).collect();
-            let repo = GitRepoRepository::get(self, &item.repo_id).await?
+            let repo_url = GitRepoRepository::get(self, &item.repo_id).await?
                 .map(|r| r.url).unwrap_or_default();
+            if repo_url.is_empty() { continue; }
             config_items.push(crate::config::ConfigItem {
-                source_url: repo.clone(), repo_url: repo, branch: item.branch,
-                source_path: item.source_path, item_type: item.item_type, mirror: item.mirror,
+                source_url: repo_url.clone(), repo_url,
+                branch: if item.item_type == "release" { String::new() } else { item.branch.clone() },
+                source_path: if item.item_type == "release" { String::new() } else { item.source_path.clone() },
+                item_type: item.item_type, mirror: item.mirror,
                 proxy: item.proxy, exclude_patterns: item.exclude_patterns,
                 release_filter: item.release_filter,
                 destinations: config_dests, schedule: None,
@@ -341,11 +344,14 @@ impl ConfigRepository for SqliteRepository {
                 default_proxy: all_settings.get("default_proxy").cloned(), cache_ttl_days: cache_ttl,
                 db_path: all_settings.get("db_path").cloned(), pause_timeout_hours: pause_timeout,
                 git_path: all_settings.get("git_path").cloned(), theme: all_settings.get("theme").cloned(),
+                language: all_settings.get("language").cloned(), font_size: all_settings.get("font_size").cloned(),
             },
             root_directories: root_dirs, folder_groups, items: config_items,
             llm: crate::config::ConfigLlm {
                 api_key: all_settings.get("llm_api_key").cloned(),
                 model: all_settings.get("llm_model").cloned(),
+                endpoint: all_settings.get("llm_endpoint").cloned(),
+                api_format: all_settings.get("llm_api_format").cloned(),
             },
         })
     }
@@ -390,6 +396,22 @@ impl ConfigRepository for SqliteRepository {
         if let Some(ref proxy) = config.settings.default_proxy {
             sqlx::query("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')")
                 .bind("default_proxy").bind(proxy).execute(&mut *tx).await?;
+        }
+        if let Some(ref key) = config.llm.api_key {
+            sqlx::query("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')")
+                .bind("llm_api_key").bind(key).execute(&mut *tx).await?;
+        }
+        if let Some(ref model) = config.llm.model {
+            sqlx::query("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')")
+                .bind("llm_model").bind(model).execute(&mut *tx).await?;
+        }
+        if let Some(ref endpoint) = config.llm.endpoint {
+            sqlx::query("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')")
+                .bind("llm_endpoint").bind(endpoint).execute(&mut *tx).await?;
+        }
+        if let Some(ref fmt) = config.llm.api_format {
+            sqlx::query("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')")
+                .bind("llm_api_format").bind(fmt).execute(&mut *tx).await?;
         }
         tx.commit().await?;
         Ok(())

@@ -13,37 +13,52 @@ GitHub is the ocean of repositories. RepoHarbor is your local harbor where they 
 | Metaphor | Feature |
 |----------|---------|
 | **Harbor** | Your local storage — repos travel from the GitHub ocean and dock at your harbor |
-| **Berths** (泊位) | Folder groups — repos are organized into path-based berths like `tools/browser` |
+| **Docks** (渡口) | Group-level harbors — each dock has its own root path and naming strategy for organizing repos |
 | **Cargo inspection** (验货) | Preview-then-confirm — every sync shows file-level changes before a single file is written |
-| **Harbor log** (港口日志) | Run logging — every sync operation is recorded with status, duration, and error classification |
+| **Harbor log** (港口日志) | Sync tasks — every sync operation is recorded with status, file counts, and error classification |
 | **Customs check** (海关查验) | LLM smart agent — optional pre-sync analysis detects mass deletions, license changes, and suspicious artifacts |
-| **Tides** (潮汐) | Scheduling — repos sync on a rhythm you set, like tides arriving on schedule |
-| **Channels** (航道) | Multi-destination — one repo can be delivered to multiple local berths via copy or symlink |
+| **Tides** (潮汐) | Scheduling — repos sync on a rhythm you set, like tides arriving on schedule (planned) |
 
 ## Features
 
-- Multiple user-selected root directories, displayed as one folder tree.
-- Expandable path-based folder groups such as `tools/browser` beneath each root.
-- GitHub repository, `tree/<branch>/<path>` directory, and GitHub Releases links.
-- Batch source addition and optional custom destination names.
-- Per-item mirror mode, with a file-by-file preview before every write.
-- Manual single-item synchronization and scope-aware batch synchronization.
-- Drag a sync item to another root directory or folder group, with an option to move its managed local destination too.
-- Multi-destination sync: deliver one source to multiple local folders via copy or symlink.
-- GitHub Releases sync: download release assets (binaries, archives) with platform and format filtering.
-- Release filter: per-item rules for platforms (win/linux/macos), formats (exe/msi/dmg/zip/tar.gz/rpm/deb), and version retention.
-- Glob-pattern exclude rules: exclude files matching patterns like `*.tmp`, `.git/*`, `node_modules`.
-- Per-item HTTP proxy: route individual sync items through a proxy without affecting others.
-- Config import/export, persistent light/dark appearance, and no account or token storage.
-- Scheduled sync with per-item frequency (hourly, daily, weekly, or cron).
-- Run logs with filtering, sorting, and failure classification.
-- Optional LLM-assisted safety checks before sync confirmation.
+### Domain Model (v2 Redesign)
+
+RepoHarbor uses a **Dock-based** domain model:
+
+- **Dock (渡口):** A local harbor with a root path and naming strategy. Repositories are organized into docks.
+- **GitRepository:** A parsed GitHub repository (owner/repo) that can be shared across multiple docks.
+- **SyncItem:** A sync configuration linking a repository to a dock, with branch, mirror mode, proxy, exclude patterns, and release filter.
+- **SyncTask:** A run record for each sync operation, with file counts and status.
+
+### Feature List
+
+- **Dock-based organization:** Create multiple docks with independent root paths and naming strategies (e.g., `{owner}/{repo}`, `{type}/{owner}/{repo}`).
+- **Repository management:** Add GitHub repositories by URL; repos are deduplicated and can belong to multiple docks.
+- **Three-column UI:** Dock list | Repository list | Sync item panel with task history.
+- **Auto-created sync items:** Adding a repo to a dock auto-creates a default sync item (repo type, main branch).
+- **Per-item mirror mode:** File-by-file preview before every write; mirror mode deletes files not in source.
+- **Manual synchronization:** One-click "Sync Now" per sync item with preview-then-execute flow.
+- **Sync item move:** Move items between docks with a choice of "item-only" (move config) or "with files" (relocate local files).
+- **GitHub Releases sync:** Download release assets with platform and format filtering.
+- **Release filter:** Per-item rules for platforms (win/linux/macos), formats (exe/msi/dmg/zip/tar.gz/rpm/deb), and version retention.
+- **Glob-pattern exclude rules:** Exclude files matching patterns like `*.tmp`, `.git/*`, `node_modules`.
+- **Per-item HTTP proxy:** Route individual sync items through a proxy without affecting others.
+- **Local path override:** Custom destination path per sync item, bypassing the dock's naming strategy.
+- **Config import/export:** v3 configs auto-migrated to v4+; `llm_api_key` always excluded from exports; release items export cleanly (no branch/source_path).
+- **Settings management:** Four-tab settings UI — **Program** (proxy, cache TTL, pause timeout, git path), **Docks** (dock CRUD), **Appearance** (theme, language, font size), **Advanced** (LLM config, import/export).
+- **Multi-language UI:** English and Chinese (中文) with language preference persisted to database.
+- **Adjustable font size:** Small / Medium / Large font options via CSS variable overrides, persisted to database.
+- **Drag-and-drop repos:** Drag a repository row from the table to a dock in the sidebar to batch-move all its sync items.
+- **Interaction zone management:** Drawer backdrop click-to-close, ESC key closes all modals and drawers, outside-click closes popup menus.
+- **Legacy API support:** Backward-compatible endpoints for root directories, folder groups, and destinations.
+- **Exception detection:** Mass deletion (>50% files), license type change, and source unavailable detection with pause-and-force-sync flow.
+- **Persistent light/dark theme:** Theme preference persisted in database.
 
 ## Safety
 
-Synchronizing never starts without a preview and confirmation. Mirror mode may remove files from a destination when they do not exist in the source; disabling mirror mode preserves local extra files.
+Synchronizing never starts without a preview. Mirror mode may remove files from a destination when they do not exist in the source; disabling mirror mode preserves local extra files.
 
-`.git`, `.DS_Store`, and `node_modules` are never changed by synchronization. Deleting a root directory or folder group recursively removes its configuration. You may separately opt in to delete the affected managed destinations; RepoHarbor never deletes the root directory itself or unrelated local files inside it.
+`.git`, `.DS_Store`, and `node_modules` are never changed by synchronization. Deleting a dock removes its configuration; you may separately opt in to delete the affected managed files. RepoHarbor never deletes unrelated local files.
 
 ---
 
@@ -77,47 +92,39 @@ Synchronizing never starts without a preview and confirmation. Mirror mode may r
 
 ## Basic Usage
 
-### Step 1: Add a Root Directory
+### Step 1: Create a Dock
 
-Click **Add Root** in the sidebar. Browse or type a local folder path. This will be the top-level destination for synced repositories.
+Click **+ 渡口** in the toolbar. Enter a name, root path (e.g., `D:\mirrors`), and naming strategy (default: `{owner}/{repo}`). The naming strategy determines the subfolder structure within the dock's root path.
 
-### Step 2: Create Folder Groups (Optional)
+### Step 2: Add a Repository
 
-Under a root directory, create path-based folder groups (e.g., `tools/browser`) to organize synced items. Drag-and-drop items between groups to reorganize.
+Select a dock in the left column, then click **+ 仓库**. Paste a GitHub URL (e.g., `https://github.com/octocat/Hello-World`). The repository is parsed (owner/repo) and added to the selected dock. A default sync item is auto-created.
 
-### Step 3: Add Sync Sources
+### Step 3: Sync
 
-Click **Add Sources** and paste one or more GitHub URLs:
+Select a repository in the middle column to see its sync items in the right panel. Click **Sync Now** on a sync item to trigger a sync:
 
-- **Full repo:** `https://github.com/owner/repo`
-- **Subdirectory:** `https://github.com/owner/repo/tree/main/src/components`
+1. RepoHarbor fetches the source (git clone/pull to cache).
+2. Compares source and destination trees.
+3. If no exceptions, executes the sync automatically.
+4. If exceptions detected (mass deletion, license change), the sync pauses with a toast notification.
 
-Each source is assigned to a root directory and folder group. A default destination folder is created automatically.
+### Step 4: Mirror Mode (Optional)
 
-### Step 4: Preview and Sync
+Update a sync item via API (`PATCH /api/sync-items/:id` with `mirror: true`) to enable mirror mode. In mirror mode, files that no longer exist in the source are **deleted** from the destination.
 
-1. Click **Sync** on an item (or **Sync All** for batch).
-2. RepoHarbor shows a **file-level preview** — files to add, modify, or delete.
-3. Review and click **Confirm** to execute.
-4. If exceptions are detected (mass deletion, license change, source unavailable), the sync pauses. Click **Force Sync** to proceed or **Cancel** to abort.
+### Step 5: GitHub Releases (Optional)
 
-### Step 5: Mirror Mode (Optional)
+Create a release-type sync item (`POST /api/sync-items` with `item_type: "release"`) to download GitHub Release assets. Configure release filter via API (`PATCH /api/sync-items/:id` with `release_filter`).
 
-Toggle **Mirror** on an item. In mirror mode, files that no longer exist in the source are **deleted** from the destination. Disable mirror mode to keep local-only files.
+### Step 6: Settings
 
-### Step 6: Multi-Destination (Optional)
+Click **Settings** in the toolbar to open the four-tab settings page:
 
-Add additional destinations (copy or symlink mode) to deliver the same source to multiple folders. Each item can have at most one **direct** destination and unlimited copy/symlink destinations.
-
-### Step 7: GitHub Releases (Optional)
-
-For release-type items, RepoHarbor can download GitHub Release assets (binaries, archives) alongside the repository. Use the **Release Filter** button to configure:
-
-- **Platforms:** Filter by target OS (Windows, Linux, macOS)
-- **Formats:** Filter by file extension (exe, msi, dmg, zip, tar.gz, rpm, deb)
-- **Keep Versions:** Limit to the N most recent releases
-
-Assets are downloaded to a `_releases/` subfolder within the item's destination.
+- **Program:** Default proxy, cache TTL, pause timeout, git executable path.
+- **Docks:** Create, edit, and delete docks with root path and naming strategy.
+- **Appearance:** Theme (system/light/dark), UI language (English/中文), font size (small/medium/large). Each saved independently and persisted to database.
+- **Advanced:** LLM API key, model, endpoint, API format. Full configuration import/export.
 
 ## Configuration
 
@@ -130,6 +137,8 @@ Assets are downloaded to a `_releases/` subfolder within the item's destination.
 | `pause_timeout_hours` | 24 | Hours before a paused sync auto-expires |
 | `git_path` | none | Custom git executable path (uses `PATH` if unset) |
 | `theme` | system | `light` or `dark` |
+| `language` | en | UI language: `en` (English) or `zh` (Chinese) |
+| `font_size` | medium | `small`, `medium`, or `large` |
 | `llm_api_key` | none | API key for LLM safety checks (never exported) |
 | `llm_model` | none | LLM model identifier |
 
@@ -248,63 +257,66 @@ docs/         Architecture decisions and configuration contract
 
 All endpoints are prefixed with `/api`. Responses are JSON. Errors return `{ "error": "...", "category": "..." }` with appropriate HTTP status codes.
 
-### Configuration
+### Docks
 
 | Method | Path | Description |
 |--------|------|-------------|
-| `GET` | `/api/config` | Get full configuration (roots, groups, items, settings) |
-| `POST` | `/api/config/import` | Import config JSON (body: `{ "json": "..." }`) |
-| `GET` | `/api/config/export` | Export config JSON (excludes `llm_api_key`) |
+| `GET` | `/api/docks` | List all docks |
+| `POST` | `/api/docks` | Create a dock (body: `{ "name": "...", "root_path": "...", "naming_strategy": "{owner}/{repo}" }`) |
+| `GET` | `/api/docks/:id` | Get dock details |
+| `PATCH` | `/api/docks/:id` | Update dock (name, root_path, naming_strategy, default_proxy, default_sync_frequency) |
+| `DELETE` | `/api/docks/:id` | Delete dock |
+| `POST` | `/api/docks/:id/repositories` | Add repo to dock (body: `{ "repo_id": "...", "create_default_sync_items": true }`) |
+| `DELETE` | `/api/docks/:id/repositories/:repo_id` | Remove repo from dock |
 
-### Root Directories
-
-| Method | Path | Description |
-|--------|------|-------------|
-| `GET` | `/api/roots` | List all root directories |
-| `POST` | `/api/roots` | Create a root (body: `{ "path": "..." }`) |
-| `DELETE` | `/api/roots/:id` | Delete a root and its config |
-
-### Folder Groups
+### Repositories
 
 | Method | Path | Description |
 |--------|------|-------------|
-| `POST` | `/api/groups` | Create a folder group (body: `{ "rootId": "...", "path": "..." }`) |
-| `DELETE` | `/api/groups` | Delete a folder group (same body) |
+| `GET` | `/api/repositories` | List all repos (optional: `?dock_id=...`) |
+| `POST` | `/api/repositories` | Create repo from URL (body: `{ "url": "https://github.com/owner/repo" }`) |
+| `GET` | `/api/repositories/:id` | Get repo details |
+| `DELETE` | `/api/repositories/:id` | Delete repo |
 
 ### Sync Items
 
 | Method | Path | Description |
 |--------|------|-------------|
-| `POST` | `/api/items` | Create sync items from GitHub URLs (body: `{ "urls": [...], "rootId": "...", "folderGroup": "..." }`) |
-| `GET` | `/api/items` | List items (query: `?rootId=&folderGroup=&status=`) |
-| `GET` | `/api/items/:id` | Get item details |
-| `PATCH` | `/api/items/:id` | Update item (mirror, proxy, excludePatterns, branch, releaseFilter) |
-| `DELETE` | `/api/items/:id` | Delete item |
-| `POST` | `/api/items/:id/move` | Move item to another group (body: `{ "rootId": "...", "folderGroup": "...", "moveFiles": bool }`) |
+| `POST` | `/api/sync-items` | Create sync item (body: `{ "repo_id", "dock_id", "item_type", "branch", "source_path" }`) |
+| `GET` | `/api/sync-items` | List items (query: `?dock_id=&repo_id=&status=`) |
+| `GET` | `/api/sync-items/:id` | Get item details |
+| `PATCH` | `/api/sync-items/:id` | Update item (mirror, proxy, exclude_patterns, branch, release_filter, local_path_override, sync_frequency) |
+| `DELETE` | `/api/sync-items/:id` | Delete item |
+| `POST` | `/api/sync-items/:id/move` | Move item to another dock (body: `{ "target_dock_id", "move_files": bool }`) |
 
-### Destinations
+### Sync Tasks
 
 | Method | Path | Description |
 |--------|------|-------------|
-| `GET` | `/api/items/:id/destinations` | List destinations for an item |
-| `POST` | `/api/items/:id/destinations` | Add a destination (copy/symlink) |
-| `PATCH` | `/api/items/:id/destinations/:destId` | Update destination |
-| `DELETE` | `/api/items/:id/destinations/:destId` | Delete destination |
+| `GET` | `/api/sync-tasks?item_id=...` | List sync task history for an item |
 
 ### Sync Operations
 
 | Method | Path | Description |
 |--------|------|-------------|
-| `POST` | `/api/sync/preview` | Preview sync changes (body: `{ "itemIds": [...] }`) |
-| `POST` | `/api/sync/execute` | Execute sync (body: `{ "previewId": "...", "force": bool }`) |
-| `POST` | `/api/sync/cancel` | Cancel a preview (body: `{ "previewId": "..." }`) |
+| `POST` | `/api/sync/preview` | Preview sync changes (body: `{ "item_ids": [...] }`) |
+| `POST` | `/api/sync/execute` | Execute sync (body: `{ "preview_id": "...", "force": bool }`) |
+| `POST` | `/api/sync/cancel` | Cancel a preview (body: `{ "preview_id": "..." }`) |
 
 ### GitHub Releases
 
 | Method | Path | Description |
 |--------|------|-------------|
 | `GET` | `/api/releases/list?owner=...&repo=...` | List recent releases from a GitHub repo |
-| `POST` | `/api/releases/sync` | Download release assets for an item (body: `{ "itemId": "..." }`) |
+| `POST` | `/api/releases/sync` | Download release assets for an item (body: `{ "item_id": "..." }`) |
+
+### Configuration
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/api/config` | Get full configuration (docks, repos, items, settings) |
+| `POST` | `/api/config/import` | Import config JSON (body: `{ "json": "..." }`) |
+| `GET` | `/api/config/export` | Export config JSON (excludes `llm_api_key`) |
 
 ### Settings
 
@@ -319,6 +331,22 @@ All endpoints are prefixed with `/api`. Responses are JSON. Errors return `{ "er
 |--------|------|-------------|
 | `GET` | `/api/fs/browse?path=...` | Browse directory contents |
 | `POST` | `/api/fs/validate?path=...` | Validate a path (exists, is_dir, is_readable) |
+| `POST` | `/api/fs/mkdir` | Create directory (body: `{ "path": "..." }`) |
+| `GET` | `/api/fs/canonical?path=...` | Get canonical path |
+
+### Legacy APIs (Backward Compatible)
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/api/roots` | List root directories (legacy) |
+| `POST` | `/api/roots` | Create root directory (legacy) |
+| `DELETE` | `/api/roots/:id` | Delete root directory (legacy) |
+| `POST` | `/api/groups` | Create folder group (legacy) |
+| `DELETE` | `/api/groups` | Delete folder group (legacy) |
+| `GET` | `/api/items/:id/destinations` | List destinations (legacy) |
+| `POST` | `/api/items/:id/destinations` | Add destination (legacy) |
+| `PATCH` | `/api/items/:id/destinations/:destId` | Update destination (legacy) |
+| `DELETE` | `/api/items/:id/destinations/:destId` | Delete destination (legacy) |
 
 ### Error Categories
 
@@ -345,7 +373,7 @@ When `detect_exceptions` finds issues, the preview response includes an `excepti
 
 If exceptions exist, `POST /api/sync/execute` with `force: true` is required to proceed.
 
-### Config JSON Schema (v4)
+### Config JSON Schema (v4+)
 
 ```json
 {
@@ -355,29 +383,44 @@ If exceptions exist, `POST /api/sync/execute` with `force: true` is required to 
     "cacheTtlDays": 7,
     "pauseTimeoutHours": 24,
     "gitPath": null,
-    "theme": "dark"
+    "theme": "dark",
+    "language": "en",
+    "fontSize": "medium"
   },
-  "rootDirectories": [
-    { "id": "root-1", "path": "D:/mirrors" }
-  ],
-  "folderGroups": [
-    { "rootId": "root-1", "path": "tools/browser" }
-  ],
-  "items": [
+  "docks": [
     {
-      "sourceUrl": "https://github.com/facebook/react",
-      "repoUrl": "https://github.com/facebook/react",
-      "branch": "",
+      "id": "dock-1",
+      "name": "Main Harbor",
+      "rootPath": "D:/mirrors",
+      "namingStrategy": "{owner}/{repo}",
+      "defaultProxy": null,
+      "defaultSyncFrequency": null
+    }
+  ],
+  "repositories": [
+    {
+      "id": "repo-1",
+      "url": "https://github.com/octocat/Hello-World",
+      "owner": "octocat",
+      "repo": "Hello-World"
+    }
+  ],
+  "dockRepositories": [
+    { "dockId": "dock-1", "repoId": "repo-1" }
+  ],
+  "syncItems": [
+    {
+      "repoId": "repo-1",
+      "dockId": "dock-1",
+      "itemType": "repo",
+      "branch": "main",
       "sourcePath": "",
-      "type": "repo",
       "mirror": false,
       "proxy": null,
       "excludePatterns": [],
       "releaseFilter": null,
-      "destinations": [
-        { "rootId": "root-1", "folderGroup": "tools/browser", "destinationName": "react", "mode": "direct" }
-      ],
-      "schedule": { "cron": "0 2 * * *", "enabled": true }
+      "localPathOverride": null,
+      "syncFrequency": null
     }
   ],
   "llm": {
@@ -386,15 +429,15 @@ If exceptions exist, `POST /api/sync/execute` with `force: true` is required to 
 }
 ```
 
-**v3 → v4 Migration:** v3 configs are auto-migrated. Each v3 item's `rootId`/`folderGroup`/`destinationName` are wrapped into a `destinations` array with `mode: "direct"`. The `llm.apiKey` field is always dropped during migration.
+**v3 → v4 Migration:** v3 configs are auto-migrated. Each v3 item's `rootId`/`folderGroup`/`destinationName` are mapped to docks via the root_directories → docks migration. The `llm.apiKey` field is always dropped during migration.
 
 ## Roadmap
 
 | Phase | Name | Status | Key Features |
 |-------|------|--------|--------------|
-| 1 | Core Sync Engine | **Done** | Root/group/item CRUD, git clone/pull, preview-then-confirm sync, mirror mode, drag-and-drop move, config import/export |
-| 2 | Extended Sync | **Done** | GitHub Releases sync, multi-destination (copy/symlink), glob exclude patterns, per-item proxy, release filter (platform/format/version) |
-| 3 | Operations | Planned | Scheduled sync (cron), run logging with filtering, full settings management |
+| 1 | Core Sync Engine | **Done** | Dock/Repository/SyncItem/SyncTask domain model, git clone/pull, preview-then-confirm sync, mirror mode, config import/export |
+| 2 | Extended Sync | **Done** | GitHub Releases sync, glob exclude patterns, per-item proxy, release filter (platform/format/version), local path override, sync item move between docks |
+| 3 | Operations | **Done** | Settings management UI (4-tab: Program/Docks/Appearance/Advanced), sync task history, exception detection (mass deletion, license change, source unavailable), multi-language UI, font size options, drag-and-drop repo to dock, interaction zone management (ESC/backdrop/outside-click) |
 | 4 | Intelligence | Planned | LLM-assisted safety checks (mass deletion, license change, suspicious artifacts) |
 | 5 | Desktop App | Planned | Tauri 2 wrapper for native desktop experience |
 | 6 | Browser Extension | Planned | One-click mirror from GitHub page |

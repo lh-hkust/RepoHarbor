@@ -1,0 +1,345 @@
+export type Lang = 'en' | 'zh';
+
+export const translations = {
+  en: {
+    // App
+    appName: 'RepoHarbor',
+    appTagline: 'Git Repository Mirror & Sync',
+
+    // Nav
+    navRepositories: 'Repositories',
+    navTasks: 'Sync Tasks',
+    navSettings: 'Settings',
+
+    // Repository view
+    searchRepos: 'Search repositories...',
+    addRepo: 'Add Repository',
+    noRepos: 'No repositories yet',
+    noReposHint: 'Add a Git repository URL to get started',
+    noSyncItems: 'No sync items for this repository',
+    noSyncItemsHint: 'Create a sync item to start mirroring',
+    addSyncItem: 'Add Sync Item',
+    syncNow: 'Sync Now',
+    syncing: 'Syncing...',
+    branch: 'Branch',
+    mirror: 'Mirror',
+    status: 'Status',
+    lastSynced: 'Last Synced',
+    notSynced: 'Not synced',
+    taskHistory: 'Task History',
+    dock: 'Dock',
+    repo: 'Repository',
+    type: 'Type',
+    source: 'Source',
+    releases: 'Releases',
+    preview: 'Preview',
+    execute: 'Execute',
+    cancel: 'Cancel',
+    delete: 'Delete',
+    confirmDelete: 'Are you sure?',
+    move: 'Move',
+    excludePatterns: 'Exclude Patterns',
+    localPathOverride: 'Local Path Override',
+    syncFrequency: 'Sync Frequency',
+    proxy: 'Proxy',
+
+    // Task history view
+    taskId: 'Task ID',
+    startedAt: 'Started',
+    finishedAt: 'Finished',
+    filesAdded: 'Added',
+    filesModified: 'Modified',
+    filesDeleted: 'Deleted',
+    errorMessage: 'Error',
+    filterByStatus: 'Filter by status',
+    allStatuses: 'All statuses',
+    noTasks: 'No sync tasks yet',
+
+    // Settings
+    settingsGeneral: 'General',
+    settingsDocks: 'Docks',
+    settingsAdvanced: 'Advanced',
+    defaultProxy: 'Default Proxy',
+    cacheTtl: 'Cache TTL (days)',
+    pauseTimeout: 'Pause Timeout (hours)',
+    gitPath: 'Git Path',
+    theme: 'Theme',
+    themeSystem: 'System',
+    themeLight: 'Light',
+    themeDark: 'Dark',
+    llmApiKey: 'LLM API Key',
+    llmModel: 'LLM Model',
+    llmEndpoint: 'API Endpoint',
+    llmApiFormat: 'API Format',
+    llmSettings: 'LLM Configuration',
+    configManagement: 'Config Management',
+    save: 'Save',
+    saving: 'Saving...',
+    exportConfig: 'Export Config',
+    importConfig: 'Import Config',
+    settingsSaved: 'Settings saved',
+
+    // Dock management
+    dockName: 'Dock Name',
+    rootPath: 'Root Path',
+    namingStrategy: 'Naming Strategy',
+    addDock: 'Add Dock',
+    editDock: 'Edit Dock',
+    noDocks: 'No docks configured',
+    noDocksHint: 'Create a dock to organize your repositories',
+
+    // Modals
+    createDock: 'Create Dock',
+    addRepository: 'Add Repository',
+    repositoryUrl: 'Repository URL',
+    create: 'Create',
+    add: 'Add',
+    edit: 'Edit',
+    close: 'Close',
+    selectFolder: 'Select Folder',
+    createFolder: 'Create Folder',
+    folderNotExist: 'Folder does not exist.',
+    driveNotExist: 'Drive does not exist.',
+    creating: 'Creating...',
+
+    // Sync operations
+    syncCompleted: 'Sync completed',
+    syncFailed: 'Sync failed',
+    syncPaused: 'Sync paused: exceptions detected',
+    previewReady: 'Preview ready',
+    noChanges: 'No changes detected',
+    exceptionsDetected: 'Exceptions detected - review required',
+
+    // Status labels
+    statusSuccess: 'Success',
+    statusFailed: 'Failed',
+    statusPending: 'Pending',
+    statusRunning: 'Running',
+    statusNever: 'Never',
+
+    // Misc
+    items: 'items',
+    selected: 'selected',
+    actions: 'Actions',
+    language: 'Language',
+    english: 'English',
+    chinese: '中文',
+
+    // Issue 3: Dock selection
+    selectDock: 'Select Dock',
+    selectDockHint: 'Choose a dock to associate with this repository',
+    noDocksAvailable: 'No docks available. Create a dock first in Settings.',
+
+    // Issue 5: Add sync item modal
+    addSyncItemTitle: 'Add Sync Item',
+    subdirectory: 'Subdirectory',
+    subdirectoryHint: 'Sync only this subpath (e.g. src/). Leave empty for full repo.',
+    excludePatternsHint: 'Comma-separated glob patterns (e.g. *.md,docs/)',
+
+    // Issue 7: Aggregated status
+    statusSynced: 'Synced',
+    statusPartial: 'Partial',
+    statusNotSynced: 'Not Synced',
+    syncStatus: 'Sync Status',
+    syncItems: 'Sync Items',
+
+    // Issue 9: Move to dock
+    moveToDock: 'Move to Dock',
+    selectTargetDock: 'Target Dock',
+    moveSuccess: 'Moved successfully',
+    moveFailed: 'Move failed',
+
+    // Issue 10: Move options
+    moveItemOnly: 'Move item only',
+    moveWithFiles: 'Move item + local files',
+    moveItemOnlyHint: 'Just change the dock association',
+    moveWithFilesHint: 'Also physically move local files',
+
+    // Issue 13: Settings reorganization
+    settingsProgram: 'Program',
+    settingsAppearance: 'Appearance',
+    fontSize: 'Font Size',
+    fontSizeSmall: 'Small',
+    fontSizeMedium: 'Medium',
+    fontSizeLarge: 'Large',
+
+    // Issue 12: Drag and drop
+    dragRepoToDock: 'Drag repo to dock',
+    dropToDock: 'Drop to {name}',
+    docksSection: 'Docks',
+  },
+
+  zh: {
+    // App
+    appName: 'RepoHarbor',
+    appTagline: 'Git 仓库镜像与同步',
+
+    // Nav
+    navRepositories: '仓库',
+    navTasks: '同步任务',
+    navSettings: '设置',
+
+    // Repository view
+    searchRepos: '搜索仓库...',
+    addRepo: '添加仓库',
+    noRepos: '暂无仓库',
+    noReposHint: '添加 Git 仓库地址以开始',
+    noSyncItems: '此仓库暂无同步项',
+    noSyncItemsHint: '创建同步项以开始镜像',
+    addSyncItem: '添加同步项',
+    syncNow: '立即同步',
+    syncing: '同步中...',
+    branch: '分支',
+    mirror: '镜像',
+    status: '状态',
+    lastSynced: '上次同步',
+    notSynced: '未同步',
+    taskHistory: '任务历史',
+    dock: '渡口',
+    repo: '仓库',
+    type: '类型',
+    source: '源码',
+    releases: '发布',
+    preview: '预览',
+    execute: '执行',
+    cancel: '取消',
+    delete: '删除',
+    confirmDelete: '确定删除吗？',
+    move: '移动',
+    excludePatterns: '排除规则',
+    localPathOverride: '本地路径覆盖',
+    syncFrequency: '同步频率',
+    proxy: '代理',
+
+    // Task history view
+    taskId: '任务 ID',
+    startedAt: '开始时间',
+    finishedAt: '结束时间',
+    filesAdded: '新增',
+    filesModified: '修改',
+    filesDeleted: '删除',
+    errorMessage: '错误信息',
+    filterByStatus: '按状态筛选',
+    allStatuses: '全部状态',
+    noTasks: '暂无同步任务',
+
+    // Settings
+    settingsGeneral: '常规',
+    settingsDocks: '渡口',
+    settingsAdvanced: '高级',
+    defaultProxy: '默认代理',
+    cacheTtl: '缓存保留（天）',
+    pauseTimeout: '暂停超时（小时）',
+    gitPath: 'Git 路径',
+    theme: '主题',
+    themeSystem: '跟随系统',
+    themeLight: '浅色',
+    themeDark: '深色',
+    llmApiKey: 'LLM API Key',
+    llmModel: 'LLM 模型',
+    llmEndpoint: 'API 地址',
+    llmApiFormat: 'API 格式',
+    llmSettings: 'LLM 配置',
+    configManagement: '配置管理',
+    save: '保存',
+    saving: '保存中...',
+    exportConfig: '导出配置',
+    importConfig: '导入配置',
+    settingsSaved: '设置已保存',
+
+    // Dock management
+    dockName: '渡口名称',
+    rootPath: '根目录',
+    namingStrategy: '命名策略',
+    addDock: '添加渡口',
+    editDock: '编辑渡口',
+    noDocks: '暂无渡口',
+    noDocksHint: '创建渡口以组织仓库',
+
+    // Modals
+    createDock: '创建渡口',
+    addRepository: '添加仓库',
+    repositoryUrl: '仓库地址',
+    create: '创建',
+    add: '添加',
+    edit: '编辑',
+    close: '关闭',
+    selectFolder: '选择文件夹',
+    createFolder: '创建文件夹',
+    folderNotExist: '文件夹不存在。',
+    driveNotExist: '驱动器不存在。',
+    creating: '创建中...',
+
+    // Sync operations
+    syncCompleted: '同步完成',
+    syncFailed: '同步失败',
+    syncPaused: '同步已暂停：检测到异常',
+    previewReady: '预览就绪',
+    noChanges: '未检测到变更',
+    exceptionsDetected: '检测到异常 - 需要审查',
+
+    // Status labels
+    statusSuccess: '成功',
+    statusFailed: '失败',
+    statusPending: '等待中',
+    statusRunning: '运行中',
+    statusNever: '未执行',
+
+    // Misc
+    items: '项',
+    selected: '已选',
+    actions: '操作',
+    language: '语言',
+    english: 'English',
+    chinese: '中文',
+
+    // Issue 3: Dock selection
+    selectDock: '选择渡口',
+    selectDockHint: '选择关联到此仓库的渡口',
+    noDocksAvailable: '暂无可用渡口，请先在设置中创建。',
+
+    // Issue 5: Add sync item modal
+    addSyncItemTitle: '添加同步项',
+    subdirectory: '子目录',
+    subdirectoryHint: '仅同步此子路径（如 src/），留空同步整个仓库',
+    excludePatternsHint: '逗号分隔的 glob 规则（如 *.md,docs/）',
+
+    // Issue 7: Aggregated status
+    statusSynced: '已同步',
+    statusPartial: '部分同步',
+    statusNotSynced: '未同步',
+    syncStatus: '同步状态',
+    syncItems: '同步项',
+
+    // Issue 9: Move to dock
+    moveToDock: '移至渡口',
+    selectTargetDock: '目标渡口',
+    moveSuccess: '移动成功',
+    moveFailed: '移动失败',
+
+    // Issue 10: Move options
+    moveItemOnly: '仅移动同步项',
+    moveWithFiles: '移动同步项 + 本地文件',
+    moveItemOnlyHint: '仅更改渡口关联',
+    moveWithFilesHint: '同时物理移动本地文件',
+
+    // Issue 13: Settings reorganization
+    settingsProgram: '程序',
+    settingsAppearance: '外观',
+    fontSize: '字体大小',
+    fontSizeSmall: '小',
+    fontSizeMedium: '中',
+    fontSizeLarge: '大',
+
+    // Issue 12: Drag and drop
+    dragRepoToDock: '拖拽仓库到渡口',
+    dropToDock: '拖至 {name}',
+    docksSection: '渡口',
+  },
+} as const;
+
+export type TranslationKey = keyof typeof translations.en;
+
+export function getTranslator(lang: Lang) {
+  return (key: TranslationKey): string => translations[lang][key] ?? translations.en[key] ?? key;
+}

@@ -49,7 +49,8 @@ export const api = {
     if (params?.dock_id) qs.set('dock_id', params.dock_id);
     if (params?.repo_id) qs.set('repo_id', params.repo_id);
     if (params?.status) qs.set('status', params.status);
-    return req<SyncItem[]>(`/sync-items?${qs}`);
+    const query = qs.toString();
+    return req<SyncItem[]>(query ? `/sync-items?${query}` : '/sync-items');
   },
   createSyncItem: (repo_id: string, dock_id: string, item_type: string, branch?: string, source_path?: string) =>
     req<SyncItem>('/sync-items', { method: 'POST', body: JSON.stringify({ repo_id, dock_id, item_type, branch, source_path }) }),

@@ -11,6 +11,8 @@ pub struct SettingsResponse {
     pub db_path: Option<String>, pub pause_timeout_hours: u32,
     pub git_path: Option<String>, pub theme: Option<String>,
     pub llm_api_key: String, pub llm_model: Option<String>,
+    pub llm_endpoint: Option<String>, pub llm_api_format: Option<String>,
+    pub language: Option<String>, pub font_size: Option<String>,
 }
 
 pub async fn get_settings(State(state): State<Arc<AppState>>) -> Result<Json<SettingsResponse>, ApiError> {
@@ -26,6 +28,10 @@ pub async fn get_settings(State(state): State<Arc<AppState>>) -> Result<Json<Set
         theme: all.get("theme").cloned(),
         llm_api_key: String::new(),
         llm_model: all.get("llm_model").cloned(),
+        llm_endpoint: all.get("llm_endpoint").cloned(),
+        llm_api_format: all.get("llm_api_format").cloned(),
+        language: all.get("language").cloned(),
+        font_size: all.get("font_size").cloned(),
     }))
 }
 
@@ -39,6 +45,10 @@ pub struct UpdateSettingsBody {
     pub db_path: Option<String>,
     pub llm_api_key: Option<String>,
     pub llm_model: Option<String>,
+    pub llm_endpoint: Option<String>,
+    pub llm_api_format: Option<String>,
+    pub language: Option<String>,
+    pub font_size: Option<String>,
 }
 
 pub async fn update_settings(State(state): State<Arc<AppState>>, Json(body): Json<UpdateSettingsBody>) -> Result<Json<serde_json::Value>, ApiError> {
@@ -50,6 +60,10 @@ pub async fn update_settings(State(state): State<Arc<AppState>>, Json(body): Jso
     if let Some(v) = body.db_path { state.db.set("db_path", &v).await?; }
     if let Some(v) = body.llm_api_key { state.db.set("llm_api_key", &v).await?; }
     if let Some(v) = body.llm_model { state.db.set("llm_model", &v).await?; }
+    if let Some(v) = body.llm_endpoint { state.db.set("llm_endpoint", &v).await?; }
+    if let Some(v) = body.llm_api_format { state.db.set("llm_api_format", &v).await?; }
+    if let Some(v) = body.language { state.db.set("language", &v).await?; }
+    if let Some(v) = body.font_size { state.db.set("font_size", &v).await?; }
     let all = state.db.get_all().await?;
     {
         let mut settings = state.settings.write().unwrap();
@@ -61,6 +75,10 @@ pub async fn update_settings(State(state): State<Arc<AppState>>, Json(body): Jso
         settings.theme = all.get("theme").cloned();
         settings.llm_api_key = all.get("llm_api_key").cloned();
         settings.llm_model = all.get("llm_model").cloned();
+        settings.llm_endpoint = all.get("llm_endpoint").cloned();
+        settings.llm_api_format = all.get("llm_api_format").cloned();
+        settings.language = all.get("language").cloned();
+        settings.font_size = all.get("font_size").cloned();
     }
     Ok(Json(serde_json::json!({"status": "ok"})))
 }
