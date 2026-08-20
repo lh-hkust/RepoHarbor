@@ -119,7 +119,8 @@ async fn run_data_migration_v3(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     }
     if !ensure_column_exists(pool, "sync_items", "updated_at").await {
         tracing::info!("adding updated_at column to sync_items");
-        sqlx::query("ALTER TABLE sync_items ADD COLUMN updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP").execute(pool).await?;
+        sqlx::query("ALTER TABLE sync_items ADD COLUMN updated_at TEXT").execute(pool).await?;
+        sqlx::query("UPDATE sync_items SET updated_at = CURRENT_TIMESTAMP WHERE updated_at IS NULL").execute(pool).await?;
     }
     Ok(())
 }

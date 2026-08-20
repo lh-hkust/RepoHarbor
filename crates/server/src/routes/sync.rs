@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use crate::state::AppState;
 use crate::routes::error::ApiError;
 use repoharbor_core::models::*;
-use repoharbor_core::repository::{SyncItemRepository, GitRepoRepository, DockRepository};
+use repoharbor_core::repository::{SyncItemRepository, GitRepoRepository, DockRepository, SyncTaskRepository};
 use repoharbor_core::sync::{prepare_source, compare_trees, apply_sync, detect_exceptions};
 use uuid::Uuid;
 use chrono::Utc;
@@ -62,7 +62,22 @@ async fn process_preview_item(state: &AppState, item_id: &str) -> Result<Preview
 
     let default_proxy = state.settings.read().unwrap().default_proxy.clone();
     let proxy = item.proxy.as_deref().or_else(|| default_proxy.as_deref());
-    let (source_dir, commit) = prepare_source(&item, &repo.url, &state.cache_dir, proxy).map_err(ApiError::from)?;
+    let (source_dir, commit) = match prepare_source(&item, &repo.url, &state.cache_dir, proxy) {
+        Ok(v) => v,
+        Err(e) => {
+            let task_db: &dyn SyncTaskRepository = &*state.db;
+            let _ = task_db.create(NewSyncTask {
+                sync_item_id: item_id.to_string(),
+                dock_id: Some(item.dock_id.clone()),
+                status: "failed".to_string(),
+                commit: None,
+                files_added: 0, files_modified: 0, files_deleted: 0,
+                error_message: Some(e.to_string()),
+            }).await;
+            let _ = item_db.update_status(item_id, "failed", None).await;
+            return Err(ApiError::from(e));
+        }
+    };
 
     let dock_db: &dyn DockRepository = &*state.db;
     let dock = dock_db.get(&item.dock_id).await?
@@ -118,11 +133,31 @@ pub async fn execute(State(state): State<Arc<AppState>>, Json(req): Json<Execute
         Ok(r) => r,
         Err(e) => {
             let _ = item_db.update_status(&cached.item_id, "failed", None).await;
+            let task_db: &dyn SyncTaskRepository = &*state.db;
+            let _ = task_db.create(NewSyncTask {
+                sync_item_id: cached.item_id.clone(),
+                dock_id: Some(item.dock_id.clone()),
+                status: "failed".to_string(),
+                commit: None,
+                files_added: 0, files_modified: 0, files_deleted: 0,
+                error_message: Some(e.to_string()),
+            }).await;
             return Err(ApiError::from(e));
         }
     };
 
     item_db.update_status(&cached.item_id, "success", Some(&cached.commit)).await?;
+    let task_db: &dyn SyncTaskRepository = &*state.db;
+    let _ = task_db.create(NewSyncTask {
+        sync_item_id: cached.item_id.clone(),
+        dock_id: Some(item.dock_id.clone()),
+        status: "success".to_string(),
+        commit: Some(cached.commit.clone()),
+        files_added: result.files_added as i64,
+        files_modified: result.files_modified as i64,
+        files_deleted: result.files_deleted as i64,
+        error_message: None,
+    }).await;
     state.preview_cache.lock().await.remove(&req.preview_id);
     Ok(Json(ExecuteResponse { result, status: "success".into() }))
 }
