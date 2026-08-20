@@ -8,4 +8,5 @@ pub mod models;
 pub mod paths;
 pub mod releases;
 pub mod repository;
+pub mod scheduler;
 pub mod sync;

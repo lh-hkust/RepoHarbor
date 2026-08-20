@@ -1,55 +1,92 @@
 import { useState, useEffect } from 'react';
-import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
-import type { SyncTask, SyncItem } from '../domain';
+import { useConfig } from '../context/ConfigContext';
+import type { SyncTask } from '../domain';
+
+const ERROR_CATEGORIES = ['', 'network', 'auth', 'not_found', 'git_error', 'api_rate_limit', 'unknown'] as const;
 
 export function TaskHistoryView() {
-  const { t, repositories } = useConfig();
-  const [tasks, setTasks] = useState<(SyncTask & { repo_name?: string; item_type?: string; branch?: string })[]>([]);
-  const [statusFilter, setStatusFilter] = useState('');
+  const { t } = useConfig();
+  const [tasks, setTasks] = useState<SyncTask[]>([]);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [statusFilter, setStatusFilter] = useState('');
+  const [errorCategoryFilter, setErrorCategoryFilter] = useState('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [sortBy, setSortBy] = useState('started_at');
+  const [sortDir, setSortDir] = useState('desc');
+  const [offset, setOffset] = useState(0);
+  const limit = 20;
 
-  useEffect(() => {
-    loadAllTasks();
-  }, []);
-
-  const loadAllTasks = async () => {
+  const loadTasks = async (newOffset = 0) => {
     setLoading(true);
     try {
-      const allSyncItems: SyncItem[] = await api.listSyncItems();
-      const repoMap = new Map(repositories.map(r => [r.id, `${r.owner}/${r.repo}`]));
-      const allTasks: (SyncTask & { repo_name?: string; item_type?: string; branch?: string })[] = [];
-      for (const item of allSyncItems) {
-        const itemTasks = await api.listSyncTasks(item.id, 50);
-        for (const task of itemTasks) {
-          allTasks.push({
-            ...task,
-            repo_name: repoMap.get(item.repo_id),
-            item_type: item.item_type,
-            branch: item.branch,
-          });
-        }
-      }
-      allTasks.sort((a, b) => new Date(b.started_at).getTime() - new Date(a.started_at).getTime());
-      setTasks(allTasks);
+      const res = await api.listTasksFiltered({
+        status: statusFilter || undefined,
+        error_category: errorCategoryFilter || undefined,
+        date_from: dateFrom || undefined,
+        date_to: dateTo || undefined,
+        sort_by: sortBy,
+        sort_dir: sortDir,
+        limit,
+        offset: newOffset,
+      });
+      setTasks(res.tasks);
+      setTotal(res.total);
+      setOffset(newOffset);
     } catch {
       setTasks([]);
+      setTotal(0);
     }
     setLoading(false);
   };
 
-  const filtered = statusFilter ? tasks.filter(t => t.status === statusFilter) : tasks;
+  useEffect(() => {
+    loadTasks(0);
+  }, [statusFilter, errorCategoryFilter, dateFrom, dateTo, sortBy, sortDir]);
+
+  const from = offset + 1;
+  const to = Math.min(offset + limit, total);
+
+  const errorCategoryLabel = (cat: string) => {
+    const map: Record<string, string> = {
+      network: t('network'),
+      auth: t('auth'),
+      not_found: t('notFound'),
+      git_error: t('gitError'),
+      api_rate_limit: t('apiRateLimit'),
+      unknown: t('unknown'),
+    };
+    return map[cat] || cat;
+  };
 
   return (
     <>
       <div className="main-header">
-        <span className="main-header-title">{t('navTasks')}</span>
-        <div className="main-header-actions">
+        <span className="main-header-title">{t('taskHistory')}</span>
+        <div className="main-header-actions" style={{ display: 'flex', gap: 'var(--space-2)', flexWrap: 'wrap', alignItems: 'center' }}>
           <select className="select" style={{ width: 'auto' }} value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
             <option value="">{t('allStatuses')}</option>
             <option value="success">{t('statusSuccess')}</option>
             <option value="failed">{t('statusFailed')}</option>
-            <option value="pending">{t('statusPending')}</option>
+            <option value="running">{t('statusRunning')}</option>
+          </select>
+          <select className="select" style={{ width: 'auto' }} value={errorCategoryFilter} onChange={e => setErrorCategoryFilter(e.target.value)}>
+            <option value="">{t('allCategories')}</option>
+            {ERROR_CATEGORIES.filter(c => c).map(c => (
+              <option key={c} value={c}>{errorCategoryLabel(c)}</option>
+            ))}
+          </select>
+          <input type="date" className="input" style={{ width: 'auto' }} value={dateFrom} onChange={e => setDateFrom(e.target.value)} placeholder={t('dateFrom')} />
+          <input type="date" className="input" style={{ width: 'auto' }} value={dateTo} onChange={e => setDateTo(e.target.value)} placeholder={t('dateTo')} />
+          <select className="select" style={{ width: 'auto' }} value={sortBy} onChange={e => setSortBy(e.target.value)}>
+            <option value="started_at">{t('startedAt')}</option>
+            <option value="status">{t('status')}</option>
+          </select>
+          <select className="select" style={{ width: 'auto' }} value={sortDir} onChange={e => setSortDir(e.target.value)}>
+            <option value="desc">{t('descending')}</option>
+            <option value="asc">{t('ascending')}</option>
           </select>
         </div>
       </div>
@@ -57,53 +94,61 @@ export function TaskHistoryView() {
       <div className="main-body">
         {loading ? (
           <div className="empty-state"><div className="empty-state-hint">Loading...</div></div>
-        ) : filtered.length === 0 ? (
+        ) : tasks.length === 0 ? (
           <div className="empty-state">
             <div className="empty-state-title">{t('noTasks')}</div>
           </div>
         ) : (
-          <table className="task-table">
-            <thead>
-              <tr>
-                <th>{t('status')}</th>
-                <th>{t('repo')}</th>
-                <th>{t('type')}</th>
-                <th>{t('startedAt')}</th>
-                <th>{t('finishedAt')}</th>
-                <th>+</th>
-                <th>~</th>
-                <th>-</th>
-                <th>{t('errorMessage')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map(task => (
-                <tr key={task.id}>
-                  <td>
-                    <span className="flex-row gap-1">
-                      <span className={`status-dot ${task.status === 'success' ? 'success' : task.status === 'failed' ? 'failed' : 'pending'}`} />
-                      {task.status}
-                    </span>
-                  </td>
-                  <td className="text-xs">{task.repo_name || '—'}</td>
-                  <td>
-                    <span className={`badge ${task.item_type === 'release' ? 'badge-warning' : 'badge-accent'}`}>
-                      {task.item_type === 'release' ? t('releases') : t('source')}
-                    </span>
-                    {task.branch && <span className="text-xs text-mono" style={{ marginLeft: '4px' }}>{task.branch}</span>}
-                  </td>
-                  <td className="text-mono text-xs">{new Date(task.started_at).toLocaleString()}</td>
-                  <td className="text-mono text-xs">{task.finished_at ? new Date(task.finished_at).toLocaleString() : '—'}</td>
-                  <td className="task-stat task-stat-add">{task.files_added > 0 ? `+${task.files_added}` : '—'}</td>
-                  <td className="task-stat task-stat-mod">{task.files_modified > 0 ? `~${task.files_modified}` : '—'}</td>
-                  <td className="task-stat task-stat-del">{task.files_deleted > 0 ? `-${task.files_deleted}` : '—'}</td>
-                  <td className="text-xs text-tertiary" style={{ maxWidth: '300px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {task.error_message || '—'}
-                  </td>
+          <>
+            <table className="task-table">
+              <thead>
+                <tr>
+                  <th>{t('status')}</th>
+                  <th>{t('startedAt')}</th>
+                  <th>{t('finishedAt')}</th>
+                  <th>+</th>
+                  <th>~</th>
+                  <th>-</th>
+                  <th>{t('errorCategory')}</th>
+                  <th>{t('errorMessage')}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {tasks.map(task => (
+                  <tr key={task.id}>
+                    <td>
+                      <span className="flex-row gap-1">
+                        <span className={`status-dot ${task.status === 'success' ? 'success' : task.status === 'failed' ? 'failed' : task.status === 'running' ? 'pending' : 'pending'}`} />
+                        {task.status}
+                      </span>
+                    </td>
+                    <td className="text-mono text-xs">{new Date(task.started_at).toLocaleString()}</td>
+                    <td className="text-mono text-xs">{task.finished_at ? new Date(task.finished_at).toLocaleString() : '—'}</td>
+                    <td className="task-stat task-stat-add">{task.files_added > 0 ? `+${task.files_added}` : '—'}</td>
+                    <td className="task-stat task-stat-mod">{task.files_modified > 0 ? `~${task.files_modified}` : '—'}</td>
+                    <td className="task-stat task-stat-del">{task.files_deleted > 0 ? `-${task.files_deleted}` : '—'}</td>
+                    <td>
+                      {task.error_category ? (
+                        <span className="badge badge-warning">{errorCategoryLabel(task.error_category)}</span>
+                      ) : '—'}
+                    </td>
+                    <td className="text-xs text-tertiary" style={{ maxWidth: '300px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {task.error_message || '—'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="flex-row" style={{ justifyContent: 'space-between', alignItems: 'center', marginTop: 'var(--space-3)' }}>
+              <span className="text-xs text-secondary">
+                {t('showingRange').replace('{from}', String(from)).replace('{to}', String(to)).replace('{total}', String(total))}
+              </span>
+              <div className="flex-row" style={{ gap: 'var(--space-2)' }}>
+                <button className="btn btn-sm" disabled={offset === 0} onClick={() => loadTasks(offset - limit)}>{t('wizardBack')}</button>
+                <button className="btn btn-sm" disabled={offset + limit >= total} onClick={() => loadTasks(offset + limit)}>{t('wizardNext')}</button>
+              </div>
+            </div>
+          </>
         )}
       </div>
     </>

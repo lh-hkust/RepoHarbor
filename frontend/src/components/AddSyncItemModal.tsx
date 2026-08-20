@@ -21,6 +21,7 @@ export function AddSyncItemModal({
   const [branch, setBranch] = useState('main');
   const [dockId, setDockId] = useState('');
   const [subdirectory, setSubdirectory] = useState('');
+  const [syncFrequency, setSyncFrequency] = useState('');
   const [mouseDownPos, setMouseDownPos] = useState<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
@@ -39,13 +40,16 @@ export function AddSyncItemModal({
       return;
     }
     try {
-      await api.createSyncItem(
+      const item = await api.createSyncItem(
         repoId,
         dockId,
         itemType,
         itemType === 'repo' ? branch : undefined,
         subdirectory || undefined,
       );
+      if (syncFrequency) {
+        await api.updateSyncItem(item.id, { sync_frequency: syncFrequency });
+      }
       await onCreated();
       onToast({ message: t('syncCompleted'), type: 'success' });
       onClose();
@@ -98,6 +102,12 @@ export function AddSyncItemModal({
           <select className="select" value={dockId} onChange={e => setDockId(e.target.value)}>
             {docks.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
           </select>
+        </div>
+
+        <div className="form-row">
+          <label className="form-label">{t('syncFrequency')}</label>
+          <input className="input" placeholder={t('syncFrequencyPlaceholder')} value={syncFrequency} onChange={e => setSyncFrequency(e.target.value)} />
+          <span className="form-hint">{t('syncFrequencyHint')}</span>
         </div>
 
         <div className="form-actions">
