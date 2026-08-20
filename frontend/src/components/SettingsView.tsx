@@ -7,11 +7,12 @@ import { FolderPickerModal } from './FolderPickerModal';
 type Tab = 'program' | 'docks' | 'appearance' | 'advanced';
 
 export function SettingsView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'error' }) => void }) {
-  const { t, refresh, docks, lang, setLang } = useConfig();
+  const { t, refresh, docks, lang, setLang, schedulerStatus, refreshScheduler } = useConfig();
   const [tab, setTab] = useState<Tab>('program');
   const [settings, setSettings] = useState<Settings | null>(null);
   const [saving, setSaving] = useState(false);
   const [showFolderPicker, setShowFolderPicker] = useState(false);
+  const [cleaningUp, setCleaningUp] = useState(false);
 
   // Dock form
   const [dockName, setDockName] = useState('');
@@ -39,6 +40,8 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         llm_api_format: settings.llm_api_format || undefined,
         language: settings.language || undefined,
         font_size: settings.font_size || undefined,
+        log_retention_days: settings.log_retention_days,
+        log_retention_count: settings.log_retention_count,
       });
       await refresh();
       onToast({ message: t('settingsSaved'), type: 'success' });
@@ -165,6 +168,39 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               <div className="form-row">
                 <label className="form-label">{t('gitPath')}</label>
                 <input className="input" placeholder="(use PATH)" value={settings.git_path || ''} onChange={e => setSettings({ ...settings, git_path: e.target.value })} />
+              </div>
+              <div className="form-row">
+                <label className="form-label">{t('schedulerRunning')}</label>
+                <label className="toggle-switch">
+                  <input type="checkbox" checked={schedulerStatus?.enabled ?? false} onChange={async () => {
+                    if (schedulerStatus) {
+                      await api.toggleScheduler(!schedulerStatus.enabled);
+                      await refreshScheduler();
+                    }
+                  }} />
+                  <span className="toggle-slider" />
+                </label>
+              </div>
+              <div className="form-row">
+                <label className="form-label">{t('logRetentionDays')}</label>
+                <input className="input" type="number" value={settings.log_retention_days ?? 30} onChange={e => setSettings({ ...settings, log_retention_days: Number(e.target.value) })} />
+              </div>
+              <div className="form-row">
+                <label className="form-label">{t('logRetentionCount')}</label>
+                <input className="input" type="number" value={settings.log_retention_count ?? 1000} onChange={e => setSettings({ ...settings, log_retention_count: Number(e.target.value) })} />
+              </div>
+              <div className="form-row">
+                <label className="form-label">{t('cleanupLogs')}</label>
+                <button className="btn" disabled={cleaningUp} onClick={async () => {
+                  setCleaningUp(true);
+                  try {
+                    const res = await api.cleanupLogs();
+                    onToast({ message: t('logsCleaned').replace('{count}', String(res.deleted)), type: 'success' });
+                  } catch (e) {
+                    onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+                  }
+                  setCleaningUp(false);
+                }}>{cleaningUp ? t('saving') : t('cleanupLogs')}</button>
               </div>
               <div className="form-actions">
                 <button className="btn btn-primary" onClick={handleSave} disabled={saving}>{saving ? t('saving') : t('save')}</button>

@@ -11,6 +11,7 @@ pub mod error;
 pub mod docks;
 pub mod repositories;
 pub mod tasks;
+pub mod scheduler;
 
 use axum::Router;
 use axum::routing::{get, post, delete, patch};
@@ -44,9 +45,13 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         .route("/api/repositories", get(repositories::list_repositories).post(repositories::create_repository))
         .route("/api/repositories/:id", get(repositories::get_repository).delete(repositories::delete_repository))
         .route("/api/sync-tasks", get(tasks::list_tasks))
+        .route("/api/logs/cleanup", post(tasks::cleanup_logs))
+        .route("/api/logs/stats", get(tasks::logs_stats))
         .route("/api/sync-items", post(items::create_item).get(items::list_items))
         .route("/api/sync-items/:id", get(items::get_item).patch(items::update_item).delete(items::delete_item))
         .route("/api/sync-items/:id/move", post(items::move_item))
+        .route("/api/scheduler/status", get(scheduler::get_status))
+        .route("/api/scheduler/toggle", post(scheduler::toggle))
         .fallback(crate::embed::serve_static)
         .with_state(state)
 }

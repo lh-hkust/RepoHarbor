@@ -35,12 +35,16 @@ pub trait SyncItemRepository: Send + Sync {
     async fn delete(&self, id: &str) -> Result<(), DbError>;
     async fn move_item(&self, id: &str, target_dock_id: &str, move_files: bool) -> Result<(), DbError>;
     async fn update_status(&self, id: &str, status: &str, commit: Option<&str>) -> Result<(), DbError>;
+    async fn list_with_frequency(&self) -> Result<Vec<SyncItem>, DbError>;
 }
 
 #[async_trait]
 pub trait SyncTaskRepository: Send + Sync {
     async fn create(&self, task: NewSyncTask) -> Result<SyncTask, DbError>;
     async fn list_by_item(&self, item_id: &str, limit: i64) -> Result<Vec<SyncTask>, DbError>;
+    async fn list_filtered(&self, filter: TaskFilter, sort: TaskSort, limit: i64, offset: i64) -> Result<TaskListResponse, DbError>;
+    async fn count_filtered(&self, filter: TaskFilter) -> Result<i64, DbError>;
+    async fn cleanup_old_tasks(&self, retention_days: u32, retention_count: u32) -> Result<u64, DbError>;
 }
 
 #[async_trait]
