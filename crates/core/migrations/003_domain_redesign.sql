@@ -78,7 +78,8 @@ ALTER TABLE sync_items ADD COLUMN dock_id TEXT;
 ALTER TABLE sync_items ADD COLUMN repo_id TEXT;
 ALTER TABLE sync_items ADD COLUMN local_path_override TEXT;
 ALTER TABLE sync_items ADD COLUMN sync_frequency TEXT;
-ALTER TABLE sync_items ADD COLUMN updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE sync_items ADD COLUMN updated_at TEXT;
+UPDATE sync_items SET updated_at = CURRENT_TIMESTAMP WHERE updated_at IS NULL;
 
 -- Link sync_items to docks + repos
 UPDATE sync_items SET

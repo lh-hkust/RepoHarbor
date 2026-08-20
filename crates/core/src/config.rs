@@ -20,6 +20,8 @@ pub struct ConfigSettings {
     #[serde(rename = "pauseTimeoutHours", default = "default_pause_timeout")] pub pause_timeout_hours: u32,
     #[serde(rename = "gitPath")] pub git_path: Option<String>,
     pub theme: Option<String>,
+    pub language: Option<String>,
+    #[serde(rename = "fontSize")] pub font_size: Option<String>,
 }
 fn default_cache_ttl() -> u32 { 7 }
 fn default_pause_timeout() -> u32 { 24 }
@@ -61,6 +63,8 @@ pub struct ConfigSchedule { pub cron: String, pub enabled: bool }
 pub struct ConfigLlm {
     #[serde(rename = "apiKey", skip_serializing)] pub api_key: Option<String>,
     pub model: Option<String>,
+    pub endpoint: Option<String>,
+    #[serde(rename = "apiFormat")] pub api_format: Option<String>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -122,6 +126,8 @@ pub fn migrate_v3_to_v4(value: serde_json::Value) -> Result<Config, ConfigError>
     let llm = ConfigLlm {
         api_key: None,
         model: value.get("llm").and_then(|l| l.get("model")).and_then(|v| v.as_str()).map(String::from),
+        endpoint: None,
+        api_format: None,
     };
     Ok(Config { schema_version: 4, settings, root_directories, folder_groups, items: v4_items, llm })
 }
@@ -133,8 +139,11 @@ pub fn validate_config(config: &Config) -> Result<(), ConfigError> {
             errors.push(format!("Invalid sourceUrl: {}", item.source_url));
         }
         let has_tree = item.source_url.contains("/tree/");
-        if !has_tree && (!item.branch.is_empty() || !item.source_path.is_empty()) {
-            errors.push(format!("Branch/sourcePath set but sourceUrl is repo-level: {}", item.source_url));
+        if item.item_type == "directory" && !has_tree {
+            errors.push(format!("Directory item missing /tree/ in sourceUrl: {}", item.source_url));
+        }
+        if item.item_type == "release" && (!item.branch.is_empty() || !item.source_path.is_empty()) {
+            errors.push(format!("Release item should not have branch/sourcePath: {}", item.source_url));
         }
         let direct_count = item.destinations.iter().filter(|d| d.mode == "direct").count();
         if direct_count > 1 { errors.push(format!("Item {} has multiple direct destinations", item.source_url)); }
@@ -167,5 +176,7 @@ pub fn config_to_settings(config: &Config) -> Settings {
         pause_timeout_hours: config.settings.pause_timeout_hours,
         git_path: config.settings.git_path.clone(), theme: config.settings.theme.clone(),
         llm_api_key: config.llm.api_key.clone(), llm_model: config.llm.model.clone(),
+        llm_endpoint: config.llm.endpoint.clone(), llm_api_format: config.llm.api_format.clone(),
+        language: config.settings.language.clone(), font_size: config.settings.font_size.clone(),
     }
 }

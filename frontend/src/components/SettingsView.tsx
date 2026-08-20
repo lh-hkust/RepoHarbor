@@ -1,0 +1,311 @@
+import { useState, useEffect } from 'react';
+import { useConfig } from '../context/ConfigContext';
+import { api } from '../api';
+import type { Settings, Dock } from '../domain';
+import { FolderPickerModal } from './FolderPickerModal';
+
+type Tab = 'program' | 'docks' | 'appearance' | 'advanced';
+
+export function SettingsView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'error' }) => void }) {
+  const { t, refresh, docks, lang, setLang } = useConfig();
+  const [tab, setTab] = useState<Tab>('program');
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [showFolderPicker, setShowFolderPicker] = useState(false);
+
+  // Dock form
+  const [dockName, setDockName] = useState('');
+  const [dockPath, setDockPath] = useState('');
+  const [dockStrategy, setDockStrategy] = useState('{owner}/{repo}');
+  const [editingDockId, setEditingDockId] = useState<string | null>(null);
+
+  useEffect(() => {
+    api.getSettings().then(setSettings).catch(() => {});
+  }, []);
+
+  const handleSave = async () => {
+    if (!settings) return;
+    setSaving(true);
+    try {
+      await api.updateSettings({
+        default_proxy: settings.default_proxy || undefined,
+        cache_ttl_days: settings.cache_ttl_days,
+        pause_timeout_hours: settings.pause_timeout_hours,
+        git_path: settings.git_path || undefined,
+        theme: settings.theme || undefined,
+        llm_api_key: settings.llm_api_key || undefined,
+        llm_model: settings.llm_model || undefined,
+        llm_endpoint: settings.llm_endpoint || undefined,
+        llm_api_format: settings.llm_api_format || undefined,
+        language: settings.language || undefined,
+        font_size: settings.font_size || undefined,
+      });
+      await refresh();
+      onToast({ message: t('settingsSaved'), type: 'success' });
+    } catch (e) {
+      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+    }
+    setSaving(false);
+  };
+
+  const handleAppearanceSave = async () => {
+    if (!settings) return;
+    setSaving(true);
+    try {
+      await api.updateSettings({
+        theme: settings.theme || undefined,
+        language: settings.language || undefined,
+        font_size: settings.font_size || undefined,
+      });
+      await refresh();
+      if (settings.language && settings.language !== lang) {
+        setLang(settings.language as 'en' | 'zh');
+      }
+      onToast({ message: t('settingsSaved'), type: 'success' });
+    } catch (e) {
+      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+    }
+    setSaving(false);
+  };
+
+  const handleExport = async () => {
+    try {
+      const config = await api.exportConfig();
+      const blob = new Blob([JSON.stringify(config, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'repoharbor-config.json';
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+    }
+  };
+
+  const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      await api.importConfig(text);
+      await refresh();
+      const updated = await api.getSettings();
+      setSettings(updated);
+      onToast({ message: t('settingsSaved'), type: 'success' });
+    } catch (err) {
+      onToast({ message: `${err instanceof Error ? err.message : String(err)}`, type: 'error' });
+    }
+  };
+
+  const handleCreateDock = async () => {
+    try {
+      if (editingDockId) {
+        await api.updateDock(editingDockId, { name: dockName, root_path: dockPath, naming_strategy: dockStrategy });
+      } else {
+        await api.createDock(dockName, dockPath, dockStrategy);
+      }
+      await refresh();
+      setDockName(''); setDockPath(''); setDockStrategy('{owner}/{repo}'); setEditingDockId(null);
+      onToast({ message: t('settingsSaved'), type: 'success' });
+    } catch (e) {
+      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+    }
+  };
+
+  const handleEditDock = (dock: Dock) => {
+    setEditingDockId(dock.id);
+    setDockName(dock.name);
+    setDockPath(dock.root_path);
+    setDockStrategy(dock.naming_strategy);
+  };
+
+  const handleDeleteDock = async (id: string) => {
+    if (!confirm(t('confirmDelete'))) return;
+    try {
+      await api.deleteDock(id);
+      await refresh();
+      onToast({ message: t('settingsSaved'), type: 'success' });
+    } catch (e) {
+      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+    }
+  };
+
+  if (!settings) return <div className="main-body">Loading...</div>;
+
+  return (
+    <>
+      <div className="main-header">
+        <span className="main-header-title">{t('navSettings')}</span>
+      </div>
+
+      <div className="main-body">
+        <div className="settings-tabs">
+          <button className={`settings-tab ${tab === 'program' ? 'active' : ''}`} onClick={() => setTab('program')}>{t('settingsProgram')}</button>
+          <button className={`settings-tab ${tab === 'docks' ? 'active' : ''}`} onClick={() => setTab('docks')}>{t('settingsDocks')}</button>
+          <button className={`settings-tab ${tab === 'appearance' ? 'active' : ''}`} onClick={() => setTab('appearance')}>{t('settingsAppearance')}</button>
+          <button className={`settings-tab ${tab === 'advanced' ? 'active' : ''}`} onClick={() => setTab('advanced')}>{t('settingsAdvanced')}</button>
+        </div>
+
+        <div className="settings-section">
+          {tab === 'program' && (
+            <div className="flex-col" style={{ gap: 'var(--space-4)' }}>
+              <div className="form-row">
+                <label className="form-label">{t('defaultProxy')}</label>
+                <input className="input" placeholder="http://127.0.0.1:7890" value={settings.default_proxy || ''} onChange={e => setSettings({ ...settings, default_proxy: e.target.value })} />
+              </div>
+              <div className="form-row">
+                <label className="form-label">{t('cacheTtl')}</label>
+                <input className="input" type="number" value={settings.cache_ttl_days} onChange={e => setSettings({ ...settings, cache_ttl_days: Number(e.target.value) })} />
+              </div>
+              <div className="form-row">
+                <label className="form-label">{t('pauseTimeout')}</label>
+                <input className="input" type="number" value={settings.pause_timeout_hours} onChange={e => setSettings({ ...settings, pause_timeout_hours: Number(e.target.value) })} />
+              </div>
+              <div className="form-row">
+                <label className="form-label">{t('gitPath')}</label>
+                <input className="input" placeholder="(use PATH)" value={settings.git_path || ''} onChange={e => setSettings({ ...settings, git_path: e.target.value })} />
+              </div>
+              <div className="form-actions">
+                <button className="btn btn-primary" onClick={handleSave} disabled={saving}>{saving ? t('saving') : t('save')}</button>
+              </div>
+            </div>
+          )}
+
+          {tab === 'docks' && (
+            <div>
+              {docks.map(dock => (
+                <div key={dock.id} className="dock-row">
+                  <div className="dock-row-info">
+                    <span className="dock-row-name">{dock.name}</span>
+                    <span className="dock-row-path">{dock.root_path}</span>
+                    <span className="dock-row-path">{dock.naming_strategy}</span>
+                  </div>
+                  <div className="dock-row-actions">
+                    <button className="btn btn-sm" onClick={() => handleEditDock(dock)}>{t('edit')}</button>
+                    <button className="btn btn-danger btn-sm" onClick={() => handleDeleteDock(dock.id)}>{t('delete')}</button>
+                  </div>
+                </div>
+              ))}
+              {docks.length === 0 && (
+                <div className="empty-state">
+                  <div className="empty-state-title">{t('noDocks')}</div>
+                  <div className="empty-state-hint">{t('noDocksHint')}</div>
+                </div>
+              )}
+
+              <div style={{ marginTop: 'var(--space-5)', paddingTop: 'var(--space-4)', borderTop: '1px solid var(--border)' }}>
+                <h4 className="mb-4" style={{ fontSize: 'var(--font-size-sm)', fontWeight: 600 }}>
+                  {editingDockId ? t('editDock') : t('addDock')}
+                </h4>
+                <div className="form-row">
+                  <label className="form-label">{t('dockName')}</label>
+                  <input className="input" value={dockName} onChange={e => setDockName(e.target.value)} />
+                </div>
+                <div className="form-row">
+                  <label className="form-label">{t('rootPath')}</label>
+                  <div className="flex-row">
+                    <input className="input" value={dockPath} onChange={e => setDockPath(e.target.value)} />
+                    <button className="btn" onClick={() => setShowFolderPicker(true)}>...</button>
+                  </div>
+                </div>
+                <div className="form-row">
+                  <label className="form-label">{t('namingStrategy')}</label>
+                  <input className="input" value={dockStrategy} onChange={e => setDockStrategy(e.target.value)} />
+                </div>
+                <div className="form-actions">
+                  {editingDockId && <button className="btn" onClick={() => { setEditingDockId(null); setDockName(''); setDockPath(''); setDockStrategy('{owner}/{repo}'); }}>{t('cancel')}</button>}
+                  <button className="btn btn-primary" onClick={handleCreateDock} disabled={!dockName || !dockPath}>
+                    {editingDockId ? t('save') : t('create')}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {tab === 'appearance' && (
+            <div className="flex-col" style={{ gap: 'var(--space-4)' }}>
+              <div className="form-row">
+                <label className="form-label">{t('theme')}</label>
+                <select className="select" value={settings.theme || ''} onChange={e => setSettings({ ...settings, theme: e.target.value || null })}>
+                  <option value="">{t('themeSystem')}</option>
+                  <option value="light">{t('themeLight')}</option>
+                  <option value="dark">{t('themeDark')}</option>
+                </select>
+              </div>
+              <div className="form-row">
+                <label className="form-label">{t('language')}</label>
+                <select className="select" value={settings.language || 'en'} onChange={e => setSettings({ ...settings, language: e.target.value })}>
+                  <option value="en">{t('english')}</option>
+                  <option value="zh">{t('chinese')}</option>
+                </select>
+              </div>
+              <div className="form-row">
+                <label className="form-label">{t('fontSize')}</label>
+                <select className="select" value={settings.font_size || 'medium'} onChange={e => setSettings({ ...settings, font_size: e.target.value })}>
+                  <option value="small">{t('fontSizeSmall')}</option>
+                  <option value="medium">{t('fontSizeMedium')}</option>
+                  <option value="large">{t('fontSizeLarge')}</option>
+                </select>
+              </div>
+              <div className="form-actions">
+                <button className="btn btn-primary" onClick={handleAppearanceSave} disabled={saving}>{saving ? t('saving') : t('save')}</button>
+              </div>
+            </div>
+          )}
+
+          {tab === 'advanced' && (
+            <div className="flex-col" style={{ gap: 'var(--space-4)' }}>
+              <div>
+                <h4 className="mb-4" style={{ fontSize: 'var(--font-size-sm)', fontWeight: 600, color: 'var(--text-secondary)' }}>{t('llmSettings')}</h4>
+                <div className="form-row">
+                  <label className="form-label">{t('llmApiFormat')}</label>
+                  <select className="select" value={settings.llm_api_format || ''} onChange={e => setSettings({ ...settings, llm_api_format: e.target.value || null })}>
+                    <option value="">—</option>
+                    <option value="openai">OpenAI</option>
+                    <option value="anthropic">Anthropic</option>
+                  </select>
+                  <span className="form-hint">OpenAI / Anthropic</span>
+                </div>
+                <div className="form-row">
+                  <label className="form-label">{t('llmEndpoint')}</label>
+                  <input className="input" placeholder="https://api.openai.com/v1" value={settings.llm_endpoint || ''} onChange={e => setSettings({ ...settings, llm_endpoint: e.target.value })} />
+                  <span className="form-hint">API request URL</span>
+                </div>
+                <div className="form-row">
+                  <label className="form-label">{t('llmModel')}</label>
+                  <input className="input" placeholder="gpt-4o" value={settings.llm_model || ''} onChange={e => setSettings({ ...settings, llm_model: e.target.value })} />
+                </div>
+                <div className="form-row">
+                  <label className="form-label">{t('llmApiKey')}</label>
+                  <input className="input" type="password" placeholder="(optional)" value={settings.llm_api_key || ''} onChange={e => setSettings({ ...settings, llm_api_key: e.target.value })} />
+                  <span className="form-hint">Used for AI-assisted exception analysis</span>
+                </div>
+              </div>
+
+              <div style={{ borderTop: '1px solid var(--border)', paddingTop: 'var(--space-5)', marginTop: 'var(--space-4)' }}>
+                <h4 className="mb-4" style={{ fontSize: 'var(--font-size-sm)', fontWeight: 600, color: 'var(--text-secondary)' }}>{t('configManagement')}</h4>
+                <div className="flex-row" style={{ gap: 'var(--space-2)' }}>
+                  <button className="btn" onClick={handleExport}>{t('exportConfig')}</button>
+                  <input type="file" accept=".json" onChange={handleImport} style={{ display: 'none' }} id="import-config-input" />
+                  <button className="btn" onClick={() => document.getElementById('import-config-input')?.click()}>{t('importConfig')}</button>
+                </div>
+              </div>
+
+              <div className="form-actions">
+                <button className="btn btn-primary" onClick={handleSave} disabled={saving}>{saving ? t('saving') : t('save')}</button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {showFolderPicker && (
+        <FolderPickerModal
+          onSelect={setDockPath}
+          onClose={() => setShowFolderPicker(false)}
+        />
+      )}
+    </>
+  );
+}

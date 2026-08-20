@@ -1,0 +1,110 @@
+import { useState, useEffect } from 'react';
+import { useConfig } from '../context/ConfigContext';
+import { api } from '../api';
+import type { Dock } from '../domain';
+
+export function AddSyncItemModal({
+  repoId,
+  docks,
+  onClose,
+  onToast,
+  onCreated,
+}: {
+  repoId: string;
+  docks: Dock[];
+  onClose: () => void;
+  onToast: (t: { message: string; type: 'success' | 'error' }) => void;
+  onCreated: () => Promise<void>;
+}) {
+  const { t } = useConfig();
+  const [itemType, setItemType] = useState('repo');
+  const [branch, setBranch] = useState('main');
+  const [dockId, setDockId] = useState('');
+  const [subdirectory, setSubdirectory] = useState('');
+  const [mouseDownPos, setMouseDownPos] = useState<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    if (docks.length > 0 && !dockId) setDockId(docks[0].id);
+  }, [docks]);
+
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', handler);
+    return () => document.removeEventListener('keydown', handler);
+  }, [onClose]);
+
+  const handleCreate = async () => {
+    if (!dockId) {
+      onToast({ message: t('noDocksAvailable'), type: 'error' });
+      return;
+    }
+    try {
+      await api.createSyncItem(
+        repoId,
+        dockId,
+        itemType,
+        itemType === 'repo' ? branch : undefined,
+        subdirectory || undefined,
+      );
+      await onCreated();
+      onToast({ message: t('syncCompleted'), type: 'success' });
+      onClose();
+    } catch (e) {
+      onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+    }
+  };
+
+  return (
+    <div
+      className="modal-overlay"
+      onMouseDown={e => { if (e.target === e.currentTarget) setMouseDownPos({ x: e.clientX, y: e.clientY }); }}
+      onClick={e => {
+        if (e.target === e.currentTarget && mouseDownPos) {
+          const dx = e.clientX - mouseDownPos.x;
+          const dy = e.clientY - mouseDownPos.y;
+          if (Math.sqrt(dx * dx + dy * dy) < 5) onClose();
+        }
+        setMouseDownPos(null);
+      }}
+    >
+      <div className="modal" onClick={e => e.stopPropagation()}>
+        <h3 className="modal-title">{t('addSyncItemTitle')}</h3>
+
+        <div className="form-row">
+          <label className="form-label">{t('type')}</label>
+          <select className="select" value={itemType} onChange={e => setItemType(e.target.value)}>
+            <option value="repo">{t('source')}</option>
+            <option value="release">{t('releases')}</option>
+          </select>
+        </div>
+
+        {itemType === 'repo' && (
+          <div className="form-row">
+            <label className="form-label">{t('branch')}</label>
+            <input className="input" placeholder="main" value={branch} onChange={e => setBranch(e.target.value)} />
+          </div>
+        )}
+
+        {itemType === 'repo' && (
+          <div className="form-row">
+            <label className="form-label">{t('subdirectory')}</label>
+            <input className="input" placeholder="src/" value={subdirectory} onChange={e => setSubdirectory(e.target.value)} />
+            <span className="form-hint">{t('subdirectoryHint')}</span>
+          </div>
+        )}
+
+        <div className="form-row">
+          <label className="form-label">{t('selectDock')}</label>
+          <select className="select" value={dockId} onChange={e => setDockId(e.target.value)}>
+            {docks.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+          </select>
+        </div>
+
+        <div className="form-actions">
+          <button className="btn" onClick={onClose}>{t('cancel')}</button>
+          <button className="btn btn-primary" onClick={handleCreate} disabled={!dockId}>{t('add')}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
