@@ -132,8 +132,13 @@ impl SyncItemRepository for SqliteRepository {
         Ok(())
     }
     async fn update_status(&self, id: &str, status: &str, commit: Option<&str>) -> Result<(), DbError> {
-        sqlx::query("UPDATE sync_items SET last_status = ?, last_synced_at = datetime('now'), last_commit = ?, updated_at = datetime('now') WHERE id = ?")
-            .bind(status).bind(commit).bind(id).execute(&self.pool).await?;
+        if status == "success" {
+            sqlx::query("UPDATE sync_items SET last_status = ?, last_synced_at = datetime('now'), last_commit = ?, updated_at = datetime('now') WHERE id = ?")
+                .bind(status).bind(commit).bind(id).execute(&self.pool).await?;
+        } else {
+            sqlx::query("UPDATE sync_items SET last_status = ?, last_commit = NULL, updated_at = datetime('now') WHERE id = ?")
+                .bind(status).bind(id).execute(&self.pool).await?;
+        }
         Ok(())
     }
     async fn list_with_frequency(&self) -> Result<Vec<SyncItem>, DbError> {
@@ -166,19 +171,23 @@ impl SyncTaskRepository for SqliteRepository {
     }
     async fn list_filtered(&self, filter: TaskFilter, sort: TaskSort, limit: i64, offset: i64) -> Result<TaskListResponse, DbError> {
         let (where_sql, bind_vals) = build_task_filter_where(&filter);
-        let need_join = filter.dock_id.is_some() || filter.repo_id.is_some();
-        let from_clause = if need_join {
+        let need_repo_join = sort.field == "repo_name";
+        let need_item_join = filter.dock_id.is_some() || filter.repo_id.is_some() || need_repo_join;
+        let from_clause = if need_repo_join {
+            "sync_tasks t JOIN sync_items si ON t.sync_item_id = si.id LEFT JOIN git_repositories gr ON si.repo_id = gr.id"
+        } else if need_item_join {
             "sync_tasks t JOIN sync_items si ON t.sync_item_id = si.id"
         } else {
             "sync_tasks t"
         };
-        let select_prefix = if need_join { "t." } else { "" };
+        let select_prefix = if need_item_join || need_repo_join { "t." } else { "" };
         let order_field = match sort.field.as_str() {
             "started_at" => "started_at",
             "status" => "status",
             "files_added" => "files_added",
             "files_modified" => "files_modified",
             "files_deleted" => "files_deleted",
+            "repo_name" => "gr.owner || '/' || gr.repo",
             _ => "started_at",
         };
         let order_dir = if sort.direction == "asc" { "ASC" } else { "DESC" };

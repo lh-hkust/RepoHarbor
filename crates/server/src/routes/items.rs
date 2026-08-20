@@ -13,6 +13,7 @@ pub struct CreateItemRequest {
     pub item_type: String,
     pub branch: Option<String>,
     pub source_path: Option<String>,
+    pub sync_frequency: Option<String>,
 }
 
 pub async fn create_item(State(state): State<Arc<AppState>>, Json(req): Json<CreateItemRequest>) -> Result<Json<SyncItem>, ApiError> {
@@ -24,7 +25,7 @@ pub async fn create_item(State(state): State<Arc<AppState>>, Json(req): Json<Cre
         repo_id: req.repo_id, dock_id: req.dock_id, item_type,
         branch, source_path, mirror: false, proxy: None,
         exclude_patterns: vec![], release_filter: None,
-        local_path_override: None, sync_frequency: None,
+        local_path_override: None, sync_frequency: req.sync_frequency,
     }).await?;
     Ok(Json(item))
 }
