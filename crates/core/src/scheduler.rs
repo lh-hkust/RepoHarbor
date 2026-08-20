@@ -37,6 +37,9 @@ pub fn parse_frequency(freq: &str) -> Option<Duration> {
     if total == Duration::zero() {
         return None;
     }
+    if total < Duration::minutes(1) {
+        return None;
+    }
     Some(total)
 }
 

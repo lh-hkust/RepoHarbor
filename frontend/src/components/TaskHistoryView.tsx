@@ -83,6 +83,7 @@ export function TaskHistoryView() {
           <select className="select" style={{ width: 'auto' }} value={sortBy} onChange={e => setSortBy(e.target.value)}>
             <option value="started_at">{t('startedAt')}</option>
             <option value="status">{t('status')}</option>
+            <option value="repo_name">{t('repository')}</option>
           </select>
           <select className="select" style={{ width: 'auto' }} value={sortDir} onChange={e => setSortDir(e.target.value)}>
             <option value="desc">{t('descending')}</option>
@@ -106,6 +107,7 @@ export function TaskHistoryView() {
                   <th>{t('status')}</th>
                   <th>{t('startedAt')}</th>
                   <th>{t('finishedAt')}</th>
+                  <th>{t('duration')}</th>
                   <th>+</th>
                   <th>~</th>
                   <th>-</th>
@@ -124,6 +126,22 @@ export function TaskHistoryView() {
                     </td>
                     <td className="text-mono text-xs">{new Date(task.started_at).toLocaleString()}</td>
                     <td className="text-mono text-xs">{task.finished_at ? new Date(task.finished_at).toLocaleString() : '—'}</td>
+                    <td className="text-mono text-xs">
+                      {task.status === 'running' || !task.finished_at
+                        ? 'Running...'
+                        : (() => {
+                            const ms = new Date(task.finished_at!).getTime() - new Date(task.started_at).getTime();
+                            const secs = Math.floor(ms / 1000);
+                            if (secs < 60) return `${secs}s`;
+                            const mins = Math.floor(secs / 60);
+                            const remSecs = secs % 60;
+                            if (mins < 60) return `${mins}m ${remSecs}s`;
+                            const hrs = Math.floor(mins / 60);
+                            const remMins = mins % 60;
+                            return `${hrs}h ${remMins}m`;
+                          })()
+                      }
+                    </td>
                     <td className="task-stat task-stat-add">{task.files_added > 0 ? `+${task.files_added}` : '—'}</td>
                     <td className="task-stat task-stat-mod">{task.files_modified > 0 ? `~${task.files_modified}` : '—'}</td>
                     <td className="task-stat task-stat-del">{task.files_deleted > 0 ? `-${task.files_deleted}` : '—'}</td>
