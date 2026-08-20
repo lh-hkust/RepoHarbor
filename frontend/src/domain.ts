@@ -21,8 +21,26 @@ export interface SyncTask {
   id: string; sync_item_id: string; dock_id: string | null;
   status: string; commit: string | null;
   files_added: number; files_modified: number; files_deleted: number;
-  error_message: string | null;
+  error_message: string | null; error_category: string | null;
   started_at: string; finished_at: string | null; created_at: string;
+}
+
+export interface SchedulerStatus {
+  enabled: boolean;
+  check_interval_secs: number;
+  items_with_schedule: number;
+}
+
+export interface TaskListResponse {
+  tasks: SyncTask[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface LogsStats {
+  total: number;
+  by_status: { success: number; failed: number; running: number };
 }
 
 export interface SyncItem {
@@ -53,6 +71,8 @@ export interface Settings {
   llm_api_key: string; llm_model: string | null;
   llm_endpoint: string | null; llm_api_format: string | null;
   language: string | null; font_size: string | null;
+  log_retention_days: number; log_retention_count: number;
+  wizard_completed: string | null;
 }
 export type ChangeKind = 'Add' | 'Modify' | 'Delete'
 export interface PreviewChange { path: string; kind: ChangeKind }

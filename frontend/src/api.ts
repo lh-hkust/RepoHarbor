@@ -1,7 +1,7 @@
 import type {
   Dock, GitRepository, SyncItem, SyncTask, Settings,
   PreviewResponse, ExecuteResponse, DirEntry, ValidateResponse,
-  GitHubRelease, SyncResult,
+  GitHubRelease, SyncResult, SchedulerStatus, TaskListResponse, LogsStats,
 } from './domain';
 
 const BASE = '/api';
@@ -66,6 +66,22 @@ export const api = {
     if (limit) qs.set('limit', String(limit));
     return req<SyncTask[]>(`/sync-tasks?${qs}`);
   },
+  listTasksFiltered: (params: Record<string, string | number | undefined>) => {
+    const qs = new URLSearchParams();
+    for (const [k, v] of Object.entries(params)) {
+      if (v !== undefined && v !== '') qs.set(k, String(v));
+    }
+    const query = qs.toString();
+    return req<TaskListResponse>(query ? `/sync-tasks?${query}` : '/sync-tasks');
+  },
+
+  // Scheduler
+  getSchedulerStatus: () => req<SchedulerStatus>('/scheduler/status'),
+  toggleScheduler: (enabled: boolean) => req<{ enabled: boolean }>('/scheduler/toggle', { method: 'POST', body: JSON.stringify({ enabled }) }),
+
+  // Logs
+  cleanupLogs: () => req<{ deleted: number }>('/logs/cleanup', { method: 'POST' }),
+  getLogsStats: () => req<LogsStats>('/logs/stats'),
 
   // Sync operations (unchanged)
   preview: (itemIds: string[]) =>

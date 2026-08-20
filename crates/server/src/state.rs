@@ -12,6 +12,7 @@ pub struct AppState {
     pub preview_cache: Arc<Mutex<HashMap<Uuid, CachedPreview>>>,
     pub settings: Arc<RwLock<Settings>>,
     pub cache_dir: std::path::PathBuf,
+    pub scheduler_enabled: Arc<RwLock<bool>>,
 }
 
 impl AppState {
@@ -34,6 +35,9 @@ impl AppState {
             llm_api_format: settings_map.get("llm_api_format").cloned(),
             language: settings_map.get("language").cloned(),
             font_size: settings_map.get("font_size").cloned(),
+            log_retention_days: settings_map.get("log_retention_days").and_then(|v| v.parse().ok()).unwrap_or(30),
+            log_retention_count: settings_map.get("log_retention_count").and_then(|v| v.parse().ok()).unwrap_or(100),
+            wizard_completed: settings_map.get("wizard_completed").cloned(),
         };
         let cache_dir = paths::resolve_cache_dir(&settings);
         std::fs::create_dir_all(&cache_dir)?;
@@ -42,6 +46,7 @@ impl AppState {
             preview_cache: Arc::new(Mutex::new(HashMap::new())),
             settings: Arc::new(RwLock::new(settings)),
             cache_dir,
+            scheduler_enabled: Arc::new(RwLock::new(true)),
         })
     }
 }

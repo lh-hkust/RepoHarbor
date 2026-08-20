@@ -2,13 +2,21 @@ import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
 
 export function Sidebar() {
-  const { t, lang, setLang, view, setView, settings, docks, refresh } = useConfig();
+  const { t, lang, setLang, view, setView, settings, docks, refresh, schedulerStatus, refreshScheduler } = useConfig();
 
   const toggleTheme = async () => {
     const current = document.documentElement.getAttribute('data-theme');
     const next = current === 'dark' ? 'light' : 'dark';
     document.documentElement.setAttribute('data-theme', next);
     await api.updateSettings({ theme: next });
+  };
+
+  const handleToggleScheduler = async () => {
+    if (!schedulerStatus) return;
+    try {
+      await api.toggleScheduler(!schedulerStatus.enabled);
+      await refreshScheduler();
+    } catch {}
   };
 
   const handleDragOver = (e: React.DragEvent) => {
@@ -88,6 +96,12 @@ export function Sidebar() {
       </nav>
 
       <div className="sidebar-footer">
+        {schedulerStatus && (
+          <button className="nav-item" style={{ padding: '4px 8px', fontSize: 'var(--font-size-xs)', gap: 'var(--space-1)' }} onClick={handleToggleScheduler} title={schedulerStatus.enabled ? t('schedulerRunning') : t('schedulerPaused')}>
+            <span className={`status-dot ${schedulerStatus.enabled ? 'success' : ''}`} style={{ width: '8px', height: '8px', minWidth: '8px' }} />
+            <span>{t('schedulerItemsScheduled').replace('{count}', String(schedulerStatus.items_with_schedule))}</span>
+          </button>
+        )}
         <button className="lang-toggle" onClick={() => setLang(lang === 'en' ? 'zh' : 'en')}>
           {lang === 'en' ? '中文' : 'EN'}
         </button>
