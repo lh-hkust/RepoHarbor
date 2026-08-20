@@ -91,6 +91,36 @@ UPDATE sync_items SET
         (SELECT d.root_id FROM destinations d WHERE d.item_id = sync_items.id LIMIT 1)
     );
 
+-- Rebuild sync_items to make source_url and repo_url nullable
+CREATE TABLE sync_items_new (
+    id TEXT PRIMARY KEY,
+    source_url TEXT,
+    repo_url TEXT,
+    branch TEXT NOT NULL DEFAULT '',
+    source_path TEXT NOT NULL DEFAULT '',
+    item_type TEXT NOT NULL DEFAULT 'repo',
+    mirror INTEGER NOT NULL DEFAULT 0,
+    proxy TEXT,
+    exclude_patterns TEXT NOT NULL DEFAULT '[]',
+    release_filter TEXT,
+    last_status TEXT,
+    last_synced_at TEXT,
+    last_commit TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    dock_id TEXT,
+    repo_id TEXT,
+    local_path_override TEXT,
+    sync_frequency TEXT,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+INSERT INTO sync_items_new (id, source_url, repo_url, branch, source_path, item_type, mirror, proxy, exclude_patterns, release_filter, last_status, last_synced_at, last_commit, created_at, dock_id, repo_id, local_path_override, sync_frequency, updated_at)
+SELECT id, source_url, repo_url, branch, source_path, item_type, mirror, proxy, exclude_patterns, release_filter, last_status, last_synced_at, last_commit, created_at, dock_id, repo_id, local_path_override, sync_frequency, updated_at
+FROM sync_items;
+
+DROP TABLE sync_items;
+ALTER TABLE sync_items_new RENAME TO sync_items;
+
 -- Migrate run_logs -> sync_tasks
 INSERT OR IGNORE INTO sync_tasks (id, sync_item_id, dock_id, status, "commit",
     files_added, files_modified, files_deleted, error_message,
