@@ -4,8 +4,7 @@ use serde::{Deserialize, Serialize};
 use crate::state::AppState;
 use crate::routes::error::ApiError;
 use repoharbor_core::releases;
-use repoharbor_core::repository::{SyncItemRepository, DestinationRepository, RootDirectoryRepository};
-use repoharbor_core::sync::apply_multi_destination;
+use repoharbor_core::repository::{SyncItemRepository, GitRepoRepository, DockRepository};
 
 #[derive(Deserialize)]
 pub struct ListReleasesQuery {
@@ -44,45 +43,33 @@ pub async fn sync_releases(
     let item = item_db.get(&req.item_id).await?
         .ok_or_else(|| ApiError::NotFound(format!("Item {} not found", req.item_id)))?;
 
-    let (owner, repo) = releases::extract_owner_repo(&item.source_url)
-        .ok_or_else(|| ApiError::BadRequest("Cannot extract owner/repo from source URL".into()))?;
+    let repo_db: &dyn GitRepoRepository = &*state.db;
+    let repo = repo_db.get(&item.repo_id).await?
+        .ok_or_else(|| ApiError::NotFound("Repository not found".into()))?;
 
-    let dest_db: &dyn DestinationRepository = &*state.db;
-    let dests = dest_db.list_by_item(&req.item_id).await?;
-    let direct_dest = dests.iter().find(|d| d.mode == "direct")
-        .ok_or_else(|| ApiError::NotFound("No direct destination".into()))?;
+    let dock_db: &dyn DockRepository = &*state.db;
+    let dock = dock_db.get(&item.dock_id).await?
+        .ok_or_else(|| ApiError::NotFound("Dock not found".into()))?;
 
-    let root_db: &dyn RootDirectoryRepository = &*state.db;
-    let root = root_db.get(&direct_dest.root_id).await?
-        .ok_or_else(|| ApiError::NotFound("Root not found".into()))?;
-
-    let dest_dir = std::path::PathBuf::from(&root.path)
-        .join(&direct_dest.folder_group)
-        .join(&direct_dest.destination_name);
+    let dest_dir = if let Some(ref override_path) = item.local_path_override {
+        std::path::PathBuf::from(override_path)
+    } else {
+        let sub_path = dock.naming_strategy
+            .replace("{owner}", &repo.owner)
+            .replace("{repo}", &repo.repo)
+            .replace("{branch}", &item.branch)
+            .replace("{type}", &item.item_type);
+        std::path::PathBuf::from(&dock.root_path).join(&sub_path)
+    };
 
     let default_proxy = state.settings.read().unwrap().default_proxy.clone();
     let proxy = item.proxy.as_deref().or_else(|| default_proxy.as_deref());
 
     let filter = item.release_filter.unwrap_or_default();
 
-    let result = releases::sync_releases(&owner, &repo, &filter, &dest_dir, proxy)
+    let result = releases::sync_releases(&repo.owner, &repo.repo, &filter, &dest_dir, proxy)
         .await
         .map_err(ApiError::from)?;
-
-    let mut secondary_dests: Vec<(std::path::PathBuf, String)> = Vec::new();
-    for d in &dests {
-        if d.mode == "direct" { continue; }
-        if let Some(root) = root_db.get(&d.root_id).await? {
-            let path = std::path::PathBuf::from(&root.path)
-                .join(&d.folder_group)
-                .join(&d.destination_name);
-            secondary_dests.push((path, d.mode.clone()));
-        }
-    }
-
-    if !secondary_dests.is_empty() {
-        apply_multi_destination(&dest_dir, &secondary_dests);
-    }
 
     item_db.update_status(&req.item_id, "success", None).await?;
 
