@@ -54,6 +54,7 @@ pub struct SyncTask {
     pub files_modified: i64,
     pub files_deleted: i64,
     pub error_message: Option<String>,
+    pub error_category: Option<String>,
     pub started_at: DateTime<Utc>,
     pub finished_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
@@ -69,6 +70,38 @@ pub struct NewSyncTask {
     pub files_modified: i64,
     pub files_deleted: i64,
     pub error_message: Option<String>,
+    pub error_category: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct TaskFilter {
+    pub item_id: Option<String>,
+    pub dock_id: Option<String>,
+    pub repo_id: Option<String>,
+    pub status: Option<String>,
+    pub error_category: Option<String>,
+    pub date_from: Option<DateTime<Utc>>,
+    pub date_to: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TaskSort {
+    pub field: String,
+    pub direction: String,
+}
+
+impl Default for TaskSort {
+    fn default() -> Self {
+        Self { field: "started_at".into(), direction: "desc".into() }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TaskListResponse {
+    pub tasks: Vec<SyncTask>,
+    pub total: i64,
+    pub limit: i64,
+    pub offset: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -117,7 +150,7 @@ pub struct Destination {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Schedule { pub item_id: String, pub cron: String, pub enabled: bool }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Settings {
     pub default_proxy: Option<String>, pub cache_ttl_days: u32,
     pub db_path: Option<String>, pub pause_timeout_hours: u32,
@@ -125,6 +158,30 @@ pub struct Settings {
     pub llm_api_key: Option<String>, pub llm_model: Option<String>,
     pub llm_endpoint: Option<String>, pub llm_api_format: Option<String>,
     pub language: Option<String>, pub font_size: Option<String>,
+    #[serde(default = "default_log_retention_days")]
+    pub log_retention_days: u32,
+    #[serde(default = "default_log_retention_count")]
+    pub log_retention_count: u32,
+    pub wizard_completed: Option<String>,
+}
+
+fn default_log_retention_days() -> u32 { 30 }
+fn default_log_retention_count() -> u32 { 1000 }
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            default_proxy: None, cache_ttl_days: 7,
+            db_path: None, pause_timeout_hours: 24,
+            git_path: None, theme: None,
+            llm_api_key: None, llm_model: None,
+            llm_endpoint: None, llm_api_format: None,
+            language: None, font_size: None,
+            log_retention_days: 30,
+            log_retention_count: 1000,
+            wizard_completed: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
