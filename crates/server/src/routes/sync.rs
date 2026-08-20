@@ -4,10 +4,22 @@ use serde::{Deserialize, Serialize};
 use crate::state::AppState;
 use crate::routes::error::ApiError;
 use repoharbor_core::models::*;
-use repoharbor_core::repository::{SyncItemRepository, DestinationRepository, RootDirectoryRepository};
-use repoharbor_core::sync::{prepare_source, compare_trees, apply_sync, detect_exceptions, apply_multi_destination};
+use repoharbor_core::repository::{SyncItemRepository, GitRepoRepository, DockRepository};
+use repoharbor_core::sync::{prepare_source, compare_trees, apply_sync, detect_exceptions};
 use uuid::Uuid;
 use chrono::Utc;
+
+fn resolve_dest_path(dock: &repoharbor_core::models::Dock, repo: &repoharbor_core::models::GitRepository, item: &repoharbor_core::models::SyncItem) -> std::path::PathBuf {
+    if let Some(ref override_path) = item.local_path_override {
+        return std::path::PathBuf::from(override_path);
+    }
+    let sub_path = dock.naming_strategy
+        .replace("{owner}", &repo.owner)
+        .replace("{repo}", &repo.repo)
+        .replace("{branch}", &item.branch)
+        .replace("{type}", &item.item_type);
+    std::path::PathBuf::from(&dock.root_path).join(&sub_path)
+}
 
 #[derive(Deserialize)]
 pub struct PreviewRequest { pub item_ids: Vec<String> }
@@ -43,15 +55,20 @@ pub async fn preview(State(state): State<Arc<AppState>>, Json(req): Json<Preview
 async fn process_preview_item(state: &AppState, item_id: &str) -> Result<PreviewResponse, ApiError> {
     let item_db: &dyn SyncItemRepository = &*state.db;
     let item = item_db.get(item_id).await?.ok_or_else(|| ApiError::NotFound(format!("Item {} not found", item_id)))?;
+
+    let repo_db: &dyn GitRepoRepository = &*state.db;
+    let repo = repo_db.get(&item.repo_id).await?
+        .ok_or_else(|| ApiError::NotFound("Repository not found".into()))?;
+
     let default_proxy = state.settings.read().unwrap().default_proxy.clone();
     let proxy = item.proxy.as_deref().or_else(|| default_proxy.as_deref());
-    let (source_dir, commit) = prepare_source(&item, &state.cache_dir, proxy).map_err(ApiError::from)?;
-    let dest_db: &dyn DestinationRepository = &*state.db;
-    let dest = dest_db.list_by_item(item_id).await?.into_iter().find(|d| d.mode == "direct")
-        .ok_or_else(|| ApiError::NotFound("No direct destination".into()))?;
-    let root_db: &dyn RootDirectoryRepository = &*state.db;
-    let root = root_db.get(&dest.root_id).await?.ok_or_else(|| ApiError::NotFound("Root not found".into()))?;
-    let dest_dir = std::path::PathBuf::from(&root.path).join(&dest.folder_group).join(&dest.destination_name);
+    let (source_dir, commit) = prepare_source(&item, &repo.url, &state.cache_dir, proxy).map_err(ApiError::from)?;
+
+    let dock_db: &dyn DockRepository = &*state.db;
+    let dock = dock_db.get(&item.dock_id).await?
+        .ok_or_else(|| ApiError::NotFound("Dock not found".into()))?;
+    let dest_dir = resolve_dest_path(&dock, &repo, &item);
+
     let changes = compare_trees(&source_dir, &dest_dir, &item.exclude_patterns);
     let exceptions = detect_exceptions(&changes, &source_dir, &dest_dir);
     let preview_id = Uuid::new_v4();
@@ -87,12 +104,16 @@ pub async fn execute(State(state): State<Arc<AppState>>, Json(req): Json<Execute
     }
     let item_db: &dyn SyncItemRepository = &*state.db;
     let item = item_db.get(&cached.item_id).await?.ok_or_else(|| ApiError::NotFound("Item not found".into()))?;
-    let dest_db: &dyn DestinationRepository = &*state.db;
-    let dest = dest_db.list_by_item(&cached.item_id).await?.into_iter().find(|d| d.mode == "direct")
-        .ok_or_else(|| ApiError::NotFound("No direct destination".into()))?;
-    let root_db: &dyn RootDirectoryRepository = &*state.db;
-    let root = root_db.get(&dest.root_id).await?.ok_or_else(|| ApiError::NotFound("Root not found".into()))?;
-    let dest_dir = std::path::PathBuf::from(&root.path).join(&dest.folder_group).join(&dest.destination_name);
+
+    let repo_db: &dyn GitRepoRepository = &*state.db;
+    let repo = repo_db.get(&item.repo_id).await?
+        .ok_or_else(|| ApiError::NotFound("Repository not found".into()))?;
+
+    let dock_db: &dyn DockRepository = &*state.db;
+    let dock = dock_db.get(&item.dock_id).await?
+        .ok_or_else(|| ApiError::NotFound("Dock not found".into()))?;
+    let dest_dir = resolve_dest_path(&dock, &repo, &item);
+
     let result = match apply_sync(&cached.cache_dir, &dest_dir, item.mirror, &item.exclude_patterns) {
         Ok(r) => r,
         Err(e) => {
@@ -100,21 +121,6 @@ pub async fn execute(State(state): State<Arc<AppState>>, Json(req): Json<Execute
             return Err(ApiError::from(e));
         }
     };
-
-    let all_dests = dest_db.list_by_item(&cached.item_id).await?;
-    let mut secondary_dests: Vec<(std::path::PathBuf, String)> = Vec::new();
-    for d in &all_dests {
-        if d.mode == "direct" { continue; }
-        if let Some(root) = root_db.get(&d.root_id).await? {
-            let path = std::path::PathBuf::from(&root.path)
-                .join(&d.folder_group)
-                .join(&d.destination_name);
-            secondary_dests.push((path, d.mode.clone()));
-        }
-    }
-    if !secondary_dests.is_empty() {
-        apply_multi_destination(&dest_dir, &secondary_dests);
-    }
 
     item_db.update_status(&cached.item_id, "success", Some(&cached.commit)).await?;
     state.preview_cache.lock().await.remove(&req.preview_id);
