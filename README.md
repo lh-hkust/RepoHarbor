@@ -17,7 +17,7 @@ GitHub is the ocean of repositories. RepoHarbor is your local harbor where they 
 | **Cargo inspection** (验货) | Preview-then-confirm — every sync shows file-level changes before a single file is written |
 | **Harbor log** (港口日志) | Sync tasks — every sync operation is recorded with status, file counts, and error classification |
 | **Customs check** (海关查验) | LLM smart agent — optional pre-sync analysis detects mass deletions, license changes, and suspicious artifacts |
-| **Tides** (潮汐) | Scheduling — repos sync on a rhythm you set, like tides arriving on schedule (planned) |
+| **Tides** (潮汐) | Scheduling — repos sync on a rhythm you set, like tides arriving on schedule |
 
 ## Features
 
@@ -52,6 +52,11 @@ RepoHarbor uses a **Dock-based** domain model:
 - **Interaction zone management:** Drawer backdrop click-to-close, ESC key closes all modals and drawers, outside-click closes popup menus.
 - **Legacy API support:** Backward-compatible endpoints for root directories, folder groups, and destinations.
 - **Exception detection:** Mass deletion (>50% files), license type change, and source unavailable detection with pause-and-force-sync flow.
+- **Sync scheduler:** Background scheduler with 60-second polling cycle; per-item frequency (`1d`, `12h`, `30m`, `1h30m`); toggle on/off with persistent state; minimum interval 1 minute.
+- **Enhanced task history:** Filter by status, error category, date range; sort by started time, status, or repository name; pagination; duration column (finished_at − started_at); error category badges.
+- **Log cleanup:** Dual-strategy cleanup — by retention days (default 30) and by retention count (default 1000); manual trigger via UI or API.
+- **Error categorization:** Sync errors classified into network, auth, not_found, git_error, api_rate_limit, unknown — stored per task and filterable.
+- **Setup wizard:** 4-step first-run guide (Welcome → Storage Path → Create Dock → Get Started); auto-appears on fresh databases.
 - **Persistent light/dark theme:** Theme preference persisted in database.
 
 ## Safety
@@ -139,6 +144,9 @@ Click **Settings** in the toolbar to open the four-tab settings page:
 | `theme` | system | `light` or `dark` |
 | `language` | en | UI language: `en` (English) or `zh` (Chinese) |
 | `font_size` | medium | `small`, `medium`, or `large` |
+| `scheduler_enabled` | true | Whether the sync scheduler is active |
+| `log_retention_days` | 30 | Auto-delete sync tasks older than this many days |
+| `log_retention_count` | 1000 | Keep at most this many sync task records |
 | `llm_api_key` | none | API key for LLM safety checks (never exported) |
 | `llm_model` | none | LLM model identifier |
 
@@ -294,6 +302,16 @@ All endpoints are prefixed with `/api`. Responses are JSON. Errors return `{ "er
 | Method | Path | Description |
 |--------|------|-------------|
 | `GET` | `/api/sync-tasks?item_id=...` | List sync task history for an item |
+| `GET` | `/api/sync-tasks?status=...&error_category=...&date_from=...&date_to=...&sort=...&page=...&per_page=...` | Filtered/paginated task list |
+| `POST` | `/api/logs/cleanup` | Delete old tasks per retention policy |
+| `GET` | `/api/logs/stats` | Get task log statistics (total, by status, by error category) |
+
+### Scheduler
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/api/scheduler/status` | Get scheduler status (enabled, scheduled item count) |
+| `POST` | `/api/scheduler/toggle` | Enable/disable scheduler (body: `{ "enabled": bool }`) |
 
 ### Sync Operations
 
@@ -437,7 +455,7 @@ If exceptions exist, `POST /api/sync/execute` with `force: true` is required to 
 |-------|------|--------|--------------|
 | 1 | Core Sync Engine | **Done** | Dock/Repository/SyncItem/SyncTask domain model, git clone/pull, preview-then-confirm sync, mirror mode, config import/export |
 | 2 | Extended Sync | **Done** | GitHub Releases sync, glob exclude patterns, per-item proxy, release filter (platform/format/version), local path override, sync item move between docks |
-| 3 | Operations | **Done** | Settings management UI (4-tab: Program/Docks/Appearance/Advanced), sync task history, exception detection (mass deletion, license change, source unavailable), multi-language UI, font size options, drag-and-drop repo to dock, interaction zone management (ESC/backdrop/outside-click) |
+| 3 | Operations | **Done** | Settings management UI (4-tab: Program/Docks/Appearance/Advanced), sync task history, exception detection (mass deletion, license change, source unavailable), multi-language UI, font size options, drag-and-drop repo to dock, interaction zone management (ESC/backdrop/outside-click), sync scheduler (per-item frequency, toggle, persistent state), enhanced task history (filter/sort/pagination/duration/error category), log cleanup (retention days + count), setup wizard |
 | 4 | Intelligence | Planned | LLM-assisted safety checks (mass deletion, license change, suspicious artifacts) |
 | 5 | Desktop App | Planned | Tauri 2 wrapper for native desktop experience |
 | 6 | Browser Extension | Planned | One-click mirror from GitHub page |
