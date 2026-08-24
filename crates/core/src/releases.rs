@@ -51,6 +51,9 @@ pub async fn fetch_releases(
         }
         return Err(SyncError::Auth(format!("GitHub API 403: {}", owner)));
     }
+    if status.is_server_error() || status.as_u16() == 504 || status.as_u16() == 502 || status.as_u16() == 503 {
+        return Err(SyncError::Network(format!("GitHub API server error: {}", status)));
+    }
     if !status.is_success() {
         return Err(SyncError::Other(anyhow::anyhow!("GitHub API error: {}", status)));
     }
@@ -125,7 +128,11 @@ pub async fn download_asset(
         .send().await
         .map_err(|e| SyncError::Network(format!("download failed: {}", e)))?;
     if !resp.status().is_success() {
-        return Err(SyncError::Other(anyhow::anyhow!("download HTTP {}", resp.status())));
+        let status = resp.status();
+        if status.is_server_error() || status.as_u16() == 504 || status.as_u16() == 502 || status.as_u16() == 503 {
+            return Err(SyncError::Network(format!("download server error: {}", status)));
+        }
+        return Err(SyncError::Other(anyhow::anyhow!("download HTTP {}", status)));
     }
     let bytes = resp.bytes().await
         .map_err(|e| SyncError::Network(format!("read body: {}", e)))?;

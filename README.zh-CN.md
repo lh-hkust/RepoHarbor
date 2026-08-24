@@ -34,8 +34,11 @@ GitHub 是仓库的海洋，RepoHarbor 是你本地的港湾。
 - 拖拽仓库到侧边栏渡口，批量移动该仓库所有同步项。
 - 交互区域管理：抽屉背景点击关闭、ESC 键关闭所有弹窗和抽屉、外部点击关闭弹出菜单。
 - 设置页面四标签页：程序配置、渡口管理、界面设置（主题/语言/字体大小）、高级配置（LLM/导入导出）。
-- 定时调度，支持每项单独设置频率（每小时、每天、每周或 cron 表达式）。
-- 运行日志，支持按状态、时间、耗时筛选和排序，故障分类。
+- 定时调度，支持每项单独设置频率（如 `1d`、`12h`、`30m`、`1h30m`），最小间隔 1 分钟，可全局开关。
+- 运行日志，支持按状态、故障分类、日期范围筛选，按时间/状态/仓库名排序，分页浏览，显示耗时。
+- 日志清理双策略：按保留天数（默认 30 天）+ 按保留条数（默认 1000 条），可手动触发。
+- 故障分类：network / auth / not_found / git_error / api_rate_limit / unknown，每个任务独立标记。
+- 首次引导向导：4 步引导（欢迎 → 存储路径 → 创建渡口 → 开始使用），新数据库自动弹出。
 - 可选 LLM 辅助安全检查，同步确认前分析重大变更。
 
 ## 安全
@@ -121,6 +124,9 @@ GitHub 是仓库的海洋，RepoHarbor 是你本地的港湾。
 | `theme` | 跟随系统 | `light` 或 `dark` |
 | `language` | en | 界面语言：`en`（英文）或 `zh`（中文） |
 | `font_size` | medium | 字体大小：`small`、`medium` 或 `large` |
+| `scheduler_enabled` | true | 是否启用同步调度器 |
+| `log_retention_days` | 30 | 自动删除超过此天数的同步任务记录 |
+| `log_retention_count` | 1000 | 最多保留的同步任务记录数 |
 | `llm_api_key` | 无 | LLM 安全检查的 API 密钥（永不导出） |
 | `llm_model` | 无 | LLM 模型标识 |
 
@@ -289,6 +295,22 @@ docs/         架构决策和配置契约
 | `POST` | `/api/sync/preview` | 预览同步变更（body: `{ "itemIds": [...] }`） |
 | `POST` | `/api/sync/execute` | 执行同步（body: `{ "previewId": "...", "force": bool }`） |
 | `POST` | `/api/sync/cancel` | 取消预览（body: `{ "previewId": "..." }`） |
+
+### 同步任务
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| `GET` | `/api/sync-tasks?item_id=...` | 列出某项的同步任务历史 |
+| `GET` | `/api/sync-tasks?status=...&error_category=...&date_from=...&date_to=...&sort=...&page=...&per_page=...` | 筛选/分页任务列表 |
+| `POST` | `/api/logs/cleanup` | 按保留策略删除旧任务 |
+| `GET` | `/api/logs/stats` | 获取任务日志统计（总数、按状态、按故障分类） |
+
+### 调度器
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| `GET` | `/api/scheduler/status` | 获取调度器状态（是否启用、已调度项数） |
+| `POST` | `/api/scheduler/toggle` | 开启/关闭调度器（body: `{ "enabled": bool }`） |
 
 ### 设置
 

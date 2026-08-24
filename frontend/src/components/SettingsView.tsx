@@ -17,7 +17,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   // Dock form
   const [dockName, setDockName] = useState('');
   const [dockPath, setDockPath] = useState('');
-  const [dockStrategy, setDockStrategy] = useState('{owner}/{repo}');
+  const [dockStrategy, setDockStrategy] = useState('{owner}/{repo}/{type}');
   const [editingDockId, setEditingDockId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -109,7 +109,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         await api.createDock(dockName, dockPath, dockStrategy);
       }
       await refresh();
-      setDockName(''); setDockPath(''); setDockStrategy('{owner}/{repo}'); setEditingDockId(null);
+      setDockName(''); setDockPath(''); setDockStrategy('{owner}/{repo}/{type}'); setEditingDockId(null);
       onToast({ message: t('settingsSaved'), type: 'success' });
     } catch (e) {
       onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
@@ -247,10 +247,11 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 </div>
                 <div className="form-row">
                   <label className="form-label">{t('namingStrategy')}</label>
-                  <input className="input" value={dockStrategy} onChange={e => setDockStrategy(e.target.value)} />
+                  <input className="input" value={dockStrategy} onChange={e => setDockStrategy(e.target.value)} placeholder="{owner}/{repo}/{type}" />
+                  <span className="form-hint">{t('namingStrategyHint')}</span>
                 </div>
                 <div className="form-actions">
-                  {editingDockId && <button className="btn" onClick={() => { setEditingDockId(null); setDockName(''); setDockPath(''); setDockStrategy('{owner}/{repo}'); }}>{t('cancel')}</button>}
+                  {editingDockId &&                   <button className="btn" onClick={() => { setEditingDockId(null); setDockName(''); setDockPath(''); setDockStrategy('{owner}/{repo}/{type}'); }}>{t('cancel')}</button>}
                   <button className="btn btn-primary" onClick={handleCreateDock} disabled={!dockName || !dockPath}>
                     {editingDockId ? t('save') : t('create')}
                   </button>
