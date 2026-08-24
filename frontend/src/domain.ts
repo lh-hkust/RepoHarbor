@@ -63,6 +63,7 @@ export interface Destination {
 }
 export interface ReleaseFilter {
   platforms: string[]; formats: string[]; keep_versions: number;
+  include_patterns: string[]; exclude_patterns: string[]; checksum_protection: boolean;
 }
 export interface Settings {
   default_proxy: string | null; cache_ttl_days: number;
