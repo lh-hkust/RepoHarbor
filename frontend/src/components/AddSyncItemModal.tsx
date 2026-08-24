@@ -1,38 +1,45 @@
 import { useState, useEffect } from 'react';
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
-import type { Dock, ReleaseFilter } from '../domain';
+import type { Dock, ReleaseFilter, SyncItem } from '../domain';
 
 export function AddSyncItemModal({
   repoId,
   docks,
+  defaultDockId,
+  editItem,
   onClose,
   onToast,
   onCreated,
 }: {
   repoId: string;
   docks: Dock[];
+  defaultDockId?: string;
+  editItem?: SyncItem;
   onClose: () => void;
   onToast: (t: { message: string; type: 'success' | 'error' }) => void;
   onCreated: () => Promise<void>;
 }) {
   const { t } = useConfig();
-  const [itemType, setItemType] = useState('repo');
-  const [branch, setBranch] = useState('main');
-  const [dockId, setDockId] = useState('');
-  const [subdirectory, setSubdirectory] = useState('');
-  const [syncFrequency, setSyncFrequency] = useState('');
-  const [keepVersions, setKeepVersions] = useState(3);
-  const [platforms, setPlatforms] = useState('');
-  const [formats, setFormats] = useState('');
-  const [includePatterns, setIncludePatterns] = useState('');
-  const [excludePatterns, setExcludePatterns] = useState('');
-  const [checksumProtection, setChecksumProtection] = useState(false);
+  const isEdit = !!editItem;
+  const [itemType, setItemType] = useState(editItem?.item_type || 'repo');
+  const [branch, setBranch] = useState(editItem?.branch || 'main');
+  const [dockId, setDockId] = useState(editItem?.dock_id || defaultDockId || '');
+  const [subdirectory, setSubdirectory] = useState(editItem?.source_path || '');
+  const [syncFrequency, setSyncFrequency] = useState(editItem?.sync_frequency || '');
+  const [keepVersions, setKeepVersions] = useState(editItem?.release_filter?.keep_versions ?? 3);
+  const [platforms, setPlatforms] = useState(editItem?.release_filter?.platforms.join(', ') || '');
+  const [formats, setFormats] = useState(editItem?.release_filter?.formats.join(', ') || '');
+  const [includePatterns, setIncludePatterns] = useState(editItem?.release_filter?.include_patterns.join('\n') || '');
+  const [excludePatterns, setExcludePatterns] = useState(editItem?.release_filter?.exclude_patterns.join('\n') || '');
+  const [checksumProtection, setChecksumProtection] = useState(editItem?.release_filter?.checksum_protection ?? false);
   const [mouseDownPos, setMouseDownPos] = useState<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
-    if (docks.length > 0 && !dockId) setDockId(docks[0].id);
-  }, [docks]);
+    if (!dockId && (defaultDockId || docks.length > 0)) {
+      setDockId(defaultDockId || docks[0].id);
+    }
+  }, [docks, defaultDockId]);
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
@@ -40,40 +47,65 @@ export function AddSyncItemModal({
     return () => document.removeEventListener('keydown', handler);
   }, [onClose]);
 
-  const handleCreate = async () => {
+  const handleSubmit = async () => {
     if (!dockId) {
       onToast({ message: t('noDocksAvailable'), type: 'error' });
       return;
     }
     try {
-      const item = await api.createSyncItem(
-        repoId,
-        dockId,
-        itemType,
-        itemType === 'repo' ? branch : undefined,
-        subdirectory || undefined,
-      );
-      if (syncFrequency) {
-        await api.updateSyncItem(item.id, { sync_frequency: syncFrequency });
-      }
-      if (itemType === 'release') {
-        const filter: ReleaseFilter = {
-          platforms: platforms.split(',').map(s => s.trim()).filter(Boolean),
-          formats: formats.split(',').map(s => s.trim()).filter(Boolean),
-          keep_versions: keepVersions,
-          include_patterns: includePatterns.split('\n').map(s => s.trim()).filter(Boolean),
-          exclude_patterns: excludePatterns.split('\n').map(s => s.trim()).filter(Boolean),
-          checksum_protection: checksumProtection,
-        };
-        await api.updateSyncItem(item.id, { release_filter: filter });
+      if (isEdit && editItem) {
+        const patch: Record<string, any> = {};
+        if (itemType === 'repo') {
+          if (branch !== editItem.branch) patch.branch = branch;
+          if (subdirectory !== (editItem.source_path || '')) patch.source_path = subdirectory;
+        }
+        if (syncFrequency !== (editItem.sync_frequency || '')) patch.sync_frequency = syncFrequency || null;
+        if (itemType === 'release') {
+          const filter: ReleaseFilter = {
+            platforms: platforms.split(',').map(s => s.trim()).filter(Boolean),
+            formats: formats.split(',').map(s => s.trim()).filter(Boolean),
+            keep_versions: keepVersions,
+            include_patterns: includePatterns.split('\n').map(s => s.trim()).filter(Boolean),
+            exclude_patterns: excludePatterns.split('\n').map(s => s.trim()).filter(Boolean),
+            checksum_protection: checksumProtection,
+          };
+          patch.release_filter = filter;
+        }
+        if (Object.keys(patch).length > 0) {
+          await api.updateSyncItem(editItem.id, patch);
+        }
+      } else {
+        const item = await api.createSyncItem(
+          repoId,
+          dockId,
+          itemType,
+          itemType === 'repo' ? branch : undefined,
+          subdirectory || undefined,
+        );
+        if (syncFrequency) {
+          await api.updateSyncItem(item.id, { sync_frequency: syncFrequency });
+        }
+        if (itemType === 'release') {
+          const filter: ReleaseFilter = {
+            platforms: platforms.split(',').map(s => s.trim()).filter(Boolean),
+            formats: formats.split(',').map(s => s.trim()).filter(Boolean),
+            keep_versions: keepVersions,
+            include_patterns: includePatterns.split('\n').map(s => s.trim()).filter(Boolean),
+            exclude_patterns: excludePatterns.split('\n').map(s => s.trim()).filter(Boolean),
+            checksum_protection: checksumProtection,
+          };
+          await api.updateSyncItem(item.id, { release_filter: filter });
+        }
       }
       await onCreated();
-      onToast({ message: t('syncCompleted'), type: 'success' });
+      onToast({ message: t('settingsSaved'), type: 'success' });
       onClose();
     } catch (e) {
       onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
     }
   };
+
+  const showDockSelector = !defaultDockId && !isEdit;
 
   return (
     <div
@@ -89,11 +121,11 @@ export function AddSyncItemModal({
       }}
     >
       <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: '560px' }}>
-        <h3 className="modal-title">{t('addSyncItemTitle')}</h3>
+        <h3 className="modal-title">{isEdit ? t('editSyncItemTitle') : t('addSyncItemTitle')}</h3>
 
         <div className="form-row">
           <label className="form-label">{t('type')}</label>
-          <select className="select" value={itemType} onChange={e => setItemType(e.target.value)}>
+          <select className="select" value={itemType} onChange={e => setItemType(e.target.value)} disabled={isEdit}>
             <option value="repo">{t('source')}</option>
             <option value="release">{t('releases')}</option>
           </select>
@@ -151,12 +183,14 @@ export function AddSyncItemModal({
           </>
         )}
 
-        <div className="form-row">
-          <label className="form-label">{t('selectDock')} <span className="form-hint" style={{ display: 'inline', marginLeft: 'var(--space-1)' }}>{t('selectDockHint')}</span></label>
-          <select className="select" value={dockId} onChange={e => setDockId(e.target.value)}>
-            {docks.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
-          </select>
-        </div>
+        {showDockSelector && (
+          <div className="form-row">
+            <label className="form-label">{t('selectDock')} <span className="form-hint" style={{ display: 'inline', marginLeft: 'var(--space-1)' }}>{t('selectDockHint')}</span></label>
+            <select className="select" value={dockId} onChange={e => setDockId(e.target.value)}>
+              {docks.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+            </select>
+          </div>
+        )}
 
         <div className="form-row">
           <label className="form-label">{t('syncFrequency')}</label>
@@ -166,7 +200,7 @@ export function AddSyncItemModal({
 
         <div className="form-actions">
           <button className="btn" onClick={onClose}>{t('cancel')}</button>
-          <button className="btn btn-primary" onClick={handleCreate} disabled={!dockId}>{t('add')}</button>
+          <button className="btn btn-primary" onClick={handleSubmit} disabled={!dockId}>{isEdit ? t('save') : t('add')}</button>
         </div>
       </div>
     </div>

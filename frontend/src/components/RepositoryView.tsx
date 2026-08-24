@@ -10,6 +10,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
   const [search, setSearch] = useState('');
   const [showRepoModal, setShowRepoModal] = useState(false);
   const [showAddSyncItem, setShowAddSyncItem] = useState(false);
+  const [editSyncItem, setEditSyncItem] = useState<SyncItem | null>(null);
   const [syncingItemId, setSyncingItemId] = useState<string | null>(null);
   const [allSyncItems, setAllSyncItems] = useState<SyncItem[]>([]);
   const [showMoveMenu, setShowMoveMenu] = useState<string | null>(null);
@@ -274,6 +275,9 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                             <button className="btn btn-primary btn-sm" disabled={syncingItemId !== null} onClick={e => { e.stopPropagation(); handleSync(item); }}>
                               {syncingItemId === item.id ? t('syncing') : t('syncNow')}
                             </button>
+                            <button className="btn btn-sm" onClick={e => { e.stopPropagation(); setEditSyncItem(item); }}>
+                              {t('edit')}
+                            </button>
                             <button className="btn btn-sm" onClick={e => { e.stopPropagation(); setShowMoveMenu(showMoveMenu === item.id ? null : item.id); setTargetDockId(''); setMoveMode('item-only'); }}>
                               {t('moveToDock')}
                             </button>
@@ -346,7 +350,21 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
         <AddSyncItemModal
           repoId={selectedRepo}
           docks={docks}
+          defaultDockId={syncItems.find(si => si.repo_id === selectedRepo)?.dock_id}
           onClose={() => setShowAddSyncItem(false)}
+          onToast={onToast}
+          onCreated={async () => {
+            if (selectedRepo) await refreshSyncItems(selectedRepo);
+            api.listSyncItems().then(setAllSyncItems).catch(() => {});
+          }}
+        />
+      )}
+      {editSyncItem && (
+        <AddSyncItemModal
+          repoId={editSyncItem.repo_id}
+          docks={docks}
+          editItem={editSyncItem}
+          onClose={() => setEditSyncItem(null)}
           onToast={onToast}
           onCreated={async () => {
             if (selectedRepo) await refreshSyncItems(selectedRepo);

@@ -135,6 +135,7 @@ export const translations = {
 
     // Issue 5: Add sync item modal
     addSyncItemTitle: 'Add Sync Item',
+    editSyncItemTitle: 'Edit Sync Item',
     subdirectory: 'Subdirectory',
     subdirectoryHint: 'Sync only this subpath (e.g. src/). Leave empty for full repo.',
     excludePatternsHint: 'Comma-separated glob patterns (e.g. *.md,docs/)',
@@ -365,6 +366,7 @@ export const translations = {
 
     // Issue 5: Add sync item modal
     addSyncItemTitle: '添加同步项',
+    editSyncItemTitle: '编辑同步项',
     subdirectory: '子目录',
     subdirectoryHint: '仅同步此子路径（如 src/），留空同步整个仓库',
     excludePatternsHint: '逗号分隔的 glob 规则（如 *.md,docs/）',
