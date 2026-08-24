@@ -1,5 +1,6 @@
 use std::path::Path;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use crate::error::SyncError;
 use crate::models::{ReleaseFilter, SyncResult};
 
@@ -14,6 +15,18 @@ pub struct GitHubRelease {
 pub struct GitHubAsset {
     pub name: String,
     pub browser_download_url: String,
+    pub size: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct ReleaseManifest {
+    pub files: Vec<ManifestEntry>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ManifestEntry {
+    pub path: String,
+    pub sha256: String,
     pub size: u64,
 }
 
@@ -98,6 +111,20 @@ fn matches_format(asset_name: &str, formats: &[String]) -> bool {
     })
 }
 
+fn matches_include_patterns(asset_name: &str, patterns: &[String]) -> bool {
+    if patterns.is_empty() { return true; }
+    patterns.iter().any(|p| {
+        regex::Regex::new(p).ok().map(|re| re.is_match(asset_name)).unwrap_or(false)
+    })
+}
+
+fn matches_exclude_patterns(asset_name: &str, patterns: &[String]) -> bool {
+    if patterns.is_empty() { return false; }
+    patterns.iter().any(|p| {
+        regex::Regex::new(p).ok().map(|re| re.is_match(asset_name)).unwrap_or(false)
+    })
+}
+
 pub fn filter_releases(
     releases: Vec<GitHubRelease>,
     filter: &ReleaseFilter,
@@ -112,6 +139,8 @@ pub fn filter_releases(
         let filtered_assets: Vec<GitHubAsset> = assets.into_iter()
             .filter(|a| matches_platform(&a.name, &filter.platforms))
             .filter(|a| matches_format(&a.name, &filter.formats))
+            .filter(|a| matches_include_patterns(&a.name, &filter.include_patterns))
+            .filter(|a| !matches_exclude_patterns(&a.name, &filter.exclude_patterns))
             .collect();
         (GitHubRelease { tag_name, name, assets: Vec::new() }, filtered_assets)
     }).collect()
@@ -145,6 +174,45 @@ pub async fn download_asset(
     Ok(())
 }
 
+fn compute_sha256(path: &Path) -> Option<String> {
+    let bytes = std::fs::read(path).ok()?;
+    let mut hasher = Sha256::new();
+    hasher.update(&bytes);
+    Some(format!("{:x}", hasher.finalize()))
+}
+
+fn load_manifest(dest_dir: &Path) -> ReleaseManifest {
+    let manifest_path = dest_dir.join(".repoharbor-manifest.json");
+    if manifest_path.exists() {
+        let content = std::fs::read_to_string(&manifest_path).unwrap_or_default();
+        serde_json::from_str(&content).unwrap_or_default()
+    } else {
+        ReleaseManifest::default()
+    }
+}
+
+fn save_manifest(dest_dir: &Path, manifest: &ReleaseManifest) {
+    let manifest_path = dest_dir.join(".repoharbor-manifest.json");
+    if let Ok(json) = serde_json::to_string_pretty(manifest) {
+        let _ = std::fs::write(&manifest_path, json);
+    }
+}
+
+fn update_manifest_entry(manifest: &mut ReleaseManifest, path: &str, file_path: &Path) {
+    let sha256 = compute_sha256(file_path).unwrap_or_default();
+    let size = std::fs::metadata(file_path).map(|m| m.len()).unwrap_or(0);
+    if let Some(entry) = manifest.files.iter_mut().find(|e| e.path == path) {
+        entry.sha256 = sha256;
+        entry.size = size;
+    } else {
+        manifest.files.push(ManifestEntry {
+            path: path.to_string(),
+            sha256,
+            size,
+        });
+    }
+}
+
 pub async fn sync_releases(
     owner: &str,
     repo: &str,
@@ -156,12 +224,15 @@ pub async fn sync_releases(
     let filtered = filter_releases(releases, filter);
     let mut result = SyncResult { files_added: 0, files_modified: 0, files_deleted: 0 };
 
+    let mut manifest = if filter.checksum_protection { load_manifest(dest_dir) } else { ReleaseManifest::default() };
+
     let mut downloaded: std::collections::HashSet<String> = std::collections::HashSet::new();
     for (release, assets) in &filtered {
         let release_dir = dest_dir.join(&release.tag_name);
         for asset in assets {
             let asset_path = release_dir.join(&asset.name);
-            downloaded.insert(release.tag_name.clone() + "/" + &asset.name);
+            let rel_key = format!("{}/{}", release.tag_name, asset.name);
+            downloaded.insert(rel_key.clone());
             let need_download = match std::fs::metadata(&asset_path) {
                 Ok(m) => m.len() != asset.size,
                 Err(_) => true,
@@ -174,23 +245,56 @@ pub async fn sync_releases(
                     result.files_modified += 1;
                 }
             }
+            if filter.checksum_protection {
+                update_manifest_entry(&mut manifest, &rel_key, &asset_path);
+            }
         }
     }
 
     if dest_dir.exists() {
-        clean_old_releases(dest_dir, &downloaded, &mut result);
+        clean_old_releases(dest_dir, &downloaded, &mut result, &manifest, filter.checksum_protection);
+    }
+
+    if filter.checksum_protection {
+        save_manifest(dest_dir, &manifest);
     }
 
     Ok(result)
 }
 
-fn clean_old_releases(dest_dir: &Path, keep: &std::collections::HashSet<String>, result: &mut SyncResult) {
+fn clean_old_releases(
+    dest_dir: &Path,
+    keep: &std::collections::HashSet<String>,
+    result: &mut SyncResult,
+    manifest: &ReleaseManifest,
+    checksum_protection: bool,
+) {
     let _ = walkdir::WalkDir::new(dest_dir).into_iter().filter_map(|e| e.ok()).filter(|e| e.file_type().is_file()).map(|entry| {
         let rel = entry.path().strip_prefix(dest_dir).unwrap_or(entry.path());
         let key = rel.to_string_lossy().replace('\\', "/");
+        if key == ".repoharbor-manifest.json" {
+            return;
+        }
         if !keep.contains(&key) {
-            let _ = std::fs::remove_file(entry.path());
-            result.files_deleted += 1;
+            if checksum_protection {
+                let manifest_entry = manifest.files.iter().find(|e| e.path == key);
+                match manifest_entry {
+                    Some(me) => {
+                        let full_path = dest_dir.join(&me.path);
+                        match compute_sha256(&full_path) {
+                            Some(file_hash) if file_hash == me.sha256 => {
+                                let _ = std::fs::remove_file(entry.path());
+                                result.files_deleted += 1;
+                            }
+                            _ => {}
+                        }
+                    }
+                    None => {}
+                }
+            } else {
+                let _ = std::fs::remove_file(entry.path());
+                result.files_deleted += 1;
+            }
         }
     }).collect::<Vec<_>>();
 }
