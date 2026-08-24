@@ -98,7 +98,7 @@ export function AddSyncItemModal({
         )}
 
         <div className="form-row">
-          <label className="form-label">{t('selectDock')}</label>
+          <label className="form-label">{t('selectDock')} <span className="form-hint" style={{ display: 'inline', marginLeft: 'var(--space-1)' }}>{t('selectDockHint')}</span></label>
           <select className="select" value={dockId} onChange={e => setDockId(e.target.value)}>
             {docks.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
           </select>

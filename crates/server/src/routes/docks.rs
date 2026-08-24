@@ -17,7 +17,7 @@ pub struct CreateDockRequest {
 
 pub async fn create_dock(State(state): State<Arc<AppState>>, Json(req): Json<CreateDockRequest>) -> Result<Json<Dock>, ApiError> {
     let db: &dyn DockRepository = &*state.db;
-    let naming = req.naming_strategy.unwrap_or_else(|| "{owner}/{repo}".to_string());
+    let naming = req.naming_strategy.unwrap_or_else(|| "{owner}/{repo}/{type}".to_string());
     let dock = db.create(&req.name, &req.root_path, &naming).await?;
     if let Some(proxy) = req.default_proxy {
         let patch = DockPatch { name: None, root_path: None, naming_strategy: None,
