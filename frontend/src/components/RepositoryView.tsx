@@ -10,7 +10,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
   const [search, setSearch] = useState('');
   const [showRepoModal, setShowRepoModal] = useState(false);
   const [showAddSyncItem, setShowAddSyncItem] = useState(false);
-  const [syncing, setSyncing] = useState(false);
+  const [syncingItemId, setSyncingItemId] = useState<string | null>(null);
   const [allSyncItems, setAllSyncItems] = useState<SyncItem[]>([]);
   const [showMoveMenu, setShowMoveMenu] = useState<string | null>(null);
   const [targetDockId, setTargetDockId] = useState('');
@@ -107,7 +107,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
   const selectedRepoObj = repositories.find(r => r.id === selectedRepo);
 
   const handleSync = async (item: SyncItem) => {
-    setSyncing(true);
+    setSyncingItemId(item.id);
     try {
       if (item.item_type === 'release') {
         await api.syncReleases(item.id);
@@ -128,7 +128,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
       if (selectedRepo) await refreshSyncItems(selectedRepo);
       api.listSyncItems().then(setAllSyncItems).catch(() => {});
     }
-    setSyncing(false);
+    setSyncingItemId(null);
   };
 
   const handleDeleteSyncItem = async (itemId: string) => {
@@ -271,8 +271,8 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                             {item.item_type === 'repo' && <span className="text-sm text-mono">{item.branch}</span>}
                           </div>
                           <div className="flex-row gap-1">
-                            <button className="btn btn-primary btn-sm" disabled={syncing} onClick={e => { e.stopPropagation(); handleSync(item); }}>
-                              {syncing ? t('syncing') : t('syncNow')}
+                            <button className="btn btn-primary btn-sm" disabled={syncingItemId !== null} onClick={e => { e.stopPropagation(); handleSync(item); }}>
+                              {syncingItemId === item.id ? t('syncing') : t('syncNow')}
                             </button>
                             <button className="btn btn-sm" onClick={e => { e.stopPropagation(); setShowMoveMenu(showMoveMenu === item.id ? null : item.id); setTargetDockId(''); setMoveMode('item-only'); }}>
                               {t('moveToDock')}
