@@ -19,3 +19,5 @@ async-trait = { workspace = true }
 glob = { workspace = true }
 reqwest = { workspace = true }
 tracing = { workspace = true }
+regex = { workspace = true }
+sha2 = { workspace = true }

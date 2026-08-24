@@ -112,11 +112,21 @@ pub struct ReleaseFilter {
     pub platforms: Vec<String>,
     pub formats: Vec<String>,
     pub keep_versions: u32,
+    pub include_patterns: Vec<String>,
+    pub exclude_patterns: Vec<String>,
+    pub checksum_protection: bool,
 }
 
 impl Default for ReleaseFilter {
     fn default() -> Self {
-        Self { platforms: Vec::new(), formats: Vec::new(), keep_versions: 3 }
+        Self {
+            platforms: Vec::new(),
+            formats: Vec::new(),
+            keep_versions: 3,
+            include_patterns: Vec::new(),
+            exclude_patterns: Vec::new(),
+            checksum_protection: false,
+        }
     }
 }
 
