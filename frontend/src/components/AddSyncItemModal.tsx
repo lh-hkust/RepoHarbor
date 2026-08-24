@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
-import type { Dock } from '../domain';
+import type { Dock, ReleaseFilter } from '../domain';
 
 export function AddSyncItemModal({
   repoId,
@@ -22,6 +22,12 @@ export function AddSyncItemModal({
   const [dockId, setDockId] = useState('');
   const [subdirectory, setSubdirectory] = useState('');
   const [syncFrequency, setSyncFrequency] = useState('');
+  const [keepVersions, setKeepVersions] = useState(3);
+  const [platforms, setPlatforms] = useState('');
+  const [formats, setFormats] = useState('');
+  const [includePatterns, setIncludePatterns] = useState('');
+  const [excludePatterns, setExcludePatterns] = useState('');
+  const [checksumProtection, setChecksumProtection] = useState(false);
   const [mouseDownPos, setMouseDownPos] = useState<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
@@ -50,6 +56,17 @@ export function AddSyncItemModal({
       if (syncFrequency) {
         await api.updateSyncItem(item.id, { sync_frequency: syncFrequency });
       }
+      if (itemType === 'release') {
+        const filter: ReleaseFilter = {
+          platforms: platforms.split(',').map(s => s.trim()).filter(Boolean),
+          formats: formats.split(',').map(s => s.trim()).filter(Boolean),
+          keep_versions: keepVersions,
+          include_patterns: includePatterns.split('\n').map(s => s.trim()).filter(Boolean),
+          exclude_patterns: excludePatterns.split('\n').map(s => s.trim()).filter(Boolean),
+          checksum_protection: checksumProtection,
+        };
+        await api.updateSyncItem(item.id, { release_filter: filter });
+      }
       await onCreated();
       onToast({ message: t('syncCompleted'), type: 'success' });
       onClose();
@@ -71,7 +88,7 @@ export function AddSyncItemModal({
         setMouseDownPos(null);
       }}
     >
-      <div className="modal" onClick={e => e.stopPropagation()}>
+      <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: '560px' }}>
         <h3 className="modal-title">{t('addSyncItemTitle')}</h3>
 
         <div className="form-row">
@@ -95,6 +112,43 @@ export function AddSyncItemModal({
             <input className="input" placeholder="src/" value={subdirectory} onChange={e => setSubdirectory(e.target.value)} />
             <span className="form-hint">{t('subdirectoryHint')}</span>
           </div>
+        )}
+
+        {itemType === 'release' && (
+          <>
+            <div className="form-row">
+              <label className="form-label">{t('releaseKeepVersions')}</label>
+              <input className="input" type="number" min={0} value={keepVersions} onChange={e => setKeepVersions(Number(e.target.value))} />
+              <span className="form-hint">{t('releaseKeepVersionsHint')}</span>
+            </div>
+            <div className="form-row">
+              <label className="form-label">{t('releasePlatforms')}</label>
+              <input className="input" placeholder="win, linux, macos" value={platforms} onChange={e => setPlatforms(e.target.value)} />
+              <span className="form-hint">{t('releasePlatformsHint')}</span>
+            </div>
+            <div className="form-row">
+              <label className="form-label">{t('releaseFormats')}</label>
+              <input className="input" placeholder="exe, msi, dmg, zip" value={formats} onChange={e => setFormats(e.target.value)} />
+              <span className="form-hint">{t('releaseFormatsHint')}</span>
+            </div>
+            <div className="form-row">
+              <label className="form-label">{t('releaseIncludePatterns')}</label>
+              <textarea className="input" rows={2} placeholder=".*windows.*" value={includePatterns} onChange={e => setIncludePatterns(e.target.value)} />
+              <span className="form-hint">{t('releaseIncludePatternsHint')}</span>
+            </div>
+            <div className="form-row">
+              <label className="form-label">{t('releaseExcludePatterns')}</label>
+              <textarea className="input" rows={2} placeholder=".*-debug.*" value={excludePatterns} onChange={e => setExcludePatterns(e.target.value)} />
+              <span className="form-hint">{t('releaseExcludePatternsHint')}</span>
+            </div>
+            <div className="form-row">
+              <label className="form-label">
+                <input type="checkbox" checked={checksumProtection} onChange={e => setChecksumProtection(e.target.checked)} style={{ marginRight: 'var(--space-2)' }} />
+                {t('releaseChecksumProtection')}
+              </label>
+              <span className="form-hint">{t('releaseChecksumProtectionHint')}</span>
+            </div>
+          </>
         )}
 
         <div className="form-row">

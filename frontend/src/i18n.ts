@@ -139,6 +139,20 @@ export const translations = {
     subdirectoryHint: 'Sync only this subpath (e.g. src/). Leave empty for full repo.',
     excludePatternsHint: 'Comma-separated glob patterns (e.g. *.md,docs/)',
 
+    // Release filter
+    releaseKeepVersions: 'Keep Versions',
+    releaseKeepVersionsHint: 'Number of latest releases to keep (0 = keep all)',
+    releasePlatforms: 'Platforms',
+    releasePlatformsHint: 'Comma-separated OS filters (e.g. win, linux, macos)',
+    releaseFormats: 'Formats',
+    releaseFormatsHint: 'Comma-separated file extensions (e.g. exe, msi, dmg, zip)',
+    releaseIncludePatterns: 'Include Patterns',
+    releaseIncludePatternsHint: 'Regex patterns (one per line). Only download matching assets.',
+    releaseExcludePatterns: 'Exclude Patterns',
+    releaseExcludePatternsHint: 'Regex patterns (one per line). Skip matching assets.',
+    releaseChecksumProtection: 'Checksum Protection',
+    releaseChecksumProtectionHint: 'Prevent deleting assets whose checksum has changed.',
+
     // Issue 7: Aggregated status
     statusSynced: 'Synced',
     statusPartial: 'Partial',
@@ -354,6 +368,20 @@ export const translations = {
     subdirectory: '子目录',
     subdirectoryHint: '仅同步此子路径（如 src/），留空同步整个仓库',
     excludePatternsHint: '逗号分隔的 glob 规则（如 *.md,docs/）',
+
+    // Release filter
+    releaseKeepVersions: '保留版本数',
+    releaseKeepVersionsHint: '保留最近若干个版本（0 = 保留全部）',
+    releasePlatforms: '平台',
+    releasePlatformsHint: '逗号分隔的操作系统过滤（如 win, linux, macos）',
+    releaseFormats: '格式',
+    releaseFormatsHint: '逗号分隔的文件后缀（如 exe, msi, dmg, zip）',
+    releaseIncludePatterns: '包含规则',
+    releaseIncludePatternsHint: '正则表达式，每行一个。仅下载匹配的资产文件。',
+    releaseExcludePatterns: '排除规则',
+    releaseExcludePatternsHint: '正则表达式，每行一个。跳过匹配的资产文件。',
+    releaseChecksumProtection: '校验和保护',
+    releaseChecksumProtectionHint: '校验和变化时不删除已有资产文件。',
 
     // Issue 7: Aggregated status
     statusSynced: '已同步',

@@ -25,3 +25,5 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 glob = "0.3"
 reqwest = { version = "0.12", features = ["json"] }
 cron = "0.12"
+regex = "1"
+sha2 = "0.10"
