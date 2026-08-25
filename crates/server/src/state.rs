@@ -4,7 +4,8 @@ use tokio::sync::Mutex;
 use uuid::Uuid;
 use repoharbor_core::db::SqliteRepository;
 use repoharbor_core::models::{CachedPreview, Settings};
-use repoharbor_core::repository::{DatabaseRepository, SettingsRepository};
+use repoharbor_core::repository::DatabaseRepository;
+use repoharbor_core::task_manager::{InMemoryTaskManager, TaskManager};
 use repoharbor_core::paths;
 
 pub struct AppState {
@@ -13,6 +14,7 @@ pub struct AppState {
     pub settings: Arc<RwLock<Settings>>,
     pub cache_dir: std::path::PathBuf,
     pub scheduler_enabled: Arc<RwLock<bool>>,
+    pub task_manager: Arc<dyn TaskManager>,
 }
 
 impl AppState {
@@ -21,7 +23,8 @@ impl AppState {
         let db_path = paths::resolve_db_path(&tmp_settings);
         if let Some(parent) = db_path.parent() { std::fs::create_dir_all(parent)?; }
         let db = SqliteRepository::new(db_path.to_str().unwrap()).await?;
-        let settings_map = db.get_all().await?;
+        let db_arc: Arc<dyn DatabaseRepository> = Arc::new(db);
+        let settings_map = db_arc.get_all().await?;
         let settings = Settings {
             default_proxy: settings_map.get("default_proxy").cloned(),
             cache_ttl_days: settings_map.get("cache_ttl_days").and_then(|v| v.parse().ok()).unwrap_or(7),
@@ -41,12 +44,22 @@ impl AppState {
         };
         let cache_dir = paths::resolve_cache_dir(&settings);
         std::fs::create_dir_all(&cache_dir)?;
+        let preview_cache = Arc::new(Mutex::new(HashMap::new()));
+        let settings_arc = Arc::new(RwLock::new(settings));
+        let task_manager: Arc<dyn TaskManager> = Arc::new(InMemoryTaskManager::new(
+            db_arc.clone(),
+            cache_dir.clone(),
+            settings_arc.clone(),
+            preview_cache.clone(),
+            4,
+        ));
         Ok(Self {
-            db: Arc::new(db),
-            preview_cache: Arc::new(Mutex::new(HashMap::new())),
-            settings: Arc::new(RwLock::new(settings)),
+            db: db_arc,
+            preview_cache,
+            settings: settings_arc,
             cache_dir,
             scheduler_enabled: Arc::new(RwLock::new(settings_map.get("scheduler_enabled").map(|v| v == "true").unwrap_or(true))),
+            task_manager,
         })
     }
 }
