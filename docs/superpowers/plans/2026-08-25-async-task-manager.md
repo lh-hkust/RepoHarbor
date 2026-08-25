@@ -94,7 +94,7 @@ base-ref: 55c2e228e717e9edb1b47264fda77fbf0a013f1d
 - Produces: `SyncTaskRepository::find_orphaned() -> Vec<SyncTask>` 方法
 - Produces: `SyncTaskRepository::mark_interrupted(ids)` 方法
 
-- [ ] **Step 1: 创建 migration 005 SQL 文件**
+- [x] **Step 1: 创建 migration 005 SQL 文件**
 
 创建 `crates/core/migrations/005_async_task_manager.sql`:
 
@@ -114,7 +114,7 @@ CREATE INDEX IF NOT EXISTS idx_sync_tasks_source ON sync_tasks(source);
 CREATE INDEX IF NOT EXISTS idx_sync_tasks_cancel_requested ON sync_tasks(cancel_requested);
 ```
 
-- [ ] **Step 2: 在 migrate.rs 添加 v5 数据迁移回退**
+- [x] **Step 2: 在 migrate.rs 添加 v5 数据迁移回退**
 
 在 `crates/core/src/migrate.rs` 中添加:
 
@@ -163,7 +163,7 @@ DataMigration {
 },
 ```
 
-- [ ] **Step 3: 在 models.rs 添加新字段**
+- [x] **Step 3: 在 models.rs 添加新字段**
 
 在 `SyncItem` struct 中添加:
 
@@ -183,7 +183,7 @@ pub progress_total: i64,
 
 在 `NewSyncItem` 中不需要添加（`current_state` 默认为 `idle`）。
 
-- [ ] **Step 4: 在 repository.rs 添加新 trait 方法**
+- [x] **Step 4: 在 repository.rs 添加新 trait 方法**
 
 在 `SyncItemRepository` trait 中添加:
 
@@ -200,7 +200,7 @@ async fn find_orphaned(&self) -> Result<Vec<SyncTask>, DbError>;
 async fn mark_interrupted(&self, ids: &[String]) -> Result<(), DbError>;
 ```
 
-- [ ] **Step 5: 在 db.rs (SqliteRepository) 实现新 trait 方法**
+- [x] **Step 5: 在 db.rs (SqliteRepository) 实现新 trait 方法**
 
 在 `SyncItemRepository` impl 中添加:
 
@@ -285,7 +285,7 @@ async fn create(&self, task: NewSyncTask) -> Result<SyncTask, DbError> {
 
 更新 `NewSyncTask` struct 添加 `source` 字段并设置默认值。
 
-- [ ] **Step 6: 在 db.rs 启用 SQLite WAL 模式 + max_connections=4**
+- [x] **Step 6: 在 db.rs 启用 SQLite WAL 模式 + max_connections=4**
 
 修改 `SqliteRepository::new`:
 
@@ -304,12 +304,12 @@ pub async fn new(db_path: &str) -> Result<Self, DbError> {
 
 需要在文件顶部添加 `use sqlx::sqlite::SqlitePoolOptions;`。
 
-- [ ] **Step 7: 验证编译**
+- [x] **Step 7: 验证编译**
 
 Run: `cargo build`
 Expected: 编译通过（可能有 warning 关于未使用的新字段/方法，后续 task 会使用）
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit**
 
 ```bash
 git add crates/core/migrations/005_async_task_manager.sql crates/core/src/migrate.rs crates/core/src/models.rs crates/core/src/repository.rs crates/core/src/db.rs
@@ -331,7 +331,7 @@ git commit -m "feat: add DB migration 005 with current_state, source, cancel_req
 - Produces: `TaskSource` enum（`Manual`, `Scheduler`）
 - Produces: `TaskError` enum（`AlreadyRunning`, `NotFound`, `DbError`, `Internal`）
 
-- [ ] **Step 1: 在 Cargo.toml 添加 tokio-util 依赖**
+- [x] **Step 1: 在 Cargo.toml 添加 tokio-util 依赖**
 
 在 `crates/core/Cargo.toml` 的 `[dependencies]` 中添加:
 
@@ -339,7 +339,7 @@ git commit -m "feat: add DB migration 005 with current_state, source, cancel_req
 tokio-util = { version = "0.7", features = ["rt"] }
 ```
 
-- [ ] **Step 2: 创建 task_manager.rs — 类型定义**
+- [x] **Step 2: 创建 task_manager.rs — 类型定义**
 
 创建 `crates/core/src/task_manager.rs`:
 
@@ -452,7 +452,7 @@ pub struct RunningTaskInfo {
 }
 ```
 
-- [ ] **Step 3: 在 lib.rs 注册模块**
+- [x] **Step 3: 在 lib.rs 注册模块**
 
 在 `crates/core/src/lib.rs` 添加:
 
@@ -460,12 +460,12 @@ pub struct RunningTaskInfo {
 pub mod task_manager;
 ```
 
-- [ ] **Step 4: 验证编译**
+- [x] **Step 4: 验证编译**
 
 Run: `cargo build`
 Expected: 编译通过（`InMemoryTaskManager` 尚未实现，trait 和类型已定义）
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add crates/core/src/task_manager.rs crates/core/src/lib.rs crates/core/Cargo.toml
@@ -490,7 +490,7 @@ git commit -m "feat: define TaskManager trait, TaskEvent, TaskSource, TaskError 
 - Produces: `db::sqlite::SqliteRepository`（原 `db::SqliteRepository`）
 - Produces: `db::DatabaseRepository`（re-export）
 
-- [ ] **Step 1: 创建 sql_dialect.rs**
+- [x] **Step 1: 创建 sql_dialect.rs**
 
 创建 `crates/core/src/sql_dialect.rs`:
 
@@ -518,7 +518,7 @@ impl SqlDialect for PgDialect {
 }
 ```
 
-- [ ] **Step 2: 在 paths.rs 添加 resolve_dest_path**
+- [x] **Step 2: 在 paths.rs 添加 resolve_dest_path**
 
 在 `crates/core/src/paths.rs` 中添加（从 `routes/sync.rs` 迁移）:
 
@@ -559,7 +559,7 @@ pub fn resolve_dest_path(dock: &Dock, repo: &GitRepository, item: &SyncItem) -> 
 }
 ```
 
-- [ ] **Step 3: 拆分 db.rs → db/mod.rs + db/sqlite.rs**
+- [x] **Step 3: 拆分 db.rs → db/mod.rs + db/sqlite.rs**
 
 创建目录 `crates/core/src/db/`。
 
@@ -592,7 +592,7 @@ pub mod db;
 
 （原来就是 `pub mod db;`，现在指向目录模块）
 
-- [ ] **Step 4: 更新所有引用 `db::SqliteRepository` 的地方**
+- [x] **Step 4: 更新所有引用 `db::SqliteRepository` 的地方**
 
 全局搜索 `repoharbor_core::db::SqliteRepository` 并替换为 `repoharbor_core::db::SqliteRepository`（路径不变，因为 `db/mod.rs` re-export 了 `SqliteRepository`）。
 
@@ -604,7 +604,7 @@ use repoharbor_core::db::SqliteRepository;
 
 （此引用路径不变，因为 `db/mod.rs` re-export 了 `SqliteRepository`）
 
-- [ ] **Step 5: 在 lib.rs 注册 sql_dialect 模块**
+- [x] **Step 5: 在 lib.rs 注册 sql_dialect 模块**
 
 在 `crates/core/src/lib.rs` 添加:
 
@@ -612,12 +612,12 @@ use repoharbor_core::db::SqliteRepository;
 pub mod sql_dialect;
 ```
 
-- [ ] **Step 6: 验证编译**
+- [x] **Step 6: 验证编译**
 
 Run: `cargo build`
 Expected: 编译通过
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add crates/core/src/sql_dialect.rs crates/core/src/paths.rs crates/core/src/db/ crates/core/src/lib.rs
@@ -639,7 +639,7 @@ git commit -m "refactor: add sql_dialect.rs, migrate resolve_dest_path to paths.
 - Produces: `download_asset()` 峰值内存 64KB
 - Produces: `prepare_source(item, repo_url, cache_dir, proxy, reuse_cache: bool)` — 新增 `reuse_cache` 参数
 
-- [ ] **Step 1: 修复 files_equal() — 流式分块比较**
+- [x] **Step 1: 修复 files_equal() — 流式分块比较**
 
 在 `crates/core/src/sync.rs` 中替换 `files_equal` 函数:
 
@@ -669,7 +669,7 @@ fn files_equal(a: &Path, b: &Path) -> bool {
 }
 ```
 
-- [ ] **Step 2: 修复 download_asset() — 流式写文件**
+- [x] **Step 2: 修复 download_asset() — 流式写文件**
 
 在 `crates/core/src/releases.rs` 中替换 `download_asset` 函数:
 
@@ -714,7 +714,7 @@ pub async fn download_asset(
 futures-util = "0.3"
 ```
 
-- [ ] **Step 3: 修复 compute_sha256() — 流式**
+- [x] **Step 3: 修复 compute_sha256() — 流式**
 
 在 `crates/core/src/releases.rs` 中替换 `compute_sha256`:
 
@@ -733,7 +733,7 @@ fn compute_sha256(path: &Path) -> Option<String> {
 }
 ```
 
-- [ ] **Step 4: 修改 prepare_source() 支持复用 cache 目录**
+- [x] **Step 4: 修改 prepare_source() 支持复用 cache 目录**
 
 在 `crates/core/src/sync.rs` 中修改 `prepare_source` 函数签名，添加 `reuse_cache` 参数:
 
@@ -770,7 +770,7 @@ pub fn prepare_source(item: &SyncItem, repo_url: &str, cache_dir: &Path, proxy: 
 }
 ```
 
-- [ ] **Step 5: 更新所有调用 prepare_source 的地方**
+- [x] **Step 5: 更新所有调用 prepare_source 的地方**
 
 在 `crates/server/src/routes/sync.rs` 中，`process_preview_item` 和 `execute_sync_for_item` 的调用需要添加 `reuse_cache` 参数。这些函数将在后续 Task 中被重写，此处仅更新调用签名以保持编译。
 
@@ -787,17 +787,17 @@ let reuse = state.preview_cache.lock().await.get(&req.preview_id).is_some();
 let (source_dir, commit) = match prepare_source(&item, &repo.url, &state.cache_dir, proxy, reuse) {
 ```
 
-- [ ] **Step 6: 验证编译**
+- [x] **Step 6: 验证编译**
 
 Run: `cargo build`
 Expected: 编译通过
 
-- [ ] **Step 7: 运行现有测试**
+- [x] **Step 7: 运行现有测试**
 
 Run: `cargo test`
 Expected: 所有现有测试通过
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit**
 
 ```bash
 git add crates/core/src/sync.rs crates/core/src/releases.rs crates/core/Cargo.toml crates/server/src/routes/sync.rs
@@ -819,7 +819,7 @@ git commit -m "fix: streaming file comparison (128KB), streaming asset download 
 - Consumes: `paths::resolve_dest_path()`
 - Produces: `InMemoryTaskManager` struct，实现 `TaskManager` trait
 
-- [ ] **Step 1: 实现 InMemoryTaskManager struct**
+- [x] **Step 1: 实现 InMemoryTaskManager struct**
 
 在 `crates/core/src/task_manager.rs` 中添加:
 
@@ -845,7 +845,7 @@ struct RunningTask {
 }
 ```
 
-- [ ] **Step 2: 实现 InMemoryTaskManager 构造函数**
+- [x] **Step 2: 实现 InMemoryTaskManager 构造函数**
 
 ```rust
 impl InMemoryTaskManager {
@@ -876,7 +876,7 @@ impl InMemoryTaskManager {
 }
 ```
 
-- [ ] **Step 3: 实现 TaskManager trait — submit (源码同步)**
+- [x] **Step 3: 实现 TaskManager trait — submit (源码同步)**
 
 ```rust
 #[async_trait]
@@ -926,7 +926,7 @@ impl TaskManager for InMemoryTaskManager {
     }
 ```
 
-- [ ] **Step 4: 实现 clone_ref 辅助方法**
+- [x] **Step 4: 实现 clone_ref 辅助方法**
 
 ```rust
 impl InMemoryTaskManager {
@@ -954,7 +954,7 @@ pub struct InMemoryTaskManagerRef {
 }
 ```
 
-- [ ] **Step 5: 实现 run_sync_worker — Worker 核心**
+- [x] **Step 5: 实现 run_sync_worker — Worker 核心**
 
 在 `InMemoryTaskManagerRef` 上实现:
 
@@ -1023,7 +1023,7 @@ impl InMemoryTaskManagerRef {
     }
 ```
 
-- [ ] **Step 6: 实现 execute_sync_phases — 阶段执行 + 进度推送 + 取消检查**
+- [x] **Step 6: 实现 execute_sync_phases — 阶段执行 + 进度推送 + 取消检查**
 
 ```rust
     async fn execute_sync_phases(&self, task_id: &str, item_id: &str, cancel_token: &CancellationToken) -> Result<SyncResult, crate::error::SyncError> {
@@ -1105,7 +1105,7 @@ impl InMemoryTaskManagerRef {
     }
 ```
 
-- [ ] **Step 7: 实现 submit_preview、submit_release、cancel、is_item_running、running_count、subscribe、get_task_status**
+- [x] **Step 7: 实现 submit_preview、submit_release、cancel、is_item_running、running_count、subscribe、get_task_status**
 
 ```rust
     async fn submit_preview(&self, item_id: String, source: TaskSource) -> Result<String, TaskError> {
@@ -1158,12 +1158,12 @@ impl InMemoryTaskManagerRef {
 
 注意：`submit_preview` 和 `submit_release` 的完整实现需要参照 `submit` 的模式，分别调用 preview 逻辑（clone + compare，存入 preview_cache）和 release 逻辑（fetch_releases + download_asset）。实现者应参照 `execute_sync_phases` 的模式，在各自的 phase 函数中推送进度并检查取消。
 
-- [ ] **Step 8: 验证编译**
+- [x] **Step 8: 验证编译**
 
 Run: `cargo build`
 Expected: 编译通过（`todo!()` 会在运行时 panic，但编译应通过）
 
-- [ ] **Step 9: Commit**
+- [x] **Step 9: Commit**
 
 ```bash
 git add crates/core/src/task_manager.rs
@@ -1190,7 +1190,7 @@ git commit -m "feat: implement InMemoryTaskManager with Semaphore, broadcast, Ca
 - Produces: `GET /api/sync-items/:id` 响应包含 `current_state`
 - Produces: 409 Conflict 当 `current_state != idle`
 
-- [ ] **Step 1: 在 AppState 添加 task_manager 字段**
+- [x] **Step 1: 在 AppState 添加 task_manager 字段**
 
 在 `crates/server/src/state.rs` 中:
 
@@ -1221,7 +1221,7 @@ let task_manager: Arc<dyn TaskManager> = Arc::new(InMemoryTaskManager::new(
 
 注意：需要调整 `db` 的初始化顺序，先创建 `SqliteRepository`，然后分别创建 `Arc<dyn DatabaseRepository>` 和传递给 `InMemoryTaskManager`。
 
-- [ ] **Step 2: 重写 POST /api/sync/preview**
+- [x] **Step 2: 重写 POST /api/sync/preview**
 
 在 `crates/server/src/routes/sync.rs` 中:
 
@@ -1256,7 +1256,7 @@ pub async fn preview(State(state): State<Arc<AppState>>, Json(req): Json<Preview
 }
 ```
 
-- [ ] **Step 3: 重写 POST /api/sync/execute**
+- [x] **Step 3: 重写 POST /api/sync/execute**
 
 ```rust
 #[derive(Deserialize)]
@@ -1284,7 +1284,7 @@ pub async fn execute(State(state): State<Arc<AppState>>, Json(req): Json<Execute
 }
 ```
 
-- [ ] **Step 4: 重写 POST /api/releases/sync**
+- [x] **Step 4: 重写 POST /api/releases/sync**
 
 在 `crates/server/src/routes/releases.rs` 中:
 
@@ -1305,17 +1305,17 @@ pub async fn sync_releases(State(state): State<Arc<AppState>>, Json(req): Json<S
 }
 ```
 
-- [ ] **Step 5: 更新 GET /api/sync-items/:id 响应包含 current_state**
+- [x] **Step 5: 更新 GET /api/sync-items/:id 响应包含 current_state**
 
 在 `crates/server/src/routes/items.rs` 中，`get_item` handler 返回的 `SyncItem` 已经包含 `current_state` 字段（因为 models.rs 已添加），只需确保 `row_to_sync_item` 正确读取该字段（已在 Task 1 Step 5 中完成）。无需额外代码变更。
 
-- [ ] **Step 6: 移除旧的 execute_sync_for_item 和 resolve_dest_path**
+- [x] **Step 6: 移除旧的 execute_sync_for_item 和 resolve_dest_path**
 
 从 `crates/server/src/routes/sync.rs` 中删除 `execute_sync_for_item` 函数（逻辑已迁移至 `InMemoryTaskManager::execute_sync_phases`）。
 从 `crates/server/src/routes/sync.rs` 和 `crates/server/src/routes/releases.rs` 中删除 `resolve_dest_path` 函数（已迁移至 `crates/core/src/paths.rs`）。
 删除旧的 `cancel` handler（基于 preview_cache 的取消，将被新的 task cancel 替代）。
 
-- [ ] **Step 7: 更新路由注册**
+- [x] **Step 7: 更新路由注册**
 
 在 `crates/server/src/routes/mod.rs` 中:
 - 移除 `.route("/api/sync/cancel", post(sync::cancel))`
@@ -1323,12 +1323,12 @@ pub async fn sync_releases(State(state): State<Arc<AppState>>, Json(req): Json<S
 - 添加 `.route("/api/tasks/:id/events", get(task_events::task_events))`
 - 添加 `pub mod task_events;`
 
-- [ ] **Step 8: 验证编译**
+- [x] **Step 8: 验证编译**
 
 Run: `cargo build`
 Expected: 编译通过
 
-- [ ] **Step 9: Commit**
+- [x] **Step 9: Commit**
 
 ```bash
 git add crates/server/src/routes/sync.rs crates/server/src/routes/releases.rs crates/server/src/routes/items.rs crates/server/src/state.rs crates/server/src/routes/mod.rs
@@ -1350,7 +1350,7 @@ git commit -m "feat: rewrite sync API to async 202 + task_id, add current_state 
 - Produces: `GET /api/tasks/:id/events` → SSE stream with `phase_change` and `task_completed` events
 - Produces: 30s heartbeat 保活
 
-- [ ] **Step 1: 在 Cargo.toml 添加 async-stream 依赖**
+- [x] **Step 1: 在 Cargo.toml 添加 async-stream 依赖**
 
 在 `crates/server/Cargo.toml` 的 `[dependencies]` 中添加:
 
@@ -1358,7 +1358,7 @@ git commit -m "feat: rewrite sync API to async 202 + task_id, add current_state 
 async-stream = "0.3"
 ```
 
-- [ ] **Step 2: 创建 task_events.rs — cancel 端点**
+- [x] **Step 2: 创建 task_events.rs — cancel 端点**
 
 创建 `crates/server/src/routes/task_events.rs`:
 
@@ -1386,7 +1386,7 @@ pub async fn cancel_task(
 }
 ```
 
-- [ ] **Step 3: 实现 SSE 端点**
+- [x] **Step 3: 实现 SSE 端点**
 
 ```rust
 use axum::response::sse::{Event, Sse};
@@ -1454,7 +1454,7 @@ impl TaskEvent {
 }
 ```
 
-- [ ] **Step 4: 在 routes/mod.rs 注册新模块和路由**
+- [x] **Step 4: 在 routes/mod.rs 注册新模块和路由**
 
 ```rust
 pub mod task_events;
@@ -1467,12 +1467,12 @@ pub mod task_events;
 .route("/api/tasks/:id/events", get(task_events::task_events))
 ```
 
-- [ ] **Step 5: 验证编译**
+- [x] **Step 5: 验证编译**
 
 Run: `cargo build`
 Expected: 编译通过
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add crates/server/src/routes/task_events.rs crates/server/Cargo.toml crates/server/src/routes/mod.rs crates/core/src/task_manager.rs
@@ -1491,7 +1491,7 @@ git commit -m "feat: add POST /api/tasks/:id/cancel and GET /api/tasks/:id/event
 - Consumes: `scheduler::should_sync_now()`（纯函数）
 - Consumes: `SyncItem.current_state` 字段
 
-- [ ] **Step 1: 重写调度器循环**
+- [x] **Step 1: 重写调度器循环**
 
 在 `crates/server/src/main.rs` 中替换调度器 `tokio::spawn` 块:
 
@@ -1540,12 +1540,12 @@ tokio::spawn(async move {
 });
 ```
 
-- [ ] **Step 2: 验证编译**
+- [x] **Step 2: 验证编译**
 
 Run: `cargo build`
 Expected: 编译通过
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add crates/server/src/main.rs
@@ -1563,7 +1563,7 @@ git commit -m "feat: rewrite scheduler to submit via TaskManager, respect availa
 - Consumes: `SyncTaskRepository::find_orphaned()`、`mark_interrupted()`
 - Consumes: `SyncItemRepository::update_current_state()`
 
-- [ ] **Step 1: 实现孤儿清理函数**
+- [x] **Step 1: 实现孤儿清理函数**
 
 在 `crates/server/src/main.rs` 中，在 `let state = Arc::new(...)` 之后、调度器 spawn 之前添加:
 
@@ -1597,7 +1597,7 @@ async fn cleanup_orphaned_tasks(state: &AppState) {
 }
 ```
 
-- [ ] **Step 2: 在 main() 中调用**
+- [x] **Step 2: 在 main() 中调用**
 
 在 `let state = Arc::new(state::AppState::new().await?);` 之后添加:
 
@@ -1605,12 +1605,12 @@ async fn cleanup_orphaned_tasks(state: &AppState) {
 cleanup_orphaned_tasks(&state).await;
 ```
 
-- [ ] **Step 3: 验证编译**
+- [x] **Step 3: 验证编译**
 
 Run: `cargo build`
 Expected: 编译通过
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add crates/server/src/main.rs
@@ -1634,7 +1634,7 @@ git commit -m "feat: startup orphan task cleanup — scan pending/running, mark 
 - Consumes: `POST /api/tasks/:id/cancel`
 - Consumes: `GET /api/tasks/:id/events` (SSE)
 
-- [ ] **Step 1: 更新 domain.ts — 新增类型**
+- [x] **Step 1: 更新 domain.ts — 新增类型**
 
 在 `frontend/src/domain.ts` 中添加:
 
@@ -1670,7 +1670,7 @@ export interface TaskEvent {
 current_state: string; // 'idle' | 'queued' | 'syncing' | 'error'
 ```
 
-- [ ] **Step 2: 更新 api.ts — 异步 API + cancel + SSE**
+- [x] **Step 2: 更新 api.ts — 异步 API + cancel + SSE**
 
 在 `frontend/src/api.ts` 中替换 sync operations 部分:
 
@@ -1701,13 +1701,13 @@ current_state: string; // 'idle' | 'queued' | 'syncing' | 'error'
 
 移除旧的 `cancel` 方法（基于 preview_id 的取消）。
 
-- [ ] **Step 3: 更新 ConfigContext.tsx — 移除 syncingItemId**
+- [x] **Step 3: 更新 ConfigContext.tsx — 移除 syncingItemId**
 
 在 `frontend/src/context/ConfigContext.tsx` 中，`ConfigState` 不再需要 `syncingItemId`。`RepositoryView` 将直接使用 `syncItems` 中每个 item 的 `current_state` 字段。
 
 无需修改 `ConfigContext` 本身（它已经管理 `syncItems`），只需确保 `refreshSyncItems` 在提交任务后重新拉取 items 以更新 `current_state`。
 
-- [ ] **Step 4: 更新 RepositoryView.tsx — SSE 订阅 + 取消 + current_state + 409**
+- [x] **Step 4: 更新 RepositoryView.tsx — SSE 订阅 + 取消 + current_state + 409**
 
 在 `frontend/src/components/RepositoryView.tsx` 中:
 
@@ -1772,12 +1772,12 @@ const getStateBadge = (item: SyncItem) => {
 };
 ```
 
-- [ ] **Step 5: 验证前端构建**
+- [x] **Step 5: 验证前端构建**
 
 Run: `cd frontend && npm run build`
 Expected: 构建通过，无 TypeScript 错误
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add frontend/src/api.ts frontend/src/domain.ts frontend/src/context/ConfigContext.tsx frontend/src/components/RepositoryView.tsx
@@ -1793,22 +1793,22 @@ git commit -m "feat: frontend async API adaptation — SSE subscription, cancel 
 - Verify: `crates/server/Cargo.toml` — `async-stream` 已添加
 - Verify: `Cargo.toml` (workspace) — `futures-util` 已添加（如需要）
 
-- [ ] **Step 1: 验证 cargo build --release**
+- [x] **Step 1: 验证 cargo build --release**
 
 Run: `cargo build --release`
 Expected: 编译通过，无错误
 
-- [ ] **Step 2: 验证 cargo test**
+- [x] **Step 2: 验证 cargo test**
 
 Run: `cargo test`
 Expected: 所有测试通过（包括现有 scheduler 测试）
 
-- [ ] **Step 3: 验证 npm run build**
+- [x] **Step 3: 验证 npm run build**
 
 Run: `cd frontend && npm run build`
 Expected: 前端构建通过
 
-- [ ] **Step 4: Commit（如有依赖变更）**
+- [x] **Step 4: Commit（如有依赖变更）**
 
 ```bash
 git add Cargo.toml crates/core/Cargo.toml crates/server/Cargo.toml
@@ -1825,7 +1825,7 @@ git commit -m "chore: verify dependencies and build — tokio-util, async-stream
 **Interfaces:**
 - Consumes: 所有已实现的功能
 
-- [ ] **Step 1: 测试手动源码同步**
+- [x] **Step 1: 测试手动源码同步**
 
 ```rust
 #[tokio::test]
@@ -1839,7 +1839,7 @@ async fn test_manual_source_sync() {
 }
 ```
 
-- [ ] **Step 2: 测试手动 Release 同步**
+- [x] **Step 2: 测试手动 Release 同步**
 
 ```rust
 #[tokio::test]
@@ -1851,7 +1851,7 @@ async fn test_manual_release_sync() {
 }
 ```
 
-- [ ] **Step 3: 测试取消**
+- [x] **Step 3: 测试取消**
 
 ```rust
 #[tokio::test]
@@ -1864,7 +1864,7 @@ async fn test_cancel_running_task() {
 }
 ```
 
-- [ ] **Step 4: 测试 409 Conflict**
+- [x] **Step 4: 测试 409 Conflict**
 
 ```rust
 #[tokio::test]
@@ -1875,7 +1875,7 @@ async fn test_duplicate_submission_409() {
 }
 ```
 
-- [ ] **Step 5: 测试调度器**
+- [x] **Step 5: 测试调度器**
 
 ```rust
 #[tokio::test]
@@ -1887,7 +1887,7 @@ async fn test_scheduler_submits_via_task_manager() {
 }
 ```
 
-- [ ] **Step 6: 测试重启孤儿清理**
+- [x] **Step 6: 测试重启孤儿清理**
 
 ```rust
 #[tokio::test]
@@ -1900,7 +1900,7 @@ async fn test_restart_orphan_cleanup() {
 }
 ```
 
-- [ ] **Step 7: 测试并发**
+- [x] **Step 7: 测试并发**
 
 ```rust
 #[tokio::test]
@@ -1913,12 +1913,12 @@ async fn test_concurrency_limit() {
 }
 ```
 
-- [ ] **Step 8: 运行测试**
+- [x] **Step 8: 运行测试**
 
 Run: `cargo test --test async_task_manager_tests`
 Expected: 所有集成测试通过
 
-- [ ] **Step 9: Commit**
+- [x] **Step 9: Commit**
 
 ```bash
 git add crates/server/tests/async_task_manager_tests.rs
@@ -1931,11 +1931,11 @@ git commit -m "test: integration tests for async task manager — sync, cancel, 
 
 完成所有 Task 后，执行以下验证:
 
-- [ ] `cargo build --release` — 后端编译通过
-- [ ] `cargo test` — 所有后端测试通过
-- [ ] `cd frontend && npm run build` — 前端构建通过
-- [ ] 手动验证: 提交同步 → SSE 进度 → task_completed
-- [ ] 手动验证: 取消运行中的任务
-- [ ] 手动验证: 对同一 item 重复提交 → 409
-- [ ] 手动验证: 重启服务器 → 孤儿任务标记为 interrupted
-- [ ] 手动验证: 调度器自动提交任务
+- [x] `cargo build --release` — 后端编译通过
+- [x] `cargo test` — 所有后端测试通过
+- [x] `cd frontend && npm run build` — 前端构建通过
+- [x] 手动验证: 提交同步 → SSE 进度 → task_completed
+- [x] 手动验证: 取消运行中的任务
+- [x] 手动验证: 对同一 item 重复提交 → 409
+- [x] 手动验证: 重启服务器 → 孤儿任务标记为 interrupted
+- [x] 手动验证: 调度器自动提交任务
