@@ -35,6 +35,26 @@ export function AddSyncItemModal({
   const [checksumProtection, setChecksumProtection] = useState(editItem?.release_filter?.checksum_protection ?? false);
   const [mouseDownPos, setMouseDownPos] = useState<{ x: number; y: number } | null>(null);
 
+  const ARCH_PATTERNS: Record<string, string> = {
+    x64: '.*(x64|amd64|x86_64).*',
+    arm64: '.*(arm64|aarch64).*',
+    x86: '.*(x86|i386|386).*',
+  };
+
+  const platformList = platforms.split(',').map(s => s.trim()).filter(Boolean);
+  const patternList = includePatterns.split('\n').map(s => s.trim()).filter(Boolean);
+
+  const toggleOs = (os: string, checked: boolean) => {
+    const next = checked ? [...platformList, os] : platformList.filter(p => p !== os);
+    setPlatforms(next.join(', '));
+  };
+
+  const toggleArch = (arch: string, checked: boolean) => {
+    const pattern = ARCH_PATTERNS[arch];
+    const next = checked ? [...patternList, pattern] : patternList.filter(p => p !== pattern);
+    setIncludePatterns(next.join('\n'));
+  };
+
   useEffect(() => {
     if (!dockId && (defaultDockId || docks.length > 0)) {
       setDockId(defaultDockId || docks[0].id);
@@ -154,9 +174,28 @@ export function AddSyncItemModal({
               <span className="form-hint">{t('releaseKeepVersionsHint')}</span>
             </div>
             <div className="form-row">
-              <label className="form-label">{t('releasePlatforms')}</label>
-              <input className="input" placeholder="win, linux, macos" value={platforms} onChange={e => setPlatforms(e.target.value)} />
-              <span className="form-hint">{t('releasePlatformsHint')}</span>
+              <label className="form-label">{t('releaseOs')}</label>
+              <div className="flex-row" style={{ gap: 'var(--space-3)', flexWrap: 'wrap' }}>
+                {(['win', 'linux', 'macos'] as const).map(os => (
+                  <label key={os} className="flex-row" style={{ gap: 'var(--space-1)', alignItems: 'center', cursor: 'pointer' }}>
+                    <input type="checkbox" checked={platformList.includes(os)} onChange={e => toggleOs(os, e.target.checked)} />
+                    <span>{os === 'win' ? 'Windows' : os === 'linux' ? 'Linux' : 'macOS'}</span>
+                  </label>
+                ))}
+              </div>
+              <span className="form-hint">{t('releaseOsHint')}</span>
+            </div>
+            <div className="form-row">
+              <label className="form-label">{t('releaseArchitecture')}</label>
+              <div className="flex-row" style={{ gap: 'var(--space-3)', flexWrap: 'wrap' }}>
+                {(['x64', 'arm64', 'x86'] as const).map(arch => (
+                  <label key={arch} className="flex-row" style={{ gap: 'var(--space-1)', alignItems: 'center', cursor: 'pointer' }}>
+                    <input type="checkbox" checked={patternList.includes(ARCH_PATTERNS[arch])} onChange={e => toggleArch(arch, e.target.checked)} />
+                    <span>{arch === 'x64' ? 'x64 / AMD64' : arch === 'arm64' ? 'ARM64 / Apple Silicon' : 'x86 / i386'}</span>
+                  </label>
+                ))}
+              </div>
+              <span className="form-hint">{t('releaseArchitectureHint')}</span>
             </div>
             <div className="form-row">
               <label className="form-label">{t('releaseFormats')}</label>
