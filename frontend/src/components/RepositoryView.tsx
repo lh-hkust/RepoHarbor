@@ -4,6 +4,7 @@ import { api } from '../api';
 import type { SyncItem, Dock, TaskEvent } from '../domain';
 import { RepositoryModal } from './RepositoryModal';
 import { AddSyncItemModal } from './AddSyncItemModal';
+import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 
 export function RepositoryView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'error' }) => void }) {
   const { t, repositories, syncItems, syncTasks, selectedRepo, setSelectedRepo, selectedSyncItem, setSelectedSyncItem, refreshSyncItems, updateSyncItemState, docks } = useConfig();
@@ -242,15 +243,19 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
     }
   };
 
-  const handleDeleteSyncItem = async (itemId: string) => {
-    if (!confirm(t('confirmDelete'))) return;
+  const [deleteItemId, setDeleteItemId] = useState<string | null>(null);
+
+  const handleDeleteSyncItem = async (deleteFiles: boolean) => {
+    if (!deleteItemId) return;
     try {
-      await api.deleteSyncItem(itemId);
+      await api.deleteSyncItem(deleteItemId, deleteFiles);
+      setDeleteItemId(null);
       if (selectedRepo) await refreshSyncItems(selectedRepo);
       api.listSyncItems().then(setAllSyncItems).catch(() => {});
       onToast({ message: t('syncCompleted'), type: 'success' });
     } catch (e) {
       onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      setDeleteItemId(null);
     }
   };
 
@@ -396,7 +401,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                             <button className="btn btn-sm" onClick={e => { e.stopPropagation(); setShowMoveMenu(showMoveMenu === item.id ? null : item.id); setTargetDockId(''); setMoveMode('item-only'); }}>
                               {t('moveToDock')}
                             </button>
-                            <button className="btn btn-danger btn-sm" onClick={e => { e.stopPropagation(); handleDeleteSyncItem(item.id); }}>
+                            <button className="btn btn-danger btn-sm" onClick={e => { e.stopPropagation(); setDeleteItemId(item.id); }}>
                               {t('delete')}
                             </button>
                           </div>
@@ -486,6 +491,14 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
             if (selectedRepo) await refreshSyncItems(selectedRepo);
             api.listSyncItems().then(setAllSyncItems).catch(() => {});
           }}
+        />
+      )}
+      {deleteItemId && (
+        <ConfirmDeleteModal
+          type="item"
+          id={deleteItemId}
+          onConfirm={handleDeleteSyncItem}
+          onClose={() => setDeleteItemId(null)}
         />
       )}
     </>
