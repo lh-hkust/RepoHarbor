@@ -100,6 +100,7 @@ async fn process_preview_item(state: &AppState, item_id: &str) -> Result<Preview
                 files_added: 0, files_modified: 0, files_deleted: 0,
                 error_message: Some(e.to_string()),
                 error_category: error_category_for(&e),
+                source: "manual".to_string(),
             }).await;
             let _ = item_db.update_status(item_id, "failed", None).await;
             return Err(ApiError::from(e));
@@ -179,6 +180,7 @@ pub async fn execute_sync_for_item(state: &AppState, item_id: &str, force: bool)
                 files_added: 0, files_modified: 0, files_deleted: 0,
                 error_message: Some(e.to_string()),
                 error_category: error_category_for(&e),
+                source: "manual".to_string(),
             }).await;
             let _ = item_db.update_status(item_id, "failed", None).await;
             return Err(ApiError::from(e));
@@ -210,6 +212,7 @@ pub async fn execute_sync_for_item(state: &AppState, item_id: &str, force: bool)
                 files_added: 0, files_modified: 0, files_deleted: 0,
                 error_message: Some(e.to_string()),
                 error_category: error_category_for(&e),
+                source: "manual".to_string(),
             }).await;
             return Err(ApiError::from(e));
         }
@@ -227,6 +230,7 @@ pub async fn execute_sync_for_item(state: &AppState, item_id: &str, force: bool)
         files_deleted: result.files_deleted as i64,
         error_message: None,
         error_category: None,
+        source: "manual".to_string(),
     }).await;
     Ok(result)
 }
