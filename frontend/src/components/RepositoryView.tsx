@@ -6,7 +6,7 @@ import { RepositoryModal } from './RepositoryModal';
 import { AddSyncItemModal } from './AddSyncItemModal';
 
 export function RepositoryView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'error' }) => void }) {
-  const { t, repositories, syncItems, syncTasks, selectedRepo, setSelectedRepo, selectedSyncItem, setSelectedSyncItem, refreshSyncItems, docks } = useConfig();
+  const { t, repositories, syncItems, syncTasks, selectedRepo, setSelectedRepo, selectedSyncItem, setSelectedSyncItem, refreshSyncItems, updateSyncItemState, docks } = useConfig();
   const [search, setSearch] = useState('');
   const [showRepoModal, setShowRepoModal] = useState(false);
   const [showAddSyncItem, setShowAddSyncItem] = useState(false);
@@ -146,6 +146,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
     try {
       if (item.item_type === 'release') {
         const result = await api.syncReleases(item.id);
+        updateSyncItemState(item.id, 'syncing');
         setActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, result.task_id); return m; });
         subscribeToTask(result.task_id, async () => {
           await refreshAll();
@@ -155,6 +156,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
         const results = await api.preview([item.id]);
         const taskId = results[0]?.task_id;
         if (!taskId) return;
+        updateSyncItemState(item.id, 'syncing');
         setActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, taskId); return m; });
         subscribeToTask(taskId, async (event) => {
           if (event.error) {
@@ -211,7 +213,14 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
       eventSourceRefs.current.delete(itemId);
       setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
       setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
-      if (selectedRepo) await refreshSyncItems(selectedRepo);
+      updateSyncItemState(itemId, 'idle');
+      if (selectedRepo) {
+        await refreshSyncItems(selectedRepo);
+        for (let i = 0; i < 5; i++) {
+          await new Promise(r => setTimeout(r, 500));
+          await refreshSyncItems(selectedRepo);
+        }
+      }
       api.listSyncItems().then(setAllSyncItems).catch(() => {});
     } catch (e) {
       onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });

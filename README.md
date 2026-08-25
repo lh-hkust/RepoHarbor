@@ -58,6 +58,7 @@ RepoHarbor uses a **Dock-based** domain model:
 - **Error categorization:** Sync errors classified into network, auth, not_found, git_error, api_rate_limit, unknown — stored per task and filterable.
 - **Setup wizard:** 4-step first-run guide (Welcome → Storage Path → Create Dock → Get Started); auto-appears on fresh databases.
 - **Persistent light/dark theme:** Theme preference persisted in database.
+- **Async task manager:** Non-blocking sync operations with `Arc<Semaphore>` concurrency control (max 4 concurrent tasks); SSE (Server-Sent Events) real-time progress streaming; task cancellation via `CancellationToken`; orphaned task cleanup on server restart; scheduler integration for automatic scheduled syncs.
 
 ## Safety
 
@@ -301,6 +302,7 @@ All endpoints are prefixed with `/api`. Responses are JSON. Errors return `{ "er
 
 | Method | Path | Description |
 |--------|------|-------------|
+| `GET` | `/api/sync-tasks` | List all sync tasks (optional: `?limit=20&offset=0` for pagination) |
 | `GET` | `/api/sync-tasks?item_id=...` | List sync task history for an item |
 | `GET` | `/api/sync-tasks?status=...&error_category=...&date_from=...&date_to=...&sort=...&page=...&per_page=...` | Filtered/paginated task list |
 | `POST` | `/api/logs/cleanup` | Delete old tasks per retention policy |
@@ -313,13 +315,25 @@ All endpoints are prefixed with `/api`. Responses are JSON. Errors return `{ "er
 | `GET` | `/api/scheduler/status` | Get scheduler status (enabled, scheduled item count) |
 | `POST` | `/api/scheduler/toggle` | Enable/disable scheduler (body: `{ "enabled": bool }`) |
 
-### Sync Operations
+### Sync Operations (Async)
+
+Sync operations are asynchronous. Preview and execute return HTTP 202 with a task ID. Progress is streamed via SSE.
 
 | Method | Path | Description |
 |--------|------|-------------|
-| `POST` | `/api/sync/preview` | Preview sync changes (body: `{ "item_ids": [...] }`) |
-| `POST` | `/api/sync/execute` | Execute sync (body: `{ "preview_id": "...", "force": bool }`) |
-| `POST` | `/api/sync/cancel` | Cancel a preview (body: `{ "preview_id": "..." }`) |
+| `POST` | `/api/sync/preview` | Start preview task(s) (body: `{ "item_ids": ["..."] }`). Returns 202 with `[{ task_id, sync_item_id }]`. |
+| `POST` | `/api/sync/execute` | Start execute task from preview result (body: `{ "preview_id": "..." }`). Returns 202 with `{ task_id, status }`. |
+| `POST` | `/api/releases/sync` | Start release sync task (body: `{ "item_id": "..." }`). Returns 202 with `{ task_id, status }`. |
+| `POST` | `/api/tasks/:id/cancel` | Cancel a running task. Returns 200 with `{ status: "cancel_requested" }`. Returns 404 if task not found or already completed. |
+| `GET` | `/api/tasks/:id/events` | SSE stream for task events (`text/event-stream`). Emits `phase_change` and `task_completed` events with 30s heartbeat. Returns 404 if task not found. |
+
+**Task Event Types (SSE):**
+- `phase_change`: `{ task_id, phase, current, total }` — progress update (e.g., `phase: "clone"`, `current: 0`, `total: 1`)
+- `task_completed`: `{ task_id, status, duration_secs, ... }` — final result (status: `success`/`failed`/`cancelled`)
+
+**Concurrency:** Maximum 4 concurrent tasks. Excess tasks are queued with `current_state: "queued"`.
+
+**409 Conflict:** Attempting to sync an item that is already syncing returns 409 with `{ "error": "正在同步中", "category": "conflict" }`.
 
 ### GitHub Releases
 
@@ -389,7 +403,7 @@ When `detect_exceptions` finds issues, the preview response includes an `excepti
 | `LicenseTypeChange` | LICENSE file type changed (Warning or Critical severity) |
 | `SourceUnavailable` | Source repo is unreachable |
 
-If exceptions exist, `POST /api/sync/execute` with `force: true` is required to proceed.
+If exceptions exist, the preview task completes with exception details in the `task_completed` SSE event. The user can review and decide whether to proceed with execution.
 
 ### Config JSON Schema (v4+)
 
@@ -455,7 +469,7 @@ If exceptions exist, `POST /api/sync/execute` with `force: true` is required to 
 |-------|------|--------|--------------|
 | 1 | Core Sync Engine | **Done** | Dock/Repository/SyncItem/SyncTask domain model, git clone/pull, preview-then-confirm sync, mirror mode, config import/export |
 | 2 | Extended Sync | **Done** | GitHub Releases sync, glob exclude patterns, per-item proxy, release filter (platform/format/version), local path override, sync item move between docks |
-| 3 | Operations | **Done** | Settings management UI (4-tab: Program/Docks/Appearance/Advanced), sync task history, exception detection (mass deletion, license change, source unavailable), multi-language UI, font size options, drag-and-drop repo to dock, interaction zone management (ESC/backdrop/outside-click), sync scheduler (per-item frequency, toggle, persistent state), enhanced task history (filter/sort/pagination/duration/error category), log cleanup (retention days + count), setup wizard |
+| 3 | Operations | **Done** | Settings management UI (4-tab: Program/Docks/Appearance/Advanced), sync task history, exception detection (mass deletion, license change, source unavailable), multi-language UI, font size options, drag-and-drop repo to dock, interaction zone management (ESC/backdrop/outside-click), sync scheduler (per-item frequency, toggle, persistent state), enhanced task history (filter/sort/pagination/duration/error category), log cleanup (retention days + count), setup wizard, **async task manager** (concurrency-limited sync, SSE real-time progress, task cancellation, orphan cleanup) |
 | 4 | Intelligence | Planned | LLM-assisted safety checks (mass deletion, license change, suspicious artifacts) |
 | 5 | Desktop App | Planned | Tauri 2 wrapper for native desktop experience |
 | 6 | Browser Extension | Planned | One-click mirror from GitHub page |
