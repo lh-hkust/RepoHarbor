@@ -9,5 +9,6 @@ pub mod paths;
 pub mod releases;
 pub mod repository;
 pub mod scheduler;
+pub mod sql_dialect;
 pub mod sync;
 pub mod task_manager;
