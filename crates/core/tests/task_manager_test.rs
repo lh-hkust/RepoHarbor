@@ -1,5 +1,12 @@
+mod common;
+use common::setup_test_db;
 use repoharbor_core::error::DbError;
-use repoharbor_core::task_manager::{TaskError, TaskEvent, TaskSource};
+use repoharbor_core::models::Settings;
+use repoharbor_core::repository::DatabaseRepository;
+use repoharbor_core::task_manager::{InMemoryTaskManager, TaskError, TaskEvent, TaskManager, TaskSource};
+use std::collections::HashMap;
+use std::sync::{Arc, RwLock};
+use tokio::sync::Mutex;
 
 #[test]
 fn test_task_source_display() {
@@ -77,4 +84,45 @@ fn test_task_event_task_completed_serialization() {
     assert!(json.contains("\"duration_secs\":42"));
     assert!(json.contains("\"files_added\":10"));
     assert!(json.contains("\"files_deleted\":null"));
+}
+
+async fn setup_manager(max_concurrent: usize) -> InMemoryTaskManager {
+    let db: Arc<dyn DatabaseRepository> = Arc::new(setup_test_db().await);
+    let cache_dir = tempfile::tempdir().unwrap().keep();
+    let settings = Arc::new(RwLock::new(Settings::default()));
+    let preview_cache = Arc::new(Mutex::new(HashMap::new()));
+    InMemoryTaskManager::new(db, cache_dir, settings, preview_cache, max_concurrent)
+}
+
+#[tokio::test]
+async fn test_task_manager_new() {
+    let manager = setup_manager(4).await;
+    assert_eq!(manager.available_permits(), 4);
+}
+
+#[tokio::test]
+async fn test_task_manager_running_count_zero() {
+    let manager = setup_manager(4).await;
+    assert_eq!(manager.running_count().await, 0);
+}
+
+#[tokio::test]
+async fn test_task_manager_is_item_running_false() {
+    let manager = setup_manager(4).await;
+    assert!(!manager.is_item_running("nonexistent").await);
+}
+
+#[tokio::test]
+async fn test_task_manager_subscribe() {
+    let manager = setup_manager(4).await;
+    let _rx = manager.subscribe();
+}
+
+#[tokio::test]
+async fn test_task_manager_submit_not_found() {
+    let manager = setup_manager(4).await;
+    let result = manager
+        .submit("nonexistent-item-id".to_string(), TaskSource::Manual)
+        .await;
+    assert!(matches!(result, Err(TaskError::NotFound(_))));
 }
