@@ -1,0 +1,132 @@
+# web-ui Specification
+
+## Purpose
+TBD - created by archiving change core-sync-engine. Update Purpose after archive.
+## Requirements
+### Requirement: Sidebar folder tree
+
+系统 SHALL 在侧边栏显示文件夹树，包含根目录和文件夹组的层级结构，支持拖拽同步项到不同文件夹组。
+
+#### Scenario: Display folder tree
+
+- **WHEN** 用户打开应用
+- **THEN** 侧边栏显示所有根目录及其下的文件夹组
+- **AND** 每个文件夹组显示其包含的同步项数量
+
+#### Scenario: Drag item to new folder group
+
+- **WHEN** 用户拖拽一个同步项行到文件夹树中的另一个节点
+- **THEN** 前端调用 POST /api/items/:id/move
+- **AND** 成功后更新文件夹树和项列表
+
+#### Scenario: Add root directory
+
+- **WHEN** 用户点击添加根目录
+- **THEN** 弹出文件夹选择器
+- **AND** 用户选择目录后调用 POST /api/roots 创建
+
+### Requirement: Item list display
+
+系统 SHALL 在主区域显示当前选中文件夹组中的同步项列表，每项显示名称、类型、状态和最后同步时间。
+
+#### Scenario: Display items in folder group
+
+- **WHEN** 用户在文件夹树中选择一个文件夹组
+- **THEN** 主区域显示该文件夹组中的所有同步项
+- **AND** 每项显示 sourceUrl、type、last_status、last_synced_at
+
+#### Scenario: Filter by status
+
+- **WHEN** 用户点击状态过滤器选择"失败"
+- **THEN** 项列表仅显示 last_status 为 failed 的项
+
+### Requirement: Detail panel
+
+系统 SHALL 在选中同步项时显示详情面板，包含源信息、目标信息、镜像模式开关和同步操作按钮。
+
+#### Scenario: Display item details
+
+- **WHEN** 用户点击项列表中的某一项
+- **THEN** 详情面板显示该同步项的完整信息
+- **AND** 包含 sourceUrl、branch、sourcePath、mirror 开关、目标列表
+
+#### Scenario: Toggle mirror mode
+
+- **WHEN** 用户在详情面板切换 mirror 开关
+- **THEN** 前端调用 PATCH /api/items/:id 更新 mirror 字段
+- **AND** 成功后更新 UI 状态
+
+### Requirement: Folder picker modal
+
+系统 SHALL 提供基于 Web 的文件夹选择器弹窗，通过 /api/fs/browse 端点浏览目录，支持点击导航和手动输入路径。
+
+#### Scenario: Navigate directories
+
+- **WHEN** 用户在文件夹选择器中点击一个子目录
+- **THEN** 弹窗显示该子目录的内容
+- **AND** 更新当前路径显示
+
+#### Scenario: Select folder
+
+- **WHEN** 用户在文件夹选择器中点击"选择"按钮
+- **THEN** 弹窗关闭并返回当前路径
+- **AND** 调用方使用该路径执行后续操作
+
+#### Scenario: Manual path input
+
+- **WHEN** 用户在路径输入框中手动输入路径
+- **THEN** 前端调用 POST /api/fs/validate 验证路径
+- **AND** 有效时启用"选择"按钮
+
+### Requirement: Add sources modal
+
+系统 SHALL 提供添加同步源的弹窗，支持输入多个 GitHub URL（仓库或子目录），选择根目录和文件夹组。
+
+#### Scenario: Add multiple repos
+
+- **WHEN** 用户在添加源弹窗中输入多个仓库 URL（每行一个）
+- **AND** 选择根目录和文件夹组
+- **AND** 点击确认
+- **THEN** 前端调用 POST /api/items 批量创建
+- **AND** 成功后关闭弹窗并刷新项列表
+
+#### Scenario: Invalid URL input
+
+- **WHEN** 用户输入的 URL 不是 https://github.com/ 格式
+- **THEN** 前端显示验证错误
+- **AND** 不发送请求
+
+### Requirement: Theme toggle
+
+系统 SHALL 支持亮色和暗色主题切换，通过 CSS 变量实现，并检测系统偏好。
+
+#### Scenario: Toggle theme
+
+- **WHEN** 用户点击主题切换按钮
+- **THEN** 页面切换亮/暗主题
+- **AND** 调用 PUT /api/settings 更新 theme 设置
+
+#### Scenario: Detect system preference
+
+- **WHEN** 应用首次启动
+- **AND** 未设置过主题偏好
+- **THEN** 系统通过 prefers-color-scheme 媒体查询检测系统主题
+- **AND** 应用对应主题
+
+### Requirement: Single binary deployment
+
+系统 SHALL 通过 rust-embed 将 React 构建产物嵌入 Axum 服务器二进制，实现单二进制部署。
+
+#### Scenario: Production single binary
+
+- **WHEN** 用户运行 repomirror-server 二进制
+- **THEN** 服务器在指定端口启动
+- **AND** 前端资源从二进制内嵌入的静态文件提供
+- **AND** 浏览器访问 http://localhost:8080 显示完整 UI
+
+#### Scenario: Development mode with Vite proxy
+
+- **WHEN** 开发者运行 npm run dev 启动 Vite 开发服务器
+- **THEN** 前端通过 Vite proxy 将 /api 请求转发到 localhost:8080 的 Axum 服务器
+- **AND** 支持前端热更新
+

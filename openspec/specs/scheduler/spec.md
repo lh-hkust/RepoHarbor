@@ -1,5 +1,8 @@
-## MODIFIED Requirements
+# scheduler Specification
 
+## Purpose
+TBD - created by archiving change async-task-manager. Update Purpose after archive.
+## Requirements
 ### Requirement: Scheduler loop
 The scheduler SHALL submit sync tasks through the TaskManager instead of directly calling execute_sync_for_item, sharing the Semaphore with manual sync.
 
@@ -41,3 +44,4 @@ The scheduler SHALL share the TaskManager's Semaphore with manual sync and respe
 - **AND** tasks are still running
 - **THEN** no new tasks are submitted by the scheduler
 - **AND** running tasks continue to completion
+
