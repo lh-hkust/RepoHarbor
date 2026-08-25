@@ -36,6 +36,7 @@ pub trait SyncItemRepository: Send + Sync {
     async fn move_item(&self, id: &str, target_dock_id: &str, move_files: bool) -> Result<(), DbError>;
     async fn update_status(&self, id: &str, status: &str, commit: Option<&str>) -> Result<(), DbError>;
     async fn list_with_frequency(&self) -> Result<Vec<SyncItem>, DbError>;
+    async fn update_current_state(&self, id: &str, state: &str) -> Result<(), DbError>;
 }
 
 #[async_trait]
@@ -45,6 +46,10 @@ pub trait SyncTaskRepository: Send + Sync {
     async fn list_filtered(&self, filter: TaskFilter, sort: TaskSort, limit: i64, offset: i64) -> Result<TaskListResponse, DbError>;
     async fn count_filtered(&self, filter: TaskFilter) -> Result<i64, DbError>;
     async fn cleanup_old_tasks(&self, retention_days: u32, retention_count: u32) -> Result<u64, DbError>;
+    async fn update_task_status(&self, id: &str, status: &str, finished_at: Option<&str>, files_added: Option<i64>, files_modified: Option<i64>, files_deleted: Option<i64>, error_message: Option<&str>, error_category: Option<&str>, commit: Option<&str>) -> Result<(), DbError>;
+    async fn set_cancel_requested(&self, id: &str) -> Result<(), DbError>;
+    async fn find_orphaned(&self) -> Result<Vec<SyncTask>, DbError>;
+    async fn mark_interrupted(&self, ids: &[String]) -> Result<(), DbError>;
 }
 
 #[async_trait]

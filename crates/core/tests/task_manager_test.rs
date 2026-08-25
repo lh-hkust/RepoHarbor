@@ -1,0 +1,128 @@
+mod common;
+use common::setup_test_db;
+use repoharbor_core::error::DbError;
+use repoharbor_core::models::Settings;
+use repoharbor_core::repository::DatabaseRepository;
+use repoharbor_core::task_manager::{InMemoryTaskManager, TaskError, TaskEvent, TaskManager, TaskSource};
+use std::collections::HashMap;
+use std::sync::{Arc, RwLock};
+use tokio::sync::Mutex;
+
+#[test]
+fn test_task_source_display() {
+    assert_eq!(TaskSource::Manual.to_string(), "manual");
+    assert_eq!(TaskSource::Scheduler.to_string(), "scheduler");
+}
+
+#[test]
+fn test_task_source_from_str() {
+    let manual: TaskSource = "manual".parse().unwrap();
+    assert!(matches!(manual, TaskSource::Manual));
+
+    let scheduler: TaskSource = "scheduler".parse().unwrap();
+    assert!(matches!(scheduler, TaskSource::Scheduler));
+
+    let invalid = "invalid".parse::<TaskSource>();
+    assert!(invalid.is_err());
+}
+
+#[test]
+fn test_task_error_already_running() {
+    let err = TaskError::AlreadyRunning("item1".into());
+    assert_eq!(format!("{}", err), "item item1 is already running");
+}
+
+#[test]
+fn test_task_error_not_found() {
+    let err = TaskError::NotFound("task123".into());
+    assert_eq!(format!("{}", err), "task task123 not found");
+}
+
+#[test]
+fn test_task_error_to_db_error() {
+    let db_err = DbError::from(TaskError::AlreadyRunning("x".into()));
+    assert!(matches!(db_err, DbError::Conflict(_)));
+
+    let db_err2 = DbError::from(TaskError::NotFound("y".into()));
+    assert!(matches!(db_err2, DbError::NotFound(_)));
+}
+
+#[test]
+fn test_task_event_phase_change_serialization() {
+    let event = TaskEvent::PhaseChange {
+        task_id: "t1".into(),
+        phase: "scanning".into(),
+        current: 5,
+        total: 10,
+    };
+    let json = serde_json::to_string(&event).unwrap();
+    assert!(json.contains("\"type\":\"phase_change\""));
+    assert!(json.contains("\"task_id\":\"t1\""));
+    assert!(json.contains("\"phase\":\"scanning\""));
+    assert!(json.contains("\"current\":5"));
+    assert!(json.contains("\"total\":10"));
+}
+
+#[test]
+fn test_task_event_task_completed_serialization() {
+    let event = TaskEvent::TaskCompleted {
+        task_id: "t2".into(),
+        status: "completed".into(),
+        duration_secs: 42,
+        files_added: Some(10),
+        files_modified: Some(3),
+        files_deleted: None,
+        error: None,
+        category: None,
+        preview_id: None,
+        preview: None,
+    };
+    let json = serde_json::to_string(&event).unwrap();
+    assert!(json.contains("\"type\":\"task_completed\""));
+    assert!(json.contains("\"task_id\":\"t2\""));
+    assert!(json.contains("\"status\":\"completed\""));
+    assert!(json.contains("\"duration_secs\":42"));
+    assert!(json.contains("\"files_added\":10"));
+    assert!(json.contains("\"files_deleted\":null"));
+}
+
+async fn setup_manager(max_concurrent: usize) -> InMemoryTaskManager {
+    let db: Arc<dyn DatabaseRepository> = Arc::new(setup_test_db().await);
+    let cache_dir = tempfile::tempdir().unwrap().keep();
+    let settings = Arc::new(RwLock::new(Settings::default()));
+    let preview_cache = Arc::new(Mutex::new(HashMap::new()));
+    InMemoryTaskManager::new(db, cache_dir, settings, preview_cache, max_concurrent)
+}
+
+#[tokio::test]
+async fn test_task_manager_new() {
+    let manager = setup_manager(4).await;
+    assert_eq!(manager.available_permits(), 4);
+}
+
+#[tokio::test]
+async fn test_task_manager_running_count_zero() {
+    let manager = setup_manager(4).await;
+    assert_eq!(manager.running_count().await, 0);
+}
+
+#[tokio::test]
+async fn test_task_manager_is_item_running_false() {
+    let manager = setup_manager(4).await;
+    assert!(!manager.is_item_running("nonexistent").await);
+}
+
+#[tokio::test]
+async fn test_task_manager_subscribe() {
+    let manager = setup_manager(4).await;
+    let _rx = manager.subscribe();
+}
+
+#[tokio::test]
+async fn test_task_manager_submit_not_found() {
+    let manager = setup_manager(4).await;
+    let result = manager
+        .submit("nonexistent-item-id".to_string(), TaskSource::Manual)
+        .await;
+    assert!(matches!(result, Err(TaskError::NotFound(_))));
+}

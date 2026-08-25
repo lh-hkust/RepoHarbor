@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use sqlx::{sqlite::SqlitePool, Row};
+use sqlx::{sqlite::{SqlitePool, SqlitePoolOptions}, Row};
 use std::collections::HashMap;
 use crate::error::DbError;
 use crate::models::*;
@@ -11,7 +11,11 @@ pub struct SqliteRepository { pool: SqlitePool }
 impl SqliteRepository {
     pub async fn new(db_path: &str) -> Result<Self, DbError> {
         let url = format!("sqlite://{}?mode=rwc", db_path);
-        let pool = SqlitePool::connect(&url).await?;
+        let pool = SqlitePoolOptions::new()
+            .max_connections(4)
+            .connect(&url).await?;
+        sqlx::query("PRAGMA journal_mode=WAL")
+            .execute(&pool).await?;
         crate::migrate::run_migrations(&pool).await?;
         Ok(Self { pool })
     }
@@ -146,6 +150,11 @@ impl SyncItemRepository for SqliteRepository {
             .fetch_all(&self.pool).await?;
         Ok(rows.into_iter().map(|r| row_to_sync_item(&r)).collect())
     }
+    async fn update_current_state(&self, id: &str, state: &str) -> Result<(), DbError> {
+        sqlx::query("UPDATE sync_items SET current_state = ?, updated_at = datetime('now') WHERE id = ?")
+            .bind(state).bind(id).execute(&self.pool).await?;
+        Ok(())
+    }
 }
 
 #[async_trait]
@@ -153,13 +162,14 @@ impl SyncTaskRepository for SqliteRepository {
     async fn create(&self, task: NewSyncTask) -> Result<SyncTask, DbError> {
         let id = uuid::Uuid::new_v4().to_string();
         sqlx::query(r#"INSERT INTO sync_tasks
-               (id, sync_item_id, dock_id, status, "commit", files_added, files_modified, files_deleted, error_message, error_category, started_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"#)
+               (id, sync_item_id, dock_id, status, "commit", files_added, files_modified, files_deleted, error_message, error_category, started_at, source)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"#)
             .bind(&id).bind(&task.sync_item_id).bind(&task.dock_id)
             .bind(&task.status).bind(&task.commit)
             .bind(task.files_added).bind(task.files_modified).bind(task.files_deleted)
             .bind(&task.error_message).bind(&task.error_category)
             .bind(chrono::Utc::now().to_rfc3339())
+            .bind(&task.source)
             .execute(&self.pool).await?;
         let row = sqlx::query("SELECT * FROM sync_tasks WHERE id = ?").bind(&id).fetch_one(&self.pool).await?;
         Ok(row_to_sync_task(&row))
@@ -238,6 +248,33 @@ impl SyncTaskRepository for SqliteRepository {
             deleted += excess as u64;
         }
         Ok(deleted)
+    }
+    async fn update_task_status(&self, id: &str, status: &str, finished_at: Option<&str>, files_added: Option<i64>, files_modified: Option<i64>, files_deleted: Option<i64>, error_message: Option<&str>, error_category: Option<&str>, commit: Option<&str>) -> Result<(), DbError> {
+        sqlx::query(r#"UPDATE sync_tasks SET status = ?, finished_at = ?, files_added = COALESCE(?, files_added), files_modified = COALESCE(?, files_modified), files_deleted = COALESCE(?, files_deleted), error_message = ?, error_category = ?, "commit" = COALESCE(?, "commit") WHERE id = ?"#)
+            .bind(status).bind(finished_at)
+            .bind(files_added).bind(files_modified).bind(files_deleted)
+            .bind(error_message).bind(error_category).bind(commit)
+            .bind(id)
+            .execute(&self.pool).await?;
+        Ok(())
+    }
+    async fn set_cancel_requested(&self, id: &str) -> Result<(), DbError> {
+        sqlx::query("UPDATE sync_tasks SET cancel_requested = 1 WHERE id = ?")
+            .bind(id).execute(&self.pool).await?;
+        Ok(())
+    }
+    async fn find_orphaned(&self) -> Result<Vec<SyncTask>, DbError> {
+        let rows = sqlx::query("SELECT * FROM sync_tasks WHERE status IN ('pending', 'running')")
+            .fetch_all(&self.pool).await?;
+        Ok(rows.into_iter().map(|r| row_to_sync_task(&r)).collect())
+    }
+    async fn mark_interrupted(&self, ids: &[String]) -> Result<(), DbError> {
+        let now = chrono::Utc::now().to_rfc3339();
+        for id in ids {
+            sqlx::query("UPDATE sync_tasks SET status = 'interrupted', finished_at = ? WHERE id = ?")
+                .bind(&now).bind(id).execute(&self.pool).await?;
+        }
+        Ok(())
     }
 }
 
@@ -542,6 +579,7 @@ fn row_to_sync_item(r: &sqlx::sqlite::SqliteRow) -> SyncItem {
         last_commit: r.get("last_commit"),
         created_at,
         updated_at,
+        current_state: r.try_get("current_state").ok().flatten().unwrap_or_else(|| "idle".to_string()),
     }
 }
 
@@ -572,6 +610,11 @@ fn row_to_sync_task(r: &sqlx::sqlite::SqliteRow) -> SyncTask {
         started_at,
         finished_at,
         created_at,
+        source: r.try_get("source").ok().flatten().unwrap_or_else(|| "manual".to_string()),
+        cancel_requested: r.try_get::<i64, _>("cancel_requested").ok().unwrap_or(0) != 0,
+        progress_phase: r.try_get("progress_phase").ok().flatten(),
+        progress_current: r.try_get("progress_current").ok().unwrap_or(0),
+        progress_total: r.try_get("progress_total").ok().unwrap_or(0),
     }
 }
 
