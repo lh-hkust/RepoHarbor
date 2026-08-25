@@ -1,6 +1,6 @@
 workflow: full
 language: zh-CN
-phase: build
+phase: archive
 context_compression: off
 build_mode: subagent-driven-development
 build_pause: null
@@ -13,11 +13,11 @@ auto_transition: true
 base_ref: 55c2e228e717e9edb1b47264fda77fbf0a013f1d
 design_doc: docs/superpowers/specs/2026-08-25-async-task-manager-design.md
 plan: docs/superpowers/plans/2026-08-25-async-task-manager.md
-verify_result: pending
-verification_report: null
-branch_status: pending
+verify_result: pass
+verification_report: docs/superpowers/reports/2026-08-25-async-task-manager-verification.md
+branch_status: handled
 created_at: 2026-08-25
-verified_at: null
+verified_at: 2026-08-25
 archived: false
 direct_override: null
 handoff_context: openspec/changes/async-task-manager/.comet/handoff/design-context.json
