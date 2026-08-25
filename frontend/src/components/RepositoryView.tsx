@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
-import type { SyncItem, Dock } from '../domain';
+import type { SyncItem, Dock, TaskEvent } from '../domain';
 import { RepositoryModal } from './RepositoryModal';
 import { AddSyncItemModal } from './AddSyncItemModal';
 
@@ -11,7 +11,9 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
   const [showRepoModal, setShowRepoModal] = useState(false);
   const [showAddSyncItem, setShowAddSyncItem] = useState(false);
   const [editSyncItem, setEditSyncItem] = useState<SyncItem | null>(null);
-  const [syncingItemId, setSyncingItemId] = useState<string | null>(null);
+  const [taskProgress, setTaskProgress] = useState<Map<string, TaskEvent>>(new Map());
+  const [activeTaskIds, setActiveTaskIds] = useState<Map<string, string>>(new Map());
+  const eventSourceRefs = useRef<Map<string, EventSource>>(new Map());
   const [allSyncItems, setAllSyncItems] = useState<SyncItem[]>([]);
   const [showMoveMenu, setShowMoveMenu] = useState<string | null>(null);
   const [targetDockId, setTargetDockId] = useState('');
@@ -46,6 +48,12 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
     document.addEventListener('keydown', handler);
     return () => document.removeEventListener('keydown', handler);
   }, [selectedRepo, setSelectedRepo, setSelectedSyncItem]);
+
+  useEffect(() => {
+    return () => {
+      eventSourceRefs.current.forEach(es => es.close());
+    };
+  }, []);
 
   const dockMap = useMemo(() => {
     const m = new Map<string, Dock>();
@@ -108,28 +116,121 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
   const selectedRepoObj = repositories.find(r => r.id === selectedRepo);
 
   const handleSync = async (item: SyncItem) => {
-    setSyncingItemId(item.id);
+    const refreshAll = async () => {
+      if (selectedRepo) await refreshSyncItems(selectedRepo);
+      api.listSyncItems().then(setAllSyncItems).catch(() => {});
+    };
+
+    const subscribeToTask = (taskId: string, onCompleted: (event: TaskEvent) => void) => {
+      const es = api.subscribeTaskEvents(taskId, (event) => {
+        if (event.type === 'phase_change') {
+          setTaskProgress(prev => { const m = new Map(prev); m.set(item.id, event); return m; });
+        } else if (event.type === 'task_completed') {
+          eventSourceRefs.current.get(item.id)?.close();
+          eventSourceRefs.current.delete(item.id);
+          setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; });
+          setTaskProgress(prev => { const m = new Map(prev); m.delete(item.id); return m; });
+          onCompleted(event);
+        }
+      }, () => {
+        eventSourceRefs.current.get(item.id)?.close();
+        eventSourceRefs.current.delete(item.id);
+        setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; });
+        setTaskProgress(prev => { const m = new Map(prev); m.delete(item.id); return m; });
+        onToast({ message: t('syncFailed'), type: 'error' });
+        refreshAll();
+      });
+      eventSourceRefs.current.set(item.id, es);
+    };
+
     try {
       if (item.item_type === 'release') {
-        await api.syncReleases(item.id);
+        const result = await api.syncReleases(item.id);
+        setActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, result.task_id); return m; });
+        subscribeToTask(result.task_id, async () => {
+          await refreshAll();
+          onToast({ message: t('syncCompleted'), type: 'success' });
+        });
       } else {
-        const previews = await api.preview([item.id]);
-        if (previews.length > 0 && previews[0].exceptions.length === 0) {
-          await api.execute(previews[0].preview_id);
-        } else if (previews.length > 0) {
-          onToast({ message: t('syncPaused'), type: 'error' });
-          return;
-        }
+        const results = await api.preview([item.id]);
+        const taskId = results[0]?.task_id;
+        if (!taskId) return;
+        setActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, taskId); return m; });
+        subscribeToTask(taskId, async (event) => {
+          if (event.error) {
+            onToast({ message: `${t('syncFailed')}: ${event.error}`, type: 'error' });
+            await refreshAll();
+            return;
+          }
+          const preview = event.preview;
+          const exceptions = preview?.exceptions;
+          if (exceptions && Array.isArray(exceptions) && exceptions.length > 0) {
+            onToast({ message: t('syncPaused'), type: 'error' });
+            await refreshAll();
+            return;
+          }
+          if (event.preview_id) {
+            try {
+              const execResult = await api.execute(event.preview_id);
+              setActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, execResult.task_id); return m; });
+              subscribeToTask(execResult.task_id, async (execEvent) => {
+                await refreshAll();
+                if (execEvent.error) {
+                  onToast({ message: `${t('syncFailed')}: ${execEvent.error}`, type: 'error' });
+                } else {
+                  onToast({ message: t('syncCompleted'), type: 'success' });
+                }
+              });
+            } catch (e) {
+              onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+              await refreshAll();
+            }
+          } else {
+            await refreshAll();
+            onToast({ message: t('syncCompleted'), type: 'success' });
+          }
+        });
       }
-      onToast({ message: t('syncCompleted'), type: 'success' });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (msg.includes('正在同步中') || msg.includes('already running')) {
+        onToast({ message: '正在同步中，请稍候', type: 'error' });
+      } else {
+        onToast({ message: `${t('syncFailed')}: ${msg}`, type: 'error' });
+      }
+      await refreshAll();
+    }
+  };
+
+  const handleCancel = async (itemId: string) => {
+    const taskId = activeTaskIds.get(itemId);
+    if (!taskId) return;
+    try {
+      await api.cancelTask(taskId);
+      eventSourceRefs.current.get(itemId)?.close();
+      eventSourceRefs.current.delete(itemId);
+      setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+      setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
       if (selectedRepo) await refreshSyncItems(selectedRepo);
       api.listSyncItems().then(setAllSyncItems).catch(() => {});
     } catch (e) {
       onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
-      if (selectedRepo) await refreshSyncItems(selectedRepo);
-      api.listSyncItems().then(setAllSyncItems).catch(() => {});
     }
-    setSyncingItemId(null);
+  };
+
+  const getStateBadge = (item: SyncItem) => {
+    switch (item.current_state) {
+      case 'queued': return <span className="badge badge-queued">{t('statusPending')}</span>;
+      case 'syncing': {
+        const progress = taskProgress.get(item.id);
+        if (progress?.type === 'phase_change') {
+          return <span className="badge badge-syncing">{progress.phase} {progress.current}/{progress.total}</span>;
+        }
+        return <span className="badge badge-syncing">{t('syncing')}</span>;
+      }
+      case 'error': return <span className="badge badge-danger">{t('statusFailed')}</span>;
+      default: return null;
+    }
   };
 
   const handleDeleteSyncItem = async (itemId: string) => {
@@ -272,9 +373,14 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                             {item.item_type === 'repo' && <span className="text-sm text-mono">{item.branch}</span>}
                           </div>
                           <div className="flex-row gap-1">
-                            <button className="btn btn-primary btn-sm" disabled={syncingItemId !== null} onClick={e => { e.stopPropagation(); handleSync(item); }}>
-                              {syncingItemId === item.id ? t('syncing') : t('syncNow')}
+                            <button className="btn btn-primary btn-sm" disabled={item.current_state !== 'idle'} onClick={e => { e.stopPropagation(); handleSync(item); }}>
+                              {item.current_state !== 'idle' ? t('syncing') : t('syncNow')}
                             </button>
+                            {(item.current_state === 'syncing' || item.current_state === 'queued') && (
+                              <button className="btn btn-sm btn-ghost" onClick={e => { e.stopPropagation(); handleCancel(item.id); }}>
+                                {t('cancel')}
+                              </button>
+                            )}
                             <button className="btn btn-sm" onClick={e => { e.stopPropagation(); setEditSyncItem(item); }}>
                               {t('edit')}
                             </button>
@@ -291,6 +397,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                             <span className={`status-dot ${item.last_status === 'success' ? 'success' : item.last_status === 'failed' ? 'failed' : 'never'}`} />
                             {item.last_status || t('notSynced')}
                           </span>
+                          {getStateBadge(item)}
                           {item.last_synced_at && <span>{t('lastSynced')}: {new Date(item.last_synced_at).toLocaleString()}</span>}
                           {item.mirror && <span className="badge badge-neutral">{t('mirror')}</span>}
                         </div>
