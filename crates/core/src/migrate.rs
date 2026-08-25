@@ -125,6 +125,39 @@ async fn run_data_migration_v3(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     Ok(())
 }
 
+async fn run_data_migration_v5(pool: &SqlitePool) -> Result<(), sqlx::Error> {
+    if !ensure_column_exists(pool, "sync_items", "current_state").await {
+        tracing::info!("adding current_state column to sync_items");
+        sqlx::query("ALTER TABLE sync_items ADD COLUMN current_state TEXT NOT NULL DEFAULT 'idle'")
+            .execute(pool).await?;
+    }
+    if !ensure_column_exists(pool, "sync_tasks", "source").await {
+        sqlx::query("ALTER TABLE sync_tasks ADD COLUMN source TEXT NOT NULL DEFAULT 'manual'")
+            .execute(pool).await?;
+    }
+    if !ensure_column_exists(pool, "sync_tasks", "cancel_requested").await {
+        sqlx::query("ALTER TABLE sync_tasks ADD COLUMN cancel_requested INTEGER NOT NULL DEFAULT 0")
+            .execute(pool).await?;
+    }
+    if !ensure_column_exists(pool, "sync_tasks", "progress_phase").await {
+        sqlx::query("ALTER TABLE sync_tasks ADD COLUMN progress_phase TEXT")
+            .execute(pool).await?;
+    }
+    if !ensure_column_exists(pool, "sync_tasks", "progress_current").await {
+        sqlx::query("ALTER TABLE sync_tasks ADD COLUMN progress_current INTEGER NOT NULL DEFAULT 0")
+            .execute(pool).await?;
+    }
+    if !ensure_column_exists(pool, "sync_tasks", "progress_total").await {
+        sqlx::query("ALTER TABLE sync_tasks ADD COLUMN progress_total INTEGER NOT NULL DEFAULT 0")
+            .execute(pool).await?;
+    }
+    sqlx::query("CREATE INDEX IF NOT EXISTS idx_sync_tasks_source ON sync_tasks(source)")
+        .execute(pool).await?;
+    sqlx::query("CREATE INDEX IF NOT EXISTS idx_sync_tasks_cancel_requested ON sync_tasks(cancel_requested)")
+        .execute(pool).await?;
+    Ok(())
+}
+
 struct DataMigration {
     version: i64,
     name: &'static str,
@@ -141,6 +174,11 @@ const DATA_MIGRATIONS: &[DataMigration] = &[
         version: 3,
         name: "domain_redesign",
         run: |pool| Box::pin(run_data_migration_v3(pool)),
+    },
+    DataMigration {
+        version: 5,
+        name: "async_task_manager",
+        run: |pool| Box::pin(run_data_migration_v5(pool)),
     },
 ];
 
