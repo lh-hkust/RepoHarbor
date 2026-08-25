@@ -1,7 +1,7 @@
 import type {
   Dock, GitRepository, SyncItem, SyncTask, Settings,
-  PreviewResponse, ExecuteResponse, DirEntry, ValidateResponse,
-  GitHubRelease, SyncResult, SchedulerStatus, TaskListResponse, LogsStats,
+  TaskSubmitResponse, TaskEvent, DirEntry, ValidateResponse,
+  GitHubRelease, SchedulerStatus, TaskListResponse, LogsStats,
 } from './domain';
 
 const BASE = '/api';
@@ -83,19 +83,32 @@ export const api = {
   cleanupLogs: () => req<{ deleted: number }>('/logs/cleanup', { method: 'POST' }),
   getLogsStats: () => req<LogsStats>('/logs/stats'),
 
-  // Sync operations (unchanged)
+  // Sync operations (async — returns 202 + task_id)
   preview: (itemIds: string[]) =>
-    req<PreviewResponse[]>('/sync/preview', { method: 'POST', body: JSON.stringify({ item_ids: itemIds }) }),
-  execute: (previewId: string, force?: boolean) =>
-    req<ExecuteResponse>('/sync/execute', { method: 'POST', body: JSON.stringify({ preview_id: previewId, force }) }),
-  cancel: (previewId: string) =>
-    req('/sync/cancel', { method: 'POST', body: JSON.stringify({ preview_id: previewId }) }),
+    req<TaskSubmitResponse[]>('/sync/preview', { method: 'POST', body: JSON.stringify({ item_ids: itemIds }) }),
+  execute: (previewId: string) =>
+    req<TaskSubmitResponse>('/sync/execute', { method: 'POST', body: JSON.stringify({ preview_id: previewId }) }),
+  cancelTask: (taskId: string) =>
+    req<{ status: string }>(`/tasks/${taskId}/cancel`, { method: 'POST' }),
+  syncReleases: (itemId: string) =>
+    req<TaskSubmitResponse>('/releases/sync', { method: 'POST', body: JSON.stringify({ item_id: itemId }) }),
 
-  // Releases (unchanged)
+  // SSE subscription
+  subscribeTaskEvents: (taskId: string, onEvent: (event: TaskEvent) => void, onError?: (e: Event) => void) => {
+    const es = new EventSource(`/api/tasks/${taskId}/events`);
+    es.onmessage = (e) => {
+      try {
+        const event = JSON.parse(e.data) as TaskEvent;
+        onEvent(event);
+      } catch {}
+    };
+    if (onError) es.onerror = onError;
+    return es;
+  },
+
+  // Releases
   listReleases: (owner: string, repo: string) =>
     req<GitHubRelease[]>(`/releases/list?owner=${encodeURIComponent(owner)}&repo=${encodeURIComponent(repo)}`),
-  syncReleases: (itemId: string) =>
-    req<{ status: string; result: SyncResult }>('/releases/sync', { method: 'POST', body: JSON.stringify({ item_id: itemId }) }),
 
   // Settings (unchanged)
   getSettings: () => req<Settings>('/settings'),

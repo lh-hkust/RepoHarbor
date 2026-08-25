@@ -163,21 +163,32 @@ pub async fn download_asset(
         }
         return Err(SyncError::Other(anyhow::anyhow!("download HTTP {}", status)));
     }
-    let bytes = resp.bytes().await
-        .map_err(|e| SyncError::Network(format!("read body: {}", e)))?;
     if let Some(parent) = dest.parent() {
         std::fs::create_dir_all(parent)
             .map_err(|e| SyncError::Other(anyhow::anyhow!("mkdir: {}", e)))?;
     }
-    std::fs::write(dest, &bytes)
-        .map_err(|e| SyncError::Other(anyhow::anyhow!("write file: {}", e)))?;
+    let mut file = tokio::fs::File::create(dest).await
+        .map_err(|e| SyncError::Other(anyhow::anyhow!("create file: {}", e)))?;
+    let mut stream = resp.bytes_stream();
+    use futures_util::StreamExt;
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|e| SyncError::Network(format!("read chunk: {}", e)))?;
+        tokio::io::AsyncWriteExt::write_all(&mut file, &chunk).await
+            .map_err(|e| SyncError::Other(anyhow::anyhow!("write file: {}", e)))?;
+    }
     Ok(())
 }
 
 fn compute_sha256(path: &Path) -> Option<String> {
-    let bytes = std::fs::read(path).ok()?;
+    use std::io::Read;
+    let mut file = std::fs::File::open(path).ok()?;
     let mut hasher = Sha256::new();
-    hasher.update(&bytes);
+    let mut buf = [0u8; 65536];
+    loop {
+        let n = file.read(&mut buf).ok()?;
+        if n == 0 { break; }
+        hasher.update(&buf[..n]);
+    }
     Some(format!("{:x}", hasher.finalize()))
 }
 
@@ -198,9 +209,14 @@ fn save_manifest(dest_dir: &Path, manifest: &ReleaseManifest) {
     }
 }
 
-fn update_manifest_entry(manifest: &mut ReleaseManifest, path: &str, file_path: &Path) {
-    let sha256 = compute_sha256(file_path).unwrap_or_default();
-    let size = std::fs::metadata(file_path).map(|m| m.len()).unwrap_or(0);
+async fn update_manifest_entry(manifest: &mut ReleaseManifest, path: &str, file_path: &Path) {
+    let fp = file_path.to_path_buf();
+    let sha256 = tokio::task::spawn_blocking(move || compute_sha256(&fp))
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or_default();
+    let size = tokio::fs::metadata(file_path).await.map(|m| m.len()).unwrap_or(0);
     if let Some(entry) = manifest.files.iter_mut().find(|e| e.path == path) {
         entry.sha256 = sha256;
         entry.size = size;
@@ -246,13 +262,13 @@ pub async fn sync_releases(
                 }
             }
             if filter.checksum_protection {
-                update_manifest_entry(&mut manifest, &rel_key, &asset_path);
+                update_manifest_entry(&mut manifest, &rel_key, &asset_path).await;
             }
         }
     }
 
     if dest_dir.exists() {
-        clean_old_releases(dest_dir, &downloaded, &mut result, &manifest, filter.checksum_protection);
+        clean_old_releases(dest_dir, &downloaded, &mut result, &manifest, filter.checksum_protection).await;
     }
 
     if filter.checksum_protection {
@@ -262,41 +278,44 @@ pub async fn sync_releases(
     Ok(result)
 }
 
-fn clean_old_releases(
+async fn clean_old_releases(
     dest_dir: &Path,
     keep: &std::collections::HashSet<String>,
     result: &mut SyncResult,
     manifest: &ReleaseManifest,
     checksum_protection: bool,
 ) {
-    let _ = walkdir::WalkDir::new(dest_dir).into_iter().filter_map(|e| e.ok()).filter(|e| e.file_type().is_file()).map(|entry| {
+    for entry in walkdir::WalkDir::new(dest_dir).into_iter().filter_map(|e| e.ok()) {
+        if !entry.file_type().is_file() {
+            continue;
+        }
         let rel = entry.path().strip_prefix(dest_dir).unwrap_or(entry.path());
         let key = rel.to_string_lossy().replace('\\', "/");
         if key == ".repoharbor-manifest.json" {
-            return;
+            continue;
         }
         if !keep.contains(&key) {
             if checksum_protection {
-                let manifest_entry = manifest.files.iter().find(|e| e.path == key);
-                match manifest_entry {
-                    Some(me) => {
-                        let full_path = dest_dir.join(&me.path);
-                        match compute_sha256(&full_path) {
-                            Some(file_hash) if file_hash == me.sha256 => {
-                                let _ = std::fs::remove_file(entry.path());
-                                result.files_deleted += 1;
-                            }
-                            _ => {}
+                if let Some(me) = manifest.files.iter().find(|e| e.path == key) {
+                    let full_path = dest_dir.join(&me.path);
+                    let full_path_clone = full_path.clone();
+                    let file_hash = tokio::task::spawn_blocking(move || compute_sha256(&full_path_clone))
+                        .await
+                        .ok()
+                        .flatten();
+                    if let Some(file_hash) = file_hash {
+                        if file_hash == me.sha256 {
+                            let _ = std::fs::remove_file(entry.path());
+                            result.files_deleted += 1;
                         }
                     }
-                    None => {}
                 }
             } else {
                 let _ = std::fs::remove_file(entry.path());
                 result.files_deleted += 1;
             }
         }
-    }).collect::<Vec<_>>();
+    }
 }
 
 pub fn extract_owner_repo(source_url: &str) -> Option<(String, String)> {

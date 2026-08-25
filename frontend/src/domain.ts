@@ -51,6 +51,7 @@ export interface SyncItem {
   local_path_override: string | null; sync_frequency: string | null;
   last_status: string | null; last_synced_at: string | null;
   last_commit: string | null;
+  current_state: string;
   created_at: string; updated_at: string;
 }
 
@@ -81,14 +82,27 @@ export interface SyncException {
   kind: 'MassDeletion' | 'LicenseTypeChange' | 'SourceUnavailable';
   [key: string]: any;
 }
-export interface PreviewResponse {
-  preview_id: string; commit: string;
-  changes: PreviewChange[]; exceptions: SyncException[];
+export interface TaskSubmitResponse {
+  task_id: string;
+  status: string;
 }
-export interface SyncResult {
-  files_added: number; files_modified: number; files_deleted: number;
+export type TaskPhase = 'clone' | 'compare' | 'download' | 'apply';
+export interface TaskEvent {
+  type: 'phase_change' | 'task_completed';
+  task_id: string;
+  phase?: TaskPhase;
+  current?: number;
+  total?: number;
+  status?: string;
+  duration_secs?: number;
+  files_added?: number;
+  files_modified?: number;
+  files_deleted?: number;
+  error?: string;
+  category?: string;
+  preview_id?: string;
+  preview?: any;
 }
-export interface ExecuteResponse { result: SyncResult; status: string }
 export interface DirEntry { name: string; is_dir: boolean }
 export interface ValidateResponse { exists: boolean; is_dir: boolean; is_readable: boolean }
 export interface GitHubAsset { name: string; browser_download_url: string; size: number }
