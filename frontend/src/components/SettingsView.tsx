@@ -3,6 +3,7 @@ import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
 import type { Settings, Dock } from '../domain';
 import { FolderPickerModal } from './FolderPickerModal';
+import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 
 type Tab = 'program' | 'docks' | 'appearance' | 'advanced';
 
@@ -174,14 +175,18 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     setDockStrategy(dock.naming_strategy);
   };
 
-  const handleDeleteDock = async (id: string) => {
-    if (!confirm(t('confirmDelete'))) return;
+  const [deleteDockId, setDeleteDockId] = useState<string | null>(null);
+
+  const handleDeleteDock = async (deleteFiles: boolean) => {
+    if (!deleteDockId) return;
     try {
-      await api.deleteDock(id);
+      await api.deleteDock(deleteDockId, deleteFiles);
+      setDeleteDockId(null);
       await refresh();
       onToast({ message: t('settingsSaved'), type: 'success' });
     } catch (e) {
       onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      setDeleteDockId(null);
     }
   };
 
@@ -270,7 +275,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   </div>
                   <div className="dock-row-actions">
                     <button className="btn btn-sm" onClick={() => handleEditDock(dock)}>{t('edit')}</button>
-                    <button className="btn btn-danger btn-sm" onClick={() => handleDeleteDock(dock.id)}>{t('delete')}</button>
+                    <button className="btn btn-danger btn-sm" onClick={() => setDeleteDockId(dock.id)}>{t('delete')}</button>
                   </div>
                 </div>
               ))}
@@ -406,6 +411,15 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         <FolderPickerModal
           onSelect={setDockPath}
           onClose={() => setShowFolderPicker(false)}
+        />
+      )}
+
+      {deleteDockId && (
+        <ConfirmDeleteModal
+          type="dock"
+          id={deleteDockId}
+          onConfirm={handleDeleteDock}
+          onClose={() => setDeleteDockId(null)}
         />
       )}
     </>
