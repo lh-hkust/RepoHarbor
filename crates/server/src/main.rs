@@ -15,6 +15,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .and_then(|s| s.parse().ok()).unwrap_or(8080);
     let state = Arc::new(AppState::new().await?);
 
+    repoharbor_server::scheduler_loop::cleanup_orphaned_tasks(&state).await;
+
     let sched_state = state.clone();
     tokio::spawn(async move {
         let mut interval = tokio::time::interval(tokio::time::Duration::from_secs(60));
