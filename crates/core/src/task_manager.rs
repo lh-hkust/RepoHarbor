@@ -181,17 +181,13 @@ impl InMemoryTaskManager {
 #[async_trait]
 impl TaskManager for InMemoryTaskManager {
     async fn submit(&self, item_id: String, source: TaskSource) -> Result<String, TaskError> {
-        {
-            let running = self.running.lock().await;
-            if running.values().any(|t| t.item_id == item_id) {
-                return Err(TaskError::AlreadyRunning(item_id));
-            }
-        }
         let item_db: &dyn SyncItemRepository = &*self.db;
         let item = item_db
             .get(&item_id)
             .await?
             .ok_or_else(|| TaskError::NotFound(format!("Item {} not found", item_id)))?;
+
+        // Create DB task first (outside lock)
         let source_str = source.to_string();
         let task_db: &dyn SyncTaskRepository = &*self.db;
         let task = task_db
@@ -210,27 +206,45 @@ impl TaskManager for InMemoryTaskManager {
             .await?;
         item_db.update_current_state(&item_id, "queued").await?;
 
-        let task_id = task.id.clone();
+        // Atomic check-and-insert
         let cancel_token = CancellationToken::new();
-        let running_task = RunningTask {
-            item_id: item_id.clone(),
-            cancel_token: cancel_token.clone(),
-            started_at: chrono::Utc::now(),
-            task_id: task_id.clone(),
-            source: source.to_string(),
-        };
-        self.running
-            .lock()
-            .await
-            .insert(task_id.clone(), running_task);
+        {
+            let mut running = self.running.lock().await;
+            if running.values().any(|t| t.item_id == item_id) {
+                // Rollback: mark the DB task as cancelled
+                let _ = task_db
+                    .update_task_status(&task.id, "cancelled", None, None, None, None, None, None, None)
+                    .await;
+                return Err(TaskError::AlreadyRunning(item_id));
+            }
+            running.insert(task.id.clone(), RunningTask {
+                item_id: item_id.clone(),
+                cancel_token: cancel_token.clone(),
+                started_at: chrono::Utc::now(),
+                task_id: task.id.clone(),
+                source: source.to_string(),
+            });
+        }
 
         let tm_ref = self.clone_for_spawn();
-        let tid = task_id.clone();
+        let tid = task.id.clone();
         tokio::spawn(async move {
+            struct CleanupGuard {
+                tm_ref: InMemoryTaskManagerRef,
+                task_id: String,
+            }
+            impl Drop for CleanupGuard {
+                fn drop(&mut self) {
+                    if let Ok(mut running) = self.tm_ref.running.try_lock() {
+                        running.remove(&self.task_id);
+                    }
+                }
+            }
+            let _guard = CleanupGuard { tm_ref: tm_ref.clone(), task_id: tid.clone() };
             tm_ref.run_sync_worker(tid, item_id, cancel_token).await;
         });
 
-        Ok(task_id)
+        Ok(task.id)
     }
 
     async fn submit_preview(
@@ -250,13 +264,17 @@ impl TaskManager for InMemoryTaskManager {
     }
 
     async fn cancel(&self, task_id: &str) -> Result<(), TaskError> {
-        let running = self.running.lock().await;
-        let task = running
-            .get(task_id)
-            .ok_or_else(|| TaskError::NotFound(task_id.to_string()))?;
+        let cancel_token = {
+            let running = self.running.lock().await;
+            let task = running
+                .get(task_id)
+                .ok_or_else(|| TaskError::NotFound(task_id.to_string()))?;
+            task.cancel_token.clone()
+        };
+        // Lock released — now do DB update and cancel
         let task_db: &dyn SyncTaskRepository = &*self.db;
-        task_db.set_cancel_requested(task_id).await?;
-        task.cancel_token.cancel();
+        let _ = task_db.set_cancel_requested(task_id).await; // Don't fail if DB update fails
+        cancel_token.cancel(); // Always cancel
         Ok(())
     }
 
@@ -333,7 +351,6 @@ impl InMemoryTaskManagerRef {
                         None,
                     )
                     .await;
-                let _ = item_db.update_status(&item_id, "success", None).await;
                 let _ = item_db.update_current_state(&item_id, "idle").await;
                 let _ = self.progress_tx.send(TaskEvent::TaskCompleted {
                     task_id: task_id.clone(),
@@ -410,7 +427,7 @@ impl InMemoryTaskManagerRef {
             .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("db: {}", e)))?
             .ok_or_else(|| crate::error::SyncError::Other(anyhow::anyhow!("dock not found")))?;
 
-        let default_proxy = self.settings.read().unwrap().default_proxy.clone();
+        let default_proxy = self.settings.read().unwrap_or_else(|e| e.into_inner()).default_proxy.clone();
         let proxy = item.proxy.as_deref().or_else(|| default_proxy.as_deref());
 
         // Phase 1: Clone
