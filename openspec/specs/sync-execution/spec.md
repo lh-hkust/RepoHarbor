@@ -1,5 +1,8 @@
-## MODIFIED Requirements
+# sync-execution Specification
 
+## Purpose
+TBD - created by archiving change async-task-manager. Update Purpose after archive.
+## Requirements
 ### Requirement: Preview-Execute flow
 The system SHALL execute sync in two steps: preview (clone + compare) and execute (apply), both returning asynchronously with HTTP 202 + task_id.
 
@@ -72,3 +75,4 @@ The system SHALL configure the SQLite connection pool with `max_connections=4`.
 - **WHEN** the server starts
 - **THEN** the SqlitePool is configured with max_connections=4
 - **AND** no more than 4 concurrent DB connections are opened
+
