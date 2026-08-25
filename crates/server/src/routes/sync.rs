@@ -5,43 +5,11 @@ use crate::state::AppState;
 use crate::routes::error::ApiError;
 use repoharbor_core::models::*;
 use repoharbor_core::repository::{SyncItemRepository, GitRepoRepository, DockRepository, SyncTaskRepository};
+use repoharbor_core::paths::resolve_dest_path;
 use repoharbor_core::sync::{prepare_source, compare_trees, apply_sync, detect_exceptions};
 use repoharbor_core::error::SyncError;
 use uuid::Uuid;
 use chrono::Utc;
-
-fn resolve_dest_path(dock: &repoharbor_core::models::Dock, repo: &repoharbor_core::models::GitRepository, item: &repoharbor_core::models::SyncItem) -> std::path::PathBuf {
-    if let Some(ref override_path) = item.local_path_override {
-        return std::path::PathBuf::from(override_path);
-    }
-    let type_name = match item.item_type.as_str() {
-        "repo" => "source",
-        "release" => "releases",
-        other => other,
-    };
-    let host = repo.url.strip_prefix("https://")
-        .or_else(|| repo.url.strip_prefix("http://"))
-        .and_then(|u| u.split('/').next())
-        .unwrap_or("github.com");
-    let sub_path = dock.naming_strategy
-        .replace("{owner}", &repo.owner)
-        .replace("{repo}", &repo.repo)
-        .replace("{branch}", &item.branch)
-        .replace("{type}", type_name)
-        .replace("{host}", host);
-    let path = std::path::PathBuf::from(&dock.root_path).join(&sub_path);
-    if !dock.naming_strategy.contains("{type}") && item.item_type == "release" {
-        let last = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-        if !last.is_empty() {
-            let with_suffix = format!("{}-releases", last);
-            path.with_file_name(with_suffix)
-        } else {
-            path
-        }
-    } else {
-        path
-    }
-}
 
 fn error_category_for(e: &SyncError) -> Option<String> {
     Some(e.category().to_string())
