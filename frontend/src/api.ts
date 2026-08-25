@@ -25,7 +25,10 @@ export const api = {
     req<Dock>('/docks', { method: 'POST', body: JSON.stringify({ name, root_path, naming_strategy }) }),
   getDock: (id: string) => req<Dock>(`/docks/${id}`),
   updateDock: (id: string, patch: any) => req<Dock>(`/docks/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
-  deleteDock: (id: string) => req(`/docks/${id}`, { method: 'DELETE' }),
+  deleteDock: (id: string, deleteFiles?: boolean) =>
+    req(`/docks/${id}?${deleteFiles ? 'delete_files=true' : ''}`, { method: 'DELETE' }),
+  dockDeletionPreview: (id: string) =>
+    req<any>(`/docks/${id}/deletion-preview`),
 
   // Repositories
   listRepositories: (dockId?: string) => {
@@ -56,7 +59,10 @@ export const api = {
     req<SyncItem>('/sync-items', { method: 'POST', body: JSON.stringify({ repo_id, dock_id, item_type, branch, source_path }) }),
   getSyncItem: (id: string) => req<SyncItem>(`/sync-items/${id}`),
   updateSyncItem: (id: string, patch: any) => req<SyncItem>(`/sync-items/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
-  deleteSyncItem: (id: string) => req(`/sync-items/${id}`, { method: 'DELETE' }),
+  deleteSyncItem: (id: string, deleteFiles?: boolean) =>
+    req(`/sync-items/${id}?${deleteFiles ? 'delete_files=true' : ''}`, { method: 'DELETE' }),
+  itemDeletionPreview: (id: string) =>
+    req<any>(`/sync-items/${id}/deletion-preview`),
   moveSyncItem: (id: string, target_dock_id: string, move_files: boolean) =>
     req(`/sync-items/${id}/move`, { method: 'POST', body: JSON.stringify({ target_dock_id, move_files }) }),
 

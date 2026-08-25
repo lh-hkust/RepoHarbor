@@ -1,10 +1,12 @@
 use axum::{extract::{Path, Query, State}, Json};
 use std::sync::Arc;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use crate::state::AppState;
 use crate::routes::error::ApiError;
 use repoharbor_core::models::*;
-use repoharbor_core::repository::SyncItemRepository;
+use repoharbor_core::repository::{DatabaseRepository, DockRepository, GitRepoRepository, SyncItemRepository, SyncTaskRepository};
+use repoharbor_core::task_manager::TaskManager;
+use repoharbor_core::paths;
 
 #[derive(Deserialize)]
 pub struct CreateItemRequest {
@@ -52,10 +54,78 @@ pub async fn update_item(State(state): State<Arc<AppState>>, Path(id): Path<Stri
     Ok(Json(db.update(&id, patch).await?))
 }
 
-pub async fn delete_item(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> Result<Json<serde_json::Value>, ApiError> {
-    let db: &dyn SyncItemRepository = &*state.db;
-    db.delete(&id).await?;
+#[derive(Deserialize)]
+pub struct DeleteItemQuery {
+    pub delete_files: Option<bool>,
+}
+
+pub async fn delete_item(State(state): State<Arc<AppState>>, Path(id): Path<String>, Query(q): Query<DeleteItemQuery>) -> Result<Json<serde_json::Value>, ApiError> {
+    let db: &dyn DatabaseRepository = &*state.db;
+    let task_mgr = &state.task_manager;
+
+    let item = SyncItemRepository::get(db, &id).await?.ok_or_else(|| ApiError::NotFound(format!("Item {} not found", id)))?;
+
+    if task_mgr.is_item_running(&id).await {
+        return Err(ApiError::Conflict("Cannot delete sync item: a sync task is still running. Cancel it first.".to_string()));
+    }
+
+    let local_path = compute_local_path(db, &item).await.ok();
+
+    SyncTaskRepository::delete_by_item(db, &id).await.unwrap_or(0);
+    let dest_count = db.count_direct(&id).await.unwrap_or(0);
+    let _ = dest_count;
+    SyncItemRepository::delete(db, &id).await?;
+
+    if q.delete_files.unwrap_or(false) {
+        if let Some(ref path) = local_path {
+            let p = std::path::Path::new(path);
+            if p.exists() {
+                let _ = std::fs::remove_dir_all(p);
+            }
+        }
+    }
+
     Ok(Json(serde_json::json!({"status": "ok"})))
+}
+
+async fn compute_local_path(db: &dyn DatabaseRepository, item: &SyncItem) -> Result<String, ApiError> {
+    let dock = DockRepository::get(db, &item.dock_id).await?
+        .ok_or_else(|| ApiError::NotFound(format!("Dock {} not found", item.dock_id)))?;
+    let repo = GitRepoRepository::get(db, &item.repo_id).await?
+        .ok_or_else(|| ApiError::NotFound(format!("Repository {} not found", item.repo_id)))?;
+    Ok(paths::resolve_dest_path(&dock, &repo, item).to_string_lossy().to_string())
+}
+
+#[derive(Serialize)]
+pub struct ItemDeletionPreview {
+    pub item_id: String,
+    pub item_type: String,
+    pub branch: String,
+    pub task_records_count: i64,
+    pub has_running_task: bool,
+    pub local_path: Option<String>,
+    pub local_path_exists: bool,
+}
+
+pub async fn item_deletion_preview(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> Result<Json<ItemDeletionPreview>, ApiError> {
+    let db: &dyn DatabaseRepository = &*state.db;
+    let task_mgr = &state.task_manager;
+
+    let item = SyncItemRepository::get(db, &id).await?.ok_or_else(|| ApiError::NotFound(format!("Item {} not found", id)))?;
+    let has_running_task = task_mgr.is_item_running(&id).await;
+    let task_records_count = SyncTaskRepository::count_by_item(db, &id).await.unwrap_or(0);
+    let local_path = compute_local_path(db, &item).await.ok();
+    let local_path_exists = local_path.as_ref().map(|p| std::path::Path::new(p).exists()).unwrap_or(false);
+
+    Ok(Json(ItemDeletionPreview {
+        item_id: id,
+        item_type: item.item_type,
+        branch: item.branch,
+        task_records_count,
+        has_running_task,
+        local_path,
+        local_path_exists,
+    }))
 }
 
 #[derive(Deserialize)]

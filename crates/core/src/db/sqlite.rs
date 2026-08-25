@@ -130,6 +130,15 @@ impl SyncItemRepository for SqliteRepository {
         sqlx::query("DELETE FROM sync_items WHERE id = ?").bind(id).execute(&self.pool).await?;
         Ok(())
     }
+    async fn delete_by_dock(&self, dock_id: &str) -> Result<u64, DbError> {
+        let result = sqlx::query("DELETE FROM sync_items WHERE dock_id = ?").bind(dock_id).execute(&self.pool).await?;
+        Ok(result.rows_affected())
+    }
+    async fn count_by_dock(&self, dock_id: &str) -> Result<i64, DbError> {
+        let row = sqlx::query("SELECT COUNT(*) as cnt FROM sync_items WHERE dock_id = ?")
+            .bind(dock_id).fetch_one(&self.pool).await?;
+        Ok(row.get("cnt"))
+    }
     async fn move_item(&self, id: &str, target_dock_id: &str, _move_files: bool) -> Result<(), DbError> {
         sqlx::query("UPDATE sync_items SET dock_id = ?, updated_at = datetime('now') WHERE id = ?")
             .bind(target_dock_id).bind(id).execute(&self.pool).await?;
@@ -276,6 +285,25 @@ impl SyncTaskRepository for SqliteRepository {
         }
         Ok(())
     }
+    async fn delete_by_item(&self, item_id: &str) -> Result<u64, DbError> {
+        let result = sqlx::query("DELETE FROM sync_tasks WHERE sync_item_id = ?").bind(item_id).execute(&self.pool).await?;
+        Ok(result.rows_affected())
+    }
+    async fn delete_by_dock(&self, dock_id: &str) -> Result<u64, DbError> {
+        let result = sqlx::query("DELETE FROM sync_tasks WHERE sync_item_id IN (SELECT id FROM sync_items WHERE dock_id = ?)")
+            .bind(dock_id).execute(&self.pool).await?;
+        Ok(result.rows_affected())
+    }
+    async fn count_by_item(&self, item_id: &str) -> Result<i64, DbError> {
+        let row = sqlx::query("SELECT COUNT(*) as cnt FROM sync_tasks WHERE sync_item_id = ?")
+            .bind(item_id).fetch_one(&self.pool).await?;
+        Ok(row.get("cnt"))
+    }
+    async fn count_by_dock(&self, dock_id: &str) -> Result<i64, DbError> {
+        let row = sqlx::query("SELECT COUNT(*) as cnt FROM sync_tasks WHERE sync_item_id IN (SELECT id FROM sync_items WHERE dock_id = ?)")
+            .bind(dock_id).fetch_one(&self.pool).await?;
+        Ok(row.get("cnt"))
+    }
 }
 
 #[async_trait]
@@ -349,6 +377,10 @@ impl DockRepository for SqliteRepository {
     }
     async fn delete(&self, id: &str) -> Result<(), DbError> {
         sqlx::query("DELETE FROM docks WHERE id = ?").bind(id).execute(&self.pool).await?;
+        Ok(())
+    }
+    async fn remove_all_repos(&self, dock_id: &str) -> Result<(), DbError> {
+        sqlx::query("DELETE FROM dock_repositories WHERE dock_id = ?").bind(dock_id).execute(&self.pool).await?;
         Ok(())
     }
     async fn list(&self) -> Result<Vec<Dock>, DbError> {
