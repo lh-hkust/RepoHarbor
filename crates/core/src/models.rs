@@ -58,6 +58,11 @@ pub struct SyncTask {
     pub started_at: DateTime<Utc>,
     pub finished_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
+    pub source: String,
+    pub cancel_requested: bool,
+    pub progress_phase: Option<String>,
+    pub progress_current: i64,
+    pub progress_total: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -71,6 +76,7 @@ pub struct NewSyncTask {
     pub files_deleted: i64,
     pub error_message: Option<String>,
     pub error_category: Option<String>,
+    pub source: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -149,6 +155,7 @@ pub struct SyncItem {
     pub last_commit: Option<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+    pub current_state: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

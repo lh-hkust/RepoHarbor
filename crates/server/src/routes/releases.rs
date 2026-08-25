@@ -109,6 +109,7 @@ pub async fn sync_releases(
                 files_added: 0, files_modified: 0, files_deleted: 0,
                 error_message: Some(e.to_string()),
                 error_category: error_category_for(&e),
+                source: "manual".to_string(),
             }).await;
             let _ = item_db.update_status(&req.item_id, "failed", None).await;
             return Err(ApiError::from(e));
@@ -127,6 +128,7 @@ pub async fn sync_releases(
         files_deleted: result.files_deleted as i64,
         error_message: None,
         error_category: None,
+        source: "manual".to_string(),
     }).await;
 
     Ok(Json(SyncReleasesResponse {
