@@ -56,7 +56,7 @@ async fn process_preview_item(state: &AppState, item_id: &str) -> Result<Preview
 
     let default_proxy = state.settings.read().unwrap().default_proxy.clone();
     let proxy = item.proxy.as_deref().or_else(|| default_proxy.as_deref());
-    let (source_dir, commit) = match prepare_source(&item, &repo.url, &state.cache_dir, proxy) {
+    let (source_dir, commit) = match prepare_source(&item, &repo.url, &state.cache_dir, proxy, false) {
         Ok(v) => v,
         Err(e) => {
             let task_db: &dyn SyncTaskRepository = &*state.db;
@@ -136,7 +136,8 @@ pub async fn execute_sync_for_item(state: &AppState, item_id: &str, force: bool)
 
     let default_proxy = state.settings.read().unwrap().default_proxy.clone();
     let proxy = item.proxy.as_deref().or_else(|| default_proxy.as_deref());
-    let (source_dir, commit) = match prepare_source(&item, &repo.url, &state.cache_dir, proxy) {
+    let reuse = state.preview_cache.lock().await.values().any(|c| c.item_id == item_id);
+    let (source_dir, commit) = match prepare_source(&item, &repo.url, &state.cache_dir, proxy, reuse) {
         Ok(v) => v,
         Err(e) => {
             let task_db: &dyn SyncTaskRepository = &*state.db;
