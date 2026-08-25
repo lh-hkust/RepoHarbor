@@ -1437,7 +1437,6 @@ dependencies = [
  "axum",
  "chrono",
  "cron",
- "futures-util",
  "mime_guess",
  "repoharbor-core",
  "reqwest",
