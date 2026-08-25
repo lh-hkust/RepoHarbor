@@ -199,3 +199,29 @@ async fn test_release_sync_202_with_task_id() {
     assert!(json["task_id"].as_str().unwrap().len() > 0);
     assert_eq!(json["status"].as_str().unwrap(), "pending");
 }
+
+#[tokio::test]
+async fn test_preview_batch_pre_validation_no_orphans() {
+    let state = setup_test_state().await;
+    let item_id = get_item_id(&state).await;
+
+    let item_db: &dyn SyncItemRepository = &*state.db;
+    item_db.update_current_state(&item_id, "syncing").await.unwrap();
+
+    let app = routes::create_router(state.clone());
+
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/sync/preview")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({"item_ids": [item_id, "nonexistent-id"]}).to_string(),
+        ))
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::CONFLICT);
+
+    let tm = &state.task_manager;
+    assert_eq!(tm.running_count().await, 0);
+}

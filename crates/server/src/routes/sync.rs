@@ -1,8 +1,9 @@
 use axum::{extract::State, Json, http::StatusCode};
 use std::sync::Arc;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use crate::state::AppState;
 use crate::routes::error::ApiError;
+use crate::routes::TaskSubmitResponse;
 use repoharbor_core::models::*;
 use repoharbor_core::repository::{SyncItemRepository, GitRepoRepository, DockRepository, SyncTaskRepository};
 use repoharbor_core::paths::resolve_dest_path;
@@ -19,21 +20,17 @@ fn error_category_for(e: &SyncError) -> Option<String> {
 #[derive(Deserialize)]
 pub struct PreviewRequest { pub item_ids: Vec<String> }
 
-#[derive(Serialize)]
-pub struct TaskSubmitResponse {
-    pub task_id: String,
-    pub status: String,
-}
-
 pub async fn preview(State(state): State<Arc<AppState>>, Json(req): Json<PreviewRequest>) -> Result<(StatusCode, Json<Vec<TaskSubmitResponse>>), ApiError> {
-    let mut results = Vec::new();
+    let item_db: &dyn SyncItemRepository = &*state.db;
     for item_id in &req.item_ids {
-        let item_db: &dyn SyncItemRepository = &*state.db;
         let item = item_db.get(item_id).await?
             .ok_or_else(|| ApiError::NotFound(format!("Item {} not found", item_id)))?;
         if item.current_state != "idle" {
             return Err(ApiError::Conflict("正在同步中".to_string()));
         }
+    }
+    let mut results = Vec::new();
+    for item_id in &req.item_ids {
         let task_id = state.task_manager.submit_preview(item_id.clone(), TaskSource::Manual).await
             .map_err(|e| match e {
                 TaskError::AlreadyRunning(_) => ApiError::Conflict("正在同步中".to_string()),
@@ -46,7 +43,7 @@ pub async fn preview(State(state): State<Arc<AppState>>, Json(req): Json<Preview
 }
 
 #[derive(Deserialize)]
-pub struct ExecuteRequest { pub preview_id: Uuid, pub force: Option<bool> }
+pub struct ExecuteRequest { pub preview_id: Uuid }
 
 pub async fn execute(State(state): State<Arc<AppState>>, Json(req): Json<ExecuteRequest>) -> Result<(StatusCode, Json<TaskSubmitResponse>), ApiError> {
     let cached = state.preview_cache.lock().await.get(&req.preview_id).cloned();
@@ -64,8 +61,10 @@ pub async fn execute(State(state): State<Arc<AppState>>, Json(req): Json<Execute
     let task_id = state.task_manager.submit(cached.item_id.clone(), TaskSource::Manual).await
         .map_err(|e| match e {
             TaskError::AlreadyRunning(_) => ApiError::Conflict("正在同步中".to_string()),
+            TaskError::NotFound(m) => ApiError::NotFound(m),
             _ => ApiError::BadRequest(e.to_string()),
         })?;
+    state.preview_cache.lock().await.remove(&req.preview_id);
     Ok((StatusCode::ACCEPTED, Json(TaskSubmitResponse { task_id, status: "pending".to_string() })))
 }
 
