@@ -16,7 +16,14 @@ pub mod scheduler;
 use axum::Router;
 use axum::routing::{get, post, delete, patch};
 use std::sync::Arc;
+use serde::Serialize;
 use crate::state::AppState;
+
+#[derive(Serialize)]
+pub struct TaskSubmitResponse {
+    pub task_id: String,
+    pub status: String,
+}
 
 pub fn create_router(state: Arc<AppState>) -> Router {
     Router::new()

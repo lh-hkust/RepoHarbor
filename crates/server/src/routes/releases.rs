@@ -1,8 +1,9 @@
 use axum::{extract::{Query, State}, Json, http::StatusCode};
 use std::sync::Arc;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use crate::state::AppState;
 use crate::routes::error::ApiError;
+use crate::routes::TaskSubmitResponse;
 use repoharbor_core::releases;
 use repoharbor_core::repository::SyncItemRepository;
 use repoharbor_core::task_manager::{TaskSource, TaskError};
@@ -30,12 +31,6 @@ pub struct SyncReleasesRequest {
     pub item_id: String,
 }
 
-#[derive(Serialize)]
-pub struct TaskSubmitResponse {
-    pub task_id: String,
-    pub status: String,
-}
-
 pub async fn sync_releases(
     State(state): State<Arc<AppState>>,
     Json(req): Json<SyncReleasesRequest>,
@@ -49,6 +44,7 @@ pub async fn sync_releases(
     let task_id = state.task_manager.submit_release(req.item_id.clone(), TaskSource::Manual).await
         .map_err(|e| match e {
             TaskError::AlreadyRunning(_) => ApiError::Conflict("正在同步中".to_string()),
+            TaskError::NotFound(m) => ApiError::NotFound(m),
             _ => ApiError::BadRequest(e.to_string()),
         })?;
     Ok((StatusCode::ACCEPTED, Json(TaskSubmitResponse { task_id, status: "pending".to_string() })))
