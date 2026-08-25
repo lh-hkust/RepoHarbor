@@ -19,10 +19,48 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   const [dockPath, setDockPath] = useState('');
   const [dockStrategy, setDockStrategy] = useState('{owner}/{repo}/{type}');
   const [editingDockId, setEditingDockId] = useState<string | null>(null);
+  const [pathStatus, setPathStatus] = useState<'idle' | 'validating' | 'valid' | 'invalid' | 'drive_not_exist' | 'non_empty'>('idle');
+  const [namingWarnings, setNamingWarnings] = useState<string[]>([]);
+
+  const KNOWN_VARS = ['owner', 'repo', 'branch', 'type', 'host'];
 
   useEffect(() => {
     api.getSettings().then(setSettings).catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (!dockPath || dockPath.length < 2) { setPathStatus('idle'); return; }
+    const timer = setTimeout(async () => {
+      setPathStatus('validating');
+      try {
+        const result = await api.validate(dockPath);
+        if (!result.exists) { setPathStatus('idle'); return; }
+        if (!result.is_dir) { setPathStatus('invalid'); return; }
+        const entries = await api.browse(dockPath);
+        setPathStatus(entries.length > 0 ? 'non_empty' : 'valid');
+      } catch {
+        setPathStatus(/^[A-Za-z]:[\\/]/.test(dockPath) ? 'drive_not_exist' : 'invalid');
+      }
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [dockPath]);
+
+  useEffect(() => {
+    if (!dockStrategy) { setNamingWarnings([]); return; }
+    const matches = dockStrategy.match(/\{(\w+)\}/g) || [];
+    const unknown = matches.map(m => m.slice(1, -1)).filter(v => !KNOWN_VARS.includes(v)).filter((v, i, arr) => arr.indexOf(v) === i);
+    setNamingWarnings(unknown);
+  }, [dockStrategy]);
+
+  const namingPreview = (() => {
+    if (!dockStrategy) return '';
+    return dockStrategy
+      .replace(/\{owner\}/g, 'octocat')
+      .replace(/\{repo\}/g, 'hello-world')
+      .replace(/\{branch\}/g, 'main')
+      .replace(/\{type\}/g, 'source')
+      .replace(/\{host\}/g, 'github.com');
+  })();
 
   const handleSave = async () => {
     if (!settings) return;
@@ -244,11 +282,25 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                     <input className="input" value={dockPath} onChange={e => setDockPath(e.target.value)} />
                     <button className="btn" onClick={() => setShowFolderPicker(true)}>...</button>
                   </div>
+                  {pathStatus === 'validating' && <span className="form-hint">{t('pathValidating')}</span>}
+                  {pathStatus === 'valid' && <span className="form-hint" style={{ color: 'var(--success)' }}>{t('pathAccessible')}</span>}
+                  {pathStatus === 'invalid' && <span className="form-hint" style={{ color: 'var(--danger)' }}>{t('pathInvalid')}</span>}
+                  {pathStatus === 'drive_not_exist' && <span className="form-hint" style={{ color: 'var(--danger)' }}>{t('pathDriveNotExist')}</span>}
+                  {pathStatus === 'non_empty' && <span className="form-hint" style={{ color: 'var(--warning)' }}>{t('directoryNotEmpty')}</span>}
                 </div>
                 <div className="form-row">
                   <label className="form-label">{t('namingStrategy')}</label>
                   <input className="input" value={dockStrategy} onChange={e => setDockStrategy(e.target.value)} placeholder="{owner}/{repo}/{type}" />
                   <span className="form-hint">{t('namingStrategyHint')}</span>
+                  {namingWarnings.length > 0 && namingWarnings.map(v => (
+                    <span key={v} className="form-hint" style={{ color: 'var(--warning)' }}>{t('namingStrategyUnknownVar').replace('{var}', `{${v}}`)}</span>
+                  ))}
+                  {namingPreview && (
+                    <div className="form-hint" style={{ marginTop: 'var(--space-1)' }}>
+                      <span style={{ opacity: 0.7 }}>{t('namingStrategyPreview')}: </span>
+                      <code style={{ background: 'var(--surface-2)', padding: '2px 6px', borderRadius: '4px', fontSize: 'var(--font-size-sm)' }}>{namingPreview}</code>
+                    </div>
+                  )}
                 </div>
                 <div className="form-actions">
                   {editingDockId &&                   <button className="btn" onClick={() => { setEditingDockId(null); setDockName(''); setDockPath(''); setDockStrategy('{owner}/{repo}/{type}'); }}>{t('cancel')}</button>}
