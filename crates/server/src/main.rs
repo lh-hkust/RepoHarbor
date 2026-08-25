@@ -1,8 +1,5 @@
-mod state;
-mod routes;
-mod embed;
-
 use std::sync::Arc;
+use repoharbor_server::{state::AppState, routes};
 use tower_http::cors::CorsLayer;
 use tower_http::trace::TraceLayer;
 
@@ -16,7 +13,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let port: u16 = std::env::args().position(|a| a == "--port")
         .and_then(|i| std::env::args().nth(i + 1))
         .and_then(|s| s.parse().ok()).unwrap_or(8080);
-    let state = Arc::new(state::AppState::new().await?);
+    let state = Arc::new(AppState::new().await?);
 
     let sched_state = state.clone();
     tokio::spawn(async move {
@@ -47,7 +44,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     continue;
                 }
                 tracing::info!("scheduler: auto-syncing item {}", item.id);
-                match crate::routes::sync::execute_sync_for_item(&sched_state, &item.id, false).await {
+                match repoharbor_server::routes::sync::execute_sync_for_item(&sched_state, &item.id, false).await {
                     Ok(result) => {
                         tracing::info!(
                             "scheduler: completed sync for item {} (added={}, modified={}, deleted={})",
