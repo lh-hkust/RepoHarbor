@@ -11,6 +11,7 @@ pub mod error;
 pub mod docks;
 pub mod repositories;
 pub mod tasks;
+pub mod task_events;
 pub mod scheduler;
 
 use axum::Router;
@@ -51,6 +52,8 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         .route("/api/repositories", get(repositories::list_repositories).post(repositories::create_repository))
         .route("/api/repositories/:id", get(repositories::get_repository).delete(repositories::delete_repository))
         .route("/api/sync-tasks", get(tasks::list_tasks))
+        .route("/api/tasks/:id/cancel", post(task_events::cancel_task))
+        .route("/api/tasks/:id/events", get(task_events::task_events))
         .route("/api/logs/cleanup", post(tasks::cleanup_logs))
         .route("/api/logs/stats", get(tasks::logs_stats))
         .route("/api/sync-items", post(items::create_item).get(items::list_items))

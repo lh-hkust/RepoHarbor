@@ -55,3 +55,10 @@
 - **Risk signals:** concurrency, diff>200 (per-task review triggered)
 - **Review:** Changes Needed → 2 Critical + 4 Important fixed in 1 fix round
 - **Files:** 2 files, 434 insertions + fixes
+
+### Task 6: 异步同步 API 重写
+- **Status:** DONE
+- **Commits:** 0667896 + ed81cd3 (fix round)
+- **Risk signals:** cross-module, API contract change, diff>200 (per-task review triggered)
+- **Review:** Changes Needed → 0 Critical + 5 Important fixed in 1 fix round (I1: force param, I2: batch preview validation, I3: preview cache cleanup, I4: cancellation check, I5: shared TaskSubmitResponse)
+- **Files:** 9 files, 758 insertions, 174 deletions + fixes
