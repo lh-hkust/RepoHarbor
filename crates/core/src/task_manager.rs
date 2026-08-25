@@ -40,7 +40,7 @@ impl std::str::FromStr for TaskSource {
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
-#[serde(tag = "type")]
+#[serde(tag = "type", rename_all = "snake_case")]
 pub enum TaskEvent {
     PhaseChange {
         task_id: String,

@@ -56,7 +56,7 @@ fn test_task_event_phase_change_serialization() {
         total: 10,
     };
     let json = serde_json::to_string(&event).unwrap();
-    assert!(json.contains("\"type\":\"PhaseChange\""));
+    assert!(json.contains("\"type\":\"phase_change\""));
     assert!(json.contains("\"task_id\":\"t1\""));
     assert!(json.contains("\"phase\":\"scanning\""));
     assert!(json.contains("\"current\":5"));
@@ -78,7 +78,7 @@ fn test_task_event_task_completed_serialization() {
         preview: None,
     };
     let json = serde_json::to_string(&event).unwrap();
-    assert!(json.contains("\"type\":\"TaskCompleted\""));
+    assert!(json.contains("\"type\":\"task_completed\""));
     assert!(json.contains("\"task_id\":\"t2\""));
     assert!(json.contains("\"status\":\"completed\""));
     assert!(json.contains("\"duration_secs\":42"));
