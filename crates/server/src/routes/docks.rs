@@ -1,10 +1,11 @@
-use axum::{extract::{Path, State}, Json};
+use axum::{extract::{Path, Query, State}, Json};
 use std::sync::Arc;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use crate::state::AppState;
 use crate::routes::error::ApiError;
 use repoharbor_core::models::*;
-use repoharbor_core::repository::{DockRepository, GitRepoRepository, SyncItemRepository};
+use repoharbor_core::repository::{DatabaseRepository, DockRepository, GitRepoRepository, SyncItemRepository, SyncTaskRepository};
+use repoharbor_core::task_manager::TaskManager;
 
 #[derive(Deserialize)]
 pub struct CreateDockRequest {
@@ -42,10 +43,82 @@ pub async fn update_dock(State(state): State<Arc<AppState>>, Path(id): Path<Stri
     Ok(Json(db.update(&id, patch).await?))
 }
 
-pub async fn delete_dock(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> Result<Json<serde_json::Value>, ApiError> {
-    let db: &dyn DockRepository = &*state.db;
-    db.delete(&id).await?;
-    Ok(Json(serde_json::json!({"status": "ok"})))
+#[derive(Deserialize)]
+pub struct DeleteDockQuery {
+    pub delete_files: Option<bool>,
+}
+
+pub async fn delete_dock(State(state): State<Arc<AppState>>, Path(id): Path<String>, Query(q): Query<DeleteDockQuery>) -> Result<Json<serde_json::Value>, ApiError> {
+    let db: &dyn DatabaseRepository = &*state.db;
+    let task_mgr = &state.task_manager;
+
+    let dock = DockRepository::get(db, &id).await?.ok_or_else(|| ApiError::NotFound(format!("Dock {} not found", id)))?;
+
+    let items = SyncItemRepository::list(db, ItemFilter { dock_id: Some(id.clone()), repo_id: None, status: None }).await?;
+    let mut running_items: Vec<String> = Vec::new();
+    for item in &items {
+        if task_mgr.is_item_running(&item.id).await {
+            running_items.push(item.id.clone());
+        }
+    }
+    if !running_items.is_empty() {
+        return Err(ApiError::Conflict(format!("Cannot delete dock: {} sync task(s) still running. Cancel them first.", running_items.len())));
+    }
+
+    let task_count = SyncTaskRepository::delete_by_dock(db, &id).await.unwrap_or(0);
+    let item_count = SyncItemRepository::delete_by_dock(db, &id).await.unwrap_or(0);
+    db.remove_all_repos(&id).await?;
+    DockRepository::delete(db, &id).await?;
+
+    if q.delete_files.unwrap_or(false) {
+        let root = std::path::Path::new(&dock.root_path);
+        if root.exists() {
+            let _ = std::fs::remove_dir_all(root);
+        }
+    }
+
+    Ok(Json(serde_json::json!({
+        "status": "ok",
+        "deleted_items": item_count,
+        "deleted_tasks": task_count,
+    })))
+}
+
+#[derive(Serialize)]
+pub struct DockDeletionPreview {
+    pub dock_id: String,
+    pub dock_name: String,
+    pub root_path: String,
+    pub sync_items_count: i64,
+    pub task_records_count: i64,
+    pub has_running_tasks: bool,
+    pub running_item_ids: Vec<String>,
+}
+
+pub async fn dock_deletion_preview(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> Result<Json<DockDeletionPreview>, ApiError> {
+    let db: &dyn DatabaseRepository = &*state.db;
+    let task_mgr = &state.task_manager;
+
+    let dock = DockRepository::get(db, &id).await?.ok_or_else(|| ApiError::NotFound(format!("Dock {} not found", id)))?;
+    let items = SyncItemRepository::list(db, ItemFilter { dock_id: Some(id.clone()), repo_id: None, status: None }).await?;
+    let mut running_item_ids: Vec<String> = Vec::new();
+    for item in &items {
+        if task_mgr.is_item_running(&item.id).await {
+            running_item_ids.push(item.id.clone());
+        }
+    }
+    let sync_items_count = items.len() as i64;
+    let task_records_count = SyncTaskRepository::count_by_dock(db, &id).await.unwrap_or(0);
+
+    Ok(Json(DockDeletionPreview {
+        dock_id: id,
+        dock_name: dock.name,
+        root_path: dock.root_path,
+        sync_items_count,
+        task_records_count,
+        has_running_tasks: !running_item_ids.is_empty(),
+        running_item_ids,
+    }))
 }
 
 #[derive(Deserialize)]
