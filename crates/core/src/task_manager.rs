@@ -104,6 +104,7 @@ pub trait TaskManager: Send + Sync {
     async fn running_count(&self) -> usize;
     fn subscribe(&self) -> broadcast::Receiver<TaskEvent>;
     async fn get_task_status(&self, task_id: &str) -> Option<RunningTaskInfo>;
+    fn available_permits(&self) -> usize;
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -168,10 +169,6 @@ impl InMemoryTaskManager {
             settings,
             preview_cache,
         }
-    }
-
-    pub fn available_permits(&self) -> usize {
-        self.semaphore.available_permits()
     }
 
     fn clone_for_spawn(&self) -> InMemoryTaskManagerRef {
@@ -433,6 +430,10 @@ impl TaskManager for InMemoryTaskManager {
             total: 0,
             started_at: t.started_at,
         })
+    }
+
+    fn available_permits(&self) -> usize {
+        self.semaphore.available_permits()
     }
 }
 
