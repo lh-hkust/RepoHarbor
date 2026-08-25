@@ -33,14 +33,27 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     const timer = setTimeout(async () => {
       setPathStatus('validating');
       try {
-        const result = await api.validate(dockPath);
-        if (!result.exists) { setPathStatus('idle'); return; }
-        if (!result.is_dir) { setPathStatus('invalid'); return; }
-        const entries = await api.browse(dockPath);
-        setPathStatus(entries.length > 0 ? 'non_empty' : 'valid');
-      } catch {
-        setPathStatus(/^[A-Za-z]:[\\/]/.test(dockPath) ? 'drive_not_exist' : 'invalid');
+      const result = await api.validate(dockPath);
+      if (!result.exists) {
+        const driveMatch = dockPath.match(/^([A-Za-z]:)[\\/]/);
+        if (driveMatch) {
+          try {
+            await api.browse(driveMatch[1] + '\\');
+            setPathStatus('idle');
+          } catch {
+            setPathStatus('drive_not_exist');
+          }
+        } else {
+          setPathStatus('idle');
+        }
+        return;
       }
+      if (!result.is_dir) { setPathStatus('invalid'); return; }
+      const entries = await api.browse(dockPath);
+      setPathStatus(entries.length > 0 ? 'non_empty' : 'valid');
+    } catch {
+      setPathStatus(/^[A-Za-z]:[\\/]/.test(dockPath) ? 'drive_not_exist' : 'invalid');
+    }
     }, 500);
     return () => clearTimeout(timer);
   }, [dockPath]);
