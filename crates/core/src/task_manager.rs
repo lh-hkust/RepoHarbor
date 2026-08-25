@@ -210,8 +210,6 @@ impl TaskManager for InMemoryTaskManager {
                 source: source_str,
             })
             .await?;
-        item_db.update_current_state(&item_id, "queued").await?;
-
         // Atomic check-and-insert
         let cancel_token = CancellationToken::new();
         {
@@ -231,6 +229,7 @@ impl TaskManager for InMemoryTaskManager {
                 source: source.to_string(),
             });
         }
+        item_db.update_current_state(&item_id, "queued").await?;
 
         let tm_ref = self.clone_for_spawn();
         let tid = task.id.clone();
@@ -280,8 +279,7 @@ impl TaskManager for InMemoryTaskManager {
                 source: source_str,
             })
             .await?;
-        item_db.update_current_state(&item_id, "queued").await?;
-
+        // Atomic check-and-insert
         let cancel_token = CancellationToken::new();
         {
             let mut running = self.running.lock().await;
@@ -299,6 +297,7 @@ impl TaskManager for InMemoryTaskManager {
                 source: source.to_string(),
             });
         }
+        item_db.update_current_state(&item_id, "queued").await?;
 
         let tm_ref = self.clone_for_spawn();
         let tid = task.id.clone();
@@ -348,8 +347,7 @@ impl TaskManager for InMemoryTaskManager {
                 source: source_str,
             })
             .await?;
-        item_db.update_current_state(&item_id, "queued").await?;
-
+        // Atomic check-and-insert
         let cancel_token = CancellationToken::new();
         {
             let mut running = self.running.lock().await;
@@ -367,6 +365,7 @@ impl TaskManager for InMemoryTaskManager {
                 source: source.to_string(),
             });
         }
+        item_db.update_current_state(&item_id, "queued").await?;
 
         let tm_ref = self.clone_for_spawn();
         let tid = task.id.clone();
@@ -461,12 +460,13 @@ impl InMemoryTaskManagerRef {
             .map(|t| t.started_at)
             .unwrap_or_else(chrono::Utc::now);
         let result = self.execute_sync_phases(&task_id, &item_id, &cancel_token).await;
+        let is_cancelled = cancel_token.is_cancelled();
         let finished_at = chrono::Utc::now();
         let duration = chrono::Utc::now()
             .signed_duration_since(started_at)
             .num_seconds() as u64;
 
-        match result {
+        match &result {
             Ok(sync_result) => {
                 let _ = task_db
                     .update_task_status(
@@ -489,6 +489,34 @@ impl InMemoryTaskManagerRef {
                     files_added: Some(sync_result.files_added as u64),
                     files_modified: Some(sync_result.files_modified as u64),
                     files_deleted: Some(sync_result.files_deleted as u64),
+                    error: None,
+                    category: None,
+                    preview_id: None,
+                    preview: None,
+                });
+            }
+            Err(_) if is_cancelled => {
+                let _ = task_db
+                    .update_task_status(
+                        &task_id,
+                        "cancelled",
+                        Some(&finished_at.to_rfc3339()),
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                    )
+                    .await;
+                let _ = item_db.update_current_state(&item_id, "idle").await;
+                let _ = self.progress_tx.send(TaskEvent::TaskCompleted {
+                    task_id: task_id.clone(),
+                    status: "cancelled".to_string(),
+                    duration_secs: duration,
+                    files_added: None,
+                    files_modified: None,
+                    files_deleted: None,
                     error: None,
                     category: None,
                     preview_id: None,
@@ -659,12 +687,13 @@ impl InMemoryTaskManagerRef {
             .map(|t| t.started_at)
             .unwrap_or_else(chrono::Utc::now);
         let result = self.execute_preview_phases(&task_id, &item_id, &cancel_token).await;
+        let is_cancelled = cancel_token.is_cancelled();
         let finished_at = chrono::Utc::now();
         let duration = chrono::Utc::now()
             .signed_duration_since(started_at)
             .num_seconds() as u64;
 
-        match result {
+        match &result {
             Ok((preview_id, preview_json, changes, exceptions, commit, source_dir)) => {
                 let cached = CachedPreview {
                     preview_id: uuid::Uuid::parse_str(&preview_id).unwrap_or_else(|_| uuid::Uuid::new_v4()),
@@ -696,8 +725,29 @@ impl InMemoryTaskManagerRef {
                     files_deleted: None,
                     error: None,
                     category: None,
-                    preview_id: Some(preview_id),
-                    preview: Some(preview_json),
+                    preview_id: Some(preview_id.clone()),
+                    preview: Some(preview_json.clone()),
+                });
+            }
+            Err(_) if is_cancelled => {
+                let _ = task_db
+                    .update_task_status(
+                        &task_id, "cancelled", Some(&finished_at.to_rfc3339()),
+                        None, None, None, None, None, None,
+                    )
+                    .await;
+                let _ = item_db.update_current_state(&item_id, "idle").await;
+                let _ = self.progress_tx.send(TaskEvent::TaskCompleted {
+                    task_id: task_id.clone(),
+                    status: "cancelled".to_string(),
+                    duration_secs: duration,
+                    files_added: None,
+                    files_modified: None,
+                    files_deleted: None,
+                    error: None,
+                    category: None,
+                    preview_id: None,
+                    preview: None,
                 });
             }
             Err(e) => {
@@ -850,12 +900,13 @@ impl InMemoryTaskManagerRef {
             .map(|t| t.started_at)
             .unwrap_or_else(chrono::Utc::now);
         let result = self.execute_release_phases(&task_id, &item_id, &cancel_token).await;
+        let is_cancelled = cancel_token.is_cancelled();
         let finished_at = chrono::Utc::now();
         let duration = chrono::Utc::now()
             .signed_duration_since(started_at)
             .num_seconds() as u64;
 
-        match result {
+        match &result {
             Ok(sync_result) => {
                 let _ = task_db
                     .update_task_status(
@@ -874,6 +925,27 @@ impl InMemoryTaskManagerRef {
                     files_added: Some(sync_result.files_added as u64),
                     files_modified: Some(sync_result.files_modified as u64),
                     files_deleted: Some(sync_result.files_deleted as u64),
+                    error: None,
+                    category: None,
+                    preview_id: None,
+                    preview: None,
+                });
+            }
+            Err(_) if is_cancelled => {
+                let _ = task_db
+                    .update_task_status(
+                        &task_id, "cancelled", Some(&finished_at.to_rfc3339()),
+                        None, None, None, None, None, None,
+                    )
+                    .await;
+                let _ = item_db.update_current_state(&item_id, "idle").await;
+                let _ = self.progress_tx.send(TaskEvent::TaskCompleted {
+                    task_id: task_id.clone(),
+                    status: "cancelled".to_string(),
+                    duration_secs: duration,
+                    files_added: None,
+                    files_modified: None,
+                    files_deleted: None,
                     error: None,
                     category: None,
                     preview_id: None,
