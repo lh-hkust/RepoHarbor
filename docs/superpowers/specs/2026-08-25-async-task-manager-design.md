@@ -1,114 +1,120 @@
-# Async Task Manager Design
+---
+comet_change: async-task-manager
+role: technical-design
+canonical_spec: openspec
+---
 
-Date: 2026-08-25
-Status: Draft
-Author: AI Agent + User Review
+# 异步任务管理器设计
 
-## 1. Problem Statement
+日期: 2026-08-25
+状态: 草案
+作者: AI Agent + 用户评审
 
-Current sync architecture is synchronous and blocking:
+## 1. 问题陈述
 
-1. **HTTP handlers block** — `POST /api/sync/preview`, `POST /api/sync/execute`, `POST /api/releases/sync` all block until sync completes (10s-10min)
-2. **No concurrency control** — scheduler and manual sync can run simultaneously for the same item; no global concurrency limit
-3. **No progress reporting** — frontend shows "Syncing..." with no detail; page refresh loses all state
-4. **No cancel support** — once started, a sync cannot be stopped
-5. **`Command::output()` blocks Tokio runtime** — git clone runs as synchronous subprocess, starving async tasks
-6. **Memory spikes** — `files_equal()` reads entire files into RAM; `resp.bytes().await` loads entire release assets into RAM
+当前同步架构是同步阻塞的：
 
-## 2. Design Decisions
+1. **HTTP handler 阻塞** — `POST /api/sync/preview`、`POST /api/sync/execute`、`POST /api/releases/sync` 在同步完成前一直阻塞（10s-10min）
+2. **无并发控制** — 调度器和手动同步可同时对同一 item 运行；无全局并发上限
+3. **无进度推送** — 前端仅显示 "Syncing..."，无细节；刷新页面丢失所有状态
+4. **无取消能力** — 同步一旦开始即无法停止
+5. **`Command::output()` 阻塞 Tokio 运行时** — git clone 作为同步子进程运行，饿死异步任务
+6. **内存峰值** — `files_equal()` 将整个文件读入内存；`resp.bytes().await` 将整个 release asset 加载到内存
 
-### Decision Record
+## 2. 设计决策
 
-| # | Decision | Rationale | Alternatives Considered |
-|---|----------|-----------|------------------------|
-| D1 | In-memory TaskManager + SSE (Approach B) | Balances real-time progress with low overhead; single-process matches SQLite | A: poll-only (no phase detail); C: DB-backed queue (overkill) |
-| D2 | `broadcast::Sender` for SSE progress | Multi-subscriber; natural fit for SSE; 256-capacity channel sufficient for ≤100 items | `watch::Sender` (single subscriber); `mpsc` (consumer takes ownership) |
-| D3 | `Semaphore(4)` default concurrency | Safe conservative choice; 100 items @ 1h freq completes in 31min; diminishing returns above 6-8 | 1 (too slow); 10 (memory risk for release sync) |
-| D4 | Semaphore decoupled from DB pool | Semaphore gates CPU/network/disk; DB pool gates DB connections; different bottlenecks | Coupled (would limit DB reads unnecessarily) |
-| D5 | Phase+counts in memory only | Avoids DB write amplification (3 writes/task vs 30+ if per-phase); phase changes are ephemeral | Per-phase DB writes (50x more writes, no benefit) |
-| D6 | `spawn_blocking()` for git/disk ops | Prevents blocking Tokio worker threads; git clone 5-60s must not starve runtime | `Command::output()` (current — blocks runtime) |
-| D7 | Stream file comparison & downloads | Cuts memory from 2×file_size to 128KB (compare) and 64KB (download); essential for large assets | Keep full-read (2GB+ memory spike for large releases) |
-| D8 | `TaskManager` trait now, `InMemoryTaskManager` impl | Enables future `DbBackedTaskManager` without API changes; zero cost abstraction | Concrete struct only (would require refactor later) |
-| D9 | `sql_dialect.rs` now | Centralizes SQL differences; makes PG/MySQL migration 50% less painful | Scattered SQL strings (current — painful to migrate) |
-| D10 | No DB advisory locks / LISTEN/NOTIFY | Single-process doesn't need them; premature for current scale | Add now (complexity with no benefit) |
-| D11 | Persist task `running` state + orphan cleanup | Good UX (shows interrupted tasks); simple startup scan; no auto-resume complexity | No persistence (lose running state on restart); Auto-resume (complex, may waste resources) |
-| D12 | 2-step preview→execute preserved | Safety mechanism for mass deletion / license change; user confirmation before apply | Single-step (loses safety); Hybrid (inconsistent UX) |
-| D13 | Execute reuses preview cache | Eliminates redundant git clone; saves 5-60s + network bandwidth per execute | Re-clone (current — wastes resources) |
-| D14 | Scheduler submits via TaskManager | Shares Semaphore with manual sync; natural priority via `current_state` check | Separate scheduler queue (doubles concurrency control complexity) |
-| D15 | SQLite WAL mode explicit enable | Concurrent reads during writes; eliminates read-during-write stalls | Default journal mode (read blocks during write) |
-| D16 | DB pool `max_connections=4` | Optimal for SQLite (1 writer + 3 readers); more connections add lock contention | Default cpu_count (8-16, unnecessary for SQLite) |
+### 决策记录
 
-## 3. Task Lifecycle & State Machine
+| # | 决策 | 理由 | 替代方案 |
+|---|------|------|----------|
+| D1 | 内存 TaskManager + SSE（方案 B） | 平衡实时进度与低开销；单进程匹配 SQLite | A: 仅轮询（无 phase 细节）；C: DB 队列（过度设计） |
+| D2 | `broadcast::Sender` 用于 SSE 进度 | 多订阅者；天然适配 SSE；256-capacity channel 足够 ≤100 items | `watch::Sender`（单订阅者）；`mpsc`（消费者独占） |
+| D3 | `Semaphore(4)` 默认并发 | 保守安全值；100 items @ 1h 频率 31 分钟完成；6-8 以上收益递减 | 1（太慢）；10（release sync 内存风险） |
+| D4 | Semaphore 与 DB 连接池解耦 | Semaphore 控制 CPU/网络/磁盘；DB pool 控制 DB 连接；不同瓶颈 | 耦合（会不必要地限制 DB 读取） |
+| D5 | Phase+counts 仅在内存 | 避免 DB 写放大（3 writes/task vs 30+）；phase 变化是临时状态 | 每 phase 写 DB（50x 更多写入，无收益） |
+| D6 | `spawn_blocking()` 用于 git/磁盘操作 | 防止阻塞 Tokio worker 线程；git clone 5-60s 不能饿死运行时 | `Command::output()`（当前——阻塞运行时） |
+| D7 | 流式文件比较和下载 | 内存从 2×file_size 降至 128KB（比较）和 64KB（下载）；对大 asset 至关重要 | 保持全量读取（大 release 2GB+ 内存峰值） |
+| D8 | `TaskManager` trait + `InMemoryTaskManager` 实现 | 未来可替换为 `DbBackedTaskManager` 而不改 API；零成本抽象 | 仅具体 struct（后续需重构） |
+| D9 | `sql_dialect.rs` | 集中管理 SQL 差异；使 PG/MySQL 迁移减少 50% 痛苦 | 分散的 SQL 字符串（当前——迁移痛苦） |
+| D10 | 不引入 DB advisory locks / LISTEN/NOTIFY | 单进程不需要；对当前规模是过早优化 | 现在引入（无收益的复杂性） |
+| D11 | 持久化任务 `running` 状态 + 孤儿清理 | 良好的 UX（显示 interrupted 任务）；简单的启动扫描；无自动恢复复杂性 | 不持久化（重启丢失运行状态）；自动恢复（复杂，可能浪费资源） |
+| D12 | 保留 2-step preview→execute | 大量删除/许可证变更的安全机制；apply 前需用户确认 | 单步（失去安全性）；混合（UX 不一致） |
+| D13 | Execute 复用 preview cache | 消除冗余 git clone；每次 execute 节省 5-60s + 网络带宽 | 重新 clone（当前——浪费资源） |
+| D14 | 调度器通过 TaskManager 提交 | 与手动同步共享 Semaphore；通过 `current_state` 检查实现自然优先级 | 独立调度器队列（并发控制复杂性翻倍） |
+| D15 | 显式启用 SQLite WAL 模式 | 写入时并发读取；消除读-写阻塞 | 默认 journal 模式（写入时读取阻塞） |
+| D16 | DB pool `max_connections=4` | SQLite 最优配置（1 写 + 3 读）；更多连接增加锁竞争 | 默认 cpu_count（8-16，对 SQLite 不必要） |
 
-### 3.1 SyncTask Status
+## 3. 任务生命周期与状态机
+
+### 3.1 SyncTask 状态
 
 ```
                     ┌──────────┐
    POST /sync/* ──▶ │ pending  │
                     └────┬─────┘
-                         │ worker acquires Semaphore permit
+                         │ worker 获取 Semaphore 许可
                          ▼
                     ┌──────────┐   cancel_requested   ┌────────────┐
                     │ running  │─────────────────────▶│ cancelled  │
                     └──┬───┬───┘                      └────────────┘
-                 success │   │ server restart
+                 success │   │ 服务器重启
                          ▼   ▼
                    ┌──────────┐
                    │  failed  │
                    └──────────┘
 
-   On restart: pending/running ──▶ interrupted
+   重启时: pending/running ──▶ interrupted
 ```
 
-### 3.2 DB `sync_tasks` Schema Changes
+### 3.2 DB `sync_tasks` Schema 变更
 
-New status values: `pending`, `running`, `success`, `failed`, `cancelled`, `interrupted`
+新增 status 值: `pending`、`running`、`success`、`failed`、`cancelled`、`interrupted`
 
-New columns:
+新增列:
 
-| Column | Type | Default | Purpose |
-|--------|------|---------|---------|
-| `source` | TEXT | 'manual' | `manual` or `scheduler` |
-| `cancel_requested` | INTEGER | 0 | Soft cancel flag for worker polling |
-| `progress_phase` | TEXT | NULL | Current phase (in-memory mirror for crash recovery) |
-| `progress_current` | INTEGER | 0 | Current count |
-| `progress_total` | INTEGER | 0 | Total count |
+| 列名 | 类型 | 默认值 | 用途 |
+|------|------|--------|------|
+| `source` | TEXT | 'manual' | `manual` 或 `scheduler` |
+| `cancel_requested` | INTEGER | 0 | 软取消标志，供 worker 轮询 |
+| `progress_phase` | TEXT | NULL | 当前 phase（内存镜像，用于崩溃恢复） |
+| `progress_current` | INTEGER | 0 | 当前进度计数 |
+| `progress_total` | INTEGER | 0 | 总进度计数 |
 
-### 3.3 SyncItem Schema Changes
+### 3.3 SyncItem Schema 变更
 
-| Column | Type | Default | Purpose |
-|--------|------|---------|---------|
-| `current_state` | TEXT | 'idle' | `idle`, `queued`, `syncing`, `error` |
+| 列名 | 类型 | 默认值 | 用途 |
+|------|------|--------|------|
+| `current_state` | TEXT | 'idle' | `idle`、`queued`、`syncing`、`error` |
 
-### 3.4 State Transition Rules
+### 3.4 状态转换规则
 
-| Transition | Trigger | DB Writes |
-|------------|---------|-----------|
+| 转换 | 触发条件 | DB 写入 |
+|------|----------|---------|
 | idle → queued | `task_manager.submit()` | INSERT sync_task(status=pending) + UPDATE sync_item.current_state=queued |
-| queued → syncing | Worker acquires Semaphore permit | UPDATE sync_task(status=running, started_at) + UPDATE sync_item.current_state=syncing |
-| syncing → idle (success) | Worker completes | Transaction: UPDATE sync_task(status=success, finished_at) + UPDATE sync_item(last_status=success, last_synced_at, current_state=idle) |
-| syncing → error (failed) | Worker fails | Transaction: UPDATE sync_task(status=failed, finished_at, error_message) + UPDATE sync_item(last_status=failed, current_state=error) |
-| syncing → idle (cancelled) | Cancel detected by worker | Transaction: UPDATE sync_task(status=cancelled, finished_at) + UPDATE sync_item(current_state=idle) |
-| queued/syncing → idle (interrupted) | Server restart scan | UPDATE sync_task(status=interrupted) + UPDATE sync_item(current_state=idle) |
+| queued → syncing | Worker 获取 Semaphore 许可 | UPDATE sync_task(status=running, started_at) + UPDATE sync_item.current_state=syncing |
+| syncing → idle（成功） | Worker 完成 | 事务: UPDATE sync_task(status=success, finished_at) + UPDATE sync_item(last_status=success, last_synced_at, current_state=idle) |
+| syncing → error（失败） | Worker 失败 | 事务: UPDATE sync_task(status=failed, finished_at, error_message) + UPDATE sync_item(last_status=failed, current_state=error) |
+| syncing → idle（取消） | Worker 检测到取消 | 事务: UPDATE sync_task(status=cancelled, finished_at) + UPDATE sync_item(current_state=idle) |
+| queued/syncing → idle（中断） | 服务器重启扫描 | UPDATE sync_task(status=interrupted) + UPDATE sync_item(current_state=idle) |
 
-## 4. TaskManager Core Design
+## 4. TaskManager 核心设计
 
-### 4.1 Architecture
+### 4.1 架构
 
 ```
 ┌─────────────┐     ┌──────────────┐     ┌───────────────┐
-│  Scheduler   │────▶│  TaskManager  │────▶│  Tokio Spawn  │
-│  (60s loop)  │     │ (in-memory)   │     │  (async tasks)│
+│  调度器      │────▶│  TaskManager  │────▶│  Tokio Spawn  │
+│  (60s 循环)  │     │ (内存)        │     │  (异步任务)    │
 └─────────────┘     │  + Semaphore  │     └───────┬───────┘
-                    │  + task map   │             │
+                    │  + 任务表     │             │
 ┌─────────────┐     │  + broadcast  │             ▼
 │  HTTP API    │────▶│              │     ┌───────────────┐
-│  (manual)    │     └──────────────┘     │  Sync Worker  │
+│  (手动)      │     └──────────────┘     │  Sync Worker  │
 └─────────────┘           │              │  (spawn_      │
                           ▼              │   blocking)   │
                     ┌──────────────┐     └───────┬───────┘
                     │   SQLite     │◀────────────┘
-                    │  (WAL mode)  │
+                    │  (WAL 模式)  │
                     └──────────────┘
 ```
 
@@ -145,75 +151,75 @@ struct RunningTask {
 }
 ```
 
-### 4.4 Submit Flow
+### 4.4 提交流程
 
 ```
-1. Lock running map, check is_item_running → if yes, return Err(AlreadyRunning)
-2. Create SyncTask in DB (status=pending)
-3. Update SyncItem.current_state = 'queued'
-4. Create CancellationToken + RunningTask entry in map
+1. 锁定 running map，检查 is_item_running → 若已运行，返回 Err(AlreadyRunning)
+2. 在 DB 中创建 SyncTask（status=pending）
+3. 更新 SyncItem.current_state = 'queued'
+4. 创建 CancellationToken + RunningTask 条目放入 map
 5. tokio::spawn worker:
    a. semaphore.acquire().await
-   b. Update DB: status=running, started_at=now
-   c. Update SyncItem.current_state = 'syncing'
-   d. Execute sync via spawn_blocking():
-      - Phase changes → progress_tx.send()
-      - Cancel check at each phase boundary
-   e. On completion: transaction (update task + update item)
-   f. Remove from running map
-   g. Release Semaphore permit (drop)
-6. Return Ok(task_id)
+   b. 更新 DB: status=running, started_at=now
+   c. 更新 SyncItem.current_state = 'syncing'
+   d. 通过 spawn_blocking() 执行同步:
+      - Phase 变化 → progress_tx.send()
+      - 在每个 phase 边界检查取消
+   e. 完成时: 事务（更新 task + 更新 item）
+   f. 从 running map 移除
+   g. 释放 Semaphore 许可（drop）
+6. 返回 Ok(task_id)
 ```
 
-### 4.5 Cancel Flow
+### 4.5 取消流程
 
 ```
 1. POST /api/tasks/:id/cancel
-2. Lock running map, find task
-3. Set DB cancel_requested = 1
-4. Trigger CancellationToken
-5. Worker detects cancel at next phase boundary, cleans temp files, writes status=cancelled
+2. 锁定 running map，查找任务
+3. 设置 DB cancel_requested = 1
+4. 触发 CancellationToken
+5. Worker 在下一个 phase 边界检测到取消，清理临时文件，写入 status=cancelled
 ```
 
-## 5. SSE Progress
+## 5. SSE 进度推送
 
-### 5.1 Endpoint
+### 5.1 端点
 
 `GET /api/tasks/:id/events` → `Sse<impl Stream>`
 
-### 5.2 Event Types
+### 5.2 事件类型
 
 ```json
-// Phase change
+// Phase 变化
 { "type": "phase_change", "task_id": "...", "phase": "clone", "current": 0, "total": 1 }
 { "type": "phase_change", "task_id": "...", "phase": "compare", "current": 45, "total": 120 }
 { "type": "phase_change", "task_id": "...", "phase": "download", "current": 3, "total": 8 }
 { "type": "phase_change", "task_id": "...", "phase": "apply", "current": 30, "total": 30 }
 
-// Task completed
+// 任务完成
 { "type": "task_completed", "task_id": "...", "status": "success", "duration_secs": 42, "files_added": 5 }
 { "type": "task_completed", "task_id": "...", "status": "failed", "error": "...", "category": "network" }
 ```
 
-### 5.3 Connection Lifecycle
+### 5.3 连接生命周期
 
-- 30s heartbeat keep-alive
-- Task completed → send final event → close stream
-- Task not found → 404 (task already finished, SSE closed)
-- Client reconnect → re-fetch task status via `GET /api/tasks/:id`
+- 30s 心跳保活
+- 任务完成 → 发送最终事件 → 关闭流
+- 任务未找到 → 404（任务已完成，SSE 已关闭）
+- 客户端重连 → 通过 `GET /api/tasks/:id` 重新获取任务状态
 
-## 6. API Changes
+## 6. API 变更
 
-| Current | New | Change |
-|---------|-----|--------|
-| `POST /api/sync/preview` | Same | Returns 202 + `{ task_id, status: "pending" }` |
-| `POST /api/sync/execute` | Same | Returns 202 + `{ task_id, status: "pending" }` |
-| `POST /api/releases/sync` | Same | Returns 202 + `{ task_id, status: "pending" }` |
-| — | `POST /api/tasks/:id/cancel` | **New**: cancel running task |
-| — | `GET /api/tasks/:id/events` | **New**: SSE stream for task |
-| `GET /api/sync-items/:id` | Same | Response adds `current_state` field |
+| 当前 | 新 | 变更 |
+|------|-----|------|
+| `POST /api/sync/preview` | 同 | 返回 202 + `{ task_id, status: "pending" }` |
+| `POST /api/sync/execute` | 同 | 返回 202 + `{ task_id, status: "pending" }` |
+| `POST /api/releases/sync` | 同 | 返回 202 + `{ task_id, status: "pending" }` |
+| — | `POST /api/tasks/:id/cancel` | **新增**: 取消运行中的任务 |
+| — | `GET /api/tasks/:id/events` | **新增**: 任务的 SSE 流 |
+| `GET /api/sync-items/:id` | 同 | 响应新增 `current_state` 字段 |
 
-### 6.1 Async Preview Flow
+### 6.1 异步 Preview 流程
 
 ```
 1. POST /api/sync/preview  { item_ids: ["id1"] }
@@ -221,206 +227,206 @@ struct RunningTask {
 2. SSE: phase_change { phase: "clone", current: 0, total: 1 }
 3. SSE: phase_change { phase: "compare", current: 45, total: 120 }
 4. SSE: task_completed { status: "success", preview_id: "uuid", preview: {...} }
-5. Frontend shows diff, user confirms
+5. 前端显示 diff，用户确认
 6. POST /api/sync/execute  { preview_id: "uuid" }
    → 202 { task_id: "t2", status: "pending" }
 7. SSE: phase_change { phase: "apply", current: 30, total: 30 }
 8. SSE: task_completed { status: "success", files_added: 5, ... }
 ```
 
-### 6.2 Preview Cache Lifetime
+### 6.2 Preview Cache 生命周期
 
-Extended from 5 minutes to 30 minutes. Execute consumes and deletes the cache entry.
+从 5 分钟延长至 30 分钟。Execute 消费并删除 cache 条目。
 
-### 6.3 Execute Reuses Preview Cache
+### 6.3 Execute 复用 Preview Cache
 
-Execute no longer re-clones. Preview cache directory is preserved until execute consumes it. `TaskHandle` carries the cache path.
+Execute 不再重新 clone。Preview cache 目录保留至 execute 消费。`TaskHandle` 携带 cache 路径。
 
-## 7. Scheduler Coordination
+## 7. 调度器协调
 
-### 7.1 Loop Design
+### 7.1 循环设计
 
 ```
-Scheduler Loop (configurable interval, default 60s):
-  1. list_with_frequency()           ← 1 DB read, ~5ms, connection released
+调度器循环（可配置间隔，默认 60s）:
+  1. list_with_frequency()           ← 1 次 DB 读取，~5ms，连接释放
   2. for item in items:
-     - should_sync_now()?            ← pure in-memory calculation
-     - is_item_running()?            ← Mutex check, ~1µs
+     - should_sync_now()?            ← 纯内存计算
+     - is_item_running()?            ← Mutex 检查，~1µs
      - task_manager.submit(source: Scheduler)
-  3. Loop ends immediately, tasks run concurrently via TaskManager
+  3. 循环立即结束，任务通过 TaskManager 并发运行
 ```
 
-### 7.2 Priority Rules
+### 7.2 优先级规则
 
-| Scenario | Behavior |
-|----------|----------|
-| Item being manually synced | Scheduler skips (current_state != idle) |
-| Item queued by scheduler | Manual sync returns 409 Conflict |
-| Item syncing (any source) | New sync returns 409 + "正在同步中" |
-| User wants force re-sync | Cancel current task first, then submit new |
+| 场景 | 行为 |
+|------|------|
+| Item 正在被手动同步 | 调度器跳过（current_state != idle） |
+| Item 被调度器排队 | 手动同步返回 409 Conflict |
+| Item 正在同步（任何来源） | 新同步返回 409 + "正在同步中" |
+| 用户想强制重新同步 | 先取消当前任务，再提交新任务 |
 
-### 7.3 Resource Control
+### 7.3 资源控制
 
-- Scheduler shares Semaphore with manual sync
-- Each loop submits at most `semaphore.available_permits()` tasks
-- `scheduler_enabled` toggle preserved; running tasks continue after disable
+- 调度器与手动同步共享 Semaphore
+- 每轮最多提交 `semaphore.available_permits()` 个任务
+- `scheduler_enabled` 开关保留；禁用后运行中的任务继续完成
 
-## 8. Quantitative Analysis
+## 8. 定量分析
 
-### 8.1 Concurrency & Throughput
+### 8.1 并发与吞吐量
 
-**SQLite write serialization (WAL mode):**
+**SQLite 写入串行化（WAL 模式）:**
 
-| Concurrent tasks | Writes/sec needed | Burst writes (all finish) | Queue time |
-|------------------|-------------------|---------------------------|------------|
-| 4 | 0.13 | 12 (36ms) | Negligible |
-| 10 | 0.27 | 30 (90ms) | Negligible |
-| 20 | 0.53 | 60 (180ms) | Acceptable |
-| 50 | 1.67 | 150 (450ms) | Noticeable |
-| 100 | 3.33 | 300 (900ms) | **Bottleneck** |
+| 并发任务数 | 需要的写入/秒 | 突发写入（全部完成） | 排队时间 |
+|-----------|--------------|---------------------|----------|
+| 4 | 0.13 | 12（36ms） | 可忽略 |
+| 10 | 0.27 | 30（90ms） | 可忽略 |
+| 20 | 0.53 | 60（180ms） | 可接受 |
+| 50 | 1.67 | 150（450ms） | 明显 |
+| 100 | 3.33 | 300（900ms） | **瓶颈** |
 
-**Real bottleneck is CPU/network/disk, not DB.** Practical SQLite ceiling: ~20-30 concurrent tasks.
+**真实瓶颈是 CPU/网络/磁盘，而非 DB。** SQLite 实际上限: ~20-30 并发任务。
 
-**Throughput by scenario (avg 75s/item, 70% source + 30% release):**
+**按场景的吞吐量（平均 75s/item，70% 源码 + 30% release）:**
 
-| Items | Frequency | Semaphore | Throughput | Time to complete all | Stable? |
-|-------|-----------|-----------|------------|---------------------|---------|
-| 10 | 1h | 4 | 190/hr | 3.2min | Yes |
-| 50 | 1h | 4 | 190/hr | 15.6min | Yes |
-| 100 | 1h | 4 | 190/hr | 31.3min | Yes |
-| 100 | 1h | 10 | 480/hr | 12.5min | Yes |
-| 100 | 5min | 4 | 190/hr | — | **Backlog grows** |
-| 100 | 5min | 10 | 480/hr | — | **Backlog grows** |
+| Items | 频率 | Semaphore | 吞吐量 | 完成全部时间 | 稳定？ |
+|-------|------|-----------|--------|-------------|--------|
+| 10 | 1h | 4 | 190/hr | 3.2min | 是 |
+| 50 | 1h | 4 | 190/hr | 15.6min | 是 |
+| 100 | 1h | 4 | 190/hr | 31.3min | 是 |
+| 100 | 1h | 10 | 480/hr | 12.5min | 是 |
+| 100 | 5min | 4 | 190/hr | — | **积压增长** |
+| 100 | 5min | 10 | 480/hr | — | **积压增长** |
 
-**Optimal Semaphore by workload:**
+**按工作负载的最优 Semaphore:**
 
-| Workload | Optimal permits | Binding constraint |
-|----------|----------------|--------------------|
-| Source sync only | 6-8 | CPU (git clone) |
-| Mixed (70/30) | 4-6 | Network bandwidth |
-| Release-heavy | 3-4 | Memory + bandwidth |
-| **Default** | **4** | Safe conservative |
+| 工作负载 | 最优许可数 | 约束因素 |
+|----------|-----------|---------|
+| 仅源码同步 | 6-8 | CPU（git clone） |
+| 混合（70/30） | 4-6 | 网络带宽 |
+| Release 为主 | 3-4 | 内存 + 带宽 |
+| **默认** | **4** | 保守安全值 |
 
-**Diminishing returns:** 4→8 yields ~1.8× for source, ~1.3× for mixed. 8→16 yields <1.2× for all.
+**收益递减:** 4→8 源码提升 ~1.8×，混合 ~1.3×。8→16 所有场景 <1.2×。
 
-### 8.2 Memory Per Task
+### 8.2 每任务内存
 
-| Component | Current | After fix |
-|-----------|---------|-----------|
-| `files_equal()` | 2 × largest file | 128KB (chunked streaming) |
-| `download_asset()` | 1 × largest asset | 64KB (stream to file) |
-| File lists (HashSet) | 1-5MB | 1-5MB (unchanged) |
-| **Peak at 4 concurrent** | **Up to 8GB** (4×2GB assets) | **~20MB** |
+| 组件 | 当前 | 修复后 |
+|------|------|--------|
+| `files_equal()` | 2 × 最大文件 | 128KB（分块流式） |
+| `download_asset()` | 1 × 最大 asset | 64KB（流式写文件） |
+| 文件列表（HashSet） | 1-5MB | 1-5MB（不变） |
+| **4 并发峰值** | **最高 8GB**（4×2GB asset） | **~20MB** |
 
-### 8.3 Resource Budget Summary
+### 8.3 资源预算汇总
 
-| Resource | Per task | 4 concurrent | 10 concurrent |
-|----------|----------|-------------|---------------|
-| Memory (after fix) | ~5MB | ~20MB | ~50MB |
-| TaskManager overhead | ~200B | ~800B | ~2KB |
-| broadcast channel | 256 × ~200B | Same | Same |
-| DB connections | 1 (momentary) | 2 peak | 2 peak |
-| DB writes | 3 total | 12 total | 30 total |
-| Git processes | 1 | 4 | 10 |
+| 资源 | 每任务 | 4 并发 | 10 并发 |
+|------|--------|--------|---------|
+| 内存（修复后） | ~5MB | ~20MB | ~50MB |
+| TaskManager 开销 | ~200B | ~800B | ~2KB |
+| broadcast channel | 256 × ~200B | 同 | 同 |
+| DB 连接 | 1（瞬时） | 2 峰值 | 2 峰值 |
+| DB 写入 | 3 总计 | 12 总计 | 30 总计 |
+| Git 进程 | 1 | 4 | 10 |
 
-## 9. Database Migration Impact (SQLite → MySQL/PostgreSQL)
+## 9. 数据库迁移影响（SQLite → MySQL/PostgreSQL）
 
-### 9.1 What Works As-Is
+### 9.1 可直接复用的部分
 
-- All repository traits (`repository.rs`) — pure async interfaces
-- Models — plain Rust structs with serde
-- Business logic (`sync.rs`, `releases.rs`, `scheduler.rs`) — no DB coupling
-- HTTP routes — depend on traits, not concrete DB
-- SSE/broadcast — in-memory, DB-independent
-- TaskManager trait — abstract interface
+- 所有 repository trait（`repository.rs`）— 纯异步接口
+- 模型 — 普通 Rust struct + serde
+- 业务逻辑（`sync.rs`、`releases.rs`、`scheduler.rs`）— 无 DB 耦合
+- HTTP 路由 — 依赖 trait 而非具体 DB
+- SSE/broadcast — 内存中，与 DB 无关
+- TaskManager trait — 抽象接口
 
-### 9.2 What Needs Adaptation (Minor)
+### 9.2 需要适配的部分（小幅修改）
 
-| Component | Change | Effort |
-|-----------|--------|--------|
-| `SqliteRepository` → `PgRepository` | Change pool type, row type | Medium |
-| SQL dialect | Placeholders (`?` → `$1`), date functions, upsert syntax | Medium |
-| Connection pool | `max_connections=4` → `20-50` | Low |
-| Migrations | Separate DDL per DB | Medium |
-| `PRAGMA table_info` | → `information_schema` | Low |
+| 组件 | 变更 | 工作量 |
+|------|------|--------|
+| `SqliteRepository` → `PgRepository` | 更改 pool 类型、row 类型 | 中 |
+| SQL 方言 | 占位符（`?` → `$1`）、日期函数、upsert 语法 | 中 |
+| 连接池 | `max_connections=4` → `20-50` | 低 |
+| 迁移 | 每个 DB 单独的 DDL | 中 |
+| `PRAGMA table_info` | → `information_schema` | 低 |
 
-### 9.3 What Needs Redesign (Fundamental)
+### 9.3 需要重新设计的部分（根本性变更）
 
-| Area | SQLite | PG/MySQL | Why fundamental |
-|------|--------|----------|-----------------|
-| Migration system | `sqlx::migrate!()` SQLite DDL | Separate directories per DB | DDL is fundamentally different |
-| TaskManager | In-memory `HashMap` | DB queue with `SELECT FOR UPDATE SKIP LOCKED` | Multi-process worker coordination |
-| SSE | `broadcast::Sender` | PG: `LISTEN/NOTIFY` → broadcast bridge; MySQL: Redis pub/sub | Cross-process event delivery |
+| 领域 | SQLite | PG/MySQL | 为何是根本性的 |
+|------|--------|----------|---------------|
+| 迁移系统 | `sqlx::migrate!()` SQLite DDL | 每个 DB 独立目录 | DDL 根本不同 |
+| TaskManager | 内存 `HashMap` | DB 队列 + `SELECT FOR UPDATE SKIP LOCKED` | 多进程 worker 协调 |
+| SSE | `broadcast::Sender` | PG: `LISTEN/NOTIFY` → broadcast 桥接；MySQL: Redis pub/sub | 跨进程事件传递 |
 
-### 9.4 Forward-Compatible Abstractions (Introduce Now)
+### 9.4 前瞻性抽象（现在引入）
 
-| Abstraction | Purpose | Cost |
-|-------------|---------|------|
-| `TaskManager` trait | Swap InMemory → DbBacked later | Zero-cost |
-| `sql_dialect.rs` | Centralize SQL differences | ~1 day |
-| Split `db.rs` → `db/sqlite.rs` + `db/mod.rs` | Clean backend separation | ~2 hours |
+| 抽象 | 用途 | 成本 |
+|------|------|------|
+| `TaskManager` trait | 后续从 InMemory 切换到 DbBacked | 零成本 |
+| `sql_dialect.rs` | 集中 SQL 差异 | ~1 天 |
+| 拆分 `db.rs` → `db/sqlite.rs` + `db/mod.rs` | 干净的后端分离 | ~2 小时 |
 
-### 9.5 Explicitly NOT Introducing Now
+### 9.5 明确不引入的部分
 
-| What | Why | When |
-|------|-----|------|
-| DB advisory locks | Single-process doesn't need them | Multi-process deployment |
-| `LISTEN/NOTIFY` | Single-process broadcast is fine | Multi-process deployment |
-| `sqlx::AnyPool` | Poor ergonomics, unnecessary complexity | 2+ DB backends actually supported |
-| `RepositoryFactory` trait | Nice-to-have but no concrete need yet | PG support is actually requested |
-| Separate migration directories | Required only when PG DDL is written | PG support is actually requested |
+| 项目 | 原因 | 何时引入 |
+|------|------|----------|
+| DB advisory locks | 单进程不需要 | 多进程部署时 |
+| `LISTEN/NOTIFY` | 单进程 broadcast 足够 | 多进程部署时 |
+| `sqlx::AnyPool` | 体验差，不必要的复杂性 | 实际支持 2+ DB 后端时 |
+| `RepositoryFactory` trait | 锦上添花但无实际需求 | 实际请求 PG 支持时 |
+| 独立迁移目录 | 仅在 PG DDL 编写时需要 | 实际请求 PG 支持时 |
 
-## 10. Startup Reconciliation
+## 10. 启动时一致性恢复
 
-On server start:
+服务器启动时:
 
 ```
-1. Scan sync_tasks WHERE status IN ('pending', 'running')
-2. For each: UPDATE status = 'interrupted', finished_at = now
-3. Scan sync_items WHERE current_state IN ('queued', 'syncing')
-4. For each: UPDATE current_state = 'idle'
-5. Log warning for each reconciled task
+1. 扫描 sync_tasks WHERE status IN ('pending', 'running')
+2. 对每条: UPDATE status = 'interrupted', finished_at = now
+3. 扫描 sync_items WHERE current_state IN ('queued', 'syncing')
+4. 对每条: UPDATE current_state = 'idle'
+5. 为每个恢复的任务记录 warning 日志
 ```
 
-This is safe because:
-- Pending tasks haven't started — no partial state on disk
-- Running tasks may have partial clones/downloads — cache directory is wiped on next `prepare_source()` call
-- No auto-resume — avoids complex state reconstruction
+这是安全的，因为:
+- pending 任务尚未开始 — 磁盘上无部分状态
+- running 任务可能有部分 clone/download — cache 目录在下次 `prepare_source()` 调用时被清除
+- 无自动恢复 — 避免复杂的状态重建
 
-## 11. Critical Bug Fixes (Included in This Change)
+## 11. 关键 Bug 修复（包含在此变更中）
 
-| Bug | Current | Fix |
-|-----|---------|-----|
-| `Command::output()` blocks Tokio | `std::process::Command::output()` in async handlers | `tokio::task::spawn_blocking()` |
-| `files_equal()` reads entire files | `std::fs::read(a) == std::fs::read(b)` | Chunked streaming comparison (64KB) |
-| `download_asset()` loads full asset | `resp.bytes().await` | Stream to file via `resp.chunk()` |
-| No SQLite WAL mode | Default journal mode | `PRAGMA journal_mode=WAL` |
-| DB pool unlimited | Default `cpu_count` connections | `max_connections=4` |
-| `finished_at` never written | `NewSyncTask` doesn't set it | Write on task completion |
-| `resolve_dest_path` in routes | Inaccessible from core | Move to `crates/core/src/paths.rs` |
-| Preview → Execute re-clones | `prepare_source()` wipes and re-clones | Reuse cache directory from preview |
+| Bug | 当前 | 修复 |
+|-----|------|------|
+| `Command::output()` 阻塞 Tokio | async handler 中的 `std::process::Command::output()` | `tokio::task::spawn_blocking()` |
+| `files_equal()` 读取整个文件 | `std::fs::read(a) == std::fs::read(b)` | 分块流式比较（64KB） |
+| `download_asset()` 加载完整 asset | `resp.bytes().await` | 通过 `resp.chunk()` 流式写文件 |
+| 未启用 SQLite WAL | 默认 journal 模式 | `PRAGMA journal_mode=WAL` |
+| DB pool 无限制 | 默认 `cpu_count` 连接 | `max_connections=4` |
+| `finished_at` 从不写入 | `NewSyncTask` 未设置 | 任务完成时写入 |
+| `resolve_dest_path` 在路由中 | 核心层不可访问 | 移至 `crates/core/src/paths.rs` |
+| Preview → Execute 重复 clone | `prepare_source()` 清除并重新 clone | 复用 preview 的 cache 目录 |
 
-## 12. Scope Boundaries
+## 12. 范围边界
 
-### In Scope
+### 在范围内
 
-- TaskManager trait + InMemoryTaskManager implementation
-- Async sync API (202 + task_id)
-- SSE progress endpoint
-- Cancel endpoint
-- Scheduler rewrite via TaskManager
-- SyncItem.current_state field
-- SyncTask new statuses + columns
-- Startup reconciliation
-- All bug fixes listed in Section 11
+- TaskManager trait + InMemoryTaskManager 实现
+- 异步同步 API（202 + task_id）
+- SSE 进度端点
+- 取消端点
+- 调度器通过 TaskManager 重写
+- SyncItem.current_state 字段
+- SyncTask 新状态 + 新列
+- 启动时一致性恢复
+- 第 11 节列出的所有 bug 修复
 - sql_dialect.rs
-- db.rs split into db/sqlite.rs + db/mod.rs
+- db.rs 拆分为 db/sqlite.rs + db/mod.rs
 
-### Out of Scope
+### 在范围外
 
-- Multi-process TaskManager (DbBackedTaskManager)
-- LISTEN/NOTIFY or Redis pub/sub
-- sqlx::AnyPool or RepositoryFactory
-- Separate migration directories per DB
-- Batch sync UI (frontend can submit multiple items, each gets independent task)
-- Scheduler interval configuration UI (configurable in code, not yet in settings UI)
+- 多进程 TaskManager（DbBackedTaskManager）
+- LISTEN/NOTIFY 或 Redis pub/sub
+- sqlx::AnyPool 或 RepositoryFactory
+- 按 DB 分目录的迁移
+- 批量同步 UI（前端可提交多个 item，每个获得独立任务）
+- 调度器间隔配置 UI（代码中可配置，尚不在设置 UI 中）

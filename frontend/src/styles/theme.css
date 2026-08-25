@@ -520,6 +520,16 @@ body {
   color: var(--text-secondary);
 }
 
+.badge-queued {
+  background: var(--warning-subtle);
+  color: var(--warning);
+}
+
+.badge-syncing {
+  background: var(--accent-subtle);
+  color: var(--accent-text);
+}
+
 /* ── Status dots ── */
 .status-dot {
   width: 8px;
