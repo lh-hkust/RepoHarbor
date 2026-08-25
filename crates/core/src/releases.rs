@@ -163,21 +163,32 @@ pub async fn download_asset(
         }
         return Err(SyncError::Other(anyhow::anyhow!("download HTTP {}", status)));
     }
-    let bytes = resp.bytes().await
-        .map_err(|e| SyncError::Network(format!("read body: {}", e)))?;
     if let Some(parent) = dest.parent() {
         std::fs::create_dir_all(parent)
             .map_err(|e| SyncError::Other(anyhow::anyhow!("mkdir: {}", e)))?;
     }
-    std::fs::write(dest, &bytes)
-        .map_err(|e| SyncError::Other(anyhow::anyhow!("write file: {}", e)))?;
+    let mut file = tokio::fs::File::create(dest).await
+        .map_err(|e| SyncError::Other(anyhow::anyhow!("create file: {}", e)))?;
+    let mut stream = resp.bytes_stream();
+    use futures_util::StreamExt;
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|e| SyncError::Network(format!("read chunk: {}", e)))?;
+        tokio::io::AsyncWriteExt::write_all(&mut file, &chunk).await
+            .map_err(|e| SyncError::Other(anyhow::anyhow!("write file: {}", e)))?;
+    }
     Ok(())
 }
 
 fn compute_sha256(path: &Path) -> Option<String> {
-    let bytes = std::fs::read(path).ok()?;
+    use std::io::Read;
+    let mut file = std::fs::File::open(path).ok()?;
     let mut hasher = Sha256::new();
-    hasher.update(&bytes);
+    let mut buf = [0u8; 65536];
+    loop {
+        let n = file.read(&mut buf).ok()?;
+        if n == 0 { break; }
+        hasher.update(&buf[..n]);
+    }
     Some(format!("{:x}", hasher.finalize()))
 }
 

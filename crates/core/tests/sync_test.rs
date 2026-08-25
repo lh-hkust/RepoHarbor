@@ -91,3 +91,80 @@ fn test_no_mass_deletion_under_threshold() {
     let exc = detect_exceptions(&changes, s.path(), d.path());
     assert!(!exc.iter().any(|e| matches!(e, SyncException::MassDeletion { .. })));
 }
+
+#[test]
+fn test_files_equal_large_identical() {
+    let s = tempfile::tempdir().unwrap();
+    let d = tempfile::tempdir().unwrap();
+    let content = "A".repeat(200_000);
+    std::fs::write(s.path().join("big.txt"), &content).unwrap();
+    std::fs::write(d.path().join("big.txt"), &content).unwrap();
+    assert!(compare_trees(s.path(), d.path(), &[]).is_empty());
+}
+
+#[test]
+fn test_files_equal_large_different() {
+    let s = tempfile::tempdir().unwrap();
+    let d = tempfile::tempdir().unwrap();
+    let content_a = "A".repeat(200_000);
+    let mut content_b = "A".repeat(200_000);
+    content_b.replace_range(150_000..150_001, "B");
+    std::fs::write(s.path().join("big.txt"), &content_a).unwrap();
+    std::fs::write(d.path().join("big.txt"), &content_b).unwrap();
+    let changes = compare_trees(s.path(), d.path(), &[]);
+    assert_eq!(changes.len(), 1);
+    assert!(matches!(changes[0].kind, ChangeKind::Modify));
+}
+
+#[test]
+fn test_files_equal_different_size() {
+    let s = tempfile::tempdir().unwrap();
+    let d = tempfile::tempdir().unwrap();
+    std::fs::write(s.path().join("a.txt"), "short").unwrap();
+    std::fs::write(d.path().join("a.txt"), "much longer content").unwrap();
+    let changes = compare_trees(s.path(), d.path(), &[]);
+    assert_eq!(changes.len(), 1);
+    assert!(matches!(changes[0].kind, ChangeKind::Modify));
+}
+
+#[test]
+fn test_prepare_source_reuse_cache() {
+    let repo_dir = create_test_git_repo();
+    commit_file(repo_dir.path(), "file1.txt", "hello");
+
+    let cache_dir = tempfile::tempdir().unwrap();
+    let now = chrono::Utc::now();
+    let item = SyncItem {
+        id: "test-item".to_string(),
+        repo_id: "test-repo".to_string(),
+        dock_id: "test-dock".to_string(),
+        item_type: "git".to_string(),
+        branch: String::new(),
+        source_path: String::new(),
+        mirror: false,
+        proxy: None,
+        exclude_patterns: vec![],
+        release_filter: None,
+        local_path_override: None,
+        sync_frequency: None,
+        last_status: None,
+        last_synced_at: None,
+        last_commit: None,
+        created_at: now,
+        updated_at: now,
+        current_state: "active".to_string(),
+    };
+
+    let repo_url = repo_dir.path().to_string_lossy().to_string();
+
+    let (_source_dir1, commit1) = prepare_source(
+        &item, &repo_url, cache_dir.path(), None, false,
+    ).unwrap();
+
+    let (_source_dir2, commit2) = prepare_source(
+        &item, &repo_url, cache_dir.path(), None, true,
+    ).unwrap();
+
+    assert_eq!(commit1, commit2);
+    assert!(!commit1.is_empty());
+}
