@@ -249,18 +249,138 @@ impl TaskManager for InMemoryTaskManager {
 
     async fn submit_preview(
         &self,
-        _item_id: String,
-        _source: TaskSource,
+        item_id: String,
+        source: TaskSource,
     ) -> Result<String, TaskError> {
-        todo!("implement preview worker — clone + compare, store in preview_cache, emit preview in TaskCompleted")
+        let item_db: &dyn SyncItemRepository = &*self.db;
+        let item = item_db
+            .get(&item_id)
+            .await?
+            .ok_or_else(|| TaskError::NotFound(format!("Item {} not found", item_id)))?;
+
+        let source_str = source.to_string();
+        let task_db: &dyn SyncTaskRepository = &*self.db;
+        let task = task_db
+            .create(NewSyncTask {
+                sync_item_id: item_id.clone(),
+                dock_id: Some(item.dock_id.clone()),
+                status: "pending".to_string(),
+                commit: None,
+                files_added: 0,
+                files_modified: 0,
+                files_deleted: 0,
+                error_message: None,
+                error_category: None,
+                source: source_str,
+            })
+            .await?;
+        item_db.update_current_state(&item_id, "queued").await?;
+
+        let cancel_token = CancellationToken::new();
+        {
+            let mut running = self.running.lock().await;
+            if running.values().any(|t| t.item_id == item_id) {
+                let _ = task_db
+                    .update_task_status(&task.id, "cancelled", None, None, None, None, None, None, None)
+                    .await;
+                return Err(TaskError::AlreadyRunning(item_id));
+            }
+            running.insert(task.id.clone(), RunningTask {
+                item_id: item_id.clone(),
+                cancel_token: cancel_token.clone(),
+                started_at: chrono::Utc::now(),
+                task_id: task.id.clone(),
+                source: source.to_string(),
+            });
+        }
+
+        let tm_ref = self.clone_for_spawn();
+        let tid = task.id.clone();
+        tokio::spawn(async move {
+            struct CleanupGuard {
+                tm_ref: InMemoryTaskManagerRef,
+                task_id: String,
+            }
+            impl Drop for CleanupGuard {
+                fn drop(&mut self) {
+                    if let Ok(mut running) = self.tm_ref.running.try_lock() {
+                        running.remove(&self.task_id);
+                    }
+                }
+            }
+            let _guard = CleanupGuard { tm_ref: tm_ref.clone(), task_id: tid.clone() };
+            tm_ref.run_preview_worker(tid, item_id, cancel_token).await;
+        });
+
+        Ok(task.id)
     }
 
     async fn submit_release(
         &self,
-        _item_id: String,
-        _source: TaskSource,
+        item_id: String,
+        source: TaskSource,
     ) -> Result<String, TaskError> {
-        todo!("implement release worker — fetch_releases + download_asset streaming")
+        let item_db: &dyn SyncItemRepository = &*self.db;
+        let item = item_db
+            .get(&item_id)
+            .await?
+            .ok_or_else(|| TaskError::NotFound(format!("Item {} not found", item_id)))?;
+
+        let source_str = source.to_string();
+        let task_db: &dyn SyncTaskRepository = &*self.db;
+        let task = task_db
+            .create(NewSyncTask {
+                sync_item_id: item_id.clone(),
+                dock_id: Some(item.dock_id.clone()),
+                status: "pending".to_string(),
+                commit: None,
+                files_added: 0,
+                files_modified: 0,
+                files_deleted: 0,
+                error_message: None,
+                error_category: None,
+                source: source_str,
+            })
+            .await?;
+        item_db.update_current_state(&item_id, "queued").await?;
+
+        let cancel_token = CancellationToken::new();
+        {
+            let mut running = self.running.lock().await;
+            if running.values().any(|t| t.item_id == item_id) {
+                let _ = task_db
+                    .update_task_status(&task.id, "cancelled", None, None, None, None, None, None, None)
+                    .await;
+                return Err(TaskError::AlreadyRunning(item_id));
+            }
+            running.insert(task.id.clone(), RunningTask {
+                item_id: item_id.clone(),
+                cancel_token: cancel_token.clone(),
+                started_at: chrono::Utc::now(),
+                task_id: task.id.clone(),
+                source: source.to_string(),
+            });
+        }
+
+        let tm_ref = self.clone_for_spawn();
+        let tid = task.id.clone();
+        tokio::spawn(async move {
+            struct CleanupGuard {
+                tm_ref: InMemoryTaskManagerRef,
+                task_id: String,
+            }
+            impl Drop for CleanupGuard {
+                fn drop(&mut self) {
+                    if let Ok(mut running) = self.tm_ref.running.try_lock() {
+                        running.remove(&self.task_id);
+                    }
+                }
+            }
+            let _guard = CleanupGuard { tm_ref: tm_ref.clone(), task_id: tid.clone() };
+            tm_ref.run_release_worker(tid, item_id, cancel_token).await;
+        });
+
+        Ok(task.id)
     }
 
     async fn cancel(&self, task_id: &str) -> Result<(), TaskError> {
@@ -445,8 +565,9 @@ impl InMemoryTaskManagerRef {
         let item_clone = item.clone();
         let repo_url = repo.url.clone();
         let proxy_clone = proxy.map(|s| s.to_string());
+        let reuse = self.preview_cache.lock().await.values().any(|c| c.item_id == item_id);
         let (source_dir, commit) = tokio::task::spawn_blocking(move || {
-            crate::sync::prepare_source(&item_clone, &repo_url, &cache_dir, proxy_clone.as_deref(), false)
+            crate::sync::prepare_source(&item_clone, &repo_url, &cache_dir, proxy_clone.as_deref(), reuse)
         })
         .await
         .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("spawn_blocking: {}", e)))??;
@@ -502,6 +623,333 @@ impl InMemoryTaskManagerRef {
         });
 
         let _ = item_db.update_status(item_id, "success", Some(&commit)).await;
+        Ok(result)
+    }
+
+    async fn run_preview_worker(
+        &self,
+        task_id: String,
+        item_id: String,
+        cancel_token: CancellationToken,
+    ) {
+        let _permit = self.semaphore.acquire().await;
+        let item_db: &dyn SyncItemRepository = &*self.db;
+        let task_db: &dyn SyncTaskRepository = &*self.db;
+        let now = chrono::Utc::now().to_rfc3339();
+        let _ = task_db
+            .update_task_status(&task_id, "running", Some(&now), None, None, None, None, None, None)
+            .await;
+        let _ = item_db.update_current_state(&item_id, "syncing").await;
+
+        let started_at = self
+            .running
+            .lock()
+            .await
+            .get(&task_id)
+            .map(|t| t.started_at)
+            .unwrap_or_else(chrono::Utc::now);
+        let result = self.execute_preview_phases(&task_id, &item_id, &cancel_token).await;
+        let finished_at = chrono::Utc::now();
+        let duration = chrono::Utc::now()
+            .signed_duration_since(started_at)
+            .num_seconds() as u64;
+
+        match result {
+            Ok((preview_id, preview_json, changes, exceptions, commit, source_dir)) => {
+                let cached = CachedPreview {
+                    preview_id: uuid::Uuid::parse_str(&preview_id).unwrap_or_else(|_| uuid::Uuid::new_v4()),
+                    item_id: item_id.clone(),
+                    commit: commit.clone(),
+                    cache_dir: source_dir.clone(),
+                    changes: changes.clone(),
+                    exceptions: exceptions.clone(),
+                    created_at: finished_at,
+                    expires_at: finished_at + chrono::Duration::minutes(30),
+                };
+                self.preview_cache.lock().await.insert(
+                    uuid::Uuid::parse_str(&preview_id).unwrap_or_else(|_| uuid::Uuid::new_v4()),
+                    cached,
+                );
+                let _ = task_db
+                    .update_task_status(
+                        &task_id, "success", Some(&finished_at.to_rfc3339()),
+                        None, None, None, None, None, None,
+                    )
+                    .await;
+                let _ = item_db.update_current_state(&item_id, "idle").await;
+                let _ = self.progress_tx.send(TaskEvent::TaskCompleted {
+                    task_id: task_id.clone(),
+                    status: "success".to_string(),
+                    duration_secs: duration,
+                    files_added: None,
+                    files_modified: None,
+                    files_deleted: None,
+                    error: None,
+                    category: None,
+                    preview_id: Some(preview_id),
+                    preview: Some(preview_json),
+                });
+            }
+            Err(e) => {
+                let err_msg = e.to_string();
+                let category = e.category().to_string();
+                let _ = task_db
+                    .update_task_status(
+                        &task_id, "failed", Some(&finished_at.to_rfc3339()),
+                        None, None, None, Some(&err_msg), Some(&category), None,
+                    )
+                    .await;
+                let _ = item_db.update_status(&item_id, "failed", None).await;
+                let _ = item_db.update_current_state(&item_id, "error").await;
+                let _ = self.progress_tx.send(TaskEvent::TaskCompleted {
+                    task_id: task_id.clone(),
+                    status: "failed".to_string(),
+                    duration_secs: duration,
+                    files_added: None,
+                    files_modified: None,
+                    files_deleted: None,
+                    error: Some(err_msg),
+                    category: Some(category),
+                    preview_id: None,
+                    preview: None,
+                });
+            }
+        }
+        self.running.lock().await.remove(&task_id);
+    }
+
+    async fn execute_preview_phases(
+        &self,
+        task_id: &str,
+        item_id: &str,
+        cancel_token: &CancellationToken,
+    ) -> Result<(String, serde_json::Value, Vec<PreviewChange>, Vec<crate::error::SyncException>, String, PathBuf), crate::error::SyncError> {
+        let item_db: &dyn SyncItemRepository = &*self.db;
+        let item = item_db
+            .get(item_id)
+            .await
+            .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("db: {}", e)))?
+            .ok_or_else(|| crate::error::SyncError::Other(anyhow::anyhow!("item not found")))?;
+
+        let repo_db: &dyn GitRepoRepository = &*self.db;
+        let repo = repo_db
+            .get(&item.repo_id)
+            .await
+            .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("db: {}", e)))?
+            .ok_or_else(|| crate::error::SyncError::Other(anyhow::anyhow!("repo not found")))?;
+
+        let dock_db: &dyn DockRepository = &*self.db;
+        let dock = dock_db
+            .get(&item.dock_id)
+            .await
+            .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("db: {}", e)))?
+            .ok_or_else(|| crate::error::SyncError::Other(anyhow::anyhow!("dock not found")))?;
+
+        let default_proxy = self.settings.read().unwrap_or_else(|e| e.into_inner()).default_proxy.clone();
+        let proxy = item.proxy.as_deref().or_else(|| default_proxy.as_deref());
+
+        let _ = self.progress_tx.send(TaskEvent::PhaseChange {
+            task_id: task_id.to_string(),
+            phase: "clone".to_string(),
+            current: 0,
+            total: 1,
+        });
+        if cancel_token.is_cancelled() {
+            return Err(crate::error::SyncError::Other(anyhow::anyhow!("cancelled")));
+        }
+
+        let cache_dir = self.cache_dir.clone();
+        let item_clone = item.clone();
+        let repo_url = repo.url.clone();
+        let proxy_clone = proxy.map(|s| s.to_string());
+        let (source_dir, commit) = tokio::task::spawn_blocking(move || {
+            crate::sync::prepare_source(&item_clone, &repo_url, &cache_dir, proxy_clone.as_deref(), false)
+        })
+        .await
+        .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("spawn_blocking: {}", e)))??;
+
+        let _ = self.progress_tx.send(TaskEvent::PhaseChange {
+            task_id: task_id.to_string(),
+            phase: "clone".to_string(),
+            current: 1,
+            total: 1,
+        });
+
+        if cancel_token.is_cancelled() {
+            return Err(crate::error::SyncError::Other(anyhow::anyhow!("cancelled")));
+        }
+        let dest_dir = crate::paths::resolve_dest_path(&dock, &repo, &item);
+        let source_dir_clone = source_dir.clone();
+        let dest_dir_clone = dest_dir.clone();
+        let excludes = item.exclude_patterns.clone();
+        let changes = tokio::task::spawn_blocking(move || {
+            crate::sync::compare_trees(&source_dir_clone, &dest_dir_clone, &excludes)
+        })
+        .await
+        .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("spawn_blocking: {}", e)))?;
+
+        let total_changes = changes.len() as u64;
+        let _ = self.progress_tx.send(TaskEvent::PhaseChange {
+            task_id: task_id.to_string(),
+            phase: "compare".to_string(),
+            current: total_changes,
+            total: total_changes,
+        });
+
+        let source_dir_clone2 = source_dir.clone();
+        let dest_dir_clone2 = dest_dir.clone();
+        let changes_for_exceptions = changes.clone();
+        let exceptions = tokio::task::spawn_blocking(move || {
+            crate::sync::detect_exceptions(&changes_for_exceptions, &source_dir_clone2, &dest_dir_clone2)
+        })
+        .await
+        .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("spawn_blocking: {}", e)))?;
+
+        let preview_id = uuid::Uuid::new_v4().to_string();
+        let preview_json = serde_json::json!({
+            "changes": &changes,
+            "exceptions": &exceptions,
+        });
+
+        Ok((preview_id, preview_json, changes, exceptions, commit, source_dir))
+    }
+
+    async fn run_release_worker(
+        &self,
+        task_id: String,
+        item_id: String,
+        cancel_token: CancellationToken,
+    ) {
+        let _permit = self.semaphore.acquire().await;
+        let item_db: &dyn SyncItemRepository = &*self.db;
+        let task_db: &dyn SyncTaskRepository = &*self.db;
+        let now = chrono::Utc::now().to_rfc3339();
+        let _ = task_db
+            .update_task_status(&task_id, "running", Some(&now), None, None, None, None, None, None)
+            .await;
+        let _ = item_db.update_current_state(&item_id, "syncing").await;
+
+        let started_at = self
+            .running
+            .lock()
+            .await
+            .get(&task_id)
+            .map(|t| t.started_at)
+            .unwrap_or_else(chrono::Utc::now);
+        let result = self.execute_release_phases(&task_id, &item_id, &cancel_token).await;
+        let finished_at = chrono::Utc::now();
+        let duration = chrono::Utc::now()
+            .signed_duration_since(started_at)
+            .num_seconds() as u64;
+
+        match result {
+            Ok(sync_result) => {
+                let _ = task_db
+                    .update_task_status(
+                        &task_id, "success", Some(&finished_at.to_rfc3339()),
+                        Some(sync_result.files_added as i64),
+                        Some(sync_result.files_modified as i64),
+                        Some(sync_result.files_deleted as i64),
+                        None, None, None,
+                    )
+                    .await;
+                let _ = item_db.update_current_state(&item_id, "idle").await;
+                let _ = self.progress_tx.send(TaskEvent::TaskCompleted {
+                    task_id: task_id.clone(),
+                    status: "success".to_string(),
+                    duration_secs: duration,
+                    files_added: Some(sync_result.files_added as u64),
+                    files_modified: Some(sync_result.files_modified as u64),
+                    files_deleted: Some(sync_result.files_deleted as u64),
+                    error: None,
+                    category: None,
+                    preview_id: None,
+                    preview: None,
+                });
+            }
+            Err(e) => {
+                let err_msg = e.to_string();
+                let category = e.category().to_string();
+                let _ = task_db
+                    .update_task_status(
+                        &task_id, "failed", Some(&finished_at.to_rfc3339()),
+                        None, None, None, Some(&err_msg), Some(&category), None,
+                    )
+                    .await;
+                let _ = item_db.update_status(&item_id, "failed", None).await;
+                let _ = item_db.update_current_state(&item_id, "error").await;
+                let _ = self.progress_tx.send(TaskEvent::TaskCompleted {
+                    task_id: task_id.clone(),
+                    status: "failed".to_string(),
+                    duration_secs: duration,
+                    files_added: None,
+                    files_modified: None,
+                    files_deleted: None,
+                    error: Some(err_msg),
+                    category: Some(category),
+                    preview_id: None,
+                    preview: None,
+                });
+            }
+        }
+        self.running.lock().await.remove(&task_id);
+    }
+
+    async fn execute_release_phases(
+        &self,
+        task_id: &str,
+        item_id: &str,
+        cancel_token: &CancellationToken,
+    ) -> Result<SyncResult, crate::error::SyncError> {
+        let item_db: &dyn SyncItemRepository = &*self.db;
+        let item = item_db
+            .get(item_id)
+            .await
+            .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("db: {}", e)))?
+            .ok_or_else(|| crate::error::SyncError::Other(anyhow::anyhow!("item not found")))?;
+
+        let repo_db: &dyn GitRepoRepository = &*self.db;
+        let repo = repo_db
+            .get(&item.repo_id)
+            .await
+            .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("db: {}", e)))?
+            .ok_or_else(|| crate::error::SyncError::Other(anyhow::anyhow!("repo not found")))?;
+
+        let dock_db: &dyn DockRepository = &*self.db;
+        let dock = dock_db
+            .get(&item.dock_id)
+            .await
+            .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("db: {}", e)))?
+            .ok_or_else(|| crate::error::SyncError::Other(anyhow::anyhow!("dock not found")))?;
+
+        let default_proxy = self.settings.read().unwrap_or_else(|e| e.into_inner()).default_proxy.clone();
+        let proxy = item.proxy.as_deref().or_else(|| default_proxy.as_deref());
+
+        let _ = self.progress_tx.send(TaskEvent::PhaseChange {
+            task_id: task_id.to_string(),
+            phase: "download".to_string(),
+            current: 0,
+            total: 1,
+        });
+
+        if cancel_token.is_cancelled() {
+            return Err(crate::error::SyncError::Other(anyhow::anyhow!("cancelled")));
+        }
+
+        let dest_dir = crate::paths::resolve_dest_path(&dock, &repo, &item);
+        let filter = item.release_filter.unwrap_or_default();
+        let result = crate::releases::sync_releases(
+            &repo.owner, &repo.repo, &filter, &dest_dir, proxy,
+        ).await?;
+
+        let _ = self.progress_tx.send(TaskEvent::PhaseChange {
+            task_id: task_id.to_string(),
+            phase: "download".to_string(),
+            current: (result.files_added + result.files_modified + result.files_deleted) as u64,
+            total: (result.files_added + result.files_modified + result.files_deleted) as u64,
+        });
+
+        let _ = item_db.update_status(item_id, "success", None).await;
         Ok(result)
     }
 }
