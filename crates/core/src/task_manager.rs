@@ -62,6 +62,15 @@ pub enum TaskEvent {
     },
 }
 
+impl TaskEvent {
+    pub fn task_id(&self) -> &str {
+        match self {
+            TaskEvent::PhaseChange { task_id, .. } => task_id,
+            TaskEvent::TaskCompleted { task_id, .. } => task_id,
+        }
+    }
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum TaskError {
     #[error("item {0} is already running")]
