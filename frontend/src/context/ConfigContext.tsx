@@ -25,6 +25,7 @@ interface ConfigState {
   refreshSyncItems: (repoId?: string) => Promise<void>;
   refreshSyncTasks: (itemId: string) => Promise<void>;
   refreshScheduler: () => Promise<void>;
+  updateSyncItemState: (itemId: string, currentState: string) => void;
 
   lang: Lang;
   setLang: (lang: Lang) => void;
@@ -91,6 +92,10 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const updateSyncItemState = (itemId: string, currentState: string) => {
+    setSyncItems(prev => prev.map(si => si.id === itemId ? { ...si, current_state: currentState } : si));
+  };
+
   const setLang = (l: Lang) => {
     setLangState(l);
     localStorage.setItem('lang', l);
@@ -128,6 +133,7 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
         if (id) refreshSyncTasks(id);
       },
       refresh, refreshRepositories, refreshSyncItems, refreshSyncTasks, refreshScheduler,
+      updateSyncItemState,
       lang, setLang, t,
       view, setView,
     }}>
