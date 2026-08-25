@@ -799,6 +799,9 @@ impl InMemoryTaskManagerRef {
         let source_dir_clone2 = source_dir.clone();
         let dest_dir_clone2 = dest_dir.clone();
         let changes_for_exceptions = changes.clone();
+        if cancel_token.is_cancelled() {
+            return Err(crate::error::SyncError::Other(anyhow::anyhow!("cancelled")));
+        }
         let exceptions = tokio::task::spawn_blocking(move || {
             crate::sync::detect_exceptions(&changes_for_exceptions, &source_dir_clone2, &dest_dir_clone2)
         })
