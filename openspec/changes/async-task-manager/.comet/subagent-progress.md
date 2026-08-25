@@ -16,12 +16,12 @@
 | 4 | Bug 修复 (流式比较/下载/spawn_blocking/cache复用) | DONE | impl+review | 1578cdd |
 | 5 | InMemoryTaskManager 实现 | DONE | impl+review+fix | a1e13e2+713f8ac |
 | 6 | 异步同步 API 重写 (202 + task_id) | DONE | impl+review+fix | 0667896+ed81cd3 |
-| 7 | Cancel & SSE 端点 | IN_PROGRESS | - | - |
-| 8 | 调度器重写 (通过 TaskManager 提交) | PENDING | - | - |
-| 9 | 启动时孤儿任务清理 | PENDING | - | - |
-| 10 | 前端适配 (SSE, cancel, current_state, 409) | PENDING | - | - |
-| 11 | 依赖与构建验证 | PENDING | - | - |
-| 12 | 集成测试 (7个场景) | PENDING | - | - |
+| 7 | Cancel & SSE 端点 | DONE | impl+review+fix | 3571efb+c5c6ba7 |
+| 8 | 调度器重写 (通过 TaskManager 提交) | DONE | impl | a69f5a6 |
+| 9 | 启动时孤儿任务清理 | DONE | impl | 346ca46 |
+| 10 | 前端适配 (SSE, cancel, current_state, 409) | DONE | impl+review | 8718cd9 |
+| 11 | 依赖与构建验证 | DONE | direct | - |
+| 12 | 集成测试 (7个场景) | DONE | impl | e59d90e |
 
 ## Risk Signals (for per-task review triggering)
 
