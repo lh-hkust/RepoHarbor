@@ -15,8 +15,8 @@
 | 3 | sql_dialect.rs, paths.rs 迁移, db.rs 拆分 | DONE | impl+review | e44c65f |
 | 4 | Bug 修复 (流式比较/下载/spawn_blocking/cache复用) | DONE | impl+review | 1578cdd |
 | 5 | InMemoryTaskManager 实现 | DONE | impl+review+fix | a1e13e2+713f8ac |
-| 6 | 异步同步 API 重写 (202 + task_id) | IN_PROGRESS | - | - |
-| 7 | Cancel & SSE 端点 | PENDING | - | - |
+| 6 | 异步同步 API 重写 (202 + task_id) | DONE | impl+review+fix | 0667896+ed81cd3 |
+| 7 | Cancel & SSE 端点 | IN_PROGRESS | - | - |
 | 8 | 调度器重写 (通过 TaskManager 提交) | PENDING | - | - |
 | 9 | 启动时孤儿任务清理 | PENDING | - | - |
 | 10 | 前端适配 (SSE, cancel, current_state, 409) | PENDING | - | - |
