@@ -35,7 +35,6 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         .route("/api/items/:id/destinations/:dest_id", patch(destinations::update_destination).delete(destinations::delete_destination))
         .route("/api/sync/preview", post(sync::preview))
         .route("/api/sync/execute", post(sync::execute))
-        .route("/api/sync/cancel", post(sync::cancel))
         .route("/api/releases/list", get(releases::list_releases))
         .route("/api/releases/sync", post(releases::sync_releases))
         .route("/api/docks", get(docks::list_docks).post(docks::create_dock))
