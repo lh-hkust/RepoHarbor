@@ -1,6 +1,6 @@
 workflow: full
 language: zh-CN
-phase: build
+phase: archive
 context_compression: off
 build_mode: subagent-driven-development
 build_pause: null
@@ -13,11 +13,11 @@ auto_transition: true
 base_ref: 79dfc5e51dc7be13552348029c66f94299de1214
 design_doc: docs/superpowers/specs/2026-08-17-core-sync-engine-technical-design.md
 plan: docs/superpowers/plans/2026-08-17-core-sync-engine.md
-verify_result: pending
-verification_report: null
-branch_status: pending
+verify_result: pass
+verification_report: docs/superpowers/reports/2026-08-17-core-sync-engine-verification.md
+branch_status: handled
 created_at: 2026-08-14
-verified_at: null
+verified_at: 2026-08-25
 archived: false
 direct_override: null
 handoff_context: openspec/changes/core-sync-engine/.comet/handoff/design-context.json
