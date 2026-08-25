@@ -11,12 +11,20 @@ pub mod error;
 pub mod docks;
 pub mod repositories;
 pub mod tasks;
+pub mod task_events;
 pub mod scheduler;
 
 use axum::Router;
 use axum::routing::{get, post, delete, patch};
 use std::sync::Arc;
+use serde::Serialize;
 use crate::state::AppState;
+
+#[derive(Serialize)]
+pub struct TaskSubmitResponse {
+    pub task_id: String,
+    pub status: String,
+}
 
 pub fn create_router(state: Arc<AppState>) -> Router {
     Router::new()
@@ -35,7 +43,6 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         .route("/api/items/:id/destinations/:dest_id", patch(destinations::update_destination).delete(destinations::delete_destination))
         .route("/api/sync/preview", post(sync::preview))
         .route("/api/sync/execute", post(sync::execute))
-        .route("/api/sync/cancel", post(sync::cancel))
         .route("/api/releases/list", get(releases::list_releases))
         .route("/api/releases/sync", post(releases::sync_releases))
         .route("/api/docks", get(docks::list_docks).post(docks::create_dock))
@@ -45,6 +52,8 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         .route("/api/repositories", get(repositories::list_repositories).post(repositories::create_repository))
         .route("/api/repositories/:id", get(repositories::get_repository).delete(repositories::delete_repository))
         .route("/api/sync-tasks", get(tasks::list_tasks))
+        .route("/api/tasks/:id/cancel", post(task_events::cancel_task))
+        .route("/api/tasks/:id/events", get(task_events::task_events))
         .route("/api/logs/cleanup", post(tasks::cleanup_logs))
         .route("/api/logs/stats", get(tasks::logs_stats))
         .route("/api/sync-items", post(items::create_item).get(items::list_items))

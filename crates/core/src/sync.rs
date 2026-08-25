@@ -8,8 +8,18 @@ use crate::models::{ChangeKind, PreviewChange, SyncItem, SyncResult};
 
 const HARDCODED_EXCLUSIONS: &[&str] = &["node_modules", ".DS_Store"];
 
-pub fn prepare_source(item: &SyncItem, repo_url: &str, cache_dir: &Path, proxy: Option<&str>) -> Result<(PathBuf, String), SyncError> {
+pub fn prepare_source(item: &SyncItem, repo_url: &str, cache_dir: &Path, proxy: Option<&str>, reuse_cache: bool) -> Result<(PathBuf, String), SyncError> {
     let item_cache_dir = cache_dir.join(&item.id);
+    if reuse_cache && item_cache_dir.exists() {
+        let git = GitCommand::new(None);
+        let commit = git.rev_parse_head(&item_cache_dir)?;
+        let source_dir = if item.source_path.is_empty() {
+            item_cache_dir
+        } else {
+            item_cache_dir.join(&item.source_path)
+        };
+        return Ok((source_dir, commit));
+    }
     if item_cache_dir.exists() {
         std::fs::remove_dir_all(&item_cache_dir).map_err(|e| SyncError::Other(anyhow::anyhow!("cache dir cleanup: {}", e)))?;
     }
@@ -60,7 +70,21 @@ fn files_equal(a: &Path, b: &Path) -> bool {
     match (std::fs::metadata(a), std::fs::metadata(b)) {
         (Ok(ma), Ok(mb)) => {
             if ma.len() != mb.len() { return false; }
-            std::fs::read(a).unwrap_or_default() == std::fs::read(b).unwrap_or_default()
+            match (std::fs::File::open(a), std::fs::File::open(b)) {
+                (Ok(mut fa), Ok(mut fb)) => {
+                    use std::io::Read;
+                    let mut buf_a = [0u8; 65536];
+                    let mut buf_b = [0u8; 65536];
+                    loop {
+                        let na = fa.read(&mut buf_a).unwrap_or(0);
+                        let nb = fb.read(&mut buf_b).unwrap_or(0);
+                        if na == 0 && nb == 0 { return true; }
+                        if na != nb { return false; }
+                        if buf_a[..na] != buf_b[..nb] { return false; }
+                    }
+                }
+                _ => false,
+            }
         }
         _ => false,
     }
