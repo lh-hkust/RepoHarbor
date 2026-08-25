@@ -11,6 +11,7 @@ pub trait DockRepository: Send + Sync {
     async fn list(&self) -> Result<Vec<Dock>, DbError>;
     async fn get(&self, id: &str) -> Result<Option<Dock>, DbError>;
     async fn update(&self, id: &str, patch: DockPatch) -> Result<Dock, DbError>;
+    async fn remove_all_repos(&self, dock_id: &str) -> Result<(), DbError>;
 }
 
 #[async_trait]
@@ -33,6 +34,8 @@ pub trait SyncItemRepository: Send + Sync {
     async fn list(&self, filter: ItemFilter) -> Result<Vec<SyncItem>, DbError>;
     async fn update(&self, id: &str, patch: ItemPatch) -> Result<SyncItem, DbError>;
     async fn delete(&self, id: &str) -> Result<(), DbError>;
+    async fn delete_by_dock(&self, dock_id: &str) -> Result<u64, DbError>;
+    async fn count_by_dock(&self, dock_id: &str) -> Result<i64, DbError>;
     async fn move_item(&self, id: &str, target_dock_id: &str, move_files: bool) -> Result<(), DbError>;
     async fn update_status(&self, id: &str, status: &str, commit: Option<&str>) -> Result<(), DbError>;
     async fn list_with_frequency(&self) -> Result<Vec<SyncItem>, DbError>;
@@ -50,6 +53,10 @@ pub trait SyncTaskRepository: Send + Sync {
     async fn set_cancel_requested(&self, id: &str) -> Result<(), DbError>;
     async fn find_orphaned(&self) -> Result<Vec<SyncTask>, DbError>;
     async fn mark_interrupted(&self, ids: &[String]) -> Result<(), DbError>;
+    async fn delete_by_item(&self, item_id: &str) -> Result<u64, DbError>;
+    async fn delete_by_dock(&self, dock_id: &str) -> Result<u64, DbError>;
+    async fn count_by_item(&self, item_id: &str) -> Result<i64, DbError>;
+    async fn count_by_dock(&self, dock_id: &str) -> Result<i64, DbError>;
 }
 
 #[async_trait]
