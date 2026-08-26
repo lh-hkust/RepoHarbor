@@ -5,7 +5,7 @@ use crate::state::AppState;
 use crate::routes::error::ApiError;
 use repoharbor_core::models::*;
 use repoharbor_core::repository::{DatabaseRepository, DockRepository, GitRepoRepository, SyncItemRepository, SyncTaskRepository};
-use repoharbor_core::task_manager::TaskManager;
+use repoharbor_core::paths;
 
 #[derive(Deserialize)]
 pub struct CreateDockRequest {
@@ -22,7 +22,7 @@ pub async fn create_dock(State(state): State<Arc<AppState>>, Json(req): Json<Cre
     let dock = db.create(&req.name, &req.root_path, &naming).await?;
     if let Some(proxy) = req.default_proxy {
         let patch = DockPatch { name: None, root_path: None, naming_strategy: None,
-            default_proxy: Some(Some(proxy)), default_sync_frequency: req.default_sync_frequency.map(Some), apply_to: None };
+            default_proxy: Some(Some(proxy)), default_sync_frequency: req.default_sync_frequency.map(Some), move_files: None };
         return Ok(Json(db.update(&dock.id, patch).await?));
     }
     Ok(Json(dock))
@@ -38,9 +38,314 @@ pub async fn get_dock(State(state): State<Arc<AppState>>, Path(id): Path<String>
     Ok(Json(db.get(&id).await?.ok_or_else(|| ApiError::NotFound(format!("Dock {} not found", id)))?))
 }
 
-pub async fn update_dock(State(state): State<Arc<AppState>>, Path(id): Path<String>, Json(patch): Json<DockPatch>) -> Result<Json<Dock>, ApiError> {
-    let db: &dyn DockRepository = &*state.db;
-    Ok(Json(db.update(&id, patch).await?))
+pub async fn update_dock(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Json(patch): Json<DockPatch>,
+) -> Result<Json<DockUpdateResponse>, ApiError> {
+    let db = &*state.db;
+    let task_mgr = &state.task_manager;
+
+    let existing = DockRepository::get(db, &id).await?
+        .ok_or_else(|| ApiError::NotFound(format!("Dock {} not found", id)))?;
+
+    let new_root_path = patch.root_path.clone().unwrap_or_else(|| existing.root_path.clone());
+    let new_naming_strategy = patch.naming_strategy.clone().unwrap_or_else(|| existing.naming_strategy.clone());
+    let root_path_changed = new_root_path != existing.root_path;
+    let naming_strategy_changed = new_naming_strategy != existing.naming_strategy;
+    let dangerous_changed = root_path_changed || naming_strategy_changed;
+
+    if !dangerous_changed {
+        let updated_dock = DockRepository::update(db, &id, patch).await?;
+        return Ok(Json(DockUpdateResponse { dock: updated_dock, migration_summary: None }));
+    }
+
+    if root_path_changed {
+        let all_docks = DockRepository::list(db).await?;
+        for d in &all_docks {
+            if d.id != id && d.root_path == new_root_path {
+                return Err(ApiError::Conflict(format!("root_path '{}' is already used by another dock", new_root_path)));
+            }
+        }
+    }
+
+    let items = SyncItemRepository::list(db, ItemFilter { dock_id: Some(id.clone()), repo_id: None, status: None }).await?;
+
+    let new_dock = Dock {
+        root_path: new_root_path.clone(),
+        naming_strategy: new_naming_strategy.clone(),
+        ..existing.clone()
+    };
+
+    for item in &items {
+        if item.local_path_override.is_some() {
+            continue;
+        }
+        let repo = GitRepoRepository::get(db, &item.repo_id).await?
+            .ok_or_else(|| ApiError::NotFound(format!("Repository {} not found", item.repo_id)))?;
+        let old_path = paths::resolve_dest_path(&existing, &repo, item);
+        let new_path = paths::resolve_dest_path(&new_dock, &repo, item);
+
+        if old_path == new_path {
+            continue;
+        }
+        if new_path.exists() {
+            return Err(ApiError::BadRequest(format!(
+                "Target path already exists: '{}'", new_path.display()
+            )));
+        }
+        if paths::is_path_descendant(&new_path, &old_path) || paths::is_path_descendant(&old_path, &new_path) {
+            return Err(ApiError::BadRequest(format!(
+                "Path overlap detected: '{}' and '{}' overlap", old_path.display(), new_path.display()
+            )));
+        }
+    }
+
+    {
+        let mut locks = state.dock_migration_locks.lock().unwrap();
+        locks.insert(id.clone());
+    }
+    let lock_guard = MigrationLockGuard { state: Arc::clone(&state), dock_id: id.clone() };
+
+    let mut running_item_ids: Vec<String> = Vec::new();
+    for item in &items {
+        if task_mgr.is_item_running(&item.id).await {
+            running_item_ids.push(item.id.clone());
+        }
+    }
+    if !running_item_ids.is_empty() {
+        drop(lock_guard);
+        return Err(ApiError::Conflict(format!(
+            "Cannot edit dock: {} sync task(s) still running: {}",
+            running_item_ids.len(), running_item_ids.join(", ")
+        )));
+    }
+
+    let move_files = patch.move_files.unwrap_or(false);
+    let mut migration_errors: Vec<MigrationError> = Vec::new();
+    let mut items_moved: usize = 0;
+    let mut items_skipped: usize = 0;
+
+    struct MigrationTarget {
+        item_id: String,
+        repo_full_name: String,
+        old_path: std::path::PathBuf,
+        new_path: std::path::PathBuf,
+    }
+
+    let mut migration_targets: Vec<MigrationTarget> = Vec::new();
+    for item in &items {
+        if item.local_path_override.is_some() {
+            items_skipped += 1;
+            continue;
+        }
+        let repo = match GitRepoRepository::get(db, &item.repo_id).await? {
+            Some(r) => r,
+            None => continue,
+        };
+        let old_path = paths::resolve_dest_path(&existing, &repo, item);
+        let new_path = paths::resolve_dest_path(&new_dock, &repo, item);
+        if old_path == new_path || !old_path.exists() {
+            items_skipped += 1;
+            continue;
+        }
+        migration_targets.push(MigrationTarget {
+            item_id: item.id.clone(),
+            repo_full_name: format!("{}/{}", repo.owner, repo.repo),
+            old_path,
+            new_path,
+        });
+    }
+
+    let migration_item_ids: Vec<String> = migration_targets.iter().map(|t| t.item_id.clone()).collect();
+
+    if move_files && !migration_targets.is_empty() {
+        let migration_results = tokio::task::spawn_blocking(move || {
+            let mut moved = 0;
+            let mut errors: Vec<MigrationError> = Vec::new();
+            for target in &migration_targets {
+                if let Some(parent) = target.new_path.parent() {
+                    if let Err(e) = std::fs::create_dir_all(parent) {
+                        errors.push(MigrationError {
+                            item_id: target.item_id.clone(),
+                            repo_full_name: target.repo_full_name.clone(),
+                            old_path: target.old_path.display().to_string(),
+                            new_path: target.new_path.display().to_string(),
+                            error: format!("Failed to create parent directory: {}", e),
+                        });
+                        continue;
+                    }
+                }
+                match std::fs::rename(&target.old_path, &target.new_path) {
+                    Ok(()) => moved += 1,
+                    Err(e) => {
+                        tracing::warn!(error = %e, ?target.old_path, ?target.new_path, "rename failed, trying copy_dir_recursive");
+                        match paths::copy_dir_recursive(&target.old_path, &target.new_path) {
+                            Ok(()) => {
+                                if let Err(e2) = std::fs::remove_dir_all(&target.old_path) {
+                                    tracing::warn!(error = %e2, ?target.old_path, "failed to remove source after copy");
+                                }
+                                moved += 1;
+                            }
+                            Err(copy_err) => {
+                                errors.push(MigrationError {
+                                    item_id: target.item_id.clone(),
+                                    repo_full_name: target.repo_full_name.clone(),
+                                    old_path: target.old_path.display().to_string(),
+                                    new_path: target.new_path.display().to_string(),
+                                    error: format!("rename failed: {}; copy fallback failed: {}", e, copy_err),
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+            (moved, errors)
+        }).await.map_err(|e| ApiError::Internal(format!("migration task panicked: {}", e)))?;
+        items_moved = migration_results.0;
+        migration_errors = migration_results.1;
+    } else {
+        items_skipped += migration_targets.len();
+    }
+
+    let updated_dock = DockRepository::update(db, &id, patch).await?;
+
+    if !move_files {
+        for item_id in &migration_item_ids {
+            SyncItemRepository::update_current_state(db, item_id, "idle").await?;
+        }
+    }
+
+    drop(lock_guard);
+
+    let items_failed = migration_errors.len();
+    let summary = MigrationSummary {
+        items_moved,
+        items_skipped,
+        items_failed,
+        errors: migration_errors,
+    };
+
+    Ok(Json(DockUpdateResponse { dock: updated_dock, migration_summary: Some(summary) }))
+}
+
+struct MigrationLockGuard {
+    state: Arc<AppState>,
+    dock_id: String,
+}
+
+impl Drop for MigrationLockGuard {
+    fn drop(&mut self) {
+        if let Ok(mut locks) = self.state.dock_migration_locks.lock() {
+            locks.remove(&self.dock_id);
+        }
+    }
+}
+
+#[derive(Deserialize)]
+pub struct EditPreviewRequest {
+    pub root_path: Option<String>,
+    pub naming_strategy: Option<String>,
+}
+
+pub async fn dock_edit_preview(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Json(req): Json<EditPreviewRequest>,
+) -> Result<Json<DockEditPreview>, ApiError> {
+    let db = &*state.db;
+    let task_mgr = &state.task_manager;
+
+    let dock = DockRepository::get(db, &id).await?
+        .ok_or_else(|| ApiError::NotFound(format!("Dock {} not found", id)))?;
+
+    let new_root_path = req.root_path.unwrap_or_else(|| dock.root_path.clone());
+    let new_naming_strategy = req.naming_strategy.unwrap_or_else(|| dock.naming_strategy.clone());
+    let root_path_changed = new_root_path != dock.root_path;
+    let naming_strategy_changed = new_naming_strategy != dock.naming_strategy;
+
+    let new_dock = Dock {
+        root_path: new_root_path.clone(),
+        naming_strategy: new_naming_strategy.clone(),
+        ..dock.clone()
+    };
+
+    let items = SyncItemRepository::list(db, ItemFilter { dock_id: Some(id.clone()), repo_id: None, status: None }).await?;
+
+    let mut running_item_ids: Vec<String> = Vec::new();
+    for item in &items {
+        if task_mgr.is_item_running(&item.id).await {
+            running_item_ids.push(item.id.clone());
+        }
+    }
+
+    let mut affected_items: Vec<DockEditPreviewItem> = Vec::new();
+    let mut items_needing_migration: usize = 0;
+    let mut total_files_to_move: u64 = 0;
+    let mut total_size_to_move: u64 = 0;
+
+    for item in &items {
+        let repo = GitRepoRepository::get(db, &item.repo_id).await?
+            .ok_or_else(|| ApiError::NotFound(format!("Repository {} not found", item.repo_id)))?;
+        let repo_full_name = format!("{}/{}", repo.owner, repo.repo);
+        let is_custom_path = item.local_path_override.is_some();
+
+        let old_path = paths::resolve_dest_path(&dock, &repo, item);
+        let new_path = paths::resolve_dest_path(&new_dock, &repo, item);
+        let path_changed = old_path != new_path;
+
+        let has_local_files = if is_custom_path {
+            false
+        } else {
+            old_path.exists()
+        };
+
+        let (file_count, total_size, truncated) = if has_local_files && !is_custom_path {
+            let p = old_path.clone();
+            tokio::task::spawn_blocking(move || paths::count_files_and_size(&p))
+                .await.unwrap_or((0, 0, false))
+        } else {
+            (0, 0, false)
+        };
+
+        let needs_migration = path_changed && has_local_files && !is_custom_path;
+        if needs_migration {
+            items_needing_migration += 1;
+            total_files_to_move += file_count;
+            total_size_to_move += total_size;
+        }
+
+        affected_items.push(DockEditPreviewItem {
+            item_id: item.id.clone(),
+            repo_full_name,
+            item_type: item.item_type.clone(),
+            old_path: old_path.display().to_string(),
+            new_path: new_path.display().to_string(),
+            path_changed,
+            has_local_files,
+            file_count,
+            total_size,
+            is_custom_path,
+            truncated,
+        });
+    }
+
+    Ok(Json(DockEditPreview {
+        dock_id: id,
+        dock_name: dock.name,
+        old_root_path: dock.root_path,
+        new_root_path,
+        old_naming_strategy: dock.naming_strategy,
+        new_naming_strategy,
+        root_path_changed,
+        naming_strategy_changed,
+        affected_items,
+        items_needing_migration,
+        total_files_to_move,
+        total_size_to_move,
+        has_running_tasks: !running_item_ids.is_empty(),
+        running_item_ids,
+    }))
 }
 
 #[derive(Deserialize)]

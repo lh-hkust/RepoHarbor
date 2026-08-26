@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { api } from '../api';
 import { useConfig } from '../context/ConfigContext';
-import type { SyncTask } from '../domain';
+import type { SyncTask, DockSnapshot } from '../domain';
 
 const ERROR_CATEGORIES = ['', 'network', 'auth', 'not_found', 'git_error', 'api_rate_limit', 'unknown'] as const;
 
@@ -61,6 +61,11 @@ export function TaskHistoryView() {
     return map[cat] || cat;
   };
 
+  const parseDockSnapshot = (snapshot: string | null): DockSnapshot | null => {
+    if (!snapshot) return null;
+    try { return JSON.parse(snapshot) as DockSnapshot; } catch { return null; }
+  };
+
   return (
     <>
       <div className="main-header">
@@ -113,6 +118,7 @@ export function TaskHistoryView() {
                   <th>-</th>
                   <th>{t('errorCategory')}</th>
                   <th>{t('errorMessage')}</th>
+                  <th>{t('dockSnapshot')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -152,6 +158,13 @@ export function TaskHistoryView() {
                     </td>
                     <td className="text-xs text-tertiary" style={{ maxWidth: '300px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {task.error_message || '—'}
+                    </td>
+                    <td className="text-xs text-tertiary">
+                      {(() => {
+                        const snap = parseDockSnapshot(task.dock_snapshot);
+                        if (!snap) return t('pathMayDiffer');
+                        return snap.root_path;
+                      })()}
                     </td>
                   </tr>
                 ))}

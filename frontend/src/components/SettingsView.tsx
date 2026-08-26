@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
-import type { Settings, Dock } from '../domain';
+import type { Settings, Dock, DockEditPreview } from '../domain';
 import { FolderPickerModal } from './FolderPickerModal';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
+import { DockEditPreviewModal } from './DockEditPreviewModal';
 
 type Tab = 'program' | 'docks' | 'appearance' | 'advanced';
 
@@ -159,18 +160,47 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   };
 
   const handleCreateDock = async () => {
-    try {
-      if (editingDockId) {
-        await api.updateDock(editingDockId, { name: dockName, root_path: dockPath, naming_strategy: dockStrategy });
-      } else {
-        await api.createDock(dockName, dockPath, dockStrategy);
+    if (editingDockId) {
+      const existingDock = docks.find(d => d.id === editingDockId);
+      if (existingDock) {
+        const rootChanged = dockPath !== existingDock.root_path;
+        const namingChanged = dockStrategy !== existingDock.naming_strategy;
+        if (rootChanged || namingChanged) {
+          setPreviewLoading(true);
+          try {
+            const preview = await api.dockEditPreview(editingDockId, dockPath, dockStrategy);
+            setEditPreview(preview);
+          } catch (e) {
+            onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+          }
+          setPreviewLoading(false);
+          return;
+        }
       }
-      await refresh();
-      setDockName(''); setDockPath(''); setDockStrategy('{owner}/{repo}/{type}'); setEditingDockId(null);
-      onToast({ message: t('settingsSaved'), type: 'success' });
-    } catch (e) {
-      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      try {
+        await api.updateDock(editingDockId, { name: dockName, root_path: dockPath, naming_strategy: dockStrategy });
+        await refresh();
+        setDockName(''); setDockPath(''); setDockStrategy('{owner}/{repo}/{type}'); setEditingDockId(null);
+        onToast({ message: t('settingsSaved'), type: 'success' });
+      } catch (e) {
+        onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      }
+    } else {
+      try {
+        await api.createDock(dockName, dockPath, dockStrategy);
+        await refresh();
+        onToast({ message: t('settingsSaved'), type: 'success' });
+      } catch (e) {
+        onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      }
     }
+  };
+
+  const handleEditPreviewDone = () => {
+    setEditPreview(null);
+    setDockName(''); setDockPath(''); setDockStrategy('{owner}/{repo}/{type}'); setEditingDockId(null);
+    refresh();
+    onToast({ message: t('settingsSaved'), type: 'success' });
   };
 
   const handleEditDock = (dock: Dock) => {
@@ -181,6 +211,8 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   };
 
   const [deleteDockId, setDeleteDockId] = useState<string | null>(null);
+  const [editPreview, setEditPreview] = useState<DockEditPreview | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
 
   const handleDeleteDock = async (deleteFiles: boolean) => {
     if (!deleteDockId) return;
@@ -338,8 +370,8 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 </div>
                 <div className="form-actions">
                   {editingDockId &&                   <button className="btn" onClick={() => { setEditingDockId(null); setDockName(''); setDockPath(''); setDockStrategy('{owner}/{repo}/{type}'); }}>{t('cancel')}</button>}
-                  <button className="btn btn-primary" onClick={handleCreateDock} disabled={!dockName || !dockPath}>
-                    {editingDockId ? t('save') : t('create')}
+                  <button className="btn btn-primary" onClick={handleCreateDock} disabled={!dockName || !dockPath || previewLoading}>
+                    {previewLoading ? t('loading') : editingDockId ? (dockPath !== docks.find(d => d.id === editingDockId)?.root_path || dockStrategy !== docks.find(d => d.id === editingDockId)?.naming_strategy ? t('previewChanges') : t('save')) : t('create')}
                   </button>
                 </div>
               </div>
@@ -436,6 +468,16 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
           id={deleteDockId}
           onConfirm={handleDeleteDock}
           onClose={() => setDeleteDockId(null)}
+        />
+      )}
+
+      {editPreview && editingDockId && (
+        <DockEditPreviewModal
+          preview={editPreview}
+          dockId={editingDockId}
+          patch={{ name: dockName, root_path: dockPath, naming_strategy: dockStrategy }}
+          onDone={handleEditPreviewDone}
+          onClose={() => setEditPreview(null)}
         />
       )}
     </>
