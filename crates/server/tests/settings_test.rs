@@ -103,3 +103,27 @@ async fn test_update_settings_persists_scheduled_checksum_action() {
         Some("overwrite")
     );
 }
+
+#[tokio::test]
+async fn test_update_unrelated_setting_preserves_scheduled_checksum_action_default() {
+    let state = setup_test_state().await;
+    let app = routes::create_router(state.clone());
+
+    let req = Request::builder()
+        .method("PUT")
+        .uri("/api/settings")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({"theme": "dark"}).to_string(),
+        ))
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let settings = state.settings.read().unwrap();
+    assert_eq!(
+        settings.scheduled_checksum_action.as_deref(),
+        Some("skip_mismatched")
+    );
+}
