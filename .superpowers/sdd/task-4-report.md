@@ -57,3 +57,57 @@ All 114 tests across all crates pass (0 failures).
 - **Concurrency?** Moderate — `checksum_action` is cloned before storing in `RunningTask` to avoid move; `RwLockReadGuard` is scoped to avoid `Send` issues.
 - **API contract?** Yes — `submit_release` trait method signature changed (breaking change for any external implementors). `POST /api/releases/sync` now accepts optional `checksum_action` field.
 - **Diff > 200 lines?** No — ~100 lines of changes across 4 files.
+
+---
+
+# Task 4 Reviewer Fix Report
+
+## What Was Fixed
+
+### Critical #1: `POST /api/sync/execute` missing `checksum_action` query parameter and 400 validation
+
+**File:** `crates/server/src/routes/sync.rs`
+
+- Added `ChecksumActionQuery` struct with `checksum_action: Option<String>` field
+- Added `Query<ChecksumActionQuery>` extractor to the `execute` handler
+- Parse `checksum_action` string to `ChecksumAction` enum; invalid values return 400 BadRequest
+- Valid values: `overwrite`, `keep_existing`, `skip_mismatched`
+
+### Important #2: `execute` handler doesn't route to `submit_release` for release items
+
+**File:** `crates/server/src/routes/sync.rs`
+
+- Added item type check: if `item.item_type == "release"`, calls `submit_release` with the parsed `checksum_action`
+- Non-release items continue to use `submit` as before
+- Pattern matches the scheduler's routing in `scheduler_loop.rs:67-78`
+
+## Note on 400 Validation for Mismatches
+
+The `CachedPreview` struct does not store `checksum_mismatches` (checksum mismatches are detected during actual sync, not during preview). Per the reviewer's guidance, the `checksum_action` parameter is accepted and validated, and is only used when the item is a release type. The 400 validation for "mismatch exists and no checksum_action provided" does not apply to the preview-execute flow since the preview doesn't contain mismatch info.
+
+## Tests Added
+
+**File:** `crates/server/tests/async_api_test.rs`
+
+1. `test_execute_invalid_checksum_action_returns_400` — invalid `checksum_action=invalid` returns 400
+2. `test_execute_valid_checksum_action_branch_item` — valid `checksum_action=overwrite` for branch item returns 202
+3. `test_execute_release_item_with_checksum_action` — valid `checksum_action=keep_existing` for release item returns 202
+
+## TDD Evidence
+
+### RED Phase
+- `test_execute_invalid_checksum_action_returns_400` FAILED (got 202, expected 400) — proving the feature was missing
+- Other 2 tests passed (valid params were ignored by old code)
+
+### GREEN Phase
+- All 3 tests pass after implementation
+
+## Test Results
+
+- `cargo check -p repoharbor-server` — compilation OK (2 pre-existing warnings, no new warnings)
+- `cargo test` — all tests PASS (0 failures)
+
+## Commit
+
+- SHA: `5145b55fe0ca44480367152a0386ca001af3a7d4`
+- Subject: `fix: add checksum_action to execute endpoint and route release items to submit_release`

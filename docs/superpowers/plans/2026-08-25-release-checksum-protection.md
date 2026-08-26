@@ -2,6 +2,7 @@
 change: release-checksum-protection
 design-doc: docs/superpowers/specs/2026-08-25-release-checksum-protection-design.md
 base-ref: 676d316b81d8f7194097df81ded276b9b239e593
+archived-with: 2026-08-26-release-checksum-protection
 ---
 
 # Release Checksum Protection 实现计划
@@ -25,6 +26,7 @@ base-ref: 676d316b81d8f7194097df81ded276b9b239e593
 - `cargo build --release` 和 `cargo test` 必须通过
 - `npm run build` 必须通过
 
+archived-with: 2026-08-26-release-checksum-protection
 ---
 
 ## File Structure
@@ -44,6 +46,7 @@ base-ref: 676d316b81d8f7194097df81ded276b9b239e593
 | `frontend/src/components/RepositoryView.tsx` | Release sync 完成时展示 mismatch 警告和决策 UI |
 | `crates/core/tests/release_checksum_test.rs` | 新增 checksum mismatch 检测和 action 处理的单元测试 |
 
+archived-with: 2026-08-26-release-checksum-protection
 ---
 
 ### Task 1: 数据模型 — ChecksumMismatch、ChecksumAction 与 SyncResult 扩展
@@ -203,6 +206,7 @@ git add crates/core/src/models.rs crates/core/src/releases.rs crates/core/src/sy
 git commit -m "feat: add ChecksumMismatch, ChecksumAction types and extend SyncResult"
 ```
 
+archived-with: 2026-08-26-release-checksum-protection
 ---
 
 ### Task 2: 后端 — sync_releases mismatch 检测与 action 处理
@@ -512,6 +516,7 @@ git add crates/core/src/releases.rs crates/core/src/task_manager.rs crates/core/
 git commit -m "feat: add checksum mismatch detection and action handling in sync_releases"
 ```
 
+archived-with: 2026-08-26-release-checksum-protection
 ---
 
 ### Task 3: 后端 — TaskEvent checksum_mismatches 字段与 Settings 扩展
@@ -682,6 +687,7 @@ git add crates/core/src/task_manager.rs crates/core/src/models.rs crates/server/
 git commit -m "feat: add checksum_mismatches to TaskEvent and scheduled_checksum_action to Settings"
 ```
 
+archived-with: 2026-08-26-release-checksum-protection
 ---
 
 ### Task 4: 后端 — API checksum_action 参数与 400 校验
@@ -888,6 +894,7 @@ git add crates/server/src/routes/releases.rs crates/core/src/task_manager.rs cra
 git commit -m "feat: add checksum_action to release sync API and scheduler"
 ```
 
+archived-with: 2026-08-26-release-checksum-protection
 ---
 
 ### Task 5: 前端 — 类型定义与 API 适配
@@ -970,6 +977,7 @@ git add frontend/src/domain.ts frontend/src/api.ts
 git commit -m "feat: add ChecksumMismatch types and API adaptation for checksum_action"
 ```
 
+archived-with: 2026-08-26-release-checksum-protection
 ---
 
 ### Task 6: 前端 — i18n 与 Mismatch 决策 UI
@@ -1157,6 +1165,7 @@ git add frontend/src/i18n.ts frontend/src/components/RepositoryView.tsx
 git commit -m "feat: add checksum mismatch decision UI with i18n support"
 ```
 
+archived-with: 2026-08-26-release-checksum-protection
 ---
 
 ### Task 7: 单元测试 — Checksum Action 行为验证
@@ -1297,6 +1306,7 @@ git add crates/core/tests/release_checksum_test.rs
 git commit -m "test: add checksum action and mismatch detection unit tests"
 ```
 
+archived-with: 2026-08-26-release-checksum-protection
 ---
 
 ### Task 8: 构建验证与集成测试

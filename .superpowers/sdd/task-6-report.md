@@ -1,42 +1,77 @@
-# Task 6 Report: SqliteRepository Implementation
+# Task 6 Report: 前端 — i18n 与 Mismatch 决策 UI
 
-## Status: DONE_WITH_CONCERNS
+## What I Implemented
 
-## Summary
-Implemented `SqliteRepository` with all CRUD operations for all 6 repository traits. Created test utilities and 5 database tests. All 37 tests pass (5 db + 7 config + 13 error + 12 license).
+### Step 1: i18n Keys (`frontend/src/i18n.ts`)
+Added 10 new translation keys to both `en` and `zh` objects:
+- `checksumMismatch`, `checksumMismatchWarning`
+- `overwriteFiles`, `overwriteFilesHint`
+- `keepExisting`, `keepExistingHint`
+- `skipMismatched`, `skipMismatchedHint`
+- `oldChecksum`, `newChecksum`
+
+### Step 2: State Variables (`frontend/src/components/RepositoryView.tsx`)
+- `checksumMismatches: ChecksumMismatch[] | null` — holds mismatch data for modal
+- `pendingMismatchItemId: string | null` — tracks which item triggered the modal
+- Added `ChecksumMismatch, ChecksumAction` to the domain type imports
+
+### Step 3: Updated `handleSync` for Release Items
+In the release sync branch's `task_completed` callback, added detection of `event.checksum_mismatches`:
+- If mismatches exist and are non-empty, sets state to show the modal and skips the success toast
+- Otherwise proceeds with the normal success flow
+
+### Step 4: `handleChecksumAction` Handler
+New function that:
+1. Clears the modal state
+2. Calls `api.syncReleases(itemId, action)` with the chosen `ChecksumAction`
+3. Subscribes to the new task's SSE events
+4. Handles phase_change and task_completed events
+5. Shows appropriate toast on completion/error
+
+### Step 5: Mismatch Decision Modal
+Added modal before closing `</>`:
+- Uses existing `modal-overlay` + `modal` CSS classes (matches `ConfirmDeleteModal` pattern)
+- Click-to-dismiss on backdrop
+- Table with path/old checksum/new checksum columns
+- 3 action buttons (Overwrite, Keep Existing, Skip Mismatched) each calling `handleChecksumAction`
+- Cancel button to dismiss
+
+## TDD Evidence
+
+### RED (build before changes)
+```
+> repoharbor-frontend@0.0.0 build
+> tsc && vite build
+✓ built in 489ms
+dist/assets/index-CY7ZEkT3.js   216.08 kB │ gzip: 65.89 kB
+```
+Baseline builds clean — confirms starting point is valid.
+
+### GREEN (build after changes)
+```
+> repoharbor-frontend@0.0.0 build
+> tsc && vite build
+✓ built in 603ms
+dist/assets/index-BuYBxVj1.js   219.95 kB │ gzip: 66.72 kB
+```
+Build succeeds with no TypeScript errors. Bundle grew by ~3.87 kB (new modal + handler code).
 
 ## Files Changed
-1. **Created:** `crates/core/src/db.rs` — Full SqliteRepository implementation (264 lines)
-2. **Created:** `crates/core/tests/common.rs` — Test utilities (setup_test_db, create_test_git_repo, commit_file)
-3. **Created:** `crates/core/tests/db_test.rs` — 5 database tests (root CRUD, sync item CRUD, destination count, settings upsert, cascade delete)
-4. **Modified:** `crates/core/migrations/001_initial.sql` — Fixed SQL syntax issues (see below)
+- `frontend/src/i18n.ts` (+24 lines: 10 keys × 2 languages)
+- `frontend/src/components/RepositoryView.tsx` (+96 lines, -2 lines: imports, state, handler, modal)
 
-## Issues Found and Fixed
+## Self-Review Findings
 
-### Issue 1: `UNIQUE` as column constraint causes syntax error
-The original migration used `path TEXT NOT NULL UNIQUE` (column-level UNIQUE constraint). This caused `near "created_at": syntax error` in SQLite when executed via sqlx. Fixed by using table-level `UNIQUE(path)` constraint instead.
+1. **Modal pattern consistency**: Uses `modal-overlay`/`modal` classes matching `ConfirmDeleteModal.tsx` — consistent with existing patterns.
+2. **SSE lifecycle**: `handleChecksumAction` creates its own EventSource and stores it in `eventSourceRefs` — properly cleaned up on unmount via existing cleanup effect.
+3. **State cleanup**: Modal state is cleared before the async API call to prevent double-clicks.
+4. **Table header reuse**: Used `t('source')` for the path column header since it was the closest existing key. A dedicated `filePath` key would be more precise but adding it is out of scope for this brief.
+5. **No nested mismatch check**: The re-sync triggered by `handleChecksumAction` does not check for `checksum_mismatches` again — this is intentional since the user has already chosen an action. The backend should not return mismatches on a forced action.
 
-### Issue 2: `commit` is a SQLite reserved word
-The `run_logs` table had a column named `commit` (unquoted). This caused `near "commit": syntax error`. Fixed by quoting the column name as `"commit"`.
+## Risk Signal Self-Report
 
-### Issue 3: `DEFAULT (datetime('now'))` syntax
-The original migration used `DEFAULT (datetime('now'))`. Changed to `DEFAULT CURRENT_TIMESTAMP` which is standard SQL.
-
-## TDD Process
-1. RED: Wrote `common.rs` and `db_test.rs` first. Confirmed compilation failure (SqliteRepository not found).
-2. GREEN: Wrote `db.rs` implementation. Fixed compilation errors (trait method disambiguation with fully-qualified syntax). Fixed runtime errors (migration SQL issues).
-3. Verified: All 37 tests pass with `cargo test -p repomirror-core`.
-
-## Risk Signals
-- **Cross-module changes:** Modified `crates/core/migrations/001_initial.sql` (outside db.rs, common.rs, db_test.rs) — necessary to fix SQL syntax errors
-- **Concurrency/shared mutable state:** `SqliteRepository` holds a `SqlitePool` (connection pool)
-- **Data/schema migration:** Migration file modified; existing databases may need re-migration
-- **Public API contract change:** New public types: `SqliteRepository` struct, `pub fn pool()`, `pub async fn new()`
-- **Single-task diff > 200 lines:** db.rs is ~264 lines
-
-## Test Results
-- 5/5 db tests pass
-- 7/7 config tests pass
-- 13/13 error tests pass
-- 12/12 license tests pass
-- Total: 37/37 tests pass
+- **Complexity**: LOW — added a modal and a handler, following existing patterns.
+- **Test coverage**: UI-only; verified via `tsc` type check + `vite build`. No unit tests exist for React components in this project.
+- **API contract**: Depends on Task 5's `api.syncReleases(itemId, checksumAction?)` signature — verified present.
+- **Backend dependency**: Depends on backend sending `checksum_mismatches` in `task_completed` events — this is Task 3's responsibility.
+- **Risk**: LOW
