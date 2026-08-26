@@ -16,5 +16,6 @@
 ### Task 5: 前端类型定义与 API 适配 — done, Approved (no fixes)
 ### Task 6: 前端 i18n 与 Mismatch 决策 UI — done, Approved (no fixes)
 ### Task 7: 单元测试 — done, Approved (no fixes)
+### Task 8: 构建验证与集成测试 — done, all builds and tests pass
 
-### Task 8: 构建验证与集成测试 — in progress
+## All tasks complete. Ready for final review.
