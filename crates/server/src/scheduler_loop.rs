@@ -69,6 +69,7 @@ pub async fn scheduler_tick(state: &AppState) {
                 item.id.clone(),
                 TaskSource::Scheduler,
                 None,
+                None,
             ).await
         } else {
             state.task_manager.submit(

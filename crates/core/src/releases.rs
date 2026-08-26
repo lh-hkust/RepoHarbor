@@ -2,7 +2,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use crate::error::SyncError;
-use crate::models::{ReleaseFilter, SyncResult, ChecksumMismatch, ChecksumAction};
+use crate::models::{ReleaseFilter, SyncResult, ChecksumMismatch, ChecksumAction, ReleaseSyncPreview, ReleaseSyncFileEntry, ReleaseFileStatus};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GitHubRelease {
@@ -402,4 +402,107 @@ pub fn extract_owner_repo(source_url: &str) -> Option<(String, String)> {
         }
     }
     parse_repo_url(url)
+}
+
+pub async fn plan_release_sync(
+    owner: &str,
+    repo: &str,
+    filter: &ReleaseFilter,
+    dest_dir: &Path,
+    proxy: Option<&str>,
+) -> Result<ReleaseSyncPreview, SyncError> {
+    let releases = fetch_releases(owner, repo, proxy).await?;
+    let filtered = filter_releases(releases, filter);
+
+    let mut expected: std::collections::HashMap<String, u64> = std::collections::HashMap::new();
+    for (release, assets) in &filtered {
+        for asset in assets {
+            let rel_key = format!("{}/{}", release.tag_name, asset.name);
+            expected.insert(rel_key, asset.size);
+        }
+    }
+
+    Ok(compute_release_diff(&expected, dest_dir, filter.checksum_protection))
+}
+
+pub fn compute_release_diff(
+    expected: &std::collections::HashMap<String, u64>,
+    dest_dir: &Path,
+    checksum_protection: bool,
+) -> ReleaseSyncPreview {
+    let mut to_download = Vec::new();
+    let mut to_delete = Vec::new();
+    let mut unchanged = Vec::new();
+    let mut found_local: std::collections::HashSet<String> = std::collections::HashSet::new();
+
+    if dest_dir.exists() {
+        for entry in walkdir::WalkDir::new(dest_dir).into_iter().filter_map(|e| e.ok()) {
+            if !entry.file_type().is_file() {
+                continue;
+            }
+            let rel = entry.path().strip_prefix(dest_dir).unwrap_or(entry.path());
+            let key = rel.to_string_lossy().replace('\\', "/");
+            if key == ".repoharbor-manifest.json" {
+                continue;
+            }
+            found_local.insert(key.clone());
+            let local_size = std::fs::metadata(entry.path()).map(|m| m.len()).unwrap_or(0);
+            if let Some(&remote_size) = expected.get(&key) {
+                if local_size == remote_size {
+                    unchanged.push(ReleaseSyncFileEntry {
+                        path: key.clone(),
+                        size: local_size,
+                        status: ReleaseFileStatus::Unchanged,
+                    });
+                } else {
+                    to_download.push(ReleaseSyncFileEntry {
+                        path: key.clone(),
+                        size: remote_size,
+                        status: ReleaseFileStatus::ToDownload,
+                    });
+                }
+            } else {
+                to_delete.push(ReleaseSyncFileEntry {
+                    path: key.clone(),
+                    size: local_size,
+                    status: ReleaseFileStatus::ToDelete,
+                });
+            }
+        }
+    }
+
+    for (key, &size) in expected {
+        if !found_local.contains(key) {
+            to_download.push(ReleaseSyncFileEntry {
+                path: key.clone(),
+                size,
+                status: ReleaseFileStatus::ToDownload,
+            });
+        }
+    }
+
+    let total_download_count = to_download.len();
+    let total_delete_count = to_delete.len();
+    let total_unchanged_count = unchanged.len();
+    let total_download_size: u64 = to_download.iter().map(|e| e.size).sum();
+    let total_delete_size: u64 = to_delete.iter().map(|e| e.size).sum();
+
+    const FILE_THRESHOLD: usize = 50;
+    const SIZE_THRESHOLD: u64 = 1_073_741_824;
+    let requires_secondary_confirmation =
+        total_delete_count > FILE_THRESHOLD
+            || total_delete_size > SIZE_THRESHOLD;
+
+    ReleaseSyncPreview {
+        to_download,
+        to_delete,
+        unchanged,
+        total_download_count,
+        total_delete_count,
+        total_unchanged_count,
+        total_download_size,
+        total_delete_size,
+        requires_secondary_confirmation,
+        checksum_protection_enabled: checksum_protection,
+    }
 }

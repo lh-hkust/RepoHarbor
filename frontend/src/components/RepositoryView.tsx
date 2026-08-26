@@ -1,10 +1,11 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
-import type { SyncItem, Dock, TaskEvent, ChecksumMismatch, ChecksumAction } from '../domain';
+import type { SyncItem, Dock, TaskEvent, ChecksumMismatch, ChecksumAction, ReleaseSyncPreview } from '../domain';
 import { RepositoryModal } from './RepositoryModal';
 import { AddSyncItemModal } from './AddSyncItemModal';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
+import { ReleaseSyncPreviewModal } from './ReleaseSyncPreviewModal';
 
 export function RepositoryView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'error' }) => void }) {
   const { t, repositories, syncItems, syncTasks, selectedRepo, setSelectedRepo, selectedSyncItem, setSelectedSyncItem, refreshSyncItems, updateSyncItemState, docks } = useConfig();
@@ -23,6 +24,9 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
   const moveMenuRef = useRef<HTMLDivElement | null>(null);
   const [checksumMismatches, setChecksumMismatches] = useState<ChecksumMismatch[] | null>(null);
   const [pendingMismatchItemId, setPendingMismatchItemId] = useState<string | null>(null);
+  const [releasePreview, setReleasePreview] = useState<ReleaseSyncPreview | null>(null);
+  const [releasePreviewId, setReleasePreviewId] = useState<string | null>(null);
+  const [releasePreviewItemId, setReleasePreviewItemId] = useState<string | null>(null);
 
   useEffect(() => {
     api.listSyncItems().then(setAllSyncItems).catch(() => {});
@@ -148,18 +152,24 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
 
     try {
       if (item.item_type === 'release') {
-        const result = await api.syncReleases(item.id);
+        const result = await api.previewReleaseSync(item.id);
         updateSyncItemState(item.id, 'syncing');
         setActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, result.task_id); return m; });
         subscribeToTask(result.task_id, async (event) => {
-          if (event.checksum_mismatches && event.checksum_mismatches.length > 0) {
-            setChecksumMismatches(event.checksum_mismatches);
-            setPendingMismatchItemId(item.id);
+          if (event.error) {
+            onToast({ message: `${t('syncFailed')}: ${event.error}`, type: 'error' });
             await refreshAll();
             return;
           }
-          await refreshAll();
-          onToast({ message: t('syncCompleted'), type: 'success' });
+          const preview = event.preview as ReleaseSyncPreview | undefined;
+          if (preview && event.preview_id) {
+            setReleasePreview(preview);
+            setReleasePreviewId(event.preview_id);
+            setReleasePreviewItemId(item.id);
+          } else {
+            await refreshAll();
+            onToast({ message: t('syncCompleted'), type: 'success' });
+          }
         });
       } else {
         const results = await api.preview([item.id]);
@@ -326,6 +336,63 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
     } catch (e) {
       onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
     }
+  };
+
+  const handleReleasePreviewConfirm = async (previewId: string) => {
+    const itemId = releasePreviewItemId;
+    setReleasePreview(null);
+    setReleasePreviewId(null);
+    setReleasePreviewItemId(null);
+    if (!itemId) return;
+    try {
+      const result = await api.syncReleases(itemId, undefined, previewId);
+      updateSyncItemState(itemId, 'syncing');
+      setActiveTaskIds(prev => { const m = new Map(prev); m.set(itemId, result.task_id); return m; });
+      const refreshAll = async () => {
+        if (selectedRepo) await refreshSyncItems(selectedRepo);
+        api.listSyncItems().then(setAllSyncItems).catch(() => {});
+      };
+      const es = api.subscribeTaskEvents(result.task_id, (event) => {
+        if (event.type === 'phase_change') {
+          setTaskProgress(prev => { const m = new Map(prev); m.set(itemId, event); return m; });
+        } else if (event.type === 'task_completed') {
+          eventSourceRefs.current.get(itemId)?.close();
+          eventSourceRefs.current.delete(itemId);
+          setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+          setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+          refreshAll();
+          if (event.checksum_mismatches && event.checksum_mismatches.length > 0) {
+            setChecksumMismatches(event.checksum_mismatches);
+            setPendingMismatchItemId(itemId);
+            return;
+          }
+          if (event.error) {
+            onToast({ message: `${t('syncFailed')}: ${event.error}`, type: 'error' });
+          } else {
+            onToast({ message: t('syncCompleted'), type: 'success' });
+          }
+        }
+      }, () => {
+        eventSourceRefs.current.get(itemId)?.close();
+        eventSourceRefs.current.delete(itemId);
+        setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+        setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+        onToast({ message: t('syncFailed'), type: 'error' });
+        refreshAll();
+      });
+      eventSourceRefs.current.set(itemId || '', es);
+    } catch (e) {
+      onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      await refreshSyncItems(selectedRepo || '');
+      api.listSyncItems().then(setAllSyncItems).catch(() => {});
+    }
+  };
+
+  const handleReleasePreviewCancel = () => {
+    setReleasePreview(null);
+    setReleasePreviewId(null);
+    if (selectedRepo) refreshSyncItems(selectedRepo);
+    api.listSyncItems().then(setAllSyncItems).catch(() => {});
   };
 
   const handleDragStart = (e: React.DragEvent, repoId: string) => {
@@ -592,6 +659,14 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
             </div>
           </div>
         </div>
+      )}
+      {releasePreview && releasePreviewId && (
+        <ReleaseSyncPreviewModal
+          preview={releasePreview}
+          previewId={releasePreviewId}
+          onConfirm={handleReleasePreviewConfirm}
+          onCancel={handleReleasePreviewCancel}
+        />
       )}
     </>
   );

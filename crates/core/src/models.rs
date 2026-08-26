@@ -300,4 +300,34 @@ pub struct CachedPreview {
     pub cache_dir: PathBuf, pub changes: Vec<PreviewChange>,
     pub exceptions: Vec<SyncException>,
     pub created_at: DateTime<Utc>, pub expires_at: DateTime<Utc>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub release_preview: Option<ReleaseSyncPreview>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum ReleaseFileStatus {
+    ToDownload,
+    ToDelete,
+    Unchanged,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReleaseSyncFileEntry {
+    pub path: String,
+    pub size: u64,
+    pub status: ReleaseFileStatus,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReleaseSyncPreview {
+    pub to_download: Vec<ReleaseSyncFileEntry>,
+    pub to_delete: Vec<ReleaseSyncFileEntry>,
+    pub unchanged: Vec<ReleaseSyncFileEntry>,
+    pub total_download_count: usize,
+    pub total_delete_count: usize,
+    pub total_unchanged_count: usize,
+    pub total_download_size: u64,
+    pub total_delete_size: u64,
+    pub requires_secondary_confirmation: bool,
+    pub checksum_protection_enabled: bool,
 }
