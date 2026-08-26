@@ -2,7 +2,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use crate::error::SyncError;
-use crate::models::{ReleaseFilter, SyncResult};
+use crate::models::{ReleaseFilter, SyncResult, ChecksumMismatch, ChecksumAction};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GitHubRelease {
@@ -179,7 +179,7 @@ pub async fn download_asset(
     Ok(())
 }
 
-fn compute_sha256(path: &Path) -> Option<String> {
+pub fn compute_sha256(path: &Path) -> Option<String> {
     use std::io::Read;
     let mut file = std::fs::File::open(path).ok()?;
     let mut hasher = Sha256::new();
@@ -192,7 +192,7 @@ fn compute_sha256(path: &Path) -> Option<String> {
     Some(format!("{:x}", hasher.finalize()))
 }
 
-fn load_manifest(dest_dir: &Path) -> ReleaseManifest {
+pub fn load_manifest(dest_dir: &Path) -> ReleaseManifest {
     let manifest_path = dest_dir.join(".repoharbor-manifest.json");
     if manifest_path.exists() {
         let content = std::fs::read_to_string(&manifest_path).unwrap_or_default();
@@ -200,6 +200,23 @@ fn load_manifest(dest_dir: &Path) -> ReleaseManifest {
     } else {
         ReleaseManifest::default()
     }
+}
+
+pub fn detect_mismatches(dest_dir: &Path, manifest: &ReleaseManifest) -> Vec<ChecksumMismatch> {
+    let mut mismatches = Vec::new();
+    for entry in &manifest.files {
+        let file_path = dest_dir.join(&entry.path);
+        if let Some(current_hash) = compute_sha256(&file_path) {
+            if current_hash != entry.sha256 {
+                mismatches.push(ChecksumMismatch {
+                    path: entry.path.clone(),
+                    old_checksum: entry.sha256.clone(),
+                    new_checksum: current_hash,
+                });
+            }
+        }
+    }
+    mismatches
 }
 
 fn save_manifest(dest_dir: &Path, manifest: &ReleaseManifest) {
@@ -235,6 +252,7 @@ pub async fn sync_releases(
     filter: &ReleaseFilter,
     dest_dir: &Path,
     proxy: Option<&str>,
+    action: Option<ChecksumAction>,
 ) -> Result<SyncResult, SyncError> {
     let releases = fetch_releases(owner, repo, proxy).await?;
     let filtered = filter_releases(releases, filter);
@@ -243,6 +261,8 @@ pub async fn sync_releases(
     let mut manifest = if filter.checksum_protection { load_manifest(dest_dir) } else { ReleaseManifest::default() };
 
     let mut downloaded: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut mismatch_paths: std::collections::HashSet<String> = std::collections::HashSet::new();
+
     for (release, assets) in &filtered {
         let release_dir = dest_dir.join(&release.tag_name);
         for asset in assets {
@@ -253,22 +273,60 @@ pub async fn sync_releases(
                 Ok(m) => m.len() != asset.size,
                 Err(_) => true,
             };
-            if need_download {
-                download_asset(&asset.browser_download_url, &asset_path, proxy).await?;
-                if std::fs::metadata(&asset_path).map(|m| m.len()).unwrap_or(0) == asset.size {
-                    result.files_added += 1;
-                } else {
-                    result.files_modified += 1;
-                }
-            }
+
             if filter.checksum_protection {
-                update_manifest_entry(&mut manifest, &rel_key, &asset_path).await;
+                let old_entry = manifest.files.iter().find(|e| e.path == rel_key).cloned();
+                if need_download {
+                    download_asset(&asset.browser_download_url, &asset_path, proxy).await?;
+                    if std::fs::metadata(&asset_path).map(|m| m.len()).unwrap_or(0) == asset.size {
+                        result.files_added += 1;
+                    } else {
+                        result.files_modified += 1;
+                    }
+
+                    if let Some(old) = old_entry {
+                        let new_hash = compute_sha256(&asset_path).unwrap_or_default();
+                        if new_hash != old.sha256 {
+                            result.checksum_mismatches.push(ChecksumMismatch {
+                                path: rel_key.clone(),
+                                old_checksum: old.sha256,
+                                new_checksum: new_hash,
+                            });
+                            mismatch_paths.insert(rel_key.clone());
+                        }
+                    }
+                }
+
+                match action {
+                    Some(ChecksumAction::Overwrite) | None => {
+                        update_manifest_entry(&mut manifest, &rel_key, &asset_path).await;
+                    }
+                    Some(ChecksumAction::KeepExisting) => {
+                        if !mismatch_paths.contains(&rel_key) {
+                            update_manifest_entry(&mut manifest, &rel_key, &asset_path).await;
+                        }
+                    }
+                    Some(ChecksumAction::SkipMismatched) => {
+                        if !mismatch_paths.contains(&rel_key) {
+                            update_manifest_entry(&mut manifest, &rel_key, &asset_path).await;
+                        }
+                    }
+                }
+            } else {
+                if need_download {
+                    download_asset(&asset.browser_download_url, &asset_path, proxy).await?;
+                    if std::fs::metadata(&asset_path).map(|m| m.len()).unwrap_or(0) == asset.size {
+                        result.files_added += 1;
+                    } else {
+                        result.files_modified += 1;
+                    }
+                }
             }
         }
     }
 
     if dest_dir.exists() {
-        clean_old_releases(dest_dir, &downloaded, &mut result, &manifest, filter.checksum_protection).await;
+        clean_old_releases(dest_dir, &downloaded, &mut result, &manifest, filter.checksum_protection, &mismatch_paths).await;
     }
 
     if filter.checksum_protection {
@@ -284,6 +342,7 @@ async fn clean_old_releases(
     result: &mut SyncResult,
     manifest: &ReleaseManifest,
     checksum_protection: bool,
+    mismatch_paths: &std::collections::HashSet<String>,
 ) {
     for entry in walkdir::WalkDir::new(dest_dir).into_iter().filter_map(|e| e.ok()) {
         if !entry.file_type().is_file() {
@@ -294,26 +353,27 @@ async fn clean_old_releases(
         if key == ".repoharbor-manifest.json" {
             continue;
         }
-        if !keep.contains(&key) {
-            if checksum_protection {
-                if let Some(me) = manifest.files.iter().find(|e| e.path == key) {
-                    let full_path = dest_dir.join(&me.path);
-                    let full_path_clone = full_path.clone();
-                    let file_hash = tokio::task::spawn_blocking(move || compute_sha256(&full_path_clone))
-                        .await
-                        .ok()
-                        .flatten();
-                    if let Some(file_hash) = file_hash {
-                        if file_hash == me.sha256 {
-                            let _ = std::fs::remove_file(entry.path());
-                            result.files_deleted += 1;
-                        }
+        if keep.contains(&key) || mismatch_paths.contains(&key) {
+            continue;
+        }
+        if checksum_protection {
+            if let Some(me) = manifest.files.iter().find(|e| e.path == key) {
+                let full_path = dest_dir.join(&me.path);
+                let full_path_clone = full_path.clone();
+                let file_hash = tokio::task::spawn_blocking(move || compute_sha256(&full_path_clone))
+                    .await
+                    .ok()
+                    .flatten();
+                if let Some(file_hash) = file_hash {
+                    if file_hash == me.sha256 {
+                        let _ = std::fs::remove_file(entry.path());
+                        result.files_deleted += 1;
                     }
                 }
-            } else {
-                let _ = std::fs::remove_file(entry.path());
-                result.files_deleted += 1;
             }
+        } else {
+            let _ = std::fs::remove_file(entry.path());
+            result.files_deleted += 1;
         }
     }
 }
