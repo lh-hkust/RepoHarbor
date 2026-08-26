@@ -2,6 +2,8 @@
 comet_change: release-checksum-protection
 role: technical-design
 canonical_spec: openspec
+archived-with: 2026-08-26-release-checksum-protection
+status: final
 ---
 
 # Release Checksum Protection — 技术设计文档
