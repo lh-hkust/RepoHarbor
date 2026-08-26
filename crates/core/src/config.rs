@@ -184,5 +184,6 @@ pub fn config_to_settings(config: &Config) -> Settings {
         llm_endpoint: config.llm.endpoint.clone(), llm_api_format: config.llm.api_format.clone(),
         language: config.settings.language.clone(), font_size: config.settings.font_size.clone(),
         log_retention_days: config.settings.log_retention_days, log_retention_count: config.settings.log_retention_count, wizard_completed: config.settings.wizard_completed.clone(),
+        scheduled_checksum_action: Some("skip_mismatched".to_string()),
     }
 }

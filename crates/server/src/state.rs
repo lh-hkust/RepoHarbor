@@ -41,6 +41,7 @@ impl AppState {
             log_retention_days: settings_map.get("log_retention_days").and_then(|v| v.parse().ok()).unwrap_or(30),
             log_retention_count: settings_map.get("log_retention_count").and_then(|v| v.parse().ok()).unwrap_or(1000),
             wizard_completed: settings_map.get("wizard_completed").cloned(),
+            scheduled_checksum_action: settings_map.get("scheduled_checksum_action").cloned().or_else(|| Some("skip_mismatched".to_string())),
         };
         let cache_dir = paths::resolve_cache_dir(&settings);
         std::fs::create_dir_all(&cache_dir)?;
