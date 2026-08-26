@@ -19,7 +19,7 @@
 
 ## 3. API 适配
 
-- [ ] 3.1 修改 `POST /api/sync/execute` 接受 `checksum_action` 参数；mismatch 存在时必填，未提供返回 400
+- [x] 3.1 修改 `POST /api/sync/execute` 接口接受 `checksum_action` 参数；mismatch 存在时必填，未提供返回 400
 - [x] 3.2 修改 SSE `task_completed` 事件，包含 `checksum_mismatches` 数组
 - [ ] 3.3 修改 preview 响应，包含 `checksum_mismatches` 信息
 
