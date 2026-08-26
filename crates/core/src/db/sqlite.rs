@@ -170,15 +170,26 @@ impl SyncItemRepository for SqliteRepository {
 impl SyncTaskRepository for SqliteRepository {
     async fn create(&self, task: NewSyncTask) -> Result<SyncTask, DbError> {
         let id = uuid::Uuid::new_v4().to_string();
+        let dock_snapshot = if let Some(ref dock_id) = task.dock_id {
+            DockRepository::get(self, dock_id).await.ok().flatten().map(|dock| {
+                serde_json::to_string(&DockSnapshot {
+                    root_path: dock.root_path,
+                    naming_strategy: dock.naming_strategy,
+                }).unwrap_or_default()
+            })
+        } else {
+            None
+        };
         sqlx::query(r#"INSERT INTO sync_tasks
-               (id, sync_item_id, dock_id, status, "commit", files_added, files_modified, files_deleted, error_message, error_category, started_at, source)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"#)
+               (id, sync_item_id, dock_id, status, "commit", files_added, files_modified, files_deleted, error_message, error_category, started_at, source, dock_snapshot)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"#)
             .bind(&id).bind(&task.sync_item_id).bind(&task.dock_id)
             .bind(&task.status).bind(&task.commit)
             .bind(task.files_added).bind(task.files_modified).bind(task.files_deleted)
             .bind(&task.error_message).bind(&task.error_category)
             .bind(chrono::Utc::now().to_rfc3339())
             .bind(&task.source)
+            .bind(&dock_snapshot)
             .execute(&self.pool).await?;
         let row = sqlx::query("SELECT * FROM sync_tasks WHERE id = ?").bind(&id).fetch_one(&self.pool).await?;
         Ok(row_to_sync_task(&row))
@@ -647,6 +658,7 @@ fn row_to_sync_task(r: &sqlx::sqlite::SqliteRow) -> SyncTask {
         progress_phase: r.try_get("progress_phase").ok().flatten(),
         progress_current: r.try_get("progress_current").ok().unwrap_or(0),
         progress_total: r.try_get("progress_total").ok().unwrap_or(0),
+        dock_snapshot: r.try_get("dock_snapshot").ok().flatten(),
     }
 }
 
