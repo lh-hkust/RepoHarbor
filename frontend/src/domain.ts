@@ -8,12 +8,14 @@ export interface GitRepository {
 export interface Dock {
   id: string; name: string; root_path: string; naming_strategy: string;
   default_proxy: string | null; default_sync_frequency: string | null;
+  scheduler_enabled: boolean;
   created_at: string;
 }
 
 export interface DockPatch {
   name?: string; root_path?: string; naming_strategy?: string;
   default_proxy?: string | null; default_sync_frequency?: string | null;
+  scheduler_enabled?: boolean;
   move_files?: boolean;
 }
 
@@ -26,10 +28,17 @@ export interface SyncTask {
   dock_snapshot: string | null;
 }
 
+export interface DockSchedulerState {
+  dock_id: string;
+  dock_name: string;
+  scheduler_enabled: boolean;
+}
+
 export interface SchedulerStatus {
   enabled: boolean;
   check_interval_secs: number;
   items_with_schedule: number;
+  docks: DockSchedulerState[];
 }
 
 export interface TaskListResponse {

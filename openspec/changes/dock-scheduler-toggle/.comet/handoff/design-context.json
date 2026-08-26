@@ -1,0 +1,16 @@
+{
+  "change": "dock-scheduler-toggle",
+  "phase": "design",
+  "mode": "compact",
+  "canonical_spec": "openspec",
+  "generated_by": "comet-handoff.sh",
+  "context_hash": "e82dd38297f05342d8bf7392d550d98bc533f6d97d2a22a18e78f64a18e1535a",
+  "files": [
+    { "path": "openspec/changes/dock-scheduler-toggle/proposal.md", "sha256": "b769f892eaab4e966ecc1e7bc163759eb92e182533d3a93dd338716e401e773f" },
+    { "path": "openspec/changes/dock-scheduler-toggle/design.md", "sha256": "c084b7d2065597134be06f60f0cc32a9cfa8db41158b954b4537bbbef122daac" },
+    { "path": "openspec/changes/dock-scheduler-toggle/tasks.md", "sha256": "a5de1001c93c6f1d55cc3e2c9fc359425945aa2562cf3ed42c21d4af6f18ec08" },
+    { "path": "openspec/changes/dock-scheduler-toggle/specs/rest-api/spec.md", "sha256": "b37cc478c9d903ce2dda4881b72bb5cbfde6c74922fe661d1b6d4f8c5518cd0a" },
+    { "path": "openspec/changes/dock-scheduler-toggle/specs/scheduler/spec.md", "sha256": "b6893c0c85b4d559e4c54353629c9f09bfea68af70c556b61d145f5799ece547" },
+    { "path": "openspec/changes/dock-scheduler-toggle/specs/web-ui/spec.md", "sha256": "c9bb26c3fe9e81a0839a2840ea3ceaa98cb9a55c9b6bd46802d784c252bf354f" }
+  ]
+}

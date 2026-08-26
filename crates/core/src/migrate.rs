@@ -67,6 +67,7 @@ async fn run_data_migration_v3(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     naming_strategy TEXT NOT NULL DEFAULT '{owner}/{repo}',
     default_proxy TEXT,
     default_sync_frequency TEXT,
+    scheduler_enabled INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE(root_path)
 )"#),
@@ -167,6 +168,15 @@ async fn run_data_migration_v6(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     Ok(())
 }
 
+async fn run_data_migration_v7(pool: &SqlitePool) -> Result<(), sqlx::Error> {
+    if !ensure_column_exists(pool, "docks", "scheduler_enabled").await {
+        tracing::info!("adding scheduler_enabled column to docks");
+        sqlx::query("ALTER TABLE docks ADD COLUMN scheduler_enabled INTEGER NOT NULL DEFAULT 1")
+            .execute(pool).await?;
+    }
+    Ok(())
+}
+
 struct DataMigration {
     version: i64,
     name: &'static str,
@@ -193,6 +203,11 @@ const DATA_MIGRATIONS: &[DataMigration] = &[
         version: 6,
         name: "dock_snapshot",
         run: |pool| Box::pin(run_data_migration_v6(pool)),
+    },
+    DataMigration {
+        version: 7,
+        name: "dock_scheduler_toggle",
+        run: |pool| Box::pin(run_data_migration_v7(pool)),
     },
 ];
 
