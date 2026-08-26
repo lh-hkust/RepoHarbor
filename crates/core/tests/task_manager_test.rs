@@ -48,6 +48,12 @@ fn test_task_error_to_db_error() {
 }
 
 #[test]
+fn test_task_error_dock_migration_to_db_error() {
+    let db_err = DbError::from(TaskError::DockMigrationInProgress("dock1".into()));
+    assert!(matches!(db_err, DbError::Conflict(_)));
+}
+
+#[test]
 fn test_task_event_phase_change_serialization() {
     let event = TaskEvent::PhaseChange {
         task_id: "t1".into(),
