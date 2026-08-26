@@ -132,8 +132,35 @@ pub async fn item_deletion_preview(State(state): State<Arc<AppState>>, Path(id):
 pub struct MoveBody { pub target_dock_id: String, pub move_files: bool }
 
 pub async fn move_item(State(state): State<Arc<AppState>>, Path(id): Path<String>, Json(body): Json<MoveBody>) -> Result<Json<serde_json::Value>, ApiError> {
-    let db: &dyn SyncItemRepository = &*state.db;
-    db.get(&id).await?.ok_or_else(|| ApiError::NotFound(format!("Item {} not found", id)))?;
+    let db = &*state.db;
+    let item = SyncItemRepository::get(db, &id).await?.ok_or_else(|| ApiError::NotFound(format!("Item {} not found", id)))?;
+    let old_dock = DockRepository::get(db, &item.dock_id).await?.ok_or_else(|| ApiError::NotFound("Source dock not found".into()))?;
+    let new_dock = DockRepository::get(db, &body.target_dock_id).await?.ok_or_else(|| ApiError::NotFound("Target dock not found".into()))?;
+    let repo = GitRepoRepository::get(db, &item.repo_id).await?.ok_or_else(|| ApiError::NotFound("Repository not found".into()))?;
+
+    if body.move_files {
+        let old_path = paths::resolve_dest_path(&old_dock, &repo, &item);
+        let new_item = SyncItem {
+            dock_id: body.target_dock_id.clone(),
+            ..item.clone()
+        };
+        let new_path = paths::resolve_dest_path(&new_dock, &repo, &new_item);
+
+        if old_path != new_path && old_path.exists() {
+            if let Some(parent) = new_path.parent() {
+                std::fs::create_dir_all(parent).map_err(|e| ApiError::BadRequest(format!("Failed to create target directory: {e}")))?;
+            }
+            if let Err(e) = std::fs::rename(&old_path, &new_path) {
+                tracing::warn!(error = %e, ?old_path, ?new_path, "rename failed, falling back to copy+delete");
+                if std::fs::copy(&old_path, &new_path).is_ok() {
+                    let _ = std::fs::remove_dir_all(&old_path);
+                } else {
+                    return Err(ApiError::BadRequest(format!("Failed to move files: {e}")));
+                }
+            }
+        }
+    }
+
     db.move_item(&id, &body.target_dock_id, body.move_files).await?;
     Ok(Json(serde_json::json!({"status": "ok"})))
 }

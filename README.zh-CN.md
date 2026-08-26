@@ -59,6 +59,7 @@ RepoHarbor 使用基于**渡口**的领域模型：
 - **首次引导向导：** 4 步引导（欢迎 → 存储路径 → 创建渡口 → 开始使用），新数据库自动弹出。
 - **持久化主题：** 浅色/深色主题偏好持久化到数据库。
 - **异步任务管理器**：非阻塞同步操作，`Arc<Semaphore>` 并发控制（最多 4 个并发任务）；SSE（Server-Sent Events）实时进度推送；通过 `CancellationToken` 取消任务；服务器重启时清理孤儿任务；调度器集成自动定时同步。
+- **Release 校验和保护**：对 GitHub Release 资产文件进行 SHA256 校验和验证；检测同步间的文件内容变化；用户决策模态框（覆盖 / 保留本地 / 跳过不匹配）；应用变更前先下载到临时文件；`scheduled_checksum_action` 设置项用于定时调度自动同步（默认：`skip_mismatched`）；每个 release filter 的 `checksum_protection` 开关（默认：启用）；SSE `task_completed` 事件中的 `checksum_mismatches` 数组。
 
 ## 安全
 
@@ -150,6 +151,7 @@ RepoHarbor 使用基于**渡口**的领域模型：
 | `log_retention_count` | 1000 | 最多保留的同步任务记录数 |
 | `llm_api_key` | 无 | LLM 安全检查的 API 密钥（永不导出） |
 | `llm_model` | 无 | LLM 模型标识 |
+| `scheduled_checksum_action` | skip_mismatched | 定时调度 Release 同步的默认校验和不匹配处理策略：`overwrite`、`keep_existing` 或 `skip_mismatched` |
 
 ### 数据位置
 
@@ -322,14 +324,14 @@ docs/         架构决策和配置契约
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | `POST` | `/api/sync/preview` | 启动预览任务（body: `{ "item_ids": ["..."] }`）。返回 202 及 `[{ task_id, sync_item_id }]`。 |
-| `POST` | `/api/sync/execute` | 从预览结果启动执行任务（body: `{ "preview_id": "..." }`）。返回 202 及 `{ task_id, status }`。 |
-| `POST` | `/api/releases/sync` | 启动 Release 同步任务（body: `{ "item_id": "..." }`）。返回 202 及 `{ task_id, status }`。 |
+| `POST` | `/api/sync/execute` | 从预览结果启动执行任务（body: `{ "preview_id": "..." }`，可选 query: `?checksum_action=overwrite|keep_existing|skip_mismatched`）。返回 202 及 `{ task_id, status }`。 |
+| `POST` | `/api/releases/sync` | 启动 Release 同步任务（body: `{ "item_id": "...", "checksum_action": "overwrite|keep_existing|skip_mismatched" }`）。返回 202 及 `{ task_id, status }`。 |
 | `POST` | `/api/tasks/:id/cancel` | 取消运行中的任务。返回 200 及 `{ status: "cancel_requested" }`。任务不存在或已完成则返回 404。 |
 | `GET` | `/api/tasks/:id/events` | SSE 事件流（`text/event-stream`）。推送 `phase_change` 和 `task_completed` 事件，30 秒心跳。任务不存在则返回 404。 |
 
 **任务事件类型 (SSE)：**
 - `phase_change`：`{ task_id, phase, current, total }` — 进度更新（如 `phase: "clone"`, `current: 0`, `total: 1`）
-- `task_completed`：`{ task_id, status, duration_secs, ... }` — 最终结果（status: `success`/`failed`/`cancelled`）
+- `task_completed`：`{ task_id, status, duration_secs, checksum_mismatches, ... }` — 最终结果（status: `success`/`failed`/`cancelled`）。`checksum_mismatches` 无不匹配时为 `null`，有不匹配时为 `{ path, old_checksum, new_checksum }` 数组。
 
 **并发控制：** 最多 4 个并发任务。超出任务排队等待，状态为 `current_state: "queued"`。
 
@@ -465,11 +467,37 @@ docs/         架构决策和配置契约
 
 ## 路线图
 
+### 需求价值评估体系
+
+优化项按 5 个维度评分（每项 1-5 分）：安全风险消除（30%）、用户体验提升（25%）、核心价值增强（20%）、实现性价比（15%）、技术债务（10%）。完整评分详见 [`docs/analysis/2026-08-26-value-assessment.md`](docs/analysis/2026-08-26-value-assessment.md)。
+
+### 已完成阶段
+
 | 阶段 | 名称 | 状态 | 关键特性 |
 |------|------|------|----------|
 | 1 | 核心同步引擎 | **完成** | 渡口/仓库/同步项/同步任务领域模型，git clone/pull，预览后确认同步，镜像模式，配置导入导出 |
-| 2 | 扩展同步 | **完成** | GitHub Releases 同步，Glob 排除规则，逐项代理，制品过滤（平台/格式/版本），本地路径覆盖，同步项跨渡口移动 |
+| 2 | 扩展同步 | **完成** | GitHub Releases 同步，Glob 排除规则，逐项代理，制品过滤（平台/格式/版本），本地路径覆盖，同步项跨渡口移动，**Release 校验和保护**（SHA256 不匹配检测、用户决策模态框、定时调度策略设置、临时文件下载） |
 | 3 | 运维 | **完成** | 设置管理 UI（四标签页：程序/渡口/外观/高级），同步任务历史，异常检测（批量删除、协议变更、来源不可达），多语言界面，字体大小选项，拖拽仓库到渡口，交互区域管理（ESC/背景/外部点击），同步调度器（逐项频率、开关、状态持久化），增强任务历史（筛选/排序/分页/耗时/故障分类），日志清理（保留天数+条数），首次引导向导，**异步任务管理器**（并发限制同步、SSE 实时进度、任务取消、孤儿清理） |
+| 3.1 | UX 快赢 | **完成** | Release OS/架构多选 UI，路径选择器（盘符校验+目录浏览），非空目录警告，命名策略校验（部分：未知变量警告+实时预览），渡口删除级联策略（运行中检查+级联删除+文件清理选项+删除预览端点） |
+
+### 活跃优化项
+
+按价值评分降序排列，评分详见需求价值评估文档。
+
+| 优先级 | ID | 项目 | 评分 | 状态 | 说明 |
+|--------|----|----|------|------|------|
+| **P0** | B3 | Release 清理确认步骤 | 3.80 | 未开始 | 删除前预览文件列表 + 用户确认；批量 >50 文件或 >1GB 需二次确认 |
+| **P0** | B2 | 同步项修改/删除引导（补全） | 3.55 | 部分完成 | 修复 `move_files` 参数（当前 `sqlite.rs:142` 忽略）；修改 `local_path_override` 时添加文件迁移引导 |
+| **P1** | C1 | 渡口编辑与文件迁移 | 3.65 | 未开始 | `root_path`/`naming_strategy` 编辑需文件迁移引导；历史任务需 `dock_snapshot` 字段 |
+| **P1** | A3 | 命名策略校验（补全） | 2.85 | 部分完成 | 补全路径分隔符规范化和长度限制（未知变量警告+实时预览已完成） |
+| **P1** | #5 | 设置页 `scheduled_checksum_action` UI | 2.90 | 未开始 | 在设置 > 程序标签页添加下拉选择器（后端已支持） |
+| **P2** | C3 | 渡口级调度开关 | 2.85 | 未开始 | 布尔标志暂停某渡口下所有同步（当前仅有全局开关） |
+| **P2** | C2 | Release 制品命名模式匹配 | 2.55 | 未开始 | 规则引擎（扩展名+关键词+架构别名表）+ LLM 兜底分类 |
+
+### 未来阶段
+
+| 阶段 | 名称 | 状态 | 关键特性 |
+|------|------|------|----------|
 | 4 | 智能化 | 计划中 | LLM 辅助安全检查（批量删除、协议变更、可疑制品） |
 | 5 | 桌面应用 | 计划中 | Tauri 2 封装，原生桌面体验 |
 | 6 | 浏览器扩展 | 计划中 | 从 GitHub 页面一键镜像 |
