@@ -2,6 +2,7 @@ import type {
   Dock, GitRepository, SyncItem, SyncTask, Settings,
   TaskSubmitResponse, TaskEvent, DirEntry, ValidateResponse,
   GitHubRelease, SchedulerStatus, TaskListResponse, LogsStats,
+  ChecksumAction,
 } from './domain';
 
 const BASE = '/api';
@@ -96,8 +97,8 @@ export const api = {
     req<TaskSubmitResponse>('/sync/execute', { method: 'POST', body: JSON.stringify({ preview_id: previewId }) }),
   cancelTask: (taskId: string) =>
     req<{ status: string }>(`/tasks/${taskId}/cancel`, { method: 'POST' }),
-  syncReleases: (itemId: string) =>
-    req<TaskSubmitResponse>('/releases/sync', { method: 'POST', body: JSON.stringify({ item_id: itemId }) }),
+  syncReleases: (itemId: string, checksumAction?: ChecksumAction) =>
+    req<TaskSubmitResponse>('/releases/sync', { method: 'POST', body: JSON.stringify({ item_id: itemId, checksum_action: checksumAction || undefined }) }),
 
   // SSE subscription
   subscribeTaskEvents: (taskId: string, onEvent: (event: TaskEvent) => void, onError?: (e: Event) => void) => {
