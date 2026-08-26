@@ -1,34 +1,59 @@
-# Task 4 Report: Config Model — Struct, Validation, Migration
+# Task 4 Report: 后端 — API checksum_action 参数与 400 校验
 
-## Status: DONE
+## What I Implemented
 
-## Summary
-Implemented the config module with JSON configuration model (schemaVersion 4), v3→v4 migration, validation, and conversion to Settings. Followed TDD: wrote tests first (RED), then implementation (GREEN).
+1. **`resolve_checksum_action` helper function** (`crates/core/src/task_manager.rs`): Extracted the effective action resolution logic into a pure, testable function. Takes `checksum_action: Option<ChecksumAction>` and `scheduled: Option<&str>`, returns the effective action (passed action takes priority, falls back to scheduled setting).
+
+2. **`RunningTask` struct** (`crates/core/src/task_manager.rs`): Added `checksum_action: Option<ChecksumAction>` field. Updated all three `RunningTask` construction sites (`submit`, `submit_preview`, `submit_release`) to include the new field.
+
+3. **`TaskManager` trait** (`crates/core/src/task_manager.rs`): Updated `submit_release` signature to accept `checksum_action: Option<ChecksumAction>` as third parameter.
+
+4. **`InMemoryTaskManager::submit_release`**: Stores `checksum_action` in `RunningTask` (cloned to avoid move) and passes it to `run_release_worker`.
+
+5. **`run_release_worker`**: Updated signature to accept `checksum_action: Option<ChecksumAction>` and pass to `execute_release_phases`.
+
+6. **`execute_release_phases`**: Updated signature to accept `checksum_action: Option<ChecksumAction>`. Uses `resolve_checksum_action` to determine effective action (passed action → scheduled setting fallback). Scoped the `RwLockReadGuard` in a block to avoid `Send` issues across `.await`.
+
+7. **`SyncReleasesRequest`** (`crates/server/src/routes/releases.rs`): Added `checksum_action: Option<String>` field. Handler parses the string into `ChecksumAction`, returning `400 BadRequest` for invalid values.
+
+8. **Scheduler** (`crates/server/src/scheduler_loop.rs`): Updated `scheduler_tick` to call `submit_release` for `item_type == "release"` items (passing `None` for `checksum_action`, falling back to scheduled setting), and `submit` for other item types.
+
+## TDD Evidence
+
+### RED Phase
+Wrote 4 failing tests for `resolve_checksum_action`:
+- `test_resolve_checksum_action_uses_passed_action_first`
+- `test_resolve_checksum_action_falls_back_to_scheduled`
+- `test_resolve_checksum_action_none_when_no_scheduled`
+- `test_resolve_checksum_action_invalid_scheduled_falls_back_to_skip`
+
+All failed with `error[E0425]: cannot find function 'resolve_checksum_action' in this scope` — confirming the function didn't exist yet.
+
+### GREEN Phase
+Implemented `resolve_checksum_action` function. All 4 tests passed.
+
+### Full Suite
+All 114 tests across all crates pass (0 failures).
 
 ## Files Changed
-- **Created:** `crates/core/src/config.rs` (194 lines) — Config struct, ConfigSettings, ConfigItem, ConfigDestination, ConfigSchedule, ConfigLlm, ConfigError, parse_config_json(), migrate_v3_to_v4(), validate_config(), config_to_settings()
-- **Created:** `crates/core/tests/config_test.rs` (68 lines) — 7 tests covering v4 parsing, v2 rejection, v3 migration, v3 directory type detection, invalid URL validation, multiple direct destinations, API key non-serialization
 
-## TDD Process
-1. **RED:** Wrote `config_test.rs` first. Ran `cargo test -p repomirror-core --test config_test` — failed with 7 compilation errors (function not found).
-2. **GREEN:** Wrote `config.rs` implementation. First run: 6/7 tests passed, 1 failed (`test_v3_migration`).
-3. **Fix:** The v3 migration was setting `branch: "main"` as default for repo-level items, but v4 validation requires branch to be empty when sourceUrl has no `/tree/`. Fixed by clearing branch for repo-level items in migration: `branch: if has_tree { ... } else { String::new() }`.
-4. **Verify:** All 32 tests pass (7 config + 13 error + 12 license). Clean build, no warnings.
+- `crates/core/src/task_manager.rs` — Added `resolve_checksum_action`, updated `RunningTask`, `TaskManager` trait, `submit_release`, `run_release_worker`, `execute_release_phases`, added 4 unit tests
+- `crates/server/src/routes/releases.rs` — Added `checksum_action` to `SyncReleasesRequest`, parse with 400 validation, pass to `submit_release`
+- `crates/server/src/scheduler_loop.rs` — Route release items to `submit_release`
+- `crates/server/tests/async_task_manager_tests.rs` — Updated `submit_release` call to new signature
 
-## Deviation from Brief
-- Removed `use crate::error::DbError;` import (unused, as noted in brief).
-- Fixed v3 migration: branch is now cleared to empty string for repo-level items (no `/tree/` in URL) to pass v4 validation. The brief's code used `unwrap_or("main")` unconditionally, which caused validation failure.
-- Also refined `item_type` detection: `if source_path.is_empty() && !has_tree` instead of just `if source_path.is_empty()`, to correctly handle directory items where source_path might be empty but URL contains `/tree/`.
+## Self-Review Findings
 
-## Test Results
-- `cargo test -p repomirror-core --test config_test`: 7/7 pass
-- `cargo test -p repomirror-core`: 32/32 pass (config_test + error_test + license_test)
-- `cargo build -p repomirror-core`: clean, no warnings
+1. **Borrow lifetime**: Initial implementation held `RwLockReadGuard` across `.await`, causing `Send` error. Fixed by scoping the guard in a block.
+2. **Move semantics**: `checksum_action` was moved into `RunningTask` then used again in spawned task. Fixed by cloning before insert.
+3. **API validation**: Invalid `checksum_action` values return `400 BadRequest` with descriptive message (not silently falling back to default).
+4. **Scheduler fallback**: Scheduler passes `None` for `checksum_action`, which correctly falls back to the `scheduled_checksum_action` setting.
+5. **Unused warnings**: Pre-existing `unused import` warnings in `items.rs` and `docks.rs` — not introduced by this task.
 
-## Risk Signals
-- **Data/schema migration:** Yes — v3→v4 migration logic (`migrate_v3_to_v4`)
-- **Security-sensitive surface:** Yes — API key handling (`skip_serializing` on `ConfigLlm.api_key` to prevent leakage in exports)
-- **Public API contract change:** Yes — new public types: `Config`, `ConfigSettings`, `ConfigItem`, `ConfigDestination`, `ConfigSchedule`, `ConfigLlm`, `ConfigRootDirectory`, `ConfigFolderGroup`, `ConfigError`; new public functions: `parse_config_json()`, `migrate_v3_to_v4()`, `validate_config()`, `config_to_settings()`
-- Cross-module changes: No
-- Concurrency/lock/shared mutable state: No
-- Single-task diff > 200 lines: Yes (238 insertions)
+## Risk Signal Self-Report
+
+- **Cross-module?** Yes — changes span `core` and `server` crates, touching trait interface, task manager, route handler, and scheduler.
+- **Security?** Low — API input is validated; invalid `checksum_action` returns 400.
+- **Concurrency?** Moderate — `checksum_action` is cloned before storing in `RunningTask` to avoid move; `RwLockReadGuard` is scoped to avoid `Send` issues.
+- **API contract?** Yes — `submit_release` trait method signature changed (breaking change for any external implementors). `POST /api/releases/sync` now accepts optional `checksum_action` field.
+- **Diff > 200 lines?** No — ~100 lines of changes across 4 files.

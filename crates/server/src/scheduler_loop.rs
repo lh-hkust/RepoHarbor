@@ -64,10 +64,19 @@ pub async fn scheduler_tick(state: &AppState) {
             continue;
         }
         tracing::info!("scheduler: submitting sync for item {}", item.id);
-        match state.task_manager.submit(
-            item.id.clone(),
-            TaskSource::Scheduler,
-        ).await {
+        let result = if item.item_type == "release" {
+            state.task_manager.submit_release(
+                item.id.clone(),
+                TaskSource::Scheduler,
+                None,
+            ).await
+        } else {
+            state.task_manager.submit(
+                item.id.clone(),
+                TaskSource::Scheduler,
+            ).await
+        };
+        match result {
             Ok(task_id) => {
                 tracing::info!("scheduler: submitted task {} for item {}", task_id, item.id);
                 submitted += 1;

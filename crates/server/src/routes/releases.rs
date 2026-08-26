@@ -7,6 +7,7 @@ use crate::routes::TaskSubmitResponse;
 use repoharbor_core::releases;
 use repoharbor_core::repository::SyncItemRepository;
 use repoharbor_core::task_manager::{TaskSource, TaskError};
+use repoharbor_core::models::ChecksumAction;
 
 #[derive(Deserialize)]
 pub struct ListReleasesQuery {
@@ -29,6 +30,7 @@ pub async fn list_releases(
 #[derive(Deserialize)]
 pub struct SyncReleasesRequest {
     pub item_id: String,
+    pub checksum_action: Option<String>,
 }
 
 pub async fn sync_releases(
@@ -41,7 +43,16 @@ pub async fn sync_releases(
     if item.current_state != "idle" {
         return Err(ApiError::Conflict("正在同步中".to_string()));
     }
-    let task_id = state.task_manager.submit_release(req.item_id.clone(), TaskSource::Manual).await
+    let checksum_action = match req.checksum_action.as_deref() {
+        None => None,
+        Some(s) => Some(match s {
+            "overwrite" => ChecksumAction::Overwrite,
+            "keep_existing" => ChecksumAction::KeepExisting,
+            "skip_mismatched" => ChecksumAction::SkipMismatched,
+            _ => return Err(ApiError::BadRequest(format!("Invalid checksum_action: {}", s))),
+        }),
+    };
+    let task_id = state.task_manager.submit_release(req.item_id.clone(), TaskSource::Manual, checksum_action).await
         .map_err(|e| match e {
             TaskError::AlreadyRunning(_) => ApiError::Conflict("正在同步中".to_string()),
             TaskError::NotFound(m) => ApiError::NotFound(m),

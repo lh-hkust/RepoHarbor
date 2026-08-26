@@ -190,7 +190,7 @@ async fn test_manual_release_sync_e2e() {
     let mut rx = state.task_manager.subscribe();
     let task_id = state
         .task_manager
-        .submit_release(item_id.clone(), TaskSource::Manual)
+        .submit_release(item_id.clone(), TaskSource::Manual, None)
         .await
         .unwrap();
 
