@@ -1024,7 +1024,7 @@ impl InMemoryTaskManagerRef {
         let dest_dir = crate::paths::resolve_dest_path(&dock, &repo, &item);
         let filter = item.release_filter.unwrap_or_default();
         let result = crate::releases::sync_releases(
-            &repo.owner, &repo.repo, &filter, &dest_dir, proxy,
+            &repo.owner, &repo.repo, &filter, &dest_dir, proxy, None,
         ).await?;
 
         let _ = self.progress_tx.send(TaskEvent::PhaseChange {

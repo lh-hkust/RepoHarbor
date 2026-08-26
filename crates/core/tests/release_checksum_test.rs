@@ -50,3 +50,52 @@ fn test_release_filter_default_checksum_protection_true() {
     let filter = ReleaseFilter::default();
     assert!(filter.checksum_protection);
 }
+
+fn setup_manifest_with_entry(dest_dir: &std::path::Path, rel_key: &str, sha256: &str) {
+    let manifest = repoharbor_core::releases::ReleaseManifest {
+        files: vec![repoharbor_core::releases::ManifestEntry {
+            path: rel_key.to_string(),
+            sha256: sha256.to_string(),
+            size: 100,
+        }],
+    };
+    let manifest_path = dest_dir.join(".repoharbor-manifest.json");
+    let json = serde_json::to_string_pretty(&manifest).unwrap();
+    std::fs::write(&manifest_path, json).unwrap();
+}
+
+#[tokio::test]
+async fn test_detect_mismatches_finds_checksum_mismatch() {
+    let dest_dir = tempfile::TempDir::new().unwrap();
+    let old_hash = "0000000000000000000000000000000000000000000000000000000000000000";
+    setup_manifest_with_entry(dest_dir.path(), "v1.0/test.txt", old_hash);
+    let release_dir = dest_dir.path().join("v1.0");
+    std::fs::create_dir_all(&release_dir).unwrap();
+    std::fs::write(release_dir.join("test.txt"), "hello world").unwrap();
+
+    let manifest = repoharbor_core::releases::load_manifest(dest_dir.path());
+    let mismatches = repoharbor_core::releases::detect_mismatches(
+        dest_dir.path(), &manifest,
+    );
+    assert!(!mismatches.is_empty());
+    assert_eq!(mismatches[0].path, "v1.0/test.txt");
+    assert_eq!(mismatches[0].old_checksum, old_hash);
+    assert_ne!(mismatches[0].new_checksum, old_hash);
+}
+
+#[tokio::test]
+async fn test_detect_mismatches_returns_empty_when_checksum_matches() {
+    let dest_dir = tempfile::TempDir::new().unwrap();
+    let release_dir = dest_dir.path().join("v1.0");
+    std::fs::create_dir_all(&release_dir).unwrap();
+    std::fs::write(release_dir.join("test.txt"), "hello").unwrap();
+    let file_path = release_dir.join("test.txt");
+    let hash = repoharbor_core::releases::compute_sha256(&file_path).unwrap();
+    setup_manifest_with_entry(dest_dir.path(), "v1.0/test.txt", &hash);
+
+    let manifest = repoharbor_core::releases::load_manifest(dest_dir.path());
+    let mismatches = repoharbor_core::releases::detect_mismatches(
+        dest_dir.path(), &manifest,
+    );
+    assert!(mismatches.is_empty());
+}
