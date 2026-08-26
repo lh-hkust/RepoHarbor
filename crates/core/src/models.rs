@@ -180,6 +180,7 @@ pub struct Settings {
     #[serde(default = "default_log_retention_count")]
     pub log_retention_count: u32,
     pub wizard_completed: Option<String>,
+    pub scheduled_checksum_action: Option<String>,
 }
 
 fn default_log_retention_days() -> u32 { 30 }
@@ -197,6 +198,7 @@ impl Default for Settings {
             log_retention_days: 30,
             log_retention_count: 1000,
             wizard_completed: None,
+            scheduled_checksum_action: Some("skip_mismatched".to_string()),
         }
     }
 }
