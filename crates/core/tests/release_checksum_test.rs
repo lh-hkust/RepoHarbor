@@ -99,3 +99,50 @@ async fn test_detect_mismatches_returns_empty_when_checksum_matches() {
     );
     assert!(mismatches.is_empty());
 }
+
+#[test]
+fn test_detect_mismatches_empty_when_no_manifest_entry() {
+    let dest_dir = tempfile::TempDir::new().unwrap();
+    let release_dir = dest_dir.path().join("v1.0");
+    std::fs::create_dir_all(&release_dir).unwrap();
+    std::fs::write(release_dir.join("app.tar.gz"), "content").unwrap();
+
+    let manifest = repoharbor_core::releases::ReleaseManifest { files: vec![] };
+    let manifest_path = dest_dir.path().join(".repoharbor-manifest.json");
+    let json = serde_json::to_string_pretty(&manifest).unwrap();
+    std::fs::write(&manifest_path, json).unwrap();
+
+    let manifest = repoharbor_core::releases::load_manifest(dest_dir.path());
+    let mismatches = repoharbor_core::releases::detect_mismatches(
+        dest_dir.path(), &manifest,
+    );
+    assert!(mismatches.is_empty());
+}
+
+#[test]
+fn test_checksum_action_keep_existing_serializes() {
+    let action = ChecksumAction::KeepExisting;
+    let json = serde_json::to_string(&action).unwrap();
+    assert!(json.contains("keep_existing"));
+    let parsed: ChecksumAction = serde_json::from_str(&json).unwrap();
+    assert!(matches!(parsed, ChecksumAction::KeepExisting));
+}
+
+#[test]
+fn test_sync_result_checksum_mismatches_serializes() {
+    let result = SyncResult {
+        files_added: 1,
+        files_modified: 0,
+        files_deleted: 0,
+        checksum_mismatches: vec![ChecksumMismatch {
+            path: "v1.0/app.tar.gz".to_string(),
+            old_checksum: "aaa".to_string(),
+            new_checksum: "bbb".to_string(),
+        }],
+    };
+    let json = serde_json::to_string(&result).unwrap();
+    assert!(json.contains("checksum_mismatches"));
+    assert!(json.contains("v1.0/app.tar.gz"));
+    let parsed: SyncResult = serde_json::from_str(&json).unwrap();
+    assert_eq!(parsed.checksum_mismatches.len(), 1);
+}
