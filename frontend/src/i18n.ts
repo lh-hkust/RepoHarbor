@@ -286,6 +286,7 @@ export const translations = {
 
     // Dock edit preview
     editPreviewTitle: 'Edit Preview',
+    previewChanges: 'Preview Changes',
     migrationOptions: 'Migration Options',
     moveFiles: 'Move files to new location',
     moveFilesHint: 'Migrate existing files to new paths immediately',
@@ -592,6 +593,7 @@ export const translations = {
 
     // Dock edit preview
     editPreviewTitle: '编辑预览',
+    previewChanges: '预览变更',
     migrationOptions: '迁移选项',
     moveFiles: '移动文件到新位置',
     moveFilesHint: '立即将现有文件迁移到新路径',
