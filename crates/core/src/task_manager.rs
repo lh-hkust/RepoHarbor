@@ -99,7 +99,7 @@ impl From<TaskError> for crate::error::DbError {
 pub trait TaskManager: Send + Sync {
     async fn submit(&self, item_id: String, source: TaskSource) -> Result<String, TaskError>;
     async fn submit_preview(&self, item_id: String, source: TaskSource) -> Result<String, TaskError>;
-    async fn submit_release(&self, item_id: String, source: TaskSource) -> Result<String, TaskError>;
+    async fn submit_release(&self, item_id: String, source: TaskSource, checksum_action: Option<ChecksumAction>) -> Result<String, TaskError>;
     async fn cancel(&self, task_id: &str) -> Result<(), TaskError>;
     async fn is_item_running(&self, item_id: &str) -> bool;
     async fn running_count(&self) -> usize;
@@ -137,6 +137,7 @@ struct RunningTask {
     started_at: DateTime<Utc>,
     task_id: String,
     source: String,
+    checksum_action: Option<ChecksumAction>,
 }
 
 #[derive(Clone)]
@@ -228,6 +229,7 @@ impl TaskManager for InMemoryTaskManager {
                 started_at: chrono::Utc::now(),
                 task_id: task.id.clone(),
                 source: source.to_string(),
+                checksum_action: None,
             });
         }
         item_db.update_current_state(&item_id, "queued").await?;
@@ -296,6 +298,7 @@ impl TaskManager for InMemoryTaskManager {
                 started_at: chrono::Utc::now(),
                 task_id: task.id.clone(),
                 source: source.to_string(),
+                checksum_action: None,
             });
         }
         item_db.update_current_state(&item_id, "queued").await?;
@@ -325,6 +328,7 @@ impl TaskManager for InMemoryTaskManager {
         &self,
         item_id: String,
         source: TaskSource,
+        checksum_action: Option<ChecksumAction>,
     ) -> Result<String, TaskError> {
         let item_db: &dyn SyncItemRepository = &*self.db;
         let item = item_db
@@ -364,6 +368,7 @@ impl TaskManager for InMemoryTaskManager {
                 started_at: chrono::Utc::now(),
                 task_id: task.id.clone(),
                 source: source.to_string(),
+                checksum_action: checksum_action.clone(),
             });
         }
         item_db.update_current_state(&item_id, "queued").await?;
@@ -383,7 +388,7 @@ impl TaskManager for InMemoryTaskManager {
                 }
             }
             let _guard = CleanupGuard { tm_ref: tm_ref.clone(), task_id: tid.clone() };
-            tm_ref.run_release_worker(tid, item_id, cancel_token).await;
+            tm_ref.run_release_worker(tid, item_id, cancel_token, checksum_action).await;
         });
 
         Ok(task.id)
@@ -889,6 +894,7 @@ impl InMemoryTaskManagerRef {
         task_id: String,
         item_id: String,
         cancel_token: CancellationToken,
+        checksum_action: Option<ChecksumAction>,
     ) {
         let _permit = self.semaphore.acquire().await;
         let item_db: &dyn SyncItemRepository = &*self.db;
@@ -906,7 +912,7 @@ impl InMemoryTaskManagerRef {
             .get(&task_id)
             .map(|t| t.started_at)
             .unwrap_or_else(chrono::Utc::now);
-        let result = self.execute_release_phases(&task_id, &item_id, &cancel_token).await;
+        let result = self.execute_release_phases(&task_id, &item_id, &cancel_token, checksum_action).await;
         let is_cancelled = cancel_token.is_cancelled();
         let finished_at = chrono::Utc::now();
         let duration = chrono::Utc::now()
@@ -995,6 +1001,7 @@ impl InMemoryTaskManagerRef {
         task_id: &str,
         item_id: &str,
         cancel_token: &CancellationToken,
+        checksum_action: Option<ChecksumAction>,
     ) -> Result<SyncResult, crate::error::SyncError> {
         let item_db: &dyn SyncItemRepository = &*self.db;
         let item = item_db
@@ -1020,10 +1027,11 @@ impl InMemoryTaskManagerRef {
         let default_proxy = self.settings.read().unwrap_or_else(|e| e.into_inner()).default_proxy.clone();
         let proxy = item.proxy.as_deref().or_else(|| default_proxy.as_deref());
 
-        let scheduled_action = self.settings.read().unwrap_or_else(|e| e.into_inner())
-            .scheduled_checksum_action
-            .as_deref()
-            .and_then(parse_checksum_action);
+        let effective_action = {
+            let settings_guard = self.settings.read().unwrap_or_else(|e| e.into_inner());
+            let scheduled = settings_guard.scheduled_checksum_action.as_deref();
+            resolve_checksum_action(checksum_action, scheduled)
+        };
 
         let _ = self.progress_tx.send(TaskEvent::PhaseChange {
             task_id: task_id.to_string(),
@@ -1039,7 +1047,7 @@ impl InMemoryTaskManagerRef {
         let dest_dir = crate::paths::resolve_dest_path(&dock, &repo, &item);
         let filter = item.release_filter.unwrap_or_default();
         let result = crate::releases::sync_releases(
-            &repo.owner, &repo.repo, &filter, &dest_dir, proxy, scheduled_action,
+            &repo.owner, &repo.repo, &filter, &dest_dir, proxy, effective_action,
         ).await?;
 
         let _ = self.progress_tx.send(TaskEvent::PhaseChange {
@@ -1061,6 +1069,13 @@ fn parse_checksum_action(s: &str) -> Option<ChecksumAction> {
         "skip_mismatched" => Some(ChecksumAction::SkipMismatched),
         _ => Some(ChecksumAction::SkipMismatched),
     }
+}
+
+fn resolve_checksum_action(
+    checksum_action: Option<ChecksumAction>,
+    scheduled: Option<&str>,
+) -> Option<ChecksumAction> {
+    checksum_action.or_else(|| scheduled.and_then(parse_checksum_action))
 }
 
 #[cfg(test)]
@@ -1085,5 +1100,29 @@ mod tests {
     #[test]
     fn test_parse_checksum_action_invalid_falls_back_to_skip_mismatched() {
         assert_eq!(parse_checksum_action("foo"), Some(ChecksumAction::SkipMismatched));
+    }
+
+    #[test]
+    fn test_resolve_checksum_action_uses_passed_action_first() {
+        let result = resolve_checksum_action(Some(ChecksumAction::Overwrite), Some("skip_mismatched"));
+        assert_eq!(result, Some(ChecksumAction::Overwrite));
+    }
+
+    #[test]
+    fn test_resolve_checksum_action_falls_back_to_scheduled() {
+        let result = resolve_checksum_action(None, Some("keep_existing"));
+        assert_eq!(result, Some(ChecksumAction::KeepExisting));
+    }
+
+    #[test]
+    fn test_resolve_checksum_action_none_when_no_scheduled() {
+        let result = resolve_checksum_action(None, None);
+        assert_eq!(result, None);
+    }
+
+    #[test]
+    fn test_resolve_checksum_action_invalid_scheduled_falls_back_to_skip() {
+        let result = resolve_checksum_action(None, Some("invalid_value"));
+        assert_eq!(result, Some(ChecksumAction::SkipMismatched));
     }
 }
