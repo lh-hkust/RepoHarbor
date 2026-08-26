@@ -59,6 +59,7 @@ RepoHarbor uses a **Dock-based** domain model:
 - **Setup wizard:** 4-step first-run guide (Welcome → Storage Path → Create Dock → Get Started); auto-appears on fresh databases.
 - **Persistent light/dark theme:** Theme preference persisted in database.
 - **Async task manager:** Non-blocking sync operations with `Arc<Semaphore>` concurrency control (max 4 concurrent tasks); SSE (Server-Sent Events) real-time progress streaming; task cancellation via `CancellationToken`; orphaned task cleanup on server restart; scheduler integration for automatic scheduled syncs.
+- **Release checksum protection:** SHA256 checksum verification for GitHub Release assets; detects file content changes between syncs; user decision modal (overwrite / keep existing / skip mismatched); temporary file download before applying changes; `scheduled_checksum_action` setting for automated scheduler-driven syncs (default: `skip_mismatched`); `checksum_protection` flag per release filter (default: enabled); `checksum_mismatches` array in SSE `task_completed` events.
 
 ## Safety
 
@@ -150,6 +151,7 @@ Click **Settings** in the toolbar to open the four-tab settings page:
 | `log_retention_count` | 1000 | Keep at most this many sync task records |
 | `llm_api_key` | none | API key for LLM safety checks (never exported) |
 | `llm_model` | none | LLM model identifier |
+| `scheduled_checksum_action` | skip_mismatched | Default checksum mismatch action for scheduled release syncs: `overwrite`, `keep_existing`, or `skip_mismatched` |
 
 ### Data Locations
 
@@ -322,14 +324,14 @@ Sync operations are asynchronous. Preview and execute return HTTP 202 with a tas
 | Method | Path | Description |
 |--------|------|-------------|
 | `POST` | `/api/sync/preview` | Start preview task(s) (body: `{ "item_ids": ["..."] }`). Returns 202 with `[{ task_id, sync_item_id }]`. |
-| `POST` | `/api/sync/execute` | Start execute task from preview result (body: `{ "preview_id": "..." }`). Returns 202 with `{ task_id, status }`. |
-| `POST` | `/api/releases/sync` | Start release sync task (body: `{ "item_id": "..." }`). Returns 202 with `{ task_id, status }`. |
+| `POST` | `/api/sync/execute` | Start execute task from preview result (body: `{ "preview_id": "..." }`, optional query: `?checksum_action=overwrite|keep_existing|skip_mismatched`). Returns 202 with `{ task_id, status }`. |
+| `POST` | `/api/releases/sync` | Start release sync task (body: `{ "item_id": "...", "checksum_action": "overwrite|keep_existing|skip_mismatched" }`). Returns 202 with `{ task_id, status }`. |
 | `POST` | `/api/tasks/:id/cancel` | Cancel a running task. Returns 200 with `{ status: "cancel_requested" }`. Returns 404 if task not found or already completed. |
 | `GET` | `/api/tasks/:id/events` | SSE stream for task events (`text/event-stream`). Emits `phase_change` and `task_completed` events with 30s heartbeat. Returns 404 if task not found. |
 
 **Task Event Types (SSE):**
 - `phase_change`: `{ task_id, phase, current, total }` — progress update (e.g., `phase: "clone"`, `current: 0`, `total: 1`)
-- `task_completed`: `{ task_id, status, duration_secs, ... }` — final result (status: `success`/`failed`/`cancelled`)
+- `task_completed`: `{ task_id, status, duration_secs, checksum_mismatches, ... }` — final result (status: `success`/`failed`/`cancelled`). `checksum_mismatches` is `null` when no mismatches, or an array of `{ path, old_checksum, new_checksum }` when release asset checksums have changed.
 
 **Concurrency:** Maximum 4 concurrent tasks. Excess tasks are queued with `current_state: "queued"`.
 
@@ -465,11 +467,37 @@ If exceptions exist, the preview task completes with exception details in the `t
 
 ## Roadmap
 
+### Value Assessment System
+
+Optimization items are scored on 5 dimensions (1-5 each): Safety Risk Elimination (30%), UX Improvement (25%), Core Value Enhancement (20%), Cost-Effectiveness (15%), Technical Debt (10%). See [`docs/analysis/2026-08-26-value-assessment.md`](docs/analysis/2026-08-26-value-assessment.md) for full scoring details.
+
+### Completed Phases
+
 | Phase | Name | Status | Key Features |
 |-------|------|--------|--------------|
 | 1 | Core Sync Engine | **Done** | Dock/Repository/SyncItem/SyncTask domain model, git clone/pull, preview-then-confirm sync, mirror mode, config import/export |
-| 2 | Extended Sync | **Done** | GitHub Releases sync, glob exclude patterns, per-item proxy, release filter (platform/format/version), local path override, sync item move between docks |
+| 2 | Extended Sync | **Done** | GitHub Releases sync, glob exclude patterns, per-item proxy, release filter (platform/format/version), local path override, sync item move between docks, **release checksum protection** (SHA256 mismatch detection, user decision modal, scheduled action setting, temporary file download) |
 | 3 | Operations | **Done** | Settings management UI (4-tab: Program/Docks/Appearance/Advanced), sync task history, exception detection (mass deletion, license change, source unavailable), multi-language UI, font size options, drag-and-drop repo to dock, interaction zone management (ESC/backdrop/outside-click), sync scheduler (per-item frequency, toggle, persistent state), enhanced task history (filter/sort/pagination/duration/error category), log cleanup (retention days + count), setup wizard, **async task manager** (concurrency-limited sync, SSE real-time progress, task cancellation, orphan cleanup) |
+| 3.1 | UX Quick Wins | **Done** | Release OS/arch multi-select UI, path selector with disk validation, non-empty directory warning, naming strategy validation (partial: unknown variable warning + real-time preview), dock deletion cascade strategy (running task check, cascade delete, file cleanup option, deletion-preview endpoint) |
+
+### Active Optimization Items
+
+Items are ordered by value score (highest first). See value assessment doc for scoring rationale.
+
+| Priority | ID | Item | Score | Status | Description |
+|----------|----|------|-------|--------|-------------|
+| **P0** | B3 | Release cleanup confirmation | 3.80 | Not started | Preview file list before deletion + user confirmation; batch >50 files or >1GB requires secondary confirmation |
+| **P0** | B2 | Sync item modify/delete guidance (complete) | 3.55 | Partial | Fix `move_files` parameter (currently ignored in `sqlite.rs:142`); add file migration guidance when modifying `local_path_override` |
+| **P1** | C1 | Dock editing with file migration | 3.65 | Not started | `root_path`/`naming_strategy` editing needs file migration guidance; historical tasks need `dock_snapshot` field |
+| **P1** | A3 | Naming strategy validation (complete) | 2.85 | Partial | Add path separator normalization and length limits (unknown variable warning + real-time preview already done) |
+| **P1** | #5 | Settings UI: `scheduled_checksum_action` | 2.90 | Not started | Add dropdown selector in Settings > Program tab for scheduled checksum action (backend already supports it) |
+| **P2** | C3 | Dock-level scheduler toggle | 2.85 | Not started | Boolean flag to pause all syncs under a specific dock (currently only global toggle exists) |
+| **P2** | C2 | Release asset naming pattern matching | 2.55 | Not started | Rule engine (extension + keyword + architecture alias table) + LLM fallback for asset classification |
+
+### Future Phases
+
+| Phase | Name | Status | Key Features |
+|-------|------|--------|--------------|
 | 4 | Intelligence | Planned | LLM-assisted safety checks (mass deletion, license change, suspicious artifacts) |
 | 5 | Desktop App | Planned | Tauri 2 wrapper for native desktop experience |
 | 6 | Browser Extension | Planned | One-click mirror from GitHub page |
