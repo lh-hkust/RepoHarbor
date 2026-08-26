@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
-import type { SyncItem, Dock, TaskEvent } from '../domain';
+import type { SyncItem, Dock, TaskEvent, ChecksumMismatch, ChecksumAction } from '../domain';
 import { RepositoryModal } from './RepositoryModal';
 import { AddSyncItemModal } from './AddSyncItemModal';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
@@ -21,6 +21,8 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
   const [moveMode, setMoveMode] = useState<'item-only' | 'with-files'>('item-only');
   const [draggingRepoId, setDraggingRepoId] = useState<string | null>(null);
   const moveMenuRef = useRef<HTMLDivElement | null>(null);
+  const [checksumMismatches, setChecksumMismatches] = useState<ChecksumMismatch[] | null>(null);
+  const [pendingMismatchItemId, setPendingMismatchItemId] = useState<string | null>(null);
 
   useEffect(() => {
     api.listSyncItems().then(setAllSyncItems).catch(() => {});
@@ -149,7 +151,13 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
         const result = await api.syncReleases(item.id);
         updateSyncItemState(item.id, 'syncing');
         setActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, result.task_id); return m; });
-        subscribeToTask(result.task_id, async () => {
+        subscribeToTask(result.task_id, async (event) => {
+          if (event.checksum_mismatches && event.checksum_mismatches.length > 0) {
+            setChecksumMismatches(event.checksum_mismatches);
+            setPendingMismatchItemId(item.id);
+            await refreshAll();
+            return;
+          }
           await refreshAll();
           onToast({ message: t('syncCompleted'), type: 'success' });
         });
@@ -276,6 +284,48 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
   const handleCloseDrawer = () => {
     setSelectedRepo(null);
     setSelectedSyncItem(null);
+  };
+
+  const handleChecksumAction = async (action: ChecksumAction) => {
+    if (!pendingMismatchItemId) return;
+    const itemId = pendingMismatchItemId;
+    setChecksumMismatches(null);
+    setPendingMismatchItemId(null);
+    try {
+      const result = await api.syncReleases(itemId, action);
+      updateSyncItemState(itemId, 'syncing');
+      setActiveTaskIds(prev => { const m = new Map(prev); m.set(itemId, result.task_id); return m; });
+      const refreshAll = async () => {
+        if (selectedRepo) await refreshSyncItems(selectedRepo);
+        api.listSyncItems().then(setAllSyncItems).catch(() => {});
+      };
+      const es = api.subscribeTaskEvents(result.task_id, (event) => {
+        if (event.type === 'phase_change') {
+          setTaskProgress(prev => { const m = new Map(prev); m.set(itemId, event); return m; });
+        } else if (event.type === 'task_completed') {
+          eventSourceRefs.current.get(itemId)?.close();
+          eventSourceRefs.current.delete(itemId);
+          setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+          setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+          refreshAll();
+          if (event.error) {
+            onToast({ message: `${t('syncFailed')}: ${event.error}`, type: 'error' });
+          } else {
+            onToast({ message: t('syncCompleted'), type: 'success' });
+          }
+        }
+      }, () => {
+        eventSourceRefs.current.get(itemId)?.close();
+        eventSourceRefs.current.delete(itemId);
+        setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+        setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+        onToast({ message: t('syncFailed'), type: 'error' });
+        refreshAll();
+      });
+      eventSourceRefs.current.set(itemId, es);
+    } catch (e) {
+      onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+    }
   };
 
   const handleDragStart = (e: React.DragEvent, repoId: string) => {
@@ -500,6 +550,48 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
           onConfirm={handleDeleteSyncItem}
           onClose={() => setDeleteItemId(null)}
         />
+      )}
+      {checksumMismatches && (
+        <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) { setChecksumMismatches(null); setPendingMismatchItemId(null); } }}>
+          <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '640px' }}>
+            <h3 className="modal-title">{t('checksumMismatch')}</h3>
+            <p className="text-secondary text-sm" style={{ marginBottom: 'var(--space-3)' }}>{t('checksumMismatchWarning')}</p>
+            <div style={{ maxHeight: '300px', overflowY: 'auto', marginBottom: 'var(--space-3)' }}>
+              <table className="repo-table" style={{ width: '100%' }}>
+                <thead>
+                  <tr>
+                    <th>{t('source')}</th>
+                    <th>{t('oldChecksum')}</th>
+                    <th>{t('newChecksum')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {checksumMismatches.map((m, i) => (
+                    <tr key={i}>
+                      <td style={{ wordBreak: 'break-all' }}>{m.path}</td>
+                      <td style={{ fontFamily: 'var(--font-mono, monospace)', fontSize: 'var(--font-size-xs)' }}>{m.old_checksum}</td>
+                      <td style={{ fontFamily: 'var(--font-mono, monospace)', fontSize: 'var(--font-size-xs)' }}>{m.new_checksum}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="flex-col" style={{ gap: 'var(--space-2)', marginBottom: 'var(--space-3)' }}>
+              <button className="btn btn-primary" onClick={() => handleChecksumAction('overwrite')}>
+                {t('overwriteFiles')} — <span className="text-secondary text-xs">{t('overwriteFilesHint')}</span>
+              </button>
+              <button className="btn" onClick={() => handleChecksumAction('keep_existing')}>
+                {t('keepExisting')} — <span className="text-secondary text-xs">{t('keepExistingHint')}</span>
+              </button>
+              <button className="btn" onClick={() => handleChecksumAction('skip_mismatched')}>
+                {t('skipMismatched')} — <span className="text-secondary text-xs">{t('skipMismatchedHint')}</span>
+              </button>
+            </div>
+            <div className="form-actions">
+              <button className="btn" onClick={() => { setChecksumMismatches(null); setPendingMismatchItemId(null); }}>{t('cancel')}</button>
+            </div>
+          </div>
+        </div>
       )}
     </>
   );
