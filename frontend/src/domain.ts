@@ -102,8 +102,15 @@ export interface TaskEvent {
   category?: string;
   preview_id?: string;
   preview?: any;
+  checksum_mismatches?: ChecksumMismatch[];
 }
 export interface DirEntry { name: string; is_dir: boolean }
 export interface ValidateResponse { exists: boolean; is_dir: boolean; is_readable: boolean }
 export interface GitHubAsset { name: string; browser_download_url: string; size: number }
 export interface GitHubRelease { tag_name: string; name: string | null; assets: GitHubAsset[] }
+export interface ChecksumMismatch {
+  path: string;
+  old_checksum: string;
+  new_checksum: string;
+}
+export type ChecksumAction = 'overwrite' | 'keep_existing' | 'skip_mismatched';
