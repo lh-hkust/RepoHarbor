@@ -467,11 +467,37 @@ If exceptions exist, the preview task completes with exception details in the `t
 
 ## Roadmap
 
+### Value Assessment System
+
+Optimization items are scored on 5 dimensions (1-5 each): Safety Risk Elimination (30%), UX Improvement (25%), Core Value Enhancement (20%), Cost-Effectiveness (15%), Technical Debt (10%). See [`docs/analysis/2026-08-26-value-assessment.md`](docs/analysis/2026-08-26-value-assessment.md) for full scoring details.
+
+### Completed Phases
+
 | Phase | Name | Status | Key Features |
 |-------|------|--------|--------------|
 | 1 | Core Sync Engine | **Done** | Dock/Repository/SyncItem/SyncTask domain model, git clone/pull, preview-then-confirm sync, mirror mode, config import/export |
 | 2 | Extended Sync | **Done** | GitHub Releases sync, glob exclude patterns, per-item proxy, release filter (platform/format/version), local path override, sync item move between docks, **release checksum protection** (SHA256 mismatch detection, user decision modal, scheduled action setting, temporary file download) |
 | 3 | Operations | **Done** | Settings management UI (4-tab: Program/Docks/Appearance/Advanced), sync task history, exception detection (mass deletion, license change, source unavailable), multi-language UI, font size options, drag-and-drop repo to dock, interaction zone management (ESC/backdrop/outside-click), sync scheduler (per-item frequency, toggle, persistent state), enhanced task history (filter/sort/pagination/duration/error category), log cleanup (retention days + count), setup wizard, **async task manager** (concurrency-limited sync, SSE real-time progress, task cancellation, orphan cleanup) |
+| 3.1 | UX Quick Wins | **Done** | Release OS/arch multi-select UI, path selector with disk validation, non-empty directory warning, naming strategy validation (partial: unknown variable warning + real-time preview), dock deletion cascade strategy (running task check, cascade delete, file cleanup option, deletion-preview endpoint) |
+
+### Active Optimization Items
+
+Items are ordered by value score (highest first). See value assessment doc for scoring rationale.
+
+| Priority | ID | Item | Score | Status | Description |
+|----------|----|------|-------|--------|-------------|
+| **P0** | B3 | Release cleanup confirmation | 3.80 | Not started | Preview file list before deletion + user confirmation; batch >50 files or >1GB requires secondary confirmation |
+| **P0** | B2 | Sync item modify/delete guidance (complete) | 3.55 | Partial | Fix `move_files` parameter (currently ignored in `sqlite.rs:142`); add file migration guidance when modifying `local_path_override` |
+| **P1** | C1 | Dock editing with file migration | 3.65 | Not started | `root_path`/`naming_strategy` editing needs file migration guidance; historical tasks need `dock_snapshot` field |
+| **P1** | A3 | Naming strategy validation (complete) | 2.85 | Partial | Add path separator normalization and length limits (unknown variable warning + real-time preview already done) |
+| **P1** | #5 | Settings UI: `scheduled_checksum_action` | 2.90 | Not started | Add dropdown selector in Settings > Program tab for scheduled checksum action (backend already supports it) |
+| **P2** | C3 | Dock-level scheduler toggle | 2.85 | Not started | Boolean flag to pause all syncs under a specific dock (currently only global toggle exists) |
+| **P2** | C2 | Release asset naming pattern matching | 2.55 | Not started | Rule engine (extension + keyword + architecture alias table) + LLM fallback for asset classification |
+
+### Future Phases
+
+| Phase | Name | Status | Key Features |
+|-------|------|--------|--------------|
 | 4 | Intelligence | Planned | LLM-assisted safety checks (mass deletion, license change, suspicious artifacts) |
 | 5 | Desktop App | Planned | Tauri 2 wrapper for native desktop experience |
 | 6 | Browser Extension | Planned | One-click mirror from GitHub page |
