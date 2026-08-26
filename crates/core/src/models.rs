@@ -278,7 +278,7 @@ pub struct ChecksumMismatch {
     pub new_checksum: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum ChecksumAction {
     #[default]

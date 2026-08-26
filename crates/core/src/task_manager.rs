@@ -1023,12 +1023,7 @@ impl InMemoryTaskManagerRef {
         let scheduled_action = self.settings.read().unwrap_or_else(|e| e.into_inner())
             .scheduled_checksum_action
             .as_deref()
-            .and_then(|s| match s {
-                "overwrite" => Some(ChecksumAction::Overwrite),
-                "keep_existing" => Some(ChecksumAction::KeepExisting),
-                "skip_mismatched" => Some(ChecksumAction::SkipMismatched),
-                _ => None,
-            });
+            .and_then(parse_checksum_action);
 
         let _ = self.progress_tx.send(TaskEvent::PhaseChange {
             task_id: task_id.to_string(),
@@ -1056,5 +1051,39 @@ impl InMemoryTaskManagerRef {
 
         let _ = item_db.update_status(item_id, "success", None).await;
         Ok(result)
+    }
+}
+
+fn parse_checksum_action(s: &str) -> Option<ChecksumAction> {
+    match s {
+        "overwrite" => Some(ChecksumAction::Overwrite),
+        "keep_existing" => Some(ChecksumAction::KeepExisting),
+        "skip_mismatched" => Some(ChecksumAction::SkipMismatched),
+        _ => Some(ChecksumAction::SkipMismatched),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_parse_checksum_action_overwrite() {
+        assert_eq!(parse_checksum_action("overwrite"), Some(ChecksumAction::Overwrite));
+    }
+
+    #[test]
+    fn test_parse_checksum_action_keep_existing() {
+        assert_eq!(parse_checksum_action("keep_existing"), Some(ChecksumAction::KeepExisting));
+    }
+
+    #[test]
+    fn test_parse_checksum_action_skip_mismatched() {
+        assert_eq!(parse_checksum_action("skip_mismatched"), Some(ChecksumAction::SkipMismatched));
+    }
+
+    #[test]
+    fn test_parse_checksum_action_invalid_falls_back_to_skip_mismatched() {
+        assert_eq!(parse_checksum_action("foo"), Some(ChecksumAction::SkipMismatched));
     }
 }
