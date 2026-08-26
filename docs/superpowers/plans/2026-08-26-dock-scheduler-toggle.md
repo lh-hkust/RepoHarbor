@@ -6,7 +6,7 @@ base-ref: 54104fbe5a81afdf52268c7b0a8764fd4e2704bd
 
 # 渡口级调度开关 实现计划
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** 为每个渡口添加 `scheduler_enabled` 布尔字段，禁用时调度器跳过该渡口下所有同步项并取消运行中任务。
 
@@ -55,14 +55,14 @@ base-ref: 54104fbe5a81afdf52268c7b0a8764fd4e2704bd
 - Consumes: 无（首个任务）
 - Produces: docks 表 `scheduler_enabled INTEGER NOT NULL DEFAULT 1` 列；`run_data_migration_v7` 函数；`DATA_MIGRATIONS` 数组新增 v7 条目；`CREATE TABLE IF NOT EXISTS docks` DDL 包含 `scheduler_enabled`
 
-- [ ] **Step 1: 创建 schema 迁移文件**
+- [x] **Step 1: 创建 schema 迁移文件**
 
 ```sql
 -- Add scheduler_enabled column to docks
 ALTER TABLE docks ADD COLUMN scheduler_enabled INTEGER NOT NULL DEFAULT 1;
 ```
 
-- [ ] **Step 2: 添加 run_data_migration_v7 函数**
+- [x] **Step 2: 添加 run_data_migration_v7 函数**
 
 在 `crates/core/src/migrate.rs` 的 `run_data_migration_v6` 函数之后（第 168 行之后）添加：
 
@@ -77,7 +77,7 @@ async fn run_data_migration_v7(pool: &SqlitePool) -> Result<(), sqlx::Error> {
 }
 ```
 
-- [ ] **Step 3: 注册 v7 迁移到 DATA_MIGRATIONS 数组**
+- [x] **Step 3: 注册 v7 迁移到 DATA_MIGRATIONS 数组**
 
 在 `DATA_MIGRATIONS` 常量数组中，v6 条目之后添加：
 
@@ -89,7 +89,7 @@ async fn run_data_migration_v7(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     },
 ```
 
-- [ ] **Step 4: 更新 CREATE TABLE docks 回退 DDL**
+- [x] **Step 4: 更新 CREATE TABLE docks 回退 DDL**
 
 在 `run_data_migration_v3` 函数中，`docks` 表的 DDL（第 63-72 行）添加 `scheduler_enabled` 列：
 
@@ -107,12 +107,12 @@ async fn run_data_migration_v7(pool: &SqlitePool) -> Result<(), sqlx::Error> {
 )"#),
 ```
 
-- [ ] **Step 5: 验证编译**
+- [x] **Step 5: 验证编译**
 
 Run: `cargo build -p repoharbor-core`
 Expected: 编译成功，无错误
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add crates/core/migrations/007_add_dock_scheduler_enabled.sql crates/core/src/migrate.rs
@@ -130,7 +130,7 @@ git commit -m "feat: add scheduler_enabled column to docks table (migration v7)"
 - Consumes: Task 1 的 `scheduler_enabled` 列
 - Produces: `Dock.scheduler_enabled: bool`，`DockPatch.scheduler_enabled: Option<bool>`
 
-- [ ] **Step 1: 修改 Dock 结构体**
+- [x] **Step 1: 修改 Dock 结构体**
 
 在 `crates/core/src/models.rs` 的 `Dock` 结构体（第 24-32 行），在 `default_sync_frequency` 之后、`created_at` 之前添加字段：
 
@@ -148,7 +148,7 @@ pub struct Dock {
 }
 ```
 
-- [ ] **Step 2: 修改 DockPatch 结构体**
+- [x] **Step 2: 修改 DockPatch 结构体**
 
 在 `DockPatch` 结构体（第 34-44 行），在 `move_files` 之前添加字段：
 
@@ -167,12 +167,12 @@ pub struct DockPatch {
 }
 ```
 
-- [ ] **Step 3: 验证编译**
+- [x] **Step 3: 验证编译**
 
 Run: `cargo build -p repoharbor-core`
 Expected: 编译失败（`row_to_dock` 等引用 `Dock` 的代码需要更新），这是预期的——Task 3 修复
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add crates/core/src/models.rs
@@ -190,7 +190,7 @@ git commit -m "feat: add scheduler_enabled field to Dock and DockPatch models"
 - Consumes: `Dock.scheduler_enabled` (Task 2)，`DockPatch.scheduler_enabled` (Task 2)
 - Produces: `row_to_dock` 读取 `scheduler_enabled`；`DockRepository::update` 处理 `scheduler_enabled`；`list_with_frequency` LEFT JOIN 过滤
 
-- [ ] **Step 1: 更新 row_to_dock 映射器**
+- [x] **Step 1: 更新 row_to_dock 映射器**
 
 在 `crates/core/src/db/sqlite.rs` 的 `row_to_dock` 函数（第 710-724 行），在 `default_sync_frequency` 之后、`created_at` 之前添加：
 
@@ -213,7 +213,7 @@ fn row_to_dock(r: &sqlx::sqlite::SqliteRow) -> Dock {
 }
 ```
 
-- [ ] **Step 2: 更新 DockRepository::update 的 UPDATE 语句**
+- [x] **Step 2: 更新 DockRepository::update 的 UPDATE 语句**
 
 修改 `DockRepository::update` 实现（第 405-417 行），在 `unwrap_or` 链中添加 `scheduler_enabled`，并更新 SQL：
 
@@ -234,7 +234,7 @@ fn row_to_dock(r: &sqlx::sqlite::SqliteRow) -> Dock {
     }
 ```
 
-- [ ] **Step 3: 修改 list_with_frequency SQL 为 LEFT JOIN**
+- [x] **Step 3: 修改 list_with_frequency SQL 为 LEFT JOIN**
 
 修改 `SyncItemRepository::list_with_frequency` 实现（第 157-161 行）：
 
@@ -253,12 +253,12 @@ fn row_to_dock(r: &sqlx::sqlite::SqliteRow) -> Dock {
     }
 ```
 
-- [ ] **Step 4: 验证编译**
+- [x] **Step 4: 验证编译**
 
 Run: `cargo build -p repoharbor-core`
 Expected: 编译成功
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add crates/core/src/db/sqlite.rs
@@ -276,7 +276,7 @@ git commit -m "feat: update SQLite layer for scheduler_enabled (row_to_dock, upd
 - Consumes: `InMemoryTaskManager.running` HashMap
 - Produces: `TaskManager::get_running_task_id_for_item(item_id: &str) -> Option<String>`
 
-- [ ] **Step 1: 在 TaskManager trait 中添加方法签名**
+- [x] **Step 1: 在 TaskManager trait 中添加方法签名**
 
 在 `crates/core/src/task_manager.rs` 的 `TaskManager` trait（第 101-113 行），在 `is_item_running` 之后添加：
 
@@ -303,7 +303,7 @@ pub trait TaskManager: Send + Sync {
 }
 ```
 
-- [ ] **Step 2: 在 InMemoryTaskManager 中实现方法**
+- [x] **Step 2: 在 InMemoryTaskManager 中实现方法**
 
 在 `is_item_running` 实现（第 518-524 行）之后添加：
 
@@ -318,12 +318,12 @@ pub trait TaskManager: Send + Sync {
     }
 ```
 
-- [ ] **Step 3: 验证编译**
+- [x] **Step 3: 验证编译**
 
 Run: `cargo build -p repoharbor-core`
 Expected: 编译失败（server crate 中使用 TaskManager 的代码需要更新），Task 5 修复
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add crates/core/src/task_manager.rs
@@ -341,7 +341,7 @@ git commit -m "feat: add get_running_task_id_for_item to TaskManager trait and i
 - Consumes: `TaskManager::get_running_task_id_for_item` (Task 4)，`DockPatch.scheduler_enabled` (Task 2)，`SyncItemRepository::list`，`TaskManager::cancel`
 - Produces: `update_dock` 处理器在关闭调度时取消运行中任务
 
-- [ ] **Step 1: 更新 create_dock 中的 DockPatch 构造**
+- [x] **Step 1: 更新 create_dock 中的 DockPatch 构造**
 
 在 `crates/server/src/routes/docks.rs` 第 24-25 行，`create_dock` 函数中的 `DockPatch` 构造添加 `scheduler_enabled: None`：
 
@@ -350,7 +350,7 @@ git commit -m "feat: add get_running_task_id_for_item to TaskManager trait and i
             default_proxy: Some(Some(proxy)), default_sync_frequency: req.default_sync_frequency.map(Some), scheduler_enabled: None, move_files: None };
 ```
 
-- [ ] **Step 2: 在 update_dock 的 !dangerous_changed 分支中添加任务取消逻辑**
+- [x] **Step 2: 在 update_dock 的 !dangerous_changed 分支中添加任务取消逻辑**
 
 修改 `update_dock` 函数第 58-61 行的 `!dangerous_changed` 分支，在调用 `DockRepository::update` 之前添加任务取消逻辑：
 
@@ -373,12 +373,12 @@ git commit -m "feat: add get_running_task_id_for_item to TaskManager trait and i
     }
 ```
 
-- [ ] **Step 3: 验证编译**
+- [x] **Step 3: 验证编译**
 
 Run: `cargo build -p repoharbor-server`
 Expected: 编译成功
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add crates/server/src/routes/docks.rs
@@ -396,7 +396,7 @@ git commit -m "feat: cancel running tasks when dock scheduler is disabled"
 - Consumes: `DockRepository::list` (通过 `DatabaseRepository`)，`Dock.scheduler_enabled` (Task 2)
 - Produces: `SchedulerStatus.docks: Vec<DockSchedulerState>`，`DockSchedulerState` 结构体
 
-- [ ] **Step 1: 添加 DockSchedulerState 结构体并扩展 SchedulerStatus**
+- [x] **Step 1: 添加 DockSchedulerState 结构体并扩展 SchedulerStatus**
 
 替换 `crates/server/src/routes/scheduler.rs` 的完整内容：
 
@@ -457,12 +457,12 @@ pub async fn toggle(State(state): State<Arc<AppState>>, Json(req): Json<ToggleRe
 }
 ```
 
-- [ ] **Step 2: 验证编译**
+- [x] **Step 2: 验证编译**
 
 Run: `cargo build -p repoharbor-server`
 Expected: 编译成功
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add crates/server/src/routes/scheduler.rs
@@ -480,7 +480,7 @@ git commit -m "feat: add dock scheduler states to SchedulerStatus API response"
 - Consumes: 后端 `Dock.scheduler_enabled`，`SchedulerStatus.docks` (Task 6)
 - Produces: 前端 `Dock.scheduler_enabled: boolean`，`DockPatch.scheduler_enabled?: boolean`，`DockSchedulerState` 接口，`SchedulerStatus.docks`
 
-- [ ] **Step 1: 更新 Dock 接口**
+- [x] **Step 1: 更新 Dock 接口**
 
 在 `frontend/src/domain.ts` 第 8-12 行，`Dock` 接口添加 `scheduler_enabled`：
 
@@ -493,7 +493,7 @@ export interface Dock {
 }
 ```
 
-- [ ] **Step 2: 更新 DockPatch 接口**
+- [x] **Step 2: 更新 DockPatch 接口**
 
 在第 14-18 行，`DockPatch` 接口添加 `scheduler_enabled`：
 
@@ -506,7 +506,7 @@ export interface DockPatch {
 }
 ```
 
-- [ ] **Step 3: 添加 DockSchedulerState 接口并更新 SchedulerStatus**
+- [x] **Step 3: 添加 DockSchedulerState 接口并更新 SchedulerStatus**
 
 在第 29-33 行，添加 `DockSchedulerState` 并扩展 `SchedulerStatus`：
 
@@ -525,12 +525,12 @@ export interface SchedulerStatus {
 }
 ```
 
-- [ ] **Step 4: 验证前端编译**
+- [x] **Step 4: 验证前端编译**
 
 Run: `npm run build --prefix frontend`
 Expected: 编译可能有类型错误（SettingsView.tsx 使用 Dock 但未处理新字段），Task 9 修复
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add frontend/src/domain.ts
@@ -548,7 +548,7 @@ git commit -m "feat: add scheduler_enabled to frontend Dock/DockPatch/SchedulerS
 - Consumes: 无
 - Produces: `dockSchedulerEnabled` / `dockSchedulerDisabled` 翻译键
 
-- [ ] **Step 1: 在 en 翻译中添加键**
+- [x] **Step 1: 在 en 翻译中添加键**
 
 在 `frontend/src/i18n.ts` 的 `en` 对象中，`schedulerItemsScheduled` 键之后（约第 230 行）添加：
 
@@ -557,7 +557,7 @@ git commit -m "feat: add scheduler_enabled to frontend Dock/DockPatch/SchedulerS
     dockSchedulerDisabled: 'Scheduler paused',
 ```
 
-- [ ] **Step 2: 在 zh 翻译中添加键**
+- [x] **Step 2: 在 zh 翻译中添加键**
 
 在 `zh` 对象中，`schedulerItemsScheduled` 键之后（约第 537 行）添加：
 
@@ -566,7 +566,7 @@ git commit -m "feat: add scheduler_enabled to frontend Dock/DockPatch/SchedulerS
     dockSchedulerDisabled: '调度已暂停',
 ```
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add frontend/src/i18n.ts
@@ -584,7 +584,7 @@ git commit -m "feat: add dock scheduler toggle i18n keys (en/zh)"
 - Consumes: `Dock.scheduler_enabled` (Task 7)，`api.updateDock` (已有)，`t()` 翻译函数 (Task 8)
 - Produces: 渡口行内 toggle 开关 UI
 
-- [ ] **Step 1: 在渡口行中添加 toggle 开关**
+- [x] **Step 1: 在渡口行中添加 toggle 开关**
 
 修改 `SettingsView.tsx` 中渡口行渲染部分（约第 316-327 行），在 `dock-row-info` 和 `dock-row-actions` 之间添加 toggle：
 
@@ -615,12 +615,12 @@ git commit -m "feat: add dock scheduler toggle i18n keys (en/zh)"
               ))}
 ```
 
-- [ ] **Step 2: 验证前端编译**
+- [x] **Step 2: 验证前端编译**
 
 Run: `npm run build --prefix frontend`
 Expected: 编译成功
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add frontend/src/components/SettingsView.tsx
@@ -638,27 +638,27 @@ git commit -m "feat: add scheduler toggle switch to dock rows in settings UI"
 - Consumes: 所有前序任务的产出
 - Produces: 编译通过确认
 
-- [ ] **Step 1: 后端编译**
+- [x] **Step 1: 后端编译**
 
 Run: `cargo build`
 Expected: 编译成功，无错误
 
-- [ ] **Step 2: Clippy 检查**
+- [x] **Step 2: Clippy 检查**
 
 Run: `cargo clippy -- -D warnings`
 Expected: 无警告
 
-- [ ] **Step 3: 前端编译**
+- [x] **Step 3: 前端编译**
 
 Run: `npm run build --prefix frontend`
 Expected: 编译成功
 
-- [ ] **Step 4: 运行现有测试**
+- [x] **Step 4: 运行现有测试**
 
 Run: `cargo test`
 Expected: 所有测试通过
 
-- [ ] **Step 5: Commit（如有 Clippy 修复）**
+- [x] **Step 5: Commit（如有 Clippy 修复）**
 
 仅在修复了 Clippy 警告时提交。
 
@@ -673,26 +673,26 @@ Expected: 所有测试通过
 - Consumes: 完整功能链路
 - Produces: 功能验证确认
 
-- [ ] **Step 1: 启动应用，验证新渡口默认 scheduler_enabled 为 true**
+- [x] **Step 1: 启动应用，验证新渡口默认 scheduler_enabled 为 true**
 
 启动应用后调用 `GET /api/docks`，确认每个渡口的 `scheduler_enabled` 字段为 `true`。
 
-- [ ] **Step 2: 验证 PATCH 切换 scheduler_enabled**
+- [x] **Step 2: 验证 PATCH 切换 scheduler_enabled**
 
 调用 `PATCH /api/docks/:id` 传入 `{ "scheduler_enabled": false }`，确认返回的渡口 `scheduler_enabled` 为 `false`。再次调用切回 `true`，确认恢复。
 
-- [ ] **Step 3: 验证调度器状态 API**
+- [x] **Step 3: 验证调度器状态 API**
 
 调用 `GET /api/scheduler/status`，确认响应包含 `docks` 数组，每个渡口包含 `dock_id`、`dock_name`、`scheduler_enabled` 字段。
 
-- [ ] **Step 4: 验证前端 toggle**
+- [x] **Step 4: 验证前端 toggle**
 
 在设置 → 渡口页面，确认每个渡口行显示 toggle 开关，切换后渡口调度状态变更，页面刷新后状态保持。
 
-- [ ] **Step 5: 验证调度过滤**
+- [x] **Step 5: 验证调度过滤**
 
 创建带定时同步项的渡口，关闭渡口调度，等待调度 tick，确认该渡口下无新的调度任务启动。
 
-- [ ] **Step 6: Commit（如有修复）**
+- [x] **Step 6: Commit（如有修复）**
 
 仅在修复了发现的问题时提交。
