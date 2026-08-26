@@ -22,7 +22,7 @@ pub async fn create_dock(State(state): State<Arc<AppState>>, Json(req): Json<Cre
     let dock = db.create(&req.name, &req.root_path, &naming).await?;
     if let Some(proxy) = req.default_proxy {
         let patch = DockPatch { name: None, root_path: None, naming_strategy: None,
-            default_proxy: Some(Some(proxy)), default_sync_frequency: req.default_sync_frequency.map(Some), move_files: None };
+            default_proxy: Some(Some(proxy)), default_sync_frequency: req.default_sync_frequency.map(Some), scheduler_enabled: None, move_files: None };
         return Ok(Json(db.update(&dock.id, patch).await?));
     }
     Ok(Json(dock))
@@ -56,6 +56,18 @@ pub async fn update_dock(
     let dangerous_changed = root_path_changed || naming_strategy_changed;
 
     if !dangerous_changed {
+        if patch.scheduler_enabled == Some(false) && existing.scheduler_enabled {
+            let items = SyncItemRepository::list(db, ItemFilter {
+                dock_id: Some(id.clone()), repo_id: None, status: None
+            }).await.unwrap_or_default();
+            for item in &items {
+                if let Some(task_id) = task_mgr.get_running_task_id_for_item(&item.id).await {
+                    if let Err(e) = task_mgr.cancel(&task_id).await {
+                        tracing::warn!(task_id, error = %e, "failed to cancel running task when disabling dock scheduler");
+                    }
+                }
+            }
+        }
         let updated_dock = DockRepository::update(db, &id, patch).await?;
         return Ok(Json(DockUpdateResponse { dock: updated_dock, migration_summary: None }));
     }

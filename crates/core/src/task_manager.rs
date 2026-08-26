@@ -106,6 +106,7 @@ pub trait TaskManager: Send + Sync {
     async fn submit_release(&self, item_id: String, source: TaskSource, checksum_action: Option<ChecksumAction>, preview_id: Option<String>) -> Result<String, TaskError>;
     async fn cancel(&self, task_id: &str) -> Result<(), TaskError>;
     async fn is_item_running(&self, item_id: &str) -> bool;
+    async fn get_running_task_id_for_item(&self, item_id: &str) -> Option<String>;
     async fn running_count(&self) -> usize;
     fn subscribe(&self) -> broadcast::Receiver<TaskEvent>;
     async fn get_task_status(&self, task_id: &str) -> Option<RunningTaskInfo>;
@@ -521,6 +522,15 @@ impl TaskManager for InMemoryTaskManager {
             .await
             .values()
             .any(|t| t.item_id == item_id)
+    }
+
+    async fn get_running_task_id_for_item(&self, item_id: &str) -> Option<String> {
+        self.running
+            .lock()
+            .await
+            .values()
+            .find(|t| t.item_id == item_id)
+            .map(|t| t.task_id.clone())
     }
 
     async fn running_count(&self) -> usize {

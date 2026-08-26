@@ -10,6 +10,7 @@ fn make_dock() -> Dock {
         naming_strategy: "{host}/{owner}/{repo}/{type}".to_string(),
         default_proxy: None,
         default_sync_frequency: None,
+        scheduler_enabled: true,
         created_at: Utc::now(),
     }
 }
