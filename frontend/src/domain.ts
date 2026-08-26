@@ -14,7 +14,7 @@ export interface Dock {
 export interface DockPatch {
   name?: string; root_path?: string; naming_strategy?: string;
   default_proxy?: string | null; default_sync_frequency?: string | null;
-  apply_to?: 'new_only' | 'all';
+  move_files?: boolean;
 }
 
 export interface SyncTask {
@@ -23,6 +23,7 @@ export interface SyncTask {
   files_added: number; files_modified: number; files_deleted: number;
   error_message: string | null; error_category: string | null;
   started_at: string; finished_at: string | null; created_at: string;
+  dock_snapshot: string | null;
 }
 
 export interface SchedulerStatus {
@@ -135,4 +136,60 @@ export interface ReleaseSyncPreview {
   total_delete_size: number;
   requires_secondary_confirmation: boolean;
   checksum_protection_enabled: boolean;
+}
+
+export interface DockEditPreviewItem {
+  item_id: string;
+  repo_full_name: string;
+  item_type: string;
+  old_path: string;
+  new_path: string;
+  path_changed: boolean;
+  has_local_files: boolean;
+  file_count: number;
+  total_size: number;
+  is_custom_path: boolean;
+  truncated: boolean;
+}
+
+export interface DockEditPreview {
+  dock_id: string;
+  dock_name: string;
+  old_root_path: string;
+  new_root_path: string;
+  old_naming_strategy: string;
+  new_naming_strategy: string;
+  root_path_changed: boolean;
+  naming_strategy_changed: boolean;
+  affected_items: DockEditPreviewItem[];
+  items_needing_migration: number;
+  total_files_to_move: number;
+  total_size_to_move: number;
+  has_running_tasks: boolean;
+  running_item_ids: string[];
+}
+
+export interface MigrationError {
+  item_id: string;
+  repo_full_name: string;
+  old_path: string;
+  new_path: string;
+  error: string;
+}
+
+export interface MigrationSummary {
+  items_moved: number;
+  items_skipped: number;
+  items_failed: number;
+  errors: MigrationError[];
+}
+
+export interface DockUpdateResponse {
+  dock: Dock;
+  migration_summary: MigrationSummary | null;
+}
+
+export interface DockSnapshot {
+  root_path: string;
+  naming_strategy: string;
 }

@@ -49,6 +49,7 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         .route("/api/docks", get(docks::list_docks).post(docks::create_dock))
         .route("/api/docks/:id", get(docks::get_dock).patch(docks::update_dock).delete(docks::delete_dock))
         .route("/api/docks/:id/deletion-preview", get(docks::dock_deletion_preview))
+        .route("/api/docks/:id/edit-preview", post(docks::dock_edit_preview))
         .route("/api/docks/:id/repositories", post(docks::add_repo_to_dock))
         .route("/api/docks/:id/repositories/:repo_id", delete(docks::remove_repo_from_dock))
         .route("/api/repositories", get(repositories::list_repositories).post(repositories::create_repository))
