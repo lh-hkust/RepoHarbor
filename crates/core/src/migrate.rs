@@ -158,6 +158,15 @@ async fn run_data_migration_v5(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     Ok(())
 }
 
+async fn run_data_migration_v6(pool: &SqlitePool) -> Result<(), sqlx::Error> {
+    if !ensure_column_exists(pool, "sync_tasks", "dock_snapshot").await {
+        tracing::info!("adding dock_snapshot column to sync_tasks");
+        sqlx::query("ALTER TABLE sync_tasks ADD COLUMN dock_snapshot TEXT")
+            .execute(pool).await?;
+    }
+    Ok(())
+}
+
 struct DataMigration {
     version: i64,
     name: &'static str,
@@ -179,6 +188,11 @@ const DATA_MIGRATIONS: &[DataMigration] = &[
         version: 5,
         name: "async_task_manager",
         run: |pool| Box::pin(run_data_migration_v5(pool)),
+    },
+    DataMigration {
+        version: 6,
+        name: "dock_snapshot",
+        run: |pool| Box::pin(run_data_migration_v6(pool)),
     },
 ];
 
