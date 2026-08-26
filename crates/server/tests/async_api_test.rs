@@ -6,9 +6,11 @@ use repoharbor_core::repository::{DatabaseRepository, DockRepository, GitRepoRep
 use repoharbor_server::routes;
 use repoharbor_server::state::AppState;
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 use tokio::sync::Mutex;
 use tower::ServiceExt;
+use uuid::Uuid;
 
 async fn setup_test_state() -> Arc<AppState> {
     let tmp = tempfile::NamedTempFile::new().unwrap();
@@ -224,4 +226,100 @@ async fn test_preview_batch_pre_validation_no_orphans() {
 
     let tm = &state.task_manager;
     assert_eq!(tm.running_count().await, 0);
+}
+
+async fn insert_test_preview(state: &Arc<AppState>, item_id: &str) -> Uuid {
+    let preview_id = Uuid::new_v4();
+    let now = chrono::Utc::now();
+    let cached = CachedPreview {
+        preview_id,
+        item_id: item_id.to_string(),
+        commit: "test-commit".to_string(),
+        cache_dir: PathBuf::from("/tmp/test"),
+        changes: vec![],
+        exceptions: vec![],
+        created_at: now,
+        expires_at: now + chrono::Duration::minutes(10),
+    };
+    state.preview_cache.lock().await.insert(preview_id, cached);
+    preview_id
+}
+
+#[tokio::test]
+async fn test_execute_invalid_checksum_action_returns_400() {
+    let state = setup_test_state().await;
+    let item_id = get_item_id(&state).await;
+    let preview_id = insert_test_preview(&state, &item_id).await;
+    let app = routes::create_router(state);
+
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/sync/execute?checksum_action=invalid")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({"preview_id": preview_id}).to_string(),
+        ))
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn test_execute_valid_checksum_action_branch_item() {
+    let state = setup_test_state().await;
+    let item_id = get_item_id(&state).await;
+    let preview_id = insert_test_preview(&state, &item_id).await;
+    let app = routes::create_router(state);
+
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/sync/execute?checksum_action=overwrite")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({"preview_id": preview_id}).to_string(),
+        ))
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::ACCEPTED);
+}
+
+#[tokio::test]
+async fn test_execute_release_item_with_checksum_action() {
+    let state = setup_test_state().await;
+
+    let item_db: &dyn SyncItemRepository = &*state.db;
+    let items = item_db.list(ItemFilter::default()).await.unwrap();
+    let dock_id = items[0].dock_id.clone();
+    let repo_id = items[0].repo_id.clone();
+
+    let release_item = SyncItemRepository::create(&*state.db, NewSyncItem {
+        repo_id,
+        dock_id,
+        item_type: "release".to_string(),
+        branch: "".to_string(),
+        source_path: "".to_string(),
+        mirror: false,
+        proxy: None,
+        exclude_patterns: vec![],
+        release_filter: None,
+        local_path_override: None,
+        sync_frequency: None,
+    }).await.unwrap();
+
+    let preview_id = insert_test_preview(&state, &release_item.id).await;
+    let app = routes::create_router(state);
+
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/sync/execute?checksum_action=keep_existing")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({"preview_id": preview_id}).to_string(),
+        ))
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::ACCEPTED);
 }
