@@ -53,7 +53,7 @@ RepoHarbor uses a **Dock-based** domain model:
 - **Interaction zone management:** Drawer backdrop click-to-close, ESC key closes all modals and drawers, outside-click closes popup menus.
 - **Legacy API support:** Backward-compatible endpoints for root directories, folder groups, and destinations.
 - **Exception detection:** Mass deletion (>50% files), license type change, and source unavailable detection with pause-and-force-sync flow.
-- **Sync scheduler:** Background scheduler with 60-second polling cycle; per-item frequency (`1d`, `12h`, `30m`, `1h30m`); toggle on/off with persistent state; minimum interval 1 minute.
+- **Sync scheduler:** Background scheduler with 60-second polling cycle; per-item frequency (`1d`, `12h`, `30m`, `1h30m`); toggle on/off with persistent state; minimum interval 1 minute; **dock-level scheduler toggle** to independently pause all scheduled syncs per dock.
 - **Enhanced task history:** Filter by status, error category, date range; sort by started time, status, or repository name; pagination; duration column (finished_at − started_at); error category badges.
 - **Log cleanup:** Dual-strategy cleanup — by retention days (default 30) and by retention count (default 1000); manual trigger via UI or API.
 - **Error categorization:** Sync errors classified into network, auth, not_found, git_error, api_rate_limit, unknown — stored per task and filterable.
@@ -275,9 +275,9 @@ All endpoints are prefixed with `/api`. Responses are JSON. Errors return `{ "er
 | Method | Path | Description |
 |--------|------|-------------|
 | `GET` | `/api/docks` | List all docks |
-| `POST` | `/api/docks` | Create a dock (body: `{ "name": "...", "root_path": "...", "naming_strategy": "{owner}/{repo}" }`) |
+| `POST` | `/api/docks` | Create a dock (body: `{ "name": "...", "root_path": "...", "naming_strategy": "{owner}/{repo}", "scheduler_enabled": true }`) |
 | `GET` | `/api/docks/:id` | Get dock details |
-| `PATCH` | `/api/docks/:id` | Update dock (name, root_path, naming_strategy, default_proxy, default_sync_frequency, move_files). When root_path or naming_strategy changes, triggers file migration preview-then-confirm flow. |
+| `PATCH` | `/api/docks/:id` | Update dock (name, root_path, naming_strategy, default_proxy, default_sync_frequency, scheduler_enabled, move_files). When root_path or naming_strategy changes, triggers file migration preview-then-confirm flow. Setting `scheduler_enabled: false` cancels running sync tasks for that dock. |
 | `POST` | `/api/docks/:id/edit-preview` | Preview dock edit changes (body: `{ "root_path": "...", "naming_strategy": "..." }`). Returns affected items with old/new paths, file counts, sizes, and truncated flag. |
 | `DELETE` | `/api/docks/:id` | Delete dock |
 | `POST` | `/api/docks/:id/repositories` | Add repo to dock (body: `{ "repo_id": "...", "create_default_sync_items": true }`) |
@@ -317,7 +317,7 @@ All endpoints are prefixed with `/api`. Responses are JSON. Errors return `{ "er
 
 | Method | Path | Description |
 |--------|------|-------------|
-| `GET` | `/api/scheduler/status` | Get scheduler status (enabled, scheduled item count) |
+| `GET` | `/api/scheduler/status` | Get scheduler status (enabled, scheduled item count, per-dock scheduler states) |
 | `POST` | `/api/scheduler/toggle` | Enable/disable scheduler (body: `{ "enabled": bool }`) |
 
 ### Sync Operations (Async)
@@ -490,7 +490,6 @@ Items are ordered by value score (highest first). See value assessment doc for s
 
 | Priority | ID | Item | Score | Status | Description |
 |----------|----|------|-------|--------|-------------|
-| **P2** | C3 | Dock-level scheduler toggle | 2.85 | Not started | Boolean flag to pause all syncs under a specific dock (currently only global toggle exists) |
 | **P2** | C2 | Release asset naming pattern matching | 2.55 | Not started | Rule engine (extension + keyword + architecture alias table) + LLM fallback for asset classification |
 
 ### Completed Optimization Items
@@ -498,6 +497,7 @@ Items are ordered by value score (highest first). See value assessment doc for s
 | Priority | ID | Item | Score | Description |
 |----------|----|------|-------|-------------|
 | **P1** | C1 | Dock editing with file migration | 3.65 | Preview-then-confirm dock editing with file migration; path overlap detection; target-exists check; "Move files" / "Don't move" options; migration lock prevents sync during migration; `dock_snapshot` for historical traceability; `spawn_blocking` for non-blocking I/O; 10K file truncation with `truncated` flag |
+| **P2** | C3 | Dock-level scheduler toggle | 2.85 | Per-dock `scheduler_enabled` boolean flag; LEFT JOIN filtering excludes disabled dock items from scheduler ticks; task cancellation on scheduler disable; toggle switch in Settings > Docks UI; i18n support (en/zh); `GET /api/scheduler/status` returns per-dock scheduler states |
 | **P0** | B3 | Release cleanup confirmation | 3.80 | Two-phase release sync (preview → confirm → execute); file-level diff; secondary confirmation for >50 files or >1GB; checksum protection upper-bound notice; manifest exclusion |
 | **P0** | B2 | Sync item modify/delete guidance | 3.55 | `move_files` parameter now executes file migration; cross-filesystem fallback (copy + delete); delete guidance with confirmation modal |
 | **P1** | A3 | Naming strategy validation | 2.85 | Path separator normalization (backslash warning); length limits (>200 chars); unknown variable warning + real-time preview |
