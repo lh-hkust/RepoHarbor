@@ -21,7 +21,7 @@
 
 - [x] 3.1 修改 `POST /api/sync/execute` 接口接受 `checksum_action` 参数；mismatch 存在时必填，未提供返回 400
 - [x] 3.2 修改 SSE `task_completed` 事件，包含 `checksum_mismatches` 数组
-- [ ] 3.3 修改 preview 响应，包含 `checksum_mismatches` 信息
+- [x] 3.3 修改 preview 响应，包含 `checksum_mismatches` 信息
 
 ## 4. 前端适配
 
@@ -33,7 +33,7 @@
 
 ## 5. 构建与测试
 
-- [ ] 5.1 验证 `cargo build --release` 通过
-- [ ] 5.2 验证 `cargo test` 通过
-- [ ] 5.3 验证 `npm run build` 通过
-- [ ] 5.4 集成测试：mismatch 检测 → 警告展示 → 用户决策 → 执行
+- [x] 5.1 验证 `cargo build --release` 通过
+- [x] 5.2 验证 `cargo test` 通过
+- [x] 5.3 验证 `npm run build` 通过
+- [x] 5.4 集成测试：mismatch 检测 → 警告展示 → 用户决策 → 执行

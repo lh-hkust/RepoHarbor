@@ -1307,22 +1307,22 @@ git commit -m "test: add checksum action and mismatch detection unit tests"
 **Interfaces:**
 - Consumes: All changes from Tasks 1-7
 
-- [ ] **Step 1: Run cargo build --release**
+- [x] **Step 1: Run cargo build --release**
 
 Run: `cargo build --release 2>&1 | Select-Object -Last 10`
 Expected: Build succeeds
 
-- [ ] **Step 2: Run cargo test**
+- [x] **Step 2: Run cargo test**
 
 Run: `cargo test -- 2>&1 | Select-Object -Last 30`
 Expected: All tests PASS
 
-- [ ] **Step 3: Run frontend build**
+- [x] **Step 3: Run frontend build**
 
 Run: `cd frontend && npm run build 2>&1 | Select-Object -Last 10`
 Expected: Build succeeds
 
-- [ ] **Step 4: Verify no regressions in existing tests**
+- [x] **Step 4: Verify no regressions in existing tests**
 
 Run: `cargo test -p repoharbor-core -- 2>&1 | Select-Object -Last 30`
 Expected: All existing tests still PASS
@@ -1330,6 +1330,6 @@ Expected: All existing tests still PASS
 Run: `cargo test -p repoharbor-server -- 2>&1 | Select-Object -Last 30`
 Expected: All existing tests still PASS
 
-- [ ] **Step 5: Commit (if any fixups needed)**
+- [x] **Step 5: Commit (if any fixups needed)**
 
 Only commit if changes were needed to fix build/test failures.
