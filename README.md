@@ -60,6 +60,7 @@ RepoHarbor uses a **Dock-based** domain model:
 - **Persistent light/dark theme:** Theme preference persisted in database.
 - **Async task manager:** Non-blocking sync operations with `Arc<Semaphore>` concurrency control (max 4 concurrent tasks); SSE (Server-Sent Events) real-time progress streaming; task cancellation via `CancellationToken`; orphaned task cleanup on server restart; scheduler integration for automatic scheduled syncs.
 - **Release checksum protection:** SHA256 checksum verification for GitHub Release assets; detects file content changes between syncs; user decision modal (overwrite / keep existing / skip mismatched); temporary file download before applying changes; `scheduled_checksum_action` setting for automated scheduler-driven syncs (default: `skip_mismatched`); `checksum_protection` flag per release filter (default: enabled); `checksum_mismatches` array in SSE `task_completed` events.
+- **Release sync cleanup confirmation:** Two-phase release sync flow (preview → confirm → execute); file-level diff showing files to download, delete, and unchanged; secondary confirmation required when deleting >50 files or >1GB; checksum protection upper-bound notice when deletions may be fewer than listed; `.repoharbor-manifest.json` excluded from deletion; file size comparison detects content changes without re-downloading; bypasses preview for checksum-mismatch re-sync.
 
 ## Safety
 
@@ -342,7 +343,8 @@ Sync operations are asynchronous. Preview and execute return HTTP 202 with a tas
 | Method | Path | Description |
 |--------|------|-------------|
 | `GET` | `/api/releases/list?owner=...&repo=...` | List recent releases from a GitHub repo |
-| `POST` | `/api/releases/sync` | Download release assets for an item (body: `{ "item_id": "..." }`) |
+| `POST` | `/api/releases/preview` | Preview release sync changes (body: `{ "item_id": "..." }`). Returns 202 with `{ task_id, status }`. SSE `task_completed` event includes `preview` with file-level diff (to_download, to_delete, unchanged). |
+| `POST` | `/api/releases/sync` | Execute release sync (body: `{ "item_id": "...", "preview_id": "...", "checksum_action": "overwrite|keep_existing|skip_mismatched" }`). If `preview_id` is provided, uses cached preview data; otherwise syncs directly. Returns 202 with `{ task_id, status }`. |
 
 ### Configuration
 
@@ -486,13 +488,18 @@ Items are ordered by value score (highest first). See value assessment doc for s
 
 | Priority | ID | Item | Score | Status | Description |
 |----------|----|------|-------|--------|-------------|
-| **P0** | B3 | Release cleanup confirmation | 3.80 | Not started | Preview file list before deletion + user confirmation; batch >50 files or >1GB requires secondary confirmation |
-| **P0** | B2 | Sync item modify/delete guidance (complete) | 3.55 | Partial | Fix `move_files` parameter (currently ignored in `sqlite.rs:142`); add file migration guidance when modifying `local_path_override` |
 | **P1** | C1 | Dock editing with file migration | 3.65 | Not started | `root_path`/`naming_strategy` editing needs file migration guidance; historical tasks need `dock_snapshot` field |
-| **P1** | A3 | Naming strategy validation (complete) | 2.85 | Partial | Add path separator normalization and length limits (unknown variable warning + real-time preview already done) |
-| **P1** | #5 | Settings UI: `scheduled_checksum_action` | 2.90 | Not started | Add dropdown selector in Settings > Program tab for scheduled checksum action (backend already supports it) |
 | **P2** | C3 | Dock-level scheduler toggle | 2.85 | Not started | Boolean flag to pause all syncs under a specific dock (currently only global toggle exists) |
 | **P2** | C2 | Release asset naming pattern matching | 2.55 | Not started | Rule engine (extension + keyword + architecture alias table) + LLM fallback for asset classification |
+
+### Completed Optimization Items
+
+| Priority | ID | Item | Score | Description |
+|----------|----|------|-------|-------------|
+| **P0** | B3 | Release cleanup confirmation | 3.80 | Two-phase release sync (preview → confirm → execute); file-level diff; secondary confirmation for >50 files or >1GB; checksum protection upper-bound notice; manifest exclusion |
+| **P0** | B2 | Sync item modify/delete guidance | 3.55 | `move_files` parameter now executes file migration; cross-filesystem fallback (copy + delete); delete guidance with confirmation modal |
+| **P1** | A3 | Naming strategy validation | 2.85 | Path separator normalization (backslash warning); length limits (>200 chars); unknown variable warning + real-time preview |
+| **P1** | #5 | Settings UI: `scheduled_checksum_action` | 2.90 | Dropdown selector in Settings > Program tab (backend already supports it) |
 
 ### Future Phases
 

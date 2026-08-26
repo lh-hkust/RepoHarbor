@@ -16,7 +16,7 @@
 | — | A3 | 命名策略校验（补全） | 2.85 | ✅ 已完成 | 2026-08-26 |
 | — | #5 | scheduled_checksum_action UI | 2.90 | ✅ 已完成 | 2026-08-26 |
 | — | B2 | 同步项修改/删除引导（补全） | 3.55 | ✅ 已完成 | 2026-08-26 |
-| **P0** | B3 | Release 清理确认步骤 | 3.80 | ⏳ 未开始 | — |
+| — | B3 | Release 清理确认步骤 | 3.80 | ✅ 已完成 | 2026-08-26 |
 | **P1** | C1 | 渡口编辑与文件迁移 | 3.65 | ⏳ 未开始 | — |
 | **P2** | C3 | 渡口级调度开关 | 2.85 | ⏳ 未开始 | — |
 | **P2** | C2 | Release 制品命名模式匹配 | 2.55 | ⏳ 未开始 | — |
@@ -75,12 +75,23 @@
   - 跨文件系统 `rename` 失败时 fallback 到 copy + delete
   - 删除同步项引导（此前已完成：`items.rs` delete handler + `ConfirmDeleteModal`）
 
-## 未开始项详情
+### B3: Release 清理确认步骤 — ✅ 已完成
+- **完成日期：** 2026-08-26
+- **实现位置：** `crates/core/src/releases.rs` + `crates/core/src/task_manager.rs` + `crates/server/src/routes/releases.rs` + `frontend/src/components/ReleaseSyncPreviewModal.tsx` + `frontend/src/components/RepositoryView.tsx`
+- **实现内容：**
+  - 两阶段 Release 同步流程：`POST /api/releases/preview` 预览 → 用户确认 → `POST /api/releases/sync` 执行
+  - `plan_release_sync` + `compute_release_diff` 计算文件级 diff（to_download / to_delete / unchanged）
+  - 二次确认阈值：删除 >50 文件或 >1GB 需二次确认（仅按 delete 计数，不含 download）
+  - checksum_protection 上限估计：删除列表为上限，实际可能更少，前端显示提示
+  - `.repoharbor-manifest.json` 排除删除（与 `clean_old_releases` 行为一致）
+  - 文件大小比较：本地 `std::fs::metadata().len()` vs `GitHubAsset.size`，不一致标记为 to_download
+  - `preview_cache` 复用：`CachedPreview.release_preview: Option<ReleaseSyncPreview>`
+  - `TaskEvent::TaskCompleted.preview` 字段复用：序列化为 `serde_json::Value`
+  - handleChecksumAction 旁路：校验和不匹配重同步不走预览流程
+  - 16 个单元测试 + 14 项 API 集成测试 + 11 项浏览器测试 + 7 个 E2E 手动测试场景
+- **分支：** `feature/release-cleanup-confirmation`
 
-### B3: Release 清理确认步骤 — ⏳ 未开始
-- **需求：** 删除前预览文件列表 + 用户确认；批量 >50 文件或 >1GB 需二次确认
-- **策略：** Comet 提案 → 实现
-- **关联：** SIT 报告明确标记为 deferred
+## 待开始项详情
 
 ### C1: 渡口编辑与文件迁移 — ⏳ 未开始
 - **需求：** `root_path`/`naming_strategy` 编辑需文件迁移引导；历史任务需 `dock_snapshot` 字段
