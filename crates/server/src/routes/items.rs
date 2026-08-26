@@ -5,7 +5,6 @@ use crate::state::AppState;
 use crate::routes::error::ApiError;
 use repoharbor_core::models::*;
 use repoharbor_core::repository::{DatabaseRepository, DockRepository, GitRepoRepository, SyncItemRepository, SyncTaskRepository};
-use repoharbor_core::task_manager::TaskManager;
 use repoharbor_core::paths;
 
 #[derive(Deserialize)]
