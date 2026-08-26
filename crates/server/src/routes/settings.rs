@@ -16,6 +16,7 @@ pub struct SettingsResponse {
     pub log_retention_days: u32,
     pub log_retention_count: u32,
     pub wizard_completed: Option<String>,
+    pub scheduled_checksum_action: Option<String>,
 }
 
 pub async fn get_settings(State(state): State<Arc<AppState>>) -> Result<Json<SettingsResponse>, ApiError> {
@@ -38,6 +39,7 @@ pub async fn get_settings(State(state): State<Arc<AppState>>) -> Result<Json<Set
         log_retention_days: all.get("log_retention_days").and_then(|v| v.parse().ok()).unwrap_or(30),
         log_retention_count: all.get("log_retention_count").and_then(|v| v.parse().ok()).unwrap_or(1000),
         wizard_completed: all.get("wizard_completed").cloned(),
+        scheduled_checksum_action: all.get("scheduled_checksum_action").cloned().or_else(|| Some("skip_mismatched".to_string())),
     }))
 }
 
@@ -58,6 +60,7 @@ pub struct UpdateSettingsBody {
     pub log_retention_days: Option<u32>,
     pub log_retention_count: Option<u32>,
     pub wizard_completed: Option<String>,
+    pub scheduled_checksum_action: Option<String>,
 }
 
 pub async fn update_settings(State(state): State<Arc<AppState>>, Json(body): Json<UpdateSettingsBody>) -> Result<Json<serde_json::Value>, ApiError> {
@@ -76,6 +79,7 @@ pub async fn update_settings(State(state): State<Arc<AppState>>, Json(body): Jso
     if let Some(v) = body.log_retention_days { state.db.set("log_retention_days", &v.to_string()).await?; }
     if let Some(v) = body.log_retention_count { state.db.set("log_retention_count", &v.to_string()).await?; }
     if let Some(v) = body.wizard_completed { state.db.set("wizard_completed", &v).await?; }
+    if let Some(v) = body.scheduled_checksum_action { state.db.set("scheduled_checksum_action", &v).await?; }
     let all = state.db.get_all().await?;
     {
         let mut settings = state.settings.write().unwrap();
@@ -94,6 +98,7 @@ pub async fn update_settings(State(state): State<Arc<AppState>>, Json(body): Jso
         settings.log_retention_days = all.get("log_retention_days").and_then(|v| v.parse().ok()).unwrap_or(30);
         settings.log_retention_count = all.get("log_retention_count").and_then(|v| v.parse().ok()).unwrap_or(1000);
         settings.wizard_completed = all.get("wizard_completed").cloned();
+        settings.scheduled_checksum_action = all.get("scheduled_checksum_action").cloned();
     }
     Ok(Json(serde_json::json!({"status": "ok"})))
 }
