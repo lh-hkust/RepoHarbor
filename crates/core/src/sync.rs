@@ -116,7 +116,7 @@ pub fn compare_trees(source: &Path, dest: &Path, excludes: &[String]) -> Vec<Pre
 
 pub fn apply_sync(source: &Path, dest: &Path, mirror: bool, excludes: &[String]) -> Result<SyncResult, SyncError> {
     let changes = compare_trees(source, dest, excludes);
-    let mut result = SyncResult { files_added: 0, files_modified: 0, files_deleted: 0 };
+    let mut result = SyncResult { files_added: 0, files_modified: 0, files_deleted: 0, checksum_mismatches: Vec::new() };
     for change in &changes {
         match change.kind {
             ChangeKind::Add | ChangeKind::Modify => {
