@@ -59,6 +59,7 @@ pub enum TaskEvent {
         category: Option<String>,
         preview_id: Option<String>,
         preview: Option<serde_json::Value>,
+        checksum_mismatches: Option<Vec<ChecksumMismatch>>,
     },
 }
 
@@ -493,6 +494,7 @@ impl InMemoryTaskManagerRef {
                     category: None,
                     preview_id: None,
                     preview: None,
+                    checksum_mismatches: None,
                 });
             }
             Err(_) if is_cancelled => {
@@ -521,6 +523,7 @@ impl InMemoryTaskManagerRef {
                     category: None,
                     preview_id: None,
                     preview: None,
+                    checksum_mismatches: None,
                 });
             }
             Err(e) => {
@@ -552,6 +555,7 @@ impl InMemoryTaskManagerRef {
                     category: Some(category),
                     preview_id: None,
                     preview: None,
+                    checksum_mismatches: None,
                 });
             }
         }
@@ -727,6 +731,7 @@ impl InMemoryTaskManagerRef {
                     category: None,
                     preview_id: Some(preview_id.clone()),
                     preview: Some(preview_json.clone()),
+                    checksum_mismatches: None,
                 });
             }
             Err(_) if is_cancelled => {
@@ -748,6 +753,7 @@ impl InMemoryTaskManagerRef {
                     category: None,
                     preview_id: None,
                     preview: None,
+                    checksum_mismatches: None,
                 });
             }
             Err(e) => {
@@ -772,6 +778,7 @@ impl InMemoryTaskManagerRef {
                     category: Some(category),
                     preview_id: None,
                     preview: None,
+                    checksum_mismatches: None,
                 });
             }
         }
@@ -929,6 +936,7 @@ impl InMemoryTaskManagerRef {
                     category: None,
                     preview_id: None,
                     preview: None,
+                    checksum_mismatches: if sync_result.checksum_mismatches.is_empty() { None } else { Some(sync_result.checksum_mismatches.clone()) },
                 });
             }
             Err(_) if is_cancelled => {
@@ -950,6 +958,7 @@ impl InMemoryTaskManagerRef {
                     category: None,
                     preview_id: None,
                     preview: None,
+                    checksum_mismatches: None,
                 });
             }
             Err(e) => {
@@ -974,6 +983,7 @@ impl InMemoryTaskManagerRef {
                     category: Some(category),
                     preview_id: None,
                     preview: None,
+                    checksum_mismatches: None,
                 });
             }
         }
@@ -1010,6 +1020,16 @@ impl InMemoryTaskManagerRef {
         let default_proxy = self.settings.read().unwrap_or_else(|e| e.into_inner()).default_proxy.clone();
         let proxy = item.proxy.as_deref().or_else(|| default_proxy.as_deref());
 
+        let scheduled_action = self.settings.read().unwrap_or_else(|e| e.into_inner())
+            .scheduled_checksum_action
+            .as_deref()
+            .and_then(|s| match s {
+                "overwrite" => Some(ChecksumAction::Overwrite),
+                "keep_existing" => Some(ChecksumAction::KeepExisting),
+                "skip_mismatched" => Some(ChecksumAction::SkipMismatched),
+                _ => None,
+            });
+
         let _ = self.progress_tx.send(TaskEvent::PhaseChange {
             task_id: task_id.to_string(),
             phase: "download".to_string(),
@@ -1024,7 +1044,7 @@ impl InMemoryTaskManagerRef {
         let dest_dir = crate::paths::resolve_dest_path(&dock, &repo, &item);
         let filter = item.release_filter.unwrap_or_default();
         let result = crate::releases::sync_releases(
-            &repo.owner, &repo.repo, &filter, &dest_dir, proxy, None,
+            &repo.owner, &repo.repo, &filter, &dest_dir, proxy, scheduled_action,
         ).await?;
 
         let _ = self.progress_tx.send(TaskEvent::PhaseChange {
