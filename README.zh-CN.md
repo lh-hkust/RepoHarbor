@@ -60,6 +60,7 @@ RepoHarbor 使用基于**渡口**的领域模型：
 - **持久化主题：** 浅色/深色主题偏好持久化到数据库。
 - **异步任务管理器**：非阻塞同步操作，`Arc<Semaphore>` 并发控制（最多 4 个并发任务）；SSE（Server-Sent Events）实时进度推送；通过 `CancellationToken` 取消任务；服务器重启时清理孤儿任务；调度器集成自动定时同步。
 - **Release 校验和保护**：对 GitHub Release 资产文件进行 SHA256 校验和验证；检测同步间的文件内容变化；用户决策模态框（覆盖 / 保留本地 / 跳过不匹配）；应用变更前先下载到临时文件；`scheduled_checksum_action` 设置项用于定时调度自动同步（默认：`skip_mismatched`）；每个 release filter 的 `checksum_protection` 开关（默认：启用）；SSE `task_completed` 事件中的 `checksum_mismatches` 数组。
+- **Release 同步清理确认**：两阶段 Release 同步流程（预览 → 确认 → 执行）；文件级 diff 显示待下载、待删除、未变更文件；删除 >50 个文件或 >1GB 需二次确认；校验和保护模式下删除列表为上限估计；`.repoharbor-manifest.json` 排除删除；文件大小比较检测内容变化避免重复下载；校验和不匹配重同步旁路预览流程。
 
 ## 安全
 
@@ -342,7 +343,8 @@ docs/         架构决策和配置契约
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | `GET` | `/api/releases/list?owner=...&repo=...` | 列出 GitHub 仓库的最近 Release |
-| `POST` | `/api/releases/sync` | 下载某项的 Release 制品（body: `{ "item_id": "..." }`） |
+| `POST` | `/api/releases/preview` | 预览 Release 同步变更（body: `{ "item_id": "..." }`）。返回 202 及 `{ task_id, status }`。SSE `task_completed` 事件包含 `preview` 字段，含文件级 diff（待下载、待删除、未变更）。 |
+| `POST` | `/api/releases/sync` | 执行 Release 同步（body: `{ "item_id": "...", "preview_id": "...", "checksum_action": "overwrite|keep_existing|skip_mismatched" }`）。提供 `preview_id` 时使用缓存的预览数据；否则直接同步。返回 202 及 `{ task_id, status }`。 |
 
 ### 配置
 
@@ -486,13 +488,18 @@ docs/         架构决策和配置契约
 
 | 优先级 | ID | 项目 | 评分 | 状态 | 说明 |
 |--------|----|----|------|------|------|
-| **P0** | B3 | Release 清理确认步骤 | 3.80 | 未开始 | 删除前预览文件列表 + 用户确认；批量 >50 文件或 >1GB 需二次确认 |
-| **P0** | B2 | 同步项修改/删除引导（补全） | 3.55 | 部分完成 | 修复 `move_files` 参数（当前 `sqlite.rs:142` 忽略）；修改 `local_path_override` 时添加文件迁移引导 |
 | **P1** | C1 | 渡口编辑与文件迁移 | 3.65 | 未开始 | `root_path`/`naming_strategy` 编辑需文件迁移引导；历史任务需 `dock_snapshot` 字段 |
-| **P1** | A3 | 命名策略校验（补全） | 2.85 | 部分完成 | 补全路径分隔符规范化和长度限制（未知变量警告+实时预览已完成） |
-| **P1** | #5 | 设置页 `scheduled_checksum_action` UI | 2.90 | 未开始 | 在设置 > 程序标签页添加下拉选择器（后端已支持） |
 | **P2** | C3 | 渡口级调度开关 | 2.85 | 未开始 | 布尔标志暂停某渡口下所有同步（当前仅有全局开关） |
 | **P2** | C2 | Release 制品命名模式匹配 | 2.55 | 未开始 | 规则引擎（扩展名+关键词+架构别名表）+ LLM 兜底分类 |
+
+### 已完成优化项
+
+| 优先级 | ID | 项目 | 评分 | 说明 |
+|--------|----|----|------|------|
+| **P0** | B3 | Release 清理确认步骤 | 3.80 | 两阶段 Release 同步（预览→确认→执行）；文件级 diff；删除 >50 文件或 >1GB 二次确认；校验和保护上限提示；manifest 排除 |
+| **P0** | B2 | 同步项修改/删除引导 | 3.55 | `move_files` 参数现已执行文件迁移；跨文件系统 fallback（复制+删除）；删除引导含确认模态框 |
+| **P1** | A3 | 命名策略校验 | 2.85 | 路径分隔符规范化（反斜杠警告）；长度限制（>200 字符）；未知变量警告+实时预览 |
+| **P1** | #5 | 设置页 `scheduled_checksum_action` UI | 2.90 | 设置 > 程序标签页下拉选择器（后端已支持） |
 
 ### 未来阶段
 
