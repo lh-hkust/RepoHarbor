@@ -504,8 +504,8 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                             {item.item_type === 'repo' && <span className="text-sm text-mono">{item.branch}</span>}
                           </div>
                           <div className="flex-row gap-1">
-                            <button className="btn btn-primary btn-sm" disabled={item.current_state !== 'idle'} onClick={e => { e.stopPropagation(); handleSync(item); }}>
-                              {item.current_state !== 'idle' ? t('syncing') : t('syncNow')}
+                            <button className="btn btn-primary btn-sm" disabled={item.current_state === 'syncing' || item.current_state === 'queued'} onClick={e => { e.stopPropagation(); handleSync(item); }}>
+                              {item.current_state === 'syncing' || item.current_state === 'queued' ? t('syncing') : t('syncNow')}
                             </button>
                             {(item.current_state === 'syncing' || item.current_state === 'queued') && (
                               <button className="btn btn-sm btn-ghost" onClick={e => { e.stopPropagation(); handleCancel(item.id); }}>
