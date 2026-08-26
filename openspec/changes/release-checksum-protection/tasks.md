@@ -13,14 +13,14 @@
 - [x] 2.4 实现 `overwrite` 逻辑：覆盖本地文件，更新 manifest
 - [x] 2.5 实现 `keep_existing` 逻辑：保留本地文件，仅更新非 mismatch 的 manifest 条目
 - [x] 2.6 实现 `skip_mismatched` 逻辑：跳过 mismatch 文件下载，保留旧 manifest 条目
-- [ ] 2.7 定时调度场景：默认使用 `skip_mismatched`，记录 mismatch 日志（warn 级别）
-- [ ] 2.8 支持全局设置 `scheduled_checksum_action`（默认 skip_mismatched，可选 overwrite）
+- [x] 2.7 定时调度场景：默认使用 `skip_mismatched`，记录 mismatch 日志（warn 级别）
+- [x] 2.8 支持全局设置 `scheduled_checksum_action`（默认 skip_mismatched，可选 overwrite）
 - [x] 2.9 跳过的 mismatch 文件加入 `keep` 集合，防止被保留策略清理
 
 ## 3. API 适配
 
 - [ ] 3.1 修改 `POST /api/sync/execute` 接受 `checksum_action` 参数；mismatch 存在时必填，未提供返回 400
-- [ ] 3.2 修改 SSE `task_completed` 事件，包含 `checksum_mismatches` 数组
+- [x] 3.2 修改 SSE `task_completed` 事件，包含 `checksum_mismatches` 数组
 - [ ] 3.3 修改 preview 响应，包含 `checksum_mismatches` 信息
 
 ## 4. 前端适配
