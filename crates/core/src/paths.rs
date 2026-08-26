@@ -92,13 +92,16 @@ pub fn count_files_and_size(path: &Path) -> (u64, u64, bool) {
                     return;
                 }
                 let entry_path = entry.path();
-                if let Ok(ft) = entry.file_type() {
-                    if ft.is_dir() {
+                if let Ok(meta) = std::fs::symlink_metadata(&entry_path) {
+                    if meta.file_type().is_symlink() {
+                        continue;
+                    }
+                    if meta.is_dir() {
                         walk(&entry_path, file_count, total_size, truncated);
                     } else {
                         *file_count += 1;
-                        if let Ok(meta) = entry.metadata() {
-                            *total_size += meta.len();
+                        if let Ok(file_meta) = entry.metadata() {
+                            *total_size += file_meta.len();
                         }
                     }
                 }
@@ -185,5 +188,36 @@ mod tests {
         let outside = std::env::temp_dir().join("rh_test_outside");
         assert!(!is_path_descendant(&outside, &parent));
         std::fs::remove_dir_all(&parent).ok();
+    }
+
+    #[test]
+    fn test_normalize_path() {
+        assert_eq!(normalize_path(std::path::Path::new("/a/b/c")), std::path::PathBuf::from("/a/b/c"));
+        assert_eq!(normalize_path(std::path::Path::new("/a/./b/c")), std::path::PathBuf::from("/a/b/c"));
+        assert_eq!(normalize_path(std::path::Path::new("/a/b/../c")), std::path::PathBuf::from("/a/c"));
+        assert_eq!(normalize_path(std::path::Path::new("/a/b/../../c")), std::path::PathBuf::from("/c"));
+    }
+
+    #[test]
+    fn test_is_path_descendant_nonexistent() {
+        let parent = std::path::Path::new("/tmp/rh_nonexistent_parent");
+        let child = std::path::Path::new("/tmp/rh_nonexistent_parent/sub/dir");
+        assert!(is_path_descendant(child, parent));
+        let outside = std::path::Path::new("/tmp/rh_other_path");
+        assert!(!is_path_descendant(outside, parent));
+    }
+
+    #[test]
+    fn test_count_files_and_size_truncation() {
+        let tmp = std::env::temp_dir().join(format!("rh_test_trunc_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        for i in 0..10_001 {
+            std::fs::write(tmp.join(format!("file_{}.txt", i)), "x").unwrap();
+        }
+        let (count, size, truncated) = count_files_and_size(&tmp);
+        assert!(truncated);
+        assert_eq!(count, 10_000);
+        assert_eq!(size, 0);
+        std::fs::remove_dir_all(&tmp).ok();
     }
 }

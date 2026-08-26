@@ -371,7 +371,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 <div className="form-actions">
                   {editingDockId &&                   <button className="btn" onClick={() => { setEditingDockId(null); setDockName(''); setDockPath(''); setDockStrategy('{owner}/{repo}/{type}'); }}>{t('cancel')}</button>}
                   <button className="btn btn-primary" onClick={handleCreateDock} disabled={!dockName || !dockPath || previewLoading}>
-                    {previewLoading ? t('loading') : editingDockId ? t('save') : t('create')}
+                    {previewLoading ? t('loading') : editingDockId ? (dockPath !== docks.find(d => d.id === editingDockId)?.root_path || dockStrategy !== docks.find(d => d.id === editingDockId)?.naming_strategy ? t('previewChanges') : t('save')) : t('create')}
                   </button>
                 </div>
               </div>

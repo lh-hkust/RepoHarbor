@@ -89,6 +89,11 @@ pub async fn update_dock(
         if old_path == new_path {
             continue;
         }
+        if new_path.exists() {
+            return Err(ApiError::BadRequest(format!(
+                "Target path already exists: '{}'", new_path.display()
+            )));
+        }
         if paths::is_path_descendant(&new_path, &old_path) || paths::is_path_descendant(&old_path, &new_path) {
             return Err(ApiError::BadRequest(format!(
                 "Path overlap detected: '{}' and '{}' overlap", old_path.display(), new_path.display()
@@ -121,100 +126,93 @@ pub async fn update_dock(
     let mut items_moved: usize = 0;
     let mut items_skipped: usize = 0;
 
-    if move_files {
-        for item in &items {
-            if item.local_path_override.is_some() {
-                items_skipped += 1;
-                continue;
-            }
-            let repo = match GitRepoRepository::get(db, &item.repo_id).await? {
-                Some(r) => r,
-                None => continue,
-            };
-            let old_path = paths::resolve_dest_path(&existing, &repo, item);
-            let new_path = paths::resolve_dest_path(&new_dock, &repo, item);
+    struct MigrationTarget {
+        item_id: String,
+        repo_full_name: String,
+        old_path: std::path::PathBuf,
+        new_path: std::path::PathBuf,
+    }
 
-            if old_path == new_path || !old_path.exists() {
-                items_skipped += 1;
-                continue;
-            }
+    let mut migration_targets: Vec<MigrationTarget> = Vec::new();
+    for item in &items {
+        if item.local_path_override.is_some() {
+            items_skipped += 1;
+            continue;
+        }
+        let repo = match GitRepoRepository::get(db, &item.repo_id).await? {
+            Some(r) => r,
+            None => continue,
+        };
+        let old_path = paths::resolve_dest_path(&existing, &repo, item);
+        let new_path = paths::resolve_dest_path(&new_dock, &repo, item);
+        if old_path == new_path || !old_path.exists() {
+            items_skipped += 1;
+            continue;
+        }
+        migration_targets.push(MigrationTarget {
+            item_id: item.id.clone(),
+            repo_full_name: format!("{}/{}", repo.owner, repo.repo),
+            old_path,
+            new_path,
+        });
+    }
 
-            if let Some(parent) = new_path.parent() {
-                if let Err(e) = std::fs::create_dir_all(parent) {
-                    migration_errors.push(MigrationError {
-                        item_id: item.id.clone(),
-                        repo_full_name: format!("{}/{}", repo.owner, repo.repo),
-                        old_path: old_path.display().to_string(),
-                        new_path: new_path.display().to_string(),
-                        error: format!("Failed to create parent directory: {}", e),
-                    });
-                    continue;
+    let migration_item_ids: Vec<String> = migration_targets.iter().map(|t| t.item_id.clone()).collect();
+
+    if move_files && !migration_targets.is_empty() {
+        let migration_results = tokio::task::spawn_blocking(move || {
+            let mut moved = 0;
+            let mut errors: Vec<MigrationError> = Vec::new();
+            for target in &migration_targets {
+                if let Some(parent) = target.new_path.parent() {
+                    if let Err(e) = std::fs::create_dir_all(parent) {
+                        errors.push(MigrationError {
+                            item_id: target.item_id.clone(),
+                            repo_full_name: target.repo_full_name.clone(),
+                            old_path: target.old_path.display().to_string(),
+                            new_path: target.new_path.display().to_string(),
+                            error: format!("Failed to create parent directory: {}", e),
+                        });
+                        continue;
+                    }
                 }
-            }
-
-            match std::fs::rename(&old_path, &new_path) {
-                Ok(()) => {
-                    items_moved += 1;
-                }
-                Err(e) => {
-                    tracing::warn!(error = %e, ?old_path, ?new_path, "rename failed, trying copy_dir_recursive");
-                    match paths::copy_dir_recursive(&old_path, &new_path) {
-                        Ok(()) => {
-                            if let Err(e2) = std::fs::remove_dir_all(&old_path) {
-                                tracing::warn!(error = %e2, ?old_path, "failed to remove source after copy");
+                match std::fs::rename(&target.old_path, &target.new_path) {
+                    Ok(()) => moved += 1,
+                    Err(e) => {
+                        tracing::warn!(error = %e, ?target.old_path, ?target.new_path, "rename failed, trying copy_dir_recursive");
+                        match paths::copy_dir_recursive(&target.old_path, &target.new_path) {
+                            Ok(()) => {
+                                if let Err(e2) = std::fs::remove_dir_all(&target.old_path) {
+                                    tracing::warn!(error = %e2, ?target.old_path, "failed to remove source after copy");
+                                }
+                                moved += 1;
                             }
-                            items_moved += 1;
-                        }
-                        Err(copy_err) => {
-                            migration_errors.push(MigrationError {
-                                item_id: item.id.clone(),
-                                repo_full_name: format!("{}/{}", repo.owner, repo.repo),
-                                old_path: old_path.display().to_string(),
-                                new_path: new_path.display().to_string(),
-                                error: format!("rename failed: {}; copy fallback failed: {}", e, copy_err),
-                            });
+                            Err(copy_err) => {
+                                errors.push(MigrationError {
+                                    item_id: target.item_id.clone(),
+                                    repo_full_name: target.repo_full_name.clone(),
+                                    old_path: target.old_path.display().to_string(),
+                                    new_path: target.new_path.display().to_string(),
+                                    error: format!("rename failed: {}; copy fallback failed: {}", e, copy_err),
+                                });
+                            }
                         }
                     }
                 }
             }
-        }
+            (moved, errors)
+        }).await.map_err(|e| ApiError::Internal(format!("migration task panicked: {}", e)))?;
+        items_moved = migration_results.0;
+        migration_errors = migration_results.1;
     } else {
-        for item in &items {
-            if item.local_path_override.is_some() {
-                items_skipped += 1;
-                continue;
-            }
-            let repo = match GitRepoRepository::get(db, &item.repo_id).await? {
-                Some(r) => r,
-                None => continue,
-            };
-            let old_path = paths::resolve_dest_path(&existing, &repo, item);
-            let new_path = paths::resolve_dest_path(&new_dock, &repo, item);
-            if old_path == new_path || !old_path.exists() {
-                items_skipped += 1;
-                continue;
-            }
-            items_skipped += 1;
-        }
+        items_skipped += migration_targets.len();
     }
 
     let updated_dock = DockRepository::update(db, &id, patch).await?;
 
     if !move_files {
-        for item in &items {
-            if item.local_path_override.is_some() {
-                continue;
-            }
-            let repo = match GitRepoRepository::get(db, &item.repo_id).await? {
-                Some(r) => r,
-                None => continue,
-            };
-            let old_path = paths::resolve_dest_path(&existing, &repo, item);
-            let new_path = paths::resolve_dest_path(&new_dock, &repo, item);
-            if old_path == new_path || !old_path.exists() {
-                continue;
-            }
-            SyncItemRepository::update_current_state(db, &item.id, "idle").await?;
+        for item_id in &migration_item_ids {
+            SyncItemRepository::update_current_state(db, item_id, "idle").await?;
         }
     }
 
