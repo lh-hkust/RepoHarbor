@@ -204,6 +204,13 @@ impl TaskManager for InMemoryTaskManager {
             .await?
             .ok_or_else(|| TaskError::NotFound(format!("Item {} not found", item_id)))?;
 
+        {
+            let locks = self.dock_migration_locks.lock().unwrap();
+            if locks.contains(&item.dock_id) {
+                return Err(TaskError::DockMigrationInProgress(item.dock_id.clone()));
+            }
+        }
+
         // Create DB task first (outside lock)
         let source_str = source.to_string();
         let task_db: &dyn SyncTaskRepository = &*self.db;
