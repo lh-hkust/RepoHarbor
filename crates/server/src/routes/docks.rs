@@ -14,15 +14,24 @@ pub struct CreateDockRequest {
     pub naming_strategy: Option<String>,
     pub default_proxy: Option<String>,
     pub default_sync_frequency: Option<String>,
+    pub scheduler_enabled: Option<bool>,
 }
 
 pub async fn create_dock(State(state): State<Arc<AppState>>, Json(req): Json<CreateDockRequest>) -> Result<Json<Dock>, ApiError> {
     let db: &dyn DockRepository = &*state.db;
     let naming = req.naming_strategy.unwrap_or_else(|| "{owner}/{repo}/{type}".to_string());
     let dock = db.create(&req.name, &req.root_path, &naming).await?;
-    if let Some(proxy) = req.default_proxy {
-        let patch = DockPatch { name: None, root_path: None, naming_strategy: None,
-            default_proxy: Some(Some(proxy)), default_sync_frequency: req.default_sync_frequency.map(Some), scheduler_enabled: None, move_files: None };
+    let needs_patch = req.default_proxy.is_some()
+        || req.default_sync_frequency.is_some()
+        || req.scheduler_enabled.is_some();
+    if needs_patch {
+        let patch = DockPatch {
+            name: None, root_path: None, naming_strategy: None,
+            default_proxy: req.default_proxy.map(Some),
+            default_sync_frequency: req.default_sync_frequency.map(Some),
+            scheduler_enabled: req.scheduler_enabled,
+            move_files: None,
+        };
         return Ok(Json(db.update(&dock.id, patch).await?));
     }
     Ok(Json(dock))
