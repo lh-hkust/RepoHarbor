@@ -228,6 +228,8 @@ export const translations = {
     schedulerRunning: 'Scheduler Running',
     schedulerPaused: 'Scheduler Paused',
     schedulerItemsScheduled: '{count} items scheduled',
+    dockSchedulerEnabled: 'Scheduler',
+    dockSchedulerDisabled: 'Scheduler paused',
 
     // Sync frequency
     syncFrequencyHint: 'Interval format: 1d, 12h, 30m, 1h30m',
@@ -535,6 +537,8 @@ export const translations = {
     schedulerRunning: '调度器运行中',
     schedulerPaused: '调度器已暂停',
     schedulerItemsScheduled: '{count} 项已调度',
+    dockSchedulerEnabled: '调度',
+    dockSchedulerDisabled: '调度已暂停',
 
     // Sync frequency
     syncFrequencyHint: '间隔格式：1d, 12h, 30m, 1h30m',
