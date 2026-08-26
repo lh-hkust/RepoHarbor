@@ -61,9 +61,13 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
 
   useEffect(() => {
     if (!dockStrategy) { setNamingWarnings([]); return; }
+    const warnings: string[] = [];
     const matches = dockStrategy.match(/\{(\w+)\}/g) || [];
     const unknown = matches.map(m => m.slice(1, -1)).filter(v => !KNOWN_VARS.includes(v)).filter((v, i, arr) => arr.indexOf(v) === i);
-    setNamingWarnings(unknown);
+    warnings.push(...unknown);
+    if (/[\\]/.test(dockStrategy)) warnings.push('separator');
+    if (dockStrategy.length > 200) warnings.push('too_long');
+    setNamingWarnings(warnings);
   }, [dockStrategy]);
 
   const namingPreview = (() => {
@@ -94,6 +98,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         font_size: settings.font_size || undefined,
         log_retention_days: settings.log_retention_days,
         log_retention_count: settings.log_retention_count,
+        scheduled_checksum_action: settings.scheduled_checksum_action || undefined,
       });
       await refresh();
       onToast({ message: t('settingsSaved'), type: 'success' });
@@ -238,6 +243,15 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 </label>
               </div>
               <div className="form-row">
+                <label className="form-label">{t('scheduledChecksumAction')}</label>
+                <select className="select" value={settings.scheduled_checksum_action || 'skip_mismatched'} onChange={e => setSettings({ ...settings, scheduled_checksum_action: e.target.value })}>
+                  <option value="skip_mismatched">{t('skipMismatched')}</option>
+                  <option value="overwrite">{t('overwriteFiles')}</option>
+                  <option value="keep_existing">{t('keepExisting')}</option>
+                </select>
+                <span className="form-hint">{t('scheduledChecksumActionHint')}</span>
+              </div>
+              <div className="form-row">
                 <label className="form-label">{t('logRetentionDays')}</label>
                 <input className="input" type="number" value={settings.log_retention_days ?? 30} onChange={e => setSettings({ ...settings, log_retention_days: Number(e.target.value) })} />
               </div>
@@ -310,9 +324,11 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   <label className="form-label">{t('namingStrategy')}</label>
                   <input className="input" value={dockStrategy} onChange={e => setDockStrategy(e.target.value)} placeholder="{owner}/{repo}/{type}" />
                   <span className="form-hint">{t('namingStrategyHint')}</span>
-                  {namingWarnings.length > 0 && namingWarnings.map(v => (
-                    <span key={v} className="form-hint" style={{ color: 'var(--warning)' }}>{t('namingStrategyUnknownVar').replace('{var}', `{${v}}`)}</span>
-                  ))}
+                  {namingWarnings.length > 0 && namingWarnings.map(v => {
+                    if (v === 'separator') return <span key={v} className="form-hint" style={{ color: 'var(--warning)' }}>{t('namingStrategySeparator')}</span>;
+                    if (v === 'too_long') return <span key={v} className="form-hint" style={{ color: 'var(--danger)' }}>{t('namingStrategyTooLong')}</span>;
+                    return <span key={v} className="form-hint" style={{ color: 'var(--warning)' }}>{t('namingStrategyUnknownVar').replace('{var}', `{${v}}`)}</span>;
+                  })}
                   {namingPreview && (
                     <div className="form-hint" style={{ marginTop: 'var(--space-1)' }}>
                       <span style={{ opacity: 0.7 }}>{t('namingStrategyPreview')}: </span>
