@@ -131,7 +131,7 @@ impl Default for ReleaseFilter {
             keep_versions: 3,
             include_patterns: Vec::new(),
             exclude_patterns: Vec::new(),
-            checksum_protection: false,
+            checksum_protection: true,
         }
     }
 }
@@ -270,8 +270,26 @@ pub struct PreviewChange { pub path: PathBuf, pub kind: ChangeKind }
 pub enum ChangeKind { Add, Modify, Delete }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChecksumMismatch {
+    pub path: String,
+    pub old_checksum: String,
+    pub new_checksum: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ChecksumAction {
+    #[default]
+    Overwrite,
+    KeepExisting,
+    SkipMismatched,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SyncResult {
     pub files_added: usize, pub files_modified: usize, pub files_deleted: usize,
+    #[serde(default)]
+    pub checksum_mismatches: Vec<ChecksumMismatch>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

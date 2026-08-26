@@ -238,7 +238,7 @@ pub async fn sync_releases(
 ) -> Result<SyncResult, SyncError> {
     let releases = fetch_releases(owner, repo, proxy).await?;
     let filtered = filter_releases(releases, filter);
-    let mut result = SyncResult { files_added: 0, files_modified: 0, files_deleted: 0 };
+    let mut result = SyncResult { files_added: 0, files_modified: 0, files_deleted: 0, checksum_mismatches: Vec::new() };
 
     let mut manifest = if filter.checksum_protection { load_manifest(dest_dir) } else { ReleaseManifest::default() };
 
