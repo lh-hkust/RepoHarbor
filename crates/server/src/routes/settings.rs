@@ -98,7 +98,8 @@ pub async fn update_settings(State(state): State<Arc<AppState>>, Json(body): Jso
         settings.log_retention_days = all.get("log_retention_days").and_then(|v| v.parse().ok()).unwrap_or(30);
         settings.log_retention_count = all.get("log_retention_count").and_then(|v| v.parse().ok()).unwrap_or(1000);
         settings.wizard_completed = all.get("wizard_completed").cloned();
-        settings.scheduled_checksum_action = all.get("scheduled_checksum_action").cloned();
+        settings.scheduled_checksum_action = all.get("scheduled_checksum_action").cloned()
+            .or_else(|| Some("skip_mismatched".to_string()));
     }
     Ok(Json(serde_json::json!({"status": "ok"})))
 }
