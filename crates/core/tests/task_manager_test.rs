@@ -1,7 +1,7 @@
 mod common;
 use common::setup_test_db;
 use repoharbor_core::error::DbError;
-use repoharbor_core::models::Settings;
+use repoharbor_core::models::{ChecksumMismatch, Settings};
 use repoharbor_core::repository::DatabaseRepository;
 use repoharbor_core::task_manager::{InMemoryTaskManager, TaskError, TaskEvent, TaskManager, TaskSource};
 use std::collections::HashMap;
@@ -76,6 +76,7 @@ fn test_task_event_task_completed_serialization() {
         category: None,
         preview_id: None,
         preview: None,
+        checksum_mismatches: None,
     };
     let json = serde_json::to_string(&event).unwrap();
     assert!(json.contains("\"type\":\"task_completed\""));
@@ -125,4 +126,57 @@ async fn test_task_manager_submit_not_found() {
         .submit("nonexistent-item-id".to_string(), TaskSource::Manual)
         .await;
     assert!(matches!(result, Err(TaskError::NotFound(_))));
+}
+
+#[test]
+fn test_task_completed_has_checksum_mismatches_field() {
+    let mismatch = ChecksumMismatch {
+        path: "v1.0/file.tar.gz".to_string(),
+        old_checksum: "aaa".to_string(),
+        new_checksum: "bbb".to_string(),
+    };
+    let event = TaskEvent::TaskCompleted {
+        task_id: "t3".into(),
+        status: "success".into(),
+        duration_secs: 5,
+        files_added: Some(1),
+        files_modified: None,
+        files_deleted: None,
+        error: None,
+        category: None,
+        preview_id: None,
+        preview: None,
+        checksum_mismatches: Some(vec![mismatch]),
+    };
+    let json = serde_json::to_string(&event).unwrap();
+    assert!(json.contains("checksum_mismatches"));
+    assert!(json.contains("v1.0/file.tar.gz"));
+}
+
+#[test]
+fn test_task_completed_checksum_mismatches_none_serializes_null() {
+    let event = TaskEvent::TaskCompleted {
+        task_id: "t4".into(),
+        status: "success".into(),
+        duration_secs: 0,
+        files_added: None,
+        files_modified: None,
+        files_deleted: None,
+        error: None,
+        category: None,
+        preview_id: None,
+        preview: None,
+        checksum_mismatches: None,
+    };
+    let json = serde_json::to_string(&event).unwrap();
+    assert!(json.contains("\"checksum_mismatches\":null"));
+}
+
+#[test]
+fn test_settings_default_scheduled_checksum_action_is_skip_mismatched() {
+    let settings = Settings::default();
+    assert_eq!(
+        settings.scheduled_checksum_action.as_deref(),
+        Some("skip_mismatched")
+    );
 }
