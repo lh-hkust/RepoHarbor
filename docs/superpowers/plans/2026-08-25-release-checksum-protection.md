@@ -217,7 +217,7 @@ git commit -m "feat: add ChecksumMismatch, ChecksumAction types and extend SyncR
 - Produces: `sync_releases(owner, repo, filter, dest_dir, proxy, action)` — new signature with `action: Option<ChecksumAction>`
 - Produces: Mismatch detection logic in preview phase; action handling in execute phase
 
-- [ ] **Step 1: Write the failing test for mismatch detection**
+- [x] **Step 1: Write the failing test for mismatch detection**
 
 Append to `crates/core/tests/release_checksum_test.rs`:
 
@@ -278,12 +278,12 @@ async fn test_no_mismatch_when_checksum_matches() {
 }
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `cargo test -p repoharbor-core --test release_checksum_test -- 2>&1 | Select-Object -Last 20`
 Expected: FAIL — `load_manifest_for_test` and `detect_mismatches_for_test` not found
 
-- [ ] **Step 3: Expose test helper functions and implement mismatch detection**
+- [x] **Step 3: Expose test helper functions and implement mismatch detection**
 
 In `crates/core/src/releases.rs`, make `load_manifest` and `compute_sha256` public with test-visible wrappers. Add a new `detect_mismatches` function:
 
@@ -324,7 +324,7 @@ Add test-only wrappers at the bottom of `releases.rs` (behind `#[cfg(test)]` is 
 
 The integration test will call `load_manifest` and `detect_mismatches` directly. Rename the test calls from `load_manifest_for_test` / `detect_mismatches_for_test` / `compute_sha256_for_test` to the actual public names `load_manifest` / `detect_mismatches` / `compute_sha256`.
 
-- [ ] **Step 4: Update test to use actual public function names**
+- [x] **Step 4: Update test to use actual public function names**
 
 Update the test in `crates/core/tests/release_checksum_test.rs` to use:
 
@@ -339,12 +339,12 @@ and:
 let hash = repoharbor_core::releases::compute_sha256(&file_path).unwrap();
 ```
 
-- [ ] **Step 5: Run test to verify it passes**
+- [x] **Step 5: Run test to verify it passes**
 
 Run: `cargo test -p repoharbor-core --test release_checksum_test -- 2>&1 | Select-Object -Last 20`
 Expected: PASS
 
-- [ ] **Step 6: Modify sync_releases signature and add mismatch detection + action handling**
+- [x] **Step 6: Modify sync_releases signature and add mismatch detection + action handling**
 
 Replace the `sync_releases` function in `crates/core/src/releases.rs:232-279` with:
 
@@ -440,7 +440,7 @@ pub async fn sync_releases(
 }
 ```
 
-- [ ] **Step 7: Update clean_old_releases to accept mismatch_paths**
+- [x] **Step 7: Update clean_old_releases to accept mismatch_paths**
 
 Change `clean_old_releases` signature and body in `crates/core/src/releases.rs:281-319`:
 
@@ -488,7 +488,7 @@ async fn clean_old_releases(
 }
 ```
 
-- [ ] **Step 8: Fix all callers of sync_releases and clean_old_releases**
+- [x] **Step 8: Fix all callers of sync_releases and clean_old_releases**
 
 In `crates/core/src/task_manager.rs:1026-1028`, update the call to `sync_releases`:
 
@@ -500,12 +500,12 @@ let result = crate::releases::sync_releases(
 
 This is the `execute_release_phases` method. The `None` for action means manual sync without explicit action — the caller (API route) will handle mismatch validation separately.
 
-- [ ] **Step 9: Run full test suite**
+- [x] **Step 9: Run full test suite**
 
 Run: `cargo test -p repoharbor-core -- 2>&1 | Select-Object -Last 30`
 Expected: All tests PASS
 
-- [ ] **Step 10: Commit**
+- [x] **Step 10: Commit**
 
 ```bash
 git add crates/core/src/releases.rs crates/core/src/task_manager.rs crates/core/tests/release_checksum_test.rs
@@ -529,7 +529,7 @@ git commit -m "feat: add checksum mismatch detection and action handling in sync
 - Produces: `Settings.scheduled_checksum_action: Option<String>`
 - Produces: Scheduler reads `scheduled_checksum_action` and passes to release sync
 
-- [ ] **Step 1: Add checksum_mismatches field to TaskEvent::TaskCompleted**
+- [x] **Step 1: Add checksum_mismatches field to TaskEvent::TaskCompleted**
 
 In `crates/core/src/task_manager.rs`, update the `TaskEvent` enum (around line 44-63):
 
@@ -565,7 +565,7 @@ Add the import at the top of `task_manager.rs`:
 use crate::models::ChecksumMismatch;
 ```
 
-- [ ] **Step 2: Update all TaskEvent::TaskCompleted constructors to include checksum_mismatches**
+- [x] **Step 2: Update all TaskEvent::TaskCompleted constructors to include checksum_mismatches**
 
 In `crates/core/src/task_manager.rs`, find every `TaskEvent::TaskCompleted { ... }` and add:
 
@@ -590,7 +590,7 @@ let _ = self.progress_tx.send(TaskEvent::TaskCompleted {
 
 For all other `TaskEvent::TaskCompleted` occurrences (cancel, error, preview success, preview cancel, preview error, release cancel, release error), add `checksum_mismatches: None,`.
 
-- [ ] **Step 3: Add scheduled_checksum_action to Settings**
+- [x] **Step 3: Add scheduled_checksum_action to Settings**
 
 In `crates/core/src/models.rs`, add to the `Settings` struct (after `wizard_completed`):
 
@@ -604,7 +604,7 @@ In `Settings::default()`, add:
 scheduled_checksum_action: Some("skip_mismatched".to_string()),
 ```
 
-- [ ] **Step 4: Update settings routes to handle scheduled_checksum_action**
+- [x] **Step 4: Update settings routes to handle scheduled_checksum_action**
 
 In `crates/server/src/routes/settings.rs`:
 
@@ -638,7 +638,7 @@ And in the settings reload block:
 settings.scheduled_checksum_action = all.get("scheduled_checksum_action").cloned();
 ```
 
-- [ ] **Step 5: Update scheduler_loop to pass scheduled_checksum_action for release items**
+- [x] **Step 5: Update scheduler_loop to pass scheduled_checksum_action for release items**
 
 In `crates/server/src/scheduler_loop.rs`, the `scheduler_tick` function currently calls `state.task_manager.submit()`. For release items, we need to pass the checksum action. Since the current `submit` method doesn't take an action parameter, we need to store the action in the task manager's settings and read it in `execute_release_phases`.
 
@@ -670,12 +670,12 @@ Add the import in `task_manager.rs`:
 use crate::models::ChecksumAction;
 ```
 
-- [ ] **Step 6: Run full test suite**
+- [x] **Step 6: Run full test suite**
 
 Run: `cargo test -- 2>&1 | Select-Object -Last 30`
 Expected: All tests PASS
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add crates/core/src/task_manager.rs crates/core/src/models.rs crates/server/src/routes/settings.rs crates/server/src/scheduler_loop.rs
@@ -694,7 +694,7 @@ git commit -m "feat: add checksum_mismatches to TaskEvent and scheduled_checksum
 - Consumes: `ChecksumAction` from Task 1
 - Produces: `POST /api/releases/sync` accepts `checksum_action` field; `POST /api/sync/execute` accepts `checksum_action` query param
 
-- [ ] **Step 1: Add checksum_action to SyncReleasesRequest**
+- [x] **Step 1: Add checksum_action to SyncReleasesRequest**
 
 In `crates/server/src/routes/releases.rs`, update `SyncReleasesRequest`:
 
@@ -706,7 +706,7 @@ pub struct SyncReleasesRequest {
 }
 ```
 
-- [ ] **Step 2: Pass checksum_action through to task manager**
+- [x] **Step 2: Pass checksum_action through to task manager**
 
 The `submit_release` method on TaskManager doesn't currently accept an action parameter. We need to store the action alongside the task so `execute_release_phases` can use it for manual sync.
 
@@ -803,7 +803,7 @@ let result = crate::releases::sync_releases(
 ).await?;
 ```
 
-- [ ] **Step 3: Update the releases route handler to parse and pass checksum_action**
+- [x] **Step 3: Update the releases route handler to parse and pass checksum_action**
 
 In `crates/server/src/routes/releases.rs`, update `sync_releases`:
 
@@ -834,7 +834,7 @@ pub async fn sync_releases(
 }
 ```
 
-- [ ] **Step 4: Fix scheduler_loop caller**
+- [x] **Step 4: Fix scheduler_loop caller**
 
 In `crates/server/src/scheduler_loop.rs`, the scheduler currently calls `submit` for git sync items. For release items, it should call `submit_release`. Since the scheduler doesn't know the item type, we need to check.
 
@@ -876,12 +876,12 @@ for item in items {
 }
 ```
 
-- [ ] **Step 5: Run full test suite**
+- [x] **Step 5: Run full test suite**
 
 Run: `cargo test -- 2>&1 | Select-Object -Last 30`
 Expected: All tests PASS
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add crates/server/src/routes/releases.rs crates/core/src/task_manager.rs crates/server/src/scheduler_loop.rs
@@ -900,7 +900,7 @@ git commit -m "feat: add checksum_action to release sync API and scheduler"
 - Consumes: Backend API contract (checksum_mismatches in SSE events, checksum_action param)
 - Produces: `ChecksumMismatch` type, `ChecksumAction` type, updated `TaskEvent`, updated `api.syncReleases`
 
-- [ ] **Step 1: Add ChecksumMismatch and ChecksumAction types to domain.ts**
+- [x] **Step 1: Add ChecksumMismatch and ChecksumAction types to domain.ts**
 
 In `frontend/src/domain.ts`, add after the `GitHubRelease` interface (after line 109):
 
@@ -914,7 +914,7 @@ export interface ChecksumMismatch {
 export type ChecksumAction = 'overwrite' | 'keep_existing' | 'skip_mismatched';
 ```
 
-- [ ] **Step 2: Add checksum_mismatches to TaskEvent**
+- [x] **Step 2: Add checksum_mismatches to TaskEvent**
 
 In `frontend/src/domain.ts`, update the `TaskEvent` interface (around line 90-105):
 
@@ -938,7 +938,7 @@ export interface TaskEvent {
 }
 ```
 
-- [ ] **Step 3: Update api.ts syncReleases to accept checksumAction**
+- [x] **Step 3: Update api.ts syncReleases to accept checksumAction**
 
 In `frontend/src/api.ts`, update the `syncReleases` method (line 99-100):
 
@@ -958,12 +958,12 @@ import type {
 } from './domain';
 ```
 
-- [ ] **Step 4: Verify frontend builds**
+- [x] **Step 4: Verify frontend builds**
 
 Run: `cd frontend && npm run build 2>&1 | Select-Object -Last 10`
 Expected: Build succeeds
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add frontend/src/domain.ts frontend/src/api.ts
