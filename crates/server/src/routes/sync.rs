@@ -1,4 +1,4 @@
-use axum::{extract::State, Json, http::StatusCode};
+use axum::{extract::{Query, State}, Json, http::StatusCode};
 use std::sync::Arc;
 use serde::Deserialize;
 use crate::state::AppState;
@@ -6,6 +6,7 @@ use crate::routes::error::ApiError;
 use crate::routes::TaskSubmitResponse;
 use repoharbor_core::repository::SyncItemRepository;
 use repoharbor_core::task_manager::{TaskSource, TaskError};
+use repoharbor_core::models::ChecksumAction;
 use uuid::Uuid;
 use chrono::Utc;
 
@@ -37,7 +38,16 @@ pub async fn preview(State(state): State<Arc<AppState>>, Json(req): Json<Preview
 #[derive(Deserialize)]
 pub struct ExecuteRequest { pub preview_id: Uuid }
 
-pub async fn execute(State(state): State<Arc<AppState>>, Json(req): Json<ExecuteRequest>) -> Result<(StatusCode, Json<TaskSubmitResponse>), ApiError> {
+#[derive(Deserialize)]
+pub struct ChecksumActionQuery {
+    pub checksum_action: Option<String>,
+}
+
+pub async fn execute(
+    State(state): State<Arc<AppState>>,
+    Query(q): Query<ChecksumActionQuery>,
+    Json(req): Json<ExecuteRequest>,
+) -> Result<(StatusCode, Json<TaskSubmitResponse>), ApiError> {
     let cached = state.preview_cache.lock().await.get(&req.preview_id).cloned();
     let cached = match cached {
         Some(c) if c.expires_at > Utc::now() => c,
@@ -50,7 +60,21 @@ pub async fn execute(State(state): State<Arc<AppState>>, Json(req): Json<Execute
     if item.current_state != "idle" {
         return Err(ApiError::Conflict("正在同步中".to_string()));
     }
-    let task_id = state.task_manager.submit(cached.item_id.clone(), TaskSource::Manual).await
+    let checksum_action = match q.checksum_action.as_deref() {
+        None => None,
+        Some(s) => Some(match s {
+            "overwrite" => ChecksumAction::Overwrite,
+            "keep_existing" => ChecksumAction::KeepExisting,
+            "skip_mismatched" => ChecksumAction::SkipMismatched,
+            _ => return Err(ApiError::BadRequest(format!("Invalid checksum_action: {}", s))),
+        }),
+    };
+    let result = if item.item_type == "release" {
+        state.task_manager.submit_release(cached.item_id.clone(), TaskSource::Manual, checksum_action).await
+    } else {
+        state.task_manager.submit(cached.item_id.clone(), TaskSource::Manual).await
+    };
+    let task_id = result
         .map_err(|e| match e {
             TaskError::AlreadyRunning(_) => ApiError::Conflict("正在同步中".to_string()),
             TaskError::NotFound(m) => ApiError::NotFound(m),
