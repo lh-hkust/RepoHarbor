@@ -1,0 +1,1 @@
+ echo "# Review package: 676d316..8bb517d"; echo; echo "## Commits"; git log --oneline 676d316..8bb517d; echo; echo "## Files changed"; git diff --stat 676d316..8bb517d; echo; echo "## Diff"; git diff -U10 676d316..8bb517d; 

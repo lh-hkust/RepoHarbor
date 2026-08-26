@@ -1,172 +1,158 @@
-# Task 1: Project Scaffolding
+### Task 1: 数据模型 — ChecksumMismatch、ChecksumAction 与 SyncResult 扩展
 
 **Files:**
-- Create: `Cargo.toml`, `crates/core/Cargo.toml`, `crates/core/src/lib.rs`
-- Create: `crates/server/Cargo.toml`, `crates/server/src/main.rs`
-- Create: `crates/desktop/Cargo.toml`, `crates/desktop/src/main.rs`
-- Create: `frontend/package.json`, `frontend/vite.config.ts`, `frontend/index.html`, `frontend/src/main.tsx`
-- Create: stub module files for all `crates/core/src/*.rs`
+- Modify: `crates/core/src/models.rs:117-137` (ReleaseFilter default)
+- Modify: `crates/core/src/models.rs:272-275` (SyncResult)
+- Test: `crates/core/tests/release_checksum_test.rs`
 
 **Interfaces:**
-- Produces: workspace structure that all subsequent tasks build upon
+- Produces: `ChecksumMismatch { path: String, old_checksum: String, new_checksum: String }`
+- Produces: `ChecksumAction` enum with variants `Overwrite`, `KeepExisting`, `SkipMismatched` (serde rename_all = "snake_case", Default = Overwrite)
+- Produces: `SyncResult.checksum_mismatches: Vec<ChecksumMismatch>` field
+- Produces: `ReleaseFilter::default().checksum_protection == true`
 
-- [ ] **Step 1: Create workspace root Cargo.toml**
+- [ ] **Step 1: Write the failing test**
 
-```toml
-[workspace]
-members = ["crates/core", "crates/server", "crates/desktop"]
-resolver = "2"
-
-[workspace.dependencies]
-tokio = { version = "1", features = ["full"] }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-sqlx = { version = "0.8", features = ["runtime-tokio", "sqlite", "macros", "migrate"] }
-axum = "0.7"
-tower = "0.5"
-tower-http = { version = "0.6", features = ["fs", "cors"] }
-thiserror = "1"
-anyhow = "1"
-uuid = { version = "1", features = ["v4", "serde"] }
-chrono = { version = "0.4", features = ["serde"] }
-walkdir = "2"
-tempfile = "3"
-dirs = "5"
-rust-embed = "8"
-async-trait = "0.1"
-mime_guess = "2"
-```
-
-- [ ] **Step 2: Create crates/core/Cargo.toml**
-
-```toml
-[package]
-name = "repomirror-core"
-version = "0.1.0"
-edition = "2021"
-
-[dependencies]
-tokio = { workspace = true }
-serde = { workspace = true }
-serde_json = { workspace = true }
-sqlx = { workspace = true }
-thiserror = { workspace = true }
-anyhow = { workspace = true }
-uuid = { workspace = true }
-chrono = { workspace = true }
-walkdir = { workspace = true }
-tempfile = { workspace = true }
-dirs = { workspace = true }
-async-trait = { workspace = true }
-```
-
-- [ ] **Step 3: Create crates/core/src/lib.rs with module declarations**
+Create `crates/core/tests/release_checksum_test.rs`:
 
 ```rust
-pub mod config;
-pub mod db;
-pub mod error;
-pub mod git;
-pub mod license;
-pub mod models;
-pub mod paths;
-pub mod repository;
-pub mod sync;
-```
+mod common;
+use repoharbor_core::models::*;
 
-- [ ] **Step 4: Create crates/server/Cargo.toml**
+#[test]
+fn test_checksum_mismatch_serialize_deserialize() {
+    let m = ChecksumMismatch {
+        path: "v1.0/app.tar.gz".to_string(),
+        old_checksum: "abc123".to_string(),
+        new_checksum: "def456".to_string(),
+    };
+    let json = serde_json::to_string(&m).unwrap();
+    let parsed: ChecksumMismatch = serde_json::from_str(&json).unwrap();
+    assert_eq!(parsed.path, m.path);
+    assert_eq!(parsed.old_checksum, m.old_checksum);
+    assert_eq!(parsed.new_checksum, m.new_checksum);
+}
 
-```toml
-[package]
-name = "repomirror-server"
-version = "0.1.0"
-edition = "2021"
+#[test]
+fn test_checksum_action_default_is_overwrite() {
+    let action: ChecksumAction = ChecksumAction::default();
+    assert!(matches!(action, ChecksumAction::Overwrite));
+}
 
-[dependencies]
-repomirror-core = { path = "../core" }
-tokio = { workspace = true }
-serde = { workspace = true }
-serde_json = { workspace = true }
-sqlx = { workspace = true }
-axum = { workspace = true }
-tower = { workspace = true }
-tower-http = { workspace = true }
-thiserror = { workspace = true }
-anyhow = { workspace = true }
-uuid = { workspace = true }
-chrono = { workspace = true }
-rust-embed = { workspace = true }
-mime_guess = { workspace = true }
-async-trait = { workspace = true }
+#[test]
+fn test_checksum_action_serde_snake_case() {
+    let action = ChecksumAction::SkipMismatched;
+    let json = serde_json::to_string(&action).unwrap();
+    assert!(json.contains("skip_mismatched"));
+    let parsed: ChecksumAction = serde_json::from_str(&json).unwrap();
+    assert!(matches!(parsed, ChecksumAction::SkipMismatched));
+}
 
-[dev-dependencies]
-tempfile = { workspace = true }
-reqwest = { version = "0.12", features = ["json"] }
-```
+#[test]
+fn test_sync_result_has_checksum_mismatches() {
+    let result = SyncResult {
+        files_added: 0,
+        files_modified: 0,
+        files_deleted: 0,
+        checksum_mismatches: vec![ChecksumMismatch {
+            path: "test".to_string(),
+            old_checksum: "old".to_string(),
+            new_checksum: "new".to_string(),
+        }],
+    };
+    assert_eq!(result.checksum_mismatches.len(), 1);
+}
 
-- [ ] **Step 5: Create crates/server/src/main.rs (minimal)**
-
-```rust
-fn main() {
-    println!("repomirror-server placeholder");
+#[test]
+fn test_release_filter_default_checksum_protection_true() {
+    let filter = ReleaseFilter::default();
+    assert!(filter.checksum_protection);
 }
 ```
 
-- [ ] **Step 6: Create crates/desktop/Cargo.toml + main.rs**
+- [ ] **Step 2: Run test to verify it fails**
 
-```toml
-[package]
-name = "repomirror-desktop"
-version = "0.1.0"
-edition = "2021"
-```
+Run: `cargo test -p repoharbor-core --test release_checksum_test -- 2>&1 | Select-Object -Last 20`
+Expected: FAIL — `ChecksumMismatch` and `ChecksumAction` not found
+
+- [ ] **Step 3: Add ChecksumMismatch and ChecksumAction types to models.rs**
+
+Add after the `ReleaseFilter` impl block (after line 137) in `crates/core/src/models.rs`:
 
 ```rust
-fn main() {
-    println!("repomirror-desktop placeholder — Phase 5");
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChecksumMismatch {
+    pub path: String,
+    pub old_checksum: String,
+    pub new_checksum: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ChecksumAction {
+    #[default]
+    Overwrite,
+    KeepExisting,
+    SkipMismatched,
 }
 ```
 
-- [ ] **Step 7: Create stub module files for core (empty modules so workspace compiles)**
+- [ ] **Step 4: Add checksum_mismatches field to SyncResult**
 
-Create each file as empty: `config.rs`, `models.rs`, `repository.rs`, `db.rs`, `sync.rs`, `git.rs`, `license.rs`, `error.rs`, `paths.rs`
+Change `SyncResult` in `crates/core/src/models.rs:272-275`:
 
-- [ ] **Step 8: Verify cargo build succeeds**
-
-Run: `cargo build`
-Expected: Compiles with no errors
-
-- [ ] **Step 9: Initialize frontend**
-
-Run: `npm create vite@latest frontend -- --template react-ts`
-
-Edit `frontend/package.json` to ensure react 18 deps. Then run: `cd frontend && npm install`
-
-- [ ] **Step 10: Configure vite.config.ts with API proxy**
-
-```typescript
-import { defineConfig } from 'vite'
-import react from '@vitejs/plugin-react'
-
-export default defineConfig({
-  plugins: [react()],
-  server: {
-    proxy: {
-      '/api': { target: 'http://localhost:8080', changeOrigin: true },
-    },
-  },
-  build: { outDir: 'dist' },
-})
+```rust
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SyncResult {
+    pub files_added: usize, pub files_modified: usize, pub files_deleted: usize,
+    #[serde(default)]
+    pub checksum_mismatches: Vec<ChecksumMismatch>,
+}
 ```
 
-- [ ] **Step 11: Verify npm run dev starts**
+- [ ] **Step 5: Update ReleaseFilter default to checksum_protection = true**
 
-Run: `cd frontend && npm run dev`
-Expected: Vite dev server starts on http://localhost:5173
+In `crates/core/src/models.rs:134`, change:
 
-- [ ] **Step 12: Commit**
+```rust
+checksum_protection: false,
+```
+
+to:
+
+```rust
+checksum_protection: true,
+```
+
+- [ ] **Step 6: Fix all existing SyncResult constructors to include checksum_mismatches**
+
+Search for all `SyncResult { files_added:` patterns and add `checksum_mismatches: Vec::new()` to each. Locations:
+- `crates/core/src/releases.rs:241`
+- `crates/core/src/sync.rs:119`
+
+For `crates/core/src/releases.rs:241`:
+```rust
+let mut result = SyncResult { files_added: 0, files_modified: 0, files_deleted: 0, checksum_mismatches: Vec::new() };
+```
+
+For `crates/core/src/sync.rs:119`:
+```rust
+let mut result = SyncResult { files_added: 0, files_modified: 0, files_deleted: 0, checksum_mismatches: Vec::new() };
+```
+
+- [ ] **Step 7: Run test to verify it passes**
+
+Run: `cargo test -p repoharbor-core --test release_checksum_test -- 2>&1 | Select-Object -Last 20`
+Expected: All 5 tests PASS
+
+- [ ] **Step 8: Run full core test suite**
+
+Run: `cargo test -p repoharbor-core -- 2>&1 | Select-Object -Last 30`
+Expected: All tests PASS
+
+- [ ] **Step 9: Commit**
 
 ```bash
-git add Cargo.toml crates/ frontend/
-git commit -m "feat: scaffold 3-crate workspace and Vite frontend"
+git add crates/core/src/models.rs crates/core/src/releases.rs crates/core/src/sync.rs crates/core/tests/release_checksum_test.rs
+git commit -m "feat: add ChecksumMismatch, ChecksumAction types and extend SyncResult"
 ```
