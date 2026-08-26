@@ -40,7 +40,7 @@ pub struct DockPatch {
     pub default_proxy: Option<Option<String>>,
     #[serde(default, with = "double_option")]
     pub default_sync_frequency: Option<Option<String>>,
-    pub apply_to: Option<String>,
+    pub move_files: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -63,6 +63,7 @@ pub struct SyncTask {
     pub progress_phase: Option<String>,
     pub progress_current: i64,
     pub progress_total: i64,
+    pub dock_snapshot: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -330,4 +331,66 @@ pub struct ReleaseSyncPreview {
     pub total_delete_size: u64,
     pub requires_secondary_confirmation: bool,
     pub checksum_protection_enabled: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DockSnapshot {
+    pub root_path: String,
+    pub naming_strategy: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DockEditPreviewItem {
+    pub item_id: String,
+    pub repo_full_name: String,
+    pub item_type: String,
+    pub old_path: String,
+    pub new_path: String,
+    pub path_changed: bool,
+    pub has_local_files: bool,
+    pub file_count: u64,
+    pub total_size: u64,
+    pub is_custom_path: bool,
+    pub truncated: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DockEditPreview {
+    pub dock_id: String,
+    pub dock_name: String,
+    pub old_root_path: String,
+    pub new_root_path: String,
+    pub old_naming_strategy: String,
+    pub new_naming_strategy: String,
+    pub root_path_changed: bool,
+    pub naming_strategy_changed: bool,
+    pub affected_items: Vec<DockEditPreviewItem>,
+    pub items_needing_migration: usize,
+    pub total_files_to_move: u64,
+    pub total_size_to_move: u64,
+    pub has_running_tasks: bool,
+    pub running_item_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MigrationError {
+    pub item_id: String,
+    pub repo_full_name: String,
+    pub old_path: String,
+    pub new_path: String,
+    pub error: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MigrationSummary {
+    pub items_moved: usize,
+    pub items_skipped: usize,
+    pub items_failed: usize,
+    pub errors: Vec<MigrationError>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DockUpdateResponse {
+    pub dock: Dock,
+    pub migration_summary: Option<MigrationSummary>,
 }

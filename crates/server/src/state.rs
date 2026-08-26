@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, RwLock};
 use tokio::sync::Mutex;
 use uuid::Uuid;
@@ -15,6 +15,7 @@ pub struct AppState {
     pub cache_dir: std::path::PathBuf,
     pub scheduler_enabled: Arc<RwLock<bool>>,
     pub task_manager: Arc<dyn TaskManager>,
+    pub dock_migration_locks: Arc<std::sync::Mutex<HashSet<String>>>,
 }
 
 impl AppState {
@@ -47,12 +48,14 @@ impl AppState {
         std::fs::create_dir_all(&cache_dir)?;
         let preview_cache = Arc::new(Mutex::new(HashMap::new()));
         let settings_arc = Arc::new(RwLock::new(settings));
+        let dock_migration_locks = Arc::new(std::sync::Mutex::new(HashSet::new()));
         let task_manager: Arc<dyn TaskManager> = Arc::new(InMemoryTaskManager::new(
             db_arc.clone(),
             cache_dir.clone(),
             settings_arc.clone(),
             preview_cache.clone(),
             4,
+            dock_migration_locks.clone(),
         ));
         Ok(Self {
             db: db_arc,
@@ -61,6 +64,7 @@ impl AppState {
             cache_dir,
             scheduler_enabled: Arc::new(RwLock::new(settings_map.get("scheduler_enabled").map(|v| v == "true").unwrap_or(true))),
             task_manager,
+            dock_migration_locks,
         })
     }
 }
