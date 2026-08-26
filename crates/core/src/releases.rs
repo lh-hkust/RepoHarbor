@@ -277,40 +277,55 @@ pub async fn sync_releases(
             if filter.checksum_protection {
                 let old_entry = manifest.files.iter().find(|e| e.path == rel_key).cloned();
                 if need_download {
-                    download_asset(&asset.browser_download_url, &asset_path, proxy).await?;
-                    if std::fs::metadata(&asset_path).map(|m| m.len()).unwrap_or(0) == asset.size {
-                        result.files_added += 1;
-                    } else {
-                        result.files_modified += 1;
+                    let temp_path = asset_path.with_extension("repoharbor_tmp");
+                    if let Err(e) = download_asset(&asset.browser_download_url, &temp_path, proxy).await {
+                        let _ = std::fs::remove_file(&temp_path);
+                        return Err(e);
                     }
-
-                    if let Some(old) = old_entry {
-                        let new_hash = compute_sha256(&asset_path).unwrap_or_default();
+                    let new_hash = compute_sha256(&temp_path).unwrap_or_default();
+                    let mut is_mismatch = false;
+                    if let Some(old) = &old_entry {
                         if new_hash != old.sha256 {
+                            is_mismatch = true;
                             result.checksum_mismatches.push(ChecksumMismatch {
                                 path: rel_key.clone(),
-                                old_checksum: old.sha256,
-                                new_checksum: new_hash,
+                                old_checksum: old.sha256.clone(),
+                                new_checksum: new_hash.clone(),
                             });
                             mismatch_paths.insert(rel_key.clone());
+                            tracing::warn!(
+                                path = %rel_key,
+                                old_checksum = %old.sha256,
+                                new_checksum = %new_hash,
+                                "checksum mismatch detected during release sync"
+                            );
                         }
                     }
-                }
 
-                match action {
-                    Some(ChecksumAction::Overwrite) | None => {
+                    let preserve_old = is_mismatch
+                        && matches!(action, Some(ChecksumAction::KeepExisting) | Some(ChecksumAction::SkipMismatched));
+                    if preserve_old {
+                        let _ = std::fs::remove_file(&temp_path);
+                    } else {
+                        let _ = std::fs::remove_file(&asset_path);
+                        if let Err(e) = std::fs::rename(&temp_path, &asset_path) {
+                            if let Err(copy_err) = std::fs::copy(&temp_path, &asset_path) {
+                                let _ = std::fs::remove_file(&temp_path);
+                                return Err(SyncError::Other(anyhow::anyhow!(
+                                    "failed to move downloaded file: rename: {}, copy: {}", e, copy_err
+                                )));
+                            }
+                            let _ = std::fs::remove_file(&temp_path);
+                        }
+                        if std::fs::metadata(&asset_path).map(|m| m.len()).unwrap_or(0) == asset.size {
+                            result.files_added += 1;
+                        } else {
+                            result.files_modified += 1;
+                        }
                         update_manifest_entry(&mut manifest, &rel_key, &asset_path).await;
                     }
-                    Some(ChecksumAction::KeepExisting) => {
-                        if !mismatch_paths.contains(&rel_key) {
-                            update_manifest_entry(&mut manifest, &rel_key, &asset_path).await;
-                        }
-                    }
-                    Some(ChecksumAction::SkipMismatched) => {
-                        if !mismatch_paths.contains(&rel_key) {
-                            update_manifest_entry(&mut manifest, &rel_key, &asset_path).await;
-                        }
-                    }
+                } else {
+                    update_manifest_entry(&mut manifest, &rel_key, &asset_path).await;
                 }
             } else {
                 if need_download {
