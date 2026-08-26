@@ -175,6 +175,18 @@ export const translations = {
     releaseChecksumProtection: 'Checksum Protection',
     releaseChecksumProtectionHint: 'Prevent deleting assets whose checksum has changed.',
 
+    // Checksum mismatch
+    checksumMismatch: 'Checksum Mismatch',
+    checksumMismatchWarning: 'The following files have checksum mismatches. Choose how to proceed:',
+    overwriteFiles: 'Overwrite',
+    overwriteFilesHint: 'Replace local files with new versions',
+    keepExisting: 'Keep Existing',
+    keepExistingHint: 'Keep local files, only sync non-mismatched files',
+    skipMismatched: 'Skip Mismatched',
+    skipMismatchedHint: 'Skip mismatched files, keep old versions',
+    oldChecksum: 'Old Checksum',
+    newChecksum: 'New Checksum',
+
     // Issue 7: Aggregated status
     statusSynced: 'Synced',
     statusPartial: 'Partial',
@@ -426,6 +438,18 @@ export const translations = {
     releaseExcludePatternsHint: '正则表达式，每行一个。跳过匹配的资产文件。',
     releaseChecksumProtection: '校验和保护',
     releaseChecksumProtectionHint: '校验和变化时不删除已有资产文件。',
+
+    // Checksum mismatch
+    checksumMismatch: '校验和不匹配',
+    checksumMismatchWarning: '以下文件的校验和发生变化，请选择处理方式：',
+    overwriteFiles: '覆盖',
+    overwriteFilesHint: '用新文件替换本地文件',
+    keepExisting: '保留现有',
+    keepExistingHint: '保留本地文件，仅同步未变化的文件',
+    skipMismatched: '跳过不匹配',
+    skipMismatchedHint: '跳过不匹配的文件，保留旧版本',
+    oldChecksum: '旧校验和',
+    newChecksum: '新校验和',
 
     // Issue 7: Aggregated status
     statusSynced: '已同步',
