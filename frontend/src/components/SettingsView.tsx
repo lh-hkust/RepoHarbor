@@ -319,6 +319,17 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                     <span className="dock-row-path">{dock.root_path}</span>
                     <span className="dock-row-path">{dock.naming_strategy}</span>
                   </div>
+                  <label className="toggle-switch" title={dock.scheduler_enabled ? t('dockSchedulerEnabled') : t('dockSchedulerDisabled')}>
+                    <input type="checkbox" checked={dock.scheduler_enabled} onChange={async () => {
+                      try {
+                        await api.updateDock(dock.id, { scheduler_enabled: !dock.scheduler_enabled });
+                        await refresh();
+                      } catch (e) {
+                        onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+                      }
+                    }} />
+                    <span className="toggle-slider" />
+                  </label>
                   <div className="dock-row-actions">
                     <button className="btn btn-sm" onClick={() => handleEditDock(dock)}>{t('edit')}</button>
                     <button className="btn btn-danger btn-sm" onClick={() => setDeleteDockId(dock.id)}>{t('delete')}</button>
