@@ -267,6 +267,21 @@ export const translations = {
     wizardDockPath: 'Dock Root Path',
     wizardNext: 'Next',
     wizardBack: 'Back',
+
+    // Release sync preview
+    releaseSyncPreviewTitle: 'Release Sync Preview',
+    releaseSyncPreviewHint: 'Review the changes before proceeding with release sync.',
+    filesToDownload: 'Files to Download',
+    filesToDelete: 'Files to Delete',
+    unchangedFiles: 'Unchanged Files',
+    totalDownloadSize: 'Total Download Size',
+    totalDeleteSize: 'Total Delete Size',
+    noFilesToDownload: 'No files to download.',
+    noFilesToDelete: 'No files to delete.',
+    secondaryConfirmationWarning: 'This sync involves a large number of files or data. Please confirm you want to proceed.',
+    iUnderstandTheRisks: 'I understand the risks',
+    checksumProtectionNotice: 'Checksum protection is enabled. The delete list is an upper bound — only files with matching checksums will be deleted.',
+    confirmSync: 'Confirm Sync',
   },
 
   zh: {
@@ -535,6 +550,21 @@ export const translations = {
     wizardDockPath: '渡口根目录',
     wizardNext: '下一步',
     wizardBack: '上一步',
+
+    // Release sync preview
+    releaseSyncPreviewTitle: 'Release 同步预览',
+    releaseSyncPreviewHint: '在执行 Release 同步前请审查变更内容。',
+    filesToDownload: '待下载文件',
+    filesToDelete: '待删除文件',
+    unchangedFiles: '未变更文件',
+    totalDownloadSize: '下载总量',
+    totalDeleteSize: '删除总量',
+    noFilesToDownload: '无待下载文件。',
+    noFilesToDelete: '无待删除文件。',
+    secondaryConfirmationWarning: '此次同步涉及大量文件或数据，请确认是否继续。',
+    iUnderstandTheRisks: '我了解风险',
+    checksumProtectionNotice: '已启用校验和保护。删除列表为上限 — 仅校验和匹配的文件会被删除。',
+    confirmSync: '确认同步',
   },
 } as const;
 

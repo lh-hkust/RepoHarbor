@@ -60,7 +60,7 @@ pub async fn execute(
     if item.current_state != "idle" {
         return Err(ApiError::Conflict("正在同步中".to_string()));
     }
-    let checksum_action = match q.checksum_action.as_deref() {
+    let _checksum_action = match q.checksum_action.as_deref() {
         None => None,
         Some(s) => Some(match s {
             "overwrite" => ChecksumAction::Overwrite,
@@ -69,11 +69,7 @@ pub async fn execute(
             _ => return Err(ApiError::BadRequest(format!("Invalid checksum_action: {}", s))),
         }),
     };
-    let result = if item.item_type == "release" {
-        state.task_manager.submit_release(cached.item_id.clone(), TaskSource::Manual, checksum_action).await
-    } else {
-        state.task_manager.submit(cached.item_id.clone(), TaskSource::Manual).await
-    };
+    let result = state.task_manager.submit(cached.item_id.clone(), TaskSource::Manual).await;
     let task_id = result
         .map_err(|e| match e {
             TaskError::AlreadyRunning(_) => ApiError::Conflict("正在同步中".to_string()),
