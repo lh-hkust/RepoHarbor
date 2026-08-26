@@ -240,6 +240,7 @@ async fn insert_test_preview(state: &Arc<AppState>, item_id: &str) -> Uuid {
         exceptions: vec![],
         created_at: now,
         expires_at: now + chrono::Duration::minutes(10),
+        release_preview: None,
     };
     state.preview_cache.lock().await.insert(preview_id, cached);
     preview_id

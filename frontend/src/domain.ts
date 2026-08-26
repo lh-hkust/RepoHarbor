@@ -115,3 +115,24 @@ export interface ChecksumMismatch {
   new_checksum: string;
 }
 export type ChecksumAction = 'overwrite' | 'keep_existing' | 'skip_mismatched';
+
+export type ReleaseFileStatus = 'ToDownload' | 'ToDelete' | 'Unchanged';
+
+export interface ReleaseSyncFileEntry {
+  path: string;
+  size: number;
+  status: ReleaseFileStatus;
+}
+
+export interface ReleaseSyncPreview {
+  to_download: ReleaseSyncFileEntry[];
+  to_delete: ReleaseSyncFileEntry[];
+  unchanged: ReleaseSyncFileEntry[];
+  total_download_count: number;
+  total_delete_count: number;
+  total_unchanged_count: number;
+  total_download_size: number;
+  total_delete_size: number;
+  requires_secondary_confirmation: boolean;
+  checksum_protection_enabled: boolean;
+}

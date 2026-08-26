@@ -97,8 +97,10 @@ export const api = {
     req<TaskSubmitResponse>('/sync/execute', { method: 'POST', body: JSON.stringify({ preview_id: previewId }) }),
   cancelTask: (taskId: string) =>
     req<{ status: string }>(`/tasks/${taskId}/cancel`, { method: 'POST' }),
-  syncReleases: (itemId: string, checksumAction?: ChecksumAction) =>
-    req<TaskSubmitResponse>('/releases/sync', { method: 'POST', body: JSON.stringify({ item_id: itemId, checksum_action: checksumAction || undefined }) }),
+  syncReleases: (itemId: string, checksumAction?: ChecksumAction, previewId?: string) =>
+    req<TaskSubmitResponse>('/releases/sync', { method: 'POST', body: JSON.stringify({ item_id: itemId, checksum_action: checksumAction || undefined, preview_id: previewId || undefined }) }),
+  previewReleaseSync: (itemId: string) =>
+    req<TaskSubmitResponse>('/releases/preview', { method: 'POST', body: JSON.stringify({ item_id: itemId }) }),
 
   // SSE subscription
   subscribeTaskEvents: (taskId: string, onEvent: (event: TaskEvent) => void, onError?: (e: Event) => void) => {
