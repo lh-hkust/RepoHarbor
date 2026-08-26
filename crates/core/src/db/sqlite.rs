@@ -155,7 +155,14 @@ impl SyncItemRepository for SqliteRepository {
         Ok(())
     }
     async fn list_with_frequency(&self) -> Result<Vec<SyncItem>, DbError> {
-        let rows = sqlx::query("SELECT * FROM sync_items WHERE sync_frequency IS NOT NULL AND sync_frequency != '' ORDER BY created_at DESC")
+        let rows = sqlx::query(
+            "SELECT si.* FROM sync_items si \
+             LEFT JOIN docks d ON si.dock_id = d.id \
+             WHERE si.sync_frequency IS NOT NULL \
+               AND si.sync_frequency != '' \
+               AND (d.scheduler_enabled = 1 OR d.id IS NULL) \
+             ORDER BY si.created_at DESC"
+        )
             .fetch_all(&self.pool).await?;
         Ok(rows.into_iter().map(|r| row_to_sync_item(&r)).collect())
     }
@@ -409,9 +416,10 @@ impl DockRepository for SqliteRepository {
         let naming_strategy = patch.naming_strategy.unwrap_or(existing.naming_strategy);
         let default_proxy = patch.default_proxy.unwrap_or(existing.default_proxy);
         let default_sync_frequency = patch.default_sync_frequency.unwrap_or(existing.default_sync_frequency);
-        sqlx::query("UPDATE docks SET name = ?, root_path = ?, naming_strategy = ?, default_proxy = ?, default_sync_frequency = ? WHERE id = ?")
+        let scheduler_enabled = patch.scheduler_enabled.unwrap_or(existing.scheduler_enabled);
+        sqlx::query("UPDATE docks SET name = ?, root_path = ?, naming_strategy = ?, default_proxy = ?, default_sync_frequency = ?, scheduler_enabled = ? WHERE id = ?")
             .bind(&name).bind(&root_path).bind(&naming_strategy)
-            .bind(&default_proxy).bind(&default_sync_frequency).bind(id)
+            .bind(&default_proxy).bind(&default_sync_frequency).bind(scheduler_enabled).bind(id)
             .execute(&self.pool).await?;
         DockRepository::get(self, id).await?.ok_or_else(|| DbError::NotFound(id.to_string()))
     }
@@ -719,6 +727,7 @@ fn row_to_dock(r: &sqlx::sqlite::SqliteRow) -> Dock {
         naming_strategy: r.get("naming_strategy"),
         default_proxy: r.try_get("default_proxy").ok().flatten(),
         default_sync_frequency: r.try_get("default_sync_frequency").ok().flatten(),
+        scheduler_enabled: r.try_get::<i64, _>("scheduler_enabled").ok().unwrap_or(1) != 0,
         created_at,
     }
 }

@@ -28,6 +28,7 @@ pub struct Dock {
     pub naming_strategy: String,
     pub default_proxy: Option<String>,
     pub default_sync_frequency: Option<String>,
+    pub scheduler_enabled: bool,
     pub created_at: DateTime<Utc>,
 }
 
@@ -40,6 +41,7 @@ pub struct DockPatch {
     pub default_proxy: Option<Option<String>>,
     #[serde(default, with = "double_option")]
     pub default_sync_frequency: Option<Option<String>>,
+    pub scheduler_enabled: Option<bool>,
     pub move_files: Option<bool>,
 }
 
