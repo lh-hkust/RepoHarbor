@@ -982,7 +982,7 @@ git commit -m "feat: add ChecksumMismatch types and API adaptation for checksum_
 - Consumes: `ChecksumMismatch`, `ChecksumAction`, `TaskEvent.checksum_mismatches` from Task 5
 - Produces: Mismatch warning display and decision modal in RepositoryView
 
-- [ ] **Step 1: Add i18n keys for checksum mismatch**
+- [x] **Step 1: Add i18n keys for checksum mismatch**
 
 In `frontend/src/i18n.ts`, add to the `en` object (before the closing `},` of the `en` block, after `wizardBack`):
 
@@ -1014,7 +1014,7 @@ oldChecksum: '旧校验和',
 newChecksum: '新校验和',
 ```
 
-- [ ] **Step 2: Add mismatch decision UI to RepositoryView**
+- [x] **Step 2: Add mismatch decision UI to RepositoryView**
 
 In `frontend/src/components/RepositoryView.tsx`, add state for the checksum mismatch modal:
 
@@ -1025,7 +1025,7 @@ const [checksumMismatches, setChecksumMismatches] = useState<import('../domain')
 const [pendingMismatchItemId, setPendingMismatchItemId] = useState<string | null>(null);
 ```
 
-- [ ] **Step 3: Update handleSync for release items to handle mismatches**
+- [x] **Step 3: Update handleSync for release items to handle mismatches**
 
 In `RepositoryView.tsx`, update the release sync branch in `handleSync` (around line 148-155). After receiving the `task_completed` event with `checksum_mismatches`, show the decision modal:
 
@@ -1049,7 +1049,7 @@ if (item.item_type === 'release') {
 }
 ```
 
-- [ ] **Step 4: Add the mismatch decision modal rendering**
+- [x] **Step 4: Add the mismatch decision modal rendering**
 
 Before the closing `</>` of the return statement (around line 504), add:
 
@@ -1145,12 +1145,12 @@ Before the closing `</>` of the return statement (around line 504), add:
 )}
 ```
 
-- [ ] **Step 5: Verify frontend builds**
+- [x] **Step 5: Verify frontend builds**
 
 Run: `cd frontend && npm run build 2>&1 | Select-Object -Last 10`
 Expected: Build succeeds
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add frontend/src/i18n.ts frontend/src/components/RepositoryView.tsx

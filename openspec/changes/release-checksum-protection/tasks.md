@@ -27,9 +27,9 @@
 
 - [x] 4.1 在 `api.ts` 中添加 `checksumAction` 参数到 execute 请求
 - [x] 4.2 在 `domain.ts` 中添加 `ChecksumMismatch` 类型定义
-- [ ] 4.3 在预览结果中展示 checksum mismatch 警告（文件名、旧/新 checksum）
-- [ ] 4.4 添加 mismatch 决策 UI：检测到 mismatch 时必须选择操作才能继续（覆盖/保留/跳过）
-- [ ] 4.5 在 `i18n.ts` 中添加相关翻译键
+- [x] 4.3 在预览结果中展示 checksum mismatch 警告（文件名、旧/新 checksum）
+- [x] 4.4 添加 mismatch 决策 UI：检测到 mismatch 时必须选择操作才能继续（覆盖/保留/跳过）
+- [x] 4.5 在 `i18n.ts` 中添加相关翻译键
 
 ## 5. 构建与测试
 
