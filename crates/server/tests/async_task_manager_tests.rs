@@ -51,12 +51,14 @@ async fn setup_test_state(max_concurrent: usize) -> Arc<AppState> {
     let cache_dir = tempfile::tempdir().unwrap().keep();
     let settings = Arc::new(RwLock::new(Settings::default()));
     let preview_cache = Arc::new(Mutex::new(HashMap::new()));
+    let dock_migration_locks = Arc::new(std::sync::Mutex::new(std::collections::HashSet::new()));
     let task_manager: Arc<dyn TaskManager> = Arc::new(InMemoryTaskManager::new(
         db_arc.clone(),
         cache_dir.clone(),
         settings.clone(),
         preview_cache.clone(),
         max_concurrent,
+        dock_migration_locks.clone(),
     ));
 
     Arc::new(AppState {
@@ -66,6 +68,7 @@ async fn setup_test_state(max_concurrent: usize) -> Arc<AppState> {
         cache_dir,
         scheduler_enabled: Arc::new(RwLock::new(true)),
         task_manager,
+        dock_migration_locks,
     })
 }
 

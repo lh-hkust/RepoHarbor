@@ -39,6 +39,7 @@ RepoHarbor uses a **Dock-based** domain model:
 - **Per-item mirror mode:** File-by-file preview before every write; mirror mode deletes files not in source.
 - **Manual synchronization:** One-click "Sync Now" per sync item with preview-then-execute flow.
 - **Sync item move:** Move items between docks with a choice of "item-only" (move config) or "with files" (relocate local files).
+- **Dock editing with file migration:** Edit a dock's `root_path` or `naming_strategy` with preview-then-confirm flow; shows affected items with old/new paths, file counts, and sizes; path overlap detection prevents unsafe migrations; "Move files" option migrates existing files to new paths, "Don't move" leaves them as orphans; migration lock prevents sync tasks from starting during migration; `dock_snapshot` stored on sync tasks for historical traceability.
 - **GitHub Releases sync:** Download release assets with platform and format filtering.
 - **Release filter:** Per-item rules for platforms (win/linux/macos), formats (exe/msi/dmg/zip/tar.gz/rpm/deb), and version retention.
 - **Glob-pattern exclude rules:** Exclude files matching patterns like `*.tmp`, `.git/*`, `node_modules`.
@@ -276,7 +277,8 @@ All endpoints are prefixed with `/api`. Responses are JSON. Errors return `{ "er
 | `GET` | `/api/docks` | List all docks |
 | `POST` | `/api/docks` | Create a dock (body: `{ "name": "...", "root_path": "...", "naming_strategy": "{owner}/{repo}" }`) |
 | `GET` | `/api/docks/:id` | Get dock details |
-| `PATCH` | `/api/docks/:id` | Update dock (name, root_path, naming_strategy, default_proxy, default_sync_frequency) |
+| `PATCH` | `/api/docks/:id` | Update dock (name, root_path, naming_strategy, default_proxy, default_sync_frequency, move_files). When root_path or naming_strategy changes, triggers file migration preview-then-confirm flow. |
+| `POST` | `/api/docks/:id/edit-preview` | Preview dock edit changes (body: `{ "root_path": "...", "naming_strategy": "..." }`). Returns affected items with old/new paths, file counts, sizes, and truncated flag. |
 | `DELETE` | `/api/docks/:id` | Delete dock |
 | `POST` | `/api/docks/:id/repositories` | Add repo to dock (body: `{ "repo_id": "...", "create_default_sync_items": true }`) |
 | `DELETE` | `/api/docks/:id/repositories/:repo_id` | Remove repo from dock |
@@ -336,7 +338,7 @@ Sync operations are asynchronous. Preview and execute return HTTP 202 with a tas
 
 **Concurrency:** Maximum 4 concurrent tasks. Excess tasks are queued with `current_state: "queued"`.
 
-**409 Conflict:** Attempting to sync an item that is already syncing returns 409 with `{ "error": "正在同步中", "category": "conflict" }`.
+**409 Conflict:** Attempting to sync an item that is already syncing returns 409 with `{ "error": "正在同步中", "category": "conflict" }`. Attempting to sync while a dock migration is in progress also returns 409 with `{ "error": "Dock migration in progress", "category": "conflict" }`.
 
 ### GitHub Releases
 
@@ -488,7 +490,6 @@ Items are ordered by value score (highest first). See value assessment doc for s
 
 | Priority | ID | Item | Score | Status | Description |
 |----------|----|------|-------|--------|-------------|
-| **P1** | C1 | Dock editing with file migration | 3.65 | Not started | `root_path`/`naming_strategy` editing needs file migration guidance; historical tasks need `dock_snapshot` field |
 | **P2** | C3 | Dock-level scheduler toggle | 2.85 | Not started | Boolean flag to pause all syncs under a specific dock (currently only global toggle exists) |
 | **P2** | C2 | Release asset naming pattern matching | 2.55 | Not started | Rule engine (extension + keyword + architecture alias table) + LLM fallback for asset classification |
 
@@ -496,6 +497,7 @@ Items are ordered by value score (highest first). See value assessment doc for s
 
 | Priority | ID | Item | Score | Description |
 |----------|----|------|-------|-------------|
+| **P1** | C1 | Dock editing with file migration | 3.65 | Preview-then-confirm dock editing with file migration; path overlap detection; target-exists check; "Move files" / "Don't move" options; migration lock prevents sync during migration; `dock_snapshot` for historical traceability; `spawn_blocking` for non-blocking I/O; 10K file truncation with `truncated` flag |
 | **P0** | B3 | Release cleanup confirmation | 3.80 | Two-phase release sync (preview → confirm → execute); file-level diff; secondary confirmation for >50 files or >1GB; checksum protection upper-bound notice; manifest exclusion |
 | **P0** | B2 | Sync item modify/delete guidance | 3.55 | `move_files` parameter now executes file migration; cross-filesystem fallback (copy + delete); delete guidance with confirmation modal |
 | **P1** | A3 | Naming strategy validation | 2.85 | Path separator normalization (backslash warning); length limits (>200 chars); unknown variable warning + real-time preview |

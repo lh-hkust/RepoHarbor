@@ -40,6 +40,7 @@ async fn setup_test_state() -> Arc<AppState> {
     let cache_dir = tempfile::tempdir().unwrap().keep();
     let settings = Arc::new(RwLock::new(Settings::default()));
     let preview_cache = Arc::new(Mutex::new(HashMap::new()));
+    let dock_migration_locks = Arc::new(std::sync::Mutex::new(std::collections::HashSet::new()));
     let task_manager: Arc<dyn repoharbor_core::task_manager::TaskManager> =
         Arc::new(repoharbor_core::task_manager::InMemoryTaskManager::new(
             db_arc.clone(),
@@ -47,6 +48,7 @@ async fn setup_test_state() -> Arc<AppState> {
             settings.clone(),
             preview_cache.clone(),
             4,
+            dock_migration_locks.clone(),
         ));
 
     Arc::new(AppState {
@@ -56,6 +58,7 @@ async fn setup_test_state() -> Arc<AppState> {
         cache_dir,
         scheduler_enabled: Arc::new(RwLock::new(true)),
         task_manager,
+        dock_migration_locks,
     })
 }
 

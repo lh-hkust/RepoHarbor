@@ -4,7 +4,7 @@ use repoharbor_core::error::DbError;
 use repoharbor_core::models::{ChecksumMismatch, Settings};
 use repoharbor_core::repository::DatabaseRepository;
 use repoharbor_core::task_manager::{InMemoryTaskManager, TaskError, TaskEvent, TaskManager, TaskSource};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, RwLock};
 use tokio::sync::Mutex;
 
@@ -45,6 +45,12 @@ fn test_task_error_to_db_error() {
 
     let db_err2 = DbError::from(TaskError::NotFound("y".into()));
     assert!(matches!(db_err2, DbError::NotFound(_)));
+}
+
+#[test]
+fn test_task_error_dock_migration_to_db_error() {
+    let db_err = DbError::from(TaskError::DockMigrationInProgress("dock1".into()));
+    assert!(matches!(db_err, DbError::Conflict(_)));
 }
 
 #[test]
@@ -92,7 +98,8 @@ async fn setup_manager(max_concurrent: usize) -> InMemoryTaskManager {
     let cache_dir = tempfile::tempdir().unwrap().keep();
     let settings = Arc::new(RwLock::new(Settings::default()));
     let preview_cache = Arc::new(Mutex::new(HashMap::new()));
-    InMemoryTaskManager::new(db, cache_dir, settings, preview_cache, max_concurrent)
+    let dock_migration_locks = Arc::new(std::sync::Mutex::new(HashSet::new()));
+    InMemoryTaskManager::new(db, cache_dir, settings, preview_cache, max_concurrent, dock_migration_locks)
 }
 
 #[tokio::test]

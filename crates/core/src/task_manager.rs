@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use tokio::sync::broadcast;
 use tokio_util::sync::CancellationToken;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use tokio::sync::{Mutex, Semaphore};
 use std::path::PathBuf;
@@ -82,6 +82,8 @@ pub enum TaskError {
     Db(#[from] DbError),
     #[error("internal error: {0}")]
     Internal(String),
+    #[error("dock {0} migration in progress")]
+    DockMigrationInProgress(String),
 }
 
 impl From<TaskError> for crate::error::DbError {
@@ -91,6 +93,7 @@ impl From<TaskError> for crate::error::DbError {
             TaskError::AlreadyRunning(msg) => DbError::Conflict(msg),
             TaskError::NotFound(msg) => DbError::NotFound(msg),
             TaskError::Internal(msg) => DbError::Sqlx(sqlx::Error::Protocol(msg.into())),
+            TaskError::DockMigrationInProgress(msg) => DbError::Conflict(msg),
         }
     }
 }
@@ -129,6 +132,7 @@ pub struct InMemoryTaskManager {
     cache_dir: PathBuf,
     settings: Arc<std::sync::RwLock<Settings>>,
     preview_cache: Arc<Mutex<HashMap<uuid::Uuid, CachedPreview>>>,
+    dock_migration_locks: Arc<std::sync::Mutex<HashSet<String>>>,
 }
 
 #[derive(Clone)]
@@ -150,6 +154,7 @@ struct InMemoryTaskManagerRef {
     cache_dir: PathBuf,
     settings: Arc<std::sync::RwLock<Settings>>,
     preview_cache: Arc<Mutex<HashMap<uuid::Uuid, CachedPreview>>>,
+    dock_migration_locks: Arc<std::sync::Mutex<HashSet<String>>>,
 }
 
 impl InMemoryTaskManager {
@@ -159,6 +164,7 @@ impl InMemoryTaskManager {
         settings: Arc<std::sync::RwLock<Settings>>,
         preview_cache: Arc<Mutex<HashMap<uuid::Uuid, CachedPreview>>>,
         max_concurrent: usize,
+        dock_migration_locks: Arc<std::sync::Mutex<HashSet<String>>>,
     ) -> Self {
         let (progress_tx, _) = broadcast::channel(256);
         let semaphore = Arc::new(Semaphore::new(max_concurrent));
@@ -171,6 +177,7 @@ impl InMemoryTaskManager {
             cache_dir,
             settings,
             preview_cache,
+            dock_migration_locks,
         }
     }
 
@@ -183,6 +190,7 @@ impl InMemoryTaskManager {
             cache_dir: self.cache_dir.clone(),
             settings: self.settings.clone(),
             preview_cache: self.preview_cache.clone(),
+            dock_migration_locks: self.dock_migration_locks.clone(),
         }
     }
 }
@@ -195,6 +203,13 @@ impl TaskManager for InMemoryTaskManager {
             .get(&item_id)
             .await?
             .ok_or_else(|| TaskError::NotFound(format!("Item {} not found", item_id)))?;
+
+        {
+            let locks = self.dock_migration_locks.lock().unwrap();
+            if locks.contains(&item.dock_id) {
+                return Err(TaskError::DockMigrationInProgress(item.dock_id.clone()));
+            }
+        }
 
         // Create DB task first (outside lock)
         let source_str = source.to_string();
@@ -267,6 +282,13 @@ impl TaskManager for InMemoryTaskManager {
             .await?
             .ok_or_else(|| TaskError::NotFound(format!("Item {} not found", item_id)))?;
 
+        {
+            let locks = self.dock_migration_locks.lock().unwrap();
+            if locks.contains(&item.dock_id) {
+                return Err(TaskError::DockMigrationInProgress(item.dock_id.clone()));
+            }
+        }
+
         let source_str = source.to_string();
         let task_db: &dyn SyncTaskRepository = &*self.db;
         let task = task_db
@@ -335,6 +357,13 @@ impl TaskManager for InMemoryTaskManager {
             .get(&item_id)
             .await?
             .ok_or_else(|| TaskError::NotFound(format!("Item {} not found", item_id)))?;
+
+        {
+            let locks = self.dock_migration_locks.lock().unwrap();
+            if locks.contains(&item.dock_id) {
+                return Err(TaskError::DockMigrationInProgress(item.dock_id.clone()));
+            }
+        }
 
         let source_str = source.to_string();
         let task_db: &dyn SyncTaskRepository = &*self.db;
@@ -405,6 +434,13 @@ impl TaskManager for InMemoryTaskManager {
             .get(&item_id)
             .await?
             .ok_or_else(|| TaskError::NotFound(format!("Item {} not found", item_id)))?;
+
+        {
+            let locks = self.dock_migration_locks.lock().unwrap();
+            if locks.contains(&item.dock_id) {
+                return Err(TaskError::DockMigrationInProgress(item.dock_id.clone()));
+            }
+        }
 
         let source_str = source.to_string();
         let task_db: &dyn SyncTaskRepository = &*self.db;

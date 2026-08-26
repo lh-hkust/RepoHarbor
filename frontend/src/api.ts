@@ -2,7 +2,7 @@ import type {
   Dock, GitRepository, SyncItem, SyncTask, Settings,
   TaskSubmitResponse, TaskEvent, DirEntry, ValidateResponse,
   GitHubRelease, SchedulerStatus, TaskListResponse, LogsStats,
-  ChecksumAction,
+  ChecksumAction, DockEditPreview, DockUpdateResponse,
 } from './domain';
 
 const BASE = '/api';
@@ -25,7 +25,9 @@ export const api = {
   createDock: (name: string, root_path: string, naming_strategy?: string) =>
     req<Dock>('/docks', { method: 'POST', body: JSON.stringify({ name, root_path, naming_strategy }) }),
   getDock: (id: string) => req<Dock>(`/docks/${id}`),
-  updateDock: (id: string, patch: any) => req<Dock>(`/docks/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  updateDock: (id: string, patch: any) => req<DockUpdateResponse>(`/docks/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  dockEditPreview: (id: string, root_path?: string, naming_strategy?: string) =>
+    req<DockEditPreview>(`/docks/${id}/edit-preview`, { method: 'POST', body: JSON.stringify({ root_path, naming_strategy }) }),
   deleteDock: (id: string, deleteFiles?: boolean) =>
     req(`/docks/${id}?${deleteFiles ? 'delete_files=true' : ''}`, { method: 'DELETE' }),
   dockDeletionPreview: (id: string) =>
