@@ -65,3 +65,40 @@
 ## Risk Signal Self-Report
 - **低风险**：execute_release_phases 的 settings→ChecksumAction→sync_releases 接线由编译保证正确（字段已存在、签名已匹配 Task 2），但未单独编写端到端单元测试（需要真实 release sync + 实际文件 checksum 不匹配场景）。字符串映射逻辑为简单 match 表达式，brief 指定内联实现，风险极低。
 - **无风险**：新增字段均有默认值，向后兼容；既有 TaskEvent 序列化新增 nullable 字段，不影响前端消费。
+
+---
+
+## Reviewer Fix Report (Task 3 Review)
+
+### 修复内容
+
+#### Important #1: `update_settings` reload 缺少默认回退
+- **文件**: `crates/server/src/routes/settings.rs:101`
+- **问题**: `update_settings` 中的 settings reload 块直接使用 `all.get("scheduled_checksum_action").cloned()`，无 `or_else` 回退。当用户更新无关设置且 DB 从未写入 `scheduled_checksum_action` 时，内存值变为 `None`，导致 scheduler 丢失 `skip_mismatched` 默认行为。
+- **修复**: 改为 `.or_else(|| Some("skip_mismatched".to_string()))`，与 `get_settings`（line 42）和 `state.rs`（line 44）的回退模式一致。
+
+#### Minor #3: 无效字符串值回退为 None 而非 SkipMismatched
+- **文件**: `crates/core/src/task_manager.rs`（原 line 1030）
+- **问题**: 内联 match 的 `_ => None` 分支使无效值（如 "foo"）映射为 `None`，导致 scheduler 使用 `None` 而非安全默认值 `SkipMismatched`。
+- **修复**: 将内联 match 提取为独立函数 `parse_checksum_action(s: &str) -> Option<ChecksumAction>`，并将 `_ => None` 改为 `_ => Some(ChecksumAction::SkipMismatched)`。同时为 `ChecksumAction` 添加 `#[derive(PartialEq)]` 以支持测试断言。
+
+### TDD Evidence
+
+#### RED（测试先写，确认失败）
+1. **settings_test.rs**: 新增 `test_update_unrelated_setting_preserves_scheduled_checksum_action_default`
+   - 更新无关设置 (theme) 后检查 `scheduled_checksum_action` 是否仍为 `Some("skip_mismatched")`
+   - 结果: FAILED — `left: None, right: Some("skip_mismatched")`
+2. **task_manager.rs tests**: 新增 4 个 `parse_checksum_action` 单元测试
+   - `test_parse_checksum_action_invalid_falls_back_to_skip_mismatched` 期望 "foo" → `Some(SkipMismatched)`
+   - 结果: FAILED — `left: None, right: Some(SkipMismatched)`
+
+#### GREEN（修复后确认通过）
+- `cargo test -p repoharbor-server --test settings_test -- test_update_unrelated_setting_preserves_scheduled_checksum_action_default` → 1 passed
+- `cargo test -p repoharbor-core --lib -- parse_checksum_action` → 4 passed
+- `cargo test`（全量）→ 全部 test result: ok，0 failed
+- `cargo check -p repoharbor-server` → 编译成功（仅既有 warning，无 error）
+
+### Commit
+- SHA: `86246393b90814bc63840b59f1e8bcf331a11623`
+- Subject: `fix: add default fallback for scheduled_checksum_action in settings reload`
+- 变更文件: `crates/core/src/models.rs`, `crates/core/src/task_manager.rs`, `crates/server/src/routes/settings.rs`, `crates/server/tests/settings_test.rs`

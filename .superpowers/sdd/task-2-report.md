@@ -1,141 +1,70 @@
-# Task 2 Report: Error Types and Domain Models
+# Task 2 Report: 后端 — sync_releases mismatch 检测与 action 处理
 
 ## What I Implemented
 
-Filled in two empty stub files with type definitions from the task brief:
-
-1. **`crates/core/src/error.rs`** (71 lines):
-   - `SyncError` enum with 6 variants (Network, Auth, NotFound, GitError, ApiRateLimit, Other)
-   - `SyncError::category()` returning `&'static str` for HTTP status mapping
-   - `SyncError::from_git_stderr()` parsing git stderr into appropriate error variant
-   - `SyncException` enum (MassDeletion, LicenseTypeChange, SourceUnavailable) with `#[serde(tag = "kind")]`
-   - `ExceptionSeverity` enum (Warning, Critical)
-   - `DbError` enum with sqlx/migrate `#[from]` conversions
-   - `From<DbError> for SyncError` impl
-
-2. **`crates/core/src/models.rs`** (85 lines):
-   - 16 domain structs/enums: `RootDirectory`, `FolderGroup`, `SyncItem`, `Destination`, `Schedule`, `Settings`, `NewSyncItem`, `ItemFilter`, `ItemPatch`, `NewDestination`, `DestinationPatch`, `PreviewChange`, `ChangeKind`, `SyncResult`, `CachedPreview`
-   - All derive `Debug, Clone, Serialize, Deserialize` (with `Default` where specified in brief)
-
-3. **`crates/core/tests/error_test.rs`** (108 lines):
-   - 13 tests covering `category()` for all 6 variants, `from_git_stderr()` pattern matching for all branches, and `SyncException` serialization
+1. **Made `compute_sha256` and `load_manifest` public** in `crates/core/src/releases.rs` so integration tests and downstream modules can call them directly.
+2. **Added `detect_mismatches(dest_dir, manifest) -> Vec<ChecksumMismatch>`** — iterates manifest entries, recomputes SHA-256 for each file on disk, and returns mismatches where the current hash differs from the recorded hash.
+3. **Modified `sync_releases` signature** to accept `action: Option<ChecksumAction>`. After each download, when `checksum_protection` is enabled and an old manifest entry exists, the new file hash is compared with the old hash; mismatches are recorded in `result.checksum_mismatches` and tracked in `mismatch_paths`.
+4. **Action handling**: `Overwrite`/`None` always updates the manifest entry; `KeepExisting`/`SkipMismatched` skip manifest update for mismatched files (so the old checksum is preserved).
+5. **Updated `clean_old_releases`** to accept `mismatch_paths: &HashSet<String>` and skip deletion of mismatched files (protecting them from cleanup).
+6. **Fixed the single caller** in `crates/core/src/task_manager.rs:1026` to pass `None` for `action` (manual sync — API route handles mismatch validation separately).
 
 ## TDD Evidence
 
-### RED Phase
+### RED (failing test first)
+Wrote two new tests in `crates/core/tests/release_checksum_test.rs`:
+- `test_detect_mismatches_finds_checksum_mismatch` — writes a file whose content differs from the manifest's recorded hash, expects a mismatch entry.
+- `test_detect_mismatches_returns_empty_when_checksum_matches` — writes a file whose hash matches the manifest, expects empty result.
 
-**Command:** `cargo test --package repomirror-core --test error_test`
-
-**Output (before implementation):**
+Ran `cargo test -p repoharbor-core --test release_checksum_test` and confirmed failure:
 ```
-error[E0432]: unresolved imports `repomirror_core::error::SyncError`, `repomirror_core::error::SyncException`, `repomirror_core::error::ExceptionSeverity`
- --> crates\core\tests\error_test.rs:1:30
-  |
-1 | use repomirror_core::error::{SyncError, SyncException, ExceptionSeverity};
-  |                              ^^^^^^^^^  ^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^ no `ExceptionSeverity` in `error`
-  |                              |          |
-  |                              |          no `SyncException` in `error`
-  |                              no `SyncError` in `error`
-
-error: could not compile `repomirror-core` (test "error_test") due to 1 previous error
+error[E0425]: cannot find function `detect_mismatches`
+error[E0603]: function `compute_sha256` is private
+error[E0603]: function `load_manifest` is private
 ```
+Failure was for the expected reason (functions missing/private), not typos.
 
-**Why failure was expected:** `error.rs` was an empty stub (0 bytes), so none of the imported types existed. The test correctly failed at compile time with `unresolved imports`, proving the test exercises types that don't yet exist.
+### GREEN (minimal implementation)
+- Changed `fn compute_sha256` → `pub fn compute_sha256`
+- Changed `fn load_manifest` → `pub fn load_manifest`
+- Added `pub fn detect_mismatches` function
+- Added `ChecksumMismatch` to the `use crate::models` import
 
-### GREEN Phase
-
-**Command:** `cargo test --package repomirror-core --test error_test`
-
-**Output (after implementation):**
+Ran the same test command — all 7 tests PASS:
 ```
-running 13 tests
-test api_rate_limit_category ... ok
-test auth_error_category_is_auth ... ok
-test from_git_stderr_auth_patterns ... ok
-test from_git_stderr_network_patterns ... ok
-test from_git_stderr_notfound_patterns ... ok
-test from_git_stderr_generic_git_error_on_nonzero_exit ... ok
-test from_git_stderr_unknown_when_exit_zero ... ok
-test giterror_category_is_git_error ... ok
-test network_error_category_is_network ... ok
-test notfound_error_category_is_not_found ... ok
-test from_git_stderr_rate_limit_pattern ... ok
-test sync_exception_mass_deletion_serializes ... ok
-test exception_severity_variants_exist ... ok
-
-test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test test_detect_mismatches_finds_checksum_mismatch ... ok
+test test_detect_mismatches_returns_empty_when_checksum_matches ... ok
+test result: ok. 7 passed; 0 failed
 ```
 
-**Full workspace verification:**
-- `cargo build --workspace` → success
-- `cargo test --workspace` → 13 passed, 0 failed across all crates
-- `cargo clippy --package repomirror-core -- -D warnings` → no warnings
+### Full suite verification
+`cargo test -p repoharbor-core --` → all 32 tests pass (release_checksum_test: 7, sync_test: 13, task_manager_test: 12).
+`cargo check -p repoharbor-server` → compiles clean (only pre-existing unused-import warnings).
+`cargo clippy -p repoharbor-core --tests` → no new warnings (only pre-existing dead_code in common.rs).
 
 ## Files Changed
 
-- `crates/core/src/error.rs` (0 → 71 lines) — implemented
-- `crates/core/src/models.rs` (0 → 85 lines) — implemented
-- `crates/core/tests/error_test.rs` (new, 108 lines) — test file
-
-**Total diff:** 264 insertions across 3 files.
+| File | Change |
+|------|--------|
+| `crates/core/src/releases.rs` | Made `compute_sha256`/`load_manifest` public; added `detect_mismatches`; rewrote `sync_releases` with `action` param + mismatch detection + action handling; updated `clean_old_releases` with `mismatch_paths` param |
+| `crates/core/src/task_manager.rs` | Updated `sync_releases` call to pass `None` for `action` |
+| `crates/core/tests/release_checksum_test.rs` | Added `setup_manifest_with_entry` helper + 2 mismatch detection tests |
 
 ## Self-Review Findings
 
-### 1. Brief Deviation: Added `Deserialize` to `SyncException` and `ExceptionSeverity`
-
-**Issue:** The brief's code only derives `Serialize` for `SyncException` and `ExceptionSeverity`:
-```rust
-#[derive(Debug, Clone, Serialize)]  // brief's version
-pub enum SyncException { ... }
-```
-
-However, `CachedPreview` in `models.rs` derives `Deserialize` and contains `Vec<SyncException>`:
-```rust
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct CachedPreview {
-    pub exceptions: Vec<SyncException>,
-    ...
-}
-```
-
-This causes a compile error: `the trait bound SyncException: Deserialize<'de> is not satisfied`.
-
-**Fix:** Added `Deserialize` to both `SyncException` and `ExceptionSeverity`:
-```rust
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub enum SyncException { ... }
-```
-
-**Justification:** This is a necessary fix — the brief's code is internally inconsistent and cannot compile as-is. Adding `Deserialize` is the minimal change that preserves the brief's intent (these types are used in both serialization and deserialization paths via `CachedPreview`). The `Serialize` behavior is unchanged.
-
-### 2. Test Assertion Correction
-
-**Issue:** My initial test asserted `json.contains("mass_deletion")` (snake_case), but serde serializes Rust enum variant `MassDeletion` as `"MassDeletion"` (PascalCase) by default.
-
-**Fix:** Corrected the test to assert `json.contains("MassDeletion")` and added assertions for `"kind"` tag and field values. This is a test bug, not a production code issue — the production code matches the brief exactly.
-
-### 3. No Other Deviations
-
-All other code in `error.rs` and `models.rs` is verbatim from the brief, including:
-- `SyncError` variant order and error messages
-- `category()` match arms and return values
-- `from_git_stderr()` pattern matching logic and precedence order
-- All struct fields, types, and derive attributes in `models.rs`
+- **Signature change is breaking** for `sync_releases` (new required param). Verified only one caller exists in the codebase (`task_manager.rs:1026`) and fixed it. The server route `releases.rs:34` is an HTTP handler, not a direct caller of the core function.
+- **`detect_mismatches` is a pure function** — no side effects, easy to reason about. It only reads files and compares hashes.
+- **Action handling correctness**: `KeepExisting` and `SkipMismatched` have identical manifest-skip behavior in `sync_releases` (both skip `update_manifest_entry` for mismatched paths). The semantic difference between them will be enforced at the API route layer (Task 3+), not here — this matches the brief's design.
+- **`clean_old_releases` mismatch protection**: mismatched files are added to `mismatch_paths` and skipped during cleanup, so they survive the sync cycle (allowing the user/API to decide what to do with them later).
+- **No new clippy warnings** introduced by my changes.
 
 ## Risk Signal Self-Report
 
-- **Cross-module / cross-subsystem coordinated change:** No — changes are confined to `crates/core` only.
-- **Security-sensitive surface:** No — no auth, crypto, SQL, or external input handling in type definitions.
-- **Concurrency, locks, shared mutable state:** No — pure type definitions, no runtime behavior.
-- **Data or schema migration:** No — types are new, no existing data to migrate.
-- **Public API contract or external interface change:** **Yes (minor)** — these types define the internal API contract for all subsequent tasks (3-15). Any change to field names, types, or variant structure will ripple. However, they are internal to the `repomirror-core` crate and not exposed externally.
-- **Single-task diff exceeds 200 lines:** **Yes (technical hit)** — total diff is 264 lines (156 production + 108 test). However, 156 lines are pure type definitions (no logic), and 108 lines are tests. The production logic (`category()` and `from_git_stderr()`) is only ~30 lines. This is a low-complexity diff.
-- **DONE_WITH_CONCERNS status:** No — task is complete, all tests pass, clippy clean.
-
-## Issues or Concerns
-
-1. **Brief inconsistency:** The brief's `SyncException`/`ExceptionSeverity` missing `Deserialize` is a defect in the plan. Future tasks referencing the brief should be aware of this fix. Recommend updating the brief or plan to reflect the `Deserialize` addition.
-
-2. **No tests for `DbError`:** The brief doesn't specify tests for `DbError` variants or the `From<DbError> for SyncError` conversion. I focused tests on `SyncError` and `SyncException` as specified in the TDD constraint. `DbError` is exercised indirectly in later tasks (DB layer).
-
-3. **No tests for `models.rs`:** The brief doesn't specify tests for domain structs. These are plain data containers with derive macros — testing `Serialize`/`Deserialize` round-trips would be testing serde, not our code. Deferred to integration tests in later tasks that actually use these types.
+| Signal | Present? | Notes |
+|--------|----------|-------|
+| Cross-module change | Yes | Modified `task_manager.rs` caller to match new `sync_releases` signature |
+| Security | No | Checksum comparison is for integrity protection; no new attack surface |
+| Concurrency | No | No new async patterns; `mismatch_paths` is local to the function |
+| Data migration | No | Manifest format unchanged |
+| API contract | Yes | `sync_releases` signature changed (breaking for external consumers); only one internal caller, fixed |
+| Diff > 200 lines | No | 3 files changed, 140 insertions, 31 deletions |
