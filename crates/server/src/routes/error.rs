@@ -5,7 +5,7 @@ use repoharbor_core::error::{DbError, SyncError};
 #[derive(Debug)]
 pub enum ApiError {
     Db(DbError), Sync(SyncError),
-    BadRequest(String), NotFound(String), Conflict(String),
+    BadRequest(String), NotFound(String), Conflict(String), Internal(String),
 }
 
 #[derive(Serialize)]
@@ -33,6 +33,7 @@ impl IntoResponse for ApiError {
             ApiError::BadRequest(m) => (StatusCode::BAD_REQUEST, m, "validation".into()),
             ApiError::NotFound(m) => (StatusCode::NOT_FOUND, m, "not_found".into()),
             ApiError::Conflict(m) => (StatusCode::CONFLICT, m, "conflict".into()),
+            ApiError::Internal(m) => (StatusCode::INTERNAL_SERVER_ERROR, m, "internal".into()),
         };
         (status, Json(ErrorResponse { error, category })).into_response()
     }
