@@ -1167,7 +1167,7 @@ git commit -m "feat: add checksum mismatch decision UI with i18n support"
 **Interfaces:**
 - Consumes: `ChecksumAction` variants, `sync_releases` with action parameter from Task 2
 
-- [ ] **Step 1: Write tests for each ChecksumAction behavior**
+- [x] **Step 1: Write tests for each ChecksumAction behavior**
 
 Append to `crates/core/tests/release_checksum_test.rs`:
 
@@ -1280,17 +1280,17 @@ fn test_sync_result_checksum_mismatches_serializes() {
 }
 ```
 
-- [ ] **Step 2: Run the tests**
+- [x] **Step 2: Run the tests**
 
 Run: `cargo test -p repoharbor-core --test release_checksum_test -- 2>&1 | Select-Object -Last 30`
 Expected: All tests PASS
 
-- [ ] **Step 3: Run full test suite**
+- [x] **Step 3: Run full test suite**
 
 Run: `cargo test -- 2>&1 | Select-Object -Last 30`
 Expected: All tests PASS
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add crates/core/tests/release_checksum_test.rs
