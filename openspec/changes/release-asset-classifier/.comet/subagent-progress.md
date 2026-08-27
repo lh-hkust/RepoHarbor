@@ -1,11 +1,14 @@
 # Subagent Progress Checkpoint: release-asset-classifier
 
 ## Current Task
-- **Plan Task:** Task 1: classifier 模块 — 类型、规则表和词边界匹配
-- **OpenSpec Task:** Group 1, Task 1: 定义 Os/Arch 枚举和 AssetClassification 结构体
+- **Plan Task:** Task 2: classify_asset 函数和单元测试
+- **OpenSpec Task:** 1.6, 1.7
 - **Stage:** implementing
-- **BASE commit:** f42516e
+- **BASE commit:** 4a6e34a
 - **Started:** 2026-08-27
+
+## Previous Task
+- Task 1: complete (commits f42516e..0ff25da, review clean - no risk signals)
 
 ## Implementation
 - **Commit:** (pending)
