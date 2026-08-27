@@ -1,0 +1,77 @@
+; ─────────────────────────────────────────────────────────────────────
+; RepoHarbor Inno Setup Installer Script
+;
+; Usage:
+;   iscc /DVersion="0.2.0" scripts\installer\repoharbor.iss
+;
+; Output: dist/repoharbor-v{Version}-windows-x64-setup.exe
+; ─────────────────────────────────────────────────────────────────────
+
+#ifndef Version
+  #define Version "0.1.0"
+#endif
+
+[Setup]
+AppName=RepoHarbor
+AppVersion={#Version}
+AppPublisher=RepoHarbor
+AppURL=https://github.com/nichuanfang/RepoHarbor
+DefaultDirName={autopf}\RepoHarbor
+DefaultGroupName=RepoHarbor
+PrivilegesRequiredOverridesAllowed=dialog
+OutputDir=..\..\dist
+OutputBaseFilename=repoharbor-v{#Version}-windows-x64-setup
+Compression=lzma2
+SolidCompression=yes
+WizardStyle=modern
+ArchitecturesInstallIn64BitMode=x64
+UninstallDisplayIcon={app}\repoharbor-server.exe
+
+; Code signing (reserved for future use)
+; SignTool=signtool
+; SignTool=msi_sign
+
+[Files]
+Source: "..\..\target\release\repoharbor-server.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "start.bat"; DestDir: "{app}"; Flags: ignoreversion
+Source: "README.txt"; DestDir: "{app}"; Flags: ignoreversion
+
+[Icons]
+Name: "{group}\RepoHarbor"; Filename: "{app}\start.bat"; IconFilename: "{app}\repoharbor-server.exe"
+Name: "{group}\Uninstall RepoHarbor"; Filename: "{uninstallexe}"
+Name: "{commondesktop}\RepoHarbor"; Filename: "{app}\start.bat"; Tasks: desktopicon
+
+[Tasks]
+Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "附加选项:"
+Name: "autostart"; Description: "开机自启动"; GroupDescription: "附加选项:"
+
+[Registry]
+; repoharbor:// protocol association
+Root: HKCU; Subkey: "Software\Classes\repoharbor"; ValueType: string; ValueName: ""; ValueData: "URL:RepoHarbor Protocol"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\repoharbor"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\repoharbor\DefaultIcon"; ValueType: string; ValueData: "{app}\repoharbor-server.exe,0"
+Root: HKCU; Subkey: "Software\Classes\repoharbor\shell\open\command"; ValueType: string; ValueData: "{app}\repoharbor-server.exe ""%1"""
+
+; Autostart (optional, via Tasks)
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "RepoHarbor"; ValueData: "{app}\start.bat"; Tasks: autostart; Flags: uninsdeletevalue
+
+[Run]
+; Initialize data directory on install
+Filename: "{cmd}"; Parameters: "/c if not exist ""%APPDATA%\repoharbor\cache"" mkdir ""%APPDATA%\repoharbor\cache"""; Flags: runhidden
+
+[Code]
+function InitializeUninstall(): Boolean;
+begin
+  Result := True;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usPostUninstall then
+  begin
+    if MsgBox('是否删除用户数据（数据库和缓存）？', mbConfirmation, MB_YESNO) = IDYES then
+    begin
+      DelTree(ExpandConstant('{userappdata}\repoharbor'), True, True, True);
+    end;
+  end;
+end;
