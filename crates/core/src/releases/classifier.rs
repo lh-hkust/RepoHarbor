@@ -8,12 +8,32 @@ pub enum Os {
     MacOS,
 }
 
+impl Os {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Os::Windows => "windows",
+            Os::Linux => "linux",
+            Os::MacOS => "macos",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Arch {
     X64,
     Arm64,
     X86,
+}
+
+impl Arch {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Arch::X64 => "x64",
+            Arch::Arm64 => "arm64",
+            Arch::X86 => "x86",
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,6 +65,9 @@ pub static OS_KEYWORDS: &[(&str, Os)] = &[
     ("apple", Os::MacOS),
 ];
 
+// IMPORTANT: Longer/more-specific aliases must precede shorter ones
+// (e.g., "x86_64" before "x86") because classify_asset uses linear search
+// and returns the first match.
 pub static ARCH_ALIASES: &[(&str, Arch)] = &[
     ("x64", Arch::X64),
     ("amd64", Arch::X64),
