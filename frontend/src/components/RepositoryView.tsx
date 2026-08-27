@@ -587,6 +587,8 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
       {showAddSyncItem && selectedRepo && (
         <AddSyncItemModal
           repoId={selectedRepo}
+          owner={repositories.find(r => r.id === selectedRepo)?.owner || ''}
+          repo={repositories.find(r => r.id === selectedRepo)?.repo || ''}
           docks={docks}
           defaultDockId={syncItems.find(si => si.repo_id === selectedRepo)?.dock_id}
           onClose={() => setShowAddSyncItem(false)}
@@ -600,6 +602,8 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
       {editSyncItem && (
         <AddSyncItemModal
           repoId={editSyncItem.repo_id}
+          owner={repositories.find(r => r.id === editSyncItem.repo_id)?.owner || ''}
+          repo={repositories.find(r => r.id === editSyncItem.repo_id)?.repo || ''}
           docks={docks}
           editItem={editSyncItem}
           onClose={() => setEditSyncItem(null)}
