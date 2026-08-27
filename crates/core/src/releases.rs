@@ -1,3 +1,5 @@
+pub mod classifier;
+
 use std::path::Path;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
