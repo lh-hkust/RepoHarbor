@@ -1,10 +1,12 @@
 import { useState, useEffect } from 'react';
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
-import type { Dock, ReleaseFilter, SyncItem } from '../domain';
+import type { Dock, ReleaseFilter, SyncItem, ClassifyResponse } from '../domain';
 
 export function AddSyncItemModal({
   repoId,
+  owner,
+  repo,
   docks,
   defaultDockId,
   editItem,
@@ -13,6 +15,8 @@ export function AddSyncItemModal({
   onCreated,
 }: {
   repoId: string;
+  owner: string;
+  repo: string;
   docks: Dock[];
   defaultDockId?: string;
   editItem?: SyncItem;
@@ -33,26 +37,25 @@ export function AddSyncItemModal({
   const [includePatterns, setIncludePatterns] = useState(editItem?.release_filter?.include_patterns.join('\n') || '');
   const [excludePatterns, setExcludePatterns] = useState(editItem?.release_filter?.exclude_patterns.join('\n') || '');
   const [checksumProtection, setChecksumProtection] = useState(editItem?.release_filter?.checksum_protection ?? false);
+  const [architectures, setArchitectures] = useState(editItem?.release_filter?.architectures?.join(', ') || '');
+  const [classifyLoading, setClassifyLoading] = useState(false);
+  const [classifyResult, setClassifyResult] = useState<ClassifyResponse | null>(null);
+  const [classifyError, setClassifyError] = useState<string | null>(null);
+  const [showClassifyResults, setShowClassifyResults] = useState(false);
   const [mouseDownPos, setMouseDownPos] = useState<{ x: number; y: number } | null>(null);
 
-  const ARCH_PATTERNS: Record<string, string> = {
-    x64: '.*(x64|amd64|x86_64).*',
-    arm64: '.*(arm64|aarch64).*',
-    x86: '.*(x86|i386|386).*',
-  };
-
   const platformList = platforms.split(',').map(s => s.trim()).filter(Boolean);
-  const patternList = includePatterns.split('\n').map(s => s.trim()).filter(Boolean);
 
   const toggleOs = (os: string, checked: boolean) => {
     const next = checked ? [...platformList, os] : platformList.filter(p => p !== os);
     setPlatforms(next.join(', '));
   };
 
+  const archList = architectures.split(',').map(s => s.trim()).filter(Boolean);
+
   const toggleArch = (arch: string, checked: boolean) => {
-    const pattern = ARCH_PATTERNS[arch];
-    const next = checked ? [...patternList, pattern] : patternList.filter(p => p !== pattern);
-    setIncludePatterns(next.join('\n'));
+    const next = checked ? [...archList, arch] : archList.filter(a => a !== arch);
+    setArchitectures(next.join(', '));
   };
 
   useEffect(() => {
@@ -83,6 +86,7 @@ export function AddSyncItemModal({
         if (itemType === 'release') {
           const filter: ReleaseFilter = {
             platforms: platforms.split(',').map(s => s.trim()).filter(Boolean),
+            architectures: architectures.split(',').map(s => s.trim()).filter(Boolean),
             formats: formats.split(',').map(s => s.trim()).filter(Boolean),
             keep_versions: keepVersions,
             include_patterns: includePatterns.split('\n').map(s => s.trim()).filter(Boolean),
@@ -108,6 +112,7 @@ export function AddSyncItemModal({
         if (itemType === 'release') {
           const filter: ReleaseFilter = {
             platforms: platforms.split(',').map(s => s.trim()).filter(Boolean),
+            architectures: architectures.split(',').map(s => s.trim()).filter(Boolean),
             formats: formats.split(',').map(s => s.trim()).filter(Boolean),
             keep_versions: keepVersions,
             include_patterns: includePatterns.split('\n').map(s => s.trim()).filter(Boolean),
@@ -126,6 +131,43 @@ export function AddSyncItemModal({
   };
 
   const showDockSelector = !defaultDockId && !isEdit;
+
+  const applyClassifyResult = (result: ClassifyResponse) => {
+    const detectedPlatforms = result.summary.platforms;
+    const detectedArchitectures = result.summary.architectures;
+    const detectedFormats = new Set<string>();
+    for (const asset of result.assets) {
+      const lowerName = asset.name.toLowerCase();
+      if (lowerName.endsWith('.exe')) detectedFormats.add('exe');
+      if (lowerName.endsWith('.msi')) detectedFormats.add('msi');
+      if (lowerName.endsWith('.deb')) detectedFormats.add('deb');
+      if (lowerName.endsWith('.rpm')) detectedFormats.add('rpm');
+      if (lowerName.endsWith('.appimage')) detectedFormats.add('appimage');
+      if (lowerName.endsWith('.dmg')) detectedFormats.add('dmg');
+      if (lowerName.endsWith('.tar.gz')) detectedFormats.add('tar.gz');
+      if (lowerName.endsWith('.zip')) detectedFormats.add('zip');
+    }
+    const osMapping: Record<string, string> = { windows: 'win', linux: 'linux', macos: 'macos' };
+    const mappedPlatforms = detectedPlatforms.map(p => osMapping[p] || p).filter(Boolean);
+    if (mappedPlatforms.length > 0) setPlatforms(mappedPlatforms.join(', '));
+    if (detectedArchitectures.length > 0) setArchitectures(detectedArchitectures.join(', '));
+    if (detectedFormats.size > 0) setFormats(Array.from(detectedFormats).join(', '));
+  };
+
+  const handleAutoDetect = async () => {
+    setClassifyLoading(true);
+    setClassifyError(null);
+    setShowClassifyResults(true);
+    try {
+      const result = await api.classifyReleases(owner, repo);
+      setClassifyResult(result);
+      if (result.assets.length > 0) applyClassifyResult(result);
+    } catch (e) {
+      setClassifyError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setClassifyLoading(false);
+    }
+  };
 
   return (
     <div
@@ -174,6 +216,36 @@ export function AddSyncItemModal({
               <span className="form-hint">{t('releaseKeepVersionsHint')}</span>
             </div>
             <div className="form-row">
+              <button className="btn btn-secondary" onClick={handleAutoDetect} disabled={classifyLoading} style={{ width: '100%' }}>
+                {classifyLoading ? t('autoDetecting') : t('autoDetect')}
+              </button>
+              <span className="form-hint">{t('autoDetectHint')}</span>
+            </div>
+            {showClassifyResults && (
+              <div className="form-row">
+                <label className="form-label">{t('autoDetectResults')}</label>
+                <div style={{ maxHeight: '200px', overflowY: 'auto', border: '1px solid var(--border-color)', borderRadius: 'var(--radius)', padding: 'var(--space-2)' }}>
+                  {classifyLoading && <span>{t('autoDetecting')}</span>}
+                  {classifyError && <span style={{ color: 'var(--color-error)' }}>{t('autoDetectError')}: {classifyError}</span>}
+                  {classifyResult && classifyResult.assets.length === 0 && <span>{t('autoDetectNoResults')}</span>}
+                  {classifyResult && classifyResult.assets.length > 0 && (
+                    <table style={{ width: '100%', fontSize: '0.85em' }}>
+                      <thead><tr><th style={{ textAlign: 'left' }}>File</th><th>OS</th><th>Arch</th></tr></thead>
+                      <tbody>
+                        {classifyResult.assets.map((asset, i) => (
+                          <tr key={i}>
+                            <td style={{ textAlign: 'left', wordBreak: 'break-all' }}>{asset.name}</td>
+                            <td style={{ textAlign: 'center' }}>{asset.os ?? t('autoDetectUnidentified')}</td>
+                            <td style={{ textAlign: 'center' }}>{asset.arch ?? t('autoDetectUnidentified')}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+              </div>
+            )}
+            <div className="form-row">
               <label className="form-label">{t('releaseOs')}</label>
               <div className="flex-row" style={{ gap: 'var(--space-3)', flexWrap: 'wrap' }}>
                 {(['win', 'linux', 'macos'] as const).map(os => (
@@ -190,7 +262,7 @@ export function AddSyncItemModal({
               <div className="flex-row" style={{ gap: 'var(--space-3)', flexWrap: 'wrap' }}>
                 {(['x64', 'arm64', 'x86'] as const).map(arch => (
                   <label key={arch} className="flex-row" style={{ gap: 'var(--space-1)', alignItems: 'center', cursor: 'pointer' }}>
-                    <input type="checkbox" checked={patternList.includes(ARCH_PATTERNS[arch])} onChange={e => toggleArch(arch, e.target.checked)} />
+                    <input type="checkbox" checked={archList.includes(arch)} onChange={e => toggleArch(arch, e.target.checked)} />
                     <span>{arch === 'x64' ? 'x64 / AMD64' : arch === 'arm64' ? 'ARM64 / Apple Silicon' : 'x86 / i386'}</span>
                   </label>
                 ))}
