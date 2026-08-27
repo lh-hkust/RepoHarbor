@@ -1302,7 +1302,7 @@ git commit -m "feat: implement auto-fill from classify results, remove ARCH_PATT
 
 **Note:** 此任务需要网络访问 GitHub API。如果 CI 环境无网络，标记为 `#[ignore]` 并在本地手动运行。
 
-- [ ] **Step 1: 创建 API 集成测试文件**
+- [x] **Step 1: 创建 API 集成测试文件**
 
 创建 `crates/server/tests/classify_api_test.rs`:
 
@@ -1392,17 +1392,17 @@ async fn test_classify_no_releases() {
 
 **Note:** 需要根据 `repoharbor_server` 的实际导出结构调整 `create_app()` 调用。如果 server crate 没有导出 `create_app`，需要创建一个测试辅助函数或直接使用 `create_router`。
 
-- [ ] **Step 2: 编译验证**
+- [x] **Step 2: 编译验证**
 
 Run: `cargo build -p repoharbor-server --tests`
 Expected: 编译成功（或因缺少导出而需要调整）
 
-- [ ] **Step 3: 运行集成测试（本地有网络时）**
+- [x] **Step 3: 运行集成测试（本地有网络时）**
 
 Run: `cargo test -p repoharbor-server --test classify_api_test -- --ignored`
 Expected: 所有测试 PASS
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add crates/server/tests/classify_api_test.rs
@@ -1418,7 +1418,7 @@ git commit -m "test: add API integration tests for POST /api/releases/classify"
 
 **Note:** Task 3 的 Step 6 已包含所有 matches_platform 和 matches_architecture 测试用例。此任务验证测试覆盖所有 spec 场景。
 
-- [ ] **Step 1: 确认测试覆盖所有 spec 场景**
+- [x] **Step 1: 确认测试覆盖所有 spec 场景**
 
 检查 `crates/core/tests/matches_platform_test.rs` 覆盖以下 spec 场景:
 - ✅ Rule engine matches Windows asset (`rust-analyzer-x86_64-pc-windows-msi.exe` + platforms=["win"])
@@ -1431,12 +1431,12 @@ git commit -m "test: add API integration tests for POST /api/releases/classify"
 - ✅ Backward compat (win, darwin keywords)
 - ✅ Word boundary (twin-viewer.zip)
 
-- [ ] **Step 2: 运行全部核心测试**
+- [x] **Step 2: 运行全部核心测试**
 
 Run: `cargo test -p repoharbor-core`
 Expected: 所有测试 PASS
 
-- [ ] **Step 3: 无需额外 Commit（测试已在 Task 3 中提交）**
+- [x] **Step 3: 无需额外 Commit（测试已在 Task 3 中提交）**
 
 ---
 
