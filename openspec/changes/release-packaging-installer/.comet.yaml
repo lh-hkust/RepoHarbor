@@ -1,6 +1,6 @@
 workflow: full
 language: zh-CN
-phase: verify
+phase: archive
 context_compression: off
 build_mode: subagent-driven-development
 build_pause: null
@@ -13,11 +13,11 @@ auto_transition: true
 base_ref: ee3d5619491e0e64ee1b6e1bd72b010b6327b055
 design_doc: docs/superpowers/specs/2026-08-27-release-packaging-installer-design.md
 plan: docs/superpowers/plans/2026-08-27-release-packaging-installer.md
-verify_result: pending
+verify_result: pass
 verification_report: docs/superpowers/reports/2026-08-27-release-packaging-installer-verify.md
 branch_status: handled
 created_at: 2026-08-27
-verified_at: null
+verified_at: 2026-08-27
 archived: false
 direct_override: null
 handoff_context: openspec/changes/release-packaging-installer/.comet/handoff/design-context.json

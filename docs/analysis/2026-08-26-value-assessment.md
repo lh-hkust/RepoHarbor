@@ -39,18 +39,19 @@
 | A4 | 非空目录防呆 | ✅ 已完成（`SettingsView.tsx:53-54,307`） |
 | B1 | 渡口删除级联策略 | ✅ 已完成（`docks.rs:51-122` + `ConfirmDeleteModal`） |
 | DONE | Checksum 变化处理 | ✅ 已完成（`feature/release-checksum-protection` 分支，未合入 main） |
+| B3 | Release 清理确认步骤 | ✅ 已完成：两阶段 Release 同步（预览→确认→执行），文件级 diff，>50 文件或 >1GB 二次确认 |
+| B2-partial | 同步项修改/删除引导（补全） | ✅ 已完成：`move_files` 参数已实现文件迁移，跨文件系统回退（copy+delete），删除引导确认弹窗 |
+| C1 | 渡口编辑与文件迁移 | ✅ 已完成：预览→确认编辑，路径重叠检测，迁移锁，`dock_snapshot` 历史追溯 |
+| A3-partial | 命名策略校验（补全） | ✅ 已完成：路径分隔符规范化，长度限制 >200 字符警告，未知变量警告 + 实时预览 |
+| C3 | 渡口级调度开关 | ✅ 已完成：`scheduler_enabled` 布尔字段，LEFT JOIN 过滤，任务取消，UI 开关 |
+| C2a | Release 制品命名模式匹配 — 规则引擎 | ✅ 已完成：扩展名+关键词+架构别名表规则引擎，`POST /api/releases/classify`，UI 自动识别按钮 |
+| Issue#5 | Settings 页面 scheduled_checksum_action UI | ✅ 已完成：Settings > Program 下拉选择器 |
 
-### 待完成项评分
+### 待完成项
 
-| ID | 项目 | D1 (30%) | D2 (25%) | D3 (20%) | D4 (15%) | D5 (10%) | 总分 | 优先级 |
-|----|------|----------|----------|----------|----------|----------|------|--------|
-| **B2-partial** | 同步项修改/删除引导（补全） | 4 | 3 | 3 | 4 | 4 | **3.55** | P0 |
-| **B3** | Release 清理确认步骤 | 5 | 3 | 4 | 3 | 3 | **3.80** | P0 |
-| **C1** | 渡口编辑与文件迁移 | 5 | 4 | 3 | 2 | 3 | **3.65** | P1 |
-| **A3-partial** | 命名策略校验（补全） | 2 | 3 | 2 | 5 | 4 | **2.85** | P1 |
-| **C3** | 渡口级调度开关 | 2 | 4 | 2 | 5 | 1 | **2.85** | P2 |
-| **C2** | Release 制品命名模式匹配 | 1 | 4 | 4 | 1 | 1 | **2.55** | P2 |
-| **Issue#5** | Settings 页面 scheduled_checksum_action UI | 1 | 3 | 3 | 5 | 4 | **2.90** | P1 |
+| ID | 项目 | 状态 | 备注 |
+|----|------|------|------|
+| **C2b** | Release 制品命名模式匹配 — LLM 兜底 | 🔒 Blocked on Phase 4 | 待 Phase 4（Intelligence）完成后基于 LLM 能力实施 |
 
 ### 评分详解
 
@@ -105,22 +106,22 @@
 
 ## 4. 优先级排序与开发计划
 
-| 优先级 | ID | 项目 | 总分 | 策略 |
-|--------|----|----|------|------|
-| **P0** | B3 | Release 清理确认步骤 | 3.80 | Comet 提案 → 实现 |
-| **P0** | B2-partial | 同步项修改/删除引导（补全） | 3.55 | 直接修复 `move_files` + 前端引导 |
-| **P1** | C1 | 渡口编辑与文件迁移 | 3.65 | Comet 提案 → 实现 |
-| **P1** | A3-partial | 命名策略校验（补全） | 2.85 | 直接补全 |
-| **P1** | Issue#5 | scheduled_checksum_action UI | 2.90 | 直接实施 |
-| **P2** | C3 | 渡口级调度开关 | 2.85 | 小型 Comet 提案或直接实施 |
-| **P2** | C2a | Release 制品命名模式匹配 — 规则引擎 | 2.55 | ✅ 已完成：扩展名+关键词+架构别名表规则引擎 |
-| **P2** | C2b | Release 制品命名模式匹配 — LLM 兜底 | — | 待 Phase 4 完成后基于 LLM 能力实施 |
+| 优先级 | ID | 项目 | 总分 | 策略 | 状态 |
+|--------|----|----|------|------|------|
+| **P0** | B3 | Release 清理确认步骤 | 3.80 | Comet 提案 → 实现 | ✅ 已完成 |
+| **P0** | B2-partial | 同步项修改/删除引导（补全） | 3.55 | 直接修复 `move_files` + 前端引导 | ✅ 已完成 |
+| **P1** | C1 | 渡口编辑与文件迁移 | 3.65 | Comet 提案 → 实现 | ✅ 已完成 |
+| **P1** | A3-partial | 命名策略校验（补全） | 2.85 | 直接补全 | ✅ 已完成 |
+| **P1** | Issue#5 | scheduled_checksum_action UI | 2.90 | 直接实施 | ✅ 已完成 |
+| **P2** | C3 | 渡口级调度开关 | 2.85 | 小型 Comet 提案或直接实施 | ✅ 已完成 |
+| **P2** | C2a | Release 制品命名模式匹配 — 规则引擎 | 2.55 | ✅ 已完成：扩展名+关键词+架构别名表规则引擎 | ✅ 已完成 |
+| **P2** | C2b | Release 制品命名模式匹配 — LLM 兜底 | — | 待 Phase 4 完成后基于 LLM 能力实施 | 🔒 Blocked |
 
 ### 执行顺序
 
-1. **第一轮（安全堵漏）**: B3 + B2-partial — 消除数据丢失风险
-2. **第二轮（体验补全）**: C1 + A3-partial + Issue#5 — 补全已承诺功能
-3. **第三轮（能力提升）**: C3 + C2a — 系统性增强（C2b 待 Phase 4 完成后实施）
+1. ~~**第一轮（安全堵漏）**: B3 + B2-partial — 消除数据丢失风险~~ ✅ 已完成
+2. ~~**第二轮（体验补全）**: C1 + A3-partial + Issue#5 — 补全已承诺功能~~ ✅ 已完成
+3. ~~**第三轮（能力提升）**: C3 + C2a — 系统性增强~~ ✅ 已完成（C2b 待 Phase 4 完成后实施）
 
 ## 5. 已完成项验证记录
 
@@ -131,3 +132,10 @@
 | A4 | 非空目录防呆 | `SettingsView.tsx:53-54,307` | 代码审查确认：`api.browse()` 扫描 + `non_empty` 警告 |
 | B1 | 渡口删除级联策略 | `docks.rs:51-122` + `ConfirmDeleteModal.tsx` | 代码审查确认：运行中检查 + 级联删除 + `?delete_files=true` + `deletion-preview` |
 | DONE | Checksum 变化处理 | `releases.rs` + `task_manager.rs` + `RepositoryView.tsx` | 完整 Comet 生命周期 + 集成测试 47/48 PASS + E2E 用例 |
+| B3 | Release 清理确认步骤 | 两阶段 Release 同步流程 | 文件级 diff + 二次确认（>50 文件或 >1GB）+ checksum 上界通知 + manifest 排除 |
+| B2-partial | 同步项修改/删除引导（补全） | `move_files` 参数实现 + 前端引导 | 跨文件系统回退（copy+delete）+ 删除确认弹窗 |
+| C1 | 渡口编辑与文件迁移 | 预览→确认编辑流程 | 路径重叠检测 + 目标已存在检查 + 迁移锁 + `dock_snapshot` + `spawn_blocking` + 10K 文件截断 |
+| A3-partial | 命名策略校验（补全） | 命名策略校验逻辑 | 路径分隔符规范化 + 长度限制 >200 字符 + 未知变量警告 + 实时预览 |
+| C3 | 渡口级调度开关 | `scheduler_enabled` 字段 + 调度器过滤 | LEFT JOIN 过滤 + 任务取消 + UI 开关 + i18n + `GET /api/scheduler/status` |
+| C2a | Release 制品命名模式匹配 — 规则引擎 | `classifier.rs` + classify API + UI | 规则引擎（扩展名+关键词+架构别名表）+ `POST /api/releases/classify` + 自动识别按钮 + 22+15 测试 |
+| Issue#5 | scheduled_checksum_action UI | Settings > Program 下拉选择器 | 后端已有默认值 skip_mismatched，前端补全下拉选择器 |
