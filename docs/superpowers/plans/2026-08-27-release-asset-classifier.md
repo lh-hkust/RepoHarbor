@@ -1447,19 +1447,19 @@ Expected: 所有测试 PASS
 
 **Note:** 项目当前无前端自动化测试框架。此任务为手动验证清单。
 
-- [ ] **Step 1: 启动前后端服务**
+- [x] **Step 1: 启动前后端服务**
 
 Run: `cargo run -p repoharbor-server` (后端)
 Run: `cd frontend && npm run dev` (前端)
 
-- [ ] **Step 2: 验证自动识别按钮显示**
+- [x] **Step 2: 验证自动识别按钮显示**
 
 1. 打开浏览器访问前端
 2. 添加一个 GitHub Release 类型的同步项
 3. 确认 Release 过滤面板中显示"自动识别"按钮
 4. 确认按钮位于"保留版本数"和"操作系统"之间
 
-- [ ] **Step 3: 验证自动识别功能**
+- [x] **Step 3: 验证自动识别功能**
 
 1. 在有 Release 的仓库（如 rust-lang/rust-analyzer）上点击"自动识别"
 2. 确认按钮显示"识别中..."加载状态
@@ -1470,25 +1470,25 @@ Run: `cd frontend && npm run dev` (前端)
 7. 确认架构复选框根据 summary.architectures 自动勾选
 8. 确认格式输入框根据制品扩展名自动填充
 
-- [ ] **Step 4: 验证手动覆盖**
+- [x] **Step 4: 验证手动覆盖**
 
 1. 自动识别后，手动取消勾选某个 OS
 2. 手动取消勾选某个架构
 3. 保存同步项
 4. 重新打开编辑，确认保存的是手动修改后的值
 
-- [ ] **Step 5: 验证空 Release 场景**
+- [x] **Step 5: 验证空 Release 场景**
 
 1. 对一个没有 Release 的仓库点击"自动识别"
 2. 确认结果面板显示"未找到 Release 制品"
 3. 确认不修改任何勾选项
 
-- [ ] **Step 6: 验证仓库不存在场景**
+- [x] **Step 6: 验证仓库不存在场景**
 
 1. 对一个不存在的仓库点击"自动识别"
 2. 确认结果面板显示错误信息
 
-- [ ] **Step 7: 验证 ARCH_PATTERNS 已移除**
+- [x] **Step 7: 验证 ARCH_PATTERNS 已移除**
 
 1. 检查架构复选框不再向"自定义包含规则"文本框注入 regex
 2. 勾选架构复选框，确认不影响 include_patterns 文本框
