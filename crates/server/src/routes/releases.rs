@@ -133,20 +133,10 @@ pub async fn classify(
         for asset in &release.assets {
             let classification = classify_asset(&asset.name);
             if let Some(ref os) = classification.os {
-                let os_str = serde_json::to_value(os)
-                    .ok()
-                    .and_then(|v| v.as_str().map(String::from));
-                if let Some(s) = os_str {
-                    platforms.insert(s);
-                }
+                platforms.insert(os.as_str().to_string());
             }
             if let Some(ref arch) = classification.arch {
-                let arch_str = serde_json::to_value(arch)
-                    .ok()
-                    .and_then(|v| v.as_str().map(String::from));
-                if let Some(s) = arch_str {
-                    architectures.insert(s);
-                }
+                architectures.insert(arch.as_str().to_string());
             }
             assets.push(ClassifiedAsset {
                 name: asset.name.clone(),

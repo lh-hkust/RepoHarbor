@@ -95,6 +95,7 @@ fn build_client(proxy: Option<&str>) -> Result<reqwest::Client, SyncError> {
 // This is intentional — .tar.gz is a generic archive format, not Linux-specific.
 fn matches_platform(asset_name: &str, platforms: &[String]) -> bool {
     if platforms.is_empty() { return true; }
+    let lower = asset_name.to_lowercase();
     let classification = classifier::classify_asset(asset_name);
     platforms.iter().any(|p| {
         let p = p.to_lowercase();
@@ -102,7 +103,7 @@ fn matches_platform(asset_name: &str, platforms: &[String]) -> bool {
             "win" | "windows" => classification.os == Some(classifier::Os::Windows),
             "linux" => classification.os == Some(classifier::Os::Linux),
             "macos" | "mac" | "darwin" => classification.os == Some(classifier::Os::MacOS),
-            _ => false,
+            _ => lower.contains(&p),
         }
     })
 }
