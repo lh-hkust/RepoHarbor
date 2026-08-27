@@ -86,15 +86,22 @@ RepoHarbor 使用基于**渡口**的领域模型：
 ### 快速安装
 
 1. 前往 [Releases 页面](../../releases) 下载（或运行 `scripts/build-release.ps1` / `scripts/build-release.sh` 本地构建）。
-2. 下载对应平台的压缩包：
-   - Windows：`repoharbor-0.1.0-windows-x64.zip`
-   - Linux：`repoharbor-0.1.0-linux-x64.tar.gz`
-   - macOS：`repoharbor-0.1.0-macos-x64.tar.gz`（或 `arm64`）
-3. 解压到任意文件夹。
-4. 运行启动脚本：
-   - **Windows：** 双击 `start.bat`
-   - **Linux/macOS：** 在终端运行 `./start.sh`
-5. 在浏览器中打开 `http://localhost:8080`。
+2. 下载对应平台的制品：
+
+   **Windows（三种制品）：**
+   - `repoharbor-v0.2.0-windows-x64-setup.exe` — 安装向导，含快捷方式、协议关联、开机自启动
+   - `repoharbor-v0.2.0-windows-x64-portable.exe` — 单文件可执行，双击即用
+   - `repoharbor-v0.2.0-windows-x64-portable.zip` — ZIP 压缩包，含启动脚本
+
+   **Linux（两种制品）：**
+   - `repoharbor-v0.2.0-linux-x64.tar.gz` — 压缩包，含二进制、启动脚本和 .desktop 桌面文件
+   - `repoharbor-v0.2.0-linux-x64-portable.zip` — ZIP 压缩包，含二进制和启动脚本
+
+3. **Windows 安装版：** 运行 setup.exe 按向导安装。
+   **Windows 便携版：** 解压 ZIP 运行 `start.bat`，或直接运行便携版 `.exe`。
+   **Linux：** 解压后运行 `./start.sh`。
+
+4. 在浏览器中打开 `http://localhost:8080`。
 
 > **私有仓库：** 确保本机 Git 已能认证（SSH 密钥或凭据助手）。RepoHarbor 不存储任何 token。
 
@@ -200,25 +207,37 @@ cargo run --release -p repoharbor-server -- --port 3000
 
 ### 构建发行包
 
-使用构建脚本创建面向终端用户的可分发压缩包：
+使用构建脚本创建面向终端用户的可分发制品：
 
 ```bash
-# Windows (PowerShell)
+# Windows (PowerShell) — 产出 3 个制品：
+#   1. 便携版 exe（重命名的二进制）
+#   2. 便携版 ZIP（二进制 + start.bat + README.txt）
+#   3. 安装向导 exe（Inno Setup，需 ISCC.exe）
 .\scripts\build-release.ps1
 
-# Linux / macOS (Bash)
+# Linux (Bash) — 产出 2 个制品：
+#   1. .tar.gz 压缩包（二进制 + start.sh + .desktop + README.txt）
+#   2. 便携版 ZIP（二进制 + start.sh + README.txt）
 chmod +x scripts/build-release.sh
 ./scripts/build-release.sh
 
 # 自定义版本号和端口：
 .\scripts\build-release.ps1 -Version "0.2.0" -Port 3000
 ./scripts/build-release.sh --version 0.2.0 --port 3000
+
+# 跳过 Inno Setup 安装向导（Windows）：
+.\scripts\build-release.ps1 -SkipInstaller
 ```
 
-压缩包输出到 `dist/` 目录，包含：
-- `repoharbor-server`（或 `.exe`）——内嵌 UI 的服务器二进制
-- `start.bat` / `start.sh`——启动脚本
-- `README.txt`——用户快速入门指南
+制品输出到 `dist/` 目录，命名规范：
+`repoharbor-v{version}-{platform}-{arch}-{variant}.{ext}`
+
+**安装向导前置条件（Windows）：**
+- [Inno Setup 6](https://jrsoftware.org/isdl.php) — 生成 `setup.exe` 所需（可选，脚本检测不到时自动跳过）
+
+**ZIP 前置条件（Linux）：**
+- `zip` 命令或 Python 3（两者之一即可）
 
 ### 开发模式
 
