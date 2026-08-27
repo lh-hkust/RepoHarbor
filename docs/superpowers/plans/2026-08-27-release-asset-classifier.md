@@ -958,7 +958,7 @@ git commit -m "feat: add ClassifyResponse types and classifyReleases API functio
 - Consumes: `api.classifyReleases` from Task 5, `ClassifyResponse` from Task 5
 - Produces: 自动识别按钮 UI，结果展示折叠面板
 
-- [ ] **Step 1: 在 i18n.ts 中添加自动识别相关翻译键**
+- [x] **Step 1: 在 i18n.ts 中添加自动识别相关翻译键**
 
 在 `frontend/src/i18n.ts` 的 `en` 对象中（`releaseChecksumProtectionHint` 之后，约第181行）添加:
 
@@ -984,7 +984,7 @@ git commit -m "feat: add ClassifyResponse types and classifyReleases API functio
     autoDetectHint: '获取 Release 并自动填充平台/架构过滤',
 ```
 
-- [ ] **Step 2: 在 AddSyncItemModal 中添加 classify 结果状态**
+- [x] **Step 2: 在 AddSyncItemModal 中添加 classify 结果状态**
 
 在 `frontend/src/components/AddSyncItemModal.tsx` 中：
 
@@ -1003,7 +1003,7 @@ import type { Dock, ReleaseFilter, SyncItem, ClassifyResponse } from '../domain'
   const [showClassifyResults, setShowClassifyResults] = useState(false);
 ```
 
-- [ ] **Step 3: 实现 auto-detect 按钮点击处理函数**
+- [x] **Step 3: 实现 auto-detect 按钮点击处理函数**
 
 在 `AddSyncItemModal.tsx` 中 `toggleArch` 函数之后（约第56行）添加:
 
@@ -1077,7 +1077,7 @@ export function AddSyncItemModal({
   };
 ```
 
-- [ ] **Step 4: 添加自动识别按钮 UI**
+- [x] **Step 4: 添加自动识别按钮 UI**
 
 在 `AddSyncItemModal.tsx` 的 Release 过滤面板中，在 `releaseKeepVersions` 行之后、`releaseOs` 行之前（约第177行之前）添加:
 
@@ -1095,7 +1095,7 @@ export function AddSyncItemModal({
             </div>
 ```
 
-- [ ] **Step 5: 添加识别结果折叠面板**
+- [x] **Step 5: 添加识别结果折叠面板**
 
 在自动识别按钮之后添加:
 
@@ -1134,7 +1134,7 @@ export function AddSyncItemModal({
             )}
 ```
 
-- [ ] **Step 6: 查找并修改 AddSyncItemModal 的调用处传入 owner/repo**
+- [x] **Step 6: 查找并修改 AddSyncItemModal 的调用处传入 owner/repo**
 
 搜索调用 `AddSyncItemModal` 的组件，添加 `owner` 和 `repo` props。通常在 `RepositoryView.tsx` 或类似组件中。
 
@@ -1142,12 +1142,12 @@ Run: `grep -rn "AddSyncItemModal" frontend/src/ --include="*.tsx"`
 
 在调用处添加 `owner={repo.owner}` 和 `repo={repo.repo}` props。
 
-- [ ] **Step 7: 类型检查**
+- [x] **Step 7: 类型检查**
 
 Run: `cd frontend && npx tsc --noEmit`
 Expected: 无类型错误
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit**
 
 ```bash
 git add frontend/src/components/AddSyncItemModal.tsx frontend/src/i18n.ts
@@ -1165,7 +1165,7 @@ git commit -m "feat: add auto-detect button and classification results panel"
 - Consumes: `ClassifyResponse` from Task 5, `api.classifyReleases` from Task 5
 - Produces: 自动填充 OS/架构/格式逻辑，移除 `ARCH_PATTERNS`，架构复选框使用 `architectures` 字段
 
-- [ ] **Step 1: 添加 architectures 状态**
+- [x] **Step 1: 添加 architectures 状态**
 
 在 `AddSyncItemModal.tsx` 中，在 `platforms` 状态之后（约第31行）添加:
 
@@ -1173,7 +1173,7 @@ git commit -m "feat: add auto-detect button and classification results panel"
   const [architectures, setArchitectures] = useState(editItem?.release_filter?.architectures.join(', ') || '');
 ```
 
-- [ ] **Step 2: 实现 applyClassifyResult 函数**
+- [x] **Step 2: 实现 applyClassifyResult 函数**
 
 在 `handleAutoDetect` 函数之前添加:
 
@@ -1217,7 +1217,7 @@ git commit -m "feat: add auto-detect button and classification results panel"
   };
 ```
 
-- [ ] **Step 3: 移除 ARCH_PATTERNS 常量**
+- [x] **Step 3: 移除 ARCH_PATTERNS 常量**
 
 删除 `AddSyncItemModal.tsx` 中的 `ARCH_PATTERNS` 常量（约第38-42行）:
 
@@ -1230,7 +1230,7 @@ git commit -m "feat: add auto-detect button and classification results panel"
 // };
 ```
 
-- [ ] **Step 4: 修改 toggleArch 函数使用 architectures 状态**
+- [x] **Step 4: 修改 toggleArch 函数使用 architectures 状态**
 
 替换 `toggleArch` 函数（约第52-56行）:
 
@@ -1243,7 +1243,7 @@ git commit -m "feat: add auto-detect button and classification results panel"
   };
 ```
 
-- [ ] **Step 5: 修改架构复选框 UI 使用 archList**
+- [x] **Step 5: 修改架构复选框 UI 使用 archList**
 
 在架构复选框部分（约第191-193行），将 `patternList.includes(ARCH_PATTERNS[arch])` 改为 `archList.includes(arch)`:
 
@@ -1256,7 +1256,7 @@ git commit -m "feat: add auto-detect button and classification results panel"
                 ))}
 ```
 
-- [ ] **Step 6: 更新 handleSubmit 包含 architectures 字段**
+- [x] **Step 6: 更新 handleSubmit 包含 architectures 字段**
 
 在 `handleSubmit` 函数中，所有构建 `ReleaseFilter` 的地方（约第84行和第109行），添加 `architectures` 字段:
 
@@ -1272,17 +1272,17 @@ git commit -m "feat: add auto-detect button and classification results panel"
           };
 ```
 
-- [ ] **Step 7: 类型检查**
+- [x] **Step 7: 类型检查**
 
 Run: `cd frontend && npx tsc --noEmit`
 Expected: 无类型错误
 
-- [ ] **Step 8: 前端构建验证**
+- [x] **Step 8: 前端构建验证**
 
 Run: `cd frontend && npm run build`
 Expected: 构建成功
 
-- [ ] **Step 9: Commit**
+- [x] **Step 9: Commit**
 
 ```bash
 git add frontend/src/components/AddSyncItemModal.tsx
