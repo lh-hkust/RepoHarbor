@@ -95,3 +95,38 @@ Total diff: ~25 lines of production code, ~193 lines of test code.
 | Diff > 200 lines | No | Production code diff is ~25 lines. Test file is 193 lines but is new, not a modification. |
 
 **Overall risk: LOW.** The change is a behavioral improvement (fewer false positives) with full backward compatibility via `#[serde(default)]`.
+
+---
+
+## Reviewer Finding Fixes (Round 2)
+
+### Fix 1: Misleading test name
+
+**Problem**: The test `test_os_identified_arch_unknown_still_matches` was named to test requirement 3 (OS identified but arch unknown should still match), but actually tested that the architecture filter excludes an asset without arch info.
+
+**Fix**: 
+- Renamed the existing test to `test_arch_filter_excludes_asset_without_arch` (accurately describes what it tests)
+- Added a NEW `test_os_identified_arch_unknown_still_matches` test that correctly tests requirement 3: an asset with OS identified (macOS via .dmg) but arch unknown (None) should still match when only the platform filter is set (no architecture filter)
+
+### Fix 2: Document .tar.gz backward-compat narrowing
+
+**Problem**: The old `matches_platform` matched ANY .tar.gz file as Linux (when not darwin). The new rule engine only matches .tar.gz as Linux if it contains a Linux keyword or has a Linux-specific extension. This intentional behavioral change was undocumented.
+
+**Fix**: Added a 4-line comment above `matches_platform` in `releases.rs` documenting the narrowing and rationale.
+
+### Test Results
+
+```
+cargo test -p repoharbor-core --test matches_platform_test
+→ 15 passed; 0 failed
+
+cargo test -p repoharbor-core
+→ 174 passed; 0 failed (31 unit + 143 integration)
+```
+
+### Files Changed
+
+| File | Action |
+|------|--------|
+| `crates/core/tests/matches_platform_test.rs` | Renamed misleading test, added correct test |
+| `crates/core/src/releases.rs` | Added .tar.gz narrowing documentation comment |
