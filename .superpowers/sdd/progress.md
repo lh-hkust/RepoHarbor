@@ -1,32 +1,26 @@
-# Progress Ledger: dock-scheduler-toggle
+# Progress Ledger: release-asset-classifier
 
-**Change:** dock-scheduler-toggle
-**Branch:** feature/dock-scheduler-toggle
-**Plan:** docs/superpowers/plans/2026-08-26-dock-scheduler-toggle.md
-**Design Doc:** docs/superpowers/specs/2026-08-26-dock-scheduler-toggle-design.md
+**Change:** release-asset-classifier
+**Branch:** feature/release-asset-classifier
+**Plan:** docs/superpowers/plans/2026-08-27-release-asset-classifier.md
+**Design Doc:** docs/superpowers/specs/2026-08-27-release-asset-classifier-design.md
+**Base-ref:** f42516e23875783479aa8e15e4530a40303486bb
 
 ## Task Status
 
-| Task | Description | Status | Reviewer |
-|------|-------------|--------|----------|
-| 1 | Database migration (v7 scheduler_enabled) | done | - |
-| 2 | Backend model layer (Dock/DockPatch) | done | - |
-| 3 | SQLite data layer (row_to_dock, update, LEFT JOIN) | done | - |
-| 4 | Task manager layer (get_running_task_id_for_item) | done | - |
-| 5 | API routes - dock update & task cancellation | done | - |
-| 6 | API routes - scheduler status extension | done | - |
-| 7 | Frontend types & API | done | - |
-| 8 | Frontend i18n | done | - |
-| 9 | Frontend UI component (toggle switch) | done | - |
-| 10 | Full compilation verification | done | - |
-| 11 | Integration verification | pending | - |
-
-## Verification Results
-
-- cargo build: PASS
-- cargo test: 126/126 PASS
-- npm run build: PASS
-- clippy: pre-existing warnings only, no new issues introduced
+| Task | Description | Status | Commits | Review |
+|------|-------------|--------|---------|--------|
+| 1 | classifier module - types, rule tables, word-boundary matching | in-progress | — | — |
+| 2 | classify_asset function and unit tests | pending | — | — |
+| 3 | matches_platform and matches_architecture enhancement | pending | — | — |
+| 4 | API endpoint implementation | pending | — | — |
+| 5 | Frontend type definitions and API function | pending | — | — |
+| 6 | Auto-detect button and results panel | pending | — | — |
+| 7 | Auto-fill logic and ARCH_PATTERNS removal | pending | — | — |
+| 8 | API integration tests | pending | — | — |
+| 9 | matches_platform backend test verification | pending | — | — |
+| 10 | Frontend interaction tests (manual) | pending | — | — |
+| 11 | Documentation updates | pending | — | — |
 
 ## Findings Log
 
