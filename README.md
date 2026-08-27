@@ -490,7 +490,8 @@ Items are ordered by value score (highest first). See value assessment doc for s
 
 | Priority | ID | Item | Score | Status | Description |
 |----------|----|------|-------|--------|-------------|
-| **P2** | C2 | Release asset naming pattern matching | 2.55 | Not started | Rule engine (extension + keyword + architecture alias table) + LLM fallback for asset classification |
+| **P2** | C2a | Release asset naming pattern matching — Rule engine | 2.55 | Not started | Rule engine (extension + keyword + architecture alias table) for asset classification |
+| **P2** | C2b | Release asset naming pattern matching — LLM fallback | — | Blocked on Phase 4 | LLM fallback for asset classification; depends on Phase 4 (LLM Intelligence) completion |
 
 ### Completed Optimization Items
 
