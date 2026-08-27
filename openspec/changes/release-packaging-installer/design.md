@@ -80,3 +80,12 @@ RepoHarbor 当前的构建流程（`scripts/build-release.ps1`）产出单一 ZI
 - **[`repoharbor://` 协议关联]** → 需在 Inno Setup 脚本中写注册表，Linux 需在 .desktop 文件配置 `MimeType`。当前无浏览器扩展消费此协议，仅预留注册
 - **[自启动注册]** → Windows 通过注册表 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`，Linux 通过 `~/.config/autostart/repoharbor.desktop`。需提供卸载时清理逻辑
 - **[制品体积差异]** → 实际减小比例取决于依赖链，50% 为预估值
+
+## Implementation Divergence
+
+### D6: 便携版 exe — 从 7z 自解压改为直接运行二进制
+
+**原设计**: 使用 7z 自解压格式（`7z -sfx`）生成 exe 便携版。
+**实际实现**: exe 便携版为 `repoharbor-server.exe` 的重命名副本，用户直接双击运行即启动服务。
+**变更原因**: Brainstorming 阶段用户澄清"当前形式就是 exe 便携版——运行它不会解压释放，而是直接启动服务"。由于前端静态资源已通过 `rust-embed` 编译时嵌入二进制，数据库迁移通过 `sqlx::migrate!` 编译时嵌入，无外部 DLL 或独立静态资源文件，因此无需自解压。直接运行的二进制更简洁、体积更小。
+**影响**: spec 已同步修改（exe 便携版需求从"7z 自解压"改为"直接运行的服务器二进制"），实现与 spec 一致。
