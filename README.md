@@ -87,15 +87,22 @@ Synchronizing never starts without a preview. Mirror mode may remove files from 
 ### Quick Install
 
 1. Go to the [Releases page](../../releases) (or run `scripts/build-release.ps1` / `scripts/build-release.sh` to build locally).
-2. Download the archive for your platform:
-   - Windows: `repoharbor-0.1.0-windows-x64.zip`
-   - Linux: `repoharbor-0.1.0-linux-x64.tar.gz`
-   - macOS: `repoharbor-0.1.0-macos-x64.tar.gz` (or `arm64`)
-3. Extract the archive to any folder.
-4. Run the launcher:
-   - **Windows:** Double-click `start.bat`
-   - **Linux/macOS:** Run `./start.sh` in a terminal
-5. Open `http://localhost:8080` in your browser.
+2. Download the artifact for your platform:
+
+   **Windows (three variants):**
+   - `repoharbor-v0.2.0-windows-x64-setup.exe` — Installer with shortcuts, protocol association, and autostart
+   - `repoharbor-v0.2.0-windows-x64-portable.exe` — Single executable, just double-click to run
+   - `repoharbor-v0.2.0-windows-x64-portable.zip` — ZIP archive with launcher script
+
+   **Linux (two variants):**
+   - `repoharbor-v0.2.0-linux-x64.tar.gz` — Archive with binary, launcher, and .desktop file
+   - `repoharbor-v0.2.0-linux-x64-portable.zip` — ZIP archive with binary and launcher
+
+3. **Windows installer:** Run the setup exe and follow the wizard.
+   **Windows portable:** Extract ZIP and run `start.bat`, or just run the portable `.exe`.
+   **Linux:** Extract the archive and run `./start.sh`.
+
+4. Open `http://localhost:8080` in your browser.
 
 > **Private repositories:** Ensure Git can already authenticate on your machine (SSH keys or credential helper). RepoHarbor does not store any tokens.
 
@@ -201,25 +208,37 @@ cargo run --release -p repoharbor-server -- --port 3000
 
 ### Build Release Package
 
-Use the build scripts to create a distributable archive for end users:
+Use the build scripts to create distributable artifacts for end users:
 
 ```bash
-# Windows (PowerShell)
+# Windows (PowerShell) — produces 3 artifacts:
+#   1. portable exe (renamed binary)
+#   2. portable zip (binary + start.bat + README.txt)
+#   3. setup exe (Inno Setup installer, if ISCC.exe is available)
 .\scripts\build-release.ps1
 
-# Linux / macOS (Bash)
+# Linux (Bash) — produces 2 artifacts:
+#   1. .tar.gz archive (binary + start.sh + .desktop + README.txt)
+#   2. portable zip (binary + start.sh + README.txt)
 chmod +x scripts/build-release.sh
 ./scripts/build-release.sh
 
 # Custom version and port:
 .\scripts\build-release.ps1 -Version "0.2.0" -Port 3000
 ./scripts/build-release.sh --version 0.2.0 --port 3000
+
+# Skip Inno Setup installer (Windows):
+.\scripts\build-release.ps1 -SkipInstaller
 ```
 
-The archive is output to `dist/` and contains:
-- `repoharbor-server` (or `.exe`) — server binary with embedded UI
-- `start.bat` / `start.sh` — launcher script
-- `README.txt` — user quick-start guide
+Artifacts are output to `dist/` with naming convention:
+`repoharbor-v{version}-{platform}-{arch}-{variant}.{ext}`
+
+**Windows prerequisites for installer:**
+- [Inno Setup 6](https://jrsoftware.org/isdl.php) — required for `setup.exe` (optional, script skips if not found)
+
+**Linux prerequisites for ZIP:**
+- `zip` command or Python 3 (one of them must be available)
 
 ### Development Mode
 
