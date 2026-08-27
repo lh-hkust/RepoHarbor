@@ -73,7 +73,7 @@ export interface Destination {
   folder_group: string; destination_name: string; mode: string;
 }
 export interface ReleaseFilter {
-  platforms: string[]; formats: string[]; keep_versions: number;
+  platforms: string[]; architectures?: string[]; formats: string[]; keep_versions: number;
   include_patterns: string[]; exclude_patterns: string[]; checksum_protection: boolean;
 }
 export interface Settings {
@@ -201,4 +201,20 @@ export interface DockUpdateResponse {
 export interface DockSnapshot {
   root_path: string;
   naming_strategy: string;
+}
+
+export interface ClassifiedAsset {
+  name: string;
+  os: string | null;
+  arch: string | null;
+}
+
+export interface ClassifySummary {
+  platforms: string[];
+  architectures: string[];
+}
+
+export interface ClassifyResponse {
+  assets: ClassifiedAsset[];
+  summary: ClassifySummary;
 }
