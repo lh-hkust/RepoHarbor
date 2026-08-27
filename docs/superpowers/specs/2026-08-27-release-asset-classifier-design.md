@@ -2,6 +2,8 @@
 comet_change: release-asset-classifier
 role: technical-design
 canonical_spec: openspec
+archived-with: 2026-08-27-release-asset-classifier
+status: final
 ---
 
 # Release Asset Classifier — 技术设计文档
@@ -275,3 +277,4 @@ fn matches_platform(asset_name: &str, platforms: &[String]) -> bool {
 | GitHub API 限流 | classify 仅用户主动点击时调用 |
 | 大量 Release 性能 | 1 次 HTTP + 内存扫描，微秒级 |
 | `.AppImage` 大小写 | `lower()` 后匹配 `.appimage` |
+
