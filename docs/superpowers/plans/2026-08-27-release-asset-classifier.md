@@ -1505,7 +1505,7 @@ Run: `cd frontend && npm run dev` (前端)
 **Interfaces:**
 - 无代码接口，纯文档更新
 
-- [ ] **Step 1: 在 README.md API 参考表中添加 classify 端点**
+- [x] **Step 1: 在 README.md API 参考表中添加 classify 端点**
 
 在 `README.md` 的 "### GitHub Releases" 表格中（约第345-349行），在最后一行之后添加:
 
@@ -1513,7 +1513,7 @@ Run: `cd frontend && npm run dev` (前端)
 | `POST` | `/api/releases/classify` | Classify release assets by platform/architecture (body: `{ "owner": "...", "repo": "...", "proxy": "..." }`). Returns `{ "assets": [{ "name": "...", "os": "windows\|null", "arch": "x64\|null" }], "summary": { "platforms": [...], "architectures": [...] } }`. |
 ```
 
-- [ ] **Step 2: 在 README.md Roadmap 中将 C2a 标记为已完成**
+- [x] **Step 2: 在 README.md Roadmap 中将 C2a 标记为已完成**
 
 在 `README.md` 中（约第493行），将 C2a 行从 "Active Optimization Items" 表格移到 "Completed Optimization Items" 表格。
 
@@ -1529,7 +1529,7 @@ Run: `cd frontend && npm run dev` (前端)
 | **P2** | C2a | Release asset naming pattern matching — Rule engine | 2.55 | Rule engine (extension + keyword + architecture alias table) for asset classification; `POST /api/releases/classify` endpoint; auto-detect button in UI |
 ```
 
-- [ ] **Step 3: 更新价值评估文档**
+- [x] **Step 3: 更新价值评估文档**
 
 在 `docs/analysis/2026-08-26-value-assessment.md` 中（约第116行），修改 C2a 行的状态:
 
@@ -1537,7 +1537,7 @@ Run: `cd frontend && npm run dev` (前端)
 | **P2** | C2a | Release 制品命名模式匹配 — 规则引擎 | 2.55 | ✅ 已完成：扩展名+关键词+架构别名表规则引擎 |
 ```
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add README.md docs/analysis/2026-08-26-value-assessment.md

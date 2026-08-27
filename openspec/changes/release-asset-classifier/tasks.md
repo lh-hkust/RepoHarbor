@@ -39,6 +39,6 @@
 
 ## 6. 文档更新
 
-- [ ] 6.1 更新 README.md API 参考表：新增 `POST /api/releases/classify` 端点说明
-- [ ] 6.2 更新 README.md Roadmap：将 C2a 从"Not started"改为"Completed"
-- [ ] 6.3 更新价值评估文档：标记 C2a 为已完成
+- [x] 6.1 更新 README.md API 参考表：新增 `POST /api/releases/classify` 端点说明
+- [x] 6.2 更新 README.md Roadmap：将 C2a 从"Not started"改为"Completed"
+- [x] 6.3 更新价值评估文档：标记 C2a 为已完成
