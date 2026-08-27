@@ -737,7 +737,7 @@ git commit -m "feat: enhance matches_platform with rule engine, add matches_arch
 - Consumes: `classify_asset`, `Os`, `Arch`, `AssetClassification` from Task 1-2, `fetch_releases` from existing code
 - Produces: `POST /api/releases/classify` 端点
 
-- [ ] **Step 1: 定义请求/响应结构体**
+- [x] **Step 1: 定义请求/响应结构体**
 
 在 `crates/server/src/routes/releases.rs` 文件末尾追加:
 
@@ -772,7 +772,7 @@ pub struct ClassifyResponse {
 }
 ```
 
-- [ ] **Step 2: 实现 classify handler**
+- [x] **Step 2: 实现 classify handler**
 
 在 `crates/server/src/routes/releases.rs` 中继续追加:
 
@@ -824,7 +824,7 @@ pub async fn classify(
 }
 ```
 
-- [ ] **Step 3: 注册路由**
+- [x] **Step 3: 注册路由**
 
 在 `crates/server/src/routes/mod.rs` 的 `create_router` 函数中（约第48行 `/api/releases/preview` 之后）添加:
 
@@ -832,12 +832,12 @@ pub async fn classify(
 .route("/api/releases/classify", post(releases::classify))
 ```
 
-- [ ] **Step 4: 编译验证**
+- [x] **Step 4: 编译验证**
 
 Run: `cargo build -p repoharbor-server`
 Expected: 编译成功
 
-- [ ] **Step 5: 启动服务器进行手动验证**
+- [x] **Step 5: 启动服务器进行手动验证**
 
 Run: `cargo run -p repoharbor-server`
 然后在另一个终端执行:
@@ -850,7 +850,7 @@ curl -X POST http://localhost:8080/api/releases/classify \
 
 Expected: 返回 JSON，包含 `assets` 数组和 `summary` 对象
 
-- [ ] **Step 6: 验证错误场景 — 仓库不存在**
+- [x] **Step 6: 验证错误场景 — 仓库不存在**
 
 ```bash
 curl -X POST http://localhost:8080/api/releases/classify \
@@ -860,7 +860,7 @@ curl -X POST http://localhost:8080/api/releases/classify \
 
 Expected: 返回 404，`{ "error": "...", "category": "not_found" }`
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add crates/server/src/routes/releases.rs crates/server/src/routes/mod.rs
