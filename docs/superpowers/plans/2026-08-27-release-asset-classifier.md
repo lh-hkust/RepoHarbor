@@ -478,7 +478,7 @@ git commit -m "feat: implement classify_asset with comprehensive unit tests"
 
 **Design Decision:** 新增 `architectures: Vec<String>` 字段到 `ReleaseFilter`（使用 `#[serde(default)]` 确保反序列化兼容），替代前端 `ARCH_PATTERNS` 硬编码。新增 `matches_architecture` 函数使用规则引擎过滤架构，与 `matches_platform` 独立。
 
-- [ ] **Step 1: 给 ReleaseFilter 添加 architectures 字段**
+- [x] **Step 1: 给 ReleaseFilter 添加 architectures 字段**
 
 在 `crates/core/src/models.rs` 中修改 `ReleaseFilter` 结构体（约第120行）:
 
@@ -514,7 +514,7 @@ impl Default for ReleaseFilter {
 }
 ```
 
-- [ ] **Step 2: 增强 matches_platform 函数**
+- [x] **Step 2: 增强 matches_platform 函数**
 
 在 `crates/core/src/releases.rs` 中替换 `matches_platform` 函数（第90-102行）:
 
@@ -534,7 +534,7 @@ fn matches_platform(asset_name: &str, platforms: &[String]) -> bool {
 }
 ```
 
-- [ ] **Step 3: 新增 matches_architecture 函数**
+- [x] **Step 3: 新增 matches_architecture 函数**
 
 在 `matches_platform` 函数之后添加:
 
@@ -554,7 +554,7 @@ fn matches_architecture(asset_name: &str, architectures: &[String]) -> bool {
 }
 ```
 
-- [ ] **Step 4: 在 filter_releases 中调用 matches_architecture**
+- [x] **Step 4: 在 filter_releases 中调用 matches_architecture**
 
 在 `crates/core/src/releases.rs` 的 `filter_releases` 函数中（约第139行），在 `matches_platform` 过滤之后添加 `matches_architecture` 过滤:
 
@@ -568,12 +568,12 @@ let filtered_assets: Vec<GitHubAsset> = assets.into_iter()
     .collect();
 ```
 
-- [ ] **Step 5: 编译验证**
+- [x] **Step 5: 编译验证**
 
 Run: `cargo build -p repoharbor-core`
 Expected: 编译成功
 
-- [ ] **Step 6: 创建 matches_platform 集成测试**
+- [x] **Step 6: 创建 matches_platform 集成测试**
 
 创建 `crates/core/tests/matches_platform_test.rs`:
 
@@ -708,17 +708,17 @@ fn test_word_boundary_no_false_positive() {
 }
 ```
 
-- [ ] **Step 7: 运行 matches_platform 测试**
+- [x] **Step 7: 运行 matches_platform 测试**
 
 Run: `cargo test -p repoharbor-core --test matches_platform_test`
 Expected: 所有测试 PASS
 
-- [ ] **Step 8: 运行全部核心测试确保无回归**
+- [x] **Step 8: 运行全部核心测试确保无回归**
 
 Run: `cargo test -p repoharbor-core`
 Expected: 所有测试 PASS
 
-- [ ] **Step 9: Commit**
+- [x] **Step 9: Commit**
 
 ```bash
 git add crates/core/src/releases.rs crates/core/src/models.rs crates/core/tests/matches_platform_test.rs
