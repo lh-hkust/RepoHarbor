@@ -2,40 +2,34 @@
 set -euo pipefail
 
 # ─────────────────────────────────────────────────────────────────────
-# RepoHarbor Release Build Script (Linux / macOS)
+# RepoHarbor Release Build Script (Linux)
+#
+# Produces two artifacts:
+# 1. .tar.gz archive (binary + start.sh + .desktop + README.txt)
+# 2. Portable ZIP (binary + start.sh + README.txt)
 #
 # Usage:
 #   ./scripts/build-release.sh
 #   ./scripts/build-release.sh --version 0.2.0 --port 3000
+#   ./scripts/build-release.sh --version 0.2.0 --target x86_64-unknown-linux-gnu
 # ─────────────────────────────────────────────────────────────────────
 
 VERSION="0.1.0"
 PORT=8080
+TARGET=""
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --version) VERSION="$2"; shift 2 ;;
         --port)    PORT="$2";    shift 2 ;;
+        --target)  TARGET="$2";  shift 2 ;;
         *) echo "Unknown option: $1"; exit 1 ;;
     esac
 done
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-OS="$(uname -s)"
-ARCH="$(uname -m)"
-
-# Normalize platform name
-case "$OS" in
-    Linux*)  PLATFORM="linux" ;;
-    Darwin*) PLATFORM="macos" ;;
-    *) echo "Unsupported OS: $OS"; exit 1 ;;
-esac
-
-case "$ARCH" in
-    x86_64|amd64) ARCH="x64" ;;
-    arm64|aarch64) ARCH="arm64" ;;
-    *) echo "Unsupported arch: $ARCH"; exit 1 ;;
-esac
+PLATFORM="linux"
+ARCH="x64"
 
 echo ""
 echo "=========================================="
@@ -44,7 +38,7 @@ echo "=========================================="
 echo ""
 
 # ── 1. Check prerequisites ──────────────────────────────────────────
-echo "[1/6] Checking prerequisites..."
+echo "[1/7] Checking prerequisites..."
 
 if ! command -v rustc &>/dev/null; then
     echo "  ERROR: Rust is not installed."
@@ -67,7 +61,7 @@ echo "  Git:   $(git --version)"
 echo ""
 
 # ── 2. Build frontend ───────────────────────────────────────────────
-echo "[2/6] Building frontend..."
+echo "[2/7] Building frontend..."
 
 cd "$ROOT/frontend"
 if [ ! -d "node_modules" ]; then
@@ -80,11 +74,16 @@ echo "  Frontend built to frontend/dist/"
 echo ""
 
 # ── 3. Build server ──────────────────────────────────────────────────
-echo "[3/6] Building Rust server (release)..."
+echo "[3/7] Building Rust server (release)..."
 
 cd "$ROOT"
-cargo build --release -p repoharbor-server
-BINARY="$ROOT/target/release/repoharbor-server"
+if [ -n "$TARGET" ]; then
+    cargo build --release --target "$TARGET" -p repoharbor-server
+    BINARY="$ROOT/target/$TARGET/release/repoharbor-server"
+else
+    cargo build --release -p repoharbor-server
+    BINARY="$ROOT/target/release/repoharbor-server"
+fi
 if [ ! -f "$BINARY" ]; then
     echo "  ERROR: Binary not found: $BINARY"
     exit 1
@@ -93,29 +92,32 @@ SIZE=$(du -h "$BINARY" | cut -f1)
 echo "  Server binary: $SIZE"
 echo ""
 
-# ── 4. Prepare package directory ─────────────────────────────────────
-echo "[4/6] Preparing package directory..."
+# ── 4. Prepare dist directory ───────────────────────────────────────
+echo "[4/7] Preparing dist directory..."
 
-PKG_NAME="repoharbor-$VERSION-$PLATFORM-$ARCH"
-PKG_DIR="$ROOT/dist/$PKG_NAME"
+DIST_DIR="$ROOT/dist"
+mkdir -p "$DIST_DIR"
+
+PKG_NAME="repoharbor-v$VERSION-$PLATFORM-$ARCH"
+PKG_DIR="$DIST_DIR/$PKG_NAME"
 rm -rf "$PKG_DIR"
 mkdir -p "$PKG_DIR"
+
+echo "  Package directory: $PKG_DIR"
+echo ""
+
+# ── 5. Create .tar.gz archive ───────────────────────────────────────
+echo "[5/7] Creating .tar.gz archive..."
 
 # Copy binary
 cp "$BINARY" "$PKG_DIR/"
 
-# Create launcher script
-cat > "$PKG_DIR/start.sh" << LAUNCHER
-#!/usr/bin/env bash
-cd "\$(dirname "\$0")"
-echo ""
-echo "  RepoHarbor is starting..."
-echo "  Open http://localhost:$PORT in your browser."
-echo "  Press Ctrl+C to stop the server."
-echo ""
-./repoharbor-server --port $PORT
-LAUNCHER
+# Copy start.sh from template
+cp "$ROOT/scripts/linux/start.sh" "$PKG_DIR/start.sh"
 chmod +x "$PKG_DIR/start.sh"
+
+# Copy .desktop template
+cp "$ROOT/scripts/linux/repoharbor.desktop" "$PKG_DIR/"
 
 # Create user README
 cat > "$PKG_DIR/README.txt" << USERREADME
@@ -138,18 +140,22 @@ GETTING STARTED
 
 5. Click "Sync" on an item, review the preview, and confirm.
 
+DESKTOP INTEGRATION
+-------------------
+- Copy repoharbor.desktop to ~/.local/share/applications/
+- Edit the Exec line to point to the actual binary path
+- For autostart, copy to ~/.config/autostart/
+
 SYSTEM REQUIREMENTS
 -------------------
-- $PLATFORM ($ARCH)
+- Linux ($ARCH)
 - Git must be installed (https://git-scm.com/)
   Private repositories require existing Git authentication.
 
 DATA LOCATION
 -------------
-- Database: ~/.local/share/repoharbor/repoharbor.db  (Linux)
-             ~/Library/Application Support/repoharbor/repoharbor.db  (macOS)
-- Cache:    ~/.local/share/repoharbor/cache/  (Linux)
-             ~/Library/Application Support/repoharbor/cache/  (macOS)
+- Database: ~/.local/share/repoharbor/repoharbor.db
+- Cache:    ~/.local/share/repoharbor/cache/
 
 SUPPORT
 -------
@@ -157,30 +163,90 @@ SUPPORT
 - License: MIT
 USERREADME
 
-echo "  Package directory: $PKG_DIR"
-echo ""
-
-# ── 5. Create archive ────────────────────────────────────────────────
-echo "[5/6] Creating archive..."
-
-ARCHIVE="$ROOT/dist/$PKG_NAME.tar.gz"
-cd "$ROOT/dist"
+# Create .tar.gz
+ARCHIVE="$DIST_DIR/$PKG_NAME.tar.gz"
+cd "$DIST_DIR"
 tar -czf "$ARCHIVE" "$PKG_NAME"
 SIZE=$(du -h "$ARCHIVE" | cut -f1)
 echo "  Archive: $ARCHIVE ($SIZE)"
 echo ""
 
-# ── 6. Done ───────────────────────────────────────────────────────────
-echo "[6/6] Build complete!"
+# ── 6. Create portable ZIP ───────────────────────────────────────────
+echo "[6/7] Creating portable ZIP..."
+
+ZIP_PKG_DIR="$DIST_DIR/$PKG_NAME-portable"
+rm -rf "$ZIP_PKG_DIR"
+mkdir -p "$ZIP_PKG_DIR"
+
+# Copy binary
+cp "$BINARY" "$ZIP_PKG_DIR/"
+
+# Copy start.sh from template
+cp "$ROOT/scripts/linux/start.sh" "$ZIP_PKG_DIR/start.sh"
+chmod +x "$ZIP_PKG_DIR/start.sh"
+
+# Create portable README (without desktop integration section)
+cat > "$ZIP_PKG_DIR/README.txt" << PORTABLEREADME
+========================================
+  RepoHarbor v$VERSION (Portable)
+  GitHub Repository Mirror Tool
+========================================
+
+GETTING STARTED
+---------------
+
+1. Run start.sh to launch the server.
+   (Or run: ./repoharbor-server --port $PORT)
+
+2. Open http://localhost:$PORT in your browser.
+
+3. Click "Add Root" to select a local folder for mirroring.
+
+4. Click "Add Sources" and paste GitHub repository URLs.
+
+5. Click "Sync" on an item, review the preview, and confirm.
+
+SYSTEM REQUIREMENTS
+-------------------
+- Linux ($ARCH)
+- Git must be installed (https://git-scm.com/)
+  Private repositories require existing Git authentication.
+
+DATA LOCATION
+-------------
+- Database: ~/.local/share/repoharbor/repoharbor.db
+- Cache:    ~/.local/share/repoharbor/cache/
+
+SUPPORT
+-------
+- Documentation: https://github.com/nichuanfang/RepoHarbor
+- License: MIT
+PORTABLEREADME
+
+# Create ZIP
+ZIP_PATH="$DIST_DIR/$PKG_NAME-portable.zip"
+cd "$DIST_DIR"
+if command -v zip &>/dev/null; then
+    zip -r -q "$ZIP_PATH" "$(basename "$ZIP_PKG_DIR")"
+else
+    python3 -c "
+import zipfile, os
+with zipfile.ZipFile('$ZIP_PATH', 'w', zipfile.ZIP_DEFLATED) as zf:
+    for root_dir, dirs, files in os.walk('$(basename "$ZIP_PKG_DIR")'):
+        for file in files:
+            filepath = os.path.join(root_dir, file)
+            zf.write(filepath, filepath)
+"
+fi
+rm -rf "$ZIP_PKG_DIR"
+SIZE=$(du -h "$ZIP_PATH" | cut -f1)
+echo "  Portable ZIP: $ZIP_PATH ($SIZE)"
 echo ""
-echo "  Release package: $ARCHIVE"
-echo "  Package contents:"
-echo "    - repoharbor-server  (server binary with embedded UI)"
-echo "    - start.sh           (launcher script)"
-echo "    - README.txt         (user guide)"
+
+# ── 7. Done ───────────────────────────────────────────────────────────
+echo "[7/7] Build complete!"
 echo ""
-echo "  Users only need:"
-echo "    1. Extract the archive"
-echo "    2. Run start.sh"
-echo "    3. Open the browser URL"
+echo "  Artifacts in dist/:"
+echo "    - $(basename "$ARCHIVE") ($(du -h "$ARCHIVE" | cut -f1))"
+echo "    - $(basename "$ZIP_PATH") ($SIZE)"
 echo ""
