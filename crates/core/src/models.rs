@@ -119,6 +119,8 @@ pub struct FolderGroup { pub root_id: String, pub path: String }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ReleaseFilter {
     pub platforms: Vec<String>,
+    #[serde(default)]
+    pub architectures: Vec<String>,
     pub formats: Vec<String>,
     pub keep_versions: u32,
     pub include_patterns: Vec<String>,
@@ -130,6 +132,7 @@ impl Default for ReleaseFilter {
     fn default() -> Self {
         Self {
             platforms: Vec::new(),
+            architectures: Vec::new(),
             formats: Vec::new(),
             keep_versions: 3,
             include_patterns: Vec::new(),

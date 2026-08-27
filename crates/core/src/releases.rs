@@ -1,3 +1,5 @@
+pub mod classifier;
+
 use std::path::Path;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -87,16 +89,35 @@ fn build_client(proxy: Option<&str>) -> Result<reqwest::Client, SyncError> {
     builder.build().map_err(|e| SyncError::Other(anyhow::anyhow!("HTTP client build: {}", e)))
 }
 
+// Note: The old implementation matched any .tar.gz file as Linux (when not darwin).
+// The new rule engine only matches .tar.gz as Linux if it contains a Linux keyword
+// or has a Linux-specific extension. Generic .tar.gz files will not match any platform.
+// This is intentional — .tar.gz is a generic archive format, not Linux-specific.
 fn matches_platform(asset_name: &str, platforms: &[String]) -> bool {
     if platforms.is_empty() { return true; }
     let lower = asset_name.to_lowercase();
+    let classification = classifier::classify_asset(asset_name);
     platforms.iter().any(|p| {
         let p = p.to_lowercase();
         match p.as_str() {
-            "win" | "windows" => lower.contains("win") || lower.contains("windows") || lower.contains(".exe") || lower.contains(".msi"),
-            "linux" => lower.contains("linux") || lower.contains(".deb") || lower.contains(".rpm") || lower.contains(".tar.gz") && !lower.contains("darwin"),
-            "macos" | "mac" | "darwin" => lower.contains("mac") || lower.contains("darwin") || lower.contains(".dmg"),
+            "win" | "windows" => classification.os == Some(classifier::Os::Windows),
+            "linux" => classification.os == Some(classifier::Os::Linux),
+            "macos" | "mac" | "darwin" => classification.os == Some(classifier::Os::MacOS),
             _ => lower.contains(&p),
+        }
+    })
+}
+
+fn matches_architecture(asset_name: &str, architectures: &[String]) -> bool {
+    if architectures.is_empty() { return true; }
+    let classification = classifier::classify_asset(asset_name);
+    architectures.iter().any(|a| {
+        let a = a.to_lowercase();
+        match a.as_str() {
+            "x64" | "amd64" => classification.arch == Some(classifier::Arch::X64),
+            "arm64" | "aarch64" => classification.arch == Some(classifier::Arch::Arm64),
+            "x86" | "i386" | "i686" => classification.arch == Some(classifier::Arch::X86),
+            _ => false,
         }
     })
 }
@@ -138,6 +159,7 @@ pub fn filter_releases(
         let GitHubRelease { tag_name, name, assets } = release;
         let filtered_assets: Vec<GitHubAsset> = assets.into_iter()
             .filter(|a| matches_platform(&a.name, &filter.platforms))
+            .filter(|a| matches_architecture(&a.name, &filter.architectures))
             .filter(|a| matches_format(&a.name, &filter.formats))
             .filter(|a| matches_include_patterns(&a.name, &filter.include_patterns))
             .filter(|a| !matches_exclude_patterns(&a.name, &filter.exclude_patterns))
