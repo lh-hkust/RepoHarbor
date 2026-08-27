@@ -17,10 +17,10 @@
 
 ## 3. API 端点
 
-- [ ] 3.1 定义 `POST /api/releases/classify` 请求/响应结构体（`ClassifyRequest { owner, repo, proxy? }`, `ClassifyResponse { assets: Vec<ClassifiedAsset> }`）
-- [ ] 3.2 实现 classify handler：调用 `fetch_releases` 获取制品列表 → 逐个 `classify_asset` → 返回分类结果
-- [ ] 3.3 注册路由 `POST /api/releases/classify` 到 `crates/server/src/routes/mod.rs`
-- [ ] 3.4 处理错误场景：仓库不存在返回 404 not_found，无 Release 返回空列表
+- [x] 3.1 定义 `POST /api/releases/classify` 请求/响应结构体（`ClassifyRequest { owner, repo, proxy? }`, `ClassifyResponse { assets: Vec<ClassifiedAsset> }`）
+- [x] 3.2 实现 classify handler：调用 `fetch_releases` 获取制品列表 → 逐个 `classify_asset` → 返回分类结果
+- [x] 3.3 注册路由 `POST /api/releases/classify` 到 `crates/server/src/routes/mod.rs`
+- [x] 3.4 处理错误场景：仓库不存在返回 404 not_found，无 Release 返回空列表
 
 ## 4. 前端自动识别
 
