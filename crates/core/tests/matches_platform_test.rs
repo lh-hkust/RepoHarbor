@@ -69,7 +69,7 @@ fn test_match_macos_by_dmg_extension() {
 }
 
 #[test]
-fn test_os_identified_arch_unknown_still_matches() {
+fn test_arch_filter_excludes_asset_without_arch() {
     let releases = vec![make_release("v1.0.0", &["app.exe"])];
     let filter = ReleaseFilter {
         platforms: vec!["windows".to_string()],
@@ -78,6 +78,18 @@ fn test_os_identified_arch_unknown_still_matches() {
     };
     let names = filtered_names(releases, &filter);
     assert!(names.is_empty(), "app.exe has no arch info, should not match x64 filter");
+}
+
+#[test]
+fn test_os_identified_arch_unknown_still_matches() {
+    let releases = vec![make_release("v1.0.0", &["myapp-1.0.dmg"])];
+    let filter = ReleaseFilter {
+        platforms: vec!["macos".to_string()],
+        architectures: vec![],
+        ..Default::default()
+    };
+    let names = filtered_names(releases, &filter);
+    assert_eq!(names, vec!["myapp-1.0.dmg"]);
 }
 
 #[test]

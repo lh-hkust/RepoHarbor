@@ -89,6 +89,10 @@ fn build_client(proxy: Option<&str>) -> Result<reqwest::Client, SyncError> {
     builder.build().map_err(|e| SyncError::Other(anyhow::anyhow!("HTTP client build: {}", e)))
 }
 
+// Note: The old implementation matched any .tar.gz file as Linux (when not darwin).
+// The new rule engine only matches .tar.gz as Linux if it contains a Linux keyword
+// or has a Linux-specific extension. Generic .tar.gz files will not match any platform.
+// This is intentional — .tar.gz is a generic archive format, not Linux-specific.
 fn matches_platform(asset_name: &str, platforms: &[String]) -> bool {
     if platforms.is_empty() { return true; }
     let classification = classifier::classify_asset(asset_name);
