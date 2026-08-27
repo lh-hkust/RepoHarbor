@@ -249,7 +249,7 @@ git commit -m "feat: add classifier module with Os/Arch enums, rule tables, and 
 - Consumes: `EXTENSION_MAP`, `OS_KEYWORDS`, `ARCH_ALIASES`, `contains_keyword` from Task 1
 - Produces: `pub fn classify_asset(name: &str) -> AssetClassification`
 
-- [ ] **Step 1: 实现 classify_asset 函数**
+- [x] **Step 1: 实现 classify_asset 函数**
 
 在 `classifier.rs` 中（规则表之后、`is_separator` 之前）添加:
 
@@ -274,12 +274,12 @@ pub fn classify_asset(name: &str) -> AssetClassification {
 }
 ```
 
-- [ ] **Step 2: 编译验证**
+- [x] **Step 2: 编译验证**
 
 Run: `cargo build -p repoharbor-core`
 Expected: 编译成功
 
-- [ ] **Step 3: 创建集成测试文件**
+- [x] **Step 3: 创建集成测试文件**
 
 创建 `crates/core/tests/classifier_test.rs`:
 
@@ -445,17 +445,17 @@ fn test_extension_priority_over_keyword() {
 }
 ```
 
-- [ ] **Step 4: 运行集成测试**
+- [x] **Step 4: 运行集成测试**
 
 Run: `cargo test -p repoharbor-core --test classifier_test`
 Expected: 所有测试 PASS
 
-- [ ] **Step 5: 运行全部核心测试确保无回归**
+- [x] **Step 5: 运行全部核心测试确保无回归**
 
 Run: `cargo test -p repoharbor-core`
 Expected: 所有测试 PASS
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add crates/core/src/releases/classifier.rs crates/core/tests/classifier_test.rs
