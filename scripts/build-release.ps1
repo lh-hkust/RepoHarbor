@@ -1,21 +1,30 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Build RepoHarbor release package for Windows.
+    Build RepoHarbor release artifacts for Windows.
 .DESCRIPTION
-    Builds the frontend and Rust server, then packages them into a
-    zip archive ready for end-user distribution.
+    Builds the frontend and Rust server, then produces three artifacts:
+    1. Portable exe (renamed binary)
+    2. Portable ZIP (binary + start.bat + README.txt)
+    3. Setup exe (Inno Setup installer, if ISCC.exe is available)
 .PARAMETER Version
-    Version string for the package name. Defaults to "0.1.0".
+    Version string for artifact names. Defaults to "0.1.0".
 .PARAMETER Port
-    Default port the launcher script will use. Defaults to 8080.
+    Default port for the launcher script. Defaults to 8080.
+.PARAMETER Target
+    Rust compilation target (reserved for future cross-compilation).
+.PARAMETER SkipInstaller
+    Skip Inno Setup compilation even if ISCC.exe is available.
 .EXAMPLE
     .\scripts\build-release.ps1
     .\scripts\build-release.ps1 -Version "0.2.0" -Port 3000
+    .\scripts\build-release.ps1 -Version "0.2.0" -SkipInstaller
 #>
 param(
     [string]$Version = "0.1.0",
-    [int]$Port = 8080
+    [int]$Port = 8080,
+    [string]$Target = "x86_64-pc-windows-msvc",
+    [switch]$SkipInstaller
 )
 
 $ErrorActionPreference = "Stop"
@@ -28,7 +37,7 @@ Write-Host "==========================================" -ForegroundColor Cyan
 Write-Host ""
 
 # ── 1. Check prerequisites ──────────────────────────────────────────
-Write-Host "[1/6] Checking prerequisites..." -ForegroundColor Yellow
+Write-Host "[1/8] Checking prerequisites..." -ForegroundColor Yellow
 
 if (-not (Get-Command rustc -ErrorAction SilentlyContinue)) {
     Write-Host "  ERROR: Rust is not installed." -ForegroundColor Red
@@ -46,15 +55,29 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
     exit 1
 }
 
-$rustVer = (rustc --version)
-$nodeVer = (node --version)
-Write-Host "  Rust: $rustVer"
-Write-Host "  Node: $nodeVer"
-Write-Host "  Git:  $(git --version)"
+# Detect ISCC.exe
+$isccPath = $null
+if (-not $SkipInstaller) {
+    $isccCmd = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+    if ($isccCmd) {
+        $isccPath = $isccCmd.Source
+    } elseif (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe") {
+        $isccPath = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+    }
+}
+
+Write-Host "  Rust:  $(rustc --version)"
+Write-Host "  Node:  $(node --version)"
+Write-Host "  Git:   $(git --version)"
+if ($isccPath) {
+    Write-Host "  ISCC:  $isccPath" -ForegroundColor Green
+} else {
+    Write-Host "  ISCC:  not found (setup.exe will be skipped)" -ForegroundColor DarkYellow
+}
 Write-Host ""
 
 # ── 2. Build frontend ───────────────────────────────────────────────
-Write-Host "[2/6] Building frontend..." -ForegroundColor Yellow
+Write-Host "[2/8] Building frontend..." -ForegroundColor Yellow
 
 Push-Location "$root/frontend"
 try {
@@ -73,7 +96,7 @@ try {
 Write-Host ""
 
 # ── 3. Build server ──────────────────────────────────────────────────
-Write-Host "[3/6] Building Rust server (release)..." -ForegroundColor Yellow
+Write-Host "[3/8] Building Rust server (release)..." -ForegroundColor Yellow
 
 Push-Location $root
 try {
@@ -88,16 +111,34 @@ try {
 }
 Write-Host ""
 
-# ── 4. Prepare package directory ─────────────────────────────────────
-Write-Host "[4/6] Preparing package directory..." -ForegroundColor Yellow
+# ── 4. Prepare dist directory ───────────────────────────────────────
+Write-Host "[4/8] Preparing dist directory..." -ForegroundColor Yellow
 
-$pkgName = "repoharbor-$Version-windows-x64"
-$pkgDir = "$root/dist/$pkgName"
+$distDir = "$root/dist"
+if (-not (Test-Path $distDir)) { New-Item -ItemType Directory -Path $distDir -Force | Out-Null }
 
+$pkgName = "repoharbor-v$Version-windows-x64-portable"
+$pkgDir = "$distDir/$pkgName"
 if (Test-Path $pkgDir) { Remove-Item $pkgDir -Recurse -Force }
 New-Item -ItemType Directory -Path $pkgDir -Force | Out-Null
 
-# Copy binary
+Write-Host "  Package directory: $pkgDir" -ForegroundColor Green
+Write-Host ""
+
+# ── 5. Create portable exe (renamed binary) ──────────────────────────
+Write-Host "[5/8] Creating portable exe..." -ForegroundColor Yellow
+
+$portableExeName = "repoharbor-v$Version-windows-x64-portable.exe"
+$portableExePath = "$distDir/$portableExeName"
+Copy-Item "$root/target/release/repoharbor-server.exe" $portableExePath -Force
+$portableExeSize = [math]::Round((Get-Item $portableExePath).Length / 1MB, 1)
+Write-Host "  Portable exe: $portableExePath ($portableExeSize MB)" -ForegroundColor Green
+Write-Host ""
+
+# ── 6. Create portable ZIP ───────────────────────────────────────────
+Write-Host "[6/8] Creating portable ZIP..." -ForegroundColor Yellow
+
+# Copy binary to package dir
 Copy-Item "$root/target/release/repoharbor-server.exe" "$pkgDir/"
 
 # Create launcher script
@@ -153,31 +194,47 @@ SUPPORT
 "@
 Set-Content -Path "$pkgDir/README.txt" -Value $userReadme -Encoding UTF8
 
-Write-Host "  Package directory: $pkgDir" -ForegroundColor Green
-Write-Host ""
-
-# ── 5. Create archive ────────────────────────────────────────────────
-Write-Host "[5/6] Creating zip archive..." -ForegroundColor Yellow
-
-$zipPath = "$root/dist/$pkgName.zip"
+# Create ZIP
+$zipPath = "$distDir/$pkgName.zip"
 if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
-
 Compress-Archive -Path "$pkgDir/*" -DestinationPath $zipPath
 $zipSize = [math]::Round((Get-Item $zipPath).Length / 1MB, 1)
-Write-Host "  Archive: $zipPath ($zipSize MB)" -ForegroundColor Green
+Write-Host "  Portable ZIP: $zipPath ($zipSize MB)" -ForegroundColor Green
 Write-Host ""
 
-# ── 6. Done ───────────────────────────────────────────────────────────
-Write-Host "[6/6] Build complete!" -ForegroundColor Green
+# ── 7. Create setup exe (Inno Setup) ────────────────────────────────
+Write-Host "[7/8] Creating setup exe..." -ForegroundColor Yellow
+
+$setupExeName = "repoharbor-v$Version-windows-x64-setup.exe"
+$setupExePath = "$distDir/$setupExeName"
+
+if ($isccPath -and -not $SkipInstaller) {
+    Push-Location "$root/scripts/installer"
+    try {
+        & $isccPath "/DVersion=$Version" "repoharbor.iss" 2>&1 | ForEach-Object { Write-Host "  $_" }
+        if ($LASTEXITCODE -ne 0) { throw "ISCC compilation failed" }
+        if (Test-Path $setupExePath) {
+            $setupSize = [math]::Round((Get-Item $setupExePath).Length / 1MB, 1)
+            Write-Host "  Setup exe: $setupExePath ($setupSize MB)" -ForegroundColor Green
+        } else {
+            Write-Host "  WARNING: Setup exe not found at expected path" -ForegroundColor DarkYellow
+        }
+    } finally {
+        Pop-Location
+    }
+} else {
+    Write-Host "  Skipped: ISCC.exe not available or -SkipInstaller specified" -ForegroundColor DarkYellow
+}
 Write-Host ""
-Write-Host "  Release package: $zipPath" -ForegroundColor White
-Write-Host "  Package contents:" -ForegroundColor White
-Write-Host "    - repoharbor-server.exe  (server binary with embedded UI)" -ForegroundColor White
-Write-Host "    - start.bat              (launcher script)" -ForegroundColor White
-Write-Host "    - README.txt             (user guide)" -ForegroundColor White
+
+# ── 8. Done ───────────────────────────────────────────────────────────
+Write-Host "[8/8] Build complete!" -ForegroundColor Green
 Write-Host ""
-Write-Host "  Users only need:" -ForegroundColor White
-Write-Host "    1. Extract the zip" -ForegroundColor White
-Write-Host "    2. Run start.bat" -ForegroundColor White
-Write-Host "    3. Open the browser URL" -ForegroundColor White
+Write-Host "  Artifacts in dist/:" -ForegroundColor White
+Write-Host "    - $portableExeName ($portableExeSize MB)" -ForegroundColor White
+Write-Host "    - $pkgName.zip ($zipSize MB)" -ForegroundColor White
+if (Test-Path $setupExePath) {
+    $setupSize = [math]::Round((Get-Item $setupExePath).Length / 1MB, 1)
+    Write-Host "    - $setupExeName ($setupSize MB)" -ForegroundColor White
+}
 Write-Host ""
