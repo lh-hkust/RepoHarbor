@@ -2,6 +2,8 @@
 comet_change: dock-scheduler-toggle
 role: technical-design
 canonical_spec: openspec
+archived-with: 2026-08-27-dock-scheduler-toggle
+status: final
 ---
 
 # C3: 渡口级调度开关 — 设计文档

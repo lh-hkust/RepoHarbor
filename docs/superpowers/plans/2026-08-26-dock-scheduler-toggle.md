@@ -2,6 +2,7 @@
 change: dock-scheduler-toggle
 design-doc: docs/superpowers/specs/2026-08-26-dock-scheduler-toggle-design.md
 base-ref: 54104fbe5a81afdf52268c7b0a8764fd4e2704bd
+archived-with: 2026-08-27-dock-scheduler-toggle
 ---
 
 # 渡口级调度开关 实现计划
@@ -24,6 +25,7 @@ base-ref: 54104fbe5a81afdf52268c7b0a8764fd4e2704bd
 - 复用现有 `PATCH /api/docks/:id` 端点，不新增 API
 - 前端 toggle 使用现有 `toggle-switch` CSS 类
 
+archived-with: 2026-08-27-dock-scheduler-toggle
 ---
 
 ## File Structure
@@ -43,6 +45,7 @@ base-ref: 54104fbe5a81afdf52268c7b0a8764fd4e2704bd
 | Modify | `frontend/src/i18n.ts` | 添加调度开关 i18n 键 |
 | Modify | `frontend/src/components/SettingsView.tsx:316-327` | 渡口行内添加 toggle 开关 |
 
+archived-with: 2026-08-27-dock-scheduler-toggle
 ---
 
 ### Task 1: 数据库迁移
@@ -119,6 +122,7 @@ git add crates/core/migrations/007_add_dock_scheduler_enabled.sql crates/core/sr
 git commit -m "feat: add scheduler_enabled column to docks table (migration v7)"
 ```
 
+archived-with: 2026-08-27-dock-scheduler-toggle
 ---
 
 ### Task 2: 后端模型层
@@ -179,6 +183,7 @@ git add crates/core/src/models.rs
 git commit -m "feat: add scheduler_enabled field to Dock and DockPatch models"
 ```
 
+archived-with: 2026-08-27-dock-scheduler-toggle
 ---
 
 ### Task 3: SQLite 数据层**
@@ -265,6 +270,7 @@ git add crates/core/src/db/sqlite.rs
 git commit -m "feat: update SQLite layer for scheduler_enabled (row_to_dock, update, list_with_frequency LEFT JOIN)"
 ```
 
+archived-with: 2026-08-27-dock-scheduler-toggle
 ---
 
 ### Task 4: 任务管理层
@@ -330,6 +336,7 @@ git add crates/core/src/task_manager.rs
 git commit -m "feat: add get_running_task_id_for_item to TaskManager trait and impl"
 ```
 
+archived-with: 2026-08-27-dock-scheduler-toggle
 ---
 
 ### Task 5: API 路由层 — 渡口更新与任务取消
@@ -385,6 +392,7 @@ git add crates/server/src/routes/docks.rs
 git commit -m "feat: cancel running tasks when dock scheduler is disabled"
 ```
 
+archived-with: 2026-08-27-dock-scheduler-toggle
 ---
 
 ### Task 6: API 路由层 — 调度器状态扩展
@@ -469,6 +477,7 @@ git add crates/server/src/routes/scheduler.rs
 git commit -m "feat: add dock scheduler states to SchedulerStatus API response"
 ```
 
+archived-with: 2026-08-27-dock-scheduler-toggle
 ---
 
 ### Task 7: 前端类型与 API
@@ -537,6 +546,7 @@ git add frontend/src/domain.ts
 git commit -m "feat: add scheduler_enabled to frontend Dock/DockPatch/SchedulerStatus types"
 ```
 
+archived-with: 2026-08-27-dock-scheduler-toggle
 ---
 
 ### Task 8: 前端 i18n
@@ -573,6 +583,7 @@ git add frontend/src/i18n.ts
 git commit -m "feat: add dock scheduler toggle i18n keys (en/zh)"
 ```
 
+archived-with: 2026-08-27-dock-scheduler-toggle
 ---
 
 ### Task 9: 前端 UI 组件
@@ -627,6 +638,7 @@ git add frontend/src/components/SettingsView.tsx
 git commit -m "feat: add scheduler toggle switch to dock rows in settings UI"
 ```
 
+archived-with: 2026-08-27-dock-scheduler-toggle
 ---
 
 ### Task 10: 全量编译验证
@@ -662,6 +674,7 @@ Expected: 所有测试通过
 
 仅在修复了 Clippy 警告时提交。
 
+archived-with: 2026-08-27-dock-scheduler-toggle
 ---
 
 ### Task 11: 集成验证

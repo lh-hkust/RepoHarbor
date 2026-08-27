@@ -1,6 +1,6 @@
 workflow: full
 language: zh-CN
-phase: build
+phase: archive
 design_doc: docs/superpowers/specs/2026-08-26-dock-scheduler-toggle-design.md
 plan: docs/superpowers/plans/2026-08-26-dock-scheduler-toggle.md
 base_ref: 54104fbe5a81afdf52268c7b0a8764fd4e2704bd
@@ -10,16 +10,16 @@ subagent_dispatch: confirmed
 tdd_mode: tdd
 review_mode: standard
 isolation: branch
-verify_mode:
+verify_mode: full
 auto_transition: true
-verify_result: pending
-verification_report: null
-branch_status: pending
+verify_result: pass
+verification_report: docs/superpowers/reports/2026-08-27-dock-scheduler-toggle-verify.md
+branch_status: handled
 created_at: 2026-08-26
-verified_at: null
-archived: false
+verified_at: 2026-08-27
+archived: true
 context_compression: null
-direct_override: null
+direct_override: true
 handoff_context: openspec/changes/dock-scheduler-toggle/.comet/handoff/design-context.json
 handoff_hash: e82dd38297f05342d8bf7392d550d98bc533f6d97d2a22a18e78f64a18e1535a
 classic_profile: full

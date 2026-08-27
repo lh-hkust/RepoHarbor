@@ -347,6 +347,7 @@ Sync operations are asynchronous. Preview and execute return HTTP 202 with a tas
 | `GET` | `/api/releases/list?owner=...&repo=...` | List recent releases from a GitHub repo |
 | `POST` | `/api/releases/preview` | Preview release sync changes (body: `{ "item_id": "..." }`). Returns 202 with `{ task_id, status }`. SSE `task_completed` event includes `preview` with file-level diff (to_download, to_delete, unchanged). |
 | `POST` | `/api/releases/sync` | Execute release sync (body: `{ "item_id": "...", "preview_id": "...", "checksum_action": "overwrite|keep_existing|skip_mismatched" }`). If `preview_id` is provided, uses cached preview data; otherwise syncs directly. Returns 202 with `{ task_id, status }`. |
+| `POST` | `/api/releases/classify` | Classify release assets by platform/architecture (body: `{ "owner": "...", "repo": "...", "proxy": "..." }`). Returns `{ "assets": [{ "name": "...", "os": "windows|null", "arch": "x64|null" }], "summary": { "platforms": [...], "architectures": [...] }` }. |
 
 ### Configuration
 
@@ -490,7 +491,7 @@ Items are ordered by value score (highest first). See value assessment doc for s
 
 | Priority | ID | Item | Score | Status | Description |
 |----------|----|------|-------|--------|-------------|
-| **P2** | C2 | Release asset naming pattern matching | 2.55 | Not started | Rule engine (extension + keyword + architecture alias table) + LLM fallback for asset classification |
+| **P2** | C2b | Release asset naming pattern matching — LLM fallback | — | Blocked on Phase 4 | LLM fallback for asset classification; depends on Phase 4 (LLM Intelligence) completion |
 
 ### Completed Optimization Items
 
@@ -502,6 +503,7 @@ Items are ordered by value score (highest first). See value assessment doc for s
 | **P0** | B2 | Sync item modify/delete guidance | 3.55 | `move_files` parameter now executes file migration; cross-filesystem fallback (copy + delete); delete guidance with confirmation modal |
 | **P1** | A3 | Naming strategy validation | 2.85 | Path separator normalization (backslash warning); length limits (>200 chars); unknown variable warning + real-time preview |
 | **P1** | #5 | Settings UI: `scheduled_checksum_action` | 2.90 | Dropdown selector in Settings > Program tab (backend already supports it) |
+| **P2** | C2a | Release asset naming pattern matching — Rule engine | 2.55 | ✅ Completed: Rule engine (extension + keyword + architecture alias table) for asset classification; `POST /api/releases/classify` endpoint; auto-detect button in UI |
 
 ### Future Phases
 
