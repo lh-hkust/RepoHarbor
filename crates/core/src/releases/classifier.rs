@@ -59,6 +59,25 @@ pub static ARCH_ALIASES: &[(&str, Arch)] = &[
     ("386", Arch::X86),
 ];
 
+pub fn classify_asset(name: &str) -> AssetClassification {
+    let lower = name.to_lowercase();
+
+    let os = EXTENSION_MAP.iter()
+        .find(|(ext, _)| lower.ends_with(ext))
+        .map(|(_, os)| *os)
+        .or_else(|| {
+            OS_KEYWORDS.iter()
+                .find(|(kw, _)| contains_keyword(&lower, kw))
+                .map(|(_, os)| *os)
+        });
+
+    let arch = ARCH_ALIASES.iter()
+        .find(|(alias, _)| contains_keyword(&lower, alias))
+        .map(|(_, arch)| *arch);
+
+    AssetClassification { os, arch }
+}
+
 pub fn is_separator(c: char) -> bool {
     !c.is_ascii_alphanumeric()
 }
