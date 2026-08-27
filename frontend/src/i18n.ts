@@ -179,6 +179,13 @@ export const translations = {
     releaseExcludePatternsHint: 'Regex patterns (one per line). Skip matching assets.',
     releaseChecksumProtection: 'Checksum Protection',
     releaseChecksumProtectionHint: 'Prevent deleting assets whose checksum has changed.',
+    autoDetect: 'Auto Detect',
+    autoDetecting: 'Detecting...',
+    autoDetectResults: 'Detection Results',
+    autoDetectNoResults: 'No release assets found',
+    autoDetectUnidentified: 'Unidentified',
+    autoDetectError: 'Detection failed',
+    autoDetectHint: 'Fetch releases and auto-fill platform/architecture filters',
 
     // Checksum mismatch
     checksumMismatch: 'Checksum Mismatch',
@@ -488,6 +495,13 @@ export const translations = {
     releaseExcludePatternsHint: '正则表达式，每行一个。跳过匹配的资产文件。',
     releaseChecksumProtection: '校验和保护',
     releaseChecksumProtectionHint: '校验和变化时不删除已有资产文件。',
+    autoDetect: '自动识别',
+    autoDetecting: '识别中...',
+    autoDetectResults: '识别结果',
+    autoDetectNoResults: '未找到 Release 制品',
+    autoDetectUnidentified: '未识别',
+    autoDetectError: '识别失败',
+    autoDetectHint: '获取 Release 并自动填充平台/架构过滤',
 
     // Checksum mismatch
     checksumMismatch: '校验和不匹配',
