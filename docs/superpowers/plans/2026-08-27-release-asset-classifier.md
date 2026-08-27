@@ -879,7 +879,7 @@ git commit -m "feat: add POST /api/releases/classify endpoint"
 - Consumes: 后端 `POST /api/releases/classify` 端点
 - Produces: `ClassifyResponse`, `ClassifiedAsset`, `ClassifySummary` TypeScript 接口，`api.classifyReleases` 函数
 
-- [ ] **Step 1: 在 domain.ts 中添加分类结果接口**
+- [x] **Step 1: 在 domain.ts 中添加分类结果接口**
 
 在 `frontend/src/domain.ts` 文件末尾追加:
 
@@ -901,7 +901,7 @@ export interface ClassifyResponse {
 }
 ```
 
-- [ ] **Step 2: 在 domain.ts 中给 ReleaseFilter 添加 architectures 字段**
+- [x] **Step 2: 在 domain.ts 中给 ReleaseFilter 添加 architectures 字段**
 
 修改 `frontend/src/domain.ts` 中的 `ReleaseFilter` 接口（约第75行）:
 
@@ -912,7 +912,7 @@ export interface ReleaseFilter {
 }
 ```
 
-- [ ] **Step 3: 在 api.ts 中添加 classifyReleases 函数**
+- [x] **Step 3: 在 api.ts 中添加 classifyReleases 函数**
 
 在 `frontend/src/api.ts` 中：
 1. 在 import 中添加 `ClassifyResponse`:
@@ -934,12 +934,12 @@ import type {
     req<ClassifyResponse>('/releases/classify', { method: 'POST', body: JSON.stringify({ owner, repo, proxy }) }),
 ```
 
-- [ ] **Step 4: 类型检查**
+- [x] **Step 4: 类型检查**
 
 Run: `cd frontend && npx tsc --noEmit`
 Expected: 无类型错误
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add frontend/src/domain.ts frontend/src/api.ts
