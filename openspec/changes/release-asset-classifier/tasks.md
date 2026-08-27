@@ -25,7 +25,7 @@
 ## 4. 前端自动识别
 
 - [ ] 4.1 在 `AddSyncItemModal.tsx` Release 过滤面板新增"自动识别"按钮
-- [ ] 4.2 实现 classify API 调用函数（`frontend/src/api.ts` 或 domain 层）
+- [x] 4.2 实现 classify API 调用函数（`frontend/src/api.ts` 或 domain 层）
 - [ ] 4.3 实现识别结果展示面板：列出每个制品的文件名、OS、架构，unknown 标注"未识别"
 - [ ] 4.4 根据识别结果自动勾选 OS/架构复选框和填充格式输入框
 - [ ] 4.5 移除前端 `ARCH_PATTERNS` 硬编码（后端规则引擎接管架构匹配）
