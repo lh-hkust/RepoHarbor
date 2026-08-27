@@ -2,6 +2,7 @@
 change: release-asset-classifier
 design-doc: docs/superpowers/specs/2026-08-27-release-asset-classifier-design.md
 base-ref: f42516e23875783479aa8e15e4530a40303486bb
+archived-with: 2026-08-27-release-asset-classifier
 ---
 
 # Release Asset Classifier 实现计划
@@ -24,6 +25,7 @@ base-ref: f42516e23875783479aa8e15e4530a40303486bb
 - `ReleaseFilter.architectures` 字段使用 `#[serde(default)]` 确保反序列化兼容
 - 前端 `ARCH_PATTERNS` 常量移除，架构匹配由后端规则引擎接管
 
+archived-with: 2026-08-27-release-asset-classifier
 ---
 
 ## File Structure
@@ -44,6 +46,7 @@ base-ref: f42516e23875783479aa8e15e4530a40303486bb
 | `README.md` | 修改 | API 参考表和 Roadmap 更新 |
 | `docs/analysis/2026-08-26-value-assessment.md` | 修改 | 标记 C2a 已完成 |
 
+archived-with: 2026-08-27-release-asset-classifier
 ---
 
 ### Task 1: classifier 模块 — 类型、规则表和词边界匹配
@@ -237,6 +240,7 @@ git add crates/core/src/releases/classifier.rs crates/core/src/releases.rs
 git commit -m "feat: add classifier module with Os/Arch enums, rule tables, and word-boundary matching"
 ```
 
+archived-with: 2026-08-27-release-asset-classifier
 ---
 
 ### Task 2: classify_asset 函数和单元测试
@@ -462,6 +466,7 @@ git add crates/core/src/releases/classifier.rs crates/core/tests/classifier_test
 git commit -m "feat: implement classify_asset with comprehensive unit tests"
 ```
 
+archived-with: 2026-08-27-release-asset-classifier
 ---
 
 ### Task 3: matches_platform 和 matches_architecture 增强
@@ -725,6 +730,7 @@ git add crates/core/src/releases.rs crates/core/src/models.rs crates/core/tests/
 git commit -m "feat: enhance matches_platform with rule engine, add matches_architecture and ReleaseFilter.architectures"
 ```
 
+archived-with: 2026-08-27-release-asset-classifier
 ---
 
 ### Task 4: API 端点实现
@@ -867,6 +873,7 @@ git add crates/server/src/routes/releases.rs crates/server/src/routes/mod.rs
 git commit -m "feat: add POST /api/releases/classify endpoint"
 ```
 
+archived-with: 2026-08-27-release-asset-classifier
 ---
 
 ### Task 5: 前端类型定义和 API 函数
@@ -946,6 +953,7 @@ git add frontend/src/domain.ts frontend/src/api.ts
 git commit -m "feat: add ClassifyResponse types and classifyReleases API function"
 ```
 
+archived-with: 2026-08-27-release-asset-classifier
 ---
 
 ### Task 6: 自动识别按钮和结果面板
@@ -1154,6 +1162,7 @@ git add frontend/src/components/AddSyncItemModal.tsx frontend/src/i18n.ts
 git commit -m "feat: add auto-detect button and classification results panel"
 ```
 
+archived-with: 2026-08-27-release-asset-classifier
 ---
 
 ### Task 7: 自动填充逻辑和移除 ARCH_PATTERNS
@@ -1289,6 +1298,7 @@ git add frontend/src/components/AddSyncItemModal.tsx
 git commit -m "feat: implement auto-fill from classify results, remove ARCH_PATTERNS, use architectures field"
 ```
 
+archived-with: 2026-08-27-release-asset-classifier
 ---
 
 ### Task 8: API 集成测试
@@ -1409,6 +1419,7 @@ git add crates/server/tests/classify_api_test.rs
 git commit -m "test: add API integration tests for POST /api/releases/classify"
 ```
 
+archived-with: 2026-08-27-release-asset-classifier
 ---
 
 ### Task 9: matches_platform 和 matches_architecture 后端测试
@@ -1438,6 +1449,7 @@ Expected: 所有测试 PASS
 
 - [x] **Step 3: 无需额外 Commit（测试已在 Task 3 中提交）**
 
+archived-with: 2026-08-27-release-asset-classifier
 ---
 
 ### Task 10: 前端交互测试
@@ -1494,6 +1506,7 @@ Run: `cd frontend && npm run dev` (前端)
 2. 勾选架构复选框，确认不影响 include_patterns 文本框
 3. 保存后确认 `architectures` 字段正确存储
 
+archived-with: 2026-08-27-release-asset-classifier
 ---
 
 ### Task 11: 文档更新
@@ -1544,6 +1557,7 @@ git add README.md docs/analysis/2026-08-26-value-assessment.md
 git commit -m "docs: update README API reference and roadmap for release asset classifier"
 ```
 
+archived-with: 2026-08-27-release-asset-classifier
 ---
 
 ## 风险与缓解
@@ -1572,3 +1586,4 @@ Task 8 (API 集成测试)                     Task 10 (前端交互测试)
 Task 9 (matches_platform 测试) ← Task 3
 Task 11 (文档更新) — 独立，可随时执行
 ```
+
