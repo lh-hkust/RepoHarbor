@@ -53,7 +53,7 @@ base-ref: ee3d5619491e0e64ee1b6e1bd72b010b6327b055
 **Interfaces:**
 - Produces: `[profile.release]` 段，使 `cargo build --release` 产出更小二进制
 
-- [ ] **Step 1: 记录优化前 release 二进制体积**
+- [x] **Step 1: 记录优化前 release 二进制体积**
 
 Run:
 ```bash
@@ -67,7 +67,7 @@ cargo build --release -p repoharbor-server
 (Get-Item target/release/repoharbor-server.exe).Length / 1MB
 ```
 
-- [ ] **Step 2: 在 Cargo.toml 末尾新增 [profile.release] 段**
+- [x] **Step 2: 在 Cargo.toml 末尾新增 [profile.release] 段**
 
 在 `Cargo.toml` 文件末尾（`sha2 = "0.10"` 行之后）新增：
 
@@ -80,7 +80,7 @@ opt-level = "z"
 codegen-units = 1
 ```
 
-- [ ] **Step 3: 清理并重新编译 release 二进制**
+- [x] **Step 3: 清理并重新编译 release 二进制**
 
 Run:
 ```bash
@@ -90,7 +90,7 @@ cargo build --release -p repoharbor-server
 
 Expected: 编译成功，编译时间比之前长 2-3x（正常，因 LTO + codegen-units=1）
 
-- [ ] **Step 4: 验证 release 二进制体积减小 ≥ 40%**
+- [x] **Step 4: 验证 release 二进制体积减小 ≥ 40%**
 
 Run:
 ```bash
@@ -100,7 +100,7 @@ Run:
 
 Expected: 体积比 Step 1 记录的值减小 ≥ 40%
 
-- [ ] **Step 5: 验证 debug 构建不受影响**
+- [x] **Step 5: 验证 debug 构建不受影响**
 
 Run:
 ```bash
@@ -109,7 +109,7 @@ cargo build -p repoharbor-server
 
 Expected: 编译成功，编译速度和二进制大小与优化前一致（`[profile.release]` 不影响 debug 构建）
 
-- [ ] **Step 6: 提交**
+- [x] **Step 6: 提交**
 
 ```bash
 git add Cargo.toml
@@ -128,14 +128,14 @@ git commit -m "perf: add release profile with strip, LTO, opt-level=z, codegen-u
 - Produces: `scripts/installer/start.bat`（安装版启动脚本，被 ISS [Files] 段引用）
 - Produces: `scripts/installer/README.txt`（安装版用户文档，被 ISS [Files] 段引用）
 
-- [ ] **Step 1: 创建 scripts/installer/ 目录**
+- [x] **Step 1: 创建 scripts/installer/ 目录**
 
 Run:
 ```bash
 mkdir -p scripts/installer
 ```
 
-- [ ] **Step 2: 创建安装版 start.bat**
+- [x] **Step 2: 创建安装版 start.bat**
 
 创建文件 `scripts/installer/start.bat`：
 
@@ -151,7 +151,7 @@ repoharbor-server.exe --port 8080
 pause
 ```
 
-- [ ] **Step 3: 创建安装版 README.txt**
+- [x] **Step 3: 创建安装版 README.txt**
 
 创建文件 `scripts/installer/README.txt`：
 
@@ -197,7 +197,7 @@ SUPPORT
 - License: MIT
 ```
 
-- [ ] **Step 4: 提交**
+- [x] **Step 4: 提交**
 
 ```bash
 git add scripts/installer/start.bat scripts/installer/README.txt
@@ -217,7 +217,7 @@ git commit -m "feat: add installer support files (start.bat, README.txt)"
 - Consumes: `target/release/repoharbor-server.exe`（Task 1 产出）
 - Produces: `dist/repoharbor-v{version}-windows-x64-setup.exe`（被 build-release.ps1 调用 ISCC 编译产出）
 
-- [ ] **Step 1: 创建 Inno Setup 脚本文件**
+- [x] **Step 1: 创建 Inno Setup 脚本文件**
 
 创建文件 `scripts/installer/repoharbor.iss`：
 
@@ -301,7 +301,7 @@ begin
 end;
 ```
 
-- [ ] **Step 2: 验证 ISS 文件语法（如 ISCC.exe 可用）**
+- [x] **Step 2: 验证 ISS 文件语法（如 ISCC.exe 可用）**
 
 Run:
 ```bash
@@ -323,7 +323,7 @@ if exist "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" (
 
 Expected: 编译成功，在 `dist/` 目录生成 `repoharbor-v0.1.0-windows-x64-setup.exe`。如果 ISCC.exe 不可用，跳过此步，在 Task 5 中集成测试。
 
-- [ ] **Step 3: 提交**
+- [x] **Step 3: 提交**
 
 ```bash
 git add scripts/installer/repoharbor.iss
@@ -342,14 +342,14 @@ git commit -m "feat: add Inno Setup installer script with shortcuts, protocol as
 - Produces: `scripts/linux/repoharbor.desktop`（被 build-release.sh 复制到 .tar.gz 包）
 - Produces: `scripts/linux/start.sh`（被 build-release.sh 复制到 .tar.gz 包和 ZIP 包）
 
-- [ ] **Step 1: 创建 scripts/linux/ 目录**
+- [x] **Step 1: 创建 scripts/linux/ 目录**
 
 Run:
 ```bash
 mkdir -p scripts/linux
 ```
 
-- [ ] **Step 2: 创建 .desktop 文件模板**
+- [x] **Step 2: 创建 .desktop 文件模板**
 
 创建文件 `scripts/linux/repoharbor.desktop`：
 
@@ -364,7 +364,7 @@ Categories=Development;Network;
 MimeType=x-scheme-handler/repoharbor;
 ```
 
-- [ ] **Step 3: 创建 Linux 启动脚本模板**
+- [x] **Step 3: 创建 Linux 启动脚本模板**
 
 创建文件 `scripts/linux/start.sh`：
 
@@ -380,14 +380,14 @@ echo ""
 ./repoharbor-server --port "$PORT"
 ```
 
-- [ ] **Step 4: 设置 start.sh 可执行权限**
+- [x] **Step 4: 设置 start.sh 可执行权限**
 
 Run:
 ```bash
 chmod +x scripts/linux/start.sh
 ```
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 git add scripts/linux/repoharbor.desktop scripts/linux/start.sh
@@ -410,7 +410,7 @@ git commit -m "feat: add Linux desktop integration files (.desktop template, sta
 - Produces: `dist/repoharbor-v{version}-windows-x64-portable.zip`
 - Produces: `dist/repoharbor-v{version}-windows-x64-setup.exe`（ISCC.exe 可用时）
 
-- [ ] **Step 1: 重写 build-release.ps1**
+- [x] **Step 1: 重写 build-release.ps1**
 
 用以下内容完全替换 `scripts/build-release.ps1`：
 
@@ -657,7 +657,7 @@ if (Test-Path $setupExePath) {
 Write-Host ""
 ```
 
-- [ ] **Step 2: 验证脚本参数帮助**
+- [x] **Step 2: 验证脚本参数帮助**
 
 Run:
 ```bash
@@ -666,7 +666,7 @@ Get-Help .\scripts\build-release.ps1
 
 Expected: 显示 SYNOPSIS、DESCRIPTION、PARAMETERS 等帮助信息
 
-- [ ] **Step 3: 运行完整构建（带版本号）**
+- [x] **Step 3: 运行完整构建（带版本号）**
 
 Run:
 ```bash
@@ -681,7 +681,7 @@ Expected:
 - 如果 ISCC.exe 可用：`dist/repoharbor-v0.2.0-windows-x64-setup.exe` 生成
 - 如果 ISCC.exe 不可用：输出跳过警告，其余两制品正常产出
 
-- [ ] **Step 4: 验证 ZIP 便携版内部结构**
+- [x] **Step 4: 验证 ZIP 便携版内部结构**
 
 Run:
 ```bash
@@ -692,7 +692,7 @@ Get-ChildItem "dist/repoharbor-v0.2.0-windows-x64-portable/"
 
 Expected: 包含 `repoharbor-server.exe`、`start.bat`、`README.txt`，所有文件位于同一目录层级
 
-- [ ] **Step 5: 验证 exe 便携版可直接运行**
+- [x] **Step 5: 验证 exe 便携版可直接运行**
 
 Run:
 ```bash
@@ -702,14 +702,14 @@ Start-Process "dist/repoharbor-v0.2.0-windows-x64-portable.exe"
 
 Expected: 服务正常启动，浏览器可访问 `http://localhost:8080`
 
-- [ ] **Step 6: 清理测试文件**
+- [x] **Step 6: 清理测试文件**
 
 Run:
 ```bash
 Remove-Item -Recurse -Force "dist/zip-check" -ErrorAction SilentlyContinue
 ```
 
-- [ ] **Step 7: 提交**
+- [x] **Step 7: 提交**
 
 ```bash
 git add scripts/build-release.ps1
@@ -730,7 +730,7 @@ git commit -m "feat: refactor build-release.ps1 for multi-artifact output (porta
 - Produces: `dist/repoharbor-v{version}-linux-x64.tar.gz`
 - Produces: `dist/repoharbor-v{version}-linux-x64-portable.zip`
 
-- [ ] **Step 1: 重写 build-release.sh**
+- [x] **Step 1: 重写 build-release.sh**
 
 用以下内容完全替换 `scripts/build-release.sh`：
 
@@ -989,14 +989,14 @@ echo "    - $(basename "$ZIP_PATH") ($SIZE)"
 echo ""
 ```
 
-- [ ] **Step 2: 设置可执行权限**
+- [x] **Step 2: 设置可执行权限**
 
 Run:
 ```bash
 chmod +x scripts/build-release.sh
 ```
 
-- [ ] **Step 3: 验证脚本参数解析**
+- [x] **Step 3: 验证脚本参数解析**
 
 Run:
 ```bash
@@ -1005,7 +1005,7 @@ Run:
 
 Expected: 显示 "Unknown option: --help" 并退出（脚本不实现 --help，但参数解析正常工作）
 
-- [ ] **Step 4: 运行完整构建（带版本号）**
+- [x] **Step 4: 运行完整构建（带版本号）**
 
 Run:
 ```bash
@@ -1018,7 +1018,7 @@ Expected:
 - `dist/repoharbor-v0.2.0-linux-x64.tar.gz` 生成
 - `dist/repoharbor-v0.2.0-linux-x64-portable.zip` 生成
 
-- [ ] **Step 5: 验证 .tar.gz 内部结构**
+- [x] **Step 5: 验证 .tar.gz 内部结构**
 
 Run:
 ```bash
@@ -1027,7 +1027,7 @@ tar -tzf dist/repoharbor-v0.2.0-linux-x64.tar.gz
 
 Expected: 包含 `repoharbor-server`、`start.sh`、`repoharbor.desktop`、`README.txt`，所有文件位于 `repoharbor-v0.2.0-linux-x64/` 目录下
 
-- [ ] **Step 6: 验证 ZIP 便携版内部结构**
+- [x] **Step 6: 验证 ZIP 便携版内部结构**
 
 Run:
 ```bash
@@ -1036,7 +1036,7 @@ unzip -l dist/repoharbor-v0.2.0-linux-x64-portable.zip
 
 Expected: 包含 `repoharbor-server`、`start.sh`、`README.txt`
 
-- [ ] **Step 7: 提交**
+- [x] **Step 7: 提交**
 
 ```bash
 git add scripts/build-release.sh
@@ -1054,7 +1054,7 @@ git commit -m "feat: refactor build-release.sh for multi-artifact output (.tar.g
 **Interfaces:**
 - Consumes: 制品命名规范和构建脚本参数（Task 5、Task 6 产出）
 
-- [ ] **Step 1: 更新 README.md 下载安装说明**
+- [x] **Step 1: 更新 README.md 下载安装说明**
 
 在 `README.md` 中，找到 `### Quick Install` 部分（约第 87-99 行），替换为：
 
@@ -1082,7 +1082,7 @@ git commit -m "feat: refactor build-release.sh for multi-artifact output (.tar.g
 > **Private repositories:** Ensure Git can already authenticate on your machine (SSH keys or credential helper). RepoHarbor does not store any tokens.
 ```
 
-- [ ] **Step 2: 更新 README.md 构建指南**
+- [x] **Step 2: 更新 README.md 构建指南**
 
 在 `README.md` 中，找到 `### Build Release Package` 部分（约第 202-222 行），替换为：
 
@@ -1122,7 +1122,7 @@ Artifacts are output to `dist/` with naming convention:
 - `zip` command or Python 3 (one of them must be available)
 ```
 
-- [ ] **Step 3: 更新 README.zh-CN.md 下载安装说明**
+- [x] **Step 3: 更新 README.zh-CN.md 下载安装说明**
 
 在 `README.zh-CN.md` 中，找到 `### 快速安装` 部分（约第 87-99 行），替换为：
 
@@ -1150,7 +1150,7 @@ Artifacts are output to `dist/` with naming convention:
 > **私有仓库：** 确保本机 Git 已能认证（SSH 密钥或凭据助手）。RepoHarbor 不存储任何 token。
 ```
 
-- [ ] **Step 4: 更新 README.zh-CN.md 构建指南**
+- [x] **Step 4: 更新 README.zh-CN.md 构建指南**
 
 在 `README.zh-CN.md` 中，找到 `### 构建发行包` 部分（约第 202-222 行），替换为：
 
@@ -1190,7 +1190,7 @@ chmod +x scripts/build-release.sh
 - `zip` 命令或 Python 3（两者之一即可）
 ```
 
-- [ ] **Step 5: 验证 README 渲染**
+- [x] **Step 5: 验证 README 渲染**
 
 Run:
 ```bash
@@ -1201,7 +1201,7 @@ grep -c '```' README.zh-CN.md
 
 Expected: 代码块数量为偶数（开闭配对）
 
-- [ ] **Step 6: 提交**
+- [x] **Step 6: 提交**
 
 ```bash
 git add README.md README.zh-CN.md
@@ -1214,17 +1214,17 @@ git commit -m "docs: update README with release packaging artifacts, naming conv
 
 完成所有任务后，执行以下端到端验证：
 
-- [ ] **Windows 三制品验证：** 运行 `.\scripts\build-release.ps1 -Version "0.2.0"`，确认 `dist/` 目录包含：
+- [x] **Windows 三制品验证：** 运行 `.\scripts\build-release.ps1 -Version "0.2.0"`，确认 `dist/` 目录包含：
   - `repoharbor-v0.2.0-windows-x64-portable.exe`
   - `repoharbor-v0.2.0-windows-x64-portable.zip`
   - `repoharbor-v0.2.0-windows-x64-setup.exe`（如 ISCC.exe 可用）
 
-- [ ] **Linux 两制品验证：** 运行 `./scripts/build-release.sh --version 0.2.0`，确认 `dist/` 目录包含：
+- [x] **Linux 两制品验证：** 运行 `./scripts/build-release.sh --version 0.2.0`，确认 `dist/` 目录包含：
   - `repoharbor-v0.2.0-linux-x64.tar.gz`
   - `repoharbor-v0.2.0-linux-x64-portable.zip`
 
-- [ ] **制品命名规范验证：** 所有制品文件名符合 `repoharbor-v{version}-{platform}-{arch}-{variant}.{ext}`
+- [x] **制品命名规范验证：** 所有制品文件名符合 `repoharbor-v{version}-{platform}-{arch}-{variant}.{ext}`
 
-- [ ] **体积优化验证：** release 二进制体积比优化前减小 ≥ 40%
+- [x] **体积优化验证：** release 二进制体积比优化前减小 ≥ 40%
 
-- [ ] **debug 构建验证：** `cargo build -p repoharbor-server` 编译速度和体积与优化前一致
+- [x] **debug 构建验证：** `cargo build -p repoharbor-server` 编译速度和体积与优化前一致
