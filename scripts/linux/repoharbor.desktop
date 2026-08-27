@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=RepoHarbor
+Comment=GitHub Repository Mirror Tool
+Exec=/path/to/repoharbor-server --port 8080
+Terminal=true
+Type=Application
+Categories=Development;Network;
+MimeType=x-scheme-handler/repoharbor;
