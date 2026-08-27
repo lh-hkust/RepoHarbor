@@ -1,16 +1,19 @@
 # Subagent Progress Checkpoint: release-asset-classifier
 
 ## Current Task
-- **Plan Task:** Task 4: API 端点实现
-- **OpenSpec Task:** 3.1, 3.2, 3.3, 3.4
-- **Stage:** implementing
-- **BASE commit:** faafb24
+- **Plan Task:** Task 8: API 集成测试
+- **OpenSpec Task:** 5.1
+- **Stage:** dispatching
+- **BASE commit:** 0230870
 - **Started:** 2026-08-27
 
 ## Previous Tasks
 - Task 1: complete (commits f42516e..0ff25da, review clean)
 - Task 2: complete (commits 4a6e34a..6de8bd2, review clean)
 - Task 3: complete (commits 1cfcbc3..3c461b2, review-fix round 1/1 - 2 Important findings fixed)
+- Task 4: complete (commits faafb24..6b306bc, review clean)
+- Task 5: complete (commits e223aa3..b5bf3ec, DONE_WITH_CONCERNS - architectures optional)
+- Task 6+7: complete (commits 1091df7..0230870, review clean - LOW risk UI-only)
 
 ## Implementation
 - **Commit:** (pending)
@@ -27,3 +30,6 @@
 ## Notes
 - TDD mode: tdd
 - Build mode: subagent-driven-development
+- Known concerns to address in final review:
+  1. Os/Arch enums missing as_str() method (Task 4 used serde_json::to_value() workaround)
+  2. releaseArchitectureHint i18n text stale (mentions "auto-added to include patterns")
