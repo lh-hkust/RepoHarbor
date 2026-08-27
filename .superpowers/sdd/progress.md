@@ -9,17 +9,24 @@
 
 | Task | Description | Status | Reviewer |
 |------|-------------|--------|----------|
-| 1 | Database migration (v7 scheduler_enabled) | pending | - |
-| 2 | Backend model layer (Dock/DockPatch) | pending | - |
-| 3 | SQLite data layer (row_to_dock, update, LEFT JOIN) | pending | - |
-| 4 | Task manager layer (get_running_task_id_for_item) | pending | - |
-| 5 | API routes - dock update & task cancellation | pending | - |
-| 6 | API routes - scheduler status extension | pending | - |
-| 7 | Frontend types & API | pending | - |
-| 8 | Frontend i18n | pending | - |
-| 9 | Frontend UI component (toggle switch) | pending | - |
-| 10 | Full compilation verification | pending | - |
+| 1 | Database migration (v7 scheduler_enabled) | done | - |
+| 2 | Backend model layer (Dock/DockPatch) | done | - |
+| 3 | SQLite data layer (row_to_dock, update, LEFT JOIN) | done | - |
+| 4 | Task manager layer (get_running_task_id_for_item) | done | - |
+| 5 | API routes - dock update & task cancellation | done | - |
+| 6 | API routes - scheduler status extension | done | - |
+| 7 | Frontend types & API | done | - |
+| 8 | Frontend i18n | done | - |
+| 9 | Frontend UI component (toggle switch) | done | - |
+| 10 | Full compilation verification | done | - |
 | 11 | Integration verification | pending | - |
+
+## Verification Results
+
+- cargo build: PASS
+- cargo test: 126/126 PASS
+- npm run build: PASS
+- clippy: pre-existing warnings only, no new issues introduced
 
 ## Findings Log
 
