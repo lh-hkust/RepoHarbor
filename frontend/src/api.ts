@@ -3,6 +3,7 @@ import type {
   TaskSubmitResponse, TaskEvent, DirEntry, ValidateResponse,
   GitHubRelease, SchedulerStatus, TaskListResponse, LogsStats,
   ChecksumAction, DockEditPreview, DockUpdateResponse,
+  ClassifyResponse,
 } from './domain';
 
 const BASE = '/api';
@@ -120,6 +121,8 @@ export const api = {
   // Releases
   listReleases: (owner: string, repo: string) =>
     req<GitHubRelease[]>(`/releases/list?owner=${encodeURIComponent(owner)}&repo=${encodeURIComponent(repo)}`),
+  classifyReleases: (owner: string, repo: string, proxy?: string) =>
+    req<ClassifyResponse>('/releases/classify', { method: 'POST', body: JSON.stringify({ owner, repo, proxy }) }),
 
   // Settings (unchanged)
   getSettings: () => req<Settings>('/settings'),
