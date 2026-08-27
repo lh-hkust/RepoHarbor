@@ -1,10 +1,10 @@
 # Subagent Progress Checkpoint: release-asset-classifier
 
 ## Current Task
-- **Plan Task:** Task 8: API 集成测试
-- **OpenSpec Task:** 5.1
+- **Plan Task:** Task 10+11: 前端交互测试 + 文档更新
+- **OpenSpec Task:** 5.3, 6.1, 6.2, 6.3
 - **Stage:** dispatching
-- **BASE commit:** 0230870
+- **BASE commit:** 36e908c
 - **Started:** 2026-08-27
 
 ## Previous Tasks
@@ -14,16 +14,16 @@
 - Task 4: complete (commits faafb24..6b306bc, review clean)
 - Task 5: complete (commits e223aa3..b5bf3ec, DONE_WITH_CONCERNS - architectures optional)
 - Task 6+7: complete (commits 1091df7..0230870, review clean - LOW risk UI-only)
+- Task 8: complete (commit 36e908c, review clean - LOW risk test-only)
+- Task 9: complete (verified - 174 core tests pass, 22 classifier + 15 matches_platform)
 
 ## Implementation
 - **Commit:** (pending)
 - **Changed files:** (pending)
-- **RED evidence:** (pending)
-- **GREEN evidence:** (pending)
 
 ## Review
 - **review_mode:** standard
-- **Risk signals:** (pending implementer self-report)
+- **Risk signals:** (pending)
 - **Task-level review:** not triggered (pending risk assessment)
 - **Review-fix round:** 0/1
 
