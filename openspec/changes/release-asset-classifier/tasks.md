@@ -5,8 +5,8 @@
 - [x] 1.3 实现扩展名映射表 `EXTENSION_MAP`（.exe/.msi→Windows, .deb/.rpm/.AppImage→Linux, .dmg→macOS）
 - [x] 1.4 实现 OS 关键词表 `OS_KEYWORDS`（windows/win/win64→Windows, linux/gnu-linux→Linux, macos/mac/darwin/apple→macOS）
 - [x] 1.5 实现架构别名表 `ARCH_ALIASES`（x64/amd64/x86_64→x64, arm64/aarch64→arm64, x86/i386/i686/386→x86）
-- [ ] 1.6 实现 `classify_asset(name: &str) -> AssetClassification` 函数，按扩展名 > OS 关键词 > 架构别名优先级匹配
-- [ ] 1.7 编写单元测试覆盖所有 spec 场景（rust-analyzer-x86_64-pc-windows-msi.exe, node-v20-linux-arm64.tar.gz, Source code.zip, myapp.dmg 等）
+- [x] 1.6 实现 `classify_asset(name: &str) -> AssetClassification` 函数，按扩展名 > OS 关键词 > 架构别名优先级匹配
+- [x] 1.7 编写单元测试覆盖所有 spec 场景（rust-analyzer-x86_64-pc-windows-msi.exe, node-v20-linux-arm64.tar.gz, Source code.zip, myapp.dmg 等）
 
 ## 2. 后端 matches_platform 增强
 
