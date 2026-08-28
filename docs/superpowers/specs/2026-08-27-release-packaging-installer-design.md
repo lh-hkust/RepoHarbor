@@ -2,6 +2,8 @@
 comet_change: release-packaging-installer
 role: technical-design
 canonical_spec: openspec
+archived-with: 2026-08-28-release-packaging-installer
+status: final
 ---
 
 # Release Packaging Installer — 技术设计文档
@@ -308,3 +310,4 @@ echo "Press Ctrl+C to stop."
 | `scripts/linux/start.sh` | 新增 | Linux 启动脚本模板 |
 | `README.md` | 修改 | 下载安装说明 + 构建指南 |
 | `README.zh-CN.md` | 修改 | 对应中文内容 |
+
