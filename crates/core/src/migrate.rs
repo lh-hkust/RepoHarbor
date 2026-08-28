@@ -2,16 +2,6 @@ use sqlx::sqlite::SqlitePool;
 use sqlx::Row;
 use tracing;
 
-async fn get_applied_migration_versions(pool: &SqlitePool) -> Vec<i64> {
-    let result = sqlx::query("SELECT version FROM _sqlx_migrations ORDER BY version")
-        .fetch_all(pool)
-        .await;
-    match result {
-        Ok(rows) => rows.iter().map(|r| r.get::<i64, _>("version")).collect(),
-        Err(_) => vec![],
-    }
-}
-
 async fn delete_migration_record(pool: &SqlitePool, version: i64) -> Result<(), sqlx::Error> {
     sqlx::query("DELETE FROM _sqlx_migrations WHERE version = ?")
         .bind(version)
@@ -152,6 +142,16 @@ async fn run_data_migration_v5(pool: &SqlitePool) -> Result<(), sqlx::Error> {
         sqlx::query("ALTER TABLE sync_tasks ADD COLUMN progress_total INTEGER NOT NULL DEFAULT 0")
             .execute(pool).await?;
     }
+    if !ensure_column_exists(pool, "sync_tasks", "error_category").await {
+        sqlx::query("ALTER TABLE sync_tasks ADD COLUMN error_category TEXT")
+            .execute(pool).await?;
+    }
+    sqlx::query("CREATE INDEX IF NOT EXISTS idx_sync_tasks_started_at ON sync_tasks(started_at DESC)")
+        .execute(pool).await?;
+    sqlx::query("CREATE INDEX IF NOT EXISTS idx_sync_tasks_dock_id ON sync_tasks(dock_id)")
+        .execute(pool).await?;
+    sqlx::query("CREATE INDEX IF NOT EXISTS idx_sync_tasks_status ON sync_tasks(status)")
+        .execute(pool).await?;
     sqlx::query("CREATE INDEX IF NOT EXISTS idx_sync_tasks_source ON sync_tasks(source)")
         .execute(pool).await?;
     sqlx::query("CREATE INDEX IF NOT EXISTS idx_sync_tasks_cancel_requested ON sync_tasks(cancel_requested)")
@@ -225,29 +225,27 @@ pub async fn run_migrations(pool: &SqlitePool) -> Result<(), crate::error::DbErr
                 Ok(()) => tracing::info!("schema migrations applied after repair"),
                 Err(e) => {
                     tracing::error!(error = %e, "migration still failed after repair, falling back to data migration");
-                    run_data_migrations_fallback(pool).await?;
                 }
             }
         }
         Err(e) => {
             tracing::error!(error = %e, "schema migration failed, falling back to data migration");
-            run_data_migrations_fallback(pool).await?;
         }
     }
+
+    // Always run data migrations — they are idempotent (use ensure_column_exists)
+    // and handle column additions that SQL migrations cannot do idempotently
+    // (SQLite lacks ALTER TABLE ADD COLUMN IF NOT EXISTS).
+    run_data_migrations(pool).await?;
 
     Ok(())
 }
 
-async fn run_data_migrations_fallback(pool: &SqlitePool) -> Result<(), sqlx::Error> {
-    let applied_versions = get_applied_migration_versions(pool).await;
-    let current_version = applied_versions.iter().copied().max().unwrap_or(0);
-
+async fn run_data_migrations(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     for dm in DATA_MIGRATIONS {
-        if dm.version > current_version {
-            tracing::info!(version = dm.version, name = dm.name, "running data migration");
-            (dm.run)(pool).await?;
-            tracing::info!(version = dm.version, "data migration completed");
-        }
+        tracing::info!(version = dm.version, name = dm.name, "running data migration");
+        (dm.run)(pool).await?;
+        tracing::info!(version = dm.version, "data migration completed");
     }
     Ok(())
 }
