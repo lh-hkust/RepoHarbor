@@ -15,16 +15,17 @@
 AppName=RepoHarbor
 AppVersion={#Version}
 AppPublisher=RepoHarbor
-AppURL=https://github.com/nichuanfang/RepoHarbor
+AppPublisherURL=https://github.com/nichuanfang/RepoHarbor
 DefaultDirName={autopf}\RepoHarbor
 DefaultGroupName=RepoHarbor
+PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 OutputDir=..\..\dist
 OutputBaseFilename=repoharbor-v{#Version}-windows-x64-setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-ArchitecturesInstallIn64BitMode=x64
+ArchitecturesInstallIn64BitMode=x64os
 UninstallDisplayIcon={app}\repoharbor-server.exe
 
 ; Code signing (reserved for future use)

@@ -63,6 +63,8 @@ if (-not $SkipInstaller) {
         $isccPath = $isccCmd.Source
     } elseif (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe") {
         $isccPath = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+    } elseif (Test-Path "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") {
+        $isccPath = "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
     }
 }
 
