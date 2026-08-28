@@ -26,8 +26,9 @@ Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 ArchitecturesInstallIn64BitMode=x64os
-UninstallDisplayIcon={app}\repoharbor-server.exe
+UninstallDisplayIcon={app}\repoharbor.ico
 UninstallDisplayName=RepoHarbor
+SetupIconFile=repoharbor.ico
 
 ; Code signing (reserved for future use)
 ; SignTool=signtool
@@ -35,13 +36,14 @@ UninstallDisplayName=RepoHarbor
 
 [Files]
 Source: "..\..\target\release\repoharbor-server.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "repoharbor.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "start.bat"; DestDir: "{app}"; Flags: ignoreversion
 Source: "README.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\RepoHarbor"; Filename: "{app}\start.bat"; IconFilename: "{app}\repoharbor-server.exe"
+Name: "{group}\RepoHarbor"; Filename: "{app}\start.bat"; IconFilename: "{app}\repoharbor.ico"
 Name: "{group}\Uninstall RepoHarbor"; Filename: "{uninstallexe}"
-Name: "{commondesktop}\RepoHarbor"; Filename: "{app}\start.bat"; IconFilename: "{app}\repoharbor-server.exe"; Tasks: desktopicon
+Name: "{commondesktop}\RepoHarbor"; Filename: "{app}\start.bat"; IconFilename: "{app}\repoharbor.ico"; Tasks: desktopicon
 
 [Tasks]
 Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "附加选项:"
@@ -51,7 +53,7 @@ Name: "autostart"; Description: "开机自启动"; GroupDescription: "附加选�
 ; repoharbor:// protocol association
 Root: HKCU; Subkey: "Software\Classes\repoharbor"; ValueType: string; ValueName: ""; ValueData: "URL:RepoHarbor Protocol"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\repoharbor"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
-Root: HKCU; Subkey: "Software\Classes\repoharbor\DefaultIcon"; ValueType: string; ValueData: "{app}\repoharbor-server.exe,0"
+Root: HKCU; Subkey: "Software\Classes\repoharbor\DefaultIcon"; ValueType: string; ValueData: "{app}\repoharbor.ico,0"
 Root: HKCU; Subkey: "Software\Classes\repoharbor\shell\open\command"; ValueType: string; ValueData: "{app}\repoharbor-server.exe ""%1"""
 
 ; Autostart (optional, via Tasks)
