@@ -24,6 +24,10 @@ tracing-subscriber = { workspace = true }
 cron = { workspace = true }
 async-stream = "0.3"
 tokio-stream = "0.1"
+tray-icon = "0.24"
+webbrowser = "1"
+image = { version = "0.25", default-features = false, features = ["ico"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
 
 [dev-dependencies]
 tempfile = { workspace = true }
