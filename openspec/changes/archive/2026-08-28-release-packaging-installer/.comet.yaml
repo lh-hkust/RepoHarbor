@@ -18,7 +18,7 @@ verification_report: docs/superpowers/reports/2026-08-27-release-packaging-insta
 branch_status: handled
 created_at: 2026-08-27
 verified_at: 2026-08-27
-archived: false
+archived: true
 direct_override: null
 handoff_context: openspec/changes/release-packaging-installer/.comet/handoff/design-context.json
 handoff_hash: 43f3258c6cf3cc61286641c0273613cd64e24b6ff5ef2ebf4d83632db163462d
