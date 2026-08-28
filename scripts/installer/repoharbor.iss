@@ -18,7 +18,7 @@ AppPublisher=RepoHarbor
 AppPublisherURL=https://github.com/nichuanfang/RepoHarbor
 DefaultDirName={autopf}\RepoHarbor
 DefaultGroupName=RepoHarbor
-PrivilegesRequired=lowest
+PrivilegesRequired=admin
 PrivilegesRequiredOverridesAllowed=dialog
 OutputDir=..\..\dist
 OutputBaseFilename=repoharbor-v{#Version}-windows-x64-setup
@@ -27,6 +27,7 @@ SolidCompression=yes
 WizardStyle=modern
 ArchitecturesInstallIn64BitMode=x64os
 UninstallDisplayIcon={app}\repoharbor-server.exe
+UninstallDisplayName=RepoHarbor
 
 ; Code signing (reserved for future use)
 ; SignTool=signtool
@@ -40,7 +41,7 @@ Source: "README.txt"; DestDir: "{app}"; Flags: ignoreversion
 [Icons]
 Name: "{group}\RepoHarbor"; Filename: "{app}\start.bat"; IconFilename: "{app}\repoharbor-server.exe"
 Name: "{group}\Uninstall RepoHarbor"; Filename: "{uninstallexe}"
-Name: "{commondesktop}\RepoHarbor"; Filename: "{app}\start.bat"; Tasks: desktopicon
+Name: "{commondesktop}\RepoHarbor"; Filename: "{app}\start.bat"; IconFilename: "{app}\repoharbor-server.exe"; Tasks: desktopicon
 
 [Tasks]
 Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "附加选项:"

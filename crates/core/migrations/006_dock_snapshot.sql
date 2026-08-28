@@ -1,2 +1,1 @@
--- Add dock_snapshot column to sync_tasks for historical dock config
-ALTER TABLE sync_tasks ADD COLUMN dock_snapshot TEXT;
+-- Column addition (dock_snapshot) handled by data migration (run_data_migration_v6) for idempotency.
