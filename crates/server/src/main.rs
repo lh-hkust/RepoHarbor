@@ -51,9 +51,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 TrayAction::Restart => {
                     shutdown_clone.store(true, Ordering::SeqCst);
-                    let _ = std::process::Command::new(
-                        std::env::current_exe().unwrap()
-                    ).spawn();
+                    if let Ok(exe) = std::env::current_exe() {
+                        let _ = std::process::Command::new(exe).spawn();
+                    }
                 }
             }
         }
@@ -91,7 +91,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .layer(TraceLayer::new_for_http());
     let addr = format!("0.0.0.0:{}", port);
     tracing::info!("listening on {}", addr);
-    let listener = tokio::net::TcpListener::bind(&addr).await?;
+    let listener = {
+        let mut last_err: Option<std::io::Error> = None;
+        let mut listener: Option<tokio::net::TcpListener> = None;
+        for attempt in 0..3 {
+            match tokio::net::TcpListener::bind(&addr).await {
+                Ok(l) => { listener = Some(l); break; }
+                Err(e) => {
+                    tracing::warn!("Attempt {} to bind {} — {}", attempt + 1, addr, e);
+                    last_err = Some(e);
+                    if attempt < 2 { tokio::time::sleep(Duration::from_secs(1)).await; }
+                }
+            }
+        }
+        listener.ok_or_else(|| Box::new(last_err.unwrap()) as Box<dyn std::error::Error>)?
+    };
 
     axum::serve(listener, app)
         .with_graceful_shutdown(tray::shutdown_signal(shutdown_flag.clone()))
