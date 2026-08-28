@@ -37,6 +37,8 @@ SetupIconFile=repoharbor.ico
 [Files]
 Source: "..\..\target\release\repoharbor-server.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "repoharbor.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "repoharbor-syncing.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "repoharbor-error.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "start.bat"; DestDir: "{app}"; Flags: ignoreversion
 Source: "README.txt"; DestDir: "{app}"; Flags: ignoreversion
 
