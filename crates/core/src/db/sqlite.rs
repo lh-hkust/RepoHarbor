@@ -72,8 +72,8 @@ impl SyncItemRepository for SqliteRepository {
         let excludes = serde_json::to_string(&item.exclude_patterns).unwrap_or_default();
         let release_filter = item.release_filter.as_ref().map(|f| serde_json::to_string(f).unwrap_or_default());
         sqlx::query(r#"INSERT INTO sync_items
-               (id, repo_id, dock_id, item_type, branch, source_path, mirror, proxy, exclude_patterns, release_filter, local_path_override, sync_frequency)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"#)
+               (id, source_url, repo_url, repo_id, dock_id, item_type, branch, source_path, mirror, proxy, exclude_patterns, release_filter, local_path_override, sync_frequency)
+               VALUES (?, '', '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"#)
             .bind(&id).bind(&item.repo_id).bind(&item.dock_id).bind(&item.item_type)
             .bind(&item.branch).bind(&item.source_path).bind(item.mirror)
             .bind(&item.proxy).bind(&excludes).bind(&release_filter)
