@@ -2,6 +2,7 @@
 change: release-packaging-installer
 design-doc: docs/superpowers/specs/2026-08-27-release-packaging-installer-design.md
 base-ref: ee3d5619491e0e64ee1b6e1bd72b010b6327b055
+archived-with: 2026-08-28-release-packaging-installer
 ---
 
 # Release Packaging Installer 实现计划
@@ -26,6 +27,7 @@ base-ref: ee3d5619491e0e64ee1b6e1bd72b010b6327b055
 - 前端通过 `rust-embed` 编译时嵌入，无独立静态资源文件
 - 运行时数据存储在 `%APPDATA%\repoharbor\`（Windows）或 `~/.local/share/repoharbor/`（Linux）
 
+archived-with: 2026-08-28-release-packaging-installer
 ---
 
 ## File Structure
@@ -43,6 +45,7 @@ base-ref: ee3d5619491e0e64ee1b6e1bd72b010b6327b055
 | `README.md` | 修改 | 下载安装说明 + 构建指南更新 |
 | `README.zh-CN.md` | 修改 | 对应中文内容更新 |
 
+archived-with: 2026-08-28-release-packaging-installer
 ---
 
 ## Task 1: Cargo Profile 体积优化
@@ -116,6 +119,7 @@ git add Cargo.toml
 git commit -m "perf: add release profile with strip, LTO, opt-level=z, codegen-units=1"
 ```
 
+archived-with: 2026-08-28-release-packaging-installer
 ---
 
 ## Task 2: Windows 安装版支持文件
@@ -204,6 +208,7 @@ git add scripts/installer/start.bat scripts/installer/README.txt
 git commit -m "feat: add installer support files (start.bat, README.txt)"
 ```
 
+archived-with: 2026-08-28-release-packaging-installer
 ---
 
 ## Task 3: Inno Setup 安装向导脚本
@@ -330,6 +335,7 @@ git add scripts/installer/repoharbor.iss
 git commit -m "feat: add Inno Setup installer script with shortcuts, protocol association, autostart, data dir init, uninstall cleanup"
 ```
 
+archived-with: 2026-08-28-release-packaging-installer
 ---
 
 ## Task 4: Linux 桌面集成文件
@@ -394,6 +400,7 @@ git add scripts/linux/repoharbor.desktop scripts/linux/start.sh
 git commit -m "feat: add Linux desktop integration files (.desktop template, start.sh)"
 ```
 
+archived-with: 2026-08-28-release-packaging-installer
 ---
 
 ## Task 5: 重构 Windows 构建脚本
@@ -716,6 +723,7 @@ git add scripts/build-release.ps1
 git commit -m "feat: refactor build-release.ps1 for multi-artifact output (portable exe, portable zip, setup exe)"
 ```
 
+archived-with: 2026-08-28-release-packaging-installer
 ---
 
 ## Task 6: 重构 Linux 构建脚本
@@ -1043,6 +1051,7 @@ git add scripts/build-release.sh
 git commit -m "feat: refactor build-release.sh for multi-artifact output (.tar.gz + portable zip)"
 ```
 
+archived-with: 2026-08-28-release-packaging-installer
 ---
 
 ## Task 7: README 文档更新
@@ -1208,6 +1217,7 @@ git add README.md README.zh-CN.md
 git commit -m "docs: update README with release packaging artifacts, naming convention, and build guide"
 ```
 
+archived-with: 2026-08-28-release-packaging-installer
 ---
 
 ## 验证清单
@@ -1228,3 +1238,4 @@ git commit -m "docs: update README with release packaging artifacts, naming conv
 - [x] **体积优化验证：** release 二进制体积比优化前减小 ≥ 40%
 
 - [x] **debug 构建验证：** `cargo build -p repoharbor-server` 编译速度和体积与优化前一致
+
