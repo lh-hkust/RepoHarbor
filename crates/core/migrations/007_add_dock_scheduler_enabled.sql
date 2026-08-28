@@ -1,2 +1,1 @@
--- Add scheduler_enabled column to docks
-ALTER TABLE docks ADD COLUMN scheduler_enabled INTEGER NOT NULL DEFAULT 1;
+-- Column addition (scheduler_enabled) handled by data migration (run_data_migration_v7) for idempotency.
