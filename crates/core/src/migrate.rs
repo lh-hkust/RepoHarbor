@@ -2,15 +2,6 @@ use sqlx::sqlite::SqlitePool;
 use sqlx::Row;
 use tracing;
 
-async fn delete_migration_record(pool: &SqlitePool, version: i64) -> Result<(), sqlx::Error> {
-    sqlx::query("DELETE FROM _sqlx_migrations WHERE version = ?")
-        .bind(version)
-        .execute(pool)
-        .await?;
-    tracing::warn!(version, "deleted stale migration record");
-    Ok(())
-}
-
 async fn ensure_column_exists(pool: &SqlitePool, table: &str, column: &str) -> bool {
     let result = sqlx::query(&format!("PRAGMA table_info({})", table))
         .fetch_all(pool)
@@ -219,12 +210,15 @@ pub async fn run_migrations(pool: &SqlitePool) -> Result<(), crate::error::DbErr
             tracing::info!("schema migrations applied successfully");
         }
         Err(sqlx::migrate::MigrateError::VersionMismatch(id)) => {
-            tracing::warn!(version = id, "migration version mismatch, deleting stale record and retrying");
-            delete_migration_record(pool, id as i64).await?;
+            tracing::warn!(version = id, "migration version mismatch, clearing ALL migration records and retrying");
+            sqlx::query("DELETE FROM _sqlx_migrations")
+                .execute(pool)
+                .await?;
+            tracing::info!("cleared all migration records, retrying schema migration");
             match migrator.run(pool).await {
-                Ok(()) => tracing::info!("schema migrations applied after repair"),
+                Ok(()) => tracing::info!("schema migrations applied after clearing records"),
                 Err(e) => {
-                    tracing::error!(error = %e, "migration still failed after repair, falling back to data migration");
+                    tracing::error!(error = %e, "migration still failed after clearing records, falling back to data migration only");
                 }
             }
         }
