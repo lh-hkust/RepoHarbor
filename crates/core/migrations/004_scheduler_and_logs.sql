@@ -1,5 +1,3 @@
-ALTER TABLE sync_tasks ADD COLUMN error_category TEXT;
-
-CREATE INDEX IF NOT EXISTS idx_sync_tasks_started_at ON sync_tasks(started_at DESC);
-CREATE INDEX IF NOT EXISTS idx_sync_tasks_dock_id ON sync_tasks(dock_id);
-CREATE INDEX IF NOT EXISTS idx_sync_tasks_status ON sync_tasks(status);
+-- crates/core/migrations/004_scheduler_and_logs.sql
+-- Indexes are created by data migration (run_data_migration_v5) for idempotency.
+-- SQLite does not support CREATE INDEX IF NOT EXISTS on non-existent tables.
