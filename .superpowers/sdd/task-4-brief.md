@@ -1,104 +1,151 @@
-### Task 4: 后端 — API checksum_action 参数与 400 校验
+### Task 4: Modify main.rs for Full Integration
 
 **Files:**
-- Modify: `crates/server/src/routes/releases.rs:29-51` (SyncReleasesRequest + sync_releases handler)
-- Modify: `crates/server/src/routes/sync.rs:37-61` (ExecuteRequest + execute handler)
-- Modify: `crates/core/src/task_manager.rs` (RunningTask, submit_release, run_release_worker, execute_release_phases)
-- Modify: `crates/server/src/scheduler_loop.rs` (scheduler_tick)
+- Modify: `crates/server/src/main.rs` (currently 37 lines, full rewrite)
 
 **Interfaces:**
-- Consumes: `ChecksumAction` from Task 1
-- Produces: `POST /api/releases/sync` accepts `checksum_action` field; `POST /api/sync/execute` accepts `checksum_action` query param
-- Produces: `submit_release` accepts `checksum_action: Option<ChecksumAction>`
-- Produces: Scheduler calls `submit_release` for release items
+- Consumes: `spawn_tray_thread()`, `TrayCommand`, `TrayAction`, `ServiceStatus`, `shutdown_signal()` from Tasks 2-3
+- Produces: Modified `main()` with tray, graceful shutdown, and task wait
 
-- [ ] **Step 1: Add checksum_action to SyncReleasesRequest**
+- [ ] **Step 1: Rewrite main.rs**
 
-In `crates/server/src/routes/releases.rs`, update `SyncReleasesRequest`:
+Replace the entire content of `crates/server/src/main.rs`:
 
 ```rust
-#[derive(Deserialize)]
-pub struct SyncReleasesRequest {
-    pub item_id: String,
-    pub checksum_action: Option<String>,
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+use repoharbor_server::tray::{self, TrayAction, TrayCommand};
+use repoharbor_server::{state::AppState, routes};
+use tower_http::cors::CorsLayer;
+use tower_http::trace::TraceLayer;
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    tracing_subscriber::fmt()
+        .with_env_filter(tracing_subscriber::EnvFilter::from_default_env()
+            .add_directive("repoharbor_server=debug".parse()?)
+            .add_directive("tower_http=debug".parse()?))
+        .init();
+
+    let port: u16 = std::env::args().position(|a| a == "--port")
+        .and_then(|i| std::env::args().nth(i + 1))
+        .and_then(|s| s.parse().ok()).unwrap_or(8080);
+
+    let state = Arc::new(AppState::new().await?);
+    let shutdown_flag = Arc::new(AtomicBool::new(false));
+
+    repoharbor_server::scheduler_loop::cleanup_orphaned_tasks(&state).await;
+
+    let icon_dir = std::env::current_exe()?
+        .parent()
+        .ok_or("Cannot determine exe directory")?
+        .to_path_buf();
+
+    let (tray_cmd_tx, mut tray_action_rx) = match tray::spawn_tray_thread(&icon_dir) {
+        Ok(result) => result,
+        Err(e) => {
+            tracing::warn!("Failed to spawn tray icon: {}. Running without tray.", e);
+            let (cmd_tx, _) = tokio::sync::mpsc::channel::<TrayCommand>(1);
+            let (_, action_rx) = tokio::sync::mpsc::channel::<TrayAction>(1);
+            (cmd_tx, action_rx)
+        }
+    };
+
+    let shutdown_clone = shutdown_flag.clone();
+    tokio::spawn(async move {
+        while let Some(action) = tray_action_rx.recv().await {
+            match action {
+                TrayAction::OpenBrowser => {
+                    let url = format!("http://localhost:{}", port);
+                    let _ = webbrowser::open(&url);
+                }
+                TrayAction::Stop => {
+                    shutdown_clone.store(true, Ordering::SeqCst);
+                }
+                TrayAction::Restart => {
+                    shutdown_clone.store(true, Ordering::SeqCst);
+                    let _ = std::process::Command::new(
+                        std::env::current_exe().unwrap()
+                    ).spawn();
+                }
+            }
+        }
+    });
+
+    let shutdown_clone2 = shutdown_flag.clone();
+    tokio::spawn(async move {
+        let _ = tokio::signal::ctrl_c().await;
+        shutdown_clone2.store(true, Ordering::SeqCst);
+    });
+
+    let sched_state = state.clone();
+    let sched_shutdown = shutdown_flag.clone();
+    let sched_tray_tx = tray_cmd_tx.clone();
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(Duration::from_secs(60));
+        loop {
+            interval.tick().await;
+            if sched_shutdown.load(Ordering::SeqCst) {
+                break;
+            }
+            repoharbor_server::scheduler_loop::scheduler_tick(&sched_state).await;
+            let running = sched_state.task_manager.running_count().await;
+            let status = if running > 0 {
+                tray::ServiceStatus::Syncing
+            } else {
+                tray::ServiceStatus::Idle
+            };
+            let _ = sched_tray_tx.send(TrayCommand::UpdateStatus(status)).await;
+        }
+    });
+
+    let app = routes::create_router(state.clone())
+        .layer(CorsLayer::permissive())
+        .layer(TraceLayer::new_for_http());
+    let addr = format!("0.0.0.0:{}", port);
+    tracing::info!("listening on {}", addr);
+    let listener = tokio::net::TcpListener::bind(&addr).await?;
+
+    axum::serve(listener, app)
+        .with_graceful_shutdown(tray::shutdown_signal(shutdown_flag.clone()))
+        .await?;
+
+    let task_mgr = state.task_manager.clone();
+    let _ = tokio::time::timeout(
+        Duration::from_secs(30),
+        async {
+            while task_mgr.running_count().await > 0 {
+                tokio::time::sleep(Duration::from_millis(500)).await;
+            }
+        },
+    ).await;
+
+    let _ = tray_cmd_tx.send(TrayCommand::Shutdown).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+
+    Ok(())
 }
 ```
 
-- [ ] **Step 2: Pass checksum_action through to task manager**
+- [ ] **Step 2: Verify compilation**
 
-Add a new field to `RunningTask` in `crates/core/src/task_manager.rs`:
+Run: `cargo check -p repoharbor-server`
+Expected: PASS (no errors)
 
-```rust
-#[derive(Clone)]
-struct RunningTask {
-    item_id: String,
-    cancel_token: CancellationToken,
-    started_at: DateTime<Utc>,
-    task_id: String,
-    source: String,
-    checksum_action: Option<ChecksumAction>,
-}
-```
+- [ ] **Step 3: Run all tests**
 
-Update `submit_release` in the `TaskManager` trait to accept an optional action:
+Run: `cargo test`
+Expected: All tests pass (174+ tests)
 
-```rust
-async fn submit_release(&self, item_id: String, source: TaskSource, checksum_action: Option<ChecksumAction>) -> Result<String, TaskError>;
-```
+- [ ] **Step 4: Release build**
 
-In `InMemoryTaskManager::submit_release`, store the action in `RunningTask` and pass to `run_release_worker`.
+Run: `cargo build --release -p repoharbor-server`
+Expected: PASS (produces `target/release/repoharbor-server.exe`)
 
-Update `run_release_worker` signature to accept `checksum_action: Option<ChecksumAction>` and pass to `execute_release_phases`.
-
-Update `execute_release_phases` signature to accept `checksum_action: Option<ChecksumAction>`. In `execute_release_phases`, determine the effective action:
-
-```rust
-let effective_action = checksum_action.or_else(|| {
-    self.settings.read().unwrap_or_else(|e| e.into_inner())
-        .scheduled_checksum_action
-        .as_deref()
-        .and_then(|s| match s {
-            "overwrite" => Some(ChecksumAction::Overwrite),
-            "keep_existing" => Some(ChecksumAction::KeepExisting),
-            "skip_mismatched" => Some(ChecksumAction::SkipMismatched),
-            _ => Some(ChecksumAction::SkipMismatched),
-        })
-});
-```
-
-And pass `effective_action` to `sync_releases`.
-
-- [ ] **Step 3: Update the releases route handler to parse and pass checksum_action**
-
-In `crates/server/src/routes/releases.rs`, update `sync_releases` handler to parse `checksum_action` from the request and pass to `submit_release`.
-
-- [ ] **Step 4: Fix scheduler_loop caller**
-
-In `crates/server/src/scheduler_loop.rs`, update `scheduler_tick` to call `submit_release` for release items (passing `None` for checksum_action, which will fall back to the scheduled setting):
-
-```rust
-let result = if item.item_type == "release" {
-    state.task_manager.submit_release(
-        item.id.clone(),
-        TaskSource::Scheduler,
-        None,
-    ).await
-} else {
-    state.task_manager.submit(
-        item.id.clone(),
-        TaskSource::Scheduler,
-    ).await
-};
-```
-
-- [ ] **Step 5: Run full test suite**
-
-Run: `cargo test -- 2>&1 | Select-Object -Last 30`
-Expected: All tests PASS
-
-- [ ] **Step 6: Commit**
+- [ ] **Step 5: Commit**
 
 ```bash
-git add crates/server/src/routes/releases.rs crates/core/src/task_manager.rs crates/server/src/scheduler_loop.rs
-git commit -m "feat: add checksum_action to release sync API and scheduler"
+git add crates/server/src/main.rs
+git commit -m "feat: integrate tray icon, graceful shutdown, and task wait in main"
 ```

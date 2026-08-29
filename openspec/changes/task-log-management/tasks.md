@@ -1,0 +1,48 @@
+## 1. 后端清理逻辑修改
+
+- [ ] 1.1 在 `crates/core/src/repository.rs` 的 `TaskRepository` trait 中新增 `cleanup_tasks_with_filter` 方法签名
+- [ ] 1.2 在 `crates/core/src/db/sqlite.rs` 中实现 `cleanup_tasks_with_filter`：支持 dock_id、start_date、end_date、status、source 筛选
+- [ ] 1.3 实现 `cleanup_tasks_preview` 方法：返回将删除的记录数量但不实际删除（dry_run）
+- [ ] 1.4 修改现有 `cleanup_old_tasks` 保持不变（作为自动清理的兜底策略）
+
+## 2. 自动清理集成
+
+- [ ] 2.1 在 `Settings` 结构体中新增 `log_auto_cleanup_interval: u32` 字段（默认 300 秒）
+- [ ] 2.2 在 `crates/server/src/scheduler_loop.rs` 的 `scheduler_tick` 中新增自动清理调用
+- [ ] 2.3 实现累计间隔判断：使用 `AtomicU64` 或 `Instant` 记录上次清理时间，达到间隔时执行
+- [ ] 2.4 自动清理通过 tracing 记录清理的日志数量
+
+## 3. API 修改
+
+- [ ] 3.1 修改 `POST /api/logs/cleanup`：解析可选的筛选参数 `{ dock_id, start_date, end_date, status, source, dry_run }`
+- [ ] 3.2 无筛选参数时执行默认天数+数量策略清理
+- [ ] 3.3 有筛选参数时调用 `cleanup_tasks_with_filter`
+- [ ] 3.4 `dry_run: true` 时调用 `cleanup_tasks_preview` 返回 `{ would_delete: N }`
+- [ ] 3.5 正常清理返回 `{ deleted: N }`
+
+## 4. 前端 UI——独立日志管理标签页
+
+- [ ] 4.1 在 `frontend/src/api.ts` 中修改 `cleanupLogs()` 方法支持筛选参数
+- [ ] 4.2 在 `frontend/src/domain.ts` 中新增 `LogCleanupFilter` 接口
+- [ ] 4.3 在 `SettingsView.tsx` 中新增"日志管理"标签页，与其他标签页风格统一
+- [ ] 4.4 实现渡口下拉选择器（从现有渡口列表加载）
+- [ ] 4.5 实现时间范围日期选择器（开始日期 + 结束日期）
+- [ ] 4.6 实现状态多选（success/failed/cancelled/interrupted）
+- [ ] 4.7 实现来源下拉选择（manual/scheduler）
+- [ ] 4.8 实现"预览清理"按钮：调用 dry_run API 显示将删除的数量
+- [ ] 4.9 实现"确认清理"按钮：用户确认后执行实际清理
+- [ ] 4.10 在标签页中新增自动清理间隔设置输入框
+- [ ] 4.11 在标签页中保留现有的日志保留天数/数量设置（从"程序"标签页迁移）
+
+## 5. 测试与验证
+
+- [ ] 5.1 编写单元测试：`cleanup_tasks_with_filter` 各筛选参数组合
+- [ ] 5.2 编写单元测试：`cleanup_tasks_preview` 返回正确数量
+- [ ] 5.3 编写单元测试：自动清理间隔判断逻辑
+- [ ] 5.4 手动测试：按渡口筛选清理
+- [ ] 5.5 手动测试：按时间范围筛选清理
+- [ ] 5.6 手动测试：按状态筛选清理
+- [ ] 5.7 手动测试：预览模式不实际删除
+- [ ] 5.8 手动测试：自动清理按间隔执行
+- [ ] 5.9 运行 `cargo build --release -p repoharbor-server` 确认编译通过
+- [ ] 5.10 运行 `cargo test` 确认所有测试通过
