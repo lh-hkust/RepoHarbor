@@ -1,6 +1,6 @@
 workflow: full
 language: zh-CN
-phase: verify
+phase: archive
 context_compression: off
 build_mode: subagent-driven-development
 build_pause: null
@@ -13,12 +13,12 @@ auto_transition: true
 base_ref: 77f67d8f4614ecb84a370ce0c179abbb04a0cb42
 design_doc: docs/superpowers/specs/2026-08-28-background-daemon-tray-design.md
 plan: docs/superpowers/plans/2026-08-28-background-daemon-tray.md
-verify_result: pending
+verify_result: pass
 verification_report: docs/superpowers/reports/2026-08-29-background-daemon-tray-verify.md
 branch_status: handled
 created_at: 2026-08-28
-verified_at: null
-archived: false
+verified_at: 2026-08-29
+archived: true
 direct_override: null
 handoff_context: openspec/changes/background-daemon-tray/.comet/handoff/design-context.json
 handoff_hash: c8ca36b53346ae724229e32370443fee7c768a4065f20e614cc35202182cb365
