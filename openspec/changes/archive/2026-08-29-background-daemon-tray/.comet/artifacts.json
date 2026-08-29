@@ -4,5 +4,6 @@
   "openspec_tasks": "openspec/changes/background-daemon-tray/tasks.md",
   "openspec_delta_spec": "openspec/changes/background-daemon-tray/specs/background-daemon/spec.md",
   "handoff_context": "openspec/changes/background-daemon-tray/.comet/handoff/design-context.json",
-  "handoff_markdown": "openspec/changes/background-daemon-tray/.comet/handoff/design-context.md"
+  "handoff_markdown": "openspec/changes/background-daemon-tray/.comet/handoff/design-context.md",
+  "archive_directory": "openspec/changes/archive/2026-08-29-background-daemon-tray"
 }

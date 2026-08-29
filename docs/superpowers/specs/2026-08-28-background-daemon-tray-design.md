@@ -2,6 +2,8 @@
 comet_change: background-daemon-tray
 role: technical-design
 canonical_spec: openspec
+archived-with: 2026-08-29-background-daemon-tray
+status: final
 ---
 
 # Design Doc: Background Daemon + System Tray
@@ -368,3 +370,4 @@ No other new dependencies. `tokio::signal` and `std::process::Command` are alrea
 | Tray thread blocks forever | `recv_timeout(100ms)` prevents blocking, checks shutdown command |
 | Process killed via Task Manager | Next startup: `cleanup_orphaned_tasks` handles interrupted tasks |
 | Status icon files missing at runtime | Fallback to base icon if variant not found |
+
