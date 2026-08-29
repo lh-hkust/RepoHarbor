@@ -1,0 +1,8 @@
+{
+  "openspec_proposal": "openspec/changes/background-daemon-tray/proposal.md",
+  "openspec_design": "openspec/changes/background-daemon-tray/design.md",
+  "openspec_tasks": "openspec/changes/background-daemon-tray/tasks.md",
+  "openspec_delta_spec": "openspec/changes/background-daemon-tray/specs/background-daemon/spec.md",
+  "handoff_context": "openspec/changes/background-daemon-tray/.comet/handoff/design-context.json",
+  "handoff_markdown": "openspec/changes/background-daemon-tray/.comet/handoff/design-context.md"
+}
