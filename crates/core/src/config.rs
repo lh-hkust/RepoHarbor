@@ -25,6 +25,8 @@ pub struct ConfigSettings {
     #[serde(rename = "logRetentionDays", default = "default_log_retention_days")] pub log_retention_days: u32,
     #[serde(rename = "logRetentionCount", default = "default_log_retention_count")] pub log_retention_count: u32,
     #[serde(rename = "wizardCompleted")] pub wizard_completed: Option<String>,
+    #[serde(rename = "listenPort")] pub listen_port: Option<u16>,
+    #[serde(rename = "autoStart")] pub auto_start: Option<bool>,
 }
 fn default_cache_ttl() -> u32 { 7 }
 fn default_pause_timeout() -> u32 { 24 }
@@ -185,5 +187,7 @@ pub fn config_to_settings(config: &Config) -> Settings {
         language: config.settings.language.clone(), font_size: config.settings.font_size.clone(),
         log_retention_days: config.settings.log_retention_days, log_retention_count: config.settings.log_retention_count, wizard_completed: config.settings.wizard_completed.clone(),
         scheduled_checksum_action: Some("skip_mismatched".to_string()),
+        listen_port: config.settings.listen_port,
+        auto_start: config.settings.auto_start,
     }
 }
