@@ -1037,7 +1037,7 @@ git commit -m "feat: add restart API endpoint and autostart integration in setti
 - Produces: `api.restartServer()` — Task 7 UI 依赖
 - Produces: i18n keys `runtimeSettings`, `listenPort`, `autoStart`, `dataPath`, `saveAndRestart`, `restartingIn`, `reconnectHint` — Task 7 UI 依赖
 
-- [ ] **Step 1: Add new fields to Settings interface**
+- [x] **Step 1: Add new fields to Settings interface**
 
 在 `frontend/src/domain.ts:79-89`，在 `scheduled_checksum_action` 字段后添加：
 
@@ -1057,7 +1057,7 @@ export interface Settings {
 }
 ```
 
-- [ ] **Step 2: Add restartServer to api.ts**
+- [x] **Step 2: Add restartServer to api.ts**
 
 在 `frontend/src/api.ts:128-129`，在 `updateSettings` 行后添加：
 
@@ -1068,7 +1068,7 @@ export interface Settings {
   restartServer: () => req<{ status: string }>('/settings/restart', { method: 'POST' }),
 ```
 
-- [ ] **Step 3: Add i18n keys — English**
+- [x] **Step 3: Add i18n keys — English**
 
 在 `frontend/src/i18n.ts` 的 `en` 对象中，在 `dockSnapshot` 行后（闭合 `},` 前）添加：
 
@@ -1085,7 +1085,7 @@ export interface Settings {
     browse: 'Browse',
 ```
 
-- [ ] **Step 4: Add i18n keys — Chinese**
+- [x] **Step 4: Add i18n keys — Chinese**
 
 在 `frontend/src/i18n.ts` 的 `zh` 对象中，在 `dockSnapshot` 行后（闭合 `},` 前）添加：
 
@@ -1102,12 +1102,12 @@ export interface Settings {
     browse: '浏览',
 ```
 
-- [ ] **Step 5: Verify TypeScript compilation**
+- [x] **Step 5: Verify TypeScript compilation**
 
 Run: `cd frontend && npx tsc --noEmit`
 Expected: PASS — no type errors
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add frontend/src/domain.ts frontend/src/api.ts frontend/src/i18n.ts

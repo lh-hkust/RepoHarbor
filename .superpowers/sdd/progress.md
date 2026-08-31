@@ -15,6 +15,6 @@
 | 3 | AppState 适配与端口读取 | complete | f5493d8 | clean (spec ✅, quality approved, 1 minor noted) |
 | 4 | 数据路径迁移 | complete | e33e762 | clean (spec ✅, quality approved, 4 minor noted) |
 | 5 | 设置 API 与重启端点 | complete | 4c725b9 | clean (spec ✅, quality approved, 1 important + 3 minor noted) |
-| 6 | 前端类型与 API | pending | | |
+| 6 | 前端类型与 API | complete | b003e44 | clean (spec ✅, quality approved, no issues) |
 | 7 | 前端运行时设置 UI | pending | | |
 | 8 | 编译验证与测试 | pending | | |
