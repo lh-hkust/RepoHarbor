@@ -45,7 +45,7 @@ base-ref: 0c98a9241db01441b864186225fd9c95d63cea68
 **Interfaces:**
 - Produces: `tierInstant`, `tierSaveRequired`, `tierRestartRequired`, `instantSaveFailed` 四个 TranslationKey
 
-- [ ] **Step 1: 在 en 区域添加文案**
+- [x] **Step 1: 在 en 区域添加文案**
 
 在 `frontend/src/i18n.ts` 的 `en` 对象中，`browse: 'Browse',` 之后添加：
 
@@ -57,7 +57,7 @@ base-ref: 0c98a9241db01441b864186225fd9c95d63cea68
     instantSaveFailed: 'Failed to save setting, reverted',
 ```
 
-- [ ] **Step 2: 在 zh 区域添加文案**
+- [x] **Step 2: 在 zh 区域添加文案**
 
 在 `frontend/src/i18n.ts` 的 `zh` 对象中，`browse: '浏览',` 之后添加：
 
@@ -69,12 +69,12 @@ base-ref: 0c98a9241db01441b864186225fd9c95d63cea68
     instantSaveFailed: '设置保存失败，已恢复原值',
 ```
 
-- [ ] **Step 3: 验证编译通过**
+- [x] **Step 3: 验证编译通过**
 
 Run: `npm run build`
 Expected: 编译成功，无错误
 
-- [ ] **Step 4: 提交**
+- [x] **Step 4: 提交**
 
 ```bash
 git add frontend/src/i18n.ts
@@ -93,7 +93,7 @@ git commit -m "feat(settings): add tier label and instant save i18n strings"
 - Consumes: `api.updateSettings` (已有), `setLang` (来自 useConfig), `t` (来自 useConfig), `onToast` (props)
 - Produces: `handleInstantSave(key: string, value: any): Promise<void>` — 即时保存函数，后续 Task 3 不直接使用但逻辑上被 handleProgramSave/handleAdvancedSave 拆分依赖
 
-- [ ] **Step 1: 新增 handleInstantSave 函数**
+- [x] **Step 1: 新增 handleInstantSave 函数**
 
 在 `SettingsView.tsx` 中，`handleDataPathSaveAndRestart` 函数之后（约 line 163），`handleSave` 之前，添加：
 
@@ -130,7 +130,7 @@ git commit -m "feat(settings): add tier label and instant save i18n strings"
   };
 ```
 
-- [ ] **Step 2: 从 handleSave 中移除 theme/language/font_size 字段**
+- [x] **Step 2: 从 handleSave 中移除 theme/language/font_size 字段**
 
 将 `handleSave` 函数（line 165-191）中的 `theme`, `language`, `font_size` 三个字段从 `api.updateSettings` 调用中删除。修改后的 `handleSave`：
 
@@ -161,11 +161,11 @@ git commit -m "feat(settings): add tier label and instant save i18n strings"
   };
 ```
 
-- [ ] **Step 3: 删除 handleAppearanceSave 函数**
+- [x] **Step 3: 删除 handleAppearanceSave 函数**
 
 删除整个 `handleAppearanceSave` 函数（line 193-211），因为 theme/language/font_size 已改为即时保存，不再需要批量保存。
 
-- [ ] **Step 4: 改造外观标签页 JSX — 即时保存**
+- [x] **Step 4: 改造外观标签页 JSX — 即时保存**
 
 将外观标签页（line 498-527）的三个 select 的 `onChange` 改为调用 `handleInstantSave`，并移除底部的保存按钮。替换整个外观标签页内容：
 
@@ -199,12 +199,12 @@ git commit -m "feat(settings): add tier label and instant save i18n strings"
           )}
 ```
 
-- [ ] **Step 5: 验证编译通过**
+- [x] **Step 5: 验证编译通过**
 
 Run: `npm run build`
 Expected: 编译成功
 
-- [ ] **Step 6: 提交**
+- [x] **Step 6: 提交**
 
 ```bash
 git add frontend/src/components/SettingsView.tsx
@@ -222,7 +222,7 @@ git commit -m "feat(settings): add handleInstantSave, remove handleAppearanceSav
 - Consumes: `api.updateSettings`, `refresh`, `onToast`, `t`, `settings`
 - Produces: `handleProgramSave(): Promise<void>` — 仅提交程序页 Tier 2 字段; `handleAdvancedSave(): Promise<void>` — 仅提交高级页 LLM 字段
 
-- [ ] **Step 1: 将 handleSave 拆分为 handleProgramSave**
+- [x] **Step 1: 将 handleSave 拆分为 handleProgramSave**
 
 将现有 `handleSave` 函数替换为 `handleProgramSave`，仅包含程序页 Tier 2 字段：
 
@@ -249,7 +249,7 @@ git commit -m "feat(settings): add handleInstantSave, remove handleAppearanceSav
   };
 ```
 
-- [ ] **Step 2: 新增 handleAdvancedSave 函数**
+- [x] **Step 2: 新增 handleAdvancedSave 函数**
 
 在 `handleProgramSave` 之后添加：
 
@@ -273,7 +273,7 @@ git commit -m "feat(settings): add handleInstantSave, remove handleAppearanceSav
   };
 ```
 
-- [ ] **Step 3: 更新程序标签页保存按钮引用**
+- [x] **Step 3: 更新程序标签页保存按钮引用**
 
 在程序标签页的保存按钮（约 line 414）中，将 `onClick={handleSave}` 改为 `onClick={handleProgramSave}`：
 
@@ -283,7 +283,7 @@ git commit -m "feat(settings): add handleInstantSave, remove handleAppearanceSav
               </div>
 ```
 
-- [ ] **Step 4: 更新高级标签页保存按钮引用**
+- [x] **Step 4: 更新高级标签页保存按钮引用**
 
 在高级标签页的保存按钮（约 line 568）中，将 `onClick={handleSave}` 改为 `onClick={handleAdvancedSave}`：
 
@@ -293,16 +293,16 @@ git commit -m "feat(settings): add handleInstantSave, remove handleAppearanceSav
               </div>
 ```
 
-- [ ] **Step 5: 删除旧的 handleSave 函数**
+- [x] **Step 5: 删除旧的 handleSave 函数**
 
 确认 `handleSave` 函数已不存在（已在 Step 1 中被替换为 `handleProgramSave`）。如果仍有残留的 `handleSave` 定义，删除它。
 
-- [ ] **Step 6: 验证编译通过**
+- [x] **Step 6: 验证编译通过**
 
 Run: `npm run build`
 Expected: 编译成功
 
-- [ ] **Step 7: 提交**
+- [x] **Step 7: 提交**
 
 ```bash
 git add frontend/src/components/SettingsView.tsx
@@ -320,7 +320,7 @@ git commit -m "feat(settings): split handleSave into handleProgramSave and handl
 - Consumes: `t('tierInstant')`, `t('tierSaveRequired')`, `t('tierRestartRequired')` (Task 1 产出); `handleProgramSave`, `handleAutoStartToggle`, `handlePortSaveAndRestart`, `handleDataPathSaveAndRestart` (已有); `schedulerStatus`, `refreshScheduler`, `cleaningUp` (已有)
 - Produces: 无新接口，仅 UI 布局变更
 
-- [ ] **Step 1: 重构程序标签页 JSX 为三层布局**
+- [x] **Step 1: 重构程序标签页 JSX 为三层布局**
 
 将程序标签页（`{tab === 'program' && (` 到对应的 `)}`）的整个内容替换为以下三层布局：
 
@@ -428,12 +428,12 @@ git commit -m "feat(settings): split handleSave into handleProgramSave and handl
           )}
 ```
 
-- [ ] **Step 2: 验证编译通过**
+- [x] **Step 2: 验证编译通过**
 
 Run: `npm run build`
 Expected: 编译成功
 
-- [ ] **Step 3: 提交**
+- [x] **Step 3: 提交**
 
 ```bash
 git add frontend/src/components/SettingsView.tsx
@@ -450,21 +450,21 @@ git commit -m "feat(settings): restructure program tab into three effect tiers"
 **Interfaces:**
 - Consumes: 所有前序 Task 的产出
 
-- [ ] **Step 1: 前端构建验证**
+- [x] **Step 1: 前端构建验证**
 
 Run: `npm run build`
 Expected: 编译成功，无错误
 
-- [ ] **Step 2: 后端构建验证**
+- [x] **Step 2: 后端构建验证**
 
 Run: `cargo build --release`
 Expected: 编译成功
 
-- [ ] **Step 3: 后端测试验证**
+- [x] **Step 3: 后端测试验证**
 
 Run: `cargo test`
 Expected: 全部测试通过，无回归
 
-- [ ] **Step 4: 提交**
+- [x] **Step 4: 提交**
 
 如果发现任何需要修复的问题，修复后提交。如果全部通过，无需额外提交。
