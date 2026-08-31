@@ -86,6 +86,8 @@ export interface Settings {
   log_retention_days: number; log_retention_count: number;
   wizard_completed: string | null;
   scheduled_checksum_action: string | null;
+  listen_port: number | null;
+  auto_start: boolean;
 }
 export type ChangeKind = 'Add' | 'Modify' | 'Delete'
 export interface PreviewChange { path: string; kind: ChangeKind }
