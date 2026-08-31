@@ -12,7 +12,7 @@
 |------|-------------|--------|---------|--------|
 | 1 | Settings 结构体新增字段 | complete | c578a88 | clean (spec ✅, quality approved, 1 minor noted) |
 | 2 | 开机自启模块 | complete | 2205690 | clean (spec ✅, quality approved, no issues) |
-| 3 | AppState 适配与端口读取 | pending | | |
+| 3 | AppState 适配与端口读取 | complete | f5493d8 | clean (spec ✅, quality approved, 1 minor noted) |
 | 4 | 数据路径迁移 | pending | | |
 | 5 | 设置 API 与重启端点 | pending | | |
 | 6 | 前端类型与 API | pending | | |
