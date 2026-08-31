@@ -215,7 +215,7 @@ git commit -m "feat: add listen_port and auto_start fields to Settings struct"
 - Produces: `autostart::is_autostart_enabled() -> bool`
 - Task 5 依赖这些函数
 
-- [ ] **Step 1: Add winreg dependency**
+- [x] **Step 1: Add winreg dependency**
 
 在 `crates/server/Cargo.toml` 末尾添加 target-specific 依赖：
 
@@ -224,7 +224,7 @@ git commit -m "feat: add listen_port and auto_start fields to Settings struct"
 winreg = "0.52"
 ```
 
-- [ ] **Step 2: Create autostart module**
+- [x] **Step 2: Create autostart module**
 
 创建 `crates/server/src/autostart.rs`：
 
@@ -316,7 +316,7 @@ mod tests {
 }
 ```
 
-- [ ] **Step 3: Register module in lib.rs**
+- [x] **Step 3: Register module in lib.rs**
 
 在 `crates/server/src/lib.rs` 添加 `autostart` 模块声明：
 
@@ -329,12 +329,12 @@ pub mod tray;
 pub mod autostart;
 ```
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `cargo test -p repoharbor-server autostart -- --nocapture`
 Expected: PASS (Windows: 2 tests; non-Windows: 1 test)
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add crates/server/Cargo.toml crates/server/src/autostart.rs crates/server/src/lib.rs
