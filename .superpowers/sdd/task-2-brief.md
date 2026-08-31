@@ -1,135 +1,134 @@
-### Task 2: Create Tray Module Types and Icon Helper (TDD)
+### Task 2: 开机自启模块
 
 **Files:**
-- Create: `crates/server/src/tray.rs`
-- Modify: `crates/server/src/lib.rs:1-4`
+- Modify: `crates/server/Cargo.toml:30-31` (add winreg dependency)
+- Create: `crates/server/src/autostart.rs`
+- Modify: `crates/server/src/lib.rs:1-5` (register module)
+- Test: `crates/server/src/autostart.rs` (inline test module)
 
 **Interfaces:**
-- Produces: `TrayCommand` enum, `TrayAction` enum, `ServiceStatus` enum, `status_to_icon_path()` function, `load_icon()` function, `shutdown_signal()` function
+- Produces: `autostart::enable_autostart(exe_path: &str) -> Result<(), Box<dyn Error>>`
+- Produces: `autostart::disable_autostart() -> Result<(), Box<dyn Error>>`
+- Produces: `autostart::is_autostart_enabled() -> bool`
+- Task 5 依赖这些函数
 
-- [ ] **Step 1: Write the failing tests**
+- [ ] **Step 1: Add winreg dependency**
 
-Create `crates/server/src/tray.rs` with test module:
+在 `crates/server/Cargo.toml` 末尾添加 target-specific 依赖：
+
+```toml
+[target.'cfg(windows)'.dependencies]
+winreg = "0.52"
+```
+
+- [ ] **Step 2: Create autostart module**
+
+创建 `crates/server/src/autostart.rs`：
 
 ```rust
-use std::path::{Path, PathBuf};
-
-#[derive(Debug)]
-pub enum TrayCommand {
-    UpdateStatus(ServiceStatus),
-    Shutdown,
+#[cfg(target_os = "windows")]
+pub fn enable_autostart(exe_path: &str) -> Result<(), Box<dyn std::error::Error>> {
+    use winreg::enums::*;
+    use winreg::RegKey;
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let run = hkcu.open_subkey_with_flags(
+        r"Software\Microsoft\Windows\CurrentVersion\Run",
+        KEY_SET_VALUE,
+    )?;
+    run.set_value("RepoHarbor", &exe_path)?;
+    Ok(())
 }
 
-#[derive(Debug)]
-pub enum TrayAction {
-    OpenBrowser,
-    Restart,
-    Stop,
+#[cfg(target_os = "windows")]
+pub fn disable_autostart() -> Result<(), Box<dyn std::error::Error>> {
+    use winreg::enums::*;
+    use winreg::RegKey;
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let run = hkcu.open_subkey_with_flags(
+        r"Software\Microsoft\Windows\CurrentVersion\Run",
+        KEY_SET_VALUE,
+    )?;
+    let _ = run.delete_value("RepoHarbor");
+    Ok(())
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ServiceStatus {
-    Idle,
-    Syncing,
-    Error,
+#[cfg(target_os = "windows")]
+pub fn is_autostart_enabled() -> bool {
+    use winreg::enums::*;
+    use winreg::RegKey;
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let run = hkcu.open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Run");
+    run.and_then(|k| k.get_value::<String, _>("RepoHarbor")).is_ok()
 }
 
-pub fn status_to_icon_path(status: ServiceStatus, icon_dir: &Path) -> PathBuf {
-    let filename = match status {
-        ServiceStatus::Idle => "repoharbor.ico",
-        ServiceStatus::Syncing => "repoharbor-syncing.ico",
-        ServiceStatus::Error => "repoharbor-error.ico",
-    };
-    icon_dir.join(filename)
-}
-
-pub fn load_icon(path: &Path) -> Result<tray_icon::Icon, Box<dyn std::error::Error>> {
-    let img = image::open(path)?;
-    let rgba = img.to_rgba8();
-    let (width, height) = (rgba.width(), rgba.height());
-    let icon = tray_icon::Icon::from_rgba(rgba.into_raw(), width, height)?;
-    Ok(icon)
-}
-
-pub async fn shutdown_signal(flag: std::sync::Arc<std::sync::atomic::AtomicBool>) {
-    use std::sync::atomic::Ordering;
-    loop {
-        if flag.load(Ordering::SeqCst) {
-            return;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    }
-}
+#[cfg(not(target_os = "windows"))]
+pub fn enable_autostart(_: &str) -> Result<(), Box<dyn std::error::Error>> { Ok(()) }
+#[cfg(not(target_os = "windows"))]
+pub fn disable_autostart() -> Result<(), Box<dyn std::error::Error>> { Ok(()) }
+#[cfg(not(target_os = "windows"))]
+pub fn is_autostart_enabled() -> bool { false }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
-    use std::sync::atomic::{AtomicBool, Ordering};
-    use std::sync::Arc;
-    use std::time::Duration;
 
     #[test]
-    fn test_status_to_icon_path_idle() {
-        let dir = PathBuf::from("C:\\app");
-        let path = status_to_icon_path(ServiceStatus::Idle, &dir);
-        assert_eq!(path, PathBuf::from("C:\\app\\repoharbor.ico"));
+    #[cfg(target_os = "windows")]
+    fn test_autostart_roundtrip() {
+        let exe = std::env::current_exe().unwrap();
+        let exe_path = exe.to_string_lossy().to_string();
+
+        disable_autostart().unwrap();
+        assert!(!is_autostart_enabled());
+
+        enable_autostart(&exe_path).unwrap();
+        assert!(is_autostart_enabled());
+
+        disable_autostart().unwrap();
+        assert!(!is_autostart_enabled());
     }
 
     #[test]
-    fn test_status_to_icon_path_syncing() {
-        let dir = PathBuf::from("C:\\app");
-        let path = status_to_icon_path(ServiceStatus::Syncing, &dir);
-        assert_eq!(path, PathBuf::from("C:\\app\\repoharbor-syncing.ico"));
+    #[cfg(target_os = "windows")]
+    fn test_autostart_idempotent() {
+        let exe = std::env::current_exe().unwrap();
+        let exe_path = exe.to_string_lossy().to_string();
+
+        enable_autostart(&exe_path).unwrap();
+        enable_autostart(&exe_path).unwrap();
+        assert!(is_autostart_enabled());
+
+        disable_autostart().unwrap();
+        disable_autostart().unwrap();
+        assert!(!is_autostart_enabled());
     }
 
     #[test]
-    fn test_status_to_icon_path_error() {
-        let dir = PathBuf::from("C:\\app");
-        let path = status_to_icon_path(ServiceStatus::Error, &dir);
-        assert_eq!(path, PathBuf::from("C:\\app\\repoharbor-error.ico"));
-    }
-
-    #[tokio::test]
-    async fn test_shutdown_signal_resolves_when_flag_set() {
-        let flag = Arc::new(AtomicBool::new(false));
-        let flag_clone = flag.clone();
-
-        tokio::spawn(async move {
-            tokio::time::sleep(Duration::from_millis(50)).await;
-            flag_clone.store(true, Ordering::SeqCst);
-        });
-
-        let result = tokio::time::timeout(
-            Duration::from_secs(2),
-            shutdown_signal(flag),
-        ).await;
-
-        assert!(result.is_ok());
+    #[cfg(not(target_os = "windows"))]
+    fn test_autostart_stubs() {
+        assert!(!is_autostart_enabled());
+        assert!(enable_autostart("").is_ok());
+        assert!(disable_autostart().is_ok());
     }
 }
 ```
 
-- [ ] **Step 2: Register module in lib.rs**
+- [ ] **Step 3: Register module in lib.rs**
 
-Replace `crates/server/src/lib.rs` content:
+在 `crates/server/src/lib.rs` 添加 `autostart` 模块声明：
 
 ```rust
-pub mod state;
-pub mod routes;
-pub mod embed;
-pub mod scheduler_loop;
-pub mod tray;
+pub mod autostart;
 ```
 
-- [ ] **Step 3: Run tests to verify they pass**
+- [ ] **Step 4: Run test to verify it passes**
 
-Run: `cargo test -p repoharbor-server tray::tests`
-Expected: PASS (4 tests)
+Run: `cargo test -p repoharbor-server autostart -- --nocapture`
+Expected: PASS (Windows: 2 tests; non-Windows: 1 test)
 
-- [ ] **Step 4: Commit**
+- [ ] **Step 5: Commit**
 
 ```bash
-git add crates/server/src/tray.rs crates/server/src/lib.rs
-git commit -m "feat: add tray module with types, icon helper, and shutdown signal"
+git add crates/server/Cargo.toml crates/server/src/autostart.rs crates/server/src/lib.rs
+git commit -m "feat: add autostart module with Windows registry support"
 ```
