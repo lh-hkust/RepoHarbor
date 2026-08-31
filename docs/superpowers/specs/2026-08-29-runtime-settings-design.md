@@ -2,6 +2,8 @@
 comet_change: runtime-settings
 role: technical-design
 canonical_spec: openspec
+archived-with: 2026-08-31-runtime-settings
+status: final
 ---
 
 # Runtime Settings 技术设计文档
@@ -266,3 +268,4 @@ restartServer: () => req('/settings/restart', { method: 'POST' }),
 ## 6. 范围界定
 
 本 change 只实现新增运行时设置项。现有设置的"即时生效"交互重构（theme/language/font_size 改为 onChange 保存）留给独立 change `settings-ux-refinement`。
+
