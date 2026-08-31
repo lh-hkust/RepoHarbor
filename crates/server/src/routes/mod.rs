@@ -35,6 +35,7 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         .route("/api/roots/:id", delete(roots::delete_root))
         .route("/api/groups", post(groups::create_group).delete(groups::delete_group))
         .route("/api/settings", get(settings::get_settings).put(settings::update_settings))
+        .route("/api/settings/restart", post(settings::restart_server))
         .route("/api/fs/browse", get(filesystem::browse))
         .route("/api/fs/validate", post(filesystem::validate))
         .route("/api/fs/mkdir", post(filesystem::mkdir))

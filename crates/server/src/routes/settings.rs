@@ -17,6 +17,8 @@ pub struct SettingsResponse {
     pub log_retention_count: u32,
     pub wizard_completed: Option<String>,
     pub scheduled_checksum_action: Option<String>,
+    pub listen_port: Option<u16>,
+    pub auto_start: bool,
 }
 
 pub async fn get_settings(State(state): State<Arc<AppState>>) -> Result<Json<SettingsResponse>, ApiError> {
@@ -40,6 +42,8 @@ pub async fn get_settings(State(state): State<Arc<AppState>>) -> Result<Json<Set
         log_retention_count: all.get("log_retention_count").and_then(|v| v.parse().ok()).unwrap_or(1000),
         wizard_completed: all.get("wizard_completed").cloned(),
         scheduled_checksum_action: all.get("scheduled_checksum_action").cloned().or_else(|| Some("skip_mismatched".to_string())),
+        listen_port: all.get("listen_port").and_then(|v| v.parse().ok()),
+        auto_start: crate::autostart::is_autostart_enabled(),
     }))
 }
 
@@ -61,6 +65,8 @@ pub struct UpdateSettingsBody {
     pub log_retention_count: Option<u32>,
     pub wizard_completed: Option<String>,
     pub scheduled_checksum_action: Option<String>,
+    pub listen_port: Option<u16>,
+    pub auto_start: Option<bool>,
 }
 
 pub async fn update_settings(State(state): State<Arc<AppState>>, Json(body): Json<UpdateSettingsBody>) -> Result<Json<serde_json::Value>, ApiError> {
@@ -80,6 +86,19 @@ pub async fn update_settings(State(state): State<Arc<AppState>>, Json(body): Jso
     if let Some(v) = body.log_retention_count { state.db.set("log_retention_count", &v.to_string()).await?; }
     if let Some(v) = body.wizard_completed { state.db.set("wizard_completed", &v).await?; }
     if let Some(v) = body.scheduled_checksum_action { state.db.set("scheduled_checksum_action", &v).await?; }
+    if let Some(v) = body.listen_port { state.db.set("listen_port", &v.to_string()).await?; }
+    if let Some(v) = body.auto_start {
+        state.db.set("auto_start", &v.to_string()).await?;
+        if v {
+            let exe = std::env::current_exe()
+                .map_err(|e| ApiError::Internal(format!("Cannot determine exe path: {}", e)))?;
+            crate::autostart::enable_autostart(&exe.to_string_lossy())
+                .map_err(|e| ApiError::Internal(format!("Failed to enable autostart: {}", e)))?;
+        } else {
+            crate::autostart::disable_autostart()
+                .map_err(|e| ApiError::Internal(format!("Failed to disable autostart: {}", e)))?;
+        }
+    }
     let all = state.db.get_all().await?;
     {
         let mut settings = state.settings.write().unwrap();
@@ -100,6 +119,17 @@ pub async fn update_settings(State(state): State<Arc<AppState>>, Json(body): Jso
         settings.wizard_completed = all.get("wizard_completed").cloned();
         settings.scheduled_checksum_action = all.get("scheduled_checksum_action").cloned()
             .or_else(|| Some("skip_mismatched".to_string()));
+        settings.listen_port = all.get("listen_port").and_then(|v| v.parse().ok());
+        settings.auto_start = all.get("auto_start").map(|v| v == "true");
     }
     Ok(Json(serde_json::json!({"status": "ok"})))
+}
+
+pub async fn restart_server(State(state): State<Arc<AppState>>) -> Result<Json<serde_json::Value>, ApiError> {
+    let exe = std::env::current_exe()
+        .map_err(|e| ApiError::Internal(format!("Cannot determine exe path: {}", e)))?;
+    std::process::Command::new(exe).spawn()
+        .map_err(|e| ApiError::Internal(format!("Failed to spawn new process: {}", e)))?;
+    state.shutdown_flag.store(true, std::sync::atomic::Ordering::SeqCst);
+    Ok(Json(serde_json::json!({"status": "restarting"})))
 }
