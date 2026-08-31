@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, RwLock};
 use tokio::sync::Mutex;
@@ -22,11 +23,17 @@ pub struct AppState {
 
 impl AppState {
     pub async fn new(shutdown_flag: Arc<AtomicBool>) -> Result<Self, Box<dyn std::error::Error>> {
-        let tmp_settings = Settings::default();
-        let db_path = paths::resolve_db_path(&tmp_settings);
-        if let Some(parent) = db_path.parent() { std::fs::create_dir_all(parent)?; }
-        let db = SqliteRepository::new(db_path.to_str().unwrap()).await?;
-        let db_arc: Arc<dyn DatabaseRepository> = Arc::new(db);
+        let location = paths::read_location_file();
+        let current_data_dir: PathBuf = location.db_path
+            .as_ref()
+            .map(PathBuf::from)
+            .unwrap_or_else(paths::default_data_dir);
+
+        let db_file = current_data_dir.join("repoharbor.db");
+        if let Some(parent) = db_file.parent() { std::fs::create_dir_all(parent)?; }
+        let db = SqliteRepository::new(db_file.to_str().unwrap()).await?;
+        let mut db_arc: Arc<dyn DatabaseRepository> = Arc::new(db);
+
         let settings_map = db_arc.get_all().await?;
         let settings = Settings {
             default_proxy: settings_map.get("default_proxy").cloned(),
@@ -48,7 +55,42 @@ impl AppState {
             listen_port: settings_map.get("listen_port").and_then(|v| v.parse().ok()),
             auto_start: settings_map.get("auto_start").map(|v| v == "true"),
         };
-        let cache_dir = paths::resolve_cache_dir(&settings);
+
+        let needs_migration = match (&settings.db_path, &location.db_path) {
+            (Some(s), Some(l)) => s != l,
+            (Some(_), None) => true,
+            (None, Some(_)) => true,
+            (None, None) => false,
+        };
+
+        let mut final_data_dir = current_data_dir.clone();
+
+        if needs_migration {
+            let target_dir: PathBuf = settings.db_path
+                .as_ref()
+                .map(PathBuf::from)
+                .unwrap_or_else(paths::default_data_dir);
+
+            match paths::migrate_data(&current_data_dir, &target_dir) {
+                Ok(()) => {
+                    tracing::info!("Data migrated from {} to {}", current_data_dir.display(), target_dir.display());
+                    paths::write_location_file(settings.db_path.as_deref())?;
+                    drop(db_arc);
+                    let new_db_file = target_dir.join("repoharbor.db");
+                    let new_db = SqliteRepository::new(new_db_file.to_str().unwrap()).await?;
+                    db_arc = Arc::new(new_db);
+                    final_data_dir = target_dir;
+                }
+                Err(e) => {
+                    tracing::warn!("Data migration failed: {}. Continuing with old path.", e);
+                    paths::write_location_file(location.db_path.as_deref())?;
+                }
+            }
+        } else if location.db_path.is_none() {
+            let _ = paths::write_location_file(None);
+        }
+
+        let cache_dir = final_data_dir.join("cache");
         std::fs::create_dir_all(&cache_dir)?;
         let preview_cache = Arc::new(Mutex::new(HashMap::new()));
         let settings_arc = Arc::new(RwLock::new(settings));

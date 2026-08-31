@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use serde::{Serialize, Deserialize};
 use crate::models::{Dock, GitRepository, Settings, SyncItem};
 
 pub fn default_data_dir() -> PathBuf {
@@ -9,6 +10,67 @@ pub fn default_data_dir() -> PathBuf {
     } else {
         dirs::data_dir().unwrap_or_else(|| PathBuf::from("~/.local/share")).join("repoharbor")
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LocationFile {
+    pub db_path: Option<String>,
+}
+
+pub fn read_location_file_from(dir: &Path) -> LocationFile {
+    let path = dir.join("repoharbor-location.json");
+    match std::fs::read_to_string(&path) {
+        Ok(content) => serde_json::from_str(&content).unwrap_or_else(|e| {
+            tracing::warn!("Failed to parse location file: {}. Using default path.", e);
+            LocationFile { db_path: None }
+        }),
+        Err(_) => LocationFile { db_path: None },
+    }
+}
+
+pub fn write_location_file_to(dir: &Path, db_path: Option<&str>) -> Result<(), std::io::Error> {
+    let path = dir.join("repoharbor-location.json");
+    let content = serde_json::to_string(&LocationFile { db_path: db_path.map(String::from) })?;
+    std::fs::write(&path, content)?;
+    Ok(())
+}
+
+pub fn read_location_file() -> LocationFile {
+    read_location_file_from(&default_data_dir())
+}
+
+pub fn write_location_file(db_path: Option<&str>) -> Result<(), std::io::Error> {
+    write_location_file_to(&default_data_dir(), db_path)
+}
+
+pub fn migrate_data(current_dir: &Path, target_dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    std::fs::create_dir_all(target_dir)?;
+    let test_file = target_dir.join(".repoharbor_write_test");
+    std::fs::write(&test_file, "test")?;
+    std::fs::remove_file(&test_file)?;
+
+    for entry in std::fs::read_dir(current_dir)? {
+        let entry = entry?;
+        let file_name = entry.file_name();
+        if file_name == "repoharbor-location.json" {
+            continue;
+        }
+        let src_path = entry.path();
+        let dst_path = target_dir.join(&file_name);
+        let meta = std::fs::symlink_metadata(&src_path)?;
+        if meta.is_dir() {
+            if dst_path.exists() {
+                std::fs::remove_dir_all(&dst_path)?;
+            }
+            copy_dir_recursive(&src_path, &dst_path)?;
+        } else {
+            if dst_path.exists() {
+                std::fs::remove_file(&dst_path)?;
+            }
+            std::fs::copy(&src_path, &dst_path)?;
+        }
+    }
+    Ok(())
 }
 
 pub fn resolve_db_path(settings: &Settings) -> PathBuf {
@@ -218,6 +280,74 @@ mod tests {
         assert!(truncated);
         assert_eq!(count, 10_000);
         assert_eq!(size, 0);
+        std::fs::remove_dir_all(&tmp).ok();
+    }
+
+    #[test]
+    fn test_location_file_missing() {
+        let tmp = std::env::temp_dir().join(format!("rh_loc_missing_{}", uuid::Uuid::new_v4()));
+        let loc = read_location_file_from(&tmp);
+        assert_eq!(loc.db_path, None);
+        std::fs::remove_dir_all(&tmp).ok();
+    }
+
+    #[test]
+    fn test_location_file_write_read() {
+        let tmp = std::env::temp_dir().join(format!("rh_loc_wr_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        write_location_file_to(&tmp, Some("C:/custom/path")).unwrap();
+        let loc = read_location_file_from(&tmp);
+        assert_eq!(loc.db_path, Some("C:/custom/path".to_string()));
+        std::fs::remove_dir_all(&tmp).ok();
+    }
+
+    #[test]
+    fn test_location_file_write_null() {
+        let tmp = std::env::temp_dir().join(format!("rh_loc_null_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        write_location_file_to(&tmp, None).unwrap();
+        let loc = read_location_file_from(&tmp);
+        assert_eq!(loc.db_path, None);
+        std::fs::remove_dir_all(&tmp).ok();
+    }
+
+    #[test]
+    fn test_location_file_corrupt_json() {
+        let tmp = std::env::temp_dir().join(format!("rh_loc_corrupt_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        std::fs::write(tmp.join("repoharbor-location.json"), "{corrupt").unwrap();
+        let loc = read_location_file_from(&tmp);
+        assert_eq!(loc.db_path, None);
+        std::fs::remove_dir_all(&tmp).ok();
+    }
+
+    #[test]
+    fn test_migrate_data_copies_files() {
+        let tmp = std::env::temp_dir().join(format!("rh_migrate_{}", uuid::Uuid::new_v4()));
+        let src = tmp.join("src");
+        let dst = tmp.join("dst");
+        std::fs::create_dir_all(src.join("cache")).unwrap();
+        std::fs::write(src.join("repoharbor.db"), "dbdata").unwrap();
+        std::fs::write(src.join("cache/file.txt"), "cachedata").unwrap();
+        migrate_data(&src, &dst).unwrap();
+        assert!(dst.join("repoharbor.db").exists());
+        assert_eq!(std::fs::read_to_string(dst.join("repoharbor.db")).unwrap(), "dbdata");
+        assert!(dst.join("cache/file.txt").exists());
+        assert_eq!(std::fs::read_to_string(dst.join("cache/file.txt")).unwrap(), "cachedata");
+        std::fs::remove_dir_all(&tmp).ok();
+    }
+
+    #[test]
+    fn test_migrate_data_skips_location_file() {
+        let tmp = std::env::temp_dir().join(format!("rh_migrate_skip_{}", uuid::Uuid::new_v4()));
+        let src = tmp.join("src");
+        let dst = tmp.join("dst");
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(src.join("repoharbor.db"), "dbdata").unwrap();
+        write_location_file_to(&src, Some("old_path"));
+        migrate_data(&src, &dst).unwrap();
+        assert!(dst.join("repoharbor.db").exists());
+        assert!(!dst.join("repoharbor-location.json").exists());
         std::fs::remove_dir_all(&tmp).ok();
     }
 }
