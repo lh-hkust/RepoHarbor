@@ -1,47 +1,53 @@
-# Task 4 Report: Modify main.rs for Full Integration
+# Task 4 Report: Data Path Migration — Location Tracking File
 
-## What I Implemented
+## Task Status: DONE
 
-Replaced the entire content of `crates/server/src/main.rs` (37 lines → 114 lines) with the code from the task brief, verbatim. The new `main()` function integrates:
+## Commit
+- **Hash:** e33e76238f140843be3cf0a412cc84892fb3ce5d
+- **Message:** `feat: add data path migration with location tracking file`
 
-1. **Tray thread spawning** — calls `tray::spawn_tray_thread(&icon_dir)` with fallback to dummy channels if icon files are missing or tray creation fails
-2. **Tray action handler** — async task that receives `TrayAction` events: `OpenBrowser` opens `http://localhost:{port}` via `webbrowser::open`, `Stop` sets the shutdown flag, `Restart` sets the flag and spawns a new process
-3. **Ctrl+C signal handler** — async task that sets the shutdown flag on SIGINT
-4. **Scheduler loop** — 60-second interval tick, checks shutdown flag before each `scheduler_tick`, queries `running_count()` and sends `TrayCommand::UpdateStatus` to the tray
-5. **axum::serve with graceful shutdown** — uses `tray::shutdown_signal(shutdown_flag)` as the shutdown future
-6. **Post-HTTP task wait** — 30-second timeout polling `running_count()` every 500ms
-7. **Tray shutdown notification** — sends `TrayCommand::Shutdown` and waits 500ms for the tray thread to exit
+## Changed Files
+1. `crates/core/src/paths.rs` — +130 lines (LocationFile struct, read/write/migrate functions, 6 tests)
+2. `crates/server/src/state.rs` — +54/-6 lines (migration-aware AppState::new(), PathBuf import)
 
-## API Adaptations
+## TDD Evidence
 
-No adaptations were needed. All APIs matched the brief code exactly:
-- `AppState::new().await` → `Result<Self, Box<dyn std::error::Error>>` ✓
-- `routes::create_router(state: Arc<AppState>)` → `Router` ✓
-- `scheduler_loop::cleanup_orphaned_tasks(state: &AppState)` ✓
-- `scheduler_loop::scheduler_tick(state: &AppState)` ✓
-- `TaskManager::running_count(&self) -> usize` (async) ✓
-- `tray::spawn_tray_thread(icon_dir: &Path) -> Result<(Sender<TrayCommand>, Receiver<TrayAction>), Box<dyn Error>>` ✓
-- `tray::shutdown_signal(flag: Arc<AtomicBool>)` (async) ✓
+### RED Evidence (tests fail before implementation)
+```
+error[E0425]: cannot find function `read_location_file_from` in this scope
+error[E0425]: cannot find function `write_location_file_to` in this scope
+error[E0425]: cannot find function `migrate_data` in this scope
+error: could not compile `repoharbor-core` (lib test) due to 9 previous errors
+```
 
-## Compilation, Test, and Build Results
+### GREEN Evidence (tests pass after implementation)
+```
+running 6 tests
+test paths::tests::test_location_file_missing ... ok
+test paths::tests::test_location_file_write_read ... ok
+test paths::tests::test_location_file_corrupt_json ... ok
+test paths::tests::test_location_file_write_null ... ok
+test paths::tests::test_migrate_data_skips_location_file ... ok
+test paths::tests::test_migrate_data_copies_files ... ok
 
-- **`cargo check -p repoharbor-server`**: PASS (only pre-existing warnings in `repoharbor-core` about unused fields)
-- **`cargo test`**: ALL 200 TESTS PASS (0 failures, 3 ignored)
-- **`cargo build --release -p repoharbor-server`**: PASS (produces `target/release/repoharbor-server.exe`)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 33 filtered out
+```
 
-## Files Changed
+### Full Test Suite (no regressions)
+- `cargo test -p repoharbor-core`: 182 tests passed, 0 failed
+- `cargo build -p repoharbor-server`: compiled successfully
 
-- `crates/server/src/main.rs` — full rewrite (37 → 114 lines)
+## Risk Signals Self-Report
 
-## Self-Review Findings
-
-1. **Code matches brief verbatim** — no deviations from the provided code.
-2. **`std::env::args()` called twice** in port parsing (lines 17-19): `position()` iterates once, then `nth(i+1)` iterates again. This is the original code pattern (unchanged from previous version), and `std::env::args()` is cheap.
-3. **`std::env::current_exe().unwrap()` in Restart handler** (line 55): uses `unwrap()` which could panic if exe path is lost. Matches brief exactly; acceptable in restart path where process is already running.
-4. **Scheduler first tick fires immediately** — `tokio::time::interval` fires on first `.tick()`. Same behavior as original code.
-5. **Tray thread uses `blocking_send`** on action channel (in `tray.rs`), main thread uses async `.send().await` on command channel. Correct — tray thread is `std::thread`, not tokio task.
-6. **Graceful shutdown** — `shutdown_signal` polls flag every 100ms. Once set by Ctrl+C or tray Stop/Restart, axum stops accepting new connections and drains active ones. Scheduler loop also checks flag and breaks. Post-HTTP wait gives running tasks up to 30s to complete.
+| Risk Signal | Present | Notes |
+|---|---|---|
+| Data migration | YES | Core migration task — `migrate_data()` copies files between directories, skips location file, handles write permission test |
+| Cross-module | YES | Modified files in both `repoharbor-core` (paths.rs) and `repoharbor-server` (state.rs) |
+| Concurrency/shared state | YES | `AppState::new()` drops and recreates `Arc<dyn DatabaseRepository>` during migration — `db_arc` is reassigned. Safe because it happens during initialization before any other code holds a reference. |
+| Public API change | YES | New public functions: `read_location_file_from`, `write_location_file_to`, `read_location_file`, `write_location_file`, `migrate_data`, and `LocationFile` struct |
+| Diff size | NO | 178 insertions + 6 deletions = 184 lines total, under 200-line threshold |
 
 ## Concerns
-
-None. All APIs matched, all tests pass, release build succeeds.
+- The `migrate_data` function performs a write-permission test before copying. If the target directory is on a read-only filesystem, migration fails gracefully and the old path is retained (logged via `tracing::warn!`).
+- The `drop(db_arc)` before reopening the database at the new path ensures the SQLite connection is closed before migration. This is correct for the initialization path but would need care if ever called at runtime.
+- One compiler warning about unused `Result` in test `test_migrate_data_skips_location_file` (line 347: `write_location_file_to(&src, Some("old_path"))` — the result is intentionally not handled in the test). This is a test-only warning, not a concern.

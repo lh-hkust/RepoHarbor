@@ -562,7 +562,7 @@ git commit -m "feat: add shutdown_flag to AppState and port priority resolution"
 - Produces: `paths::migrate_data(current_dir: &Path, target_dir: &Path) -> Result<(), Box<dyn Error>>`
 - Task 5 不直接依赖此 Task，但 AppState::new() 的迁移逻辑在重启后生效
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 在 `crates/core/src/paths.rs` 的 `#[cfg(test)]` 模块中添加测试：
 
@@ -636,12 +636,12 @@ git commit -m "feat: add shutdown_flag to AppState and port priority resolution"
     }
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `cargo test -p repoharbor-core test_location_file -- --nocapture`
 Expected: COMPILE ERROR — `read_location_file_from` not found
 
-- [ ] **Step 3: Add LocationFile struct and functions to paths.rs**
+- [x] **Step 3: Add LocationFile struct and functions to paths.rs**
 
 在 `crates/core/src/paths.rs` 的 `default_data_dir()` 函数之后添加：
 
@@ -710,12 +710,12 @@ pub fn migrate_data(current_dir: &Path, target_dir: &Path) -> Result<(), Box<dyn
 }
 ```
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `cargo test -p repoharbor-core test_location_file test_migrate_data -- --nocapture`
 Expected: PASS — 6 tests pass
 
-- [ ] **Step 5: Modify AppState::new() — add migration logic**
+- [x] **Step 5: Modify AppState::new() — add migration logic**
 
 将 `crates/server/src/state.rs` 的 `AppState::new()` 函数体替换为（在 Task 3 基础上增加迁移逻辑）：
 
@@ -816,12 +816,12 @@ impl AppState {
 }
 ```
 
-- [ ] **Step 6: Run compilation to verify**
+- [x] **Step 6: Run compilation to verify**
 
 Run: `cargo build -p repoharbor-server`
 Expected: PASS — compiles without errors
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add crates/core/src/paths.rs crates/server/src/state.rs
