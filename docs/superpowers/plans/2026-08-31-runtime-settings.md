@@ -843,7 +843,7 @@ git commit -m "feat: add data path migration with location tracking file"
 - Produces: `SettingsResponse.listen_port`, `SettingsResponse.auto_start` — 前端 Task 6 依赖
 - Produces: `UpdateSettingsBody.listen_port`, `UpdateSettingsBody.auto_start` — 前端 Task 7 依赖
 
-- [ ] **Step 1: Add new fields to SettingsResponse**
+- [x] **Step 1: Add new fields to SettingsResponse**
 
 在 `crates/server/src/routes/settings.rs:8-20`，在 `scheduled_checksum_action` 字段后添加：
 
@@ -865,7 +865,7 @@ pub struct SettingsResponse {
 }
 ```
 
-- [ ] **Step 2: Add new fields to GET handler response**
+- [x] **Step 2: Add new fields to GET handler response**
 
 在 `crates/server/src/routes/settings.rs:22-44`，在 `scheduled_checksum_action` 行后添加：
 
@@ -897,7 +897,7 @@ pub async fn get_settings(State(state): State<Arc<AppState>>) -> Result<Json<Set
 }
 ```
 
-- [ ] **Step 3: Add new fields to UpdateSettingsBody**
+- [x] **Step 3: Add new fields to UpdateSettingsBody**
 
 在 `crates/server/src/routes/settings.rs:46-64`，在 `scheduled_checksum_action` 字段后添加：
 
@@ -925,7 +925,7 @@ pub struct UpdateSettingsBody {
 }
 ```
 
-- [ ] **Step 4: Add autostart and listen_port handling to PUT handler**
+- [x] **Step 4: Add autostart and listen_port handling to PUT handler**
 
 在 `crates/server/src/routes/settings.rs:66-104`，在 `scheduled_checksum_action` 的 `if let` 行后、`let all = state.db.get_all()` 行前添加：
 
@@ -987,7 +987,7 @@ pub async fn update_settings(State(state): State<Arc<AppState>>, Json(body): Jso
 }
 ```
 
-- [ ] **Step 5: Add restart handler**
+- [x] **Step 5: Add restart handler**
 
 在 `crates/server/src/routes/settings.rs` 末尾添加：
 
@@ -1002,7 +1002,7 @@ pub async fn restart_server(State(state): State<Arc<AppState>>) -> Result<Json<s
 }
 ```
 
-- [ ] **Step 6: Register restart route**
+- [x] **Step 6: Register restart route**
 
 在 `crates/server/src/routes/mod.rs:37`，在 `/api/settings` 路由行后添加：
 
@@ -1011,12 +1011,12 @@ pub async fn restart_server(State(state): State<Arc<AppState>>) -> Result<Json<s
         .route("/api/settings/restart", post(settings::restart_server))
 ```
 
-- [ ] **Step 7: Run compilation to verify**
+- [x] **Step 7: Run compilation to verify**
 
 Run: `cargo build -p repoharbor-server`
 Expected: PASS — compiles without errors
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit**
 
 ```bash
 git add crates/server/src/routes/settings.rs crates/server/src/routes/mod.rs
