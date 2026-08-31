@@ -193,7 +193,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     }
   };
 
-  const handleSave = async () => {
+  const handleProgramSave = async () => {
     if (!settings) return;
     setSaving(true);
     try {
@@ -202,13 +202,27 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         cache_ttl_days: settings.cache_ttl_days,
         pause_timeout_hours: settings.pause_timeout_hours,
         git_path: settings.git_path || undefined,
-        llm_api_key: settings.llm_api_key || undefined,
-        llm_model: settings.llm_model || undefined,
-        llm_endpoint: settings.llm_endpoint || undefined,
-        llm_api_format: settings.llm_api_format || undefined,
+        scheduled_checksum_action: settings.scheduled_checksum_action || undefined,
         log_retention_days: settings.log_retention_days,
         log_retention_count: settings.log_retention_count,
-        scheduled_checksum_action: settings.scheduled_checksum_action || undefined,
+      });
+      await refresh();
+      onToast({ message: t('settingsSaved'), type: 'success' });
+    } catch (e) {
+      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+    }
+    setSaving(false);
+  };
+
+  const handleAdvancedSave = async () => {
+    if (!settings) return;
+    setSaving(true);
+    try {
+      await api.updateSettings({
+        llm_api_format: settings.llm_api_format || undefined,
+        llm_endpoint: settings.llm_endpoint || undefined,
+        llm_model: settings.llm_model || undefined,
+        llm_api_key: settings.llm_api_key || undefined,
       });
       await refresh();
       onToast({ message: t('settingsSaved'), type: 'success' });
@@ -419,7 +433,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 </div>
               </div>
               <div className="form-actions">
-                <button className="btn btn-primary" onClick={handleSave} disabled={saving}>{saving ? t('saving') : t('save')}</button>
+                <button className="btn btn-primary" onClick={handleProgramSave} disabled={saving}>{saving ? t('saving') : t('save')}</button>
               </div>
             </div>
           )}
@@ -570,7 +584,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               </div>
 
               <div className="form-actions">
-                <button className="btn btn-primary" onClick={handleSave} disabled={saving}>{saving ? t('saving') : t('save')}</button>
+                <button className="btn btn-primary" onClick={handleAdvancedSave} disabled={saving}>{saving ? t('saving') : t('save')}</button>
               </div>
             </div>
           )}
