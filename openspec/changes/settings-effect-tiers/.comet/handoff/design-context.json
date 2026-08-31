@@ -1,0 +1,14 @@
+{
+  "change": "settings-effect-tiers",
+  "phase": "design",
+  "mode": "compact",
+  "canonical_spec": "openspec",
+  "generated_by": "comet-handoff.sh",
+  "context_hash": "be84bc89e15090321f7c3c1fe0f2d1501606110e158a60c2b6d76f2d7dc3a3b7",
+  "files": [
+    { "path": "openspec/changes/settings-effect-tiers/proposal.md", "sha256": "fca4b1ce67e52b0c0cde48d49ee8933bacdcda669e4dbb16cdad27eb5c14ef4d" },
+    { "path": "openspec/changes/settings-effect-tiers/design.md", "sha256": "cab266a705ebf6ff0cee007a2b551d5bcf5aa4fb06a6d895d025fdaa645c87c4" },
+    { "path": "openspec/changes/settings-effect-tiers/tasks.md", "sha256": "c0632ff278c3852befc19e2cbc8c520c93cc2da5faa7c495029fc02bff40cdd5" },
+    { "path": "openspec/changes/settings-effect-tiers/specs/config-management/spec.md", "sha256": "38c481ffddc3fa5fd9d4e4fe84226fe0bf53dd4e3e1fd48e796e6b966e18af99" }
+  ]
+}
