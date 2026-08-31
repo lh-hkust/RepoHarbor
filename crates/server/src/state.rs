@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, RwLock};
 use tokio::sync::Mutex;
 use uuid::Uuid;
@@ -16,10 +17,11 @@ pub struct AppState {
     pub scheduler_enabled: Arc<RwLock<bool>>,
     pub task_manager: Arc<dyn TaskManager>,
     pub dock_migration_locks: Arc<std::sync::Mutex<HashSet<String>>>,
+    pub shutdown_flag: Arc<AtomicBool>,
 }
 
 impl AppState {
-    pub async fn new() -> Result<Self, Box<dyn std::error::Error>> {
+    pub async fn new(shutdown_flag: Arc<AtomicBool>) -> Result<Self, Box<dyn std::error::Error>> {
         let tmp_settings = Settings::default();
         let db_path = paths::resolve_db_path(&tmp_settings);
         if let Some(parent) = db_path.parent() { std::fs::create_dir_all(parent)?; }
@@ -43,6 +45,8 @@ impl AppState {
             log_retention_count: settings_map.get("log_retention_count").and_then(|v| v.parse().ok()).unwrap_or(1000),
             wizard_completed: settings_map.get("wizard_completed").cloned(),
             scheduled_checksum_action: settings_map.get("scheduled_checksum_action").cloned().or_else(|| Some("skip_mismatched".to_string())),
+            listen_port: settings_map.get("listen_port").and_then(|v| v.parse().ok()),
+            auto_start: settings_map.get("auto_start").map(|v| v == "true"),
         };
         let cache_dir = paths::resolve_cache_dir(&settings);
         std::fs::create_dir_all(&cache_dir)?;
@@ -65,6 +69,7 @@ impl AppState {
             scheduler_enabled: Arc::new(RwLock::new(settings_map.get("scheduler_enabled").map(|v| v == "true").unwrap_or(true))),
             task_manager,
             dock_migration_locks,
+            shutdown_flag,
         })
     }
 }

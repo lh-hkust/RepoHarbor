@@ -6,6 +6,13 @@ use repoharbor_server::{state::AppState, routes};
 use tower_http::cors::CorsLayer;
 use tower_http::trace::TraceLayer;
 
+fn resolve_port(cli_port: Option<u16>, settings_port: Option<u16>) -> u16 {
+    cli_port
+        .or(settings_port)
+        .filter(|&p| p > 0)
+        .unwrap_or(8080)
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tracing_subscriber::fmt()
@@ -14,12 +21,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .add_directive("tower_http=debug".parse()?))
         .init();
 
-    let port: u16 = std::env::args().position(|a| a == "--port")
+    let cli_port: Option<u16> = std::env::args().position(|a| a == "--port")
         .and_then(|i| std::env::args().nth(i + 1))
-        .and_then(|s| s.parse().ok()).unwrap_or(8080);
+        .and_then(|s| s.parse().ok());
 
-    let state = Arc::new(AppState::new().await?);
     let shutdown_flag = Arc::new(AtomicBool::new(false));
+    let state = Arc::new(AppState::new(shutdown_flag.clone()).await?);
+    let port = resolve_port(cli_port, state.settings.read().unwrap().listen_port);
 
     repoharbor_server::scheduler_loop::cleanup_orphaned_tasks(&state).await;
 
@@ -125,4 +133,35 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tokio::time::sleep(Duration::from_millis(500)).await;
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_resolve_port_none_none() {
+        assert_eq!(resolve_port(None, None), 8080);
+    }
+
+    #[test]
+    fn test_resolve_port_zero() {
+        assert_eq!(resolve_port(Some(0), None), 8080);
+        assert_eq!(resolve_port(None, Some(0)), 8080);
+    }
+
+    #[test]
+    fn test_resolve_port_cli_overrides_settings() {
+        assert_eq!(resolve_port(Some(9090), Some(8080)), 9090);
+    }
+
+    #[test]
+    fn test_resolve_port_settings_only() {
+        assert_eq!(resolve_port(None, Some(9090)), 9090);
+    }
+
+    #[test]
+    fn test_resolve_port_max_port() {
+        assert_eq!(resolve_port(None, Some(65535)), 65535);
+    }
 }
