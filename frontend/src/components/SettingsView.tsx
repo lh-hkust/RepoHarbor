@@ -349,66 +349,8 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         <div className="settings-section">
           {tab === 'program' && (
             <div className="flex-col" style={{ gap: 'var(--space-4)' }}>
-              <div className="form-row">
-                <label className="form-label">{t('defaultProxy')}</label>
-                <input className="input" placeholder="http://127.0.0.1:7890" value={settings.default_proxy || ''} onChange={e => setSettings({ ...settings, default_proxy: e.target.value })} />
-              </div>
-              <div className="form-row">
-                <label className="form-label">{t('cacheTtl')}</label>
-                <input className="input" type="number" value={settings.cache_ttl_days} onChange={e => setSettings({ ...settings, cache_ttl_days: Number(e.target.value) })} />
-              </div>
-              <div className="form-row">
-                <label className="form-label">{t('pauseTimeout')}</label>
-                <input className="input" type="number" value={settings.pause_timeout_hours} onChange={e => setSettings({ ...settings, pause_timeout_hours: Number(e.target.value) })} />
-              </div>
-              <div className="form-row">
-                <label className="form-label">{t('gitPath')}</label>
-                <input className="input" placeholder="(use PATH)" value={settings.git_path || ''} onChange={e => setSettings({ ...settings, git_path: e.target.value })} />
-              </div>
-              <div className="form-row">
-                <label className="form-label">{t('schedulerRunning')}</label>
-                <label className="toggle-switch">
-                  <input type="checkbox" checked={schedulerStatus?.enabled ?? false} onChange={async () => {
-                    if (schedulerStatus) {
-                      await api.toggleScheduler(!schedulerStatus.enabled);
-                      await refreshScheduler();
-                    }
-                  }} />
-                  <span className="toggle-slider" />
-                </label>
-              </div>
-              <div className="form-row">
-                <label className="form-label">{t('scheduledChecksumAction')}</label>
-                <select className="select" value={settings.scheduled_checksum_action || 'skip_mismatched'} onChange={e => setSettings({ ...settings, scheduled_checksum_action: e.target.value })}>
-                  <option value="skip_mismatched">{t('skipMismatched')}</option>
-                  <option value="overwrite">{t('overwriteFiles')}</option>
-                  <option value="keep_existing">{t('keepExisting')}</option>
-                </select>
-                <span className="form-hint">{t('scheduledChecksumActionHint')}</span>
-              </div>
-              <div className="form-row">
-                <label className="form-label">{t('logRetentionDays')}</label>
-                <input className="input" type="number" value={settings.log_retention_days ?? 30} onChange={e => setSettings({ ...settings, log_retention_days: Number(e.target.value) })} />
-              </div>
-              <div className="form-row">
-                <label className="form-label">{t('logRetentionCount')}</label>
-                <input className="input" type="number" value={settings.log_retention_count ?? 1000} onChange={e => setSettings({ ...settings, log_retention_count: Number(e.target.value) })} />
-              </div>
-              <div className="form-row">
-                <label className="form-label">{t('cleanupLogs')}</label>
-                <button className="btn" disabled={cleaningUp} onClick={async () => {
-                  setCleaningUp(true);
-                  try {
-                    const res = await api.cleanupLogs();
-                    onToast({ message: t('logsCleaned').replace('{count}', String(res.deleted)), type: 'success' });
-                  } catch (e) {
-                    onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
-                  }
-                  setCleaningUp(false);
-                }}>{cleaningUp ? t('saving') : t('cleanupLogs')}</button>
-              </div>
-              <div style={{ borderTop: '1px solid var(--border)', paddingTop: 'var(--space-4)', marginTop: 'var(--space-4)' }}>
-                <h4 className="mb-4" style={{ fontSize: 'var(--font-size-sm)', fontWeight: 600, color: 'var(--text-secondary)' }}>{t('runtimeSettings')}</h4>
+              <div>
+                <h4 className="mb-4" style={{ fontSize: 'var(--font-size-sm)', fontWeight: 600, color: 'var(--text-secondary)' }}>{t('tierInstant')}</h4>
                 <div className="form-row">
                   <label className="form-label">{t('autoStart')}</label>
                   <label className="toggle-switch">
@@ -416,6 +358,75 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                     <span className="toggle-slider" />
                   </label>
                 </div>
+              </div>
+
+              <div style={{ borderTop: '1px solid var(--border)', paddingTop: 'var(--space-4)' }}>
+                <h4 className="mb-4" style={{ fontSize: 'var(--font-size-sm)', fontWeight: 600, color: 'var(--text-secondary)' }}>{t('tierSaveRequired')}</h4>
+                <div className="form-row">
+                  <label className="form-label">{t('defaultProxy')}</label>
+                  <input className="input" placeholder="http://127.0.0.1:7890" value={settings.default_proxy || ''} onChange={e => setSettings({ ...settings, default_proxy: e.target.value })} />
+                </div>
+                <div className="form-row">
+                  <label className="form-label">{t('cacheTtl')}</label>
+                  <input className="input" type="number" value={settings.cache_ttl_days} onChange={e => setSettings({ ...settings, cache_ttl_days: Number(e.target.value) })} />
+                </div>
+                <div className="form-row">
+                  <label className="form-label">{t('pauseTimeout')}</label>
+                  <input className="input" type="number" value={settings.pause_timeout_hours} onChange={e => setSettings({ ...settings, pause_timeout_hours: Number(e.target.value) })} />
+                </div>
+                <div className="form-row">
+                  <label className="form-label">{t('gitPath')}</label>
+                  <input className="input" placeholder="(use PATH)" value={settings.git_path || ''} onChange={e => setSettings({ ...settings, git_path: e.target.value })} />
+                </div>
+                <div className="form-row">
+                  <label className="form-label">{t('schedulerRunning')}</label>
+                  <label className="toggle-switch">
+                    <input type="checkbox" checked={schedulerStatus?.enabled ?? false} onChange={async () => {
+                      if (schedulerStatus) {
+                        await api.toggleScheduler(!schedulerStatus.enabled);
+                        await refreshScheduler();
+                      }
+                    }} />
+                    <span className="toggle-slider" />
+                  </label>
+                </div>
+                <div className="form-row">
+                  <label className="form-label">{t('scheduledChecksumAction')}</label>
+                  <select className="select" value={settings.scheduled_checksum_action || 'skip_mismatched'} onChange={e => setSettings({ ...settings, scheduled_checksum_action: e.target.value })}>
+                    <option value="skip_mismatched">{t('skipMismatched')}</option>
+                    <option value="overwrite">{t('overwriteFiles')}</option>
+                    <option value="keep_existing">{t('keepExisting')}</option>
+                  </select>
+                  <span className="form-hint">{t('scheduledChecksumActionHint')}</span>
+                </div>
+                <div className="form-row">
+                  <label className="form-label">{t('logRetentionDays')}</label>
+                  <input className="input" type="number" value={settings.log_retention_days ?? 30} onChange={e => setSettings({ ...settings, log_retention_days: Number(e.target.value) })} />
+                </div>
+                <div className="form-row">
+                  <label className="form-label">{t('logRetentionCount')}</label>
+                  <input className="input" type="number" value={settings.log_retention_count ?? 1000} onChange={e => setSettings({ ...settings, log_retention_count: Number(e.target.value) })} />
+                </div>
+                <div className="form-row">
+                  <label className="form-label">{t('cleanupLogs')}</label>
+                  <button className="btn" disabled={cleaningUp} onClick={async () => {
+                    setCleaningUp(true);
+                    try {
+                      const res = await api.cleanupLogs();
+                      onToast({ message: t('logsCleaned').replace('{count}', String(res.deleted)), type: 'success' });
+                    } catch (e) {
+                      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+                    }
+                    setCleaningUp(false);
+                  }}>{cleaningUp ? t('saving') : t('cleanupLogs')}</button>
+                </div>
+                <div className="form-actions">
+                  <button className="btn btn-primary" onClick={handleProgramSave} disabled={saving}>{saving ? t('saving') : t('save')}</button>
+                </div>
+              </div>
+
+              <div style={{ borderTop: '1px solid var(--border)', paddingTop: 'var(--space-4)' }}>
+                <h4 className="mb-4" style={{ fontSize: 'var(--font-size-sm)', fontWeight: 600, color: 'var(--text-secondary)' }}>{t('tierRestartRequired')}</h4>
                 <div className="form-row">
                   <label className="form-label">{t('listenPort')}</label>
                   <div className="flex-row" style={{ gap: 'var(--space-2)' }}>
@@ -431,9 +442,6 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                     <button className="btn btn-primary" onClick={handleDataPathSaveAndRestart} disabled={saving || restartCountdown !== null}>{saving ? t('saving') : t('saveAndRestart')}</button>
                   </div>
                 </div>
-              </div>
-              <div className="form-actions">
-                <button className="btn btn-primary" onClick={handleProgramSave} disabled={saving}>{saving ? t('saving') : t('save')}</button>
               </div>
             </div>
           )}
