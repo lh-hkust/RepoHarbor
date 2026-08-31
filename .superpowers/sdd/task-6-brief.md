@@ -1,74 +1,109 @@
-### Task 6: 前端 — i18n 与 Mismatch 决策 UI
+# Task 6 Brief: 前端类型与 API
 
-**Files:**
-- Modify: `frontend/src/i18n.ts`
-- Modify: `frontend/src/components/RepositoryView.tsx`
+## Context
+- **Change:** runtime-settings
+- **Branch:** feature/20260831/runtime-settings
+- **Base commit:** 8aa8000
+- **Plan:** docs/superpowers/plans/2026-08-31-runtime-settings.md (Task 6, lines 1028-1115)
 
-**Interfaces:**
-- Consumes: `ChecksumMismatch`, `ChecksumAction`, `TaskEvent.checksum_mismatches` from Task 5
-- Produces: Mismatch warning display and decision modal in RepositoryView
+## Files to Modify
+1. `frontend/src/domain.ts` (Settings interface at lines 79-89)
+2. `frontend/src/api.ts` (Settings section at lines 127-129)
+3. `frontend/src/i18n.ts` (English section ends at line 318, Chinese section ends at line 634)
 
-- [ ] **Step 1: Add i18n keys for checksum mismatch**
+## Current State
 
-In `frontend/src/i18n.ts`, add to the `en` object and `zh` object:
-
-English:
+### domain.ts (lines 79-89)
 ```typescript
-checksumMismatch: 'Checksum Mismatch',
-checksumMismatchWarning: 'The following files have checksum mismatches. Choose how to proceed:',
-overwriteFiles: 'Overwrite',
-overwriteFilesHint: 'Replace local files with new versions',
-keepExisting: 'Keep Existing',
-keepExistingHint: 'Keep local files, only sync non-mismatched files',
-skipMismatched: 'Skip Mismatched',
-skipMismatchedHint: 'Skip mismatched files, keep old versions',
-oldChecksum: 'Old Checksum',
-newChecksum: 'New Checksum',
+export interface Settings {
+  default_proxy: string | null; cache_ttl_days: number;
+  db_path: string | null; pause_timeout_hours: number;
+  git_path: string | null; theme: string | null;
+  llm_api_key: string; llm_model: string | null;
+  llm_endpoint: string | null; llm_api_format: string | null;
+  language: string | null; font_size: string | null;
+  log_retention_days: number; log_retention_count: number;
+  wizard_completed: string | null;
+  scheduled_checksum_action: string | null;
+}
 ```
 
-Chinese:
+### api.ts (lines 127-129)
 ```typescript
-checksumMismatch: '校验和不匹配',
-checksumMismatchWarning: '以下文件的校验和发生变化，请选择处理方式：',
-overwriteFiles: '覆盖',
-overwriteFilesHint: '用新文件替换本地文件',
-keepExisting: '保留现有',
-keepExistingHint: '保留本地文件，仅同步未变化的文件',
-skipMismatched: '跳过不匹配',
-skipMismatchedHint: '跳过不匹配的文件，保留旧版本',
-oldChecksum: '旧校验和',
-newChecksum: '新校验和',
+  // Settings (unchanged)
+  getSettings: () => req<Settings>('/settings'),
+  updateSettings: (settings: any) => req('/settings', { method: 'PUT', body: JSON.stringify(settings) }),
 ```
 
-- [ ] **Step 2: Add mismatch decision UI to RepositoryView**
+### i18n.ts
+- English `en` object: ends at line 318 with `},`
+- Last key before closing: `dockSnapshot: 'Dock Config at Task Time',` (line 317)
+- Chinese `zh` object: ends at line 634 with `},`
+- Last key before closing: `dockSnapshot: '任务时的渡口配置',` (line 633)
 
-In `frontend/src/components/RepositoryView.tsx`, add state for the checksum mismatch modal:
+## Implementation Steps
 
+### Step 1: Add new fields to Settings interface in domain.ts
+After `scheduled_checksum_action: string | null;` add:
 ```typescript
-const [checksumMismatches, setChecksumMismatches] = useState<import('../domain').ChecksumMismatch[] | null>(null);
-const [pendingMismatchItemId, setPendingMismatchItemId] = useState<string | null>(null);
+  listen_port: number | null;
+  auto_start: boolean;
 ```
 
-- [ ] **Step 3: Update handleSync for release items to handle mismatches**
+### Step 2: Add restartServer to api.ts
+After the `updateSettings` line (line 129), add:
+```typescript
+  restartServer: () => req<{ status: string }>('/settings/restart', { method: 'POST' }),
+```
 
-In `RepositoryView.tsx`, update the release sync branch in `handleSync`. After receiving the `task_completed` event with `checksum_mismatches`, show the decision modal.
+### Step 3: Add i18n keys — English
+In `frontend/src/i18n.ts`, after line 317 (`dockSnapshot: 'Dock Config at Task Time',`) and before line 318 (`},`), add:
+```typescript
+    // Runtime settings
+    runtimeSettings: 'Runtime Settings',
+    listenPort: 'Listen Port',
+    autoStart: 'Auto Start',
+    dataPath: 'Data Path',
+    saveAndRestart: 'Save & Restart',
+    restartingIn: 'Restarting in {seconds}s...',
+    reconnectHint: 'The service is restarting. You will be reconnected automatically.',
+    reconnectFailed: 'Reconnect failed. Please refresh manually.',
+    browse: 'Browse',
+```
 
-- [ ] **Step 4: Add the mismatch decision modal rendering**
+### Step 4: Add i18n keys — Chinese
+After line 633 (`dockSnapshot: '任务时的渡口配置',`) and before line 634 (`},`), add:
+```typescript
+    // Runtime settings
+    runtimeSettings: '运行时设置',
+    listenPort: '监听端口',
+    autoStart: '开机自启',
+    dataPath: '数据路径',
+    saveAndRestart: '保存并重启',
+    restartingIn: '{seconds} 秒后重启...',
+    reconnectHint: '服务正在重启，将自动重新连接。',
+    reconnectFailed: '重连失败，请手动刷新。',
+    browse: '浏览',
+```
 
-Before the closing `</>` of the return statement, add a modal that:
-- Shows a table of mismatched files (path, old checksum, new checksum)
-- Has 3 action buttons: Overwrite, Keep Existing, Skip Mismatched
-- Each button calls `api.syncReleases(itemId, action)` with the chosen action
-- Has a Cancel button to dismiss
+### Step 5: Verify TypeScript compilation
+Run: `cd frontend && npx tsc --noEmit`
+Expected: PASS — no type errors
 
-- [ ] **Step 5: Verify frontend builds**
-
-Run: `cd frontend && npm run build 2>&1 | Select-Object -Last 10`
-Expected: Build succeeds
-
-- [ ] **Step 6: Commit**
-
+### Step 6: Commit
 ```bash
-git add frontend/src/i18n.ts frontend/src/components/RepositoryView.tsx
-git commit -m "feat: add checksum mismatch decision UI with i18n support"
+git add frontend/src/domain.ts frontend/src/api.ts frontend/src/i18n.ts
+git commit -m "feat: add listen_port and auto_start to frontend types and API"
 ```
+
+## Risk Signal Self-Report
+After completing the task, self-report any risk signals:
+- **Public API change**: Does this task change API contracts? (YES — new fields in Settings interface, new API method)
+- **Diff size**: Is the diff > 200 lines? (Report actual size — should be small)
+
+## Constraints
+- Do NOT modify any files other than `frontend/src/domain.ts`, `frontend/src/api.ts`, and `frontend/src/i18n.ts`
+- Do NOT modify any Rust code
+- Do NOT modify test files
+- Use the exact i18n key names specified (camelCase)
+- The `restartServer` API method uses `POST` method and returns `{ status: string }`

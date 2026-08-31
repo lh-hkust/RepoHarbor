@@ -1,10 +1,10 @@
 # Comet Subagent Progress Checkpoint
 
 ## Current Task
-- **Plan Task:** Task 5: 设置 API 与重启端点
+- **Plan Task:** Task 6: 前端类型与 API
 - **OpenSpec Task:** (no direct mapping)
 - **Stage:** implementing
-- **Base commit:** 68232b1
+- **Base commit:** 8aa8000
 
 ## Workflow Config
 - **review_mode:** standard
@@ -24,7 +24,8 @@
 - **Unresolved feedback:** none
 
 ## Previous Tasks
-- Task 1: complete (commit c578a88, review clean — spec ✅, quality approved, 1 minor noted)
-- Task 2: complete (commit 2205690, review clean — spec ✅, quality approved, no issues)
-- Task 3: complete (commit f5493d8, review clean — spec ✅, quality approved, 1 minor noted)
-- Task 4: complete (commit e33e762, review clean — spec ✅, quality approved, 4 minor noted)
+- Task 1: complete (commit c578a88)
+- Task 2: complete (commit 2205690)
+- Task 3: complete (commit f5493d8)
+- Task 4: complete (commit e33e762)
+- Task 5: complete (commit 4c725b9)
