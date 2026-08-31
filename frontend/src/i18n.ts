@@ -315,6 +315,16 @@ export const translations = {
     size: 'Size',
     pathMayDiffer: 'Path may differ (historical dock config not available)',
     dockSnapshot: 'Dock Config at Task Time',
+    // Runtime settings
+    runtimeSettings: 'Runtime Settings',
+    listenPort: 'Listen Port',
+    autoStart: 'Auto Start',
+    dataPath: 'Data Path',
+    saveAndRestart: 'Save & Restart',
+    restartingIn: 'Restarting in {seconds}s...',
+    reconnectHint: 'The service is restarting. You will be reconnected automatically.',
+    reconnectFailed: 'Reconnect failed. Please refresh manually.',
+    browse: 'Browse',
   },
 
   zh: {
@@ -631,6 +641,16 @@ export const translations = {
     size: '大小',
     pathMayDiffer: '路径可能不同（历史渡口配置不可用）',
     dockSnapshot: '任务时的渡口配置',
+    // Runtime settings
+    runtimeSettings: '运行时设置',
+    listenPort: '监听端口',
+    autoStart: '开机自启',
+    dataPath: '数据路径',
+    saveAndRestart: '保存并重启',
+    restartingIn: '{seconds} 秒后重启...',
+    reconnectHint: '服务正在重启，将自动重新连接。',
+    reconnectFailed: '重连失败，请手动刷新。',
+    browse: '浏览',
   },
 } as const;
 
