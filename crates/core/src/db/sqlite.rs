@@ -516,6 +516,8 @@ impl ConfigRepository for SqliteRepository {
                 log_retention_days: all_settings.get("log_retention_days").and_then(|v| v.parse().ok()).unwrap_or(30),
                 log_retention_count: all_settings.get("log_retention_count").and_then(|v| v.parse().ok()).unwrap_or(1000),
                 wizard_completed: all_settings.get("wizard_completed").cloned(),
+                listen_port: all_settings.get("listen_port").and_then(|v| v.parse().ok()),
+                auto_start: all_settings.get("auto_start").map(|v| v == "true"),
             },
             root_directories: root_dirs, folder_groups, items: config_items,
             llm: crate::config::ConfigLlm {
