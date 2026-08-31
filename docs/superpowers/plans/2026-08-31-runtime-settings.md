@@ -2,6 +2,7 @@
 change: runtime-settings
 design-doc: docs/superpowers/specs/2026-08-29-runtime-settings-design.md
 base-ref: 9bb8986c79678da84bcf0a0daa2bbcb761e114fe
+archived-with: 2026-08-31-runtime-settings
 ---
 
 # Runtime Settings 实现计划
@@ -25,6 +26,7 @@ base-ref: 9bb8986c79678da84bcf0a0daa2bbcb761e114fe
 - 倒计时时长：5 秒
 - 轮询重连最大尝试次数：30 次（每秒 1 次）
 
+archived-with: 2026-08-31-runtime-settings
 ---
 
 ### Task 1: Settings 结构体新增字段
@@ -199,6 +201,7 @@ git add crates/core/src/models.rs crates/core/src/config.rs crates/core/src/db/s
 git commit -m "feat: add listen_port and auto_start fields to Settings struct"
 ```
 
+archived-with: 2026-08-31-runtime-settings
 ---
 
 ### Task 2: 开机自启模块
@@ -341,6 +344,7 @@ git add crates/server/Cargo.toml crates/server/src/autostart.rs crates/server/sr
 git commit -m "feat: add autostart module with Windows registry support"
 ```
 
+archived-with: 2026-08-31-runtime-settings
 ---
 
 ### Task 3: AppState 适配与端口读取
@@ -544,6 +548,7 @@ git add crates/server/src/state.rs crates/server/src/main.rs
 git commit -m "feat: add shutdown_flag to AppState and port priority resolution"
 ```
 
+archived-with: 2026-08-31-runtime-settings
 ---
 
 ### Task 4: 数据路径迁移 — 位置追踪文件
@@ -828,6 +833,7 @@ git add crates/core/src/paths.rs crates/server/src/state.rs
 git commit -m "feat: add data path migration with location tracking file"
 ```
 
+archived-with: 2026-08-31-runtime-settings
 ---
 
 ### Task 5: 设置 API 与重启端点
@@ -1023,6 +1029,7 @@ git add crates/server/src/routes/settings.rs crates/server/src/routes/mod.rs
 git commit -m "feat: add restart API endpoint and autostart integration in settings API"
 ```
 
+archived-with: 2026-08-31-runtime-settings
 ---
 
 ### Task 6: 前端类型与 API
@@ -1114,6 +1121,7 @@ git add frontend/src/domain.ts frontend/src/api.ts frontend/src/i18n.ts
 git commit -m "feat: add listen_port and auto_start to frontend types and API"
 ```
 
+archived-with: 2026-08-31-runtime-settings
 ---
 
 ### Task 7: 前端运行时设置 UI
@@ -1304,6 +1312,7 @@ git add frontend/src/components/SettingsView.tsx
 git commit -m "feat: add runtime settings UI with port, autostart, and data path controls"
 ```
 
+archived-with: 2026-08-31-runtime-settings
 ---
 
 ### Task 8: 编译验证与测试
@@ -1359,3 +1368,4 @@ Expected: PASS — builds without errors
 git add -A
 git commit -m "test: verify runtime settings compilation and tests pass"
 ```
+
