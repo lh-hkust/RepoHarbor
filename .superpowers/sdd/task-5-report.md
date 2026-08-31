@@ -1,60 +1,34 @@
-# Task 5 Report: 前端 — 类型定义与 API 适配
+# Task 5 Report: 设置 API 与重启端点
 
-## 实现内容
+## Task Status: DONE
 
-按 task-5-brief 要求，为前端添加 checksum 保护相关的类型定义与 API 适配：
+## Commit
+- **Hash**: `4c725b9d4a84650ee3e2eb008e881a2c5d50989f`
+- **Message**: `feat: add restart API endpoint and autostart integration in settings API`
 
-1. **`frontend/src/domain.ts`**:
-   - 新增 `ChecksumMismatch` 接口（`path`、`old_checksum`、`new_checksum`）
-   - 新增 `ChecksumAction` 类型（`'overwrite' | 'keep_existing' | 'skip_mismatched'`）
-   - 在 `TaskEvent` 接口上新增可选字段 `checksum_mismatches?: ChecksumMismatch[]`
+## Changed Files
+1. `crates/server/src/routes/settings.rs` — 30 insertions (new fields in SettingsResponse/UpdateSettingsBody, autostart+listen_port handling in update_settings, restart_server handler)
+2. `crates/server/src/routes/mod.rs` — 1 insertion (restart route registration)
 
-2. **`frontend/src/api.ts`**:
-   - 导入 `ChecksumAction` 类型
-   - `syncReleases` 方法签名增加可选参数 `checksumAction?: ChecksumAction`
-   - 请求体增加 `checksum_action` 字段（`checksumAction || undefined`，避免发送空字符串）
-
-## TDD 证据
-
-### RED（构建失败 — 类型缺失）
-
-创建临时探针文件 `frontend/src/_checksum_types_probe.ts`，引用尚未存在的类型与 API 签名，运行 `npm run build`：
-
+## Compilation Evidence
 ```
-src/_checksum_types_probe.ts(1,15): error TS2305: Module '"./domain"' has no exported member 'ChecksumMismatch'.
-src/_checksum_types_probe.ts(1,33): error TS2305: Module '"./domain"' has no exported member 'ChecksumAction'.
-src/_checksum_types_probe.ts(6,78): error TS2353: Object literal may only specify known properties, and 'checksum_mismatches' does not exist in type 'TaskEvent'.
-src/_checksum_types_probe.ts(9,36): error TS2554: Expected 1 arguments, but got 2.
+$ cargo build -p repoharbor-server
+   Compiling repoharbor-server v0.1.0
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 9.87s
 ```
+Result: **PASS** — compiles without errors. Only pre-existing warnings in repoharbor-core (unrelated to this task).
 
-4 个错误均与待实现类型/签名缺失相关，符合预期。
+## Risk Signals Self-Report
 
-### GREEN（构建成功 — 类型已添加）
+| Risk Signal | Detected | Details |
+|---|---|---|
+| Security-sensitive surface | YES | Autostart modifies OS registry/launch agent; restart endpoint spawns a new process and triggers server shutdown |
+| Public API change | YES | New fields (`listen_port`, `auto_start`) in GET /api/settings response and PUT /api/settings body; new endpoint POST /api/settings/restart |
+| Process spawning | YES | `restart_server` handler spawns a new process via `std::process::Command::new(exe).spawn()` |
+| Diff size > 200 lines | NO | 31 insertions across 2 files |
 
-添加类型定义与 API 签名后，删除探针文件，运行 `npm run build`：
-
-```
-> tsc && vite build
-✓ 44 modules transformed.
-✓ built in 530ms
-```
-
-构建通过，无类型错误、无警告。
-
-## 变更文件
-
-- `frontend/src/domain.ts`（+8 行：ChecksumMismatch、ChecksumAction、TaskEvent.checksum_mismatches）
-- `frontend/src/api.ts`（+2 行：ChecksumAction 导入、syncReleases 签名与请求体）
-
-## 自审发现
-
-1. **偏离 brief 一处**：brief 的 api.ts 导入块同时列出 `ChecksumMismatch, ChecksumAction`，但 `ChecksumMismatch` 在 api.ts 中未被直接引用（仅作为 `TaskEvent` 字段类型在 domain.ts 内部使用）。由于 tsconfig 启用 `noUnusedLocals: true`，保留未使用导入会导致构建失败。因此仅导入 `ChecksumAction`。`ChecksumMismatch` 已从 domain.ts 导出，消费方可按需导入，不影响功能。
-
-2. **向后兼容**：`checksumAction` 为可选参数，`checksum_mismatches` 为可选字段，现有调用方与事件消费者无需修改即可继续工作。
-
-3. **请求体语义**：`checksum_action: checksumAction || undefined` 确保未传参时该字段不出现在 JSON 中（`undefined` 会被 `JSON.stringify` 省略），与后端 `Option<ChecksumAction>` 的 `None` 语义一致。
-
-## 风险信号自报
-
-- 无阻塞风险。
-- 唯一偏离：api.ts 未导入 `ChecksumMismatch`（原因见自审第 1 点），属必要修正而非遗漏。
+## Concerns and Notes
+1. **Restart endpoint security**: The `POST /api/settings/restart` endpoint is unauthenticated and can spawn a new process and shut down the server. In a production deployment, this endpoint should be protected by authentication/authorization middleware.
+2. **Autostart error handling**: If `enable_autostart` or `disable_autostart` fails, the DB value is already set but the actual OS-level autostart state may be inconsistent. This is a best-effort approach — the error is returned to the caller but the DB setting persists.
+3. **Settings struct `auto_start` type**: The `Settings` struct (in `models.rs`) uses `Option<bool>` for `auto_start`, while `SettingsResponse` uses `bool` (via `is_autostart_enabled()`). This is intentional — the response reflects the actual OS-level autostart state, not just the DB value.
+4. **LSP false positives**: As noted in the task brief, LSP may show stale errors about `state.rs` and `autostart.rs`. These were confirmed as false positives — the actual code compiles and all fields/functions exist.
