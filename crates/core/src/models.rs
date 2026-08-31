@@ -187,6 +187,8 @@ pub struct Settings {
     pub log_retention_count: u32,
     pub wizard_completed: Option<String>,
     pub scheduled_checksum_action: Option<String>,
+    pub listen_port: Option<u16>,
+    pub auto_start: Option<bool>,
 }
 
 fn default_log_retention_days() -> u32 { 30 }
@@ -205,7 +207,32 @@ impl Default for Settings {
             log_retention_count: 1000,
             wizard_completed: None,
             scheduled_checksum_action: Some("skip_mismatched".to_string()),
+            listen_port: None,
+            auto_start: None,
         }
+    }
+}
+
+#[cfg(test)]
+mod settings_tests {
+    use super::*;
+
+    #[test]
+    fn test_settings_default_has_new_fields() {
+        let s = Settings::default();
+        assert_eq!(s.listen_port, None);
+        assert_eq!(s.auto_start, None);
+    }
+
+    #[test]
+    fn test_settings_with_new_fields() {
+        let s = Settings {
+            listen_port: Some(9090),
+            auto_start: Some(true),
+            ..Settings::default()
+        };
+        assert_eq!(s.listen_port, Some(9090));
+        assert_eq!(s.auto_start, Some(true));
     }
 }
 
