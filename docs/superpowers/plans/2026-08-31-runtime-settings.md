@@ -1311,17 +1311,17 @@ git commit -m "feat: add runtime settings UI with port, autostart, and data path
 **Files:**
 - No file changes — verification only
 
-- [ ] **Step 1: Run cargo build --release**
+- [x] **Step 1: Run cargo build --release**
 
 Run: `cargo build --release -p repoharbor-server`
 Expected: PASS — compiles without errors
 
-- [ ] **Step 2: Run cargo test**
+- [x] **Step 2: Run cargo test**
 
 Run: `cargo test`
 Expected: PASS — all tests pass (including new tests for port resolution, autostart, location file, migration)
 
-- [ ] **Step 3: Run frontend build**
+- [x] **Step 3: Run frontend build**
 
 Run: `cd frontend && npm run build`
 Expected: PASS — builds without errors
