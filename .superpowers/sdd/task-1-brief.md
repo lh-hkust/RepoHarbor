@@ -1,158 +1,103 @@
-### Task 1: 数据模型 — ChecksumMismatch、ChecksumAction 与 SyncResult 扩展
+### Task 1: Settings 结构体新增字段
 
 **Files:**
-- Modify: `crates/core/src/models.rs:117-137` (ReleaseFilter default)
-- Modify: `crates/core/src/models.rs:272-275` (SyncResult)
-- Test: `crates/core/tests/release_checksum_test.rs`
+- Modify: `crates/core/src/models.rs:177-210` (Settings struct + Default impl)
+- Modify: `crates/core/src/config.rs:15-28` (ConfigSettings struct)
+- Modify: `crates/core/src/config.rs:176-188` (config_to_settings function)
+- Modify: `crates/core/src/db/sqlite.rs:509-519` (export_config ConfigSettings construction)
+- Test: `crates/core/src/models.rs` (inline test module)
 
 **Interfaces:**
-- Produces: `ChecksumMismatch { path: String, old_checksum: String, new_checksum: String }`
-- Produces: `ChecksumAction` enum with variants `Overwrite`, `KeepExisting`, `SkipMismatched` (serde rename_all = "snake_case", Default = Overwrite)
-- Produces: `SyncResult.checksum_mismatches: Vec<ChecksumMismatch>` field
-- Produces: `ReleaseFilter::default().checksum_protection == true`
+- Produces: `Settings.listen_port: Option<u16>`, `Settings.auto_start: Option<bool>` — 后续 Task 3、5 依赖这些字段
+- Produces: `ConfigSettings.listen_port: Option<u16>`, `ConfigSettings.auto_start: Option<bool>` — 配置导入/导出依赖
 
 - [ ] **Step 1: Write the failing test**
 
-Create `crates/core/tests/release_checksum_test.rs`:
+在 `crates/core/src/models.rs` 末尾（`Default` impl 之后、`NewSyncItem` 之前）添加测试模块：
 
 ```rust
-mod common;
-use repoharbor_core::models::*;
+#[cfg(test)]
+mod settings_tests {
+    use super::*;
 
-#[test]
-fn test_checksum_mismatch_serialize_deserialize() {
-    let m = ChecksumMismatch {
-        path: "v1.0/app.tar.gz".to_string(),
-        old_checksum: "abc123".to_string(),
-        new_checksum: "def456".to_string(),
-    };
-    let json = serde_json::to_string(&m).unwrap();
-    let parsed: ChecksumMismatch = serde_json::from_str(&json).unwrap();
-    assert_eq!(parsed.path, m.path);
-    assert_eq!(parsed.old_checksum, m.old_checksum);
-    assert_eq!(parsed.new_checksum, m.new_checksum);
-}
+    #[test]
+    fn test_settings_default_has_new_fields() {
+        let s = Settings::default();
+        assert_eq!(s.listen_port, None);
+        assert_eq!(s.auto_start, None);
+    }
 
-#[test]
-fn test_checksum_action_default_is_overwrite() {
-    let action: ChecksumAction = ChecksumAction::default();
-    assert!(matches!(action, ChecksumAction::Overwrite));
-}
-
-#[test]
-fn test_checksum_action_serde_snake_case() {
-    let action = ChecksumAction::SkipMismatched;
-    let json = serde_json::to_string(&action).unwrap();
-    assert!(json.contains("skip_mismatched"));
-    let parsed: ChecksumAction = serde_json::from_str(&json).unwrap();
-    assert!(matches!(parsed, ChecksumAction::SkipMismatched));
-}
-
-#[test]
-fn test_sync_result_has_checksum_mismatches() {
-    let result = SyncResult {
-        files_added: 0,
-        files_modified: 0,
-        files_deleted: 0,
-        checksum_mismatches: vec![ChecksumMismatch {
-            path: "test".to_string(),
-            old_checksum: "old".to_string(),
-            new_checksum: "new".to_string(),
-        }],
-    };
-    assert_eq!(result.checksum_mismatches.len(), 1);
-}
-
-#[test]
-fn test_release_filter_default_checksum_protection_true() {
-    let filter = ReleaseFilter::default();
-    assert!(filter.checksum_protection);
+    #[test]
+    fn test_settings_with_new_fields() {
+        let s = Settings {
+            listen_port: Some(9090),
+            auto_start: Some(true),
+            ..Settings::default()
+        };
+        assert_eq!(s.listen_port, Some(9090));
+        assert_eq!(s.auto_start, Some(true));
+    }
 }
 ```
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `cargo test -p repoharbor-core --test release_checksum_test -- 2>&1 | Select-Object -Last 20`
-Expected: FAIL — `ChecksumMismatch` and `ChecksumAction` not found
+Run: `cargo test -p repoharbor-core settings_tests -- --nocapture`
+Expected: COMPILE ERROR — `Settings` has no field named `listen_port` / `auto_start`
 
-- [ ] **Step 3: Add ChecksumMismatch and ChecksumAction types to models.rs**
+- [ ] **Step 3: Add fields to Settings struct**
 
-Add after the `ReleaseFilter` impl block (after line 137) in `crates/core/src/models.rs`:
-
-```rust
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ChecksumMismatch {
-    pub path: String,
-    pub old_checksum: String,
-    pub new_checksum: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-#[serde(rename_all = "snake_case")]
-pub enum ChecksumAction {
-    #[default]
-    Overwrite,
-    KeepExisting,
-    SkipMismatched,
-}
-```
-
-- [ ] **Step 4: Add checksum_mismatches field to SyncResult**
-
-Change `SyncResult` in `crates/core/src/models.rs:272-275`:
+在 `crates/core/src/models.rs:177-190`，在 `scheduled_checksum_action` 字段后、闭合 `}` 前添加两个字段：
 
 ```rust
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SyncResult {
-    pub files_added: usize, pub files_modified: usize, pub files_deleted: usize,
-    #[serde(default)]
-    pub checksum_mismatches: Vec<ChecksumMismatch>,
-}
+    pub listen_port: Option<u16>,
+    pub auto_start: Option<bool>,
 ```
 
-- [ ] **Step 5: Update ReleaseFilter default to checksum_protection = true**
+- [ ] **Step 4: Update Default impl**
 
-In `crates/core/src/models.rs:134`, change:
+在 `crates/core/src/models.rs:195-210`，在 `scheduled_checksum_action` 行后添加：
 
 ```rust
-checksum_protection: false,
+            listen_port: None,
+            auto_start: None,
 ```
 
-to:
+- [ ] **Step 5: Update ConfigSettings in config.rs**
+
+在 `crates/core/src/config.rs:15-28`，在 `wizard_completed` 字段后添加：
 
 ```rust
-checksum_protection: true,
+    #[serde(rename = "listenPort")] pub listen_port: Option<u16>,
+    #[serde(rename = "autoStart")] pub auto_start: Option<bool>,
 ```
 
-- [ ] **Step 6: Fix all existing SyncResult constructors to include checksum_mismatches**
+- [ ] **Step 6: Update config_to_settings in config.rs**
 
-Search for all `SyncResult { files_added:` patterns and add `checksum_mismatches: Vec::new()` to each. Locations:
-- `crates/core/src/releases.rs:241`
-- `crates/core/src/sync.rs:119`
+在 `crates/core/src/config.rs:176-188`，在 `scheduled_checksum_action` 行后添加：
 
-For `crates/core/src/releases.rs:241`:
 ```rust
-let mut result = SyncResult { files_added: 0, files_modified: 0, files_deleted: 0, checksum_mismatches: Vec::new() };
+        listen_port: config.settings.listen_port,
+        auto_start: config.settings.auto_start,
 ```
 
-For `crates/core/src/sync.rs:119`:
+- [ ] **Step 7: Update export_config in sqlite.rs**
+
+在 `crates/core/src/db/sqlite.rs:509-519`，在 `wizard_completed` 行后添加新字段到 `ConfigSettings` 构造中：
+
 ```rust
-let mut result = SyncResult { files_added: 0, files_modified: 0, files_deleted: 0, checksum_mismatches: Vec::new() };
+                listen_port: all_settings.get("listen_port").and_then(|v| v.parse().ok()),
+                auto_start: all_settings.get("auto_start").map(|v| v == "true"),
 ```
 
-- [ ] **Step 7: Run test to verify it passes**
+- [ ] **Step 8: Run test to verify it passes**
 
-Run: `cargo test -p repoharbor-core --test release_checksum_test -- 2>&1 | Select-Object -Last 20`
-Expected: All 5 tests PASS
-
-- [ ] **Step 8: Run full core test suite**
-
-Run: `cargo test -p repoharbor-core -- 2>&1 | Select-Object -Last 30`
-Expected: All tests PASS
+Run: `cargo test -p repoharbor-core settings_tests -- --nocapture`
+Expected: PASS — 2 tests pass
 
 - [ ] **Step 9: Commit**
 
 ```bash
-git add crates/core/src/models.rs crates/core/src/releases.rs crates/core/src/sync.rs crates/core/tests/release_checksum_test.rs
-git commit -m "feat: add ChecksumMismatch, ChecksumAction types and extend SyncResult"
+git add crates/core/src/models.rs crates/core/src/config.rs crates/core/src/db/sqlite.rs
+git commit -m "feat: add listen_port and auto_start fields to Settings struct"
 ```

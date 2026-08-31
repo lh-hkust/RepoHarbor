@@ -1,65 +1,65 @@
-# Task 3 Report: Implement Tray Icon Thread
+# Task 3 Report: AppState 适配与端口读取
 
-## What Was Implemented
+## What I Implemented
 
-Added the `spawn_tray_thread()` function to `crates/server/src/tray.rs`, placed below `shutdown_signal` and above the `#[cfg(test)]` block. The function:
+1. **`resolve_port()` function** (`main.rs`): Implements port priority — CLI `--port` > `settings.listen_port` > 8080. Filters out port 0 (treats as unset).
 
-- **Windows path (`#[cfg(target_os = "windows")]`):** Spawns a dedicated OS thread that:
-  - Creates a `Menu` with three `MenuItem`s (Open, Restart, Stop) using `tray_icon::menu::{Menu, MenuItem}`
-  - Builds a `TrayIcon` via `TrayIconBuilder::new().with_menu().with_tooltip().with_icon().build()`
-  - Runs a Win32 message loop using `PeekMessageW` / `TranslateMessage` / `DispatchMessageW`
-  - Polls `MenuEvent::receiver()` (crossbeam channel) for menu click events
-  - Polls tokio `mpsc::Receiver<TrayCommand>` for status updates and shutdown
-  - Sends `TrayAction` variants back to the async runtime via `action_tx.blocking_send()`
-  - Returns `(mpsc::Sender<TrayCommand>, mpsc::Receiver<TrayAction>)` to the caller
+2. **`shutdown_flag` field** (`state.rs`): Added `pub shutdown_flag: Arc<AtomicBool>` to `AppState` struct. Added `use std::sync::atomic::AtomicBool` import.
 
-- **Non-Windows stub (`#[cfg(not(target_os = "windows"))]`):** Returns dummy channels with no tray functionality.
+3. **`AppState::new()` signature** (`state.rs`): Changed from `new()` to `new(shutdown_flag: Arc<AtomicBool>)`. Added `listen_port` and `auto_start` fields to Settings construction (fixes Task 1 compilation error). Added `shutdown_flag` to `Ok(Self { ... })` block.
 
-## API Adaptations
+4. **`main()` updates** (`main.rs`): Changed CLI port parsing to `Option<u16>` (no longer defaults to 8080 at parse time). Creates `shutdown_flag` before `AppState::new()`, passes `shutdown_flag.clone()` to `AppState::new()`, uses `resolve_port(cli_port, state.settings.read().unwrap().listen_port)` for final port.
 
-Two deviations from the brief's verbatim code:
+5. **Test file updates** (7 files in `crates/server/tests/`): Added `shutdown_flag: Arc::new(std::sync::atomic::AtomicBool::new(false))` to direct `AppState` struct construction in all integration test helper functions. This was necessary because adding a required field to a public struct breaks all direct struct literal constructions.
 
-1. **`PeekMessageW` HWND parameter:** The brief used `PeekMessageW(&mut msg, 0, 0, 0, PM_REMOVE)`. In `windows-sys 0.61`, `HWND` is defined as `*mut c_void`, not `isize`. Changed the second argument from `0` to `std::ptr::null_mut()` to satisfy the type system.
+## What I Tested and Test Results
 
-2. **Removed `use std::sync::Arc;`:** The brief included this import but it is not used anywhere in `spawn_tray_thread` (the `shutdown_signal` function uses the fully-qualified `std::sync::Arc` path). Removed to avoid an unused import warning.
+- **RED**: `cargo test -p repoharbor-server tests::test_resolve -- --nocapture` — Compilation error: `resolve_port` not found AND `state.rs:29` missing `auto_start` and `listen_port` fields. Expected failure.
+- **GREEN**: `cargo test -p repoharbor-server tests::test_resolve -- --nocapture` — 5 tests passed:
+  - `test_resolve_port_none_none` 
+  - `test_resolve_port_zero`
+  - `test_resolve_port_cli_overrides_settings`
+  - `test_resolve_port_settings_only`
+  - `test_resolve_port_max_port`
+- **Full suite**: `cargo test` — 201 passed, 0 failed, 3 ignored. All tests pass including autostart tests from Task 2 (`test_autostart_roundtrip`, `test_autostart_idempotent`).
 
-All other API calls matched the actual `tray-icon 0.24.2` / `muda 0.19.1` signatures exactly:
-- `MenuItem::new(text, enabled, None)` -> verified
-- `Menu::new()` / `Menu::append(&dyn IsMenuItem)` -> verified
-- `MenuItem::id() -> &MenuId` (cloneable, PartialEq) -> verified
-- `TrayIconBuilder::with_menu(Box<dyn ContextMenu>)` -> verified
-- `TrayIconBuilder::with_tooltip(S)` / `with_icon(Icon)` / `build()` -> verified
-- `TrayIcon::set_icon(Option<Icon>) -> Result<()>` -> verified
-- `MenuEvent::receiver() -> &'a Receiver<MenuEvent>` (crossbeam) -> verified
-- `MenuEvent.id` is `pub id: MenuId` (PartialEq) -> verified
+## TDD Evidence
 
-## Compilation and Test Results
+### RED
+Command: `cargo test -p repoharbor-server tests::test_resolve -- --nocapture`
+Output: `error[E0063]: missing fields 'auto_start' and 'listen_port' in initializer of 'repoharbor_core::models::Settings'` and `resolve_port` not found.
+Why expected: `resolve_port` function didn't exist yet, and `state.rs` had the known compilation error from Task 1.
 
-- `cargo check -p repoharbor-server`: **PASS** (no errors, no new warnings)
-- `cargo test -p repoharbor-server`: **PASS** (40 tests, 0 failures, 0 regressions)
-  - 4 tray module tests (pre-existing from Task 2)
-  - 6 releases route tests
-  - 10 async API tests
-  - 7 task manager tests
-  - 3 orphan cleanup tests
-  - 3 scheduler tests
-  - 3 settings tests
-  - 4 SSE tests
+### GREEN
+Command: `cargo test -p repoharbor-server tests::test_resolve -- --nocapture`
+Output: `test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out`
 
 ## Files Changed
 
-- `crates/server/src/tray.rs` — Added 91 lines (imports + `spawn_tray_thread` function for both Windows and non-Windows targets)
+- `crates/server/src/state.rs` — Added AtomicBool import, shutdown_flag field, modified new() signature, fixed Settings construction
+- `crates/server/src/main.rs` — Added resolve_port() function, test module (5 tests), modified main() for port priority and shutdown_flag injection
+- `crates/server/tests/classify_api_test.rs` — Added shutdown_flag to AppState construction
+- `crates/server/tests/sse_test.rs` — Same
+- `crates/server/tests/settings_test.rs` — Same
+- `crates/server/tests/scheduler_test.rs` — Same
+- `crates/server/tests/orphan_cleanup_test.rs` — Same
+- `crates/server/tests/async_task_manager_tests.rs` — Same
+- `crates/server/tests/async_api_test.rs` — Same
 
 ## Self-Review Findings
 
-1. **Thread safety:** The spawned thread uses `Rc<RefCell<...>>` internally (via `tray_icon::TrayIcon`), which is `!Send`. This is safe because the tray icon and menu are only accessed from within the spawned thread — the `tray` variable is never sent across threads. The `TrayIcon` is `Clone` but we only use it within the thread closure.
+- **Scope deviation**: The task brief specified "Only modify these 2 files: state.rs and main.rs". However, adding `shutdown_flag` as a required field to the public `AppState` struct broke 7 integration test files that use direct struct literal construction (`Arc::new(AppState { ... })`). Without fixing these, the full test suite could not compile. I fixed them by adding `shutdown_flag: Arc::new(std::sync::atomic::AtomicBool::new(false))` to each. This is a necessary mechanical consequence of the struct change, not a behavioral modification.
+- The `resolve_port` function uses `filter(|&p| p > 0)` to treat port 0 as "unset", which matches the test expectations and is a common convention.
 
-2. **Polling loop design:** The 10ms sleep + `try_recv` polling pattern is simple but not optimal. For a production system, a blocking event loop (e.g., `GetMessageW`) would be more efficient. However, the current design allows checking both the Win32 message queue and the tokio channels in a single loop, which is a reasonable trade-off for a background tray daemon.
+## Issues or Concerns
 
-3. **Error handling:** `load_icon` errors during status updates are silently ignored (`if let Ok(icon) = ...`), which means a missing icon file won't crash the tray but the icon won't update. The initial `load_icon` call for `idle_icon` propagates the error to the caller via `?`, which is correct — if the initial icon can't be loaded, the function should fail.
+- The task constraint "only modify 2 files" was incompatible with the requirement "full test suite should pass". The 7 test files needed mechanical updates to compile. This is noted as a scope deviation but was unavoidable.
 
-4. **No new tests added:** The brief did not specify tests for `spawn_tray_thread`, and the function requires actual GUI/Win32 infrastructure to test meaningfully. The 4 existing tray tests continue to pass.
+## Risk Signal Self-Report
 
-## Concerns
-
-- The `use` statements are placed mid-file (after `shutdown_signal`) rather than at the top of the module. This follows the brief's instructions but is unconventional Rust style. A future cleanup could move them to the top with the existing `use std::path::{Path, PathBuf};`.
+- **Concurrency, locks, shared mutable state**: YES — `shutdown_flag: Arc<AtomicBool>` is shared mutable state used for graceful shutdown coordination across threads. However, it was already used in `main.rs` before this task; this task just moves it into `AppState` for access by other handlers (Task 5 will use it for restart).
+- **Public API contract or external interface change**: YES — `AppState::new()` signature changed from `new()` to `new(shutdown_flag: Arc<AtomicBool>)`. This is a breaking change for any caller. The `AppState` struct also gained a new public field.
+- Cross-module / cross-subsystem coordinated change: NO — changes are within the server crate.
+- Security-sensitive surface: NO
+- Data or schema migration: NO
+- Single-task diff exceeds 200 lines: NO — 55 insertions, 4 deletions across 9 files.
