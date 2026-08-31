@@ -1126,7 +1126,7 @@ git commit -m "feat: add listen_port and auto_start to frontend types and API"
 - Consumes: `api.restartServer()` from Task 6
 - Consumes: i18n keys from Task 6
 
-- [ ] **Step 1: Add state variables for restart countdown**
+- [x] **Step 1: Add state variables for restart countdown**
 
 在 `frontend/src/components/SettingsView.tsx:16-17`，在 `cleaningUp` state 之后添加：
 
@@ -1136,7 +1136,7 @@ git commit -m "feat: add listen_port and auto_start to frontend types and API"
   const [showDataPathPicker, setShowDataPathPicker] = useState(false);
 ```
 
-- [ ] **Step 2: Add restart and polling helpers**
+- [x] **Step 2: Add restart and polling helpers**
 
 在 `frontend/src/components/SettingsView.tsx` 的 `handleSave` 函数之前添加：
 
@@ -1221,7 +1221,7 @@ git commit -m "feat: add listen_port and auto_start to frontend types and API"
   };
 ```
 
-- [ ] **Step 3: Add runtime settings section to "程序" tab**
+- [x] **Step 3: Add runtime settings section to "程序" tab**
 
 在 `frontend/src/components/SettingsView.tsx` 的 `tab === 'program'` 块内，在 "Clean Up Logs" 行之后、`<div className="form-actions">` 之前添加运行时设置区域：
 
@@ -1253,7 +1253,7 @@ git commit -m "feat: add listen_port and auto_start to frontend types and API"
               </div>
 ```
 
-- [ ] **Step 4: Add countdown overlay**
+- [x] **Step 4: Add countdown overlay**
 
 在 `frontend/src/components/SettingsView.tsx` 的 return JSX 中，在 `{showFolderPicker &&` 之前添加倒计时覆盖层：
 
@@ -1279,7 +1279,7 @@ git commit -m "feat: add listen_port and auto_start to frontend types and API"
       )}
 ```
 
-- [ ] **Step 5: Add data path folder picker modal**
+- [x] **Step 5: Add data path folder picker modal**
 
 在 `frontend/src/components/SettingsView.tsx` 的 `{showFolderPicker &&` 块之后添加：
 
@@ -1292,12 +1292,12 @@ git commit -m "feat: add listen_port and auto_start to frontend types and API"
       )}
 ```
 
-- [ ] **Step 6: Verify frontend builds**
+- [x] **Step 6: Verify frontend builds**
 
 Run: `cd frontend && npm run build`
 Expected: PASS — builds without errors
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add frontend/src/components/SettingsView.tsx
