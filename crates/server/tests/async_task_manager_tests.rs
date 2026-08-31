@@ -69,6 +69,7 @@ async fn setup_test_state(max_concurrent: usize) -> Arc<AppState> {
         scheduler_enabled: Arc::new(RwLock::new(true)),
         task_manager,
         dock_migration_locks,
+        shutdown_flag: Arc::new(std::sync::atomic::AtomicBool::new(false)),
     })
 }
 
