@@ -1,0 +1,15 @@
+{
+  "change": "runtime-settings",
+  "phase": "design",
+  "mode": "compact",
+  "canonical_spec": "openspec",
+  "generated_by": "comet-handoff.sh",
+  "context_hash": "d20db77875531e3f672aceb6dd4968f3ad3a0076de32958a1ab42bc3cf5ab7bf",
+  "files": [
+    { "path": "openspec/changes/runtime-settings/proposal.md", "sha256": "728d6c82852e8854b07240e22cedbc2250c85a1d69bbb99595f7e2c6846a886f" },
+    { "path": "openspec/changes/runtime-settings/design.md", "sha256": "5d077c107ca87814fb50f061706a2950eba9d4d914d429cdd50892dce1c8bfb7" },
+    { "path": "openspec/changes/runtime-settings/tasks.md", "sha256": "27c426489f1e72235aa7aaefa40b20021c63eaea25b089c9f6dda187df606271" },
+    { "path": "openspec/changes/runtime-settings/specs/config-management/spec.md", "sha256": "a50544446e27f579544be693fc92ffc114427acac3a4cc3d2c4282fa23263cb7" },
+    { "path": "openspec/changes/runtime-settings/specs/runtime-settings/spec.md", "sha256": "596df75bebb21423c3c2fc46717ec389a2b7c6e4f46951642b679ca5a9dcab63" }
+  ]
+}
