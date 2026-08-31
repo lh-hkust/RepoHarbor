@@ -1,10 +1,10 @@
 # Comet Subagent Progress Checkpoint
 
 ## Current Task
-- **Plan Task:** Task 2: 开机自启模块
+- **Plan Task:** Task 4: 数据路径迁移
 - **OpenSpec Task:** (no direct mapping)
-- **Stage:** implementing
-- **Base commit:** 2f9775a
+- **Stage:** pre-dispatch
+- **Base commit:** (pending — will record after Task 3 checkoff commit)
 
 ## Workflow Config
 - **review_mode:** standard
@@ -23,6 +23,10 @@
 - **Review-fix round:** 0 (standard max: 1)
 - **Unresolved feedback:** none
 
-## Previous Task
-- Task 1: complete (commit c578a88, review clean)
-- Known issue: `crates/server/src/state.rs` has compilation error (missing `listen_port`/`auto_start` fields) — will be fixed in Task 3
+## Previous Tasks
+- Task 1: complete (commit c578a88, review clean — spec ✅, quality approved, 1 minor noted)
+- Task 2: complete (commit 2205690, review clean — spec ✅, quality approved, no issues)
+- Task 3: complete (commit f5493d8, review clean — spec ✅, quality approved, 1 minor noted)
+  - 201 tests pass, 0 fail, 3 ignored
+  - Fixed state.rs compilation error from Task 1
+  - Mechanical fix: 7 integration test files (added shutdown_flag to AppState construction)

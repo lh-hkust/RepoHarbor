@@ -356,7 +356,7 @@ git commit -m "feat: add autostart module with Windows registry support"
 - Produces: `AppState::new(shutdown_flag: Arc<AtomicBool>)` — main.rs 调用
 - Produces: `resolve_port(cli: Option<u16>, settings: Option<u16>) -> u16` — 端口解析逻辑
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 在 `crates/server/src/main.rs` 末尾添加测试模块：
 
@@ -393,12 +393,12 @@ mod tests {
 }
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `cargo test -p repoharbor-server tests::test_resolve -- --nocapture`
 Expected: COMPILE ERROR — `resolve_port` not found
 
-- [ ] **Step 3: Add resolve_port function to main.rs**
+- [x] **Step 3: Add resolve_port function to main.rs**
 
 在 `crates/server/src/main.rs` 的 `main()` 函数之前添加：
 
@@ -411,12 +411,12 @@ fn resolve_port(cli_port: Option<u16>, settings_port: Option<u16>) -> u16 {
 }
 ```
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `cargo test -p repoharbor-server tests::test_resolve -- --nocapture`
 Expected: PASS — 5 tests pass
 
-- [ ] **Step 5: Modify AppState — add shutdown_flag field**
+- [x] **Step 5: Modify AppState — add shutdown_flag field**
 
 在 `crates/server/src/state.rs:1-2`，添加导入：
 
@@ -449,7 +449,7 @@ pub struct AppState {
 }
 ```
 
-- [ ] **Step 6: Modify AppState::new() — accept shutdown_flag and read new fields**
+- [x] **Step 6: Modify AppState::new() — accept shutdown_flag and read new fields**
 
 将 `crates/server/src/state.rs:22-69` 的 `AppState::new()` 修改为：
 
@@ -509,7 +509,7 @@ impl AppState {
 }
 ```
 
-- [ ] **Step 7: Modify main.rs — port priority and shutdown_flag injection**
+- [x] **Step 7: Modify main.rs — port priority and shutdown_flag injection**
 
 将 `crates/server/src/main.rs:9-22` 修改为：
 
@@ -532,12 +532,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let port = resolve_port(cli_port, state.settings.read().unwrap().listen_port);
 ```
 
-- [ ] **Step 8: Run full test suite to verify compilation**
+- [x] **Step 8: Run full test suite to verify compilation**
 
 Run: `cargo test -p repoharbor-server -- --nocapture`
 Expected: PASS — all tests pass
 
-- [ ] **Step 9: Commit**
+- [x] **Step 9: Commit**
 
 ```bash
 git add crates/server/src/state.rs crates/server/src/main.rs

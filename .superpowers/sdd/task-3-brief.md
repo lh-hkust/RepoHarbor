@@ -1,123 +1,112 @@
-### Task 3: Implement Tray Icon Thread
+### Task 3: AppState 适配与端口读取
 
 **Files:**
-- Modify: `crates/server/src/tray.rs`
+- Modify: `crates/server/src/state.rs:1-70` (add shutdown_flag, read new fields, modify new())
+- Modify: `crates/server/src/main.rs:1-128` (port priority, inject shutdown_flag, resolve_port)
+- Test: `crates/server/src/main.rs` (inline test module)
 
 **Interfaces:**
-- Consumes: `TrayCommand`, `TrayAction`, `ServiceStatus`, `load_icon()` from Task 2
-- Produces: `spawn_tray_thread()` function returning `(Sender<TrayCommand>, Receiver<TrayAction>)`
+- Consumes: `Settings.listen_port` from Task 1
+- Produces: `AppState.shutdown_flag: Arc<AtomicBool>` — Task 5 restart handler 依赖
+- Produces: `AppState::new(shutdown_flag: Arc<AtomicBool>)` — main.rs 调用
+- Produces: `resolve_port(cli: Option<u16>, settings: Option<u16>) -> u16` — 端口解析逻辑
 
-- [ ] **Step 1: Add spawn_tray_thread function**
+- [ ] **Step 1: Write the failing test**
 
-Add the following to `crates/server/src/tray.rs`, below the `shutdown_signal` function and above the `#[cfg(test)]` block:
+在 `crates/server/src/main.rs` 末尾添加测试模块：
 
 ```rust
-use std::sync::Arc;
-use std::time::Duration;
-use tokio::sync::mpsc;
-use tray_icon::menu::{Menu, MenuEvent, MenuItem};
-use tray_icon::{TrayIconBuilder};
-use windows_sys::Win32::UI::WindowsAndMessaging::*;
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-#[cfg(target_os = "windows")]
-pub fn spawn_tray_thread(
-    icon_dir: &Path,
-) -> Result<(mpsc::Sender<TrayCommand>, mpsc::Receiver<TrayAction>), Box<dyn std::error::Error>> {
-    let (cmd_tx, mut cmd_rx) = mpsc::channel::<TrayCommand>(8);
-    let (action_tx, action_rx) = mpsc::channel::<TrayAction>(8);
+    #[test]
+    fn test_resolve_port_none_none() {
+        assert_eq!(resolve_port(None, None), 8080);
+    }
 
-    let idle_icon = load_icon(&icon_dir.join("repoharbor.ico"))?;
-    let icon_dir = icon_dir.to_path_buf();
+    #[test]
+    fn test_resolve_port_zero() {
+        assert_eq!(resolve_port(Some(0), None), 8080);
+        assert_eq!(resolve_port(None, Some(0)), 8080);
+    }
 
-    std::thread::spawn(move || {
-        let menu = Menu::new();
-        let open_item = MenuItem::new("打开 RepoHarbor", true, None);
-        let restart_item = MenuItem::new("重启服务", true, None);
-        let stop_item = MenuItem::new("停止服务", true, None);
-        let _ = menu.append(&open_item);
-        let _ = menu.append(&restart_item);
-        let _ = menu.append(&stop_item);
+    #[test]
+    fn test_resolve_port_cli_overrides_settings() {
+        assert_eq!(resolve_port(Some(9090), Some(8080)), 9090);
+    }
 
-        let open_id = open_item.id().clone();
-        let restart_id = restart_item.id().clone();
-        let stop_id = stop_item.id().clone();
+    #[test]
+    fn test_resolve_port_settings_only() {
+        assert_eq!(resolve_port(None, Some(9090)), 9090);
+    }
 
-        let tray = match TrayIconBuilder::new()
-            .with_menu(Box::new(menu))
-            .with_tooltip("RepoHarbor")
-            .with_icon(idle_icon)
-            .build()
-        {
-            Ok(t) => t,
-            Err(e) => {
-                tracing::error!("Failed to create tray icon: {}", e);
-                return;
-            }
-        };
-
-        let mut msg: MSG = unsafe { std::mem::zeroed() };
-        let event_receiver = MenuEvent::receiver();
-
-        loop {
-            while unsafe { PeekMessageW(&mut msg, 0, 0, 0, PM_REMOVE) } != 0 {
-                unsafe {
-                    TranslateMessage(&msg);
-                    DispatchMessageW(&msg);
-                }
-            }
-
-            if let Ok(event) = event_receiver.try_recv() {
-                if event.id == open_id {
-                    let _ = action_tx.blocking_send(TrayAction::OpenBrowser);
-                } else if event.id == restart_id {
-                    let _ = action_tx.blocking_send(TrayAction::Restart);
-                } else if event.id == stop_id {
-                    let _ = action_tx.blocking_send(TrayAction::Stop);
-                }
-            }
-
-            if let Ok(cmd) = cmd_rx.try_recv() {
-                match cmd {
-                    TrayCommand::UpdateStatus(status) => {
-                        let icon_path = status_to_icon_path(status, &icon_dir);
-                        if let Ok(icon) = load_icon(&icon_path) {
-                            let _ = tray.set_icon(Some(icon));
-                        }
-                    }
-                    TrayCommand::Shutdown => break,
-                }
-            }
-
-            std::thread::sleep(Duration::from_millis(10));
-        }
-    });
-
-    Ok((cmd_tx, action_rx))
-}
-
-#[cfg(not(target_os = "windows"))]
-pub fn spawn_tray_thread(
-    _icon_dir: &Path,
-) -> Result<(mpsc::Sender<TrayCommand>, mpsc::Receiver<TrayAction>), Box<dyn std::error::Error>> {
-    let (cmd_tx, _) = mpsc::channel::<TrayCommand>(1);
-    let (_, action_rx) = mpsc::channel::<TrayAction>(1);
-    Ok((cmd_tx, action_rx))
+    #[test]
+    fn test_resolve_port_max_port() {
+        assert_eq!(resolve_port(None, Some(65535)), 65535);
+    }
 }
 ```
 
-- [ ] **Step 2: Verify compilation**
+- [ ] **Step 2: Run test to verify it fails**
 
-Run: `cargo check -p repoharbor-server`
-Expected: PASS (no errors)
+Run: `cargo test -p repoharbor-server tests::test_resolve -- --nocapture`
+Expected: COMPILE ERROR — `resolve_port` not found
 
-- [ ] **Step 3: Run all tests to verify no regressions**
+- [ ] **Step 3: Add resolve_port function to main.rs**
 
-Run: `cargo test -p repoharbor-server`
-Expected: All existing tests pass
+在 `crates/server/src/main.rs` 的 `main()` 函数之前添加：
 
-- [ ] **Step 4: Commit**
+```rust
+fn resolve_port(cli_port: Option<u16>, settings_port: Option<u16>) -> u16 {
+    cli_port
+        .or(settings_port)
+        .filter(|&p| p > 0)
+        .unwrap_or(8080)
+}
+```
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `cargo test -p repoharbor-server tests::test_resolve -- --nocapture`
+Expected: PASS — 5 tests pass
+
+- [ ] **Step 5: Modify AppState — add shutdown_flag field**
+
+在 `crates/server/src/state.rs` 的 imports 中添加：
+```rust
+use std::sync::atomic::AtomicBool;
+```
+
+在 `AppState` struct 中，在 `dock_migration_locks` 字段后添加 `shutdown_flag`：
+```rust
+    pub shutdown_flag: Arc<AtomicBool>,
+```
+
+- [ ] **Step 6: Modify AppState::new() — accept shutdown_flag and read new fields**
+
+修改 `AppState::new()` 签名为 `pub async fn new(shutdown_flag: Arc<AtomicBool>) -> Result<Self, Box<dyn std::error::Error>>`
+
+在 Settings 构造中添加 `listen_port` 和 `auto_start` 字段（修复 Task 1 引入的编译错误）。
+
+在 `Ok(Self { ... })` 中添加 `shutdown_flag` 字段。
+
+- [ ] **Step 7: Modify main.rs — port priority and shutdown_flag injection**
+
+修改 main() 函数：
+1. 解析 CLI `--port` 参数
+2. 创建 `shutdown_flag = Arc::new(AtomicBool::new(false))`
+3. 调用 `AppState::new(shutdown_flag.clone())`
+4. 使用 `resolve_port(cli_port, state.settings.read().unwrap().listen_port)` 确定端口
+
+- [ ] **Step 8: Run full test suite to verify compilation**
+
+Run: `cargo test -p repoharbor-server -- --nocapture`
+Expected: PASS — all tests pass (including autostart tests from Task 2)
+
+- [ ] **Step 9: Commit**
 
 ```bash
-git add crates/server/src/tray.rs
-git commit -m "feat: implement tray icon thread with Win32 message loop"
+git add crates/server/src/state.rs crates/server/src/main.rs
+git commit -m "feat: add shutdown_flag to AppState and port priority resolution"
 ```
