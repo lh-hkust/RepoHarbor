@@ -32,3 +32,6 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Wind
 [dev-dependencies]
 tempfile = { workspace = true }
 reqwest = { version = "0.12", features = ["json"] }
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.52"
