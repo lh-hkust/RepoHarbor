@@ -1,33 +1,66 @@
-# Task 1 Report: Add Dependencies
+# Task 1 Report: Settings 结构体新增字段
 
 ## What I Implemented
 
-Added four crate dependencies to `crates/server/Cargo.toml` after the `tokio-stream = "0.1"` line:
+Added two new fields to the `Settings` and `ConfigSettings` structs and updated all related construction/conversion sites:
 
-1. **`tray-icon` v0.24** — system tray icon and menu (resolved to v0.24.2)
-2. **`webbrowser` v1** — open default browser (resolved to v1.0.6)
-3. **`image` v0.25** — ICO file decoding, with `default-features = false` and `features = ["ico"]` for minimal footprint (pinned to v0.25.5 in lockfile, see note below)
-4. **`windows-sys` v0.61** — Win32 message loop functions, with features `Win32_Foundation` and `Win32_UI_WindowsAndMessaging` (resolved to v0.61.2)
+1. **`crates/core/src/models.rs`**: Added `listen_port: Option<u16>` and `auto_start: Option<bool>` to the `Settings` struct definition and its `Default` impl (both default to `None`).
+2. **`crates/core/src/config.rs`**: Added `listen_port` and `auto_start` to `ConfigSettings` with serde renames `listenPort` and `autoStart`. Updated `config_to_settings` to pass through these fields.
+3. **`crates/core/src/db/sqlite.rs`**: Updated `export_config` to populate the new `ConfigSettings` fields from the SQLite key-value store (`listen_port` parsed as `u16`, `auto_start` compared to `"true"`).
 
-## What I Tested and Test Results
+## TDD Evidence
 
-- Ran `cargo check -p repoharbor-server` — **PASSED** (finished in 36.11s)
-- Pre-existing warnings in `repoharbor-core` (dead code in `task_manager.rs`) are unrelated to this change
-- No new warnings or errors introduced
+### RED — Test written first, verified failing
+
+**Command:** `cargo test -p repoharbor-core settings_tests -- --nocapture`
+
+**Result:** Compile error (expected). The test module was added before any production code changes.
+
+Key failure output:
+```
+error[E0609]: no field `listen_port` on type `models::Settings`
+error[E0609]: no field `auto_start` on type `models::Settings`
+error[E0560]: struct `models::Settings` has no field named `listen_port`
+error[E0560]: struct `models::Settings` has no field named `auto_start`
+```
+
+**Why expected:** The `Settings` struct did not yet have `listen_port` or `auto_start` fields. The test references them, so compilation fails — proving the test exercises the new functionality.
+
+### GREEN — Minimal implementation, verified passing
+
+**Command:** `cargo test -p repoharbor-core settings_tests -- --nocapture`
+
+**Result:** 2 tests pass, 0 failures:
+```
+test models::settings_tests::test_settings_default_has_new_fields ... ok
+test models::settings_tests::test_settings_with_new_fields ... ok
+```
+
+## Full Test Suite
+
+**Command:** `cargo test`
+
+**Result:** `repoharbor-core` tests all pass. However, `repoharbor-server` fails to compile due to `crates/server/src/state.rs:29-46` constructing `Settings` without the new fields (missing `listen_port` and `auto_start`).
+
+**This file is outside the allowed scope** (task permits only 4 files in `crates/core/`). The `state.rs` file uses explicit field-by-field construction without `..Settings::default()`, so it needs updating in a subsequent task.
 
 ## Files Changed
 
-- `crates/server/Cargo.toml` — added 4 dependency lines (lines 27-30)
-- `Cargo.lock` — updated with 94 new locked packages (transitive dependencies of the 4 new crates)
+- `crates/core/src/models.rs` — Added fields to `Settings` struct + `Default` impl + inline test module
+- `crates/core/src/config.rs` — Added fields to `ConfigSettings` + updated `config_to_settings`
+- `crates/core/src/db/sqlite.rs` — Updated `export_config` `ConfigSettings` construction
 
 ## Self-Review Findings
 
-- All four dependencies added exactly as specified, with appropriate feature flags
-- `cargo check` passes cleanly
-- Changes committed with descriptive message
+- **`state.rs` compile breakage:** `crates/server/src/state.rs:29` constructs `Settings` without `..Settings::default()`. This is a known cross-crate issue that must be fixed in a follow-up task. The task brief did not include this file in the allowed scope.
+- **`auto_start` parsing in `sqlite.rs`:** Uses `v == "true"` which means any value other than the exact string `"true"` will be `false`. This matches the task brief's specification verbatim.
+- All field types, serde renames, and default values match the task brief exactly.
 
-## Issues or Concerns
+## Risk Signal Self-Report
 
-1. **Image version pinning**: The latest `image` v0.25.10 requires Rust 1.88.0, but the toolchain has Rust 1.87.0. Pinned to v0.25.5 via `cargo update image@0.25.10 --precise 0.25.5` in the lockfile. The Cargo.toml version constraint remains `0.25` as specified. A fresh lockfile resolution would require Rust 1.88+.
-
-2. **Task brief mismatch**: The file `.superpowers/sdd/task-1-brief.md` contains content for a different task (ChecksumMismatch/ChecksumAction types in `crates/core`). Proceeded based on the task description in the dispatch message, which is authoritative.
+- **Cross-module / cross-subsystem coordinated change:** YES — `state.rs` in `repoharbor-server` breaks compilation because it constructs `Settings` directly. This file is outside the allowed scope for this task.
+- **Security-sensitive surface:** No
+- **Concurrency, locks, shared mutable state:** No
+- **Data or schema migration:** No (new optional fields with `None` defaults; existing DB rows simply won't have these keys, which resolves to `None`)
+- **Public API contract or external interface change:** YES — `Settings` and `ConfigSettings` are public structs; adding fields changes the struct layout. However, since both new fields are `Option<T>` with `None` defaults, existing serialized JSON remains compatible.
+- **Single-task diff exceeds 200 lines:** No (33 insertions across 3 files)
