@@ -15,6 +15,8 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   const [saving, setSaving] = useState(false);
   const [showFolderPicker, setShowFolderPicker] = useState(false);
   const [cleaningUp, setCleaningUp] = useState(false);
+  const [restartCountdown, setRestartCountdown] = useState<number | null>(null);
+  const [showDataPathPicker, setShowDataPathPicker] = useState(false);
 
   // Dock form
   const [dockName, setDockName] = useState('');
@@ -80,6 +82,85 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       .replace(/\{type\}/g, 'source')
       .replace(/\{host\}/g, 'github.com');
   })();
+
+  const pollForRestart = (url: string) => {
+    let attempts = 0;
+    const interval = setInterval(async () => {
+      attempts++;
+      if (attempts > 30) {
+        clearInterval(interval);
+        setRestartCountdown(null);
+        onToast({ message: t('reconnectFailed'), type: 'error' });
+        return;
+      }
+      try {
+        await fetch(`${url}/api/settings`);
+        clearInterval(interval);
+        window.location.href = url;
+      } catch {
+        // Still down, keep polling
+      }
+    }, 1000);
+  };
+
+  const startRestartFlow = async (newPort?: number) => {
+    setRestartCountdown(5);
+    const timer = setInterval(() => {
+      setRestartCountdown(prev => {
+        if (prev === null) return null;
+        if (prev <= 1) {
+          clearInterval(timer);
+          api.restartServer().then(() => {
+            const url = newPort ? `http://localhost:${newPort}` : window.location.origin;
+            pollForRestart(url);
+          }).catch(() => {
+            const url = newPort ? `http://localhost:${newPort}` : window.location.origin;
+            pollForRestart(url);
+          });
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+  };
+
+  const handlePortSaveAndRestart = async () => {
+    if (!settings) return;
+    const newPort = settings.listen_port || 8080;
+    setSaving(true);
+    try {
+      await api.updateSettings({ listen_port: newPort });
+      await startRestartFlow(newPort);
+    } catch (e) {
+      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+    }
+    setSaving(false);
+  };
+
+  const handleAutoStartToggle = async () => {
+    if (!settings) return;
+    const newValue = !settings.auto_start;
+    setSettings({ ...settings, auto_start: newValue });
+    try {
+      await api.updateSettings({ auto_start: newValue });
+      onToast({ message: t('settingsSaved'), type: 'success' });
+    } catch (e) {
+      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      setSettings({ ...settings, auto_start: !newValue });
+    }
+  };
+
+  const handleDataPathSaveAndRestart = async () => {
+    if (!settings) return;
+    setSaving(true);
+    try {
+      await api.updateSettings({ db_path: settings.db_path || undefined });
+      await startRestartFlow();
+    } catch (e) {
+      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+    }
+    setSaving(false);
+  };
 
   const handleSave = async () => {
     if (!settings) return;
@@ -304,6 +385,31 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   setCleaningUp(false);
                 }}>{cleaningUp ? t('saving') : t('cleanupLogs')}</button>
               </div>
+              <div style={{ borderTop: '1px solid var(--border)', paddingTop: 'var(--space-4)', marginTop: 'var(--space-4)' }}>
+                <h4 className="mb-4" style={{ fontSize: 'var(--font-size-sm)', fontWeight: 600, color: 'var(--text-secondary)' }}>{t('runtimeSettings')}</h4>
+                <div className="form-row">
+                  <label className="form-label">{t('autoStart')}</label>
+                  <label className="toggle-switch">
+                    <input type="checkbox" checked={settings.auto_start} onChange={handleAutoStartToggle} />
+                    <span className="toggle-slider" />
+                  </label>
+                </div>
+                <div className="form-row">
+                  <label className="form-label">{t('listenPort')}</label>
+                  <div className="flex-row" style={{ gap: 'var(--space-2)' }}>
+                    <input className="input" type="number" min={1} max={65535} value={settings.listen_port ?? 8080} onChange={e => setSettings({ ...settings, listen_port: Number(e.target.value) })} style={{ width: '120px' }} />
+                    <button className="btn btn-primary" onClick={handlePortSaveAndRestart} disabled={saving || restartCountdown !== null}>{saving ? t('saving') : t('saveAndRestart')}</button>
+                  </div>
+                </div>
+                <div className="form-row">
+                  <label className="form-label">{t('dataPath')}</label>
+                  <div className="flex-row" style={{ gap: 'var(--space-2)' }}>
+                    <input className="input" value={settings.db_path || ''} onChange={e => setSettings({ ...settings, db_path: e.target.value })} placeholder="(default)" />
+                    <button className="btn" onClick={() => setShowDataPathPicker(true)}>{t('browse')}</button>
+                    <button className="btn btn-primary" onClick={handleDataPathSaveAndRestart} disabled={saving || restartCountdown !== null}>{saving ? t('saving') : t('saveAndRestart')}</button>
+                  </div>
+                </div>
+              </div>
               <div className="form-actions">
                 <button className="btn btn-primary" onClick={handleSave} disabled={saving}>{saving ? t('saving') : t('save')}</button>
               </div>
@@ -466,10 +572,37 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         </div>
       </div>
 
+      {restartCountdown !== null && (
+        <div style={{
+          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+          background: 'rgba(0, 0, 0, 0.7)', display: 'flex',
+          alignItems: 'center', justifyContent: 'center', zIndex: 9999,
+        }}>
+          <div style={{
+            background: 'var(--surface-1)', padding: 'var(--space-6)',
+            borderRadius: '8px', textAlign: 'center', maxWidth: '400px',
+          }}>
+            <p style={{ fontSize: 'var(--font-size-lg)', fontWeight: 600, marginBottom: 'var(--space-2)' }}>
+              {t('restartingIn').replace('{seconds}', String(restartCountdown))}
+            </p>
+            <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--font-size-sm)' }}>
+              {t('reconnectHint')}
+            </p>
+          </div>
+        </div>
+      )}
+
       {showFolderPicker && (
         <FolderPickerModal
           onSelect={setDockPath}
           onClose={() => setShowFolderPicker(false)}
+        />
+      )}
+
+      {showDataPathPicker && (
+        <FolderPickerModal
+          onSelect={(path) => { setSettings({ ...settings, db_path: path }); setShowDataPathPicker(false); }}
+          onClose={() => setShowDataPathPicker(false)}
         />
       )}
 
