@@ -9,7 +9,7 @@ import { DockEditPreviewModal } from './DockEditPreviewModal';
 type Tab = 'program' | 'docks' | 'appearance' | 'advanced';
 
 export function SettingsView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'error' }) => void }) {
-  const { t, refresh, docks, lang, setLang, schedulerStatus, refreshScheduler } = useConfig();
+  const { t, refresh, docks, setLang, schedulerStatus, refreshScheduler } = useConfig();
   const [tab, setTab] = useState<Tab>('program');
   const [settings, setSettings] = useState<Settings | null>(null);
   const [saving, setSaving] = useState(false);
@@ -162,6 +162,37 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     setSaving(false);
   };
 
+  const handleInstantSave = async (key: string, value: any) => {
+    if (!settings) return;
+    const oldValue = (settings as any)[key];
+    const updated = { ...settings, [key]: value };
+    setSettings(updated);
+    if (key === 'theme') {
+      document.documentElement.setAttribute('data-theme', value || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+    }
+    if (key === 'language') {
+      setLang(value as 'en' | 'zh');
+    }
+    if (key === 'font_size') {
+      document.documentElement.setAttribute('data-font-size', value || 'medium');
+    }
+    try {
+      await api.updateSettings({ [key]: value || undefined });
+    } catch {
+      setSettings({ ...settings, [key]: oldValue });
+      if (key === 'theme') {
+        document.documentElement.setAttribute('data-theme', oldValue || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+      }
+      if (key === 'language') {
+        setLang(oldValue as 'en' | 'zh');
+      }
+      if (key === 'font_size') {
+        document.documentElement.setAttribute('data-font-size', oldValue || 'medium');
+      }
+      onToast({ message: t('instantSaveFailed'), type: 'error' });
+    }
+  };
+
   const handleSave = async () => {
     if (!settings) return;
     setSaving(true);
@@ -171,38 +202,15 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         cache_ttl_days: settings.cache_ttl_days,
         pause_timeout_hours: settings.pause_timeout_hours,
         git_path: settings.git_path || undefined,
-        theme: settings.theme || undefined,
         llm_api_key: settings.llm_api_key || undefined,
         llm_model: settings.llm_model || undefined,
         llm_endpoint: settings.llm_endpoint || undefined,
         llm_api_format: settings.llm_api_format || undefined,
-        language: settings.language || undefined,
-        font_size: settings.font_size || undefined,
         log_retention_days: settings.log_retention_days,
         log_retention_count: settings.log_retention_count,
         scheduled_checksum_action: settings.scheduled_checksum_action || undefined,
       });
       await refresh();
-      onToast({ message: t('settingsSaved'), type: 'success' });
-    } catch (e) {
-      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
-    }
-    setSaving(false);
-  };
-
-  const handleAppearanceSave = async () => {
-    if (!settings) return;
-    setSaving(true);
-    try {
-      await api.updateSettings({
-        theme: settings.theme || undefined,
-        language: settings.language || undefined,
-        font_size: settings.font_size || undefined,
-      });
-      await refresh();
-      if (settings.language && settings.language !== lang) {
-        setLang(settings.language as 'en' | 'zh');
-      }
       onToast({ message: t('settingsSaved'), type: 'success' });
     } catch (e) {
       onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
@@ -499,7 +507,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             <div className="flex-col" style={{ gap: 'var(--space-4)' }}>
               <div className="form-row">
                 <label className="form-label">{t('theme')}</label>
-                <select className="select" value={settings.theme || ''} onChange={e => setSettings({ ...settings, theme: e.target.value || null })}>
+                <select className="select" value={settings.theme || ''} onChange={e => handleInstantSave('theme', e.target.value || null)}>
                   <option value="">{t('themeSystem')}</option>
                   <option value="light">{t('themeLight')}</option>
                   <option value="dark">{t('themeDark')}</option>
@@ -507,21 +515,18 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               </div>
               <div className="form-row">
                 <label className="form-label">{t('language')}</label>
-                <select className="select" value={settings.language || 'en'} onChange={e => setSettings({ ...settings, language: e.target.value })}>
+                <select className="select" value={settings.language || 'en'} onChange={e => handleInstantSave('language', e.target.value)}>
                   <option value="en">{t('english')}</option>
                   <option value="zh">{t('chinese')}</option>
                 </select>
               </div>
               <div className="form-row">
                 <label className="form-label">{t('fontSize')}</label>
-                <select className="select" value={settings.font_size || 'medium'} onChange={e => setSettings({ ...settings, font_size: e.target.value })}>
+                <select className="select" value={settings.font_size || 'medium'} onChange={e => handleInstantSave('font_size', e.target.value)}>
                   <option value="small">{t('fontSizeSmall')}</option>
                   <option value="medium">{t('fontSizeMedium')}</option>
                   <option value="large">{t('fontSizeLarge')}</option>
                 </select>
-              </div>
-              <div className="form-actions">
-                <button className="btn btn-primary" onClick={handleAppearanceSave} disabled={saving}>{saving ? t('saving') : t('save')}</button>
               </div>
             </div>
           )}
