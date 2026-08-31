@@ -24,3 +24,23 @@
 - **Verdict:** APPROVED
 - **Issues:** 1 important (unauthenticated restart — consistent with codebase), 5 minor (edge-case robustness, no data loss)
 - **Assessment:** Well-architected, integrates cleanly, graceful degradation throughout, approved for merge.
+
+---
+
+# Progress Ledger: settings-effect-tiers
+
+**Change:** settings-effect-tiers
+**Branch:** feature/20260831/settings-effect-tiers
+**Plan:** docs/superpowers/plans/2026-08-31-settings-effect-tiers.md
+**Design Doc:** docs/superpowers/specs/2026-08-31-settings-effect-tiers-design.md
+**Base-ref:** f4bbcc5
+
+## Task Status
+
+| Task | Description | Status | Commits | Review |
+|------|-------------|--------|---------|--------|
+| 1 | 添加 i18n 文案 | complete | a26dd43 | clean (no risk signals, no review triggered) |
+| 2 | 新增 handleInstantSave + 改造外观标签页 | complete | 32233a3 | clean (no risk signals, no review triggered) |
+| 3 | 拆分 handleSave | complete | 26eb0c2 | clean (no risk signals, no review triggered) |
+| 4 | 程序标签页三层分组布局 | complete | ac9f07d | clean (no risk signals, no review triggered) |
+| 5 | 构建与回归验证 | complete | verification | npm run build ✅, cargo test 229/229 ✅ |
