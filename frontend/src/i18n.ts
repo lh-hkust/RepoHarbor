@@ -325,6 +325,10 @@ export const translations = {
     reconnectHint: 'The service is restarting. You will be reconnected automatically.',
     reconnectFailed: 'Reconnect failed. Please refresh manually.',
     browse: 'Browse',
+    tierInstant: 'Instant Effect',
+    tierSaveRequired: 'Save to Apply',
+    tierRestartRequired: 'Restart Required',
+    instantSaveFailed: 'Failed to save setting, reverted',
   },
 
   zh: {
@@ -651,6 +655,10 @@ export const translations = {
     reconnectHint: '服务正在重启，将自动重新连接。',
     reconnectFailed: '重连失败，请手动刷新。',
     browse: '浏览',
+    tierInstant: '即时生效',
+    tierSaveRequired: '保存后生效',
+    tierRestartRequired: '需重启生效',
+    instantSaveFailed: '设置保存失败，已恢复原值',
   },
 } as const;
 
