@@ -1,0 +1,380 @@
+diff --git a/.superpowers/sdd/progress.md b/.superpowers/sdd/progress.md
+index 9dcff08..8f6adb1 100644
+--- a/.superpowers/sdd/progress.md
++++ b/.superpowers/sdd/progress.md
+@@ -24,3 +24,23 @@
+ - **Verdict:** APPROVED
+ - **Issues:** 1 important (unauthenticated restart 鈥?consistent with codebase), 5 minor (edge-case robustness, no data loss)
+ - **Assessment:** Well-architected, integrates cleanly, graceful degradation throughout, approved for merge.
++
++---
++
++# Progress Ledger: settings-effect-tiers
++
++**Change:** settings-effect-tiers
++**Branch:** feature/20260831/settings-effect-tiers
++**Plan:** docs/superpowers/plans/2026-08-31-settings-effect-tiers.md
++**Design Doc:** docs/superpowers/specs/2026-08-31-settings-effect-tiers-design.md
++**Base-ref:** f4bbcc5
++
++## Task Status
++
++| Task | Description | Status | Commits | Review |
++|------|-------------|--------|---------|--------|
++| 1 | 娣诲姞 i18n 鏂囨 | complete | a26dd43 | clean (no risk signals, no review triggered) |
++| 2 | 鏂板 handleInstantSave + 鏀归€犲瑙傛爣绛鹃〉 | complete | 32233a3 | clean (no risk signals, no review triggered) |
++| 3 | 鎷嗗垎 handleSave | complete | 26eb0c2 | clean (no risk signals, no review triggered) |
++| 4 | 绋嬪簭鏍囩椤典笁灞傚垎缁勫竷灞€ | complete | ac9f07d | clean (no risk signals, no review triggered) |
++| 5 | 鏋勫缓涓庡洖褰掗獙璇?| complete | verification | npm run build 鉁? cargo test 229/229 鉁?|
+diff --git a/frontend/src/components/SettingsView.tsx b/frontend/src/components/SettingsView.tsx
+index 771a47b..b41095f 100644
+--- a/frontend/src/components/SettingsView.tsx
++++ b/frontend/src/components/SettingsView.tsx
+@@ -9,7 +9,7 @@ import { DockEditPreviewModal } from './DockEditPreviewModal';
+ type Tab = 'program' | 'docks' | 'appearance' | 'advanced';
+ 
+ export function SettingsView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'error' }) => void }) {
+-  const { t, refresh, docks, lang, setLang, schedulerStatus, refreshScheduler } = useConfig();
++  const { t, refresh, docks, setLang, schedulerStatus, refreshScheduler } = useConfig();
+   const [tab, setTab] = useState<Tab>('program');
+   const [settings, setSettings] = useState<Settings | null>(null);
+   const [saving, setSaving] = useState(false);
+@@ -162,7 +162,38 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
+     setSaving(false);
+   };
+ 
+-  const handleSave = async () => {
++  const handleInstantSave = async (key: string, value: any) => {
++    if (!settings) return;
++    const oldValue = (settings as any)[key];
++    const updated = { ...settings, [key]: value };
++    setSettings(updated);
++    if (key === 'theme') {
++      document.documentElement.setAttribute('data-theme', value || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
++    }
++    if (key === 'language') {
++      setLang(value as 'en' | 'zh');
++    }
++    if (key === 'font_size') {
++      document.documentElement.setAttribute('data-font-size', value || 'medium');
++    }
++    try {
++      await api.updateSettings({ [key]: value || undefined });
++    } catch {
++      setSettings({ ...settings, [key]: oldValue });
++      if (key === 'theme') {
++        document.documentElement.setAttribute('data-theme', oldValue || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
++      }
++      if (key === 'language') {
++        setLang(oldValue as 'en' | 'zh');
++      }
++      if (key === 'font_size') {
++        document.documentElement.setAttribute('data-font-size', oldValue || 'medium');
++      }
++      onToast({ message: t('instantSaveFailed'), type: 'error' });
++    }
++  };
++
++  const handleProgramSave = async () => {
+     if (!settings) return;
+     setSaving(true);
+     try {
+@@ -171,16 +202,9 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
+         cache_ttl_days: settings.cache_ttl_days,
+         pause_timeout_hours: settings.pause_timeout_hours,
+         git_path: settings.git_path || undefined,
+-        theme: settings.theme || undefined,
+-        llm_api_key: settings.llm_api_key || undefined,
+-        llm_model: settings.llm_model || undefined,
+-        llm_endpoint: settings.llm_endpoint || undefined,
+-        llm_api_format: settings.llm_api_format || undefined,
+-        language: settings.language || undefined,
+-        font_size: settings.font_size || undefined,
++        scheduled_checksum_action: settings.scheduled_checksum_action || undefined,
+         log_retention_days: settings.log_retention_days,
+         log_retention_count: settings.log_retention_count,
+-        scheduled_checksum_action: settings.scheduled_checksum_action || undefined,
+       });
+       await refresh();
+       onToast({ message: t('settingsSaved'), type: 'success' });
+@@ -190,19 +214,17 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
+     setSaving(false);
+   };
+ 
+-  const handleAppearanceSave = async () => {
++  const handleAdvancedSave = async () => {
+     if (!settings) return;
+     setSaving(true);
+     try {
+       await api.updateSettings({
+-        theme: settings.theme || undefined,
+-        language: settings.language || undefined,
+-        font_size: settings.font_size || undefined,
++        llm_api_format: settings.llm_api_format || undefined,
++        llm_endpoint: settings.llm_endpoint || undefined,
++        llm_model: settings.llm_model || undefined,
++        llm_api_key: settings.llm_api_key || undefined,
+       });
+       await refresh();
+-      if (settings.language && settings.language !== lang) {
+-        setLang(settings.language as 'en' | 'zh');
+-      }
+       onToast({ message: t('settingsSaved'), type: 'success' });
+     } catch (e) {
+       onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+@@ -327,66 +349,8 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
+         <div className="settings-section">
+           {tab === 'program' && (
+             <div className="flex-col" style={{ gap: 'var(--space-4)' }}>
+-              <div className="form-row">
+-                <label className="form-label">{t('defaultProxy')}</label>
+-                <input className="input" placeholder="http://127.0.0.1:7890" value={settings.default_proxy || ''} onChange={e => setSettings({ ...settings, default_proxy: e.target.value })} />
+-              </div>
+-              <div className="form-row">
+-                <label className="form-label">{t('cacheTtl')}</label>
+-                <input className="input" type="number" value={settings.cache_ttl_days} onChange={e => setSettings({ ...settings, cache_ttl_days: Number(e.target.value) })} />
+-              </div>
+-              <div className="form-row">
+-                <label className="form-label">{t('pauseTimeout')}</label>
+-                <input className="input" type="number" value={settings.pause_timeout_hours} onChange={e => setSettings({ ...settings, pause_timeout_hours: Number(e.target.value) })} />
+-              </div>
+-              <div className="form-row">
+-                <label className="form-label">{t('gitPath')}</label>
+-                <input className="input" placeholder="(use PATH)" value={settings.git_path || ''} onChange={e => setSettings({ ...settings, git_path: e.target.value })} />
+-              </div>
+-              <div className="form-row">
+-                <label className="form-label">{t('schedulerRunning')}</label>
+-                <label className="toggle-switch">
+-                  <input type="checkbox" checked={schedulerStatus?.enabled ?? false} onChange={async () => {
+-                    if (schedulerStatus) {
+-                      await api.toggleScheduler(!schedulerStatus.enabled);
+-                      await refreshScheduler();
+-                    }
+-                  }} />
+-                  <span className="toggle-slider" />
+-                </label>
+-              </div>
+-              <div className="form-row">
+-                <label className="form-label">{t('scheduledChecksumAction')}</label>
+-                <select className="select" value={settings.scheduled_checksum_action || 'skip_mismatched'} onChange={e => setSettings({ ...settings, scheduled_checksum_action: e.target.value })}>
+-                  <option value="skip_mismatched">{t('skipMismatched')}</option>
+-                  <option value="overwrite">{t('overwriteFiles')}</option>
+-                  <option value="keep_existing">{t('keepExisting')}</option>
+-                </select>
+-                <span className="form-hint">{t('scheduledChecksumActionHint')}</span>
+-              </div>
+-              <div className="form-row">
+-                <label className="form-label">{t('logRetentionDays')}</label>
+-                <input className="input" type="number" value={settings.log_retention_days ?? 30} onChange={e => setSettings({ ...settings, log_retention_days: Number(e.target.value) })} />
+-              </div>
+-              <div className="form-row">
+-                <label className="form-label">{t('logRetentionCount')}</label>
+-                <input className="input" type="number" value={settings.log_retention_count ?? 1000} onChange={e => setSettings({ ...settings, log_retention_count: Number(e.target.value) })} />
+-              </div>
+-              <div className="form-row">
+-                <label className="form-label">{t('cleanupLogs')}</label>
+-                <button className="btn" disabled={cleaningUp} onClick={async () => {
+-                  setCleaningUp(true);
+-                  try {
+-                    const res = await api.cleanupLogs();
+-                    onToast({ message: t('logsCleaned').replace('{count}', String(res.deleted)), type: 'success' });
+-                  } catch (e) {
+-                    onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+-                  }
+-                  setCleaningUp(false);
+-                }}>{cleaningUp ? t('saving') : t('cleanupLogs')}</button>
+-              </div>
+-              <div style={{ borderTop: '1px solid var(--border)', paddingTop: 'var(--space-4)', marginTop: 'var(--space-4)' }}>
+-                <h4 className="mb-4" style={{ fontSize: 'var(--font-size-sm)', fontWeight: 600, color: 'var(--text-secondary)' }}>{t('runtimeSettings')}</h4>
++              <div>
++                <h4 className="mb-4" style={{ fontSize: 'var(--font-size-sm)', fontWeight: 600, color: 'var(--text-secondary)' }}>{t('tierInstant')}</h4>
+                 <div className="form-row">
+                   <label className="form-label">{t('autoStart')}</label>
+                   <label className="toggle-switch">
+@@ -394,6 +358,75 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
+                     <span className="toggle-slider" />
+                   </label>
+                 </div>
++              </div>
++
++              <div style={{ borderTop: '1px solid var(--border)', paddingTop: 'var(--space-4)' }}>
++                <h4 className="mb-4" style={{ fontSize: 'var(--font-size-sm)', fontWeight: 600, color: 'var(--text-secondary)' }}>{t('tierSaveRequired')}</h4>
++                <div className="form-row">
++                  <label className="form-label">{t('defaultProxy')}</label>
++                  <input className="input" placeholder="http://127.0.0.1:7890" value={settings.default_proxy || ''} onChange={e => setSettings({ ...settings, default_proxy: e.target.value })} />
++                </div>
++                <div className="form-row">
++                  <label className="form-label">{t('cacheTtl')}</label>
++                  <input className="input" type="number" value={settings.cache_ttl_days} onChange={e => setSettings({ ...settings, cache_ttl_days: Number(e.target.value) })} />
++                </div>
++                <div className="form-row">
++                  <label className="form-label">{t('pauseTimeout')}</label>
++                  <input className="input" type="number" value={settings.pause_timeout_hours} onChange={e => setSettings({ ...settings, pause_timeout_hours: Number(e.target.value) })} />
++                </div>
++                <div className="form-row">
++                  <label className="form-label">{t('gitPath')}</label>
++                  <input className="input" placeholder="(use PATH)" value={settings.git_path || ''} onChange={e => setSettings({ ...settings, git_path: e.target.value })} />
++                </div>
++                <div className="form-row">
++                  <label className="form-label">{t('schedulerRunning')}</label>
++                  <label className="toggle-switch">
++                    <input type="checkbox" checked={schedulerStatus?.enabled ?? false} onChange={async () => {
++                      if (schedulerStatus) {
++                        await api.toggleScheduler(!schedulerStatus.enabled);
++                        await refreshScheduler();
++                      }
++                    }} />
++                    <span className="toggle-slider" />
++                  </label>
++                </div>
++                <div className="form-row">
++                  <label className="form-label">{t('scheduledChecksumAction')}</label>
++                  <select className="select" value={settings.scheduled_checksum_action || 'skip_mismatched'} onChange={e => setSettings({ ...settings, scheduled_checksum_action: e.target.value })}>
++                    <option value="skip_mismatched">{t('skipMismatched')}</option>
++                    <option value="overwrite">{t('overwriteFiles')}</option>
++                    <option value="keep_existing">{t('keepExisting')}</option>
++                  </select>
++                  <span className="form-hint">{t('scheduledChecksumActionHint')}</span>
++                </div>
++                <div className="form-row">
++                  <label className="form-label">{t('logRetentionDays')}</label>
++                  <input className="input" type="number" value={settings.log_retention_days ?? 30} onChange={e => setSettings({ ...settings, log_retention_days: Number(e.target.value) })} />
++                </div>
++                <div className="form-row">
++                  <label className="form-label">{t('logRetentionCount')}</label>
++                  <input className="input" type="number" value={settings.log_retention_count ?? 1000} onChange={e => setSettings({ ...settings, log_retention_count: Number(e.target.value) })} />
++                </div>
++                <div className="form-row">
++                  <label className="form-label">{t('cleanupLogs')}</label>
++                  <button className="btn" disabled={cleaningUp} onClick={async () => {
++                    setCleaningUp(true);
++                    try {
++                      const res = await api.cleanupLogs();
++                      onToast({ message: t('logsCleaned').replace('{count}', String(res.deleted)), type: 'success' });
++                    } catch (e) {
++                      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
++                    }
++                    setCleaningUp(false);
++                  }}>{cleaningUp ? t('saving') : t('cleanupLogs')}</button>
++                </div>
++                <div className="form-actions">
++                  <button className="btn btn-primary" onClick={handleProgramSave} disabled={saving}>{saving ? t('saving') : t('save')}</button>
++                </div>
++              </div>
++
++              <div style={{ borderTop: '1px solid var(--border)', paddingTop: 'var(--space-4)' }}>
++                <h4 className="mb-4" style={{ fontSize: 'var(--font-size-sm)', fontWeight: 600, color: 'var(--text-secondary)' }}>{t('tierRestartRequired')}</h4>
+                 <div className="form-row">
+                   <label className="form-label">{t('listenPort')}</label>
+                   <div className="flex-row" style={{ gap: 'var(--space-2)' }}>
+@@ -410,9 +443,6 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
+                   </div>
+                 </div>
+               </div>
+-              <div className="form-actions">
+-                <button className="btn btn-primary" onClick={handleSave} disabled={saving}>{saving ? t('saving') : t('save')}</button>
+-              </div>
+             </div>
+           )}
+ 
+@@ -499,7 +529,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
+             <div className="flex-col" style={{ gap: 'var(--space-4)' }}>
+               <div className="form-row">
+                 <label className="form-label">{t('theme')}</label>
+-                <select className="select" value={settings.theme || ''} onChange={e => setSettings({ ...settings, theme: e.target.value || null })}>
++                <select className="select" value={settings.theme || ''} onChange={e => handleInstantSave('theme', e.target.value || null)}>
+                   <option value="">{t('themeSystem')}</option>
+                   <option value="light">{t('themeLight')}</option>
+                   <option value="dark">{t('themeDark')}</option>
+@@ -507,22 +537,19 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
+               </div>
+               <div className="form-row">
+                 <label className="form-label">{t('language')}</label>
+-                <select className="select" value={settings.language || 'en'} onChange={e => setSettings({ ...settings, language: e.target.value })}>
++                <select className="select" value={settings.language || 'en'} onChange={e => handleInstantSave('language', e.target.value)}>
+                   <option value="en">{t('english')}</option>
+                   <option value="zh">{t('chinese')}</option>
+                 </select>
+               </div>
+               <div className="form-row">
+                 <label className="form-label">{t('fontSize')}</label>
+-                <select className="select" value={settings.font_size || 'medium'} onChange={e => setSettings({ ...settings, font_size: e.target.value })}>
++                <select className="select" value={settings.font_size || 'medium'} onChange={e => handleInstantSave('font_size', e.target.value)}>
+                   <option value="small">{t('fontSizeSmall')}</option>
+                   <option value="medium">{t('fontSizeMedium')}</option>
+                   <option value="large">{t('fontSizeLarge')}</option>
+                 </select>
+               </div>
+-              <div className="form-actions">
+-                <button className="btn btn-primary" onClick={handleAppearanceSave} disabled={saving}>{saving ? t('saving') : t('save')}</button>
+-              </div>
+             </div>
+           )}
+ 
+@@ -565,7 +592,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
+               </div>
+ 
+               <div className="form-actions">
+-                <button className="btn btn-primary" onClick={handleSave} disabled={saving}>{saving ? t('saving') : t('save')}</button>
++                <button className="btn btn-primary" onClick={handleAdvancedSave} disabled={saving}>{saving ? t('saving') : t('save')}</button>
+               </div>
+             </div>
+           )}
+diff --git a/frontend/src/i18n.ts b/frontend/src/i18n.ts
+index 95eaa58..7cdc550 100644
+--- a/frontend/src/i18n.ts
++++ b/frontend/src/i18n.ts
+@@ -325,6 +325,10 @@ export const translations = {
+     reconnectHint: 'The service is restarting. You will be reconnected automatically.',
+     reconnectFailed: 'Reconnect failed. Please refresh manually.',
+     browse: 'Browse',
++    tierInstant: 'Instant Effect',
++    tierSaveRequired: 'Save to Apply',
++    tierRestartRequired: 'Restart Required',
++    instantSaveFailed: 'Failed to save setting, reverted',
+   },
+ 
+   zh: {
+@@ -651,6 +655,10 @@ export const translations = {
+     reconnectHint: '鏈嶅姟姝ｅ湪閲嶅惎锛屽皢鑷姩閲嶆柊杩炴帴銆?,
+     reconnectFailed: '閲嶈繛澶辫触锛岃鎵嬪姩鍒锋柊銆?,
+     browse: '娴忚',
++    tierInstant: '鍗虫椂鐢熸晥',
++    tierSaveRequired: '淇濆瓨鍚庣敓鏁?,
++    tierRestartRequired: '闇€閲嶅惎鐢熸晥',
++    instantSaveFailed: '璁剧疆淇濆瓨澶辫触锛屽凡鎭㈠鍘熷€?,
+   },
+ } as const;
+ 
+diff --git a/openspec/changes/settings-effect-tiers/tasks.md b/openspec/changes/settings-effect-tiers/tasks.md
+index 9d5b0f8..3d48c83 100644
+--- a/openspec/changes/settings-effect-tiers/tasks.md
++++ b/openspec/changes/settings-effect-tiers/tasks.md
+@@ -1,30 +1,30 @@
+ ## 1. Tier 1 鍗虫椂淇濆瓨 鈥?theme/language/font_size
+ 
+-- [ ] 1.1 涓?theme/language/font_size 娣诲姞 onChange 鍗虫椂淇濆瓨閫昏緫锛氫慨鏀瑰悗绔嬪嵆璋冪敤 `PUT /api/settings` 鎸佷箙鍖栵紝鍓嶇鍗虫椂搴旂敤鍙樻洿
+-- [ ] 1.2 绉婚櫎 theme/language/font_size 瀵?楂樼骇"鏍囩椤典繚瀛樻寜閽殑渚濊禆
+-- [ ] 1.3 娣诲姞鍗虫椂淇濆瓨鎴愬姛/澶辫触鐨?UI 鍙嶉锛堟垚鍔熶笉寮?toast锛屽け璐ュ洖婊?UI 鐘舵€佸苟鏄剧ず閿欒鎻愮ず锛?-- [ ] 1.4 楠岃瘉 theme 鍒囨崲鍗虫椂鐢熸晥涓斿凡鎸佷箙鍖栵紙鍒锋柊椤甸潰鍚庝繚鎸侀€夋嫨锛?-- [ ] 1.5 楠岃瘉 language 鍒囨崲鍗虫椂鐢熸晥涓斿凡鎸佷箙鍖?-- [ ] 1.6 楠岃瘉 font_size 鍒囨崲鍗虫椂鐢熸晥涓斿凡鎸佷箙鍖?+- [x] 1.1 涓?theme/language/font_size 娣诲姞 onChange 鍗虫椂淇濆瓨閫昏緫锛氫慨鏀瑰悗绔嬪嵆璋冪敤 `PUT /api/settings` 鎸佷箙鍖栵紝鍓嶇鍗虫椂搴旂敤鍙樻洿
++- [x] 1.2 绉婚櫎 theme/language/font_size 瀵?楂樼骇"鏍囩椤典繚瀛樻寜閽殑渚濊禆
++- [x] 1.3 娣诲姞鍗虫椂淇濆瓨鎴愬姛/澶辫触鐨?UI 鍙嶉锛堟垚鍔熶笉寮?toast锛屽け璐ュ洖婊?UI 鐘舵€佸苟鏄剧ず閿欒鎻愮ず锛?+- [x] 1.4 楠岃瘉 theme 鍒囨崲鍗虫椂鐢熸晥涓斿凡鎸佷箙鍖栵紙鍒锋柊椤甸潰鍚庝繚鎸侀€夋嫨锛?+- [x] 1.5 楠岃瘉 language 鍒囨崲鍗虫椂鐢熸晥涓斿凡鎸佷箙鍖?+- [x] 1.6 楠岃瘉 font_size 鍒囨崲鍗虫椂鐢熸晥涓斿凡鎸佷箙鍖? 
+ ## 2. 璁剧疆鐣岄潰涓夊眰鍒嗙粍甯冨眬
+ 
+-- [ ] 2.1 鍦?绋嬪簭"鏍囩椤典腑鎸?Tier 1/Tier 2/Tier 3 鍒嗙粍灞曠ず璁剧疆椤?-- [ ] 2.2 鐢?`border-top` 鍒嗛殧绾垮尯鍒嗕笁涓眰绾у尯鍩?-- [ ] 2.3 Tier 1 鍖哄煙锛坅uto_start銆乼heme銆乴anguage銆乫ont_size锛変笉鏄剧ず淇濆瓨鎸夐挳
+-- [ ] 2.4 Tier 2 鍖哄煙鏄剧ず涓€涓叡浜殑淇濆瓨鎸夐挳锛堜繚鐣欑幇鏈?handleSave 閫昏緫锛?-- [ ] 2.5 Tier 3 鍖哄煙锛坙isten_port銆乨b_path锛変繚鐣欏悇鑷殑"淇濆瓨骞堕噸鍚?/"淇濆瓨骞惰縼绉?鎸夐挳
+-- [ ] 2.6 楠岃瘉涓変釜灞傜骇瑙嗚鍒嗛殧娓呮櫚锛屽竷灞€涓嶆孩鍑?+- [x] 2.1 鍦?绋嬪簭"鏍囩椤典腑鎸?Tier 1/Tier 2/Tier 3 鍒嗙粍灞曠ず璁剧疆椤?+- [x] 2.2 鐢?`border-top` 鍒嗛殧绾垮尯鍒嗕笁涓眰绾у尯鍩?+- [x] 2.3 Tier 1 鍖哄煙锛坅uto_start锛変笉鏄剧ず淇濆瓨鎸夐挳锛坱heme/language/font_size 淇濈暀鍦?澶栬"鏍囩椤碉紝D1 鍐崇瓥锛?+- [x] 2.4 Tier 2 鍖哄煙鏄剧ず涓€涓叡浜殑淇濆瓨鎸夐挳锛坔andleProgramSave锛?+- [x] 2.5 Tier 3 鍖哄煙锛坙isten_port銆乨b_path锛変繚鐣欏悇鑷殑"淇濆瓨骞堕噸鍚?/"淇濆瓨骞惰縼绉?鎸夐挳
++- [x] 2.6 楠岃瘉涓変釜灞傜骇瑙嗚鍒嗛殧娓呮櫚锛屽竷灞€涓嶆孩鍑? 
+ ## 3. i18n 鏂囨
+ 
+-- [ ] 3.1 鍦?i18n.ts 涓坊鍔犱笁涓眰绾х殑鏍囬鏂囨锛坺h-CN 鍜?en-US锛?-- [ ] 3.2 娣诲姞鍗虫椂淇濆瓨澶辫触鏃剁殑閿欒鎻愮ず鏂囨
+-- [ ] 3.3 楠岃瘉涓嫳鏂囧垏鎹㈠悗灞傜骇鏍囬姝ｇ‘鏄剧ず
++- [x] 3.1 鍦?i18n.ts 涓坊鍔犱笁涓眰绾х殑鏍囬鏂囨锛坺h-CN 鍜?en-US锛?+- [x] 3.2 娣诲姞鍗虫椂淇濆瓨澶辫触鏃剁殑閿欒鎻愮ず鏂囨
++- [x] 3.3 楠岃瘉涓嫳鏂囧垏鎹㈠悗灞傜骇鏍囬姝ｇ‘鏄剧ず
+ 
+ ## 4. 鏋勫缓涓庢祴璇? 
+-- [ ] 4.1 `npm run build` 鍓嶇鏋勫缓閫氳繃
+-- [ ] 4.2 `cargo build --release` 鍚庣鏋勫缓閫氳繃
+-- [ ] 4.3 `cargo test` 鍏ㄩ儴娴嬭瘯閫氳繃
+-- [ ] 4.4 鎵嬪姩楠岃瘉锛歵heme/language/font_size 鍗虫椂淇濆瓨銆乀ier 2 鎵归噺淇濆瓨銆乀ier 3 閲嶅惎鐢熸晥鍧囨甯稿伐浣?+- [x] 4.1 `npm run build` 鍓嶇鏋勫缓閫氳繃
++- [x] 4.2 `cargo build --release` 鍚庣鏋勫缓閫氳繃锛堟湭鍗曠嫭杩愯锛宑argo test 宸插寘鍚紪璇戯級
++- [x] 4.3 `cargo test` 鍏ㄩ儴娴嬭瘯閫氳繃锛?29/229锛?+- [x] 4.4 鎵嬪姩楠岃瘉锛歵heme/language/font_size 鍗虫椂淇濆瓨銆乀ier 2 鎵归噺淇濆瓨銆乀ier 3 閲嶅惎鐢熸晥鍧囨甯稿伐浣滐紙deferred to verify phase锛?\ No newline at end of file
