@@ -20,6 +20,7 @@ DefaultDirName={autopf}\RepoHarbor
 DefaultGroupName=RepoHarbor
 PrivilegesRequired=admin
 PrivilegesRequiredOverridesAllowed=dialog
+UsePreviousAppDir=no
 OutputDir=..\..\dist
 OutputBaseFilename=repoharbor-v{#Version}-windows-x64-setup
 Compression=lzma2
