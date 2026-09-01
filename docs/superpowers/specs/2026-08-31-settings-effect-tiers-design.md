@@ -2,6 +2,8 @@
 comet_change: settings-effect-tiers
 role: technical-design
 canonical_spec: openspec
+archived-with: 2026-09-01-settings-effect-tiers
+status: final
 ---
 
 # Design Doc: settings-effect-tiers
@@ -121,3 +123,4 @@ font_size 即时应用：切换 `data-font-size` 属性
 - **onChange 频繁调用**：API 是本地调用，延迟极低，首次实现不加 debounce
 - **UI state 不一致**：保存失败时回滚 UI state 到旧值
 - **scheduler toggle 归属**：scheduler 已有即时执行逻辑，视觉上放在 Tier 2 区域但交互不变
+

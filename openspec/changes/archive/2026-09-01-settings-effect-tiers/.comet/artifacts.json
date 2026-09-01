@@ -4,5 +4,6 @@
   "openspec_tasks": "openspec/changes/settings-effect-tiers/tasks.md",
   "openspec_delta_spec": "openspec/changes/settings-effect-tiers/specs/config-management/spec.md",
   "handoff_context": "openspec/changes/settings-effect-tiers/.comet/handoff/design-context.json",
-  "handoff_markdown": "openspec/changes/settings-effect-tiers/.comet/handoff/design-context.md"
+  "handoff_markdown": "openspec/changes/settings-effect-tiers/.comet/handoff/design-context.md",
+  "archive_directory": "openspec/changes/archive/2026-09-01-settings-effect-tiers"
 }
