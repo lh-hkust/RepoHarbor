@@ -3,7 +3,7 @@
 - Change: release-cleanup-confirmation
 - Phase: design
 - Mode: compact
-- Context hash: 80ba3e0118a6359b205fe222f0c1c69e1658d7305bf3f6558fefa54389edf604
+- Context hash: d98005b97e76f9c0312694c4c1a7fae9ed0cadc931c3a10a9a0483b9d273f9cc
 
 Generated-by: comet-handoff.sh
 
@@ -213,8 +213,8 @@ Full source: openspec/changes/release-cleanup-confirmation/design.md
 ## openspec/changes/release-cleanup-confirmation/specs/release-cleanup-confirmation/spec.md
 
 - Source: openspec/changes/release-cleanup-confirmation/specs/release-cleanup-confirmation/spec.md
-- Lines: 1-155
-- SHA256: 10565302240184efbaeb93f994b8806b668dfd541deef37cbfcfcf91b0659afc
+- Lines: 1-156
+- SHA256: 2d6c08c63080b7c971c9f61611326f4b5eeb5d84bd5eb7b5998f51e2905b8bd1
 
 [TRUNCATED]
 
@@ -235,36 +235,37 @@ The system SHALL provide a preview endpoint that computes the file-level diff be
 - **WHEN** a preview is requested for a release sync item
 - **AND** the item has existing local files
 - **AND** the remote releases have changed (new assets added, old assets beyond keep_versions)
-- **THEN** the preview result contains `files_to_download` with asset name, size, and release tag
-- **AND** the preview result contains `files_to_delete` with file path, size, and release tag
-- **AND** the preview result contains `files_unchanged` count
+- **THEN** the preview result contains `to_download` with file path, size, and status
+- **AND** the preview result contains `to_delete` with file path, size, and status
+- **AND** the preview result contains `unchanged` as a list of unchanged files
+- **AND** the preview result contains `total_download_count`, `total_delete_count`, `total_unchanged_count`
 - **AND** the preview result contains `total_download_size` and `total_delete_size`
 
 #### Scenario: Preview with no local files (first sync)
 - **WHEN** a preview is requested for a release sync item
 - **AND** the local dest_dir is empty
-- **THEN** `files_to_delete` is empty
-- **AND** all filtered remote assets appear in `files_to_download`
+- **THEN** `to_delete` is empty
+- **AND** all filtered remote assets appear in `to_download`
 
 #### Scenario: Preview with no changes
 - **WHEN** a preview is requested for a release sync item
 - **AND** the local files match the filtered remote assets exactly (same name and size)
-- **THEN** `files_to_download` is empty
-- **AND** `files_to_delete` is empty
-- **AND** `files_unchanged` equals the total file count
+- **THEN** `to_download` is empty
+- **AND** `to_delete` is empty
+- **AND** `total_unchanged_count` equals the total file count
 
 #### Scenario: Preview excludes manifest file from delete list
 - **WHEN** a preview is requested for a release sync item
 - **AND** the local dest_dir contains `.repoharbor-manifest.json`
-- **THEN** `.repoharbor-manifest.json` does NOT appear in `files_to_delete`
+- **THEN** `.repoharbor-manifest.json` does NOT appear in `to_delete`
 - **AND** the manifest file is excluded from the diff (matching `clean_old_releases` behavior)
 
 #### Scenario: Preview detects size mismatch as re-download
 - **WHEN** a preview is requested for a release sync item
 - **AND** a local file exists with the same name as a remote asset
 - **AND** the local file size differs from the API-reported asset size
-- **THEN** the file appears in `files_to_download` (will be re-downloaded)
-- **AND** the file does NOT appear in `files_unchanged`
+- **THEN** the file appears in `to_download` (will be re-downloaded)
+- **AND** the file does NOT appear in `unchanged`
 
 #### Scenario: Preview with checksum_protection shows upper-bound notice
 - **WHEN** a preview is requested for a release sync item
@@ -278,7 +279,7 @@ The system SHALL provide a preview endpoint that computes the file-level diff be
 The system SHALL flag the preview as requiring secondary confirmation when the deletion exceeds a threshold.
 
 #### Scenario: Secondary confirmation required for >50 files
-- **WHEN** the preview result has `files_to_delete.len() > 50`
+- **WHEN** the preview result has `to_delete.len() > 50`
 - **THEN** `requires_secondary_confirmation` is `true`
 
 #### Scenario: Secondary confirmation required for >1GB total delete size
@@ -286,7 +287,7 @@ The system SHALL flag the preview as requiring secondary confirmation when the d
 - **THEN** `requires_secondary_confirmation` is `true`
 
 #### Scenario: No secondary confirmation for small batches
-- **WHEN** the preview result has `files_to_delete.len() <= 50`
+- **WHEN** the preview result has `to_delete.len() <= 50`
 - **AND** `total_delete_size <= 1_073_741_824`
 - **THEN** `requires_secondary_confirmation` is `false`
 
@@ -298,7 +299,6 @@ The system SHALL cache the preview result with a 30-minute TTL, and the execute 
 - **WHEN** a preview task completes
 - **THEN** the result is stored in `preview_cache` with a unique `preview_id`
 - **AND** the cache entry expires after 30 minutes
-
 
 ```
 

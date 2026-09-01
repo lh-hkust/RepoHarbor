@@ -1,6 +1,6 @@
 workflow: full
 language: zh-CN
-phase: design
+phase: build
 context_compression: off
 build_mode: null
 build_pause: null
@@ -11,7 +11,7 @@ isolation: null
 verify_mode: null
 auto_transition: true
 base_ref: 9ebfc933705646560f0c834e88d05f6ffa171ae1
-design_doc: null
+design_doc: docs/superpowers/specs/2026-09-01-release-cleanup-confirmation-design.md
 plan: null
 verify_result: pending
 verification_report: null
@@ -21,7 +21,7 @@ verified_at: null
 archived: false
 direct_override: null
 handoff_context: openspec/changes/release-cleanup-confirmation/.comet/handoff/design-context.json
-handoff_hash: 80ba3e0118a6359b205fe222f0c1c69e1658d7305bf3f6558fefa54389edf604
+handoff_hash: d98005b97e76f9c0312694c4c1a7fae9ed0cadc931c3a10a9a0483b9d273f9cc
 classic_profile: full
 classic_migration: 1
 run_id: df1ccf9f-65fb-4200-a8a5-740282a7002e
