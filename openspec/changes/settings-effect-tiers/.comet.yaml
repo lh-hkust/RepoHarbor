@@ -1,6 +1,6 @@
 workflow: full
 language: zh-CN
-phase: build
+phase: verify
 context_compression: off
 build_mode: subagent-driven-development
 build_pause: null
@@ -8,14 +8,14 @@ subagent_dispatch: confirmed
 tdd_mode: direct
 review_mode: standard
 isolation: branch
-verify_mode: null
+verify_mode: full
 auto_transition: true
 base_ref: 0c98a9241db01441b864186225fd9c95d63cea68
 design_doc: docs/superpowers/specs/2026-08-31-settings-effect-tiers-design.md
 plan: docs/superpowers/plans/2026-08-31-settings-effect-tiers.md
 verify_result: pending
-verification_report: null
-branch_status: pending
+verification_report: docs/superpowers/reports/2026-09-01-settings-effect-tiers-verify.md
+branch_status: handled
 created_at: 2026-08-31
 verified_at: null
 archived: false
