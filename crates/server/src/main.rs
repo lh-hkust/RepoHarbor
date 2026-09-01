@@ -115,6 +115,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         listener.ok_or_else(|| Box::new(last_err.unwrap()) as Box<dyn std::error::Error>)?
     };
 
+    let url = format!("http://localhost:{}", port);
+    let _ = webbrowser::open(&url);
+
     axum::serve(listener, app)
         .with_graceful_shutdown(tray::shutdown_signal(shutdown_flag.clone()))
         .await?;
