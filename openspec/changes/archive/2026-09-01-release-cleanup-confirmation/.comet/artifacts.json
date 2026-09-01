@@ -1,0 +1,9 @@
+{
+  "openspec_proposal": "openspec/changes/release-cleanup-confirmation/proposal.md",
+  "openspec_design": "openspec/changes/release-cleanup-confirmation/design.md",
+  "openspec_tasks": "openspec/changes/release-cleanup-confirmation/tasks.md",
+  "openspec_delta_spec": "openspec/changes/release-cleanup-confirmation/specs/release-cleanup-confirmation/spec.md",
+  "handoff_context": "openspec/changes/archive/2026-09-01-release-cleanup-confirmation/.comet/handoff/design-context.json",
+  "handoff_markdown": "openspec/changes/archive/2026-09-01-release-cleanup-confirmation/.comet/handoff/design-context.md",
+  "archive_directory": "openspec/changes/archive/2026-09-01-release-cleanup-confirmation"
+}
