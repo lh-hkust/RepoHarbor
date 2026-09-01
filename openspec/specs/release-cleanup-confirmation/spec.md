@@ -1,7 +1,6 @@
 # release-cleanup-confirmation Specification
 
 ## Purpose
-
 在 Release 同步执行前提供文件级预览，让用户看到哪些文件将被下载、哪些将被删除，确认后才执行。大批量删除需二次确认。遵循 RepoHarbor 的"预览→确认→执行"安全哲学。
 
 ## Requirements
