@@ -1190,7 +1190,7 @@ impl InMemoryTaskManagerRef {
         item_id: String,
         cancel_token: CancellationToken,
         checksum_action: Option<ChecksumAction>,
-        _preview_id: Option<String>,
+        preview_id: Option<String>,
     ) {
         let _permit = self.semaphore.acquire().await;
         let item_db: &dyn SyncItemRepository = &*self.db;
@@ -1200,6 +1200,27 @@ impl InMemoryTaskManagerRef {
             .update_task_status(&task_id, "running", Some(&now), None, None, None, None, None, None)
             .await;
         let _ = item_db.update_current_state(&item_id, "syncing").await;
+
+        if let Some(pid) = &preview_id {
+            if let Ok(uuid) = uuid::Uuid::parse_str(pid) {
+                let cached = self.preview_cache.lock().await.get(&uuid).cloned();
+                if let Some(cached_preview) = cached {
+                    if let Some(ref rp) = cached_preview.release_preview {
+                        tracing::info!(
+                            task_id = %task_id,
+                            item_id = %item_id,
+                            preview_id = %pid,
+                            to_download = rp.total_download_count,
+                            to_delete = rp.total_delete_count,
+                            unchanged = rp.total_unchanged_count,
+                            download_size = rp.total_download_size,
+                            delete_size = rp.total_delete_size,
+                            "execute release sync with cached preview"
+                        );
+                    }
+                }
+            }
+        }
 
         let started_at = self
             .running

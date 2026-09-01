@@ -21,7 +21,7 @@
 
 - [x] 3.1 在 `task_manager.rs` 中实现 `submit_release_preview` 方法：创建 DB 任务，spawn `run_release_preview_worker`
 - [x] 3.2 实现 `run_release_preview_worker`：获取信号量 → 调用 `plan_release_sync` → 结果存入 `preview_cache`（`CachedPreview.release_preview`）→ SSE 推送 `task_completed`，`preview` 字段含序列化的 `ReleaseSyncPreview`
-- [x] 3.3 修改 `execute_release_phases`：若 `preview_id` 存在，从 `preview_cache` 读取预览结果用于日志/校验（实际执行仍调用 `sync_releases`，不跳过 fetch/filter/download/clean）
+- [x] 3.3 修改 `run_release_worker`：若 `preview_id` 存在，从 `preview_cache` 读取预览结果用于日志记录（实际执行仍调用 `execute_release_phases` → `sync_releases`，不跳过 fetch/filter/download/clean）
 
 ## 4. API 适配
 
