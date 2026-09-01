@@ -83,7 +83,34 @@ Delta spec 与 design doc 一致。未检测到实现偏差。
 
 - `npm run build`：通过（exit 0，46 模块转换）
 - `cargo test --workspace`：通过（229/229，0 失败）
+- `cargo build --release -p repoharbor-server`：通过（3 个 dead_code 警告，无错误）
+- Inno Setup 安装器构建：通过（`ISCC.exe /DVersion=0.2.0`，输出 `dist/repoharbor-v0.2.0-windows-x64-setup.exe`）
 - 安全：无硬编码密钥，无不安全操作
+
+## 缺陷修复（verify-reopen 阶段）
+
+用户反馈两个缺陷，已在 verify-reopen 阶段定位根因并修复：
+
+### 缺陷 1：安装向导"选择安装路径"页消失
+
+- **根因**：Inno Setup 的 `UsePreviousAppDir` 指令默认为 `yes`，升级安装时自动复用上次的安装路径，导致"选择安装路径"向导页被跳过
+- **修复**：在 `scripts/installer/repoharbor.iss` 第 23 行添加 `UsePreviousAppDir=no`
+- **提交**：d7b2bc6
+
+### 缺陷 2：安装后点击应用图标未开启应用
+
+- **根因 A**：`scripts/installer/start.bat` 使用 `start /b` 启动服务器进程，`start /b` 在同一控制台内运行子进程；当通过桌面快捷方式启动时，控制台窗口退出可能导致子进程被终止
+- **修复 A**：将 `start /b` 改为 `start ""`，创建独立进程
+- **根因 B**：服务器启动后无可见反馈，用户无法感知应用已启动
+- **修复 B**：在 `crates/server/src/main.rs` 第 118-119 行添加 `webbrowser::open()` 自动打开浏览器
+- **提交**：d7b2bc6
+
+### 修复验证
+
+- `cargo build --release`：通过
+- `npm run build`：通过
+- `cargo test --workspace`：229/229 通过
+- Inno Setup 安装器重新构建：通过
 
 ## 已知问题（来自 build 阶段审查）
 
@@ -94,4 +121,4 @@ Delta spec 与 design doc 一致。未检测到实现偏差。
 
 ## 最终评估
 
-无严重问题。无重要问题。1 个警告（按规格可接受）+ 3 个建议。**可以归档。**
+无严重问题。无重要问题。1 个警告（按规格可接受）+ 3 个建议。verify-reopen 阶段修复了 2 个缺陷（安装路径页消失、应用图标点击无反应），所有构建和测试通过。**可以归档。**
