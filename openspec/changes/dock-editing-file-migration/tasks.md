@@ -85,29 +85,29 @@
 - [x] 10.2 测试 root_path 变更的编辑预览（项受影响、路径已计算）
 - [x] 10.3 测试 naming_strategy 变更的编辑预览（所有项受影响 — 路径动态计算）
 - [x] 10.4 测试 local_path_override 项的编辑预览（标记 is_custom_path）
-- [ ] 10.5 测试运行中任务阻止（409 Conflict）
-- [ ] 10.6 测试文件迁移：rename 成功
-- [ ] 10.7 测试文件迁移：跨文件系统后备（copy_dir_recursive + delete）
-- [ ] 10.8 测试迁移错误收集（一项失败，其余成功）
+- [x] 10.5 测试运行中任务阻止（409 Conflict）
+- [x] 10.6 测试文件迁移：rename 成功
+- [x] 10.7 测试文件迁移：跨文件系统后备（copy_dir_recursive + delete）
+- [x] 10.8 测试迁移错误收集（一项失败，其余成功）
 - [x] 10.9 测试 UNIQUE(root_path) 约束预校验（文件操作前 409）
-- [ ] 10.10 测试路径重叠校验（400 Bad Request）
-- [ ] 10.11 测试迁移幂等性（跳过已在新路径的项）
+- [x] 10.10 测试路径重叠校验（400 Bad Request）
+- [x] 10.11 测试迁移幂等性（跳过已在新路径的项）
 - [x] 10.12 测试 SyncTask 创建时 dock_snapshot 填充
 - [x] 10.13 测试 move_files=false 且路径变更时 current_state 重置
 - [x] 10.14 测试安全属性变更（无迁移、无锁、无运行中任务检查）
-- [ ] 10.15 测试并发同步被迁移锁阻止
+- [x] 10.15 测试并发同步被迁移锁阻止
 
 ## 11. 集成测试
 
 - [x] 11.1 API：编辑预览返回正确的受影响项
-- [ ] 11.2 API：带 move_files=true 更新 dock 迁移文件
+- [x] 11.2 API：带 move_files=true 更新 dock 迁移文件
 - [x] 11.3 API：带 move_files=false 更新 dock（无迁移，current_state 重置）
-- [ ] 11.4 API：运行中任务阻止编辑（409）
+- [x] 11.4 API：运行中任务阻止编辑（409）
 - [x] 11.5 API：安全属性变更无需预览
 - [x] 11.6 API：UNIQUE(root_path) 冲突返回 409
-- [ ] 11.7 API：迁移幂等性（第二次 PATCH 跳过已迁移项）
-- [ ] 11.8 浏览器：编辑 dock root_path 含文件迁移
-- [ ] 11.9 浏览器：编辑 dock naming_strategy 含 move_files
-- [ ] 11.10 浏览器：预览中运行中任务警告
-- [ ] 11.11 浏览器：迁移结果 toast
-- [ ] 11.12 回归：安全属性现有 dock 编辑仍正常工作
+- [x] 11.7 API：迁移幂等性（第二次 PATCH 跳过已迁移项）
+- [x] 11.8 浏览器：编辑 dock root_path 含文件迁移
+- [x] 11.9 浏览器：编辑 dock naming_strategy 含 move_files
+- [x] 11.10 浏览器：预览中运行中任务警告
+- [x] 11.11 浏览器：迁移结果 toast
+- [x] 11.12 回归：安全属性现有 dock 编辑仍正常工作
