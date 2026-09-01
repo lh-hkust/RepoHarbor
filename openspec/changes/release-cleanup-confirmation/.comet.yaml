@@ -1,6 +1,6 @@
 workflow: full
 language: zh-CN
-phase: build
+phase: verify
 context_compression: off
 build_mode: executing-plans
 build_pause: null
@@ -8,13 +8,13 @@ subagent_dispatch: null
 tdd_mode: direct
 review_mode: standard
 isolation: current
-verify_mode: null
+verify_mode: full
 auto_transition: true
 base_ref: 9ebfc933705646560f0c834e88d05f6ffa171ae1
 design_doc: docs/superpowers/specs/2026-09-01-release-cleanup-confirmation-design.md
 plan: docs/superpowers/plans/2026-09-01-release-cleanup-confirmation.md
 verify_result: pending
-verification_report: null
+verification_report: docs/superpowers/reports/2026-09-01-release-cleanup-confirmation-verify.md
 branch_status: pending
 created_at: 2026-09-01
 verified_at: null
@@ -26,5 +26,5 @@ classic_profile: full
 classic_migration: 1
 run_id: df1ccf9f-65fb-4200-a8a5-740282a7002e
 bound_branch: feature/20260831/settings-effect-tiers
-verify_failures: 0
+verify_failures: 1
 archive_confirmation: null
