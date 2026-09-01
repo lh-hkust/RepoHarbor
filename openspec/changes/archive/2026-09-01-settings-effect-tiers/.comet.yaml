@@ -1,6 +1,6 @@
 workflow: full
 language: zh-CN
-phase: verify
+phase: archive
 context_compression: off
 build_mode: subagent-driven-development
 build_pause: null
@@ -13,12 +13,12 @@ auto_transition: true
 base_ref: 0c98a9241db01441b864186225fd9c95d63cea68
 design_doc: docs/superpowers/specs/2026-08-31-settings-effect-tiers-design.md
 plan: docs/superpowers/plans/2026-08-31-settings-effect-tiers.md
-verify_result: pending
+verify_result: pass
 verification_report: docs/superpowers/reports/2026-09-01-settings-effect-tiers-verify.md
 branch_status: handled
 created_at: 2026-08-31
-verified_at: null
-archived: false
+verified_at: 2026-09-01
+archived: true
 direct_override: null
 handoff_context: openspec/changes/settings-effect-tiers/.comet/handoff/design-context.json
 handoff_hash: be84bc89e15090321f7c3c1fe0f2d1501606110e158a60c2b6d76f2d7dc3a3b7

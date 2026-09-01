@@ -2,6 +2,7 @@
 change: settings-effect-tiers
 design-doc: docs/superpowers/specs/2026-08-31-settings-effect-tiers-design.md
 base-ref: 0c98a9241db01441b864186225fd9c95d63cea68
+archived-with: 2026-09-01-settings-effect-tiers
 ---
 
 # settings-effect-tiers 实现计划
@@ -25,6 +26,7 @@ base-ref: 0c98a9241db01441b864186225fd9c95d63cea68
 - scheduler toggle 和 cleanup_logs 按钮已有即时执行逻辑，视觉上放在 Tier 2 区域但交互保持不变
 - theme/language/font_size 保留在"外观"标签页（D1）
 
+archived-with: 2026-09-01-settings-effect-tiers
 ---
 
 ## 文件结构
@@ -34,6 +36,7 @@ base-ref: 0c98a9241db01441b864186225fd9c95d63cea68
 | `frontend/src/components/SettingsView.tsx` | 主要重构：新增 handleInstantSave、拆分 handleSave、重组布局 | 修改 |
 | `frontend/src/i18n.ts` | 新增层级标题文案、即时保存失败文案 | 修改 |
 
+archived-with: 2026-09-01-settings-effect-tiers
 ---
 
 ### Task 1: 添加 i18n 文案
@@ -81,6 +84,7 @@ git add frontend/src/i18n.ts
 git commit -m "feat(settings): add tier label and instant save i18n strings"
 ```
 
+archived-with: 2026-09-01-settings-effect-tiers
 ---
 
 ### Task 2: 新增 handleInstantSave 函数并改造外观标签页
@@ -211,6 +215,7 @@ git add frontend/src/components/SettingsView.tsx
 git commit -m "feat(settings): add handleInstantSave, remove handleAppearanceSave, instant-save theme/language/font_size"
 ```
 
+archived-with: 2026-09-01-settings-effect-tiers
 ---
 
 ### Task 3: 拆分 handleSave 为 handleProgramSave 和 handleAdvancedSave
@@ -309,6 +314,7 @@ git add frontend/src/components/SettingsView.tsx
 git commit -m "feat(settings): split handleSave into handleProgramSave and handleAdvancedSave"
 ```
 
+archived-with: 2026-09-01-settings-effect-tiers
 ---
 
 ### Task 4: 程序标签页三层分组布局
@@ -440,6 +446,7 @@ git add frontend/src/components/SettingsView.tsx
 git commit -m "feat(settings): restructure program tab into three effect tiers"
 ```
 
+archived-with: 2026-09-01-settings-effect-tiers
 ---
 
 ### Task 5: 构建与回归验证
