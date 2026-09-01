@@ -1,35 +1,35 @@
-# Design: Dock Editing with File Migration (C1)
+# Design: Dock 编辑与文件迁移 (C1)
 
 ## Context
 
-RepoHarbor's dock model stores `root_path` and `naming_strategy` as configuration that determines where sync item files are placed on disk. The current `update_dock` handler (`crates/server/src/routes/docks.rs:41-44`) is a trivial DB pass-through with no file system awareness. This design addresses the gap by adding preview, migration, and historical snapshot capabilities.
+RepoHarbor 的 dock 模型存储 `root_path` 和 `naming_strategy` 作为配置，决定同步项文件在磁盘上的存放位置。当前 `update_dock` 处理器（`crates/server/src/routes/docks.rs:41-44`）只是一个简单的 DB 透传，无文件系统感知。本设计通过添加预览、迁移和历史快照能力来填补这一空白。
 
 ## Design Decisions
 
-### D1: Attribute Classification
+### D1: 属性分类
 
-Dock attributes are classified by safety level:
+Dock 属性按安全级别分类：
 
-| Attribute | Safety | Edit Flow |
-|-----------|--------|-----------|
-| `name` | Safe | Direct edit, no preview |
-| `default_proxy` | Safe | Direct edit, no preview |
-| `default_sync_frequency` | Safe | Direct edit, no preview |
-| `naming_strategy` | Dangerous | Preview + migration choice (move / don't move) |
-| `root_path` | Critical | Preview + migration choice (move / don't move) |
+| 属性 | 安全级别 | 编辑流程 |
+|------|---------|---------|
+| `name` | 安全 | 直接编辑，无预览 |
+| `default_proxy` | 安全 | 直接编辑，无预览 |
+| `default_sync_frequency` | 安全 | 直接编辑，无预览 |
+| `naming_strategy` | 危险 | 预览 + 迁移选择（移动/不移动） |
+| `root_path` | 关键 | 预览 + 迁移选择（移动/不移动） |
 
-When only safe attributes change, the edit proceeds as a simple DB update (current behavior). When dangerous or critical attributes change, the edit flow includes a preview step.
+当仅安全属性变更时，编辑作为简单 DB 更新（当前行为）。当危险或关键属性变更时，编辑流程包含预览步骤。
 
-**Key insight**: `resolve_dest_path` (`paths.rs:24-55`) is called dynamically at sync time using the dock's **current** `naming_strategy` from the DB. This means changing `naming_strategy` affects ALL items on the next sync, regardless of any flag. The only question is whether to migrate existing files NOW or leave them as orphans.
+**关键洞察**：`resolve_dest_path`（`paths.rs:24-55`）在同步时动态调用，使用 DB 中 dock 的**当前** `naming_strategy`。这意味着变更 `naming_strategy` 会影响所有项的下一次同步，无论任何标志。唯一的问题是现在迁移现有文件还是留作孤儿。
 
-**Design choice**: Remove the pre-existing `apply_to` field (which was a no-op in `DockRepository::update`). Use only `move_files: Option<bool>`:
-- `move_files=true`: Migrate files to new paths immediately. Next sync is incremental at new location.
-- `move_files=false` (default): Don't migrate. Next sync uses new paths; old files become orphans (mirror mode deletes them, non-mirror leaves them).
-- `move_files=null` (not provided): Same as false — no migration.
+**设计选择**：移除已存在的 `apply_to` 字段（在 `DockRepository::update` 中是空操作）。只使用 `move_files: Option<bool>`：
+- `move_files=true`：立即将文件迁移到新路径。下次同步在新位置增量进行。
+- `move_files=false`（默认）：不迁移。下次同步使用新路径；旧文件成为孤儿（镜像模式删除，非镜像模式保留）。
+- `move_files=null`（未提供）：同 false — 不迁移。
 
-### D2: Edit Preview Endpoint
+### D2: 编辑预览端点
 
-**`POST /api/docks/:id/edit-preview`** with JSON body:
+**`POST /api/docks/:id/edit-preview`**，JSON body：
 
 ```rust
 #[derive(Deserialize)]
@@ -39,7 +39,7 @@ pub struct EditPreviewRequest {
 }
 ```
 
-Returns a `DockEditPreview` struct:
+返回 `DockEditPreview` 结构体：
 
 ```rust
 pub struct DockEditPreviewItem {
@@ -73,35 +73,35 @@ pub struct DockEditPreview {
 }
 ```
 
-The preview computes `resolve_dest_path` for each sync item using both the old dock config (current DB values) and the new dock config (from request body). Items where `path_changed && has_local_files && !is_custom_path` need migration.
+预览对每个同步项使用旧 dock 配置（当前 DB 值）和新 dock 配置（请求 body）分别计算 `resolve_dest_path`。`path_changed && has_local_files && !is_custom_path` 的项需要迁移。
 
-**Performance**: Directory walking for file counting uses `tokio::task::spawn_blocking` to avoid blocking the async runtime. A configurable limit caps the walk at 10,000 files per item — beyond that, `file_count` and `total_size` are reported as `0` with a `truncated: true` flag (not shown in UI, just prevents timeout).
+**性能**：文件计数的目录遍历使用 `tokio::task::spawn_blocking` 避免阻塞异步运行时。每项限制 10,000 文件上限——超过时 `file_count` 和 `total_size` 报告为 `0` 并设 `truncated: true` 标志（UI 不显示，仅防超时）。
 
-### D3: File Migration — Operation Order and Safety
+### D3: 文件迁移 — 操作顺序与安全
 
-**Critical**: Operations are ordered to prevent data loss:
+**关键**：操作按顺序执行以防止数据丢失：
 
-1. **Pre-validate UNIQUE constraint**: Query `SELECT 1 FROM docks WHERE root_path = ? AND id != ?` before starting migration. If conflict, return 409 immediately — no files touched.
-2. **Pre-validate path safety**: Check no `new_path` is a descendant of any `old_path` (or vice versa). Check no `new_path` already exists (unless it's the same as `old_path`). Return 400 if any check fails.
-3. **Acquire dock migration lock**: Set an in-memory flag `migration_in_progress: HashSet<String>` on `AppState` (or use `tokio::sync::Mutex`). Sync engine checks this before starting any sync under this dock; if set, the sync is queued.
-4. **Re-check running tasks**: Under the lock, verify no tasks are running. If any are running, release lock and return 409.
-5. **Migrate files**: For each affected item:
-   - Compute `old_path = resolve_dest_path(old_dock, repo, item)`
-   - Compute `new_path = resolve_dest_path(new_dock, repo, item)`
-   - If `old_path == new_path` or `old_path` doesn't exist: skip (idempotent)
-   - Create parent directories for `new_path`
-   - Attempt `std::fs::rename(old_path, new_path)`
-   - If rename fails (cross-filesystem), use `copy_dir_recursive` + `remove_dir_all`
-6. **Update dock in DB**: Apply the `DockPatch` to the database.
-7. **Reset `current_state`**: If `move_files=false` and paths changed, reset all affected sync items' `current_state` to `"idle"` to force a full re-sync at the new path on next sync.
-8. **Release dock migration lock**.
-9. **Return response** with migration summary.
+1. **预校验 UNIQUE 约束**：在开始迁移前查询 `SELECT 1 FROM docks WHERE root_path = ? AND id != ?`。如冲突，立即返回 409——不触碰任何文件。
+2. **预校验路径安全**：检查无 `new_path` 是任一 `old_path` 的后代（或反之）。检查无 `new_path` 已存在（除非与 `old_path` 相同）。任一检查失败返回 400。
+3. **获取 dock 迁移锁**：在 `AppState` 上设置内存标志 `migration_in_progress: HashSet<String>`（或使用 `tokio::sync::Mutex`）。同步引擎在此 dock 下启动任何同步前检查此标志；如已设置，同步排队等待。
+4. **锁下重检运行中任务**：在锁保护下验证无任务运行。如有运行中任务，释放锁并返回 409。
+5. **迁移文件**：对每个受影响项：
+   - 计算 `old_path = resolve_dest_path(old_dock, repo, item)`
+   - 计算 `new_path = resolve_dest_path(new_dock, repo, item)`
+   - 如 `old_path == new_path` 或 `old_path` 不存在：跳过（幂等）
+   - 为 `new_path` 创建父目录
+   - 尝试 `std::fs::rename(old_path, new_path)`
+   - 如 rename 失败（跨文件系统），使用 `copy_dir_recursive` + `remove_dir_all`
+6. **更新 DB 中的 dock**：将 `DockPatch` 应用到数据库。
+7. **重置 `current_state`**：如 `move_files=false` 且路径变更，重置所有受影响同步项的 `current_state` 为 `"idle"` 以强制下次同步在新路径全量重同步。
+8. **释放 dock 迁移锁**。
+9. **返回响应**含迁移摘要。
 
-**Idempotency**: `PATCH /api/docks/:id` with `move_files=true` is idempotent — it detects items already at the new path (old_path doesn't exist or new_path already exists) and skips them. This serves as a retry mechanism for failed migrations.
+**幂等性**：`PATCH /api/docks/:id` 带 `move_files=true` 是幂等的——检测已在新路径的项（old_path 不存在或 new_path 已存在）并跳过。这作为失败迁移的重试机制。
 
-### D4: Recursive Directory Copy
+### D4: 递归目录复制
 
-The existing `move_item` pattern uses `std::fs::copy` as a fallback, but that only works for files. For directories, implement:
+现有 `move_item` 模式使用 `std::fs::copy` 作为后备，但只适用于文件。对目录，实现：
 
 ```rust
 fn copy_dir_recursive(src: &Path, dst: &Path) -> std::io::Result<()> {
@@ -120,28 +120,28 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> std::io::Result<()> {
 }
 ```
 
-After successful copy, `fs::remove_dir_all(src)` cleans up the source.
+复制成功后，`fs::remove_dir_all(src)` 清理源目录。
 
-### D5: Dock Migration Lock (Concurrency Protection)
+### D5: Dock 迁移锁（并发保护）
 
-Add an in-memory `dock_migration_locks: Arc<tokio::sync::Mutex<HashSet<String>>>` to `AppState`.
+在 `AppState` 上添加内存级 `dock_migration_locks: Arc<tokio::sync::Mutex<HashSet<String>>>`。
 
-- Before migration: acquire lock, insert dock_id, release mutex.
-- Sync engine (`task_manager.rs`): before starting a sync, check if dock_id is in the set. If yes, queue the task (don't start).
-- After migration: acquire lock, remove dock_id, release mutex.
-- On panic/error: use a `Drop` guard or `defer` pattern to ensure removal.
+- 迁移前：获取锁，插入 dock_id，释放 mutex。
+- 同步引擎（`task_manager.rs`）：启动同步前检查 dock_id 是否在集合中。如在，排队任务（不启动）。
+- 迁移后：获取锁，移除 dock_id，释放 mutex。
+- panic/错误时：使用 `Drop` guard 或 defer 模式确保移除。
 
-This eliminates the TOCTOU race between the running-task check and migration.
+这消除了运行中任务检查和迁移之间的 TOCTOU 竞争。
 
-### D6: dock_snapshot on SyncTask
+### D6: SyncTask 上的 dock_snapshot
 
-Add a `dock_snapshot` TEXT column (JSON) to the `sync_tasks` table:
+在 `sync_tasks` 表中添加 `dock_snapshot` TEXT 列（JSON）：
 
 ```sql
 ALTER TABLE sync_tasks ADD COLUMN dock_snapshot TEXT;
 ```
 
-Define a typed struct:
+定义类型化结构体：
 
 ```rust
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -151,15 +151,15 @@ pub struct DockSnapshot {
 }
 ```
 
-The `SyncTask` struct gains `dock_snapshot: Option<String>` (JSON string of `DockSnapshot`).
+`SyncTask` 结构体增加 `dock_snapshot: Option<String>`（`DockSnapshot` 的 JSON 字符串）。
 
-**Population**: `SyncTaskRepository::create` in `sqlite.rs` does an internal dock lookup (by `task.dock_id`) and serializes the dock's `root_path` and `naming_strategy` into the `dock_snapshot` column. This adds one SELECT query per task creation, consistent with the existing pattern where `create` does a post-insert SELECT.
+**填充**：`sqlite.rs` 中的 `SyncTaskRepository::create` 执行内部 dock 查找（按 `task.dock_id`），将 dock 的 `root_path` 和 `naming_strategy` 序列化到 `dock_snapshot` 列。这为每次任务创建增加一次 SELECT 查询，与现有 `create` 执行 post-insert SELECT 的模式一致。
 
-**Migration**: Existing sync_tasks rows have `dock_snapshot = NULL`. Frontend shows "path may differ" note when NULL.
+**迁移**：现有 sync_tasks 行的 `dock_snapshot = NULL`。前端在 NULL 时显示"路径可能不同"提示。
 
-### D7: Response Type
+### D7: 响应类型
 
-Define explicit response structs:
+定义显式响应结构体：
 
 ```rust
 #[derive(Serialize)]
@@ -186,34 +186,34 @@ pub struct DockUpdateResponse {
 }
 ```
 
-### D8: Frontend Edit Flow
+### D8: 前端编辑流程
 
-1. User clicks "Edit" on a dock → form opens with current values
-2. User changes root_path or naming_strategy → form shows "Preview Changes" button
-3. User clicks "Preview Changes" → calls `POST /api/docks/:id/edit-preview`
-4. Preview modal shows:
-   - Affected items list (item name, old path → new path, file count, size)
-   - Items with `local_path_override` shown as "not affected (custom path)"
-   - Migration options: "Move files to new location" / "Don't move (old files become orphans)"
-   - Running task warning if applicable
-5. User confirms → calls `PATCH /api/docks/:id` with `move_files` field
-6. Response includes `DockUpdateResponse` with migration summary
-7. Toast shows: "Moved N items, M errors" or "Dock updated (no migration)"
+1. 用户在 dock 上点击"编辑" → 表单以当前值打开
+2. 用户变更 root_path 或 naming_strategy → 表单显示"预览变更"按钮
+3. 用户点击"预览变更" → 调用 `POST /api/docks/:id/edit-preview`
+4. 预览 Modal 显示：
+   - 受影响项列表（项名、旧路径 → 新路径、文件计数、大小）
+   - 有 `local_path_override` 的项显示为"不受影响（自定义路径）"
+   - 迁移选项："移动文件到新位置" / "不移动（旧文件成为孤儿）"
+   - 如有运行中任务则显示警告
+5. 用户确认 → 调用 `PATCH /api/docks/:id` 带 `move_files` 字段
+6. 响应包含 `DockUpdateResponse` 含迁移摘要
+7. Toast 显示："已移动 N 项，M 个错误"或"Dock 已更新（无迁移）"
 
-**DockPatch changes**: Remove `apply_to` field (was a no-op). Add `move_files: Option<bool>`.
+**DockPatch 变更**：移除 `apply_to` 字段（空操作）。添加 `move_files: Option<bool>`。
 
-### D9: local_path_override Interaction
+### D9: local_path_override 交互
 
-Sync items with `local_path_override` are NOT affected by root_path or naming_strategy changes — their paths are absolute and independent of the dock config. The preview marks these items as `is_custom_path: true` and excludes them from migration.
+有 `local_path_override` 的同步项不受 root_path 或 naming_strategy 变更影响——其路径是绝对路径，独立于 dock 配置。预览将这些项标记为 `is_custom_path: true` 并排除在迁移之外。
 
-### D10: Error Handling Summary
+### D10: 错误处理摘要
 
-| Scenario | Behavior |
-|----------|----------|
-| UNIQUE(root_path) conflict | 409 before any file operation |
-| Path overlap (new inside old) | 400 before any file operation |
-| Running task detected | 409 before any file operation |
-| Single item migration fails | Continue with remaining items; collect error |
-| All migrations fail | DB still updated; all errors in summary |
-| DB update fails after migration | Files at new path, DB at old config — return 500 with detail (user can retry PATCH to update DB) |
-| Sync starts during migration | Blocked by dock_migration_lock; queued |
+| 场景 | 行为 |
+|------|------|
+| UNIQUE(root_path) 冲突 | 任何文件操作前返回 409 |
+| 路径重叠（新路径在旧路径内） | 任何文件操作前返回 400 |
+| 检测到运行中任务 | 任何文件操作前返回 409 |
+| 单项迁移失败 | 继续其余项；收集错误 |
+| 所有迁移失败 | DB 仍更新；所有错误在摘要中 |
+| 迁移后 DB 更新失败 | 文件在新路径，DB 在旧配置 — 返回 500 含详情（用户可重试 PATCH 更新 DB） |
+| 迁移期间启动同步 | 被 dock_migration_lock 阻止；排队等待 |
