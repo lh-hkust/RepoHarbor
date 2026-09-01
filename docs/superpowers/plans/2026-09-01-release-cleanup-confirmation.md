@@ -6,7 +6,7 @@ base-ref: 25a11b9e0597696da6661495b2a5f30bc5377e42
 
 # Release Cleanup Confirmation 验证计划
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **目标：** 验证 Release 同步预览功能的全部代码已正确实现，通过构建和测试后勾选所有 tasks。
 
@@ -72,27 +72,27 @@ pub struct ReleaseSyncPreview {
 
 `domain.ts:131-150` — 前端类型定义与后端匹配。
 
-- [ ] **Step 1: 检查 models.rs 中 ReleaseSyncPreview 结构体完整性**
+- [x] **Step 1: 检查 models.rs 中 ReleaseSyncPreview 结构体完整性**
 
 运行：`rg "pub struct ReleaseSyncPreview" crates/core/src/models.rs -A 12`
 预期：输出结构体定义，含全部 11 个字段
 
-- [ ] **Step 2: 检查 CachedPreview 含 release_preview 字段**
+- [x] **Step 2: 检查 CachedPreview 含 release_preview 字段**
 
 运行：`rg "release_preview" crates/core/src/models.rs`
 预期：匹配 `pub release_preview: Option<ReleaseSyncPreview>`
 
-- [ ] **Step 3: 检查前端 domain.ts 类型定义**
+- [x] **Step 3: 检查前端 domain.ts 类型定义**
 
 运行：`rg "ReleaseSyncPreview" frontend/src/domain.ts -A 12`
 预期：输出 interface 定义，字段与后端一致
 
-- [ ] **Step 4: 检查 TaskEvent::TaskCompleted 复用 preview 字段（无新增字段）**
+- [x] **Step 4: 检查 TaskEvent::TaskCompleted 复用 preview 字段（无新增字段）**
 
 运行：`rg "preview:" crates/core/src/task_manager.rs | head -5`
 预期：所有 `preview:` 引用均使用现有 `Option<serde_json::Value>` 字段，无独立 `release_preview` 字段
 
-- [ ] **Step 5: 勾选 tasks.md 中 1.1–1.4**
+- [x] **Step 5: 勾选 tasks.md 中 1.1–1.4**
 
 ---
 
@@ -130,37 +130,37 @@ pub async fn plan_release_sync(owner, repo, filter, dest_dir, proxy) -> Result<R
 - dest_dir 不存在时 `found_local` 为空，全部远程 assets 为 `to_download`（行 460）
 - 二次确认阈值硬编码（行 512-516）
 
-- [ ] **Step 1: 检查 plan_release_sync 函数签名与实现**
+- [x] **Step 1: 检查 plan_release_sync 函数签名与实现**
 
 运行：`rg "pub async fn plan_release_sync" crates/core/src/releases.rs -A 20`
 预期：函数接受 owner/repo/filter/dest_dir/proxy，返回 `Result<ReleaseSyncPreview, SyncError>`
 
-- [ ] **Step 2: 检查 compute_release_diff 纯函数 diff 逻辑**
+- [x] **Step 2: 检查 compute_release_diff 纯函数 diff 逻辑**
 
 运行：`rg "pub fn compute_release_diff" crates/core/src/releases.rs -A 80`
 预期：3 分类逻辑完整，含 `to_download`/`to_delete`/`unchanged` 分支
 
-- [ ] **Step 3: 检查 .repoharbor-manifest.json 排除逻辑**
+- [x] **Step 3: 检查 .repoharbor-manifest.json 排除逻辑**
 
 运行：`rg "repoharbor-manifest" crates/core/src/releases.rs`
 预期：匹配行 467，`if key == ".repoharbor-manifest.json" { continue; }`
 
-- [ ] **Step 4: 检查二次确认阈值常量**
+- [x] **Step 4: 检查二次确认阈值常量**
 
 运行：`rg "FILE_THRESHOLD|SIZE_THRESHOLD" crates/core/src/releases.rs`
 预期：`FILE_THRESHOLD: usize = 50`，`SIZE_THRESHOLD: u64 = 1_073_741_824`
 
-- [ ] **Step 5: 检查 checksum_protection_enabled 传递**
+- [x] **Step 5: 检查 checksum_protection_enabled 传递**
 
 运行：`rg "checksum_protection_enabled" crates/core/src/releases.rs`
 预期：`checksum_protection_enabled: checksum_protection`（行 528）
 
-- [ ] **Step 6: 检查 dest_dir 不存在时处理**
+- [x] **Step 6: 检查 dest_dir 不存在时处理**
 
 运行：`rg "dest_dir.exists" crates/core/src/releases.rs`
 预期：`if dest_dir.exists()` 守卫，不存在时跳过遍历
 
-- [ ] **Step 7: 勾选 tasks.md 中 2.1–2.6**
+- [x] **Step 7: 勾选 tasks.md 中 2.1–2.6**
 
 ---
 
@@ -192,42 +192,42 @@ async fn submit_release(&self, item_id: String, source: TaskSource, checksum_act
 
 `task_manager.rs:1187-1211` — `run_release_worker`：接受 `_preview_id: Option<String>`（前缀下划线表示当前未读取，但参数已传递），调用 `execute_release_phases` 执行实际同步
 
-- [ ] **Step 1: 检查 submit_release_preview 方法存在**
+- [x] **Step 1: 检查 submit_release_preview 方法存在**
 
 运行：`rg "async fn submit_release_preview" crates/core/src/task_manager.rs`
 预期：匹配 trait 定义（行 105）和实现（行 351）
 
-- [ ] **Step 2: 检查 run_release_preview_worker 实现**
+- [x] **Step 2: 检查 run_release_preview_worker 实现**
 
 运行：`rg "async fn run_release_preview_worker" crates/core/src/task_manager.rs -A 5`
 预期：函数签名匹配，获取信号量 `self.semaphore.acquire().await`
 
-- [ ] **Step 3: 检查 preview_cache 存储逻辑**
+- [x] **Step 3: 检查 preview_cache 存储逻辑**
 
 运行：`rg "release_preview: Some" crates/core/src/task_manager.rs`
 预期：匹配行 1050，`release_preview: Some(release_preview.clone())`
 
-- [ ] **Step 4: 检查 SSE TaskCompleted 含 preview 字段**
+- [x] **Step 4: 检查 SSE TaskCompleted 含 preview 字段**
 
 运行：`rg "preview_id: Some(preview_id.clone())" crates/core/src/task_manager.rs`
 预期：匹配行 1072
 
-- [ ] **Step 5: 检查 execute_release_preview_phases 调用 plan_release_sync**
+- [x] **Step 5: 检查 execute_release_preview_phases 调用 plan_release_sync**
 
 运行：`rg "plan_release_sync" crates/core/src/task_manager.rs`
 预期：匹配行 1171
 
-- [ ] **Step 6: 检查 run_release_worker 接受 preview_id 参数**
+- [x] **Step 6: 检查 run_release_worker 接受 preview_id 参数**
 
 运行：`rg "_preview_id" crates/core/src/task_manager.rs`
 预期：匹配行 1193，参数名 `_preview_id: Option<String>`
 
-- [ ] **Step 7: 检查 submit_release 签名含 preview_id**
+- [x] **Step 7: 检查 submit_release 签名含 preview_id**
 
 运行：`rg "preview_id: Option<String>" crates/core/src/task_manager.rs | head -3`
 预期：匹配 trait 定义和实现
 
-- [ ] **Step 8: 勾选 tasks.md 中 3.1–3.3**
+- [x] **Step 8: 勾选 tasks.md 中 3.1–3.3**
 
 ---
 
@@ -269,27 +269,27 @@ state.task_manager.submit_release(item.id.clone(), TaskSource::Scheduler, None, 
 
 `sync.rs:72` — 使用 `submit`（git repo 路径），不含 release 分支死代码。
 
-- [ ] **Step 1: 检查 preview 端点存在**
+- [x] **Step 1: 检查 preview 端点存在**
 
 运行：`rg "preview_release_sync" crates/server/src/routes/releases.rs`
 预期：匹配函数定义（行 37）
 
-- [ ] **Step 2: 检查 sync 端点接受 preview_id**
+- [x] **Step 2: 检查 sync 端点接受 preview_id**
 
 运行：`rg "preview_id" crates/server/src/routes/releases.rs`
 预期：匹配 `SyncReleasesRequest` 中的 `pub preview_id: Option<String>` 和传递给 `submit_release` 的 `req.preview_id`
 
-- [ ] **Step 3: 检查调度器路径不传 preview_id**
+- [x] **Step 3: 检查调度器路径不传 preview_id**
 
 运行：`rg "submit_release" crates/server/src/scheduler_loop.rs -A 5`
 预期：调用 `submit_release(..., None, None)`，第 4 参数为 `None`
 
-- [ ] **Step 4: 检查 sync.rs 无 release 分支死代码**
+- [x] **Step 4: 检查 sync.rs 无 release 分支死代码**
 
 运行：`rg "release" crates/server/src/routes/sync.rs`
 预期：无匹配或仅注释引用，不含 release preview 分支
 
-- [ ] **Step 5: 勾选 tasks.md 中 4.1–4.5**
+- [x] **Step 5: 勾选 tasks.md 中 4.1–4.5**
 
 ---
 
@@ -350,42 +350,42 @@ if (item.item_type === 'release') {
 - en: `releaseSyncPreviewTitle`(282), `filesToDownload`(284), `filesToDelete`(285), `secondaryConfirmationWarning`(291), `checksumProtectionNotice`(293)
 - zh: `releaseSyncPreviewTitle`(612), `filesToDownload`(614), `filesToDelete`(615), `secondaryConfirmationWarning`(621), `checksumProtectionNotice`(623)
 
-- [ ] **Step 1: 检查 api.ts 含 previewReleaseSync 和 syncReleases**
+- [x] **Step 1: 检查 api.ts 含 previewReleaseSync 和 syncReleases**
 
 运行：`rg "previewReleaseSync|syncReleases" frontend/src/api.ts`
 预期：两个函数均存在，`syncReleases` 接受可选 `previewId` 参数
 
-- [ ] **Step 2: 检查 domain.ts 类型定义**
+- [x] **Step 2: 检查 domain.ts 类型定义**
 
 运行：`rg "ReleaseSyncPreview|ReleaseSyncFileEntry|ReleaseFileStatus" frontend/src/domain.ts`
 预期：三个类型定义均存在
 
-- [ ] **Step 3: 检查 ReleaseSyncPreviewModal 组件完整性**
+- [x] **Step 3: 检查 ReleaseSyncPreviewModal 组件完整性**
 
 运行：`rg "requires_secondary_confirmation|checksum_protection_enabled|formatSize" frontend/src/components/ReleaseSyncPreviewModal.tsx`
 预期：三项均匹配
 
-- [ ] **Step 4: 检查 handleSync release 分支流程**
+- [x] **Step 4: 检查 handleSync release 分支流程**
 
 运行：`rg "previewReleaseSync|setReleasePreview" frontend/src/components/RepositoryView.tsx`
 预期：匹配行 155（调用 preview）和行 166（设置 state）
 
-- [ ] **Step 5: 检查 handleChecksumAction 不走预览**
+- [x] **Step 5: 检查 handleChecksumAction 不走预览**
 
 运行：`rg "handleChecksumAction" frontend/src/components/RepositoryView.tsx -A 3`
 预期：调用 `api.syncReleases(itemId, action)` 无第三个参数 `previewId`
 
-- [ ] **Step 6: 检查 handleReleasePreviewConfirm 传 previewId**
+- [x] **Step 6: 检查 handleReleasePreviewConfirm 传 previewId**
 
 运行：`rg "handleReleasePreviewConfirm" frontend/src/components/RepositoryView.tsx -A 5`
 预期：调用 `api.syncReleases(itemId, undefined, previewId)`
 
-- [ ] **Step 7: 检查 i18n 翻译键完整性**
+- [x] **Step 7: 检查 i18n 翻译键完整性**
 
 运行：`rg "releaseSyncPreviewTitle|filesToDownload|filesToDelete|secondaryConfirmationWarning|checksumProtectionNotice" frontend/src/i18n.ts`
 预期：en 和 zh 均有对应翻译
 
-- [ ] **Step 8: 勾选 tasks.md 中 5.1–5.8**
+- [x] **Step 8: 勾选 tasks.md 中 5.1–5.8**
 
 ---
 
@@ -428,63 +428,63 @@ if (item.item_type === 'release') {
 15. `test_empty_expected_and_empty_dir` — 空场景（行 218-227）
 16. `test_nested_directories` — 嵌套目录（行 229-244）
 
-- [ ] **Step 1: 运行 cargo build --release**
+- [x] **Step 1: 运行 cargo build --release**
 
 运行：`cargo build --release`
 预期：编译成功，无错误
 
-- [ ] **Step 2: 运行 cargo test（全量）**
+- [x] **Step 2: 运行 cargo test（全量）**
 
 运行：`cargo test --workspace`
 预期：全部测试通过，含 16 个 release_diff_test
 
-- [ ] **Step 3: 运行 release diff 单元测试**
+- [x] **Step 3: 运行 release diff 单元测试**
 
 运行：`cargo test --test release_diff_test -- --nocapture`
 预期：16 个测试全部 PASS
 
-- [ ] **Step 4: 验证 diff 分类测试覆盖**
+- [x] **Step 4: 验证 diff 分类测试覆盖**
 
 运行：`cargo test release_diff_test -- --list`
 预期：列出 16 个测试名称，覆盖 to_download/to_delete/unchanged/size_mismatch
 
-- [ ] **Step 5: 验证 manifest 排除测试**
+- [x] **Step 5: 验证 manifest 排除测试**
 
 运行：`cargo test test_manifest_exclusion -- --nocapture`
 预期：PASS，`.repoharbor-manifest.json` 不在 to_delete 中
 
-- [ ] **Step 6: 验证二次确认阈值边界测试**
+- [x] **Step 6: 验证二次确认阈值边界测试**
 
 运行：`cargo test test_secondary_confirmation -- --nocapture`
 预期：6 个边界测试全部 PASS（49/50/51 文件，<1GB/=1GB/>1GB）
 
-- [ ] **Step 7: 验证 dest_dir 不存在测试**
+- [x] **Step 7: 验证 dest_dir 不存在测试**
 
 运行：`cargo test test_first_sync_dest_dir_not_exists -- --nocapture`
 预期：PASS，不 panic，所有 assets 为 to_download
 
-- [ ] **Step 8: 运行 npm run build**
+- [x] **Step 8: 运行 npm run build**
 
 运行：`npm run build`
 工作目录：`frontend`
 预期：前端编译成功，无 TypeScript 错误
 
-- [ ] **Step 9: 回归验证 — checksum mismatch 路径**
+- [x] **Step 9: 回归验证 — checksum mismatch 路径**
 
 运行：`rg "handleChecksumAction" frontend/src/components/RepositoryView.tsx -A 3`
 预期：`handleChecksumAction` 直接调用 `api.syncReleases(itemId, action)` 无 previewId，路径不受影响
 
-- [ ] **Step 10: 回归验证 — git repo 同步路径**
+- [x] **Step 10: 回归验证 — git repo 同步路径**
 
 运行：`rg "preview\(" frontend/src/components/RepositoryView.tsx`
 预期：git repo 分支仍使用 `api.preview([item.id])`，不受 release 预览改动影响
 
-- [ ] **Step 11: 回归验证 — 定时调度路径**
+- [x] **Step 11: 回归验证 — 定时调度路径**
 
 运行：`rg "submit_release" crates/server/src/scheduler_loop.rs -A 5`
 预期：调度器调用 `submit_release(..., None, None)`，不传 preview_id，行为不变
 
-- [ ] **Step 12: 勾选 tasks.md 中 6.1–6.10**
+- [x] **Step 12: 勾选 tasks.md 中 6.1–6.10**
 
 ---
 
@@ -493,23 +493,23 @@ if (item.item_type === 'release') {
 **文件：**
 - 修改：`openspec/changes/release-cleanup-confirmation/tasks.md`
 
-- [ ] **Step 1: 将 tasks.md 中所有 `- [ ]` 改为 `- [x]`**
+- [x] **Step 1: 将 tasks.md 中所有 `- [x]` 改为 `- [x]`**
 
 运行：`rg -c "\- \[ \]" openspec/changes/release-cleanup-confirmation/tasks.md`
 预期：修改后计数为 0
 
-- [ ] **Step 2: 最终全量构建验证**
+- [x] **Step 2: 最终全量构建验证**
 
 运行：`cargo build --release && cargo test --workspace`
 预期：编译和测试全部通过
 
-- [ ] **Step 3: 前端最终构建验证**
+- [x] **Step 3: 前端最终构建验证**
 
 运行：`npm run build`
 工作目录：`frontend`
 预期：编译成功
 
-- [ ] **Step 4: 确认所有 tasks 已勾选**
+- [x] **Step 4: 确认所有 tasks 已勾选**
 
 运行：`rg -c "\- \[x\]" openspec/changes/release-cleanup-confirmation/tasks.md`
 预期：计数为 24（1.1-1.4 + 2.1-2.6 + 3.1-3.3 + 4.1-4.5 + 5.1-5.8 + 6.1-6.10 = 4+6+3+5+8+10 = 36）
