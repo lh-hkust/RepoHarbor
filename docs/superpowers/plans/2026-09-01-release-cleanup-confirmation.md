@@ -2,6 +2,7 @@
 change: release-cleanup-confirmation
 design-doc: docs/superpowers/specs/2026-09-01-release-cleanup-confirmation-design.md
 base-ref: 25a11b9e0597696da6661495b2a5f30bc5377e42
+archived-with: 2026-09-01-release-cleanup-confirmation
 ---
 
 # Release Cleanup Confirmation 验证计划
