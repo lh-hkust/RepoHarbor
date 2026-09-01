@@ -9,7 +9,7 @@ Enhance dock editing to provide file migration guidance when `root_path` or `nam
 ### REQ-1: Edit Preview
 
 The system SHALL provide a `POST /api/docks/:id/edit-preview` endpoint that accepts a JSON body with optional `root_path` and `naming_strategy` fields and returns:
-- List of affected sync items with old_path, new_path, path_changed, has_local_files, file_count, total_size, is_custom_path
+- List of affected sync items with old_path, new_path, path_changed, has_local_files, file_count, total_size, is_custom_path, truncated
 - Summary: items_needing_migration, total_files_to_move, total_size_to_move
 - Running task check: has_running_tasks, running_item_ids
 - Items with `local_path_override` SHALL be marked as `is_custom_path: true` and excluded from migration
@@ -54,7 +54,7 @@ Safe attribute changes (name, default_proxy, default_sync_frequency) SHALL NOT r
 The system SHALL maintain an in-memory `dock_migration_locks: HashSet<String>` on AppState:
 - Before migration: insert dock_id, sync engine checks this before starting any sync under the dock
 - After migration: remove dock_id (even on error, via Drop guard or explicit cleanup)
-- Syncs started while lock is held are queued (not rejected)
+- Syncs started while lock is held are rejected with `DockMigrationInProgress` error; user can retry after migration completes
 
 ### REQ-6: dock_snapshot on SyncTask
 

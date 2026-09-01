@@ -1,33 +1,33 @@
-# Proposal: Dock Editing with File Migration (C1)
+# Proposal: Dock 编辑与文件迁移 (C1)
 
 ## Why
 
-Currently, editing a dock's `root_path` or `naming_strategy` performs a silent SQL UPDATE with no file migration guidance. This creates two safety issues:
+当前编辑 dock 的 `root_path` 或 `naming_strategy` 时只执行静默 SQL UPDATE，没有文件迁移引导。这造成两个安全问题：
 
-1. **root_path change**: All sync items' destination paths change, but local files remain at the old path — creating orphan files and breaking future syncs (which will re-download to the new path).
-2. **naming_strategy change**: Affects path computation for new sync items, but the user is not informed that existing items are unaffected.
+1. **root_path 变更**：所有同步项的目标路径都变了，但本地文件仍留在旧路径——产生孤儿文件并破坏后续同步（会重新下载到新路径）。
+2. **naming_strategy 变更**：影响新同步项的路径计算，但用户未被通知现有项不受影响。
 
-Additionally, historical sync tasks store only `dock_id` (a reference), not a snapshot of the dock's configuration at sync time. If a dock's root_path or naming_strategy changes, historical tasks lose their ability to trace back to the original destination path.
+此外，历史同步任务只存储 `dock_id`（引用），而非同步时 dock 配置的快照。如果 dock 的 root_path 或 naming_strategy 变更，历史任务将无法追溯原始目标路径。
 
 ## What Changes
 
-1. **Edit preview endpoint**: `GET /api/docks/:id/edit-preview` — computes old vs new destination paths for all sync items under the dock, reports which items need file migration, total file count and size.
-2. **File migration on root_path change**: When root_path changes, offer the user a choice: "move files" (batch rename/copy) or "don't move" (new path for future syncs only, old files become orphans).
-3. **naming_strategy apply_to**: Use the existing `apply_to` field (`new_only` | `all`). `new_only` (default) only affects future sync items. `all` recomputes paths for existing items and offers file migration.
-4. **Running task check**: Block root_path and naming_strategy(apply_to=all) edits when any sync item under the dock has a running task.
-5. **dock_snapshot on SyncTask**: Add `dock_snapshot` JSON column to `sync_tasks` table, storing `{ root_path, naming_strategy }` at task creation time for historical traceability.
-6. **Frontend edit modal**: When editing a dock with path/strategy changes, show a preview modal with affected items, file counts, and migration options.
+1. **编辑预览端点**：`GET /api/docks/:id/edit-preview` — 计算所有同步项的旧/新目标路径，报告哪些项需要文件迁移、总文件数和大小。
+2. **root_path 变更时文件迁移**：当 root_path 变更时，提供用户选择："移动文件"（批量重命名/复制）或"不移动"（仅新路径用于未来同步，旧文件成为孤儿）。
+3. **naming_strategy apply_to**：使用现有 `apply_to` 字段（`new_only` | `all`）。`new_only`（默认）仅影响未来同步项。`all` 重新计算现有项路径并提供文件迁移。
+4. **运行中任务检查**：当 dock 下任一同步项有运行中任务时，阻止 root_path 和 naming_strategy(apply_to=all) 编辑。
+5. **SyncTask 上的 dock_snapshot**：在 `sync_tasks` 表中添加 `dock_snapshot` JSON 列，存储任务创建时的 `{ root_path, naming_strategy }` 用于历史追溯。
+6. **前端编辑 Modal**：编辑有路径/策略变更的 dock 时，显示预览 Modal，展示受影响项、文件计数和迁移选项。
 
 ## Capabilities
 
-- Dock edit preview with file-level impact analysis
-- Batch file migration for root_path changes
-- naming_strategy apply_to (new_only vs all)
-- Running task protection
-- Historical task dock snapshot
+- Dock 编辑预览与文件级影响分析
+- root_path 变更的批量文件迁移
+- naming_strategy apply_to（new_only vs all）
+- 运行中任务保护
+- 历史任务 dock 快照
 
 ## Impact
 
-- **Backend**: New edit-preview endpoint, enhanced update_dock handler with migration logic, DB migration for dock_snapshot column
-- **Frontend**: New edit preview modal, enhanced dock edit form with apply_to selector
-- **Tests**: Unit tests for path computation, API tests for edit preview and migration, browser tests for edit flow
+- **后端**：新增 edit-preview 端点、增强 update_dock 处理器含迁移逻辑、DB 迁移添加 dock_snapshot 列
+- **前端**：新增编辑预览 Modal、增强 dock 编辑表单含 apply_to 选择器
+- **测试**：路径计算单元测试、编辑预览和迁移 API 测试、编辑流程浏览器测试
