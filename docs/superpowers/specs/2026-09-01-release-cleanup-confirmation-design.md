@@ -2,6 +2,8 @@
 comet_change: release-cleanup-confirmation
 role: technical-design
 canonical_spec: openspec
+archived-with: 2026-09-01-release-cleanup-confirmation
+status: final
 ---
 
 # Design Doc: Release Cleanup Confirmation
