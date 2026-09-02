@@ -1,11 +1,12 @@
 # Subagent Progress — task-log-management
 
-## Current Task: Task 6
+## Current Task: Task 7
 
-**Plan task text:** `### Task 6: Frontend — new "日志管理" tab`
+**Plan task text:** `### Task 7: Build + test verification`
 
 **OpenSpec task mapping:**
-- 4.3-4.11: 新增"日志管理"标签页及所有 UI 组件
+- 5.9: 运行 `cargo build --release -p repoharbor-server` 确认编译通过
+- 5.10: 运行 `cargo test` 确认所有测试通过
 
 **Phase:** implementing (pending dispatch)
 
@@ -30,3 +31,4 @@
 ### Task 3: COMPLETE — Review ✅ Approved
 ### Task 4: COMPLETE — Review ✅ Approved
 ### Task 5: COMPLETE — Review ✅ Approved
+### Task 6: COMPLETE — No risk signals, no reviewer needed (standard)
