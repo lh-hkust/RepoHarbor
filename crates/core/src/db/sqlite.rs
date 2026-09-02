@@ -276,6 +276,65 @@ impl SyncTaskRepository for SqliteRepository {
         }
         Ok(deleted)
     }
+    async fn cleanup_tasks_with_filter(&self, filter: &crate::models::TaskCleanupFilter) -> Result<u64, DbError> {
+        let mut sql = String::from("DELETE FROM sync_tasks WHERE 1=1");
+        let mut has_status = false;
+        if filter.dock_id.is_some() { sql.push_str(" AND dock_id = ?"); }
+        if filter.start_date.is_some() { sql.push_str(" AND started_at >= ?"); }
+        if filter.end_date.is_some() { sql.push_str(" AND started_at <= ?"); }
+        if let Some(ref statuses) = filter.status {
+            if !statuses.is_empty() {
+                let placeholders = vec!["?"; statuses.len()].join(", ");
+                sql.push_str(&format!(" AND status IN ({})", placeholders));
+                has_status = true;
+            }
+        }
+        if filter.source.is_some() { sql.push_str(" AND source = ?"); }
+
+        let mut query = sqlx::query(&sql);
+        if let Some(ref v) = filter.dock_id { query = query.bind(v); }
+        if let Some(ref v) = filter.start_date { query = query.bind(v); }
+        if let Some(ref v) = filter.end_date { query = query.bind(v); }
+        if has_status {
+            if let Some(ref statuses) = filter.status {
+                for s in statuses { query = query.bind(s); }
+            }
+        }
+        if let Some(ref v) = filter.source { query = query.bind(v); }
+
+        let result = query.execute(&self.pool).await?;
+        Ok(result.rows_affected())
+    }
+    async fn cleanup_tasks_preview(&self, filter: &crate::models::TaskCleanupFilter) -> Result<i64, DbError> {
+        let mut sql = String::from("SELECT COUNT(*) as cnt FROM sync_tasks WHERE 1=1");
+        let mut has_status = false;
+        if filter.dock_id.is_some() { sql.push_str(" AND dock_id = ?"); }
+        if filter.start_date.is_some() { sql.push_str(" AND started_at >= ?"); }
+        if filter.end_date.is_some() { sql.push_str(" AND started_at <= ?"); }
+        if let Some(ref statuses) = filter.status {
+            if !statuses.is_empty() {
+                let placeholders = vec!["?"; statuses.len()].join(", ");
+                sql.push_str(&format!(" AND status IN ({})", placeholders));
+                has_status = true;
+            }
+        }
+        if filter.source.is_some() { sql.push_str(" AND source = ?"); }
+
+        let mut query = sqlx::query(&sql);
+        if let Some(ref v) = filter.dock_id { query = query.bind(v); }
+        if let Some(ref v) = filter.start_date { query = query.bind(v); }
+        if let Some(ref v) = filter.end_date { query = query.bind(v); }
+        if has_status {
+            if let Some(ref statuses) = filter.status {
+                for s in statuses { query = query.bind(s); }
+            }
+        }
+        if let Some(ref v) = filter.source { query = query.bind(v); }
+
+        let row = query.fetch_one(&self.pool).await?;
+        let count: i64 = row.get("cnt");
+        Ok(count)
+    }
     async fn update_task_status(&self, id: &str, status: &str, finished_at: Option<&str>, files_added: Option<i64>, files_modified: Option<i64>, files_deleted: Option<i64>, error_message: Option<&str>, error_category: Option<&str>, commit: Option<&str>) -> Result<(), DbError> {
         sqlx::query(r#"UPDATE sync_tasks SET status = ?, finished_at = ?, files_added = COALESCE(?, files_added), files_modified = COALESCE(?, files_modified), files_deleted = COALESCE(?, files_deleted), error_message = ?, error_category = ?, "commit" = COALESCE(?, "commit") WHERE id = ?"#)
             .bind(status).bind(finished_at)
