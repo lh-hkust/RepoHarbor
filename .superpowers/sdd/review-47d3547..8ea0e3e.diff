@@ -1,0 +1,253 @@
+# Review package: 47d3547..8ea0e3e
+
+## Commits
+8ea0e3e feat: add TaskCleanupFilter struct, trait methods, and SQLite implementation
+
+## Files changed
+ crates/core/src/db/sqlite.rs  | 59 ++++++++++++++++++++++++++++++++
+ crates/core/src/models.rs     |  9 +++++
+ crates/core/src/repository.rs |  2 ++
+ crates/core/tests/db_test.rs  | 79 +++++++++++++++++++++++++++++++++++++++++++
+ 4 files changed, 149 insertions(+)
+
+## Diff
+diff --git a/crates/core/src/db/sqlite.rs b/crates/core/src/db/sqlite.rs
+index 574eccf..342af8d 100644
+--- a/crates/core/src/db/sqlite.rs
++++ b/crates/core/src/db/sqlite.rs
+@@ -269,20 +269,79 @@ impl SyncTaskRepository for SqliteRepository {
+         let remaining: i64 = count_row.get("cnt");
+         if remaining > retention_count as i64 {
+             let excess = remaining - retention_count as i64;
+             sqlx::query("DELETE FROM sync_tasks WHERE id IN (SELECT id FROM sync_tasks ORDER BY started_at ASC LIMIT ?)")
+                 .bind(excess)
+                 .execute(&self.pool).await?;
+             deleted += excess as u64;
+         }
+         Ok(deleted)
+     }
++    async fn cleanup_tasks_with_filter(&self, filter: &crate::models::TaskCleanupFilter) -> Result<u64, DbError> {
++        let mut sql = String::from("DELETE FROM sync_tasks WHERE 1=1");
++        let mut has_status = false;
++        if filter.dock_id.is_some() { sql.push_str(" AND dock_id = ?"); }
++        if filter.start_date.is_some() { sql.push_str(" AND started_at >= ?"); }
++        if filter.end_date.is_some() { sql.push_str(" AND started_at <= ?"); }
++        if let Some(ref statuses) = filter.status {
++            if !statuses.is_empty() {
++                let placeholders = vec!["?"; statuses.len()].join(", ");
++                sql.push_str(&format!(" AND status IN ({})", placeholders));
++                has_status = true;
++            }
++        }
++        if filter.source.is_some() { sql.push_str(" AND source = ?"); }
++
++        let mut query = sqlx::query(&sql);
++        if let Some(ref v) = filter.dock_id { query = query.bind(v); }
++        if let Some(ref v) = filter.start_date { query = query.bind(v); }
++        if let Some(ref v) = filter.end_date { query = query.bind(v); }
++        if has_status {
++            if let Some(ref statuses) = filter.status {
++                for s in statuses { query = query.bind(s); }
++            }
++        }
++        if let Some(ref v) = filter.source { query = query.bind(v); }
++
++        let result = query.execute(&self.pool).await?;
++        Ok(result.rows_affected())
++    }
++    async fn cleanup_tasks_preview(&self, filter: &crate::models::TaskCleanupFilter) -> Result<i64, DbError> {
++        let mut sql = String::from("SELECT COUNT(*) as cnt FROM sync_tasks WHERE 1=1");
++        let mut has_status = false;
++        if filter.dock_id.is_some() { sql.push_str(" AND dock_id = ?"); }
++        if filter.start_date.is_some() { sql.push_str(" AND started_at >= ?"); }
++        if filter.end_date.is_some() { sql.push_str(" AND started_at <= ?"); }
++        if let Some(ref statuses) = filter.status {
++            if !statuses.is_empty() {
++                let placeholders = vec!["?"; statuses.len()].join(", ");
++                sql.push_str(&format!(" AND status IN ({})", placeholders));
++                has_status = true;
++            }
++        }
++        if filter.source.is_some() { sql.push_str(" AND source = ?"); }
++
++        let mut query = sqlx::query(&sql);
++        if let Some(ref v) = filter.dock_id { query = query.bind(v); }
++        if let Some(ref v) = filter.start_date { query = query.bind(v); }
++        if let Some(ref v) = filter.end_date { query = query.bind(v); }
++        if has_status {
++            if let Some(ref statuses) = filter.status {
++                for s in statuses { query = query.bind(s); }
++            }
++        }
++        if let Some(ref v) = filter.source { query = query.bind(v); }
++
++        let row = query.fetch_one(&self.pool).await?;
++        let count: i64 = row.get("cnt");
++        Ok(count)
++    }
+     async fn update_task_status(&self, id: &str, status: &str, finished_at: Option<&str>, files_added: Option<i64>, files_modified: Option<i64>, files_deleted: Option<i64>, error_message: Option<&str>, error_category: Option<&str>, commit: Option<&str>) -> Result<(), DbError> {
+         sqlx::query(r#"UPDATE sync_tasks SET status = ?, finished_at = ?, files_added = COALESCE(?, files_added), files_modified = COALESCE(?, files_modified), files_deleted = COALESCE(?, files_deleted), error_message = ?, error_category = ?, "commit" = COALESCE(?, "commit") WHERE id = ?"#)
+             .bind(status).bind(finished_at)
+             .bind(files_added).bind(files_modified).bind(files_deleted)
+             .bind(error_message).bind(error_category).bind(commit)
+             .bind(id)
+             .execute(&self.pool).await?;
+         Ok(())
+     }
+     async fn set_cancel_requested(&self, id: &str) -> Result<(), DbError> {
+diff --git a/crates/core/src/models.rs b/crates/core/src/models.rs
+index 589a126..770e3a0 100644
+--- a/crates/core/src/models.rs
++++ b/crates/core/src/models.rs
+@@ -206,20 +206,29 @@ impl Default for Settings {
+             log_retention_days: 30,
+             log_retention_count: 1000,
+             wizard_completed: None,
+             scheduled_checksum_action: Some("skip_mismatched".to_string()),
+             listen_port: None,
+             auto_start: None,
+         }
+     }
+ }
+ 
++#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
++pub struct TaskCleanupFilter {
++    pub dock_id: Option<String>,
++    pub start_date: Option<String>,
++    pub end_date: Option<String>,
++    pub status: Option<Vec<String>>,
++    pub source: Option<String>,
++}
++
+ #[cfg(test)]
+ mod settings_tests {
+     use super::*;
+ 
+     #[test]
+     fn test_settings_default_has_new_fields() {
+         let s = Settings::default();
+         assert_eq!(s.listen_port, None);
+         assert_eq!(s.auto_start, None);
+     }
+diff --git a/crates/core/src/repository.rs b/crates/core/src/repository.rs
+index 680faf1..a974683 100644
+--- a/crates/core/src/repository.rs
++++ b/crates/core/src/repository.rs
+@@ -42,20 +42,22 @@ pub trait SyncItemRepository: Send + Sync {
+     async fn update_current_state(&self, id: &str, state: &str) -> Result<(), DbError>;
+ }
+ 
+ #[async_trait]
+ pub trait SyncTaskRepository: Send + Sync {
+     async fn create(&self, task: NewSyncTask) -> Result<SyncTask, DbError>;
+     async fn list_by_item(&self, item_id: &str, limit: i64) -> Result<Vec<SyncTask>, DbError>;
+     async fn list_filtered(&self, filter: TaskFilter, sort: TaskSort, limit: i64, offset: i64) -> Result<TaskListResponse, DbError>;
+     async fn count_filtered(&self, filter: TaskFilter) -> Result<i64, DbError>;
+     async fn cleanup_old_tasks(&self, retention_days: u32, retention_count: u32) -> Result<u64, DbError>;
++    async fn cleanup_tasks_with_filter(&self, filter: &TaskCleanupFilter) -> Result<u64, DbError>;
++    async fn cleanup_tasks_preview(&self, filter: &TaskCleanupFilter) -> Result<i64, DbError>;
+     async fn update_task_status(&self, id: &str, status: &str, finished_at: Option<&str>, files_added: Option<i64>, files_modified: Option<i64>, files_deleted: Option<i64>, error_message: Option<&str>, error_category: Option<&str>, commit: Option<&str>) -> Result<(), DbError>;
+     async fn set_cancel_requested(&self, id: &str) -> Result<(), DbError>;
+     async fn find_orphaned(&self) -> Result<Vec<SyncTask>, DbError>;
+     async fn mark_interrupted(&self, ids: &[String]) -> Result<(), DbError>;
+     async fn delete_by_item(&self, item_id: &str) -> Result<u64, DbError>;
+     async fn delete_by_dock(&self, dock_id: &str) -> Result<u64, DbError>;
+     async fn count_by_item(&self, item_id: &str) -> Result<i64, DbError>;
+     async fn count_by_dock(&self, dock_id: &str) -> Result<i64, DbError>;
+ }
+ 
+diff --git a/crates/core/tests/db_test.rs b/crates/core/tests/db_test.rs
+index c73f4a9..fbf1736 100644
+--- a/crates/core/tests/db_test.rs
++++ b/crates/core/tests/db_test.rs
+@@ -208,10 +208,89 @@ async fn test_update_task_status() {
+         None, None, Some("abc123"),
+     ).await.unwrap();
+     let tasks = SyncTaskRepository::list_by_item(&db, &item.id, 10).await.unwrap();
+     let fetched = tasks.iter().find(|t| t.id == task.id).unwrap();
+     assert_eq!(fetched.status, "completed");
+     assert_eq!(fetched.files_added, 5);
+     assert_eq!(fetched.files_modified, 3);
+     assert_eq!(fetched.files_deleted, 1);
+     assert_eq!(fetched.commit, Some("abc123".to_string()));
+ }
++
++#[tokio::test]
++async fn test_cleanup_tasks_with_filter_by_dock() {
++    let db = setup_test_db().await;
++    let (dock1, _repo1, item1) = setup_item(&db).await;
++    let dock2 = DockRepository::create(&db, "Test Dock 2", "/tmp/test2", "{owner}/{repo}").await.unwrap();
++    let repo2 = GitRepoRepository::create(&db, "https://github.com/user/repo2").await.unwrap();
++    let item2 = SyncItemRepository::create(&db, NewSyncItem {
++        repo_id: repo2.id.clone(),
++        dock_id: dock2.id.clone(),
++        item_type: "repo".to_string(),
++        branch: "main".to_string(),
++        source_path: String::new(),
++        mirror: false,
++        proxy: None,
++        exclude_patterns: vec![],
++        release_filter: None,
++        local_path_override: None,
++        sync_frequency: None,
++    }).await.unwrap();
++    let _t1 = SyncTaskRepository::create(&db, make_new_task(&item1.id, &dock1.id, "success")).await.unwrap();
++    let _t2 = SyncTaskRepository::create(&db, make_new_task(&item2.id, &dock2.id, "success")).await.unwrap();
++    let filter = TaskCleanupFilter { dock_id: Some(dock1.id.clone()), ..Default::default() };
++    let deleted = SyncTaskRepository::cleanup_tasks_with_filter(&db, &filter).await.unwrap();
++    assert_eq!(deleted, 1);
++    let remaining = SyncTaskRepository::list_by_item(&db, &item2.id, 10).await.unwrap();
++    assert_eq!(remaining.len(), 1);
++}
++
++#[tokio::test]
++async fn test_cleanup_tasks_with_filter_by_status() {
++    let db = setup_test_db().await;
++    let (dock, _repo, item) = setup_item(&db).await;
++    let _t1 = SyncTaskRepository::create(&db, make_new_task(&item.id, &dock.id, "failed")).await.unwrap();
++    let _t2 = SyncTaskRepository::create(&db, make_new_task(&item.id, &dock.id, "success")).await.unwrap();
++    let _t3 = SyncTaskRepository::create(&db, make_new_task(&item.id, &dock.id, "interrupted")).await.unwrap();
++    let filter = TaskCleanupFilter { status: Some(vec!["failed".to_string(), "interrupted".to_string()]), ..Default::default() };
++    let deleted = SyncTaskRepository::cleanup_tasks_with_filter(&db, &filter).await.unwrap();
++    assert_eq!(deleted, 2);
++    let remaining = SyncTaskRepository::list_by_item(&db, &item.id, 10).await.unwrap();
++    assert_eq!(remaining.len(), 1);
++    assert_eq!(remaining[0].status, "success");
++}
++
++#[tokio::test]
++async fn test_cleanup_tasks_with_filter_by_source() {
++    let db = setup_test_db().await;
++    let (dock, _repo, item) = setup_item(&db).await;
++    let mut t1 = make_new_task(&item.id, &dock.id, "success");
++    t1.source = "scheduler".to_string();
++    let _t1 = SyncTaskRepository::create(&db, t1).await.unwrap();
++    let _t2 = SyncTaskRepository::create(&db, make_new_task(&item.id, &dock.id, "success")).await.unwrap();
++    let filter = TaskCleanupFilter { source: Some("scheduler".to_string()), ..Default::default() };
++    let deleted = SyncTaskRepository::cleanup_tasks_with_filter(&db, &filter).await.unwrap();
++    assert_eq!(deleted, 1);
++}
++
++#[tokio::test]
++async fn test_cleanup_tasks_with_filter_no_match() {
++    let db = setup_test_db().await;
++    let (dock, _repo, item) = setup_item(&db).await;
++    let _t1 = SyncTaskRepository::create(&db, make_new_task(&item.id, &dock.id, "success")).await.unwrap();
++    let filter = TaskCleanupFilter { dock_id: Some("nonexistent".to_string()), ..Default::default() };
++    let deleted = SyncTaskRepository::cleanup_tasks_with_filter(&db, &filter).await.unwrap();
++    assert_eq!(deleted, 0);
++}
++
++#[tokio::test]
++async fn test_cleanup_tasks_preview_returns_count_without_deleting() {
++    let db = setup_test_db().await;
++    let (dock, _repo, item) = setup_item(&db).await;
++    let _t1 = SyncTaskRepository::create(&db, make_new_task(&item.id, &dock.id, "failed")).await.unwrap();
++    let _t2 = SyncTaskRepository::create(&db, make_new_task(&item.id, &dock.id, "success")).await.unwrap();
++    let filter = TaskCleanupFilter { status: Some(vec!["failed".to_string()]), ..Default::default() };
++    let count = SyncTaskRepository::cleanup_tasks_preview(&db, &filter).await.unwrap();
++    assert_eq!(count, 1);
++    let remaining = SyncTaskRepository::list_by_item(&db, &item.id, 10).await.unwrap();
++    assert_eq!(remaining.len(), 2);
++}
+

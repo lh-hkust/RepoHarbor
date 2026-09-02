@@ -1,109 +1,77 @@
-# Task 6 Brief: 前端类型与 API
+# Task 6: Frontend — new "日志管理" tab
 
-## Context
-- **Change:** runtime-settings
-- **Branch:** feature/20260831/runtime-settings
-- **Base commit:** 8aa8000
-- **Plan:** docs/superpowers/plans/2026-08-31-runtime-settings.md (Task 6, lines 1028-1115)
+## Task Description
 
-## Files to Modify
-1. `frontend/src/domain.ts` (Settings interface at lines 79-89)
-2. `frontend/src/api.ts` (Settings section at lines 127-129)
-3. `frontend/src/i18n.ts` (English section ends at line 318, Chinese section ends at line 634)
+Add a new "日志管理" (Log Management) tab to `SettingsView.tsx` with filter UI for log cleanup.
+Migrate log retention settings (days/count) from the "程序" (program) tab to this new tab.
 
-## Current State
+## Files
 
-### domain.ts (lines 79-89)
+- Modify: `frontend/src/components/SettingsView.tsx` (add new tab, migrate log settings)
+- Modify: `frontend/src/i18n.ts` or equivalent i18n file (add Chinese translations)
+
+## Interfaces
+
+- Consumes: `LogCleanupFilter`, modified `cleanupLogs` from Task 5
+- Consumes: `Settings` type with `log_auto_cleanup_interval`, `log_retention_days`, `log_retention_count`
+
+## Step 1: Add 'logs' tab type
+
+In `SettingsView.tsx`, change the Tab type:
+
 ```typescript
-export interface Settings {
-  default_proxy: string | null; cache_ttl_days: number;
-  db_path: string | null; pause_timeout_hours: number;
-  git_path: string | null; theme: string | null;
-  llm_api_key: string; llm_model: string | null;
-  llm_endpoint: string | null; llm_api_format: string | null;
-  language: string | null; font_size: string | null;
-  log_retention_days: number; log_retention_count: number;
-  wizard_completed: string | null;
-  scheduled_checksum_action: string | null;
-}
+type Tab = 'program' | 'docks' | 'appearance' | 'advanced' | 'logs';
 ```
 
-### api.ts (lines 127-129)
-```typescript
-  // Settings (unchanged)
-  getSettings: () => req<Settings>('/settings'),
-  updateSettings: (settings: any) => req('/settings', { method: 'PUT', body: JSON.stringify(settings) }),
-```
+Add tab button in the tab bar (follow existing pattern for tab buttons).
 
-### i18n.ts
-- English `en` object: ends at line 318 with `},`
-- Last key before closing: `dockSnapshot: 'Dock Config at Task Time',` (line 317)
-- Chinese `zh` object: ends at line 634 with `},`
-- Last key before closing: `dockSnapshot: '任务时的渡口配置',` (line 633)
+## Step 2: Create the logs tab content
 
-## Implementation Steps
+Add the logs tab JSX with:
+- Dock dropdown selector (load from existing docks API)
+- Date range inputs (start_date, end_date)
+- Status checkboxes (success, failed, cancelled, interrupted)
+- Source dropdown (manual, scheduler)
+- Preview cleanup button (calls cleanupLogs with dry_run=true, shows count)
+- Confirm cleanup button (calls cleanupLogs with filter)
+- Auto cleanup interval input (bound to settings.log_auto_cleanup_interval)
+- Log retention days/count inputs (migrated from program tab)
 
-### Step 1: Add new fields to Settings interface in domain.ts
-After `scheduled_checksum_action: string | null;` add:
-```typescript
-  listen_port: number | null;
-  auto_start: boolean;
-```
+## Step 3: Remove log retention settings from program tab
 
-### Step 2: Add restartServer to api.ts
-After the `updateSettings` line (line 129), add:
-```typescript
-  restartServer: () => req<{ status: string }>('/settings/restart', { method: 'POST' }),
-```
+Remove `log_retention_days` input, `log_retention_count` input, and the cleanup button from the `'program'` tab section.
 
-### Step 3: Add i18n keys — English
-In `frontend/src/i18n.ts`, after line 317 (`dockSnapshot: 'Dock Config at Task Time',`) and before line 318 (`},`), add:
-```typescript
-    // Runtime settings
-    runtimeSettings: 'Runtime Settings',
-    listenPort: 'Listen Port',
-    autoStart: 'Auto Start',
-    dataPath: 'Data Path',
-    saveAndRestart: 'Save & Restart',
-    restartingIn: 'Restarting in {seconds}s...',
-    reconnectHint: 'The service is restarting. You will be reconnected automatically.',
-    reconnectFailed: 'Reconnect failed. Please refresh manually.',
-    browse: 'Browse',
-```
+## Step 4: Add i18n keys
 
-### Step 4: Add i18n keys — Chinese
-After line 633 (`dockSnapshot: '任务时的渡口配置',`) and before line 634 (`},`), add:
-```typescript
-    // Runtime settings
-    runtimeSettings: '运行时设置',
-    listenPort: '监听端口',
-    autoStart: '开机自启',
-    dataPath: '数据路径',
-    saveAndRestart: '保存并重启',
-    restartingIn: '{seconds} 秒后重启...',
-    reconnectHint: '服务正在重启，将自动重新连接。',
-    reconnectFailed: '重连失败，请手动刷新。',
-    browse: '浏览',
-```
+Add Chinese translations for new labels: "日志管理", "渡口", "开始日期", "结束日期", "状态", "来源", "预览清理", "确认清理", "自动清理间隔", "将删除 N 条日志", "已清理 N 条日志".
 
-### Step 5: Verify TypeScript compilation
-Run: `cd frontend && npx tsc --noEmit`
-Expected: PASS — no type errors
+## Step 5: Build frontend
 
-### Step 6: Commit
+Run: `cd frontend && npm run build`
+Expected: PASS
+
+## Step 6: Commit
+
 ```bash
-git add frontend/src/domain.ts frontend/src/api.ts frontend/src/i18n.ts
-git commit -m "feat: add listen_port and auto_start to frontend types and API"
+git add frontend/src/components/SettingsView.tsx frontend/src/i18n.ts
+git commit -m "feat: add '日志管理' tab with filter UI and migrate log retention settings"
 ```
 
-## Risk Signal Self-Report
-After completing the task, self-report any risk signals:
-- **Public API change**: Does this task change API contracts? (YES — new fields in Settings interface, new API method)
-- **Diff size**: Is the diff > 200 lines? (Report actual size — should be small)
+## Global Constraints
 
-## Constraints
-- Do NOT modify any files other than `frontend/src/domain.ts`, `frontend/src/api.ts`, and `frontend/src/i18n.ts`
-- Do NOT modify any Rust code
-- Do NOT modify test files
-- Use the exact i18n key names specified (camelCase)
-- The `restartServer` API method uses `POST` method and returns `{ status: string }`
+- Language: zh-CN (UI text in Chinese, code comments in English)
+- No new crate dependencies
+- No changes to `sync_tasks` table schema
+- Existing `cleanup_old_tasks` must remain unchanged (fallback strategy)
+- All SQL user input must use `.bind()` parameter binding (no string interpolation of values)
+- `status` parameter is always array format `string[]`
+
+## Implementation Notes
+
+- Follow the existing tab pattern in SettingsView.tsx — look at how 'program', 'docks', 'appearance', 'advanced' tabs are structured
+- The docks API should already exist — check how docks are loaded elsewhere in the codebase
+- For status checkboxes, use a simple multi-select pattern (checkbox group or toggle buttons)
+- The preview button should show the count returned by `cleanupLogs({ dry_run: true, ...filter })`
+- The confirm button should call `cleanupLogs(filter)` and show the deleted count
+- Auto cleanup interval, log retention days, and log retention count should be bound to the Settings state, same as they were in the program tab
+- Use Chinese labels for all UI text

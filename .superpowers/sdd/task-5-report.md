@@ -1,34 +1,58 @@
-# Task 5 Report: 设置 API 与重启端点
+# Task 5 Report: Frontend API + domain types
 
 ## Task Status: DONE
 
 ## Commit
-- **Hash**: `4c725b9d4a84650ee3e2eb008e881a2c5d50989f`
-- **Message**: `feat: add restart API endpoint and autostart integration in settings API`
+- **Hash**: `1057f59`
+- **Message**: `feat: add LogCleanupFilter type and modify cleanupLogs API`
 
-## Changed Files
-1. `crates/server/src/routes/settings.rs` — 30 insertions (new fields in SettingsResponse/UpdateSettingsBody, autostart+listen_port handling in update_settings, restart_server handler)
-2. `crates/server/src/routes/mod.rs` — 1 insertion (restart route registration)
+## What was implemented
 
-## Compilation Evidence
-```
-$ cargo build -p repoharbor-server
-   Compiling repoharbor-server v0.1.0
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 9.87s
-```
-Result: **PASS** — compiles without errors. Only pre-existing warnings in repoharbor-core (unrelated to this task).
+1. **`frontend/src/domain.ts`** — Added `LogCleanupFilter` interface and `log_auto_cleanup_interval` field to `Settings`:
+   - `LogCleanupFilter` with optional fields: `dock_id`, `start_date`, `end_date`, `status` (string[]), `source`, `dry_run`
+   - `log_auto_cleanup_interval: number` added to `Settings` interface
 
-## Risk Signals Self-Report
+2. **`frontend/src/api.ts`** — Modified `cleanupLogs` function:
+   - Added `LogCleanupFilter` to the `import type { ... }` statement
+   - Changed signature from `cleanupLogs: ()` to `cleanupLogs: (filter?: LogCleanupFilter)`
+   - Return type changed from `{ deleted: number }` to `{ deleted?: number; would_delete?: number }` to support dry_run
+   - Body sent as `JSON.stringify(filter)` when filter provided, `undefined` otherwise (backward compatible)
+
+## TDD Evidence
+
+### RED
+Created `frontend/src/__task5_typecheck.ts` with type assertions for all new types and the modified API.
+Ran `npx tsc --noEmit` — got 5 expected errors:
+1. `TS2305: Module '"./domain"' has no exported member 'LogCleanupFilter'`
+2. `TS2554: Expected 0 arguments, but got 1` (cleanupLogs with filter)
+3. `TS2554: Expected 0 arguments, but got 1` (cleanupLogs with partial filter)
+4. `TS2554: Expected 0 arguments, but got 1` (cleanupLogs with empty object)
+5. `TS2353: 'log_auto_cleanup_interval' does not exist in type 'Settings'`
+
+### GREEN
+Implemented the changes. Ran `npx tsc --noEmit` — zero errors.
+Ran `npm run build` (tsc + vite build) — succeeded, built in 797ms.
+Cleaned up the temporary test file.
+
+## Files Changed
+- `frontend/src/domain.ts` (+10 lines: LogCleanupFilter interface + log_auto_cleanup_interval field)
+- `frontend/src/api.ts` (+6/-2 lines: import addition + cleanupLogs modification)
+
+## Self-Review
+- `LogCleanupFilter` fields match the backend `TaskCleanupFilter` struct from Task 1/4
+- `cleanupLogs` remains backward compatible — calling without args sends no body (POST with undefined body)
+- Return type uses optional fields (`deleted?`, `would_delete?`) to handle both normal and dry_run responses
+- `status` is `string[]` as required by global constraints
+- Import uses `import type` consistent with existing pattern
+
+## Risk Signals
 
 | Risk Signal | Detected | Details |
 |---|---|---|
-| Security-sensitive surface | YES | Autostart modifies OS registry/launch agent; restart endpoint spawns a new process and triggers server shutdown |
-| Public API change | YES | New fields (`listen_port`, `auto_start`) in GET /api/settings response and PUT /api/settings body; new endpoint POST /api/settings/restart |
-| Process spawning | YES | `restart_server` handler spawns a new process via `std::process::Command::new(exe).spawn()` |
-| Diff size > 200 lines | NO | 31 insertions across 2 files |
+| Public API contract change | YES | `cleanupLogs` signature changed (optional param added, return type widened) — backward compatible |
+| Security-sensitive | NO | No SQL, no auth, no crypto in frontend changes |
+| Concurrency | NO | Frontend only |
+| Diff > 200 lines | NO | 16 insertions, 2 deletions |
 
-## Concerns and Notes
-1. **Restart endpoint security**: The `POST /api/settings/restart` endpoint is unauthenticated and can spawn a new process and shut down the server. In a production deployment, this endpoint should be protected by authentication/authorization middleware.
-2. **Autostart error handling**: If `enable_autostart` or `disable_autostart` fails, the DB value is already set but the actual OS-level autostart state may be inconsistent. This is a best-effort approach — the error is returned to the caller but the DB setting persists.
-3. **Settings struct `auto_start` type**: The `Settings` struct (in `models.rs`) uses `Option<bool>` for `auto_start`, while `SettingsResponse` uses `bool` (via `is_autostart_enabled()`). This is intentional — the response reflects the actual OS-level autostart state, not just the DB value.
-4. **LSP false positives**: As noted in the task brief, LSP may show stale errors about `state.rs` and `autostart.rs`. These were confirmed as false positives — the actual code compiles and all fields/functions exist.
+## Concerns
+None. The changes are purely additive to the type system and backward compatible at the API call level.
