@@ -14,7 +14,7 @@
 | 2 | 添加 sea-orm 依赖 + 模块结构骨架 | complete | ebfa64e | clean (spec ✅, quality approved, no issues) |
 | 3 | 定义 settings 实体 | complete | 23c08b0 | clean (spec ✅, quality approved, no issues) |
 | 4 | 创建 sea-orm-migration baseline | complete | 79f6d89, fa135b6 | 1 important fixed (missing if_not_exists on indexes) |
-| 5 | 实现 SettingsRepository 试点 | pending | | |
+| 5 | 实现 SettingsRepository 试点 | complete | 82b5688 | 1 important fixed (unrelated README changes removed from commit) |
 | 6 | 验证迁移幂等性 | pending | | |
 | 7 | 定义剩余实体模型 | pending | | |
 | 8 | Repository trait 重新设计 | pending | | |

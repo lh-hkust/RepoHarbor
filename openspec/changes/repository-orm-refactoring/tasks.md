@@ -30,7 +30,7 @@
 
 ## 5. Repository 实现（从简到复杂）
 
-- [ ] 5.1 实现 `SettingsRepository`（settings_repo.rs），用 sea-orm 替代 raw SQL，验证 `cargo test settings` 通过
+- [x] 5.1 实现 `SettingsRepository`（settings_repo.rs），用 sea-orm 替代 raw SQL，验证 `cargo test settings` 通过
 - [ ] 5.2 实现 `DockRepository`（dock_repo.rs），验证 `cargo test dock` 通过
 - [ ] 5.3 实现 `GitRepoRepository`（git_repo_repo.rs），含 dock_repositories 关联表操作，验证 `cargo test git_repo` 通过
 - [ ] 5.4 实现 `DestinationRepository`（destination_repo.rs），验证 `cargo test destination` 通过

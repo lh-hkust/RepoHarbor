@@ -290,7 +290,7 @@ git commit -m "feat: add sea-orm-migration baseline with all tables"
 - Consumes: Task 3 的 `entity::setting::Entity`，Task 4 的 Migrator
 - Produces: `repository::SettingsRepository` trait + `SettingsRepo` 实现，方法签名与现有 `SettingsRepository` trait 一致
 
-- [ ] **Step 1: 定义新 trait + 实现**
+- [x] **Step 1: 定义新 trait + 实现**
 
 创建 `crates/core/src/db/repository/settings.rs`:
 ```rust
@@ -366,12 +366,12 @@ pub mod settings;
 pub use settings::{SettingsRepository, SettingsRepo};
 ```
 
-- [ ] **Step 2: 编译验证**
+- [x] **Step 2: 编译验证**
 
 Run: `cargo build -p repoharbor-core`
 Expected: PASS
 
-- [ ] **Step 3: 提交**
+- [x] **Step 3: 提交**
 
 ```bash
 git add -A
