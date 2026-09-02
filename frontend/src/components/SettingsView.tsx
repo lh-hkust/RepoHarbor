@@ -669,7 +669,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 </div>
                 <div className="form-actions">
                   <button className="btn" disabled={logCleaningUp} onClick={handlePreviewCleanup}>{logCleaningUp ? t('loading') : t('logPreviewCleanup')}</button>
-                  <button className="btn btn-danger" disabled={logCleaningUp || logPreviewResult === null} onClick={handleConfirmCleanup}>{t('logConfirmCleanup')}</button>
+                  <button className="btn btn-danger" disabled={logCleaningUp || !logPreviewResult} onClick={handleConfirmCleanup}>{t('logConfirmCleanup')}</button>
                 </div>
                 {logPreviewResult !== null && (
                   <div className="form-hint" style={{ color: 'var(--warning)' }}>
@@ -682,7 +682,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 <h4 className="mb-4" style={{ fontSize: 'var(--font-size-sm)', fontWeight: 600, color: 'var(--text-secondary)' }}>{t('tierSaveRequired')}</h4>
                 <div className="form-row">
                   <label className="form-label">{t('logAutoCleanupInterval')}</label>
-                  <input className="input" type="number" value={settings.log_auto_cleanup_interval ?? 300} onChange={e => setSettings({ ...settings, log_auto_cleanup_interval: Number(e.target.value) })} />
+                  <input className="input" type="number" min={60} value={settings.log_auto_cleanup_interval ?? 300} onChange={e => setSettings({ ...settings, log_auto_cleanup_interval: Number(e.target.value) })} />
                 </div>
                 <div className="form-row">
                   <label className="form-label">{t('logRetentionDays')}</label>
