@@ -727,6 +727,7 @@ fn build_task_filter_where(filter: &TaskFilter) -> (String, Vec<String>) {
 fn build_cleanup_filter_where(filter: &crate::models::TaskCleanupFilter) -> (String, Vec<String>) {
     let mut clauses = String::new();
     let mut vals = Vec::new();
+    let status = filter.status.as_ref().and_then(|s| if s.is_empty() { None } else { Some(s) });
     if let Some(ref dock_id) = filter.dock_id {
         clauses.push_str(" AND dock_id = ?");
         vals.push(dock_id.clone());
@@ -744,13 +745,11 @@ fn build_cleanup_filter_where(filter: &crate::models::TaskCleanupFilter) -> (Str
         };
         vals.push(end_with_time);
     }
-    if let Some(ref statuses) = filter.status {
-        if !statuses.is_empty() {
-            let placeholders = vec!["?"; statuses.len()].join(", ");
-            clauses.push_str(&format!(" AND status IN ({})", placeholders));
-            for s in statuses {
-                vals.push(s.clone());
-            }
+    if let Some(statuses) = status {
+        let placeholders = vec!["?"; statuses.len()].join(", ");
+        clauses.push_str(&format!(" AND status IN ({})", placeholders));
+        for s in statuses {
+            vals.push(s.clone());
         }
     }
     if let Some(ref source) = filter.source {

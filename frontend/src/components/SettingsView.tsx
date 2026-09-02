@@ -239,6 +239,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       const res = await api.cleanupLogs(buildLogFilter());
       onToast({ message: t('logCleanedUp').replace('{count}', String(res.deleted ?? 0)), type: 'success' });
       setLogPreviewResult(null);
+      await refresh();
     } catch (e) {
       onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
     }
