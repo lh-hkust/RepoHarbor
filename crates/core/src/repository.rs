@@ -49,6 +49,8 @@ pub trait SyncTaskRepository: Send + Sync {
     async fn list_filtered(&self, filter: TaskFilter, sort: TaskSort, limit: i64, offset: i64) -> Result<TaskListResponse, DbError>;
     async fn count_filtered(&self, filter: TaskFilter) -> Result<i64, DbError>;
     async fn cleanup_old_tasks(&self, retention_days: u32, retention_count: u32) -> Result<u64, DbError>;
+    async fn cleanup_tasks_with_filter(&self, filter: &TaskCleanupFilter) -> Result<u64, DbError>;
+    async fn cleanup_tasks_preview(&self, filter: &TaskCleanupFilter) -> Result<i64, DbError>;
     async fn update_task_status(&self, id: &str, status: &str, finished_at: Option<&str>, files_added: Option<i64>, files_modified: Option<i64>, files_deleted: Option<i64>, error_message: Option<&str>, error_category: Option<&str>, commit: Option<&str>) -> Result<(), DbError>;
     async fn set_cancel_requested(&self, id: &str) -> Result<(), DbError>;
     async fn find_orphaned(&self) -> Result<Vec<SyncTask>, DbError>;
