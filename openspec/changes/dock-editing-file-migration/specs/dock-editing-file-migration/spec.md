@@ -83,6 +83,11 @@ When `move_files` is false or not provided and root_path or naming_strategy chan
 - Affected sync items' `current_state` SHALL be reset to `"idle"` to force full re-sync at new path
 - Next sync uses the new root_path/naming_strategy
 
+#### Scenario: State reset on no-migration edit
+- **GIVEN** Dock with root_path `/mirrors/a`, 2 sync items with current_state "synced"
+- **WHEN** User edits root_path to `/mirrors/b` without move_files
+- **THEN** Dock updated, items' current_state reset to "idle", files remain at `/mirrors/a/...`, next sync targets `/mirrors/b/...`
+
 ### Requirement: Running Task Protection
 
 When root_path or naming_strategy changes, the system SHALL check for running tasks under the dock. If any running task exists, return 409 Conflict with running_item_ids. This check is performed under the dock migration lock to prevent TOCTOU races.
@@ -141,13 +146,29 @@ If root_path is changed to a path already used by another dock, the system SHALL
 - If new_path already exists and old_path doesn't: skip
 This enables retry of failed migrations without side effects.
 
+#### Scenario: Retry after partial failure
+- **GIVEN** Dock with 3 items, previous migration moved 2 (1 failed with locked file)
+- **WHEN** User retries PATCH with move_files=true
+- **THEN** 2 items skipped (old_path doesn't exist), 1 item retried (old_path still exists)
+
+#### Scenario: No-op when paths unchanged
+- **GIVEN** Dock with root_path `/mirrors/a`, 2 items already at `/mirrors/a/...`
+- **WHEN** User sends PATCH with same root_path and move_files=true
+- **THEN** All items skipped (old_path == new_path), migration_summary shows items_moved=0, items_skipped=2
+
 ### Requirement: Frontend Edit Flow
 
-- When root_path or naming_strategy changes in the edit form, show "Preview Changes" button
-- Preview modal shows affected items, migration options, and running task warnings
-- On confirm, PATCH with `move_files` field
-- Show migration result toast: "Moved N items, M errors" or "Dock updated (no migration)"
-- `apply_to` field is removed from DockPatch (was a no-op)
+The frontend SHALL provide the following edit flow:
+- When root_path or naming_strategy changes in the edit form, the frontend SHALL show a "Preview Changes" button
+- The preview modal SHALL display affected items, migration options, and running task warnings
+- On confirm, the frontend SHALL send a PATCH request with the `move_files` field
+- The frontend SHALL show a migration result toast: "Moved N items, M errors" or "Dock updated (no migration)"
+- The `apply_to` field MUST be removed from DockPatch (was a no-op)
+
+#### Scenario: Preview then confirm with move_files
+- **GIVEN** User editing dock form, changed root_path from `/mirrors/a` to `/mirrors/b`
+- **WHEN** User clicks "Preview Changes" then confirms with "Move files"
+- **THEN** PATCH request sent with move_files=true, result toast shows "Moved N items, M errors"
 
 ### Requirement: Response Type
 
