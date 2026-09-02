@@ -1,12 +1,11 @@
 # Subagent Progress — task-log-management
 
-## Current Task: Task 5
+## Current Task: Task 6
 
-**Plan task text:** `### Task 5: Frontend API + domain types`
+**Plan task text:** `### Task 6: Frontend — new "日志管理" tab`
 
 **OpenSpec task mapping:**
-- 4.1: 在 `frontend/src/api.ts` 中修改 `cleanupLogs()` 方法支持筛选参数
-- 4.2: 在 `frontend/src/domain.ts` 中新增 `LogCleanupFilter` 接口
+- 4.3-4.11: 新增"日志管理"标签页及所有 UI 组件
 
 **Phase:** implementing (pending dispatch)
 
@@ -27,14 +26,7 @@
 
 ## Task History
 
-### Task 1+2 (Combined): COMPLETE
-- Commits: 47d3547..8ea0e3e, Tests: 17/17, Review: ✅ Approved
-- OpenSpec: 1.1-1.4, 5.1-5.2
-
-### Task 3: COMPLETE
-- Commits: 6aa86b2..c084da8, Tests: 7 pass, Review: ✅ Approved
-- OpenSpec: 2.1-2.4
-
-### Task 4: COMPLETE
-- Commits: c433c79..884eada, Tests: 3/3, Review: ✅ Approved
-- OpenSpec: 3.1-3.5
+### Task 1+2 (Combined): COMPLETE — Review ✅ Approved
+### Task 3: COMPLETE — Review ✅ Approved
+### Task 4: COMPLETE — Review ✅ Approved
+### Task 5: COMPLETE — Review ✅ Approved
