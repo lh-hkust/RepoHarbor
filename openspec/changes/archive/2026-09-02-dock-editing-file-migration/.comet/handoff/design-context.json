@@ -1,0 +1,14 @@
+{
+  "change": "dock-editing-file-migration",
+  "phase": "design",
+  "mode": "compact",
+  "canonical_spec": "openspec",
+  "generated_by": "comet-handoff.sh",
+  "context_hash": "b17875bd17ce8e34b3f73d81e47d047d28a147137d38f9d65deeb5c6d48369a8",
+  "files": [
+    { "path": "openspec/changes/dock-editing-file-migration/proposal.md", "sha256": "7f774ee778b6da3d2ca255a96250fcf3281da720ff7571f7eada9479bd8324ab" },
+    { "path": "openspec/changes/dock-editing-file-migration/design.md", "sha256": "b55ee7da583b8f3db53b9a210312b24e8a5f1af6bd178fe8f01aa7d541252864" },
+    { "path": "openspec/changes/dock-editing-file-migration/tasks.md", "sha256": "0d49e6dbb7948a2318a86c062cee976cfa1a4e18980d8aeb2d7eab73e21f2aac" },
+    { "path": "openspec/changes/dock-editing-file-migration/specs/dock-editing-file-migration/spec.md", "sha256": "8f94e8975f1dc6c9495fe4d5c6bba59ad688033d2ef2eefd2d4ad10b5081b4e4" }
+  ]
+}
