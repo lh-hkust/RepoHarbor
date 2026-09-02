@@ -12,7 +12,7 @@
 |------|-------------|--------|---------|--------|
 | 1 | sqlx 0.8→0.9 升级验证 | complete | 68a429c, d0c2340 | clean (spec ✅, quality approved, 1 important fixed: rust-toolchain.toml) |
 | 2 | 添加 sea-orm 依赖 + 模块结构骨架 | complete | ebfa64e | clean (spec ✅, quality approved, no issues) |
-| 3 | 定义 settings 实体 | pending | | |
+| 3 | 定义 settings 实体 | complete | 23c08b0 | clean (spec ✅, quality approved, no issues) |
 | 4 | 创建 sea-orm-migration baseline | pending | | |
 | 5 | 实现 SettingsRepository 试点 | pending | | |
 | 6 | 验证迁移幂等性 | pending | | |
