@@ -44,5 +44,5 @@
 - [ ] 5.6 手动测试：按状态筛选清理
 - [ ] 5.7 手动测试：预览模式不实际删除
 - [ ] 5.8 手动测试：自动清理按间隔执行
-- [ ] 5.9 运行 `cargo build --release -p repoharbor-server` 确认编译通过
-- [ ] 5.10 运行 `cargo test` 确认所有测试通过
+- [x] 5.9 运行 `cargo build --release -p repoharbor-server` 确认编译通过
+- [x] 5.10 运行 `cargo test` 确认所有测试通过

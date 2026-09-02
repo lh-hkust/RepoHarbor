@@ -616,22 +616,22 @@ git commit -m "feat: add '日志管理' tab with filter UI and migrate log reten
 **Files:**
 - No file changes — verification only
 
-- [ ] **Step 1: Run cargo build**
+- [x] **Step 1: Run cargo build**
 
 Run: `cargo build`
 Expected: PASS (no new warnings beyond pre-existing)
 
-- [ ] **Step 2: Run cargo test**
+- [x] **Step 2: Run cargo test**
 
 Run: `cargo test`
 Expected: All tests PASS (existing + new)
 
-- [ ] **Step 3: Run frontend build**
+- [x] **Step 3: Run frontend build**
 
 Run: `cd frontend && npm run build`
 Expected: PASS
 
-- [ ] **Step 4: Commit any remaining changes**
+- [x] **Step 4: Commit any remaining changes**
 
 ```bash
 git add -A
