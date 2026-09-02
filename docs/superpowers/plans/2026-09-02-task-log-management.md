@@ -514,7 +514,7 @@ git commit -m "feat: modify cleanup_logs API to accept filter parameters"
 **Interfaces:**
 - Produces: `LogCleanupFilter` type, modified `cleanupLogs` function
 
-- [ ] **Step 1: Add LogCleanupFilter interface to domain.ts**
+- [x] **Step 1: Add LogCleanupFilter interface to domain.ts**
 
 In `frontend/src/domain.ts`, add:
 
@@ -531,7 +531,7 @@ export interface LogCleanupFilter {
 
 Add `log_auto_cleanup_interval: number;` to the `Settings` interface.
 
-- [ ] **Step 2: Modify cleanupLogs in api.ts**
+- [x] **Step 2: Modify cleanupLogs in api.ts**
 
 In `frontend/src/api.ts`, replace the existing `cleanupLogs` line:
 
@@ -545,12 +545,12 @@ cleanupLogs: (filter?: LogCleanupFilter) =>
 
 Add the import: `import type { LogCleanupFilter } from './domain';` (or adjust existing import).
 
-- [ ] **Step 3: Build frontend to verify**
+- [x] **Step 3: Build frontend to verify**
 
 Run: `cd frontend && npm run build`
 Expected: PASS (or type check passes)
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add frontend/src/domain.ts frontend/src/api.ts
