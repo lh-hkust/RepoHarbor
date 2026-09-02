@@ -95,7 +95,7 @@ impl SyncItemRepository for SqliteRepository {
         if filter.dock_id.is_some() { query.push_str(" AND dock_id = ?"); }
         if filter.repo_id.is_some() { query.push_str(" AND repo_id = ?"); }
         query.push_str(" ORDER BY created_at DESC");
-        let mut q = sqlx::query(&query);
+        let mut q = sqlx::query(sqlx::AssertSqlSafe(&query[..]));
         if let Some(ref dock_id) = filter.dock_id { q = q.bind(dock_id); }
         if let Some(ref repo_id) = filter.repo_id { q = q.bind(repo_id); }
         let rows = q.fetch_all(&self.pool).await?;
@@ -229,14 +229,14 @@ impl SyncTaskRepository for SqliteRepository {
         };
         let order_dir = if sort.direction == "asc" { "ASC" } else { "DESC" };
         let count_sql = format!("SELECT COUNT(*) as cnt FROM {} WHERE 1=1 {}", from_clause, where_sql);
-        let mut count_q = sqlx::query(&count_sql);
+        let mut count_q = sqlx::query(sqlx::AssertSqlSafe(&count_sql[..]));
         for val in &bind_vals { count_q = count_q.bind(val); }
         let total: i64 = count_q.fetch_one(&self.pool).await?.get("cnt");
         let data_sql = format!(
             "SELECT t.* FROM {} WHERE 1=1 {} ORDER BY {}{} {} LIMIT ? OFFSET ?",
             from_clause, where_sql, select_prefix, order_field, order_dir
         );
-        let mut data_q = sqlx::query(&data_sql);
+        let mut data_q = sqlx::query(sqlx::AssertSqlSafe(&data_sql[..]));
         for val in &bind_vals { data_q = data_q.bind(val); }
         data_q = data_q.bind(limit).bind(offset);
         let rows = data_q.fetch_all(&self.pool).await?;
@@ -252,7 +252,7 @@ impl SyncTaskRepository for SqliteRepository {
             "sync_tasks t"
         };
         let count_sql = format!("SELECT COUNT(*) as cnt FROM {} WHERE 1=1 {}", from_clause, where_sql);
-        let mut count_q = sqlx::query(&count_sql);
+        let mut count_q = sqlx::query(sqlx::AssertSqlSafe(&count_sql[..]));
         for val in &bind_vals { count_q = count_q.bind(val); }
         let total: i64 = count_q.fetch_one(&self.pool).await?.get("cnt");
         Ok(total)
@@ -279,7 +279,7 @@ impl SyncTaskRepository for SqliteRepository {
     async fn cleanup_tasks_with_filter(&self, filter: &crate::models::TaskCleanupFilter) -> Result<u64, DbError> {
         let (where_clause, binds) = build_cleanup_filter_where(filter);
         let sql = format!("DELETE FROM sync_tasks WHERE 1=1{}", where_clause);
-        let mut query = sqlx::query(&sql);
+        let mut query = sqlx::query(sqlx::AssertSqlSafe(&sql[..]));
         for val in &binds { query = query.bind(val); }
         let result = query.execute(&self.pool).await?;
         Ok(result.rows_affected())
@@ -287,7 +287,7 @@ impl SyncTaskRepository for SqliteRepository {
     async fn cleanup_tasks_preview(&self, filter: &crate::models::TaskCleanupFilter) -> Result<i64, DbError> {
         let (where_clause, binds) = build_cleanup_filter_where(filter);
         let sql = format!("SELECT COUNT(*) as cnt FROM sync_tasks WHERE 1=1{}", where_clause);
-        let mut query = sqlx::query(&sql);
+        let mut query = sqlx::query(sqlx::AssertSqlSafe(&sql[..]));
         for val in &binds { query = query.bind(val); }
         let row = query.fetch_one(&self.pool).await?;
         let count: i64 = row.get("cnt");
