@@ -260,7 +260,7 @@ git commit -m "feat: implement cleanup_tasks_with_filter and cleanup_tasks_previ
 - Consumes: `cleanup_old_tasks` (existing)
 - Produces: `log_auto_cleanup_interval` setting, `last_log_cleanup` on AppState, auto-cleanup in scheduler_tick
 
-- [ ] **Step 1: Add log_auto_cleanup_interval to Settings struct**
+- [x] **Step 1: Add log_auto_cleanup_interval to Settings struct**
 
 In `crates/core/src/models.rs`, add to `Settings` struct (after `log_retention_count`):
 
@@ -281,7 +281,7 @@ Update `Default::default()`:
 log_auto_cleanup_interval: 300,
 ```
 
-- [ ] **Step 2: Add last_log_cleanup to AppState**
+- [x] **Step 2: Add last_log_cleanup to AppState**
 
 In `crates/server/src/state.rs`, add to `AppState` struct:
 
@@ -301,7 +301,7 @@ Also add to settings loading:
 log_auto_cleanup_interval: settings_map.get("log_auto_cleanup_interval").and_then(|v| v.parse().ok()).unwrap_or(300),
 ```
 
-- [ ] **Step 3: Add auto-cleanup to scheduler_tick**
+- [x] **Step 3: Add auto-cleanup to scheduler_tick**
 
 In `crates/server/src/scheduler_loop.rs`, add at the end of `scheduler_tick` (after the for loop, before the closing `}`):
 
@@ -337,7 +337,7 @@ use repoharbor_core::repository::SyncTaskRepository;
 ```
 (Check if it's already imported — the file already uses `SyncItemRepository` from the same module.)
 
-- [ ] **Step 4: Add log_auto_cleanup_interval to settings update handler**
+- [x] **Step 4: Add log_auto_cleanup_interval to settings update handler**
 
 In `crates/server/src/routes/settings.rs`, find the settings update handler and add:
 
@@ -349,12 +349,12 @@ if let Some(v) = &new_settings.log_auto_cleanup_interval {
 
 (Check the existing pattern for `log_retention_days` and follow the same pattern.)
 
-- [ ] **Step 5: Build to verify compilation**
+- [x] **Step 5: Build to verify compilation**
 
 Run: `cargo build -p repoharbor-server`
 Expected: PASS
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add crates/core/src/models.rs crates/server/src/state.rs crates/server/src/scheduler_loop.rs crates/server/src/routes/settings.rs

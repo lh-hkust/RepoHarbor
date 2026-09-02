@@ -1,26 +1,27 @@
 # Subagent Progress — task-log-management
 
-## Current Task: Task 3
+## Current Task: Task 4
 
-**Plan task text:** `### Task 3: Settings + AppState + auto-cleanup in scheduler_tick`
+**Plan task text:** `### Task 4: API handler modification`
 
 **OpenSpec task mapping:**
-- 2.1: 在 `Settings` 结构体中新增 `log_auto_cleanup_interval: u32` 字段
-- 2.2: 在 `crates/server/src/scheduler_loop.rs` 的 `scheduler_tick` 中新增自动清理调用
-- 2.3: 实现累计间隔判断：使用 `Instant` 记录上次清理时间
-- 2.4: 自动清理通过 tracing 记录清理的日志数量
+- 3.1: 修改 `POST /api/logs/cleanup`：解析可选的筛选参数
+- 3.2: 无筛选参数时执行默认天数+数量策略清理
+- 3.3: 有筛选参数时调用 `cleanup_tasks_with_filter`
+- 3.4: `dry_run: true` 时调用 `cleanup_tasks_preview` 返回 `{ would_delete: N }`
+- 3.5: 正常清理返回 `{ deleted: N }`
 
 **Phase:** implementing (pending dispatch)
 
 **Model:** session default (maas-glm-5.1-zhipu)
 
-**Base-ref (pre-task):** 8ea0e3e
+**Base-ref (pre-task):** pending (after progress commit)
 
 **Brief file:** pending
 **Report file:** pending
 
 **review_mode:** standard
-**Risk signals:** pending implementer self-report
+**Risk signals:** pending
 **Task review triggered:** pending
 
 **RED/GREEN evidence:** pending
@@ -31,9 +32,14 @@
 
 ### Task 1+2 (Combined): COMPLETE
 - Commits: 47d3547..8ea0e3e (1 commit)
-- Tests: 17/17 passing, output pristine
-- TDD: RED (compilation failure - struct/methods not found) → GREEN (all 17 tests pass)
-- Risk signals: SQL/external input (`.bind()` used), Public API (additive trait methods)
-- Task review: ✅ Spec compliant, Approved (no Critical/Important issues)
-- Minor findings: code duplication (plan-mandated), no date filter tests (not mandated)
-- OpenSpec tasks checked off: 1.1, 1.2, 1.3, 1.4, 5.1, 5.2
+- Tests: 17/17 passing
+- Task review: ✅ Approved
+- OpenSpec tasks: 1.1, 1.2, 1.3, 1.4, 5.1, 5.2
+
+### Task 3: COMPLETE
+- Commits: 6aa86b2..c084da8 (1 commit)
+- Tests: 7 pass (3 settings + 4 scheduler)
+- Risk signals: concurrency, cross-module, public API
+- Task review: ✅ Approved (file scope deviation justified, no Critical/Important)
+- Minor: elapsed-time path untested, cleanup timestamp updated on failure
+- OpenSpec tasks: 2.1, 2.2, 2.3, 2.4
