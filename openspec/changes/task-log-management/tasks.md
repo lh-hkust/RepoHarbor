@@ -7,10 +7,10 @@
 
 ## 2. 自动清理集成
 
-- [ ] 2.1 在 `Settings` 结构体中新增 `log_auto_cleanup_interval: u32` 字段（默认 300 秒）
-- [ ] 2.2 在 `crates/server/src/scheduler_loop.rs` 的 `scheduler_tick` 中新增自动清理调用
-- [ ] 2.3 实现累计间隔判断：使用 `AtomicU64` 或 `Instant` 记录上次清理时间，达到间隔时执行
-- [ ] 2.4 自动清理通过 tracing 记录清理的日志数量
+- [x] 2.1 在 `Settings` 结构体中新增 `log_auto_cleanup_interval: u32` 字段（默认 300 秒）
+- [x] 2.2 在 `crates/server/src/scheduler_loop.rs` 的 `scheduler_tick` 中新增自动清理调用
+- [x] 2.3 实现累计间隔判断：使用 `AtomicU64` 或 `Instant` 记录上次清理时间，达到间隔时执行
+- [x] 2.4 自动清理通过 tracing 记录清理的日志数量
 
 ## 3. API 修改
 
