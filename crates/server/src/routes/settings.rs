@@ -87,7 +87,12 @@ pub async fn update_settings(State(state): State<Arc<AppState>>, Json(body): Jso
     if let Some(v) = body.font_size { state.db.set("font_size", &v).await?; }
     if let Some(v) = body.log_retention_days { state.db.set("log_retention_days", &v.to_string()).await?; }
     if let Some(v) = body.log_retention_count { state.db.set("log_retention_count", &v.to_string()).await?; }
-    if let Some(v) = body.log_auto_cleanup_interval { state.db.set("log_auto_cleanup_interval", &v.to_string()).await?; }
+    if let Some(v) = body.log_auto_cleanup_interval {
+        if v < 60 {
+            return Err(ApiError::BadRequest("log_auto_cleanup_interval must be at least 60 seconds".to_string()));
+        }
+        state.db.set("log_auto_cleanup_interval", &v.to_string()).await?;
+    }
     if let Some(v) = body.wizard_completed { state.db.set("wizard_completed", &v).await?; }
     if let Some(v) = body.scheduled_checksum_action { state.db.set("scheduled_checksum_action", &v).await?; }
     if let Some(v) = body.listen_port { state.db.set("listen_port", &v.to_string()).await?; }

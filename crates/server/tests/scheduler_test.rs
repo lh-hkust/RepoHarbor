@@ -90,3 +90,47 @@ async fn test_scheduler_tick_triggers_auto_cleanup() {
     scheduler_tick(&state).await;
     assert!(state.last_log_cleanup.lock().unwrap().is_some());
 }
+
+#[tokio::test]
+async fn test_scheduler_tick_cleanup_error_leaves_last_log_cleanup_unchanged() {
+    let tmp = tempfile::NamedTempFile::new().unwrap();
+    let path = tmp.path().to_str().unwrap().to_string();
+    std::mem::forget(tmp);
+    let db = SqliteRepository::new(&path).await.unwrap();
+
+    sqlx::query("DROP TABLE sync_tasks")
+        .execute(db.pool())
+        .await
+        .unwrap();
+
+    let db_arc: Arc<dyn DatabaseRepository> = Arc::new(db);
+    let cache_dir = tempfile::tempdir().unwrap().keep();
+    let settings = Arc::new(RwLock::new(Settings::default()));
+    let preview_cache = Arc::new(Mutex::new(HashMap::new()));
+    let dock_migration_locks = Arc::new(std::sync::Mutex::new(std::collections::HashSet::new()));
+    let task_manager: Arc<dyn TaskManager> =
+        Arc::new(InMemoryTaskManager::new(
+            db_arc.clone(),
+            cache_dir.clone(),
+            settings.clone(),
+            preview_cache.clone(),
+            4,
+            dock_migration_locks.clone(),
+        ));
+
+    let state = Arc::new(AppState {
+        db: db_arc,
+        preview_cache,
+        settings,
+        cache_dir,
+        scheduler_enabled: Arc::new(RwLock::new(true)),
+        task_manager,
+        dock_migration_locks,
+        shutdown_flag: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        last_log_cleanup: Arc::new(std::sync::Mutex::new(None)),
+    });
+
+    assert!(state.last_log_cleanup.lock().unwrap().is_none());
+    scheduler_tick(&state).await;
+    assert!(state.last_log_cleanup.lock().unwrap().is_none());
+}
