@@ -1,31 +1,62 @@
-# Task 5 Review Package: Settings API + Restart Endpoint
+# Task 5 Review Package: 实现 SettingsRepository（sea-orm 试点）
 
-## Task
-- **Plan Task:** Task 5: 设置 API 与重启端点
-- **Commit range:** 68232b1..4c725b9
-- **Diff stats:** 2 files changed, 31 insertions(+)
+## Change: repository-orm-refactoring
+## Task: 5 (实现 SettingsRepository sea-orm 试点)
+## Base: 69550a0
+## Head: 71930ab
+## Review Mode: thorough
 
-## Changed Files
-1. `crates/server/src/routes/settings.rs` (+30 lines)
-2. `crates/server/src/routes/mod.rs` (+1 line)
+## Code Diff (code files only)
+
+```diff
+diff --git a/crates/core/src/db/repository/mod.rs b/crates/core/src/db/repository/mod.rs
+--- a/crates/core/src/db/repository/mod.rs
++++ b/crates/core/src/db/repository/mod.rs
+@@ -1,2 +1,5 @@
+ //! Sea-ORM 仓库层模块
+ //! 后续任务将在此实现基于 sea-orm 的数据访问逻辑
++
++pub mod settings;
++pub use settings::SettingsRepo;
+diff --git a/crates/core/src/db/repository/settings.rs b/crates/core/src/db/repository/settings.rs
+new file
++use async_trait::async_trait;
++use sea_orm::*;
++use std::collections::HashMap;
++use crate::db::entity::setting;
++use crate::error::DbError;
++use crate::repository::SettingsRepository;
++pub struct SettingsRepo { db: DatabaseConnection }
++impl SettingsRepo { pub fn new(db: DatabaseConnection) -> Self { Self { db } } }
++#[async_trait]
++impl SettingsRepository for SettingsRepo {
++    async fn get(&self, key: &str) -> Result<Option<String>, DbError> { ... }
++    async fn set(&self, key: &str, value: &str) -> Result<(), DbError> { ... }
++    async fn get_all(&self) -> Result<HashMap<String, String>, DbError> { ... }
++}
+diff --git a/crates/core/src/error.rs b/crates/core/src/error.rs
++    #[error("orm error: {0}")] SeaOrm(#[from] sea_orm::DbErr),
+```
+
+## Review Focus Areas
+
+1. **Correct trait implementation:** Does `SettingsRepo` implement the EXISTING `SettingsRepository` trait from `repository.rs`?
+2. **Error type:** Does it use `DbError` (not `DbErr`)?
+3. **`set` method:** Does it update `updated_at` on conflict?
+4. **`DbError::SeaOrm` variant:** Is it correctly added?
+5. **No unrelated changes:** Are there any changes outside the task scope?
+
+## Known Issues
+
+- The commit includes unrelated README.md and README.zh-CN.md changes. These should not have been included in this commit.
+
+## Spec Requirements
+
+- "系统 SHALL 使用 sea-orm 的查询构建器执行所有数据库操作，不再使用 `sqlx::query()` 手写 SQL 字符串"
+- This is the pilot implementation — all other repositories will follow this pattern
 
 ## Risk Signals
-- Security-sensitive: YES (autostart modifies registry, restart spawns process)
-- Public API change: YES (new fields in response/request, new endpoint)
-- Process spawning: YES (restart handler spawns new process)
-- Diff size: NO (31 lines, well under 200 threshold)
 
-## Spec Requirements to Verify
-
-From the design doc:
-1. `SettingsResponse` has `listen_port: Option<u16>` and `auto_start: bool`
-2. `get_settings` returns `listen_port` from DB and `auto_start` from registry
-3. `UpdateSettingsBody` has `listen_port: Option<u16>` and `auto_start: Option<bool>`
-4. `update_settings` PUT handler: saves `listen_port` to DB, saves `auto_start` to DB + calls autostart enable/disable
-5. `restart_server` handler: spawns new process with `current_exe()`, sets `shutdown_flag` to true
-6. Route registered: `POST /api/settings/restart`
-7. `auto_start` field in `SettingsResponse` is `bool` (not `Option<bool>`) — reads from registry directly
-8. Settings struct update block includes `listen_port` and `auto_start`
-
-## Compilation Evidence
-- `cargo build -p repoharbor-server`: PASS
+- Does the `set` method correctly handle the upsert (find → update/insert)?
+- Is `updated_at` updated on conflict?
+- Does `DbError::SeaOrm` variant break any existing error handling?
