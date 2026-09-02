@@ -567,7 +567,7 @@ git commit -m "feat: add LogCleanupFilter type and modify cleanupLogs API"
 **Interfaces:**
 - Consumes: `LogCleanupFilter`, modified `cleanupLogs` from Task 5
 
-- [ ] **Step 1: Add 'logs' tab type**
+- [x] **Step 1: Add 'logs' tab type**
 
 In `SettingsView.tsx`, change the Tab type:
 
@@ -577,7 +577,7 @@ type Tab = 'program' | 'docks' | 'appearance' | 'advanced' | 'logs';
 
 Add tab button in the tab bar (follow existing pattern).
 
-- [ ] **Step 2: Create the logs tab content**
+- [x] **Step 2: Create the logs tab content**
 
 Add the logs tab JSX with:
 - Dock dropdown selector (load from existing docks API)
@@ -589,20 +589,20 @@ Add the logs tab JSX with:
 - Auto cleanup interval input (bound to settings.log_auto_cleanup_interval)
 - Log retention days/count inputs (migrated from program tab)
 
-- [ ] **Step 3: Remove log retention settings from program tab**
+- [x] **Step 3: Remove log retention settings from program tab**
 
 Remove `log_retention_days` input, `log_retention_count` input, and the cleanup button from the `'program'` tab section.
 
-- [ ] **Step 4: Add i18n keys**
+- [x] **Step 4: Add i18n keys**
 
 Add Chinese translations for new labels: "日志管理", "渡口", "开始日期", "结束日期", "状态", "来源", "预览清理", "确认清理", "自动清理间隔", "将删除 N 条日志", "已清理 N 条日志".
 
-- [ ] **Step 5: Build frontend**
+- [x] **Step 5: Build frontend**
 
 Run: `cd frontend && npm run build`
 Expected: PASS
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add frontend/src/components/SettingsView.tsx frontend/src/i18n.ts
