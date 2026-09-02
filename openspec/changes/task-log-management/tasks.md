@@ -68,8 +68,8 @@
 
 ## 8. 第三轮 Minor 修复
 
-- [ ] 8.1 修复 N1：预览返回 0 时禁用确认按钮
-- [ ] 8.2 修复 N2：添加 scheduler 错误路径测试
-- [ ] 8.3 修复 N3：添加 log_auto_cleanup_interval 最小值验证
-- [ ] 8.4 运行 `cargo build && cargo test` 确认编译和测试通过
-- [ ] 8.5 运行 `npm run build` 确认前端编译通过
+- [x] 8.1 修复 N1：预览返回 0 时禁用确认按钮
+- [x] 8.2 修复 N2：添加 scheduler 错误路径测试
+- [x] 8.3 修复 N3：添加 log_auto_cleanup_interval 最小值验证
+- [x] 8.4 运行 `cargo build && cargo test` 确认编译和测试通过
+- [x] 8.5 运行 `npm run build` 确认前端编译通过
