@@ -4,7 +4,7 @@
 
 Enhance dock editing to provide file migration guidance when `root_path` or `naming_strategy` changes, and add `dock_snapshot` to sync tasks for historical traceability.
 
-## Requirements
+## ADDED Requirements
 
 ### REQ-1: Edit Preview
 
