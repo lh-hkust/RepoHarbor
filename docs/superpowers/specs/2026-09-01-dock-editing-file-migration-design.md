@@ -2,6 +2,8 @@
 comet_change: dock-editing-file-migration
 role: technical-design
 canonical_spec: openspec
+archived-with: 2026-09-02-dock-editing-file-migration
+status: final
 ---
 
 # Design Doc: Dock 编辑与文件迁移
