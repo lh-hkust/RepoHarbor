@@ -215,3 +215,82 @@ async fn test_update_task_status() {
     assert_eq!(fetched.files_deleted, 1);
     assert_eq!(fetched.commit, Some("abc123".to_string()));
 }
+
+#[tokio::test]
+async fn test_cleanup_tasks_with_filter_by_dock() {
+    let db = setup_test_db().await;
+    let (dock1, _repo1, item1) = setup_item(&db).await;
+    let dock2 = DockRepository::create(&db, "Test Dock 2", "/tmp/test2", "{owner}/{repo}").await.unwrap();
+    let repo2 = GitRepoRepository::create(&db, "https://github.com/user/repo2").await.unwrap();
+    let item2 = SyncItemRepository::create(&db, NewSyncItem {
+        repo_id: repo2.id.clone(),
+        dock_id: dock2.id.clone(),
+        item_type: "repo".to_string(),
+        branch: "main".to_string(),
+        source_path: String::new(),
+        mirror: false,
+        proxy: None,
+        exclude_patterns: vec![],
+        release_filter: None,
+        local_path_override: None,
+        sync_frequency: None,
+    }).await.unwrap();
+    let _t1 = SyncTaskRepository::create(&db, make_new_task(&item1.id, &dock1.id, "success")).await.unwrap();
+    let _t2 = SyncTaskRepository::create(&db, make_new_task(&item2.id, &dock2.id, "success")).await.unwrap();
+    let filter = TaskCleanupFilter { dock_id: Some(dock1.id.clone()), ..Default::default() };
+    let deleted = SyncTaskRepository::cleanup_tasks_with_filter(&db, &filter).await.unwrap();
+    assert_eq!(deleted, 1);
+    let remaining = SyncTaskRepository::list_by_item(&db, &item2.id, 10).await.unwrap();
+    assert_eq!(remaining.len(), 1);
+}
+
+#[tokio::test]
+async fn test_cleanup_tasks_with_filter_by_status() {
+    let db = setup_test_db().await;
+    let (dock, _repo, item) = setup_item(&db).await;
+    let _t1 = SyncTaskRepository::create(&db, make_new_task(&item.id, &dock.id, "failed")).await.unwrap();
+    let _t2 = SyncTaskRepository::create(&db, make_new_task(&item.id, &dock.id, "success")).await.unwrap();
+    let _t3 = SyncTaskRepository::create(&db, make_new_task(&item.id, &dock.id, "interrupted")).await.unwrap();
+    let filter = TaskCleanupFilter { status: Some(vec!["failed".to_string(), "interrupted".to_string()]), ..Default::default() };
+    let deleted = SyncTaskRepository::cleanup_tasks_with_filter(&db, &filter).await.unwrap();
+    assert_eq!(deleted, 2);
+    let remaining = SyncTaskRepository::list_by_item(&db, &item.id, 10).await.unwrap();
+    assert_eq!(remaining.len(), 1);
+    assert_eq!(remaining[0].status, "success");
+}
+
+#[tokio::test]
+async fn test_cleanup_tasks_with_filter_by_source() {
+    let db = setup_test_db().await;
+    let (dock, _repo, item) = setup_item(&db).await;
+    let mut t1 = make_new_task(&item.id, &dock.id, "success");
+    t1.source = "scheduler".to_string();
+    let _t1 = SyncTaskRepository::create(&db, t1).await.unwrap();
+    let _t2 = SyncTaskRepository::create(&db, make_new_task(&item.id, &dock.id, "success")).await.unwrap();
+    let filter = TaskCleanupFilter { source: Some("scheduler".to_string()), ..Default::default() };
+    let deleted = SyncTaskRepository::cleanup_tasks_with_filter(&db, &filter).await.unwrap();
+    assert_eq!(deleted, 1);
+}
+
+#[tokio::test]
+async fn test_cleanup_tasks_with_filter_no_match() {
+    let db = setup_test_db().await;
+    let (dock, _repo, item) = setup_item(&db).await;
+    let _t1 = SyncTaskRepository::create(&db, make_new_task(&item.id, &dock.id, "success")).await.unwrap();
+    let filter = TaskCleanupFilter { dock_id: Some("nonexistent".to_string()), ..Default::default() };
+    let deleted = SyncTaskRepository::cleanup_tasks_with_filter(&db, &filter).await.unwrap();
+    assert_eq!(deleted, 0);
+}
+
+#[tokio::test]
+async fn test_cleanup_tasks_preview_returns_count_without_deleting() {
+    let db = setup_test_db().await;
+    let (dock, _repo, item) = setup_item(&db).await;
+    let _t1 = SyncTaskRepository::create(&db, make_new_task(&item.id, &dock.id, "failed")).await.unwrap();
+    let _t2 = SyncTaskRepository::create(&db, make_new_task(&item.id, &dock.id, "success")).await.unwrap();
+    let filter = TaskCleanupFilter { status: Some(vec!["failed".to_string()]), ..Default::default() };
+    let count = SyncTaskRepository::cleanup_tasks_preview(&db, &filter).await.unwrap();
+    assert_eq!(count, 1);
+    let remaining = SyncTaskRepository::list_by_item(&db, &item.id, 10).await.unwrap();
+    assert_eq!(remaining.len(), 2);
+}

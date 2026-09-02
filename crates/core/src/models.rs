@@ -213,6 +213,15 @@ impl Default for Settings {
     }
 }
 
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+pub struct TaskCleanupFilter {
+    pub dock_id: Option<String>,
+    pub start_date: Option<String>,
+    pub end_date: Option<String>,
+    pub status: Option<Vec<String>>,
+    pub source: Option<String>,
+}
+
 #[cfg(test)]
 mod settings_tests {
     use super::*;
