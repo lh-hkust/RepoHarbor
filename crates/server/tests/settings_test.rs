@@ -60,6 +60,7 @@ async fn setup_test_state() -> Arc<AppState> {
         task_manager,
         dock_migration_locks,
         shutdown_flag: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        last_log_cleanup: Arc::new(std::sync::Mutex::new(None)),
     })
 }
 
