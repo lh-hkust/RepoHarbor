@@ -14,11 +14,11 @@
 
 ## 3. API 修改
 
-- [ ] 3.1 修改 `POST /api/logs/cleanup`：解析可选的筛选参数 `{ dock_id, start_date, end_date, status, source, dry_run }`
-- [ ] 3.2 无筛选参数时执行默认天数+数量策略清理
-- [ ] 3.3 有筛选参数时调用 `cleanup_tasks_with_filter`
-- [ ] 3.4 `dry_run: true` 时调用 `cleanup_tasks_preview` 返回 `{ would_delete: N }`
-- [ ] 3.5 正常清理返回 `{ deleted: N }`
+- [x] 3.1 修改 `POST /api/logs/cleanup`：解析可选的筛选参数 `{ dock_id, start_date, end_date, status, source, dry_run }`
+- [x] 3.2 无筛选参数时执行默认天数+数量策略清理
+- [x] 3.3 有筛选参数时调用 `cleanup_tasks_with_filter`
+- [x] 3.4 `dry_run: true` 时调用 `cleanup_tasks_preview` 返回 `{ would_delete: N }`
+- [x] 3.5 正常清理返回 `{ deleted: N }`
 
 ## 4. 前端 UI——独立日志管理标签页
 

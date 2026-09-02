@@ -1,15 +1,12 @@
 # Subagent Progress — task-log-management
 
-## Current Task: Task 4
+## Current Task: Task 5
 
-**Plan task text:** `### Task 4: API handler modification`
+**Plan task text:** `### Task 5: Frontend API + domain types`
 
 **OpenSpec task mapping:**
-- 3.1: 修改 `POST /api/logs/cleanup`：解析可选的筛选参数
-- 3.2: 无筛选参数时执行默认天数+数量策略清理
-- 3.3: 有筛选参数时调用 `cleanup_tasks_with_filter`
-- 3.4: `dry_run: true` 时调用 `cleanup_tasks_preview` 返回 `{ would_delete: N }`
-- 3.5: 正常清理返回 `{ deleted: N }`
+- 4.1: 在 `frontend/src/api.ts` 中修改 `cleanupLogs()` 方法支持筛选参数
+- 4.2: 在 `frontend/src/domain.ts` 中新增 `LogCleanupFilter` 接口
 
 **Phase:** implementing (pending dispatch)
 
@@ -31,15 +28,13 @@
 ## Task History
 
 ### Task 1+2 (Combined): COMPLETE
-- Commits: 47d3547..8ea0e3e (1 commit)
-- Tests: 17/17 passing
-- Task review: ✅ Approved
-- OpenSpec tasks: 1.1, 1.2, 1.3, 1.4, 5.1, 5.2
+- Commits: 47d3547..8ea0e3e, Tests: 17/17, Review: ✅ Approved
+- OpenSpec: 1.1-1.4, 5.1-5.2
 
 ### Task 3: COMPLETE
-- Commits: 6aa86b2..c084da8 (1 commit)
-- Tests: 7 pass (3 settings + 4 scheduler)
-- Risk signals: concurrency, cross-module, public API
-- Task review: ✅ Approved (file scope deviation justified, no Critical/Important)
-- Minor: elapsed-time path untested, cleanup timestamp updated on failure
-- OpenSpec tasks: 2.1, 2.2, 2.3, 2.4
+- Commits: 6aa86b2..c084da8, Tests: 7 pass, Review: ✅ Approved
+- OpenSpec: 2.1-2.4
+
+### Task 4: COMPLETE
+- Commits: c433c79..884eada, Tests: 3/3, Review: ✅ Approved
+- OpenSpec: 3.1-3.5
