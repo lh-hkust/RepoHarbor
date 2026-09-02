@@ -373,7 +373,7 @@ git commit -m "feat: add auto-cleanup in scheduler_tick with configurable interv
 - Consumes: `TaskCleanupFilter`, `cleanup_tasks_with_filter`, `cleanup_tasks_preview` from Tasks 1-2
 - Produces: Modified `POST /api/logs/cleanup` accepting filter body
 
-- [ ] **Step 1: Add LogCleanupRequest struct and rewrite handler**
+- [x] **Step 1: Add LogCleanupRequest struct and rewrite handler**
 
 In `crates/server/src/routes/tasks.rs`, replace the existing `cleanup_logs` handler (lines 44-52):
 
@@ -430,7 +430,7 @@ use repoharbor_core::repository::SyncTaskRepository;
 ```
 (Check if already imported.)
 
-- [ ] **Step 2: Write integration tests**
+- [x] **Step 2: Write integration tests**
 
 Create `crates/server/tests/task_log_test.rs`:
 
@@ -491,12 +491,12 @@ async fn test_cleanup_with_filter_returns_deleted() {
 
 Note: Check `crates/server/tests/` for existing test helper patterns (`setup_test_state`, `app_with_state`). Follow the pattern from `async_api_test.rs` or similar.
 
-- [ ] **Step 3: Run tests**
+- [x] **Step 3: Run tests**
 
 Run: `cargo test -p repoharbor-server --test task_log_test`
 Expected: All tests PASS
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add crates/server/src/routes/tasks.rs crates/server/tests/task_log_test.rs
