@@ -3,7 +3,7 @@ import type {
   TaskSubmitResponse, TaskEvent, DirEntry, ValidateResponse,
   GitHubRelease, SchedulerStatus, TaskListResponse, LogsStats,
   ChecksumAction, DockEditPreview, DockUpdateResponse,
-  ClassifyResponse,
+  ClassifyResponse, LogCleanupFilter,
 } from './domain';
 
 const BASE = '/api';
@@ -90,7 +90,11 @@ export const api = {
   toggleScheduler: (enabled: boolean) => req<{ enabled: boolean }>('/scheduler/toggle', { method: 'POST', body: JSON.stringify({ enabled }) }),
 
   // Logs
-  cleanupLogs: () => req<{ deleted: number }>('/logs/cleanup', { method: 'POST' }),
+  cleanupLogs: (filter?: LogCleanupFilter) =>
+    req<{ deleted?: number; would_delete?: number }>('/logs/cleanup', {
+      method: 'POST',
+      body: filter ? JSON.stringify(filter) : undefined,
+    }),
   getLogsStats: () => req<LogsStats>('/logs/stats'),
 
   // Sync operations (async — returns 202 + task_id)
