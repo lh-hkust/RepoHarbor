@@ -19,6 +19,7 @@ pub struct AppState {
     pub task_manager: Arc<dyn TaskManager>,
     pub dock_migration_locks: Arc<std::sync::Mutex<HashSet<String>>>,
     pub shutdown_flag: Arc<AtomicBool>,
+    pub last_log_cleanup: Arc<std::sync::Mutex<Option<std::time::Instant>>>,
 }
 
 impl AppState {
@@ -50,6 +51,7 @@ impl AppState {
             font_size: settings_map.get("font_size").cloned(),
             log_retention_days: settings_map.get("log_retention_days").and_then(|v| v.parse().ok()).unwrap_or(30),
             log_retention_count: settings_map.get("log_retention_count").and_then(|v| v.parse().ok()).unwrap_or(1000),
+            log_auto_cleanup_interval: settings_map.get("log_auto_cleanup_interval").and_then(|v| v.parse().ok()).unwrap_or(300),
             wizard_completed: settings_map.get("wizard_completed").cloned(),
             scheduled_checksum_action: settings_map.get("scheduled_checksum_action").cloned().or_else(|| Some("skip_mismatched".to_string())),
             listen_port: settings_map.get("listen_port").and_then(|v| v.parse().ok()),
@@ -112,6 +114,7 @@ impl AppState {
             task_manager,
             dock_migration_locks,
             shutdown_flag,
+            last_log_cleanup: Arc::new(std::sync::Mutex::new(None)),
         })
     }
 }
