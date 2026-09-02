@@ -1,67 +1,73 @@
-# Task 4 Report: API handler modification — rewrite `cleanup_logs` to accept filter parameters
+# Task 4 Report: 创建 sea-orm-migration baseline
 
-## What I Implemented
+## Files Created/Modified
 
-### `crates/server/src/routes/tasks.rs`
-- Added `LogCleanupRequest` struct with `#[derive(Debug, Default, serde::Deserialize)]` and fields: `dock_id`, `start_date`, `end_date`, `status: Option<Vec<String>>`, `source`, `dry_run: Option<bool>`.
-- Rewrote `cleanup_logs` handler to accept `Option<Json<LogCleanupRequest>>` and implement three modes:
-  1. **No body / no filter** → fallback to existing `cleanup_old_tasks(days, count)` strategy, returns `{"deleted": N}`.
-  2. **Filter + `dry_run: true`** → calls `cleanup_tasks_preview(&filter)`, returns `{"would_delete": N}`.
-  3. **Filter without dry_run** → calls `cleanup_tasks_with_filter(&filter)`, returns `{"deleted": N}`.
-- `SyncTaskRepository` trait was already imported; no new imports needed.
-- `cleanup_old_tasks` fallback path remains unchanged.
+1. **Created:** `crates/core/src/db/migration/m20250902_initial.rs` — Baseline migration with all 11 tables, 5 indexes, and default settings data
+2. **Modified:** `crates/core/src/db/migration/mod.rs` — Added `Migrator` struct with `MigratorTrait` implementation
 
-### `crates/server/tests/task_log_test.rs` (new file)
-- Three integration tests following the existing test pattern (using `routes::create_router(state)` instead of the non-existent `app_with_state`):
-  1. `test_cleanup_no_filter_fallback` — POST with empty body, asserts `deleted` key present.
-  2. `test_cleanup_dry_run_returns_would_delete` — POST with `{"dry_run": true, "status": ["failed"]}`, asserts `would_delete` key present.
-  3. `test_cleanup_with_filter_returns_deleted` — POST with `{"status": ["failed"]}`, asserts `deleted` key present.
+## Commit Hash
+
+`79f6d89`
 
 ## TDD Evidence
 
-### RED Phase
-- Wrote test file first with all 3 tests.
-- Ran `cargo test -p repoharbor-server --test task_log_test`:
-  - `test_cleanup_dry_run_returns_would_delete` **FAILED** — handler returned `{"deleted": 0}` instead of `{"would_delete": N}`.
-  - `test_cleanup_no_filter_fallback` and `test_cleanup_with_filter_returns_deleted` passed coincidentally (old handler returned `{"deleted": 0}` for all inputs).
-- Confirmed: test fails because feature is missing, not because of typos.
+### RED
 
-### GREEN Phase
-- Implemented `LogCleanupRequest` struct and rewrote `cleanup_logs` handler.
-- Fixed compilation error: added `Default` to derive list (needed for `unwrap_or_default()`).
-- Ran tests: all 3 passed.
-- Cleaned up unused import warning (`SyncTaskRepository` in test file).
-- Final run: 3 passed, 0 failed, no warnings from our code.
+After adding `pub mod m20250902_initial;` and `Migrator` to `mod.rs` but before creating the migration file:
 
-### Build Verification
-- `cargo build -p repoharbor-server` — clean compilation, no errors, no new warnings.
+```
+error[E0583]: file not found for module `m20250902_initial`
+ --> crates\core\src\db\migration\mod.rs:3:1
+  |
+3 | pub mod m20250902_initial;
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = help: to create the module `m20250902_initial`, create file "crates\core\src\db\migration\m20250902_initial.rs"
+error: could not compile `repoharbor-core` (lib) due to 1 previous error
+```
 
-## Files Changed
-- `crates/server/src/routes/tasks.rs` — +47 lines, -6 lines (handler rewrite + new struct)
-- `crates/server/tests/task_log_test.rs` — +130 lines (new test file)
+### GREEN
 
-Total diff: ~177 lines (within 200-line limit).
+After creating `m20250902_initial.rs` with all tables:
 
-## Self-Review Findings
+```
+warning: `repoharbor-core` (lib) generated 3 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 7.24s
+```
 
-1. **Security**: All filter parameters are passed through `TaskCleanupFilter` which uses `.bind()` parameter binding in the SQL layer (verified in Tasks 1+2). No string interpolation of user input.
-2. **API contract change**: The `POST /api/logs/cleanup` endpoint now accepts an optional JSON body. Existing callers sending no body or empty body will still work (fallback path). This is backward-compatible.
-3. **Error handling**: Uses `unwrap_or(0)` for DB operations, matching the existing handler's pattern. Errors are silently swallowed and return 0, which is consistent with the original code.
-4. **No new dependencies**: No new crates added.
-5. **No schema changes**: `sync_tasks` table untouched.
-6. **`status` parameter**: Always `Vec<String>` (array format), as required.
+(3 warnings are pre-existing dead_code warnings unrelated to this change)
 
-## Risk Signal Self-Report
+## All 11 Tables Created
 
-| Risk Signal | Hit? | Notes |
-|---|---|---|
-| Cross-module/cross-subsystem coordination | No | Changes confined to server API layer; consumes already-implemented core layer |
-| Security-sensitive (auth, crypto, SQL, external input) | **Yes** | External JSON input handling; mitigated by parameter binding in SQL layer |
-| Concurrency, locks, shared mutable state | No | Reads `state.settings` via RwLock, same as existing pattern |
-| Data or schema migration | No | No schema changes |
-| Public API contract or interface change | **Yes** | `POST /api/logs/cleanup` now accepts optional JSON body; backward-compatible |
-| Diff exceeds 200 lines | No | ~177 lines total |
-| Status is DONE_WITH_CONCERNS | No | |
+1. `root_directories` — id TEXT PK, path TEXT NOT NULL UNIQUE, created_at
+2. `folder_groups` — id TEXT PK, root_id FK→root_directories, path, UNIQUE(root_id, path)
+3. `sync_items` — id TEXT PK, source_url, repo_url, branch, source_path, item_type, mirror, proxy, exclude_patterns, release_filter, last_status, last_synced_at, last_commit, dock_id, repo_id, local_path_override, sync_frequency, updated_at, current_state, created_at
+4. `destinations` — id TEXT PK, item_id FK→sync_items, root_id FK→root_directories, folder_group, destination_name, mode, UNIQUE(item_id, root_id, folder_group, destination_name)
+5. `schedules` — item_id TEXT PK FK→sync_items, cron, enabled, created_at
+6. `run_logs` — id TEXT PK, item_id FK→sync_items, status, commit, files_added/modified/deleted, error_message, started_at, finished_at, created_at
+7. `settings` — key TEXT PK, value, updated_at
+8. `git_repositories` — id TEXT PK, url TEXT NOT NULL UNIQUE, protocol, platform, owner, repo, repo_created_at, repo_updated_at, created_at
+9. `docks` — id TEXT PK, name, root_path UNIQUE, naming_strategy, default_proxy, default_sync_frequency, scheduler_enabled, created_at
+10. `dock_repositories` — dock_id + repo_id composite PK, dock_id FK→docks, repo_id FK→git_repositories, added_at
+11. `sync_tasks` — id TEXT PK, sync_item_id, dock_id, status, commit, files_added/modified/deleted, error_message, started_at, finished_at, source, cancel_requested, progress_phase/current/total, error_category, dock_snapshot, created_at
 
-## Concerns
-- The `unwrap_or(0)` pattern silently swallows DB errors. This matches the existing handler's behavior but could hide issues in production. Not changing it to maintain consistency.
+## Indexes (5 on sync_tasks)
+
+1. `idx_sync_tasks_started_at` ON sync_tasks(started_at)
+2. `idx_sync_tasks_dock_id` ON sync_tasks(dock_id)
+3. `idx_sync_tasks_status` ON sync_tasks(status)
+4. `idx_sync_tasks_source` ON sync_tasks(source)
+5. `idx_sync_tasks_cancel_requested` ON sync_tasks(cancel_requested)
+
+## Default Settings Data
+
+- `cache_ttl_days` = '7'
+- `pause_timeout_hours` = '24'
+- `theme` = 'light'
+
+## Notes
+
+- sea-query 1.0.2 API: `foreign_key()` takes `&mut ForeignKeyCreateStatement` (not owned), so `.to_owned()` must NOT be called on foreign key chains inside `Table::create()`
+- `ColumnDef::unique()` does not exist; use `.unique_key()` instead
+- `down()` is a no-op as specified (no table drops on rollback)
+- All tables use `IF NOT EXISTS` for idempotency
