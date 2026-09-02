@@ -1,12 +1,12 @@
 import { useState, useEffect } from 'react';
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
-import type { Settings, Dock, DockEditPreview } from '../domain';
+import type { Settings, Dock, DockEditPreview, LogCleanupFilter } from '../domain';
 import { FolderPickerModal } from './FolderPickerModal';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 import { DockEditPreviewModal } from './DockEditPreviewModal';
 
-type Tab = 'program' | 'docks' | 'appearance' | 'advanced';
+type Tab = 'program' | 'docks' | 'appearance' | 'advanced' | 'logs';
 
 export function SettingsView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'error' }) => void }) {
   const { t, refresh, docks, setLang, schedulerStatus, refreshScheduler } = useConfig();
@@ -14,9 +14,14 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   const [settings, setSettings] = useState<Settings | null>(null);
   const [saving, setSaving] = useState(false);
   const [showFolderPicker, setShowFolderPicker] = useState(false);
-  const [cleaningUp, setCleaningUp] = useState(false);
   const [restartCountdown, setRestartCountdown] = useState<number | null>(null);
   const [showDataPathPicker, setShowDataPathPicker] = useState(false);
+
+  // Log management filter state
+  const [logFilter, setLogFilter] = useState<LogCleanupFilter>({});
+  const [logStatusFilter, setLogStatusFilter] = useState<string[]>([]);
+  const [logPreviewResult, setLogPreviewResult] = useState<number | null>(null);
+  const [logCleaningUp, setLogCleaningUp] = useState(false);
 
   // Dock form
   const [dockName, setDockName] = useState('');
@@ -203,6 +208,49 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         pause_timeout_hours: settings.pause_timeout_hours,
         git_path: settings.git_path || undefined,
         scheduled_checksum_action: settings.scheduled_checksum_action || undefined,
+      });
+      await refresh();
+      onToast({ message: t('settingsSaved'), type: 'success' });
+    } catch (e) {
+      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+    }
+    setSaving(false);
+  };
+
+  const buildLogFilter = (): LogCleanupFilter => ({
+    ...logFilter,
+    status: logStatusFilter.length > 0 ? logStatusFilter : undefined,
+  });
+
+  const handlePreviewCleanup = async () => {
+    setLogCleaningUp(true);
+    try {
+      const res = await api.cleanupLogs({ ...buildLogFilter(), dry_run: true });
+      setLogPreviewResult(res.would_delete ?? 0);
+    } catch (e) {
+      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+    }
+    setLogCleaningUp(false);
+  };
+
+  const handleConfirmCleanup = async () => {
+    setLogCleaningUp(true);
+    try {
+      const res = await api.cleanupLogs(buildLogFilter());
+      onToast({ message: t('logCleanedUp').replace('{count}', String(res.deleted ?? 0)), type: 'success' });
+      setLogPreviewResult(null);
+    } catch (e) {
+      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+    }
+    setLogCleaningUp(false);
+  };
+
+  const handleLogSettingsSave = async () => {
+    if (!settings) return;
+    setSaving(true);
+    try {
+      await api.updateSettings({
+        log_auto_cleanup_interval: settings.log_auto_cleanup_interval,
         log_retention_days: settings.log_retention_days,
         log_retention_count: settings.log_retention_count,
       });
@@ -344,6 +392,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
           <button className={`settings-tab ${tab === 'docks' ? 'active' : ''}`} onClick={() => setTab('docks')}>{t('settingsDocks')}</button>
           <button className={`settings-tab ${tab === 'appearance' ? 'active' : ''}`} onClick={() => setTab('appearance')}>{t('settingsAppearance')}</button>
           <button className={`settings-tab ${tab === 'advanced' ? 'active' : ''}`} onClick={() => setTab('advanced')}>{t('settingsAdvanced')}</button>
+          <button className={`settings-tab ${tab === 'logs' ? 'active' : ''}`} onClick={() => setTab('logs')}>{t('settingsLogs')}</button>
         </div>
 
         <div className="settings-section">
@@ -398,27 +447,6 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                     <option value="keep_existing">{t('keepExisting')}</option>
                   </select>
                   <span className="form-hint">{t('scheduledChecksumActionHint')}</span>
-                </div>
-                <div className="form-row">
-                  <label className="form-label">{t('logRetentionDays')}</label>
-                  <input className="input" type="number" value={settings.log_retention_days ?? 30} onChange={e => setSettings({ ...settings, log_retention_days: Number(e.target.value) })} />
-                </div>
-                <div className="form-row">
-                  <label className="form-label">{t('logRetentionCount')}</label>
-                  <input className="input" type="number" value={settings.log_retention_count ?? 1000} onChange={e => setSettings({ ...settings, log_retention_count: Number(e.target.value) })} />
-                </div>
-                <div className="form-row">
-                  <label className="form-label">{t('cleanupLogs')}</label>
-                  <button className="btn" disabled={cleaningUp} onClick={async () => {
-                    setCleaningUp(true);
-                    try {
-                      const res = await api.cleanupLogs();
-                      onToast({ message: t('logsCleaned').replace('{count}', String(res.deleted)), type: 'success' });
-                    } catch (e) {
-                      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
-                    }
-                    setCleaningUp(false);
-                  }}>{cleaningUp ? t('saving') : t('cleanupLogs')}</button>
                 </div>
                 <div className="form-actions">
                   <button className="btn btn-primary" onClick={handleProgramSave} disabled={saving}>{saving ? t('saving') : t('save')}</button>
@@ -593,6 +621,79 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
 
               <div className="form-actions">
                 <button className="btn btn-primary" onClick={handleAdvancedSave} disabled={saving}>{saving ? t('saving') : t('save')}</button>
+              </div>
+            </div>
+          )}
+
+          {tab === 'logs' && (
+            <div className="flex-col" style={{ gap: 'var(--space-4)' }}>
+              <div>
+                <h4 className="mb-4" style={{ fontSize: 'var(--font-size-sm)', fontWeight: 600, color: 'var(--text-secondary)' }}>{t('logPreviewCleanup')}</h4>
+                <div className="form-row">
+                  <label className="form-label">{t('dock')}</label>
+                  <select className="select" value={logFilter.dock_id || ''} onChange={e => setLogFilter({ ...logFilter, dock_id: e.target.value || undefined })}>
+                    <option value="">{t('logAllDocks')}</option>
+                    {docks.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+                  </select>
+                </div>
+                <div className="form-row">
+                  <label className="form-label">{t('dateFrom')}</label>
+                  <input className="input" type="date" value={logFilter.start_date || ''} onChange={e => setLogFilter({ ...logFilter, start_date: e.target.value || undefined })} />
+                </div>
+                <div className="form-row">
+                  <label className="form-label">{t('dateTo')}</label>
+                  <input className="input" type="date" value={logFilter.end_date || ''} onChange={e => setLogFilter({ ...logFilter, end_date: e.target.value || undefined })} />
+                </div>
+                <div className="form-row">
+                  <label className="form-label">{t('status')}</label>
+                  <div className="flex-row" style={{ gap: 'var(--space-3)', flexWrap: 'wrap' }}>
+                    {['success', 'failed', 'cancelled', 'interrupted'].map(s => (
+                      <label key={s} className="flex-row" style={{ gap: 'var(--space-1)', alignItems: 'center' }}>
+                        <input type="checkbox" checked={logStatusFilter.includes(s)} onChange={e => {
+                          if (e.target.checked) setLogStatusFilter([...logStatusFilter, s]);
+                          else setLogStatusFilter(logStatusFilter.filter(v => v !== s));
+                        }} />
+                        <span>{s === 'success' ? t('statusSuccess') : s === 'failed' ? t('statusFailed') : s === 'cancelled' ? t('statusCancelled') : t('statusInterrupted')}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+                <div className="form-row">
+                  <label className="form-label">{t('logSource')}</label>
+                  <select className="select" value={logFilter.source || ''} onChange={e => setLogFilter({ ...logFilter, source: e.target.value || undefined })}>
+                    <option value="">{t('logAllSources')}</option>
+                    <option value="manual">{t('logSourceManual')}</option>
+                    <option value="scheduler">{t('logSourceScheduler')}</option>
+                  </select>
+                </div>
+                <div className="form-actions">
+                  <button className="btn" disabled={logCleaningUp} onClick={handlePreviewCleanup}>{logCleaningUp ? t('loading') : t('logPreviewCleanup')}</button>
+                  <button className="btn btn-danger" disabled={logCleaningUp || logPreviewResult === null} onClick={handleConfirmCleanup}>{t('logConfirmCleanup')}</button>
+                </div>
+                {logPreviewResult !== null && (
+                  <div className="form-hint" style={{ color: 'var(--warning)' }}>
+                    {t('logWouldDelete').replace('{count}', String(logPreviewResult))}
+                  </div>
+                )}
+              </div>
+
+              <div style={{ borderTop: '1px solid var(--border)', paddingTop: 'var(--space-4)' }}>
+                <h4 className="mb-4" style={{ fontSize: 'var(--font-size-sm)', fontWeight: 600, color: 'var(--text-secondary)' }}>{t('tierSaveRequired')}</h4>
+                <div className="form-row">
+                  <label className="form-label">{t('logAutoCleanupInterval')}</label>
+                  <input className="input" type="number" value={settings.log_auto_cleanup_interval ?? 24} onChange={e => setSettings({ ...settings, log_auto_cleanup_interval: Number(e.target.value) })} />
+                </div>
+                <div className="form-row">
+                  <label className="form-label">{t('logRetentionDays')}</label>
+                  <input className="input" type="number" value={settings.log_retention_days ?? 30} onChange={e => setSettings({ ...settings, log_retention_days: Number(e.target.value) })} />
+                </div>
+                <div className="form-row">
+                  <label className="form-label">{t('logRetentionCount')}</label>
+                  <input className="input" type="number" value={settings.log_retention_count ?? 1000} onChange={e => setSettings({ ...settings, log_retention_count: Number(e.target.value) })} />
+                </div>
+                <div className="form-actions">
+                  <button className="btn btn-primary" onClick={handleLogSettingsSave} disabled={saving}>{saving ? t('saving') : t('save')}</button>
+                </div>
               </div>
             </div>
           )}

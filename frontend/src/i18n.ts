@@ -329,6 +329,21 @@ export const translations = {
     tierSaveRequired: 'Save to Apply',
     tierRestartRequired: 'Restart Required',
     instantSaveFailed: 'Failed to save setting, reverted',
+
+    // Log management
+    settingsLogs: 'Log Management',
+    logSource: 'Source',
+    logPreviewCleanup: 'Preview Cleanup',
+    logConfirmCleanup: 'Confirm Cleanup',
+    logAutoCleanupInterval: 'Auto Cleanup Interval (hours)',
+    logWouldDelete: 'Would delete {count} logs',
+    logCleanedUp: 'Cleaned up {count} logs',
+    logAllDocks: 'All Docks',
+    logAllSources: 'All Sources',
+    logSourceManual: 'Manual',
+    logSourceScheduler: 'Scheduler',
+    statusCancelled: 'Cancelled',
+    statusInterrupted: 'Interrupted',
   },
 
   zh: {
@@ -659,6 +674,21 @@ export const translations = {
     tierSaveRequired: '保存后生效',
     tierRestartRequired: '需重启生效',
     instantSaveFailed: '设置保存失败，已恢复原值',
+
+    // 日志管理
+    settingsLogs: '日志管理',
+    logSource: '来源',
+    logPreviewCleanup: '预览清理',
+    logConfirmCleanup: '确认清理',
+    logAutoCleanupInterval: '自动清理间隔（小时）',
+    logWouldDelete: '将删除 {count} 条日志',
+    logCleanedUp: '已清理 {count} 条日志',
+    logAllDocks: '全部渡口',
+    logAllSources: '全部来源',
+    logSourceManual: '手动',
+    logSourceScheduler: '调度器',
+    statusCancelled: '已取消',
+    statusInterrupted: '已中断',
   },
 } as const;
 
