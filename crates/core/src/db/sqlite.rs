@@ -574,6 +574,7 @@ impl ConfigRepository for SqliteRepository {
                 language: all_settings.get("language").cloned(), font_size: all_settings.get("font_size").cloned(),
                 log_retention_days: all_settings.get("log_retention_days").and_then(|v| v.parse().ok()).unwrap_or(30),
                 log_retention_count: all_settings.get("log_retention_count").and_then(|v| v.parse().ok()).unwrap_or(1000),
+                log_auto_cleanup_interval: all_settings.get("log_auto_cleanup_interval").and_then(|v| v.parse().ok()).unwrap_or(300),
                 wizard_completed: all_settings.get("wizard_completed").cloned(),
                 listen_port: all_settings.get("listen_port").and_then(|v| v.parse().ok()),
                 auto_start: all_settings.get("auto_start").map(|v| v == "true"),

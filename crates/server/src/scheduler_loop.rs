@@ -87,4 +87,28 @@ pub async fn scheduler_tick(state: &AppState) {
             }
         }
     }
+
+    let interval = {
+        let settings = state.settings.read().unwrap();
+        settings.log_auto_cleanup_interval
+    };
+    let should_cleanup = {
+        let last = state.last_log_cleanup.lock().unwrap();
+        match *last {
+            None => true,
+            Some(t) => t.elapsed().as_secs() >= interval as u64,
+        }
+    };
+    if should_cleanup {
+        let (retention_days, retention_count) = {
+            let settings = state.settings.read().unwrap();
+            (settings.log_retention_days, settings.log_retention_count)
+        };
+        let db: &dyn SyncTaskRepository = &*state.db;
+        let deleted = db.cleanup_old_tasks(retention_days, retention_count).await.unwrap_or(0);
+        if deleted > 0 {
+            tracing::info!("auto log cleanup: deleted {} tasks", deleted);
+        }
+        *state.last_log_cleanup.lock().unwrap() = Some(std::time::Instant::now());
+    }
 }
