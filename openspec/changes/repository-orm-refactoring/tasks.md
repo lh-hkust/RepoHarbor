@@ -4,8 +4,8 @@
 
 ## 1. 依赖与模块结构
 
-- [ ] 1.1 在 Cargo.toml 添加 `sea-orm` 依赖（features: runtime-tokio, sqlx-sqlite, macros），验证 `cargo build` 通过
-- [ ] 1.2 创建 `crates/core/src/db/entity/` 目录和 `crates/core/src/db/` 下的 7 个 repository 文件骨架，验证模块结构编译通过
+- [x] 1.1 在 Cargo.toml 添加 `sea-orm` 依赖（features: runtime-tokio, sqlx-sqlite, macros），验证 `cargo build` 通过
+- [x] 1.2 创建 `crates/core/src/db/entity/` 目录和 `crates/core/src/db/` 下的 7 个 repository 文件骨架，验证模块结构编译通过
 
 ## 2. Sea-orm 实体模型
 
