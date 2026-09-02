@@ -1,9 +1,9 @@
 ## 1. 后端清理逻辑修改
 
-- [ ] 1.1 在 `crates/core/src/repository.rs` 的 `TaskRepository` trait 中新增 `cleanup_tasks_with_filter` 方法签名
-- [ ] 1.2 在 `crates/core/src/db/sqlite.rs` 中实现 `cleanup_tasks_with_filter`：支持 dock_id、start_date、end_date、status、source 筛选
-- [ ] 1.3 实现 `cleanup_tasks_preview` 方法：返回将删除的记录数量但不实际删除（dry_run）
-- [ ] 1.4 修改现有 `cleanup_old_tasks` 保持不变（作为自动清理的兜底策略）
+- [x] 1.1 在 `crates/core/src/repository.rs` 的 `TaskRepository` trait 中新增 `cleanup_tasks_with_filter` 方法签名
+- [x] 1.2 在 `crates/core/src/db/sqlite.rs` 中实现 `cleanup_tasks_with_filter`：支持 dock_id、start_date、end_date、status、source 筛选
+- [x] 1.3 实现 `cleanup_tasks_preview` 方法：返回将删除的记录数量但不实际删除（dry_run）
+- [x] 1.4 修改现有 `cleanup_old_tasks` 保持不变（作为自动清理的兜底策略）
 
 ## 2. 自动清理集成
 
@@ -36,8 +36,8 @@
 
 ## 5. 测试与验证
 
-- [ ] 5.1 编写单元测试：`cleanup_tasks_with_filter` 各筛选参数组合
-- [ ] 5.2 编写单元测试：`cleanup_tasks_preview` 返回正确数量
+- [x] 5.1 编写单元测试：`cleanup_tasks_with_filter` 各筛选参数组合
+- [x] 5.2 编写单元测试：`cleanup_tasks_preview` 返回正确数量
 - [ ] 5.3 编写单元测试：自动清理间隔判断逻辑
 - [ ] 5.4 手动测试：按渡口筛选清理
 - [ ] 5.5 手动测试：按时间范围筛选清理
