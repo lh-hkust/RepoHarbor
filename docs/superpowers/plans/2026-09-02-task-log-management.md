@@ -760,3 +760,50 @@ Expected: PASS
 git add -A
 git commit -m "fix: resolve 3 minor code review issues (M1 M2 M3)"
 ```
+
+---
+
+### Task 10: Third-round minor fixes (N1 N2 N3)
+
+**Base-ref:** 5fcd3b9
+
+**Background:** Third integration code review found 3 Minor non-blocking issues (non-regressions).
+
+**Files allowed to modify:**
+- `frontend/src/components/SettingsView.tsx` — N1, N3
+- `crates/server/tests/scheduler_test.rs` — N2
+- `crates/server/src/routes/settings.rs` — N3 (backend validation)
+
+**Risk signals:** none (UX + test coverage + validation)
+
+- [ ] **Step 1: Fix N1 — Confirm button enabled when preview returns 0**
+
+In `frontend/src/components/SettingsView.tsx`, disable the confirm cleanup button when `logPreviewResult === 0` (not just when null). The button should only be enabled when `logPreviewResult > 0`.
+
+- [ ] **Step 2: Fix N2 — Add test for scheduler error path**
+
+In `crates/server/tests/scheduler_test.rs`, add a test that verifies:
+- When `cleanup_old_tasks` returns an error, `last_log_cleanup` is NOT updated
+- The error is logged (can verify via `tracing` test harness or just verify state)
+
+- [ ] **Step 3: Fix N3 — Add min validation for log_auto_cleanup_interval**
+
+In `frontend/src/components/SettingsView.tsx`: Add `min="60"` attribute to the auto cleanup interval input.
+In `crates/server/src/routes/settings.rs`: Add backend validation — if `log_auto_cleanup_interval < 60`, return error or clamp to 60.
+
+- [ ] **Step 4: Run cargo build + cargo test**
+
+Run: `cargo build && cargo test`
+Expected: All tests PASS
+
+- [ ] **Step 5: Run frontend build**
+
+Run: `cd frontend && npm run build`
+Expected: PASS
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add -A
+git commit -m "fix: resolve 3 minor issues (N1 N2 N3) — button state, test coverage, validation"
+```
