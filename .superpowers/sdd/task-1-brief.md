@@ -1,103 +1,53 @@
-### Task 1: Settings 结构体新增字段
+# Task 1: sqlx 0.8→0.9 升级验证
 
-**Files:**
-- Modify: `crates/core/src/models.rs:177-210` (Settings struct + Default impl)
-- Modify: `crates/core/src/config.rs:15-28` (ConfigSettings struct)
-- Modify: `crates/core/src/config.rs:176-188` (config_to_settings function)
-- Modify: `crates/core/src/db/sqlite.rs:509-519` (export_config ConfigSettings construction)
-- Test: `crates/core/src/models.rs` (inline test module)
+## Files
+- Modify: `Cargo.toml` (workspace dependencies)
+- Modify: `crates/core/src/db/sqlite.rs` (API breaking changes 修复)
+- Modify: `crates/core/src/migrate.rs` (API breaking changes 修复)
+- Modify: 任何因 sqlx 0.9 API 变化而需要修复的文件
 
-**Interfaces:**
-- Produces: `Settings.listen_port: Option<u16>`, `Settings.auto_start: Option<bool>` — 后续 Task 3、5 依赖这些字段
-- Produces: `ConfigSettings.listen_port: Option<u16>`, `ConfigSettings.auto_start: Option<bool>` — 配置导入/导出依赖
+## Interfaces
+- Consumes: 无（首个任务）
+- Produces: sqlx 0.9 编译通过的基础代码库，后续任务在此基础上添加 sea-orm
 
-- [ ] **Step 1: Write the failing test**
+## Steps
 
-在 `crates/core/src/models.rs` 末尾（`Default` impl 之后、`NewSyncItem` 之前）添加测试模块：
+### Step 1: 升级 sqlx 版本
 
-```rust
-#[cfg(test)]
-mod settings_tests {
-    use super::*;
-
-    #[test]
-    fn test_settings_default_has_new_fields() {
-        let s = Settings::default();
-        assert_eq!(s.listen_port, None);
-        assert_eq!(s.auto_start, None);
-    }
-
-    #[test]
-    fn test_settings_with_new_fields() {
-        let s = Settings {
-            listen_port: Some(9090),
-            auto_start: Some(true),
-            ..Settings::default()
-        };
-        assert_eq!(s.listen_port, Some(9090));
-        assert_eq!(s.auto_start, Some(true));
-    }
-}
+修改 `Cargo.toml` line 9:
+```toml
+sqlx = { version = "0.9", features = ["runtime-tokio", "sqlite", "macros", "migrate"] }
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+### Step 2: 编译检查
 
-Run: `cargo test -p repoharbor-core settings_tests -- --nocapture`
-Expected: COMPILE ERROR — `Settings` has no field named `listen_port` / `auto_start`
+Run: `cargo build --workspace`
+Expected: 可能出现 breaking changes 错误，记录错误信息
 
-- [ ] **Step 3: Add fields to Settings struct**
+### Step 3: 修复 breaking changes
 
-在 `crates/core/src/models.rs:177-190`，在 `scheduled_checksum_action` 字段后、闭合 `}` 前添加两个字段：
+检查 sqlx 0.8→0.9 的 API 变化：
+- `sqlx::query()` 返回类型可能变化
+- `Pool` / `PoolOptions` 初始化签名可能变化
+- `FromRow` derive 行为可能变化
+- `migrate!` 宏可能变化
 
-```rust
-    pub listen_port: Option<u16>,
-    pub auto_start: Option<bool>,
-```
+逐文件修复 `crates/core/src/db/sqlite.rs` 和 `crates/core/src/migrate.rs` 中的编译错误。同时检查 `crates/server/` 和 `crates/desktop/` 下是否有直接使用 sqlx 的代码。
 
-- [ ] **Step 4: Update Default impl**
+### Step 4: 全量测试
 
-在 `crates/core/src/models.rs:195-210`，在 `scheduled_checksum_action` 行后添加：
+Run: `cargo test --workspace`
+Expected: 全部测试通过（253+ tests）
 
-```rust
-            listen_port: None,
-            auto_start: None,
-```
-
-- [ ] **Step 5: Update ConfigSettings in config.rs**
-
-在 `crates/core/src/config.rs:15-28`，在 `wizard_completed` 字段后添加：
-
-```rust
-    #[serde(rename = "listenPort")] pub listen_port: Option<u16>,
-    #[serde(rename = "autoStart")] pub auto_start: Option<bool>,
-```
-
-- [ ] **Step 6: Update config_to_settings in config.rs**
-
-在 `crates/core/src/config.rs:176-188`，在 `scheduled_checksum_action` 行后添加：
-
-```rust
-        listen_port: config.settings.listen_port,
-        auto_start: config.settings.auto_start,
-```
-
-- [ ] **Step 7: Update export_config in sqlite.rs**
-
-在 `crates/core/src/db/sqlite.rs:509-519`，在 `wizard_completed` 行后添加新字段到 `ConfigSettings` 构造中：
-
-```rust
-                listen_port: all_settings.get("listen_port").and_then(|v| v.parse().ok()),
-                auto_start: all_settings.get("auto_start").map(|v| v == "true"),
-```
-
-- [ ] **Step 8: Run test to verify it passes**
-
-Run: `cargo test -p repoharbor-core settings_tests -- --nocapture`
-Expected: PASS — 2 tests pass
-
-- [ ] **Step 9: Commit**
+### Step 5: 提交
 
 ```bash
-git add crates/core/src/models.rs crates/core/src/config.rs crates/core/src/db/sqlite.rs
-git commit -m "feat: add listen_port and auto_start fields to Settings struct"
+git add -A
+git commit -m "chore: upgrade sqlx 0.8 to 0.9"
 ```
+
+## Global Constraints
+- 产物语言: zh-CN
+- 直接迁移，不保留 feature flag fallback
+- 每个 task 完成后提交，commit message 使用 conventional commits 格式
+- 不得引入 `format!()` 拼接 SQL

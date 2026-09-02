@@ -1,0 +1,8 @@
+{
+  "openspec_proposal": "openspec/changes/repository-orm-refactoring/proposal.md",
+  "openspec_design": "openspec/changes/repository-orm-refactoring/design.md",
+  "openspec_tasks": "openspec/changes/repository-orm-refactoring/tasks.md",
+  "openspec_delta_spec": "openspec/changes/repository-orm-refactoring/specs/orm-data-layer/spec.md",
+  "handoff_context": "openspec/changes/repository-orm-refactoring/.comet/handoff/design-context.json",
+  "handoff_markdown": "openspec/changes/repository-orm-refactoring/.comet/handoff/design-context.md"
+}

@@ -23,3 +23,5 @@ regex = { workspace = true }
 sha2 = { workspace = true }
 tokio-util = { version = "0.7", features = ["rt"] }
 futures-util = "0.3"
+sea-orm = { workspace = true }
+sea-orm-migration = { workspace = true }
