@@ -1,52 +1,37 @@
-# Progress Ledger: runtime-settings
+# Progress Ledger: repository-orm-refactoring
 
-**Change:** runtime-settings
-**Branch:** feature/20260831/runtime-settings
-**Plan:** docs/superpowers/plans/2026-08-31-runtime-settings.md
-**Design Doc:** docs/superpowers/specs/2026-08-29-runtime-settings-design.md
-**Base-ref:** 8fb76b2
-
-## Task Status
-
-| Task | Description | Status | Commits | Review |
-|------|-------------|--------|---------|--------|
-| 1 | Settings 结构体新增字段 | complete | c578a88 | clean (spec ✅, quality approved, 1 minor noted) |
-| 2 | 开机自启模块 | complete | 2205690 | clean (spec ✅, quality approved, no issues) |
-| 3 | AppState 适配与端口读取 | complete | f5493d8 | clean (spec ✅, quality approved, 1 minor noted) |
-| 4 | 数据路径迁移 | complete | e33e762 | clean (spec ✅, quality approved, 4 minor noted) |
-| 5 | 设置 API 与重启端点 | complete | 4c725b9 | clean (spec ✅, quality approved, 1 important + 3 minor noted) |
-| 6 | 前端类型与 API | complete | b003e44 | clean (spec ✅, quality approved, no issues) |
-| 7 | 前端运行时设置 UI | complete | 7a7bfe3 | clean (no risk signals, no review triggered) |
-| 8 | 编译验证与测试 | complete (auto) | e062b63 | verification only — 229 tests pass, build pass, no risk signals; manual tests (Steps 4-6) deferred to verify phase |
-
-## Final Code Review
-- **Mode:** standard (1 lightweight full-branch review)
-- **Verdict:** APPROVED
-- **Issues:** 1 important (unauthenticated restart — consistent with codebase), 5 minor (edge-case robustness, no data loss)
-- **Assessment:** Well-architected, integrates cleanly, graceful degradation throughout, approved for merge.
-
----
-
-# Progress Ledger: settings-effect-tiers
-
-**Change:** settings-effect-tiers
-**Branch:** feature/20260831/settings-effect-tiers
-**Plan:** docs/superpowers/plans/2026-08-31-settings-effect-tiers.md
-**Design Doc:** docs/superpowers/specs/2026-08-31-settings-effect-tiers-design.md
-**Base-ref:** f4bbcc5
+**Change:** repository-orm-refactoring
+**Branch:** comet/repository-orm-refactoring
+**Plan:** docs/superpowers/plans/2026-09-02-repository-orm-refactoring.md
+**Design Doc:** docs/superpowers/specs/2026-09-02-repository-orm-refactoring-design.md
+**Base-ref:** 18c4c69
 
 ## Task Status
 
 | Task | Description | Status | Commits | Review |
 |------|-------------|--------|---------|--------|
-| 1 | 添加 i18n 文案 | complete | a26dd43 | clean (no risk signals, no review triggered) |
-| 2 | 新增 handleInstantSave + 改造外观标签页 | complete | 32233a3 | clean (no risk signals, no review triggered) |
-| 3 | 拆分 handleSave | complete | 26eb0c2 | clean (no risk signals, no review triggered) |
-| 4 | 程序标签页三层分组布局 | complete | ac9f07d | clean (no risk signals, no review triggered) |
-| 5 | 构建与回归验证 | complete | verification | npm run build ✅, cargo test 229/229 ✅ |
+| 1 | sqlx 0.8→0.9 升级验证 | complete | 68a429c, d0c2340 | clean (spec ✅, quality approved, 1 important fixed: rust-toolchain.toml) |
+| 2 | 添加 sea-orm 依赖 + 模块结构骨架 | pending | | |
+| 3 | 定义 settings 实体 | pending | | |
+| 4 | 创建 sea-orm-migration baseline | pending | | |
+| 5 | 实现 SettingsRepository 试点 | pending | | |
+| 6 | 验证迁移幂等性 | pending | | |
+| 7 | 定义剩余实体模型 | pending | | |
+| 8 | Repository trait 重新设计 | pending | | |
+| 9 | 实现 DockRepository | pending | | |
+| 10 | 实现 GitRepoRepository | pending | | |
+| 11 | 实现 DestinationRepository | pending | | |
+| 12 | 实现 SyncItemRepository | pending | | |
+| 13 | 实现 SyncTaskRepository | pending | | |
+| 14 | 实现 ConfigRepository | pending | | |
+| 15 | 适配路由 handler | pending | | |
+| 16 | 删除死代码和旧实现 | pending | | |
+| 17 | 适配核心测试 | pending | | |
+| 18 | 适配集成测试 | pending | | |
+| 19 | 修复 N+1 查询 | pending | | |
+| 20 | 消除 SQL 重复 + 批量 UPDATE | pending | | |
+| 21 | 删除旧迁移文件和核弹回退 | pending | | |
+| 22 | 全量验证 | pending | | |
 
-## Final Code Review
-- **Mode:** standard (1 lightweight full-branch review)
-- **Verdict:** APPROVED
-- **Issues:** 1 important (concurrent instant save rollback race — accepted: local API, low latency, per spec), 3 minor (no refresh() in handleInstantSave, auto_start uses different pattern, field order change)
-- **Assessment:** Clean spec compliance, correct error handling, no security concerns. Approved for merge.
+## Notes
+- comet state task-checkoff has UTF-8 encoding issues on Windows with Chinese text; checkboxes verified manually
