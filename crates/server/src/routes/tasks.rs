@@ -41,14 +41,49 @@ pub async fn list_tasks(State(state): State<Arc<AppState>>, Query(q): Query<List
     Ok(Json(db.list_filtered(filter, sort, limit, offset).await?))
 }
 
-pub async fn cleanup_logs(State(state): State<Arc<AppState>>, _body: Option<Json<()>>) -> Json<serde_json::Value> {
-    let (retention_days, retention_count) = {
-        let settings = state.settings.read().unwrap();
-        (settings.log_retention_days, settings.log_retention_count)
+#[derive(Debug, Default, serde::Deserialize)]
+pub struct LogCleanupRequest {
+    pub dock_id: Option<String>,
+    pub start_date: Option<String>,
+    pub end_date: Option<String>,
+    pub status: Option<Vec<String>>,
+    pub source: Option<String>,
+    pub dry_run: Option<bool>,
+}
+
+pub async fn cleanup_logs(
+    State(state): State<Arc<AppState>>,
+    body: Option<Json<LogCleanupRequest>>,
+) -> Json<serde_json::Value> {
+    let req = body.map(|b| b.0).unwrap_or_default();
+    let filter = repoharbor_core::models::TaskCleanupFilter {
+        dock_id: req.dock_id,
+        start_date: req.start_date,
+        end_date: req.end_date,
+        status: req.status,
+        source: req.source,
     };
+    let has_filter = filter.dock_id.is_some()
+        || filter.start_date.is_some()
+        || filter.end_date.is_some()
+        || filter.status.is_some()
+        || filter.source.is_some();
     let db: &dyn SyncTaskRepository = &*state.db;
-    let deleted = db.cleanup_old_tasks(retention_days, retention_count).await.unwrap_or(0);
-    Json(serde_json::json!({ "deleted": deleted }))
+
+    if req.dry_run.unwrap_or(false) {
+        let count = db.cleanup_tasks_preview(&filter).await.unwrap_or(0);
+        Json(serde_json::json!({ "would_delete": count }))
+    } else if has_filter {
+        let deleted = db.cleanup_tasks_with_filter(&filter).await.unwrap_or(0);
+        Json(serde_json::json!({ "deleted": deleted }))
+    } else {
+        let (retention_days, retention_count) = {
+            let settings = state.settings.read().unwrap();
+            (settings.log_retention_days, settings.log_retention_count)
+        };
+        let deleted = db.cleanup_old_tasks(retention_days, retention_count).await.unwrap_or(0);
+        Json(serde_json::json!({ "deleted": deleted }))
+    }
 }
 
 #[derive(Serialize)]
