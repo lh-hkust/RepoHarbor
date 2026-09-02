@@ -184,6 +184,7 @@ impl MigrationTrait for M20250902Initial {
         manager
             .create_index(
                 Index::create()
+                    .if_not_exists()
                     .table(RootDirectories::Table)
                     .col(RootDirectories::Path)
                     .unique()
@@ -225,6 +226,7 @@ impl MigrationTrait for M20250902Initial {
         manager
             .create_index(
                 Index::create()
+                    .if_not_exists()
                     .table(FolderGroups::Table)
                     .col(FolderGroups::RootId)
                     .col(FolderGroups::Path)
@@ -360,6 +362,7 @@ impl MigrationTrait for M20250902Initial {
         manager
             .create_index(
                 Index::create()
+                    .if_not_exists()
                     .table(Destinations::Table)
                     .col(Destinations::ItemId)
                     .col(Destinations::RootId)
@@ -561,6 +564,7 @@ impl MigrationTrait for M20250902Initial {
         manager
             .create_index(
                 Index::create()
+                    .if_not_exists()
                     .table(Docks::Table)
                     .col(Docks::RootPath)
                     .unique()
@@ -686,6 +690,7 @@ impl MigrationTrait for M20250902Initial {
         manager
             .create_index(
                 Index::create()
+                    .if_not_exists()
                     .table(SyncTasks::Table)
                     .col(SyncTasks::StartedAt)
                     .name("idx_sync_tasks_started_at")
@@ -696,6 +701,7 @@ impl MigrationTrait for M20250902Initial {
         manager
             .create_index(
                 Index::create()
+                    .if_not_exists()
                     .table(SyncTasks::Table)
                     .col(SyncTasks::DockId)
                     .name("idx_sync_tasks_dock_id")
@@ -706,6 +712,7 @@ impl MigrationTrait for M20250902Initial {
         manager
             .create_index(
                 Index::create()
+                    .if_not_exists()
                     .table(SyncTasks::Table)
                     .col(SyncTasks::Status)
                     .name("idx_sync_tasks_status")
@@ -716,6 +723,7 @@ impl MigrationTrait for M20250902Initial {
         manager
             .create_index(
                 Index::create()
+                    .if_not_exists()
                     .table(SyncTasks::Table)
                     .col(SyncTasks::Source)
                     .name("idx_sync_tasks_source")
@@ -726,6 +734,7 @@ impl MigrationTrait for M20250902Initial {
         manager
             .create_index(
                 Index::create()
+                    .if_not_exists()
                     .table(SyncTasks::Table)
                     .col(SyncTasks::CancelRequested)
                     .name("idx_sync_tasks_cancel_requested")
