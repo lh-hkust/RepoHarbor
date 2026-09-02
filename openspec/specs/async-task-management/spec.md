@@ -2,7 +2,9 @@
 
 ## Purpose
 TBD - created by archiving change async-task-manager. Update Purpose after archive.
+
 ## Requirements
+
 ### Requirement: Async task submission
 The system SHALL accept sync requests and return immediately with HTTP 202 and a task_id, without blocking until sync completion.
 
@@ -68,13 +70,19 @@ The system SHALL manage SyncTask lifecycle through states: `pending` → `runnin
 - **AND** SyncItem transitions: `queued` → `syncing` → `error` (with last_status=`failed`)
 
 ### Requirement: Startup orphan cleanup
-The system SHALL scan for orphaned tasks on server startup and mark them as interrupted.
+
+系统 SHALL scan for orphaned tasks on server startup and mark them as interrupted. 系统 SHALL 在 scheduler tick 中执行自动日志清理，使用 `log_auto_cleanup_interval` 设置控制清理频率。
 
 #### Scenario: Restart with running tasks
 - **WHEN** server starts and finds tasks with status `pending` or `running`
 - **THEN** system updates those tasks to status=`interrupted` with `finished_at=now`
 - **AND** system updates corresponding SyncItems to `current_state=idle`
 - **AND** system logs a warning for each reconciled task
+
+#### Scenario: Automatic log cleanup in scheduler tick
+- **WHEN** scheduler tick 累计时间达到 `log_auto_cleanup_interval` 设置值
+- **THEN** system 执行天数+数量策略日志清理
+- **AND** system 通过 tracing 记录清理的日志数量
 
 ### Requirement: TaskManager trait abstraction
 The system SHALL define a `TaskManager` trait that abstracts task submission, cancellation, and progress subscription, enabling future DB-backed implementations.
@@ -83,4 +91,3 @@ The system SHALL define a `TaskManager` trait that abstracts task submission, ca
 - **WHEN** the server starts with SQLite backend
 - **THEN** system uses `InMemoryTaskManager` which holds running tasks in a `Mutex<HashMap>`
 - **AND** the trait interface remains compatible with a future `DbBackedTaskManager`
-

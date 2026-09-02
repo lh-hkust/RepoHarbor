@@ -2,6 +2,7 @@
 change: task-log-management
 design-doc: docs/superpowers/specs/2026-09-02-task-log-management-design.md
 base-ref: 47d35470e0da2b1fc7ed04e96712023e401bc623
+archived-with: 2026-09-02-task-log-management
 ---
 
 # Task Log Management Implementation Plan
