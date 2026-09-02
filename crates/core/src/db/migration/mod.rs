@@ -1,2 +1,15 @@
 //! Sea-ORM 迁移模块
-//! 后续任务将在此定义数据库迁移脚本
+
+pub mod m20250902_initial;
+
+pub use m20250902_initial::M20250902Initial;
+
+use sea_orm_migration::prelude::*;
+
+pub struct Migrator;
+
+impl MigratorTrait for Migrator {
+    fn migrations() -> Vec<Box<dyn MigrationTrait>> {
+        vec![Box::new(M20250902Initial)]
+    }
+}
