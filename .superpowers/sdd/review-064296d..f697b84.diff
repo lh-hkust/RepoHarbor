@@ -1,0 +1,491 @@
+diff --git a/.superpowers/sdd/task-8-brief.md b/.superpowers/sdd/task-8-brief.md
+index c9be72f..68b64bf 100644
+--- a/.superpowers/sdd/task-8-brief.md
++++ b/.superpowers/sdd/task-8-brief.md
+@@ -1,40 +1,77 @@
+-# Task 8 Brief: 缂栬瘧楠岃瘉涓庢祴璇?+# Task 8: Verify-fail fixes (integration code review issues)
+ 
+-## Context
+-- **Change:** runtime-settings
+-- **Branch:** feature/20260831/runtime-settings
+-- **Base commit:** e062b63
+-- **Plan:** docs/superpowers/plans/2026-08-31-runtime-settings.md (Task 8, lines 1304-1356)
++## Base-ref
++064296d
+ 
+-## Task Type
+-Verification only 鈥?no file changes.
++## Allowed files
++- `crates/core/src/db/sqlite.rs`
++- `crates/server/src/routes/tasks.rs`
++- `frontend/src/i18n.ts`
++- `frontend/src/components/SettingsView.tsx`
++- `crates/core/tests/db_test.rs` (for regression tests)
++- `crates/server/tests/task_log_test.rs` (for integration tests)
+ 
+-## Automated Steps (Steps 1-3)
++## Risk signals
++- security-sensitive (SQL + data loss)
++- public API
+ 
+-### Step 1: Run cargo build --release
+-Run: `cargo build --release -p repoharbor-server`
+-Expected: PASS 鈥?compiles without errors
++## Background
++Verify phase integration code review found 2 CRITICAL + 4 IMPORTANT issues. All must be fixed.
+ 
+-### Step 2: Run cargo test
+-Run: `cargo test`
+-Expected: PASS 鈥?all tests pass (including new tests for port resolution, autostart, location file, migration)
++## Issues to fix
+ 
+-### Step 3: Run frontend build
+-Run: `cd frontend && npm run build`
+-Expected: PASS 鈥?builds without errors
++### C1 (CRITICAL): Empty status array `[]` deletes ALL tasks
+ 
+-## Manual Steps (Steps 4-6) 鈥?Deferred to Verify Phase
++**File:** `crates/server/src/routes/tasks.rs` + `crates/core/src/db/sqlite.rs`
++**Problem:** If API receives `{"status": []}`, `has_filter` is true (status.is_some()), but in SQLite impl, `!statuses.is_empty()` is false, so no `status IN (...)` clause is added. Result: `DELETE FROM sync_tasks WHERE 1=1` 鈥?deletes ALL tasks.
++**Fix:** In the handler, normalize empty status array to None before checking has_filter:
++```rust
++if filter.status.as_ref().map_or(false, |s| s.is_empty()) {
++    filter.status = None;
++}
++```
++**Regression test:** Add test with `{"status": []}` verifying NOT all tasks are deleted.
+ 
+-These steps require a running server and manual UI interaction. They will be deferred to the verify phase.
++### C2 (CRITICAL): end_date filter excludes same-day records
+ 
+-- Step 4: Manual test 鈥?port modification
+-- Step 5: Manual test 鈥?autostart toggle
+-- Step 6: Manual test 鈥?data path migration
++**File:** `crates/core/src/db/sqlite.rs`
++**Problem:** `started_at` is stored as RFC3339 (e.g., `2026-09-02T14:30:00+00:00`). Frontend sends `YYYY-MM-DD` (e.g., `2026-09-02`). SQL `started_at <= ?` with value `2026-09-02` uses lexicographic comparison: `2026-09-02T14:30:00+00:00` > `2026-09-02`, so no records on the end date are matched.
++**Fix:** Append `T23:59:59.999Z` to end_date before binding in both cleanup_tasks_with_filter and cleanup_tasks_preview (or in the shared helper after I4 extraction).
+ 
+-## Risk Signal Self-Report
+-- **No risk signals** 鈥?this is a verification-only task
++### I1 (IMPORTANT): Unit mismatch 鈥?backend stores seconds, UI label says hours
+ 
+-## Constraints
+-- Do NOT modify any files
+-- Run all three automated verification commands
+-- Report results
++**File:** `frontend/src/i18n.ts` + `frontend/src/components/SettingsView.tsx`
++**Problem:** Backend default is 300 seconds (5 min), but i18n label says "hours" and frontend fallback is `?? 24`.
++**Fix:** 
++- In i18n.ts: Change `logAutoCleanupInterval` label from "hours" to "seconds" in both EN and ZH sections
++- In SettingsView.tsx: Change fallback from `?? 24` to `?? 300`
++
++### I2 (IMPORTANT): dry_run with no filter gives misleading preview count
++
++**File:** `crates/server/src/routes/tasks.rs`
++**Problem:** When `dry_run=true` and no filter, handler calls `cleanup_tasks_preview` with empty filter 鈫?`SELECT COUNT(*) FROM sync_tasks WHERE 1=1` 鈥?counts ALL tasks. But actual cleanup (no filter) uses retention-based `cleanup_old_tasks`, which deletes far fewer.
++**Fix:** When `dry_run=true` and `!has_filter`, return `{ would_delete: 0, message: "filter required for preview" }` instead of counting all tasks.
++
++### I3 (IMPORTANT): Database errors silently swallowed
++
++**File:** `crates/server/src/routes/tasks.rs`
++**Problem:** All three branches use `.unwrap_or(0)`. If DB fails, API returns `200 OK` with `{ deleted: 0 }` 鈥?user sees no error.
++**Fix:** Replace `.unwrap_or(0)` with proper error handling. Return `500 Internal Server Error` with error message when DB call fails. Use `Result<Json<serde_json::Value>, AppError>` or return error JSON.
++
++### I4 (IMPORTANT): DRY violation 鈥?60+ lines of SQL construction duplicated
++
++**File:** `crates/core/src/db/sqlite.rs`
++**Problem:** `cleanup_tasks_with_filter` and `cleanup_tasks_preview` have identical filter-to-SQL-clause logic.
++**Fix:** Extract a helper method that builds the `(sql_string, binds)` tuple from `TaskCleanupFilter`. Both methods use this helper, only differing in the SQL operation prefix (`DELETE` vs `SELECT COUNT(*)`).
++
++## TDD requirements
++- Write regression tests FIRST (RED)
++- Then implement fixes (GREEN)
++- Run `cargo test` to verify all tests pass
++- Run `cd frontend && npm run build` to verify frontend compiles
++
++## Commit
++```bash
++git add -A
++git commit -m "fix: resolve 6 code review issues (C1 C2 I1 I2 I3 I4)"
++```
+diff --git a/crates/core/src/db/sqlite.rs b/crates/core/src/db/sqlite.rs
+index 5620f12..a3172e4 100644
+--- a/crates/core/src/db/sqlite.rs
++++ b/crates/core/src/db/sqlite.rs
+@@ -277,60 +277,18 @@ impl SyncTaskRepository for SqliteRepository {
+         Ok(deleted)
+     }
+     async fn cleanup_tasks_with_filter(&self, filter: &crate::models::TaskCleanupFilter) -> Result<u64, DbError> {
+-        let mut sql = String::from("DELETE FROM sync_tasks WHERE 1=1");
+-        let mut has_status = false;
+-        if filter.dock_id.is_some() { sql.push_str(" AND dock_id = ?"); }
+-        if filter.start_date.is_some() { sql.push_str(" AND started_at >= ?"); }
+-        if filter.end_date.is_some() { sql.push_str(" AND started_at <= ?"); }
+-        if let Some(ref statuses) = filter.status {
+-            if !statuses.is_empty() {
+-                let placeholders = vec!["?"; statuses.len()].join(", ");
+-                sql.push_str(&format!(" AND status IN ({})", placeholders));
+-                has_status = true;
+-            }
+-        }
+-        if filter.source.is_some() { sql.push_str(" AND source = ?"); }
+-
++        let (where_clause, binds) = build_cleanup_filter_where(filter);
++        let sql = format!("DELETE FROM sync_tasks WHERE 1=1{}", where_clause);
+         let mut query = sqlx::query(&sql);
+-        if let Some(ref v) = filter.dock_id { query = query.bind(v); }
+-        if let Some(ref v) = filter.start_date { query = query.bind(v); }
+-        if let Some(ref v) = filter.end_date { query = query.bind(v); }
+-        if has_status {
+-            if let Some(ref statuses) = filter.status {
+-                for s in statuses { query = query.bind(s); }
+-            }
+-        }
+-        if let Some(ref v) = filter.source { query = query.bind(v); }
+-
++        for val in &binds { query = query.bind(val); }
+         let result = query.execute(&self.pool).await?;
+         Ok(result.rows_affected())
+     }
+     async fn cleanup_tasks_preview(&self, filter: &crate::models::TaskCleanupFilter) -> Result<i64, DbError> {
+-        let mut sql = String::from("SELECT COUNT(*) as cnt FROM sync_tasks WHERE 1=1");
+-        let mut has_status = false;
+-        if filter.dock_id.is_some() { sql.push_str(" AND dock_id = ?"); }
+-        if filter.start_date.is_some() { sql.push_str(" AND started_at >= ?"); }
+-        if filter.end_date.is_some() { sql.push_str(" AND started_at <= ?"); }
+-        if let Some(ref statuses) = filter.status {
+-            if !statuses.is_empty() {
+-                let placeholders = vec!["?"; statuses.len()].join(", ");
+-                sql.push_str(&format!(" AND status IN ({})", placeholders));
+-                has_status = true;
+-            }
+-        }
+-        if filter.source.is_some() { sql.push_str(" AND source = ?"); }
+-
++        let (where_clause, binds) = build_cleanup_filter_where(filter);
++        let sql = format!("SELECT COUNT(*) as cnt FROM sync_tasks WHERE 1=1{}", where_clause);
+         let mut query = sqlx::query(&sql);
+-        if let Some(ref v) = filter.dock_id { query = query.bind(v); }
+-        if let Some(ref v) = filter.start_date { query = query.bind(v); }
+-        if let Some(ref v) = filter.end_date { query = query.bind(v); }
+-        if has_status {
+-            if let Some(ref statuses) = filter.status {
+-                for s in statuses { query = query.bind(s); }
+-            }
+-        }
+-        if let Some(ref v) = filter.source { query = query.bind(v); }
+-
++        for val in &binds { query = query.bind(val); }
+         let row = query.fetch_one(&self.pool).await?;
+         let count: i64 = row.get("cnt");
+         Ok(count)
+@@ -766,6 +724,42 @@ fn build_task_filter_where(filter: &TaskFilter) -> (String, Vec<String>) {
+     (clauses, vals)
+ }
+ 
++fn build_cleanup_filter_where(filter: &crate::models::TaskCleanupFilter) -> (String, Vec<String>) {
++    let mut clauses = String::new();
++    let mut vals = Vec::new();
++    if let Some(ref dock_id) = filter.dock_id {
++        clauses.push_str(" AND dock_id = ?");
++        vals.push(dock_id.clone());
++    }
++    if let Some(ref start_date) = filter.start_date {
++        clauses.push_str(" AND started_at >= ?");
++        vals.push(start_date.clone());
++    }
++    if let Some(ref end_date) = filter.end_date {
++        clauses.push_str(" AND started_at <= ?");
++        let end_with_time = if end_date.len() == 10 {
++            format!("{}T23:59:59.999Z", end_date)
++        } else {
++            end_date.clone()
++        };
++        vals.push(end_with_time);
++    }
++    if let Some(ref statuses) = filter.status {
++        if !statuses.is_empty() {
++            let placeholders = vec!["?"; statuses.len()].join(", ");
++            clauses.push_str(&format!(" AND status IN ({})", placeholders));
++            for s in statuses {
++                vals.push(s.clone());
++            }
++        }
++    }
++    if let Some(ref source) = filter.source {
++        clauses.push_str(" AND source = ?");
++        vals.push(source.clone());
++    }
++    (clauses, vals)
++}
++
+ fn parse_github_url_parts(url: &str) -> (String, String) {
+     let url = url.trim_end_matches(".git");
+     if let Some(rest) = url.strip_prefix("https://github.com/") {
+diff --git a/crates/core/tests/db_test.rs b/crates/core/tests/db_test.rs
+index fbf1736..9867c47 100644
+--- a/crates/core/tests/db_test.rs
++++ b/crates/core/tests/db_test.rs
+@@ -294,3 +294,15 @@ async fn test_cleanup_tasks_preview_returns_count_without_deleting() {
+     let remaining = SyncTaskRepository::list_by_item(&db, &item.id, 10).await.unwrap();
+     assert_eq!(remaining.len(), 2);
+ }
++
++#[tokio::test]
++async fn test_cleanup_end_date_includes_same_day_records() {
++    let db = setup_test_db().await;
++    let (dock, _repo, item) = setup_item(&db).await;
++    let _t1 = SyncTaskRepository::create(&db, make_new_task(&item.id, &dock.id, "success")).await.unwrap();
++    let _t2 = SyncTaskRepository::create(&db, make_new_task(&item.id, &dock.id, "failed")).await.unwrap();
++    let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
++    let filter = TaskCleanupFilter { end_date: Some(today, ), ..Default::default() };
++    let count = SyncTaskRepository::cleanup_tasks_preview(&db, &filter).await.unwrap();
++    assert_eq!(count, 2, "end_date should include same-day records");
++}
+diff --git a/crates/server/src/routes/tasks.rs b/crates/server/src/routes/tasks.rs
+index 66e2a60..9dbdd5b 100644
+--- a/crates/server/src/routes/tasks.rs
++++ b/crates/server/src/routes/tasks.rs
+@@ -54,15 +54,18 @@ pub struct LogCleanupRequest {
+ pub async fn cleanup_logs(
+     State(state): State<Arc<AppState>>,
+     body: Option<Json<LogCleanupRequest>>,
+-) -> Json<serde_json::Value> {
++) -> Result<Json<serde_json::Value>, ApiError> {
+     let req = body.map(|b| b.0).unwrap_or_default();
+-    let filter = repoharbor_core::models::TaskCleanupFilter {
++    let mut filter = repoharbor_core::models::TaskCleanupFilter {
+         dock_id: req.dock_id,
+         start_date: req.start_date,
+         end_date: req.end_date,
+         status: req.status,
+         source: req.source,
+     };
++    if filter.status.as_ref().map_or(false, |s| s.is_empty()) {
++        filter.status = None;
++    }
+     let has_filter = filter.dock_id.is_some()
+         || filter.start_date.is_some()
+         || filter.end_date.is_some()
+@@ -71,18 +74,21 @@ pub async fn cleanup_logs(
+     let db: &dyn SyncTaskRepository = &*state.db;
+ 
+     if req.dry_run.unwrap_or(false) {
+-        let count = db.cleanup_tasks_preview(&filter).await.unwrap_or(0);
+-        Json(serde_json::json!({ "would_delete": count }))
++        if !has_filter {
++            return Ok(Json(serde_json::json!({ "would_delete": 0, "message": "filter required for preview" })));
++        }
++        let count = db.cleanup_tasks_preview(&filter).await.map_err(ApiError::from)?;
++        Ok(Json(serde_json::json!({ "would_delete": count })))
+     } else if has_filter {
+-        let deleted = db.cleanup_tasks_with_filter(&filter).await.unwrap_or(0);
+-        Json(serde_json::json!({ "deleted": deleted }))
++        let deleted = db.cleanup_tasks_with_filter(&filter).await.map_err(ApiError::from)?;
++        Ok(Json(serde_json::json!({ "deleted": deleted })))
+     } else {
+         let (retention_days, retention_count) = {
+             let settings = state.settings.read().unwrap();
+             (settings.log_retention_days, settings.log_retention_count)
+         };
+-        let deleted = db.cleanup_old_tasks(retention_days, retention_count).await.unwrap_or(0);
+-        Json(serde_json::json!({ "deleted": deleted }))
++        let deleted = db.cleanup_old_tasks(retention_days, retention_count).await.map_err(ApiError::from)?;
++        Ok(Json(serde_json::json!({ "deleted": deleted })))
+     }
+ }
+ 
+diff --git a/crates/server/tests/task_log_test.rs b/crates/server/tests/task_log_test.rs
+index 957912f..628883d 100644
+--- a/crates/server/tests/task_log_test.rs
++++ b/crates/server/tests/task_log_test.rs
+@@ -2,7 +2,7 @@ use axum::body::Body;
+ use axum::http::{Request, StatusCode};
+ use repoharbor_core::db::SqliteRepository;
+ use repoharbor_core::models::*;
+-use repoharbor_core::repository::{DatabaseRepository, DockRepository, GitRepoRepository, SyncItemRepository};
++use repoharbor_core::repository::{DatabaseRepository, DockRepository, GitRepoRepository, SyncItemRepository, SyncTaskRepository};
+ use repoharbor_server::routes;
+ use repoharbor_server::state::AppState;
+ use std::collections::HashMap;
+@@ -128,3 +128,72 @@ async fn test_cleanup_with_filter_returns_deleted() {
+     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+     assert!(json.get("deleted").is_some(), "response should contain 'deleted' key, got: {:?}", json);
+ }
++
++#[tokio::test]
++async fn test_cleanup_empty_status_array_does_not_delete_all() {
++    let state = setup_test_state().await;
++    let db = &*state.db;
++    let dock = DockRepository::list(db).await.unwrap().into_iter().next().unwrap();
++    let item = SyncItemRepository::list(db, repoharbor_core::models::ItemFilter::default()).await.unwrap().into_iter().next().unwrap();
++    let _t1 = SyncTaskRepository::create(db, repoharbor_core::models::NewSyncTask {
++        sync_item_id: item.id.clone(),
++        dock_id: Some(dock.id.clone()),
++        status: "success".to_string(),
++        commit: None, files_added: 0, files_modified: 0, files_deleted: 0,
++        error_message: None, error_category: None, source: "manual".to_string(),
++    }).await.unwrap();
++    let _t2 = SyncTaskRepository::create(db, repoharbor_core::models::NewSyncTask {
++        sync_item_id: item.id.clone(),
++        dock_id: Some(dock.id.clone()),
++        status: "failed".to_string(),
++        commit: None, files_added: 0, files_modified: 0, files_deleted: 0,
++        error_message: None, error_category: None, source: "manual".to_string(),
++    }).await.unwrap();
++
++    let app = routes::create_router(state.clone());
++
++    let response = app
++        .oneshot(
++            Request::builder()
++                .method("POST")
++                .uri("/api/logs/cleanup")
++                .header("content-type", "application/json")
++                .body(Body::from(r#"{"status": []}"#))
++                .unwrap(),
++        )
++        .await
++        .unwrap();
++    assert_eq!(response.status(), StatusCode::OK);
++    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
++    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
++    let deleted = json.get("deleted").and_then(|v| v.as_u64()).unwrap_or(999);
++    assert_eq!(deleted, 0, "empty status array should not delete any tasks, got deleted={}", deleted);
++
++    let tasks = SyncTaskRepository::list_by_item(db, &item.id, 100).await.unwrap();
++    assert_eq!(tasks.len(), 2, "both tasks should still exist after cleanup with empty status");
++}
++
++#[tokio::test]
++async fn test_cleanup_dry_run_no_filter_returns_zero() {
++    let state = setup_test_state().await;
++    let app = routes::create_router(state.clone());
++
++    let response = app
++        .oneshot(
++            Request::builder()
++                .method("POST")
++                .uri("/api/logs/cleanup")
++                .header("content-type", "application/json")
++                .body(Body::from(r#"{"dry_run": true}"#))
++                .unwrap(),
++        )
++        .await
++        .unwrap();
++    assert_eq!(response.status(), StatusCode::OK);
++    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
++    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
++    let would_delete = json.get("would_delete").and_then(|v| v.as_u64()).unwrap_or(999);
++    assert_eq!(would_delete, 0, "dry_run with no filter should return 0, not count all");
++    let message = json.get("message").and_then(|v| v.as_str()).unwrap_or("");
++    assert!(message.contains("filter required"), "should have filter required message, got: {}", message);
++}
+diff --git a/frontend/dist/index.html b/frontend/dist/index.html
+index f8b3f33..6a44c69 100644
+--- a/frontend/dist/index.html
++++ b/frontend/dist/index.html
+@@ -4,7 +4,7 @@
+     <meta charset="UTF-8" />
+     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+     <title>RepoHarbor</title>
+-    <script type="module" crossorigin src="/assets/index-hyoFQ8a_.js"></script>
++    <script type="module" crossorigin src="/assets/index-BSWCNues.js"></script>
+     <link rel="stylesheet" crossorigin href="/assets/index-DTA2xrId.css">
+   </head>
+   <body>
+diff --git a/frontend/src/components/SettingsView.tsx b/frontend/src/components/SettingsView.tsx
+index cf0aca2..7a2b038 100644
+--- a/frontend/src/components/SettingsView.tsx
++++ b/frontend/src/components/SettingsView.tsx
+@@ -681,7 +681,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
+                 <h4 className="mb-4" style={{ fontSize: 'var(--font-size-sm)', fontWeight: 600, color: 'var(--text-secondary)' }}>{t('tierSaveRequired')}</h4>
+                 <div className="form-row">
+                   <label className="form-label">{t('logAutoCleanupInterval')}</label>
+-                  <input className="input" type="number" value={settings.log_auto_cleanup_interval ?? 24} onChange={e => setSettings({ ...settings, log_auto_cleanup_interval: Number(e.target.value) })} />
++                  <input className="input" type="number" value={settings.log_auto_cleanup_interval ?? 300} onChange={e => setSettings({ ...settings, log_auto_cleanup_interval: Number(e.target.value) })} />
+                 </div>
+                 <div className="form-row">
+                   <label className="form-label">{t('logRetentionDays')}</label>
+diff --git a/frontend/src/i18n.ts b/frontend/src/i18n.ts
+index fd024e4..d35c0e6 100644
+--- a/frontend/src/i18n.ts
++++ b/frontend/src/i18n.ts
+@@ -335,7 +335,7 @@ export const translations = {
+     logSource: 'Source',
+     logPreviewCleanup: 'Preview Cleanup',
+     logConfirmCleanup: 'Confirm Cleanup',
+-    logAutoCleanupInterval: 'Auto Cleanup Interval (hours)',
++    logAutoCleanupInterval: 'Auto Cleanup Interval (seconds)',
+     logWouldDelete: 'Would delete {count} logs',
+     logCleanedUp: 'Cleaned up {count} logs',
+     logAllDocks: 'All Docks',
+@@ -680,7 +680,7 @@ export const translations = {
+     logSource: '鏉ユ簮',
+     logPreviewCleanup: '棰勮娓呯悊',
+     logConfirmCleanup: '纭娓呯悊',
+-    logAutoCleanupInterval: '鑷姩娓呯悊闂撮殧锛堝皬鏃讹級',
++    logAutoCleanupInterval: '鑷姩娓呯悊闂撮殧锛堢锛?,
+     logWouldDelete: '灏嗗垹闄?{count} 鏉℃棩蹇?,
+     logCleanedUp: '宸叉竻鐞?{count} 鏉℃棩蹇?,
+     logAllDocks: '鍏ㄩ儴娓″彛',
+diff --git a/openspec/changes/task-log-management/.comet.yaml b/openspec/changes/task-log-management/.comet.yaml
+index 82f2aa6..36eaabe 100644
+--- a/openspec/changes/task-log-management/.comet.yaml
++++ b/openspec/changes/task-log-management/.comet.yaml
+@@ -8,12 +8,12 @@ subagent_dispatch: confirmed
+ tdd_mode: tdd
+ review_mode: standard
+ isolation: current
+-verify_mode: null
++verify_mode: full
+ auto_transition: true
+ base_ref: 77f67d8f4614ecb84a370ce0c179abbb04a0cb42
+ design_doc: docs/superpowers/specs/2026-09-02-task-log-management-design.md
+ plan: docs/superpowers/plans/2026-09-02-task-log-management.md
+-verify_result: pending
++verify_result: fail
+ verification_report: null
+ branch_status: pending
+ created_at: 2026-08-28
+@@ -26,5 +26,5 @@ classic_profile: full
+ classic_migration: 1
+ run_id: 087d1b44-3114-4cbe-99cf-ad0ee4d9810b
+ bound_branch: main
+-verify_failures: 0
++verify_failures: 1
+ archive_confirmation: null
+diff --git a/openspec/changes/task-log-management/.comet/run-state.json b/openspec/changes/task-log-management/.comet/run-state.json
+index 58553ee..ca241b9 100644
+--- a/openspec/changes/task-log-management/.comet/run-state.json
++++ b/openspec/changes/task-log-management/.comet/run-state.json
+@@ -4,8 +4,8 @@
+   "skillVersion": "1",
+   "skillHash": "9bd4ffab011ae18aef91dc0db336ffc12d454b513229178c15b8b75d50930ba1",
+   "orchestration": "deterministic",
+-  "currentStep": "full.build.configure",
+-  "iteration": 4,
++  "currentStep": "full.build.fix",
++  "iteration": 6,
+   "pending": null,
+   "pendingRef": ".comet/pending-action.json",
+   "trajectoryRef": ".comet/trajectory.jsonl",
+diff --git a/openspec/changes/task-log-management/.comet/state-events.jsonl b/openspec/changes/task-log-management/.comet/state-events.jsonl
+index b265fc8..9994b52 100644
+--- a/openspec/changes/task-log-management/.comet/state-events.jsonl
++++ b/openspec/changes/task-log-management/.comet/state-events.jsonl
+@@ -1,2 +1,4 @@
+ {"schemaVersion":1,"timestamp":"2026-08-28T08:18:55.060Z","change":"task-log-management","event":"open-complete","source":"comet-guard","from":{"workflow":"full","language":"zh-CN","phase":"open","contextCompression":"off","buildMode":null,"buildPause":null,"subagentDispatch":null,"tddMode":null,"reviewMode":"standard","isolation":null,"verifyMode":null,"autoTransition":true,"baseRef":"77f67d8f4614ecb84a370ce0c179abbb04a0cb42","designDoc":null,"plan":null,"verifyResult":"pending","verificationReport":null,"branchStatus":"pending","createdAt":"2026-08-28","verifiedAt":null,"archived":false,"directOverride":null,"handoffContext":null,"handoffHash":null,"classicProfile":"full","classicMigration":1},"to":{"workflow":"full","language":"zh-CN","phase":"design","contextCompression":"off","buildMode":null,"buildPause":null,"subagentDispatch":null,"tddMode":null,"reviewMode":"standard","isolation":null,"verifyMode":null,"autoTransition":true,"baseRef":"77f67d8f4614ecb84a370ce0c179abbb04a0cb42","designDoc":null,"plan":null,"verifyResult":"pending","verificationReport":null,"branchStatus":"pending","createdAt":"2026-08-28","verifiedAt":null,"archived":false,"directOverride":null,"handoffContext":null,"handoffHash":null,"classicProfile":"full","classicMigration":1},"effects":[{"field":"phase","from":"open","to":"design"}]}
+ {"schemaVersion":1,"timestamp":"2026-09-02T04:05:16.780Z","change":"task-log-management","event":"design-complete","source":"comet-guard","from":{"workflow":"full","language":"zh-CN","phase":"design","contextCompression":"off","buildMode":null,"buildPause":null,"subagentDispatch":null,"tddMode":null,"reviewMode":"standard","isolation":null,"boundBranch":null,"verifyMode":null,"autoTransition":true,"baseRef":"77f67d8f4614ecb84a370ce0c179abbb04a0cb42","designDoc":"docs/superpowers/specs/2026-09-02-task-log-management-design.md","plan":null,"verifyResult":"pending","verifyFailures":0,"verificationReport":null,"branchStatus":"pending","createdAt":"2026-08-28","verifiedAt":null,"archiveConfirmation":null,"archived":false,"directOverride":null,"handoffContext":"openspec/changes/task-log-management/.comet/handoff/design-context.json","handoffHash":"2b3d28c4107c221720be583aaf794adc8a8628c90e92d53c00dcaccdf690ba63","classicProfile":"full","classicMigration":1},"to":{"workflow":"full","language":"zh-CN","phase":"build","contextCompression":"off","buildMode":null,"buildPause":null,"subagentDispatch":null,"tddMode":null,"reviewMode":"standard","isolation":null,"boundBranch":null,"verifyMode":null,"autoTransition":true,"baseRef":"77f67d8f4614ecb84a370ce0c179abbb04a0cb42","designDoc":"docs/superpowers/specs/2026-09-02-task-log-management-design.md","plan":null,"verifyResult":"pending","verifyFailures":0,"verificationReport":null,"branchStatus":"pending","createdAt":"2026-08-28","verifiedAt":null,"archiveConfirmation":null,"archived":false,"directOverride":null,"handoffContext":"openspec/changes/task-log-management/.comet/handoff/design-context.json","handoffHash":"2b3d28c4107c221720be583aaf794adc8a8628c90e92d53c00dcaccdf690ba63","classicProfile":"full","classicMigration":1},"effects":[{"field":"phase","from":"design","to":"build"}]}
++{"schemaVersion":1,"timestamp":"2026-09-02T08:05:12.669Z","change":"task-log-management","event":"build-complete","source":"comet-guard","from":{"workflow":"full","language":"zh-CN","phase":"build","contextCompression":"off","buildMode":"subagent-driven-development","buildPause":null,"subagentDispatch":"confirmed","tddMode":"tdd","reviewMode":"standard","isolation":"current","boundBranch":"main","verifyMode":null,"autoTransition":true,"baseRef":"77f67d8f4614ecb84a370ce0c179abbb04a0cb42","designDoc":"docs/superpowers/specs/2026-09-02-task-log-management-design.md","plan":"docs/superpowers/plans/2026-09-02-task-log-management.md","verifyResult":"pending","verifyFailures":0,"verificationReport":null,"branchStatus":"pending","createdAt":"2026-08-28","verifiedAt":null,"archiveConfirmation":null,"archived":false,"directOverride":null,"handoffContext":"openspec/changes/task-log-management/.comet/handoff/design-context.json","handoffHash":"2b3d28c4107c221720be583aaf794adc8a8628c90e92d53c00dcaccdf690ba63","classicProfile":"full","classicMigration":1},"to":{"workflow":"full","language":"zh-CN","phase":"verify","contextCompression":"off","buildMode":"subagent-driven-development","buildPause":null,"subagentDispatch":"confirmed","tddMode":"tdd","reviewMode":"standard","isolation":"current","boundBranch":"main","verifyMode":null,"autoTransition":true,"baseRef":"77f67d8f4614ecb84a370ce0c179abbb04a0cb42","designDoc":"docs/superpowers/specs/2026-09-02-task-log-management-design.md","plan":"docs/superpowers/plans/2026-09-02-task-log-management.md","verifyResult":"pending","verifyFailures":0,"verificationReport":null,"branchStatus":"pending","createdAt":"2026-08-28","verifiedAt":null,"archiveConfirmation":null,"archived":false,"directOverride":null,"handoffContext":"openspec/changes/task-log-management/.comet/handoff/design-context.json","handoffHash":"2b3d28c4107c221720be583aaf794adc8a8628c90e92d53c00dcaccdf690ba63","classicProfile":"full","classicMigration":1},"effects":[{"field":"phase","from":"build","to":"verify"}]}
++{"schemaVersion":1,"timestamp":"2026-09-02T08:24:03.019Z","change":"task-log-management","event":"verify-fail","source":"comet-state","from":{"workflow":"full","language":"zh-CN","phase":"verify","contextCompression":"off","buildMode":"subagent-driven-development","buildPause":null,"subagentDispatch":"confirmed","tddMode":"tdd","reviewMode":"standard","isolation":"current","boundBranch":"main","verifyMode":"full","autoTransition":true,"baseRef":"77f67d8f4614ecb84a370ce0c179abbb04a0cb42","designDoc":"docs/superpowers/specs/2026-09-02-task-log-management-design.md","plan":"docs/superpowers/plans/2026-09-02-task-log-management.md","verifyResult":"pending","verifyFailures":0,"verificationReport":null,"branchStatus":"pending","createdAt":"2026-08-28","verifiedAt":null,"archiveConfirmation":null,"archived":false,"directOverride":null,"handoffContext":"openspec/changes/task-log-management/.comet/handoff/design-context.json","handoffHash":"2b3d28c4107c221720be583aaf794adc8a8628c90e92d53c00dcaccdf690ba63","classicProfile":"full","classicMigration":1},"to":{"workflow":"full","language":"zh-CN","phase":"build","contextCompression":"off","buildMode":"subagent-driven-development","buildPause":null,"subagentDispatch":"confirmed","tddMode":"tdd","reviewMode":"standard","isolation":"current","boundBranch":"main","verifyMode":"full","autoTransition":true,"baseRef":"77f67d8f4614ecb84a370ce0c179abbb04a0cb42","designDoc":"docs/superpowers/specs/2026-09-02-task-log-management-design.md","plan":"docs/superpowers/plans/2026-09-02-task-log-management.md","verifyResult":"fail","verifyFailures":1,"verificationReport":null,"branchStatus":"pending","createdAt":"2026-08-28","verifiedAt":null,"archiveConfirmation":null,"archived":false,"directOverride":null,"handoffContext":"openspec/changes/task-log-management/.comet/handoff/design-context.json","handoffHash":"2b3d28c4107c221720be583aaf794adc8a8628c90e92d53c00dcaccdf690ba63","classicProfile":"full","classicMigration":1},"effects":[{"field":"verifyResult","from":"pending","to":"fail"},{"field":"verifyFailures","from":0,"to":1},{"field":"phase","from":"verify","to":"build"}]}
+diff --git a/openspec/changes/task-log-management/.comet/trajectory.jsonl b/openspec/changes/task-log-management/.comet/trajectory.jsonl
+index 2385853..b7a71f6 100644
+--- a/openspec/changes/task-log-management/.comet/trajectory.jsonl
++++ b/openspec/changes/task-log-management/.comet/trajectory.jsonl
+@@ -4,3 +4,5 @@
+ {"sequence":4,"timestamp":"2026-09-02T03:01:57.106Z","type":"state_transitioned","runId":"087d1b44-3114-4cbe-99cf-ad0ee4d9810b","data":{"kind":"classic-handoff","fromStep":"full.design.handoff","toStep":"full.design.document","actionId":"classic-handoff:aacf1f31e4698d0fddd1f5accac06d60918247e10f9eb21a831800747b909964"}}
+ {"sequence":5,"timestamp":"2026-09-02T04:05:16.760Z","type":"state_transitioned","runId":"087d1b44-3114-4cbe-99cf-ad0ee4d9810b","data":{"kind":"classic","fromStep":"full.design.document","toStep":"full.build.plan","event":"design-complete","phase":"design","source":"comet-guard"}}
+ {"sequence":6,"timestamp":"2026-09-02T04:17:54.870Z","type":"state_transitioned","runId":"087d1b44-3114-4cbe-99cf-ad0ee4d9810b","data":{"kind":"classic-config","field":"plan","fromStep":"full.build.plan","toStep":"full.build.configure"}}
++{"sequence":7,"timestamp":"2026-09-02T08:05:12.648Z","type":"state_transitioned","runId":"087d1b44-3114-4cbe-99cf-ad0ee4d9810b","data":{"kind":"classic","fromStep":"full.build.configure","toStep":"full.verify.run","event":"build-complete","phase":"build","source":"comet-guard"}}
++{"sequence":8,"timestamp":"2026-09-02T08:24:03.002Z","type":"state_transitioned","runId":"087d1b44-3114-4cbe-99cf-ad0ee4d9810b","data":{"kind":"classic","fromStep":"full.verify.run","toStep":"full.build.fix","event":"verify-fail","source":"comet-state"}}
