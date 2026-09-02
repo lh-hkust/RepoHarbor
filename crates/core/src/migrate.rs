@@ -3,7 +3,8 @@ use sqlx::Row;
 use tracing;
 
 async fn ensure_column_exists(pool: &SqlitePool, table: &str, column: &str) -> bool {
-    let result = sqlx::query(&format!("PRAGMA table_info({})", table))
+    let result = sqlx::query("SELECT name FROM pragma_table_info(?)")
+        .bind(table)
         .fetch_all(pool)
         .await;
     match result {
@@ -75,11 +76,11 @@ async fn run_data_migration_v3(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     ];
     for (table, ddl) in &table_defs {
         let exists: Option<i64> = sqlx::query_scalar(
-            &format!("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='{}'", table)
-        ).fetch_one(pool).await?;
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?"
+        ).bind(table).fetch_one(pool).await?;
         if exists.unwrap_or(0) == 0 {
             tracing::info!(table, "creating missing domain table");
-            sqlx::query(ddl).execute(pool).await?;
+            sqlx::query(*ddl).execute(pool).await?;
         }
     }
     // Ensure dock_id/repo_id columns exist on sync_items
