@@ -1,0 +1,58 @@
+use async_trait::async_trait;
+use sea_orm::*;
+use std::collections::HashMap;
+
+use crate::db::entity::setting;
+use crate::error::DbError;
+use crate::repository::SettingsRepository;
+
+pub struct SettingsRepo {
+    db: DatabaseConnection,
+}
+
+impl SettingsRepo {
+    pub fn new(db: DatabaseConnection) -> Self {
+        Self { db }
+    }
+}
+
+#[async_trait]
+impl SettingsRepository for SettingsRepo {
+    async fn get(&self, key: &str) -> Result<Option<String>, DbError> {
+        let row = setting::Entity::find()
+            .filter(setting::Column::Key.eq(key))
+            .one(&self.db)
+            .await?;
+        Ok(row.map(|m| m.value))
+    }
+
+    async fn set(&self, key: &str, value: &str) -> Result<(), DbError> {
+        let existing = setting::Entity::find()
+            .filter(setting::Column::Key.eq(key))
+            .one(&self.db)
+            .await?;
+
+        match existing {
+            Some(model) => {
+                let mut active: setting::ActiveModel = model.into();
+                active.value = Set(value.to_string());
+                active.updated_at = Set(chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string());
+                active.update(&self.db).await?;
+            }
+            None => {
+                let active = setting::ActiveModel {
+                    key: Set(key.to_string()),
+                    value: Set(value.to_string()),
+                    updated_at: Set(chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string()),
+                };
+                setting::Entity::insert(active).exec(&self.db).await?;
+            }
+        }
+        Ok(())
+    }
+
+    async fn get_all(&self) -> Result<HashMap<String, String>, DbError> {
+        let rows = setting::Entity::find().all(&self.db).await?;
+        Ok(rows.into_iter().map(|m| (m.key, m.value)).collect())
+    }
+}

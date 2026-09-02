@@ -1,2 +1,5 @@
 //! Sea-ORM 仓库层模块
 //! 后续任务将在此实现基于 sea-orm 的数据访问逻辑
+
+pub mod settings;
+pub use settings::SettingsRepo;
