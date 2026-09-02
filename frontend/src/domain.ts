@@ -76,6 +76,15 @@ export interface ReleaseFilter {
   platforms: string[]; architectures?: string[]; formats: string[]; keep_versions: number;
   include_patterns: string[]; exclude_patterns: string[]; checksum_protection: boolean;
 }
+export interface LogCleanupFilter {
+  dock_id?: string;
+  start_date?: string;
+  end_date?: string;
+  status?: string[];
+  source?: string;
+  dry_run?: boolean;
+}
+
 export interface Settings {
   default_proxy: string | null; cache_ttl_days: number;
   db_path: string | null; pause_timeout_hours: number;
@@ -84,6 +93,7 @@ export interface Settings {
   llm_endpoint: string | null; llm_api_format: string | null;
   language: string | null; font_size: string | null;
   log_retention_days: number; log_retention_count: number;
+  log_auto_cleanup_interval: number;
   wizard_completed: string | null;
   scheduled_checksum_action: string | null;
   listen_port: number | null;
