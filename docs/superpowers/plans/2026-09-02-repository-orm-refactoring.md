@@ -210,7 +210,7 @@ git commit -m "feat: add settings entity for sea-orm"
 - Consumes: Task 2 的 migration 模块
 - Produces: `migration::M20250902Initial` 迁移结构体，可对空数据库执行全部建表
 
-- [ ] **Step 1: 创建 baseline 迁移**
+- [x] **Step 1: 创建 baseline 迁移**
 
 创建 `crates/core/src/db/migration/m20250902_initial.rs`:
 ```rust
@@ -267,12 +267,12 @@ impl MigratorTrait for Migrator {
 }
 ```
 
-- [ ] **Step 2: 编译验证**
+- [x] **Step 2: 编译验证**
 
 Run: `cargo build -p repoharbor-core`
 Expected: PASS
 
-- [ ] **Step 3: 提交**
+- [x] **Step 3: 提交**
 
 ```bash
 git add -A
