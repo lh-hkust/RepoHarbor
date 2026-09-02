@@ -54,15 +54,18 @@ pub struct LogCleanupRequest {
 pub async fn cleanup_logs(
     State(state): State<Arc<AppState>>,
     body: Option<Json<LogCleanupRequest>>,
-) -> Json<serde_json::Value> {
+) -> Result<Json<serde_json::Value>, ApiError> {
     let req = body.map(|b| b.0).unwrap_or_default();
-    let filter = repoharbor_core::models::TaskCleanupFilter {
+    let mut filter = repoharbor_core::models::TaskCleanupFilter {
         dock_id: req.dock_id,
         start_date: req.start_date,
         end_date: req.end_date,
         status: req.status,
         source: req.source,
     };
+    if filter.status.as_ref().map_or(false, |s| s.is_empty()) {
+        filter.status = None;
+    }
     let has_filter = filter.dock_id.is_some()
         || filter.start_date.is_some()
         || filter.end_date.is_some()
@@ -71,18 +74,21 @@ pub async fn cleanup_logs(
     let db: &dyn SyncTaskRepository = &*state.db;
 
     if req.dry_run.unwrap_or(false) {
-        let count = db.cleanup_tasks_preview(&filter).await.unwrap_or(0);
-        Json(serde_json::json!({ "would_delete": count }))
+        if !has_filter {
+            return Ok(Json(serde_json::json!({ "would_delete": 0, "message": "filter required for preview" })));
+        }
+        let count = db.cleanup_tasks_preview(&filter).await.map_err(ApiError::from)?;
+        Ok(Json(serde_json::json!({ "would_delete": count })))
     } else if has_filter {
-        let deleted = db.cleanup_tasks_with_filter(&filter).await.unwrap_or(0);
-        Json(serde_json::json!({ "deleted": deleted }))
+        let deleted = db.cleanup_tasks_with_filter(&filter).await.map_err(ApiError::from)?;
+        Ok(Json(serde_json::json!({ "deleted": deleted })))
     } else {
         let (retention_days, retention_count) = {
             let settings = state.settings.read().unwrap();
             (settings.log_retention_days, settings.log_retention_count)
         };
-        let deleted = db.cleanup_old_tasks(retention_days, retention_count).await.unwrap_or(0);
-        Json(serde_json::json!({ "deleted": deleted }))
+        let deleted = db.cleanup_old_tasks(retention_days, retention_count).await.map_err(ApiError::from)?;
+        Ok(Json(serde_json::json!({ "deleted": deleted })))
     }
 }
 

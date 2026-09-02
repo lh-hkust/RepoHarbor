@@ -2,7 +2,7 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use repoharbor_core::db::SqliteRepository;
 use repoharbor_core::models::*;
-use repoharbor_core::repository::{DatabaseRepository, DockRepository, GitRepoRepository, SyncItemRepository};
+use repoharbor_core::repository::{DatabaseRepository, DockRepository, GitRepoRepository, SyncItemRepository, SyncTaskRepository};
 use repoharbor_server::routes;
 use repoharbor_server::state::AppState;
 use std::collections::HashMap;
@@ -127,4 +127,73 @@ async fn test_cleanup_with_filter_returns_deleted() {
     let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert!(json.get("deleted").is_some(), "response should contain 'deleted' key, got: {:?}", json);
+}
+
+#[tokio::test]
+async fn test_cleanup_empty_status_array_does_not_delete_all() {
+    let state = setup_test_state().await;
+    let db = &*state.db;
+    let dock = DockRepository::list(db).await.unwrap().into_iter().next().unwrap();
+    let item = SyncItemRepository::list(db, repoharbor_core::models::ItemFilter::default()).await.unwrap().into_iter().next().unwrap();
+    let _t1 = SyncTaskRepository::create(db, repoharbor_core::models::NewSyncTask {
+        sync_item_id: item.id.clone(),
+        dock_id: Some(dock.id.clone()),
+        status: "success".to_string(),
+        commit: None, files_added: 0, files_modified: 0, files_deleted: 0,
+        error_message: None, error_category: None, source: "manual".to_string(),
+    }).await.unwrap();
+    let _t2 = SyncTaskRepository::create(db, repoharbor_core::models::NewSyncTask {
+        sync_item_id: item.id.clone(),
+        dock_id: Some(dock.id.clone()),
+        status: "failed".to_string(),
+        commit: None, files_added: 0, files_modified: 0, files_deleted: 0,
+        error_message: None, error_category: None, source: "manual".to_string(),
+    }).await.unwrap();
+
+    let app = routes::create_router(state.clone());
+
+    let response = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/logs/cleanup")
+                .header("content-type", "application/json")
+                .body(Body::from(r#"{"status": []}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let deleted = json.get("deleted").and_then(|v| v.as_u64()).unwrap_or(999);
+    assert_eq!(deleted, 0, "empty status array should not delete any tasks, got deleted={}", deleted);
+
+    let tasks = SyncTaskRepository::list_by_item(db, &item.id, 100).await.unwrap();
+    assert_eq!(tasks.len(), 2, "both tasks should still exist after cleanup with empty status");
+}
+
+#[tokio::test]
+async fn test_cleanup_dry_run_no_filter_returns_zero() {
+    let state = setup_test_state().await;
+    let app = routes::create_router(state.clone());
+
+    let response = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/logs/cleanup")
+                .header("content-type", "application/json")
+                .body(Body::from(r#"{"dry_run": true}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let would_delete = json.get("would_delete").and_then(|v| v.as_u64()).unwrap_or(999);
+    assert_eq!(would_delete, 0, "dry_run with no filter should return 0, not count all");
+    let message = json.get("message").and_then(|v| v.as_str()).unwrap_or("");
+    assert!(message.contains("filter required"), "should have filter required message, got: {}", message);
 }
