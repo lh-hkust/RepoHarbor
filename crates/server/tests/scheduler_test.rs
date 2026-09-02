@@ -58,6 +58,7 @@ async fn setup_test_state(max_concurrent: usize, scheduler_enabled: bool) -> Arc
         task_manager,
         dock_migration_locks,
         shutdown_flag: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        last_log_cleanup: Arc::new(std::sync::Mutex::new(None)),
     })
 }
 
@@ -80,4 +81,12 @@ async fn test_scheduler_tick_no_permits() {
     let state = setup_test_state(0, true).await;
     scheduler_tick(&state).await;
     assert_eq!(state.task_manager.running_count().await, 0);
+}
+
+#[tokio::test]
+async fn test_scheduler_tick_triggers_auto_cleanup() {
+    let state = setup_test_state(4, true).await;
+    assert!(state.last_log_cleanup.lock().unwrap().is_none());
+    scheduler_tick(&state).await;
+    assert!(state.last_log_cleanup.lock().unwrap().is_some());
 }

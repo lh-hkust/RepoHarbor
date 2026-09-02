@@ -185,6 +185,8 @@ pub struct Settings {
     pub log_retention_days: u32,
     #[serde(default = "default_log_retention_count")]
     pub log_retention_count: u32,
+    #[serde(default = "default_log_auto_cleanup_interval")]
+    pub log_auto_cleanup_interval: u32,
     pub wizard_completed: Option<String>,
     pub scheduled_checksum_action: Option<String>,
     pub listen_port: Option<u16>,
@@ -193,6 +195,7 @@ pub struct Settings {
 
 fn default_log_retention_days() -> u32 { 30 }
 fn default_log_retention_count() -> u32 { 1000 }
+fn default_log_auto_cleanup_interval() -> u32 { 300 }
 
 impl Default for Settings {
     fn default() -> Self {
@@ -205,6 +208,7 @@ impl Default for Settings {
             language: None, font_size: None,
             log_retention_days: 30,
             log_retention_count: 1000,
+            log_auto_cleanup_interval: 300,
             wizard_completed: None,
             scheduled_checksum_action: Some("skip_mismatched".to_string()),
             listen_port: None,
@@ -242,6 +246,12 @@ mod settings_tests {
         };
         assert_eq!(s.listen_port, Some(9090));
         assert_eq!(s.auto_start, Some(true));
+    }
+
+    #[test]
+    fn test_settings_default_log_auto_cleanup_interval() {
+        let s = Settings::default();
+        assert_eq!(s.log_auto_cleanup_interval, 300);
     }
 }
 
