@@ -294,3 +294,15 @@ async fn test_cleanup_tasks_preview_returns_count_without_deleting() {
     let remaining = SyncTaskRepository::list_by_item(&db, &item.id, 10).await.unwrap();
     assert_eq!(remaining.len(), 2);
 }
+
+#[tokio::test]
+async fn test_cleanup_end_date_includes_same_day_records() {
+    let db = setup_test_db().await;
+    let (dock, _repo, item) = setup_item(&db).await;
+    let _t1 = SyncTaskRepository::create(&db, make_new_task(&item.id, &dock.id, "success")).await.unwrap();
+    let _t2 = SyncTaskRepository::create(&db, make_new_task(&item.id, &dock.id, "failed")).await.unwrap();
+    let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+    let filter = TaskCleanupFilter { end_date: Some(today, ), ..Default::default() };
+    let count = SyncTaskRepository::cleanup_tasks_preview(&db, &filter).await.unwrap();
+    assert_eq!(count, 2, "end_date should include same-day records");
+}

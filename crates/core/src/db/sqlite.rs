@@ -277,60 +277,18 @@ impl SyncTaskRepository for SqliteRepository {
         Ok(deleted)
     }
     async fn cleanup_tasks_with_filter(&self, filter: &crate::models::TaskCleanupFilter) -> Result<u64, DbError> {
-        let mut sql = String::from("DELETE FROM sync_tasks WHERE 1=1");
-        let mut has_status = false;
-        if filter.dock_id.is_some() { sql.push_str(" AND dock_id = ?"); }
-        if filter.start_date.is_some() { sql.push_str(" AND started_at >= ?"); }
-        if filter.end_date.is_some() { sql.push_str(" AND started_at <= ?"); }
-        if let Some(ref statuses) = filter.status {
-            if !statuses.is_empty() {
-                let placeholders = vec!["?"; statuses.len()].join(", ");
-                sql.push_str(&format!(" AND status IN ({})", placeholders));
-                has_status = true;
-            }
-        }
-        if filter.source.is_some() { sql.push_str(" AND source = ?"); }
-
+        let (where_clause, binds) = build_cleanup_filter_where(filter);
+        let sql = format!("DELETE FROM sync_tasks WHERE 1=1{}", where_clause);
         let mut query = sqlx::query(&sql);
-        if let Some(ref v) = filter.dock_id { query = query.bind(v); }
-        if let Some(ref v) = filter.start_date { query = query.bind(v); }
-        if let Some(ref v) = filter.end_date { query = query.bind(v); }
-        if has_status {
-            if let Some(ref statuses) = filter.status {
-                for s in statuses { query = query.bind(s); }
-            }
-        }
-        if let Some(ref v) = filter.source { query = query.bind(v); }
-
+        for val in &binds { query = query.bind(val); }
         let result = query.execute(&self.pool).await?;
         Ok(result.rows_affected())
     }
     async fn cleanup_tasks_preview(&self, filter: &crate::models::TaskCleanupFilter) -> Result<i64, DbError> {
-        let mut sql = String::from("SELECT COUNT(*) as cnt FROM sync_tasks WHERE 1=1");
-        let mut has_status = false;
-        if filter.dock_id.is_some() { sql.push_str(" AND dock_id = ?"); }
-        if filter.start_date.is_some() { sql.push_str(" AND started_at >= ?"); }
-        if filter.end_date.is_some() { sql.push_str(" AND started_at <= ?"); }
-        if let Some(ref statuses) = filter.status {
-            if !statuses.is_empty() {
-                let placeholders = vec!["?"; statuses.len()].join(", ");
-                sql.push_str(&format!(" AND status IN ({})", placeholders));
-                has_status = true;
-            }
-        }
-        if filter.source.is_some() { sql.push_str(" AND source = ?"); }
-
+        let (where_clause, binds) = build_cleanup_filter_where(filter);
+        let sql = format!("SELECT COUNT(*) as cnt FROM sync_tasks WHERE 1=1{}", where_clause);
         let mut query = sqlx::query(&sql);
-        if let Some(ref v) = filter.dock_id { query = query.bind(v); }
-        if let Some(ref v) = filter.start_date { query = query.bind(v); }
-        if let Some(ref v) = filter.end_date { query = query.bind(v); }
-        if has_status {
-            if let Some(ref statuses) = filter.status {
-                for s in statuses { query = query.bind(s); }
-            }
-        }
-        if let Some(ref v) = filter.source { query = query.bind(v); }
-
+        for val in &binds { query = query.bind(val); }
         let row = query.fetch_one(&self.pool).await?;
         let count: i64 = row.get("cnt");
         Ok(count)
@@ -762,6 +720,42 @@ fn build_task_filter_where(filter: &TaskFilter) -> (String, Vec<String>) {
     if let Some(ref date_to) = filter.date_to {
         clauses.push_str(" AND t.started_at <= ?");
         vals.push(date_to.to_rfc3339());
+    }
+    (clauses, vals)
+}
+
+fn build_cleanup_filter_where(filter: &crate::models::TaskCleanupFilter) -> (String, Vec<String>) {
+    let mut clauses = String::new();
+    let mut vals = Vec::new();
+    if let Some(ref dock_id) = filter.dock_id {
+        clauses.push_str(" AND dock_id = ?");
+        vals.push(dock_id.clone());
+    }
+    if let Some(ref start_date) = filter.start_date {
+        clauses.push_str(" AND started_at >= ?");
+        vals.push(start_date.clone());
+    }
+    if let Some(ref end_date) = filter.end_date {
+        clauses.push_str(" AND started_at <= ?");
+        let end_with_time = if end_date.len() == 10 {
+            format!("{}T23:59:59.999Z", end_date)
+        } else {
+            end_date.clone()
+        };
+        vals.push(end_with_time);
+    }
+    if let Some(ref statuses) = filter.status {
+        if !statuses.is_empty() {
+            let placeholders = vec!["?"; statuses.len()].join(", ");
+            clauses.push_str(&format!(" AND status IN ({})", placeholders));
+            for s in statuses {
+                vals.push(s.clone());
+            }
+        }
+    }
+    if let Some(ref source) = filter.source {
+        clauses.push_str(" AND source = ?");
+        vals.push(source.clone());
     }
     (clauses, vals)
 }
