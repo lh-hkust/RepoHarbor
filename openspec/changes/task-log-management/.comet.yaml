@@ -26,5 +26,5 @@ classic_profile: full
 classic_migration: 1
 run_id: 087d1b44-3114-4cbe-99cf-ad0ee4d9810b
 bound_branch: main
-verify_failures: 2
+verify_failures: 3
 archive_confirmation: null
