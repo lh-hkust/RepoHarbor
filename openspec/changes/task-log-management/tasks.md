@@ -22,8 +22,8 @@
 
 ## 4. 前端 UI——独立日志管理标签页
 
-- [ ] 4.1 在 `frontend/src/api.ts` 中修改 `cleanupLogs()` 方法支持筛选参数
-- [ ] 4.2 在 `frontend/src/domain.ts` 中新增 `LogCleanupFilter` 接口
+- [x] 4.1 在 `frontend/src/api.ts` 中修改 `cleanupLogs()` 方法支持筛选参数
+- [x] 4.2 在 `frontend/src/domain.ts` 中新增 `LogCleanupFilter` 接口
 - [ ] 4.3 在 `SettingsView.tsx` 中新增"日志管理"标签页，与其他标签页风格统一
 - [ ] 4.4 实现渡口下拉选择器（从现有渡口列表加载）
 - [ ] 4.5 实现时间范围日期选择器（开始日期 + 结束日期）
