@@ -2,6 +2,8 @@
 comet_change: task-log-management
 role: technical-design
 canonical_spec: openspec
+archived-with: 2026-09-02-task-log-management
+status: final
 ---
 
 # Design Doc: Task Log Management
