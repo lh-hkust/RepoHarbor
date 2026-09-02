@@ -92,7 +92,7 @@ git commit -m "chore: upgrade sqlx 0.8 to 0.9"
 - Consumes: Task 1 的 sqlx 0.9 基础
 - Produces: `entity`、`repository`、`migration` 三个空模块，编译通过
 
-- [ ] **Step 1: 添加 sea-orm workspace 依赖**
+- [x] **Step 1: 添加 sea-orm workspace 依赖**
 
 在 `Cargo.toml` 的 `[workspace.dependencies]` 末尾添加:
 ```toml
@@ -100,7 +100,7 @@ sea-orm = { version = "2.0", features = ["runtime-tokio", "sqlx-sqlite", "macros
 sea-orm-migration = { version = "2.0" }
 ```
 
-- [ ] **Step 2: 添加 crate 依赖**
+- [x] **Step 2: 添加 crate 依赖**
 
 在 `crates/core/Cargo.toml` 的 `[dependencies]` 末尾添加:
 ```toml
@@ -108,7 +108,7 @@ sea-orm = { workspace = true }
 sea-orm-migration = { workspace = true }
 ```
 
-- [ ] **Step 3: 创建模块结构**
+- [x] **Step 3: 创建模块结构**
 
 创建 `crates/core/src/db/entity/mod.rs`:
 ```rust
@@ -134,12 +134,12 @@ pub mod sqlite;
 pub use sqlite::SqliteRepository;
 ```
 
-- [ ] **Step 4: 编译验证**
+- [x] **Step 4: 编译验证**
 
 Run: `cargo build -p repoharbor-core`
 Expected: PASS（空模块编译通过）
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 git add -A
