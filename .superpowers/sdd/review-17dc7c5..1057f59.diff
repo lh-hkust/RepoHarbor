@@ -1,0 +1,104 @@
+# Review package: 17dc7c5..1057f59
+
+## Commits
+1057f59 feat: add LogCleanupFilter type and modify cleanupLogs API
+
+## Files changed
+ frontend/src/api.ts    |  8 ++++++--
+ frontend/src/domain.ts | 10 ++++++++++
+ 2 files changed, 16 insertions(+), 2 deletions(-)
+
+## Diff
+diff --git a/frontend/src/api.ts b/frontend/src/api.ts
+index 338ba91..c8a110f 100644
+--- a/frontend/src/api.ts
++++ b/frontend/src/api.ts
+@@ -1,16 +1,16 @@
+ import type {
+   Dock, GitRepository, SyncItem, SyncTask, Settings,
+   TaskSubmitResponse, TaskEvent, DirEntry, ValidateResponse,
+   GitHubRelease, SchedulerStatus, TaskListResponse, LogsStats,
+   ChecksumAction, DockEditPreview, DockUpdateResponse,
+-  ClassifyResponse,
++  ClassifyResponse, LogCleanupFilter,
+ } from './domain';
+ 
+ const BASE = '/api';
+ 
+ async function req<T>(path: string, options?: RequestInit): Promise<T> {
+   const res = await fetch(`${BASE}${path}`, {
+     headers: { 'Content-Type': 'application/json', ...options?.headers },
+     ...options,
+   });
+   if (!res.ok) {
+@@ -83,21 +83,25 @@ export const api = {
+     }
+     const query = qs.toString();
+     return req<TaskListResponse>(query ? `/sync-tasks?${query}` : '/sync-tasks');
+   },
+ 
+   // Scheduler
+   getSchedulerStatus: () => req<SchedulerStatus>('/scheduler/status'),
+   toggleScheduler: (enabled: boolean) => req<{ enabled: boolean }>('/scheduler/toggle', { method: 'POST', body: JSON.stringify({ enabled }) }),
+ 
+   // Logs
+-  cleanupLogs: () => req<{ deleted: number }>('/logs/cleanup', { method: 'POST' }),
++  cleanupLogs: (filter?: LogCleanupFilter) =>
++    req<{ deleted?: number; would_delete?: number }>('/logs/cleanup', {
++      method: 'POST',
++      body: filter ? JSON.stringify(filter) : undefined,
++    }),
+   getLogsStats: () => req<LogsStats>('/logs/stats'),
+ 
+   // Sync operations (async 鈥?returns 202 + task_id)
+   preview: (itemIds: string[]) =>
+     req<TaskSubmitResponse[]>('/sync/preview', { method: 'POST', body: JSON.stringify({ item_ids: itemIds }) }),
+   execute: (previewId: string) =>
+     req<TaskSubmitResponse>('/sync/execute', { method: 'POST', body: JSON.stringify({ preview_id: previewId }) }),
+   cancelTask: (taskId: string) =>
+     req<{ status: string }>(`/tasks/${taskId}/cancel`, { method: 'POST' }),
+   syncReleases: (itemId: string, checksumAction?: ChecksumAction, previewId?: string) =>
+diff --git a/frontend/src/domain.ts b/frontend/src/domain.ts
+index e055daa..67a30db 100644
+--- a/frontend/src/domain.ts
++++ b/frontend/src/domain.ts
+@@ -69,28 +69,38 @@ export interface SyncItem {
+ export interface RootDirectory { id: string; path: string }
+ export interface FolderGroup { root_id: string; path: string }
+ export interface Destination {
+   id: string; item_id: string; root_id: string;
+   folder_group: string; destination_name: string; mode: string;
+ }
+ export interface ReleaseFilter {
+   platforms: string[]; architectures?: string[]; formats: string[]; keep_versions: number;
+   include_patterns: string[]; exclude_patterns: string[]; checksum_protection: boolean;
+ }
++export interface LogCleanupFilter {
++  dock_id?: string;
++  start_date?: string;
++  end_date?: string;
++  status?: string[];
++  source?: string;
++  dry_run?: boolean;
++}
++
+ export interface Settings {
+   default_proxy: string | null; cache_ttl_days: number;
+   db_path: string | null; pause_timeout_hours: number;
+   git_path: string | null; theme: string | null;
+   llm_api_key: string; llm_model: string | null;
+   llm_endpoint: string | null; llm_api_format: string | null;
+   language: string | null; font_size: string | null;
+   log_retention_days: number; log_retention_count: number;
++  log_auto_cleanup_interval: number;
+   wizard_completed: string | null;
+   scheduled_checksum_action: string | null;
+   listen_port: number | null;
+   auto_start: boolean;
+ }
+ export type ChangeKind = 'Add' | 'Modify' | 'Delete'
+ export interface PreviewChange { path: string; kind: ChangeKind }
+ export interface SyncException {
+   kind: 'MassDeletion' | 'LicenseTypeChange' | 'SourceUnavailable';
+   [key: string]: any;
+
