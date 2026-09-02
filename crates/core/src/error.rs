@@ -61,6 +61,7 @@ pub enum ExceptionSeverity { Warning, Critical }
 pub enum DbError {
     #[error("database error: {0}")] Sqlx(#[from] sqlx::Error),
     #[error("migration error: {0}")] Migrate(#[from] sqlx::migrate::MigrateError),
+    #[error("orm error: {0}")] SeaOrm(#[from] sea_orm::DbErr),
     #[error("not found: {0}")] NotFound(String),
     #[error("conflict: {0}")] Conflict(String),
     #[error("validation error: {0}")] Validation(String),
