@@ -9,7 +9,7 @@
 
 ## 2. Sea-orm 实体模型
 
-- [ ] 2.1 为 settings 表定义 Entity/Model/ActiveModel，验证 `cargo build` 通过
+- [x] 2.1 为 settings 表定义 Entity/Model/ActiveModel，验证 `cargo build` 通过
 - [ ] 2.2 为 docks 表定义 Entity/Model/ActiveModel（含 scheduler_enabled bool→INTEGER 映射），验证编译通过
 - [ ] 2.3 为 git_repositories 表定义 Entity/Model/ActiveModel，验证编译通过
 - [ ] 2.4 为 sync_items 表定义 Entity/Model/ActiveModel，实现 exclude_patterns（Vec<String>）和 release_filter（ReleaseFilter）的 ValueType 自定义类型，验证编译通过
