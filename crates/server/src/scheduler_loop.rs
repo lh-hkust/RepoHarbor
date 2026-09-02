@@ -105,10 +105,16 @@ pub async fn scheduler_tick(state: &AppState) {
             (settings.log_retention_days, settings.log_retention_count)
         };
         let db: &dyn SyncTaskRepository = &*state.db;
-        let deleted = db.cleanup_old_tasks(retention_days, retention_count).await.unwrap_or(0);
-        if deleted > 0 {
-            tracing::info!("auto log cleanup: deleted {} tasks", deleted);
+        match db.cleanup_old_tasks(retention_days, retention_count).await {
+            Ok(deleted) => {
+                if deleted > 0 {
+                    tracing::info!("auto log cleanup: deleted {} tasks", deleted);
+                }
+                *state.last_log_cleanup.lock().unwrap() = Some(std::time::Instant::now());
+            }
+            Err(e) => {
+                tracing::error!("auto log cleanup: DB error, will retry next tick: {}", e);
+            }
         }
-        *state.last_log_cleanup.lock().unwrap() = Some(std::time::Instant::now());
     }
 }
