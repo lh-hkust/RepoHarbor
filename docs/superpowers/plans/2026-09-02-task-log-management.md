@@ -655,7 +655,7 @@ git commit -m "test: verify build and test pass for task-log-management"
 
 **Risk signals:** security-sensitive (SQL + data loss), public API
 
-- [ ] **Step 1: Fix C1 — Empty status array deletes ALL tasks**
+- [x] **Step 1: Fix C1 — Empty status array deletes ALL tasks**
 
 In `crates/server/src/routes/tasks.rs`, normalize empty status array to None before checking `has_filter`:
 ```rust
@@ -666,7 +666,7 @@ if filter.status.as_ref().map_or(false, |s| s.is_empty()) {
 ```
 Add a regression test: `{"status": []}` should NOT delete all tasks.
 
-- [ ] **Step 2: Fix C2 — end_date filter excludes same-day records**
+- [x] **Step 2: Fix C2 — end_date filter excludes same-day records**
 
 In `crates/core/src/db/sqlite.rs`, for both `cleanup_tasks_with_filter` and `cleanup_tasks_preview` (or in the shared helper after I4 extraction), append `T23:59:59.999Z` to `end_date` before binding:
 ```rust
@@ -676,34 +676,34 @@ if let Some(ref d) = filter.end_date {
 }
 ```
 
-- [ ] **Step 3: Fix I1 — Unit mismatch (seconds vs hours label)**
+- [x] **Step 3: Fix I1 — Unit mismatch (seconds vs hours label)**
 
 In `frontend/src/i18n.ts`: Change `logAutoCleanupInterval` label from "hours" to "seconds" in both EN and ZH sections.
 In `frontend/src/components/SettingsView.tsx`: Change fallback from `?? 24` to `?? 300`.
 
-- [ ] **Step 4: Fix I2 — dry_run with no filter gives misleading count**
+- [x] **Step 4: Fix I2 — dry_run with no filter gives misleading count**
 
 In `crates/server/src/routes/tasks.rs`, when `dry_run=true` and `!has_filter`, return `{ would_delete: 0, message: "filter required for preview" }` instead of counting all tasks.
 
-- [ ] **Step 5: Fix I3 — Database errors silently swallowed**
+- [x] **Step 5: Fix I3 — Database errors silently swallowed**
 
 In `crates/server/src/routes/tasks.rs`, replace `.unwrap_or(0)` with proper error handling. Return `500 Internal Server Error` with error message when database call fails.
 
-- [ ] **Step 6: Fix I4 — DRY violation in SQL construction**
+- [x] **Step 6: Fix I4 — DRY violation in SQL construction**
 
 In `crates/core/src/db/sqlite.rs`, extract a helper method that builds the `(sql_string, binds)` tuple from `TaskCleanupFilter`. Both `cleanup_tasks_with_filter` and `cleanup_tasks_preview` use this helper, only differing in the SQL operation prefix (`DELETE` vs `SELECT COUNT(*)`).
 
-- [ ] **Step 7: Run cargo build + cargo test**
+- [x] **Step 7: Run cargo build + cargo test**
 
 Run: `cargo build && cargo test`
 Expected: All tests PASS
 
-- [ ] **Step 8: Run frontend build**
+- [x] **Step 8: Run frontend build**
 
 Run: `cd frontend && npm run build`
 Expected: PASS
 
-- [ ] **Step 9: Commit**
+- [x] **Step 9: Commit**
 
 ```bash
 git add -A
