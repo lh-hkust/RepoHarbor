@@ -1,138 +1,122 @@
-# Task 3: Settings + AppState + auto-cleanup in scheduler_tick
+# Task 3: 定义 settings 实体
 
 ## Task Description
 
-Add `log_auto_cleanup_interval` setting, `last_log_cleanup` field on AppState,
-and auto-cleanup logic in `scheduler_tick` that uses the existing `cleanup_old_tasks`
-method with configurable interval.
+为 settings 表定义 sea-orm 实体模型（Entity、Model、ActiveModel），验证编译通过。
+
+**重要纠正：** 计划文档中的实体定义有误（使用 `id: i64` 作为主键），实际数据库 schema 使用 `key TEXT PRIMARY KEY`。以下为正确的 schema 和实体定义。
+
+## Database Schema (from migrations/001_initial.sql)
+
+```sql
+CREATE TABLE IF NOT EXISTS settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+```
 
 ## Files
 
-- Modify: `crates/core/src/models.rs` (add `log_auto_cleanup_interval` to `Settings`)
-- Modify: `crates/server/src/state.rs` (add `last_log_cleanup` field, update `AppState::new`)
-- Modify: `crates/server/src/scheduler_loop.rs` (add auto-cleanup logic at end of `scheduler_tick`)
-- Modify: `crates/server/src/routes/settings.rs` (add `log_auto_cleanup_interval` to update handler)
+- Create: `crates/core/src/db/entity/setting.rs`
+- Modify: `crates/core/src/db/entity/mod.rs` (add `pub mod setting;`)
 
 ## Interfaces
 
-- Consumes: `cleanup_old_tasks` (existing, unchanged)
-- Produces: `log_auto_cleanup_interval` setting, `last_log_cleanup` on AppState, auto-cleanup in scheduler_tick
+- Consumes: Task 2 的模块结构（`crates/core/src/db/entity/mod.rs` 已存在）
+- Produces: `entity::setting::Entity`、`entity::setting::Model`、`entity::setting::ActiveModel`
 
-## Step 1: Add log_auto_cleanup_interval to Settings struct
+## Step 1: 定义 settings 实体
 
-In `crates/core/src/models.rs`, add to `Settings` struct (after `log_retention_count`):
-
-```rust
-#[serde(default = "default_log_auto_cleanup_interval")]
-pub log_auto_cleanup_interval: u32,
-```
-
-Add the default function after `default_log_retention_count`:
+创建 `crates/core/src/db/entity/setting.rs`:
 
 ```rust
-fn default_log_auto_cleanup_interval() -> u32 { 300 }
-```
+use sea_orm::entity::prelude::*;
 
-Update `Default::default()`:
-
-```rust
-log_auto_cleanup_interval: 300,
-```
-
-## Step 2: Add last_log_cleanup to AppState
-
-In `crates/server/src/state.rs`, add to `AppState` struct:
-
-```rust
-pub last_log_cleanup: Arc<std::sync::Mutex<Option<std::time::Instant>>>,
-```
-
-In `AppState::new()`, add to the return value:
-
-```rust
-last_log_cleanup: Arc::new(std::sync::Mutex::new(None)),
-```
-
-Also add to settings loading:
-
-```rust
-log_auto_cleanup_interval: settings_map.get("log_auto_cleanup_interval").and_then(|v| v.parse().ok()).unwrap_or(300),
-```
-
-## Step 3: Add auto-cleanup to scheduler_tick
-
-In `crates/server/src/scheduler_loop.rs`, add at the end of `scheduler_tick` (after the for loop, before the closing `}`):
-
-```rust
-let interval = {
-    let settings = state.settings.read().unwrap();
-    settings.log_auto_cleanup_interval
-};
-let should_cleanup = {
-    let mut last = state.last_log_cleanup.lock().unwrap();
-    match *last {
-        None => true,
-        Some(t) => t.elapsed().as_secs() >= interval as u64,
-    }
-};
-if should_cleanup {
-    let (retention_days, retention_count) = {
-        let settings = state.settings.read().unwrap();
-        (settings.log_retention_days, settings.log_retention_count)
-    };
-    let db: &dyn SyncTaskRepository = &*state.db;
-    let deleted = db.cleanup_old_tasks(retention_days, retention_count).await.unwrap_or(0);
-    if deleted > 0 {
-        tracing::info!("auto log cleanup: deleted {} tasks", deleted);
-    }
-    *state.last_log_cleanup.lock().unwrap() = Some(std::time::Instant::now());
+#[DeriveEntityModel]
+#[sea_orm(table_name = "settings")]
+pub struct Model {
+    #[sea_orm(primary_key)]
+    pub key: String,
+    pub value: String,
+    pub updated_at: String,
 }
-```
 
-Also add the import at the top of the file:
-```rust
-use repoharbor_core::repository::SyncTaskRepository;
-```
-(Check if it's already imported — the file already uses `SyncItemRepository` from the same module.)
-
-## Step 4: Add log_auto_cleanup_interval to settings update handler
-
-In `crates/server/src/routes/settings.rs`, find the settings update handler and add:
-
-```rust
-if let Some(v) = &new_settings.log_auto_cleanup_interval {
-    db.set("log_auto_cleanup_interval", &v.to_string()).await?;
+#[derive(Copy, Clone, Default, Debug, DeriveEntity)]
+pub struct Entity;
+impl EntityName for Entity {
+    fn table_name(&self) -> &str { "settings" }
 }
+
+#[derive(Copy, Clone, Default, Debug, DeriveActiveEnum)]
+pub enum Relation {}
+
+impl ActiveModelBehavior for ActiveModel {}
 ```
 
-(Check the existing pattern for `log_retention_days` and follow the same pattern.)
+修改 `crates/core/src/db/entity/mod.rs`:
+```rust
+//! Sea-ORM 实体定义模块
+//! 后续任务将在此定义数据库表对应的实体结构
 
-## Step 5: Build to verify compilation
+pub mod setting;
+```
 
-Run: `cargo build -p repoharbor-server`
+## Step 2: 编译验证
+
+Run: `cargo build -p repoharbor-core`
 Expected: PASS
 
-## Step 6: Commit
+## Step 3: 提交
 
 ```bash
-git add crates/core/src/models.rs crates/server/src/state.rs crates/server/src/scheduler_loop.rs crates/server/src/routes/settings.rs
-git commit -m "feat: add auto-cleanup in scheduler_tick with configurable interval"
+git add -A
+git commit -m "feat: add settings entity for sea-orm"
 ```
+
+## Context
+
+### Current entity/mod.rs content:
+```rust
+//! Sea-ORM 实体定义模块
+//! 后续任务将在此定义数据库表对应的实体结构
+```
+
+### Current SettingsRepository trait (for reference, DO NOT modify):
+```rust
+#[async_trait]
+pub trait SettingsRepository: Send + Sync {
+    async fn get(&self, key: &str) -> Result<Option<String>, DbError>;
+    async fn set(&self, key: &str, value: &str) -> Result<(), DbError>;
+    async fn get_all(&self) -> Result<HashMap<String, String>, DbError>;
+}
+```
+
+### Existing SQL queries (for reference, to understand the data access pattern):
+- `SELECT value FROM settings WHERE key = ?` (get)
+- `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')` (set/upsert)
+- `SELECT key, value FROM settings` (get_all)
 
 ## Global Constraints
 
-- Language: zh-CN (UI text in Chinese, code comments in English)
-- No new crate dependencies
-- No changes to `sync_tasks` table schema
-- Existing `cleanup_old_tasks` must remain unchanged (fallback strategy)
-- All SQL user input must use `.bind()` parameter binding (no string interpolation of values)
-- `status` parameter is always array format `string[]`
+- Language: zh-CN (code comments in English)
+- sea-orm 2.0 (already in Cargo.toml from Task 2)
+- Primary key is `key: String` (TEXT), NOT `id: i64` — this corrects the plan's entity definition
+- `updated_at` is TEXT (SQLite datetime), mapped as `String` in Rust
+- Do NOT modify any repository trait or implementation — this task only creates the entity definition
+- Do NOT modify any migration files
+- Follow sea-orm 2.0 conventions for entity definitions
 
-## Testing Guidance
+## TDD Note
 
-For TDD, write tests that verify:
-1. `Settings::default()` has `log_auto_cleanup_interval == 300`
-2. `AppState::new()` initializes `last_log_cleanup` to `None`
-3. If feasible, test that `scheduler_tick` triggers cleanup when `last_log_cleanup` is `None` (first tick after restart)
+This is a structural task (entity definition only). The entity has no behavior to test until Task 5 (SettingsRepository implementation). TDD evidence for this task:
+- RED: `cargo build` fails because `setting.rs` doesn't exist and `mod.rs` doesn't declare it
+- GREEN: After creating the entity, `cargo build` passes
 
-Follow existing test patterns in the codebase. If scheduler_tick testing is too complex for unit tests, write tests for the Settings and AppState changes, and note the integration test gap as a concern.
+## Self-Check
+
+After completing all steps, verify:
+1. `crates/core/src/db/entity/setting.rs` exists with correct entity definition
+2. `crates/core/src/db/entity/mod.rs` has `pub mod setting;`
+3. `cargo build -p repoharbor-core` passes
+4. Commit message: `feat: add settings entity for sea-orm`
