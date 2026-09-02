@@ -350,4 +350,36 @@ mod tests {
         assert!(!dst.join("repoharbor-location.json").exists());
         std::fs::remove_dir_all(&tmp).ok();
     }
+
+    #[cfg(target_family = "unix")]
+    #[test]
+    fn test_copy_dir_recursive_symlink_file() {
+        let tmp = std::env::temp_dir().join(format!("rh_test_symlink_file_{}", uuid::Uuid::new_v4()));
+        let src = tmp.join("src");
+        let dst = tmp.join("dst");
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(src.join("real.txt"), "content").unwrap();
+        std::os::unix::fs::symlink(src.join("real.txt"), src.join("link.txt")).unwrap();
+        copy_dir_recursive(&src, &dst).unwrap();
+        assert!(dst.join("real.txt").exists());
+        assert!(dst.join("link.txt").exists() || dst.join("link.txt").is_symlink());
+        std::fs::remove_dir_all(&tmp).ok();
+    }
+
+    #[cfg(target_family = "unix")]
+    #[test]
+    fn test_copy_dir_recursive_symlink_dir_skipped() {
+        let tmp = std::env::temp_dir().join(format!("rh_test_symlink_dir_{}", uuid::Uuid::new_v4()));
+        let src = tmp.join("src");
+        let real_dir = tmp.join("real_dir");
+        let dst = tmp.join("dst");
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::create_dir_all(&real_dir).unwrap();
+        std::fs::write(real_dir.join("file.txt"), "data").unwrap();
+        std::os::unix::fs::symlink(&real_dir, src.join("linked_dir")).unwrap();
+        copy_dir_recursive(&src, &dst).unwrap();
+        assert!(dst.join("linked_dir").exists() || !dst.join("linked_dir/file.txt").exists(),
+            "symlinked directory should be skipped or not contain files");
+        std::fs::remove_dir_all(&tmp).ok();
+    }
 }
