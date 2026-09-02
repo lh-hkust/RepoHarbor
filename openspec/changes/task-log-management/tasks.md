@@ -60,8 +60,8 @@
 
 ## 7. Minor 代码审查修复
 
-- [ ] 7.1 修复 M1：Scheduler 静默吞没 DB 错误并仍更新 last_log_cleanup
-- [ ] 7.2 修复 M2：build_cleanup_filter_where 对空数组缺少防御深度
-- [ ] 7.3 修复 M3：handleConfirmCleanup 删除后不刷新日志列表
-- [ ] 7.4 运行 `cargo build && cargo test` 确认编译和测试通过
-- [ ] 7.5 运行 `npm run build` 确认前端编译通过
+- [x] 7.1 修复 M1：Scheduler 静默吞没 DB 错误并仍更新 last_log_cleanup
+- [x] 7.2 修复 M2：build_cleanup_filter_where 对空数组缺少防御深度
+- [x] 7.3 修复 M3：handleConfirmCleanup 删除后不刷新日志列表
+- [x] 7.4 运行 `cargo build && cargo test` 确认编译和测试通过
+- [x] 7.5 运行 `npm run build` 确认前端编译通过
