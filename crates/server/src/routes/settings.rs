@@ -15,6 +15,7 @@ pub struct SettingsResponse {
     pub language: Option<String>, pub font_size: Option<String>,
     pub log_retention_days: u32,
     pub log_retention_count: u32,
+    pub log_auto_cleanup_interval: u32,
     pub wizard_completed: Option<String>,
     pub scheduled_checksum_action: Option<String>,
     pub listen_port: Option<u16>,
@@ -40,6 +41,7 @@ pub async fn get_settings(State(state): State<Arc<AppState>>) -> Result<Json<Set
         font_size: all.get("font_size").cloned(),
         log_retention_days: all.get("log_retention_days").and_then(|v| v.parse().ok()).unwrap_or(30),
         log_retention_count: all.get("log_retention_count").and_then(|v| v.parse().ok()).unwrap_or(1000),
+        log_auto_cleanup_interval: all.get("log_auto_cleanup_interval").and_then(|v| v.parse().ok()).unwrap_or(300),
         wizard_completed: all.get("wizard_completed").cloned(),
         scheduled_checksum_action: all.get("scheduled_checksum_action").cloned().or_else(|| Some("skip_mismatched".to_string())),
         listen_port: all.get("listen_port").and_then(|v| v.parse().ok()),
@@ -63,6 +65,7 @@ pub struct UpdateSettingsBody {
     pub font_size: Option<String>,
     pub log_retention_days: Option<u32>,
     pub log_retention_count: Option<u32>,
+    pub log_auto_cleanup_interval: Option<u32>,
     pub wizard_completed: Option<String>,
     pub scheduled_checksum_action: Option<String>,
     pub listen_port: Option<u16>,
@@ -84,6 +87,7 @@ pub async fn update_settings(State(state): State<Arc<AppState>>, Json(body): Jso
     if let Some(v) = body.font_size { state.db.set("font_size", &v).await?; }
     if let Some(v) = body.log_retention_days { state.db.set("log_retention_days", &v.to_string()).await?; }
     if let Some(v) = body.log_retention_count { state.db.set("log_retention_count", &v.to_string()).await?; }
+    if let Some(v) = body.log_auto_cleanup_interval { state.db.set("log_auto_cleanup_interval", &v.to_string()).await?; }
     if let Some(v) = body.wizard_completed { state.db.set("wizard_completed", &v).await?; }
     if let Some(v) = body.scheduled_checksum_action { state.db.set("scheduled_checksum_action", &v).await?; }
     if let Some(v) = body.listen_port { state.db.set("listen_port", &v.to_string()).await?; }
@@ -116,6 +120,7 @@ pub async fn update_settings(State(state): State<Arc<AppState>>, Json(body): Jso
         settings.font_size = all.get("font_size").cloned();
         settings.log_retention_days = all.get("log_retention_days").and_then(|v| v.parse().ok()).unwrap_or(30);
         settings.log_retention_count = all.get("log_retention_count").and_then(|v| v.parse().ok()).unwrap_or(1000);
+        settings.log_auto_cleanup_interval = all.get("log_auto_cleanup_interval").and_then(|v| v.parse().ok()).unwrap_or(300);
         settings.wizard_completed = all.get("wizard_completed").cloned();
         settings.scheduled_checksum_action = all.get("scheduled_checksum_action").cloned()
             .or_else(|| Some("skip_mismatched".to_string()));
