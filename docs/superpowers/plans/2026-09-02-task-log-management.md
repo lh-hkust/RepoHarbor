@@ -725,13 +725,13 @@ git commit -m "fix: resolve 6 code review issues (C1 C2 I1 I2 I3 I4)"
 
 **Risk signals:** none (defense-in-depth + UX polish)
 
-- [ ] **Step 1: Fix M1 — Scheduler silently swallows DB errors**
+- [x] **Step 1: Fix M1 — Scheduler silently swallows DB errors**
 
 In `crates/server/src/scheduler_loop.rs`, replace `db.cleanup_old_tasks(...).await.unwrap_or(0)` with `match`:
 - On success: log deleted count, update `last_log_cleanup`
 - On error: log with `tracing::error!`, do NOT update `last_log_cleanup` (allow retry on next tick)
 
-- [ ] **Step 2: Fix M2 — build_cleanup_filter_where defense-in-depth for empty status**
+- [x] **Step 2: Fix M2 — build_cleanup_filter_where defense-in-depth for empty status**
 
 In `crates/core/src/db/sqlite.rs`, at the top of `build_cleanup_filter_where`, add guard:
 ```rust
@@ -740,21 +740,21 @@ let status = filter.status.as_ref().and_then(|s| if s.is_empty() { None } else {
 ```
 Then use `status` instead of `filter.status` in the WHERE clause construction.
 
-- [ ] **Step 3: Fix M3 — handleConfirmCleanup doesn't refresh log list**
+- [x] **Step 3: Fix M3 — handleConfirmCleanup doesn't refresh log list**
 
 In `frontend/src/components/SettingsView.tsx`, after successful cleanup, refresh the log list. Look for existing refresh/load functions (e.g., `loadLogs()`, `refresh()`, or similar) and call it after `cleanupLogs()` succeeds.
 
-- [ ] **Step 4: Run cargo build + cargo test**
+- [x] **Step 4: Run cargo build + cargo test**
 
 Run: `cargo build && cargo test`
 Expected: All tests PASS
 
-- [ ] **Step 5: Run frontend build**
+- [x] **Step 5: Run frontend build**
 
 Run: `cd frontend && npm run build`
 Expected: PASS
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add -A
