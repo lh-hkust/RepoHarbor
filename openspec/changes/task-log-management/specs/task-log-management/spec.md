@@ -27,10 +27,10 @@
 
 ### Requirement: 按状态筛选清理日志
 
-系统 SHALL 支持按任务状态（`status`）筛选清理日志。支持的状态值包括 `success`、`failed`、`cancelled`、`interrupted`。
+系统 SHALL 支持按任务状态（`status`）筛选清理日志。`status` 参数统一使用数组格式，不支持单值字符串。支持的状态值包括 `success`、`failed`、`cancelled`、`interrupted`。
 
 #### Scenario: 按状态清理
-- **WHEN** 用户调用 `POST /api/logs/cleanup` 并指定 `{ status: "failed" }`
+- **WHEN** 用户调用 `POST /api/logs/cleanup` 并指定 `{ status: ["failed"] }`
 - **THEN** 系统仅删除状态为 `failed` 的日志记录
 
 #### Scenario: 多状态清理
