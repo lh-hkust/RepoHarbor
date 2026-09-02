@@ -1,350 +1,85 @@
-diff --git a/crates/server/src/main.rs b/crates/server/src/main.rs
-index 43868f6..76d4c6e 100644
---- a/crates/server/src/main.rs
-+++ b/crates/server/src/main.rs
-@@ -1,32 +1,40 @@
- use std::sync::atomic::{AtomicBool, Ordering};
- use std::sync::Arc;
- use std::time::Duration;
- use repoharbor_server::tray::{self, TrayAction, TrayCommand};
- use repoharbor_server::{state::AppState, routes};
- use tower_http::cors::CorsLayer;
- use tower_http::trace::TraceLayer;
- 
-+fn resolve_port(cli_port: Option<u16>, settings_port: Option<u16>) -> u16 {
-+    cli_port
-+        .or(settings_port)
-+        .filter(|&p| p > 0)
-+        .unwrap_or(8080)
+# Task 3 Review Package: 定义 settings 实体
+
+## Change: repository-orm-refactoring
+## Task: 3 (定义 settings 实体)
+## Base: 2157c50
+## Head: 23c08b0
+## Review Mode: thorough
+
+## Task Brief
+
+Read: `.superpowers/sdd/task-3-brief.md`
+
+## Implementer Report
+
+Read: `.superpowers/sdd/task-3-report.md`
+
+## Code Diff
+
+```diff
+diff --git a/crates/core/src/db/entity/mod.rs b/crates/core/src/db/entity/mod.rs
+index d931a3f..53df3e3 100644
+--- a/crates/core/src/db/entity/mod.rs
++++ b/crates/core/src/db/entity/mod.rs
+@@ -1,2 +1,4 @@
+ //! Sea-ORM 实体定义模块
+ //! 后续任务将在此定义数据库表对应的实体结构
++
++pub mod setting;
+diff --git a/crates/core/src/db/entity/setting.rs b/crates/core/src/db/entity/setting.rs
+new file mode 100644
+index 0000000..ac7729e
+--- /dev/null
++++ b/crates/core/src/db/entity/setting.rs
+@@ -0,0 +1,15 @@
++use sea_orm::entity::prelude::*;
++
++#[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel)]
++#[sea_orm(table_name = "settings")]
++pub struct Model {
++    #[sea_orm(primary_key)]
++    pub key: String,
++    pub value: String,
++    pub updated_at: String,
 +}
 +
- #[tokio::main]
- async fn main() -> Result<(), Box<dyn std::error::Error>> {
-     tracing_subscriber::fmt()
-         .with_env_filter(tracing_subscriber::EnvFilter::from_default_env()
-             .add_directive("repoharbor_server=debug".parse()?)
-             .add_directive("tower_http=debug".parse()?))
-         .init();
- 
--    let port: u16 = std::env::args().position(|a| a == "--port")
-+    let cli_port: Option<u16> = std::env::args().position(|a| a == "--port")
-         .and_then(|i| std::env::args().nth(i + 1))
--        .and_then(|s| s.parse().ok()).unwrap_or(8080);
-+        .and_then(|s| s.parse().ok());
- 
--    let state = Arc::new(AppState::new().await?);
-     let shutdown_flag = Arc::new(AtomicBool::new(false));
-+    let state = Arc::new(AppState::new(shutdown_flag.clone()).await?);
-+    let port = resolve_port(cli_port, state.settings.read().unwrap().listen_port);
- 
-     repoharbor_server::scheduler_loop::cleanup_orphaned_tasks(&state).await;
- 
-     let icon_dir = std::env::current_exe()?
-         .parent()
-         .ok_or("Cannot determine exe directory")?
-         .to_path_buf();
- 
-     let (tray_cmd_tx, mut tray_action_rx) = match tray::spawn_tray_thread(&icon_dir) {
-         Ok(result) => result,
-@@ -119,10 +127,41 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
-                 tokio::time::sleep(Duration::from_millis(500)).await;
-             }
-         },
-     ).await;
- 
-     let _ = tray_cmd_tx.send(TrayCommand::Shutdown).await;
-     tokio::time::sleep(Duration::from_millis(500)).await;
- 
-     Ok(())
- }
++#[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
++pub enum Relation {}
 +
-+#[cfg(test)]
-+mod tests {
-+    use super::*;
-+
-+    #[test]
-+    fn test_resolve_port_none_none() {
-+        assert_eq!(resolve_port(None, None), 8080);
-+    }
-+
-+    #[test]
-+    fn test_resolve_port_zero() {
-+        assert_eq!(resolve_port(Some(0), None), 8080);
-+        assert_eq!(resolve_port(None, Some(0)), 8080);
-+    }
-+
-+    #[test]
-+    fn test_resolve_port_cli_overrides_settings() {
-+        assert_eq!(resolve_port(Some(9090), Some(8080)), 9090);
-+    }
-+
-+    #[test]
-+    fn test_resolve_port_settings_only() {
-+        assert_eq!(resolve_port(None, Some(9090)), 9090);
-+    }
-+
-+    #[test]
-+    fn test_resolve_port_max_port() {
-+        assert_eq!(resolve_port(None, Some(65535)), 65535);
-+    }
-+}
-diff --git a/crates/server/src/state.rs b/crates/server/src/state.rs
-index b67a11e..104bcce 100644
---- a/crates/server/src/state.rs
-+++ b/crates/server/src/state.rs
-@@ -1,32 +1,34 @@
- use std::collections::{HashMap, HashSet};
-+use std::sync::atomic::AtomicBool;
- use std::sync::{Arc, RwLock};
- use tokio::sync::Mutex;
- use uuid::Uuid;
- use repoharbor_core::db::SqliteRepository;
- use repoharbor_core::models::{CachedPreview, Settings};
- use repoharbor_core::repository::DatabaseRepository;
- use repoharbor_core::task_manager::{InMemoryTaskManager, TaskManager};
- use repoharbor_core::paths;
- 
- pub struct AppState {
-     pub db: Arc<dyn DatabaseRepository>,
-     pub preview_cache: Arc<Mutex<HashMap<Uuid, CachedPreview>>>,
-     pub settings: Arc<RwLock<Settings>>,
-     pub cache_dir: std::path::PathBuf,
-     pub scheduler_enabled: Arc<RwLock<bool>>,
-     pub task_manager: Arc<dyn TaskManager>,
-     pub dock_migration_locks: Arc<std::sync::Mutex<HashSet<String>>>,
-+    pub shutdown_flag: Arc<AtomicBool>,
- }
- 
- impl AppState {
--    pub async fn new() -> Result<Self, Box<dyn std::error::Error>> {
-+    pub async fn new(shutdown_flag: Arc<AtomicBool>) -> Result<Self, Box<dyn std::error::Error>> {
-         let tmp_settings = Settings::default();
-         let db_path = paths::resolve_db_path(&tmp_settings);
-         if let Some(parent) = db_path.parent() { std::fs::create_dir_all(parent)?; }
-         let db = SqliteRepository::new(db_path.to_str().unwrap()).await?;
-         let db_arc: Arc<dyn DatabaseRepository> = Arc::new(db);
-         let settings_map = db_arc.get_all().await?;
-         let settings = Settings {
-             default_proxy: settings_map.get("default_proxy").cloned(),
-             cache_ttl_days: settings_map.get("cache_ttl_days").and_then(|v| v.parse().ok()).unwrap_or(7),
-             db_path: settings_map.get("db_path").cloned(),
-@@ -36,20 +38,22 @@ impl AppState {
-             llm_api_key: settings_map.get("llm_api_key").cloned(),
-             llm_model: settings_map.get("llm_model").cloned(),
-             llm_endpoint: settings_map.get("llm_endpoint").cloned(),
-             llm_api_format: settings_map.get("llm_api_format").cloned(),
-             language: settings_map.get("language").cloned(),
-             font_size: settings_map.get("font_size").cloned(),
-             log_retention_days: settings_map.get("log_retention_days").and_then(|v| v.parse().ok()).unwrap_or(30),
-             log_retention_count: settings_map.get("log_retention_count").and_then(|v| v.parse().ok()).unwrap_or(1000),
-             wizard_completed: settings_map.get("wizard_completed").cloned(),
-             scheduled_checksum_action: settings_map.get("scheduled_checksum_action").cloned().or_else(|| Some("skip_mismatched".to_string())),
-+            listen_port: settings_map.get("listen_port").and_then(|v| v.parse().ok()),
-+            auto_start: settings_map.get("auto_start").map(|v| v == "true"),
-         };
-         let cache_dir = paths::resolve_cache_dir(&settings);
-         std::fs::create_dir_all(&cache_dir)?;
-         let preview_cache = Arc::new(Mutex::new(HashMap::new()));
-         let settings_arc = Arc::new(RwLock::new(settings));
-         let dock_migration_locks = Arc::new(std::sync::Mutex::new(HashSet::new()));
-         let task_manager: Arc<dyn TaskManager> = Arc::new(InMemoryTaskManager::new(
-             db_arc.clone(),
-             cache_dir.clone(),
-             settings_arc.clone(),
-@@ -58,13 +62,14 @@ impl AppState {
-             dock_migration_locks.clone(),
-         ));
-         Ok(Self {
-             db: db_arc,
-             preview_cache,
-             settings: settings_arc,
-             cache_dir,
-             scheduler_enabled: Arc::new(RwLock::new(settings_map.get("scheduler_enabled").map(|v| v == "true").unwrap_or(true))),
-             task_manager,
-             dock_migration_locks,
-+            shutdown_flag,
-         })
-     }
- }
-diff --git a/crates/server/tests/async_api_test.rs b/crates/server/tests/async_api_test.rs
-index ca24ca5..10605b1 100644
---- a/crates/server/tests/async_api_test.rs
-+++ b/crates/server/tests/async_api_test.rs
-@@ -54,20 +54,21 @@ async fn setup_test_state() -> Arc<AppState> {
-         ));
- 
-     Arc::new(AppState {
-         db: db_arc,
-         preview_cache,
-         settings,
-         cache_dir,
-         scheduler_enabled: Arc::new(RwLock::new(true)),
-         task_manager,
-         dock_migration_locks,
-+        shutdown_flag: Arc::new(std::sync::atomic::AtomicBool::new(false)),
-     })
- }
- 
- async fn get_item_id(state: &Arc<AppState>) -> String {
-     let item_db: &dyn SyncItemRepository = &*state.db;
-     let items = item_db
-         .list(ItemFilter::default())
-         .await
-         .unwrap();
-     items[0].id.clone()
-diff --git a/crates/server/tests/async_task_manager_tests.rs b/crates/server/tests/async_task_manager_tests.rs
-index a83cd86..68acea6 100644
---- a/crates/server/tests/async_task_manager_tests.rs
-+++ b/crates/server/tests/async_task_manager_tests.rs
-@@ -62,20 +62,21 @@ async fn setup_test_state(max_concurrent: usize) -> Arc<AppState> {
-     ));
- 
-     Arc::new(AppState {
-         db: db_arc,
-         preview_cache,
-         settings,
-         cache_dir,
-         scheduler_enabled: Arc::new(RwLock::new(true)),
-         task_manager,
-         dock_migration_locks,
-+        shutdown_flag: Arc::new(std::sync::atomic::AtomicBool::new(false)),
-     })
- }
- 
- async fn get_item_id(state: &Arc<AppState>) -> String {
-     let item_db: &dyn SyncItemRepository = &*state.db;
-     let items = item_db.list(ItemFilter::default()).await.unwrap();
-     items[0].id.clone()
- }
- 
- async fn get_dock_id(state: &Arc<AppState>) -> String {
-diff --git a/crates/server/tests/classify_api_test.rs b/crates/server/tests/classify_api_test.rs
-index e7c59c6..7daa503 100644
---- a/crates/server/tests/classify_api_test.rs
-+++ b/crates/server/tests/classify_api_test.rs
-@@ -51,20 +51,21 @@ async fn setup_test_state() -> Arc<AppState> {
-         ));
- 
-     Arc::new(AppState {
-         db: db_arc,
-         preview_cache,
-         settings,
-         cache_dir,
-         scheduler_enabled: Arc::new(RwLock::new(true)),
-         task_manager,
-         dock_migration_locks,
-+        shutdown_flag: Arc::new(std::sync::atomic::AtomicBool::new(false)),
-     })
- }
- 
- #[tokio::test]
- #[ignore]
- async fn test_classify_normal() {
-     let state = setup_test_state().await;
-     let app = routes::create_router(state);
- 
-     let req = Request::builder()
-diff --git a/crates/server/tests/orphan_cleanup_test.rs b/crates/server/tests/orphan_cleanup_test.rs
-index 995b533..429f364 100644
---- a/crates/server/tests/orphan_cleanup_test.rs
-+++ b/crates/server/tests/orphan_cleanup_test.rs
-@@ -60,20 +60,21 @@ async fn setup_test_state() -> Arc<AppState> {
-         ));
- 
-     Arc::new(AppState {
-         db: db_arc,
-         preview_cache,
-         settings,
-         cache_dir,
-         scheduler_enabled: Arc::new(RwLock::new(true)),
-         task_manager,
-         dock_migration_locks,
-+        shutdown_flag: Arc::new(std::sync::atomic::AtomicBool::new(false)),
-     })
- }
- 
- async fn get_item_id(state: &Arc<AppState>) -> String {
-     let item_db: &dyn SyncItemRepository = &*state.db;
-     let items = item_db.list(ItemFilter::default()).await.unwrap();
-     items[0].id.clone()
- }
- 
- async fn get_dock_id(state: &Arc<AppState>) -> String {
-diff --git a/crates/server/tests/scheduler_test.rs b/crates/server/tests/scheduler_test.rs
-index 998ebc6..3b91b6b 100644
---- a/crates/server/tests/scheduler_test.rs
-+++ b/crates/server/tests/scheduler_test.rs
-@@ -50,20 +50,21 @@ async fn setup_test_state(max_concurrent: usize, scheduler_enabled: bool) -> Arc
-         ));
- 
-     Arc::new(AppState {
-         db: db_arc,
-         preview_cache,
-         settings,
-         cache_dir,
-         scheduler_enabled: Arc::new(RwLock::new(scheduler_enabled)),
-         task_manager,
-         dock_migration_locks,
-+        shutdown_flag: Arc::new(std::sync::atomic::AtomicBool::new(false)),
-     })
- }
- 
- #[tokio::test]
- async fn test_available_permits_through_trait() {
-     let state = setup_test_state(4, true).await;
-     let tm: &dyn TaskManager = &*state.task_manager;
-     assert_eq!(tm.available_permits(), 4);
- }
- 
-diff --git a/crates/server/tests/settings_test.rs b/crates/server/tests/settings_test.rs
-index aa2ce92..0de36d2 100644
---- a/crates/server/tests/settings_test.rs
-+++ b/crates/server/tests/settings_test.rs
-@@ -52,20 +52,21 @@ async fn setup_test_state() -> Arc<AppState> {
-         ));
- 
-     Arc::new(AppState {
-         db: db_arc,
-         preview_cache,
-         settings,
-         cache_dir,
-         scheduler_enabled: Arc::new(RwLock::new(true)),
-         task_manager,
-         dock_migration_locks,
-+        shutdown_flag: Arc::new(std::sync::atomic::AtomicBool::new(false)),
-     })
- }
- 
- #[tokio::test]
- async fn test_get_settings_returns_scheduled_checksum_action_default() {
-     let state = setup_test_state().await;
-     let app = routes::create_router(state);
- 
-     let req = Request::builder()
-         .method("GET")
-diff --git a/crates/server/tests/sse_test.rs b/crates/server/tests/sse_test.rs
-index 732bd65..5f89c6a 100644
---- a/crates/server/tests/sse_test.rs
-+++ b/crates/server/tests/sse_test.rs
-@@ -52,20 +52,21 @@ async fn setup_test_state() -> Arc<AppState> {
-         ));
- 
-     Arc::new(AppState {
-         db: db_arc,
-         preview_cache,
-         settings,
-         cache_dir,
-         scheduler_enabled: Arc::new(RwLock::new(true)),
-         task_manager,
-         dock_migration_locks,
-+        shutdown_flag: Arc::new(std::sync::atomic::AtomicBool::new(false)),
-     })
- }
- 
- async fn get_item_id(state: &Arc<AppState>) -> String {
-     let item_db: &dyn SyncItemRepository = &*state.db;
-     let items = item_db
-         .list(ItemFilter::default())
-         .await
-         .unwrap();
-     items[0].id.clone()
++impl ActiveModelBehavior for ActiveModel {}
+```
+
+## Database Schema (source of truth)
+
+From `crates/core/migrations/001_initial.sql`:
+```sql
+CREATE TABLE IF NOT EXISTS settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+```
+
+## Spec Requirements
+
+From `openspec/changes/repository-orm-refactoring/specs/orm-data-layer/spec.md`:
+- Requirement: ORM 实体模型定义
+- "系统 SHALL 为全部 11 张数据库表定义 sea-orm 实体模型（Entity、Model、ActiveModel），包含字段类型映射、主键定义和外键关系。"
+- This task covers the `settings` table entity (1 of 11)
+
+## Review Criteria
+
+1. **Spec compliance:** Does the entity match the actual database schema?
+2. **Code quality:** Is the entity definition correct for sea-orm 2.0?
+3. **Primary key:** Is `key: String` used as primary key (not `id: i64`)?
+4. **Field types:** Are all fields correctly typed (String for TEXT columns)?
+5. **Table name:** Is `table_name = "settings"` correct?
+6. **Completeness:** Are all 3 steps completed (create entity, modify mod.rs, commit)?
+7. **No side effects:** Were any unrelated files modified?
+
+## Risk Signals
+
+Check for:
+- Security-sensitive changes (SQL injection vectors, auth bypass)
+- Database schema changes (unexpected migrations)
+- Breaking API changes (public interface modifications)

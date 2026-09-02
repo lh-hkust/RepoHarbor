@@ -156,7 +156,7 @@ git commit -m "feat: add sea-orm dependencies and module structure"
 - Consumes: Task 2 的模块结构
 - Produces: `entity::setting::Entity`、`entity::setting::Model`、`entity::setting::ActiveModel`
 
-- [ ] **Step 1: 定义 settings 实体**
+- [x] **Step 1: 定义 settings 实体**
 
 创建 `crates/core/src/db/entity/setting.rs`:
 ```rust
@@ -188,12 +188,12 @@ impl ActiveModelBehavior for ActiveModel {}
 pub mod setting;
 ```
 
-- [ ] **Step 2: 编译验证**
+- [x] **Step 2: 编译验证**
 
 Run: `cargo build -p repoharbor-core`
 Expected: PASS
 
-- [ ] **Step 3: 提交**
+- [x] **Step 3: 提交**
 
 ```bash
 git add -A
