@@ -174,7 +174,7 @@ impl MigrationTrait for M20250902Initial {
                         ColumnDef::new(RootDirectories::CreatedAt)
                             .text()
                             .not_null()
-                            .default("CURRENT_TIMESTAMP"),
+                            .default(Expr::current_timestamp()),
                     )
                     .to_owned(),
             )
@@ -211,7 +211,7 @@ impl MigrationTrait for M20250902Initial {
                         ColumnDef::new(FolderGroups::CreatedAt)
                             .text()
                             .not_null()
-                            .default("CURRENT_TIMESTAMP"),
+                            .default(Expr::current_timestamp()),
                     )
                     .foreign_key(
                         ForeignKey::create()
@@ -301,7 +301,7 @@ impl MigrationTrait for M20250902Initial {
                         ColumnDef::new(SyncItems::CreatedAt)
                             .text()
                             .not_null()
-                            .default("CURRENT_TIMESTAMP"),
+                            .default(Expr::current_timestamp()),
                     )
                     .to_owned(),
             )
@@ -342,7 +342,7 @@ impl MigrationTrait for M20250902Initial {
                         ColumnDef::new(Destinations::CreatedAt)
                             .text()
                             .not_null()
-                            .default("CURRENT_TIMESTAMP"),
+                            .default(Expr::current_timestamp()),
                     )
                     .foreign_key(
                         ForeignKey::create()
@@ -399,7 +399,7 @@ impl MigrationTrait for M20250902Initial {
                         ColumnDef::new(Schedules::CreatedAt)
                             .text()
                             .not_null()
-                            .default("CURRENT_TIMESTAMP"),
+                            .default(Expr::current_timestamp()),
                     )
                     .foreign_key(
                         ForeignKey::create()
@@ -451,7 +451,7 @@ impl MigrationTrait for M20250902Initial {
                         ColumnDef::new(RunLogs::CreatedAt)
                             .text()
                             .not_null()
-                            .default("CURRENT_TIMESTAMP"),
+                            .default(Expr::current_timestamp()),
                     )
                     .foreign_key(
                         ForeignKey::create()
@@ -480,7 +480,7 @@ impl MigrationTrait for M20250902Initial {
                         ColumnDef::new(Settings::UpdatedAt)
                             .text()
                             .not_null()
-                            .default("CURRENT_TIMESTAMP"),
+                            .default(Expr::current_timestamp()),
                     )
                     .to_owned(),
             )
@@ -519,7 +519,7 @@ impl MigrationTrait for M20250902Initial {
                         ColumnDef::new(GitRepositories::CreatedAt)
                             .text()
                             .not_null()
-                            .default("CURRENT_TIMESTAMP"),
+                            .default(Expr::current_timestamp()),
                     )
                     .to_owned(),
             )
@@ -557,7 +557,7 @@ impl MigrationTrait for M20250902Initial {
                         ColumnDef::new(Docks::CreatedAt)
                             .text()
                             .not_null()
-                            .default("CURRENT_TIMESTAMP"),
+                            .default(Expr::current_timestamp()),
                     )
                     .to_owned(),
             )
@@ -596,7 +596,7 @@ impl MigrationTrait for M20250902Initial {
                         ColumnDef::new(DockRepositories::AddedAt)
                             .text()
                             .not_null()
-                            .default("CURRENT_TIMESTAMP"),
+                            .default(Expr::current_timestamp()),
                     )
                     .primary_key(
                         Index::create()
@@ -687,7 +687,7 @@ impl MigrationTrait for M20250902Initial {
                         ColumnDef::new(SyncTasks::CreatedAt)
                             .text()
                             .not_null()
-                            .default("CURRENT_TIMESTAMP"),
+                            .default(Expr::current_timestamp()),
                     )
                     .to_owned(),
             )
