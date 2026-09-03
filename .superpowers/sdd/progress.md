@@ -27,7 +27,7 @@
 | 15 | 适配路由 handler | complete | 5438960 | clean (spec ✅, quality approved, no issues, 34 files changed) |
 | 16 | 删除死代码和旧实现 | complete | a84fe7d | clean (spec ✅, quality approved, no issues, deleted sqlite.rs/sql_dialect.rs/migrate.rs/7 SQL files) |
 | 17 | 适配核心测试 | complete | 767b2e8 | clean (spec ✅, quality approved, no issues, 193 tests pass) |
-| 18 | 适配集成测试 | pending | | |
+| 18 | 适配集成测试 | complete | 2c4dd58 | clean (spec ✅, quality approved, no issues, 64 tests pass) |
 | 19 | 修复 N+1 查询 | pending | | |
 | 20 | 消除 SQL 重复 + 批量 UPDATE | pending | | |
 | 21 | 删除旧迁移文件和核弹回退 | pending | | |
