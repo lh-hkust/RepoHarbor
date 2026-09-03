@@ -185,6 +185,7 @@ impl MigrationTrait for M20250902Initial {
             .create_index(
                 Index::create()
                     .if_not_exists()
+                    .name("idx_root_directories_path")
                     .table(RootDirectories::Table)
                     .col(RootDirectories::Path)
                     .unique()
@@ -227,6 +228,7 @@ impl MigrationTrait for M20250902Initial {
             .create_index(
                 Index::create()
                     .if_not_exists()
+                    .name("idx_folder_groups_root_id_path")
                     .table(FolderGroups::Table)
                     .col(FolderGroups::RootId)
                     .col(FolderGroups::Path)
@@ -363,6 +365,7 @@ impl MigrationTrait for M20250902Initial {
             .create_index(
                 Index::create()
                     .if_not_exists()
+                    .name("idx_destinations_unique")
                     .table(Destinations::Table)
                     .col(Destinations::ItemId)
                     .col(Destinations::RootId)
@@ -565,6 +568,7 @@ impl MigrationTrait for M20250902Initial {
             .create_index(
                 Index::create()
                     .if_not_exists()
+                    .name("idx_docks_root_path")
                     .table(Docks::Table)
                     .col(Docks::RootPath)
                     .unique()
@@ -581,20 +585,23 @@ impl MigrationTrait for M20250902Initial {
                     .col(
                         ColumnDef::new(DockRepositories::DockId)
                             .text()
-                            .not_null()
-                            .primary_key(),
+                            .not_null(),
                     )
                     .col(
                         ColumnDef::new(DockRepositories::RepoId)
                             .text()
-                            .not_null()
-                            .primary_key(),
+                            .not_null(),
                     )
                     .col(
                         ColumnDef::new(DockRepositories::AddedAt)
                             .text()
                             .not_null()
                             .default("CURRENT_TIMESTAMP"),
+                    )
+                    .primary_key(
+                        Index::create()
+                            .col(DockRepositories::DockId)
+                            .col(DockRepositories::RepoId),
                     )
                     .foreign_key(
                         ForeignKey::create()
