@@ -1,5 +1,5 @@
-use chrono::{DateTime, Duration, Utc};
 use crate::models::SyncItem;
+use chrono::{DateTime, Duration, Utc};
 
 pub struct SchedulerState {
     pub enabled: bool,
@@ -12,7 +12,9 @@ pub fn parse_frequency(freq: &str) -> Option<Duration> {
         return None;
     }
     while !remaining.is_empty() {
-        let digit_end = remaining.find(|c: char| !c.is_ascii_digit()).unwrap_or(remaining.len());
+        let digit_end = remaining
+            .find(|c: char| !c.is_ascii_digit())
+            .unwrap_or(remaining.len());
         if digit_end == 0 {
             return None;
         }
@@ -21,7 +23,9 @@ pub fn parse_frequency(freq: &str) -> Option<Duration> {
             return None;
         }
         remaining = &remaining[digit_end..];
-        let unit_end = remaining.find(|c: char| c.is_ascii_digit()).unwrap_or(remaining.len());
+        let unit_end = remaining
+            .find(|c: char| c.is_ascii_digit())
+            .unwrap_or(remaining.len());
         if unit_end == 0 {
             return None;
         }

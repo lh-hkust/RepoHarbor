@@ -21,7 +21,7 @@
 | 9 | 实现 DockRepository | complete | 685ef56 | clean (spec ✅, quality approved, no issues) |
 | 10 | 实现 GitRepoRepository | complete | f447c63 | clean (spec ✅, quality approved, no issues) |
 | 11 | 实现 DestinationRepository | complete | 6626dd4 | clean (spec ✅, quality approved, no issues) |
-| 12 | 实现 SyncItemRepository | pending | | |
+| 12 | 实现 SyncItemRepository | in_progress | | |
 | 13 | 实现 SyncTaskRepository | pending | | |
 | 14 | 实现 ConfigRepository | pending | | |
 | 15 | 适配路由 handler | pending | | |

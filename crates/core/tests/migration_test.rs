@@ -1,5 +1,5 @@
 use repoharbor_core::db::migration::Migrator;
-use sea_orm::{Database, DatabaseConnection, ConnectionTrait};
+use sea_orm::{ConnectionTrait, Database, DatabaseConnection};
 use sea_orm_migration::MigratorTrait;
 
 async fn setup_memory_db() -> DatabaseConnection {
@@ -38,7 +38,10 @@ async fn test_migration_creates_all_tables() {
     ];
     expected.sort();
 
-    assert_eq!(tables, expected, "all 11 tables should exist after migration");
+    assert_eq!(
+        tables, expected,
+        "all 11 tables should exist after migration"
+    );
 }
 
 #[tokio::test]
@@ -56,7 +59,10 @@ async fn test_migration_idempotent() {
         .await
         .unwrap();
     let count: i64 = rows[0].try_get("", "cnt").unwrap();
-    assert_eq!(count, 3, "settings should still have 3 rows after idempotent migration, not duplicated");
+    assert_eq!(
+        count, 3,
+        "settings should still have 3 rows after idempotent migration, not duplicated"
+    );
 }
 
 #[tokio::test]
@@ -73,9 +79,15 @@ async fn test_default_settings_inserted() {
         .unwrap();
 
     assert_eq!(rows.len(), 3, "3 default settings should be inserted");
-    assert_eq!(rows[0].try_get::<String>("", "key").unwrap(), "cache_ttl_days");
+    assert_eq!(
+        rows[0].try_get::<String>("", "key").unwrap(),
+        "cache_ttl_days"
+    );
     assert_eq!(rows[0].try_get::<String>("", "value").unwrap(), "7");
-    assert_eq!(rows[1].try_get::<String>("", "key").unwrap(), "pause_timeout_hours");
+    assert_eq!(
+        rows[1].try_get::<String>("", "key").unwrap(),
+        "pause_timeout_hours"
+    );
     assert_eq!(rows[1].try_get::<String>("", "value").unwrap(), "24");
     assert_eq!(rows[2].try_get::<String>("", "key").unwrap(), "theme");
     assert_eq!(rows[2].try_get::<String>("", "value").unwrap(), "light");

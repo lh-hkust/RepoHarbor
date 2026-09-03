@@ -1,8 +1,8 @@
 mod common;
 use common::*;
-use repoharbor_core::sync::*;
-use repoharbor_core::models::*;
 use repoharbor_core::error::SyncException;
+use repoharbor_core::models::*;
+use repoharbor_core::sync::*;
 
 #[test]
 fn test_collect_files_includes_git() {
@@ -75,21 +75,29 @@ fn test_apply_mirror_deletes() {
 fn test_detect_mass_deletion() {
     let s = tempfile::tempdir().unwrap();
     let d = tempfile::tempdir().unwrap();
-    for i in 0..10 { std::fs::write(d.path().join(format!("f{}.txt", i)), "x").unwrap(); }
+    for i in 0..10 {
+        std::fs::write(d.path().join(format!("f{}.txt", i)), "x").unwrap();
+    }
     let changes = compare_trees(s.path(), d.path(), &[]);
     let exc = detect_exceptions(&changes, s.path(), d.path());
-    assert!(exc.iter().any(|e| matches!(e, SyncException::MassDeletion { .. })));
+    assert!(exc
+        .iter()
+        .any(|e| matches!(e, SyncException::MassDeletion { .. })));
 }
 
 #[test]
 fn test_no_mass_deletion_under_threshold() {
     let s = tempfile::tempdir().unwrap();
     let d = tempfile::tempdir().unwrap();
-    for i in 0..10 { std::fs::write(s.path().join(format!("f{}.txt", i)), "x").unwrap(); }
+    for i in 0..10 {
+        std::fs::write(s.path().join(format!("f{}.txt", i)), "x").unwrap();
+    }
     std::fs::write(d.path().join("old.txt"), "x").unwrap();
     let changes = compare_trees(s.path(), d.path(), &[]);
     let exc = detect_exceptions(&changes, s.path(), d.path());
-    assert!(!exc.iter().any(|e| matches!(e, SyncException::MassDeletion { .. })));
+    assert!(!exc
+        .iter()
+        .any(|e| matches!(e, SyncException::MassDeletion { .. })));
 }
 
 #[test]
@@ -157,13 +165,11 @@ fn test_prepare_source_reuse_cache() {
 
     let repo_url = repo_dir.path().to_string_lossy().to_string();
 
-    let (_source_dir1, commit1) = prepare_source(
-        &item, &repo_url, cache_dir.path(), None, false,
-    ).unwrap();
+    let (_source_dir1, commit1) =
+        prepare_source(&item, &repo_url, cache_dir.path(), None, false).unwrap();
 
-    let (_source_dir2, commit2) = prepare_source(
-        &item, &repo_url, cache_dir.path(), None, true,
-    ).unwrap();
+    let (_source_dir2, commit2) =
+        prepare_source(&item, &repo_url, cache_dir.path(), None, true).unwrap();
 
     assert_eq!(commit1, commit2);
     assert!(!commit1.is_empty());

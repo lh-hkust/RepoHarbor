@@ -1,4 +1,4 @@
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, thiserror::Error)]
 pub enum SyncError {
@@ -33,40 +33,74 @@ impl SyncError {
         if lower.contains("could not resolve host")
             || lower.contains("connection refused")
             || lower.contains("timeout")
-        { Self::Network(stderr.to_string()) }
-        else if lower.contains("401") || lower.contains("403")
-            || lower.contains("authentication failed") || lower.contains("not authorized")
-        { Self::Auth(stderr.to_string()) }
-        else if lower.contains("404") || lower.contains("not found")
+        {
+            Self::Network(stderr.to_string())
+        } else if lower.contains("401")
+            || lower.contains("403")
+            || lower.contains("authentication failed")
+            || lower.contains("not authorized")
+        {
+            Self::Auth(stderr.to_string())
+        } else if lower.contains("404")
+            || lower.contains("not found")
             || lower.contains("repository unavailable")
-        { Self::NotFound(stderr.to_string()) }
-        else if lower.contains("rate limit") { Self::ApiRateLimit }
-        else if exit_code != 0 { Self::GitError(stderr.to_string()) }
-        else { Self::Other(anyhow::anyhow!("unknown git error: {}", stderr)) }
+        {
+            Self::NotFound(stderr.to_string())
+        } else if lower.contains("rate limit") {
+            Self::ApiRateLimit
+        } else if exit_code != 0 {
+            Self::GitError(stderr.to_string())
+        } else {
+            Self::Other(anyhow::anyhow!("unknown git error: {}", stderr))
+        }
     }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "kind")]
 pub enum SyncException {
-    MassDeletion { deleted_count: usize, total_count: usize, ratio: f64, files: Vec<String> },
-    LicenseTypeChange { old_type: String, new_type: String, file: String, severity: ExceptionSeverity },
-    SourceUnavailable { category: String, message: String },
+    MassDeletion {
+        deleted_count: usize,
+        total_count: usize,
+        ratio: f64,
+        files: Vec<String>,
+    },
+    LicenseTypeChange {
+        old_type: String,
+        new_type: String,
+        file: String,
+        severity: ExceptionSeverity,
+    },
+    SourceUnavailable {
+        category: String,
+        message: String,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub enum ExceptionSeverity { Warning, Critical }
+pub enum ExceptionSeverity {
+    Warning,
+    Critical,
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum DbError {
-    #[error("database error: {0}")] Sqlx(#[from] sqlx::Error),
-    #[error("migration error: {0}")] Migrate(#[from] sqlx::migrate::MigrateError),
-    #[error("orm error: {0}")] SeaOrm(#[from] sea_orm::DbErr),
-    #[error("not found: {0}")] NotFound(String),
-    #[error("conflict: {0}")] Conflict(String),
-    #[error("validation error: {0}")] Validation(String),
+    #[error("database error: {0}")]
+    Sqlx(#[from] sqlx::Error),
+    #[error("migration error: {0}")]
+    Migrate(#[from] sqlx::migrate::MigrateError),
+    #[error("orm error: {0}")]
+    SeaOrm(#[from] sea_orm::DbErr),
+    #[error("not found: {0}")]
+    NotFound(String),
+    #[error("conflict: {0}")]
+    Conflict(String),
+    #[error("validation error: {0}")]
+    Validation(String),
 }
 
 impl From<DbError> for SyncError {
-    fn from(e: DbError) -> Self { Self::Other(anyhow::anyhow!("database error: {}", e)) }
+    fn from(e: DbError) -> Self {
+        Self::Other(anyhow::anyhow!("database error: {}", e))
+    }
 }

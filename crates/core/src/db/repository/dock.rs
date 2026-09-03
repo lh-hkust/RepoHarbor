@@ -21,8 +21,7 @@ fn parse_created_at(s: &str) -> chrono::DateTime<chrono::Utc> {
     chrono::DateTime::parse_from_rfc3339(s)
         .map(|dt| dt.with_timezone(&chrono::Utc))
         .or_else(|_| {
-            chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M:%S")
-                .map(|ndt| ndt.and_utc())
+            chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M:%S").map(|ndt| ndt.and_utc())
         })
         .unwrap_or_else(|_| chrono::Utc::now())
 }
@@ -42,7 +41,12 @@ fn entity_to_dock(m: dock::Model) -> Dock {
 
 #[async_trait]
 impl DockRepository for DockRepo {
-    async fn create(&self, name: &str, root_path: &str, naming_strategy: &str) -> Result<Dock, DbError> {
+    async fn create(
+        &self,
+        name: &str,
+        root_path: &str,
+        naming_strategy: &str,
+    ) -> Result<Dock, DbError> {
         let id = uuid::Uuid::new_v4().to_string();
         let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
 
@@ -58,9 +62,7 @@ impl DockRepository for DockRepo {
         };
         dock::Entity::insert(active).exec(&self.db).await?;
 
-        self.get(&id)
-            .await?
-            .ok_or_else(|| DbError::NotFound(id))
+        self.get(&id).await?.ok_or_else(|| DbError::NotFound(id))
     }
 
     async fn delete(&self, id: &str) -> Result<(), DbError> {
