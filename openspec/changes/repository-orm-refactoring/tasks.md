@@ -34,7 +34,7 @@
 - [x] 5.2 实现 `DockRepository`（dock_repo.rs），验证 `cargo test dock` 通过
 - [x] 5.3 实现 `GitRepoRepository`（git_repo_repo.rs），含 dock_repositories 关联表操作，验证 `cargo test git_repo` 通过
 - [x] 5.4 实现 `DestinationRepository`（destination_repo.rs），验证 `cargo test destination` 通过
-- [ ] 5.5 实现 `SyncItemRepository`（sync_item_repo.rs），含 JSON 列处理和 status 过滤下推，验证 `cargo test sync_item` 通过
+- [x] 5.5 实现 `SyncItemRepository`（sync_item_repo.rs），含 JSON 列处理和 status 过滤下推，验证 `cargo test sync_item` 通过
 - [ ] 5.6 实现 `SyncTaskRepository`（sync_task_repo.rs），含 TaskCleanupFilter 动态条件查询（Condition::all）、mark_interrupted 批量更新、cleanup 辅助方法，验证 `cargo test sync_task` 通过
 - [ ] 5.7 实现 `ConfigRepository`（config_repo.rs），含 legacy RootDirectory/FolderGroup 功能、export_config 批量查询（消除 N+1）、import_config 批量 upsert（消除重复），验证 `cargo test config` 通过
 
