@@ -19,7 +19,7 @@
 ## 3. 迁移系统统一
 
 - [x] 3.1 创建 sea-orm-migration baseline 迁移文件，包含全部 11 张表的 CREATE TABLE IF NOT EXISTS 和索引创建，验证迁移可对空数据库执行
-- [ ] 3.2 验证 baseline 迁移对已有数据库幂等执行（不报错、不丢数据、不重复执行）
+- [x] 3.2 验证 baseline 迁移对已有数据库幂等执行（不报错、不丢数据、不重复执行）
 - [ ] 3.3 删除旧的 `migrations/001_initial.sql` ~ `007_*.sql` 和 `migrate.rs` 中的 Rust data migration 函数，验证迁移系统仅依赖 sea-orm-migration
 
 ## 4. Repository trait 重新设计
