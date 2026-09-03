@@ -23,7 +23,7 @@
 | 11 | 实现 DestinationRepository | complete | 6626dd4 | clean (spec ✅, quality approved, no issues) |
 | 12 | 实现 SyncItemRepository | complete | 67dcb3a | clean (spec ✅, quality approved, no issues) |
 | 13 | 实现 SyncTaskRepository | complete | 9c7fd34 | clean (spec ✅, quality approved, 1 minor: repo_name sort deferred to Task 19, 1 suggestion: dual Utc::now()) |
-| 14 | 实现 ConfigRepository | pending | | |
+| 14 | 实现 ConfigRepository | in_progress | | |
 | 15 | 适配路由 handler | pending | | |
 | 16 | 删除死代码和旧实现 | pending | | |
 | 17 | 适配核心测试 | pending | | |
