@@ -51,7 +51,7 @@
 
 ## 8. 测试适配
 
-- [ ] 8.1 适配 `crates/core/tests/db_test.rs` 中的全部测试用例到新 repository 结构，验证 `cargo test --workspace` 全部通过
+- [x] 8.1 适配 `crates/core/tests/db_test.rs` 中的全部测试用例到新 repository 结构，验证 `cargo test --workspace` 全部通过
 - [ ] 8.2 适配 `crates/server/tests/` 下的全部集成测试到新 AppState 结构，验证 `cargo test --workspace` 全部通过
 - [ ] 8.3 验证 `npm run build` 前端构建通过（确认无 API 行为变更）
 
