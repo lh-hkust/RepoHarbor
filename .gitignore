@@ -39,6 +39,7 @@ Thumbs.db
 .codegraph/
 .worktrees/
 .comet/skills/
+.superpowers/
 # Server runtime logs
 server_stdout*.txt
 server_stderr*.txt

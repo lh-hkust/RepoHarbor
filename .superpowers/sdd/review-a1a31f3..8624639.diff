@@ -1,1 +1,0 @@
- echo "# Review package: a1a31f3..8624639 (re-review after fix)"; echo; echo "## Commits"; git log --oneline a1a31f3..8624639; echo; echo "## Files changed"; git diff --stat a1a31f3..8624639; echo; echo "## Diff"; git diff -U10 a1a31f3..8624639; 
