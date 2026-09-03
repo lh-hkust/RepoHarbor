@@ -20,7 +20,7 @@
 
 - [x] 3.1 创建 sea-orm-migration baseline 迁移文件，包含全部 11 张表的 CREATE TABLE IF NOT EXISTS 和索引创建，验证迁移可对空数据库执行
 - [x] 3.2 验证 baseline 迁移对已有数据库幂等执行（不报错、不丢数据、不重复执行）
-- [ ] 3.3 删除旧的 `migrations/001_initial.sql` ~ `007_*.sql` 和 `migrate.rs` 中的 Rust data migration 函数，验证迁移系统仅依赖 sea-orm-migration
+- [x] 3.3 删除旧的 `migrations/001_initial.sql` ~ `007_*.sql` 和 `migrate.rs` 中的 Rust data migration 函数，验证迁移系统仅依赖 sea-orm-migration
 
 ## 4. Repository trait 重新设计
 
@@ -45,9 +45,9 @@
 
 ## 7. 清理与删除
 
-- [ ] 7.1 删除 `sql_dialect.rs` 文件及其模块导出，验证编译无缺失引用
-- [ ] 7.2 删除 `sqlite.rs` 旧实现文件（全部 7 个新 repository 实现完成后），验证编译通过
-- [ ] 7.3 删除 `migrate.rs` 中的 `VersionMismatch` 核弹回退逻辑（DELETE FROM _sqlx_migrations），验证迁移系统仅使用 sea-orm-migration
+- [x] 7.1 删除 `sql_dialect.rs` 文件及其模块导出，验证编译无缺失引用
+- [x] 7.2 删除 `sqlite.rs` 旧实现文件（全部 7 个新 repository 实现完成后），验证编译通过
+- [x] 7.3 删除 `migrate.rs` 中的 `VersionMismatch` 核弹回退逻辑（DELETE FROM _sqlx_migrations），验证迁移系统仅使用 sea-orm-migration
 
 ## 8. 测试适配
 
