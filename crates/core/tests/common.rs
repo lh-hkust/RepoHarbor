@@ -1,12 +1,47 @@
-use repoharbor_core::db::SqliteRepository;
+use repoharbor_core::db::migration::Migrator;
+use repoharbor_core::db::repository::{
+    ConfigRepo, DestinationRepo, DockRepo, GitRepoRepo, SettingsRepo, SyncItemRepo, SyncTaskRepo,
+};
+use repoharbor_core::repository::{
+    ConfigRepository, DestinationRepository, DockRepository, GitRepoRepository, SettingsRepository,
+    SyncItemRepository, SyncTaskRepository,
+};
+use sea_orm::{ConnectionTrait, Database};
+use sea_orm_migration::MigratorTrait;
 use std::process::Command;
+use std::sync::Arc;
 use tempfile::TempDir;
 
-pub async fn setup_test_db() -> SqliteRepository {
+pub struct TestDb {
+    pub dock_repo: Arc<dyn DockRepository>,
+    pub git_repo: Arc<dyn GitRepoRepository>,
+    pub sync_item_repo: Arc<dyn SyncItemRepository>,
+    pub sync_task_repo: Arc<dyn SyncTaskRepository>,
+    pub config_repo: Arc<dyn ConfigRepository>,
+    pub destination_repo: Arc<dyn DestinationRepository>,
+    pub settings_repo: Arc<dyn SettingsRepository>,
+}
+
+pub async fn setup_test_db() -> TestDb {
     let tmp = tempfile::NamedTempFile::new().unwrap();
     let path = tmp.path().to_str().unwrap().to_string();
     std::mem::forget(tmp);
-    SqliteRepository::new(&path).await.unwrap()
+    let db_url = format!("sqlite://{}?mode=rwc", path);
+    let db_conn = Database::connect(&db_url).await.unwrap();
+    db_conn
+        .execute_unprepared("PRAGMA journal_mode=WAL")
+        .await
+        .unwrap();
+    Migrator::up(&db_conn, None).await.unwrap();
+    TestDb {
+        dock_repo: Arc::new(DockRepo::new(db_conn.clone())),
+        git_repo: Arc::new(GitRepoRepo::new(db_conn.clone())),
+        sync_item_repo: Arc::new(SyncItemRepo::new(db_conn.clone())),
+        sync_task_repo: Arc::new(SyncTaskRepo::new(db_conn.clone())),
+        config_repo: Arc::new(ConfigRepo::new(db_conn.clone())),
+        destination_repo: Arc::new(DestinationRepo::new(db_conn.clone())),
+        settings_repo: Arc::new(SettingsRepo::new(db_conn)),
+    }
 }
 
 pub fn create_test_git_repo() -> TempDir {
