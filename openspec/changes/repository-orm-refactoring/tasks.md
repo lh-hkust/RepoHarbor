@@ -53,10 +53,10 @@
 
 - [x] 8.1 适配 `crates/core/tests/db_test.rs` 中的全部测试用例到新 repository 结构，验证 `cargo test --workspace` 全部通过
 - [x] 8.2 适配 `crates/server/tests/` 下的全部集成测试到新 AppState 结构，验证 `cargo test --workspace` 全部通过
-- [ ] 8.3 验证 `npm run build` 前端构建通过（确认无 API 行为变更）
+- [x] 8.3 验证 `npm run build` 前端构建通过（确认无 API 行为变更）
 
 ## 9. 全量验证
 
-- [ ] 9.1 运行 `cargo build` 验证零编译错误，确认无 `sqlx::query()` raw SQL 调用残留
-- [ ] 9.2 运行 `cargo test --workspace` 验证全部 253+ 测试通过
-- [ ] 9.3 验证代码库中无 `format!()` 拼接 SQL、无 `SELECT *`、无 `sql_dialect.rs` 引用
+- [x] 9.1 运行 `cargo build` 验证零编译错误，确认无 `sqlx::query()` raw SQL 调用残留
+- [x] 9.2 运行 `cargo test --workspace` 验证全部 253+ 测试通过
+- [x] 9.3 验证代码库中无 `format!()` 拼接 SQL、无 `SELECT *`、无 `sql_dialect.rs` 引用
