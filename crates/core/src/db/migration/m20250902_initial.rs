@@ -417,12 +417,7 @@ impl MigrationTrait for M20250902Initial {
                 Table::create()
                     .table(RunLogs::Table)
                     .if_not_exists()
-                    .col(
-                        ColumnDef::new(RunLogs::Id)
-                            .text()
-                            .not_null()
-                            .primary_key(),
-                    )
+                    .col(ColumnDef::new(RunLogs::Id).text().not_null().primary_key())
                     .col(ColumnDef::new(RunLogs::ItemId).text().not_null())
                     .col(ColumnDef::new(RunLogs::Status).text().not_null())
                     .col(ColumnDef::new(RunLogs::Commit).text())
@@ -498,7 +493,12 @@ impl MigrationTrait for M20250902Initial {
                             .not_null()
                             .primary_key(),
                     )
-                    .col(ColumnDef::new(GitRepositories::Url).text().not_null().unique_key())
+                    .col(
+                        ColumnDef::new(GitRepositories::Url)
+                            .text()
+                            .not_null()
+                            .unique_key(),
+                    )
                     .col(
                         ColumnDef::new(GitRepositories::Protocol)
                             .text()
@@ -531,12 +531,7 @@ impl MigrationTrait for M20250902Initial {
                 Table::create()
                     .table(Docks::Table)
                     .if_not_exists()
-                    .col(
-                        ColumnDef::new(Docks::Id)
-                            .text()
-                            .not_null()
-                            .primary_key(),
-                    )
+                    .col(ColumnDef::new(Docks::Id).text().not_null().primary_key())
                     .col(ColumnDef::new(Docks::Name).text().not_null())
                     .col(ColumnDef::new(Docks::RootPath).text().not_null())
                     .col(
@@ -582,16 +577,8 @@ impl MigrationTrait for M20250902Initial {
                 Table::create()
                     .table(DockRepositories::Table)
                     .if_not_exists()
-                    .col(
-                        ColumnDef::new(DockRepositories::DockId)
-                            .text()
-                            .not_null(),
-                    )
-                    .col(
-                        ColumnDef::new(DockRepositories::RepoId)
-                            .text()
-                            .not_null(),
-                    )
+                    .col(ColumnDef::new(DockRepositories::DockId).text().not_null())
+                    .col(ColumnDef::new(DockRepositories::RepoId).text().not_null())
                     .col(
                         ColumnDef::new(DockRepositories::AddedAt)
                             .text()

@@ -1,17 +1,16 @@
-use async_trait::async_trait;
-use tokio::sync::broadcast;
-use tokio_util::sync::CancellationToken;
-use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
-use tokio::sync::{Mutex, Semaphore};
-use std::path::PathBuf;
-use chrono::{DateTime, Utc};
 use crate::error::DbError;
 use crate::models::*;
 use crate::repository::{
-    DockRepository, GitRepoRepository, SyncItemRepository,
-    SyncTaskRepository,
+    DockRepository, GitRepoRepository, SyncItemRepository, SyncTaskRepository,
 };
+use async_trait::async_trait;
+use chrono::{DateTime, Utc};
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::sync::Arc;
+use tokio::sync::broadcast;
+use tokio::sync::{Mutex, Semaphore};
+use tokio_util::sync::CancellationToken;
 
 #[derive(Debug, Clone, serde::Serialize)]
 pub enum TaskSource {
@@ -101,9 +100,23 @@ impl From<TaskError> for crate::error::DbError {
 #[async_trait]
 pub trait TaskManager: Send + Sync {
     async fn submit(&self, item_id: String, source: TaskSource) -> Result<String, TaskError>;
-    async fn submit_preview(&self, item_id: String, source: TaskSource) -> Result<String, TaskError>;
-    async fn submit_release_preview(&self, item_id: String, source: TaskSource) -> Result<String, TaskError>;
-    async fn submit_release(&self, item_id: String, source: TaskSource, checksum_action: Option<ChecksumAction>, preview_id: Option<String>) -> Result<String, TaskError>;
+    async fn submit_preview(
+        &self,
+        item_id: String,
+        source: TaskSource,
+    ) -> Result<String, TaskError>;
+    async fn submit_release_preview(
+        &self,
+        item_id: String,
+        source: TaskSource,
+    ) -> Result<String, TaskError>;
+    async fn submit_release(
+        &self,
+        item_id: String,
+        source: TaskSource,
+        checksum_action: Option<ChecksumAction>,
+        preview_id: Option<String>,
+    ) -> Result<String, TaskError>;
     async fn cancel(&self, task_id: &str) -> Result<(), TaskError>;
     async fn is_item_running(&self, item_id: &str) -> bool;
     async fn get_running_task_id_for_item(&self, item_id: &str) -> Option<String>;
@@ -251,18 +264,31 @@ impl TaskManager for InMemoryTaskManager {
             if running.values().any(|t| t.item_id == item_id) {
                 // Rollback: mark the DB task as cancelled
                 let _ = task_db
-                    .update_task_status(&task.id, "cancelled", None, None, None, None, None, None, None)
+                    .update_task_status(
+                        &task.id,
+                        "cancelled",
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                    )
                     .await;
                 return Err(TaskError::AlreadyRunning(item_id));
             }
-            running.insert(task.id.clone(), RunningTask {
-                item_id: item_id.clone(),
-                cancel_token: cancel_token.clone(),
-                started_at: chrono::Utc::now(),
-                task_id: task.id.clone(),
-                source: source.to_string(),
-                checksum_action: None,
-            });
+            running.insert(
+                task.id.clone(),
+                RunningTask {
+                    item_id: item_id.clone(),
+                    cancel_token: cancel_token.clone(),
+                    started_at: chrono::Utc::now(),
+                    task_id: task.id.clone(),
+                    source: source.to_string(),
+                    checksum_action: None,
+                },
+            );
         }
         item_db.update_current_state(&item_id, "queued").await?;
 
@@ -280,7 +306,10 @@ impl TaskManager for InMemoryTaskManager {
                     }
                 }
             }
-            let _guard = CleanupGuard { tm_ref: tm_ref.clone(), task_id: tid.clone() };
+            let _guard = CleanupGuard {
+                tm_ref: tm_ref.clone(),
+                task_id: tid.clone(),
+            };
             tm_ref.run_sync_worker(tid, item_id, cancel_token).await;
         });
 
@@ -327,18 +356,31 @@ impl TaskManager for InMemoryTaskManager {
             let mut running = self.running.lock().await;
             if running.values().any(|t| t.item_id == item_id) {
                 let _ = task_db
-                    .update_task_status(&task.id, "cancelled", None, None, None, None, None, None, None)
+                    .update_task_status(
+                        &task.id,
+                        "cancelled",
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                    )
                     .await;
                 return Err(TaskError::AlreadyRunning(item_id));
             }
-            running.insert(task.id.clone(), RunningTask {
-                item_id: item_id.clone(),
-                cancel_token: cancel_token.clone(),
-                started_at: chrono::Utc::now(),
-                task_id: task.id.clone(),
-                source: source.to_string(),
-                checksum_action: None,
-            });
+            running.insert(
+                task.id.clone(),
+                RunningTask {
+                    item_id: item_id.clone(),
+                    cancel_token: cancel_token.clone(),
+                    started_at: chrono::Utc::now(),
+                    task_id: task.id.clone(),
+                    source: source.to_string(),
+                    checksum_action: None,
+                },
+            );
         }
         item_db.update_current_state(&item_id, "queued").await?;
 
@@ -356,7 +398,10 @@ impl TaskManager for InMemoryTaskManager {
                     }
                 }
             }
-            let _guard = CleanupGuard { tm_ref: tm_ref.clone(), task_id: tid.clone() };
+            let _guard = CleanupGuard {
+                tm_ref: tm_ref.clone(),
+                task_id: tid.clone(),
+            };
             tm_ref.run_preview_worker(tid, item_id, cancel_token).await;
         });
 
@@ -402,18 +447,31 @@ impl TaskManager for InMemoryTaskManager {
             let mut running = self.running.lock().await;
             if running.values().any(|t| t.item_id == item_id) {
                 let _ = task_db
-                    .update_task_status(&task.id, "cancelled", None, None, None, None, None, None, None)
+                    .update_task_status(
+                        &task.id,
+                        "cancelled",
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                    )
                     .await;
                 return Err(TaskError::AlreadyRunning(item_id));
             }
-            running.insert(task.id.clone(), RunningTask {
-                item_id: item_id.clone(),
-                cancel_token: cancel_token.clone(),
-                started_at: chrono::Utc::now(),
-                task_id: task.id.clone(),
-                source: source.to_string(),
-                checksum_action: None,
-            });
+            running.insert(
+                task.id.clone(),
+                RunningTask {
+                    item_id: item_id.clone(),
+                    cancel_token: cancel_token.clone(),
+                    started_at: chrono::Utc::now(),
+                    task_id: task.id.clone(),
+                    source: source.to_string(),
+                    checksum_action: None,
+                },
+            );
         }
         item_db.update_current_state(&item_id, "queued").await?;
 
@@ -431,8 +489,13 @@ impl TaskManager for InMemoryTaskManager {
                     }
                 }
             }
-            let _guard = CleanupGuard { tm_ref: tm_ref.clone(), task_id: tid.clone() };
-            tm_ref.run_release_preview_worker(tid, item_id, cancel_token).await;
+            let _guard = CleanupGuard {
+                tm_ref: tm_ref.clone(),
+                task_id: tid.clone(),
+            };
+            tm_ref
+                .run_release_preview_worker(tid, item_id, cancel_token)
+                .await;
         });
 
         Ok(task.id)
@@ -480,18 +543,31 @@ impl TaskManager for InMemoryTaskManager {
             let mut running = self.running.lock().await;
             if running.values().any(|t| t.item_id == item_id) {
                 let _ = task_db
-                    .update_task_status(&task.id, "cancelled", None, None, None, None, None, None, None)
+                    .update_task_status(
+                        &task.id,
+                        "cancelled",
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                    )
                     .await;
                 return Err(TaskError::AlreadyRunning(item_id));
             }
-            running.insert(task.id.clone(), RunningTask {
-                item_id: item_id.clone(),
-                cancel_token: cancel_token.clone(),
-                started_at: chrono::Utc::now(),
-                task_id: task.id.clone(),
-                source: source.to_string(),
-                checksum_action: checksum_action.clone(),
-            });
+            running.insert(
+                task.id.clone(),
+                RunningTask {
+                    item_id: item_id.clone(),
+                    cancel_token: cancel_token.clone(),
+                    started_at: chrono::Utc::now(),
+                    task_id: task.id.clone(),
+                    source: source.to_string(),
+                    checksum_action: checksum_action.clone(),
+                },
+            );
         }
         item_db.update_current_state(&item_id, "queued").await?;
 
@@ -509,8 +585,13 @@ impl TaskManager for InMemoryTaskManager {
                     }
                 }
             }
-            let _guard = CleanupGuard { tm_ref: tm_ref.clone(), task_id: tid.clone() };
-            tm_ref.run_release_worker(tid, item_id, cancel_token, checksum_action, preview_id).await;
+            let _guard = CleanupGuard {
+                tm_ref: tm_ref.clone(),
+                task_id: tid.clone(),
+            };
+            tm_ref
+                .run_release_worker(tid, item_id, cancel_token, checksum_action, preview_id)
+                .await;
         });
 
         Ok(task.id)
@@ -557,15 +638,19 @@ impl TaskManager for InMemoryTaskManager {
     }
 
     async fn get_task_status(&self, task_id: &str) -> Option<RunningTaskInfo> {
-        self.running.lock().await.get(task_id).map(|t| RunningTaskInfo {
-            task_id: t.task_id.clone(),
-            item_id: t.item_id.clone(),
-            source: t.source.clone(),
-            phase: None,
-            current: 0,
-            total: 0,
-            started_at: t.started_at,
-        })
+        self.running
+            .lock()
+            .await
+            .get(task_id)
+            .map(|t| RunningTaskInfo {
+                task_id: t.task_id.clone(),
+                item_id: t.item_id.clone(),
+                source: t.source.clone(),
+                phase: None,
+                current: 0,
+                total: 0,
+                started_at: t.started_at,
+            })
     }
 
     fn available_permits(&self) -> usize {
@@ -585,7 +670,17 @@ impl InMemoryTaskManagerRef {
         let task_db: &dyn SyncTaskRepository = &*self.task_repo;
         let now = chrono::Utc::now().to_rfc3339();
         let _ = task_db
-            .update_task_status(&task_id, "running", Some(&now), None, None, None, None, None, None)
+            .update_task_status(
+                &task_id,
+                "running",
+                Some(&now),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+            )
             .await;
         let _ = item_db.update_current_state(&item_id, "syncing").await;
 
@@ -596,7 +691,9 @@ impl InMemoryTaskManagerRef {
             .get(&task_id)
             .map(|t| t.started_at)
             .unwrap_or_else(chrono::Utc::now);
-        let result = self.execute_sync_phases(&task_id, &item_id, &cancel_token).await;
+        let result = self
+            .execute_sync_phases(&task_id, &item_id, &cancel_token)
+            .await;
         let is_cancelled = cancel_token.is_cancelled();
         let finished_at = chrono::Utc::now();
         let duration = chrono::Utc::now()
@@ -725,7 +822,12 @@ impl InMemoryTaskManagerRef {
             .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("db: {}", e)))?
             .ok_or_else(|| crate::error::SyncError::Other(anyhow::anyhow!("dock not found")))?;
 
-        let default_proxy = self.settings.read().unwrap_or_else(|e| e.into_inner()).default_proxy.clone();
+        let default_proxy = self
+            .settings
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .default_proxy
+            .clone();
         let proxy = item.proxy.as_deref().or_else(|| default_proxy.as_deref());
 
         // Phase 1: Clone
@@ -743,9 +845,20 @@ impl InMemoryTaskManagerRef {
         let item_clone = item.clone();
         let repo_url = repo.url.clone();
         let proxy_clone = proxy.map(|s| s.to_string());
-        let reuse = self.preview_cache.lock().await.values().any(|c| c.item_id == item_id);
+        let reuse = self
+            .preview_cache
+            .lock()
+            .await
+            .values()
+            .any(|c| c.item_id == item_id);
         let (source_dir, commit) = tokio::task::spawn_blocking(move || {
-            crate::sync::prepare_source(&item_clone, &repo_url, &cache_dir, proxy_clone.as_deref(), reuse)
+            crate::sync::prepare_source(
+                &item_clone,
+                &repo_url,
+                &cache_dir,
+                proxy_clone.as_deref(),
+                reuse,
+            )
         })
         .await
         .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("spawn_blocking: {}", e)))??;
@@ -800,7 +913,9 @@ impl InMemoryTaskManagerRef {
             total: (result.files_added + result.files_modified + result.files_deleted) as u64,
         });
 
-        let _ = item_db.update_status(item_id, "success", Some(&commit)).await;
+        let _ = item_db
+            .update_status(item_id, "success", Some(&commit))
+            .await;
         Ok(result)
     }
 
@@ -815,7 +930,17 @@ impl InMemoryTaskManagerRef {
         let task_db: &dyn SyncTaskRepository = &*self.task_repo;
         let now = chrono::Utc::now().to_rfc3339();
         let _ = task_db
-            .update_task_status(&task_id, "running", Some(&now), None, None, None, None, None, None)
+            .update_task_status(
+                &task_id,
+                "running",
+                Some(&now),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+            )
             .await;
         let _ = item_db.update_current_state(&item_id, "syncing").await;
 
@@ -826,7 +951,9 @@ impl InMemoryTaskManagerRef {
             .get(&task_id)
             .map(|t| t.started_at)
             .unwrap_or_else(chrono::Utc::now);
-        let result = self.execute_preview_phases(&task_id, &item_id, &cancel_token).await;
+        let result = self
+            .execute_preview_phases(&task_id, &item_id, &cancel_token)
+            .await;
         let is_cancelled = cancel_token.is_cancelled();
         let finished_at = chrono::Utc::now();
         let duration = chrono::Utc::now()
@@ -836,7 +963,8 @@ impl InMemoryTaskManagerRef {
         match &result {
             Ok((preview_id, preview_json, changes, exceptions, commit, source_dir)) => {
                 let cached = CachedPreview {
-                    preview_id: uuid::Uuid::parse_str(&preview_id).unwrap_or_else(|_| uuid::Uuid::new_v4()),
+                    preview_id: uuid::Uuid::parse_str(&preview_id)
+                        .unwrap_or_else(|_| uuid::Uuid::new_v4()),
                     item_id: item_id.clone(),
                     commit: commit.clone(),
                     cache_dir: source_dir.clone(),
@@ -852,8 +980,15 @@ impl InMemoryTaskManagerRef {
                 );
                 let _ = task_db
                     .update_task_status(
-                        &task_id, "success", Some(&finished_at.to_rfc3339()),
-                        None, None, None, None, None, None,
+                        &task_id,
+                        "success",
+                        Some(&finished_at.to_rfc3339()),
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
                     )
                     .await;
                 let _ = item_db.update_current_state(&item_id, "idle").await;
@@ -874,8 +1009,15 @@ impl InMemoryTaskManagerRef {
             Err(_) if is_cancelled => {
                 let _ = task_db
                     .update_task_status(
-                        &task_id, "cancelled", Some(&finished_at.to_rfc3339()),
-                        None, None, None, None, None, None,
+                        &task_id,
+                        "cancelled",
+                        Some(&finished_at.to_rfc3339()),
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
                     )
                     .await;
                 let _ = item_db.update_current_state(&item_id, "idle").await;
@@ -898,8 +1040,15 @@ impl InMemoryTaskManagerRef {
                 let category = e.category().to_string();
                 let _ = task_db
                     .update_task_status(
-                        &task_id, "failed", Some(&finished_at.to_rfc3339()),
-                        None, None, None, Some(&err_msg), Some(&category), None,
+                        &task_id,
+                        "failed",
+                        Some(&finished_at.to_rfc3339()),
+                        None,
+                        None,
+                        None,
+                        Some(&err_msg),
+                        Some(&category),
+                        None,
                     )
                     .await;
                 let _ = item_db.update_status(&item_id, "failed", None).await;
@@ -927,7 +1076,17 @@ impl InMemoryTaskManagerRef {
         task_id: &str,
         item_id: &str,
         cancel_token: &CancellationToken,
-    ) -> Result<(String, serde_json::Value, Vec<PreviewChange>, Vec<crate::error::SyncException>, String, PathBuf), crate::error::SyncError> {
+    ) -> Result<
+        (
+            String,
+            serde_json::Value,
+            Vec<PreviewChange>,
+            Vec<crate::error::SyncException>,
+            String,
+            PathBuf,
+        ),
+        crate::error::SyncError,
+    > {
         let item_db: &dyn SyncItemRepository = &*self.item_repo;
         let item = item_db
             .get(item_id)
@@ -949,7 +1108,12 @@ impl InMemoryTaskManagerRef {
             .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("db: {}", e)))?
             .ok_or_else(|| crate::error::SyncError::Other(anyhow::anyhow!("dock not found")))?;
 
-        let default_proxy = self.settings.read().unwrap_or_else(|e| e.into_inner()).default_proxy.clone();
+        let default_proxy = self
+            .settings
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .default_proxy
+            .clone();
         let proxy = item.proxy.as_deref().or_else(|| default_proxy.as_deref());
 
         let _ = self.progress_tx.send(TaskEvent::PhaseChange {
@@ -967,7 +1131,13 @@ impl InMemoryTaskManagerRef {
         let repo_url = repo.url.clone();
         let proxy_clone = proxy.map(|s| s.to_string());
         let (source_dir, commit) = tokio::task::spawn_blocking(move || {
-            crate::sync::prepare_source(&item_clone, &repo_url, &cache_dir, proxy_clone.as_deref(), false)
+            crate::sync::prepare_source(
+                &item_clone,
+                &repo_url,
+                &cache_dir,
+                proxy_clone.as_deref(),
+                false,
+            )
         })
         .await
         .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("spawn_blocking: {}", e)))??;
@@ -1007,7 +1177,11 @@ impl InMemoryTaskManagerRef {
             return Err(crate::error::SyncError::Other(anyhow::anyhow!("cancelled")));
         }
         let exceptions = tokio::task::spawn_blocking(move || {
-            crate::sync::detect_exceptions(&changes_for_exceptions, &source_dir_clone2, &dest_dir_clone2)
+            crate::sync::detect_exceptions(
+                &changes_for_exceptions,
+                &source_dir_clone2,
+                &dest_dir_clone2,
+            )
         })
         .await
         .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("spawn_blocking: {}", e)))?;
@@ -1018,7 +1192,14 @@ impl InMemoryTaskManagerRef {
             "exceptions": &exceptions,
         });
 
-        Ok((preview_id, preview_json, changes, exceptions, commit, source_dir))
+        Ok((
+            preview_id,
+            preview_json,
+            changes,
+            exceptions,
+            commit,
+            source_dir,
+        ))
     }
 
     async fn run_release_preview_worker(
@@ -1032,7 +1213,17 @@ impl InMemoryTaskManagerRef {
         let task_db: &dyn SyncTaskRepository = &*self.task_repo;
         let now = chrono::Utc::now().to_rfc3339();
         let _ = task_db
-            .update_task_status(&task_id, "running", Some(&now), None, None, None, None, None, None)
+            .update_task_status(
+                &task_id,
+                "running",
+                Some(&now),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+            )
             .await;
         let _ = item_db.update_current_state(&item_id, "syncing").await;
 
@@ -1043,7 +1234,9 @@ impl InMemoryTaskManagerRef {
             .get(&task_id)
             .map(|t| t.started_at)
             .unwrap_or_else(chrono::Utc::now);
-        let result = self.execute_release_preview_phases(&task_id, &item_id, &cancel_token).await;
+        let result = self
+            .execute_release_preview_phases(&task_id, &item_id, &cancel_token)
+            .await;
         let is_cancelled = cancel_token.is_cancelled();
         let finished_at = chrono::Utc::now();
         let duration = chrono::Utc::now()
@@ -1052,9 +1245,11 @@ impl InMemoryTaskManagerRef {
 
         match &result {
             Ok((preview_id, release_preview)) => {
-                let preview_json = serde_json::to_value(release_preview).unwrap_or(serde_json::Value::Null);
+                let preview_json =
+                    serde_json::to_value(release_preview).unwrap_or(serde_json::Value::Null);
                 let cached = CachedPreview {
-                    preview_id: uuid::Uuid::parse_str(&preview_id).unwrap_or_else(|_| uuid::Uuid::new_v4()),
+                    preview_id: uuid::Uuid::parse_str(&preview_id)
+                        .unwrap_or_else(|_| uuid::Uuid::new_v4()),
                     item_id: item_id.clone(),
                     commit: String::new(),
                     cache_dir: PathBuf::new(),
@@ -1070,8 +1265,15 @@ impl InMemoryTaskManagerRef {
                 );
                 let _ = task_db
                     .update_task_status(
-                        &task_id, "success", Some(&finished_at.to_rfc3339()),
-                        None, None, None, None, None, None,
+                        &task_id,
+                        "success",
+                        Some(&finished_at.to_rfc3339()),
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
                     )
                     .await;
                 let _ = item_db.update_current_state(&item_id, "idle").await;
@@ -1092,8 +1294,15 @@ impl InMemoryTaskManagerRef {
             Err(_) if is_cancelled => {
                 let _ = task_db
                     .update_task_status(
-                        &task_id, "cancelled", Some(&finished_at.to_rfc3339()),
-                        None, None, None, None, None, None,
+                        &task_id,
+                        "cancelled",
+                        Some(&finished_at.to_rfc3339()),
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
                     )
                     .await;
                 let _ = item_db.update_current_state(&item_id, "idle").await;
@@ -1116,8 +1325,15 @@ impl InMemoryTaskManagerRef {
                 let category = e.category().to_string();
                 let _ = task_db
                     .update_task_status(
-                        &task_id, "failed", Some(&finished_at.to_rfc3339()),
-                        None, None, None, Some(&err_msg), Some(&category), None,
+                        &task_id,
+                        "failed",
+                        Some(&finished_at.to_rfc3339()),
+                        None,
+                        None,
+                        None,
+                        Some(&err_msg),
+                        Some(&category),
+                        None,
                     )
                     .await;
                 let _ = item_db.update_status(&item_id, "failed", None).await;
@@ -1167,7 +1383,12 @@ impl InMemoryTaskManagerRef {
             .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("db: {}", e)))?
             .ok_or_else(|| crate::error::SyncError::Other(anyhow::anyhow!("dock not found")))?;
 
-        let default_proxy = self.settings.read().unwrap_or_else(|e| e.into_inner()).default_proxy.clone();
+        let default_proxy = self
+            .settings
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .default_proxy
+            .clone();
         let proxy = item.proxy.as_deref().or_else(|| default_proxy.as_deref());
 
         let _ = self.progress_tx.send(TaskEvent::PhaseChange {
@@ -1183,17 +1404,19 @@ impl InMemoryTaskManagerRef {
 
         let dest_dir = crate::paths::resolve_dest_path(&dock, &repo, &item);
         let filter = item.release_filter.unwrap_or_default();
-        let release_preview = crate::releases::plan_release_sync(
-            &repo.owner, &repo.repo, &filter, &dest_dir, proxy,
-        ).await?;
+        let release_preview =
+            crate::releases::plan_release_sync(&repo.owner, &repo.repo, &filter, &dest_dir, proxy)
+                .await?;
 
         let preview_id = uuid::Uuid::new_v4().to_string();
 
         let _ = self.progress_tx.send(TaskEvent::PhaseChange {
             task_id: task_id.to_string(),
             phase: "compare".to_string(),
-            current: (release_preview.total_download_count + release_preview.total_delete_count) as u64,
-            total: (release_preview.total_download_count + release_preview.total_delete_count) as u64,
+            current: (release_preview.total_download_count + release_preview.total_delete_count)
+                as u64,
+            total: (release_preview.total_download_count + release_preview.total_delete_count)
+                as u64,
         });
 
         Ok((preview_id, release_preview))
@@ -1212,7 +1435,17 @@ impl InMemoryTaskManagerRef {
         let task_db: &dyn SyncTaskRepository = &*self.task_repo;
         let now = chrono::Utc::now().to_rfc3339();
         let _ = task_db
-            .update_task_status(&task_id, "running", Some(&now), None, None, None, None, None, None)
+            .update_task_status(
+                &task_id,
+                "running",
+                Some(&now),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+            )
             .await;
         let _ = item_db.update_current_state(&item_id, "syncing").await;
 
@@ -1244,7 +1477,9 @@ impl InMemoryTaskManagerRef {
             .get(&task_id)
             .map(|t| t.started_at)
             .unwrap_or_else(chrono::Utc::now);
-        let result = self.execute_release_phases(&task_id, &item_id, &cancel_token, checksum_action).await;
+        let result = self
+            .execute_release_phases(&task_id, &item_id, &cancel_token, checksum_action)
+            .await;
         let is_cancelled = cancel_token.is_cancelled();
         let finished_at = chrono::Utc::now();
         let duration = chrono::Utc::now()
@@ -1255,11 +1490,15 @@ impl InMemoryTaskManagerRef {
             Ok(sync_result) => {
                 let _ = task_db
                     .update_task_status(
-                        &task_id, "success", Some(&finished_at.to_rfc3339()),
+                        &task_id,
+                        "success",
+                        Some(&finished_at.to_rfc3339()),
                         Some(sync_result.files_added as i64),
                         Some(sync_result.files_modified as i64),
                         Some(sync_result.files_deleted as i64),
-                        None, None, None,
+                        None,
+                        None,
+                        None,
                     )
                     .await;
                 let _ = item_db.update_current_state(&item_id, "idle").await;
@@ -1274,14 +1513,25 @@ impl InMemoryTaskManagerRef {
                     category: None,
                     preview_id: None,
                     preview: None,
-                    checksum_mismatches: if sync_result.checksum_mismatches.is_empty() { None } else { Some(sync_result.checksum_mismatches.clone()) },
+                    checksum_mismatches: if sync_result.checksum_mismatches.is_empty() {
+                        None
+                    } else {
+                        Some(sync_result.checksum_mismatches.clone())
+                    },
                 });
             }
             Err(_) if is_cancelled => {
                 let _ = task_db
                     .update_task_status(
-                        &task_id, "cancelled", Some(&finished_at.to_rfc3339()),
-                        None, None, None, None, None, None,
+                        &task_id,
+                        "cancelled",
+                        Some(&finished_at.to_rfc3339()),
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
                     )
                     .await;
                 let _ = item_db.update_current_state(&item_id, "idle").await;
@@ -1304,8 +1554,15 @@ impl InMemoryTaskManagerRef {
                 let category = e.category().to_string();
                 let _ = task_db
                     .update_task_status(
-                        &task_id, "failed", Some(&finished_at.to_rfc3339()),
-                        None, None, None, Some(&err_msg), Some(&category), None,
+                        &task_id,
+                        "failed",
+                        Some(&finished_at.to_rfc3339()),
+                        None,
+                        None,
+                        None,
+                        Some(&err_msg),
+                        Some(&category),
+                        None,
                     )
                     .await;
                 let _ = item_db.update_status(&item_id, "failed", None).await;
@@ -1356,7 +1613,12 @@ impl InMemoryTaskManagerRef {
             .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("db: {}", e)))?
             .ok_or_else(|| crate::error::SyncError::Other(anyhow::anyhow!("dock not found")))?;
 
-        let default_proxy = self.settings.read().unwrap_or_else(|e| e.into_inner()).default_proxy.clone();
+        let default_proxy = self
+            .settings
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .default_proxy
+            .clone();
         let proxy = item.proxy.as_deref().or_else(|| default_proxy.as_deref());
 
         let effective_action = {
@@ -1379,8 +1641,14 @@ impl InMemoryTaskManagerRef {
         let dest_dir = crate::paths::resolve_dest_path(&dock, &repo, &item);
         let filter = item.release_filter.unwrap_or_default();
         let result = crate::releases::sync_releases(
-            &repo.owner, &repo.repo, &filter, &dest_dir, proxy, effective_action,
-        ).await?;
+            &repo.owner,
+            &repo.repo,
+            &filter,
+            &dest_dir,
+            proxy,
+            effective_action,
+        )
+        .await?;
 
         let _ = self.progress_tx.send(TaskEvent::PhaseChange {
             task_id: task_id.to_string(),
@@ -1416,27 +1684,40 @@ mod tests {
 
     #[test]
     fn test_parse_checksum_action_overwrite() {
-        assert_eq!(parse_checksum_action("overwrite"), Some(ChecksumAction::Overwrite));
+        assert_eq!(
+            parse_checksum_action("overwrite"),
+            Some(ChecksumAction::Overwrite)
+        );
     }
 
     #[test]
     fn test_parse_checksum_action_keep_existing() {
-        assert_eq!(parse_checksum_action("keep_existing"), Some(ChecksumAction::KeepExisting));
+        assert_eq!(
+            parse_checksum_action("keep_existing"),
+            Some(ChecksumAction::KeepExisting)
+        );
     }
 
     #[test]
     fn test_parse_checksum_action_skip_mismatched() {
-        assert_eq!(parse_checksum_action("skip_mismatched"), Some(ChecksumAction::SkipMismatched));
+        assert_eq!(
+            parse_checksum_action("skip_mismatched"),
+            Some(ChecksumAction::SkipMismatched)
+        );
     }
 
     #[test]
     fn test_parse_checksum_action_invalid_falls_back_to_skip_mismatched() {
-        assert_eq!(parse_checksum_action("foo"), Some(ChecksumAction::SkipMismatched));
+        assert_eq!(
+            parse_checksum_action("foo"),
+            Some(ChecksumAction::SkipMismatched)
+        );
     }
 
     #[test]
     fn test_resolve_checksum_action_uses_passed_action_first() {
-        let result = resolve_checksum_action(Some(ChecksumAction::Overwrite), Some("skip_mismatched"));
+        let result =
+            resolve_checksum_action(Some(ChecksumAction::Overwrite), Some("skip_mismatched"));
         assert_eq!(result, Some(ChecksumAction::Overwrite));
     }
 
