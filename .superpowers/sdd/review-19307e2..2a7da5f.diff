@@ -1,1 +1,0 @@
- echo "# Review package: 19307e2..2a7da5f"; echo; echo "## Commits"; git log --oneline 19307e2..2a7da5f; echo; echo "## Files changed"; git diff --stat 19307e2..2a7da5f; echo; echo "## Diff"; git diff -U10 19307e2..2a7da5f; 

@@ -1,1 +1,0 @@
- echo "# Review package: db8b157..7f6121d"; echo; echo "## Commits"; git log --oneline db8b157..7f6121d; echo; echo "## Files changed"; git diff --stat db8b157..7f6121d; echo; echo "## Diff"; git diff -U10 db8b157..7f6121d; 
