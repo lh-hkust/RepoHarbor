@@ -6,6 +6,7 @@ use crate::models::*;
 use crate::config::Config;
 use crate::repository::*;
 
+#[derive(Clone)]
 pub struct SqliteRepository { pool: SqlitePool }
 
 impl SqliteRepository {
@@ -23,42 +24,155 @@ impl SqliteRepository {
 }
 
 #[async_trait]
-impl RootDirectoryRepository for SqliteRepository {
-    async fn create(&self, path: &str) -> Result<RootDirectory, DbError> {
+impl ConfigRepository for SqliteRepository {
+    async fn export_config(&self) -> Result<Config, DbError> {
+        let roots = ConfigRepository::list_root_directories(self).await?;
+        let all_settings = SettingsRepository::get_all(self).await?;
+        let cache_ttl: u32 = all_settings.get("cache_ttl_days").and_then(|v| v.parse().ok()).unwrap_or(7);
+        let pause_timeout: u32 = all_settings.get("pause_timeout_hours").and_then(|v| v.parse().ok()).unwrap_or(24);
+        let root_dirs: Vec<_> = roots.iter().map(|r| crate::config::ConfigRootDirectory {
+            id: r.id.clone(), path: r.path.clone() }).collect();
+        let mut folder_groups = Vec::new();
+        for root in &roots {
+            for fg in ConfigRepository::list_folder_groups_by_root(self, &root.id).await? {
+                folder_groups.push(crate::config::ConfigFolderGroup { root_id: fg.root_id, path: fg.path });
+            }
+        }
+        let db_items = SyncItemRepository::list(self, ItemFilter::default()).await?;
+        let mut config_items = Vec::new();
+        for item in db_items {
+            let dests = DestinationRepository::list_by_item(self, &item.id).await?;
+            let config_dests: Vec<_> = dests.iter().map(|d| crate::config::ConfigDestination {
+                root_id: d.root_id.clone(), folder_group: d.folder_group.clone(),
+                destination_name: d.destination_name.clone(), mode: d.mode.clone() }).collect();
+            let repo_url = GitRepoRepository::get(self, &item.repo_id).await?
+                .map(|r| r.url).unwrap_or_default();
+            if repo_url.is_empty() { continue; }
+            config_items.push(crate::config::ConfigItem {
+                source_url: repo_url.clone(), repo_url,
+                branch: if item.item_type == "release" { String::new() } else { item.branch.clone() },
+                source_path: if item.item_type == "release" { String::new() } else { item.source_path.clone() },
+                item_type: item.item_type, mirror: item.mirror,
+                proxy: item.proxy, exclude_patterns: item.exclude_patterns,
+                release_filter: item.release_filter,
+                destinations: config_dests, schedule: None,
+            });
+        }
+        Ok(Config {
+            schema_version: 4,
+            settings: crate::config::ConfigSettings {
+                default_proxy: all_settings.get("default_proxy").cloned(), cache_ttl_days: cache_ttl,
+                db_path: all_settings.get("db_path").cloned(), pause_timeout_hours: pause_timeout,
+                git_path: all_settings.get("git_path").cloned(), theme: all_settings.get("theme").cloned(),
+                language: all_settings.get("language").cloned(), font_size: all_settings.get("font_size").cloned(),
+                log_retention_days: all_settings.get("log_retention_days").and_then(|v| v.parse().ok()).unwrap_or(30),
+                log_retention_count: all_settings.get("log_retention_count").and_then(|v| v.parse().ok()).unwrap_or(1000),
+                log_auto_cleanup_interval: all_settings.get("log_auto_cleanup_interval").and_then(|v| v.parse().ok()).unwrap_or(300),
+                wizard_completed: all_settings.get("wizard_completed").cloned(),
+                listen_port: all_settings.get("listen_port").and_then(|v| v.parse().ok()),
+                auto_start: all_settings.get("auto_start").map(|v| v == "true"),
+            },
+            root_directories: root_dirs, folder_groups, items: config_items,
+            llm: crate::config::ConfigLlm {
+                api_key: all_settings.get("llm_api_key").cloned(),
+                model: all_settings.get("llm_model").cloned(),
+                endpoint: all_settings.get("llm_endpoint").cloned(),
+                api_format: all_settings.get("llm_api_format").cloned(),
+            },
+        })
+    }
+    async fn import_config(&self, config: &Config) -> Result<(), DbError> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("DELETE FROM sync_items").execute(&mut *tx).await?;
+        sqlx::query("DELETE FROM folder_groups").execute(&mut *tx).await?;
+        sqlx::query("DELETE FROM root_directories").execute(&mut *tx).await?;
+        for root in &config.root_directories {
+            sqlx::query("INSERT INTO root_directories (id, path) VALUES (?, ?)")
+                .bind(&root.id).bind(&root.path).execute(&mut *tx).await?;
+        }
+        for fg in &config.folder_groups {
+            let id = uuid::Uuid::new_v4().to_string();
+            sqlx::query("INSERT INTO folder_groups (id, root_id, path) VALUES (?, ?, ?)")
+                .bind(&id).bind(&fg.root_id).bind(&fg.path).execute(&mut *tx).await?;
+        }
+        for item in &config.items {
+            let id = uuid::Uuid::new_v4().to_string();
+            let excludes = serde_json::to_string(&item.exclude_patterns).unwrap_or_default();
+            let release_filter = item.release_filter.as_ref().map(|f| serde_json::to_string(f).unwrap_or_default());
+            sqlx::query(r#"INSERT INTO sync_items (id, source_url, repo_url, branch, source_path, item_type, mirror, proxy, exclude_patterns, release_filter)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"#)
+                .bind(&id).bind(&item.source_url).bind(&item.repo_url).bind(&item.branch)
+                .bind(&item.source_path).bind(&item.item_type).bind(item.mirror)
+                .bind(&item.proxy).bind(&excludes).bind(&release_filter).execute(&mut *tx).await?;
+            for dest in &item.destinations {
+                let dest_id = uuid::Uuid::new_v4().to_string();
+                sqlx::query("INSERT INTO destinations (id, item_id, root_id, folder_group, destination_name, mode) VALUES (?, ?, ?, ?, ?, ?)")
+                    .bind(&dest_id).bind(&id).bind(&dest.root_id).bind(&dest.folder_group)
+                    .bind(&dest.destination_name).bind(&dest.mode).execute(&mut *tx).await?;
+            }
+        }
+        sqlx::query("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')")
+            .bind("cache_ttl_days").bind(&config.settings.cache_ttl_days.to_string()).execute(&mut *tx).await?;
+        sqlx::query("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')")
+            .bind("pause_timeout_hours").bind(&config.settings.pause_timeout_hours.to_string()).execute(&mut *tx).await?;
+        if let Some(ref theme) = config.settings.theme {
+            sqlx::query("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')")
+                .bind("theme").bind(theme).execute(&mut *tx).await?;
+        }
+        if let Some(ref proxy) = config.settings.default_proxy {
+            sqlx::query("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')")
+                .bind("default_proxy").bind(proxy).execute(&mut *tx).await?;
+        }
+        if let Some(ref key) = config.llm.api_key {
+            sqlx::query("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')")
+                .bind("llm_api_key").bind(key).execute(&mut *tx).await?;
+        }
+        if let Some(ref model) = config.llm.model {
+            sqlx::query("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')")
+                .bind("llm_model").bind(model).execute(&mut *tx).await?;
+        }
+        if let Some(ref endpoint) = config.llm.endpoint {
+            sqlx::query("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')")
+                .bind("llm_endpoint").bind(endpoint).execute(&mut *tx).await?;
+        }
+        if let Some(ref fmt) = config.llm.api_format {
+            sqlx::query("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')")
+                .bind("llm_api_format").bind(fmt).execute(&mut *tx).await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+    async fn create_root_directory(&self, path: &str) -> Result<RootDirectory, DbError> {
         let id = uuid::Uuid::new_v4().to_string();
         sqlx::query("INSERT INTO root_directories (id, path) VALUES (?, ?)")
             .bind(&id).bind(path).execute(&self.pool).await?;
         Ok(RootDirectory { id, path: path.to_string() })
     }
-    async fn delete(&self, id: &str) -> Result<(), DbError> {
+    async fn delete_root_directory(&self, id: &str) -> Result<(), DbError> {
         sqlx::query("DELETE FROM root_directories WHERE id = ?").bind(id).execute(&self.pool).await?;
         Ok(())
     }
-    async fn list(&self) -> Result<Vec<RootDirectory>, DbError> {
+    async fn list_root_directories(&self) -> Result<Vec<RootDirectory>, DbError> {
         let rows = sqlx::query("SELECT id, path FROM root_directories ORDER BY path").fetch_all(&self.pool).await?;
         Ok(rows.into_iter().map(|r| RootDirectory { id: r.get("id"), path: r.get("path") }).collect())
     }
-    async fn get(&self, id: &str) -> Result<Option<RootDirectory>, DbError> {
+    async fn get_root_directory(&self, id: &str) -> Result<Option<RootDirectory>, DbError> {
         let row = sqlx::query("SELECT id, path FROM root_directories WHERE id = ?")
             .bind(id).fetch_optional(&self.pool).await?;
         Ok(row.map(|r| RootDirectory { id: r.get("id"), path: r.get("path") }))
     }
-}
-
-#[async_trait]
-impl FolderGroupRepository for SqliteRepository {
-    async fn create(&self, root_id: &str, path: &str) -> Result<(), DbError> {
+    async fn create_folder_group(&self, root_id: &str, path: &str) -> Result<(), DbError> {
         let id = uuid::Uuid::new_v4().to_string();
         sqlx::query("INSERT INTO folder_groups (id, root_id, path) VALUES (?, ?, ?)")
             .bind(&id).bind(root_id).bind(path).execute(&self.pool).await?;
         Ok(())
     }
-    async fn delete(&self, root_id: &str, path: &str) -> Result<(), DbError> {
+    async fn delete_folder_group(&self, root_id: &str, path: &str) -> Result<(), DbError> {
         sqlx::query("DELETE FROM folder_groups WHERE root_id = ? AND path = ?")
             .bind(root_id).bind(path).execute(&self.pool).await?;
         Ok(())
     }
-    async fn list_by_root(&self, root_id: &str) -> Result<Vec<FolderGroup>, DbError> {
+    async fn list_folder_groups_by_root(&self, root_id: &str) -> Result<Vec<FolderGroup>, DbError> {
         let rows = sqlx::query("SELECT root_id, path FROM folder_groups WHERE root_id = ? ORDER BY path")
             .bind(root_id).fetch_all(&self.pool).await?;
         Ok(rows.into_iter().map(|r| FolderGroup { root_id: r.get("root_id"), path: r.get("path") }).collect())
@@ -488,129 +602,7 @@ impl GitRepoRepository for SqliteRepository {
     }
 }
 
-#[async_trait]
-impl ConfigRepository for SqliteRepository {
-    async fn export_config(&self) -> Result<Config, DbError> {
-        let roots = RootDirectoryRepository::list(self).await?;
-        let all_settings = self.get_all().await?;
-        let cache_ttl: u32 = all_settings.get("cache_ttl_days").and_then(|v| v.parse().ok()).unwrap_or(7);
-        let pause_timeout: u32 = all_settings.get("pause_timeout_hours").and_then(|v| v.parse().ok()).unwrap_or(24);
-        let root_dirs: Vec<_> = roots.iter().map(|r| crate::config::ConfigRootDirectory {
-            id: r.id.clone(), path: r.path.clone() }).collect();
-        let mut folder_groups = Vec::new();
-        for root in &roots {
-            for fg in self.list_by_root(&root.id).await? {
-                folder_groups.push(crate::config::ConfigFolderGroup { root_id: fg.root_id, path: fg.path });
-            }
-        }
-        let db_items = SyncItemRepository::list(self, ItemFilter::default()).await?;
-        let mut config_items = Vec::new();
-        for item in db_items {
-            let dests = DestinationRepository::list_by_item(self, &item.id).await?;
-            let config_dests: Vec<_> = dests.iter().map(|d| crate::config::ConfigDestination {
-                root_id: d.root_id.clone(), folder_group: d.folder_group.clone(),
-                destination_name: d.destination_name.clone(), mode: d.mode.clone() }).collect();
-            let repo_url = GitRepoRepository::get(self, &item.repo_id).await?
-                .map(|r| r.url).unwrap_or_default();
-            if repo_url.is_empty() { continue; }
-            config_items.push(crate::config::ConfigItem {
-                source_url: repo_url.clone(), repo_url,
-                branch: if item.item_type == "release" { String::new() } else { item.branch.clone() },
-                source_path: if item.item_type == "release" { String::new() } else { item.source_path.clone() },
-                item_type: item.item_type, mirror: item.mirror,
-                proxy: item.proxy, exclude_patterns: item.exclude_patterns,
-                release_filter: item.release_filter,
-                destinations: config_dests, schedule: None,
-            });
-        }
-        Ok(Config {
-            schema_version: 4,
-            settings: crate::config::ConfigSettings {
-                default_proxy: all_settings.get("default_proxy").cloned(), cache_ttl_days: cache_ttl,
-                db_path: all_settings.get("db_path").cloned(), pause_timeout_hours: pause_timeout,
-                git_path: all_settings.get("git_path").cloned(), theme: all_settings.get("theme").cloned(),
-                language: all_settings.get("language").cloned(), font_size: all_settings.get("font_size").cloned(),
-                log_retention_days: all_settings.get("log_retention_days").and_then(|v| v.parse().ok()).unwrap_or(30),
-                log_retention_count: all_settings.get("log_retention_count").and_then(|v| v.parse().ok()).unwrap_or(1000),
-                log_auto_cleanup_interval: all_settings.get("log_auto_cleanup_interval").and_then(|v| v.parse().ok()).unwrap_or(300),
-                wizard_completed: all_settings.get("wizard_completed").cloned(),
-                listen_port: all_settings.get("listen_port").and_then(|v| v.parse().ok()),
-                auto_start: all_settings.get("auto_start").map(|v| v == "true"),
-            },
-            root_directories: root_dirs, folder_groups, items: config_items,
-            llm: crate::config::ConfigLlm {
-                api_key: all_settings.get("llm_api_key").cloned(),
-                model: all_settings.get("llm_model").cloned(),
-                endpoint: all_settings.get("llm_endpoint").cloned(),
-                api_format: all_settings.get("llm_api_format").cloned(),
-            },
-        })
-    }
-    async fn import_config(&self, config: &Config) -> Result<(), DbError> {
-        let mut tx = self.pool.begin().await?;
-        sqlx::query("DELETE FROM sync_items").execute(&mut *tx).await?;
-        sqlx::query("DELETE FROM folder_groups").execute(&mut *tx).await?;
-        sqlx::query("DELETE FROM root_directories").execute(&mut *tx).await?;
-        for root in &config.root_directories {
-            sqlx::query("INSERT INTO root_directories (id, path) VALUES (?, ?)")
-                .bind(&root.id).bind(&root.path).execute(&mut *tx).await?;
-        }
-        for fg in &config.folder_groups {
-            let id = uuid::Uuid::new_v4().to_string();
-            sqlx::query("INSERT INTO folder_groups (id, root_id, path) VALUES (?, ?, ?)")
-                .bind(&id).bind(&fg.root_id).bind(&fg.path).execute(&mut *tx).await?;
-        }
-        for item in &config.items {
-            let id = uuid::Uuid::new_v4().to_string();
-            let excludes = serde_json::to_string(&item.exclude_patterns).unwrap_or_default();
-            let release_filter = item.release_filter.as_ref().map(|f| serde_json::to_string(f).unwrap_or_default());
-            sqlx::query(r#"INSERT INTO sync_items (id, source_url, repo_url, branch, source_path, item_type, mirror, proxy, exclude_patterns, release_filter)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"#)
-                .bind(&id).bind(&item.source_url).bind(&item.repo_url).bind(&item.branch)
-                .bind(&item.source_path).bind(&item.item_type).bind(item.mirror)
-                .bind(&item.proxy).bind(&excludes).bind(&release_filter).execute(&mut *tx).await?;
-            for dest in &item.destinations {
-                let dest_id = uuid::Uuid::new_v4().to_string();
-                sqlx::query("INSERT INTO destinations (id, item_id, root_id, folder_group, destination_name, mode) VALUES (?, ?, ?, ?, ?, ?)")
-                    .bind(&dest_id).bind(&id).bind(&dest.root_id).bind(&dest.folder_group)
-                    .bind(&dest.destination_name).bind(&dest.mode).execute(&mut *tx).await?;
-            }
-        }
-        sqlx::query("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')")
-            .bind("cache_ttl_days").bind(&config.settings.cache_ttl_days.to_string()).execute(&mut *tx).await?;
-        sqlx::query("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')")
-            .bind("pause_timeout_hours").bind(&config.settings.pause_timeout_hours.to_string()).execute(&mut *tx).await?;
-        if let Some(ref theme) = config.settings.theme {
-            sqlx::query("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')")
-                .bind("theme").bind(theme).execute(&mut *tx).await?;
-        }
-        if let Some(ref proxy) = config.settings.default_proxy {
-            sqlx::query("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')")
-                .bind("default_proxy").bind(proxy).execute(&mut *tx).await?;
-        }
-        if let Some(ref key) = config.llm.api_key {
-            sqlx::query("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')")
-                .bind("llm_api_key").bind(key).execute(&mut *tx).await?;
-        }
-        if let Some(ref model) = config.llm.model {
-            sqlx::query("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')")
-                .bind("llm_model").bind(model).execute(&mut *tx).await?;
-        }
-        if let Some(ref endpoint) = config.llm.endpoint {
-            sqlx::query("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')")
-                .bind("llm_endpoint").bind(endpoint).execute(&mut *tx).await?;
-        }
-        if let Some(ref fmt) = config.llm.api_format {
-            sqlx::query("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')")
-                .bind("llm_api_format").bind(fmt).execute(&mut *tx).await?;
-        }
-        tx.commit().await?;
-        Ok(())
-    }
-}
 
-#[async_trait]
-impl DatabaseRepository for SqliteRepository {}
 
 fn row_to_sync_item(r: &sqlx::sqlite::SqliteRow) -> SyncItem {
     let excludes_str: String = r.get("exclude_patterns");

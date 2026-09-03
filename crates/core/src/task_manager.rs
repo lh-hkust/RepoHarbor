@@ -9,7 +9,7 @@ use chrono::{DateTime, Utc};
 use crate::error::DbError;
 use crate::models::*;
 use crate::repository::{
-    DatabaseRepository, DockRepository, GitRepoRepository, SyncItemRepository,
+    DockRepository, GitRepoRepository, SyncItemRepository,
     SyncTaskRepository,
 };
 
@@ -129,7 +129,10 @@ pub struct InMemoryTaskManager {
     running: Arc<Mutex<HashMap<String, RunningTask>>>,
     progress_tx: broadcast::Sender<TaskEvent>,
     max_concurrent: usize,
-    db: Arc<dyn DatabaseRepository>,
+    item_repo: Arc<dyn SyncItemRepository>,
+    task_repo: Arc<dyn SyncTaskRepository>,
+    dock_repo: Arc<dyn DockRepository>,
+    git_repo: Arc<dyn GitRepoRepository>,
     cache_dir: PathBuf,
     settings: Arc<std::sync::RwLock<Settings>>,
     preview_cache: Arc<Mutex<HashMap<uuid::Uuid, CachedPreview>>>,
@@ -151,7 +154,10 @@ struct InMemoryTaskManagerRef {
     semaphore: Arc<Semaphore>,
     running: Arc<Mutex<HashMap<String, RunningTask>>>,
     progress_tx: broadcast::Sender<TaskEvent>,
-    db: Arc<dyn DatabaseRepository>,
+    item_repo: Arc<dyn SyncItemRepository>,
+    task_repo: Arc<dyn SyncTaskRepository>,
+    dock_repo: Arc<dyn DockRepository>,
+    git_repo: Arc<dyn GitRepoRepository>,
     cache_dir: PathBuf,
     settings: Arc<std::sync::RwLock<Settings>>,
     preview_cache: Arc<Mutex<HashMap<uuid::Uuid, CachedPreview>>>,
@@ -160,7 +166,10 @@ struct InMemoryTaskManagerRef {
 
 impl InMemoryTaskManager {
     pub fn new(
-        db: Arc<dyn DatabaseRepository>,
+        item_repo: Arc<dyn SyncItemRepository>,
+        task_repo: Arc<dyn SyncTaskRepository>,
+        dock_repo: Arc<dyn DockRepository>,
+        git_repo: Arc<dyn GitRepoRepository>,
         cache_dir: PathBuf,
         settings: Arc<std::sync::RwLock<Settings>>,
         preview_cache: Arc<Mutex<HashMap<uuid::Uuid, CachedPreview>>>,
@@ -174,7 +183,10 @@ impl InMemoryTaskManager {
             running: Arc::new(Mutex::new(HashMap::new())),
             progress_tx,
             max_concurrent,
-            db,
+            item_repo,
+            task_repo,
+            dock_repo,
+            git_repo,
             cache_dir,
             settings,
             preview_cache,
@@ -187,7 +199,10 @@ impl InMemoryTaskManager {
             semaphore: self.semaphore.clone(),
             running: self.running.clone(),
             progress_tx: self.progress_tx.clone(),
-            db: self.db.clone(),
+            item_repo: self.item_repo.clone(),
+            task_repo: self.task_repo.clone(),
+            dock_repo: self.dock_repo.clone(),
+            git_repo: self.git_repo.clone(),
             cache_dir: self.cache_dir.clone(),
             settings: self.settings.clone(),
             preview_cache: self.preview_cache.clone(),
@@ -199,7 +214,7 @@ impl InMemoryTaskManager {
 #[async_trait]
 impl TaskManager for InMemoryTaskManager {
     async fn submit(&self, item_id: String, source: TaskSource) -> Result<String, TaskError> {
-        let item_db: &dyn SyncItemRepository = &*self.db;
+        let item_db: &dyn SyncItemRepository = &*self.item_repo;
         let item = item_db
             .get(&item_id)
             .await?
@@ -214,7 +229,7 @@ impl TaskManager for InMemoryTaskManager {
 
         // Create DB task first (outside lock)
         let source_str = source.to_string();
-        let task_db: &dyn SyncTaskRepository = &*self.db;
+        let task_db: &dyn SyncTaskRepository = &*self.task_repo;
         let task = task_db
             .create(NewSyncTask {
                 sync_item_id: item_id.clone(),
@@ -277,7 +292,7 @@ impl TaskManager for InMemoryTaskManager {
         item_id: String,
         source: TaskSource,
     ) -> Result<String, TaskError> {
-        let item_db: &dyn SyncItemRepository = &*self.db;
+        let item_db: &dyn SyncItemRepository = &*self.item_repo;
         let item = item_db
             .get(&item_id)
             .await?
@@ -291,7 +306,7 @@ impl TaskManager for InMemoryTaskManager {
         }
 
         let source_str = source.to_string();
-        let task_db: &dyn SyncTaskRepository = &*self.db;
+        let task_db: &dyn SyncTaskRepository = &*self.task_repo;
         let task = task_db
             .create(NewSyncTask {
                 sync_item_id: item_id.clone(),
@@ -353,7 +368,7 @@ impl TaskManager for InMemoryTaskManager {
         item_id: String,
         source: TaskSource,
     ) -> Result<String, TaskError> {
-        let item_db: &dyn SyncItemRepository = &*self.db;
+        let item_db: &dyn SyncItemRepository = &*self.item_repo;
         let item = item_db
             .get(&item_id)
             .await?
@@ -367,7 +382,7 @@ impl TaskManager for InMemoryTaskManager {
         }
 
         let source_str = source.to_string();
-        let task_db: &dyn SyncTaskRepository = &*self.db;
+        let task_db: &dyn SyncTaskRepository = &*self.task_repo;
         let task = task_db
             .create(NewSyncTask {
                 sync_item_id: item_id.clone(),
@@ -430,7 +445,7 @@ impl TaskManager for InMemoryTaskManager {
         checksum_action: Option<ChecksumAction>,
         preview_id: Option<String>,
     ) -> Result<String, TaskError> {
-        let item_db: &dyn SyncItemRepository = &*self.db;
+        let item_db: &dyn SyncItemRepository = &*self.item_repo;
         let item = item_db
             .get(&item_id)
             .await?
@@ -444,7 +459,7 @@ impl TaskManager for InMemoryTaskManager {
         }
 
         let source_str = source.to_string();
-        let task_db: &dyn SyncTaskRepository = &*self.db;
+        let task_db: &dyn SyncTaskRepository = &*self.task_repo;
         let task = task_db
             .create(NewSyncTask {
                 sync_item_id: item_id.clone(),
@@ -510,7 +525,7 @@ impl TaskManager for InMemoryTaskManager {
             task.cancel_token.clone()
         };
         // Lock released — now do DB update and cancel
-        let task_db: &dyn SyncTaskRepository = &*self.db;
+        let task_db: &dyn SyncTaskRepository = &*self.task_repo;
         let _ = task_db.set_cancel_requested(task_id).await; // Don't fail if DB update fails
         cancel_token.cancel(); // Always cancel
         Ok(())
@@ -566,8 +581,8 @@ impl InMemoryTaskManagerRef {
         cancel_token: CancellationToken,
     ) {
         let _permit = self.semaphore.acquire().await;
-        let item_db: &dyn SyncItemRepository = &*self.db;
-        let task_db: &dyn SyncTaskRepository = &*self.db;
+        let item_db: &dyn SyncItemRepository = &*self.item_repo;
+        let task_db: &dyn SyncTaskRepository = &*self.task_repo;
         let now = chrono::Utc::now().to_rfc3339();
         let _ = task_db
             .update_task_status(&task_id, "running", Some(&now), None, None, None, None, None, None)
@@ -689,21 +704,21 @@ impl InMemoryTaskManagerRef {
         item_id: &str,
         cancel_token: &CancellationToken,
     ) -> Result<SyncResult, crate::error::SyncError> {
-        let item_db: &dyn SyncItemRepository = &*self.db;
+        let item_db: &dyn SyncItemRepository = &*self.item_repo;
         let item = item_db
             .get(item_id)
             .await
             .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("db: {}", e)))?
             .ok_or_else(|| crate::error::SyncError::Other(anyhow::anyhow!("item not found")))?;
 
-        let repo_db: &dyn GitRepoRepository = &*self.db;
+        let repo_db: &dyn GitRepoRepository = &*self.git_repo;
         let repo = repo_db
             .get(&item.repo_id)
             .await
             .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("db: {}", e)))?
             .ok_or_else(|| crate::error::SyncError::Other(anyhow::anyhow!("repo not found")))?;
 
-        let dock_db: &dyn DockRepository = &*self.db;
+        let dock_db: &dyn DockRepository = &*self.dock_repo;
         let dock = dock_db
             .get(&item.dock_id)
             .await
@@ -796,8 +811,8 @@ impl InMemoryTaskManagerRef {
         cancel_token: CancellationToken,
     ) {
         let _permit = self.semaphore.acquire().await;
-        let item_db: &dyn SyncItemRepository = &*self.db;
-        let task_db: &dyn SyncTaskRepository = &*self.db;
+        let item_db: &dyn SyncItemRepository = &*self.item_repo;
+        let task_db: &dyn SyncTaskRepository = &*self.task_repo;
         let now = chrono::Utc::now().to_rfc3339();
         let _ = task_db
             .update_task_status(&task_id, "running", Some(&now), None, None, None, None, None, None)
@@ -913,21 +928,21 @@ impl InMemoryTaskManagerRef {
         item_id: &str,
         cancel_token: &CancellationToken,
     ) -> Result<(String, serde_json::Value, Vec<PreviewChange>, Vec<crate::error::SyncException>, String, PathBuf), crate::error::SyncError> {
-        let item_db: &dyn SyncItemRepository = &*self.db;
+        let item_db: &dyn SyncItemRepository = &*self.item_repo;
         let item = item_db
             .get(item_id)
             .await
             .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("db: {}", e)))?
             .ok_or_else(|| crate::error::SyncError::Other(anyhow::anyhow!("item not found")))?;
 
-        let repo_db: &dyn GitRepoRepository = &*self.db;
+        let repo_db: &dyn GitRepoRepository = &*self.git_repo;
         let repo = repo_db
             .get(&item.repo_id)
             .await
             .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("db: {}", e)))?
             .ok_or_else(|| crate::error::SyncError::Other(anyhow::anyhow!("repo not found")))?;
 
-        let dock_db: &dyn DockRepository = &*self.db;
+        let dock_db: &dyn DockRepository = &*self.dock_repo;
         let dock = dock_db
             .get(&item.dock_id)
             .await
@@ -1013,8 +1028,8 @@ impl InMemoryTaskManagerRef {
         cancel_token: CancellationToken,
     ) {
         let _permit = self.semaphore.acquire().await;
-        let item_db: &dyn SyncItemRepository = &*self.db;
-        let task_db: &dyn SyncTaskRepository = &*self.db;
+        let item_db: &dyn SyncItemRepository = &*self.item_repo;
+        let task_db: &dyn SyncTaskRepository = &*self.task_repo;
         let now = chrono::Utc::now().to_rfc3339();
         let _ = task_db
             .update_task_status(&task_id, "running", Some(&now), None, None, None, None, None, None)
@@ -1131,21 +1146,21 @@ impl InMemoryTaskManagerRef {
         item_id: &str,
         cancel_token: &CancellationToken,
     ) -> Result<(String, crate::models::ReleaseSyncPreview), crate::error::SyncError> {
-        let item_db: &dyn SyncItemRepository = &*self.db;
+        let item_db: &dyn SyncItemRepository = &*self.item_repo;
         let item = item_db
             .get(item_id)
             .await
             .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("db: {}", e)))?
             .ok_or_else(|| crate::error::SyncError::Other(anyhow::anyhow!("item not found")))?;
 
-        let repo_db: &dyn GitRepoRepository = &*self.db;
+        let repo_db: &dyn GitRepoRepository = &*self.git_repo;
         let repo = repo_db
             .get(&item.repo_id)
             .await
             .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("db: {}", e)))?
             .ok_or_else(|| crate::error::SyncError::Other(anyhow::anyhow!("repo not found")))?;
 
-        let dock_db: &dyn DockRepository = &*self.db;
+        let dock_db: &dyn DockRepository = &*self.dock_repo;
         let dock = dock_db
             .get(&item.dock_id)
             .await
@@ -1193,8 +1208,8 @@ impl InMemoryTaskManagerRef {
         preview_id: Option<String>,
     ) {
         let _permit = self.semaphore.acquire().await;
-        let item_db: &dyn SyncItemRepository = &*self.db;
-        let task_db: &dyn SyncTaskRepository = &*self.db;
+        let item_db: &dyn SyncItemRepository = &*self.item_repo;
+        let task_db: &dyn SyncTaskRepository = &*self.task_repo;
         let now = chrono::Utc::now().to_rfc3339();
         let _ = task_db
             .update_task_status(&task_id, "running", Some(&now), None, None, None, None, None, None)
@@ -1320,21 +1335,21 @@ impl InMemoryTaskManagerRef {
         cancel_token: &CancellationToken,
         checksum_action: Option<ChecksumAction>,
     ) -> Result<SyncResult, crate::error::SyncError> {
-        let item_db: &dyn SyncItemRepository = &*self.db;
+        let item_db: &dyn SyncItemRepository = &*self.item_repo;
         let item = item_db
             .get(item_id)
             .await
             .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("db: {}", e)))?
             .ok_or_else(|| crate::error::SyncError::Other(anyhow::anyhow!("item not found")))?;
 
-        let repo_db: &dyn GitRepoRepository = &*self.db;
+        let repo_db: &dyn GitRepoRepository = &*self.git_repo;
         let repo = repo_db
             .get(&item.repo_id)
             .await
             .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("db: {}", e)))?
             .ok_or_else(|| crate::error::SyncError::Other(anyhow::anyhow!("repo not found")))?;
 
-        let dock_db: &dyn DockRepository = &*self.db;
+        let dock_db: &dyn DockRepository = &*self.dock_repo;
         let dock = dock_db
             .get(&item.dock_id)
             .await
