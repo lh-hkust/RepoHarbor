@@ -3,6 +3,7 @@ use sea_orm::sea_query::Expr;
 use sea_orm::*;
 
 use crate::db::entity::dock;
+use crate::db::entity::git_repository;
 use crate::db::entity::sync_item;
 use crate::db::entity::sync_task;
 use crate::error::DbError;
@@ -275,6 +276,31 @@ impl SyncTaskRepository for SyncTaskRepo {
                     }
                 }
             }
+
+            let unique_repo_ids: Vec<String> = repo_name_map
+                .values()
+                .cloned()
+                .filter(|s| !s.is_empty())
+                .collect();
+            let mut repo_url_map: std::collections::HashMap<String, String> =
+                std::collections::HashMap::new();
+            if !unique_repo_ids.is_empty() {
+                let repos = git_repository::Entity::find()
+                    .filter(git_repository::Column::Id.is_in(unique_repo_ids))
+                    .all(&self.db)
+                    .await?;
+                for repo in repos {
+                    repo_url_map.insert(repo.id, repo.url);
+                }
+            }
+
+            let repo_name_map: std::collections::HashMap<String, String> = repo_name_map
+                .into_iter()
+                .map(|(k, v)| {
+                    let url = repo_url_map.get(&v).cloned().unwrap_or(v);
+                    (k, url)
+                })
+                .collect();
 
             tasks.sort_by(|a, b| {
                 let name_a = repo_name_map
