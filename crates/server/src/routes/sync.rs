@@ -1,22 +1,32 @@
-use axum::{extract::{Query, State}, Json, http::StatusCode};
-use std::sync::Arc;
-use serde::Deserialize;
-use crate::state::AppState;
 use crate::routes::error::ApiError;
 use crate::routes::TaskSubmitResponse;
-use repoharbor_core::repository::SyncItemRepository;
-use repoharbor_core::task_manager::{TaskSource, TaskError};
-use repoharbor_core::models::ChecksumAction;
-use uuid::Uuid;
+use crate::state::AppState;
+use axum::{
+    extract::{Query, State},
+    http::StatusCode,
+    Json,
+};
 use chrono::Utc;
+use repoharbor_core::models::ChecksumAction;
+use repoharbor_core::task_manager::{TaskError, TaskSource};
+use serde::Deserialize;
+use std::sync::Arc;
+use uuid::Uuid;
 
 #[derive(Deserialize)]
-pub struct PreviewRequest { pub item_ids: Vec<String> }
+pub struct PreviewRequest {
+    pub item_ids: Vec<String>,
+}
 
-pub async fn preview(State(state): State<Arc<AppState>>, Json(req): Json<PreviewRequest>) -> Result<(StatusCode, Json<Vec<TaskSubmitResponse>>), ApiError> {
-    let item_db: &dyn SyncItemRepository = &*state.db;
+pub async fn preview(
+    State(state): State<Arc<AppState>>,
+    Json(req): Json<PreviewRequest>,
+) -> Result<(StatusCode, Json<Vec<TaskSubmitResponse>>), ApiError> {
+    let item_db = &*state.sync_item_repo;
     for item_id in &req.item_ids {
-        let item = item_db.get(item_id).await?
+        let item = item_db
+            .get(item_id)
+            .await?
             .ok_or_else(|| ApiError::NotFound(format!("Item {} not found", item_id)))?;
         if item.current_state != "idle" {
             return Err(ApiError::Conflict("正在同步中".to_string()));
@@ -24,19 +34,27 @@ pub async fn preview(State(state): State<Arc<AppState>>, Json(req): Json<Preview
     }
     let mut results = Vec::new();
     for item_id in &req.item_ids {
-        let task_id = state.task_manager.submit_preview(item_id.clone(), TaskSource::Manual).await
+        let task_id = state
+            .task_manager
+            .submit_preview(item_id.clone(), TaskSource::Manual)
+            .await
             .map_err(|e| match e {
                 TaskError::AlreadyRunning(_) => ApiError::Conflict("正在同步中".to_string()),
                 TaskError::NotFound(m) => ApiError::NotFound(m),
                 _ => ApiError::BadRequest(e.to_string()),
             })?;
-        results.push(TaskSubmitResponse { task_id, status: "pending".to_string() });
+        results.push(TaskSubmitResponse {
+            task_id,
+            status: "pending".to_string(),
+        });
     }
     Ok((StatusCode::ACCEPTED, Json(results)))
 }
 
 #[derive(Deserialize)]
-pub struct ExecuteRequest { pub preview_id: Uuid }
+pub struct ExecuteRequest {
+    pub preview_id: Uuid,
+}
 
 #[derive(Deserialize)]
 pub struct ChecksumActionQuery {
@@ -48,14 +66,21 @@ pub async fn execute(
     Query(q): Query<ChecksumActionQuery>,
     Json(req): Json<ExecuteRequest>,
 ) -> Result<(StatusCode, Json<TaskSubmitResponse>), ApiError> {
-    let cached = state.preview_cache.lock().await.get(&req.preview_id).cloned();
+    let cached = state
+        .preview_cache
+        .lock()
+        .await
+        .get(&req.preview_id)
+        .cloned();
     let cached = match cached {
         Some(c) if c.expires_at > Utc::now() => c,
         Some(_) => return Err(ApiError::BadRequest("Preview expired".into())),
         None => return Err(ApiError::NotFound("Preview not found or expired".into())),
     };
-    let item_db: &dyn SyncItemRepository = &*state.db;
-    let item = item_db.get(&cached.item_id).await?
+    let item_db = &*state.sync_item_repo;
+    let item = item_db
+        .get(&cached.item_id)
+        .await?
         .ok_or_else(|| ApiError::NotFound("Item not found".into()))?;
     if item.current_state != "idle" {
         return Err(ApiError::Conflict("正在同步中".to_string()));
@@ -66,16 +91,29 @@ pub async fn execute(
             "overwrite" => ChecksumAction::Overwrite,
             "keep_existing" => ChecksumAction::KeepExisting,
             "skip_mismatched" => ChecksumAction::SkipMismatched,
-            _ => return Err(ApiError::BadRequest(format!("Invalid checksum_action: {}", s))),
+            _ => {
+                return Err(ApiError::BadRequest(format!(
+                    "Invalid checksum_action: {}",
+                    s
+                )))
+            }
         }),
     };
-    let result = state.task_manager.submit(cached.item_id.clone(), TaskSource::Manual).await;
-    let task_id = result
-        .map_err(|e| match e {
-            TaskError::AlreadyRunning(_) => ApiError::Conflict("正在同步中".to_string()),
-            TaskError::NotFound(m) => ApiError::NotFound(m),
-            _ => ApiError::BadRequest(e.to_string()),
-        })?;
+    let result = state
+        .task_manager
+        .submit(cached.item_id.clone(), TaskSource::Manual)
+        .await;
+    let task_id = result.map_err(|e| match e {
+        TaskError::AlreadyRunning(_) => ApiError::Conflict("正在同步中".to_string()),
+        TaskError::NotFound(m) => ApiError::NotFound(m),
+        _ => ApiError::BadRequest(e.to_string()),
+    })?;
     state.preview_cache.lock().await.remove(&req.preview_id);
-    Ok((StatusCode::ACCEPTED, Json(TaskSubmitResponse { task_id, status: "pending".to_string() })))
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(TaskSubmitResponse {
+            task_id,
+            status: "pending".to_string(),
+        }),
+    ))
 }

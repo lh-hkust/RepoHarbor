@@ -1,15 +1,26 @@
-use axum::{http::StatusCode, response::{IntoResponse, Response}, Json};
-use serde::Serialize;
+use axum::{
+    http::StatusCode,
+    response::{IntoResponse, Response},
+    Json,
+};
 use repoharbor_core::error::{DbError, SyncError};
+use serde::Serialize;
 
 #[derive(Debug)]
 pub enum ApiError {
-    Db(DbError), Sync(SyncError),
-    BadRequest(String), NotFound(String), Conflict(String), Internal(String),
+    Db(DbError),
+    Sync(SyncError),
+    BadRequest(String),
+    NotFound(String),
+    Conflict(String),
+    Internal(String),
 }
 
 #[derive(Serialize)]
-pub struct ErrorResponse { pub error: String, pub category: String }
+pub struct ErrorResponse {
+    pub error: String,
+    pub category: String,
+}
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
@@ -18,7 +29,11 @@ impl IntoResponse for ApiError {
                 DbError::NotFound(m) => (StatusCode::NOT_FOUND, m, "not_found".into()),
                 DbError::Conflict(m) => (StatusCode::CONFLICT, m, "conflict".into()),
                 DbError::Validation(m) => (StatusCode::BAD_REQUEST, m, "validation".into()),
-                _ => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string(), "database".into()),
+                _ => (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    e.to_string(),
+                    "database".into(),
+                ),
             },
             ApiError::Sync(e) => {
                 let status = match &e {
@@ -39,5 +54,13 @@ impl IntoResponse for ApiError {
     }
 }
 
-impl From<DbError> for ApiError { fn from(e: DbError) -> Self { ApiError::Db(e) } }
-impl From<SyncError> for ApiError { fn from(e: SyncError) -> Self { ApiError::Sync(e) } }
+impl From<DbError> for ApiError {
+    fn from(e: DbError) -> Self {
+        ApiError::Db(e)
+    }
+}
+impl From<SyncError> for ApiError {
+    fn from(e: SyncError) -> Self {
+        ApiError::Sync(e)
+    }
+}

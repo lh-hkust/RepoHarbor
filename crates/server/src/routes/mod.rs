@@ -1,24 +1,24 @@
 pub mod config;
-pub mod roots;
+pub mod destinations;
+pub mod docks;
+pub mod error;
+pub mod filesystem;
 pub mod groups;
 pub mod items;
-pub mod destinations;
-pub mod sync;
 pub mod releases;
-pub mod filesystem;
-pub mod settings;
-pub mod error;
-pub mod docks;
 pub mod repositories;
-pub mod tasks;
-pub mod task_events;
+pub mod roots;
 pub mod scheduler;
+pub mod settings;
+pub mod sync;
+pub mod task_events;
+pub mod tasks;
 
-use axum::Router;
-use axum::routing::{get, post, delete, patch};
-use std::sync::Arc;
-use serde::Serialize;
 use crate::state::AppState;
+use axum::routing::{delete, get, patch, post};
+use axum::Router;
+use serde::Serialize;
+use std::sync::Arc;
 
 #[derive(Serialize)]
 pub struct TaskSubmitResponse {
@@ -31,39 +31,91 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         .route("/api/config", get(config::get_config))
         .route("/api/config/import", post(config::import_config))
         .route("/api/config/export", get(config::export_config))
-        .route("/api/roots", get(roots::list_roots).post(roots::create_root))
+        .route(
+            "/api/roots",
+            get(roots::list_roots).post(roots::create_root),
+        )
         .route("/api/roots/:id", delete(roots::delete_root))
-        .route("/api/groups", post(groups::create_group).delete(groups::delete_group))
-        .route("/api/settings", get(settings::get_settings).put(settings::update_settings))
+        .route(
+            "/api/groups",
+            post(groups::create_group).delete(groups::delete_group),
+        )
+        .route(
+            "/api/settings",
+            get(settings::get_settings).put(settings::update_settings),
+        )
         .route("/api/settings/restart", post(settings::restart_server))
         .route("/api/fs/browse", get(filesystem::browse))
         .route("/api/fs/validate", post(filesystem::validate))
         .route("/api/fs/mkdir", post(filesystem::mkdir))
         .route("/api/fs/canonical", get(filesystem::canonical))
-        .route("/api/items/:id/destinations", get(destinations::list_destinations).post(destinations::create_destination))
-        .route("/api/items/:id/destinations/:dest_id", patch(destinations::update_destination).delete(destinations::delete_destination))
+        .route(
+            "/api/items/:id/destinations",
+            get(destinations::list_destinations).post(destinations::create_destination),
+        )
+        .route(
+            "/api/items/:id/destinations/:dest_id",
+            patch(destinations::update_destination).delete(destinations::delete_destination),
+        )
         .route("/api/sync/preview", post(sync::preview))
         .route("/api/sync/execute", post(sync::execute))
         .route("/api/releases/list", get(releases::list_releases))
         .route("/api/releases/sync", post(releases::sync_releases))
-        .route("/api/releases/preview", post(releases::preview_release_sync))
+        .route(
+            "/api/releases/preview",
+            post(releases::preview_release_sync),
+        )
         .route("/api/releases/classify", post(releases::classify))
-        .route("/api/docks", get(docks::list_docks).post(docks::create_dock))
-        .route("/api/docks/:id", get(docks::get_dock).patch(docks::update_dock).delete(docks::delete_dock))
-        .route("/api/docks/:id/deletion-preview", get(docks::dock_deletion_preview))
-        .route("/api/docks/:id/edit-preview", post(docks::dock_edit_preview))
+        .route(
+            "/api/docks",
+            get(docks::list_docks).post(docks::create_dock),
+        )
+        .route(
+            "/api/docks/:id",
+            get(docks::get_dock)
+                .patch(docks::update_dock)
+                .delete(docks::delete_dock),
+        )
+        .route(
+            "/api/docks/:id/deletion-preview",
+            get(docks::dock_deletion_preview),
+        )
+        .route(
+            "/api/docks/:id/edit-preview",
+            post(docks::dock_edit_preview),
+        )
         .route("/api/docks/:id/repositories", post(docks::add_repo_to_dock))
-        .route("/api/docks/:id/repositories/:repo_id", delete(docks::remove_repo_from_dock))
-        .route("/api/repositories", get(repositories::list_repositories).post(repositories::create_repository))
-        .route("/api/repositories/:id", get(repositories::get_repository).delete(repositories::delete_repository))
+        .route(
+            "/api/docks/:id/repositories/:repo_id",
+            delete(docks::remove_repo_from_dock),
+        )
+        .route(
+            "/api/repositories",
+            get(repositories::list_repositories).post(repositories::create_repository),
+        )
+        .route(
+            "/api/repositories/:id",
+            get(repositories::get_repository).delete(repositories::delete_repository),
+        )
         .route("/api/sync-tasks", get(tasks::list_tasks))
         .route("/api/tasks/:id/cancel", post(task_events::cancel_task))
         .route("/api/tasks/:id/events", get(task_events::task_events))
         .route("/api/logs/cleanup", post(tasks::cleanup_logs))
         .route("/api/logs/stats", get(tasks::logs_stats))
-        .route("/api/sync-items", post(items::create_item).get(items::list_items))
-        .route("/api/sync-items/:id", get(items::get_item).patch(items::update_item).delete(items::delete_item))
-        .route("/api/sync-items/:id/deletion-preview", get(items::item_deletion_preview))
+        .route(
+            "/api/sync-items",
+            post(items::create_item).get(items::list_items),
+        )
+        .route(
+            "/api/sync-items/:id",
+            get(items::get_item)
+                .patch(items::update_item)
+                .delete(items::delete_item),
+        )
+        .route(
+            "/api/sync-items/:id/deletion-preview",
+            get(items::item_deletion_preview),
+        )
         .route("/api/sync-items/:id/move", post(items::move_item))
         .route("/api/scheduler/status", get(scheduler::get_status))
         .route("/api/scheduler/toggle", post(scheduler::toggle))

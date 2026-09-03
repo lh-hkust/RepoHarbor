@@ -1,10 +1,11 @@
 use repoharbor_core::db::SqliteRepository;
 use repoharbor_core::models::*;
 use repoharbor_core::repository::{
-    DatabaseRepository, DockRepository, GitRepoRepository, SyncItemRepository,
-    SyncTaskRepository,
+    DatabaseRepository, DockRepository, GitRepoRepository, SyncItemRepository, SyncTaskRepository,
 };
-use repoharbor_core::task_manager::{InMemoryTaskManager, TaskError, TaskEvent, TaskManager, TaskSource};
+use repoharbor_core::task_manager::{
+    InMemoryTaskManager, TaskError, TaskEvent, TaskManager, TaskSource,
+};
 use repoharbor_server::scheduler_loop::{cleanup_orphaned_tasks, scheduler_tick};
 use repoharbor_server::state::AppState;
 use std::collections::HashMap;
@@ -170,10 +171,7 @@ async fn test_manual_source_sync_e2e() {
     let event = wait_for_task_completed(&mut rx, &task_id, 30).await;
     match event {
         TaskEvent::TaskCompleted { status, .. } => {
-            assert_eq!(
-                status, "failed",
-                "task should fail (fake repo URL)"
-            );
+            assert_eq!(status, "failed", "task should fail (fake repo URL)");
         }
         _ => unreachable!(),
     }
@@ -202,10 +200,7 @@ async fn test_manual_release_sync_e2e() {
     let event = wait_for_task_completed(&mut rx, &task_id, 30).await;
     match event {
         TaskEvent::TaskCompleted { status, .. } => {
-            assert_eq!(
-                status, "failed",
-                "task should fail (fake repo URL)"
-            );
+            assert_eq!(status, "failed", "task should fail (fake repo URL)");
         }
         _ => unreachable!(),
     }
@@ -304,8 +299,7 @@ async fn test_scheduler_e2e() {
 
     let item = item_db.get(&item_id).await.unwrap().unwrap();
     assert_ne!(
-        item.current_state,
-        "idle",
+        item.current_state, "idle",
         "current_state should have changed from idle after scheduler tick"
     );
 }
@@ -317,18 +311,14 @@ async fn test_orphan_cleanup_e2e() {
     let dock_id = get_dock_id(&state).await;
 
     let task_db: &dyn SyncTaskRepository = &*state.db;
-    let _pending = SyncTaskRepository::create(
-        &*state.db,
-        make_new_task(&item_id, &dock_id, "pending"),
-    )
-    .await
-    .unwrap();
-    let _running = SyncTaskRepository::create(
-        &*state.db,
-        make_new_task(&item_id, &dock_id, "running"),
-    )
-    .await
-    .unwrap();
+    let _pending =
+        SyncTaskRepository::create(&*state.db, make_new_task(&item_id, &dock_id, "pending"))
+            .await
+            .unwrap();
+    let _running =
+        SyncTaskRepository::create(&*state.db, make_new_task(&item_id, &dock_id, "running"))
+            .await
+            .unwrap();
 
     let item_db: &dyn SyncItemRepository = &*state.db;
     item_db
