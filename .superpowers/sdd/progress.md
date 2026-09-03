@@ -20,7 +20,7 @@
 | 8 | Repository trait 重新设计 | complete | ceb1f35 | clean (spec ✅, quality approved, 1 noted: test files need update in later task) |
 | 9 | 实现 DockRepository | complete | 685ef56 | clean (spec ✅, quality approved, no issues) |
 | 10 | 实现 GitRepoRepository | complete | f447c63 | clean (spec ✅, quality approved, no issues) |
-| 11 | 实现 DestinationRepository | pending | | |
+| 11 | 实现 DestinationRepository | complete | 6626dd4 | clean (spec ✅, quality approved, no issues) |
 | 12 | 实现 SyncItemRepository | pending | | |
 | 13 | 实现 SyncTaskRepository | pending | | |
 | 14 | 实现 ConfigRepository | pending | | |
