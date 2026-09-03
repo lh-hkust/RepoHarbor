@@ -1,7 +1,0 @@
--- crates/core/migrations/003_domain_redesign.sql
--- Domain redesign: creates new domain tables and adds columns to sync_items.
--- All operations are handled by data migration (run_data_migration_v3) for idempotency:
---   - CREATE TABLE IF NOT EXISTS for new tables
---   - ensure_column_exists for ALTER TABLE ADD COLUMN
---   - Data migration from old tables (root_directories, folder_groups, run_logs)
--- This SQL file is intentionally a no-op to prevent duplicate column / table errors on retry.

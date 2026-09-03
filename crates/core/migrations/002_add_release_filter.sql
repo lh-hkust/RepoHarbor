@@ -1,3 +1,0 @@
--- crates/core/migrations/002_add_release_filter.sql
--- Column addition handled by data migration (run_data_migration_v2) for idempotency.
--- SQLite does not support ALTER TABLE ADD COLUMN IF NOT EXISTS.
