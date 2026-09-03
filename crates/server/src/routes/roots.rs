@@ -40,7 +40,7 @@ pub async fn create_root(
     let db: &dyn ConfigRepository = &*state.config_repo;
     match db.create_root_directory(&clean_path).await {
         Ok(root) => Ok(Json(root)),
-        Err(DbError::Sqlx(ref e)) if e.to_string().to_lowercase().contains("unique constraint") => {
+        Err(DbError::SeaOrm(ref e)) if e.to_string().to_lowercase().contains("unique constraint") => {
             Err(ApiError::Conflict(format!(
                 "Root path already exists: {}",
                 clean_path
