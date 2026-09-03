@@ -1,11 +1,16 @@
-use axum::{extract::{Path, Query, State}, Json};
-use std::sync::Arc;
-use serde::{Deserialize, Serialize};
-use crate::state::AppState;
 use crate::routes::error::ApiError;
+use crate::state::AppState;
+use axum::{
+    extract::{Path, Query, State},
+    Json,
+};
 use repoharbor_core::models::*;
-use repoharbor_core::repository::{DatabaseRepository, DockRepository, GitRepoRepository, SyncItemRepository, SyncTaskRepository};
 use repoharbor_core::paths;
+use repoharbor_core::repository::{
+    DockRepository, GitRepoRepository, SyncItemRepository, SyncTaskRepository,
+};
+use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 
 #[derive(Deserialize)]
 pub struct CreateDockRequest {
@@ -17,16 +22,23 @@ pub struct CreateDockRequest {
     pub scheduler_enabled: Option<bool>,
 }
 
-pub async fn create_dock(State(state): State<Arc<AppState>>, Json(req): Json<CreateDockRequest>) -> Result<Json<Dock>, ApiError> {
-    let db: &dyn DockRepository = &*state.db;
-    let naming = req.naming_strategy.unwrap_or_else(|| "{owner}/{repo}/{type}".to_string());
+pub async fn create_dock(
+    State(state): State<Arc<AppState>>,
+    Json(req): Json<CreateDockRequest>,
+) -> Result<Json<Dock>, ApiError> {
+    let db = &*state.dock_repo;
+    let naming = req
+        .naming_strategy
+        .unwrap_or_else(|| "{owner}/{repo}/{type}".to_string());
     let dock = db.create(&req.name, &req.root_path, &naming).await?;
     let needs_patch = req.default_proxy.is_some()
         || req.default_sync_frequency.is_some()
         || req.scheduler_enabled.is_some();
     if needs_patch {
         let patch = DockPatch {
-            name: None, root_path: None, naming_strategy: None,
+            name: None,
+            root_path: None,
+            naming_strategy: None,
             default_proxy: req.default_proxy.map(Some),
             default_sync_frequency: req.default_sync_frequency.map(Some),
             scheduler_enabled: req.scheduler_enabled,
@@ -38,13 +50,18 @@ pub async fn create_dock(State(state): State<Arc<AppState>>, Json(req): Json<Cre
 }
 
 pub async fn list_docks(State(state): State<Arc<AppState>>) -> Result<Json<Vec<Dock>>, ApiError> {
-    let db: &dyn DockRepository = &*state.db;
+    let db = &*state.dock_repo;
     Ok(Json(db.list().await?))
 }
 
-pub async fn get_dock(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> Result<Json<Dock>, ApiError> {
-    let db: &dyn DockRepository = &*state.db;
-    Ok(Json(db.get(&id).await?.ok_or_else(|| ApiError::NotFound(format!("Dock {} not found", id)))?))
+pub async fn get_dock(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> Result<Json<Dock>, ApiError> {
+    let db = &*state.dock_repo;
+    Ok(Json(db.get(&id).await?.ok_or_else(|| {
+        ApiError::NotFound(format!("Dock {} not found", id))
+    })?))
 }
 
 pub async fn update_dock(
@@ -52,23 +69,39 @@ pub async fn update_dock(
     Path(id): Path<String>,
     Json(patch): Json<DockPatch>,
 ) -> Result<Json<DockUpdateResponse>, ApiError> {
-    let db = &*state.db;
+    let dock_repo = &*state.dock_repo;
+    let item_repo = &*state.sync_item_repo;
+    let git_repo = &*state.git_repo;
     let task_mgr = &state.task_manager;
 
-    let existing = DockRepository::get(db, &id).await?
+    let existing = DockRepository::get(dock_repo, &id)
+        .await?
         .ok_or_else(|| ApiError::NotFound(format!("Dock {} not found", id)))?;
 
-    let new_root_path = patch.root_path.clone().unwrap_or_else(|| existing.root_path.clone());
-    let new_naming_strategy = patch.naming_strategy.clone().unwrap_or_else(|| existing.naming_strategy.clone());
+    let new_root_path = patch
+        .root_path
+        .clone()
+        .unwrap_or_else(|| existing.root_path.clone());
+    let new_naming_strategy = patch
+        .naming_strategy
+        .clone()
+        .unwrap_or_else(|| existing.naming_strategy.clone());
     let root_path_changed = new_root_path != existing.root_path;
     let naming_strategy_changed = new_naming_strategy != existing.naming_strategy;
     let dangerous_changed = root_path_changed || naming_strategy_changed;
 
     if !dangerous_changed {
         if patch.scheduler_enabled == Some(false) && existing.scheduler_enabled {
-            let items = SyncItemRepository::list(db, ItemFilter {
-                dock_id: Some(id.clone()), repo_id: None, status: None
-            }).await.unwrap_or_default();
+            let items = SyncItemRepository::list(
+                item_repo,
+                ItemFilter {
+                    dock_id: Some(id.clone()),
+                    repo_id: None,
+                    status: None,
+                },
+            )
+            .await
+            .unwrap_or_default();
             for item in &items {
                 if let Some(task_id) = task_mgr.get_running_task_id_for_item(&item.id).await {
                     if let Err(e) = task_mgr.cancel(&task_id).await {
@@ -77,20 +110,34 @@ pub async fn update_dock(
                 }
             }
         }
-        let updated_dock = DockRepository::update(db, &id, patch).await?;
-        return Ok(Json(DockUpdateResponse { dock: updated_dock, migration_summary: None }));
+        let updated_dock = DockRepository::update(dock_repo, &id, patch).await?;
+        return Ok(Json(DockUpdateResponse {
+            dock: updated_dock,
+            migration_summary: None,
+        }));
     }
 
     if root_path_changed {
-        let all_docks = DockRepository::list(db).await?;
+        let all_docks = DockRepository::list(dock_repo).await?;
         for d in &all_docks {
             if d.id != id && d.root_path == new_root_path {
-                return Err(ApiError::Conflict(format!("root_path '{}' is already used by another dock", new_root_path)));
+                return Err(ApiError::Conflict(format!(
+                    "root_path '{}' is already used by another dock",
+                    new_root_path
+                )));
             }
         }
     }
 
-    let items = SyncItemRepository::list(db, ItemFilter { dock_id: Some(id.clone()), repo_id: None, status: None }).await?;
+    let items = SyncItemRepository::list(
+        item_repo,
+        ItemFilter {
+            dock_id: Some(id.clone()),
+            repo_id: None,
+            status: None,
+        },
+    )
+    .await?;
 
     let new_dock = Dock {
         root_path: new_root_path.clone(),
@@ -102,7 +149,8 @@ pub async fn update_dock(
         if item.local_path_override.is_some() {
             continue;
         }
-        let repo = GitRepoRepository::get(db, &item.repo_id).await?
+        let repo = GitRepoRepository::get(git_repo, &item.repo_id)
+            .await?
             .ok_or_else(|| ApiError::NotFound(format!("Repository {} not found", item.repo_id)))?;
         let old_path = paths::resolve_dest_path(&existing, &repo, item);
         let new_path = paths::resolve_dest_path(&new_dock, &repo, item);
@@ -112,12 +160,17 @@ pub async fn update_dock(
         }
         if new_path.exists() {
             return Err(ApiError::BadRequest(format!(
-                "Target path already exists: '{}'", new_path.display()
+                "Target path already exists: '{}'",
+                new_path.display()
             )));
         }
-        if paths::is_path_descendant(&new_path, &old_path) || paths::is_path_descendant(&old_path, &new_path) {
+        if paths::is_path_descendant(&new_path, &old_path)
+            || paths::is_path_descendant(&old_path, &new_path)
+        {
             return Err(ApiError::BadRequest(format!(
-                "Path overlap detected: '{}' and '{}' overlap", old_path.display(), new_path.display()
+                "Path overlap detected: '{}' and '{}' overlap",
+                old_path.display(),
+                new_path.display()
             )));
         }
     }
@@ -126,7 +179,10 @@ pub async fn update_dock(
         let mut locks = state.dock_migration_locks.lock().unwrap();
         locks.insert(id.clone());
     }
-    let lock_guard = MigrationLockGuard { state: Arc::clone(&state), dock_id: id.clone() };
+    let lock_guard = MigrationLockGuard {
+        state: Arc::clone(&state),
+        dock_id: id.clone(),
+    };
 
     let mut running_item_ids: Vec<String> = Vec::new();
     for item in &items {
@@ -138,7 +194,8 @@ pub async fn update_dock(
         drop(lock_guard);
         return Err(ApiError::Conflict(format!(
             "Cannot edit dock: {} sync task(s) still running: {}",
-            running_item_ids.len(), running_item_ids.join(", ")
+            running_item_ids.len(),
+            running_item_ids.join(", ")
         )));
     }
 
@@ -160,7 +217,7 @@ pub async fn update_dock(
             items_skipped += 1;
             continue;
         }
-        let repo = match GitRepoRepository::get(db, &item.repo_id).await? {
+        let repo = match GitRepoRepository::get(git_repo, &item.repo_id).await? {
             Some(r) => r,
             None => continue,
         };
@@ -178,7 +235,10 @@ pub async fn update_dock(
         });
     }
 
-    let migration_item_ids: Vec<String> = migration_targets.iter().map(|t| t.item_id.clone()).collect();
+    let migration_item_ids: Vec<String> = migration_targets
+        .iter()
+        .map(|t| t.item_id.clone())
+        .collect();
 
     if move_files && !migration_targets.is_empty() {
         let migration_results = tokio::task::spawn_blocking(move || {
@@ -229,11 +289,11 @@ pub async fn update_dock(
         items_skipped += migration_targets.len();
     }
 
-    let updated_dock = DockRepository::update(db, &id, patch).await?;
+    let updated_dock = DockRepository::update(dock_repo, &id, patch).await?;
 
     if !move_files {
         for item_id in &migration_item_ids {
-            SyncItemRepository::update_current_state(db, item_id, "idle").await?;
+            SyncItemRepository::update_current_state(item_repo, item_id, "idle").await?;
         }
     }
 
@@ -247,7 +307,10 @@ pub async fn update_dock(
         errors: migration_errors,
     };
 
-    Ok(Json(DockUpdateResponse { dock: updated_dock, migration_summary: Some(summary) }))
+    Ok(Json(DockUpdateResponse {
+        dock: updated_dock,
+        migration_summary: Some(summary),
+    }))
 }
 
 struct MigrationLockGuard {
@@ -274,14 +337,19 @@ pub async fn dock_edit_preview(
     Path(id): Path<String>,
     Json(req): Json<EditPreviewRequest>,
 ) -> Result<Json<DockEditPreview>, ApiError> {
-    let db = &*state.db;
+    let dock_repo = &*state.dock_repo;
+    let item_repo = &*state.sync_item_repo;
+    let git_repo = &*state.git_repo;
     let task_mgr = &state.task_manager;
 
-    let dock = DockRepository::get(db, &id).await?
+    let dock = DockRepository::get(dock_repo, &id)
+        .await?
         .ok_or_else(|| ApiError::NotFound(format!("Dock {} not found", id)))?;
 
     let new_root_path = req.root_path.unwrap_or_else(|| dock.root_path.clone());
-    let new_naming_strategy = req.naming_strategy.unwrap_or_else(|| dock.naming_strategy.clone());
+    let new_naming_strategy = req
+        .naming_strategy
+        .unwrap_or_else(|| dock.naming_strategy.clone());
     let root_path_changed = new_root_path != dock.root_path;
     let naming_strategy_changed = new_naming_strategy != dock.naming_strategy;
 
@@ -291,7 +359,15 @@ pub async fn dock_edit_preview(
         ..dock.clone()
     };
 
-    let items = SyncItemRepository::list(db, ItemFilter { dock_id: Some(id.clone()), repo_id: None, status: None }).await?;
+    let items = SyncItemRepository::list(
+        item_repo,
+        ItemFilter {
+            dock_id: Some(id.clone()),
+            repo_id: None,
+            status: None,
+        },
+    )
+    .await?;
 
     let mut running_item_ids: Vec<String> = Vec::new();
     for item in &items {
@@ -306,7 +382,8 @@ pub async fn dock_edit_preview(
     let mut total_size_to_move: u64 = 0;
 
     for item in &items {
-        let repo = GitRepoRepository::get(db, &item.repo_id).await?
+        let repo = GitRepoRepository::get(git_repo, &item.repo_id)
+            .await?
             .ok_or_else(|| ApiError::NotFound(format!("Repository {} not found", item.repo_id)))?;
         let repo_full_name = format!("{}/{}", repo.owner, repo.repo);
         let is_custom_path = item.local_path_override.is_some();
@@ -324,7 +401,8 @@ pub async fn dock_edit_preview(
         let (file_count, total_size, truncated) = if has_local_files && !is_custom_path {
             let p = old_path.clone();
             tokio::task::spawn_blocking(move || paths::count_files_and_size(&p))
-                .await.unwrap_or((0, 0, false))
+                .await
+                .unwrap_or((0, 0, false))
         } else {
             (0, 0, false)
         };
@@ -374,13 +452,29 @@ pub struct DeleteDockQuery {
     pub delete_files: Option<bool>,
 }
 
-pub async fn delete_dock(State(state): State<Arc<AppState>>, Path(id): Path<String>, Query(q): Query<DeleteDockQuery>) -> Result<Json<serde_json::Value>, ApiError> {
-    let db: &dyn DatabaseRepository = &*state.db;
+pub async fn delete_dock(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Query(q): Query<DeleteDockQuery>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let dock_repo = &*state.dock_repo;
+    let item_repo = &*state.sync_item_repo;
+    let task_repo = &*state.sync_task_repo;
     let task_mgr = &state.task_manager;
 
-    let dock = DockRepository::get(db, &id).await?.ok_or_else(|| ApiError::NotFound(format!("Dock {} not found", id)))?;
+    let dock = DockRepository::get(dock_repo, &id)
+        .await?
+        .ok_or_else(|| ApiError::NotFound(format!("Dock {} not found", id)))?;
 
-    let items = SyncItemRepository::list(db, ItemFilter { dock_id: Some(id.clone()), repo_id: None, status: None }).await?;
+    let items = SyncItemRepository::list(
+        item_repo,
+        ItemFilter {
+            dock_id: Some(id.clone()),
+            repo_id: None,
+            status: None,
+        },
+    )
+    .await?;
     let mut running_items: Vec<String> = Vec::new();
     for item in &items {
         if task_mgr.is_item_running(&item.id).await {
@@ -388,13 +482,20 @@ pub async fn delete_dock(State(state): State<Arc<AppState>>, Path(id): Path<Stri
         }
     }
     if !running_items.is_empty() {
-        return Err(ApiError::Conflict(format!("Cannot delete dock: {} sync task(s) still running. Cancel them first.", running_items.len())));
+        return Err(ApiError::Conflict(format!(
+            "Cannot delete dock: {} sync task(s) still running. Cancel them first.",
+            running_items.len()
+        )));
     }
 
-    let task_count = SyncTaskRepository::delete_by_dock(db, &id).await.unwrap_or(0);
-    let item_count = SyncItemRepository::delete_by_dock(db, &id).await.unwrap_or(0);
-    db.remove_all_repos(&id).await?;
-    DockRepository::delete(db, &id).await?;
+    let task_count = SyncTaskRepository::delete_by_dock(task_repo, &id)
+        .await
+        .unwrap_or(0);
+    let item_count = SyncItemRepository::delete_by_dock(item_repo, &id)
+        .await
+        .unwrap_or(0);
+    dock_repo.remove_all_repos(&id).await?;
+    DockRepository::delete(dock_repo, &id).await?;
 
     if q.delete_files.unwrap_or(false) {
         let root = std::path::Path::new(&dock.root_path);
@@ -421,12 +522,27 @@ pub struct DockDeletionPreview {
     pub running_item_ids: Vec<String>,
 }
 
-pub async fn dock_deletion_preview(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> Result<Json<DockDeletionPreview>, ApiError> {
-    let db: &dyn DatabaseRepository = &*state.db;
+pub async fn dock_deletion_preview(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> Result<Json<DockDeletionPreview>, ApiError> {
+    let dock_repo = &*state.dock_repo;
+    let item_repo = &*state.sync_item_repo;
+    let task_repo = &*state.sync_task_repo;
     let task_mgr = &state.task_manager;
 
-    let dock = DockRepository::get(db, &id).await?.ok_or_else(|| ApiError::NotFound(format!("Dock {} not found", id)))?;
-    let items = SyncItemRepository::list(db, ItemFilter { dock_id: Some(id.clone()), repo_id: None, status: None }).await?;
+    let dock = DockRepository::get(dock_repo, &id)
+        .await?
+        .ok_or_else(|| ApiError::NotFound(format!("Dock {} not found", id)))?;
+    let items = SyncItemRepository::list(
+        item_repo,
+        ItemFilter {
+            dock_id: Some(id.clone()),
+            repo_id: None,
+            status: None,
+        },
+    )
+    .await?;
     let mut running_item_ids: Vec<String> = Vec::new();
     for item in &items {
         if task_mgr.is_item_running(&item.id).await {
@@ -434,7 +550,9 @@ pub async fn dock_deletion_preview(State(state): State<Arc<AppState>>, Path(id):
         }
     }
     let sync_items_count = items.len() as i64;
-    let task_records_count = SyncTaskRepository::count_by_dock(db, &id).await.unwrap_or(0);
+    let task_records_count = SyncTaskRepository::count_by_dock(task_repo, &id)
+        .await
+        .unwrap_or(0);
 
     Ok(Json(DockDeletionPreview {
         dock_id: id,
@@ -453,27 +571,46 @@ pub struct AddRepoToDockRequest {
     pub create_default_sync_items: Option<bool>,
 }
 
-pub async fn add_repo_to_dock(State(state): State<Arc<AppState>>, Path(dock_id): Path<String>, Json(req): Json<AddRepoToDockRequest>) -> Result<Json<serde_json::Value>, ApiError> {
-    let repo_db: &dyn GitRepoRepository = &*state.db;
+pub async fn add_repo_to_dock(
+    State(state): State<Arc<AppState>>,
+    Path(dock_id): Path<String>,
+    Json(req): Json<AddRepoToDockRequest>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let repo_db = &*state.git_repo;
     repo_db.add_to_dock(&dock_id, &req.repo_id).await?;
     if req.create_default_sync_items.unwrap_or(true) {
-        let item_db: &dyn SyncItemRepository = &*state.db;
-        if item_db.find_by_repo_dock_type(&req.repo_id, &dock_id, "repo").await?.is_none() {
-            let _ = item_db.create(NewSyncItem {
-                repo_id: req.repo_id.clone(), dock_id: dock_id.clone(),
-                item_type: "repo".to_string(), branch: "main".to_string(),
-                source_path: String::new(), mirror: false, proxy: None,
-                exclude_patterns: vec![], release_filter: None,
-                local_path_override: None, sync_frequency: None,
-            }).await;
+        let item_db = &*state.sync_item_repo;
+        if item_db
+            .find_by_repo_dock_type(&req.repo_id, &dock_id, "repo")
+            .await?
+            .is_none()
+        {
+            let _ = item_db
+                .create(NewSyncItem {
+                    repo_id: req.repo_id.clone(),
+                    dock_id: dock_id.clone(),
+                    item_type: "repo".to_string(),
+                    branch: "main".to_string(),
+                    source_path: String::new(),
+                    mirror: false,
+                    proxy: None,
+                    exclude_patterns: vec![],
+                    release_filter: None,
+                    local_path_override: None,
+                    sync_frequency: None,
+                })
+                .await;
         }
     }
     Ok(Json(serde_json::json!({"status": "ok"})))
 }
 
-pub async fn remove_repo_from_dock(State(state): State<Arc<AppState>>, Path(params): Path<(String, String)>) -> Result<Json<serde_json::Value>, ApiError> {
+pub async fn remove_repo_from_dock(
+    State(state): State<Arc<AppState>>,
+    Path(params): Path<(String, String)>,
+) -> Result<Json<serde_json::Value>, ApiError> {
     let (dock_id, repo_id) = params;
-    let repo_db: &dyn GitRepoRepository = &*state.db;
+    let repo_db = &*state.git_repo;
     repo_db.remove_from_dock(&dock_id, &repo_id).await?;
     Ok(Json(serde_json::json!({"status": "ok"})))
 }

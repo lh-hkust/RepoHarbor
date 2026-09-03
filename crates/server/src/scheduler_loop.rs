@@ -1,9 +1,8 @@
 use crate::state::AppState;
-use repoharbor_core::repository::{SyncItemRepository, SyncTaskRepository};
 use repoharbor_core::task_manager::TaskSource;
 
 pub async fn cleanup_orphaned_tasks(state: &AppState) {
-    let task_db: &dyn SyncTaskRepository = &*state.db;
+    let task_db = &*state.sync_task_repo;
     let orphaned = match task_db.find_orphaned().await {
         Ok(tasks) => tasks,
         Err(e) => {
@@ -26,9 +25,12 @@ pub async fn cleanup_orphaned_tasks(state: &AppState) {
     if let Err(e) = task_db.mark_interrupted(&ids).await {
         tracing::error!("orphan cleanup: failed to mark interrupted: {}", e);
     }
-    let item_db: &dyn SyncItemRepository = &*state.db;
+    let item_db = &*state.sync_item_repo;
     for task in &orphaned {
-        if let Err(e) = item_db.update_current_state(&task.sync_item_id, "idle").await {
+        if let Err(e) = item_db
+            .update_current_state(&task.sync_item_id, "idle")
+            .await
+        {
             tracing::error!(
                 "orphan cleanup: failed to reset item {}: {}",
                 task.sync_item_id,
@@ -42,7 +44,7 @@ pub async fn scheduler_tick(state: &AppState) {
     if !*state.scheduler_enabled.read().unwrap() {
         return;
     }
-    let db: &dyn SyncItemRepository = &*state.db;
+    let db = &*state.sync_item_repo;
     let items = match db.list_with_frequency().await {
         Ok(items) => items,
         Err(e) => {
@@ -65,17 +67,15 @@ pub async fn scheduler_tick(state: &AppState) {
         }
         tracing::info!("scheduler: submitting sync for item {}", item.id);
         let result = if item.item_type == "release" {
-            state.task_manager.submit_release(
-                item.id.clone(),
-                TaskSource::Scheduler,
-                None,
-                None,
-            ).await
+            state
+                .task_manager
+                .submit_release(item.id.clone(), TaskSource::Scheduler, None, None)
+                .await
         } else {
-            state.task_manager.submit(
-                item.id.clone(),
-                TaskSource::Scheduler,
-            ).await
+            state
+                .task_manager
+                .submit(item.id.clone(), TaskSource::Scheduler)
+                .await
         };
         match result {
             Ok(task_id) => {
@@ -83,7 +83,11 @@ pub async fn scheduler_tick(state: &AppState) {
                 submitted += 1;
             }
             Err(e) => {
-                tracing::error!("scheduler: failed to submit sync for item {}: {:?}", item.id, e);
+                tracing::error!(
+                    "scheduler: failed to submit sync for item {}: {:?}",
+                    item.id,
+                    e
+                );
             }
         }
     }
@@ -104,7 +108,7 @@ pub async fn scheduler_tick(state: &AppState) {
             let settings = state.settings.read().unwrap();
             (settings.log_retention_days, settings.log_retention_count)
         };
-        let db: &dyn SyncTaskRepository = &*state.db;
+        let db = &*state.sync_task_repo;
         match db.cleanup_old_tasks(retention_days, retention_count).await {
             Ok(deleted) => {
                 if deleted > 0 {

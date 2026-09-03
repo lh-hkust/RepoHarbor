@@ -2,14 +2,15 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use repoharbor_core::db::SqliteRepository;
 use repoharbor_core::models::*;
-use repoharbor_core::repository::{DatabaseRepository, DockRepository, GitRepoRepository, SyncItemRepository};
+use repoharbor_core::repository::{
+    DatabaseRepository, DockRepository, GitRepoRepository, SyncItemRepository,
+};
 use repoharbor_server::routes;
 use repoharbor_server::state::AppState;
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 use tokio::sync::Mutex;
 use tower::ServiceExt;
-
 
 async fn setup_test_state() -> Arc<AppState> {
     let tmp = tempfile::NamedTempFile::new().unwrap();
@@ -49,22 +50,33 @@ async fn setup_test_state() -> Arc<AppState> {
 async fn test_edit_preview_returns_correct_structure() {
     let state = setup_test_state().await;
 
-    let dock = DockRepository::create(&*state.db, "test-dock", "C:/tmp/old-root", "flat").await.unwrap();
-    let repo = GitRepoRepository::create(&*state.db, "https://github.com/owner/repo.git").await.unwrap();
-    GitRepoRepository::add_to_dock(&*state.db, &dock.id, &repo.id).await.unwrap();
-    SyncItemRepository::create(&*state.db, NewSyncItem {
-        repo_id: repo.id.clone(),
-        dock_id: dock.id.clone(),
-        item_type: "branch".to_string(),
-        branch: "main".to_string(),
-        source_path: "".to_string(),
-        mirror: false,
-        proxy: None,
-        exclude_patterns: vec![],
-        release_filter: None,
-        local_path_override: None,
-        sync_frequency: None,
-    }).await.unwrap();
+    let dock = DockRepository::create(&*state.db, "test-dock", "C:/tmp/old-root", "flat")
+        .await
+        .unwrap();
+    let repo = GitRepoRepository::create(&*state.db, "https://github.com/owner/repo.git")
+        .await
+        .unwrap();
+    GitRepoRepository::add_to_dock(&*state.db, &dock.id, &repo.id)
+        .await
+        .unwrap();
+    SyncItemRepository::create(
+        &*state.db,
+        NewSyncItem {
+            repo_id: repo.id.clone(),
+            dock_id: dock.id.clone(),
+            item_type: "branch".to_string(),
+            branch: "main".to_string(),
+            source_path: "".to_string(),
+            mirror: false,
+            proxy: None,
+            exclude_patterns: vec![],
+            release_filter: None,
+            local_path_override: None,
+            sync_frequency: None,
+        },
+    )
+    .await
+    .unwrap();
 
     let app = routes::create_router(state);
 
@@ -80,7 +92,9 @@ async fn test_edit_preview_returns_correct_structure() {
     let resp = app.oneshot(req).await.unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
 
-    let body = axum::body::to_bytes(resp.into_body(), usize::MAX).await.unwrap();
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
 
     assert_eq!(json["dock_id"].as_str().unwrap(), dock.id);
@@ -99,22 +113,38 @@ async fn test_edit_preview_returns_correct_structure() {
 async fn test_edit_preview_custom_path_item() {
     let state = setup_test_state().await;
 
-    let dock = DockRepository::create(&*state.db, "custom-dock", "C:/tmp/dock", "{owner}/{repo}/{type}").await.unwrap();
-    let repo = GitRepoRepository::create(&*state.db, "https://github.com/owner/custom-repo.git").await.unwrap();
-    GitRepoRepository::add_to_dock(&*state.db, &dock.id, &repo.id).await.unwrap();
-    SyncItemRepository::create(&*state.db, NewSyncItem {
-        repo_id: repo.id.clone(),
-        dock_id: dock.id.clone(),
-        item_type: "branch".to_string(),
-        branch: "main".to_string(),
-        source_path: "".to_string(),
-        mirror: false,
-        proxy: None,
-        exclude_patterns: vec![],
-        release_filter: None,
-        local_path_override: Some("C:/custom/location".to_string()),
-        sync_frequency: None,
-    }).await.unwrap();
+    let dock = DockRepository::create(
+        &*state.db,
+        "custom-dock",
+        "C:/tmp/dock",
+        "{owner}/{repo}/{type}",
+    )
+    .await
+    .unwrap();
+    let repo = GitRepoRepository::create(&*state.db, "https://github.com/owner/custom-repo.git")
+        .await
+        .unwrap();
+    GitRepoRepository::add_to_dock(&*state.db, &dock.id, &repo.id)
+        .await
+        .unwrap();
+    SyncItemRepository::create(
+        &*state.db,
+        NewSyncItem {
+            repo_id: repo.id.clone(),
+            dock_id: dock.id.clone(),
+            item_type: "branch".to_string(),
+            branch: "main".to_string(),
+            source_path: "".to_string(),
+            mirror: false,
+            proxy: None,
+            exclude_patterns: vec![],
+            release_filter: None,
+            local_path_override: Some("C:/custom/location".to_string()),
+            sync_frequency: None,
+        },
+    )
+    .await
+    .unwrap();
 
     let app = routes::create_router(state);
 
@@ -130,7 +160,9 @@ async fn test_edit_preview_custom_path_item() {
     let resp = app.oneshot(req).await.unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
 
-    let body = axum::body::to_bytes(resp.into_body(), usize::MAX).await.unwrap();
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
 
     let items = json["affected_items"].as_array().unwrap();

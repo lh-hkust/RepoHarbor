@@ -30,15 +30,22 @@ pub fn is_autostart_enabled() -> bool {
     use winreg::RegKey;
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
     let run = hkcu.open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Run");
-    run.and_then(|k| k.get_value::<String, _>("RepoHarbor")).is_ok()
+    run.and_then(|k| k.get_value::<String, _>("RepoHarbor"))
+        .is_ok()
 }
 
 #[cfg(not(target_os = "windows"))]
-pub fn enable_autostart(_: &str) -> Result<(), Box<dyn std::error::Error>> { Ok(()) }
+pub fn enable_autostart(_: &str) -> Result<(), Box<dyn std::error::Error>> {
+    Ok(())
+}
 #[cfg(not(target_os = "windows"))]
-pub fn disable_autostart() -> Result<(), Box<dyn std::error::Error>> { Ok(()) }
+pub fn disable_autostart() -> Result<(), Box<dyn std::error::Error>> {
+    Ok(())
+}
 #[cfg(not(target_os = "windows"))]
-pub fn is_autostart_enabled() -> bool { false }
+pub fn is_autostart_enabled() -> bool {
+    false
+}
 
 #[cfg(test)]
 mod tests {
