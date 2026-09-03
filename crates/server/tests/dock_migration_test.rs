@@ -1,12 +1,18 @@
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use repoharbor_core::db::SqliteRepository;
+use repoharbor_core::db::migration::Migrator;
+use repoharbor_core::db::repository::{
+    ConfigRepo, DestinationRepo, DockRepo, GitRepoRepo, SettingsRepo, SyncItemRepo, SyncTaskRepo,
+};
 use repoharbor_core::models::*;
 use repoharbor_core::repository::{
-    DatabaseRepository, DockRepository, GitRepoRepository, SyncItemRepository, SyncTaskRepository,
+    ConfigRepository, DestinationRepository, DockRepository, GitRepoRepository, SettingsRepository,
+    SyncItemRepository, SyncTaskRepository,
 };
 use repoharbor_server::routes;
 use repoharbor_server::state::AppState;
+use sea_orm::{ConnectionTrait, Database};
+use sea_orm_migration::MigratorTrait;
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 use tokio::sync::Mutex;
@@ -15,15 +21,33 @@ async fn setup_test_state() -> Arc<AppState> {
     let tmp = tempfile::NamedTempFile::new().unwrap();
     let path = tmp.path().to_str().unwrap().to_string();
     std::mem::forget(tmp);
-    let db = SqliteRepository::new(&path).await.unwrap();
-    let db_arc: Arc<dyn DatabaseRepository> = Arc::new(db);
+    let db_conn = Database::connect(&format!("sqlite://{}?mode=rwc", path))
+        .await
+        .unwrap();
+    db_conn
+        .execute_unprepared("PRAGMA journal_mode=WAL")
+        .await
+        .unwrap();
+    Migrator::up(&db_conn, None).await.unwrap();
+
+    let dock_repo: Arc<dyn DockRepository> = Arc::new(DockRepo::new(db_conn.clone()));
+    let git_repo: Arc<dyn GitRepoRepository> = Arc::new(GitRepoRepo::new(db_conn.clone()));
+    let sync_item_repo: Arc<dyn SyncItemRepository> = Arc::new(SyncItemRepo::new(db_conn.clone()));
+    let sync_task_repo: Arc<dyn SyncTaskRepository> = Arc::new(SyncTaskRepo::new(db_conn.clone()));
+    let config_repo: Arc<dyn ConfigRepository> = Arc::new(ConfigRepo::new(db_conn.clone()));
+    let destination_repo: Arc<dyn DestinationRepository> =
+        Arc::new(DestinationRepo::new(db_conn.clone()));
+    let settings_repo: Arc<dyn SettingsRepository> = Arc::new(SettingsRepo::new(db_conn));
     let cache_dir = tempfile::tempdir().unwrap().keep();
     let settings = Arc::new(RwLock::new(Settings::default()));
     let preview_cache = Arc::new(Mutex::new(HashMap::new()));
     let dock_migration_locks = Arc::new(std::sync::Mutex::new(std::collections::HashSet::new()));
     let task_manager: Arc<dyn repoharbor_core::task_manager::TaskManager> =
         Arc::new(repoharbor_core::task_manager::InMemoryTaskManager::new(
-            db_arc.clone(),
+            sync_item_repo.clone(),
+            sync_task_repo.clone(),
+            dock_repo.clone(),
+            git_repo.clone(),
             cache_dir.clone(),
             settings.clone(),
             preview_cache.clone(),
@@ -31,7 +55,13 @@ async fn setup_test_state() -> Arc<AppState> {
             dock_migration_locks.clone(),
         ));
     Arc::new(AppState {
-        db: db_arc,
+        dock_repo,
+        git_repo,
+        sync_item_repo,
+        sync_task_repo,
+        config_repo,
+        destination_repo,
+        settings_repo,
         preview_cache,
         settings,
         cache_dir,
@@ -46,7 +76,9 @@ async fn setup_test_state() -> Arc<AppState> {
 #[tokio::test]
 async fn test_safe_attribute_update_no_migration() {
     let state = setup_test_state().await;
-    let dock = DockRepository::create(&*state.db, "test-dock", "C:/tmp/test", "flat")
+    let dock = state
+        .dock_repo
+        .create("test-dock", "C:/tmp/test", "flat")
         .await
         .unwrap();
     let app = routes::create_router(state);
@@ -76,23 +108,28 @@ async fn test_root_path_change_move_files_false_resets_state() {
     let old_root_path = old_root.path().to_str().unwrap().to_string();
     let new_root = tempfile::tempdir().unwrap();
     let new_root_path = new_root.path().to_str().unwrap().to_string();
-    let dock = DockRepository::create(
-        &*state.db,
-        "test-dock",
-        &old_root_path,
-        "{owner}/{repo}/{type}/{branch}",
-    )
-    .await
-    .unwrap();
-    let repo = GitRepoRepository::create(&*state.db, "https://github.com/test/test.git")
+    let dock = state
+        .dock_repo
+        .create(
+            "test-dock",
+            &old_root_path,
+            "{owner}/{repo}/{type}/{branch}",
+        )
         .await
         .unwrap();
-    GitRepoRepository::add_to_dock(&*state.db, &dock.id, &repo.id)
+    let repo = state
+        .git_repo
+        .create("https://github.com/test/test.git")
         .await
         .unwrap();
-    let item = SyncItemRepository::create(
-        &*state.db,
-        NewSyncItem {
+    state
+        .git_repo
+        .add_to_dock(&dock.id, &repo.id)
+        .await
+        .unwrap();
+    let item = state
+        .sync_item_repo
+        .create(NewSyncItem {
             repo_id: repo.id.clone(),
             dock_id: dock.id.clone(),
             item_type: "branch".to_string(),
@@ -104,11 +141,12 @@ async fn test_root_path_change_move_files_false_resets_state() {
             release_filter: None,
             local_path_override: None,
             sync_frequency: None,
-        },
-    )
-    .await
-    .unwrap();
-    SyncItemRepository::update_current_state(&*state.db, &item.id, "syncing")
+        })
+        .await
+        .unwrap();
+    state
+        .sync_item_repo
+        .update_current_state(&item.id, "syncing")
         .await
         .unwrap();
     let old_item_path = std::path::Path::new(&old_root_path)
@@ -138,20 +176,21 @@ async fn test_root_path_change_move_files_false_resets_state() {
     assert_eq!(json["dock"]["root_path"].as_str().unwrap(), new_root_path);
     assert!(json["migration_summary"].is_object());
 
-    let updated_item = SyncItemRepository::get(&*state.db, &item.id)
-        .await
-        .unwrap()
-        .unwrap();
+    let updated_item = state.sync_item_repo.get(&item.id).await.unwrap().unwrap();
     assert_eq!(updated_item.current_state, "idle");
 }
 
 #[tokio::test]
 async fn test_unique_root_path_conflict() {
     let state = setup_test_state().await;
-    let dock1 = DockRepository::create(&*state.db, "dock-one", "C:/tmp/dock1", "flat")
+    let dock1 = state
+        .dock_repo
+        .create("dock-one", "C:/tmp/dock1", "flat")
         .await
         .unwrap();
-    let _dock2 = DockRepository::create(&*state.db, "dock-two", "C:/tmp/dock2", "flat")
+    let _dock2 = state
+        .dock_repo
+        .create("dock-two", "C:/tmp/dock2", "flat")
         .await
         .unwrap();
 
@@ -170,18 +209,24 @@ async fn test_unique_root_path_conflict() {
 #[tokio::test]
 async fn test_dock_snapshot_populated_on_task_create() {
     let state = setup_test_state().await;
-    let dock = DockRepository::create(&*state.db, "test-dock", "C:/tmp/test", "flat")
+    let dock = state
+        .dock_repo
+        .create("test-dock", "C:/tmp/test", "flat")
         .await
         .unwrap();
-    let repo = GitRepoRepository::create(&*state.db, "https://github.com/test/test.git")
+    let repo = state
+        .git_repo
+        .create("https://github.com/test/test.git")
         .await
         .unwrap();
-    GitRepoRepository::add_to_dock(&*state.db, &dock.id, &repo.id)
+    state
+        .git_repo
+        .add_to_dock(&dock.id, &repo.id)
         .await
         .unwrap();
-    let item = SyncItemRepository::create(
-        &*state.db,
-        NewSyncItem {
+    let item = state
+        .sync_item_repo
+        .create(NewSyncItem {
             repo_id: repo.id.clone(),
             dock_id: dock.id.clone(),
             item_type: "branch".to_string(),
@@ -193,14 +238,13 @@ async fn test_dock_snapshot_populated_on_task_create() {
             release_filter: None,
             local_path_override: None,
             sync_frequency: None,
-        },
-    )
-    .await
-    .unwrap();
+        })
+        .await
+        .unwrap();
 
-    let task = SyncTaskRepository::create(
-        &*state.db,
-        NewSyncTask {
+    let task = state
+        .sync_task_repo
+        .create(NewSyncTask {
             sync_item_id: item.id.clone(),
             dock_id: Some(dock.id.clone()),
             status: "pending".to_string(),
@@ -211,10 +255,9 @@ async fn test_dock_snapshot_populated_on_task_create() {
             error_message: None,
             error_category: None,
             source: "manual".to_string(),
-        },
-    )
-    .await
-    .unwrap();
+        })
+        .await
+        .unwrap();
 
     assert!(task.dock_snapshot.is_some());
     let snapshot: serde_json::Value =
