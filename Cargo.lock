@@ -2880,6 +2880,8 @@ dependencies = [
  "repoharbor-core",
  "reqwest",
  "rust-embed",
+ "sea-orm",
+ "sea-orm-migration",
  "serde",
  "serde_json",
  "sqlx",

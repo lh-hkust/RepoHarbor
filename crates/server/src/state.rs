@@ -1,4 +1,7 @@
-use repoharbor_core::db::SqliteRepository;
+use repoharbor_core::db::migration::Migrator;
+use repoharbor_core::db::repository::{
+    ConfigRepo, DestinationRepo, DockRepo, GitRepoRepo, SettingsRepo, SyncItemRepo, SyncTaskRepo,
+};
 use repoharbor_core::models::{CachedPreview, Settings};
 use repoharbor_core::paths;
 use repoharbor_core::repository::{
@@ -6,6 +9,9 @@ use repoharbor_core::repository::{
     SyncItemRepository, SyncTaskRepository,
 };
 use repoharbor_core::task_manager::{InMemoryTaskManager, TaskManager};
+use sea_orm::ConnectionTrait;
+use sea_orm::{Database, DatabaseConnection};
+use sea_orm_migration::MigratorTrait;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
@@ -31,6 +37,48 @@ pub struct AppState {
     pub last_log_cleanup: Arc<std::sync::Mutex<Option<std::time::Instant>>>,
 }
 
+async fn create_db_connection(
+    db_file: &std::path::Path,
+) -> Result<DatabaseConnection, Box<dyn std::error::Error>> {
+    let db_url = format!("sqlite://{}?mode=rwc", db_file.to_str().unwrap());
+    let db_conn = Database::connect(&db_url).await?;
+    db_conn
+        .execute_unprepared("PRAGMA journal_mode=WAL")
+        .await?;
+    Migrator::up(&db_conn, None).await?;
+    Ok(db_conn)
+}
+
+fn create_repos(
+    db_conn: DatabaseConnection,
+) -> (
+    Arc<dyn DockRepository>,
+    Arc<dyn GitRepoRepository>,
+    Arc<dyn SyncItemRepository>,
+    Arc<dyn SyncTaskRepository>,
+    Arc<dyn ConfigRepository>,
+    Arc<dyn DestinationRepository>,
+    Arc<dyn SettingsRepository>,
+) {
+    let dock_repo: Arc<dyn DockRepository> = Arc::new(DockRepo::new(db_conn.clone()));
+    let git_repo: Arc<dyn GitRepoRepository> = Arc::new(GitRepoRepo::new(db_conn.clone()));
+    let sync_item_repo: Arc<dyn SyncItemRepository> = Arc::new(SyncItemRepo::new(db_conn.clone()));
+    let sync_task_repo: Arc<dyn SyncTaskRepository> = Arc::new(SyncTaskRepo::new(db_conn.clone()));
+    let config_repo: Arc<dyn ConfigRepository> = Arc::new(ConfigRepo::new(db_conn.clone()));
+    let destination_repo: Arc<dyn DestinationRepository> =
+        Arc::new(DestinationRepo::new(db_conn.clone()));
+    let settings_repo: Arc<dyn SettingsRepository> = Arc::new(SettingsRepo::new(db_conn));
+    (
+        dock_repo,
+        git_repo,
+        sync_item_repo,
+        sync_task_repo,
+        config_repo,
+        destination_repo,
+        settings_repo,
+    )
+}
+
 impl AppState {
     pub async fn new(shutdown_flag: Arc<AtomicBool>) -> Result<Self, Box<dyn std::error::Error>> {
         let location = paths::read_location_file();
@@ -44,14 +92,16 @@ impl AppState {
         if let Some(parent) = db_file.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        let db = SqliteRepository::new(db_file.to_str().unwrap()).await?;
-        let mut dock_repo: Arc<dyn DockRepository> = Arc::new(db.clone());
-        let mut git_repo: Arc<dyn GitRepoRepository> = Arc::new(db.clone());
-        let mut sync_item_repo: Arc<dyn SyncItemRepository> = Arc::new(db.clone());
-        let mut sync_task_repo: Arc<dyn SyncTaskRepository> = Arc::new(db.clone());
-        let mut config_repo: Arc<dyn ConfigRepository> = Arc::new(db.clone());
-        let mut destination_repo: Arc<dyn DestinationRepository> = Arc::new(db.clone());
-        let mut settings_repo: Arc<dyn SettingsRepository> = Arc::new(db);
+        let db_conn = create_db_connection(&db_file).await?;
+        let (
+            mut dock_repo,
+            mut git_repo,
+            mut sync_item_repo,
+            mut sync_task_repo,
+            mut config_repo,
+            mut destination_repo,
+            mut settings_repo,
+        ) = create_repos(db_conn);
 
         let settings_map = settings_repo.get_all().await?;
         let settings = Settings {
@@ -126,14 +176,23 @@ impl AppState {
                     drop(destination_repo);
                     drop(settings_repo);
                     let new_db_file = target_dir.join("repoharbor.db");
-                    let new_db = SqliteRepository::new(new_db_file.to_str().unwrap()).await?;
-                    dock_repo = Arc::new(new_db.clone());
-                    git_repo = Arc::new(new_db.clone());
-                    sync_item_repo = Arc::new(new_db.clone());
-                    sync_task_repo = Arc::new(new_db.clone());
-                    config_repo = Arc::new(new_db.clone());
-                    destination_repo = Arc::new(new_db.clone());
-                    settings_repo = Arc::new(new_db);
+                    let new_db_conn = create_db_connection(&new_db_file).await?;
+                    let (
+                        new_dock_repo,
+                        new_git_repo,
+                        new_sync_item_repo,
+                        new_sync_task_repo,
+                        new_config_repo,
+                        new_destination_repo,
+                        new_settings_repo,
+                    ) = create_repos(new_db_conn);
+                    dock_repo = new_dock_repo;
+                    git_repo = new_git_repo;
+                    sync_item_repo = new_sync_item_repo;
+                    sync_task_repo = new_sync_task_repo;
+                    config_repo = new_config_repo;
+                    destination_repo = new_destination_repo;
+                    settings_repo = new_settings_repo;
                     final_data_dir = target_dir;
                 }
                 Err(e) => {
