@@ -24,9 +24,9 @@
 
 ## 4. Repository trait 重新设计
 
-- [ ] 4.1 从 `repository.rs` 移除 `RootDirectoryRepository` 和 `FolderGroupRepository` trait 定义，将相关方法签名合并到 `ConfigRepository` trait，验证编译通过
-- [ ] 4.2 从 `repository.rs` 移除 `DatabaseRepository` supertrait 定义，验证编译通过
-- [ ] 4.3 重新设计 `AppState`（state.rs）为持有 7 个独立 `Arc<dyn SpecificRepository>`，验证编译通过
+- [x] 4.1 从 `repository.rs` 移除 `RootDirectoryRepository` 和 `FolderGroupRepository` trait 定义，将相关方法签名合并到 `ConfigRepository` trait，验证编译通过
+- [x] 4.2 从 `repository.rs` 移除 `DatabaseRepository` supertrait 定义，验证编译通过
+- [x] 4.3 重新设计 `AppState`（state.rs）为持有 7 个独立 `Arc<dyn SpecificRepository>`，验证编译通过
 
 ## 5. Repository 实现（从简到复杂）
 
