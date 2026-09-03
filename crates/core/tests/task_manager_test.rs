@@ -2,7 +2,6 @@ mod common;
 use common::setup_test_db;
 use repoharbor_core::error::DbError;
 use repoharbor_core::models::{ChecksumMismatch, Settings};
-use repoharbor_core::repository::DatabaseRepository;
 use repoharbor_core::task_manager::{
     InMemoryTaskManager, TaskError, TaskEvent, TaskManager, TaskSource,
 };
@@ -96,13 +95,16 @@ fn test_task_event_task_completed_serialization() {
 }
 
 async fn setup_manager(max_concurrent: usize) -> InMemoryTaskManager {
-    let db: Arc<dyn DatabaseRepository> = Arc::new(setup_test_db().await);
+    let db = setup_test_db().await;
     let cache_dir = tempfile::tempdir().unwrap().keep();
     let settings = Arc::new(RwLock::new(Settings::default()));
     let preview_cache = Arc::new(Mutex::new(HashMap::new()));
     let dock_migration_locks = Arc::new(std::sync::Mutex::new(HashSet::new()));
     InMemoryTaskManager::new(
-        db,
+        Arc::clone(&db.sync_item_repo),
+        Arc::clone(&db.sync_task_repo),
+        Arc::clone(&db.dock_repo),
+        Arc::clone(&db.git_repo),
         cache_dir,
         settings,
         preview_cache,
