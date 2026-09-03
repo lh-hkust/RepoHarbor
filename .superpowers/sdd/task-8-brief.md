@@ -1,77 +1,108 @@
-# Task 8: Verify-fail fixes (integration code review issues)
+# Task 8: Repository trait 重新设计
 
-## Base-ref
-064296d
+## 目标
+移除 legacy trait 和 supertrait，将 AppState 改为持有 7 个独立 repo。
 
-## Allowed files
-- `crates/core/src/db/sqlite.rs`
-- `crates/server/src/routes/tasks.rs`
-- `frontend/src/i18n.ts`
-- `frontend/src/components/SettingsView.tsx`
-- `crates/core/tests/db_test.rs` (for regression tests)
-- `crates/server/tests/task_log_test.rs` (for integration tests)
+## 需要修改的文件
 
-## Risk signals
-- security-sensitive (SQL + data loss)
-- public API
+### 1. `crates/core/src/repository.rs`
 
-## Background
-Verify phase integration code review found 2 CRITICAL + 4 IMPORTANT issues. All must be fixed.
+**删除 3 个 trait:**
+- `RootDirectoryRepository` (lines 79-84)
+- `FolderGroupRepository` (lines 87-91)
+- `DatabaseRepository` supertrait (lines 103-108)
 
-## Issues to fix
+**将 RootDirectoryRepository 和 FolderGroupRepository 的方法合并到 ConfigRepository:**
 
-### C1 (CRITICAL): Empty status array `[]` deletes ALL tasks
-
-**File:** `crates/server/src/routes/tasks.rs` + `crates/core/src/db/sqlite.rs`
-**Problem:** If API receives `{"status": []}`, `has_filter` is true (status.is_some()), but in SQLite impl, `!statuses.is_empty()` is false, so no `status IN (...)` clause is added. Result: `DELETE FROM sync_tasks WHERE 1=1` — deletes ALL tasks.
-**Fix:** In the handler, normalize empty status array to None before checking has_filter:
 ```rust
-if filter.status.as_ref().map_or(false, |s| s.is_empty()) {
-    filter.status = None;
+#[async_trait]
+pub trait ConfigRepository: Send + Sync {
+    async fn export_config(&self) -> Result<Config, DbError>;
+    async fn import_config(&self, config: &Config) -> Result<(), DbError>;
+    async fn create_root_directory(&self, path: &str) -> Result<RootDirectory, DbError>;
+    async fn delete_root_directory(&self, id: &str) -> Result<(), DbError>;
+    async fn list_root_directories(&self) -> Result<Vec<RootDirectory>, DbError>;
+    async fn get_root_directory(&self, id: &str) -> Result<Option<RootDirectory>, DbError>;
+    async fn create_folder_group(&self, root_id: &str, path: &str) -> Result<(), DbError>;
+    async fn delete_folder_group(&self, root_id: &str, path: &str) -> Result<(), DbError>;
+    async fn list_folder_groups_by_root(&self, root_id: &str) -> Result<Vec<FolderGroup>, DbError>;
 }
 ```
-**Regression test:** Add test with `{"status": []}` verifying NOT all tasks are deleted.
 
-### C2 (CRITICAL): end_date filter excludes same-day records
+保留 7 个独立 trait: DockRepository, GitRepoRepository, SyncItemRepository, SyncTaskRepository, SettingsRepository, ConfigRepository, DestinationRepository
 
-**File:** `crates/core/src/db/sqlite.rs`
-**Problem:** `started_at` is stored as RFC3339 (e.g., `2026-09-02T14:30:00+00:00`). Frontend sends `YYYY-MM-DD` (e.g., `2026-09-02`). SQL `started_at <= ?` with value `2026-09-02` uses lexicographic comparison: `2026-09-02T14:30:00+00:00` > `2026-09-02`, so no records on the end date are matched.
-**Fix:** Append `T23:59:59.999Z` to end_date before binding in both cleanup_tasks_with_filter and cleanup_tasks_preview (or in the shared helper after I4 extraction).
+### 2. `crates/core/src/db/sqlite.rs`
 
-### I1 (IMPORTANT): Unit mismatch — backend stores seconds, UI label says hours
+`SqliteRepository` 当前实现 `DatabaseRepository` supertrait。需要改为实现 7 个独立 trait。
 
-**File:** `frontend/src/i18n.ts` + `frontend/src/components/SettingsView.tsx`
-**Problem:** Backend default is 300 seconds (5 min), but i18n label says "hours" and frontend fallback is `?? 24`.
-**Fix:** 
-- In i18n.ts: Change `logAutoCleanupInterval` label from "hours" to "seconds" in both EN and ZH sections
-- In SettingsView.tsx: Change fallback from `?? 24` to `?? 300`
+- 删除 `impl DatabaseRepository for SqliteRepository {}` (空 impl)
+- 将 `impl RootDirectoryRepository for SqliteRepository` 的方法改为 `impl ConfigRepository for SqliteRepository` 的一部分
+- 将 `impl FolderGroupRepository for SqliteRepository` 的方法也合并到 `impl ConfigRepository`
+- 方法名需要重命名（create -> create_root_directory 等）
+- 保留其他 6 个 trait 的 impl 不变
 
-### I2 (IMPORTANT): dry_run with no filter gives misleading preview count
+### 3. `crates/server/src/state.rs`
 
-**File:** `crates/server/src/routes/tasks.rs`
-**Problem:** When `dry_run=true` and no filter, handler calls `cleanup_tasks_preview` with empty filter → `SELECT COUNT(*) FROM sync_tasks WHERE 1=1` — counts ALL tasks. But actual cleanup (no filter) uses retention-based `cleanup_old_tasks`, which deletes far fewer.
-**Fix:** When `dry_run=true` and `!has_filter`, return `{ would_delete: 0, message: "filter required for preview" }` instead of counting all tasks.
+将 `db: Arc<dyn DatabaseRepository>` 替换为 7 个独立字段:
 
-### I3 (IMPORTANT): Database errors silently swallowed
+```rust
+pub struct AppState {
+    pub dock_repo: Arc<dyn DockRepository>,
+    pub git_repo: Arc<dyn GitRepoRepository>,
+    pub sync_item_repo: Arc<dyn SyncItemRepository>,
+    pub sync_task_repo: Arc<dyn SyncTaskRepository>,
+    pub config_repo: Arc<dyn ConfigRepository>,
+    pub destination_repo: Arc<dyn DestinationRepository>,
+    pub settings_repo: Arc<dyn SettingsRepository>,
+    pub preview_cache: Arc<Mutex<HashMap<Uuid, CachedPreview>>>,
+    pub settings: Arc<RwLock<Settings>>,
+    pub cache_dir: std::path::PathBuf,
+    pub scheduler_enabled: Arc<RwLock<bool>>,
+    pub task_manager: Arc<dyn TaskManager>,
+    pub dock_migration_locks: Arc<std::sync::Mutex<HashSet<String>>>,
+    pub shutdown_flag: Arc<AtomicBool>,
+    pub last_log_cleanup: Arc<std::sync::Mutex<Option<std::time::Instant>>>,
+}
+```
 
-**File:** `crates/server/src/routes/tasks.rs`
-**Problem:** All three branches use `.unwrap_or(0)`. If DB fails, API returns `200 OK` with `{ deleted: 0 }` — user sees no error.
-**Fix:** Replace `.unwrap_or(0)` with proper error handling. Return `500 Internal Server Error` with error message when DB call fails. Use `Result<Json<serde_json::Value>, AppError>` or return error JSON.
+更新 `AppState::new()`:
+- 创建 `SqliteRepository` 后，用 `Arc::new(db)` 分别创建 7 个 `Arc<dyn SpecificRepository>`
+- 注意：`SqliteRepository` 实现了所有 7 个 trait，可以用同一个实例创建多个 `Arc`
+- `settings_map` 改用 `settings_repo.get_all()` 获取
+- `task_manager` 的 `new()` 参数需要更新（见下方 task_manager.rs）
 
-### I4 (IMPORTANT): DRY violation — 60+ lines of SQL construction duplicated
+### 4. `crates/core/src/task_manager.rs`
 
-**File:** `crates/core/src/db/sqlite.rs`
-**Problem:** `cleanup_tasks_with_filter` and `cleanup_tasks_preview` have identical filter-to-SQL-clause logic.
-**Fix:** Extract a helper method that builds the `(sql_string, binds)` tuple from `TaskCleanupFilter`. Both methods use this helper, only differing in the SQL operation prefix (`DELETE` vs `SELECT COUNT(*)`).
+`InMemoryTaskManager` 和 `InMemoryTaskManagerRef` 当前持有 `db: Arc<dyn DatabaseRepository>`。
 
-## TDD requirements
-- Write regression tests FIRST (RED)
-- Then implement fixes (GREEN)
-- Run `cargo test` to verify all tests pass
-- Run `cd frontend && npm run build` to verify frontend compiles
+task_manager 实际只使用以下方法:
+- `SyncItemRepository::update_current_state` (通过 item_db)
+- `SyncItemRepository::update_status` (通过 item_db)
+- `SyncTaskRepository::set_cancel_requested` (通过 task_db)
 
-## Commit
+改为持有 2 个独立 repo:
+```rust
+pub struct InMemoryTaskManager {
+    item_repo: Arc<dyn SyncItemRepository>,
+    task_repo: Arc<dyn SyncTaskRepository>,
+    // ...其他字段不变
+}
+```
+
+- 将所有 `self.db.clone()` + `item_db.xxx()` 改为 `self.item_repo.clone()` + `item_db.xxx()`
+- 将所有 `self.db.clone()` + `task_db.xxx()` 改为 `self.task_repo.clone()` + `task_db.xxx()`
+- `InMemoryTaskManagerRef` 同样修改
+- `new()` 参数从 `db: Arc<dyn DatabaseRepository>` 改为 `item_repo: Arc<dyn SyncItemRepository>, task_repo: Arc<dyn SyncTaskRepository>`
+
+## 预期编译状态
+
+- `cargo build -p repoharbor-core` -- 应该 PASS
+- `cargo build -p repoharbor-server` -- 预期 FAIL（路由文件引用 `state.db`，将在 Task 15 修复）
+- `cargo build --workspace` -- 预期 FAIL（server crate 失败）
+
+只需验证 `cargo build -p repoharbor-core` 通过即可。
+
+## 验证
 ```bash
-git add -A
-git commit -m "fix: resolve 6 code review issues (C1 C2 I1 I2 I3 I4)"
+cargo build -p repoharbor-core
 ```

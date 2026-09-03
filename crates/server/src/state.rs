@@ -6,12 +6,22 @@ use tokio::sync::Mutex;
 use uuid::Uuid;
 use repoharbor_core::db::SqliteRepository;
 use repoharbor_core::models::{CachedPreview, Settings};
-use repoharbor_core::repository::DatabaseRepository;
+use repoharbor_core::repository::{
+    ConfigRepository, DockRepository, GitRepoRepository,
+    SettingsRepository, SyncItemRepository, SyncTaskRepository,
+    DestinationRepository,
+};
 use repoharbor_core::task_manager::{InMemoryTaskManager, TaskManager};
 use repoharbor_core::paths;
 
 pub struct AppState {
-    pub db: Arc<dyn DatabaseRepository>,
+    pub dock_repo: Arc<dyn DockRepository>,
+    pub git_repo: Arc<dyn GitRepoRepository>,
+    pub sync_item_repo: Arc<dyn SyncItemRepository>,
+    pub sync_task_repo: Arc<dyn SyncTaskRepository>,
+    pub config_repo: Arc<dyn ConfigRepository>,
+    pub destination_repo: Arc<dyn DestinationRepository>,
+    pub settings_repo: Arc<dyn SettingsRepository>,
     pub preview_cache: Arc<Mutex<HashMap<Uuid, CachedPreview>>>,
     pub settings: Arc<RwLock<Settings>>,
     pub cache_dir: std::path::PathBuf,
@@ -33,9 +43,15 @@ impl AppState {
         let db_file = current_data_dir.join("repoharbor.db");
         if let Some(parent) = db_file.parent() { std::fs::create_dir_all(parent)?; }
         let db = SqliteRepository::new(db_file.to_str().unwrap()).await?;
-        let mut db_arc: Arc<dyn DatabaseRepository> = Arc::new(db);
+        let dock_repo: Arc<dyn DockRepository> = Arc::new(db.clone());
+        let git_repo: Arc<dyn GitRepoRepository> = Arc::new(db.clone());
+        let sync_item_repo: Arc<dyn SyncItemRepository> = Arc::new(db.clone());
+        let sync_task_repo: Arc<dyn SyncTaskRepository> = Arc::new(db.clone());
+        let config_repo: Arc<dyn ConfigRepository> = Arc::new(db.clone());
+        let destination_repo: Arc<dyn DestinationRepository> = Arc::new(db.clone());
+        let settings_repo: Arc<dyn SettingsRepository> = Arc::new(db);
 
-        let settings_map = db_arc.get_all().await?;
+        let settings_map = settings_repo.get_all().await?;
         let settings = Settings {
             default_proxy: settings_map.get("default_proxy").cloned(),
             cache_ttl_days: settings_map.get("cache_ttl_days").and_then(|v| v.parse().ok()).unwrap_or(7),
@@ -77,10 +93,22 @@ impl AppState {
                 Ok(()) => {
                     tracing::info!("Data migrated from {} to {}", current_data_dir.display(), target_dir.display());
                     paths::write_location_file(settings.db_path.as_deref())?;
-                    drop(db_arc);
+                    drop(dock_repo);
+                    drop(git_repo);
+                    drop(sync_item_repo);
+                    drop(sync_task_repo);
+                    drop(config_repo);
+                    drop(destination_repo);
+                    drop(settings_repo);
                     let new_db_file = target_dir.join("repoharbor.db");
                     let new_db = SqliteRepository::new(new_db_file.to_str().unwrap()).await?;
-                    db_arc = Arc::new(new_db);
+                    dock_repo = Arc::new(new_db.clone());
+                    git_repo = Arc::new(new_db.clone());
+                    sync_item_repo = Arc::new(new_db.clone());
+                    sync_task_repo = Arc::new(new_db.clone());
+                    config_repo = Arc::new(new_db.clone());
+                    destination_repo = Arc::new(new_db.clone());
+                    settings_repo = Arc::new(new_db);
                     final_data_dir = target_dir;
                 }
                 Err(e) => {
@@ -98,7 +126,10 @@ impl AppState {
         let settings_arc = Arc::new(RwLock::new(settings));
         let dock_migration_locks = Arc::new(std::sync::Mutex::new(HashSet::new()));
         let task_manager: Arc<dyn TaskManager> = Arc::new(InMemoryTaskManager::new(
-            db_arc.clone(),
+            sync_item_repo.clone(),
+            sync_task_repo.clone(),
+            dock_repo.clone(),
+            git_repo.clone(),
             cache_dir.clone(),
             settings_arc.clone(),
             preview_cache.clone(),
@@ -106,7 +137,13 @@ impl AppState {
             dock_migration_locks.clone(),
         ));
         Ok(Self {
-            db: db_arc,
+            dock_repo,
+            git_repo,
+            sync_item_repo,
+            sync_task_repo,
+            config_repo,
+            destination_repo,
+            settings_repo,
             preview_cache,
             settings: settings_arc,
             cache_dir,
