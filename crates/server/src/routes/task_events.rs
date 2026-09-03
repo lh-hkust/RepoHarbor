@@ -1,12 +1,15 @@
-use axum::{extract::{Path, State}, Json};
-use axum::response::sse::{Event, Sse, KeepAlive};
+use crate::routes::error::ApiError;
+use crate::state::AppState;
+use axum::response::sse::{Event, KeepAlive, Sse};
+use axum::{
+    extract::{Path, State},
+    Json,
+};
+use repoharbor_core::task_manager::{TaskError, TaskEvent};
+use serde::Serialize;
+use std::convert::Infallible;
 use std::sync::Arc;
 use std::time::Duration;
-use std::convert::Infallible;
-use serde::Serialize;
-use crate::state::AppState;
-use crate::routes::error::ApiError;
-use repoharbor_core::task_manager::{TaskEvent, TaskError};
 
 #[derive(Serialize)]
 pub struct CancelResponse {
@@ -17,7 +20,10 @@ pub async fn cancel_task(
     State(state): State<Arc<AppState>>,
     Path(task_id): Path<String>,
 ) -> Result<Json<CancelResponse>, ApiError> {
-    state.task_manager.cancel(&task_id).await
+    state
+        .task_manager
+        .cancel(&task_id)
+        .await
         .map_err(|e| match e {
             TaskError::NotFound(m) => ApiError::NotFound(m),
             TaskError::Db(e) => ApiError::Db(e),

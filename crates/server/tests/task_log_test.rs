@@ -2,7 +2,9 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use repoharbor_core::db::SqliteRepository;
 use repoharbor_core::models::*;
-use repoharbor_core::repository::{DatabaseRepository, DockRepository, GitRepoRepository, SyncItemRepository, SyncTaskRepository};
+use repoharbor_core::repository::{
+    DatabaseRepository, DockRepository, GitRepoRepository, SyncItemRepository, SyncTaskRepository,
+};
 use repoharbor_server::routes;
 use repoharbor_server::state::AppState;
 use std::collections::HashMap;
@@ -16,11 +18,19 @@ async fn setup_test_state() -> Arc<AppState> {
     std::mem::forget(tmp);
     let db = SqliteRepository::new(&path).await.unwrap();
 
-    let dock = DockRepository::create(&db, "test-dock", "C:/tmp/test", "flat").await.unwrap();
-    let repo = GitRepoRepository::create(&db, "https://github.com/test/test.git").await.unwrap();
-    GitRepoRepository::add_to_dock(&db, &dock.id, &repo.id).await.unwrap();
+    let dock = DockRepository::create(&db, "test-dock", "C:/tmp/test", "flat")
+        .await
+        .unwrap();
+    let repo = GitRepoRepository::create(&db, "https://github.com/test/test.git")
+        .await
+        .unwrap();
+    GitRepoRepository::add_to_dock(&db, &dock.id, &repo.id)
+        .await
+        .unwrap();
 
-    let _item = SyncItemRepository::create(&db, NewSyncItem {
+    let _item = SyncItemRepository::create(
+        &db,
+        NewSyncItem {
             repo_id: repo.id.clone(),
             dock_id: dock.id.clone(),
             item_type: "branch".to_string(),
@@ -32,9 +42,10 @@ async fn setup_test_state() -> Arc<AppState> {
             release_filter: None,
             local_path_override: None,
             sync_frequency: None,
-        })
-        .await
-        .unwrap();
+        },
+    )
+    .await
+    .unwrap();
 
     let db_arc: Arc<dyn DatabaseRepository> = Arc::new(db);
     let cache_dir = tempfile::tempdir().unwrap().keep();
@@ -80,7 +91,9 @@ async fn test_cleanup_no_filter_fallback() {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert!(json.get("deleted").is_some());
 }
@@ -102,9 +115,15 @@ async fn test_cleanup_dry_run_returns_would_delete() {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    assert!(json.get("would_delete").is_some(), "response should contain 'would_delete' key, got: {:?}", json);
+    assert!(
+        json.get("would_delete").is_some(),
+        "response should contain 'would_delete' key, got: {:?}",
+        json
+    );
 }
 
 #[tokio::test]
@@ -124,31 +143,67 @@ async fn test_cleanup_with_filter_returns_deleted() {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    assert!(json.get("deleted").is_some(), "response should contain 'deleted' key, got: {:?}", json);
+    assert!(
+        json.get("deleted").is_some(),
+        "response should contain 'deleted' key, got: {:?}",
+        json
+    );
 }
 
 #[tokio::test]
 async fn test_cleanup_empty_status_array_does_not_delete_all() {
     let state = setup_test_state().await;
     let db = &*state.db;
-    let dock = DockRepository::list(db).await.unwrap().into_iter().next().unwrap();
-    let item = SyncItemRepository::list(db, repoharbor_core::models::ItemFilter::default()).await.unwrap().into_iter().next().unwrap();
-    let _t1 = SyncTaskRepository::create(db, repoharbor_core::models::NewSyncTask {
-        sync_item_id: item.id.clone(),
-        dock_id: Some(dock.id.clone()),
-        status: "success".to_string(),
-        commit: None, files_added: 0, files_modified: 0, files_deleted: 0,
-        error_message: None, error_category: None, source: "manual".to_string(),
-    }).await.unwrap();
-    let _t2 = SyncTaskRepository::create(db, repoharbor_core::models::NewSyncTask {
-        sync_item_id: item.id.clone(),
-        dock_id: Some(dock.id.clone()),
-        status: "failed".to_string(),
-        commit: None, files_added: 0, files_modified: 0, files_deleted: 0,
-        error_message: None, error_category: None, source: "manual".to_string(),
-    }).await.unwrap();
+    let dock = DockRepository::list(db)
+        .await
+        .unwrap()
+        .into_iter()
+        .next()
+        .unwrap();
+    let item = SyncItemRepository::list(db, repoharbor_core::models::ItemFilter::default())
+        .await
+        .unwrap()
+        .into_iter()
+        .next()
+        .unwrap();
+    let _t1 = SyncTaskRepository::create(
+        db,
+        repoharbor_core::models::NewSyncTask {
+            sync_item_id: item.id.clone(),
+            dock_id: Some(dock.id.clone()),
+            status: "success".to_string(),
+            commit: None,
+            files_added: 0,
+            files_modified: 0,
+            files_deleted: 0,
+            error_message: None,
+            error_category: None,
+            source: "manual".to_string(),
+        },
+    )
+    .await
+    .unwrap();
+    let _t2 = SyncTaskRepository::create(
+        db,
+        repoharbor_core::models::NewSyncTask {
+            sync_item_id: item.id.clone(),
+            dock_id: Some(dock.id.clone()),
+            status: "failed".to_string(),
+            commit: None,
+            files_added: 0,
+            files_modified: 0,
+            files_deleted: 0,
+            error_message: None,
+            error_category: None,
+            source: "manual".to_string(),
+        },
+    )
+    .await
+    .unwrap();
 
     let app = routes::create_router(state.clone());
 
@@ -164,13 +219,25 @@ async fn test_cleanup_empty_status_array_does_not_delete_all() {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     let deleted = json.get("deleted").and_then(|v| v.as_u64()).unwrap_or(999);
-    assert_eq!(deleted, 0, "empty status array should not delete any tasks, got deleted={}", deleted);
+    assert_eq!(
+        deleted, 0,
+        "empty status array should not delete any tasks, got deleted={}",
+        deleted
+    );
 
-    let tasks = SyncTaskRepository::list_by_item(db, &item.id, 100).await.unwrap();
-    assert_eq!(tasks.len(), 2, "both tasks should still exist after cleanup with empty status");
+    let tasks = SyncTaskRepository::list_by_item(db, &item.id, 100)
+        .await
+        .unwrap();
+    assert_eq!(
+        tasks.len(),
+        2,
+        "both tasks should still exist after cleanup with empty status"
+    );
 }
 
 #[tokio::test]
@@ -190,10 +257,22 @@ async fn test_cleanup_dry_run_no_filter_returns_zero() {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    let would_delete = json.get("would_delete").and_then(|v| v.as_u64()).unwrap_or(999);
-    assert_eq!(would_delete, 0, "dry_run with no filter should return 0, not count all");
+    let would_delete = json
+        .get("would_delete")
+        .and_then(|v| v.as_u64())
+        .unwrap_or(999);
+    assert_eq!(
+        would_delete, 0,
+        "dry_run with no filter should return 0, not count all"
+    );
     let message = json.get("message").and_then(|v| v.as_str()).unwrap_or("");
-    assert!(message.contains("filter required"), "should have filter required message, got: {}", message);
+    assert!(
+        message.contains("filter required"),
+        "should have filter required message, got: {}",
+        message
+    );
 }

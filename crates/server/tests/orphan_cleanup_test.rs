@@ -115,18 +115,14 @@ async fn test_cleanup_with_orphaned_tasks() {
     let dock_id = get_dock_id(&state).await;
 
     let task_db: &dyn SyncTaskRepository = &*state.db;
-    let _pending = SyncTaskRepository::create(
-        &*state.db,
-        make_new_task(&item_id, &dock_id, "pending"),
-    )
-    .await
-    .unwrap();
-    let _running = SyncTaskRepository::create(
-        &*state.db,
-        make_new_task(&item_id, &dock_id, "running"),
-    )
-    .await
-    .unwrap();
+    let _pending =
+        SyncTaskRepository::create(&*state.db, make_new_task(&item_id, &dock_id, "pending"))
+            .await
+            .unwrap();
+    let _running =
+        SyncTaskRepository::create(&*state.db, make_new_task(&item_id, &dock_id, "running"))
+            .await
+            .unwrap();
 
     let orphaned = task_db.find_orphaned().await.unwrap();
     assert_eq!(orphaned.len(), 2);
@@ -151,15 +147,16 @@ async fn test_cleanup_resets_current_state() {
     let dock_id = get_dock_id(&state).await;
 
     let item_db: &dyn SyncItemRepository = &*state.db;
-    item_db.update_current_state(&item_id, "queued").await.unwrap();
+    item_db
+        .update_current_state(&item_id, "queued")
+        .await
+        .unwrap();
 
     let _task_db: &dyn SyncTaskRepository = &*state.db;
-    let _task = SyncTaskRepository::create(
-        &*state.db,
-        make_new_task(&item_id, &dock_id, "running"),
-    )
-    .await
-    .unwrap();
+    let _task =
+        SyncTaskRepository::create(&*state.db, make_new_task(&item_id, &dock_id, "running"))
+            .await
+            .unwrap();
 
     let fetched = SyncItemRepository::get(&*state.db, &item_id)
         .await

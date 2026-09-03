@@ -1,8 +1,7 @@
-use axum::{extract::State, Json};
-use std::sync::Arc;
-use serde::{Deserialize, Serialize};
 use crate::state::AppState;
-use repoharbor_core::repository::{SyncItemRepository, SettingsRepository, DockRepository};
+use axum::{extract::State, Json};
+use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 
 #[derive(Serialize)]
 pub struct DockSchedulerState {
@@ -21,11 +20,12 @@ pub struct SchedulerStatus {
 
 pub async fn get_status(State(state): State<Arc<AppState>>) -> Json<SchedulerStatus> {
     let enabled = *state.scheduler_enabled.read().unwrap();
-    let db: &dyn SyncItemRepository = &*state.db;
+    let db = &*state.sync_item_repo;
     let items = db.list_with_frequency().await.unwrap_or_default();
-    let dock_db: &dyn DockRepository = &*state.db;
+    let dock_db = &*state.dock_repo;
     let docks = dock_db.list().await.unwrap_or_default();
-    let dock_states: Vec<DockSchedulerState> = docks.iter()
+    let dock_states: Vec<DockSchedulerState> = docks
+        .iter()
         .map(|d| DockSchedulerState {
             dock_id: d.id.clone(),
             dock_name: d.name.clone(),
@@ -41,14 +41,28 @@ pub async fn get_status(State(state): State<Arc<AppState>>) -> Json<SchedulerSta
 }
 
 #[derive(Deserialize)]
-pub struct ToggleRequest { pub enabled: bool }
+pub struct ToggleRequest {
+    pub enabled: bool,
+}
 
 #[derive(Serialize)]
-pub struct ToggleResponse { pub enabled: bool }
+pub struct ToggleResponse {
+    pub enabled: bool,
+}
 
-pub async fn toggle(State(state): State<Arc<AppState>>, Json(req): Json<ToggleRequest>) -> Json<ToggleResponse> {
+pub async fn toggle(
+    State(state): State<Arc<AppState>>,
+    Json(req): Json<ToggleRequest>,
+) -> Json<ToggleResponse> {
     *state.scheduler_enabled.write().unwrap() = req.enabled;
-    let db: &dyn SettingsRepository = &*state.db;
-    let _ = db.set("scheduler_enabled", if req.enabled { "true" } else { "false" }).await;
-    Json(ToggleResponse { enabled: req.enabled })
+    let db = &*state.settings_repo;
+    let _ = db
+        .set(
+            "scheduler_enabled",
+            if req.enabled { "true" } else { "false" },
+        )
+        .await;
+    Json(ToggleResponse {
+        enabled: req.enabled,
+    })
 }

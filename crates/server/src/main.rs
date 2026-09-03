@@ -1,8 +1,8 @@
+use repoharbor_server::tray::{self, TrayAction, TrayCommand};
+use repoharbor_server::{routes, state::AppState};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
-use repoharbor_server::tray::{self, TrayAction, TrayCommand};
-use repoharbor_server::{state::AppState, routes};
 use tower_http::cors::CorsLayer;
 use tower_http::trace::TraceLayer;
 
@@ -16,12 +16,15 @@ fn resolve_port(cli_port: Option<u16>, settings_port: Option<u16>) -> u16 {
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::from_default_env()
-            .add_directive("repoharbor_server=debug".parse()?)
-            .add_directive("tower_http=debug".parse()?))
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::from_default_env()
+                .add_directive("repoharbor_server=debug".parse()?)
+                .add_directive("tower_http=debug".parse()?),
+        )
         .init();
 
-    let cli_port: Option<u16> = std::env::args().position(|a| a == "--port")
+    let cli_port: Option<u16> = std::env::args()
+        .position(|a| a == "--port")
         .and_then(|i| std::env::args().nth(i + 1))
         .and_then(|s| s.parse().ok());
 
@@ -104,11 +107,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut listener: Option<tokio::net::TcpListener> = None;
         for attempt in 0..3 {
             match tokio::net::TcpListener::bind(&addr).await {
-                Ok(l) => { listener = Some(l); break; }
+                Ok(l) => {
+                    listener = Some(l);
+                    break;
+                }
                 Err(e) => {
                     tracing::warn!("Attempt {} to bind {} — {}", attempt + 1, addr, e);
                     last_err = Some(e);
-                    if attempt < 2 { tokio::time::sleep(Duration::from_secs(1)).await; }
+                    if attempt < 2 {
+                        tokio::time::sleep(Duration::from_secs(1)).await;
+                    }
                 }
             }
         }
@@ -123,14 +131,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .await?;
 
     let task_mgr = state.task_manager.clone();
-    let _ = tokio::time::timeout(
-        Duration::from_secs(30),
-        async {
-            while task_mgr.running_count().await > 0 {
-                tokio::time::sleep(Duration::from_millis(500)).await;
-            }
-        },
-    ).await;
+    let _ = tokio::time::timeout(Duration::from_secs(30), async {
+        while task_mgr.running_count().await > 0 {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+    })
+    .await;
 
     let _ = tray_cmd_tx.send(TrayCommand::Shutdown).await;
     tokio::time::sleep(Duration::from_millis(500)).await;

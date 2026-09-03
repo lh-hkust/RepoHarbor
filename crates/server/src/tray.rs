@@ -177,10 +177,7 @@ mod tests {
             flag_clone.store(true, Ordering::SeqCst);
         });
 
-        let result = tokio::time::timeout(
-            Duration::from_secs(2),
-            shutdown_signal(flag),
-        ).await;
+        let result = tokio::time::timeout(Duration::from_secs(2), shutdown_signal(flag)).await;
 
         assert!(result.is_ok());
     }
