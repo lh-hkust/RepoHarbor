@@ -145,15 +145,19 @@ pub async fn update_dock(
         ..existing.clone()
     };
 
+    let all_repos = GitRepoRepository::list(git_repo).await?;
+    let repo_map: std::collections::HashMap<String, GitRepository> =
+        all_repos.into_iter().map(|r| (r.id.clone(), r)).collect();
+
     for item in &items {
         if item.local_path_override.is_some() {
             continue;
         }
-        let repo = GitRepoRepository::get(git_repo, &item.repo_id)
-            .await?
+        let repo = repo_map
+            .get(&item.repo_id)
             .ok_or_else(|| ApiError::NotFound(format!("Repository {} not found", item.repo_id)))?;
-        let old_path = paths::resolve_dest_path(&existing, &repo, item);
-        let new_path = paths::resolve_dest_path(&new_dock, &repo, item);
+        let old_path = paths::resolve_dest_path(&existing, repo, item);
+        let new_path = paths::resolve_dest_path(&new_dock, repo, item);
 
         if old_path == new_path {
             continue;
@@ -217,12 +221,12 @@ pub async fn update_dock(
             items_skipped += 1;
             continue;
         }
-        let repo = match GitRepoRepository::get(git_repo, &item.repo_id).await? {
+        let repo = match repo_map.get(&item.repo_id) {
             Some(r) => r,
             None => continue,
         };
-        let old_path = paths::resolve_dest_path(&existing, &repo, item);
-        let new_path = paths::resolve_dest_path(&new_dock, &repo, item);
+        let old_path = paths::resolve_dest_path(&existing, repo, item);
+        let new_path = paths::resolve_dest_path(&new_dock, repo, item);
         if old_path == new_path || !old_path.exists() {
             items_skipped += 1;
             continue;
@@ -381,15 +385,19 @@ pub async fn dock_edit_preview(
     let mut total_files_to_move: u64 = 0;
     let mut total_size_to_move: u64 = 0;
 
+    let all_repos = GitRepoRepository::list(git_repo).await?;
+    let repo_map: std::collections::HashMap<String, GitRepository> =
+        all_repos.into_iter().map(|r| (r.id.clone(), r)).collect();
+
     for item in &items {
-        let repo = GitRepoRepository::get(git_repo, &item.repo_id)
-            .await?
+        let repo = repo_map
+            .get(&item.repo_id)
             .ok_or_else(|| ApiError::NotFound(format!("Repository {} not found", item.repo_id)))?;
         let repo_full_name = format!("{}/{}", repo.owner, repo.repo);
         let is_custom_path = item.local_path_override.is_some();
 
-        let old_path = paths::resolve_dest_path(&dock, &repo, item);
-        let new_path = paths::resolve_dest_path(&new_dock, &repo, item);
+        let old_path = paths::resolve_dest_path(&dock, repo, item);
+        let new_path = paths::resolve_dest_path(&new_dock, repo, item);
         let path_changed = old_path != new_path;
 
         let has_local_files = if is_custom_path {
