@@ -1,19 +1,32 @@
-use axum::{extract::{Query, State}, Json};
-use std::sync::Arc;
-use serde::{Deserialize, Serialize};
-use crate::state::AppState;
 use crate::routes::error::ApiError;
+use crate::state::AppState;
+use axum::{
+    extract::{Query, State},
+    Json,
+};
+use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 
 #[derive(Deserialize)]
-pub struct BrowseQuery { pub path: String }
+pub struct BrowseQuery {
+    pub path: String,
+}
 
 #[derive(Serialize)]
-pub struct DirEntry { pub name: String, pub is_dir: bool }
+pub struct DirEntry {
+    pub name: String,
+    pub is_dir: bool,
+}
 
-pub async fn browse(State(_state): State<Arc<AppState>>, Query(q): Query<BrowseQuery>) -> Result<Json<Vec<DirEntry>>, ApiError> {
+pub async fn browse(
+    State(_state): State<Arc<AppState>>,
+    Query(q): Query<BrowseQuery>,
+) -> Result<Json<Vec<DirEntry>>, ApiError> {
     let path = std::path::Path::new(&q.path);
     if !path.exists() || !path.is_dir() {
-        return Err(ApiError::BadRequest("Path does not exist or is not a directory".into()));
+        return Err(ApiError::BadRequest(
+            "Path does not exist or is not a directory".into(),
+        ));
     }
     let mut entries = Vec::new();
     for entry in std::fs::read_dir(path).map_err(|e| ApiError::BadRequest(e.to_string()))? {
@@ -28,41 +41,69 @@ pub async fn browse(State(_state): State<Arc<AppState>>, Query(q): Query<BrowseQ
 }
 
 #[derive(Deserialize)]
-pub struct ValidateQuery { pub path: String }
+pub struct ValidateQuery {
+    pub path: String,
+}
 
 #[derive(Serialize)]
-pub struct ValidateResponse { pub exists: bool, pub is_dir: bool, pub is_readable: bool }
+pub struct ValidateResponse {
+    pub exists: bool,
+    pub is_dir: bool,
+    pub is_readable: bool,
+}
 
-pub async fn validate(State(_state): State<Arc<AppState>>, Query(q): Query<ValidateQuery>) -> Result<Json<ValidateResponse>, ApiError> {
+pub async fn validate(
+    State(_state): State<Arc<AppState>>,
+    Query(q): Query<ValidateQuery>,
+) -> Result<Json<ValidateResponse>, ApiError> {
     let path = std::path::Path::new(&q.path);
     let exists = path.exists();
     let is_dir = exists && path.is_dir();
     let is_readable = exists && std::fs::metadata(path).is_ok();
-    Ok(Json(ValidateResponse { exists, is_dir, is_readable }))
+    Ok(Json(ValidateResponse {
+        exists,
+        is_dir,
+        is_readable,
+    }))
 }
 
 #[derive(Deserialize)]
-pub struct MkdirBody { pub path: String }
+pub struct MkdirBody {
+    pub path: String,
+}
 
-pub async fn mkdir(State(_state): State<Arc<AppState>>, Json(body): Json<MkdirBody>) -> Result<Json<serde_json::Value>, ApiError> {
+pub async fn mkdir(
+    State(_state): State<Arc<AppState>>,
+    Json(body): Json<MkdirBody>,
+) -> Result<Json<serde_json::Value>, ApiError> {
     let path = std::path::Path::new(&body.path);
     if path.exists() {
         if path.is_dir() {
             return Ok(Json(serde_json::json!({"status": "exists"})));
         }
-        return Err(ApiError::BadRequest("Path exists but is not a directory".into()));
+        return Err(ApiError::BadRequest(
+            "Path exists but is not a directory".into(),
+        ));
     }
-    std::fs::create_dir_all(path).map_err(|e| ApiError::BadRequest(format!("Failed to create directory: {}", e)))?;
+    std::fs::create_dir_all(path)
+        .map_err(|e| ApiError::BadRequest(format!("Failed to create directory: {}", e)))?;
     Ok(Json(serde_json::json!({"status": "created"})))
 }
 
 #[derive(Deserialize)]
-pub struct CanonicalQuery { pub path: String }
+pub struct CanonicalQuery {
+    pub path: String,
+}
 
 #[derive(Serialize)]
-pub struct CanonicalResponse { pub path: String }
+pub struct CanonicalResponse {
+    pub path: String,
+}
 
-pub async fn canonical(State(_state): State<Arc<AppState>>, Query(q): Query<CanonicalQuery>) -> Result<Json<CanonicalResponse>, ApiError> {
+pub async fn canonical(
+    State(_state): State<Arc<AppState>>,
+    Query(q): Query<CanonicalQuery>,
+) -> Result<Json<CanonicalResponse>, ApiError> {
     let path = std::path::Path::new(&q.path);
     if !path.exists() {
         return Err(ApiError::BadRequest("Path does not exist".into()));

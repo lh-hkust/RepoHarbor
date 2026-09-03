@@ -2,7 +2,9 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use repoharbor_core::db::SqliteRepository;
 use repoharbor_core::models::*;
-use repoharbor_core::repository::{DatabaseRepository, DockRepository, GitRepoRepository, SyncItemRepository};
+use repoharbor_core::repository::{
+    DatabaseRepository, DockRepository, GitRepoRepository, SyncItemRepository,
+};
 use repoharbor_server::routes;
 use repoharbor_server::state::AppState;
 use std::collections::HashMap;
@@ -18,11 +20,19 @@ async fn setup_test_state() -> Arc<AppState> {
     std::mem::forget(tmp);
     let db = SqliteRepository::new(&path).await.unwrap();
 
-    let dock = DockRepository::create(&db, "test-dock", "C:/tmp/test", "flat").await.unwrap();
-    let repo = GitRepoRepository::create(&db, "https://github.com/test/test.git").await.unwrap();
-    GitRepoRepository::add_to_dock(&db, &dock.id, &repo.id).await.unwrap();
+    let dock = DockRepository::create(&db, "test-dock", "C:/tmp/test", "flat")
+        .await
+        .unwrap();
+    let repo = GitRepoRepository::create(&db, "https://github.com/test/test.git")
+        .await
+        .unwrap();
+    GitRepoRepository::add_to_dock(&db, &dock.id, &repo.id)
+        .await
+        .unwrap();
 
-    let _item = SyncItemRepository::create(&db, NewSyncItem {
+    let _item = SyncItemRepository::create(
+        &db,
+        NewSyncItem {
             repo_id: repo.id.clone(),
             dock_id: dock.id.clone(),
             item_type: "branch".to_string(),
@@ -34,9 +44,10 @@ async fn setup_test_state() -> Arc<AppState> {
             release_filter: None,
             local_path_override: None,
             sync_frequency: None,
-        })
-        .await
-        .unwrap();
+        },
+    )
+    .await
+    .unwrap();
 
     let db_arc: Arc<dyn DatabaseRepository> = Arc::new(db);
     let cache_dir = tempfile::tempdir().unwrap().keep();
@@ -68,10 +79,7 @@ async fn setup_test_state() -> Arc<AppState> {
 
 async fn get_item_id(state: &Arc<AppState>) -> String {
     let item_db: &dyn SyncItemRepository = &*state.db;
-    let items = item_db
-        .list(ItemFilter::default())
-        .await
-        .unwrap();
+    let items = item_db.list(ItemFilter::default()).await.unwrap();
     items[0].id.clone()
 }
 
@@ -84,9 +92,7 @@ async fn test_preview_404_not_found() {
         .method("POST")
         .uri("/api/sync/preview")
         .header("content-type", "application/json")
-        .body(Body::from(
-            r#"{"item_ids":["nonexistent-id"]}"#,
-        ))
+        .body(Body::from(r#"{"item_ids":["nonexistent-id"]}"#))
         .unwrap();
 
     let resp = app.oneshot(req).await.unwrap();
@@ -99,7 +105,10 @@ async fn test_preview_409_conflict() {
     let item_id = get_item_id(&state).await;
 
     let item_db: &dyn SyncItemRepository = &*state.db;
-    item_db.update_current_state(&item_id, "syncing").await.unwrap();
+    item_db
+        .update_current_state(&item_id, "syncing")
+        .await
+        .unwrap();
 
     let app = routes::create_router(state);
 
@@ -134,7 +143,9 @@ async fn test_preview_202_with_task_id() {
     let resp = app.oneshot(req).await.unwrap();
     assert_eq!(resp.status(), StatusCode::ACCEPTED);
 
-    let body = axum::body::to_bytes(resp.into_body(), usize::MAX).await.unwrap();
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     let results = json.as_array().unwrap();
     assert_eq!(results.len(), 1);
@@ -151,9 +162,7 @@ async fn test_release_sync_404_not_found() {
         .method("POST")
         .uri("/api/releases/sync")
         .header("content-type", "application/json")
-        .body(Body::from(
-            r#"{"item_id":"nonexistent-id"}"#,
-        ))
+        .body(Body::from(r#"{"item_id":"nonexistent-id"}"#))
         .unwrap();
 
     let resp = app.oneshot(req).await.unwrap();
@@ -166,7 +175,10 @@ async fn test_release_sync_409_conflict() {
     let item_id = get_item_id(&state).await;
 
     let item_db: &dyn SyncItemRepository = &*state.db;
-    item_db.update_current_state(&item_id, "syncing").await.unwrap();
+    item_db
+        .update_current_state(&item_id, "syncing")
+        .await
+        .unwrap();
 
     let app = routes::create_router(state);
 
@@ -201,7 +213,9 @@ async fn test_release_sync_202_with_task_id() {
     let resp = app.oneshot(req).await.unwrap();
     assert_eq!(resp.status(), StatusCode::ACCEPTED);
 
-    let body = axum::body::to_bytes(resp.into_body(), usize::MAX).await.unwrap();
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert!(json["task_id"].as_str().unwrap().len() > 0);
     assert_eq!(json["status"].as_str().unwrap(), "pending");
@@ -213,7 +227,10 @@ async fn test_preview_batch_pre_validation_no_orphans() {
     let item_id = get_item_id(&state).await;
 
     let item_db: &dyn SyncItemRepository = &*state.db;
-    item_db.update_current_state(&item_id, "syncing").await.unwrap();
+    item_db
+        .update_current_state(&item_id, "syncing")
+        .await
+        .unwrap();
 
     let app = routes::create_router(state.clone());
 
@@ -300,19 +317,24 @@ async fn test_execute_release_item_with_checksum_action() {
     let dock_id = items[0].dock_id.clone();
     let repo_id = items[0].repo_id.clone();
 
-    let release_item = SyncItemRepository::create(&*state.db, NewSyncItem {
-        repo_id,
-        dock_id,
-        item_type: "release".to_string(),
-        branch: "".to_string(),
-        source_path: "".to_string(),
-        mirror: false,
-        proxy: None,
-        exclude_patterns: vec![],
-        release_filter: None,
-        local_path_override: None,
-        sync_frequency: None,
-    }).await.unwrap();
+    let release_item = SyncItemRepository::create(
+        &*state.db,
+        NewSyncItem {
+            repo_id,
+            dock_id,
+            item_type: "release".to_string(),
+            branch: "".to_string(),
+            source_path: "".to_string(),
+            mirror: false,
+            proxy: None,
+            exclude_patterns: vec![],
+            release_filter: None,
+            local_path_override: None,
+            sync_frequency: None,
+        },
+    )
+    .await
+    .unwrap();
 
     let preview_id = insert_test_preview(&state, &release_item.id).await;
     let app = routes::create_router(state);
