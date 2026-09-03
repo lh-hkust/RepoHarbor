@@ -1,10 +1,12 @@
-use axum::{extract::{Query, State}, Json};
-use std::sync::Arc;
-use serde::{Deserialize, Serialize};
-use crate::state::AppState;
 use crate::routes::error::ApiError;
+use crate::state::AppState;
+use axum::{
+    extract::{Query, State},
+    Json,
+};
 use repoharbor_core::models::*;
-use repoharbor_core::repository::SyncTaskRepository;
+use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 
 #[derive(Deserialize)]
 pub struct ListTasksQuery {
@@ -21,8 +23,11 @@ pub struct ListTasksQuery {
     pub offset: Option<i64>,
 }
 
-pub async fn list_tasks(State(state): State<Arc<AppState>>, Query(q): Query<ListTasksQuery>) -> Result<Json<TaskListResponse>, ApiError> {
-    let db: &dyn SyncTaskRepository = &*state.db;
+pub async fn list_tasks(
+    State(state): State<Arc<AppState>>,
+    Query(q): Query<ListTasksQuery>,
+) -> Result<Json<TaskListResponse>, ApiError> {
+    let db = &*state.sync_task_repo;
     let limit = q.limit.unwrap_or(20);
     let offset = q.offset.unwrap_or(0);
     let filter = TaskFilter {
@@ -31,8 +36,16 @@ pub async fn list_tasks(State(state): State<Arc<AppState>>, Query(q): Query<List
         repo_id: q.repo_id,
         status: q.status,
         error_category: q.error_category,
-        date_from: q.date_from.and_then(|s| chrono::DateTime::parse_from_rfc3339(&s).ok().map(|dt| dt.with_timezone(&chrono::Utc))),
-        date_to: q.date_to.and_then(|s| chrono::DateTime::parse_from_rfc3339(&s).ok().map(|dt| dt.with_timezone(&chrono::Utc))),
+        date_from: q.date_from.and_then(|s| {
+            chrono::DateTime::parse_from_rfc3339(&s)
+                .ok()
+                .map(|dt| dt.with_timezone(&chrono::Utc))
+        }),
+        date_to: q.date_to.and_then(|s| {
+            chrono::DateTime::parse_from_rfc3339(&s)
+                .ok()
+                .map(|dt| dt.with_timezone(&chrono::Utc))
+        }),
     };
     let sort = TaskSort {
         field: q.sort_by.unwrap_or_else(|| "started_at".into()),
@@ -71,23 +84,34 @@ pub async fn cleanup_logs(
         || filter.end_date.is_some()
         || filter.status.is_some()
         || filter.source.is_some();
-    let db: &dyn SyncTaskRepository = &*state.db;
+    let db = &*state.sync_task_repo;
 
     if req.dry_run.unwrap_or(false) {
         if !has_filter {
-            return Ok(Json(serde_json::json!({ "would_delete": 0, "message": "filter required for preview" })));
+            return Ok(Json(
+                serde_json::json!({ "would_delete": 0, "message": "filter required for preview" }),
+            ));
         }
-        let count = db.cleanup_tasks_preview(&filter).await.map_err(ApiError::from)?;
+        let count = db
+            .cleanup_tasks_preview(&filter)
+            .await
+            .map_err(ApiError::from)?;
         Ok(Json(serde_json::json!({ "would_delete": count })))
     } else if has_filter {
-        let deleted = db.cleanup_tasks_with_filter(&filter).await.map_err(ApiError::from)?;
+        let deleted = db
+            .cleanup_tasks_with_filter(&filter)
+            .await
+            .map_err(ApiError::from)?;
         Ok(Json(serde_json::json!({ "deleted": deleted })))
     } else {
         let (retention_days, retention_count) = {
             let settings = state.settings.read().unwrap();
             (settings.log_retention_days, settings.log_retention_count)
         };
-        let deleted = db.cleanup_old_tasks(retention_days, retention_count).await.map_err(ApiError::from)?;
+        let deleted = db
+            .cleanup_old_tasks(retention_days, retention_count)
+            .await
+            .map_err(ApiError::from)?;
         Ok(Json(serde_json::json!({ "deleted": deleted })))
     }
 }
@@ -106,11 +130,29 @@ pub struct LogsStatusCounts {
 }
 
 pub async fn logs_stats(State(state): State<Arc<AppState>>) -> Json<LogsStatsResponse> {
-    let db: &dyn SyncTaskRepository = &*state.db;
+    let db = &*state.sync_task_repo;
     let total = db.count_filtered(TaskFilter::default()).await.unwrap_or(0);
-    let success_count = db.count_filtered(TaskFilter { status: Some("success".into()), ..Default::default() }).await.unwrap_or(0);
-    let failed_count = db.count_filtered(TaskFilter { status: Some("failed".into()), ..Default::default() }).await.unwrap_or(0);
-    let running_count = db.count_filtered(TaskFilter { status: Some("running".into()), ..Default::default() }).await.unwrap_or(0);
+    let success_count = db
+        .count_filtered(TaskFilter {
+            status: Some("success".into()),
+            ..Default::default()
+        })
+        .await
+        .unwrap_or(0);
+    let failed_count = db
+        .count_filtered(TaskFilter {
+            status: Some("failed".into()),
+            ..Default::default()
+        })
+        .await
+        .unwrap_or(0);
+    let running_count = db
+        .count_filtered(TaskFilter {
+            status: Some("running".into()),
+            ..Default::default()
+        })
+        .await
+        .unwrap_or(0);
     Json(LogsStatsResponse {
         total,
         by_status: LogsStatusCounts {

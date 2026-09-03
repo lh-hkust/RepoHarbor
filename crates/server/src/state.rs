@@ -1,18 +1,17 @@
+use repoharbor_core::db::SqliteRepository;
+use repoharbor_core::models::{CachedPreview, Settings};
+use repoharbor_core::paths;
+use repoharbor_core::repository::{
+    ConfigRepository, DestinationRepository, DockRepository, GitRepoRepository, SettingsRepository,
+    SyncItemRepository, SyncTaskRepository,
+};
+use repoharbor_core::task_manager::{InMemoryTaskManager, TaskManager};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, RwLock};
 use tokio::sync::Mutex;
 use uuid::Uuid;
-use repoharbor_core::db::SqliteRepository;
-use repoharbor_core::models::{CachedPreview, Settings};
-use repoharbor_core::repository::{
-    ConfigRepository, DockRepository, GitRepoRepository,
-    SettingsRepository, SyncItemRepository, SyncTaskRepository,
-    DestinationRepository,
-};
-use repoharbor_core::task_manager::{InMemoryTaskManager, TaskManager};
-use repoharbor_core::paths;
 
 pub struct AppState {
     pub dock_repo: Arc<dyn DockRepository>,
@@ -35,28 +34,37 @@ pub struct AppState {
 impl AppState {
     pub async fn new(shutdown_flag: Arc<AtomicBool>) -> Result<Self, Box<dyn std::error::Error>> {
         let location = paths::read_location_file();
-        let current_data_dir: PathBuf = location.db_path
+        let current_data_dir: PathBuf = location
+            .db_path
             .as_ref()
             .map(PathBuf::from)
             .unwrap_or_else(paths::default_data_dir);
 
         let db_file = current_data_dir.join("repoharbor.db");
-        if let Some(parent) = db_file.parent() { std::fs::create_dir_all(parent)?; }
+        if let Some(parent) = db_file.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
         let db = SqliteRepository::new(db_file.to_str().unwrap()).await?;
-        let dock_repo: Arc<dyn DockRepository> = Arc::new(db.clone());
-        let git_repo: Arc<dyn GitRepoRepository> = Arc::new(db.clone());
-        let sync_item_repo: Arc<dyn SyncItemRepository> = Arc::new(db.clone());
-        let sync_task_repo: Arc<dyn SyncTaskRepository> = Arc::new(db.clone());
-        let config_repo: Arc<dyn ConfigRepository> = Arc::new(db.clone());
-        let destination_repo: Arc<dyn DestinationRepository> = Arc::new(db.clone());
-        let settings_repo: Arc<dyn SettingsRepository> = Arc::new(db);
+        let mut dock_repo: Arc<dyn DockRepository> = Arc::new(db.clone());
+        let mut git_repo: Arc<dyn GitRepoRepository> = Arc::new(db.clone());
+        let mut sync_item_repo: Arc<dyn SyncItemRepository> = Arc::new(db.clone());
+        let mut sync_task_repo: Arc<dyn SyncTaskRepository> = Arc::new(db.clone());
+        let mut config_repo: Arc<dyn ConfigRepository> = Arc::new(db.clone());
+        let mut destination_repo: Arc<dyn DestinationRepository> = Arc::new(db.clone());
+        let mut settings_repo: Arc<dyn SettingsRepository> = Arc::new(db);
 
         let settings_map = settings_repo.get_all().await?;
         let settings = Settings {
             default_proxy: settings_map.get("default_proxy").cloned(),
-            cache_ttl_days: settings_map.get("cache_ttl_days").and_then(|v| v.parse().ok()).unwrap_or(7),
+            cache_ttl_days: settings_map
+                .get("cache_ttl_days")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(7),
             db_path: settings_map.get("db_path").cloned(),
-            pause_timeout_hours: settings_map.get("pause_timeout_hours").and_then(|v| v.parse().ok()).unwrap_or(24),
+            pause_timeout_hours: settings_map
+                .get("pause_timeout_hours")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(24),
             git_path: settings_map.get("git_path").cloned(),
             theme: settings_map.get("theme").cloned(),
             llm_api_key: settings_map.get("llm_api_key").cloned(),
@@ -65,11 +73,23 @@ impl AppState {
             llm_api_format: settings_map.get("llm_api_format").cloned(),
             language: settings_map.get("language").cloned(),
             font_size: settings_map.get("font_size").cloned(),
-            log_retention_days: settings_map.get("log_retention_days").and_then(|v| v.parse().ok()).unwrap_or(30),
-            log_retention_count: settings_map.get("log_retention_count").and_then(|v| v.parse().ok()).unwrap_or(1000),
-            log_auto_cleanup_interval: settings_map.get("log_auto_cleanup_interval").and_then(|v| v.parse().ok()).unwrap_or(300),
+            log_retention_days: settings_map
+                .get("log_retention_days")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(30),
+            log_retention_count: settings_map
+                .get("log_retention_count")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(1000),
+            log_auto_cleanup_interval: settings_map
+                .get("log_auto_cleanup_interval")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(300),
             wizard_completed: settings_map.get("wizard_completed").cloned(),
-            scheduled_checksum_action: settings_map.get("scheduled_checksum_action").cloned().or_else(|| Some("skip_mismatched".to_string())),
+            scheduled_checksum_action: settings_map
+                .get("scheduled_checksum_action")
+                .cloned()
+                .or_else(|| Some("skip_mismatched".to_string())),
             listen_port: settings_map.get("listen_port").and_then(|v| v.parse().ok()),
             auto_start: settings_map.get("auto_start").map(|v| v == "true"),
         };
@@ -84,14 +104,19 @@ impl AppState {
         let mut final_data_dir = current_data_dir.clone();
 
         if needs_migration {
-            let target_dir: PathBuf = settings.db_path
+            let target_dir: PathBuf = settings
+                .db_path
                 .as_ref()
                 .map(PathBuf::from)
                 .unwrap_or_else(paths::default_data_dir);
 
             match paths::migrate_data(&current_data_dir, &target_dir) {
                 Ok(()) => {
-                    tracing::info!("Data migrated from {} to {}", current_data_dir.display(), target_dir.display());
+                    tracing::info!(
+                        "Data migrated from {} to {}",
+                        current_data_dir.display(),
+                        target_dir.display()
+                    );
                     paths::write_location_file(settings.db_path.as_deref())?;
                     drop(dock_repo);
                     drop(git_repo);
@@ -147,7 +172,12 @@ impl AppState {
             preview_cache,
             settings: settings_arc,
             cache_dir,
-            scheduler_enabled: Arc::new(RwLock::new(settings_map.get("scheduler_enabled").map(|v| v == "true").unwrap_or(true))),
+            scheduler_enabled: Arc::new(RwLock::new(
+                settings_map
+                    .get("scheduler_enabled")
+                    .map(|v| v == "true")
+                    .unwrap_or(true),
+            )),
             task_manager,
             dock_migration_locks,
             shutdown_flag,

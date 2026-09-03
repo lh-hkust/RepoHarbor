@@ -1,15 +1,18 @@
-use axum::{extract::{Query, State}, Json, http::StatusCode};
-use std::sync::Arc;
-use std::collections::HashSet;
-use serde::{Deserialize, Serialize};
-use crate::state::AppState;
 use crate::routes::error::ApiError;
 use crate::routes::TaskSubmitResponse;
-use repoharbor_core::releases;
-use repoharbor_core::releases::classifier::{classify_asset, Os, Arch};
-use repoharbor_core::repository::SyncItemRepository;
-use repoharbor_core::task_manager::{TaskSource, TaskError};
+use crate::state::AppState;
+use axum::{
+    extract::{Query, State},
+    http::StatusCode,
+    Json,
+};
 use repoharbor_core::models::ChecksumAction;
+use repoharbor_core::releases;
+use repoharbor_core::releases::classifier::{classify_asset, Arch, Os};
+use repoharbor_core::task_manager::{TaskError, TaskSource};
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+use std::sync::Arc;
 
 #[derive(Deserialize)]
 pub struct ListReleasesQuery {
@@ -38,19 +41,30 @@ pub async fn preview_release_sync(
     State(state): State<Arc<AppState>>,
     Json(req): Json<PreviewReleaseSyncRequest>,
 ) -> Result<(StatusCode, Json<TaskSubmitResponse>), ApiError> {
-    let item_db: &dyn SyncItemRepository = &*state.db;
-    let item = item_db.get(&req.item_id).await?
+    let item_db = &*state.sync_item_repo;
+    let item = item_db
+        .get(&req.item_id)
+        .await?
         .ok_or_else(|| ApiError::NotFound(format!("Item {} not found", req.item_id)))?;
     if item.current_state != "idle" {
         return Err(ApiError::Conflict("正在同步中".to_string()));
     }
-    let task_id = state.task_manager.submit_release_preview(req.item_id.clone(), TaskSource::Manual).await
+    let task_id = state
+        .task_manager
+        .submit_release_preview(req.item_id.clone(), TaskSource::Manual)
+        .await
         .map_err(|e| match e {
             TaskError::AlreadyRunning(_) => ApiError::Conflict("正在同步中".to_string()),
             TaskError::NotFound(m) => ApiError::NotFound(m),
             _ => ApiError::BadRequest(e.to_string()),
         })?;
-    Ok((StatusCode::ACCEPTED, Json(TaskSubmitResponse { task_id, status: "pending".to_string() })))
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(TaskSubmitResponse {
+            task_id,
+            status: "pending".to_string(),
+        }),
+    ))
 }
 
 #[derive(Deserialize)]
@@ -64,8 +78,10 @@ pub async fn sync_releases(
     State(state): State<Arc<AppState>>,
     Json(req): Json<SyncReleasesRequest>,
 ) -> Result<(StatusCode, Json<TaskSubmitResponse>), ApiError> {
-    let item_db: &dyn SyncItemRepository = &*state.db;
-    let item = item_db.get(&req.item_id).await?
+    let item_db = &*state.sync_item_repo;
+    let item = item_db
+        .get(&req.item_id)
+        .await?
         .ok_or_else(|| ApiError::NotFound(format!("Item {} not found", req.item_id)))?;
     if item.current_state != "idle" {
         return Err(ApiError::Conflict("正在同步中".to_string()));
@@ -76,16 +92,35 @@ pub async fn sync_releases(
             "overwrite" => ChecksumAction::Overwrite,
             "keep_existing" => ChecksumAction::KeepExisting,
             "skip_mismatched" => ChecksumAction::SkipMismatched,
-            _ => return Err(ApiError::BadRequest(format!("Invalid checksum_action: {}", s))),
+            _ => {
+                return Err(ApiError::BadRequest(format!(
+                    "Invalid checksum_action: {}",
+                    s
+                )))
+            }
         }),
     };
-    let task_id = state.task_manager.submit_release(req.item_id.clone(), TaskSource::Manual, checksum_action, req.preview_id).await
+    let task_id = state
+        .task_manager
+        .submit_release(
+            req.item_id.clone(),
+            TaskSource::Manual,
+            checksum_action,
+            req.preview_id,
+        )
+        .await
         .map_err(|e| match e {
             TaskError::AlreadyRunning(_) => ApiError::Conflict("正在同步中".to_string()),
             TaskError::NotFound(m) => ApiError::NotFound(m),
             _ => ApiError::BadRequest(e.to_string()),
         })?;
-    Ok((StatusCode::ACCEPTED, Json(TaskSubmitResponse { task_id, status: "pending".to_string() })))
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(TaskSubmitResponse {
+            task_id,
+            status: "pending".to_string(),
+        }),
+    ))
 }
 
 #[derive(Deserialize)]
