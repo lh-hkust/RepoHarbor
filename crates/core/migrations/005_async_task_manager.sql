@@ -1,3 +1,0 @@
--- crates/core/migrations/005_async_task_manager.sql
--- Column additions and indexes are handled by data migration (run_data_migration_v5) for idempotency.
--- SQLite does not support ALTER TABLE ADD COLUMN IF NOT EXISTS.

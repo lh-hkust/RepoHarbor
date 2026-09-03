@@ -1,1 +1,0 @@
--- Column addition (dock_snapshot) handled by data migration (run_data_migration_v6) for idempotency.
