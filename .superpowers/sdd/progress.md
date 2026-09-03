@@ -22,7 +22,7 @@
 | 10 | 实现 GitRepoRepository | complete | f447c63 | clean (spec ✅, quality approved, no issues) |
 | 11 | 实现 DestinationRepository | complete | 6626dd4 | clean (spec ✅, quality approved, no issues) |
 | 12 | 实现 SyncItemRepository | complete | 67dcb3a | clean (spec ✅, quality approved, no issues) |
-| 13 | 实现 SyncTaskRepository | in_progress | | |
+| 13 | 实现 SyncTaskRepository | complete | 9c7fd34 | clean (spec ✅, quality approved, 1 minor: repo_name sort deferred to Task 19, 1 suggestion: dual Utc::now()) |
 | 14 | 实现 ConfigRepository | pending | | |
 | 15 | 适配路由 handler | pending | | |
 | 16 | 删除死代码和旧实现 | pending | | |
