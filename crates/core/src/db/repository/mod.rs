@@ -3,5 +3,7 @@
 
 pub mod settings;
 pub mod dock;
+pub mod git_repo;
 pub use settings::SettingsRepo;
 pub use dock::DockRepo;
+pub use git_repo::GitRepoRepo;
