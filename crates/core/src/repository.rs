@@ -72,22 +72,13 @@ pub trait SettingsRepository: Send + Sync {
 pub trait ConfigRepository: Send + Sync {
     async fn export_config(&self) -> Result<Config, DbError>;
     async fn import_config(&self, config: &Config) -> Result<(), DbError>;
-}
-
-// Keep old traits for backward compatibility during migration
-#[async_trait]
-pub trait RootDirectoryRepository: Send + Sync {
-    async fn create(&self, path: &str) -> Result<RootDirectory, DbError>;
-    async fn delete(&self, id: &str) -> Result<(), DbError>;
-    async fn list(&self) -> Result<Vec<RootDirectory>, DbError>;
-    async fn get(&self, id: &str) -> Result<Option<RootDirectory>, DbError>;
-}
-
-#[async_trait]
-pub trait FolderGroupRepository: Send + Sync {
-    async fn create(&self, root_id: &str, path: &str) -> Result<(), DbError>;
-    async fn delete(&self, root_id: &str, path: &str) -> Result<(), DbError>;
-    async fn list_by_root(&self, root_id: &str) -> Result<Vec<FolderGroup>, DbError>;
+    async fn create_root_directory(&self, path: &str) -> Result<RootDirectory, DbError>;
+    async fn delete_root_directory(&self, id: &str) -> Result<(), DbError>;
+    async fn list_root_directories(&self) -> Result<Vec<RootDirectory>, DbError>;
+    async fn get_root_directory(&self, id: &str) -> Result<Option<RootDirectory>, DbError>;
+    async fn create_folder_group(&self, root_id: &str, path: &str) -> Result<(), DbError>;
+    async fn delete_folder_group(&self, root_id: &str, path: &str) -> Result<(), DbError>;
+    async fn list_folder_groups_by_root(&self, root_id: &str) -> Result<Vec<FolderGroup>, DbError>;
 }
 
 #[async_trait]
@@ -99,11 +90,3 @@ pub trait DestinationRepository: Send + Sync {
     async fn list_by_item(&self, item_id: &str) -> Result<Vec<Destination>, DbError>;
     async fn count_direct(&self, item_id: &str) -> Result<i64, DbError>;
 }
-
-#[async_trait]
-pub trait DatabaseRepository:
-    DockRepository + GitRepoRepository + SyncItemRepository
-    + SyncTaskRepository + SettingsRepository + ConfigRepository
-    + RootDirectoryRepository + FolderGroupRepository + DestinationRepository
-    + Send + Sync
-{}
