@@ -1,14 +1,20 @@
-use std::path::{Path, PathBuf};
-use serde::{Serialize, Deserialize};
 use crate::models::{Dock, GitRepository, Settings, SyncItem};
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
 
 pub fn default_data_dir() -> PathBuf {
     if cfg!(target_os = "windows") {
-        dirs::data_dir().unwrap_or_else(|| PathBuf::from(".")).join("repoharbor")
+        dirs::data_dir()
+            .unwrap_or_else(|| PathBuf::from("."))
+            .join("repoharbor")
     } else if cfg!(target_os = "macos") {
-        dirs::data_dir().unwrap_or_else(|| PathBuf::from(".")).join("repoharbor")
+        dirs::data_dir()
+            .unwrap_or_else(|| PathBuf::from("."))
+            .join("repoharbor")
     } else {
-        dirs::data_dir().unwrap_or_else(|| PathBuf::from("~/.local/share")).join("repoharbor")
+        dirs::data_dir()
+            .unwrap_or_else(|| PathBuf::from("~/.local/share"))
+            .join("repoharbor")
     }
 }
 
@@ -30,7 +36,9 @@ pub fn read_location_file_from(dir: &Path) -> LocationFile {
 
 pub fn write_location_file_to(dir: &Path, db_path: Option<&str>) -> Result<(), std::io::Error> {
     let path = dir.join("repoharbor-location.json");
-    let content = serde_json::to_string(&LocationFile { db_path: db_path.map(String::from) })?;
+    let content = serde_json::to_string(&LocationFile {
+        db_path: db_path.map(String::from),
+    })?;
     std::fs::write(&path, content)?;
     Ok(())
 }
@@ -43,7 +51,10 @@ pub fn write_location_file(db_path: Option<&str>) -> Result<(), std::io::Error> 
     write_location_file_to(&default_data_dir(), db_path)
 }
 
-pub fn migrate_data(current_dir: &Path, target_dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
+pub fn migrate_data(
+    current_dir: &Path,
+    target_dir: &Path,
+) -> Result<(), Box<dyn std::error::Error>> {
     std::fs::create_dir_all(target_dir)?;
     let test_file = target_dir.join(".repoharbor_write_test");
     std::fs::write(&test_file, "test")?;
@@ -74,12 +85,20 @@ pub fn migrate_data(current_dir: &Path, target_dir: &Path) -> Result<(), Box<dyn
 }
 
 pub fn resolve_db_path(settings: &Settings) -> PathBuf {
-    let data_dir = settings.db_path.as_ref().map(PathBuf::from).unwrap_or_else(default_data_dir);
+    let data_dir = settings
+        .db_path
+        .as_ref()
+        .map(PathBuf::from)
+        .unwrap_or_else(default_data_dir);
     data_dir.join("repoharbor.db")
 }
 
 pub fn resolve_cache_dir(settings: &Settings) -> PathBuf {
-    let data_dir = settings.db_path.as_ref().map(PathBuf::from).unwrap_or_else(default_data_dir);
+    let data_dir = settings
+        .db_path
+        .as_ref()
+        .map(PathBuf::from)
+        .unwrap_or_else(default_data_dir);
     data_dir.join("cache")
 }
 
@@ -92,11 +111,14 @@ pub fn resolve_dest_path(dock: &Dock, repo: &GitRepository, item: &SyncItem) -> 
         "release" => "releases",
         other => other,
     };
-    let host = repo.url.strip_prefix("https://")
+    let host = repo
+        .url
+        .strip_prefix("https://")
         .or_else(|| repo.url.strip_prefix("http://"))
         .and_then(|u| u.split('/').next())
         .unwrap_or("github.com");
-    let sub_path = dock.naming_strategy
+    let sub_path = dock
+        .naming_strategy
         .replace("{owner}", &repo.owner)
         .replace("{repo}", &repo.repo)
         .replace("{branch}", &item.branch)
@@ -124,7 +146,10 @@ pub fn copy_dir_recursive(src: &Path, dst: &Path) -> std::io::Result<()> {
         let dst_path = dst.join(entry.file_name());
         let meta = std::fs::symlink_metadata(&src_path)?;
         if meta.file_type().is_symlink() {
-            if std::fs::metadata(&src_path).map(|m| m.is_dir()).unwrap_or(false) {
+            if std::fs::metadata(&src_path)
+                .map(|m| m.is_dir())
+                .unwrap_or(false)
+            {
                 tracing::warn!(?src_path, "skipping symlinked directory during copy");
                 continue;
             }
@@ -189,7 +214,9 @@ fn normalize_path(path: &Path) -> PathBuf {
     for component in path.components() {
         match component {
             std::path::Component::CurDir => {}
-            std::path::Component::ParentDir => { result.pop(); }
+            std::path::Component::ParentDir => {
+                result.pop();
+            }
             c => result.push(c.as_os_str()),
         }
     }
@@ -243,7 +270,8 @@ mod tests {
 
     #[test]
     fn test_is_path_descendant() {
-        let parent = std::env::temp_dir().join(format!("rh_test_descendant_{}", uuid::Uuid::new_v4()));
+        let parent =
+            std::env::temp_dir().join(format!("rh_test_descendant_{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(parent.join("sub/dir")).unwrap();
         let child = parent.join("sub/dir");
         assert!(is_path_descendant(&child, &parent));
@@ -254,10 +282,22 @@ mod tests {
 
     #[test]
     fn test_normalize_path() {
-        assert_eq!(normalize_path(std::path::Path::new("/a/b/c")), std::path::PathBuf::from("/a/b/c"));
-        assert_eq!(normalize_path(std::path::Path::new("/a/./b/c")), std::path::PathBuf::from("/a/b/c"));
-        assert_eq!(normalize_path(std::path::Path::new("/a/b/../c")), std::path::PathBuf::from("/a/c"));
-        assert_eq!(normalize_path(std::path::Path::new("/a/b/../../c")), std::path::PathBuf::from("/c"));
+        assert_eq!(
+            normalize_path(std::path::Path::new("/a/b/c")),
+            std::path::PathBuf::from("/a/b/c")
+        );
+        assert_eq!(
+            normalize_path(std::path::Path::new("/a/./b/c")),
+            std::path::PathBuf::from("/a/b/c")
+        );
+        assert_eq!(
+            normalize_path(std::path::Path::new("/a/b/../c")),
+            std::path::PathBuf::from("/a/c")
+        );
+        assert_eq!(
+            normalize_path(std::path::Path::new("/a/b/../../c")),
+            std::path::PathBuf::from("/c")
+        );
     }
 
     #[test]
@@ -331,9 +371,15 @@ mod tests {
         std::fs::write(src.join("cache/file.txt"), "cachedata").unwrap();
         migrate_data(&src, &dst).unwrap();
         assert!(dst.join("repoharbor.db").exists());
-        assert_eq!(std::fs::read_to_string(dst.join("repoharbor.db")).unwrap(), "dbdata");
+        assert_eq!(
+            std::fs::read_to_string(dst.join("repoharbor.db")).unwrap(),
+            "dbdata"
+        );
         assert!(dst.join("cache/file.txt").exists());
-        assert_eq!(std::fs::read_to_string(dst.join("cache/file.txt")).unwrap(), "cachedata");
+        assert_eq!(
+            std::fs::read_to_string(dst.join("cache/file.txt")).unwrap(),
+            "cachedata"
+        );
         std::fs::remove_dir_all(&tmp).ok();
     }
 
@@ -354,7 +400,8 @@ mod tests {
     #[cfg(target_family = "unix")]
     #[test]
     fn test_copy_dir_recursive_symlink_file() {
-        let tmp = std::env::temp_dir().join(format!("rh_test_symlink_file_{}", uuid::Uuid::new_v4()));
+        let tmp =
+            std::env::temp_dir().join(format!("rh_test_symlink_file_{}", uuid::Uuid::new_v4()));
         let src = tmp.join("src");
         let dst = tmp.join("dst");
         std::fs::create_dir_all(&src).unwrap();
@@ -369,7 +416,8 @@ mod tests {
     #[cfg(target_family = "unix")]
     #[test]
     fn test_copy_dir_recursive_symlink_dir_skipped() {
-        let tmp = std::env::temp_dir().join(format!("rh_test_symlink_dir_{}", uuid::Uuid::new_v4()));
+        let tmp =
+            std::env::temp_dir().join(format!("rh_test_symlink_dir_{}", uuid::Uuid::new_v4()));
         let src = tmp.join("src");
         let real_dir = tmp.join("real_dir");
         let dst = tmp.join("dst");
@@ -378,8 +426,10 @@ mod tests {
         std::fs::write(real_dir.join("file.txt"), "data").unwrap();
         std::os::unix::fs::symlink(&real_dir, src.join("linked_dir")).unwrap();
         copy_dir_recursive(&src, &dst).unwrap();
-        assert!(dst.join("linked_dir").exists() || !dst.join("linked_dir/file.txt").exists(),
-            "symlinked directory should be skipped or not contain files");
+        assert!(
+            dst.join("linked_dir").exists() || !dst.join("linked_dir/file.txt").exists(),
+            "symlinked directory should be skipped or not contain files"
+        );
         std::fs::remove_dir_all(&tmp).ok();
     }
 }

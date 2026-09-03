@@ -31,7 +31,9 @@ async fn run_data_migration_v2(pool: &SqlitePool) -> Result<(), sqlx::Error> {
 async fn run_data_migration_v3(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     // Create new domain tables if they don't exist (fallback when sqlx::migrate! fails)
     let table_defs: [(&str, &str); 4] = [
-        ("git_repositories", r#"CREATE TABLE IF NOT EXISTS git_repositories (
+        (
+            "git_repositories",
+            r#"CREATE TABLE IF NOT EXISTS git_repositories (
     id TEXT PRIMARY KEY,
     url TEXT NOT NULL UNIQUE,
     protocol TEXT NOT NULL DEFAULT 'https',
@@ -41,8 +43,11 @@ async fn run_data_migration_v3(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     repo_created_at TEXT,
     repo_updated_at TEXT,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-)"#),
-        ("docks", r#"CREATE TABLE IF NOT EXISTS docks (
+)"#,
+        ),
+        (
+            "docks",
+            r#"CREATE TABLE IF NOT EXISTS docks (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
     root_path TEXT NOT NULL,
@@ -52,14 +57,20 @@ async fn run_data_migration_v3(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     scheduler_enabled INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE(root_path)
-)"#),
-        ("dock_repositories", r#"CREATE TABLE IF NOT EXISTS dock_repositories (
+)"#,
+        ),
+        (
+            "dock_repositories",
+            r#"CREATE TABLE IF NOT EXISTS dock_repositories (
     dock_id TEXT NOT NULL REFERENCES docks(id) ON DELETE CASCADE,
     repo_id TEXT NOT NULL REFERENCES git_repositories(id) ON DELETE CASCADE,
     added_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (dock_id, repo_id)
-)"#),
-        ("sync_tasks", r#"CREATE TABLE IF NOT EXISTS sync_tasks (
+)"#,
+        ),
+        (
+            "sync_tasks",
+            r#"CREATE TABLE IF NOT EXISTS sync_tasks (
     id TEXT PRIMARY KEY,
     sync_item_id TEXT NOT NULL,
     dock_id TEXT,
@@ -72,12 +83,15 @@ async fn run_data_migration_v3(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     started_at TEXT NOT NULL,
     finished_at TEXT,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-)"#),
+)"#,
+        ),
     ];
     for (table, ddl) in &table_defs {
-        let exists: Option<i64> = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?"
-        ).bind(table).fetch_one(pool).await?;
+        let exists: Option<i64> =
+            sqlx::query_scalar("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?")
+                .bind(table)
+                .fetch_one(pool)
+                .await?;
         if exists.unwrap_or(0) == 0 {
             tracing::info!(table, "creating missing domain table");
             sqlx::query(*ddl).execute(pool).await?;
@@ -86,24 +100,38 @@ async fn run_data_migration_v3(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     // Ensure dock_id/repo_id columns exist on sync_items
     if !ensure_column_exists(pool, "sync_items", "dock_id").await {
         tracing::info!("adding dock_id column to sync_items");
-        sqlx::query("ALTER TABLE sync_items ADD COLUMN dock_id TEXT").execute(pool).await?;
+        sqlx::query("ALTER TABLE sync_items ADD COLUMN dock_id TEXT")
+            .execute(pool)
+            .await?;
     }
     if !ensure_column_exists(pool, "sync_items", "repo_id").await {
         tracing::info!("adding repo_id column to sync_items");
-        sqlx::query("ALTER TABLE sync_items ADD COLUMN repo_id TEXT").execute(pool).await?;
+        sqlx::query("ALTER TABLE sync_items ADD COLUMN repo_id TEXT")
+            .execute(pool)
+            .await?;
     }
     if !ensure_column_exists(pool, "sync_items", "local_path_override").await {
         tracing::info!("adding local_path_override column to sync_items");
-        sqlx::query("ALTER TABLE sync_items ADD COLUMN local_path_override TEXT").execute(pool).await?;
+        sqlx::query("ALTER TABLE sync_items ADD COLUMN local_path_override TEXT")
+            .execute(pool)
+            .await?;
     }
     if !ensure_column_exists(pool, "sync_items", "sync_frequency").await {
         tracing::info!("adding sync_frequency column to sync_items");
-        sqlx::query("ALTER TABLE sync_items ADD COLUMN sync_frequency TEXT").execute(pool).await?;
+        sqlx::query("ALTER TABLE sync_items ADD COLUMN sync_frequency TEXT")
+            .execute(pool)
+            .await?;
     }
     if !ensure_column_exists(pool, "sync_items", "updated_at").await {
         tracing::info!("adding updated_at column to sync_items");
-        sqlx::query("ALTER TABLE sync_items ADD COLUMN updated_at TEXT").execute(pool).await?;
-        sqlx::query("UPDATE sync_items SET updated_at = CURRENT_TIMESTAMP WHERE updated_at IS NULL").execute(pool).await?;
+        sqlx::query("ALTER TABLE sync_items ADD COLUMN updated_at TEXT")
+            .execute(pool)
+            .await?;
+        sqlx::query(
+            "UPDATE sync_items SET updated_at = CURRENT_TIMESTAMP WHERE updated_at IS NULL",
+        )
+        .execute(pool)
+        .await?;
     }
     Ok(())
 }
@@ -112,40 +140,57 @@ async fn run_data_migration_v5(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     if !ensure_column_exists(pool, "sync_items", "current_state").await {
         tracing::info!("adding current_state column to sync_items");
         sqlx::query("ALTER TABLE sync_items ADD COLUMN current_state TEXT NOT NULL DEFAULT 'idle'")
-            .execute(pool).await?;
+            .execute(pool)
+            .await?;
     }
     if !ensure_column_exists(pool, "sync_tasks", "source").await {
         sqlx::query("ALTER TABLE sync_tasks ADD COLUMN source TEXT NOT NULL DEFAULT 'manual'")
-            .execute(pool).await?;
+            .execute(pool)
+            .await?;
     }
     if !ensure_column_exists(pool, "sync_tasks", "cancel_requested").await {
-        sqlx::query("ALTER TABLE sync_tasks ADD COLUMN cancel_requested INTEGER NOT NULL DEFAULT 0")
-            .execute(pool).await?;
+        sqlx::query(
+            "ALTER TABLE sync_tasks ADD COLUMN cancel_requested INTEGER NOT NULL DEFAULT 0",
+        )
+        .execute(pool)
+        .await?;
     }
     if !ensure_column_exists(pool, "sync_tasks", "progress_phase").await {
         sqlx::query("ALTER TABLE sync_tasks ADD COLUMN progress_phase TEXT")
-            .execute(pool).await?;
+            .execute(pool)
+            .await?;
     }
     if !ensure_column_exists(pool, "sync_tasks", "progress_current").await {
-        sqlx::query("ALTER TABLE sync_tasks ADD COLUMN progress_current INTEGER NOT NULL DEFAULT 0")
-            .execute(pool).await?;
+        sqlx::query(
+            "ALTER TABLE sync_tasks ADD COLUMN progress_current INTEGER NOT NULL DEFAULT 0",
+        )
+        .execute(pool)
+        .await?;
     }
     if !ensure_column_exists(pool, "sync_tasks", "progress_total").await {
         sqlx::query("ALTER TABLE sync_tasks ADD COLUMN progress_total INTEGER NOT NULL DEFAULT 0")
-            .execute(pool).await?;
+            .execute(pool)
+            .await?;
     }
     if !ensure_column_exists(pool, "sync_tasks", "error_category").await {
         sqlx::query("ALTER TABLE sync_tasks ADD COLUMN error_category TEXT")
-            .execute(pool).await?;
+            .execute(pool)
+            .await?;
     }
-    sqlx::query("CREATE INDEX IF NOT EXISTS idx_sync_tasks_started_at ON sync_tasks(started_at DESC)")
-        .execute(pool).await?;
+    sqlx::query(
+        "CREATE INDEX IF NOT EXISTS idx_sync_tasks_started_at ON sync_tasks(started_at DESC)",
+    )
+    .execute(pool)
+    .await?;
     sqlx::query("CREATE INDEX IF NOT EXISTS idx_sync_tasks_dock_id ON sync_tasks(dock_id)")
-        .execute(pool).await?;
+        .execute(pool)
+        .await?;
     sqlx::query("CREATE INDEX IF NOT EXISTS idx_sync_tasks_status ON sync_tasks(status)")
-        .execute(pool).await?;
+        .execute(pool)
+        .await?;
     sqlx::query("CREATE INDEX IF NOT EXISTS idx_sync_tasks_source ON sync_tasks(source)")
-        .execute(pool).await?;
+        .execute(pool)
+        .await?;
     sqlx::query("CREATE INDEX IF NOT EXISTS idx_sync_tasks_cancel_requested ON sync_tasks(cancel_requested)")
         .execute(pool).await?;
     Ok(())
@@ -155,7 +200,8 @@ async fn run_data_migration_v6(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     if !ensure_column_exists(pool, "sync_tasks", "dock_snapshot").await {
         tracing::info!("adding dock_snapshot column to sync_tasks");
         sqlx::query("ALTER TABLE sync_tasks ADD COLUMN dock_snapshot TEXT")
-            .execute(pool).await?;
+            .execute(pool)
+            .await?;
     }
     Ok(())
 }
@@ -164,7 +210,8 @@ async fn run_data_migration_v7(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     if !ensure_column_exists(pool, "docks", "scheduler_enabled").await {
         tracing::info!("adding scheduler_enabled column to docks");
         sqlx::query("ALTER TABLE docks ADD COLUMN scheduler_enabled INTEGER NOT NULL DEFAULT 1")
-            .execute(pool).await?;
+            .execute(pool)
+            .await?;
     }
     Ok(())
 }
@@ -172,7 +219,11 @@ async fn run_data_migration_v7(pool: &SqlitePool) -> Result<(), sqlx::Error> {
 struct DataMigration {
     version: i64,
     name: &'static str,
-    run: fn(&SqlitePool) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), sqlx::Error>> + Send + '_>>,
+    run: fn(
+        &SqlitePool,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<(), sqlx::Error>> + Send + '_>,
+    >,
 }
 
 const DATA_MIGRATIONS: &[DataMigration] = &[
@@ -211,7 +262,10 @@ pub async fn run_migrations(pool: &SqlitePool) -> Result<(), crate::error::DbErr
             tracing::info!("schema migrations applied successfully");
         }
         Err(sqlx::migrate::MigrateError::VersionMismatch(id)) => {
-            tracing::warn!(version = id, "migration version mismatch, clearing ALL migration records and retrying");
+            tracing::warn!(
+                version = id,
+                "migration version mismatch, clearing ALL migration records and retrying"
+            );
             sqlx::query("DELETE FROM _sqlx_migrations")
                 .execute(pool)
                 .await?;
@@ -238,7 +292,11 @@ pub async fn run_migrations(pool: &SqlitePool) -> Result<(), crate::error::DbErr
 
 async fn run_data_migrations(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     for dm in DATA_MIGRATIONS {
-        tracing::info!(version = dm.version, name = dm.name, "running data migration");
+        tracing::info!(
+            version = dm.version,
+            name = dm.name,
+            "running data migration"
+        );
         (dm.run)(pool).await?;
         tracing::info!(version = dm.version, "data migration completed");
     }

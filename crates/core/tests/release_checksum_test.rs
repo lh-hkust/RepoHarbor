@@ -74,9 +74,7 @@ async fn test_detect_mismatches_finds_checksum_mismatch() {
     std::fs::write(release_dir.join("test.txt"), "hello world").unwrap();
 
     let manifest = repoharbor_core::releases::load_manifest(dest_dir.path());
-    let mismatches = repoharbor_core::releases::detect_mismatches(
-        dest_dir.path(), &manifest,
-    );
+    let mismatches = repoharbor_core::releases::detect_mismatches(dest_dir.path(), &manifest);
     assert!(!mismatches.is_empty());
     assert_eq!(mismatches[0].path, "v1.0/test.txt");
     assert_eq!(mismatches[0].old_checksum, old_hash);
@@ -94,9 +92,7 @@ async fn test_detect_mismatches_returns_empty_when_checksum_matches() {
     setup_manifest_with_entry(dest_dir.path(), "v1.0/test.txt", &hash);
 
     let manifest = repoharbor_core::releases::load_manifest(dest_dir.path());
-    let mismatches = repoharbor_core::releases::detect_mismatches(
-        dest_dir.path(), &manifest,
-    );
+    let mismatches = repoharbor_core::releases::detect_mismatches(dest_dir.path(), &manifest);
     assert!(mismatches.is_empty());
 }
 
@@ -113,9 +109,7 @@ fn test_detect_mismatches_empty_when_no_manifest_entry() {
     std::fs::write(&manifest_path, json).unwrap();
 
     let manifest = repoharbor_core::releases::load_manifest(dest_dir.path());
-    let mismatches = repoharbor_core::releases::detect_mismatches(
-        dest_dir.path(), &manifest,
-    );
+    let mismatches = repoharbor_core::releases::detect_mismatches(dest_dir.path(), &manifest);
     assert!(mismatches.is_empty());
 }
 

@@ -1,12 +1,17 @@
-use async_trait::async_trait;
-use std::collections::HashMap;
+use crate::config::Config;
 use crate::error::DbError;
 use crate::models::*;
-use crate::config::Config;
+use async_trait::async_trait;
+use std::collections::HashMap;
 
 #[async_trait]
 pub trait DockRepository: Send + Sync {
-    async fn create(&self, name: &str, root_path: &str, naming_strategy: &str) -> Result<Dock, DbError>;
+    async fn create(
+        &self,
+        name: &str,
+        root_path: &str,
+        naming_strategy: &str,
+    ) -> Result<Dock, DbError>;
     async fn delete(&self, id: &str) -> Result<(), DbError>;
     async fn list(&self) -> Result<Vec<Dock>, DbError>;
     async fn get(&self, id: &str) -> Result<Option<Dock>, DbError>;
@@ -30,14 +35,29 @@ pub trait GitRepoRepository: Send + Sync {
 pub trait SyncItemRepository: Send + Sync {
     async fn create(&self, item: NewSyncItem) -> Result<SyncItem, DbError>;
     async fn get(&self, id: &str) -> Result<Option<SyncItem>, DbError>;
-    async fn find_by_repo_dock_type(&self, repo_id: &str, dock_id: &str, item_type: &str) -> Result<Option<SyncItem>, DbError>;
+    async fn find_by_repo_dock_type(
+        &self,
+        repo_id: &str,
+        dock_id: &str,
+        item_type: &str,
+    ) -> Result<Option<SyncItem>, DbError>;
     async fn list(&self, filter: ItemFilter) -> Result<Vec<SyncItem>, DbError>;
     async fn update(&self, id: &str, patch: ItemPatch) -> Result<SyncItem, DbError>;
     async fn delete(&self, id: &str) -> Result<(), DbError>;
     async fn delete_by_dock(&self, dock_id: &str) -> Result<u64, DbError>;
     async fn count_by_dock(&self, dock_id: &str) -> Result<i64, DbError>;
-    async fn move_item(&self, id: &str, target_dock_id: &str, move_files: bool) -> Result<(), DbError>;
-    async fn update_status(&self, id: &str, status: &str, commit: Option<&str>) -> Result<(), DbError>;
+    async fn move_item(
+        &self,
+        id: &str,
+        target_dock_id: &str,
+        move_files: bool,
+    ) -> Result<(), DbError>;
+    async fn update_status(
+        &self,
+        id: &str,
+        status: &str,
+        commit: Option<&str>,
+    ) -> Result<(), DbError>;
     async fn list_with_frequency(&self) -> Result<Vec<SyncItem>, DbError>;
     async fn update_current_state(&self, id: &str, state: &str) -> Result<(), DbError>;
 }
@@ -46,12 +66,33 @@ pub trait SyncItemRepository: Send + Sync {
 pub trait SyncTaskRepository: Send + Sync {
     async fn create(&self, task: NewSyncTask) -> Result<SyncTask, DbError>;
     async fn list_by_item(&self, item_id: &str, limit: i64) -> Result<Vec<SyncTask>, DbError>;
-    async fn list_filtered(&self, filter: TaskFilter, sort: TaskSort, limit: i64, offset: i64) -> Result<TaskListResponse, DbError>;
+    async fn list_filtered(
+        &self,
+        filter: TaskFilter,
+        sort: TaskSort,
+        limit: i64,
+        offset: i64,
+    ) -> Result<TaskListResponse, DbError>;
     async fn count_filtered(&self, filter: TaskFilter) -> Result<i64, DbError>;
-    async fn cleanup_old_tasks(&self, retention_days: u32, retention_count: u32) -> Result<u64, DbError>;
+    async fn cleanup_old_tasks(
+        &self,
+        retention_days: u32,
+        retention_count: u32,
+    ) -> Result<u64, DbError>;
     async fn cleanup_tasks_with_filter(&self, filter: &TaskCleanupFilter) -> Result<u64, DbError>;
     async fn cleanup_tasks_preview(&self, filter: &TaskCleanupFilter) -> Result<i64, DbError>;
-    async fn update_task_status(&self, id: &str, status: &str, finished_at: Option<&str>, files_added: Option<i64>, files_modified: Option<i64>, files_deleted: Option<i64>, error_message: Option<&str>, error_category: Option<&str>, commit: Option<&str>) -> Result<(), DbError>;
+    async fn update_task_status(
+        &self,
+        id: &str,
+        status: &str,
+        finished_at: Option<&str>,
+        files_added: Option<i64>,
+        files_modified: Option<i64>,
+        files_deleted: Option<i64>,
+        error_message: Option<&str>,
+        error_category: Option<&str>,
+        commit: Option<&str>,
+    ) -> Result<(), DbError>;
     async fn set_cancel_requested(&self, id: &str) -> Result<(), DbError>;
     async fn find_orphaned(&self) -> Result<Vec<SyncTask>, DbError>;
     async fn mark_interrupted(&self, ids: &[String]) -> Result<(), DbError>;

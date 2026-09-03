@@ -1,4 +1,4 @@
-use repoharbor_core::sql_dialect::{SqlDialect, SqliteDialect, PgDialect};
+use repoharbor_core::sql_dialect::{PgDialect, SqlDialect, SqliteDialect};
 
 #[test]
 fn test_sqlite_dialect_placeholder() {

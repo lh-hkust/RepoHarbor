@@ -85,16 +85,19 @@ pub static ARCH_ALIASES: &[(&str, Arch)] = &[
 pub fn classify_asset(name: &str) -> AssetClassification {
     let lower = name.to_lowercase();
 
-    let os = EXTENSION_MAP.iter()
+    let os = EXTENSION_MAP
+        .iter()
         .find(|(ext, _)| lower.ends_with(ext))
         .map(|(_, os)| *os)
         .or_else(|| {
-            OS_KEYWORDS.iter()
+            OS_KEYWORDS
+                .iter()
                 .find(|(kw, _)| contains_keyword(&lower, kw))
                 .map(|(_, os)| *os)
         });
 
-    let arch = ARCH_ALIASES.iter()
+    let arch = ARCH_ALIASES
+        .iter()
         .find(|(alias, _)| contains_keyword(&lower, alias))
         .map(|(_, arch)| *arch);
 
@@ -122,8 +125,8 @@ pub fn contains_keyword(name: &str, keyword: &str) -> bool {
     for i in 0..=(name_bytes.len() - kw_len) {
         if &name_bytes[i..i + kw_len] == kw_bytes {
             let before_ok = i == 0 || is_separator(name_bytes[i - 1] as char);
-            let after_ok = i + kw_len == name_bytes.len()
-                || is_separator(name_bytes[i + kw_len] as char);
+            let after_ok =
+                i + kw_len == name_bytes.len() || is_separator(name_bytes[i + kw_len] as char);
             if before_ok && after_ok {
                 return true;
             }
@@ -161,7 +164,10 @@ mod tests {
 
     #[test]
     fn test_contains_keyword_exact_match() {
-        assert!(contains_keyword("rust-analyzer-x86_64-pc-windows-msi.exe", "windows"));
+        assert!(contains_keyword(
+            "rust-analyzer-x86_64-pc-windows-msi.exe",
+            "windows"
+        ));
     }
 
     #[test]

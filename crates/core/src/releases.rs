@@ -1,10 +1,13 @@
 pub mod classifier;
 
-use std::path::Path;
+use crate::error::SyncError;
+use crate::models::{
+    ChecksumAction, ChecksumMismatch, ReleaseFileStatus, ReleaseFilter, ReleaseSyncFileEntry,
+    ReleaseSyncPreview, SyncResult,
+};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use crate::error::SyncError;
-use crate::models::{ReleaseFilter, SyncResult, ChecksumMismatch, ChecksumAction, ReleaseSyncPreview, ReleaseSyncFileEntry, ReleaseFileStatus};
+use std::path::Path;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GitHubRelease {
@@ -36,7 +39,10 @@ pub fn parse_repo_url(repo_url: &str) -> Option<(String, String)> {
     let url = repo_url.trim_end_matches(".git");
     let parts: Vec<&str> = url.split('/').collect();
     if parts.len() >= 2 {
-        Some((parts[parts.len() - 2].to_string(), parts[parts.len() - 1].to_string()))
+        Some((
+            parts[parts.len() - 2].to_string(),
+            parts[parts.len() - 1].to_string(),
+        ))
     } else {
         None
     }
@@ -48,45 +54,71 @@ pub async fn fetch_releases(
     proxy: Option<&str>,
 ) -> Result<Vec<GitHubRelease>, SyncError> {
     let client = build_client(proxy)?;
-    let url = format!("https://api.github.com/repos/{}/{}/releases?per_page=100", owner, repo);
-    let resp = client.get(&url)
+    let url = format!(
+        "https://api.github.com/repos/{}/{}/releases?per_page=100",
+        owner, repo
+    );
+    let resp = client
+        .get(&url)
         .header("User-Agent", "RepoHarbor")
         .header("Accept", "application/vnd.github+json")
-        .send().await
+        .send()
+        .await
         .map_err(|e| SyncError::Network(format!("GitHub API request failed: {}", e)))?;
     let status = resp.status();
     if status.as_u16() == 404 {
-        return Err(SyncError::NotFound(format!("Repository {}/{} not found", owner, repo)));
+        return Err(SyncError::NotFound(format!(
+            "Repository {}/{} not found",
+            owner, repo
+        )));
     }
     if status.as_u16() == 403 {
-        let remaining = resp.headers().get("x-ratelimit-remaining")
-            .and_then(|v| v.to_str().ok()).unwrap_or("0");
+        let remaining = resp
+            .headers()
+            .get("x-ratelimit-remaining")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("0");
         if remaining == "0" {
             return Err(SyncError::ApiRateLimit);
         }
         return Err(SyncError::Auth(format!("GitHub API 403: {}", owner)));
     }
-    if status.is_server_error() || status.as_u16() == 504 || status.as_u16() == 502 || status.as_u16() == 503 {
-        return Err(SyncError::Network(format!("GitHub API server error: {}", status)));
+    if status.is_server_error()
+        || status.as_u16() == 504
+        || status.as_u16() == 502
+        || status.as_u16() == 503
+    {
+        return Err(SyncError::Network(format!(
+            "GitHub API server error: {}",
+            status
+        )));
     }
     if !status.is_success() {
-        return Err(SyncError::Other(anyhow::anyhow!("GitHub API error: {}", status)));
+        return Err(SyncError::Other(anyhow::anyhow!(
+            "GitHub API error: {}",
+            status
+        )));
     }
-    let releases: Vec<GitHubRelease> = resp.json().await
+    let releases: Vec<GitHubRelease> = resp
+        .json()
+        .await
         .map_err(|e| SyncError::Other(anyhow::anyhow!("Failed to parse releases: {}", e)))?;
     Ok(releases)
 }
 
 fn build_client(proxy: Option<&str>) -> Result<reqwest::Client, SyncError> {
-    let mut builder = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(30));
+    let mut builder = reqwest::Client::builder().timeout(std::time::Duration::from_secs(30));
     if let Some(p) = proxy {
         if !p.is_empty() {
-            builder = builder.proxy(reqwest::Proxy::all(p)
-                .map_err(|e| SyncError::Other(anyhow::anyhow!("proxy config: {}", e)))?);
+            builder = builder.proxy(
+                reqwest::Proxy::all(p)
+                    .map_err(|e| SyncError::Other(anyhow::anyhow!("proxy config: {}", e)))?,
+            );
         }
     }
-    builder.build().map_err(|e| SyncError::Other(anyhow::anyhow!("HTTP client build: {}", e)))
+    builder
+        .build()
+        .map_err(|e| SyncError::Other(anyhow::anyhow!("HTTP client build: {}", e)))
 }
 
 // Note: The old implementation matched any .tar.gz file as Linux (when not darwin).
@@ -94,7 +126,9 @@ fn build_client(proxy: Option<&str>) -> Result<reqwest::Client, SyncError> {
 // or has a Linux-specific extension. Generic .tar.gz files will not match any platform.
 // This is intentional — .tar.gz is a generic archive format, not Linux-specific.
 fn matches_platform(asset_name: &str, platforms: &[String]) -> bool {
-    if platforms.is_empty() { return true; }
+    if platforms.is_empty() {
+        return true;
+    }
     let lower = asset_name.to_lowercase();
     let classification = classifier::classify_asset(asset_name);
     platforms.iter().any(|p| {
@@ -109,7 +143,9 @@ fn matches_platform(asset_name: &str, platforms: &[String]) -> bool {
 }
 
 fn matches_architecture(asset_name: &str, architectures: &[String]) -> bool {
-    if architectures.is_empty() { return true; }
+    if architectures.is_empty() {
+        return true;
+    }
     let classification = classifier::classify_asset(asset_name);
     architectures.iter().any(|a| {
         let a = a.to_lowercase();
@@ -123,26 +159,41 @@ fn matches_architecture(asset_name: &str, architectures: &[String]) -> bool {
 }
 
 fn matches_format(asset_name: &str, formats: &[String]) -> bool {
-    if formats.is_empty() { return true; }
+    if formats.is_empty() {
+        return true;
+    }
     let lower = asset_name.to_lowercase();
     formats.iter().any(|f| {
         let f = f.to_lowercase();
-        if f == "tar.gz" { lower.ends_with(".tar.gz") || lower.ends_with(".tgz") }
-        else { lower.ends_with(&format!(".{}", f)) }
+        if f == "tar.gz" {
+            lower.ends_with(".tar.gz") || lower.ends_with(".tgz")
+        } else {
+            lower.ends_with(&format!(".{}", f))
+        }
     })
 }
 
 fn matches_include_patterns(asset_name: &str, patterns: &[String]) -> bool {
-    if patterns.is_empty() { return true; }
+    if patterns.is_empty() {
+        return true;
+    }
     patterns.iter().any(|p| {
-        regex::Regex::new(p).ok().map(|re| re.is_match(asset_name)).unwrap_or(false)
+        regex::Regex::new(p)
+            .ok()
+            .map(|re| re.is_match(asset_name))
+            .unwrap_or(false)
     })
 }
 
 fn matches_exclude_patterns(asset_name: &str, patterns: &[String]) -> bool {
-    if patterns.is_empty() { return false; }
+    if patterns.is_empty() {
+        return false;
+    }
     patterns.iter().any(|p| {
-        regex::Regex::new(p).ok().map(|re| re.is_match(asset_name)).unwrap_or(false)
+        regex::Regex::new(p)
+            .ok()
+            .map(|re| re.is_match(asset_name))
+            .unwrap_or(false)
     })
 }
 
@@ -151,51 +202,79 @@ pub fn filter_releases(
     filter: &ReleaseFilter,
 ) -> Vec<(GitHubRelease, Vec<GitHubAsset>)> {
     let limited: Vec<GitHubRelease> = if filter.keep_versions > 0 {
-        releases.into_iter().take(filter.keep_versions as usize).collect()
+        releases
+            .into_iter()
+            .take(filter.keep_versions as usize)
+            .collect()
     } else {
         releases
     };
-    limited.into_iter().map(|release| {
-        let GitHubRelease { tag_name, name, assets } = release;
-        let filtered_assets: Vec<GitHubAsset> = assets.into_iter()
-            .filter(|a| matches_platform(&a.name, &filter.platforms))
-            .filter(|a| matches_architecture(&a.name, &filter.architectures))
-            .filter(|a| matches_format(&a.name, &filter.formats))
-            .filter(|a| matches_include_patterns(&a.name, &filter.include_patterns))
-            .filter(|a| !matches_exclude_patterns(&a.name, &filter.exclude_patterns))
-            .collect();
-        (GitHubRelease { tag_name, name, assets: Vec::new() }, filtered_assets)
-    }).collect()
+    limited
+        .into_iter()
+        .map(|release| {
+            let GitHubRelease {
+                tag_name,
+                name,
+                assets,
+            } = release;
+            let filtered_assets: Vec<GitHubAsset> = assets
+                .into_iter()
+                .filter(|a| matches_platform(&a.name, &filter.platforms))
+                .filter(|a| matches_architecture(&a.name, &filter.architectures))
+                .filter(|a| matches_format(&a.name, &filter.formats))
+                .filter(|a| matches_include_patterns(&a.name, &filter.include_patterns))
+                .filter(|a| !matches_exclude_patterns(&a.name, &filter.exclude_patterns))
+                .collect();
+            (
+                GitHubRelease {
+                    tag_name,
+                    name,
+                    assets: Vec::new(),
+                },
+                filtered_assets,
+            )
+        })
+        .collect()
 }
 
-pub async fn download_asset(
-    url: &str,
-    dest: &Path,
-    proxy: Option<&str>,
-) -> Result<(), SyncError> {
+pub async fn download_asset(url: &str, dest: &Path, proxy: Option<&str>) -> Result<(), SyncError> {
     let client = build_client(proxy)?;
-    let resp = client.get(url)
+    let resp = client
+        .get(url)
         .header("User-Agent", "RepoHarbor")
-        .send().await
+        .send()
+        .await
         .map_err(|e| SyncError::Network(format!("download failed: {}", e)))?;
     if !resp.status().is_success() {
         let status = resp.status();
-        if status.is_server_error() || status.as_u16() == 504 || status.as_u16() == 502 || status.as_u16() == 503 {
-            return Err(SyncError::Network(format!("download server error: {}", status)));
+        if status.is_server_error()
+            || status.as_u16() == 504
+            || status.as_u16() == 502
+            || status.as_u16() == 503
+        {
+            return Err(SyncError::Network(format!(
+                "download server error: {}",
+                status
+            )));
         }
-        return Err(SyncError::Other(anyhow::anyhow!("download HTTP {}", status)));
+        return Err(SyncError::Other(anyhow::anyhow!(
+            "download HTTP {}",
+            status
+        )));
     }
     if let Some(parent) = dest.parent() {
         std::fs::create_dir_all(parent)
             .map_err(|e| SyncError::Other(anyhow::anyhow!("mkdir: {}", e)))?;
     }
-    let mut file = tokio::fs::File::create(dest).await
+    let mut file = tokio::fs::File::create(dest)
+        .await
         .map_err(|e| SyncError::Other(anyhow::anyhow!("create file: {}", e)))?;
     let mut stream = resp.bytes_stream();
     use futures_util::StreamExt;
     while let Some(chunk) = stream.next().await {
         let chunk = chunk.map_err(|e| SyncError::Network(format!("read chunk: {}", e)))?;
-        tokio::io::AsyncWriteExt::write_all(&mut file, &chunk).await
+        tokio::io::AsyncWriteExt::write_all(&mut file, &chunk)
+            .await
             .map_err(|e| SyncError::Other(anyhow::anyhow!("write file: {}", e)))?;
     }
     Ok(())
@@ -208,7 +287,9 @@ pub fn compute_sha256(path: &Path) -> Option<String> {
     let mut buf = [0u8; 65536];
     loop {
         let n = file.read(&mut buf).ok()?;
-        if n == 0 { break; }
+        if n == 0 {
+            break;
+        }
         hasher.update(&buf[..n]);
     }
     Some(format!("{:x}", hasher.finalize()))
@@ -255,7 +336,10 @@ async fn update_manifest_entry(manifest: &mut ReleaseManifest, path: &str, file_
         .ok()
         .flatten()
         .unwrap_or_default();
-    let size = tokio::fs::metadata(file_path).await.map(|m| m.len()).unwrap_or(0);
+    let size = tokio::fs::metadata(file_path)
+        .await
+        .map(|m| m.len())
+        .unwrap_or(0);
     if let Some(entry) = manifest.files.iter_mut().find(|e| e.path == path) {
         entry.sha256 = sha256;
         entry.size = size;
@@ -278,9 +362,18 @@ pub async fn sync_releases(
 ) -> Result<SyncResult, SyncError> {
     let releases = fetch_releases(owner, repo, proxy).await?;
     let filtered = filter_releases(releases, filter);
-    let mut result = SyncResult { files_added: 0, files_modified: 0, files_deleted: 0, checksum_mismatches: Vec::new() };
+    let mut result = SyncResult {
+        files_added: 0,
+        files_modified: 0,
+        files_deleted: 0,
+        checksum_mismatches: Vec::new(),
+    };
 
-    let mut manifest = if filter.checksum_protection { load_manifest(dest_dir) } else { ReleaseManifest::default() };
+    let mut manifest = if filter.checksum_protection {
+        load_manifest(dest_dir)
+    } else {
+        ReleaseManifest::default()
+    };
 
     let mut downloaded: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut mismatch_paths: std::collections::HashSet<String> = std::collections::HashSet::new();
@@ -300,7 +393,9 @@ pub async fn sync_releases(
                 let old_entry = manifest.files.iter().find(|e| e.path == rel_key).cloned();
                 if need_download {
                     let temp_path = asset_path.with_extension("repoharbor_tmp");
-                    if let Err(e) = download_asset(&asset.browser_download_url, &temp_path, proxy).await {
+                    if let Err(e) =
+                        download_asset(&asset.browser_download_url, &temp_path, proxy).await
+                    {
                         let _ = std::fs::remove_file(&temp_path);
                         return Err(e);
                     }
@@ -325,7 +420,11 @@ pub async fn sync_releases(
                     }
 
                     let preserve_old = is_mismatch
-                        && matches!(action, Some(ChecksumAction::KeepExisting) | Some(ChecksumAction::SkipMismatched));
+                        && matches!(
+                            action,
+                            Some(ChecksumAction::KeepExisting)
+                                | Some(ChecksumAction::SkipMismatched)
+                        );
                     if preserve_old {
                         let _ = std::fs::remove_file(&temp_path);
                     } else {
@@ -334,12 +433,16 @@ pub async fn sync_releases(
                             if let Err(copy_err) = std::fs::copy(&temp_path, &asset_path) {
                                 let _ = std::fs::remove_file(&temp_path);
                                 return Err(SyncError::Other(anyhow::anyhow!(
-                                    "failed to move downloaded file: rename: {}, copy: {}", e, copy_err
+                                    "failed to move downloaded file: rename: {}, copy: {}",
+                                    e,
+                                    copy_err
                                 )));
                             }
                             let _ = std::fs::remove_file(&temp_path);
                         }
-                        if std::fs::metadata(&asset_path).map(|m| m.len()).unwrap_or(0) == asset.size {
+                        if std::fs::metadata(&asset_path).map(|m| m.len()).unwrap_or(0)
+                            == asset.size
+                        {
                             result.files_added += 1;
                         } else {
                             result.files_modified += 1;
@@ -363,7 +466,15 @@ pub async fn sync_releases(
     }
 
     if dest_dir.exists() {
-        clean_old_releases(dest_dir, &downloaded, &mut result, &manifest, filter.checksum_protection, &mismatch_paths).await;
+        clean_old_releases(
+            dest_dir,
+            &downloaded,
+            &mut result,
+            &manifest,
+            filter.checksum_protection,
+            &mismatch_paths,
+        )
+        .await;
     }
 
     if filter.checksum_protection {
@@ -381,7 +492,10 @@ async fn clean_old_releases(
     checksum_protection: bool,
     mismatch_paths: &std::collections::HashSet<String>,
 ) {
-    for entry in walkdir::WalkDir::new(dest_dir).into_iter().filter_map(|e| e.ok()) {
+    for entry in walkdir::WalkDir::new(dest_dir)
+        .into_iter()
+        .filter_map(|e| e.ok())
+    {
         if !entry.file_type().is_file() {
             continue;
         }
@@ -397,10 +511,11 @@ async fn clean_old_releases(
             if let Some(me) = manifest.files.iter().find(|e| e.path == key) {
                 let full_path = dest_dir.join(&me.path);
                 let full_path_clone = full_path.clone();
-                let file_hash = tokio::task::spawn_blocking(move || compute_sha256(&full_path_clone))
-                    .await
-                    .ok()
-                    .flatten();
+                let file_hash =
+                    tokio::task::spawn_blocking(move || compute_sha256(&full_path_clone))
+                        .await
+                        .ok()
+                        .flatten();
                 if let Some(file_hash) = file_hash {
                     if file_hash == me.sha256 {
                         let _ = std::fs::remove_file(entry.path());
@@ -444,7 +559,11 @@ pub async fn plan_release_sync(
         }
     }
 
-    Ok(compute_release_diff(&expected, dest_dir, filter.checksum_protection))
+    Ok(compute_release_diff(
+        &expected,
+        dest_dir,
+        filter.checksum_protection,
+    ))
 }
 
 pub fn compute_release_diff(
@@ -458,7 +577,10 @@ pub fn compute_release_diff(
     let mut found_local: std::collections::HashSet<String> = std::collections::HashSet::new();
 
     if dest_dir.exists() {
-        for entry in walkdir::WalkDir::new(dest_dir).into_iter().filter_map(|e| e.ok()) {
+        for entry in walkdir::WalkDir::new(dest_dir)
+            .into_iter()
+            .filter_map(|e| e.ok())
+        {
             if !entry.file_type().is_file() {
                 continue;
             }
@@ -468,7 +590,9 @@ pub fn compute_release_diff(
                 continue;
             }
             found_local.insert(key.clone());
-            let local_size = std::fs::metadata(entry.path()).map(|m| m.len()).unwrap_or(0);
+            let local_size = std::fs::metadata(entry.path())
+                .map(|m| m.len())
+                .unwrap_or(0);
             if let Some(&remote_size) = expected.get(&key) {
                 if local_size == remote_size {
                     unchanged.push(ReleaseSyncFileEntry {
@@ -512,8 +636,7 @@ pub fn compute_release_diff(
     const FILE_THRESHOLD: usize = 50;
     const SIZE_THRESHOLD: u64 = 1_073_741_824;
     let requires_secondary_confirmation =
-        total_delete_count > FILE_THRESHOLD
-            || total_delete_size > SIZE_THRESHOLD;
+        total_delete_count > FILE_THRESHOLD || total_delete_size > SIZE_THRESHOLD;
 
     ReleaseSyncPreview {
         to_download,

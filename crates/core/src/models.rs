@@ -1,11 +1,14 @@
-use std::path::PathBuf;
-use serde::{Deserialize, Serialize};
-use uuid::Uuid;
-use chrono::{DateTime, Utc};
 use crate::error::SyncException;
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+use uuid::Uuid;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct RootDirectory { pub id: String, pub path: String }
+pub struct RootDirectory {
+    pub id: String,
+    pub path: String,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GitRepository {
@@ -101,7 +104,10 @@ pub struct TaskSort {
 
 impl Default for TaskSort {
     fn default() -> Self {
-        Self { field: "started_at".into(), direction: "desc".into() }
+        Self {
+            field: "started_at".into(),
+            direction: "desc".into(),
+        }
     }
 }
 
@@ -114,7 +120,10 @@ pub struct TaskListResponse {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct FolderGroup { pub root_id: String, pub path: String }
+pub struct FolderGroup {
+    pub root_id: String,
+    pub path: String,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ReleaseFilter {
@@ -166,21 +175,35 @@ pub struct SyncItem {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Destination {
-    pub id: String, pub item_id: String, pub root_id: String,
-    pub folder_group: String, pub destination_name: String, pub mode: String,
+    pub id: String,
+    pub item_id: String,
+    pub root_id: String,
+    pub folder_group: String,
+    pub destination_name: String,
+    pub mode: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Schedule { pub item_id: String, pub cron: String, pub enabled: bool }
+pub struct Schedule {
+    pub item_id: String,
+    pub cron: String,
+    pub enabled: bool,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Settings {
-    pub default_proxy: Option<String>, pub cache_ttl_days: u32,
-    pub db_path: Option<String>, pub pause_timeout_hours: u32,
-    pub git_path: Option<String>, pub theme: Option<String>,
-    pub llm_api_key: Option<String>, pub llm_model: Option<String>,
-    pub llm_endpoint: Option<String>, pub llm_api_format: Option<String>,
-    pub language: Option<String>, pub font_size: Option<String>,
+    pub default_proxy: Option<String>,
+    pub cache_ttl_days: u32,
+    pub db_path: Option<String>,
+    pub pause_timeout_hours: u32,
+    pub git_path: Option<String>,
+    pub theme: Option<String>,
+    pub llm_api_key: Option<String>,
+    pub llm_model: Option<String>,
+    pub llm_endpoint: Option<String>,
+    pub llm_api_format: Option<String>,
+    pub language: Option<String>,
+    pub font_size: Option<String>,
     #[serde(default = "default_log_retention_days")]
     pub log_retention_days: u32,
     #[serde(default = "default_log_retention_count")]
@@ -193,19 +216,31 @@ pub struct Settings {
     pub auto_start: Option<bool>,
 }
 
-fn default_log_retention_days() -> u32 { 30 }
-fn default_log_retention_count() -> u32 { 1000 }
-fn default_log_auto_cleanup_interval() -> u32 { 300 }
+fn default_log_retention_days() -> u32 {
+    30
+}
+fn default_log_retention_count() -> u32 {
+    1000
+}
+fn default_log_auto_cleanup_interval() -> u32 {
+    300
+}
 
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            default_proxy: None, cache_ttl_days: 7,
-            db_path: None, pause_timeout_hours: 24,
-            git_path: None, theme: None,
-            llm_api_key: None, llm_model: None,
-            llm_endpoint: None, llm_api_format: None,
-            language: None, font_size: None,
+            default_proxy: None,
+            cache_ttl_days: 7,
+            db_path: None,
+            pause_timeout_hours: 24,
+            git_path: None,
+            theme: None,
+            llm_api_key: None,
+            llm_model: None,
+            llm_endpoint: None,
+            llm_api_format: None,
+            language: None,
+            font_size: None,
             log_retention_days: 30,
             log_retention_count: 1000,
             log_auto_cleanup_interval: 300,
@@ -280,14 +315,20 @@ pub struct ItemFilter {
 mod double_option {
     use serde::{Deserialize, Deserializer, Serializer};
     pub fn serialize<S, T>(value: &Option<Option<T>>, serializer: S) -> Result<S::Ok, S::Error>
-    where S: Serializer, T: serde::Serialize {
+    where
+        S: Serializer,
+        T: serde::Serialize,
+    {
         match value {
             None | Some(None) => serializer.serialize_none(),
             Some(Some(v)) => serde::Serialize::serialize(v, serializer),
         }
     }
     pub fn deserialize<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
-    where D: Deserializer<'de>, T: serde::Deserialize<'de> {
+    where
+        D: Deserializer<'de>,
+        T: serde::Deserialize<'de>,
+    {
         let opt = Option::<T>::deserialize(deserializer)?;
         Ok(Some(opt))
     }
@@ -308,20 +349,30 @@ pub struct ItemPatch {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NewDestination {
-    pub root_id: String, pub folder_group: String,
-    pub destination_name: String, pub mode: String,
+    pub root_id: String,
+    pub folder_group: String,
+    pub destination_name: String,
+    pub mode: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct DestinationPatch {
-    pub destination_name: Option<String>, pub mode: Option<String>,
+    pub destination_name: Option<String>,
+    pub mode: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct PreviewChange { pub path: PathBuf, pub kind: ChangeKind }
+pub struct PreviewChange {
+    pub path: PathBuf,
+    pub kind: ChangeKind,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub enum ChangeKind { Add, Modify, Delete }
+pub enum ChangeKind {
+    Add,
+    Modify,
+    Delete,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChecksumMismatch {
@@ -341,17 +392,23 @@ pub enum ChecksumAction {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SyncResult {
-    pub files_added: usize, pub files_modified: usize, pub files_deleted: usize,
+    pub files_added: usize,
+    pub files_modified: usize,
+    pub files_deleted: usize,
     #[serde(default)]
     pub checksum_mismatches: Vec<ChecksumMismatch>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CachedPreview {
-    pub preview_id: Uuid, pub item_id: String, pub commit: String,
-    pub cache_dir: PathBuf, pub changes: Vec<PreviewChange>,
+    pub preview_id: Uuid,
+    pub item_id: String,
+    pub commit: String,
+    pub cache_dir: PathBuf,
+    pub changes: Vec<PreviewChange>,
     pub exceptions: Vec<SyncException>,
-    pub created_at: DateTime<Utc>, pub expires_at: DateTime<Utc>,
+    pub created_at: DateTime<Utc>,
+    pub expires_at: DateTime<Utc>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub release_preview: Option<ReleaseSyncPreview>,
 }
