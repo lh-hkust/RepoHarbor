@@ -1,1 +1,0 @@
--- Column addition (scheduler_enabled) handled by data migration (run_data_migration_v7) for idempotency.
