@@ -19,7 +19,7 @@
 | 7 | 定义剩余实体模型 | complete | 44920fd | clean (spec ✅, quality approved, no issues) |
 | 8 | Repository trait 重新设计 | complete | ceb1f35 | clean (spec ✅, quality approved, 1 noted: test files need update in later task) |
 | 9 | 实现 DockRepository | complete | 685ef56 | clean (spec ✅, quality approved, no issues) |
-| 10 | 实现 GitRepoRepository | pending | | |
+| 10 | 实现 GitRepoRepository | complete | f447c63 | clean (spec ✅, quality approved, no issues) |
 | 11 | 实现 DestinationRepository | pending | | |
 | 12 | 实现 SyncItemRepository | pending | | |
 | 13 | 实现 SyncTaskRepository | pending | | |
