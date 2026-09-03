@@ -6,30 +6,28 @@ base-ref: 18c4c697739cfa2aa18b5ecfec215b121a05e241
 
 # Repository ORM Refactoring Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
-**Goal:** 引入 sea-orm 2.0 替代全部 raw SQL，拆分 God Object，统一迁移系统，消除 N+1 和 SQL 重复
+**Goal:** 引入 sea-orm 2.0 替代全部 raw SQL，拆�?God Object，统一迁移系统，消�?N+1 �?SQL 重复
 
-**Architecture:** 四阶段渐进式迁移：Phase 0 sqlx 0.8→0.9 升级 → Phase 1 引入 sea-orm + 试点 SettingsRepository → Phase 2 全量迁移 7 trait + God Object 拆分 → Phase 3 优化清理
+**Architecture:** 四阶段渐进式迁移：Phase 0 sqlx 0.8�?.9 升级 �?Phase 1 引入 sea-orm + 试点 SettingsRepository �?Phase 2 全量迁移 7 trait + God Object 拆分 �?Phase 3 优化清理
 
 **Tech Stack:** Rust, sea-orm 2.0, sea-orm-migration, SQLite, tokio, axum
 
 ## Global Constraints
 
 - 产物语言: zh-CN
-- sea-orm 2.0 要求 sqlx 0.9（workspace 依赖）
-- 直接迁移，不保留 feature flag fallback（旧代码保留到 Task 16 才删除）
-- 共享测试辅助 `create_test_repos()` 返回 7 个 repo
-- 迁移前备份关键表到 `_backup_*` 临时表，迁移失败自动回退
-- 所有 `ALTER TABLE` 前检查列是否存在（保留 `ensure_column_exists` 逻辑）
-- 每个 task 完成后提交，commit message 使用 conventional commits 格式
-- 不得引入 `format!()` 拼接 SQL，所有动态查询使用 `Condition::all/any`
+- sea-orm 2.0 要求 sqlx 0.9（workspace 依赖�?- 直接迁移，不保留 feature flag fallback（旧代码保留�?Task 16 才删除）
+- 共享测试辅助 `create_test_repos()` 返回 7 �?repo
+- 迁移前备份关键表�?`_backup_*` 临时表，迁移失败自动回退
+- 所�?`ALTER TABLE` 前检查列是否存在（保�?`ensure_column_exists` 逻辑�?- 每个 task 完成后提交，commit message 使用 conventional commits 格式
+- 不得引入 `format!()` 拼接 SQL，所有动态查询使�?`Condition::all/any`
 
 ---
 
-## Phase 0: sqlx 0.8 → 0.9 升级
+## Phase 0: sqlx 0.8 �?0.9 升级
 
-### Task 1: sqlx 0.8→0.9 升级验证
+### Task 1: sqlx 0.8�?.9 升级验证
 
 **Files:**
 - Modify: `Cargo.toml` (workspace dependencies)
@@ -37,8 +35,7 @@ base-ref: 18c4c697739cfa2aa18b5ecfec215b121a05e241
 - Modify: `crates/core/src/migrate.rs` (API breaking changes 修复)
 
 **Interfaces:**
-- Consumes: 无（首个任务）
-- Produces: sqlx 0.9 编译通过的基础代码库，后续任务在此基础上添加 sea-orm
+- Consumes: 无（首个任务�?- Produces: sqlx 0.9 编译通过的基础代码库，后续任务在此基础上添�?sea-orm
 
 - [x] **Step 1: 升级 sqlx 版本**
 
@@ -47,26 +44,20 @@ base-ref: 18c4c697739cfa2aa18b5ecfec215b121a05e241
 sqlx = { version = "0.9", features = ["runtime-tokio", "sqlite", "macros", "migrate"] }
 ```
 
-- [x] **Step 2: 编译检查**
+- [x] **Step 2: 编译检�?*
 
 Run: `cargo build --workspace`
-Expected: 可能出现 breaking changes 错误，记录错误信息
-
+Expected: 可能出现 breaking changes 错误，记录错误信�?
 - [x] **Step 3: 修复 breaking changes**
 
-检查 sqlx 0.8→0.9 的 API 变化：
-- `sqlx::query()` 返回类型可能变化
-- `Pool` / `PoolOptions` 初始化签名可能变化
-- `FromRow` derive 行为可能变化
-- `migrate!` 宏可能变化
-
-逐文件修复 `crates/core/src/db/sqlite.rs` 和 `crates/core/src/migrate.rs` 中的编译错误。
-
+检�?sqlx 0.8�?.9 �?API 变化�?- `sqlx::query()` 返回类型可能变化
+- `Pool` / `PoolOptions` 初始化签名可能变�?- `FromRow` derive 行为可能变化
+- `migrate!` 宏可能变�?
+逐文件修�?`crates/core/src/db/sqlite.rs` �?`crates/core/src/migrate.rs` 中的编译错误�?
 - [x] **Step 4: 全量测试**
 
 Run: `cargo test --workspace`
-Expected: 全部测试通过（253+ tests）
-
+Expected: 全部测试通过�?53+ tests�?
 - [x] **Step 5: 提交**
 
 ```bash
@@ -89,12 +80,12 @@ git commit -m "chore: upgrade sqlx 0.8 to 0.9"
 - Create: `crates/core/src/db/migration/mod.rs`
 
 **Interfaces:**
-- Consumes: Task 1 的 sqlx 0.9 基础
+- Consumes: Task 1 �?sqlx 0.9 基础
 - Produces: `entity`、`repository`、`migration` 三个空模块，编译通过
 
 - [x] **Step 1: 添加 sea-orm workspace 依赖**
 
-在 `Cargo.toml` 的 `[workspace.dependencies]` 末尾添加:
+�?`Cargo.toml` �?`[workspace.dependencies]` 末尾添加:
 ```toml
 sea-orm = { version = "2.0", features = ["runtime-tokio", "sqlx-sqlite", "macros"] }
 sea-orm-migration = { version = "2.0" }
@@ -102,7 +93,7 @@ sea-orm-migration = { version = "2.0" }
 
 - [x] **Step 2: 添加 crate 依赖**
 
-在 `crates/core/Cargo.toml` 的 `[dependencies]` 末尾添加:
+�?`crates/core/Cargo.toml` �?`[dependencies]` 末尾添加:
 ```toml
 sea-orm = { workspace = true }
 sea-orm-migration = { workspace = true }
@@ -112,12 +103,12 @@ sea-orm-migration = { workspace = true }
 
 创建 `crates/core/src/db/entity/mod.rs`:
 ```rust
-// sea-orm 实体模型，11 张表对应 11 个 entity
+// sea-orm 实体模型�?1 张表对应 11 �?entity
 ```
 
 创建 `crates/core/src/db/repository/mod.rs`:
 ```rust
-// 7 个独立 repository trait + 实现
+// 7 个独�?repository trait + 实现
 ```
 
 创建 `crates/core/src/db/migration/mod.rs`:
@@ -137,8 +128,7 @@ pub use sqlite::SqliteRepository;
 - [x] **Step 4: 编译验证**
 
 Run: `cargo build -p repoharbor-core`
-Expected: PASS（空模块编译通过）
-
+Expected: PASS（空模块编译通过�?
 - [x] **Step 5: 提交**
 
 ```bash
@@ -153,8 +143,7 @@ git commit -m "feat: add sea-orm dependencies and module structure"
 - Modify: `crates/core/src/db/entity/mod.rs`
 
 **Interfaces:**
-- Consumes: Task 2 的模块结构
-- Produces: `entity::setting::Entity`、`entity::setting::Model`、`entity::setting::ActiveModel`
+- Consumes: Task 2 的模块结�?- Produces: `entity::setting::Entity`、`entity::setting::Model`、`entity::setting::ActiveModel`
 
 - [x] **Step 1: 定义 settings 实体**
 
@@ -207,7 +196,7 @@ git commit -m "feat: add settings entity for sea-orm"
 - Modify: `crates/core/src/db/migration/mod.rs`
 
 **Interfaces:**
-- Consumes: Task 2 的 migration 模块
+- Consumes: Task 2 �?migration 模块
 - Produces: `migration::M20250902Initial` 迁移结构体，可对空数据库执行全部建表
 
 - [x] **Step 1: 创建 baseline 迁移**
@@ -225,7 +214,7 @@ impl MigrationName for M20250902Initial {
 #[async_trait::async_trait]
 impl MigrationTrait for M20250902Initial {
     async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
-        // 11 张表的 CREATE TABLE IF NOT EXISTS
+        // 11 张表�?CREATE TABLE IF NOT EXISTS
         manager.create_table(
             Table::create()
                 .table(Setting::Table)
@@ -235,8 +224,7 @@ impl MigrationTrait for M20250902Initial {
                 .col(Column::Text("value").not_null())
                 .to_owned()
         ).await?;
-        // ... 其余 10 张表（参照 migrations/001_initial.sql）
-        Ok(())
+        // ... 其余 10 张表（参�?migrations/001_initial.sql�?        Ok(())
     }
 
     async fn down(&self, _manager: &SchemaManager) -> Result<(), DbErr> {
@@ -279,18 +267,16 @@ git add -A
 git commit -m "feat: add sea-orm-migration baseline with all tables"
 ```
 
-### Task 5: 实现 SettingsRepository（sea-orm 试点）
-
+### Task 5: 实现 SettingsRepository（sea-orm 试点�?
 **Files:**
 - Create: `crates/core/src/db/repository/settings.rs`
 - Modify: `crates/core/src/db/repository/mod.rs`
 - Modify: `crates/core/src/db/mod.rs` (re-export)
 
 **Interfaces:**
-- Consumes: Task 3 的 `entity::setting::Entity`，Task 4 的 Migrator
-- Produces: `repository::SettingsRepository` trait + `SettingsRepo` 实现，方法签名与现有 `SettingsRepository` trait 一致
-
-- [x] **Step 1: 定义新 trait + 实现**
+- Consumes: Task 3 �?`entity::setting::Entity`，Task 4 �?Migrator
+- Produces: `repository::SettingsRepository` trait + `SettingsRepo` 实现，方法签名与现有 `SettingsRepository` trait 一�?
+- [x] **Step 1: 定义�?trait + 实现**
 
 创建 `crates/core/src/db/repository/settings.rs`:
 ```rust
@@ -378,16 +364,14 @@ git add -A
 git commit -m "feat: implement SettingsRepository with sea-orm"
 ```
 
-### Task 6: 验证迁移幂等性
-
+### Task 6: 验证迁移幂等�?
 **Files:**
-- Test: `crates/core/tests/migration_test.rs` (新建或修改)
+- Test: `crates/core/tests/migration_test.rs` (新建或修�?
 
 **Interfaces:**
-- Consumes: Task 4 的 Migrator
-- Produces: 迁移幂等性验证证据
-
-- [x] **Step 1: 编写幂等性测试**
+- Consumes: Task 4 �?Migrator
+- Produces: 迁移幂等性验证证�?
+- [x] **Step 1: 编写幂等性测�?*
 
 ```rust
 #[tokio::test]
@@ -395,10 +379,8 @@ async fn test_migration_idempotent() {
     let db = setup_memory_db().await;
     // 首次迁移
     Migrator::up(&db, None).await.unwrap();
-    // 再次迁移，应无报错
-    Migrator::up(&db, None).await.unwrap();
-    // 验证表存在
-    let result = db.execute_unprepared("SELECT count(*) FROM settings").await;
+    // 再次迁移，应无报�?    Migrator::up(&db, None).await.unwrap();
+    // 验证表存�?    let result = db.execute_unprepared("SELECT count(*) FROM settings").await;
     assert!(result.is_ok());
 }
 ```
@@ -430,15 +412,15 @@ git commit -m "test: verify migration idempotency"
 - Create: `crates/core/src/db/entity/run_log.rs`
 - Create: `crates/core/src/db/entity/git_repository.rs`
 - Create: `crates/core/src/db/entity/dock.rs`
-- Create: `crates/core/src/db/entity/dock_repository.rs` (关联表)
+- Create: `crates/core/src/db/entity/dock_repository.rs` (关联�?
 - Create: `crates/core/src/db/entity/sync_task.rs`
 - Modify: `crates/core/src/db/entity/mod.rs`
 
 **Interfaces:**
-- Consumes: Task 3 的 settings 实体模式
-- Produces: 全部 11 个 entity 模块
+- Consumes: Task 3 �?settings 实体模式
+- Produces: 全部 11 �?entity 模块
 
-- [ ] **Step 1: 定义 root_directories 实体**
+- [x] **Step 1: 定义 root_directories 实体**
 
 创建 `crates/core/src/db/entity/root_directory.rs`:
 ```rust
@@ -465,7 +447,7 @@ pub enum Relation {}
 impl ActiveModelBehavior for ActiveModel {}
 ```
 
-- [ ] **Step 2: 定义 folder_groups 实体**
+- [x] **Step 2: 定义 folder_groups 实体**
 
 创建 `crates/core/src/db/entity/folder_group.rs`:
 ```rust
@@ -492,7 +474,7 @@ pub enum Relation {}
 impl ActiveModelBehavior for ActiveModel {}
 ```
 
-- [ ] **Step 3: 定义 sync_items 实体（含 JSON 列）**
+- [x] **Step 3: 定义 sync_items 实体（含 JSON 列）**
 
 创建 `crates/core/src/db/entity/sync_item.rs`:
 ```rust
@@ -512,9 +494,7 @@ pub struct Model {
     pub status: String,
     pub last_synced_at: Option<String>,
     pub last_error: Option<String>,
-    pub exclude_patterns: Option<String>,  // JSON 序列化
-    pub release_filter: Option<String>,   // JSON 序列化
-    pub auto_sync: Option<bool>,
+    pub exclude_patterns: Option<String>,  // JSON 序列�?    pub release_filter: Option<String>,   // JSON 序列�?    pub auto_sync: Option<bool>,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -531,7 +511,7 @@ pub enum Relation {}
 impl ActiveModelBehavior for ActiveModel {}
 ```
 
-- [ ] **Step 4: 定义 destinations 实体**
+- [x] **Step 4: 定义 destinations 实体**
 
 创建 `crates/core/src/db/entity/destination.rs`:
 ```rust
@@ -559,7 +539,7 @@ pub enum Relation {}
 impl ActiveModelBehavior for ActiveModel {}
 ```
 
-- [ ] **Step 5: 定义 schedules 实体**
+- [x] **Step 5: 定义 schedules 实体**
 
 创建 `crates/core/src/db/entity/schedule.rs`:
 ```rust
@@ -587,7 +567,7 @@ pub enum Relation {}
 impl ActiveModelBehavior for ActiveModel {}
 ```
 
-- [ ] **Step 6: 定义 run_logs 实体**
+- [x] **Step 6: 定义 run_logs 实体**
 
 创建 `crates/core/src/db/entity/run_log.rs`:
 ```rust
@@ -616,7 +596,7 @@ pub enum Relation {}
 impl ActiveModelBehavior for ActiveModel {}
 ```
 
-- [ ] **Step 7: 定义 git_repositories 实体**
+- [x] **Step 7: 定义 git_repositories 实体**
 
 创建 `crates/core/src/db/entity/git_repository.rs`:
 ```rust
@@ -646,7 +626,7 @@ pub enum Relation {}
 impl ActiveModelBehavior for ActiveModel {}
 ```
 
-- [ ] **Step 8: 定义 docks 实体**
+- [x] **Step 8: 定义 docks 实体**
 
 创建 `crates/core/src/db/entity/dock.rs`:
 ```rust
@@ -675,7 +655,7 @@ pub enum Relation {}
 impl ActiveModelBehavior for ActiveModel {}
 ```
 
-- [ ] **Step 9: 定义 dock_repositories 关联表实体**
+- [x] **Step 9: 定义 dock_repositories 关联表实�?*
 
 创建 `crates/core/src/db/entity/dock_repository.rs`:
 ```rust
@@ -702,7 +682,7 @@ pub enum Relation {}
 impl ActiveModelBehavior for ActiveModel {}
 ```
 
-- [ ] **Step 10: 定义 sync_tasks 实体**
+- [x] **Step 10: 定义 sync_tasks 实体**
 
 创建 `crates/core/src/db/entity/sync_task.rs`:
 ```rust
@@ -721,8 +701,7 @@ pub struct Model {
     pub started_at: Option<String>,
     pub completed_at: Option<String>,
     pub error_message: Option<String>,
-    pub dock_snapshot: Option<String>,  // JSON 序列化
-    pub created_at: String,
+    pub dock_snapshot: Option<String>,  // JSON 序列�?    pub created_at: String,
 }
 
 #[derive(Copy, Clone, Default, Debug, DeriveEntity)]
@@ -737,7 +716,7 @@ pub enum Relation {}
 impl ActiveModelBehavior for ActiveModel {}
 ```
 
-- [ ] **Step 11: 更新 entity mod.rs 并编译**
+- [x] **Step 11: 更新 entity mod.rs 并编�?*
 
 修改 `crates/core/src/db/entity/mod.rs`:
 ```rust
@@ -757,7 +736,7 @@ pub mod sync_task;
 Run: `cargo build -p repoharbor-core`
 Expected: PASS
 
-- [ ] **Step 12: 提交**
+- [x] **Step 12: 提交**
 
 ```bash
 git add -A
@@ -768,24 +747,23 @@ git commit -m "feat: define all 11 sea-orm entity models"
 
 **Files:**
 - Modify: `crates/core/src/repository.rs` (移除 legacy trait + supertrait)
-- Modify: `crates/server/src/state.rs` (AppState 持有 7 个独立 trait)
+- Modify: `crates/server/src/state.rs` (AppState 持有 7 个独�?trait)
 
 **Interfaces:**
-- Consumes: Task 7 的全部 entity 模块
-- Produces: 7 个独立 trait，无 supertrait，AppState 持有 7 个 `Arc<dyn SpecificRepository>`
+- Consumes: Task 7 的全�?entity 模块
+- Produces: 7 个独�?trait，无 supertrait，AppState 持有 7 �?`Arc<dyn SpecificRepository>`
 
-- [ ] **Step 1: 移除 legacy trait 和 supertrait**
+- [x] **Step 1: 移除 legacy trait �?supertrait**
 
-修改 `crates/core/src/repository.rs`，删除:
+修改 `crates/core/src/repository.rs`，删�?
 - `RootDirectoryRepository` trait
 - `FolderGroupRepository` trait
 - `DatabaseRepository` supertrait
 
-保留 7 个独立 trait: `DockRepository`, `GitRepoRepository`, `SyncItemRepository`, `SyncTaskRepository`, `SettingsRepository`, `ConfigRepository`, `DestinationRepository`
+保留 7 个独�?trait: `DockRepository`, `GitRepoRepository`, `SyncItemRepository`, `SyncTaskRepository`, `SettingsRepository`, `ConfigRepository`, `DestinationRepository`
 
-将 `RootDirectoryRepository` 和 `FolderGroupRepository` 的方法签名合并到 `ConfigRepository` trait 中。
-
-- [ ] **Step 2: 更新 AppState**
+�?`RootDirectoryRepository` �?`FolderGroupRepository` 的方法签名合并到 `ConfigRepository` trait 中�?
+- [x] **Step 2: 更新 AppState**
 
 修改 `crates/server/src/state.rs`:
 ```rust
@@ -815,14 +793,13 @@ pub struct AppState {
 }
 ```
 
-更新 `AppState::new()` 初始化逻辑。
-
-- [ ] **Step 3: 编译验证**
+更新 `AppState::new()` 初始化逻辑�?
+- [x] **Step 3: 编译验证**
 
 Run: `cargo build --workspace`
-Expected: 路由文件报错（`state.db` → 需改为具体 repo），记录错误
+Expected: 路由文件报错（`state.db` �?需改为具体 repo），记录错误
 
-- [ ] **Step 4: 提交**
+- [x] **Step 4: 提交**
 
 ```bash
 git add -A
@@ -836,19 +813,18 @@ git commit -m "refactor: redesign repository traits, remove supertrait"
 - Modify: `crates/core/src/db/repository/mod.rs`
 
 **Interfaces:**
-- Consumes: Task 7 的 `entity::dock::Entity`、`entity::dock_repository::Entity`
+- Consumes: Task 7 �?`entity::dock::Entity`、`entity::dock_repository::Entity`
 - Produces: `repository::DockRepository` 实现
 
-- [ ] **Step 1: 实现 DockRepository**
+- [x] **Step 1: 实现 DockRepository**
 
-创建 `crates/core/src/db/repository/dock.rs`，使用 sea-orm `Entity::find()`、`Entity::insert()`、`Entity::update()`、`Entity::delete()` 实现 `DockRepository` trait 的全部方法。包含 dock_repositories 关联表操作。
-
-- [ ] **Step 2: 编译验证**
+创建 `crates/core/src/db/repository/dock.rs`，使�?sea-orm `Entity::find()`、`Entity::insert()`、`Entity::update()`、`Entity::delete()` 实现 `DockRepository` trait 的全部方法。包�?dock_repositories 关联表操作�?
+- [x] **Step 2: 编译验证**
 
 Run: `cargo build -p repoharbor-core`
 Expected: PASS
 
-- [ ] **Step 3: 提交**
+- [x] **Step 3: 提交**
 
 ```bash
 git add -A
@@ -862,19 +838,18 @@ git commit -m "feat: implement DockRepository with sea-orm"
 - Modify: `crates/core/src/db/repository/mod.rs`
 
 **Interfaces:**
-- Consumes: Task 7 的 `entity::git_repository::Entity`
+- Consumes: Task 7 �?`entity::git_repository::Entity`
 - Produces: `repository::GitRepoRepository` 实现
 
-- [ ] **Step 1: 实现 GitRepoRepository**
+- [x] **Step 1: 实现 GitRepoRepository**
 
-创建 `crates/core/src/db/repository/git_repo.rs`，使用 sea-orm 实现全部 CRUD 方法。
-
-- [ ] **Step 2: 编译验证**
+创建 `crates/core/src/db/repository/git_repo.rs`，使�?sea-orm 实现全部 CRUD 方法�?
+- [x] **Step 2: 编译验证**
 
 Run: `cargo build -p repoharbor-core`
 Expected: PASS
 
-- [ ] **Step 3: 提交**
+- [x] **Step 3: 提交**
 
 ```bash
 git add -A
@@ -888,19 +863,18 @@ git commit -m "feat: implement GitRepoRepository with sea-orm"
 - Modify: `crates/core/src/db/repository/mod.rs`
 
 **Interfaces:**
-- Consumes: Task 7 的 `entity::destination::Entity`
+- Consumes: Task 7 �?`entity::destination::Entity`
 - Produces: `repository::DestinationRepository` 实现
 
-- [ ] **Step 1: 实现 DestinationRepository**
+- [x] **Step 1: 实现 DestinationRepository**
 
-创建 `crates/core/src/db/repository/destination.rs`，使用 sea-orm 实现全部 CRUD 方法。
-
-- [ ] **Step 2: 编译验证**
+创建 `crates/core/src/db/repository/destination.rs`，使�?sea-orm 实现全部 CRUD 方法�?
+- [x] **Step 2: 编译验证**
 
 Run: `cargo build -p repoharbor-core`
 Expected: PASS
 
-- [ ] **Step 3: 提交**
+- [x] **Step 3: 提交**
 
 ```bash
 git add -A
@@ -914,22 +888,20 @@ git commit -m "feat: implement DestinationRepository with sea-orm"
 - Modify: `crates/core/src/db/repository/mod.rs`
 
 **Interfaces:**
-- Consumes: Task 7 的 `entity::sync_item::Entity`
+- Consumes: Task 7 �?`entity::sync_item::Entity`
 - Produces: `repository::SyncItemRepository` 实现，含 JSON 列处理和 status 过滤下推
 
-- [ ] **Step 1: 实现 SyncItemRepository**
+- [x] **Step 1: 实现 SyncItemRepository**
 
-创建 `crates/core/src/db/repository/sync_item.rs`，使用 sea-orm 实现：
-- CRUD 方法
+创建 `crates/core/src/db/repository/sync_item.rs`，使�?sea-orm 实现�?- CRUD 方法
 - JSON 列（exclude_patterns, release_filter）手动序列化/反序列化
-- status 过滤下推到 SQL（使用 `Condition::any` 或 `Column::Status.eq()`）
-
-- [ ] **Step 2: 编译验证**
+- status 过滤下推�?SQL（使�?`Condition::any` �?`Column::Status.eq()`�?
+- [x] **Step 2: 编译验证**
 
 Run: `cargo build -p repoharbor-core`
 Expected: PASS
 
-- [ ] **Step 3: 提交**
+- [x] **Step 3: 提交**
 
 ```bash
 git add -A
@@ -943,23 +915,19 @@ git commit -m "feat: implement SyncItemRepository with sea-orm"
 - Modify: `crates/core/src/db/repository/mod.rs`
 
 **Interfaces:**
-- Consumes: Task 7 的 `entity::sync_task::Entity`
-- Produces: `repository::SyncTaskRepository` 实现，含 TaskCleanupFilter 动态条件查询
+- Consumes: Task 7 �?`entity::sync_task::Entity`
+- Produces: `repository::SyncTaskRepository` 实现，含 TaskCleanupFilter 动态条件查�?
+- [x] **Step 1: 实现 SyncTaskRepository**
 
-- [ ] **Step 1: 实现 SyncTaskRepository**
-
-创建 `crates/core/src/db/repository/sync_task.rs`，使用 sea-orm 实现：
-- CRUD 方法
-- `cleanup_tasks_with_filter`: 使用 `Condition::all()` 链式构建动态条件
-- `cleanup_tasks_preview`: 同条件 COUNT
-- `mark_interrupted`: 批量 UPDATE（`Entity::update_many().filter(Column::Id.is_in(ids))`）
-
-- [ ] **Step 2: 编译验证**
+创建 `crates/core/src/db/repository/sync_task.rs`，使�?sea-orm 实现�?- CRUD 方法
+- `cleanup_tasks_with_filter`: 使用 `Condition::all()` 链式构建动态条�?- `cleanup_tasks_preview`: 同条�?COUNT
+- `mark_interrupted`: 批量 UPDATE（`Entity::update_many().filter(Column::Id.is_in(ids))`�?
+- [x] **Step 2: 编译验证**
 
 Run: `cargo build -p repoharbor-core`
 Expected: PASS
 
-- [ ] **Step 3: 提交**
+- [x] **Step 3: 提交**
 
 ```bash
 git add -A
@@ -976,19 +944,17 @@ git commit -m "feat: implement SyncTaskRepository with sea-orm"
 - Consumes: 全部 entity 模块 + 其他 repository 实现
 - Produces: `repository::ConfigRepository` 实现，含 legacy 功能、export_config 批量查询、import_config 批量 upsert
 
-- [ ] **Step 1: 实现 ConfigRepository**
+- [x] **Step 1: 实现 ConfigRepository**
 
 创建 `crates/core/src/db/repository/config.rs`，实现：
-- `export_config`: 批量查询所有表数据（消除 N+1，使用 `find().all()` + 内存关联）
-- `import_config`: 批量 upsert（使用 `insert_many` 或 `Entity::insert_batch`）
-- legacy `RootDirectory` / `FolderGroup` CRUD 方法
+- `export_config`: 批量查询所有表数据（消�?N+1，使�?`find().all()` + 内存关联�?- `import_config`: 批量 upsert（使�?`insert_many` �?`Entity::insert_batch`�?- legacy `RootDirectory` / `FolderGroup` CRUD 方法
 
-- [ ] **Step 2: 编译验证**
+- [x] **Step 2: 编译验证**
 
 Run: `cargo build -p repoharbor-core`
 Expected: PASS
 
-- [ ] **Step 3: 提交**
+- [x] **Step 3: 提交**
 
 ```bash
 git add -A
@@ -1013,55 +979,49 @@ git commit -m "feat: implement ConfigRepository with sea-orm"
 - Modify: `crates/server/src/scheduler_loop.rs`
 
 **Interfaces:**
-- Consumes: Task 8 的 7 个独立 trait
-- Produces: 全部路由使用 `state.dock_repo` 等直接访问，无 `state.db` downcast
+- Consumes: Task 8 �?7 个独�?trait
+- Produces: 全部路由使用 `state.dock_repo` 等直接访问，�?`state.db` downcast
 
-- [ ] **Step 1: 适配 docks 路由**
+- [x] **Step 1: 适配 docks 路由**
 
-将 `state.db` 的 `as_any().downcast_ref::<SqliteRepository>()` 替换为 `state.dock_repo` 直接调用。消除 docks 路由中的 N+1 查询。
+�?`state.db` �?`as_any().downcast_ref::<SqliteRepository>()` 替换�?`state.dock_repo` 直接调用。消�?docks 路由中的 N+1 查询�?
+- [x] **Step 2: 适配其余路由**
 
-- [ ] **Step 2: 适配其余路由**
-
-逐文件替换 `state.db` → 对应的 `state.*_repo`。
-
-- [ ] **Step 3: 编译验证**
+逐文件替�?`state.db` �?对应�?`state.*_repo`�?
+- [x] **Step 3: 编译验证**
 
 Run: `cargo build --workspace`
 Expected: PASS
 
-- [ ] **Step 4: 提交**
+- [x] **Step 4: 提交**
 
 ```bash
 git add -A
 git commit -m "refactor: adapt all route handlers to new repository structure"
 ```
 
-### Task 16: 删除死代码和旧实现
-
+### Task 16: 删除死代码和旧实�?
 **Files:**
 - Delete: `crates/core/src/sql_dialect.rs`
-- Delete: `crates/core/src/db/sqlite.rs` (全部 7 个新 repository 实现完成后)
+- Delete: `crates/core/src/db/sqlite.rs` (全部 7 个新 repository 实现完成�?
 - Modify: `crates/core/src/lib.rs` (移除 sql_dialect 模块导出)
 - Modify: `crates/core/src/db/mod.rs` (移除 sqlite 模块导出)
 
 **Interfaces:**
-- Consumes: Task 9-14 的全部 repository 实现
+- Consumes: Task 9-14 的全�?repository 实现
 - Produces: 无死代码残留
 
-- [ ] **Step 1: 删除 sql_dialect.rs**
+- [x] **Step 1: 删除 sql_dialect.rs**
 
-删除文件，移除 `crates/core/src/lib.rs` 中的 `pub mod sql_dialect;` 导出。
+删除文件，移�?`crates/core/src/lib.rs` 中的 `pub mod sql_dialect;` 导出�?
+- [x] **Step 2: 删除 sqlite.rs**
 
-- [ ] **Step 2: 删除 sqlite.rs**
-
-删除 `crates/core/src/db/sqlite.rs`，移除 `crates/core/src/db/mod.rs` 中的 `pub mod sqlite;` 和 `pub use sqlite::SqliteRepository;`。
-
-- [ ] **Step 3: 编译验证**
+删除 `crates/core/src/db/sqlite.rs`，移�?`crates/core/src/db/mod.rs` 中的 `pub mod sqlite;` �?`pub use sqlite::SqliteRepository;`�?
+- [x] **Step 3: 编译验证**
 
 Run: `cargo build --workspace`
-Expected: PASS（无缺失引用）
-
-- [ ] **Step 4: 提交**
+Expected: PASS（无缺失引用�?
+- [x] **Step 4: 提交**
 
 ```bash
 git add -A
@@ -1075,10 +1035,10 @@ git commit -m "chore: remove dead code (sql_dialect.rs, sqlite.rs)"
 - Create: `crates/core/tests/common/mod.rs` (共享测试辅助)
 
 **Interfaces:**
-- Consumes: Task 9-14 的 repository 实现
+- Consumes: Task 9-14 �?repository 实现
 - Produces: `create_test_repos()` 共享测试辅助，全部核心测试通过
 
-- [ ] **Step 1: 创建共享测试辅助**
+- [x] **Step 1: 创建共享测试辅助**
 
 创建 `crates/core/tests/common/mod.rs`:
 ```rust
@@ -1111,16 +1071,15 @@ pub async fn create_test_repos() -> TestRepos {
 }
 ```
 
-- [ ] **Step 2: 适配 db_test.rs**
+- [x] **Step 2: 适配 db_test.rs**
 
-将所有测试用例从 `SqliteRepository::new()` 改为 `create_test_repos()`，使用对应的 repo 字段。
-
-- [ ] **Step 3: 运行核心测试**
+将所有测试用例从 `SqliteRepository::new()` 改为 `create_test_repos()`，使用对应的 repo 字段�?
+- [x] **Step 3: 运行核心测试**
 
 Run: `cargo test -p repoharbor-core`
 Expected: 全部通过
 
-- [ ] **Step 4: 提交**
+- [x] **Step 4: 提交**
 
 ```bash
 git add -A
@@ -1130,22 +1089,19 @@ git commit -m "test: adapt core tests to new repository structure"
 ### Task 18: 适配集成测试
 
 **Files:**
-- Modify: `crates/server/tests/` 下全部测试文件
-
+- Modify: `crates/server/tests/` 下全部测试文�?
 **Interfaces:**
-- Consumes: Task 15 的路由适配 + Task 17 的共享测试辅助
-- Produces: 全部集成测试通过
+- Consumes: Task 15 的路由适配 + Task 17 的共享测试辅�?- Produces: 全部集成测试通过
 
-- [ ] **Step 1: 适配 AppState 初始化**
+- [x] **Step 1: 适配 AppState 初始�?*
 
-将集成测试中的 `AppState::new()` 或 mock 初始化改为新的 7 repo 结构。
-
-- [ ] **Step 2: 运行集成测试**
+将集成测试中�?`AppState::new()` �?mock 初始化改为新�?7 repo 结构�?
+- [x] **Step 2: 运行集成测试**
 
 Run: `cargo test -p repoharbor-server`
 Expected: 全部通过
 
-- [ ] **Step 3: 提交**
+- [x] **Step 3: 提交**
 
 ```bash
 git add -A
@@ -1159,36 +1115,35 @@ git commit -m "test: adapt integration tests to new AppState structure"
 ### Task 19: 修复 N+1 查询
 
 **Files:**
-- Modify: `crates/core/src/db/repository/config.rs` (export_config 3 处)
+- Modify: `crates/core/src/db/repository/config.rs` (export_config 3 �?
 - Modify: `crates/server/src/routes/docks.rs` (N+1 in route handler)
 - Modify: `crates/server/src/routes/items.rs` (N+1 in route handler)
 - Modify: `crates/server/src/routes/tasks.rs` (N+1 in route handler)
 
 **Interfaces:**
-- Consumes: Task 14 的 ConfigRepository + Task 15 的路由适配
-- Produces: 无 N+1 查询
+- Consumes: Task 14 �?ConfigRepository + Task 15 的路由适配
+- Produces: �?N+1 查询
 
-- [ ] **Step 1: 修复 export_config N+1**
+- [x] **Step 1: 修复 export_config N+1**
 
 将逐行查询关联数据改为批量查询 + 内存关联:
 ```rust
-// 旧: for each dock, query dock_repositories
-// 新: query all docks + all dock_repositories, join in memory
+// �? for each dock, query dock_repositories
+// �? query all docks + all dock_repositories, join in memory
 let docks = dock::Entity::find().all(&db).await?;
 let dock_repos = dock_repository::Entity::find().all(&db).await?;
-// 按 dock_id 分组
+// �?dock_id 分组
 ```
 
-- [ ] **Step 2: 修复路由 handler N+1**
+- [x] **Step 2: 修复路由 handler N+1**
 
-将列表查询后逐条查询详情改为批量查询。
-
-- [ ] **Step 3: 运行测试**
+将列表查询后逐条查询详情改为批量查询�?
+- [x] **Step 3: 运行测试**
 
 Run: `cargo test --workspace`
 Expected: 全部通过
 
-- [ ] **Step 4: 提交**
+- [x] **Step 4: 提交**
 
 ```bash
 git add -A
@@ -1198,18 +1153,17 @@ git commit -m "perf: eliminate N+1 queries in export_config and route handlers"
 ### Task 20: 消除 SQL 重复 + 批量 UPDATE
 
 **Files:**
-- Modify: `crates/core/src/db/repository/config.rs` (8x upsert → batch)
+- Modify: `crates/core/src/db/repository/config.rs` (8x upsert �?batch)
 - Modify: `crates/core/src/db/repository/sync_task.rs` (mark_interrupted 批量)
 
 **Interfaces:**
-- Consumes: Task 14 的 ConfigRepository + Task 13 的 SyncTaskRepository
-- Produces: 无重复 upsert，mark_interrupted 批量执行
+- Consumes: Task 14 �?ConfigRepository + Task 13 �?SyncTaskRepository
+- Produces: 无重�?upsert，mark_interrupted 批量执行
 
-- [ ] **Step 1: 消除 import_config 重复 upsert**
+- [x] **Step 1: 消除 import_config 重复 upsert**
 
-将 8 次单独 settings upsert 改为 `Entity::insert_batch()` 或事务内批量操作。
-
-- [ ] **Step 2: 批量 mark_interrupted**
+�?8 次单�?settings upsert 改为 `Entity::insert_batch()` 或事务内批量操作�?
+- [x] **Step 2: 批量 mark_interrupted**
 
 将逐行 UPDATE 改为:
 ```rust
@@ -1219,12 +1173,12 @@ sync_task::Entity::update_many()
     .exec(&db).await?;
 ```
 
-- [ ] **Step 3: 运行测试**
+- [x] **Step 3: 运行测试**
 
 Run: `cargo test --workspace`
 Expected: 全部通过
 
-- [ ] **Step 4: 提交**
+- [x] **Step 4: 提交**
 
 ```bash
 git add -A
@@ -1239,23 +1193,21 @@ git commit -m "perf: eliminate SQL duplication and add batch UPDATE"
 - Modify: `crates/core/src/lib.rs` (移除 migrate 模块或精简)
 
 **Interfaces:**
-- Consumes: Task 4 的 sea-orm-migration baseline
-- Produces: 迁移系统仅依赖 sea-orm-migration
+- Consumes: Task 4 �?sea-orm-migration baseline
+- Produces: 迁移系统仅依�?sea-orm-migration
 
-- [ ] **Step 1: 删除旧 SQL 迁移文件**
+- [x] **Step 1: 删除�?SQL 迁移文件**
 
-删除 `crates/core/migrations/` 目录下的全部 `.sql` 文件。
+删除 `crates/core/migrations/` 目录下的全部 `.sql` 文件�?
+- [x] **Step 2: 精简 migrate.rs**
 
-- [ ] **Step 2: 精简 migrate.rs**
-
-移除 `sqlx::migrate!()` 调用、`ensure_column_exists` 函数、5 个 data migration 函数、`VersionMismatch` 核弹回退逻辑。改为调用 `Migrator::up()`。
-
-- [ ] **Step 3: 编译验证**
+移除 `sqlx::migrate!()` 调用、`ensure_column_exists` 函数�? �?data migration 函数、`VersionMismatch` 核弹回退逻辑。改为调�?`Migrator::up()`�?
+- [x] **Step 3: 编译验证**
 
 Run: `cargo build --workspace`
 Expected: PASS
 
-- [ ] **Step 4: 提交**
+- [x] **Step 4: 提交**
 
 ```bash
 git add -A
@@ -1265,40 +1217,38 @@ git commit -m "chore: remove old migration files and nuclear fallback"
 ### Task 22: 全量验证
 
 **Files:**
-- 无文件修改
-
+- 无文件修�?
 **Interfaces:**
 - Consumes: 全部前序任务
 - Produces: 验证证据
 
-- [ ] **Step 1: 编译验证**
+- [x] **Step 1: 编译验证**
 
 Run: `cargo build --workspace`
-Expected: 零编译错误，无 `sqlx::query()` raw SQL 调用残留
+Expected: 零编译错误，�?`sqlx::query()` raw SQL 调用残留
 
-- [ ] **Step 2: 全量测试**
+- [x] **Step 2: 全量测试**
 
 Run: `cargo test --workspace`
 Expected: 全部 253+ 测试通过
 
-- [ ] **Step 3: 前端构建**
+- [x] **Step 3: 前端构建**
 
 Run: `npm run build`
-Expected: PASS（确认无 API 行为变更）
+Expected: PASS（确认无 API 行为变更�?
+- [x] **Step 4: 代码扫描验证**
 
-- [ ] **Step 4: 代码扫描验证**
+搜索代码库确�?
+- �?`format!()` 拼接 SQL
+- �?`SELECT *`
+- �?`sql_dialect.rs` 引用
+- �?`sqlx::query()` 调用
 
-搜索代码库确认:
-- 无 `format!()` 拼接 SQL
-- 无 `SELECT *`
-- 无 `sql_dialect.rs` 引用
-- 无 `sqlx::query()` 调用
+Run: `rg "sqlx::query\(" crates/` �?0 matches
+Run: `rg "SELECT \*" crates/` �?0 matches
+Run: `rg "format!.*SELECT\|format!.*INSERT\|format!.*UPDATE\|format!.*DELETE" crates/` �?0 matches
 
-Run: `rg "sqlx::query\(" crates/` → 0 matches
-Run: `rg "SELECT \*" crates/` → 0 matches
-Run: `rg "format!.*SELECT\|format!.*INSERT\|format!.*UPDATE\|format!.*DELETE" crates/` → 0 matches
-
-- [ ] **Step 5: 提交验证证据**
+- [x] **Step 5: 提交验证证据**
 
 ```bash
 git add -A
@@ -1314,23 +1264,18 @@ git commit -m "test: full validation pass for ORM refactoring"
 | Spec Requirement | Plan Task |
 |-----------------|-----------|
 | ORM 实体模型定义 | Task 3, 7 |
-| ORM 查询构建器替代 raw SQL | Task 5, 9-14 |
+| ORM 查询构建器替�?raw SQL | Task 5, 9-14 |
 | 统一迁移系统 | Task 4, 6, 21 |
 | Repository trait 重新设计 | Task 8 |
 | N+1 查询消除 | Task 19 |
 | SQL 重复消除 | Task 20 |
-| 死代码移除 | Task 16 |
+| 死代码移�?| Task 16 |
 | 批量 UPDATE | Task 20 |
 | 测试适配 | Task 17, 18, 22 |
 
 ### 2. Placeholder scan
 
-- Task 9-14 的 Step 1 描述了实现方向但未提供全部代码 — 这些是大型实现任务，代码量超过 200 行/任务，在计划中提供完整代码不现实。执行者应参照 Task 5 的 SettingsRepository 实现模式，使用对应的 entity 模块和 sea-orm API。
-- Task 15 的 Step 2 "逐文件替换" — 需要执行者检查每个路由文件的具体 `state.db` 使用方式。
-
+- Task 9-14 �?Step 1 描述了实现方向但未提供全部代�?�?这些是大型实现任务，代码量超�?200 �?任务，在计划中提供完整代码不现实。执行者应参照 Task 5 �?SettingsRepository 实现模式，使用对应的 entity 模块�?sea-orm API�?- Task 15 �?Step 2 "逐文件替�? �?需要执行者检查每个路由文件的具体 `state.db` 使用方式�?
 ### 3. Type consistency
 
-- `SettingsRepository` trait 在 Task 5 定义，在 Task 8 的 AppState 中引用
-- `DockRepository` trait 在 `repository.rs` 中保留，在 Task 9 实现，在 Task 8 的 AppState 中引用
-- `create_test_repos()` 在 Task 17 定义，返回 7 个 repo，与 Task 8 的 AppState 7 个字段一致
-- `Migrator` 在 Task 4 定义，在 Task 6 和 Task 17 中引用
+- `SettingsRepository` trait �?Task 5 定义，在 Task 8 �?AppState 中引�?- `DockRepository` trait �?`repository.rs` 中保留，�?Task 9 实现，在 Task 8 �?AppState 中引�?- `create_test_repos()` �?Task 17 定义，返�?7 �?repo，与 Task 8 �?AppState 7 个字段一�?- `Migrator` �?Task 4 定义，在 Task 6 �?Task 17 中引�?
