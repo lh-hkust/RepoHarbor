@@ -31,7 +31,7 @@
 | 19 | 修复 N+1 查询 | complete | d02d990 | clean (spec ✅, quality approved, no issues, 245 tests pass) |
 | 20 | 消除 SQL 重复 + 批量 UPDATE | complete | 1d1fbb2 | clean (spec ✅, quality approved, no issues, 245 tests pass, 36→2 queries) |
 | 21 | 删除旧迁移文件和核弹回退 | complete | a84fe7d (Task 16) | verified — no SQL files, no migrate.rs, no VersionMismatch/nuclear references remain |
-| 22 | 全量验证 | pending | | |
+| 22 | 全量验证 | complete | verification pass | clean — cargo build ✅ (0 errors), cargo test ✅ (259 pass, 3 ignored), npm run build ✅, code scan ✅ (no raw SQL, no SELECT *, no format! SQL, no sql_dialect.rs) |
 
 ## Notes
 - comet state task-checkoff has UTF-8 encoding issues on Windows with Chinese text; checkboxes verified manually
