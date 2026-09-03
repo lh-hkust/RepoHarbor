@@ -23,31 +23,6 @@ impl ConfigRepo {
     }
 }
 
-async fn upsert_setting(db: &DatabaseConnection, key: &str, value: &str) -> Result<(), DbError> {
-    let existing = setting::Entity::find()
-        .filter(setting::Column::Key.eq(key))
-        .one(db)
-        .await?;
-    let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
-    match existing {
-        Some(model) => {
-            let mut active: setting::ActiveModel = model.into();
-            active.value = Set(value.to_string());
-            active.updated_at = Set(now);
-            active.update(db).await?;
-        }
-        None => {
-            let active = setting::ActiveModel {
-                key: Set(key.to_string()),
-                value: Set(value.to_string()),
-                updated_at: Set(now),
-            };
-            setting::Entity::insert(active).exec(db).await?;
-        }
-    }
-    Ok(())
-}
-
 #[async_trait]
 impl ConfigRepository for ConfigRepo {
     async fn export_config(&self) -> Result<Config, DbError> {
@@ -260,76 +235,87 @@ impl ConfigRepository for ConfigRepo {
             }
         }
 
-        upsert_setting(
-            &self.db,
-            "cache_ttl_days",
-            &config.settings.cache_ttl_days.to_string(),
-        )
-        .await?;
-        upsert_setting(
-            &self.db,
-            "pause_timeout_hours",
-            &config.settings.pause_timeout_hours.to_string(),
-        )
-        .await?;
-        upsert_setting(
-            &self.db,
-            "log_retention_days",
-            &config.settings.log_retention_days.to_string(),
-        )
-        .await?;
-        upsert_setting(
-            &self.db,
-            "log_retention_count",
-            &config.settings.log_retention_count.to_string(),
-        )
-        .await?;
-        upsert_setting(
-            &self.db,
-            "log_auto_cleanup_interval",
-            &config.settings.log_auto_cleanup_interval.to_string(),
-        )
-        .await?;
+        let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
+        let mut settings_to_upsert: Vec<(String, String)> = Vec::new();
 
-        if let Some(ref theme) = config.settings.theme {
-            upsert_setting(&self.db, "theme", theme).await?;
+        settings_to_upsert.push((
+            "cache_ttl_days".to_string(),
+            config.settings.cache_ttl_days.to_string(),
+        ));
+        settings_to_upsert.push((
+            "pause_timeout_hours".to_string(),
+            config.settings.pause_timeout_hours.to_string(),
+        ));
+        settings_to_upsert.push((
+            "log_retention_days".to_string(),
+            config.settings.log_retention_days.to_string(),
+        ));
+        settings_to_upsert.push((
+            "log_retention_count".to_string(),
+            config.settings.log_retention_count.to_string(),
+        ));
+        settings_to_upsert.push((
+            "log_auto_cleanup_interval".to_string(),
+            config.settings.log_auto_cleanup_interval.to_string(),
+        ));
+
+        if let Some(ref v) = config.settings.theme {
+            settings_to_upsert.push(("theme".to_string(), v.clone()));
         }
-        if let Some(ref proxy) = config.settings.default_proxy {
-            upsert_setting(&self.db, "default_proxy", proxy).await?;
+        if let Some(ref v) = config.settings.default_proxy {
+            settings_to_upsert.push(("default_proxy".to_string(), v.clone()));
         }
-        if let Some(ref db_path) = config.settings.db_path {
-            upsert_setting(&self.db, "db_path", db_path).await?;
+        if let Some(ref v) = config.settings.db_path {
+            settings_to_upsert.push(("db_path".to_string(), v.clone()));
         }
-        if let Some(ref git_path) = config.settings.git_path {
-            upsert_setting(&self.db, "git_path", git_path).await?;
+        if let Some(ref v) = config.settings.git_path {
+            settings_to_upsert.push(("git_path".to_string(), v.clone()));
         }
-        if let Some(ref language) = config.settings.language {
-            upsert_setting(&self.db, "language", language).await?;
+        if let Some(ref v) = config.settings.language {
+            settings_to_upsert.push(("language".to_string(), v.clone()));
         }
-        if let Some(ref font_size) = config.settings.font_size {
-            upsert_setting(&self.db, "font_size", font_size).await?;
+        if let Some(ref v) = config.settings.font_size {
+            settings_to_upsert.push(("font_size".to_string(), v.clone()));
         }
-        if let Some(ref wizard) = config.settings.wizard_completed {
-            upsert_setting(&self.db, "wizard_completed", wizard).await?;
+        if let Some(ref v) = config.settings.wizard_completed {
+            settings_to_upsert.push(("wizard_completed".to_string(), v.clone()));
         }
-        if let Some(port) = config.settings.listen_port {
-            upsert_setting(&self.db, "listen_port", &port.to_string()).await?;
+        if let Some(v) = config.settings.listen_port {
+            settings_to_upsert.push(("listen_port".to_string(), v.to_string()));
         }
-        if let Some(auto_start) = config.settings.auto_start {
-            upsert_setting(&self.db, "auto_start", &auto_start.to_string()).await?;
+        if let Some(v) = config.settings.auto_start {
+            settings_to_upsert.push(("auto_start".to_string(), v.to_string()));
         }
-        if let Some(ref key) = config.llm.api_key {
-            upsert_setting(&self.db, "llm_api_key", key).await?;
+        if let Some(ref v) = config.llm.api_key {
+            settings_to_upsert.push(("llm_api_key".to_string(), v.clone()));
         }
-        if let Some(ref model) = config.llm.model {
-            upsert_setting(&self.db, "llm_model", model).await?;
+        if let Some(ref v) = config.llm.model {
+            settings_to_upsert.push(("llm_model".to_string(), v.clone()));
         }
-        if let Some(ref endpoint) = config.llm.endpoint {
-            upsert_setting(&self.db, "llm_endpoint", endpoint).await?;
+        if let Some(ref v) = config.llm.endpoint {
+            settings_to_upsert.push(("llm_endpoint".to_string(), v.clone()));
         }
-        if let Some(ref fmt) = config.llm.api_format {
-            upsert_setting(&self.db, "llm_api_format", fmt).await?;
+        if let Some(ref v) = config.llm.api_format {
+            settings_to_upsert.push(("llm_api_format".to_string(), v.clone()));
         }
+
+        let keys: Vec<String> = settings_to_upsert.iter().map(|(k, _)| k.clone()).collect();
+        setting::Entity::delete_many()
+            .filter(setting::Column::Key.is_in(keys))
+            .exec(&self.db)
+            .await?;
+
+        let active_models: Vec<setting::ActiveModel> = settings_to_upsert
+            .into_iter()
+            .map(|(k, v)| setting::ActiveModel {
+                key: Set(k),
+                value: Set(v),
+                updated_at: Set(now.clone()),
+            })
+            .collect();
+        setting::Entity::insert_many(active_models)
+            .exec(&self.db)
+            .await?;
 
         Ok(())
     }
