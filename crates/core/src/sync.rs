@@ -1,14 +1,20 @@
-use std::path::{Path, PathBuf};
-use std::collections::HashSet;
-use walkdir::WalkDir;
 use crate::error::{SyncError, SyncException};
 use crate::git::GitCommand;
 use crate::license::detect_license_change;
 use crate::models::{ChangeKind, PreviewChange, SyncItem, SyncResult};
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use walkdir::WalkDir;
 
 const HARDCODED_EXCLUSIONS: &[&str] = &["node_modules", ".DS_Store"];
 
-pub fn prepare_source(item: &SyncItem, repo_url: &str, cache_dir: &Path, proxy: Option<&str>, reuse_cache: bool) -> Result<(PathBuf, String), SyncError> {
+pub fn prepare_source(
+    item: &SyncItem,
+    repo_url: &str,
+    cache_dir: &Path,
+    proxy: Option<&str>,
+    reuse_cache: bool,
+) -> Result<(PathBuf, String), SyncError> {
     let item_cache_dir = cache_dir.join(&item.id);
     if reuse_cache && item_cache_dir.exists() {
         let git = GitCommand::new(None);
@@ -21,9 +27,11 @@ pub fn prepare_source(item: &SyncItem, repo_url: &str, cache_dir: &Path, proxy: 
         return Ok((source_dir, commit));
     }
     if item_cache_dir.exists() {
-        std::fs::remove_dir_all(&item_cache_dir).map_err(|e| SyncError::Other(anyhow::anyhow!("cache dir cleanup: {}", e)))?;
+        std::fs::remove_dir_all(&item_cache_dir)
+            .map_err(|e| SyncError::Other(anyhow::anyhow!("cache dir cleanup: {}", e)))?;
     }
-    std::fs::create_dir_all(&item_cache_dir).map_err(|e| SyncError::Other(anyhow::anyhow!("create cache dir: {}", e)))?;
+    std::fs::create_dir_all(&item_cache_dir)
+        .map_err(|e| SyncError::Other(anyhow::anyhow!("create cache dir: {}", e)))?;
     let git = GitCommand::new(None);
     let commit = git.clone_shallow(repo_url, &item.branch, &item_cache_dir, proxy)?;
     if item.source_path.is_empty() {
@@ -43,10 +51,14 @@ pub fn collect_files(dir: &Path) -> Vec<PathBuf> {
     let mut files = Vec::new();
     let hardcoded: HashSet<&str> = HARDCODED_EXCLUSIONS.iter().cloned().collect();
     for entry in WalkDir::new(dir).into_iter().filter_map(|e| e.ok()) {
-        if !entry.file_type().is_file() { continue; }
+        if !entry.file_type().is_file() {
+            continue;
+        }
         let rel = entry.path().strip_prefix(dir).unwrap_or(entry.path());
         let top = rel.iter().next().and_then(|c| c.to_str()).unwrap_or("");
-        if hardcoded.contains(top) { continue; }
+        if hardcoded.contains(top) {
+            continue;
+        }
         files.push(rel.to_path_buf());
     }
     files.sort();
@@ -54,7 +66,9 @@ pub fn collect_files(dir: &Path) -> Vec<PathBuf> {
 }
 
 fn is_excluded(path: &Path, excludes: &[String]) -> bool {
-    if excludes.is_empty() { return false; }
+    if excludes.is_empty() {
+        return false;
+    }
     let path_str = path.to_string_lossy();
     let path_str = path_str.replace('\\', "/");
     excludes.iter().any(|pattern| {
@@ -69,7 +83,9 @@ fn is_excluded(path: &Path, excludes: &[String]) -> bool {
 fn files_equal(a: &Path, b: &Path) -> bool {
     match (std::fs::metadata(a), std::fs::metadata(b)) {
         (Ok(ma), Ok(mb)) => {
-            if ma.len() != mb.len() { return false; }
+            if ma.len() != mb.len() {
+                return false;
+            }
             match (std::fs::File::open(a), std::fs::File::open(b)) {
                 (Ok(mut fa), Ok(mut fb)) => {
                     use std::io::Read;
@@ -78,9 +94,15 @@ fn files_equal(a: &Path, b: &Path) -> bool {
                     loop {
                         let na = fa.read(&mut buf_a).unwrap_or(0);
                         let nb = fb.read(&mut buf_b).unwrap_or(0);
-                        if na == 0 && nb == 0 { return true; }
-                        if na != nb { return false; }
-                        if buf_a[..na] != buf_b[..nb] { return false; }
+                        if na == 0 && nb == 0 {
+                            return true;
+                        }
+                        if na != nb {
+                            return false;
+                        }
+                        if buf_a[..na] != buf_b[..nb] {
+                            return false;
+                        }
                     }
                 }
                 _ => false,
@@ -92,75 +114,130 @@ fn files_equal(a: &Path, b: &Path) -> bool {
 
 pub fn compare_trees(source: &Path, dest: &Path, excludes: &[String]) -> Vec<PreviewChange> {
     let source_files = collect_files(source);
-    let dest_files = if dest.exists() { collect_files(dest) } else { Vec::new() };
+    let dest_files = if dest.exists() {
+        collect_files(dest)
+    } else {
+        Vec::new()
+    };
     let source_set: HashSet<PathBuf> = source_files.iter().cloned().collect();
     let dest_set: HashSet<PathBuf> = dest_files.iter().cloned().collect();
     let mut changes = Vec::new();
     for f in &source_files {
-        if is_excluded(f, excludes) { continue; }
+        if is_excluded(f, excludes) {
+            continue;
+        }
         if !dest_set.contains(f) {
-            changes.push(PreviewChange { path: f.clone(), kind: ChangeKind::Add });
+            changes.push(PreviewChange {
+                path: f.clone(),
+                kind: ChangeKind::Add,
+            });
         } else if !files_equal(&source.join(f), &dest.join(f)) {
-            changes.push(PreviewChange { path: f.clone(), kind: ChangeKind::Modify });
+            changes.push(PreviewChange {
+                path: f.clone(),
+                kind: ChangeKind::Modify,
+            });
         }
     }
     for f in &dest_files {
-        if is_excluded(f, excludes) { continue; }
+        if is_excluded(f, excludes) {
+            continue;
+        }
         if !source_set.contains(f) {
-            changes.push(PreviewChange { path: f.clone(), kind: ChangeKind::Delete });
+            changes.push(PreviewChange {
+                path: f.clone(),
+                kind: ChangeKind::Delete,
+            });
         }
     }
     changes.sort_by(|a, b| a.path.cmp(&b.path));
     changes
 }
 
-pub fn apply_sync(source: &Path, dest: &Path, mirror: bool, excludes: &[String]) -> Result<SyncResult, SyncError> {
+pub fn apply_sync(
+    source: &Path,
+    dest: &Path,
+    mirror: bool,
+    excludes: &[String],
+) -> Result<SyncResult, SyncError> {
     let changes = compare_trees(source, dest, excludes);
-    let mut result = SyncResult { files_added: 0, files_modified: 0, files_deleted: 0, checksum_mismatches: Vec::new() };
+    let mut result = SyncResult {
+        files_added: 0,
+        files_modified: 0,
+        files_deleted: 0,
+        checksum_mismatches: Vec::new(),
+    };
     for change in &changes {
         match change.kind {
             ChangeKind::Add | ChangeKind::Modify => {
                 let src_file = source.join(&change.path);
                 let dest_file = dest.join(&change.path);
                 if let Some(parent) = dest_file.parent() {
-                    std::fs::create_dir_all(parent).map_err(|e| SyncError::Other(anyhow::anyhow!("mkdir: {}", e)))?;
+                    std::fs::create_dir_all(parent)
+                        .map_err(|e| SyncError::Other(anyhow::anyhow!("mkdir: {}", e)))?;
                 }
-                std::fs::copy(&src_file, &dest_file).map_err(|e| SyncError::Other(anyhow::anyhow!("copy: {}", e)))?;
-                if matches!(change.kind, ChangeKind::Add) { result.files_added += 1; } else { result.files_modified += 1; }
+                std::fs::copy(&src_file, &dest_file)
+                    .map_err(|e| SyncError::Other(anyhow::anyhow!("copy: {}", e)))?;
+                if matches!(change.kind, ChangeKind::Add) {
+                    result.files_added += 1;
+                } else {
+                    result.files_modified += 1;
+                }
             }
             ChangeKind::Delete => {
                 if mirror {
-                    std::fs::remove_file(dest.join(&change.path)).map_err(|e| SyncError::Other(anyhow::anyhow!("delete: {}", e)))?;
+                    std::fs::remove_file(dest.join(&change.path))
+                        .map_err(|e| SyncError::Other(anyhow::anyhow!("delete: {}", e)))?;
                     result.files_deleted += 1;
                 }
             }
         }
     }
-    if mirror { clean_empty_dirs(dest); }
+    if mirror {
+        clean_empty_dirs(dest);
+    }
     Ok(result)
 }
 
 fn clean_empty_dirs(dir: &Path) {
-    let mut dirs: Vec<PathBuf> = WalkDir::new(dir).into_iter().filter_map(|e| e.ok())
-        .filter(|e| e.file_type().is_dir()).map(|e| e.path().to_path_buf()).collect();
+    let mut dirs: Vec<PathBuf> = WalkDir::new(dir)
+        .into_iter()
+        .filter_map(|e| e.ok())
+        .filter(|e| e.file_type().is_dir())
+        .map(|e| e.path().to_path_buf())
+        .collect();
     dirs.sort_by(|a, b| b.cmp(a));
     for d in dirs {
-        if d == dir { continue; }
+        if d == dir {
+            continue;
+        }
         let _ = std::fs::remove_dir(&d);
     }
 }
 
-pub fn detect_exceptions(changes: &[PreviewChange], source: &Path, dest: &Path) -> Vec<SyncException> {
+pub fn detect_exceptions(
+    changes: &[PreviewChange],
+    source: &Path,
+    dest: &Path,
+) -> Vec<SyncException> {
     let mut exceptions = Vec::new();
-    let deleted_count = changes.iter().filter(|c| matches!(c.kind, ChangeKind::Delete)).count();
+    let deleted_count = changes
+        .iter()
+        .filter(|c| matches!(c.kind, ChangeKind::Delete))
+        .count();
     let total_count = changes.len();
     if total_count > 0 {
         let ratio = deleted_count as f64 / total_count as f64;
         if ratio > 0.5 {
-            let deleted_files: Vec<String> = changes.iter().filter(|c| matches!(c.kind, ChangeKind::Delete))
-                .map(|c| c.path.to_string_lossy().to_string()).collect();
+            let deleted_files: Vec<String> = changes
+                .iter()
+                .filter(|c| matches!(c.kind, ChangeKind::Delete))
+                .map(|c| c.path.to_string_lossy().to_string())
+                .collect();
             exceptions.push(SyncException::MassDeletion {
-                deleted_count, total_count, ratio, files: deleted_files,
+                deleted_count,
+                total_count,
+                ratio,
+                files: deleted_files,
             });
         }
     }
@@ -181,7 +258,11 @@ pub fn apply_multi_destination(
             "symlink" => create_symlink(primary_dest, dest_path),
             _ => Ok(()),
         };
-        let mode_label = if mode == "symlink" { "symlink".to_string() } else { "copy".to_string() };
+        let mode_label = if mode == "symlink" {
+            "symlink".to_string()
+        } else {
+            "copy".to_string()
+        };
         results.push((mode_label, result));
     }
     results
@@ -189,22 +270,28 @@ pub fn apply_multi_destination(
 
 fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<(), SyncError> {
     if let Some(parent) = dst.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| SyncError::Other(anyhow::anyhow!("mkdir: {}", e)))?;
+        std::fs::create_dir_all(parent)
+            .map_err(|e| SyncError::Other(anyhow::anyhow!("mkdir: {}", e)))?;
     }
     if dst.exists() {
-        std::fs::remove_dir_all(dst).map_err(|e| SyncError::Other(anyhow::anyhow!("remove old copy: {}", e)))?;
+        std::fs::remove_dir_all(dst)
+            .map_err(|e| SyncError::Other(anyhow::anyhow!("remove old copy: {}", e)))?;
     }
-    std::fs::create_dir_all(dst).map_err(|e| SyncError::Other(anyhow::anyhow!("create dest dir: {}", e)))?;
+    std::fs::create_dir_all(dst)
+        .map_err(|e| SyncError::Other(anyhow::anyhow!("create dest dir: {}", e)))?;
     for entry in WalkDir::new(src).into_iter().filter_map(|e| e.ok()) {
         let rel = entry.path().strip_prefix(src).unwrap_or(entry.path());
         let target = dst.join(rel);
         if entry.file_type().is_dir() {
-            std::fs::create_dir_all(&target).map_err(|e| SyncError::Other(anyhow::anyhow!("mkdir: {}", e)))?;
+            std::fs::create_dir_all(&target)
+                .map_err(|e| SyncError::Other(anyhow::anyhow!("mkdir: {}", e)))?;
         } else if entry.file_type().is_file() {
             if let Some(parent) = target.parent() {
-                std::fs::create_dir_all(parent).map_err(|e| SyncError::Other(anyhow::anyhow!("mkdir: {}", e)))?;
+                std::fs::create_dir_all(parent)
+                    .map_err(|e| SyncError::Other(anyhow::anyhow!("mkdir: {}", e)))?;
             }
-            std::fs::copy(entry.path(), &target).map_err(|e| SyncError::Other(anyhow::anyhow!("copy: {}", e)))?;
+            std::fs::copy(entry.path(), &target)
+                .map_err(|e| SyncError::Other(anyhow::anyhow!("copy: {}", e)))?;
         }
     }
     Ok(())
@@ -212,7 +299,8 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<(), SyncError> {
 
 fn create_symlink(src: &Path, dst: &Path) -> Result<(), SyncError> {
     if let Some(parent) = dst.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| SyncError::Other(anyhow::anyhow!("mkdir: {}", e)))?;
+        std::fs::create_dir_all(parent)
+            .map_err(|e| SyncError::Other(anyhow::anyhow!("mkdir: {}", e)))?;
     }
     if dst.exists() || dst.symlink_metadata().is_ok() {
         #[cfg(windows)]
@@ -231,11 +319,13 @@ fn create_symlink(src: &Path, dst: &Path) -> Result<(), SyncError> {
     #[cfg(windows)]
     {
         use std::os::windows::fs;
-        fs::symlink_dir(src, dst).map_err(|e| SyncError::Other(anyhow::anyhow!("symlink (junction): {}", e)))?;
+        fs::symlink_dir(src, dst)
+            .map_err(|e| SyncError::Other(anyhow::anyhow!("symlink (junction): {}", e)))?;
     }
     #[cfg(not(windows))]
     {
-        std::os::unix::fs::symlink(src, dst).map_err(|e| SyncError::Other(anyhow::anyhow!("symlink: {}", e)))?;
+        std::os::unix::fs::symlink(src, dst)
+            .map_err(|e| SyncError::Other(anyhow::anyhow!("symlink: {}", e)))?;
     }
     Ok(())
 }

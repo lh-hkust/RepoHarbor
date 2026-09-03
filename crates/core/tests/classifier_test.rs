@@ -1,4 +1,4 @@
-use repoharbor_core::releases::classifier::{classify_asset, Os, Arch};
+use repoharbor_core::releases::classifier::{classify_asset, Arch, Os};
 
 fn classify(name: &str) -> (Option<Os>, Option<Arch>) {
     let c = classify_asset(name);

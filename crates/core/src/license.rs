@@ -1,12 +1,22 @@
-use std::path::Path;
-use serde::{Deserialize, Serialize};
 use crate::error::{ExceptionSeverity, SyncException};
 use crate::models::{ChangeKind, PreviewChange};
+use serde::{Deserialize, Serialize};
+use std::path::Path;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LicenseType {
-    Mit, Apache2, GplV2, GplV3, Lgpl, Agpl,
-    Bsd2Clause, Bsd3Clause, Mpl, Unlicense, Proprietary, Unknown,
+    Mit,
+    Apache2,
+    GplV2,
+    GplV3,
+    Lgpl,
+    Agpl,
+    Bsd2Clause,
+    Bsd3Clause,
+    Mpl,
+    Unlicense,
+    Proprietary,
+    Unknown,
 }
 
 impl std::fmt::Display for LicenseType {
@@ -30,34 +40,64 @@ impl std::fmt::Display for LicenseType {
 
 pub fn identify_license(content: &str) -> LicenseType {
     let lower = content.to_lowercase();
-    if lower.contains("gnu affero general public license") { return LicenseType::Agpl; }
-    if lower.contains("gnu lesser general public license") { return LicenseType::Lgpl; }
+    if lower.contains("gnu affero general public license") {
+        return LicenseType::Agpl;
+    }
+    if lower.contains("gnu lesser general public license") {
+        return LicenseType::Lgpl;
+    }
     if lower.contains("gnu general public license") {
-        if lower.contains("version 3") || lower.contains("v3") { return LicenseType::GplV3; }
-        if lower.contains("version 2") || lower.contains("v2") { return LicenseType::GplV2; }
+        if lower.contains("version 3") || lower.contains("v3") {
+            return LicenseType::GplV3;
+        }
+        if lower.contains("version 2") || lower.contains("v2") {
+            return LicenseType::GplV2;
+        }
         return LicenseType::GplV3;
     }
     if lower.contains("apache license") && (lower.contains("version 2.0") || lower.contains("v2")) {
         return LicenseType::Apache2;
     }
-    if lower.contains("mit license") || lower.contains("permission is hereby granted, free of charge") {
+    if lower.contains("mit license")
+        || lower.contains("permission is hereby granted, free of charge")
+    {
         return LicenseType::Mit;
     }
-    if lower.contains("bsd 2-clause") || lower.contains("simplified bsd license") { return LicenseType::Bsd2Clause; }
-    if lower.contains("bsd 3-clause") || lower.contains("new bsd license")
-        || lower.contains("redistribution and use in source and binary forms") { return LicenseType::Bsd3Clause; }
-    if lower.contains("mozilla public license") || lower.contains("mpl") { return LicenseType::Mpl; }
-    if lower.contains("public domain") || lower.contains("unlicense") { return LicenseType::Unlicense; }
-    if lower.contains("all rights reserved") || lower.contains("proprietary") || lower.contains("confidential") {
+    if lower.contains("bsd 2-clause") || lower.contains("simplified bsd license") {
+        return LicenseType::Bsd2Clause;
+    }
+    if lower.contains("bsd 3-clause")
+        || lower.contains("new bsd license")
+        || lower.contains("redistribution and use in source and binary forms")
+    {
+        return LicenseType::Bsd3Clause;
+    }
+    if lower.contains("mozilla public license") || lower.contains("mpl") {
+        return LicenseType::Mpl;
+    }
+    if lower.contains("public domain") || lower.contains("unlicense") {
+        return LicenseType::Unlicense;
+    }
+    if lower.contains("all rights reserved")
+        || lower.contains("proprietary")
+        || lower.contains("confidential")
+    {
         return LicenseType::Proprietary;
     }
     LicenseType::Unknown
 }
 
 const LICENSE_FILES: &[&str] = &[
-    "LICENSE", "LICENSE.md", "LICENSE.txt", "LICENSE-MIT",
-    "COPYING", "COPYING.md", "COPYING.txt",
-    "NOTICE", "NOTICE.md", "UNLICENSE",
+    "LICENSE",
+    "LICENSE.md",
+    "LICENSE.txt",
+    "LICENSE-MIT",
+    "COPYING",
+    "COPYING.md",
+    "COPYING.txt",
+    "NOTICE",
+    "NOTICE.md",
+    "UNLICENSE",
 ];
 
 pub fn is_license_file(path: &Path) -> bool {
@@ -69,10 +109,14 @@ pub fn is_license_file(path: &Path) -> bool {
 }
 
 pub fn detect_license_change(
-    changes: &[PreviewChange], source_dir: &Path, dest_dir: &Path,
+    changes: &[PreviewChange],
+    source_dir: &Path,
+    dest_dir: &Path,
 ) -> Option<SyncException> {
     for change in changes {
-        if !is_license_file(&change.path) { continue; }
+        if !is_license_file(&change.path) {
+            continue;
+        }
         let file_str = change.path.to_string_lossy().to_string();
         match change.kind {
             ChangeKind::Add => {
@@ -83,17 +127,24 @@ pub fn detect_license_change(
                 let dest_content = std::fs::read_to_string(dest_dir.join(&change.path)).ok()?;
                 let new_type = identify_license(&source_content);
                 let old_type = identify_license(&dest_content);
-                let severity = if new_type != old_type { ExceptionSeverity::Critical } else { ExceptionSeverity::Warning };
+                let severity = if new_type != old_type {
+                    ExceptionSeverity::Critical
+                } else {
+                    ExceptionSeverity::Warning
+                };
                 return Some(SyncException::LicenseTypeChange {
-                    old_type: old_type.to_string(), new_type: new_type.to_string(),
-                    file: file_str, severity,
+                    old_type: old_type.to_string(),
+                    new_type: new_type.to_string(),
+                    file: file_str,
+                    severity,
                 });
             }
             ChangeKind::Delete => {
                 return Some(SyncException::LicenseTypeChange {
                     old_type: LicenseType::Unknown.to_string(),
                     new_type: LicenseType::Unknown.to_string(),
-                    file: file_str, severity: ExceptionSeverity::Critical,
+                    file: file_str,
+                    severity: ExceptionSeverity::Critical,
                 });
             }
         }

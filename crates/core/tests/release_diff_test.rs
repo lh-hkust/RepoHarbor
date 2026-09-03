@@ -1,7 +1,7 @@
+use repoharbor_core::releases::compute_release_diff;
 use std::collections::HashMap;
 use std::fs;
 use std::io::Write;
-use repoharbor_core::releases::compute_release_diff;
 
 fn create_file(dir: &std::path::Path, rel_path: &str, content: &[u8]) {
     let path = dir.join(rel_path);
@@ -110,7 +110,11 @@ fn test_mixed_scenario() {
     assert_eq!(preview.total_unchanged_count, 1);
     assert!(preview.checksum_protection_enabled);
 
-    let download_paths: Vec<&str> = preview.to_download.iter().map(|e| e.path.as_str()).collect();
+    let download_paths: Vec<&str> = preview
+        .to_download
+        .iter()
+        .map(|e| e.path.as_str())
+        .collect();
     assert!(download_paths.contains(&"v1.0.0/update.zip"));
     assert!(download_paths.contains(&"v1.0.0/new_file.zip"));
     assert_eq!(preview.to_delete[0].path, "v0.8.0/delete.exe");
@@ -159,7 +163,11 @@ fn test_secondary_confirmation_51_delete_files() {
 #[test]
 fn test_secondary_confirmation_delete_size_threshold() {
     let tmp = tempfile::tempdir().unwrap();
-    create_file(tmp.path(), "v0.0.0/large_old.bin", &vec![0u8; 1_073_741_825]);
+    create_file(
+        tmp.path(),
+        "v0.0.0/large_old.bin",
+        &vec![0u8; 1_073_741_825],
+    );
 
     let expected: HashMap<String, u64> = HashMap::new();
     let preview = compute_release_diff(&expected, tmp.path(), false);
@@ -170,7 +178,11 @@ fn test_secondary_confirmation_delete_size_threshold() {
 #[test]
 fn test_secondary_confirmation_delete_size_exactly_1gb() {
     let tmp = tempfile::tempdir().unwrap();
-    create_file(tmp.path(), "v0.0.0/large_old.bin", &vec![0u8; 1_073_741_824]);
+    create_file(
+        tmp.path(),
+        "v0.0.0/large_old.bin",
+        &vec![0u8; 1_073_741_824],
+    );
 
     let expected: HashMap<String, u64> = HashMap::new();
     let preview = compute_release_diff(&expected, tmp.path(), false);
@@ -181,7 +193,11 @@ fn test_secondary_confirmation_delete_size_exactly_1gb() {
 #[test]
 fn test_secondary_confirmation_delete_size_just_under_1gb() {
     let tmp = tempfile::tempdir().unwrap();
-    create_file(tmp.path(), "v0.0.0/large_old.bin", &vec![0u8; 1_073_741_823]);
+    create_file(
+        tmp.path(),
+        "v0.0.0/large_old.bin",
+        &vec![0u8; 1_073_741_823],
+    );
 
     let expected: HashMap<String, u64> = HashMap::new();
     let preview = compute_release_diff(&expected, tmp.path(), false);

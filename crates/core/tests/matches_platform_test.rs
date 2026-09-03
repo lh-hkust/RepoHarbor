@@ -48,7 +48,10 @@ fn test_match_windows_by_exe_extension() {
 
 #[test]
 fn test_match_linux_by_keyword() {
-    let releases = vec![make_release("v1.0.0", &["app-linux-x64.tar.gz", "app.exe", "app.dmg"])];
+    let releases = vec![make_release(
+        "v1.0.0",
+        &["app-linux-x64.tar.gz", "app.exe", "app.dmg"],
+    )];
     let filter = ReleaseFilter {
         platforms: vec!["linux".to_string()],
         ..Default::default()
@@ -77,7 +80,10 @@ fn test_arch_filter_excludes_asset_without_arch() {
         ..Default::default()
     };
     let names = filtered_names(releases, &filter);
-    assert!(names.is_empty(), "app.exe has no arch info, should not match x64 filter");
+    assert!(
+        names.is_empty(),
+        "app.exe has no arch info, should not match x64 filter"
+    );
 }
 
 #[test]
@@ -100,7 +106,10 @@ fn test_unclassifiable_asset_not_matched() {
         ..Default::default()
     };
     let names = filtered_names(releases, &filter);
-    assert!(names.is_empty(), "readme.txt has no OS markers, should not match any platform");
+    assert!(
+        names.is_empty(),
+        "readme.txt has no OS markers, should not match any platform"
+    );
 }
 
 #[test]
@@ -150,7 +159,10 @@ fn test_empty_architectures_passes_all() {
 
 #[test]
 fn test_backward_compat_win_keyword() {
-    let releases = vec![make_release("v1.0.0", &["myapp-win-x64.zip", "app-linux.tar.gz"])];
+    let releases = vec![make_release(
+        "v1.0.0",
+        &["myapp-win-x64.zip", "app-linux.tar.gz"],
+    )];
     let filter = ReleaseFilter {
         platforms: vec!["win".to_string()],
         ..Default::default()

@@ -1,8 +1,8 @@
 use async_trait::async_trait;
 use sea_orm::*;
 
-use crate::db::entity::git_repository;
 use crate::db::entity::dock_repository;
+use crate::db::entity::git_repository;
 use crate::error::DbError;
 use crate::models::GitRepository;
 use crate::repository::GitRepoRepository;
@@ -21,8 +21,7 @@ fn parse_created_at(s: &str) -> chrono::DateTime<chrono::Utc> {
     chrono::DateTime::parse_from_rfc3339(s)
         .map(|dt| dt.with_timezone(&chrono::Utc))
         .or_else(|_| {
-            chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M:%S")
-                .map(|ndt| ndt.and_utc())
+            chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M:%S").map(|ndt| ndt.and_utc())
         })
         .unwrap_or_else(|_| chrono::Utc::now())
 }
@@ -70,11 +69,11 @@ impl GitRepoRepository for GitRepoRepo {
             repo_updated_at: Set(None),
             created_at: Set(now),
         };
-        git_repository::Entity::insert(active).exec(&self.db).await?;
+        git_repository::Entity::insert(active)
+            .exec(&self.db)
+            .await?;
 
-        self.get(&id)
-            .await?
-            .ok_or_else(|| DbError::NotFound(id))
+        self.get(&id).await?.ok_or_else(|| DbError::NotFound(id))
     }
 
     async fn delete(&self, id: &str) -> Result<(), DbError> {
@@ -148,7 +147,9 @@ impl GitRepoRepository for GitRepoRepo {
             repo_id: Set(repo_id.to_string()),
             added_at: Set(now),
         };
-        dock_repository::Entity::insert(active).exec(&self.db).await?;
+        dock_repository::Entity::insert(active)
+            .exec(&self.db)
+            .await?;
         Ok(())
     }
 
