@@ -8,36 +8,42 @@ It uses the operating system's existing `git` executable and credentials — it 
 
 ## Why "RepoHarbor"?
 
-GitHub is the ocean of repositories. RepoHarbor is your local harbor where they dock.
-
-| Metaphor | Feature |
-|----------|---------|
-| **Harbor** | Local storage — repos dock at your harbor |
-| **Docks** | Group-level harbors with independent paths |
-| **Cargo inspection** | Preview-then-confirm sync |
-| **Customs check** | LLM smart agent for pre-sync analysis |
-| **Tides** | Scheduling — repos sync on a rhythm you set |
+GitHub is the ocean of repositories. RepoHarbor is your local harbor where they dock — with **docks** for grouping, **cargo inspection** for preview-before-sync, **customs check** for LLM safety analysis, and **tides** for scheduled sync.
 
 → See [Design Philosophy](docs/explanation/design-philosophy.md) for the full metaphor table.
 
 ## Features
 
-- **Dock-based organization** — multiple docks with independent root paths and naming strategies
-- **Repository management** — add by URL; repos are deduplicated and shareable across docks
-- **Three-column UI** — dock list | repository list | sync item panel with task history
-- **Mirror mode** — file-by-file preview; optional mirror deletes files not in source
-- **GitHub Releases sync** — download release assets with platform/format filtering
-- **Sync scheduler** — per-item frequency, dock-level toggle, persistent state
+- **Dock-based organization** — independent root paths and naming strategies
+- **Repository management** — add by URL, deduplicated, shareable across docks
+- **Three-column UI** — dock list | repository list | sync item panel
+- **Mirror mode** — make destination an exact copy of source
+- **GitHub Releases sync** — download assets with platform/format filtering
+- **Sync scheduler** — per-item frequency with dock-level toggle
 - **Exception detection** — mass deletion, license change, source unavailable
-- **Config import/export** — v3 auto-migrated to v4+; `llm_api_key` never exported
-- **Multi-language UI** — English and Chinese with persistent preferences
+- **Config import/export** — v3 auto-migration, secure key exclusion
+- **Multi-language UI** — English and Chinese
 - **Low memory** — target 15-25MB RSS
 
 → See [Basic Usage](docs/tutorials/basic-usage.md) for the full feature walkthrough.
 
+## Safety
+
+Synchronizing never starts without a preview. Mirror mode may remove files absent from source; disabling mirror mode preserves local extras. `.git`, `.DS_Store`, and `node_modules` are never modified. RepoHarbor never deletes unrelated local files.
+
+→ See [Mirror Mode](docs/how-to/mirror-mode.md) for safety mechanisms.
+
 ## Quick Start
 
-→ See [Getting Started](docs/tutorials/getting-started.md) for installation and first-run guide.
+1. Download from [Releases](../../releases) (or [build from source](docs/contributing/build-from-source.md))
+2. Run the executable
+3. Open `http://localhost:8080`
+
+→ See [Getting Started](docs/tutorials/getting-started.md) for detailed installation.
+
+## Built With
+
+Rust (Axum) + React + TypeScript — [Architecture](docs/explanation/architecture.md)
 
 ## Documentation
 

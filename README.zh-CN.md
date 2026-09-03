@@ -8,36 +8,42 @@ RepoHarbor 是一个内存占用极低的跨平台工具，用于将 GitHub 仓�
 
 ## 为什么叫 RepoHarbor？
 
-GitHub 是仓库的海洋，RepoHarbor 是你本地的港湾。
-
-| 隐喻 | 功能 |
-|------|------|
-| **港湾** (Harbor) | 本地存储 |
-| **渡口** (Docks) | 分组级港湾 |
-| **验货** (Cargo inspection) | 预览确认同步 |
-| **海关查验** (Customs check) | LLM 智能代理 |
-| **潮汐** (Tides) | 定时调度 |
+GitHub 是仓库的海洋，RepoHarbor 是你本地的港湾——用**渡口**分组管理、**验货**预览后确认、**海关查验** LLM 安全分析、**潮汐**定时调度。
 
 → 详见 [设计理念](docs/explanation/design-philosophy.md)
 
 ## 核心功能
 
-- **渡口组织** — 多渡口，独立根路径和命名策略
+- **渡口组织** — 独立根路径和命名策略
 - **仓库管理** — URL 添加，去重，跨渡口共享
 - **三栏 UI** — 渡口列表 | 仓库列表 | 同步项面板
-- **镜像模式** — 逐文件预览；可选删除来源不存在的文件
-- **GitHub Releases 同步** — 平台/格式过滤
+- **镜像模式** — 使目标成为源的精确副本
+- **GitHub Releases 同步** — 平台/格式过滤下载
 - **同步调度器** — 逐项频率，渡口级开关
 - **异常检测** — 批量删除、协议变更、来源不可达
-- **配置导入导出** — v3 自动迁移到 v4+
+- **配置导入导出** — v3 自动迁移，密钥安全排除
 - **多语言界面** — 英文和中文
 - **低内存** — 目标 15-25MB RSS
 
 → 详见 [基本使用](docs/tutorials/basic-usage.md)
 
+## 安全
+
+同步永不未经预览即开始。镜像模式可能删除来源中不存在的文件；关闭镜像模式则保留本地额外文件。`.git`、`.DS_Store`、`node_modules` 永不被同步修改。RepoHarbor 永不删除无关的本地文件。
+
+→ 详见 [镜像模式](docs/how-to/mirror-mode.md) 的安全机制
+
 ## 快速开始
 
+1. 从 [Releases](../../releases) 下载（或[从源码构建](docs/contributing/build-from-source.md)）
+2. 运行可执行文件
+3. 打开 `http://localhost:8080`
+
 → 详见 [快速开始指南](docs/tutorials/getting-started.md)
+
+## 技术栈
+
+Rust (Axum) + React + TypeScript — [技术架构](docs/explanation/architecture.md)
 
 ## 文档
 
