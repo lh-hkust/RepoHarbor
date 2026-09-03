@@ -30,7 +30,7 @@
 | 18 | 适配集成测试 | complete | 2c4dd58 | clean (spec ✅, quality approved, no issues, 64 tests pass) |
 | 19 | 修复 N+1 查询 | complete | d02d990 | clean (spec ✅, quality approved, no issues, 245 tests pass) |
 | 20 | 消除 SQL 重复 + 批量 UPDATE | complete | 1d1fbb2 | clean (spec ✅, quality approved, no issues, 245 tests pass, 36→2 queries) |
-| 21 | 删除旧迁移文件和核弹回退 | pending | | |
+| 21 | 删除旧迁移文件和核弹回退 | complete | a84fe7d (Task 16) | verified — no SQL files, no migrate.rs, no VersionMismatch/nuclear references remain |
 | 22 | 全量验证 | pending | | |
 
 ## Notes
