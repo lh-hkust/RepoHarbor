@@ -140,12 +140,12 @@ impl SyncItemRepository for SyncItemRepo {
         if let Some(ref repo_id) = filter.repo_id {
             query = query.filter(sync_item::Column::RepoId.eq(repo_id));
         }
+        if let Some(ref status) = filter.status {
+            query = query.filter(sync_item::Column::LastStatus.eq(status));
+        }
         query = query.order_by_desc(sync_item::Column::CreatedAt);
         let rows = query.all(&self.db).await?;
-        let mut items: Vec<SyncItem> = rows.into_iter().map(entity_to_sync_item).collect();
-        if let Some(status) = filter.status {
-            items.retain(|i| i.last_status.as_deref() == Some(status.as_str()));
-        }
+        let items: Vec<SyncItem> = rows.into_iter().map(entity_to_sync_item).collect();
         Ok(items)
     }
 
