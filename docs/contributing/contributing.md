@@ -383,7 +383,38 @@ Set up hooks using [cargo-husky](https://crates.io/crates/cargo-husky) or manual
 
 ---
 
-## 7. Quick Reference
+## 7. Documentation Guidelines
+
+### Diátaxis Framework
+
+RepoHarbor documentation follows the [Diátaxis](https://diataxis.fr/) framework — four quadrants organized by user intent:
+
+| Quadrant | Path | Intent | Tone |
+|----------|------|--------|------|
+| **Tutorials** | `docs/tutorials/` | Learning (how to use) | Guided, beginner-friendly |
+| **How-to Guides** | `docs/how-to/` | Tasks (how to do X) | Practical, problem-oriented |
+| **Reference** | `docs/reference/` | Information (API, schema) | Precise, exhaustive |
+| **Explanation** | `docs/explanation/` | Understanding (why) | Discursive, conceptual |
+
+Additional directories outside Diátaxis:
+
+| Directory | Purpose |
+|-----------|---------|
+| `docs/contributing/` | Build instructions and this guide |
+| `docs/roadmap/` | Project roadmap and changelog |
+| `docs/internal/` | Internal docs (analysis, test reports, SIT) — not user-facing |
+
+### Rules
+
+1. **Place new docs in the correct quadrant** — see the table above
+2. **README is an entry point**, not a reference — keep it concise, link to docs for details
+3. **Bilingual** — user-facing docs are in Chinese; README has both English (`README.md`) and Chinese (`README.zh-CN.md`) versions, kept in sync
+4. **No duplication** — each piece of information lives in exactly one place; link instead of repeating
+5. **Safety-critical info in README** — security and safety declarations belong in README, not buried in how-to guides
+
+---
+
+## 8. Quick Reference
 
 ### Commit Message Template
 
