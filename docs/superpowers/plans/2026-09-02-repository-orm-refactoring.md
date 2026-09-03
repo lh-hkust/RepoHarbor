@@ -387,7 +387,7 @@ git commit -m "feat: implement SettingsRepository with sea-orm"
 - Consumes: Task 4 的 Migrator
 - Produces: 迁移幂等性验证证据
 
-- [ ] **Step 1: 编写幂等性测试**
+- [x] **Step 1: 编写幂等性测试**
 
 ```rust
 #[tokio::test]
@@ -403,12 +403,12 @@ async fn test_migration_idempotent() {
 }
 ```
 
-- [ ] **Step 2: 运行测试**
+- [x] **Step 2: 运行测试**
 
 Run: `cargo test -p repoharbor-core migration`
 Expected: PASS
 
-- [ ] **Step 3: 提交**
+- [x] **Step 3: 提交**
 
 ```bash
 git add -A
