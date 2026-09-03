@@ -29,7 +29,7 @@
 | 17 | 适配核心测试 | complete | 767b2e8 | clean (spec ✅, quality approved, no issues, 193 tests pass) |
 | 18 | 适配集成测试 | complete | 2c4dd58 | clean (spec ✅, quality approved, no issues, 64 tests pass) |
 | 19 | 修复 N+1 查询 | complete | d02d990 | clean (spec ✅, quality approved, no issues, 245 tests pass) |
-| 20 | 消除 SQL 重复 + 批量 UPDATE | pending | | |
+| 20 | 消除 SQL 重复 + 批量 UPDATE | complete | 1d1fbb2 | clean (spec ✅, quality approved, no issues, 245 tests pass, 36→2 queries) |
 | 21 | 删除旧迁移文件和核弹回退 | pending | | |
 | 22 | 全量验证 | pending | | |
 
