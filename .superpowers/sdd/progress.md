@@ -24,7 +24,7 @@
 | 12 | 实现 SyncItemRepository | complete | 67dcb3a | clean (spec ✅, quality approved, no issues) |
 | 13 | 实现 SyncTaskRepository | complete | 9c7fd34 | clean (spec ✅, quality approved, 1 minor: repo_name sort deferred to Task 19, 1 suggestion: dual Utc::now()) |
 | 14 | 实现 ConfigRepository | complete | 4861e87 | clean (spec ✅, quality approved, 3 minor: no tx/cascade-delete/repo_id=None deferred to Task 19, 1 suggestion: upsert optimization) |
-| 15 | 适配路由 handler | in_progress | | |
+| 15 | 适配路由 handler | complete | 5438960 | clean (spec ✅, quality approved, no issues, 34 files changed) |
 | 16 | 删除死代码和旧实现 | pending | | |
 | 17 | 适配核心测试 | pending | | |
 | 18 | 适配集成测试 | pending | | |

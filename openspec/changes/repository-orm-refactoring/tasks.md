@@ -40,8 +40,8 @@
 
 ## 6. 路由 handler 适配
 
-- [ ] 6.1 更新 `routes/docks.rs` 中的 `&*state.db` downcast 为 `&*state.dock_repo` 等直接访问，消除 docks 路由中的 N+1 查询，验证 `cargo test` 编译通过
-- [ ] 6.2 更新 `routes/items.rs`、`routes/tasks.rs`、`routes/settings.rs`、`routes/config.rs` 等全部路由文件的 trait 访问方式，验证 `cargo build` 通过
+- [x] 6.1 更新 `routes/docks.rs` 中的 `&*state.db` downcast 为 `&*state.dock_repo` 等直接访问，消除 docks 路由中的 N+1 查询，验证 `cargo test` 编译通过
+- [x] 6.2 更新 `routes/items.rs`、`routes/tasks.rs`、`routes/settings.rs`、`routes/config.rs` 等全部路由文件的 trait 访问方式，验证 `cargo build` 通过
 
 ## 7. 清理与删除
 
