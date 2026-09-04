@@ -172,6 +172,7 @@ pub struct SyncItem {
     pub updated_at: DateTime<Utc>,
     pub current_state: String,
     pub dirty: bool,
+    pub dirty_old_path: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -306,6 +307,8 @@ pub struct NewSyncItem {
     pub sync_frequency: Option<String>,
     #[serde(default)]
     pub dirty: bool,
+    #[serde(default)]
+    pub dirty_old_path: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
