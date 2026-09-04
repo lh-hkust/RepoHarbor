@@ -927,7 +927,7 @@ git commit -m "feat: register 4 system-level filesystem routes"
 **Files:**
 - Modify: `frontend/src/api.ts:138-142`
 
-- [ ] **Step 1: Add dockId parameter to 4 existing functions**
+- [x] **Step 1: Add dockId parameter to 4 existing functions**
 
 Replace lines 138-142 in `frontend/src/api.ts`:
 
@@ -939,12 +939,12 @@ Replace lines 138-142 in `frontend/src/api.ts`:
   canonicalize: (path: string, dockId: string) => req<{ path: string }>(`/fs/canonical?path=${encodeURIComponent(path)}&dock_id=${encodeURIComponent(dockId)}`),
 ```
 
-- [ ] **Step 2: Verify build**
+- [x] **Step 2: Verify build**
 
 Run: `npm run build`
 Expected: PASS (may have type errors in components that don't pass dockId yet — fix in Task 19/20)
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add frontend/src/api.ts
@@ -958,7 +958,7 @@ git commit -m "feat: add dockId parameter to filesystem API functions"
 **Files:**
 - Modify: `frontend/src/api.ts` (add 4 functions)
 
-- [ ] **Step 1: Add 4 system-level functions after canonicalize**
+- [x] **Step 1: Add 4 system-level functions after canonicalize**
 
 In `frontend/src/api.ts`, after the `canonicalize` function, add:
 
@@ -969,12 +969,12 @@ In `frontend/src/api.ts`, after the `canonicalize` function, add:
   systemCanonical: (path: string) => req<{ path: string }>(`/fs/system-canonical?path=${encodeURIComponent(path)}`),
 ```
 
-- [ ] **Step 2: Verify build**
+- [x] **Step 2: Verify build**
 
 Run: `npm run build`
 Expected: PASS
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add frontend/src/api.ts
@@ -988,7 +988,7 @@ git commit -m "feat: add system-level filesystem API functions"
 **Files:**
 - Modify: `frontend/src/components/FolderPickerModal.tsx`
 
-- [ ] **Step 1: Replace api.browse → api.systemBrowse, api.canonicalize → api.systemCanonical, api.mkdir → api.systemMkdir**
+- [x] **Step 1: Replace api.browse → api.systemBrowse, api.canonicalize → api.systemCanonical, api.mkdir → api.systemMkdir**
 
 In `FolderPickerModal.tsx`, make these replacements:
 
@@ -998,12 +998,12 @@ In `FolderPickerModal.tsx`, make these replacements:
 - Line 72: `api.mkdir(path)` → `api.systemMkdir(path)`
 - Line 85: `api.browse(normalized)` → `api.systemBrowse(normalized)`
 
-- [ ] **Step 2: Verify build**
+- [x] **Step 2: Verify build**
 
 Run: `npm run build`
 Expected: PASS
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add frontend/src/components/FolderPickerModal.tsx
@@ -1017,7 +1017,7 @@ git commit -m "refactor: FolderPickerModal uses system-level filesystem API"
 **Files:**
 - Modify: `frontend/src/components/SettingsView.tsx:40-68`
 
-- [ ] **Step 1: Replace api.validate → api.systemValidate, api.browse → api.systemBrowse**
+- [x] **Step 1: Replace api.validate → api.systemValidate, api.browse → api.systemBrowse**
 
 In `SettingsView.tsx` useEffect (lines 40-68):
 
@@ -1025,12 +1025,12 @@ In `SettingsView.tsx` useEffect (lines 40-68):
 - Line 50: `api.browse(driveMatch[1] + '\\')` → `api.systemBrowse(driveMatch[1] + '\\')`
 - Line 61: `api.browse(dockPath)` → `api.systemBrowse(dockPath)`
 
-- [ ] **Step 2: Verify build**
+- [x] **Step 2: Verify build**
 
 Run: `npm run build`
 Expected: PASS
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add frontend/src/components/SettingsView.tsx
