@@ -54,6 +54,7 @@ async fn resolve_dock_root(
 #[derive(Deserialize)]
 pub struct BrowseQuery {
     pub path: String,
+    pub dock_id: String,
 }
 
 #[derive(Serialize)]
@@ -63,24 +64,31 @@ pub struct DirEntry {
 }
 
 pub async fn browse(
-    State(_state): State<Arc<AppState>>,
+    State(state): State<Arc<AppState>>,
     Query(q): Query<BrowseQuery>,
 ) -> Result<Json<Vec<DirEntry>>, ApiError> {
-    let path = std::path::Path::new(&q.path);
-    if !path.exists() || !path.is_dir() {
-        return Err(ApiError::BadRequest(
-            "Path does not exist or is not a directory".into(),
-        ));
-    }
-    let mut entries = Vec::new();
-    for entry in std::fs::read_dir(path).map_err(|e| ApiError::BadRequest(e.to_string()))? {
-        let entry = entry.map_err(|e| ApiError::BadRequest(e.to_string()))?;
-        entries.push(DirEntry {
-            name: entry.file_name().to_string_lossy().to_string(),
-            is_dir: entry.file_type().map(|t| t.is_dir()).unwrap_or(false),
-        });
-    }
-    entries.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    let validated_path = validate_path(&state, &q.dock_id, &q.path).await?;
+    let entries = tokio::task::spawn_blocking(move || {
+        if !validated_path.exists() || !validated_path.is_dir() {
+            return Err(ApiError::BadRequest(
+                "Path does not exist or is not a directory".into(),
+            ));
+        }
+        let mut entries = Vec::new();
+        for entry in std::fs::read_dir(&validated_path)
+            .map_err(|e| ApiError::BadRequest(e.to_string()))?
+        {
+            let entry = entry.map_err(|e| ApiError::BadRequest(e.to_string()))?;
+            entries.push(DirEntry {
+                name: entry.file_name().to_string_lossy().to_string(),
+                is_dir: entry.file_type().map(|t| t.is_dir()).unwrap_or(false),
+            });
+        }
+        entries.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        Ok(entries)
+    })
+    .await
+    .map_err(|e| ApiError::Internal(format!("Browse task failed: {}", e)))??;
     Ok(Json(entries))
 }
 
