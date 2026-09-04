@@ -350,6 +350,16 @@ pub struct ItemPatch {
     pub sync_frequency: Option<String>,
 }
 
+impl ItemPatch {
+    pub fn has_dangerous_fields(&self) -> bool {
+        self.branch.is_some()
+            || self.local_path_override.is_some()
+            || self.mirror.is_some()
+            || self.exclude_patterns.is_some()
+            || self.release_filter.is_some()
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NewDestination {
     pub root_id: String,
