@@ -20,10 +20,10 @@
 
 ## 3. 新增系统级端点
 
-- [ ] 3.1 创建 `system_browse` handler：`GET /api/fs/system-browse?path=xxx`，不校验 dock 边界，使用 `tokio::fs::read_dir` 异步读取目录。验证：`cargo check` 编译通过
-- [ ] 3.2 创建 `system_validate` handler：`POST /api/fs/system-validate`，body 为 `{"path":"xxx"}`，不校验 dock 边界，使用 `tokio::fs::try_exists` 和 `tokio::fs::metadata`，返回 `{"exists","is_dir","is_readable"}`。验证：`cargo check` 编译通过
-- [ ] 3.3 创建 `system_canonical` handler：`GET /api/fs/system-canonical?path=xxx`，不校验 dock 边界，使用 `tokio::fs::canonicalize`，失败时回退到 `normalize_path`，去除 `\\?\` 和 `\\?\UNC\` 前缀。验证：`cargo check` 编译通过
-- [ ] 3.4 创建 `system_mkdir` handler：`POST /api/fs/system-mkdir`，body 为 `{"path":"xxx"}`，不校验 dock 边界，使用 `tokio::fs::create_dir_all`。验证：`cargo check` 编译通过
+- [x] 3.1 创建 `system_browse` handler：`GET /api/fs/system-browse?path=xxx`，不校验 dock 边界，使用 `tokio::fs::read_dir` 异步读取目录。验证：`cargo check` 编译通过
+- [x] 3.2 创建 `system_validate` handler：`POST /api/fs/system-validate`，body 为 `{"path":"xxx"}`，不校验 dock 边界，使用 `tokio::fs::try_exists` 和 `tokio::fs::metadata`，返回 `{"exists","is_dir","is_readable"}`。验证：`cargo check` 编译通过
+- [x] 3.3 创建 `system_canonical` handler：`GET /api/fs/system-canonical?path=xxx`，不校验 dock 边界，使用 `tokio::fs::canonicalize`，失败时回退到 `normalize_path`，去除 `\\?\` 和 `\\?\UNC\` 前缀。验证：`cargo check` 编译通过
+- [x] 3.4 创建 `system_mkdir` handler：`POST /api/fs/system-mkdir`，body 为 `{"path":"xxx"}`，不校验 dock 边界，使用 `tokio::fs::create_dir_all`。验证：`cargo check` 编译通过
 
 ## 4. 注册路由
 
