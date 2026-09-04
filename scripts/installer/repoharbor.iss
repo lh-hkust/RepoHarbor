@@ -69,6 +69,76 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 Filename: "{cmd}"; Parameters: "/c if not exist ""%APPDATA%\repoharbor\cache"" mkdir ""%APPDATA%\repoharbor\cache"""; Flags: runhidden
 
 [Code]
+const
+  AF_INET = 2;
+  SOCK_STREAM = 1;
+  IPPROTO_TCP = 6;
+  INVALID_SOCKET = -1;
+  INADDR_ANY = 0;
+
+type
+  TWSAData = record
+    wVersion: Word;
+    wHighVersion: Word;
+    szDescription: array[0..256] of Char;
+    szSystemStatus: array[0..128] of Char;
+    iMaxSockets: Word;
+    iMaxUdpDg: Word;
+    lpVendorInfo: PChar;
+  end;
+
+  TSockAddrIn = record
+    sin_family: Word;
+    sin_port: Word;
+    sin_addr: Cardinal;
+    sin_zero: array[0..7] of Char;
+  end;
+
+function WSAStartup(wVersionRequired: Word; var WSData: TWSAData): Integer;
+  external 'WSAStartup@ws2_32.dll stdcall delayload';
+
+function ws_socket(af: Integer; sock_type: Integer; protocol: Integer): Integer;
+  external 'socket@ws2_32.dll stdcall delayload';
+
+function ws_bind(s: Integer; var addr: TSockAddrIn; addrlen: Integer): Integer;
+  external 'bind@ws2_32.dll stdcall delayload';
+
+function ws_closesocket(s: Integer): Integer;
+  external 'closesocket@ws2_32.dll stdcall delayload';
+
+function WSACleanup(): Integer;
+  external 'WSACleanup@ws2_32.dll stdcall delayload';
+
+function ws_htons(hostshort: Word): Word;
+  external 'htons@ws2_32.dll stdcall delayload';
+
+function IsPortAvailable(Port: Word): Boolean;
+var
+  WSAData: TWSAData;
+  Sock: Integer;
+  Addr: TSockAddrIn;
+begin
+  Result := False;
+  if WSAStartup($0202, WSAData) <> 0 then
+    Exit;
+  try
+    Sock := ws_socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if Sock = INVALID_SOCKET then
+      Exit;
+    try
+      Addr.sin_family := AF_INET;
+      Addr.sin_port := ws_htons(Port);
+      Addr.sin_addr := INADDR_ANY;
+      if ws_bind(Sock, Addr, SizeOf(Addr)) = 0 then
+        Result := True;
+    finally
+      ws_closesocket(Sock);
+    end;
+  finally
+    WSACleanup();
+  end;
+end;
+
 function InitializeUninstall(): Boolean;
 begin
   Result := True;
