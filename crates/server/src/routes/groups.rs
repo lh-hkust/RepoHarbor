@@ -25,6 +25,12 @@ pub async fn create_group(
         ));
     }
     let db: &dyn ConfigRepository = &*state.config_repo;
+    let roots = db.list_root_directories().await?;
+    if !roots.iter().any(|r| r.id == body.root_id) {
+        return Err(ApiError::BadRequest(
+            "Root directory not found".into(),
+        ));
+    }
     db.create_folder_group(&body.root_id, &body.path).await?;
     Ok(Json(serde_json::json!({"status": "ok"})))
 }
