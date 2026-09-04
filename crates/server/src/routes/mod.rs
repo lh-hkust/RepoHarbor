@@ -49,6 +49,10 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         .route("/api/fs/validate", post(filesystem::validate))
         .route("/api/fs/mkdir", post(filesystem::mkdir))
         .route("/api/fs/canonical", get(filesystem::canonical))
+        .route("/api/fs/system-browse", get(filesystem::system_browse))
+        .route("/api/fs/system-validate", post(filesystem::system_validate))
+        .route("/api/fs/system-mkdir", post(filesystem::system_mkdir))
+        .route("/api/fs/system-canonical", get(filesystem::system_canonical))
         .route(
             "/api/items/:id/destinations",
             get(destinations::list_destinations).post(destinations::create_destination),
