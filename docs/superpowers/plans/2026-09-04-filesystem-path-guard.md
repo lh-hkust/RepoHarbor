@@ -565,7 +565,7 @@ git commit -m "feat: add dock_id to validate handler with path validation"
 **Files:**
 - Modify: `crates/server/src/routes/filesystem.rs:70-91` (MkdirBody + mkdir fn)
 
-- [ ] **Step 1: Add dock_id to MkdirBody**
+- [x] **Step 1: Add dock_id to MkdirBody**
 
 ```rust
 #[derive(Deserialize)]
@@ -575,7 +575,7 @@ pub struct MkdirBody {
 }
 ```
 
-- [ ] **Step 2: Modify mkdir handler**
+- [x] **Step 2: Modify mkdir handler**
 
 ```rust
 pub async fn mkdir(
@@ -602,12 +602,12 @@ pub async fn mkdir(
 }
 ```
 
-- [ ] **Step 3: Verify compilation**
+- [x] **Step 3: Verify compilation**
 
 Run: `cargo check`
 Expected: PASS
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add crates/server/src/routes/filesystem.rs
