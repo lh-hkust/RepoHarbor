@@ -1328,16 +1328,16 @@ git commit -m "test: system-level endpoints work without dock_id"
 
 ## Task 25: Full cargo test
 
-- [ ] **Step 1: Run full test suite**
+- [x] **Step 1: Run full test suite**
 
 Run: `cargo test`
 Expected: All tests pass (existing + new)
 
-- [ ] **Step 2: If any tests fail, debug and fix**
+- [x] **Step 2: If any tests fail, debug and fix**
 
 If tests fail, use systematic-debugging skill to find root cause before fixing.
 
-- [ ] **Step 3: Commit any fixes**
+- [x] **Step 3: Commit any fixes** (N/A — no failures)
 
 ```bash
 git add -A
@@ -1348,16 +1348,16 @@ git commit -m "fix: resolve test failures from full test suite"
 
 ## Task 26: Frontend build
 
-- [ ] **Step 1: Run frontend build**
+- [x] **Step 1: Run frontend build**
 
 Run: `npm run build`
 Expected: Build succeeds with no errors
 
-- [ ] **Step 2: If build fails, fix type errors**
+- [x] **Step 2: If build fails, fix type errors** (N/A — build passed)
 
 Common issues: missing `dockId` arguments at call sites that weren't updated.
 
-- [ ] **Step 3: Commit any fixes**
+- [x] **Step 3: Commit any fixes** (N/A — no fixes needed)
 
 ```bash
 git add -A
@@ -1368,14 +1368,14 @@ git commit -m "fix: resolve frontend build errors"
 
 ## Task 27: cargo clippy
 
-- [ ] **Step 1: Run clippy**
+- [x] **Step 1: Run clippy**
 
 Run: `cargo clippy --all-targets`
 Expected: No warnings
 
-- [ ] **Step 2: Fix any clippy warnings**
+- [x] **Step 2: Fix any clippy warnings** (N/A — only pre-existing warnings)
 
-- [ ] **Step 3: Commit fixes**
+- [x] **Step 3: Commit fixes** (N/A — no new warnings)
 
 ```bash
 git add -A

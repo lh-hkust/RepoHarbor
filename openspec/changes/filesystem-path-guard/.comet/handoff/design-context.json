@@ -1,0 +1,19 @@
+{
+  "change": "filesystem-path-guard",
+  "phase": "design",
+  "mode": "compact",
+  "canonical_spec": "openspec",
+  "generated_by": "comet-handoff.sh",
+  "context_hash": "d54979fd1b49fcab2592dc127cfbd4d08c9a7b007cb2c69b0bcc2da86ee4eb15",
+  "files": [
+    { "path": "openspec/changes/filesystem-path-guard/proposal.md", "sha256": "1078b8172858ec582b0d396d2ff6b2fdf1691d6af2c114d2e20c867bf2ec8191" },
+    { "path": "openspec/changes/filesystem-path-guard/design.md", "sha256": "be9ddb92246dc6622f5c203fb6e9c62ab64f83b63f0907af22da0b8e16dd7007" },
+    { "path": "openspec/changes/filesystem-path-guard/tasks.md", "sha256": "d56067ef7ed0abab196a793f5b215e99ea83ebdf268960f813caeedc2f415f4b" },
+    { "path": "openspec/changes/filesystem-path-guard/specs/filesystem-browse/spec.md", "sha256": "56811e239b02bcec7b450c53573b8b55dff75a1873d277f0241ed1fcc77df197" },
+    { "path": "openspec/changes/filesystem-path-guard/specs/filesystem-canonical/spec.md", "sha256": "7107722564f3c290b6bf6e22c484aee4b4b9a51e52e993db14ccc825b43d5ef4" },
+    { "path": "openspec/changes/filesystem-path-guard/specs/filesystem-mkdir/spec.md", "sha256": "8decd131d8714f6ca748d02ac8da947b2cc6e04168a2b9c1b0497c1fec70451a" },
+    { "path": "openspec/changes/filesystem-path-guard/specs/filesystem-path-validation/spec.md", "sha256": "fadc1bdb2da89e28d923d5754487ba47f159fd74b446f1891b68158f4c9808b7" },
+    { "path": "openspec/changes/filesystem-path-guard/specs/filesystem-system-operations/spec.md", "sha256": "6c1be3171a48472eb01757eec14019c7dcc4657bcf9310798ec045fdf319e678" },
+    { "path": "openspec/changes/filesystem-path-guard/specs/filesystem-validate/spec.md", "sha256": "9e648f5029a6519a8fcf18ab8ffea791e5b24fdd1f84e3d8732eafa27e04cfe2" }
+  ]
+}
