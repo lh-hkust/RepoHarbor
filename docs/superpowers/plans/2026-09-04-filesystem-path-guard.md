@@ -279,7 +279,7 @@ git commit -m "refactor: make normalize_path pub for cross-crate access"
 **Files:**
 - Modify: `crates/core/src/paths.rs` (test module)
 
-- [ ] **Step 1: Write tests for prefix mismatch and case-insensitivity**
+- [x] **Step 1: Write tests for prefix mismatch and case-insensitivity**
 
 In `crates/core/src/paths.rs` test module, add:
 
@@ -323,12 +323,12 @@ fn test_is_path_descendant_relative_path() {
 }
 ```
 
-- [ ] **Step 2: Run tests to verify they pass**
+- [x] **Step 2: Run tests to verify they pass**
 
 Run: `cargo test --package repoharbor-core paths`
 Expected: PASS
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add crates/core/src/paths.rs
