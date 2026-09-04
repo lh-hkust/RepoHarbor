@@ -276,3 +276,35 @@ pub async fn system_canonical(
     .map_err(|e| ApiError::Internal(format!("System canonical task failed: {}", e)))?;
     Ok(Json(CanonicalResponse { path: path_str }))
 }
+
+#[derive(Deserialize)]
+pub struct SystemMkdirBody {
+    pub path: String,
+}
+
+pub async fn system_mkdir(
+    Json(body): Json<SystemMkdirBody>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let path = std::path::Path::new(&body.path);
+    if !path.is_absolute() {
+        return Err(ApiError::BadRequest("Path must be absolute".into()));
+    }
+    let path_owned = body.path.clone();
+    let result = tokio::task::spawn_blocking(move || {
+        let path = std::path::Path::new(&path_owned);
+        if path.exists() {
+            if path.is_dir() {
+                return Ok(serde_json::json!({"status": "exists"}));
+            }
+            return Err(ApiError::BadRequest(
+                "Path exists but is not a directory".into(),
+            ));
+        }
+        std::fs::create_dir_all(path)
+            .map_err(|e| ApiError::BadRequest(format!("Failed to create directory: {}", e)))?;
+        Ok(serde_json::json!({"status": "created"}))
+    })
+    .await
+    .map_err(|e| ApiError::Internal(format!("System mkdir task failed: {}", e)))??;
+    Ok(Json(result))
+}
