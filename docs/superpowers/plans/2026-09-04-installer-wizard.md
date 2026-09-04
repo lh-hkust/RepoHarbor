@@ -386,7 +386,7 @@ git commit -m "feat(installer): add postinstall options for run and view readme"
 
 去掉 `--port 8080` 参数。
 
-- [ ] **Step 1: 修改 start.bat**
+- [x] **Step 1: 修改 start.bat**
 
 将第 3 行：
 ```bat
@@ -397,14 +397,14 @@ start "" powershell -WindowStyle Hidden -Command ".\repoharbor-server.exe --port
 start "" powershell -WindowStyle Hidden -Command ".\repoharbor-server.exe"
 ```
 
-- [ ] **Step 2: 验证**
+- [x] **Step 2: 验证**
 
 检查：
 - `--port 8080` 已移除
 - PowerShell 隐藏窗口命令结构完整
 - `cd /d "%~dp0"` 仍在第 2 行
 
-- [ ] **Step 3: 提交**
+- [x] **Step 3: 提交**
 
 ```bash
 git add scripts/installer/start.bat
