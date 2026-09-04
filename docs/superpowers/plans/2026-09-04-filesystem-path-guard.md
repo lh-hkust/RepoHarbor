@@ -682,7 +682,7 @@ git commit -m "feat: add dock_id to canonical handler with path validation"
 **Interfaces:**
 - Produces: `pub async fn system_browse(Query<SystemBrowseQuery>) -> Result<Json<Vec<DirEntry>>, ApiError>`
 
-- [ ] **Step 1: Add SystemBrowseQuery and system_browse handler**
+- [x] **Step 1: Add SystemBrowseQuery and system_browse handler**
 
 ```rust
 #[derive(Deserialize)]
@@ -722,12 +722,12 @@ pub async fn system_browse(
 }
 ```
 
-- [ ] **Step 2: Verify compilation**
+- [x] **Step 2: Verify compilation**
 
 Run: `cargo check`
 Expected: PASS
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add crates/server/src/routes/filesystem.rs
@@ -741,7 +741,7 @@ git commit -m "feat: add system_browse endpoint (no dock boundary check)"
 **Files:**
 - Modify: `crates/server/src/routes/filesystem.rs`
 
-- [ ] **Step 1: Add SystemValidateBody and system_validate handler**
+- [x] **Step 1: Add SystemValidateBody and system_validate handler**
 
 ```rust
 #[derive(Deserialize)]
@@ -770,12 +770,12 @@ pub async fn system_validate(
 }
 ```
 
-- [ ] **Step 2: Verify compilation**
+- [x] **Step 2: Verify compilation**
 
 Run: `cargo check`
 Expected: PASS
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add crates/server/src/routes/filesystem.rs
@@ -789,7 +789,7 @@ git commit -m "feat: add system_validate endpoint (no dock boundary check)"
 **Files:**
 - Modify: `crates/server/src/routes/filesystem.rs`
 
-- [ ] **Step 1: Add SystemCanonicalQuery and system_canonical handler**
+- [x] **Step 1: Add SystemCanonicalQuery and system_canonical handler**
 
 ```rust
 #[derive(Deserialize)]
@@ -823,12 +823,12 @@ pub async fn system_canonical(
 }
 ```
 
-- [ ] **Step 2: Verify compilation**
+- [x] **Step 2: Verify compilation**
 
 Run: `cargo check`
 Expected: PASS
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add crates/server/src/routes/filesystem.rs
@@ -842,7 +842,7 @@ git commit -m "feat: add system_canonical endpoint with normalize_path fallback"
 **Files:**
 - Modify: `crates/server/src/routes/filesystem.rs`
 
-- [ ] **Step 1: Add SystemMkdirBody and system_mkdir handler**
+- [x] **Step 1: Add SystemMkdirBody and system_mkdir handler**
 
 ```rust
 #[derive(Deserialize)]
@@ -878,12 +878,12 @@ pub async fn system_mkdir(
 }
 ```
 
-- [ ] **Step 2: Verify compilation**
+- [x] **Step 2: Verify compilation**
 
 Run: `cargo check`
 Expected: PASS
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add crates/server/src/routes/filesystem.rs
