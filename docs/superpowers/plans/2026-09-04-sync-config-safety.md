@@ -2,6 +2,7 @@
 change: sync-config-safety
 design-doc: docs/superpowers/specs/2026-09-04-sync-config-safety-design.md
 base-ref: 8b4e5495e656bd4b672da9b2b3cac649a95f1a96
+archived-with: 2026-09-04-sync-config-safety
 ---
 
 # sync-config-safety 实施计划
