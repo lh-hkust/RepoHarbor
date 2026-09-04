@@ -1047,7 +1047,7 @@ git commit -m "refactor: SettingsView uses system-level filesystem API"
 **Interfaces:**
 - Consumes: axum test utilities, `AppState`, `DockRepository`
 
-- [ ] **Step 1: Create test file with dock context valid path tests**
+- [x] **Step 1: Create test file with dock context valid path tests**
 
 Create `crates/server/tests/filesystem_path_guard_test.rs`:
 
@@ -1088,12 +1088,12 @@ async fn test_browse_within_dock() {
 
 **Note:** The test setup depends on the project's existing test infrastructure. Check `crates/server/tests/` for existing test patterns and adapt accordingly.
 
-- [ ] **Step 2: Run test to verify it passes**
+- [x] **Step 2: Run test to verify it passes**
 
 Run: `cargo test filesystem_path_guard_test`
 Expected: PASS
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add crates/server/tests/filesystem_path_guard_test.rs
@@ -1107,7 +1107,7 @@ git commit -m "test: dock context valid path access (browse/validate/mkdir/canon
 **Files:**
 - Modify: `crates/server/tests/filesystem_path_guard_test.rs`
 
-- [ ] **Step 1: Add tests for path traversal rejection (403)**
+- [x] **Step 1: Add tests for path traversal rejection (403)**
 
 ```rust
 #[tokio::test]
@@ -1157,12 +1157,12 @@ async fn test_mkdir_outside_dock() {
 }
 ```
 
-- [ ] **Step 2: Run tests**
+- [x] **Step 2: Run tests**
 
 Run: `cargo test filesystem_path_guard_test`
 Expected: PASS
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add crates/server/tests/filesystem_path_guard_test.rs
@@ -1176,7 +1176,7 @@ git commit -m "test: path traversal rejection returns 403"
 **Files:**
 - Modify: `crates/server/tests/filesystem_path_guard_test.rs`
 
-- [ ] **Step 1: Add tests for 400 errors**
+- [x] **Step 1: Add tests for 400 errors**
 
 ```rust
 #[tokio::test]
@@ -1235,12 +1235,12 @@ async fn test_browse_relative_path() {
 }
 ```
 
-- [ ] **Step 2: Run tests**
+- [x] **Step 2: Run tests**
 
 Run: `cargo test filesystem_path_guard_test`
 Expected: PASS
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add crates/server/tests/filesystem_path_guard_test.rs
@@ -1254,7 +1254,7 @@ git commit -m "test: missing dock_id, empty path, relative path return 400"
 **Files:**
 - Modify: `crates/server/tests/filesystem_path_guard_test.rs`
 
-- [ ] **Step 1: Add tests for system-level endpoints**
+- [x] **Step 1: Add tests for system-level endpoints**
 
 ```rust
 #[tokio::test]
@@ -1312,12 +1312,12 @@ async fn test_system_canonical_nonexistent() {
 }
 ```
 
-- [ ] **Step 2: Run tests**
+- [x] **Step 2: Run tests**
 
 Run: `cargo test filesystem_path_guard_test`
 Expected: PASS
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add crates/server/tests/filesystem_path_guard_test.rs
