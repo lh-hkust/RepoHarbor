@@ -13,8 +13,8 @@
 
 ## 3. Windows 安装器增强 — 安装完成选项
 
-- [ ] 3.1 在 `scripts/installer/repoharbor.iss` 的 `[Run]` 段添加 `postinstall` 项："立即运行 RepoHarbor"（默认勾选，启动 `start.bat`），验证完成页面显示复选框
-- [ ] 3.2 在 `[Run]` 段添加 `postinstall` 项："查看说明文档"（默认不勾选，打开 `README.txt`），验证完成页面显示复选框
+- [x] 3.1 在 `scripts/installer/repoharbor.iss` 的 `[Run]` 段添加 `postinstall` 项："立即运行 RepoHarbor"（默认勾选，启动 `start.bat`），验证完成页面显示复选框
+- [x] 3.2 在 `[Run]` 段添加 `postinstall` 项："查看说明文档"（默认不勾选，打开 `README.txt`），验证完成页面显示复选框
 - [ ] 3.3 验证同时勾选两项时安装器同时启动服务和打开 README.txt
 
 ## 4. Windows 安装器增强 — 安装权限与路径
