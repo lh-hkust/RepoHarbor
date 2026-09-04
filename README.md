@@ -39,6 +39,16 @@ Synchronizing never starts without a preview. Mirror mode may remove files absen
 2. Run the executable
 3. Open `http://localhost:8080`
 
+### Windows Installer
+
+The Windows setup wizard (`*-setup.exe`) provides:
+
+- **Per-user installation** — no UAC prompt, installs to `%LOCALAPPDATA%\Programs\RepoHarbor`
+- **Path memory** — upgrades automatically reuse the previous install path
+- **Auto mode detection** — automatically detects new vs. upgrade installation
+- **Port conflict check** — warns if port 8080 is in use before installing
+- **Post-install options** — "Run RepoHarbor" and "View README" checkboxes
+
 → See [Getting Started](docs/tutorials/getting-started.md) for detailed installation.
 
 ## Built With
