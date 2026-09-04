@@ -346,7 +346,7 @@ git commit -m "feat(installer): add PrepareToInstall and InitializeSetup for pro
 
 在 [Run] 段现有的数据目录初始化行之后，添加两个 postinstall 项。
 
-- [ ] **Step 1: 添加 postinstall 项**
+- [x] **Step 1: 添加 postinstall 项**
 
 在 `[Run]` 段的 `Filename: "{cmd}"; Parameters: ...` 行之后添加：
 
@@ -356,7 +356,7 @@ Filename: "{app}\start.bat"; Description: "立即运行 RepoHarbor"; Flags: post
 Filename: "{app}\README.txt"; Description: "查看说明文档"; Flags: postinstall nowait skipifsilent shellexec
 ```
 
-- [ ] **Step 2: 验证**
+- [x] **Step 2: 验证**
 
 检查：
 - `postinstall` 标志已添加
@@ -364,7 +364,7 @@ Filename: "{app}\README.txt"; Description: "查看说明文档"; Flags: postinst
 - `nowait` 标志确保不等待
 - `skipifsilent` 标志确保静默安装时不执行
 
-- [ ] **Step 3: 提交**
+- [x] **Step 3: 提交**
 
 ```bash
 git add scripts/installer/repoharbor.iss
