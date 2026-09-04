@@ -31,13 +31,13 @@
 
 ## 5. 前端 API 客户端适配
 
-- [ ] 5.1 修改 `frontend/src/api.ts`：`browse` 函数追加 `dockId` 参数并传递 `dock_id` 查询参数；`validate` 函数追加 `dockId` 参数并在 body 中添加 `dock_id` 字段；`mkdir` 函数追加 `dockId` 参数并在 body 中添加 `dock_id` 字段；`canonicalize` 函数追加 `dockId` 参数并传递 `dock_id` 查询参数。验证：`npm run build` 构建通过
-- [ ] 5.2 在 `frontend/src/api.ts` 中新增 4 个系统级 API 函数：`systemBrowse(path)`、`systemValidate(path)`、`systemCanonical(path)`、`systemMkdir(path)`。验证：`npm run build` 构建通过
+- [x] 5.1 修改 `frontend/src/api.ts`：`browse` 函数追加 `dockId` 参数并传递 `dock_id` 查询参数；`validate` 函数追加 `dockId` 参数并在 body 中添加 `dock_id` 字段；`mkdir` 函数追加 `dockId` 参数并在 body 中添加 `dock_id` 字段；`canonicalize` 函数追加 `dockId` 参数并传递 `dock_id` 查询参数。验证：`npm run build` 构建通过
+- [x] 5.2 在 `frontend/src/api.ts` 中新增 4 个系统级 API 函数：`systemBrowse(path)`、`systemValidate(path)`、`systemCanonical(path)`、`systemMkdir(path)`。验证：`npm run build` 构建通过
 
 ## 6. 前端组件适配
 
-- [ ] 6.1 修改 `frontend/src/components/FolderPickerModal.tsx`：将 `api.browse` 改为 `api.systemBrowse`；将 `api.canonicalize` 改为 `api.systemCanonical`；将 `api.mkdir` 改为 `api.systemMkdir`。验证：`npm run build` 构建通过
-- [ ] 6.2 修改 `frontend/src/components/SettingsView.tsx`：dock 创建/编辑时将 `api.validate` 改为 `api.systemValidate`；将 `api.browse` 改为 `api.systemBrowse`。验证：`npm run build` 构建通过
+- [x] 6.1 修改 `frontend/src/components/FolderPickerModal.tsx`：将 `api.browse` 改为 `api.systemBrowse`；将 `api.canonicalize` 改为 `api.systemCanonical`；将 `api.mkdir` 改为 `api.systemMkdir`。验证：`npm run build` 构建通过
+- [x] 6.2 修改 `frontend/src/components/SettingsView.tsx`：dock 创建/编辑时将 `api.validate` 改为 `api.systemValidate`；将 `api.browse` 改为 `api.systemBrowse`。验证：`npm run build` 构建通过
 
 ## 7. 集成测试
 
