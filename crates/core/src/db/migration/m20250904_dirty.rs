@@ -4,6 +4,7 @@ use sea_orm_migration::prelude::*;
 enum SyncItems {
     Table,
     Dirty,
+    DirtyOldPath,
 }
 
 pub struct M20250904Dirty;
@@ -29,10 +30,30 @@ impl MigrationTrait for M20250904Dirty {
                     )
                     .to_owned(),
             )
+            .await?;
+        manager
+            .alter_table(
+                Table::alter()
+                    .table(SyncItems::Table)
+                    .add_column(
+                        ColumnDef::new(SyncItems::DirtyOldPath)
+                            .text()
+                            .null(),
+                    )
+                    .to_owned(),
+            )
             .await
     }
 
     async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        manager
+            .alter_table(
+                Table::alter()
+                    .table(SyncItems::Table)
+                    .drop_column(SyncItems::DirtyOldPath)
+                    .to_owned(),
+            )
+            .await?;
         manager
             .alter_table(
                 Table::alter()

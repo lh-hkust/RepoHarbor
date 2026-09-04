@@ -55,6 +55,7 @@ async fn test_sync_item_crud() {
             local_path_override: None,
             sync_frequency: None,
             dirty: false,
+            dirty_old_path: None,
         })
         .await
         .unwrap();
@@ -116,6 +117,7 @@ async fn test_destination_direct_count() {
             local_path_override: None,
             sync_frequency: None,
             dirty: false,
+            dirty_old_path: None,
         })
         .await
         .unwrap();
@@ -186,6 +188,7 @@ async fn test_cascade_delete() {
             local_path_override: None,
             sync_frequency: None,
             dirty: false,
+            dirty_old_path: None,
         })
         .await
         .unwrap();
@@ -239,6 +242,7 @@ async fn setup_item(db: &TestDb) -> (Dock, GitRepository, SyncItem) {
             local_path_override: None,
             sync_frequency: None,
             dirty: false,
+            dirty_old_path: None,
         })
         .await
         .unwrap();
@@ -414,6 +418,7 @@ async fn test_cleanup_tasks_with_filter_by_dock() {
             local_path_override: None,
             sync_frequency: None,
             dirty: false,
+            dirty_old_path: None,
         })
         .await
         .unwrap();
@@ -603,6 +608,7 @@ async fn test_new_sync_item_dirty_defaults_false() {
             local_path_override: None,
             sync_frequency: None,
             dirty: false,
+            dirty_old_path: None,
         })
         .await
         .unwrap();
@@ -619,7 +625,7 @@ async fn test_mark_dirty() {
 
     assert!(!item.dirty, "item should start with dirty=false");
 
-    db.sync_item_repo.mark_dirty(&item.id).await.unwrap();
+    db.sync_item_repo.mark_dirty(&item.id, None).await.unwrap();
 
     let fetched = db.sync_item_repo.get(&item.id).await.unwrap().unwrap();
     assert!(fetched.dirty, "item should have dirty=true after mark_dirty");
@@ -630,7 +636,7 @@ async fn test_clear_dirty() {
     let db = setup_test_db().await;
     let (_dock, _repo, item) = setup_item(&db).await;
 
-    db.sync_item_repo.mark_dirty(&item.id).await.unwrap();
+    db.sync_item_repo.mark_dirty(&item.id, None).await.unwrap();
     let fetched = db.sync_item_repo.get(&item.id).await.unwrap().unwrap();
     assert!(fetched.dirty, "item should have dirty=true after mark_dirty");
 
@@ -651,7 +657,7 @@ async fn test_dangerous_field_branch_marks_dirty() {
     let has_dangerous = patch.has_dangerous_fields();
     let _updated = db.sync_item_repo.update(&item.id, patch).await.unwrap();
     if has_dangerous {
-        db.sync_item_repo.mark_dirty(&item.id).await.unwrap();
+        db.sync_item_repo.mark_dirty(&item.id, None).await.unwrap();
     }
 
     let fetched = db.sync_item_repo.get(&item.id).await.unwrap().unwrap();
@@ -670,7 +676,7 @@ async fn test_dangerous_field_mirror_marks_dirty() {
     let has_dangerous = patch.has_dangerous_fields();
     let _updated = db.sync_item_repo.update(&item.id, patch).await.unwrap();
     if has_dangerous {
-        db.sync_item_repo.mark_dirty(&item.id).await.unwrap();
+        db.sync_item_repo.mark_dirty(&item.id, None).await.unwrap();
     }
 
     let fetched = db.sync_item_repo.get(&item.id).await.unwrap().unwrap();
@@ -689,7 +695,7 @@ async fn test_non_dangerous_field_sync_frequency_no_dirty() {
     let has_dangerous = patch.has_dangerous_fields();
     let _updated = db.sync_item_repo.update(&item.id, patch).await.unwrap();
     if has_dangerous {
-        db.sync_item_repo.mark_dirty(&item.id).await.unwrap();
+        db.sync_item_repo.mark_dirty(&item.id, None).await.unwrap();
     }
 
     let fetched = db.sync_item_repo.get(&item.id).await.unwrap().unwrap();
@@ -708,7 +714,7 @@ async fn test_non_dangerous_field_proxy_no_dirty() {
     let has_dangerous = patch.has_dangerous_fields();
     let _updated = db.sync_item_repo.update(&item.id, patch).await.unwrap();
     if has_dangerous {
-        db.sync_item_repo.mark_dirty(&item.id).await.unwrap();
+        db.sync_item_repo.mark_dirty(&item.id, None).await.unwrap();
     }
 
     let fetched = db.sync_item_repo.get(&item.id).await.unwrap().unwrap();
@@ -729,7 +735,7 @@ async fn test_multiple_dangerous_fields_marks_dirty() {
     let has_dangerous = patch.has_dangerous_fields();
     let _updated = db.sync_item_repo.update(&item.id, patch).await.unwrap();
     if has_dangerous {
-        db.sync_item_repo.mark_dirty(&item.id).await.unwrap();
+        db.sync_item_repo.mark_dirty(&item.id, None).await.unwrap();
     }
 
     let fetched = db.sync_item_repo.get(&item.id).await.unwrap().unwrap();

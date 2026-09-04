@@ -841,11 +841,10 @@ impl InMemoryTaskManagerRef {
                 );
             }
             DirtyCleanupAction::DeletePath => {
-                let dest_path = crate::paths::resolve_dest_path(&dock, &repo, &item);
+                let old_path = item.dirty_old_path.clone();
                 let item_id = item.id.clone();
-                let dest_path_clone = dest_path.clone();
                 let cleanup_result = tokio::task::spawn_blocking(move || {
-                    perform_dirty_path_cleanup(&dest_path_clone)
+                    perform_dirty_path_cleanup(old_path)
                 })
                 .await;
                 match cleanup_result {
@@ -1747,14 +1746,17 @@ fn decide_dirty_cleanup(dirty: bool, mirror: bool) -> DirtyCleanupAction {
     }
 }
 
-/// Performs filesystem cleanup of the destination path.
-/// Returns Ok(()) if the path was removed or didn't exist.
-/// Returns Err if removal failed.
-fn perform_dirty_path_cleanup(dest_path: &std::path::Path) -> std::io::Result<()> {
-    if dest_path.exists() {
-        std::fs::remove_dir_all(dest_path)
-    } else {
-        Ok(())
+fn perform_dirty_path_cleanup(old_path: Option<String>) -> std::io::Result<()> {
+    match old_path {
+        Some(path) => {
+            let p = std::path::Path::new(&path);
+            if p.exists() {
+                std::fs::remove_dir_all(p)
+            } else {
+                Ok(())
+            }
+        }
+        None => Ok(()),
     }
 }
 
@@ -1850,7 +1852,7 @@ mod tests {
         std::fs::create_dir(&test_dir).unwrap();
         std::fs::write(test_dir.join("file.txt"), "content").unwrap();
 
-        perform_dirty_path_cleanup(&test_dir).unwrap();
+        perform_dirty_path_cleanup(Some(test_dir.to_string_lossy().to_string())).unwrap();
         assert!(!test_dir.exists());
     }
 
@@ -1859,7 +1861,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let non_existent = tmp.path().join("does_not_exist");
 
-        perform_dirty_path_cleanup(&non_existent).unwrap();
+        perform_dirty_path_cleanup(Some(non_existent.to_string_lossy().to_string())).unwrap();
     }
 
     #[test]
@@ -1868,7 +1870,13 @@ mod tests {
         let file_path = tmp.path().join("not_a_dir.txt");
         std::fs::write(&file_path, "hello").unwrap();
 
-        let result = perform_dirty_path_cleanup(&file_path);
+        let result = perform_dirty_path_cleanup(Some(file_path.to_string_lossy().to_string()));
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_perform_dirty_path_cleanup_none_skips() {
+        let result = perform_dirty_path_cleanup(None);
+        assert!(result.is_ok());
     }
 }

@@ -44,6 +44,7 @@ pub async fn create_item(
             local_path_override: None,
             sync_frequency: req.sync_frequency,
             dirty: false,
+            dirty_old_path: None,
         })
         .await?;
     Ok(Json(item))
@@ -88,9 +89,24 @@ pub async fn update_item(
 ) -> Result<Json<SyncItem>, ApiError> {
     let db = &*state.sync_item_repo;
     let has_dangerous = patch.has_dangerous_fields();
-    let updated = db.update(&id, patch).await?;
+
+    let old_path = if has_dangerous {
+        let existing = SyncItemRepository::get(db, &id)
+            .await?
+            .ok_or_else(|| ApiError::NotFound(format!("Item {} not found", id)))?;
+        compute_local_path(&*state.dock_repo, &*state.git_repo, &existing)
+            .await
+            .ok()
+    } else {
+        None
+    };
+
+    let mut updated = db.update(&id, patch).await?;
     if has_dangerous {
-        db.mark_dirty(&id).await?;
+        if let Err(e) = db.mark_dirty(&id, old_path).await {
+            tracing::error!(item_id = %id, error = %e, "failed to mark dirty after update");
+        }
+        updated.dirty = true;
     }
     Ok(Json(updated))
 }
@@ -308,7 +324,7 @@ fn collect_dangerous_fields(patch: &ItemPatch) -> Vec<String> {
     fields
 }
 
-pub fn compute_config_preview(
+pub async fn compute_config_preview(
     dock: &Dock,
     repo: &GitRepository,
     item: &SyncItem,
@@ -339,11 +355,11 @@ pub fn compute_config_preview(
     } else {
         None
     };
-    let orphan_path_exists = orphan_path
-        .as_ref()
-        .map(|p| std::path::Path::new(p).exists())
-        .unwrap_or(false);
-    let new_path_exists = std::path::Path::new(&new_path_str).exists();
+    let orphan_path_exists = match &orphan_path {
+        Some(p) => tokio::fs::try_exists(p).await.unwrap_or(false),
+        None => false,
+    };
+    let new_path_exists = tokio::fs::try_exists(&new_path_str).await.unwrap_or(false);
 
     ConfigPreviewResult {
         has_impact,
@@ -377,7 +393,7 @@ pub async fn config_preview(
         .await?
         .ok_or_else(|| ApiError::NotFound(format!("Repository {} not found", item.repo_id)))?;
 
-    Ok(Json(compute_config_preview(&dock, &repo, &item, &patch)))
+    Ok(Json(compute_config_preview(&dock, &repo, &item, &patch).await))
 }
 
 #[cfg(test)]
@@ -412,32 +428,33 @@ mod tests {
         }
     }
 
-    fn make_item() -> SyncItem {
-        SyncItem {
-            id: "item-1".to_string(),
-            repo_id: "repo-1".to_string(),
-            dock_id: "dock-1".to_string(),
-            item_type: "repo".to_string(),
-            branch: "main".to_string(),
-            source_path: "/".to_string(),
-            mirror: false,
-            proxy: None,
-            exclude_patterns: vec![],
-            release_filter: None,
-            local_path_override: None,
-            sync_frequency: None,
-            last_status: None,
-            last_synced_at: None,
-            last_commit: None,
-            created_at: Utc::now(),
-            updated_at: Utc::now(),
-            current_state: "idle".to_string(),
-            dirty: false,
-        }
+fn make_item() -> SyncItem {
+    SyncItem {
+        id: "item-1".to_string(),
+        repo_id: "repo-1".to_string(),
+        dock_id: "dock-1".to_string(),
+        item_type: "repo".to_string(),
+        branch: "main".to_string(),
+        source_path: "/".to_string(),
+        mirror: false,
+        proxy: None,
+        exclude_patterns: vec![],
+        release_filter: None,
+        local_path_override: None,
+        sync_frequency: None,
+        last_status: None,
+        last_synced_at: None,
+        last_commit: None,
+        created_at: Utc::now(),
+        updated_at: Utc::now(),
+        current_state: "idle".to_string(),
+        dirty: false,
+        dirty_old_path: None,
     }
+}
 
-    #[test]
-    fn test_path_change_branch() {
+    #[tokio::test]
+    async fn test_path_change_branch() {
         let dock = make_dock();
         let repo = make_repo();
         let item = make_item();
@@ -445,7 +462,7 @@ mod tests {
             branch: Some("develop".to_string()),
             ..Default::default()
         };
-        let result = compute_config_preview(&dock, &repo, &item, &patch);
+        let result = compute_config_preview(&dock, &repo, &item, &patch).await;
         assert!(result.path_changed);
         assert_eq!(result.change_type, "path_change");
         assert!(result.has_impact);
@@ -455,8 +472,8 @@ mod tests {
         assert!(!result.new_path_exists);
     }
 
-    #[test]
-    fn test_structure_change_mirror() {
+    #[tokio::test]
+    async fn test_structure_change_mirror() {
         let dock = make_dock();
         let repo = make_repo();
         let item = make_item();
@@ -464,7 +481,7 @@ mod tests {
             mirror: Some(true),
             ..Default::default()
         };
-        let result = compute_config_preview(&dock, &repo, &item, &patch);
+        let result = compute_config_preview(&dock, &repo, &item, &patch).await;
         assert!(!result.path_changed);
         assert_eq!(result.change_type, "structure_change");
         assert!(result.has_impact);
@@ -472,8 +489,8 @@ mod tests {
         assert!(result.orphan_path.is_none());
     }
 
-    #[test]
-    fn test_structure_change_exclude_patterns() {
+    #[tokio::test]
+    async fn test_structure_change_exclude_patterns() {
         let dock = make_dock();
         let repo = make_repo();
         let item = make_item();
@@ -481,7 +498,7 @@ mod tests {
             exclude_patterns: Some(vec!["*.tmp".to_string()]),
             ..Default::default()
         };
-        let result = compute_config_preview(&dock, &repo, &item, &patch);
+        let result = compute_config_preview(&dock, &repo, &item, &patch).await;
         assert!(!result.path_changed);
         assert_eq!(result.change_type, "structure_change");
         assert!(result.has_impact);
@@ -490,8 +507,8 @@ mod tests {
             .contains(&"exclude_patterns".to_string()));
     }
 
-    #[test]
-    fn test_structure_change_release_filter() {
+    #[tokio::test]
+    async fn test_structure_change_release_filter() {
         let dock = make_dock();
         let repo = make_repo();
         let item = make_item();
@@ -499,7 +516,7 @@ mod tests {
             release_filter: Some(Some(ReleaseFilter::default())),
             ..Default::default()
         };
-        let result = compute_config_preview(&dock, &repo, &item, &patch);
+        let result = compute_config_preview(&dock, &repo, &item, &patch).await;
         assert!(!result.path_changed);
         assert_eq!(result.change_type, "structure_change");
         assert!(result.has_impact);
@@ -508,8 +525,8 @@ mod tests {
             .contains(&"release_filter".to_string()));
     }
 
-    #[test]
-    fn test_no_impact_safe_fields_only() {
+    #[tokio::test]
+    async fn test_no_impact_safe_fields_only() {
         let dock = make_dock();
         let repo = make_repo();
         let item = make_item();
@@ -518,7 +535,7 @@ mod tests {
             proxy: Some("http://proxy:8080".to_string()),
             ..Default::default()
         };
-        let result = compute_config_preview(&dock, &repo, &item, &patch);
+        let result = compute_config_preview(&dock, &repo, &item, &patch).await;
         assert!(!result.path_changed);
         assert_eq!(result.change_type, "no_impact");
         assert!(!result.has_impact);
@@ -526,21 +543,21 @@ mod tests {
         assert!(result.orphan_path.is_none());
     }
 
-    #[test]
-    fn test_no_impact_empty_patch() {
+    #[tokio::test]
+    async fn test_no_impact_empty_patch() {
         let dock = make_dock();
         let repo = make_repo();
         let item = make_item();
         let patch = ItemPatch::default();
-        let result = compute_config_preview(&dock, &repo, &item, &patch);
+        let result = compute_config_preview(&dock, &repo, &item, &patch).await;
         assert!(!result.path_changed);
         assert_eq!(result.change_type, "no_impact");
         assert!(!result.has_impact);
         assert!(result.dangerous_fields_changed.is_empty());
     }
 
-    #[test]
-    fn test_path_change_local_path_override() {
+    #[tokio::test]
+    async fn test_path_change_local_path_override() {
         let dock = make_dock();
         let repo = make_repo();
         let item = make_item();
@@ -548,7 +565,7 @@ mod tests {
             local_path_override: Some(Some("/custom/path".to_string())),
             ..Default::default()
         };
-        let result = compute_config_preview(&dock, &repo, &item, &patch);
+        let result = compute_config_preview(&dock, &repo, &item, &patch).await;
         assert!(result.path_changed);
         assert_eq!(result.change_type, "path_change");
         assert!(result.has_impact);
@@ -558,8 +575,8 @@ mod tests {
         assert!(result.orphan_path.is_some());
     }
 
-    #[test]
-    fn test_path_change_clear_local_path_override() {
+    #[tokio::test]
+    async fn test_path_change_clear_local_path_override() {
         let dock = make_dock();
         let repo = make_repo();
         let mut item = make_item();
@@ -568,7 +585,7 @@ mod tests {
             local_path_override: Some(None),
             ..Default::default()
         };
-        let result = compute_config_preview(&dock, &repo, &item, &patch);
+        let result = compute_config_preview(&dock, &repo, &item, &patch).await;
         assert!(result.path_changed);
         assert_eq!(result.change_type, "path_change");
         assert!(result
@@ -576,20 +593,20 @@ mod tests {
             .contains(&"local_path_override".to_string()));
     }
 
-    #[test]
-    fn test_old_and_new_path_strings() {
+    #[tokio::test]
+    async fn test_old_and_new_path_strings() {
         let dock = make_dock();
         let repo = make_repo();
         let item = make_item();
         let patch = ItemPatch::default();
-        let result = compute_config_preview(&dock, &repo, &item, &patch);
+        let result = compute_config_preview(&dock, &repo, &item, &patch).await;
         assert!(result.old_path.is_some());
         assert!(result.new_path.is_some());
         assert_eq!(result.old_path, result.new_path);
     }
 
-    #[test]
-    fn test_multiple_dangerous_fields() {
+    #[tokio::test]
+    async fn test_multiple_dangerous_fields() {
         let dock = make_dock();
         let repo = make_repo();
         let item = make_item();
@@ -599,7 +616,7 @@ mod tests {
             exclude_patterns: Some(vec!["*.log".to_string()]),
             ..Default::default()
         };
-        let result = compute_config_preview(&dock, &repo, &item, &patch);
+        let result = compute_config_preview(&dock, &repo, &item, &patch).await;
         assert_eq!(result.dangerous_fields_changed.len(), 3);
         assert!(result.has_impact);
         assert_eq!(result.change_type, "path_change");

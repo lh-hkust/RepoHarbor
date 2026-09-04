@@ -112,6 +112,7 @@ async fn setup_item_with_mirror(state: &Arc<AppState>, mirror: bool) -> (String,
             local_path_override: None,
             sync_frequency: None,
             dirty: false,
+            dirty_old_path: None,
         })
         .await
         .unwrap();
@@ -252,16 +253,20 @@ async fn test_dirty_mirror_cleanup_via_submit_clears_dirty_and_deletes_path() {
     let state = setup_test_state().await;
     let (item_id, _) = setup_item_with_mirror(&state, true).await;
 
-    state.sync_item_repo.mark_dirty(&item_id).await.unwrap();
-
     let item = get_item(&state, &item_id).await;
-    assert_eq!(item.dirty, true);
-    assert_eq!(item.mirror, true);
-
     let dest_path = create_dest_path(&state, &item).await;
     std::fs::create_dir_all(&dest_path).unwrap();
     std::fs::write(dest_path.join("file.txt"), "content").unwrap();
     assert!(dest_path.exists());
+
+    state.sync_item_repo
+        .mark_dirty(&item_id, Some(dest_path.to_string_lossy().to_string()))
+        .await
+        .unwrap();
+
+    let item = get_item(&state, &item_id).await;
+    assert_eq!(item.dirty, true);
+    assert_eq!(item.mirror, true);
 
     let mut rx = state.task_manager.subscribe();
     let task_id = state
@@ -281,7 +286,7 @@ async fn test_dirty_non_mirror_via_submit_keeps_dirty() {
     let state = setup_test_state().await;
     let (item_id, _) = setup_item_with_mirror(&state, false).await;
 
-    state.sync_item_repo.mark_dirty(&item_id).await.unwrap();
+    state.sync_item_repo.mark_dirty(&item_id, None).await.unwrap();
 
     let item = get_item(&state, &item_id).await;
     assert_eq!(item.dirty, true);
@@ -332,18 +337,22 @@ async fn test_cleanup_failure_via_submit_dirty_remains() {
     let state = setup_test_state().await;
     let (item_id, _) = setup_item_with_mirror(&state, true).await;
 
-    state.sync_item_repo.mark_dirty(&item_id).await.unwrap();
-
     let item = get_item(&state, &item_id).await;
-    assert_eq!(item.dirty, true);
-    assert_eq!(item.mirror, true);
-
     let dest_path = create_dest_path(&state, &item).await;
     if let Some(parent) = dest_path.parent() {
         std::fs::create_dir_all(parent).unwrap();
     }
     std::fs::write(&dest_path, "not a directory").unwrap();
     assert!(dest_path.exists());
+
+    state.sync_item_repo
+        .mark_dirty(&item_id, Some(dest_path.to_string_lossy().to_string()))
+        .await
+        .unwrap();
+
+    let item = get_item(&state, &item_id).await;
+    assert_eq!(item.dirty, true);
+    assert_eq!(item.mirror, true);
 
     let mut rx = state.task_manager.subscribe();
     let task_id = state
@@ -384,7 +393,14 @@ async fn test_complete_flow_preview_update_dirty_cleanup() {
     assert_eq!(json["has_impact"].as_bool().unwrap(), true);
     assert_eq!(json["path_changed"].as_bool().unwrap(), true);
 
-    // Step 2: Update item (branch change) — should mark dirty
+    // Step 2: Create content at OLD path (branch="main")
+    let item_before = get_item(&state, &item_id).await;
+    let old_path = create_dest_path(&state, &item_before).await;
+    std::fs::create_dir_all(&old_path).unwrap();
+    std::fs::write(old_path.join("file.txt"), "content").unwrap();
+    assert!(old_path.exists());
+
+    // Step 3: Update item (branch change) — should mark dirty with old_path
     let req = Request::builder()
         .method("PATCH")
         .uri(&format!("/api/sync-items/{}", item_id))
@@ -398,14 +414,13 @@ async fn test_complete_flow_preview_update_dirty_cleanup() {
     let item = get_item(&state, &item_id).await;
     assert_eq!(item.branch, "develop");
     assert_eq!(item.dirty, true, "dirty should be true after dangerous field change");
+    assert_eq!(item.dirty_old_path, Some(old_path.to_string_lossy().to_string()));
 
-    // Step 3: Create dest path content at current (updated) path
-    let dest_path = create_dest_path(&state, &item).await;
-    std::fs::create_dir_all(&dest_path).unwrap();
-    std::fs::write(dest_path.join("file.txt"), "content").unwrap();
-    assert!(dest_path.exists());
+    // Step 4: Verify NEW path is different and does NOT exist yet
+    let new_path = create_dest_path(&state, &item).await;
+    assert_ne!(old_path, new_path, "old and new paths should differ");
 
-    // Step 4: Trigger cleanup via task submit (Phase 0 dirty cleanup runs before git clone)
+    // Step 5: Trigger cleanup via task submit (Phase 0 dirty cleanup runs before git clone)
     let mut rx = state.task_manager.subscribe();
     let task_id = state
         .task_manager
@@ -414,8 +429,9 @@ async fn test_complete_flow_preview_update_dirty_cleanup() {
         .unwrap();
     wait_for_phase0(&mut rx, &task_id).await;
 
-    // Step 5: Verify dirty cleared and path deleted
+    // Step 6: Verify OLD path is deleted (orphan cleanup)
     let item_after = get_item(&state, &item_id).await;
     assert_eq!(item_after.dirty, false, "dirty should be cleared after cleanup");
-    assert!(!dest_path.exists(), "dest path should be deleted by cleanup");
+    assert!(!old_path.exists(), "OLD path should be deleted by orphan cleanup");
+    assert!(!new_path.exists(), "NEW path should NOT be pre-deleted by cleanup");
 }
