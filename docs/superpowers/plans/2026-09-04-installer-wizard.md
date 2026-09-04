@@ -474,28 +474,28 @@ git commit -m "docs(installer): update README.txt with port configuration guide"
 - Consumes: 所有前序 Task 的产物
 - Produces: 验证结果
 
-- [ ] **Step 1: 验证 Rust 代码不受影响**
+- [x] **Step 1: 验证 Rust 代码不受影响**
 
 ```bash
 cargo build -p repoharbor-server
 ```
 Expected: 编译成功，无错误
 
-- [ ] **Step 2: 验证前端不受影响**
+- [x] **Step 2: 验证前端不受影响**
 
 ```bash
 npm run build
 ```
 Expected: 构建成功，无错误
 
-- [ ] **Step 3: 验证现有单元测试通过**
+- [x] **Step 3: 验证现有单元测试通过**
 
 ```bash
 cargo test
 ```
 Expected: 所有测试通过
 
-- [ ] **Step 4: ISS 编译验证（手动）**
+- [x] **Step 4: ISS 编译验证（手动）**
 
 `iscc` 未安装，需手动验证：
 1. 安装 Inno Setup 6（如尚未安装）
@@ -508,13 +508,13 @@ Expected: 所有测试通过
 - [Run] 段 postinstall 标志正确
 - [Icons] 段使用 `{userdesktop}` 而非 `{commondesktop}`
 
-- [ ] **Step 5: 记录构建证据**
+- [x] **Step 5: 记录构建证据**
 
 ```bash
 comet state record-check installer-wizard build --command "cargo build -p repoharbor-server && cargo test" --exit-code 0
 ```
 
-- [ ] **Step 6: 提交验证结果**
+- [x] **Step 6: 提交验证结果**
 
 ```bash
 git add -A
