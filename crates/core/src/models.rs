@@ -505,3 +505,16 @@ pub struct DockUpdateResponse {
     pub dock: Dock,
     pub migration_summary: Option<MigrationSummary>,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ConfigPreviewResult {
+    pub has_impact: bool,
+    pub old_path: Option<String>,
+    pub new_path: Option<String>,
+    pub path_changed: bool,
+    pub orphan_path: Option<String>,
+    pub orphan_path_exists: bool,
+    pub new_path_exists: bool,
+    pub dangerous_fields_changed: Vec<String>,
+    pub change_type: String,
+}
