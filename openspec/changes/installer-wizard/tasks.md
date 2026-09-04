@@ -24,7 +24,7 @@
 
 ## 5. 启动脚本端口可配置
 
-- [ ] 5.1 修改 `scripts/installer/start.bat`，去掉 `--port 8080` 参数，改为 `repoharbor-server.exe`（不传端口），验证服务正常启动并使用默认或设置中的端口
+- [x] 5.1 修改 `scripts/installer/start.bat`，去掉 `--port 8080` 参数，改为 `repoharbor-server.exe`（不传端口），验证服务正常启动并使用默认或设置中的端口
 - [ ] 5.2 验证通过 Web UI 修改 `listen_port` 后重启服务，`start.bat` 启动的服务使用新端口
 
 ## 6. 文档更新
