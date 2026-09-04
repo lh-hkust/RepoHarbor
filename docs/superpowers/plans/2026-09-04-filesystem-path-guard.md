@@ -897,7 +897,7 @@ git commit -m "feat: add system_mkdir endpoint (no dock boundary check)"
 **Files:**
 - Modify: `crates/server/src/routes/mod.rs:48-51` (add 4 routes)
 
-- [ ] **Step 1: Add 4 system-level routes to create_router**
+- [x] **Step 1: Add 4 system-level routes to create_router**
 
 In `crates/server/src/routes/mod.rs`, after the existing filesystem routes (line 51), add:
 
@@ -908,12 +908,12 @@ In `crates/server/src/routes/mod.rs`, after the existing filesystem routes (line
 .route("/api/fs/system-canonical", get(filesystem::system_canonical))
 ```
 
-- [ ] **Step 2: Verify compilation**
+- [x] **Step 2: Verify compilation**
 
 Run: `cargo check`
 Expected: PASS
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add crates/server/src/routes/mod.rs
