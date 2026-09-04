@@ -1,4 +1,5 @@
 use async_trait::async_trait;
+use sea_orm::prelude::Expr;
 use sea_orm::*;
 
 use crate::db::entity::dock;
@@ -309,6 +310,24 @@ impl SyncItemRepository for SyncItemRepo {
         active.current_state = Set(state.to_string());
         active.updated_at = Set(Some(now));
         active.update(&self.db).await?;
+        Ok(())
+    }
+
+    async fn mark_dirty(&self, id: &str) -> Result<(), DbError> {
+        sync_item::Entity::update_many()
+            .filter(sync_item::Column::Id.eq(id))
+            .col_expr(sync_item::Column::Dirty, Expr::value(true))
+            .exec(&self.db)
+            .await?;
+        Ok(())
+    }
+
+    async fn clear_dirty(&self, id: &str) -> Result<(), DbError> {
+        sync_item::Entity::update_many()
+            .filter(sync_item::Column::Id.eq(id))
+            .col_expr(sync_item::Column::Dirty, Expr::value(false))
+            .exec(&self.db)
+            .await?;
         Ok(())
     }
 }

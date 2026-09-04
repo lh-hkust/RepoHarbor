@@ -611,3 +611,127 @@ async fn test_new_sync_item_dirty_defaults_false() {
     let fetched = db.sync_item_repo.get(&item.id).await.unwrap().unwrap();
     assert!(!fetched.dirty, "fetched sync item should have dirty=false");
 }
+
+#[tokio::test]
+async fn test_mark_dirty() {
+    let db = setup_test_db().await;
+    let (_dock, _repo, item) = setup_item(&db).await;
+
+    assert!(!item.dirty, "item should start with dirty=false");
+
+    db.sync_item_repo.mark_dirty(&item.id).await.unwrap();
+
+    let fetched = db.sync_item_repo.get(&item.id).await.unwrap().unwrap();
+    assert!(fetched.dirty, "item should have dirty=true after mark_dirty");
+}
+
+#[tokio::test]
+async fn test_clear_dirty() {
+    let db = setup_test_db().await;
+    let (_dock, _repo, item) = setup_item(&db).await;
+
+    db.sync_item_repo.mark_dirty(&item.id).await.unwrap();
+    let fetched = db.sync_item_repo.get(&item.id).await.unwrap().unwrap();
+    assert!(fetched.dirty, "item should have dirty=true after mark_dirty");
+
+    db.sync_item_repo.clear_dirty(&item.id).await.unwrap();
+    let fetched = db.sync_item_repo.get(&item.id).await.unwrap().unwrap();
+    assert!(!fetched.dirty, "item should have dirty=false after clear_dirty");
+}
+
+#[tokio::test]
+async fn test_dangerous_field_branch_marks_dirty() {
+    let db = setup_test_db().await;
+    let (_dock, _repo, item) = setup_item(&db).await;
+
+    let patch = ItemPatch {
+        branch: Some("develop".to_string()),
+        ..Default::default()
+    };
+    let has_dangerous = patch.has_dangerous_fields();
+    let _updated = db.sync_item_repo.update(&item.id, patch).await.unwrap();
+    if has_dangerous {
+        db.sync_item_repo.mark_dirty(&item.id).await.unwrap();
+    }
+
+    let fetched = db.sync_item_repo.get(&item.id).await.unwrap().unwrap();
+    assert!(fetched.dirty, "dirty should be true after updating branch");
+}
+
+#[tokio::test]
+async fn test_dangerous_field_mirror_marks_dirty() {
+    let db = setup_test_db().await;
+    let (_dock, _repo, item) = setup_item(&db).await;
+
+    let patch = ItemPatch {
+        mirror: Some(true),
+        ..Default::default()
+    };
+    let has_dangerous = patch.has_dangerous_fields();
+    let _updated = db.sync_item_repo.update(&item.id, patch).await.unwrap();
+    if has_dangerous {
+        db.sync_item_repo.mark_dirty(&item.id).await.unwrap();
+    }
+
+    let fetched = db.sync_item_repo.get(&item.id).await.unwrap().unwrap();
+    assert!(fetched.dirty, "dirty should be true after updating mirror");
+}
+
+#[tokio::test]
+async fn test_non_dangerous_field_sync_frequency_no_dirty() {
+    let db = setup_test_db().await;
+    let (_dock, _repo, item) = setup_item(&db).await;
+
+    let patch = ItemPatch {
+        sync_frequency: Some("hourly".to_string()),
+        ..Default::default()
+    };
+    let has_dangerous = patch.has_dangerous_fields();
+    let _updated = db.sync_item_repo.update(&item.id, patch).await.unwrap();
+    if has_dangerous {
+        db.sync_item_repo.mark_dirty(&item.id).await.unwrap();
+    }
+
+    let fetched = db.sync_item_repo.get(&item.id).await.unwrap().unwrap();
+    assert!(!fetched.dirty, "dirty should be false after updating sync_frequency");
+}
+
+#[tokio::test]
+async fn test_non_dangerous_field_proxy_no_dirty() {
+    let db = setup_test_db().await;
+    let (_dock, _repo, item) = setup_item(&db).await;
+
+    let patch = ItemPatch {
+        proxy: Some("http://proxy:8080".to_string()),
+        ..Default::default()
+    };
+    let has_dangerous = patch.has_dangerous_fields();
+    let _updated = db.sync_item_repo.update(&item.id, patch).await.unwrap();
+    if has_dangerous {
+        db.sync_item_repo.mark_dirty(&item.id).await.unwrap();
+    }
+
+    let fetched = db.sync_item_repo.get(&item.id).await.unwrap().unwrap();
+    assert!(!fetched.dirty, "dirty should be false after updating proxy");
+}
+
+#[tokio::test]
+async fn test_multiple_dangerous_fields_marks_dirty() {
+    let db = setup_test_db().await;
+    let (_dock, _repo, item) = setup_item(&db).await;
+
+    let patch = ItemPatch {
+        branch: Some("develop".to_string()),
+        mirror: Some(true),
+        exclude_patterns: Some(vec!["*.log".to_string()]),
+        ..Default::default()
+    };
+    let has_dangerous = patch.has_dangerous_fields();
+    let _updated = db.sync_item_repo.update(&item.id, patch).await.unwrap();
+    if has_dangerous {
+        db.sync_item_repo.mark_dirty(&item.id).await.unwrap();
+    }
+
+    let fetched = db.sync_item_repo.get(&item.id).await.unwrap().unwrap();
+    assert!(fetched.dirty, "dirty should be true after updating multiple dangerous fields");
+}
