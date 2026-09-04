@@ -62,6 +62,7 @@ export interface SyncItem {
   last_status: string | null; last_synced_at: string | null;
   last_commit: string | null;
   current_state: string;
+  dirty: boolean;
   created_at: string; updated_at: string;
 }
 

@@ -531,6 +531,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                           {getStateBadge(item)}
                           {item.last_synced_at && <span>{t('lastSynced')}: {new Date(item.last_synced_at).toLocaleString()}</span>}
                           {item.mirror && <span className="badge badge-neutral">{t('mirror')}</span>}
+                          {item.dirty && <span className="badge badge-warning">{t('dirtyBadge')}</span>}
                         </div>
                         {showMoveMenu === item.id && (
                           <div className="move-menu" ref={moveMenuRef} onClick={e => e.stopPropagation()}>

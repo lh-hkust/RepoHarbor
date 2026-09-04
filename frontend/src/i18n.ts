@@ -356,6 +356,9 @@ export const translations = {
     configPreviewPathChange: 'Path Change',
     configPreviewStructureChange: 'Structure Change',
     configPreviewNoImpact: 'No Impact',
+
+    // Dirty badge
+    dirtyBadge: 'Needs Cleanup',
   },
 
   zh: {
@@ -713,6 +716,9 @@ export const translations = {
     configPreviewPathChange: '路径变更',
     configPreviewStructureChange: '结构变更',
     configPreviewNoImpact: '无影响',
+
+    // 待清理徽章
+    dirtyBadge: '待清理',
   },
 } as const;
 
