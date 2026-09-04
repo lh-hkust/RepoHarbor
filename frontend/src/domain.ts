@@ -226,6 +226,18 @@ export interface ClassifySummary {
   architectures: string[];
 }
 
+export interface ConfigPreviewResult {
+  has_impact: boolean;
+  old_path: string | null;
+  new_path: string | null;
+  path_changed: boolean;
+  orphan_path: string | null;
+  orphan_path_exists: boolean;
+  new_path_exists: boolean;
+  dangerous_fields_changed: string[];
+  change_type: string;
+}
+
 export interface ClassifyResponse {
   assets: ClassifiedAsset[];
   summary: ClassifySummary;
