@@ -29,7 +29,7 @@
 
 ## 6. 文档更新
 
-- [ ] 6.1 更新 `scripts/installer/README.txt`，补充安装完成选项说明和端口配置说明，验证文档内容准确
+- [x] 6.1 更新 `scripts/installer/README.txt`，补充安装完成选项说明和端口配置说明，验证文档内容准确
 - [ ] 6.2 更新 `README.md` 和 `README.zh-CN.md` 的 Windows 安装说明部分，补充安装模式自动判断和端口冲突检测说明，验证文档内容准确
 
 ## 7. 集成验证

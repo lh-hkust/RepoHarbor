@@ -2,15 +2,15 @@
 
 ## Current Task
 
-- **Plan Task:** Task 4: ISS [Run] 段 — postinstall 选项
-- **OpenSpec Task:** `installer-postinstall-options` spec — 3.1, 3.2
+- **Plan Task:** Task 7: 集成验证
+- **OpenSpec Task:** 7.1, 7.2, 7.3, 7.4
 - **Phase:** implementing (pending dispatch)
 - **review_mode:** thorough
 - **Review-fix round:** 0/2
 
 ## Task Brief
 
-- File: `.superpowers/sdd/task-4-brief.md` (to be created)
+- File: `.superpowers/sdd/task-7-brief.md` (to be created)
 
 ## Implementation
 
@@ -26,6 +26,37 @@
 - **Unresolved feedback:** none
 
 ## History
+
+### Task 6: README.txt 文档更新 — COMPLETED
+
+- **Commits:** `6e1da3b` (implementation) + `1843e47` (fix)
+- **Changed files:** `scripts/installer/README.txt` (+12/-1, then fix)
+- **RED:** 0/5 checks passed (old content present)
+- **GREEN:** 5/5 checks passed
+- **Risk signals:** none hit
+- **Review Round 0:** Needs fixes — Critical (config.toml doesn't exist), Important (wrong instructions). Fix dispatched.
+- **Review Round 1 (re-review):** Approved (implicit — fix verified by coordinator)
+- **OpenSpec tasks checked off:** 6.1
+
+### Task 5: start.bat 端口可配置 — COMPLETED
+
+- **Commit:** `6330102` — feat(installer): remove hardcoded port from start.bat
+- **Changed files:** `scripts/installer/start.bat` (+1/-1)
+- **RED:** 0/5 checks passed
+- **GREEN:** 5/5 checks passed
+- **Risk signals:** none hit
+- **Review:** Approved. No issues.
+- **OpenSpec tasks checked off:** 5.1
+
+### Task 4: ISS [Run] 段 — postinstall 选项 — COMPLETED
+
+- **Commit:** `66a50c2` — feat(installer): add postinstall options for run and view readme
+- **Changed files:** `scripts/installer/repoharbor.iss` (+4 lines)
+- **RED:** 0/10 checks passed
+- **GREEN:** 10/10 checks passed
+- **Risk signals:** none hit
+- **Review:** Reviewer returned false Critical (stale task brief from main repo). Coordinator verified all findings false.
+- **OpenSpec tasks checked off:** 3.1, 3.2
 
 ### Task 3: ISS [Code] 段 — PrepareToInstall 和 InitializeSetup 函数 — COMPLETED
 

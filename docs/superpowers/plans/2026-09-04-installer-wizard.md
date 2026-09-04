@@ -426,7 +426,7 @@ git commit -m "feat(installer): remove hardcoded port from start.bat"
 
 更新 `--port 8080` 引用，补充安装完成选项和端口配置说明。
 
-- [ ] **Step 1: 修改 README.txt**
+- [x] **Step 1: 修改 README.txt**
 
 将第 10 行：
 ```
@@ -447,14 +447,14 @@ The default port is 8080. To change the port:
 3. Restart RepoHarbor for the change to take effect.
 ```
 
-- [ ] **Step 2: 验证**
+- [x] **Step 2: 验证**
 
 检查：
 - `--port 8080` 引用已移除
 - 端口配置说明已添加
 - 文档格式一致
 
-- [ ] **Step 3: 提交**
+- [x] **Step 3: 提交**
 
 ```bash
 git add scripts/installer/README.txt
