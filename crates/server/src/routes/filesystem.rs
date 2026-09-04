@@ -246,3 +246,33 @@ pub async fn system_validate(
     .map_err(|e| ApiError::Internal(format!("System validate task failed: {}", e)))?;
     Ok(Json(ValidateResponse { exists, is_dir, is_readable }))
 }
+
+#[derive(Deserialize)]
+pub struct SystemCanonicalQuery {
+    pub path: String,
+}
+
+pub async fn system_canonical(
+    Query(q): Query<SystemCanonicalQuery>,
+) -> Result<Json<CanonicalResponse>, ApiError> {
+    let path = std::path::Path::new(&q.path);
+    if !path.is_absolute() {
+        return Err(ApiError::BadRequest("Path must be absolute".into()));
+    }
+    let path_owned = q.path.clone();
+    let path_str = tokio::task::spawn_blocking(move || {
+        let path = std::path::Path::new(&path_owned);
+        let canonical = std::fs::canonicalize(path).unwrap_or_else(|_| normalize_path(path));
+        let mut s = canonical.to_string_lossy().to_string();
+        #[cfg(windows)]
+        {
+            if s.starts_with(r"\\?\") {
+                s = s[4..].to_string();
+            }
+        }
+        s
+    })
+    .await
+    .map_err(|e| ApiError::Internal(format!("System canonical task failed: {}", e)))?;
+    Ok(Json(CanonicalResponse { path: path_str }))
+}
