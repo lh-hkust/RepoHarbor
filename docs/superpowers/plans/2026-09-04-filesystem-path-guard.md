@@ -454,7 +454,7 @@ git commit -m "feat: add resolve_dock_root helper"
 - Consumes: `validate_path` from Task 6
 - Produces: modified `browse` handler with `dock_id` parameter
 
-- [ ] **Step 1: Add dock_id to BrowseQuery**
+- [x] **Step 1: Add dock_id to BrowseQuery**
 
 ```rust
 #[derive(Deserialize)]
@@ -464,7 +464,7 @@ pub struct BrowseQuery {
 }
 ```
 
-- [ ] **Step 2: Modify browse handler to use validate_path + spawn_blocking**
+- [x] **Step 2: Modify browse handler to use validate_path + spawn_blocking**
 
 ```rust
 pub async fn browse(
@@ -497,12 +497,12 @@ pub async fn browse(
 }
 ```
 
-- [ ] **Step 3: Verify compilation**
+- [x] **Step 3: Verify compilation**
 
 Run: `cargo check`
 Expected: PASS
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add crates/server/src/routes/filesystem.rs
