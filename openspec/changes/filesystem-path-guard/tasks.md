@@ -16,7 +16,7 @@
 - [x] 2.1 修改 `browse` handler：`BrowseQuery` 新增 `dock_id` 必填字段；调用 `validate_path` 校验路径；改用 `tokio::fs::read_dir` 异步读取目录；使用 `validate_path` 返回的路径。验证：`cargo check` 编译通过
 - [x] 2.2 修改 `validate` handler：`ValidateBody` 新增 `dock_id` 必填字段；调用 `validate_path` 校验路径；改用 `tokio::fs::try_exists` 和 `tokio::fs::metadata` 异步检查。验证：`cargo check` 编译通过
 - [x] 2.3 修改 `mkdir` handler：`MkdirBody` 新增 `dock_id` 必填字段；调用 `validate_path` 校验路径；改用 `tokio::fs::create_dir_all` 异步创建。验证：`cargo check` 编译通过
-- [ ] 2.4 修改 `canonical` handler：`CanonicalQuery` 新增 `dock_id` 必填字段；调用 `validate_path` 校验路径；改用 `tokio::fs::canonicalize` 异步规范化；去除 `\\?\` 和 `\\?\UNC\` 前缀。验证：`cargo check` 编译通过
+- [x] 2.4 修改 `canonical` handler：`CanonicalQuery` 新增 `dock_id` 必填字段；调用 `validate_path` 校验路径；改用 `tokio::fs::canonicalize` 异步规范化；去除 `\\?\` 和 `\\?\UNC\` 前缀。验证：`cargo check` 编译通过
 
 ## 3. 新增系统级端点
 
