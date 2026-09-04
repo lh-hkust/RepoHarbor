@@ -112,3 +112,23 @@ ALTER TABLE sync_items ADD COLUMN dirty INTEGER NOT NULL DEFAULT 0;
 | mirror=true 清理误删用户文件 | mirror 模式语义本身就是"目标与源完全一致"，用户不应手动添加文件；清理前记录日志 |
 | dirty 清理失败阻塞同步 | 清理失败不阻塞，保持 dirty 标记下次重试 |
 | 前端流程变长降低效率 | 仅危险字段触发预览，非危险字段直接提交 |
+
+## 6. Implementation Divergence
+
+以下偏差为有意的范围简化，在验证阶段经用户确认接受：
+
+### 6.1 预览不包含文件级详情
+
+**Spec 要求**：预览结果包含受影响文件数和总大小、孤儿文件列表和总大小、将被覆盖的文件数。
+
+**实际实现**：预览采用纯路径计算对比（见 1.1 节设计决策），不扫描磁盘文件列表。`ConfigPreviewResult` 包含路径级别信息（`orphan_path`、`orphan_path_exists`、`new_path_exists`），但不包含文件计数或大小。
+
+**原因**：文件级扫描在大目录场景下耗时显著，且路径级预览已足够支撑用户决策。后续可通过异步任务补充文件级详情。
+
+### 6.2 清理结果未写入同步报告
+
+**Spec 要求**：同步报告包含清理结果（清理的文件数、释放的空间大小）。
+
+**实际实现**：清理结果仅通过 `tracing::warn/error` 记录到日志，未写入 `SyncResult` 结构体。
+
+**原因**：`SyncResult` 结构体改动影响面较大，且清理日志已足够用于运维排查。后续可在 `SyncResult` 中增加 `cleanup_summary` 字段。
