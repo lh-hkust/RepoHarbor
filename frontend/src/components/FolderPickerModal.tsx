@@ -23,7 +23,7 @@ export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: stri
 
   const canonicalizePath = async (p: string): Promise<string> => {
     try {
-      const res = await api.canonicalize(p);
+      const res = await api.systemCanonical(p);
       return res.path;
     } catch {
       return normalizePath(p);
@@ -34,7 +34,7 @@ export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: stri
     const winMatch = p.match(/^([A-Za-z]:[\\/])/);
     const root = winMatch ? winMatch[1] : '/';
     try {
-      await api.browse(root);
+      await api.systemBrowse(root);
       return true;
     } catch {
       return false;
@@ -44,7 +44,7 @@ export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: stri
   const loadDir = async (p: string) => {
     const normalized = normalizePath(p);
     try {
-      const e = await api.browse(normalized);
+      const e = await api.systemBrowse(normalized);
       setEntries(e.filter((x) => x.is_dir));
       const canonical = await canonicalizePath(normalized);
       setPath(canonical);
@@ -69,7 +69,7 @@ export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: stri
   const handleCreate = async () => {
     setCreating(true);
     try {
-      await api.mkdir(path);
+      await api.systemMkdir(path);
       setNotExist(false);
       setDriveNotExist(false);
       setCreating(false);
@@ -82,7 +82,7 @@ export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: stri
   const handleSelect = async () => {
     const normalized = normalizePath(path);
     try {
-      await api.browse(normalized);
+      await api.systemBrowse(normalized);
       const canonical = await canonicalizePath(normalized);
       onSelect(canonical);
       onClose();
