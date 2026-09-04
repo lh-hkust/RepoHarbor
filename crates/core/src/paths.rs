@@ -203,9 +203,26 @@ pub fn count_files_and_size(path: &Path) -> (u64, u64, bool) {
     }
 }
 
+#[cfg(windows)]
+pub fn strip_verbatim_prefix(path: &Path) -> PathBuf {
+    let s = path.to_string_lossy();
+    if let Some(stripped) = s.strip_prefix(r"\\?\") {
+        PathBuf::from(stripped)
+    } else {
+        path.to_path_buf()
+    }
+}
+
+#[cfg(not(windows))]
+pub fn strip_verbatim_prefix(path: &Path) -> PathBuf {
+    path.to_path_buf()
+}
+
 pub fn is_path_descendant(child: &Path, parent: &Path) -> bool {
     let child = std::fs::canonicalize(child).unwrap_or_else(|_| normalize_path(child));
     let parent = std::fs::canonicalize(parent).unwrap_or_else(|_| normalize_path(parent));
+    let child = strip_verbatim_prefix(&child);
+    let parent = strip_verbatim_prefix(&parent);
     child.starts_with(&parent)
 }
 
@@ -431,5 +448,34 @@ mod tests {
             "symlinked directory should be skipped or not contain files"
         );
         std::fs::remove_dir_all(&tmp).ok();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn test_strip_verbatim_prefix_removes_prefix() {
+        let path = std::path::Path::new(r"\\?\C:\Data\repo");
+        assert_eq!(
+            strip_verbatim_prefix(path),
+            std::path::PathBuf::from(r"C:\Data\repo")
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn test_strip_verbatim_prefix_no_prefix() {
+        let path = std::path::Path::new(r"C:\Data\repo");
+        assert_eq!(
+            strip_verbatim_prefix(path),
+            std::path::PathBuf::from(r"C:\Data\repo")
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn test_strip_verbatim_prefix_descendant_match() {
+        let prefixed = std::path::Path::new(r"\\?\C:\Data\repo\sub");
+        let non_prefixed = std::path::Path::new(r"C:\Data\repo");
+        let stripped = strip_verbatim_prefix(prefixed);
+        assert!(stripped.starts_with(non_prefixed));
     }
 }
