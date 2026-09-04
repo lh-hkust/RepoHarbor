@@ -70,6 +70,7 @@ fn entity_to_sync_item(m: sync_item::Model) -> SyncItem {
         updated_at,
         current_state,
         dirty: m.dirty,
+        dirty_old_path: m.dirty_old_path,
     }
 }
 
@@ -106,6 +107,7 @@ impl SyncItemRepository for SyncItemRepo {
             current_state: Set("idle".to_string()),
             created_at: Set(now),
             dirty: Set(item.dirty),
+            dirty_old_path: Set(None),
         };
         sync_item::Entity::insert(active).exec(&self.db).await?;
 
@@ -313,10 +315,11 @@ impl SyncItemRepository for SyncItemRepo {
         Ok(())
     }
 
-    async fn mark_dirty(&self, id: &str) -> Result<(), DbError> {
+    async fn mark_dirty(&self, id: &str, old_path: Option<String>) -> Result<(), DbError> {
         sync_item::Entity::update_many()
             .filter(sync_item::Column::Id.eq(id))
             .col_expr(sync_item::Column::Dirty, Expr::value(true))
+            .col_expr(sync_item::Column::DirtyOldPath, Expr::value(old_path))
             .exec(&self.db)
             .await?;
         Ok(())
@@ -326,6 +329,7 @@ impl SyncItemRepository for SyncItemRepo {
         sync_item::Entity::update_many()
             .filter(sync_item::Column::Id.eq(id))
             .col_expr(sync_item::Column::Dirty, Expr::value(false))
+            .col_expr(sync_item::Column::DirtyOldPath, Expr::value(Option::<String>::None))
             .exec(&self.db)
             .await?;
         Ok(())

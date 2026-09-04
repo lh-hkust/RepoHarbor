@@ -64,6 +64,7 @@ async fn setup_test_state() -> Arc<AppState> {
             local_path_override: None,
             sync_frequency: None,
             dirty: false,
+            dirty_old_path: None,
         })
         .await
         .unwrap();
