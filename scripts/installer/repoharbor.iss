@@ -12,15 +12,17 @@
 #endif
 
 [Setup]
+AppId={{8A7B3C2D-1E4F-4A5B-9C8D-7E6F5A4B3C2D}
 AppName=RepoHarbor
 AppVersion={#Version}
 AppPublisher=RepoHarbor
 AppPublisherURL=https://github.com/nichuanfang/RepoHarbor
-DefaultDirName={autopf}\RepoHarbor
+DefaultDirName={localappdata}\Programs\RepoHarbor
 DefaultGroupName=RepoHarbor
-PrivilegesRequired=admin
-PrivilegesRequiredOverridesAllowed=dialog
-UsePreviousAppDir=no
+PrivilegesRequired=lowest
+UsePreviousAppDir=yes
+UsePreviousPrivileges=no
+CloseApplications=yes
 OutputDir=..\..\dist
 OutputBaseFilename=repoharbor-v{#Version}-windows-x64-setup
 Compression=lzma2
@@ -46,7 +48,7 @@ Source: "README.txt"; DestDir: "{app}"; Flags: ignoreversion
 [Icons]
 Name: "{group}\RepoHarbor"; Filename: "{app}\start.bat"; IconFilename: "{app}\repoharbor.ico"
 Name: "{group}\Uninstall RepoHarbor"; Filename: "{uninstallexe}"
-Name: "{commondesktop}\RepoHarbor"; Filename: "{app}\start.bat"; IconFilename: "{app}\repoharbor.ico"; Tasks: desktopicon
+Name: "{userdesktop}\RepoHarbor"; Filename: "{app}\start.bat"; IconFilename: "{app}\repoharbor.ico"; Tasks: desktopicon
 
 [Tasks]
 Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "附加选项:"
