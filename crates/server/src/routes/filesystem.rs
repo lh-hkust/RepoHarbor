@@ -185,3 +185,39 @@ pub async fn canonical(
     .map_err(|e| ApiError::Internal(format!("Canonical task failed: {}", e)))??;
     Ok(Json(CanonicalResponse { path: path_str }))
 }
+
+#[derive(Deserialize)]
+pub struct SystemBrowseQuery {
+    pub path: String,
+}
+
+pub async fn system_browse(
+    Query(q): Query<SystemBrowseQuery>,
+) -> Result<Json<Vec<DirEntry>>, ApiError> {
+    let path = std::path::Path::new(&q.path);
+    if !path.is_absolute() {
+        return Err(ApiError::BadRequest("Path must be absolute".into()));
+    }
+    let path_owned = q.path.clone();
+    let entries = tokio::task::spawn_blocking(move || {
+        let path = std::path::Path::new(&path_owned);
+        if !path.exists() || !path.is_dir() {
+            return Err(ApiError::BadRequest(
+                "Path does not exist or is not a directory".into(),
+            ));
+        }
+        let mut entries = Vec::new();
+        for entry in std::fs::read_dir(path).map_err(|e| ApiError::BadRequest(e.to_string()))? {
+            let entry = entry.map_err(|e| ApiError::BadRequest(e.to_string()))?;
+            entries.push(DirEntry {
+                name: entry.file_name().to_string_lossy().to_string(),
+                is_dir: entry.file_type().map(|t| t.is_dir()).unwrap_or(false),
+            });
+        }
+        entries.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        Ok(entries)
+    })
+    .await
+    .map_err(|e| ApiError::Internal(format!("System browse task failed: {}", e)))??;
+    Ok(Json(entries))
+}
