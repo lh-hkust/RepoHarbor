@@ -81,15 +81,16 @@ export function Sidebar() {
           <div className="sidebar-docks">
             <div className="sidebar-docks-title">{t('docksSection')}</div>
             {docks.map(d => (
-              <div
+              <button
                 key={d.id}
+                type="button"
                 className="dock-drop-zone nav-item"
                 onDragOver={handleDragOver}
                 onDragLeave={handleDragLeave}
                 onDrop={e => handleDrop(e, d.id)}
               >
                 {d.name}
-              </div>
+              </button>
             ))}
           </div>
         )}
