@@ -314,3 +314,67 @@ async fn test_system_canonical_nonexistent() {
     let resp = app.oneshot(req).await.unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
 }
+
+#[tokio::test]
+async fn test_validate_outside_dock() {
+    let tmp = std::env::temp_dir().join(format!("rh_test_{}", Uuid::new_v4()));
+    std::fs::create_dir_all(&tmp).unwrap();
+    let dock_root = to_url_path(&tmp);
+    let (app, dock_id) = setup_app_with_dock(&dock_root).await;
+
+    let outside = to_url_path(&std::env::temp_dir());
+    let body = serde_json::json!({"path": outside, "dock_id": dock_id}).to_string();
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/fs/validate")
+        .header("content-type", "application/json")
+        .body(Body::from(body))
+        .unwrap();
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+
+    std::fs::remove_dir_all(&tmp).ok();
+}
+
+#[tokio::test]
+async fn test_canonical_outside_dock() {
+    let tmp = std::env::temp_dir().join(format!("rh_test_{}", Uuid::new_v4()));
+    std::fs::create_dir_all(&tmp).unwrap();
+    let dock_root = to_url_path(&tmp);
+    let (app, dock_id) = setup_app_with_dock(&dock_root).await;
+
+    let outside = to_url_path(&std::env::temp_dir());
+    let uri = build_query_uri("/api/fs/canonical", &[("path", &outside), ("dock_id", &dock_id)]);
+    let req = Request::builder()
+        .method("GET")
+        .uri(uri)
+        .body(Body::empty())
+        .unwrap();
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+
+    std::fs::remove_dir_all(&tmp).ok();
+}
+
+#[tokio::test]
+async fn test_mkdir_within_dock() {
+    let tmp = std::env::temp_dir().join(format!("rh_test_{}", Uuid::new_v4()));
+    std::fs::create_dir_all(&tmp).unwrap();
+    let dock_root = to_url_path(&tmp);
+    let (app, dock_id) = setup_app_with_dock(&dock_root).await;
+
+    let new_dir = tmp.join("new_subdir");
+    let new_dir_str = to_url_path(&new_dir);
+    let body = serde_json::json!({"path": new_dir_str, "dock_id": dock_id}).to_string();
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/fs/mkdir")
+        .header("content-type", "application/json")
+        .body(Body::from(body))
+        .unwrap();
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert!(new_dir.exists());
+
+    std::fs::remove_dir_all(&tmp).ok();
+}
