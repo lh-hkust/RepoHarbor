@@ -2,15 +2,15 @@
 
 ## Current Task
 
-- **Plan Task:** Task 2: ISS [Code] 段 — Winsock 端口检测基础设施
-- **OpenSpec Task:** `installer-port-conflict-detection` spec — 端口检测基础设施
+- **Plan Task:** Task 3: ISS [Code] 段 — PrepareToInstall 和 InitializeSetup 函数
+- **OpenSpec Task:** `installer-port-conflict-detection` spec — 2.1 (PrepareToInstall)
 - **Phase:** implementing (pending dispatch)
 - **review_mode:** thorough
 - **Review-fix round:** 0/2
 
 ## Task Brief
 
-- File: `.superpowers/sdd/task-2-brief.md` (to be created)
+- File: `.superpowers/sdd/task-3-brief.md` (to be created)
 
 ## Implementation
 
@@ -26,6 +26,16 @@
 - **Unresolved feedback:** none
 
 ## History
+
+### Task 2: ISS [Code] 段 — Winsock 端口检测基础设施 — COMPLETED
+
+- **Commit:** `d5f2447` — feat(installer): add Winsock port detection infrastructure in [Code] section
+- **Changed files:** `scripts/installer/repoharbor.iss` (+70 lines)
+- **RED:** 0/26 checks passed (all failed — code not present)
+- **GREEN:** 26/26 checks passed
+- **Risk signals:** none hit
+- **Review:** Approved. Minor #1 (no Chinese comments — plan didn't specify), Minor #2 (sin_zero uninitialized — bind() ignores it), Minor #3 (text-matching tests — expected without iscc). No Critical/Important. Reviewer noted same task brief stale file issue as Task 1 — false positive.
+- **OpenSpec tasks checked off:** none (Task 2 is infrastructure for Task 3's PrepareToInstall)
 
 ### Task 1: ISS [Setup] + [Icons] 段配置变更 — COMPLETED
 
