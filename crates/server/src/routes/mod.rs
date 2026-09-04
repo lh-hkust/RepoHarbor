@@ -117,6 +117,10 @@ pub fn create_router(state: Arc<AppState>) -> Router {
             get(items::item_deletion_preview),
         )
         .route("/api/sync-items/:id/move", post(items::move_item))
+        .route(
+            "/api/sync-items/:id/config-preview",
+            post(items::config_preview),
+        )
         .route("/api/scheduler/status", get(scheduler::get_status))
         .route("/api/scheduler/toggle", post(scheduler::toggle))
         .fallback(crate::embed::serve_static)

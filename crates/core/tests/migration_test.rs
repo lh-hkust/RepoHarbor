@@ -89,6 +89,58 @@ async fn test_default_settings_inserted() {
         "pause_timeout_hours"
     );
     assert_eq!(rows[1].try_get::<String>("", "value").unwrap(), "24");
-    assert_eq!(rows[2].try_get::<String>("", "key").unwrap(), "theme");
+    assert_eq!(
+        rows[2].try_get::<String>("", "key").unwrap(),
+        "theme"
+    );
     assert_eq!(rows[2].try_get::<String>("", "value").unwrap(), "light");
+}
+
+#[tokio::test]
+async fn test_migration_adds_dirty_column() {
+    let db = setup_memory_db().await;
+    Migrator::up(&db, None).await.unwrap();
+
+    let rows = db
+        .query_all_raw(sea_orm::Statement::from_string(
+            sea_orm::DatabaseBackend::Sqlite,
+            "PRAGMA table_info(sync_items)".to_string(),
+        ))
+        .await
+        .unwrap();
+
+    let column_names: Vec<String> = rows
+        .iter()
+        .map(|row| row.try_get::<String>("", "name").unwrap())
+        .collect();
+
+    assert!(
+        column_names.iter().any(|name| name == "dirty"),
+        "sync_items table should have a 'dirty' column after migration, got columns: {:?}",
+        column_names
+    );
+}
+
+#[tokio::test]
+async fn test_dirty_column_defaults_to_zero() {
+    let db = setup_memory_db().await;
+    Migrator::up(&db, None).await.unwrap();
+
+    db.execute_unprepared(
+        "INSERT INTO sync_items (id, source_url, repo_url, branch, source_path, item_type, mirror, exclude_patterns, current_state, created_at) VALUES ('test-1', '', '', 'main', '', 'repo', 0, '[]', 'idle', '2025-01-01 00:00:00')",
+    )
+    .await
+    .unwrap();
+
+    let rows = db
+        .query_all_raw(sea_orm::Statement::from_string(
+            sea_orm::DatabaseBackend::Sqlite,
+            "SELECT dirty FROM sync_items WHERE id = 'test-1'".to_string(),
+        ))
+        .await
+        .unwrap();
+
+    assert_eq!(rows.len(), 1);
+    let dirty: i64 = rows[0].try_get("", "dirty").unwrap();
+    assert_eq!(dirty, 0, "dirty column should default to 0 (false)");
 }

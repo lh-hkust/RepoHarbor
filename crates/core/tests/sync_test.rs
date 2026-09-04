@@ -161,6 +161,8 @@ fn test_prepare_source_reuse_cache() {
         created_at: now,
         updated_at: now,
         current_state: "active".to_string(),
+        dirty: false,
+        dirty_old_path: None,
     };
 
     let repo_url = repo_dir.path().to_string_lossy().to_string();
