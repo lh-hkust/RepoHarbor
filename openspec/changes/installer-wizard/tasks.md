@@ -34,7 +34,7 @@
 
 ## 7. 集成验证
 
-- [ ] 7.1 运行 `cargo build -p repoharbor-server` 验证 Rust 代码不受影响（本次变更不涉及 Rust 代码）
-- [ ] 7.2 运行 `npm run build` 验证前端不受影响（本次变更不涉及前端代码）
-- [ ] 7.3 运行 Inno Setup 编译 `iscc /DVersion="0.2.0" scripts/installer/repoharbor.iss` 验证安装器脚本编译通过
-- [ ] 7.4 运行 `cargo test` 验证现有单元测试全部通过（回归测试）
+- [x] 7.1 运行 `cargo build -p repoharbor-server` 验证 Rust 代码不受影响（本次变更不涉及 Rust 代码）
+- [x] 7.2 运行 `npm run build` 验证前端不受影响（本次变更不涉及前端代码）
+- [x] 7.3 运行 Inno Setup 编译 `iscc /DVersion="0.2.0" scripts/installer/repoharbor.iss` 验证安装器脚本编译通过
+- [x] 7.4 运行 `cargo test` 验证现有单元测试全部通过（回归测试）
