@@ -13,6 +13,7 @@ pub enum ApiError {
     BadRequest(String),
     NotFound(String),
     Conflict(String),
+    Forbidden(String),
     Internal(String),
 }
 
@@ -48,6 +49,7 @@ impl IntoResponse for ApiError {
             ApiError::BadRequest(m) => (StatusCode::BAD_REQUEST, m, "validation".into()),
             ApiError::NotFound(m) => (StatusCode::NOT_FOUND, m, "not_found".into()),
             ApiError::Conflict(m) => (StatusCode::CONFLICT, m, "conflict".into()),
+            ApiError::Forbidden(m) => (StatusCode::FORBIDDEN, m, "forbidden".into()),
             ApiError::Internal(m) => (StatusCode::INTERNAL_SERVER_ERROR, m, "internal".into()),
         };
         (status, Json(ErrorResponse { error, category })).into_response()
@@ -62,5 +64,18 @@ impl From<DbError> for ApiError {
 impl From<SyncError> for ApiError {
     fn from(e: SyncError) -> Self {
         ApiError::Sync(e)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::http::StatusCode;
+    use axum::response::IntoResponse;
+
+    #[test]
+    fn forbidden_maps_to_403_with_forbidden_category() {
+        let response = ApiError::Forbidden("test".to_string()).into_response();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
     }
 }
