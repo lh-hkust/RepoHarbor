@@ -235,7 +235,7 @@ git commit -m "feat(installer): add Winsock port detection infrastructure in [Co
 
 在 `IsPortAvailable` 函数之后、`function InitializeUninstall` 之前插入两个新函数。
 
-- [ ] **Step 1: 添加 InitializeSetup 函数**
+- [x] **Step 1: 添加 InitializeSetup 函数**
 
 在 `IsPortAvailable` 之后插入：
 
@@ -274,7 +274,7 @@ begin
 end;
 ```
 
-- [ ] **Step 2: 添加 PrepareToInstall 函数**
+- [x] **Step 2: 添加 PrepareToInstall 函数**
 
 在 `InitializeSetup` 之后插入：
 
@@ -313,7 +313,7 @@ begin
 end;
 ```
 
-- [ ] **Step 3: 验证函数顺序**
+- [x] **Step 3: 验证函数顺序**
 
 检查 [Code] 段的函数顺序：
 1. 常量和类型定义
@@ -324,7 +324,7 @@ end;
 6. `InitializeUninstall` 函数（原有）
 7. `CurUninstallStepChanged` 过程（原有）
 
-- [ ] **Step 4: 提交**
+- [x] **Step 4: 提交**
 
 ```bash
 git add scripts/installer/repoharbor.iss
