@@ -27,7 +27,7 @@
 
 ## 4. 注册路由
 
-- [ ] 4.1 在 `crates/server/src/routes/mod.rs` 的 `create_router` 中注册 4 个新路由：`/api/fs/system-browse`、`/api/fs/system-validate`、`/api/fs/system-canonical`、`/api/fs/system-mkdir`。验证：`cargo check` 编译通过
+- [x] 4.1 在 `crates/server/src/routes/mod.rs` 的 `create_router` 中注册 4 个新路由：`/api/fs/system-browse`、`/api/fs/system-validate`、`/api/fs/system-canonical`、`/api/fs/system-mkdir`。验证：`cargo check` 编译通过
 
 ## 5. 前端 API 客户端适配
 
