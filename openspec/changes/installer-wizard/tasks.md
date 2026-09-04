@@ -6,7 +6,7 @@
 
 ## 2. Windows 安装器增强 — 端口冲突检测
 
-- [ ] 2.1 在 `scripts/installer/repoharbor.iss` 的 `[Code]` 段添加 `PrepareToInstall` 函数，使用 Pascal Script 的 socket API 检测端口 8080 是否被占用，验证函数编译通过
+- [x] 2.1 在 `scripts/installer/repoharbor.iss` 的 `[Code]` 段添加 `PrepareToInstall` 函数，使用 Pascal Script 的 socket API 检测端口 8080 是否被占用，验证函数编译通过
 - [ ] 2.2 验证端口可用时安装正常完成，不显示冲突提示
 - [ ] 2.3 验证端口被占用时显示冲突警告，提供"继续安装"和"取消安装"选项
 - [ ] 2.4 验证选择"取消安装"时安装终止，不写入文件或注册表
