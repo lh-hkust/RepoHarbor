@@ -415,7 +415,7 @@ git commit -m "feat: add validate_path async function with dock boundary check"
 **Interfaces:**
 - Produces: `async fn resolve_dock_root(state: &AppState, dock_id: &str) -> Result<String, ApiError>`
 
-- [ ] **Step 1: Implement resolve_dock_root**
+- [x] **Step 1: Implement resolve_dock_root**
 
 Add to `crates/server/src/routes/filesystem.rs`:
 
@@ -431,12 +431,12 @@ async fn resolve_dock_root(
 }
 ```
 
-- [ ] **Step 2: Verify compilation**
+- [x] **Step 2: Verify compilation**
 
 Run: `cargo check`
 Expected: PASS
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add crates/server/src/routes/filesystem.rs
