@@ -41,6 +41,16 @@ async fn validate_path(
     Ok(validated_path)
 }
 
+async fn resolve_dock_root(
+    state: &AppState,
+    dock_id: &str,
+) -> Result<String, ApiError> {
+    let dock = DockRepository::get(&*state.dock_repo, dock_id)
+        .await?
+        .ok_or_else(|| ApiError::NotFound(format!("Dock {} not found", dock_id)))?;
+    Ok(dock.root_path)
+}
+
 #[derive(Deserialize)]
 pub struct BrowseQuery {
     pub path: String,
