@@ -1,0 +1,16 @@
+{
+  "change": "sync-config-safety",
+  "phase": "design",
+  "mode": "compact",
+  "canonical_spec": "openspec",
+  "generated_by": "comet-handoff.sh",
+  "context_hash": "b95077d07b4e1516fd9a6394c6279af72634a248a11ffd7af6f476928848849f",
+  "files": [
+    { "path": "openspec/changes/sync-config-safety/proposal.md", "sha256": "5dc94f1489351f7e9d9a2655096bd1c31554739785131d5cf95dfada47e537c4" },
+    { "path": "openspec/changes/sync-config-safety/design.md", "sha256": "776e14d7d5b2de52d4d84c4d21b66d23a75f6995d035d47fe8e7fb90bdf4b284" },
+    { "path": "openspec/changes/sync-config-safety/tasks.md", "sha256": "a700b093e2bd1178bcfe1d005d121a934f5cfd6e706dc2d917f42536bee95618" },
+    { "path": "openspec/changes/sync-config-safety/specs/dirty-flag-cleanup/spec.md", "sha256": "da21fa07b00157138cff3c638c162150aaa50afc2eb2e91851f392adab6a138c" },
+    { "path": "openspec/changes/sync-config-safety/specs/sync-config-preview/spec.md", "sha256": "6f668c0dbb568ace7b548137d109a3f62348044ec9a6b845cd9c27f874c8c810" },
+    { "path": "openspec/changes/sync-config-safety/specs/sync-item-management/spec.md", "sha256": "cf1d40107fed2c5a21218d575edb884594574f2df2b46c2335d28845f2f6a0b8" }
+  ]
+}
