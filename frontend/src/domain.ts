@@ -62,6 +62,7 @@ export interface SyncItem {
   last_status: string | null; last_synced_at: string | null;
   last_commit: string | null;
   current_state: string;
+  dirty: boolean;
   created_at: string; updated_at: string;
 }
 
@@ -224,6 +225,18 @@ export interface ClassifiedAsset {
 export interface ClassifySummary {
   platforms: string[];
   architectures: string[];
+}
+
+export interface ConfigPreviewResult {
+  has_impact: boolean;
+  old_path: string | null;
+  new_path: string | null;
+  path_changed: boolean;
+  orphan_path: string | null;
+  orphan_path_exists: boolean;
+  new_path_exists: boolean;
+  dangerous_fields_changed: string[];
+  change_type: string;
 }
 
 export interface ClassifyResponse {

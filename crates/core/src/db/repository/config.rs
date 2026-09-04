@@ -215,6 +215,8 @@ impl ConfigRepository for ConfigRepo {
                 updated_at: Set(None),
                 current_state: Set("idle".to_string()),
                 created_at: Set(now),
+                dirty: Set(false),
+                dirty_old_path: Set(None),
             };
             sync_item::Entity::insert(active).exec(&self.db).await?;
 
