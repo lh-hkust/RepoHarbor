@@ -29,10 +29,11 @@ DATA LOCATION
 - Cache:    %APPDATA%\repoharbor\cache\
 
 PORT CONFIGURATION
------------------
-- Default Listen Port: 8080 (configured in %APPDATA%\repoharbor\config.toml)
-- To change the port, edit the config.toml file and modify the port value.
-- Restart RepoHarbor for the new port to take effect.
+------------------
+The default port is 8080. To change the port:
+1. Open RepoHarbor in your browser.
+2. Go to Settings and modify the Listen Port.
+3. Restart RepoHarbor for the change to take effect.
 
 UNINSTALL
 ---------
