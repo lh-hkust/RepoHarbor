@@ -830,6 +830,52 @@ impl InMemoryTaskManagerRef {
             .clone();
         let proxy = item.proxy.as_deref().or_else(|| default_proxy.as_deref());
 
+        // Phase 0: Dirty cleanup
+        let cleanup_action = decide_dirty_cleanup(item.dirty, item.mirror);
+        match cleanup_action {
+            DirtyCleanupAction::Skip => {}
+            DirtyCleanupAction::KeepDirtyWarn => {
+                tracing::warn!(
+                    item_id = %item.id,
+                    "dirty item needs cleanup, but non-mirror mode does not auto-delete"
+                );
+            }
+            DirtyCleanupAction::DeletePath => {
+                let dest_path = crate::paths::resolve_dest_path(&dock, &repo, &item);
+                let item_id = item.id.clone();
+                let dest_path_clone = dest_path.clone();
+                let cleanup_result = tokio::task::spawn_blocking(move || {
+                    perform_dirty_path_cleanup(&dest_path_clone)
+                })
+                .await;
+                match cleanup_result {
+                    Ok(Ok(())) => {
+                        if let Err(e) = item_db.clear_dirty(&item_id).await {
+                            tracing::error!(
+                                item_id = %item_id,
+                                error = %e,
+                                "failed to clear dirty flag after cleanup"
+                            );
+                        }
+                    }
+                    Ok(Err(e)) => {
+                        tracing::error!(
+                            item_id = %item_id,
+                            error = %e,
+                            "dirty cleanup failed, keeping dirty flag"
+                        );
+                    }
+                    Err(e) => {
+                        tracing::error!(
+                            item_id = %item_id,
+                            error = %e,
+                            "dirty cleanup task panicked, keeping dirty flag"
+                        );
+                    }
+                }
+            }
+        }
+
         // Phase 1: Clone
         let _ = self.progress_tx.send(TaskEvent::PhaseChange {
             task_id: task_id.to_string(),
@@ -1678,6 +1724,40 @@ fn resolve_checksum_action(
     checksum_action.or_else(|| scheduled.and_then(parse_checksum_action))
 }
 
+/// Action to take for dirty cleanup before sync Phase 1.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum DirtyCleanupAction {
+    /// Item is not dirty — no cleanup needed.
+    Skip,
+    /// Dirty + mirror mode — delete dest path, then clear dirty flag.
+    DeletePath,
+    /// Dirty + non-mirror mode — warn and keep dirty flag.
+    KeepDirtyWarn,
+}
+
+/// Decides what cleanup action to take based on dirty and mirror flags.
+fn decide_dirty_cleanup(dirty: bool, mirror: bool) -> DirtyCleanupAction {
+    if !dirty {
+        return DirtyCleanupAction::Skip;
+    }
+    if mirror {
+        DirtyCleanupAction::DeletePath
+    } else {
+        DirtyCleanupAction::KeepDirtyWarn
+    }
+}
+
+/// Performs filesystem cleanup of the destination path.
+/// Returns Ok(()) if the path was removed or didn't exist.
+/// Returns Err if removal failed.
+fn perform_dirty_path_cleanup(dest_path: &std::path::Path) -> std::io::Result<()> {
+    if dest_path.exists() {
+        std::fs::remove_dir_all(dest_path)
+    } else {
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1737,5 +1817,58 @@ mod tests {
     fn test_resolve_checksum_action_invalid_scheduled_falls_back_to_skip() {
         let result = resolve_checksum_action(None, Some("invalid_value"));
         assert_eq!(result, Some(ChecksumAction::SkipMismatched));
+    }
+
+    #[test]
+    fn test_decide_dirty_cleanup_skip_when_not_dirty() {
+        let action = decide_dirty_cleanup(false, true);
+        assert_eq!(action, DirtyCleanupAction::Skip);
+    }
+
+    #[test]
+    fn test_decide_dirty_cleanup_skip_when_not_dirty_non_mirror() {
+        let action = decide_dirty_cleanup(false, false);
+        assert_eq!(action, DirtyCleanupAction::Skip);
+    }
+
+    #[test]
+    fn test_decide_dirty_cleanup_delete_when_dirty_and_mirror() {
+        let action = decide_dirty_cleanup(true, true);
+        assert_eq!(action, DirtyCleanupAction::DeletePath);
+    }
+
+    #[test]
+    fn test_decide_dirty_cleanup_keep_when_dirty_and_non_mirror() {
+        let action = decide_dirty_cleanup(true, false);
+        assert_eq!(action, DirtyCleanupAction::KeepDirtyWarn);
+    }
+
+    #[test]
+    fn test_perform_dirty_path_cleanup_deletes_existing_dir() {
+        let tmp = tempfile::tempdir().unwrap();
+        let test_dir = tmp.path().join("cleanup_target");
+        std::fs::create_dir(&test_dir).unwrap();
+        std::fs::write(test_dir.join("file.txt"), "content").unwrap();
+
+        perform_dirty_path_cleanup(&test_dir).unwrap();
+        assert!(!test_dir.exists());
+    }
+
+    #[test]
+    fn test_perform_dirty_path_cleanup_succeeds_when_dir_missing() {
+        let tmp = tempfile::tempdir().unwrap();
+        let non_existent = tmp.path().join("does_not_exist");
+
+        perform_dirty_path_cleanup(&non_existent).unwrap();
+    }
+
+    #[test]
+    fn test_perform_dirty_path_cleanup_fails_on_non_dir() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file_path = tmp.path().join("not_a_dir.txt");
+        std::fs::write(&file_path, "hello").unwrap();
+
+        let result = perform_dirty_path_cleanup(&file_path);
+        assert!(result.is_err());
     }
 }
