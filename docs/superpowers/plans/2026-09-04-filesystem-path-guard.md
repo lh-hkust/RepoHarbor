@@ -81,7 +81,7 @@ git commit -m "feat: add ApiError::Forbidden variant (HTTP 403)"
 - Produces: `strip_verbatim_prefix(path: &Path) -> PathBuf` (pub(crate) or private)
 - Produces: modified `is_path_descendant(child: &Path, parent: &Path) -> bool`
 
-- [ ] **Step 1: Write failing test for strip_verbatim_prefix**
+- [x] **Step 1: Write failing test for strip_verbatim_prefix**
 
 In `crates/core/src/paths.rs`, add test in `#[cfg(test)] mod tests`:
 
@@ -114,12 +114,12 @@ fn test_strip_verbatim_prefix_no_prefix() {
 }
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `cargo test --package repoharbor-core paths::tests::test_strip_verbatim`
 Expected: FAIL (function not defined)
 
-- [ ] **Step 3: Implement strip_verbatim_prefix**
+- [x] **Step 3: Implement strip_verbatim_prefix**
 
 In `crates/core/src/paths.rs`, add before `is_path_descendant`:
 
@@ -142,7 +142,7 @@ fn strip_verbatim_prefix(path: &Path) -> PathBuf {
 }
 ```
 
-- [ ] **Step 4: Modify is_path_descendant to use strip_verbatim_prefix**
+- [x] **Step 4: Modify is_path_descendant to use strip_verbatim_prefix**
 
 Replace the existing `is_path_descendant` function:
 
@@ -156,12 +156,12 @@ pub fn is_path_descendant(child: &Path, parent: &Path) -> bool {
 }
 ```
 
-- [ ] **Step 5: Run tests to verify they pass**
+- [x] **Step 5: Run tests to verify they pass**
 
 Run: `cargo test --package repoharbor-core paths`
 Expected: PASS
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add crates/core/src/paths.rs
