@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
-import type { Dock, ReleaseFilter, SyncItem, ClassifyResponse } from '../domain';
+import type { Dock, ReleaseFilter, SyncItem, ClassifyResponse, ConfigPreviewResult } from '../domain';
 
 export function AddSyncItemModal({
   repoId,
@@ -43,6 +43,9 @@ export function AddSyncItemModal({
   const [classifyError, setClassifyError] = useState<string | null>(null);
   const [showClassifyResults, setShowClassifyResults] = useState(false);
   const [mouseDownPos, setMouseDownPos] = useState<{ x: number; y: number } | null>(null);
+  const [previewResult, setPreviewResult] = useState<ConfigPreviewResult | null>(null);
+  const [previewPatch, setPreviewPatch] = useState<Record<string, any> | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   const platformList = platforms.split(',').map(s => s.trim()).filter(Boolean);
 
@@ -75,6 +78,8 @@ export function AddSyncItemModal({
       onToast({ message: t('noDocksAvailable'), type: 'error' });
       return;
     }
+    if (submitting) return;
+    setSubmitting(true);
     try {
       if (isEdit && editItem) {
         const patch: Record<string, any> = {};
@@ -96,6 +101,13 @@ export function AddSyncItemModal({
           patch.release_filter = filter;
         }
         if (Object.keys(patch).length > 0) {
+          const preview = await api.configPreviewSyncItem(editItem.id, patch);
+          if (preview.has_impact) {
+            setPreviewResult(preview);
+            setPreviewPatch(patch);
+            setSubmitting(false);
+            return;
+          }
           await api.updateSyncItem(editItem.id, patch);
         }
       } else {
@@ -127,7 +139,31 @@ export function AddSyncItemModal({
       onClose();
     } catch (e) {
       onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+    } finally {
+      setSubmitting(false);
     }
+  };
+
+  const handlePreviewConfirm = async () => {
+    if (!editItem || !previewPatch) return;
+    setSubmitting(true);
+    try {
+      await api.updateSyncItem(editItem.id, previewPatch);
+      setPreviewResult(null);
+      setPreviewPatch(null);
+      await onCreated();
+      onToast({ message: t('settingsSaved'), type: 'success' });
+      onClose();
+    } catch (e) {
+      onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handlePreviewCancel = () => {
+    setPreviewResult(null);
+    setPreviewPatch(null);
   };
 
   const showDockSelector = !defaultDockId && !isEdit;
@@ -311,9 +347,60 @@ export function AddSyncItemModal({
 
         <div className="form-actions">
           <button className="btn" onClick={onClose}>{t('cancel')}</button>
-          <button className="btn btn-primary" onClick={handleSubmit} disabled={!dockId}>{isEdit ? t('save') : t('add')}</button>
+          <button className="btn btn-primary" onClick={handleSubmit} disabled={!dockId || submitting}>{isEdit ? t('save') : t('add')}</button>
         </div>
       </div>
+
+      {previewResult && (
+        <div className="modal-overlay" onClick={e => { if (e.target === e.currentTarget) handlePreviewCancel(); }}>
+          <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: '480px' }}>
+            <h3 className="modal-title">{t('configPreviewTitle')}</h3>
+
+            <div className="form-row">
+              <label className="form-label">{t('configPreviewChangeType')}</label>
+              <p className="text-sm" style={{ fontWeight: 600 }}>
+                {previewResult.change_type === 'path_change' ? t('configPreviewPathChange')
+                  : previewResult.change_type === 'structure_change' ? t('configPreviewStructureChange')
+                  : t('configPreviewNoImpact')}
+              </p>
+            </div>
+
+            {previewResult.dangerous_fields_changed.length > 0 && (
+              <div className="form-row">
+                <label className="form-label">{t('configPreviewDangerousFields')}</label>
+                <div style={{ padding: 'var(--space-2)', background: 'var(--surface-2)', borderRadius: 'var(--radius-sm)' }}>
+                  <ul style={{ margin: 0, paddingLeft: 'var(--space-4)' }}>
+                    {previewResult.dangerous_fields_changed.map((f, i) => (
+                      <li key={i} className="text-sm" style={{ marginBottom: 'var(--space-1)' }}>{f}</li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            )}
+
+            {previewResult.path_changed && (
+              <div className="form-row">
+                <label className="form-label">{t('configPreviewOldPath')}</label>
+                <p className="text-sm" style={{ wordBreak: 'break-all' }}>{previewResult.old_path || '—'}</p>
+                <label className="form-label" style={{ marginTop: 'var(--space-2)' }}>{t('configPreviewNewPath')}</label>
+                <p className="text-sm" style={{ wordBreak: 'break-all' }}>{previewResult.new_path || '—'}</p>
+              </div>
+            )}
+
+            {previewResult.orphan_path && previewResult.orphan_path_exists && (
+              <div className="alert alert-danger" style={{ padding: 'var(--space-3)', borderRadius: 'var(--radius-sm)', background: 'var(--danger)', color: 'white', marginBottom: 'var(--space-3)' }}>
+                {t('configPreviewOrphanWarning')}
+                <p className="text-sm" style={{ marginTop: 'var(--space-1)', wordBreak: 'break-all' }}>{previewResult.orphan_path}</p>
+              </div>
+            )}
+
+            <div className="form-actions">
+              <button className="btn" onClick={handlePreviewCancel}>{t('cancel')}</button>
+              <button className="btn btn-primary" onClick={handlePreviewConfirm} disabled={submitting}>{t('configPreviewConfirm')}</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
