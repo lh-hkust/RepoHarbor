@@ -344,6 +344,18 @@ export const translations = {
     logSourceScheduler: 'Scheduler',
     statusCancelled: 'Cancelled',
     statusInterrupted: 'Interrupted',
+
+    // Config preview
+    configPreviewTitle: 'Configuration Change Preview',
+    configPreviewChangeType: 'Change Type',
+    configPreviewDangerousFields: 'Dangerous Fields Changed',
+    configPreviewOldPath: 'Old Path',
+    configPreviewNewPath: 'New Path',
+    configPreviewOrphanWarning: 'Warning: orphan path exists at old location',
+    configPreviewConfirm: 'Confirm & Save',
+    configPreviewPathChange: 'Path Change',
+    configPreviewStructureChange: 'Structure Change',
+    configPreviewNoImpact: 'No Impact',
   },
 
   zh: {
@@ -689,6 +701,18 @@ export const translations = {
     logSourceScheduler: '调度器',
     statusCancelled: '已取消',
     statusInterrupted: '已中断',
+
+    // 配置变更预览
+    configPreviewTitle: '配置变更预览',
+    configPreviewChangeType: '变更类型',
+    configPreviewDangerousFields: '危险字段变更',
+    configPreviewOldPath: '旧路径',
+    configPreviewNewPath: '新路径',
+    configPreviewOrphanWarning: '警告：旧路径存在孤立文件',
+    configPreviewConfirm: '确认并保存',
+    configPreviewPathChange: '路径变更',
+    configPreviewStructureChange: '结构变更',
+    configPreviewNoImpact: '无影响',
   },
 } as const;
 
