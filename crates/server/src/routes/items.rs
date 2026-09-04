@@ -43,6 +43,7 @@ pub async fn create_item(
             release_filter: None,
             local_path_override: None,
             sync_frequency: req.sync_frequency,
+            dirty: false,
         })
         .await?;
     Ok(Json(item))

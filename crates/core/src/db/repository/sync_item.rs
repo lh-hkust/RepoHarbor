@@ -68,6 +68,7 @@ fn entity_to_sync_item(m: sync_item::Model) -> SyncItem {
         created_at: parse_created_at(&m.created_at),
         updated_at,
         current_state,
+        dirty: m.dirty,
     }
 }
 
@@ -103,6 +104,7 @@ impl SyncItemRepository for SyncItemRepo {
             updated_at: Set(None),
             current_state: Set("idle".to_string()),
             created_at: Set(now),
+            dirty: Set(item.dirty),
         };
         sync_item::Entity::insert(active).exec(&self.db).await?;
 

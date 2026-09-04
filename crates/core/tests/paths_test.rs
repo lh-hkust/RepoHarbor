@@ -49,6 +49,7 @@ fn make_item(item_type: &str) -> SyncItem {
         created_at: Utc::now(),
         updated_at: Utc::now(),
         current_state: "idle".to_string(),
+        dirty: false,
     }
 }
 
