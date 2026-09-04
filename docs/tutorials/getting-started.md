@@ -21,7 +21,7 @@
 - `repoharbor-v0.2.0-windows-x64-portable.exe` — 单文件可执行，双击即用
 - `repoharbor-v0.2.0-windows-x64-portable.zip` — ZIP 压缩包，含启动脚本
 
-**安装版：** 运行 setup.exe 按向导安装。
+**安装版：** 运行 setup.exe 按向导安装。安装器自动检测全新/升级模式，升级时复用上次路径。安装前检测 8080 端口冲突，完成后可选"立即运行"和"查看说明"。无需管理员权限。
 **便携版：** 解压 ZIP 运行 `start.bat`，或直接运行便携版 `.exe`。
 
 ### Linux
