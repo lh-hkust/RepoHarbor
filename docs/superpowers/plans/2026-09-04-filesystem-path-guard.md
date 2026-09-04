@@ -178,7 +178,7 @@ git commit -m "fix: strip Windows \\?\ prefix in is_path_descendant"
 **Interfaces:**
 - Produces: `normalize_for_comparison(path: &Path) -> PathBuf` (cfg-gated)
 
-- [ ] **Step 1: Write failing test for normalize_for_comparison**
+- [x] **Step 1: Write failing test for normalize_for_comparison**
 
 In `crates/core/src/paths.rs` test module:
 
@@ -193,12 +193,12 @@ fn test_normalize_for_comparison_windows() {
 }
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `cargo test --package repoharbor-core paths::tests::test_normalize_for_comparison`
 Expected: FAIL (function not defined)
 
-- [ ] **Step 3: Implement normalize_for_comparison**
+- [x] **Step 3: Implement normalize_for_comparison**
 
 In `crates/core/src/paths.rs`, add after `strip_verbatim_prefix`:
 
@@ -214,7 +214,7 @@ fn normalize_for_comparison(path: &Path) -> PathBuf {
 }
 ```
 
-- [ ] **Step 4: Modify is_path_descendant to use normalize_for_comparison**
+- [x] **Step 4: Modify is_path_descendant to use normalize_for_comparison**
 
 Update `is_path_descendant`:
 
@@ -230,12 +230,12 @@ pub fn is_path_descendant(child: &Path, parent: &Path) -> bool {
 }
 ```
 
-- [ ] **Step 5: Run tests to verify they pass**
+- [x] **Step 5: Run tests to verify they pass**
 
 Run: `cargo test --package repoharbor-core paths`
 Expected: PASS
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add crates/core/src/paths.rs
