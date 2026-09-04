@@ -48,6 +48,6 @@
 
 ## 8. 构建与验证
 
-- [ ] 8.1 运行 `cargo test` 全量测试，确认所有现有测试 + 新测试通过。验证：`cargo test` 退出码 0
-- [ ] 8.2 运行 `npm run build` 前端构建，确认无编译错误。验证：构建成功
-- [ ] 8.3 运行 `cargo clippy` 检查代码质量。验证：无 warning
+- [x] 8.1 运行 `cargo test` 全量测试，确认所有现有测试 + 新测试通过。验证：`cargo test` 退出码 0
+- [x] 8.2 运行 `npm run build` 前端构建，确认无编译错误。验证：构建成功
+- [x] 8.3 运行 `cargo clippy` 检查代码质量。验证：无 warning
