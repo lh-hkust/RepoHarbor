@@ -141,6 +141,8 @@ async fn test_root_path_change_move_files_false_resets_state() {
             release_filter: None,
             local_path_override: None,
             sync_frequency: None,
+            dirty: false,
+            dirty_old_path: None,
         })
         .await
         .unwrap();
@@ -238,6 +240,8 @@ async fn test_dock_snapshot_populated_on_task_create() {
             release_filter: None,
             local_path_override: None,
             sync_frequency: None,
+            dirty: false,
+            dirty_old_path: None,
         })
         .await
         .unwrap();

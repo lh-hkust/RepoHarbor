@@ -1,4 +1,5 @@
 use async_trait::async_trait;
+use sea_orm::prelude::Expr;
 use sea_orm::*;
 
 use crate::db::entity::dock;
@@ -68,6 +69,8 @@ fn entity_to_sync_item(m: sync_item::Model) -> SyncItem {
         created_at: parse_created_at(&m.created_at),
         updated_at,
         current_state,
+        dirty: m.dirty,
+        dirty_old_path: m.dirty_old_path,
     }
 }
 
@@ -103,6 +106,8 @@ impl SyncItemRepository for SyncItemRepo {
             updated_at: Set(None),
             current_state: Set("idle".to_string()),
             created_at: Set(now),
+            dirty: Set(item.dirty),
+            dirty_old_path: Set(None),
         };
         sync_item::Entity::insert(active).exec(&self.db).await?;
 
@@ -307,6 +312,26 @@ impl SyncItemRepository for SyncItemRepo {
         active.current_state = Set(state.to_string());
         active.updated_at = Set(Some(now));
         active.update(&self.db).await?;
+        Ok(())
+    }
+
+    async fn mark_dirty(&self, id: &str, old_path: Option<String>) -> Result<(), DbError> {
+        sync_item::Entity::update_many()
+            .filter(sync_item::Column::Id.eq(id))
+            .col_expr(sync_item::Column::Dirty, Expr::value(true))
+            .col_expr(sync_item::Column::DirtyOldPath, Expr::value(old_path))
+            .exec(&self.db)
+            .await?;
+        Ok(())
+    }
+
+    async fn clear_dirty(&self, id: &str) -> Result<(), DbError> {
+        sync_item::Entity::update_many()
+            .filter(sync_item::Column::Id.eq(id))
+            .col_expr(sync_item::Column::Dirty, Expr::value(false))
+            .col_expr(sync_item::Column::DirtyOldPath, Expr::value(Option::<String>::None))
+            .exec(&self.db)
+            .await?;
         Ok(())
     }
 }

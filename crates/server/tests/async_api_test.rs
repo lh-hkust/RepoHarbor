@@ -65,6 +65,8 @@ async fn setup_test_state() -> Arc<AppState> {
             release_filter: None,
             local_path_override: None,
             sync_frequency: None,
+            dirty: false,
+            dirty_old_path: None,
         })
         .await
         .unwrap();
@@ -365,6 +367,8 @@ async fn test_execute_release_item_with_checksum_action() {
             release_filter: None,
             local_path_override: None,
             sync_frequency: None,
+            dirty: false,
+            dirty_old_path: None,
         })
         .await
         .unwrap();

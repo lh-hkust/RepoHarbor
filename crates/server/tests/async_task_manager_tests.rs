@@ -64,6 +64,8 @@ async fn setup_test_state(max_concurrent: usize) -> Arc<AppState> {
             release_filter: None,
             local_path_override: None,
             sync_frequency: None,
+            dirty: false,
+            dirty_old_path: None,
         })
         .await
         .unwrap();
@@ -134,6 +136,8 @@ async fn create_extra_item(state: &Arc<AppState>, branch: &str) -> String {
             release_filter: None,
             local_path_override: None,
             sync_frequency: None,
+            dirty: false,
+            dirty_old_path: None,
         })
         .await
         .unwrap();
