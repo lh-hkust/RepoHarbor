@@ -516,4 +516,41 @@ mod tests {
         let result = strip_verbatim_prefix(input);
         assert_eq!(result, std::path::PathBuf::from(r"\\server\share"));
     }
+
+    #[cfg(windows)]
+    #[test]
+    fn test_is_path_descendant_prefix_mismatch() {
+        let parent =
+            std::env::temp_dir().join(format!("rh_test_prefix_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&parent).unwrap();
+        let child = parent.join("nonexistent/sub/dir");
+        assert!(is_path_descendant(&child, &parent));
+        std::fs::remove_dir_all(&parent).ok();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn test_is_path_descendant_case_insensitive() {
+        let parent =
+            std::env::temp_dir().join(format!("rh_test_case_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&parent).unwrap();
+        let parent_str = parent.to_string_lossy().to_uppercase();
+        let child = std::path::Path::new(&parent_str).join("sub/dir");
+        assert!(is_path_descendant(&child, &parent));
+        std::fs::remove_dir_all(&parent).ok();
+    }
+
+    #[test]
+    fn test_is_path_descendant_empty_path() {
+        let parent = std::path::Path::new("/tmp/rh_test_empty_parent");
+        let empty = std::path::Path::new("");
+        assert!(!is_path_descendant(empty, parent));
+    }
+
+    #[test]
+    fn test_is_path_descendant_relative_path() {
+        let parent = std::path::Path::new("/tmp/rh_test_relative_parent");
+        let relative = std::path::Path::new("foo/bar");
+        assert!(!is_path_descendant(relative, parent));
+    }
 }
