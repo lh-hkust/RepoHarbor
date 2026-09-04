@@ -24,6 +24,7 @@ pub struct Model {
     pub updated_at: Option<String>,
     pub current_state: String,
     pub created_at: String,
+    pub dirty: bool,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
