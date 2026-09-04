@@ -41,7 +41,7 @@ pub async fn browse(
 }
 
 #[derive(Deserialize)]
-pub struct ValidateQuery {
+pub struct ValidateBody {
     pub path: String,
 }
 
@@ -54,9 +54,9 @@ pub struct ValidateResponse {
 
 pub async fn validate(
     State(_state): State<Arc<AppState>>,
-    Query(q): Query<ValidateQuery>,
+    Json(body): Json<ValidateBody>,
 ) -> Result<Json<ValidateResponse>, ApiError> {
-    let path = std::path::Path::new(&q.path);
+    let path = std::path::Path::new(&body.path);
     let exists = path.exists();
     let is_dir = exists && path.is_dir();
     let is_readable = exists && std::fs::metadata(path).is_ok();
