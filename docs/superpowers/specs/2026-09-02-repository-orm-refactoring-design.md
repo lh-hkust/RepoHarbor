@@ -2,6 +2,7 @@
 comet_change: repository-orm-refactoring
 role: technical-design
 canonical_spec: openspec
+archived-with: 2026-09-04-repository-orm-refactoring
 status: final
 ---
 
