@@ -1,8 +1,10 @@
 //! Sea-ORM 迁移模块
 
 pub mod m20250902_initial;
+pub mod m20250904_dirty;
 
 pub use m20250902_initial::M20250902Initial;
+pub use m20250904_dirty::M20250904Dirty;
 
 use sea_orm_migration::prelude::*;
 
@@ -10,6 +12,9 @@ pub struct Migrator;
 
 impl MigratorTrait for Migrator {
     fn migrations() -> Vec<Box<dyn MigrationTrait>> {
-        vec![Box::new(M20250902Initial)]
+        vec![
+            Box::new(M20250902Initial),
+            Box::new(M20250904Dirty),
+        ]
     }
 }
