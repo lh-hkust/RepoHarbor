@@ -139,6 +139,57 @@ begin
   end;
 end;
 
+function InitializeSetup(): Boolean;
+var
+  UninstallString: String;
+  ResultCode: Integer;
+begin
+  Result := True;
+  if RegKeyExists(HKLM, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\RepoHarbor_is1') then
+  begin
+    if MsgBox('检测到旧的管理员模式安装，是否卸载？', mbConfirmation, MB_YESNO) = IDYES then
+    begin
+      Exec('taskkill', '/f /im repoharbor-server.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+      if RegQueryStringValue(HKLM, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\RepoHarbor_is1', 'UninstallString', UninstallString) then
+      begin
+        Exec(UninstallString, '/SILENT /NORESTART', '', SW_SHOW, ewWaitUntilTerminated, ResultCode);
+      end;
+    end;
+  end;
+end;
+
+function PrepareToInstall(var Succeeded: Boolean): String;
+var
+  ResultCode: Integer;
+  OutputTempFile: String;
+  OutputText: String;
+begin
+  Result := '';
+  OutputTempFile := ExpandConstant('{tmp}\tasklist_output.txt');
+  Exec('cmd', '/c tasklist /fi "imagename eq repoharbor-server.exe" > "' + OutputTempFile + '"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  if FileExists(OutputTempFile) then
+  begin
+    LoadStringFromFile(OutputTempFile, OutputText);
+    if Pos('repoharbor-server.exe', OutputText) > 0 then
+    begin
+      if MsgBox('检测到 repoharbor-server.exe 正在运行，是否终止？', mbConfirmation, MB_YESNO) = IDYES then
+      begin
+        Exec('taskkill', '/f /im repoharbor-server.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+      end
+      else
+      begin
+        Result := 'repoharbor-server.exe 正在运行，请先关闭后重试。';
+        Exit;
+      end;
+    end;
+  end;
+  if not IsPortAvailable(8080) then
+  begin
+    Result := '端口 8080 被占用，请释放后重试。';
+    Exit;
+  end;
+end;
+
 function InitializeUninstall(): Boolean;
 begin
   Result := True;
