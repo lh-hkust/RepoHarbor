@@ -149,11 +149,23 @@ begin
   begin
     if MsgBox('检测到旧的管理员模式安装，是否卸载？', mbConfirmation, MB_YESNO) = IDYES then
     begin
-      Exec('taskkill', '/f /im repoharbor-server.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+      if not Exec(ExpandConstant('{cmd}'), '/c taskkill /F /IM repoharbor-server.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+      begin
+        // 进程可能未运行，继续安装
+      end;
       if RegQueryStringValue(HKLM, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\RepoHarbor_is1', 'UninstallString', UninstallString) then
       begin
-        Exec(UninstallString, '/SILENT /NORESTART', '', SW_SHOW, ewWaitUntilTerminated, ResultCode);
+        UninstallString := RemoveQuotes(UninstallString);
+        if not Exec(UninstallString, '/SILENT /NORESTART', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+        begin
+          MsgBox('卸载旧版本失败，请手动卸载后再运行安装程序。', mbError, MB_OK);
+        end;
       end;
+    end
+    else
+    begin
+      MsgBox('将继续安装。旧版本仍保留在系统中，' +
+             '建议稍后通过"添加/删除程序"手动卸载。', mbInformation, MB_OK);
     end;
   end;
 end;
@@ -166,7 +178,10 @@ var
 begin
   Result := '';
   OutputTempFile := ExpandConstant('{tmp}\tasklist_output.txt');
-  Exec('cmd', '/c tasklist /fi "imagename eq repoharbor-server.exe" > "' + OutputTempFile + '"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  if not Exec('cmd', '/c tasklist /fi "imagename eq repoharbor-server.exe" > "' + OutputTempFile + '"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+  begin
+    // tasklist 执行失败，继续检查端口
+  end;
   if FileExists(OutputTempFile) then
   begin
     LoadStringFromFile(OutputTempFile, OutputText);
@@ -174,7 +189,10 @@ begin
     begin
       if MsgBox('检测到 repoharbor-server.exe 正在运行，是否终止？', mbConfirmation, MB_YESNO) = IDYES then
       begin
-        Exec('taskkill', '/f /im repoharbor-server.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+        if not Exec('taskkill', '/f /im repoharbor-server.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+        begin
+          // taskkill 失败，继续安装流程
+        end;
       end
       else
       begin
@@ -185,8 +203,14 @@ begin
   end;
   if not IsPortAvailable(8080) then
   begin
-    Result := '端口 8080 被占用，请释放后重试。';
-    Exit;
+    if MsgBox('端口 8080 已被占用。' + #13#10 + #13#10 +
+              '点击"是"继续安装（安装后请通过 Web UI 修改端口），' + #13#10 +
+              '点击"否"取消安装。',
+              mbConfirmation, MB_YESNO) = IDNO then
+    begin
+      Result := '用户取消安装。';
+      Exit;
+    end;
   end;
 end;
 
