@@ -3,7 +3,7 @@ import type {
   TaskSubmitResponse, TaskEvent, DirEntry, ValidateResponse,
   GitHubRelease, SchedulerStatus, TaskListResponse, LogsStats,
   ChecksumAction, DockEditPreview, DockUpdateResponse,
-  ClassifyResponse, LogCleanupFilter,
+  ClassifyResponse, ConfigPreviewResult, LogCleanupFilter,
 } from './domain';
 
 const BASE = '/api';
@@ -69,6 +69,8 @@ export const api = {
     req<any>(`/sync-items/${id}/deletion-preview`),
   moveSyncItem: (id: string, target_dock_id: string, move_files: boolean) =>
     req(`/sync-items/${id}/move`, { method: 'POST', body: JSON.stringify({ target_dock_id, move_files }) }),
+  configPreviewSyncItem: (id: string, patch: Record<string, any>) =>
+    req<ConfigPreviewResult>(`/sync-items/${id}/config-preview`, { method: 'POST', body: JSON.stringify(patch) }),
 
   // Sync Tasks
   listSyncTasks: (item_id: string, limit?: number) => {

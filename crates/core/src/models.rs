@@ -171,6 +171,8 @@ pub struct SyncItem {
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     pub current_state: String,
+    pub dirty: bool,
+    pub dirty_old_path: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -303,6 +305,10 @@ pub struct NewSyncItem {
     pub release_filter: Option<ReleaseFilter>,
     pub local_path_override: Option<String>,
     pub sync_frequency: Option<String>,
+    #[serde(default)]
+    pub dirty: bool,
+    #[serde(default)]
+    pub dirty_old_path: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -345,6 +351,16 @@ pub struct ItemPatch {
     #[serde(default, with = "double_option")]
     pub local_path_override: Option<Option<String>>,
     pub sync_frequency: Option<String>,
+}
+
+impl ItemPatch {
+    pub fn has_dangerous_fields(&self) -> bool {
+        self.branch.is_some()
+            || self.local_path_override.is_some()
+            || self.mirror.is_some()
+            || self.exclude_patterns.is_some()
+            || self.release_filter.is_some()
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -501,4 +517,17 @@ pub struct MigrationSummary {
 pub struct DockUpdateResponse {
     pub dock: Dock,
     pub migration_summary: Option<MigrationSummary>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ConfigPreviewResult {
+    pub has_impact: bool,
+    pub old_path: Option<String>,
+    pub new_path: Option<String>,
+    pub path_changed: bool,
+    pub orphan_path: Option<String>,
+    pub orphan_path_exists: bool,
+    pub new_path_exists: bool,
+    pub dangerous_fields_changed: Vec<String>,
+    pub change_type: String,
 }
