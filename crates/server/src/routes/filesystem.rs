@@ -221,3 +221,28 @@ pub async fn system_browse(
     .map_err(|e| ApiError::Internal(format!("System browse task failed: {}", e)))??;
     Ok(Json(entries))
 }
+
+#[derive(Deserialize)]
+pub struct SystemValidateBody {
+    pub path: String,
+}
+
+pub async fn system_validate(
+    Json(body): Json<SystemValidateBody>,
+) -> Result<Json<ValidateResponse>, ApiError> {
+    let path = std::path::Path::new(&body.path);
+    if !path.is_absolute() {
+        return Err(ApiError::BadRequest("Path must be absolute".into()));
+    }
+    let path_owned = body.path.clone();
+    let (exists, is_dir, is_readable) = tokio::task::spawn_blocking(move || {
+        let path = std::path::Path::new(&path_owned);
+        let exists = path.exists();
+        let is_dir = exists && path.is_dir();
+        let is_readable = exists && std::fs::metadata(path).is_ok();
+        (exists, is_dir, is_readable)
+    })
+    .await
+    .map_err(|e| ApiError::Internal(format!("System validate task failed: {}", e)))?;
+    Ok(Json(ValidateResponse { exists, is_dir, is_readable }))
+}
