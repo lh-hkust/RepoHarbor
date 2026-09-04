@@ -4,7 +4,7 @@ use axum::{
     extract::{Query, State},
     Json,
 };
-use repoharbor_core::paths::{is_path_descendant, normalize_path};
+use repoharbor_core::paths::{is_path_descendant, normalize_path, strip_verbatim_prefix};
 use repoharbor_core::repository::DockRepository;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -39,16 +39,6 @@ async fn validate_path(
     .map_err(|e| ApiError::Internal(format!("Path validation task failed: {}", e)))?
     .ok_or_else(|| ApiError::Forbidden("Path is outside dock root".into()))?;
     Ok(validated_path)
-}
-
-async fn resolve_dock_root(
-    state: &AppState,
-    dock_id: &str,
-) -> Result<String, ApiError> {
-    let dock = DockRepository::get(&*state.dock_repo, dock_id)
-        .await?
-        .ok_or_else(|| ApiError::NotFound(format!("Dock {} not found", dock_id)))?;
-    Ok(dock.root_path)
 }
 
 #[derive(Deserialize)]
@@ -172,13 +162,7 @@ pub async fn canonical(
         }
         let canonical = std::fs::canonicalize(&validated_path)
             .map_err(|e| ApiError::BadRequest(e.to_string()))?;
-        let mut s = canonical.to_string_lossy().to_string();
-        #[cfg(windows)]
-        {
-            if s.starts_with(r"\\?\") {
-                s = s[4..].to_string();
-            }
-        }
+        let s = strip_verbatim_prefix(&canonical).to_string_lossy().to_string();
         Ok(s)
     })
     .await
@@ -263,14 +247,7 @@ pub async fn system_canonical(
     let path_str = tokio::task::spawn_blocking(move || {
         let path = std::path::Path::new(&path_owned);
         let canonical = std::fs::canonicalize(path).unwrap_or_else(|_| normalize_path(path));
-        let mut s = canonical.to_string_lossy().to_string();
-        #[cfg(windows)]
-        {
-            if s.starts_with(r"\\?\") {
-                s = s[4..].to_string();
-            }
-        }
-        s
+        strip_verbatim_prefix(&canonical).to_string_lossy().to_string()
     })
     .await
     .map_err(|e| ApiError::Internal(format!("System canonical task failed: {}", e)))?;
