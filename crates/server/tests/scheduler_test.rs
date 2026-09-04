@@ -61,6 +61,8 @@ async fn setup_test_state(max_concurrent: usize, scheduler_enabled: bool) -> Arc
             release_filter: None,
             local_path_override: None,
             sync_frequency: Some("1d".to_string()),
+            dirty: false,
+            dirty_old_path: None,
         })
         .await
         .unwrap();
