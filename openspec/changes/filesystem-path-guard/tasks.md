@@ -9,7 +9,7 @@
 ## 1. 路径校验函数
 
 - [x] 1.1 在 `crates/server/src/routes/filesystem.rs` 中创建 `validate_path` 异步辅助函数：校验 raw_path 非空且为绝对路径 → 查询 dock → 调用 `is_path_descendant`（通过 `spawn_blocking`）→ 返回校验后的 `PathBuf` 或 `ApiError`。验证：`cargo check` 编译通过
-- [ ] 1.2 在 `crates/server/src/routes/filesystem.rs` 中创建 `resolve_dock_root` 异步辅助函数：查询 dock 返回 `root_path` 或 `ApiError::NotFound`。验证：`cargo check` 编译通过
+- [x] 1.2 在 `crates/server/src/routes/filesystem.rs` 中创建 `resolve_dock_root` 异步辅助函数：查询 dock 返回 `root_path` 或 `ApiError::NotFound`。验证：`cargo check` 编译通过
 
 ## 2. 修改 4 个 filesystem 端点
 
