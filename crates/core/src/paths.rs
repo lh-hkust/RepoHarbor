@@ -203,16 +203,25 @@ pub fn count_files_and_size(path: &Path) -> (u64, u64, bool) {
     }
 }
 
+/// Remove Windows verbatim prefixes from canonicalized paths.
+///
+/// Windows `canonicalize()` returns paths with `\\?\` (or `\\?\UNC\` for
+/// network shares) prefixes. This function strips them so that path
+/// comparisons like `starts_with` work correctly.
 #[cfg(windows)]
 pub fn strip_verbatim_prefix(path: &Path) -> PathBuf {
     let s = path.to_string_lossy();
-    if let Some(stripped) = s.strip_prefix(r"\\?\") {
+    if let Some(stripped) = s.strip_prefix(r"\\?\UNC\") {
+        PathBuf::from(format!(r"\\{}", stripped))
+    } else if let Some(stripped) = s.strip_prefix(r"\\?\") {
         PathBuf::from(stripped)
     } else {
         path.to_path_buf()
     }
 }
 
+/// On non-Windows platforms, canonicalize does not add verbatim prefixes,
+/// so this is a no-op.
 #[cfg(not(windows))]
 pub fn strip_verbatim_prefix(path: &Path) -> PathBuf {
     path.to_path_buf()
@@ -477,5 +486,13 @@ mod tests {
         let non_prefixed = std::path::Path::new(r"C:\Data\repo");
         let stripped = strip_verbatim_prefix(prefixed);
         assert!(stripped.starts_with(non_prefixed));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn test_strip_verbatim_prefix_unc() {
+        let input = std::path::Path::new(r"\\?\UNC\server\share");
+        let result = strip_verbatim_prefix(input);
+        assert_eq!(result, std::path::PathBuf::from(r"\\server\share"));
     }
 }
