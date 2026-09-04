@@ -153,6 +153,7 @@ pub async fn mkdir(
 #[derive(Deserialize)]
 pub struct CanonicalQuery {
     pub path: String,
+    pub dock_id: String,
 }
 
 #[derive(Serialize)]
@@ -161,20 +162,26 @@ pub struct CanonicalResponse {
 }
 
 pub async fn canonical(
-    State(_state): State<Arc<AppState>>,
+    State(state): State<Arc<AppState>>,
     Query(q): Query<CanonicalQuery>,
 ) -> Result<Json<CanonicalResponse>, ApiError> {
-    let path = std::path::Path::new(&q.path);
-    if !path.exists() {
-        return Err(ApiError::BadRequest("Path does not exist".into()));
-    }
-    let canonical = std::fs::canonicalize(path).map_err(|e| ApiError::BadRequest(e.to_string()))?;
-    let mut s = canonical.to_string_lossy().to_string();
-    #[cfg(windows)]
-    {
-        if s.starts_with(r"\\?\") {
-            s = s[4..].to_string();
+    let validated_path = validate_path(&state, &q.dock_id, &q.path).await?;
+    let path_str = tokio::task::spawn_blocking(move || {
+        if !validated_path.exists() {
+            return Err(ApiError::BadRequest("Path does not exist".into()));
         }
-    }
-    Ok(Json(CanonicalResponse { path: s }))
+        let canonical = std::fs::canonicalize(&validated_path)
+            .map_err(|e| ApiError::BadRequest(e.to_string()))?;
+        let mut s = canonical.to_string_lossy().to_string();
+        #[cfg(windows)]
+        {
+            if s.starts_with(r"\\?\") {
+                s = s[4..].to_string();
+            }
+        }
+        Ok(s)
+    })
+    .await
+    .map_err(|e| ApiError::Internal(format!("Canonical task failed: {}", e)))??;
+    Ok(Json(CanonicalResponse { path: path_str }))
 }
