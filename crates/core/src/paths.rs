@@ -227,11 +227,23 @@ pub fn strip_verbatim_prefix(path: &Path) -> PathBuf {
     path.to_path_buf()
 }
 
+#[cfg(windows)]
+fn normalize_for_comparison(path: &Path) -> PathBuf {
+    PathBuf::from(path.to_string_lossy().to_lowercase())
+}
+
+#[cfg(not(windows))]
+fn normalize_for_comparison(path: &Path) -> PathBuf {
+    path.to_path_buf()
+}
+
 pub fn is_path_descendant(child: &Path, parent: &Path) -> bool {
     let child = std::fs::canonicalize(child).unwrap_or_else(|_| normalize_path(child));
     let parent = std::fs::canonicalize(parent).unwrap_or_else(|_| normalize_path(parent));
     let child = strip_verbatim_prefix(&child);
     let parent = strip_verbatim_prefix(&parent);
+    let child = normalize_for_comparison(&child);
+    let parent = normalize_for_comparison(&parent);
     child.starts_with(&parent)
 }
 
@@ -457,6 +469,15 @@ mod tests {
             "symlinked directory should be skipped or not contain files"
         );
         std::fs::remove_dir_all(&tmp).ok();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn test_normalize_for_comparison_windows() {
+        use std::path::Path;
+        let input = Path::new(r"C:\Data");
+        let result = normalize_for_comparison(input);
+        assert_eq!(result, PathBuf::from(r"c:\data"));
     }
 
     #[cfg(windows)]
