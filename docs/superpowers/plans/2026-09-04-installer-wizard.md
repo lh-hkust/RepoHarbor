@@ -110,7 +110,7 @@ git commit -m "feat(installer): [Setup] and [Icons] config changes for per-user 
 
 在 `[Code]` 行之后、`function InitializeUninstall` 之前插入类型定义、常量、external 函数声明和 `IsPortAvailable` 函数。
 
-- [ ] **Step 1: 添加类型定义和常量**
+- [x] **Step 1: 添加类型定义和常量**
 
 在 `[Code]` 行之后插入：
 
@@ -141,7 +141,7 @@ type
   end;
 ```
 
-- [ ] **Step 2: 添加 external 函数声明**
+- [x] **Step 2: 添加 external 函数声明**
 
 在类型定义之后插入：
 
@@ -160,7 +160,7 @@ function ws_htons(hostshort: Word): Word;
   external 'htons@ws2_32.dll stdcall delayload';
 ```
 
-- [ ] **Step 3: 添加 IsPortAvailable 函数**
+- [x] **Step 3: 添加 IsPortAvailable 函数**
 
 在 external 声明之后插入：
 
@@ -205,7 +205,7 @@ begin
 end;
 ```
 
-- [ ] **Step 4: 验证语法**
+- [x] **Step 4: 验证语法**
 
 检查：
 - 所有 external 声明使用 `delayload`（确保 ws2_32.dll 延迟加载）
@@ -213,7 +213,7 @@ end;
 - `try/finally` 嵌套正确
 - `SizeOf(Addr)` 返回 16（TSockAddrIn 的大小）
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 git add scripts/installer/repoharbor.iss
