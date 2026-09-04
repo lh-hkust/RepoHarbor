@@ -4,8 +4,42 @@ use axum::{
     extract::{Query, State},
     Json,
 };
+use repoharbor_core::paths::{is_path_descendant, normalize_path};
+use repoharbor_core::repository::DockRepository;
 use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
 use std::sync::Arc;
+
+async fn validate_path(
+    state: &AppState,
+    dock_id: &str,
+    raw_path: &str,
+) -> Result<PathBuf, ApiError> {
+    if raw_path.is_empty() {
+        return Err(ApiError::BadRequest("Path cannot be empty".into()));
+    }
+    let path = std::path::Path::new(raw_path);
+    if !path.is_absolute() {
+        return Err(ApiError::BadRequest("Path must be absolute".into()));
+    }
+    let dock = DockRepository::get(&*state.dock_repo, dock_id)
+        .await?
+        .ok_or_else(|| ApiError::NotFound(format!("Dock {} not found", dock_id)))?;
+    let dock_root = dock.root_path.clone();
+    let raw_path_owned = raw_path.to_string();
+    let validated_path = tokio::task::spawn_blocking(move || {
+        let child = std::path::Path::new(&raw_path_owned);
+        let parent = std::path::Path::new(&dock_root);
+        if !is_path_descendant(child, parent) {
+            return None;
+        }
+        Some(std::fs::canonicalize(child).unwrap_or_else(|_| normalize_path(child)))
+    })
+    .await
+    .map_err(|e| ApiError::Internal(format!("Path validation task failed: {}", e)))?
+    .ok_or_else(|| ApiError::Forbidden("Path is outside dock root".into()))?;
+    Ok(validated_path)
+}
 
 #[derive(Deserialize)]
 pub struct BrowseQuery {
