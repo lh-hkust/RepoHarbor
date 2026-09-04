@@ -41,10 +41,10 @@
 
 ## 7. 集成测试
 
-- [ ] 7.1 创建 `crates/server/tests/filesystem_path_guard_test.rs`：测试 dock 上下文下子路径访问通过（browse、validate、mkdir、canonical）。验证：`cargo test filesystem_path_guard_test` 通过
-- [ ] 7.2 测试 dock 上下文下路径越界被拒绝（返回 403）：绝对路径越界、`../` 路径遍历。验证：`cargo test filesystem_path_guard_test` 通过
-- [ ] 7.3 测试缺少 `dock_id` 参数返回 400、空路径返回 400、相对路径返回 400。验证：`cargo test filesystem_path_guard_test` 通过
-- [ ] 7.4 测试系统级端点正常工作（system-browse、system-validate、system-canonical、system-mkdir）。验证：`cargo test filesystem_path_guard_test` 通过
+- [x] 7.1 创建 `crates/server/tests/filesystem_path_guard_test.rs`：测试 dock 上下文下子路径访问通过（browse、validate、mkdir、canonical）。验证：`cargo test filesystem_path_guard_test` 通过
+- [x] 7.2 测试 dock 上下文下路径越界被拒绝（返回 403）：绝对路径越界、`../` 路径遍历。验证：`cargo test filesystem_path_guard_test` 通过
+- [x] 7.3 测试缺少 `dock_id` 参数返回 400、空路径返回 400、相对路径返回 400。验证：`cargo test filesystem_path_guard_test` 通过
+- [x] 7.4 测试系统级端点正常工作（system-browse、system-validate、system-canonical、system-mkdir）。验证：`cargo test filesystem_path_guard_test` 通过
 
 ## 8. 构建与验证
 
