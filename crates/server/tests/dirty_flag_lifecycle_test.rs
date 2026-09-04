@@ -206,8 +206,49 @@ async fn test_update_item_non_dangerous_no_dirty() {
     assert_eq!(item.dirty, false);
 }
 
-#[tokio::test]
-async fn test_dirty_mirror_cleanup_clears_dirty() {
+/// Waits until Phase 0 (dirty cleanup) has completed.
+/// Phase 0 is the first thing execute_sync_phases runs, before any git operations.
+/// We subscribe BEFORE submit to avoid missing events, then wait for the
+/// "clone" PhaseChange event (Phase 1 start) or TaskCompleted.
+/// Falls back to a 2-second sleep if no events are received.
+async fn wait_for_phase0(
+    rx: &mut tokio::sync::broadcast::Receiver<repoharbor_core::task_manager::TaskEvent>,
+    task_id: &str,
+) {
+    let deadline = tokio::time::Instant::now() + tokio::time::Duration::from_secs(5);
+    loop {
+        match tokio::time::timeout_at(deadline, rx.recv()).await {
+            Ok(Ok(event)) => {
+                if event.task_id() != task_id {
+                    continue;
+                }
+                match &event {
+                    repoharbor_core::task_manager::TaskEvent::PhaseChange { phase, .. }
+                        if phase == "clone" =>
+                    {
+                        return;
+                    }
+                    repoharbor_core::task_manager::TaskEvent::TaskCompleted { .. } => return,
+                    _ => continue,
+                }
+            }
+            Ok(Err(_)) => continue,
+            Err(_) => {
+                tokio::time::sleep(tokio::time::Duration::from_secs(2)).await;
+                return;
+            }
+        }
+    }
+}
+
+async fn create_dest_path(state: &Arc<AppState>, item: &SyncItem) -> std::path::PathBuf {
+    let dock = state.dock_repo.get(&item.dock_id).await.unwrap().unwrap();
+    let repo = state.git_repo.get(&item.repo_id).await.unwrap().unwrap();
+    paths::resolve_dest_path(&dock, &repo, &item)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn test_dirty_mirror_cleanup_via_submit_clears_dirty_and_deletes_path() {
     let state = setup_test_state().await;
     let (item_id, _) = setup_item_with_mirror(&state, true).await;
 
@@ -217,25 +258,26 @@ async fn test_dirty_mirror_cleanup_clears_dirty() {
     assert_eq!(item.dirty, true);
     assert_eq!(item.mirror, true);
 
-    let dock = state.dock_repo.get(&item.dock_id).await.unwrap().unwrap();
-    let repo = state.git_repo.get(&item.repo_id).await.unwrap().unwrap();
-    let dest_path = paths::resolve_dest_path(&dock, &repo, &item);
-
+    let dest_path = create_dest_path(&state, &item).await;
     std::fs::create_dir_all(&dest_path).unwrap();
     std::fs::write(dest_path.join("file.txt"), "content").unwrap();
     assert!(dest_path.exists());
 
-    assert!(dest_path.exists());
-    std::fs::remove_dir_all(&dest_path).unwrap();
-    state.sync_item_repo.clear_dirty(&item_id).await.unwrap();
+    let mut rx = state.task_manager.subscribe();
+    let task_id = state
+        .task_manager
+        .submit(item_id.clone(), repoharbor_core::task_manager::TaskSource::Manual)
+        .await
+        .unwrap();
+    wait_for_phase0(&mut rx, &task_id).await;
 
     let item_after = get_item(&state, &item_id).await;
-    assert_eq!(item_after.dirty, false);
-    assert!(!dest_path.exists());
+    assert_eq!(item_after.dirty, false, "dirty should be cleared after successful cleanup");
+    assert!(!dest_path.exists(), "dest path should be deleted by cleanup");
 }
 
-#[tokio::test]
-async fn test_dirty_non_mirror_keeps_dirty() {
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn test_dirty_non_mirror_via_submit_keeps_dirty() {
     let state = setup_test_state().await;
     let (item_id, _) = setup_item_with_mirror(&state, false).await;
 
@@ -245,37 +287,48 @@ async fn test_dirty_non_mirror_keeps_dirty() {
     assert_eq!(item.dirty, true);
     assert_eq!(item.mirror, false);
 
+    let mut rx = state.task_manager.subscribe();
+    let task_id = state
+        .task_manager
+        .submit(item_id.clone(), repoharbor_core::task_manager::TaskSource::Manual)
+        .await
+        .unwrap();
+    wait_for_phase0(&mut rx, &task_id).await;
+
     let item_after = get_item(&state, &item_id).await;
-    assert_eq!(item_after.dirty, true);
+    assert_eq!(item_after.dirty, true, "dirty should remain for non-mirror (KeepDirtyWarn)");
 }
 
-#[tokio::test]
-async fn test_not_dirty_no_cleanup() {
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn test_not_dirty_via_submit_no_cleanup() {
     let state = setup_test_state().await;
     let (item_id, _) = setup_item_with_mirror(&state, true).await;
 
     let item = get_item(&state, &item_id).await;
     assert_eq!(item.dirty, false);
 
-    let dock = state.dock_repo.get(&item.dock_id).await.unwrap().unwrap();
-    let repo = state.git_repo.get(&item.repo_id).await.unwrap().unwrap();
-    let dest_path = paths::resolve_dest_path(&dock, &repo, &item);
-
+    let dest_path = create_dest_path(&state, &item).await;
     std::fs::create_dir_all(&dest_path).unwrap();
     std::fs::write(dest_path.join("file.txt"), "content").unwrap();
     assert!(dest_path.exists());
 
-    assert!(dest_path.exists());
+    let mut rx = state.task_manager.subscribe();
+    let task_id = state
+        .task_manager
+        .submit(item_id.clone(), repoharbor_core::task_manager::TaskSource::Manual)
+        .await
+        .unwrap();
+    wait_for_phase0(&mut rx, &task_id).await;
 
     let item_after = get_item(&state, &item_id).await;
-    assert_eq!(item_after.dirty, false);
-    assert!(dest_path.exists());
+    assert_eq!(item_after.dirty, false, "dirty should remain false");
+    assert!(dest_path.exists(), "path should NOT be deleted when not dirty");
 
     std::fs::remove_dir_all(&dest_path).ok();
 }
 
-#[tokio::test]
-async fn test_cleanup_failure_dirty_remains() {
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn test_cleanup_failure_via_submit_dirty_remains() {
     let state = setup_test_state().await;
     let (item_id, _) = setup_item_with_mirror(&state, true).await;
 
@@ -285,21 +338,84 @@ async fn test_cleanup_failure_dirty_remains() {
     assert_eq!(item.dirty, true);
     assert_eq!(item.mirror, true);
 
-    let dock = state.dock_repo.get(&item.dock_id).await.unwrap().unwrap();
-    let repo = state.git_repo.get(&item.repo_id).await.unwrap().unwrap();
-    let dest_path = paths::resolve_dest_path(&dock, &repo, &item);
-
+    let dest_path = create_dest_path(&state, &item).await;
     if let Some(parent) = dest_path.parent() {
         std::fs::create_dir_all(parent).unwrap();
     }
     std::fs::write(&dest_path, "not a directory").unwrap();
     assert!(dest_path.exists());
 
-    let cleanup_result = std::fs::remove_dir_all(&dest_path);
-    assert!(cleanup_result.is_err());
+    let mut rx = state.task_manager.subscribe();
+    let task_id = state
+        .task_manager
+        .submit(item_id.clone(), repoharbor_core::task_manager::TaskSource::Manual)
+        .await
+        .unwrap();
+    wait_for_phase0(&mut rx, &task_id).await;
 
     let item_after = get_item(&state, &item_id).await;
-    assert_eq!(item_after.dirty, true);
+    assert_eq!(item_after.dirty, true, "dirty should remain when cleanup fails (path is file, not dir)");
+    assert!(dest_path.exists(), "file should still exist after failed cleanup");
 
     std::fs::remove_file(&dest_path).ok();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn test_complete_flow_preview_update_dirty_cleanup() {
+    let state = setup_test_state().await;
+    let (item_id, _) = setup_item_with_mirror(&state, true).await;
+    let app = routes::create_router(state.clone());
+
+    // Step 1: Preview branch change
+    let req = Request::builder()
+        .method("POST")
+        .uri(&format!("/api/sync-items/{}/config-preview", item_id))
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({"branch": "develop"}).to_string(),
+        ))
+        .unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["has_impact"].as_bool().unwrap(), true);
+    assert_eq!(json["path_changed"].as_bool().unwrap(), true);
+
+    // Step 2: Update item (branch change) — should mark dirty
+    let req = Request::builder()
+        .method("PATCH")
+        .uri(&format!("/api/sync-items/{}", item_id))
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({"branch": "develop"}).to_string(),
+        ))
+        .unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let item = get_item(&state, &item_id).await;
+    assert_eq!(item.branch, "develop");
+    assert_eq!(item.dirty, true, "dirty should be true after dangerous field change");
+
+    // Step 3: Create dest path content at current (updated) path
+    let dest_path = create_dest_path(&state, &item).await;
+    std::fs::create_dir_all(&dest_path).unwrap();
+    std::fs::write(dest_path.join("file.txt"), "content").unwrap();
+    assert!(dest_path.exists());
+
+    // Step 4: Trigger cleanup via task submit (Phase 0 dirty cleanup runs before git clone)
+    let mut rx = state.task_manager.subscribe();
+    let task_id = state
+        .task_manager
+        .submit(item_id.clone(), repoharbor_core::task_manager::TaskSource::Manual)
+        .await
+        .unwrap();
+    wait_for_phase0(&mut rx, &task_id).await;
+
+    // Step 5: Verify dirty cleared and path deleted
+    let item_after = get_item(&state, &item_id).await;
+    assert_eq!(item_after.dirty, false, "dirty should be cleared after cleanup");
+    assert!(!dest_path.exists(), "dest path should be deleted by cleanup");
 }
