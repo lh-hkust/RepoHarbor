@@ -67,6 +67,10 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 [Run]
 ; Initialize data directory on install
 Filename: "{cmd}"; Parameters: "/c if not exist ""%APPDATA%\repoharbor\cache"" mkdir ""%APPDATA%\repoharbor\cache"""; Flags: runhidden
+; Postinstall: run RepoHarbor
+Filename: "{app}\start.bat"; Description: "立即运行 RepoHarbor"; Flags: postinstall nowait skipifsilent
+; Postinstall: view README
+Filename: "{app}\README.txt"; Description: "查看说明文档"; Flags: postinstall shellexec nowait skipifsilent
 
 [Code]
 const
