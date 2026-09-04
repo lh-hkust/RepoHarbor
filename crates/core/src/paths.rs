@@ -247,7 +247,7 @@ pub fn is_path_descendant(child: &Path, parent: &Path) -> bool {
     child.starts_with(&parent)
 }
 
-fn normalize_path(path: &Path) -> PathBuf {
+pub fn normalize_path(path: &Path) -> PathBuf {
     let mut result = PathBuf::new();
     for component in path.components() {
         match component {
