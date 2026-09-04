@@ -1,0 +1,6 @@
+{
+  "schema": "comet.selection.v2",
+  "workflow": "classic",
+  "change": "filesystem-path-guard",
+  "branch": "comet/filesystem-path-guard"
+}
