@@ -4,7 +4,7 @@
 - [x] 0.2 在 `crates/core/src/paths.rs` 中新增 `strip_verbatim_prefix` 函数（去除 Windows `\\?\` 和 `\\?\UNC\` 前缀），修改 `is_path_descendant` 在比对前调用该函数。验证：`cargo test --package repoharbor-core paths` 通过
 - [x] 0.3 在 `crates/core/src/paths.rs` 中新增 `normalize_for_comparison` 函数（Windows 上小写化路径），修改 `is_path_descendant` 在 `strip_verbatim_prefix` 后调用该函数。验证：`cargo test --package repoharbor-core paths` 通过
 - [x] 0.4 将 `crates/core/src/paths.rs` 中的 `normalize_path` 改为 `pub fn`。验证：`cargo check` 编译通过
-- [ ] 0.5 在 `crates/core/src/paths.rs` 中新增测试：Windows `\\?\` 前缀 mismatch 场景、大小写不敏感场景、UNC 路径场景。验证：`cargo test --package repoharbor-core paths` 通过
+- [x] 0.5 在 `crates/core/src/paths.rs` 中新增测试：Windows `\\?\` 前缀 mismatch 场景、大小写不敏感场景、UNC 路径场景。验证：`cargo test --package repoharbor-core paths` 通过
 
 ## 1. 路径校验函数
 
