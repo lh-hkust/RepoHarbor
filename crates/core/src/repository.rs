@@ -60,7 +60,7 @@ pub trait SyncItemRepository: Send + Sync {
     ) -> Result<(), DbError>;
     async fn list_with_frequency(&self) -> Result<Vec<SyncItem>, DbError>;
     async fn update_current_state(&self, id: &str, state: &str) -> Result<(), DbError>;
-    async fn mark_dirty(&self, id: &str) -> Result<(), DbError>;
+    async fn mark_dirty(&self, id: &str, old_path: Option<String>) -> Result<(), DbError>;
     async fn clear_dirty(&self, id: &str) -> Result<(), DbError>;
 }
 

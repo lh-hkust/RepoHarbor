@@ -109,6 +109,7 @@ async fn test_edit_preview_returns_correct_structure() {
             local_path_override: None,
             sync_frequency: None,
             dirty: false,
+            dirty_old_path: None,
         })
         .await
         .unwrap();
@@ -178,6 +179,7 @@ async fn test_edit_preview_custom_path_item() {
             local_path_override: Some("C:/custom/location".to_string()),
             sync_frequency: None,
             dirty: false,
+            dirty_old_path: None,
         })
         .await
         .unwrap();
