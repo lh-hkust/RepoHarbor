@@ -87,7 +87,12 @@ pub async fn update_item(
     Json(patch): Json<ItemPatch>,
 ) -> Result<Json<SyncItem>, ApiError> {
     let db = &*state.sync_item_repo;
-    Ok(Json(db.update(&id, patch).await?))
+    let has_dangerous = patch.has_dangerous_fields();
+    let updated = db.update(&id, patch).await?;
+    if has_dangerous {
+        db.mark_dirty(&id).await?;
+    }
+    Ok(Json(updated))
 }
 
 #[derive(Deserialize)]
@@ -598,5 +603,85 @@ mod tests {
         assert_eq!(result.dangerous_fields_changed.len(), 3);
         assert!(result.has_impact);
         assert_eq!(result.change_type, "path_change");
+    }
+
+    #[test]
+    fn test_has_dangerous_fields_branch() {
+        let patch = ItemPatch {
+            branch: Some("develop".to_string()),
+            ..Default::default()
+        };
+        assert!(patch.has_dangerous_fields());
+    }
+
+    #[test]
+    fn test_has_dangerous_fields_mirror() {
+        let patch = ItemPatch {
+            mirror: Some(true),
+            ..Default::default()
+        };
+        assert!(patch.has_dangerous_fields());
+    }
+
+    #[test]
+    fn test_has_dangerous_fields_local_path_override() {
+        let patch = ItemPatch {
+            local_path_override: Some(Some("/custom".to_string())),
+            ..Default::default()
+        };
+        assert!(patch.has_dangerous_fields());
+    }
+
+    #[test]
+    fn test_has_dangerous_fields_exclude_patterns() {
+        let patch = ItemPatch {
+            exclude_patterns: Some(vec!["*.tmp".to_string()]),
+            ..Default::default()
+        };
+        assert!(patch.has_dangerous_fields());
+    }
+
+    #[test]
+    fn test_has_dangerous_fields_release_filter() {
+        let patch = ItemPatch {
+            release_filter: Some(Some(ReleaseFilter::default())),
+            ..Default::default()
+        };
+        assert!(patch.has_dangerous_fields());
+    }
+
+    #[test]
+    fn test_has_dangerous_fields_sync_frequency_false() {
+        let patch = ItemPatch {
+            sync_frequency: Some("hourly".to_string()),
+            ..Default::default()
+        };
+        assert!(!patch.has_dangerous_fields());
+    }
+
+    #[test]
+    fn test_has_dangerous_fields_proxy_false() {
+        let patch = ItemPatch {
+            proxy: Some("http://proxy:8080".to_string()),
+            ..Default::default()
+        };
+        assert!(!patch.has_dangerous_fields());
+    }
+
+    #[test]
+    fn test_has_dangerous_fields_empty_false() {
+        let patch = ItemPatch::default();
+        assert!(!patch.has_dangerous_fields());
+    }
+
+    #[test]
+    fn test_has_dangerous_fields_multiple_true() {
+        let patch = ItemPatch {
+            branch: Some("develop".to_string()),
+            mirror: Some(true),
+            exclude_patterns: Some(vec!["*.log".to_string()]),
+            ..Default::default()
+        };
+        assert!(patch.has_dangerous_fields());
     }
 }
