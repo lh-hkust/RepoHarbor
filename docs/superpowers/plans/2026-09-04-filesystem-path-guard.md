@@ -346,7 +346,7 @@ git commit -m "test: add Windows prefix mismatch and case-insensitivity tests"
 - Consumes: `is_path_descendant` from `repoharbor_core::paths`, `normalize_path` from `repoharbor_core::paths`, `DockRepository::get` from `repoharbor_core::repository`
 - Produces: `async fn validate_path(state: &AppState, dock_id: &str, raw_path: &str) -> Result<PathBuf, ApiError>`
 
-- [ ] **Step 1: Add imports to filesystem.rs**
+- [x] **Step 1: Add imports to filesystem.rs**
 
 At the top of `crates/server/src/routes/filesystem.rs`, add:
 
@@ -356,7 +356,7 @@ use repoharbor_core::repository::DockRepository;
 use std::path::PathBuf;
 ```
 
-- [ ] **Step 2: Implement validate_path**
+- [x] **Step 2: Implement validate_path**
 
 Add the function in `crates/server/src/routes/filesystem.rs`:
 
@@ -393,12 +393,12 @@ async fn validate_path(
 }
 ```
 
-- [ ] **Step 3: Verify compilation**
+- [x] **Step 3: Verify compilation**
 
 Run: `cargo check`
 Expected: PASS
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add crates/server/src/routes/filesystem.rs
