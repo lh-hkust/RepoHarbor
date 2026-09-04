@@ -621,7 +621,7 @@ git commit -m "feat: add dock_id to mkdir handler with path validation"
 **Files:**
 - Modify: `crates/server/src/routes/filesystem.rs:93-120` (CanonicalQuery + canonical fn)
 
-- [ ] **Step 1: Add dock_id to CanonicalQuery**
+- [x] **Step 1: Add dock_id to CanonicalQuery**
 
 ```rust
 #[derive(Deserialize)]
@@ -631,7 +631,7 @@ pub struct CanonicalQuery {
 }
 ```
 
-- [ ] **Step 2: Modify canonical handler**
+- [x] **Step 2: Modify canonical handler**
 
 ```rust
 pub async fn canonical(
@@ -660,12 +660,12 @@ pub async fn canonical(
 }
 ```
 
-- [ ] **Step 3: Verify compilation**
+- [x] **Step 3: Verify compilation**
 
 Run: `cargo check`
 Expected: PASS
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add crates/server/src/routes/filesystem.rs
