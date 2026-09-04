@@ -2,6 +2,8 @@
 comet_change: sync-config-safety
 role: technical-design
 canonical_spec: openspec
+archived-with: 2026-09-04-sync-config-safety
+status: final
 ---
 
 # sync-config-safety 深度技术设计
