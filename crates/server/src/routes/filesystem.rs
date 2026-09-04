@@ -95,6 +95,7 @@ pub async fn browse(
 #[derive(Deserialize)]
 pub struct ValidateBody {
     pub path: String,
+    pub dock_id: String,
 }
 
 #[derive(Serialize)]
@@ -105,18 +106,19 @@ pub struct ValidateResponse {
 }
 
 pub async fn validate(
-    State(_state): State<Arc<AppState>>,
+    State(state): State<Arc<AppState>>,
     Json(body): Json<ValidateBody>,
 ) -> Result<Json<ValidateResponse>, ApiError> {
-    let path = std::path::Path::new(&body.path);
-    let exists = path.exists();
-    let is_dir = exists && path.is_dir();
-    let is_readable = exists && std::fs::metadata(path).is_ok();
-    Ok(Json(ValidateResponse {
-        exists,
-        is_dir,
-        is_readable,
-    }))
+    let validated_path = validate_path(&state, &body.dock_id, &body.path).await?;
+    let (exists, is_dir, is_readable) = tokio::task::spawn_blocking(move || {
+        let exists = validated_path.exists();
+        let is_dir = exists && validated_path.is_dir();
+        let is_readable = exists && std::fs::metadata(&validated_path).is_ok();
+        (exists, is_dir, is_readable)
+    })
+    .await
+    .map_err(|e| ApiError::Internal(format!("Validate task failed: {}", e)))?;
+    Ok(Json(ValidateResponse { exists, is_dir, is_readable }))
 }
 
 #[derive(Deserialize)]
