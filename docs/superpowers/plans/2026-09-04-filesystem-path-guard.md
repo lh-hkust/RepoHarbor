@@ -252,7 +252,7 @@ git commit -m "feat: add normalize_for_comparison for Windows case-insensitivity
 **Interfaces:**
 - Produces: `pub fn normalize_path(path: &Path) -> PathBuf` (was private `fn`)
 
-- [ ] **Step 1: Change visibility**
+- [x] **Step 1: Change visibility**
 
 In `crates/core/src/paths.rs`, change `fn normalize_path` to `pub fn normalize_path`:
 
@@ -260,12 +260,12 @@ In `crates/core/src/paths.rs`, change `fn normalize_path` to `pub fn normalize_p
 pub fn normalize_path(path: &Path) -> PathBuf {
 ```
 
-- [ ] **Step 2: Verify compilation**
+- [x] **Step 2: Verify compilation**
 
 Run: `cargo check`
 Expected: PASS
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add crates/core/src/paths.rs
