@@ -124,24 +124,30 @@ pub async fn validate(
 #[derive(Deserialize)]
 pub struct MkdirBody {
     pub path: String,
+    pub dock_id: String,
 }
 
 pub async fn mkdir(
-    State(_state): State<Arc<AppState>>,
+    State(state): State<Arc<AppState>>,
     Json(body): Json<MkdirBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let path = std::path::Path::new(&body.path);
-    if path.exists() {
-        if path.is_dir() {
-            return Ok(Json(serde_json::json!({"status": "exists"})));
+    let validated_path = validate_path(&state, &body.dock_id, &body.path).await?;
+    let result = tokio::task::spawn_blocking(move || {
+        if validated_path.exists() {
+            if validated_path.is_dir() {
+                return Ok(serde_json::json!({"status": "exists"}));
+            }
+            return Err(ApiError::BadRequest(
+                "Path exists but is not a directory".into(),
+            ));
         }
-        return Err(ApiError::BadRequest(
-            "Path exists but is not a directory".into(),
-        ));
-    }
-    std::fs::create_dir_all(path)
-        .map_err(|e| ApiError::BadRequest(format!("Failed to create directory: {}", e)))?;
-    Ok(Json(serde_json::json!({"status": "created"})))
+        std::fs::create_dir_all(&validated_path)
+            .map_err(|e| ApiError::BadRequest(format!("Failed to create directory: {}", e)))?;
+        Ok(serde_json::json!({"status": "created"}))
+    })
+    .await
+    .map_err(|e| ApiError::Internal(format!("Mkdir task failed: {}", e)))??;
+    Ok(Json(result))
 }
 
 #[derive(Deserialize)]
