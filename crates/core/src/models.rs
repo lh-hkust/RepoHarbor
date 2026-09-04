@@ -171,6 +171,7 @@ pub struct SyncItem {
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     pub current_state: String,
+    pub dirty: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -303,6 +304,8 @@ pub struct NewSyncItem {
     pub release_filter: Option<ReleaseFilter>,
     pub local_path_override: Option<String>,
     pub sync_frequency: Option<String>,
+    #[serde(default)]
+    pub dirty: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]

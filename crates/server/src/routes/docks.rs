@@ -606,6 +606,7 @@ pub async fn add_repo_to_dock(
                     release_filter: None,
                     local_path_override: None,
                     sync_frequency: None,
+                    dirty: false,
                 })
                 .await;
         }

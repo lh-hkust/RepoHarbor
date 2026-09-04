@@ -54,6 +54,7 @@ async fn test_sync_item_crud() {
             release_filter: None,
             local_path_override: None,
             sync_frequency: None,
+            dirty: false,
         })
         .await
         .unwrap();
@@ -114,6 +115,7 @@ async fn test_destination_direct_count() {
             release_filter: None,
             local_path_override: None,
             sync_frequency: None,
+            dirty: false,
         })
         .await
         .unwrap();
@@ -183,6 +185,7 @@ async fn test_cascade_delete() {
             release_filter: None,
             local_path_override: None,
             sync_frequency: None,
+            dirty: false,
         })
         .await
         .unwrap();
@@ -235,6 +238,7 @@ async fn setup_item(db: &TestDb) -> (Dock, GitRepository, SyncItem) {
             release_filter: None,
             local_path_override: None,
             sync_frequency: None,
+            dirty: false,
         })
         .await
         .unwrap();
@@ -409,6 +413,7 @@ async fn test_cleanup_tasks_with_filter_by_dock() {
             release_filter: None,
             local_path_override: None,
             sync_frequency: None,
+            dirty: false,
         })
         .await
         .unwrap();
@@ -568,4 +573,41 @@ async fn test_cleanup_end_date_includes_same_day_records() {
         .await
         .unwrap();
     assert_eq!(count, 2, "end_date should include same-day records");
+}
+
+#[tokio::test]
+async fn test_new_sync_item_dirty_defaults_false() {
+    let db = setup_test_db().await;
+    let dock = db
+        .dock_repo
+        .create("Test Dock", "/tmp/test", "{owner}/{repo}")
+        .await
+        .unwrap();
+    let repo = db
+        .git_repo
+        .create("https://github.com/user/repo")
+        .await
+        .unwrap();
+    let item = db
+        .sync_item_repo
+        .create(NewSyncItem {
+            repo_id: repo.id.clone(),
+            dock_id: dock.id.clone(),
+            item_type: "repo".to_string(),
+            branch: "main".to_string(),
+            source_path: String::new(),
+            mirror: false,
+            proxy: None,
+            exclude_patterns: vec![],
+            release_filter: None,
+            local_path_override: None,
+            sync_frequency: None,
+            dirty: false,
+        })
+        .await
+        .unwrap();
+    assert!(!item.dirty, "new sync item should have dirty=false");
+
+    let fetched = db.sync_item_repo.get(&item.id).await.unwrap().unwrap();
+    assert!(!fetched.dirty, "fetched sync item should have dirty=false");
 }
