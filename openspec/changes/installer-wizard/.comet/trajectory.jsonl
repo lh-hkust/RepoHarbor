@@ -10,3 +10,4 @@
 {"sequence":10,"timestamp":"2026-09-05T15:05:02.488Z","type":"command_check_recorded","runId":"83ada2c7-3f2f-471b-994a-ce4c7019cae4","data":{"scope":"verify","command":"cargo test","exitCode":0,"cwd":"."}}
 {"sequence":11,"timestamp":"2026-09-05T15:08:24.637Z","type":"state_transitioned","runId":"83ada2c7-3f2f-471b-994a-ce4c7019cae4","data":{"kind":"classic-config","field":"verification_report","fromStep":"full.verify.run","toStep":"full.verify.branch"}}
 {"sequence":12,"timestamp":"2026-09-05T15:08:51.039Z","type":"state_transitioned","runId":"83ada2c7-3f2f-471b-994a-ce4c7019cae4","data":{"kind":"classic","fromStep":"full.verify.branch","toStep":"full.archive.confirm","event":"verify-pass","phase":"verify","source":"comet-guard"}}
+{"sequence":13,"timestamp":"2026-09-05T15:13:26.825Z","type":"state_transitioned","runId":"83ada2c7-3f2f-471b-994a-ce4c7019cae4","data":{"kind":"classic-config","field":"archived","fromStep":"full.archive.confirm","toStep":"completed"}}
