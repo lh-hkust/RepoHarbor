@@ -1,8 +1,8 @@
-## ADDED Requirements
-
-## Purpose
+## Purpose:
 
 filesystem canonical 端点：获取指定 dock root_path 子树内某路径的规范形式，要求传入 dock_id 进行路径边界校验，拒绝越界路径规范化。
+
+## ADDED Requirements
 
 ### Requirement: canonical 端点接受 dock_id 参数
 
