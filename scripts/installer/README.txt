@@ -7,7 +7,7 @@ GETTING STARTED
 ---------------
 
 1. Use the Start Menu shortcut or Desktop shortcut to launch RepoHarbor.
-   (Or run: repoharbor-server.exe --port 8080)
+   (Or run: repoharbor-server.exe)
 
 2. Open http://localhost:8080 in your browser.
 
@@ -27,6 +27,13 @@ DATA LOCATION
 -------------
 - Database: %APPDATA%\repoharbor\repoharbor.db
 - Cache:    %APPDATA%\repoharbor\cache\
+
+PORT CONFIGURATION
+------------------
+The default port is 8080. To change the port:
+1. Open RepoHarbor in your browser.
+2. Go to Settings and modify the Listen Port.
+3. Restart RepoHarbor for the change to take effect.
 
 UNINSTALL
 ---------

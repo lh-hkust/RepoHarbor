@@ -1,0 +1,18 @@
+{
+  "change": "installer-wizard",
+  "phase": "design",
+  "mode": "compact",
+  "canonical_spec": "openspec",
+  "generated_by": "comet-handoff.sh",
+  "context_hash": "ac72803abeb86c327635a8fd0ef7b9034193bb263b8b99a5291f92695889decb",
+  "files": [
+    { "path": "openspec/changes/installer-wizard/proposal.md", "sha256": "a3fd4da449bb60faec69f54996cc2a6b72e79dbebee1960039849c9b1f480668" },
+    { "path": "openspec/changes/installer-wizard/design.md", "sha256": "8f23d7321b078d0af204e5be2540c28e7b6ff9e41082f66a9b1d8a524fe478f4" },
+    { "path": "openspec/changes/installer-wizard/tasks.md", "sha256": "ecfb164ba97156dbd8f7df9380ef3bf3c58aef75cd767fc2d2a3a95fc7b13a3d" },
+    { "path": "openspec/changes/installer-wizard/specs/installer-path-memory/spec.md", "sha256": "101b1b9b198336b393d9b6515ea897094890142a319dffcf0420db2b4debd919" },
+    { "path": "openspec/changes/installer-wizard/specs/installer-port-conflict-detection/spec.md", "sha256": "ba4dd45125e68d1c7234d8b0d206144e838bc5ba7a00a2743f3c34c103433e01" },
+    { "path": "openspec/changes/installer-wizard/specs/installer-postinstall-options/spec.md", "sha256": "ed9d316ad208aa0200bfd527aa1badebc9c9fcc4746bfb9577206700ead61ef7" },
+    { "path": "openspec/changes/installer-wizard/specs/installer-windows/spec.md", "sha256": "2877f33821f4005b60abd24077c2a2b83d645f5a6237a5dd085ca931eb5febfc" },
+    { "path": "openspec/changes/installer-wizard/specs/start-script/spec.md", "sha256": "92de1afaaa1877c183a1fdb582586f18de81eee368fa07499bee349d9ffccb0a" }
+  ]
+}
