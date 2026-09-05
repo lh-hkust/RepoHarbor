@@ -135,11 +135,15 @@ export const api = {
   updateSettings: (settings: any) => req('/settings', { method: 'PUT', body: JSON.stringify(settings) }),
   restartServer: () => req<{ status: string }>('/settings/restart', { method: 'POST' }),
 
-  // Filesystem (unchanged)
-  browse: (path: string) => req<DirEntry[]>(`/fs/browse?path=${encodeURIComponent(path)}`),
-  validate: (path: string) => req<ValidateResponse>('/fs/validate', { method: 'POST', body: JSON.stringify({ path }) }),
-  mkdir: (path: string) => req<{ status: string }>('/fs/mkdir', { method: 'POST', body: JSON.stringify({ path }) }),
-  canonicalize: (path: string) => req<{ path: string }>(`/fs/canonical?path=${encodeURIComponent(path)}`),
+  // Filesystem
+  browse: (path: string, dockId: string) => req<DirEntry[]>(`/fs/browse?path=${encodeURIComponent(path)}&dock_id=${encodeURIComponent(dockId)}`),
+  validate: (path: string, dockId: string) => req<ValidateResponse>('/fs/validate', { method: 'POST', body: JSON.stringify({ path, dock_id: dockId }) }),
+  mkdir: (path: string, dockId: string) => req<{ status: string }>('/fs/mkdir', { method: 'POST', body: JSON.stringify({ path, dock_id: dockId }) }),
+  canonicalize: (path: string, dockId: string) => req<{ path: string }>(`/fs/canonical?path=${encodeURIComponent(path)}&dock_id=${encodeURIComponent(dockId)}`),
+  systemBrowse: (path: string) => req<DirEntry[]>(`/fs/system-browse?path=${encodeURIComponent(path)}`),
+  systemValidate: (path: string) => req<ValidateResponse>('/fs/system-validate', { method: 'POST', body: JSON.stringify({ path }) }),
+  systemMkdir: (path: string) => req<{ status: string }>('/fs/system-mkdir', { method: 'POST', body: JSON.stringify({ path }) }),
+  systemCanonical: (path: string) => req<{ path: string }>(`/fs/system-canonical?path=${encodeURIComponent(path)}`),
 
   // Config (unchanged)
   getConfig: () => req<any>('/config'),

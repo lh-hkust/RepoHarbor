@@ -203,13 +203,51 @@ pub fn count_files_and_size(path: &Path) -> (u64, u64, bool) {
     }
 }
 
+/// Remove Windows verbatim prefixes from canonicalized paths.
+///
+/// Windows `canonicalize()` returns paths with `\\?\` (or `\\?\UNC\` for
+/// network shares) prefixes. This function strips them so that path
+/// comparisons like `starts_with` work correctly.
+#[cfg(windows)]
+pub fn strip_verbatim_prefix(path: &Path) -> PathBuf {
+    let s = path.to_string_lossy();
+    if let Some(stripped) = s.strip_prefix(r"\\?\UNC\") {
+        PathBuf::from(format!(r"\\{}", stripped))
+    } else if let Some(stripped) = s.strip_prefix(r"\\?\") {
+        PathBuf::from(stripped)
+    } else {
+        path.to_path_buf()
+    }
+}
+
+/// On non-Windows platforms, canonicalize does not add verbatim prefixes,
+/// so this is a no-op.
+#[cfg(not(windows))]
+pub fn strip_verbatim_prefix(path: &Path) -> PathBuf {
+    path.to_path_buf()
+}
+
+#[cfg(windows)]
+fn normalize_for_comparison(path: &Path) -> PathBuf {
+    PathBuf::from(path.to_string_lossy().to_lowercase())
+}
+
+#[cfg(not(windows))]
+fn normalize_for_comparison(path: &Path) -> PathBuf {
+    path.to_path_buf()
+}
+
 pub fn is_path_descendant(child: &Path, parent: &Path) -> bool {
     let child = std::fs::canonicalize(child).unwrap_or_else(|_| normalize_path(child));
     let parent = std::fs::canonicalize(parent).unwrap_or_else(|_| normalize_path(parent));
+    let child = strip_verbatim_prefix(&child);
+    let parent = strip_verbatim_prefix(&parent);
+    let child = normalize_for_comparison(&child);
+    let parent = normalize_for_comparison(&parent);
     child.starts_with(&parent)
 }
 
-fn normalize_path(path: &Path) -> PathBuf {
+pub fn normalize_path(path: &Path) -> PathBuf {
     let mut result = PathBuf::new();
     for component in path.components() {
         match component {
@@ -431,5 +469,88 @@ mod tests {
             "symlinked directory should be skipped or not contain files"
         );
         std::fs::remove_dir_all(&tmp).ok();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn test_normalize_for_comparison_windows() {
+        use std::path::Path;
+        let input = Path::new(r"C:\Data");
+        let result = normalize_for_comparison(input);
+        assert_eq!(result, PathBuf::from(r"c:\data"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn test_strip_verbatim_prefix_removes_prefix() {
+        let path = std::path::Path::new(r"\\?\C:\Data\repo");
+        assert_eq!(
+            strip_verbatim_prefix(path),
+            std::path::PathBuf::from(r"C:\Data\repo")
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn test_strip_verbatim_prefix_no_prefix() {
+        let path = std::path::Path::new(r"C:\Data\repo");
+        assert_eq!(
+            strip_verbatim_prefix(path),
+            std::path::PathBuf::from(r"C:\Data\repo")
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn test_strip_verbatim_prefix_descendant_match() {
+        let prefixed = std::path::Path::new(r"\\?\C:\Data\repo\sub");
+        let non_prefixed = std::path::Path::new(r"C:\Data\repo");
+        let stripped = strip_verbatim_prefix(prefixed);
+        assert!(stripped.starts_with(non_prefixed));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn test_strip_verbatim_prefix_unc() {
+        let input = std::path::Path::new(r"\\?\UNC\server\share");
+        let result = strip_verbatim_prefix(input);
+        assert_eq!(result, std::path::PathBuf::from(r"\\server\share"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn test_is_path_descendant_prefix_mismatch() {
+        let parent =
+            std::env::temp_dir().join(format!("rh_test_prefix_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&parent).unwrap();
+        let child = parent.join("nonexistent/sub/dir");
+        assert!(is_path_descendant(&child, &parent));
+        std::fs::remove_dir_all(&parent).ok();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn test_is_path_descendant_case_insensitive() {
+        let parent =
+            std::env::temp_dir().join(format!("rh_test_case_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&parent).unwrap();
+        let parent_str = parent.to_string_lossy().to_uppercase();
+        let child = std::path::Path::new(&parent_str).join("sub/dir");
+        assert!(is_path_descendant(&child, &parent));
+        std::fs::remove_dir_all(&parent).ok();
+    }
+
+    #[test]
+    fn test_is_path_descendant_empty_path() {
+        let parent = std::path::Path::new("/tmp/rh_test_empty_parent");
+        let empty = std::path::Path::new("");
+        assert!(!is_path_descendant(empty, parent));
+    }
+
+    #[test]
+    fn test_is_path_descendant_relative_path() {
+        let parent = std::path::Path::new("/tmp/rh_test_relative_parent");
+        let relative = std::path::Path::new("foo/bar");
+        assert!(!is_path_descendant(relative, parent));
     }
 }
