@@ -1,8 +1,8 @@
-## ADDED Requirements
-
-## Purpose
+## Purpose:
 
 filesystem browse 端点：列出指定 dock root_path 子树内某目录的内容，要求传入 dock_id 进行路径边界校验，拒绝越界浏览。
+
+## ADDED Requirements
 
 ### Requirement: browse 端点接受 dock_id 参数
 

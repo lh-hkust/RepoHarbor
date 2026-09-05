@@ -2,6 +2,7 @@
 change: filesystem-path-guard
 design-doc: docs/superpowers/specs/2026-09-04-filesystem-path-guard-design.md
 base-ref: 08e2de8023d4df0f8296be756c9bdd7437af6bbf
+archived-with: 2026-09-05-filesystem-path-guard
 ---
 
 # filesystem-path-guard Implementation Plan
