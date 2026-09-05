@@ -1,6 +1,6 @@
 workflow: full
 language: zh-CN
-phase: build
+phase: archive
 context_compression: off
 build_mode: subagent-driven-development
 build_pause: null
@@ -13,13 +13,13 @@ auto_transition: true
 base_ref: 1f1f48a14bc0dd068cc19080266be7290b39f451
 design_doc: docs/superpowers/specs/2026-09-04-installer-wizard-design.md
 plan: docs/superpowers/plans/2026-09-04-installer-wizard.md
-verify_result: pending
+verify_result: pass
 verify_failures: 0
-verification_report: null
+verification_report: openspec/changes/installer-wizard/verification-report.md
 branch_status: pending
 created_at: 2026-09-04
-verified_at: null
-archive_confirmation: null
+verified_at: 2026-09-05
+archive_confirmation: pending
 archived: false
 bound_branch: comet/installer-wizard
 direct_override: null
