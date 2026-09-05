@@ -1,8 +1,8 @@
-## ADDED Requirements
-
-## Purpose
+## Purpose:
 
 filesystem mkdir 端点：在指定 dock root_path 子树内创建目录，要求传入 dock_id 进行路径边界校验，拒绝越界创建。
+
+## ADDED Requirements
 
 ### Requirement: mkdir 端点接受 dock_id 参数
 
