@@ -1,8 +1,9 @@
-## ADDED Requirements
+# filesystem-system-operations Specification
 
 ## Purpose
+TBD - created by archiving change filesystem-path-guard. Update Purpose after archive.
 
-filesystem 系统级操作端点：为 dock 创建/编辑场景提供不受 dock 边界约束的文件系统操作能力，包括浏览目录、验证路径状态、获取规范路径、创建目录。供前端 FolderPickerModal 和 SettingsView 在 dock 不存在或 root_path 正在被选择时使用。
+## Requirements
 
 ### Requirement: system-browse 端点
 

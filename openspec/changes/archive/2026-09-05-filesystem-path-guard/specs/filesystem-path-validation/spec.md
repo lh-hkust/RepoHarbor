@@ -1,8 +1,8 @@
-## ADDED Requirements
-
-## Purpose
+## Purpose:
 
 filesystem 路由路径守卫模块：为 browse、mkdir、validate、canonical 四个端点提供统一的路径边界校验，确保所有文件系统操作限制在指定 dock 的 root_path 子树内，拒绝越界访问。
+
+## ADDED Requirements
 
 ### Requirement: 路径边界校验函数
 

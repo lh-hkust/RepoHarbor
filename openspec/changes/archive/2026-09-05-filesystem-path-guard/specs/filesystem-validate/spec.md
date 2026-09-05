@@ -1,8 +1,8 @@
-## ADDED Requirements
-
-## Purpose
+## Purpose:
 
 filesystem validate 端点：验证指定 dock root_path 子树内某路径的状态（是否存在、是否为目录、是否可读），要求传入 dock_id 进行路径边界校验，拒绝越界探测。
+
+## ADDED Requirements
 
 ### Requirement: validate 端点接受 dock_id 参数
 

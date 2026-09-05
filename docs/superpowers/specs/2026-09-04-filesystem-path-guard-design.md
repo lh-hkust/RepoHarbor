@@ -2,7 +2,8 @@
 comet_change: filesystem-path-guard
 role: technical-design
 canonical_spec: openspec
-status: draft
+archived-with: 2026-09-05-filesystem-path-guard
+status: final
 ---
 
 # filesystem-path-guard 深度技术设计
