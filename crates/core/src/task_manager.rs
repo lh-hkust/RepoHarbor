@@ -1272,6 +1272,85 @@ impl InMemoryTaskManagerRef {
         ))
     }
 
+    async fn with_backoff_retry<F, Fut, T>(
+        &self,
+        task_id: &str,
+        cancel_token: &CancellationToken,
+        max_retries: u32,
+        f: F,
+    ) -> Result<T, crate::error::SyncError>
+    where
+        F: Fn() -> Fut,
+        Fut: std::future::Future<Output = Result<T, crate::error::SyncError>>,
+    {
+        let mut backoff_retry_count: u32 = 0;
+        loop {
+            let _permit = self.semaphore.acquire().await;
+
+            {
+                let mut running = self.running.lock().await;
+                if let Some(task) = running.get_mut(task_id) {
+                    task.phase = TaskPhase::Executing;
+                }
+            }
+            let _ = self.progress_tx.send(TaskEvent::PhaseChange {
+                task_id: task_id.to_string(),
+                phase: "executing".to_string(),
+                current: 0,
+                total: 1,
+            });
+
+            let attempt = f().await;
+
+            match &attempt {
+                Err(crate::error::SyncError::ApiRateLimit { reset_at })
+                    if backoff_retry_count < max_retries && !cancel_token.is_cancelled() =>
+                {
+                    drop(_permit);
+
+                    let wait_time =
+                        calculate_backoff_duration(*reset_at, backoff_retry_count, Utc::now());
+
+                    {
+                        let mut running = self.running.lock().await;
+                        if let Some(task) = running.get_mut(task_id) {
+                            task.phase = TaskPhase::Backoff;
+                            task.backoff_retry_count = backoff_retry_count + 1;
+                        }
+                    }
+                    let _ = self.progress_tx.send(TaskEvent::PhaseChange {
+                        task_id: task_id.to_string(),
+                        phase: "backoff".to_string(),
+                        current: (backoff_retry_count + 1) as u64,
+                        total: max_retries as u64,
+                    });
+
+                    tracing::info!(
+                        task_id = %task_id,
+                        retry_count = backoff_retry_count + 1,
+                        wait_secs = wait_time.as_secs(),
+                        "rate limited, entering backoff"
+                    );
+
+                    tokio::select! {
+                        _ = tokio::time::sleep(wait_time) => {}
+                        _ = cancel_token.cancelled() => {
+                            let mut running = self.running.lock().await;
+                            if let Some(task) = running.get_mut(task_id) {
+                                task.phase = TaskPhase::Executing;
+                            }
+                            return Err(crate::error::SyncError::Other(
+                                anyhow::anyhow!("cancelled"),
+                            ));
+                        }
+                    }
+                    backoff_retry_count += 1;
+                }
+                _ => return attempt,
+            }
+        }
+    }
+
     async fn run_release_preview_worker(
         &self,
         task_id: String,
@@ -1303,63 +1382,11 @@ impl InMemoryTaskManagerRef {
             .get(&task_id)
             .map(|t| t.started_at)
             .unwrap_or_else(chrono::Utc::now);
-        let mut backoff_retry_count: u32 = 0;
-        let result = loop {
-            let _permit = self.semaphore.acquire().await;
-
-            {
-                let mut running = self.running.lock().await;
-                if let Some(task) = running.get_mut(&task_id) {
-                    task.phase = TaskPhase::Executing;
-                }
-            }
-            let _ = self.progress_tx.send(TaskEvent::PhaseChange {
-                task_id: task_id.clone(),
-                phase: "executing".to_string(),
-                current: 0,
-                total: 1,
-            });
-
-            let attempt = self
-                .execute_release_preview_phases(&task_id, &item_id, &cancel_token)
-                .await;
-
-            match &attempt {
-                Err(crate::error::SyncError::ApiRateLimit { reset_at })
-                    if backoff_retry_count < 3 && !cancel_token.is_cancelled() =>
-                {
-                    drop(_permit);
-
-                    let wait_time =
-                        calculate_backoff_duration(*reset_at, backoff_retry_count, Utc::now());
-
-                    {
-                        let mut running = self.running.lock().await;
-                        if let Some(task) = running.get_mut(&task_id) {
-                            task.phase = TaskPhase::Backoff;
-                            task.backoff_retry_count = backoff_retry_count + 1;
-                        }
-                    }
-                    let _ = self.progress_tx.send(TaskEvent::PhaseChange {
-                        task_id: task_id.clone(),
-                        phase: "backoff".to_string(),
-                        current: (backoff_retry_count + 1) as u64,
-                        total: 3,
-                    });
-
-                    tracing::info!(
-                        task_id = %task_id,
-                        retry_count = backoff_retry_count + 1,
-                        wait_secs = wait_time.as_secs(),
-                        "rate limited, entering backoff"
-                    );
-
-                    tokio::time::sleep(wait_time).await;
-                    backoff_retry_count += 1;
-                }
-                _ => break attempt,
-            }
-        };
+        let result = self
+            .with_backoff_retry(&task_id, &cancel_token, 3, || {
+                self.execute_release_preview_phases(&task_id, &item_id, &cancel_token)
+            })
+            .await;
         let is_cancelled = cancel_token.is_cancelled();
         let finished_at = chrono::Utc::now();
         let duration = chrono::Utc::now()
@@ -1605,63 +1632,11 @@ impl InMemoryTaskManagerRef {
             .get(&task_id)
             .map(|t| t.started_at)
             .unwrap_or_else(chrono::Utc::now);
-        let mut backoff_retry_count: u32 = 0;
-        let result = loop {
-            let _permit = self.semaphore.acquire().await;
-
-            {
-                let mut running = self.running.lock().await;
-                if let Some(task) = running.get_mut(&task_id) {
-                    task.phase = TaskPhase::Executing;
-                }
-            }
-            let _ = self.progress_tx.send(TaskEvent::PhaseChange {
-                task_id: task_id.clone(),
-                phase: "executing".to_string(),
-                current: 0,
-                total: 1,
-            });
-
-            let attempt = self
-                .execute_release_phases(&task_id, &item_id, &cancel_token, checksum_action.clone())
-                .await;
-
-            match &attempt {
-                Err(crate::error::SyncError::ApiRateLimit { reset_at })
-                    if backoff_retry_count < 3 && !cancel_token.is_cancelled() =>
-                {
-                    drop(_permit);
-
-                    let wait_time =
-                        calculate_backoff_duration(*reset_at, backoff_retry_count, Utc::now());
-
-                    {
-                        let mut running = self.running.lock().await;
-                        if let Some(task) = running.get_mut(&task_id) {
-                            task.phase = TaskPhase::Backoff;
-                            task.backoff_retry_count = backoff_retry_count + 1;
-                        }
-                    }
-                    let _ = self.progress_tx.send(TaskEvent::PhaseChange {
-                        task_id: task_id.clone(),
-                        phase: "backoff".to_string(),
-                        current: (backoff_retry_count + 1) as u64,
-                        total: 3,
-                    });
-
-                    tracing::info!(
-                        task_id = %task_id,
-                        retry_count = backoff_retry_count + 1,
-                        wait_secs = wait_time.as_secs(),
-                        "rate limited, entering backoff"
-                    );
-
-                    tokio::time::sleep(wait_time).await;
-                    backoff_retry_count += 1;
-                }
-                _ => break attempt,
-            }
-        };
+        let result = self
+            .with_backoff_retry(&task_id, &cancel_token, 3, || {
+                self.execute_release_phases(&task_id, &item_id, &cancel_token, checksum_action.clone())
+            })
+            .await;
         let is_cancelled = cancel_token.is_cancelled();
         let finished_at = chrono::Utc::now();
         let duration = chrono::Utc::now()
