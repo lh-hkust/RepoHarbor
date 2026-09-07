@@ -157,7 +157,11 @@ export function TaskHistoryView() {
                       ) : '—'}
                     </td>
                     <td className="text-xs text-tertiary" style={{ maxWidth: '300px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {task.error_message || '—'}
+                      {task.error_message
+                        ? task.error_category === 'api_rate_limit'
+                          ? `${task.error_message}（${t('quotaRecoveryNote')}）`
+                          : task.error_message
+                        : '—'}
                     </td>
                     <td className="text-xs text-tertiary">
                       {(() => {
