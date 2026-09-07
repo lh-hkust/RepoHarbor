@@ -10,7 +10,7 @@
 
 #### Scenario: headless 模式编译成功
 
- WHEN 使用 `cargo build --features headless` 编译 repoharbor-server
+ WHEN 使用 `cargo build --no-default-features --features headless` 编译 repoharbor-server
  THEN 编译 SHALL 成功完成，不引入 tray-icon 或 webbrowser 依赖
 
 #### Scenario: 默认模式编译成功
@@ -45,3 +45,22 @@
 
  WHEN 未设置 `REPOHARBOR_DATA_DIR` 环境变量并启动服务
  THEN 数据目录 SHALL 使用 `dirs::data_dir()` 返回的默认路径
+
+### Requirement: REPOHARBOR_PORT 环境变量配置监听端口
+
+服务 SHALL 支持通过 `REPOHARBOR_PORT` 环境变量指定监听端口。优先级为：CLI `--port` 参数 > `REPOHARBOR_PORT` 环境变量 > settings `listen_port` > 默认 8080。未设置环境变量时使用 CLI 参数或 settings 中的配置。
+
+#### Scenario: 环境变量指定端口
+
+ WHEN 设置 `REPOHARBOR_PORT=9090` 并启动服务（未提供 `--port` CLI 参数）
+ THEN 服务 SHALL 在 9090 端口监听 HTTP 请求
+
+#### Scenario: CLI 参数优先于环境变量
+
+ WHEN 设置 `REPOHARBOR_PORT=9090` 并以 `repoharbor-server --port 8080` 启动
+ THEN 服务 SHALL 在 8080 端口监听（CLI 参数优先于环境变量）
+
+#### Scenario: 环境变量优先于 settings
+
+ WHEN 设置 `REPOHARBOR_PORT=9090`，settings 中 `listen_port=8080`，未提供 `--port` CLI 参数
+ THEN 服务 SHALL 在 9090 端口监听（环境变量优先于 settings）
