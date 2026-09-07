@@ -4,7 +4,7 @@ import type { Dock, GitRepository, SyncItem, SyncTask, Settings, SchedulerStatus
 import type { Lang, TranslationKey } from '../i18n';
 import { getTranslator } from '../i18n';
 
-export type View = 'repositories' | 'tasks' | 'settings';
+export type View = 'repositories' | 'tasks' | 'settings' | 'storage-stats';
 
 interface ConfigState {
   docks: Dock[];
