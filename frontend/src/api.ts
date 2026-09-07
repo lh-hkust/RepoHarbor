@@ -4,6 +4,7 @@ import type {
   GitHubRelease, SchedulerStatus, TaskListResponse, LogsStats,
   ChecksumAction, DockEditPreview, DockUpdateResponse,
   ClassifyResponse, ConfigPreviewResult, LogCleanupFilter,
+  GithubQuota,
 } from './domain';
 
 const BASE = '/api';
@@ -134,6 +135,9 @@ export const api = {
   getSettings: () => req<Settings>('/settings'),
   updateSettings: (settings: any) => req('/settings', { method: 'PUT', body: JSON.stringify(settings) }),
   restartServer: () => req<{ status: string }>('/settings/restart', { method: 'POST' }),
+
+  // GitHub quota
+  getGithubQuota: () => req<GithubQuota>('/github/quota'),
 
   // Filesystem
   browse: (path: string, dockId: string) => req<DirEntry[]>(`/fs/browse?path=${encodeURIComponent(path)}&dock_id=${encodeURIComponent(dockId)}`),

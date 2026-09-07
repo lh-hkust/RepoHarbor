@@ -26,7 +26,7 @@ pub async fn list_releases(
 ) -> Result<Json<Vec<releases::GitHubRelease>>, ApiError> {
     let default_proxy = state.settings.read().unwrap().default_proxy.clone();
     let proxy = default_proxy.as_deref();
-    let releases = releases::fetch_releases(&q.owner, &q.repo, proxy)
+    let releases = releases::fetch_releases(&q.owner, &q.repo, proxy, state.quota_tracker.clone())
         .await
         .map_err(ApiError::from)?;
     Ok(Json(releases))
@@ -156,7 +156,7 @@ pub async fn classify(
     let default_proxy = state.settings.read().unwrap().default_proxy.clone();
     let proxy = req.proxy.as_deref().or(default_proxy.as_deref());
 
-    let releases = releases::fetch_releases(&req.owner, &req.repo, proxy)
+    let releases = releases::fetch_releases(&req.owner, &req.repo, proxy, state.quota_tracker.clone())
         .await
         .map_err(ApiError::from)?;
 

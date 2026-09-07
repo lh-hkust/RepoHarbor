@@ -41,10 +41,29 @@ impl IntoResponse for ApiError {
                     SyncError::NotFound(_) => StatusCode::NOT_FOUND,
                     SyncError::Auth(_) => StatusCode::UNAUTHORIZED,
                     SyncError::Network(_) | SyncError::GitError(_) => StatusCode::BAD_GATEWAY,
-                    SyncError::ApiRateLimit => StatusCode::TOO_MANY_REQUESTS,
+                    SyncError::ApiRateLimit { .. } => StatusCode::TOO_MANY_REQUESTS,
                     SyncError::Other(_) => StatusCode::INTERNAL_SERVER_ERROR,
                 };
-                (status, e.to_string(), e.category().into())
+                let category = e.category().to_string();
+                let error = match &e {
+                    SyncError::ApiRateLimit { reset_at } => match reset_at {
+                        Some(t) => {
+                            let remaining = (*t - chrono::Utc::now()).num_seconds();
+                            if remaining > 0 {
+                                format!(
+                                    "API rate limit exceeded, resets at {} (in {} seconds)",
+                                    t.to_rfc3339(),
+                                    remaining
+                                )
+                            } else {
+                                "API rate limit exceeded, reset time has passed".to_string()
+                            }
+                        }
+                        None => "API rate limit exceeded, reset time unknown".to_string(),
+                    },
+                    _ => e.to_string(),
+                };
+                (status, error, category)
             }
             ApiError::BadRequest(m) => (StatusCode::BAD_REQUEST, m, "validation".into()),
             ApiError::NotFound(m) => (StatusCode::NOT_FOUND, m, "not_found".into()),

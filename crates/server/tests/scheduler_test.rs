@@ -81,6 +81,7 @@ async fn setup_test_state(max_concurrent: usize, scheduler_enabled: bool) -> Arc
         preview_cache.clone(),
         max_concurrent,
         dock_migration_locks.clone(),
+        repoharbor_core::quota::QuotaTracker::new(),
     ));
 
     Arc::new(AppState {
@@ -99,6 +100,7 @@ async fn setup_test_state(max_concurrent: usize, scheduler_enabled: bool) -> Arc
         dock_migration_locks,
         shutdown_flag: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         last_log_cleanup: Arc::new(std::sync::Mutex::new(None)),
+        quota_tracker: repoharbor_core::quota::QuotaTracker::new(),
     })
 }
 
@@ -173,6 +175,7 @@ async fn test_scheduler_tick_cleanup_error_leaves_last_log_cleanup_unchanged() {
         preview_cache.clone(),
         4,
         dock_migration_locks.clone(),
+        repoharbor_core::quota::QuotaTracker::new(),
     ));
 
     let state = Arc::new(AppState {
@@ -191,6 +194,7 @@ async fn test_scheduler_tick_cleanup_error_leaves_last_log_cleanup_unchanged() {
         dock_migration_locks,
         shutdown_flag: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         last_log_cleanup: Arc::new(std::sync::Mutex::new(None)),
+        quota_tracker: repoharbor_core::quota::QuotaTracker::new(),
     });
 
     assert!(state.last_log_cleanup.lock().unwrap().is_none());

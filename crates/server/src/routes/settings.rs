@@ -26,6 +26,7 @@ pub struct SettingsResponse {
     pub scheduled_checksum_action: Option<String>,
     pub listen_port: Option<u16>,
     pub auto_start: bool,
+    pub api_quota_threshold: u32,
 }
 
 pub async fn get_settings(
@@ -72,6 +73,10 @@ pub async fn get_settings(
             .or_else(|| Some("skip_mismatched".to_string())),
         listen_port: all.get("listen_port").and_then(|v| v.parse().ok()),
         auto_start: crate::autostart::is_autostart_enabled(),
+        api_quota_threshold: all
+            .get("api_quota_threshold")
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(5),
     }))
 }
 
@@ -96,6 +101,7 @@ pub struct UpdateSettingsBody {
     pub scheduled_checksum_action: Option<String>,
     pub listen_port: Option<u16>,
     pub auto_start: Option<bool>,
+    pub api_quota_threshold: Option<u32>,
 }
 
 pub async fn update_settings(
@@ -197,6 +203,12 @@ pub async fn update_settings(
                 .map_err(|e| ApiError::Internal(format!("Failed to disable autostart: {}", e)))?;
         }
     }
+    if let Some(v) = body.api_quota_threshold {
+        state
+            .settings_repo
+            .set("api_quota_threshold", &v.to_string())
+            .await?;
+    }
     let all = state.settings_repo.get_all().await?;
     {
         let mut settings = state.settings.write().unwrap();
@@ -237,6 +249,10 @@ pub async fn update_settings(
             .or_else(|| Some("skip_mismatched".to_string()));
         settings.listen_port = all.get("listen_port").and_then(|v| v.parse().ok());
         settings.auto_start = all.get("auto_start").map(|v| v == "true");
+        settings.api_quota_threshold = all
+            .get("api_quota_threshold")
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(5);
     }
     Ok(Json(serde_json::json!({"status": "ok"})))
 }

@@ -26,8 +26,38 @@ fn giterror_category_is_git_error() {
 
 #[test]
 fn api_rate_limit_category() {
-    let err = SyncError::ApiRateLimit;
+    let err = SyncError::ApiRateLimit { reset_at: None };
     assert_eq!(err.category(), "api_rate_limit");
+}
+
+#[test]
+fn api_rate_limit_with_reset_at_category() {
+    use chrono::Utc;
+    let err = SyncError::ApiRateLimit {
+        reset_at: Some(Utc::now()),
+    };
+    assert_eq!(err.category(), "api_rate_limit");
+}
+
+#[test]
+fn api_rate_limit_display_includes_reset_time_when_present() {
+    use chrono::TimeZone;
+    use chrono::Utc;
+    let reset_at = Utc.with_ymd_and_hms(2026, 9, 7, 12, 0, 0).unwrap();
+    let err = SyncError::ApiRateLimit {
+        reset_at: Some(reset_at),
+    };
+    let msg = err.to_string();
+    assert!(msg.contains("API rate limit exceeded"));
+    assert!(msg.contains("2026-09-07T12:00:00"));
+}
+
+#[test]
+fn api_rate_limit_display_without_reset_time() {
+    let err = SyncError::ApiRateLimit { reset_at: None };
+    let msg = err.to_string();
+    assert!(msg.contains("API rate limit exceeded"));
+    assert!(!msg.contains("resets at"));
 }
 
 #[test]
