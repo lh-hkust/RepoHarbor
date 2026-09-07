@@ -1,0 +1,18 @@
+{
+  "change": "api-rate-limit",
+  "phase": "design",
+  "mode": "compact",
+  "canonical_spec": "openspec",
+  "generated_by": "comet-handoff.sh",
+  "context_hash": "4949ca0728e0bc4e4d04e7fde14c73212dfde9250fc54e13b89b5e0f959d0409",
+  "files": [
+    { "path": "openspec/changes/api-rate-limit/proposal.md", "sha256": "7e7cf14b732d7f8152676c02366f4923ec0cc29b5430a58b3c71d4a4c773835c" },
+    { "path": "openspec/changes/api-rate-limit/design.md", "sha256": "ad1a5c03e58dae0e66ef100ceb09b50584bfc0a5b756762133d2f76447caf466" },
+    { "path": "openspec/changes/api-rate-limit/tasks.md", "sha256": "4ff1d05a57e58156d564308c2c266fcd8e8aee5d974e01443959a0697d6fa4ac" },
+    { "path": "openspec/changes/api-rate-limit/specs/api-quota-aware-scheduling/spec.md", "sha256": "6b92a6f979e7aa0c61f4d6ba9a80230453141cbaefe47dc7806a64115cda8780" },
+    { "path": "openspec/changes/api-rate-limit/specs/api-rate-limit-backoff/spec.md", "sha256": "e9fff76b55603da788d4b2bb909639b64c3f739e1b1d8c6de3e8798372d9a05c" },
+    { "path": "openspec/changes/api-rate-limit/specs/rate-limit-status-query/spec.md", "sha256": "26746b6a4b3bd54e9d9ca72420bf713b59357117b672aa999f9385a1c5c6742f" },
+    { "path": "openspec/changes/api-rate-limit/specs/scheduler/spec.md", "sha256": "b166b93fb9f80632c2e0f56222a010c8e09601adb4024385268b016285aaf26d" },
+    { "path": "openspec/changes/api-rate-limit/specs/sync-engine/spec.md", "sha256": "d126b36023f9cbfb0f4f1717c5b52f487a487212892f4ff5cf9f647928eef90e" }
+  ]
+}

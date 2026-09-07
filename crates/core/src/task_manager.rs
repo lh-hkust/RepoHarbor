@@ -1,5 +1,6 @@
 use crate::error::DbError;
 use crate::models::*;
+use crate::quota::QuotaTracker;
 use crate::repository::{
     DockRepository, GitRepoRepository, SyncItemRepository, SyncTaskRepository,
 };
@@ -150,6 +151,7 @@ pub struct InMemoryTaskManager {
     settings: Arc<std::sync::RwLock<Settings>>,
     preview_cache: Arc<Mutex<HashMap<uuid::Uuid, CachedPreview>>>,
     dock_migration_locks: Arc<std::sync::Mutex<HashSet<String>>>,
+    quota_tracker: QuotaTracker,
 }
 
 #[derive(Clone)]
@@ -175,6 +177,7 @@ struct InMemoryTaskManagerRef {
     settings: Arc<std::sync::RwLock<Settings>>,
     preview_cache: Arc<Mutex<HashMap<uuid::Uuid, CachedPreview>>>,
     dock_migration_locks: Arc<std::sync::Mutex<HashSet<String>>>,
+    quota_tracker: QuotaTracker,
 }
 
 impl InMemoryTaskManager {
@@ -188,6 +191,7 @@ impl InMemoryTaskManager {
         preview_cache: Arc<Mutex<HashMap<uuid::Uuid, CachedPreview>>>,
         max_concurrent: usize,
         dock_migration_locks: Arc<std::sync::Mutex<HashSet<String>>>,
+        quota_tracker: QuotaTracker,
     ) -> Self {
         let (progress_tx, _) = broadcast::channel(256);
         let semaphore = Arc::new(Semaphore::new(max_concurrent));
@@ -204,6 +208,7 @@ impl InMemoryTaskManager {
             settings,
             preview_cache,
             dock_migration_locks,
+            quota_tracker,
         }
     }
 
@@ -220,6 +225,7 @@ impl InMemoryTaskManager {
             settings: self.settings.clone(),
             preview_cache: self.preview_cache.clone(),
             dock_migration_locks: self.dock_migration_locks.clone(),
+            quota_tracker: self.quota_tracker.clone(),
         }
     }
 }
@@ -1449,9 +1455,15 @@ impl InMemoryTaskManagerRef {
 
         let dest_dir = crate::paths::resolve_dest_path(&dock, &repo, &item);
         let filter = item.release_filter.unwrap_or_default();
-        let release_preview =
-            crate::releases::plan_release_sync(&repo.owner, &repo.repo, &filter, &dest_dir, proxy)
-                .await?;
+        let release_preview = crate::releases::plan_release_sync(
+            &repo.owner,
+            &repo.repo,
+            &filter,
+            &dest_dir,
+            proxy,
+            self.quota_tracker.clone(),
+        )
+        .await?;
 
         let preview_id = uuid::Uuid::new_v4().to_string();
 
@@ -1692,6 +1704,7 @@ impl InMemoryTaskManagerRef {
             &dest_dir,
             proxy,
             effective_action,
+            self.quota_tracker.clone(),
         )
         .await?;
 
