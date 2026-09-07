@@ -1,3 +1,7 @@
+---
+archived-with: 2026-09-07-containerized-deployment
+status: final
+---
 # 容器化部署实施计划
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
