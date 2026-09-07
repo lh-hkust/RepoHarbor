@@ -203,6 +203,33 @@ pub fn count_files_and_size(path: &Path) -> (u64, u64, bool) {
     }
 }
 
+pub fn count_files_and_size_unbounded(path: &Path) -> (u64, u64) {
+    let mut file_count: u64 = 0;
+    let mut total_size: u64 = 0;
+    fn walk(dir: &Path, file_count: &mut u64, total_size: &mut u64) {
+        if let Ok(entries) = std::fs::read_dir(dir) {
+            for entry in entries.flatten() {
+                let entry_path = entry.path();
+                if let Ok(meta) = std::fs::symlink_metadata(&entry_path) {
+                    if meta.file_type().is_symlink() {
+                        continue;
+                    }
+                    if meta.is_dir() {
+                        walk(&entry_path, file_count, total_size);
+                    } else {
+                        *file_count += 1;
+                        if let Ok(file_meta) = entry.metadata() {
+                            *total_size += file_meta.len();
+                        }
+                    }
+                }
+            }
+        }
+    }
+    walk(path, &mut file_count, &mut total_size);
+    (file_count, total_size)
+}
+
 pub fn is_path_descendant(child: &Path, parent: &Path) -> bool {
     let child = std::fs::canonicalize(child).unwrap_or_else(|_| normalize_path(child));
     let parent = std::fs::canonicalize(parent).unwrap_or_else(|_| normalize_path(parent));
@@ -321,6 +348,49 @@ mod tests {
         assert_eq!(count, 10_000);
         assert_eq!(size, 0);
         std::fs::remove_dir_all(&tmp).ok();
+    }
+
+    #[test]
+    fn test_count_files_and_size_unbounded() {
+        let tmp = std::env::temp_dir().join(format!("rh_test_unbounded_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(tmp.join("subdir")).unwrap();
+        std::fs::write(tmp.join("a.txt"), "aaaa").unwrap();
+        std::fs::write(tmp.join("subdir/b.txt"), "bb").unwrap();
+        let (count, size) = count_files_and_size_unbounded(&tmp);
+        assert_eq!(count, 2);
+        assert_eq!(size, 6);
+        std::fs::remove_dir_all(&tmp).ok();
+    }
+
+    #[test]
+    fn test_count_files_and_size_unbounded_empty() {
+        let tmp = std::env::temp_dir().join(format!("rh_test_unbounded_empty_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let (count, size) = count_files_and_size_unbounded(&tmp);
+        assert_eq!(count, 0);
+        assert_eq!(size, 0);
+        std::fs::remove_dir_all(&tmp).ok();
+    }
+
+    #[test]
+    fn test_count_files_and_size_unbounded_no_truncation() {
+        let tmp = std::env::temp_dir().join(format!("rh_test_unbounded_no_trunc_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        for i in 0..10_001 {
+            std::fs::write(tmp.join(format!("file_{}.txt", i)), "x").unwrap();
+        }
+        let (count, size) = count_files_and_size_unbounded(&tmp);
+        assert_eq!(count, 10_001);
+        assert!(size > 0);
+        std::fs::remove_dir_all(&tmp).ok();
+    }
+
+    #[test]
+    fn test_count_files_and_size_unbounded_nonexistent() {
+        let path = std::path::Path::new("/tmp/rh_nonexistent_unbounded_test");
+        let (count, size) = count_files_and_size_unbounded(path);
+        assert_eq!(count, 0);
+        assert_eq!(size, 0);
     }
 
     #[test]
