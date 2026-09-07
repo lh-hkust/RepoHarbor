@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
-import type { Settings, Dock, DockEditPreview, LogCleanupFilter } from '../domain';
+import type { Settings, Dock, DockEditPreview, LogCleanupFilter, GithubQuota } from '../domain';
 import { FolderPickerModal } from './FolderPickerModal';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 import { DockEditPreviewModal } from './DockEditPreviewModal';
@@ -23,6 +23,11 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   const [logPreviewResult, setLogPreviewResult] = useState<number | null>(null);
   const [logCleaningUp, setLogCleaningUp] = useState(false);
 
+  // GitHub API quota state
+  const [quota, setQuota] = useState<GithubQuota | null>(null);
+  const [quotaLoading, setQuotaLoading] = useState(false);
+  const [countdown, setCountdown] = useState<number | null>(null);
+
   // Dock form
   const [dockName, setDockName] = useState('');
   const [dockPath, setDockPath] = useState('');
@@ -36,6 +41,42 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   useEffect(() => {
     api.getSettings().then(setSettings).catch(() => {});
   }, []);
+
+  const fetchQuota = async () => {
+    setQuotaLoading(true);
+    try {
+      const q = await api.getGithubQuota();
+      setQuota(q);
+    } catch {
+      setQuota(null);
+    }
+    setQuotaLoading(false);
+  };
+
+  useEffect(() => {
+    fetchQuota();
+    const interval = setInterval(fetchQuota, 60_000);
+    return () => clearInterval(interval);
+  }, []);
+
+  useEffect(() => {
+    if (quota?.reset_in_secs == null) {
+      setCountdown(null);
+      return;
+    }
+    setCountdown(quota.reset_in_secs);
+    const timer = setInterval(() => {
+      setCountdown(prev => {
+        if (prev == null) return null;
+        if (prev <= 1) {
+          clearInterval(timer);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [quota?.reset_in_secs]);
 
   useEffect(() => {
     if (!dockPath || dockPath.length < 2) { setPathStatus('idle'); return; }
@@ -408,6 +449,45 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                     <span className="toggle-slider" />
                   </label>
                 </div>
+              </div>
+
+              <div style={{ borderTop: '1px solid var(--border)', paddingTop: 'var(--space-4)' }}>
+                <h4 className="mb-4" style={{ fontSize: 'var(--font-size-sm)', fontWeight: 600, color: 'var(--text-secondary)' }}>{t('githubApiQuota')}</h4>
+                {quota && quota.remaining != null && quota.limit != null ? (
+                  <div className="flex-col" style={{ gap: 'var(--space-2)' }}>
+                    <div className="form-row">
+                      <label className="form-label">{t('quotaRemaining')}</label>
+                      <span style={{
+                        fontWeight: 600,
+                        color: quota.remaining <= Math.max(5, Math.floor(quota.limit * 0.1))
+                          ? 'var(--danger)'
+                          : quota.remaining <= Math.max(10, Math.floor(quota.limit * 0.2))
+                            ? 'var(--warning)'
+                            : 'var(--success)',
+                      }}>
+                        {quota.remaining}/{quota.limit}
+                      </span>
+                    </div>
+                    <div className="form-row">
+                      <label className="form-label">{t('quotaResetIn')}</label>
+                      <span className="text-mono text-xs">
+                        {countdown != null && countdown > 0
+                          ? `${Math.floor(countdown / 60)}m ${countdown % 60}s`
+                          : countdown === 0
+                            ? '—'
+                            : '—'}
+                      </span>
+                    </div>
+                    {quota.remaining <= Math.max(5, Math.floor(quota.limit * 0.1)) && (
+                      <div className="form-hint" style={{ color: 'var(--danger)' }}>{t('quotaLowWarning')}</div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="flex-row" style={{ gap: 'var(--space-2)', alignItems: 'center' }}>
+                    <span className="form-hint">{t('quotaUnknown')}</span>
+                    <button className="btn btn-sm" onClick={fetchQuota} disabled={quotaLoading}>{quotaLoading ? t('loading') : t('refresh')}</button>
+                  </div>
+                )}
               </div>
 
               <div style={{ borderTop: '1px solid var(--border)', paddingTop: 'var(--space-4)' }}>
