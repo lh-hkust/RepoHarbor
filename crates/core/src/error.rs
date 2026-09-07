@@ -1,3 +1,4 @@
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, thiserror::Error)]
@@ -10,8 +11,10 @@ pub enum SyncError {
     NotFound(String),
     #[error("git error: {0}")]
     GitError(String),
-    #[error("API rate limit exceeded")]
-    ApiRateLimit,
+    #[error("API rate limit exceeded{}", reset_at.as_ref().map(|t| format!(", resets at {}", t.to_rfc3339())).unwrap_or_default())]
+    ApiRateLimit {
+        reset_at: Option<DateTime<Utc>>,
+    },
     #[error(transparent)]
     Other(#[from] anyhow::Error),
 }
@@ -23,7 +26,7 @@ impl SyncError {
             Self::Auth(_) => "auth",
             Self::NotFound(_) => "not_found",
             Self::GitError(_) => "git_error",
-            Self::ApiRateLimit => "api_rate_limit",
+            Self::ApiRateLimit { .. } => "api_rate_limit",
             Self::Other(_) => "unknown",
         }
     }
@@ -47,7 +50,7 @@ impl SyncError {
         {
             Self::NotFound(stderr.to_string())
         } else if lower.contains("rate limit") {
-            Self::ApiRateLimit
+            Self::ApiRateLimit { reset_at: None }
         } else if exit_code != 0 {
             Self::GitError(stderr.to_string())
         } else {
