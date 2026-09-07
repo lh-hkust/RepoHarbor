@@ -5,6 +5,7 @@ pub mod error;
 pub mod filesystem;
 pub mod groups;
 pub mod items;
+pub mod quota;
 pub mod releases;
 pub mod repositories;
 pub mod roots;
@@ -127,6 +128,7 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         )
         .route("/api/scheduler/status", get(scheduler::get_status))
         .route("/api/scheduler/toggle", post(scheduler::toggle))
+        .route("/api/github/quota", get(quota::get_quota))
         .fallback(crate::embed::serve_static)
         .with_state(state)
 }
