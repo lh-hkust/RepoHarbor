@@ -1,6 +1,6 @@
 {
   "schema": "comet.selection.v2",
   "workflow": "classic",
-  "change": "installer-wizard",
-  "branch": "comet/installer-wizard"
+  "change": "containerized-deployment",
+  "branch": "comet/containerized-deployment"
 }
