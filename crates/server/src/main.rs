@@ -181,35 +181,49 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Mutex;
+
+    static ENV_LOCK: Mutex<()> = Mutex::new(());
 
     #[test]
     fn test_resolve_port_none_none() {
+        let _lock = ENV_LOCK.lock().unwrap();
+        std::env::remove_var("REPOHARBOR_PORT");
         assert_eq!(resolve_port(None, None), 8080);
     }
 
     #[test]
     fn test_resolve_port_zero() {
+        let _lock = ENV_LOCK.lock().unwrap();
+        std::env::remove_var("REPOHARBOR_PORT");
         assert_eq!(resolve_port(Some(0), None), 8080);
         assert_eq!(resolve_port(None, Some(0)), 8080);
     }
 
     #[test]
     fn test_resolve_port_cli_overrides_settings() {
+        let _lock = ENV_LOCK.lock().unwrap();
+        std::env::remove_var("REPOHARBOR_PORT");
         assert_eq!(resolve_port(Some(9090), Some(8080)), 9090);
     }
 
     #[test]
     fn test_resolve_port_settings_only() {
+        let _lock = ENV_LOCK.lock().unwrap();
+        std::env::remove_var("REPOHARBOR_PORT");
         assert_eq!(resolve_port(None, Some(9090)), 9090);
     }
 
     #[test]
     fn test_resolve_port_max_port() {
+        let _lock = ENV_LOCK.lock().unwrap();
+        std::env::remove_var("REPOHARBOR_PORT");
         assert_eq!(resolve_port(None, Some(65535)), 65535);
     }
 
     #[test]
     fn test_resolve_port_env_var() {
+        let _lock = ENV_LOCK.lock().unwrap();
         std::env::set_var("REPOHARBOR_PORT", "9090");
         assert_eq!(resolve_port(None, None), 9090);
         assert_eq!(resolve_port(Some(8080), None), 8080);
