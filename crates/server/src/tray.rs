@@ -29,6 +29,7 @@ pub fn status_to_icon_path(status: ServiceStatus, icon_dir: &Path) -> PathBuf {
     icon_dir.join(filename)
 }
 
+#[cfg(not(feature = "headless"))]
 pub fn load_icon(path: &Path) -> Result<tray_icon::Icon, Box<dyn std::error::Error>> {
     let img = image::open(path)?;
     let rgba = img.to_rgba8();
@@ -47,12 +48,18 @@ pub async fn shutdown_signal(flag: std::sync::Arc<std::sync::atomic::AtomicBool>
     }
 }
 
+#[cfg(not(feature = "headless"))]
 use std::time::Duration;
+#[cfg(not(feature = "headless"))]
 use tokio::sync::mpsc;
+#[cfg(not(feature = "headless"))]
 use tray_icon::menu::{Menu, MenuEvent, MenuItem};
+#[cfg(not(feature = "headless"))]
 use tray_icon::TrayIconBuilder;
+#[cfg(not(feature = "headless"))]
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
+#[cfg(not(feature = "headless"))]
 #[cfg(target_os = "windows")]
 pub fn spawn_tray_thread(
     icon_dir: &Path,
@@ -129,6 +136,7 @@ pub fn spawn_tray_thread(
     Ok((cmd_tx, action_rx))
 }
 
+#[cfg(not(feature = "headless"))]
 #[cfg(not(target_os = "windows"))]
 pub fn spawn_tray_thread(
     _icon_dir: &Path,
