@@ -1,6 +1,6 @@
 # API Rate Limit 实施计划
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** 为 GitHub API 调用增加配额感知、限流退避重试和配额状态查询能力
 
@@ -32,7 +32,7 @@
 - Produces: `QuotaState` struct, `QuotaTracker` struct (Clone), `QuotaStatus` struct
 - Produces: `QuotaTracker::new()`, `update_from_headers(&self, headers: &HeaderMap)`, `status(&self) -> QuotaStatus`, `is_quota_low(&self, threshold: u32) -> bool`, `refresh_if_stale(&self, client: &reqwest::Client) -> Result<()>`
 
-- [ ] **Step 1: 创建 quota.rs 定义 QuotaState 和 QuotaTracker**
+- [x] **Step 1: 创建 quota.rs 定义 QuotaState 和 QuotaTracker**
 
 在 `crates/core/src/quota.rs` 中定义：
 
@@ -135,7 +135,7 @@ impl QuotaTracker {
 
 在 `crates/core/src/lib.rs` 添加 `pub mod quota;`。
 
-- [ ] **Step 2: 编写 QuotaTracker 单元测试**
+- [x] **Step 2: 编写 QuotaTracker 单元测试**
 
 在 `crates/core/tests/quota_test.rs` 中编写：
 
@@ -194,12 +194,12 @@ fn test_is_quota_low_none_returns_false() {
 }
 ```
 
-- [ ] **Step 3: 运行测试验证**
+- [x] **Step 3: 运行测试验证**
 
 Run: `cargo test -p repoharbor-core quota_test`
 Expected: 5 tests PASS
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add crates/core/src/quota.rs crates/core/src/lib.rs crates/core/tests/quota_test.rs
@@ -217,7 +217,7 @@ git commit -m "feat: add QuotaTracker module for GitHub API rate limit tracking"
 - Consumes: `chrono::DateTime<Utc>` from Task 1
 - Produces: `SyncError::ApiRateLimit { reset_at: Option<DateTime<Utc>> }`
 
-- [ ] **Step 1: 修改 SyncError::ApiRateLimit 变体**
+- [x] **Step 1: 修改 SyncError::ApiRateLimit 变体**
 
 在 `crates/core/src/error.rs` 中，将：
 ```rust
@@ -236,14 +236,14 @@ ApiRateLimit {
 
 更新 `from_git_stderr()` 中 rate limit 分支为 `Self::ApiRateLimit { reset_at: None }`。
 
-- [ ] **Step 2: 更新所有 match 分支**
+- [x] **Step 2: 更新所有 match 分支**
 
 搜索所有 `SyncError::ApiRateLimit` 的 match 分支，更新为 `SyncError::ApiRateLimit { reset_at }` 或 `SyncError::ApiRateLimit { .. }`。关键位置：
 - `crates/core/src/error.rs` — category(), from_git_stderr()
 - `crates/core/src/releases.rs` — fetch_releases() 中的 403 处理
 - `crates/server/src/routes/error.rs` — HTTP 状态映射
 
-- [ ] **Step 3: 更新 API 错误响应**
+- [x] **Step 3: 更新 API 错误响应**
 
 在 `crates/server/src/routes/error.rs` 中，`ApiRateLimit` 的错误响应应包含恢复时间：
 
@@ -257,16 +257,16 @@ SyncError::ApiRateLimit { reset_at } => {
 }
 ```
 
-- [ ] **Step 4: 更新现有测试**
+- [x] **Step 4: 更新现有测试**
 
 在 `crates/core/tests/error_test.rs` 中，更新 `api_rate_limit_category()` 测试中的 `SyncError::ApiRateLimit` 为 `SyncError::ApiRateLimit { reset_at: None }`。
 
-- [ ] **Step 5: 运行测试验证**
+- [x] **Step 5: 运行测试验证**
 
 Run: `cargo test -p repoharbor-core error`
 Expected: All error tests PASS
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add crates/core/src/error.rs crates/core/tests/error_test.rs crates/server/src/routes/error.rs
@@ -283,7 +283,7 @@ git commit -m "feat: extend SyncError::ApiRateLimit with reset_at timestamp"
 - Consumes: `QuotaTracker` from Task 1, `SyncError::ApiRateLimit { reset_at }` from Task 2
 - Produces: fetch_releases() 和 download_asset() 的 quota_tracker 集成
 
-- [ ] **Step 1: 修改 fetch_releases() 签名和实现**
+- [x] **Step 1: 修改 fetch_releases() 签名和实现**
 
 在 `crates/core/src/releases.rs` 中：
 
@@ -341,22 +341,22 @@ fn parse_reset_at_from_headers(headers: &HeaderMap) -> Option<DateTime<Utc>> {
 }
 ```
 
-- [ ] **Step 2: 修改 download_asset() 签名和实现**
+- [x] **Step 2: 修改 download_asset() 签名和实现**
 
 类似地增加 `quota_tracker` 参数，在响应中更新配额状态。
 
-- [ ] **Step 3: 更新所有调用点**
+- [x] **Step 3: 更新所有调用点**
 
 搜索所有 `fetch_releases()` 和 `download_asset()` 的调用点，传入 `quota_tracker`。关键位置：
 - `crates/core/src/releases.rs` — plan_release_sync(), sync_releases()
 - `crates/core/src/task_manager.rs` — run_release_preview_worker(), run_release_worker()
 
-- [ ] **Step 4: 运行编译验证**
+- [x] **Step 4: 运行编译验证**
 
 Run: `cargo build`
 Expected: 编译通过
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add crates/core/src/releases.rs crates/core/src/task_manager.rs
@@ -372,7 +372,7 @@ git commit -m "feat: integrate QuotaTracker into fetch_releases and download_ass
 - Consumes: `QuotaTracker` from Task 1, `SyncError::ApiRateLimit { reset_at }` from Task 2
 - Produces: `TaskPhase` enum, backoff/retry logic in worker functions
 
-- [ ] **Step 1: 定义 TaskPhase 枚举并扩展 RunningTask**
+- [x] **Step 1: 定义 TaskPhase 枚举并扩展 RunningTask**
 
 在 `crates/core/src/task_manager.rs` 中：
 
@@ -390,7 +390,7 @@ pub phase: TaskPhase,
 pub backoff_retry_count: u32,
 ```
 
-- [ ] **Step 2: 实现 enter_backoff() 逻辑**
+- [x] **Step 2: 实现 enter_backoff() 逻辑**
 
 在 release worker 中捕获 `SyncError::ApiRateLimit { reset_at }` 后：
 
@@ -405,16 +405,16 @@ pub backoff_retry_count: u32,
 9. 发送 SSE PhaseChange { phase: "executing" }
 10. 递增 `backoff_retry_count`，重试 API 调用
 
-- [ ] **Step 3: 在 SSE TaskEvent 中添加 phase 字段**
+- [x] **Step 3: 在 SSE TaskEvent 中添加 phase 字段**
 
 在 `TaskEvent::PhaseChange` 中添加 `phase: String` 字段。
 
-- [ ] **Step 4: 运行编译验证**
+- [x] **Step 4: 运行编译验证**
 
 Run: `cargo build`
 Expected: 编译通过
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add crates/core/src/task_manager.rs
@@ -430,7 +430,7 @@ git commit -m "feat: implement TaskPhase::Backoff with Semaphore permit release 
 **Interfaces:**
 - Consumes: `QuotaTracker::is_quota_low()` from Task 1
 
-- [ ] **Step 1: 在 scheduler_tick() 中添加配额门控**
+- [x] **Step 1: 在 scheduler_tick() 中添加配额门控**
 
 在 `crates/server/src/scheduler_loop.rs` 的 `scheduler_tick()` 函数中，在提交任务前检查配额：
 
@@ -455,7 +455,7 @@ for item in items {
 }
 ```
 
-- [ ] **Step 2: 实现 consumes_github_api() 判断函数**
+- [x] **Step 2: 实现 consumes_github_api() 判断函数**
 
 ```rust
 fn consumes_github_api(item: &SyncItem) -> bool {
@@ -466,16 +466,16 @@ fn consumes_github_api(item: &SyncItem) -> bool {
 }
 ```
 
-- [ ] **Step 3: 添加 api_quota_threshold 设置支持**
+- [x] **Step 3: 添加 api_quota_threshold 设置支持**
 
 在 settings 读取逻辑中添加 `api_quota_threshold` 字段处理。
 
-- [ ] **Step 4: 运行编译验证**
+- [x] **Step 4: 运行编译验证**
 
 Run: `cargo build`
 Expected: 编译通过
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add crates/server/src/scheduler_loop.rs crates/server/src/state.rs
@@ -491,7 +491,7 @@ git commit -m "feat: add quota-aware scheduling gate in scheduler tick"
 **Interfaces:**
 - Consumes: `QuotaTracker::status()` from Task 1, `QuotaTracker::refresh_if_stale()` from Task 1
 
-- [ ] **Step 1: 创建 quota 路由模块**
+- [x] **Step 1: 创建 quota 路由模块**
 
 在 `crates/server/src/routes/quota.rs` 中：
 
@@ -516,7 +516,7 @@ pub async fn get_quota(
 
 实现 `refresh_if_stale()`：发 `HEAD https://api.github.com/rate_limit` 请求，解析响应 headers。
 
-- [ ] **Step 2: 注册路由**
+- [x] **Step 2: 注册路由**
 
 在 `crates/server/src/routes/mod.rs` 中添加 `pub mod quota;` 并在路由器中注册：
 
@@ -524,12 +524,12 @@ pub async fn get_quota(
 .route("/api/github/quota", get(quota::get_quota))
 ```
 
-- [ ] **Step 3: 运行编译验证**
+- [x] **Step 3: 运行编译验证**
 
 Run: `cargo build`
 Expected: 编译通过
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add crates/server/src/routes/quota.rs crates/server/src/routes/mod.rs
@@ -547,7 +547,7 @@ git commit -m "feat: add GET /api/github/quota endpoint"
 **Interfaces:**
 - Consumes: `GET /api/github/quota` from Task 6
 
-- [ ] **Step 1: 添加 API 调用和类型定义**
+- [x] **Step 1: 添加 API 调用和类型定义**
 
 在 `frontend/src/api.ts` 中添加：
 ```typescript
@@ -564,7 +564,7 @@ export interface GithubQuota {
 }
 ```
 
-- [ ] **Step 2: 在设置页面添加配额展示区域**
+- [x] **Step 2: 在设置页面添加配额展示区域**
 
 在 `SettingsView.tsx` 中添加"GitHub API 配额"区域：
 - 显示 remaining/limit（如 "45/60"）
@@ -573,16 +573,16 @@ export interface GithubQuota {
 - 无数据时显示"配额状态未知"和刷新按钮
 - 每 60 秒轮询刷新
 
-- [ ] **Step 3: 更新任务历史错误展示**
+- [x] **Step 3: 更新任务历史错误展示**
 
 在 `TaskHistoryView.tsx` 中，当 `error_category === 'api_rate_limit'` 时，在错误消息后追加恢复时间信息。
 
-- [ ] **Step 4: 运行前端构建验证**
+- [x] **Step 4: 运行前端构建验证**
 
 Run: `cd frontend && npm run build`
 Expected: 构建通过
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add frontend/src/api.ts frontend/src/domain.ts frontend/src/components/SettingsView.tsx frontend/src/components/TaskHistoryView.tsx
@@ -597,24 +597,24 @@ git commit -m "feat: add GitHub API quota display in settings page and task hist
 **Interfaces:**
 - Consumes: 所有前序 Task 的产出
 
-- [ ] **Step 1: 运行 Rust 全量测试**
+- [x] **Step 1: 运行 Rust 全量测试**
 
 Run: `cargo test`
 Expected: 所有测试通过
 
-- [ ] **Step 2: 运行前端构建**
+- [x] **Step 2: 运行前端构建**
 
 Run: `cd frontend && npm run build`
 Expected: 构建通过
 
-- [ ] **Step 3: 手动验证关键流程**
+- [x] **Step 3: 手动验证关键流程**
 
 1. 启动服务，访问设置页面，确认配额展示区域可见
 2. 触发 release 同步，确认配额追踪生效
 3. 模拟限流场景（可暂时降低阈值），确认调度器跳过 API 任务
 4. 确认 SSE PhaseChange 事件包含 phase 字段
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git commit --allow-empty -m "test: integration verification for api-rate-limit change"
