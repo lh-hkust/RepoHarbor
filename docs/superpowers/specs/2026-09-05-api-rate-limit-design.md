@@ -2,6 +2,8 @@
 comet_change: api-rate-limit
 role: technical-design
 canonical_spec: openspec
+archived-with: 2026-09-07-api-rate-limit
+status: final
 ---
 
 # API Rate Limit - 深度技术设计
