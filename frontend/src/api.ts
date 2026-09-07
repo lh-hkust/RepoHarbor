@@ -4,6 +4,7 @@ import type {
   GitHubRelease, SchedulerStatus, TaskListResponse, LogsStats,
   ChecksumAction, DockEditPreview, DockUpdateResponse,
   ClassifyResponse, ConfigPreviewResult, LogCleanupFilter,
+  StorageStats,
 } from './domain';
 
 const BASE = '/api';
@@ -140,6 +141,12 @@ export const api = {
   validate: (path: string) => req<ValidateResponse>('/fs/validate', { method: 'POST', body: JSON.stringify({ path }) }),
   mkdir: (path: string) => req<{ status: string }>('/fs/mkdir', { method: 'POST', body: JSON.stringify({ path }) }),
   canonicalize: (path: string) => req<{ path: string }>(`/fs/canonical?path=${encodeURIComponent(path)}`),
+
+  // Storage stats
+  getStorageStats: (dockId?: string) => {
+    const qs = dockId ? `?dock_id=${encodeURIComponent(dockId)}` : '';
+    return req<StorageStats>(`/stats/storage${qs}`);
+  },
 
   // Config (unchanged)
   getConfig: () => req<any>('/config'),
