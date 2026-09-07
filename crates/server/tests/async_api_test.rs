@@ -86,6 +86,7 @@ async fn setup_test_state() -> Arc<AppState> {
             preview_cache.clone(),
             4,
             dock_migration_locks.clone(),
+            repoharbor_core::quota::QuotaTracker::new(),
         ));
 
     Arc::new(AppState {
@@ -104,6 +105,7 @@ async fn setup_test_state() -> Arc<AppState> {
         dock_migration_locks,
         shutdown_flag: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         last_log_cleanup: Arc::new(std::sync::Mutex::new(None)),
+        quota_tracker: repoharbor_core::quota::QuotaTracker::new(),
     })
 }
 
