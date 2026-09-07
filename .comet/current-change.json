@@ -1,6 +1,0 @@
-{
-  "schema": "comet.selection.v2",
-  "workflow": "classic",
-  "change": "api-rate-limit",
-  "branch": "comet/api-rate-limit"
-}
