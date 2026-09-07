@@ -96,16 +96,16 @@ impl QuotaTracker {
         state.reset_at
     }
 
-    pub async fn refresh_if_stale(&self, client: &reqwest::Client) -> Result<(), reqwest::Error> {
-        let is_stale = {
-            let state = self.state.read().unwrap();
-            match state.updated_at {
-                None => true,
-                Some(updated) => (Utc::now() - updated).num_seconds() > 300,
-            }
-        };
+    pub fn is_stale(&self) -> bool {
+        let state = self.state.read().unwrap();
+        match state.updated_at {
+            None => true,
+            Some(updated) => (Utc::now() - updated).num_seconds() > 300,
+        }
+    }
 
-        if !is_stale {
+    pub async fn refresh_if_stale(&self, client: &reqwest::Client) -> Result<(), reqwest::Error> {
+        if !self.is_stale() {
             return Ok(());
         }
 
@@ -196,18 +196,38 @@ mod tests {
         assert_eq!(status.remaining, Some(42));
     }
 
-    #[tokio::test]
-    async fn test_refresh_if_stale_attempts_network_when_stale() {
+    #[test]
+    fn test_is_stale_when_never_updated() {
         let tracker = QuotaTracker::new();
-        let client = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_millis(100))
-            .build()
-            .unwrap();
+        assert!(tracker.is_stale());
+    }
 
-        let result = tracker.refresh_if_stale(&client).await;
-        assert!(result.is_err());
+    #[test]
+    fn test_is_stale_when_recently_updated() {
+        let tracker = QuotaTracker::new();
+        let ts = future_timestamp();
+        let headers = make_headers("42", "5000", &ts.to_string());
+        tracker.update_from_headers(&headers);
+        assert!(!tracker.is_stale());
+    }
 
-        let status = tracker.status();
-        assert!(status.remaining.is_none());
+    #[test]
+    fn test_is_stale_when_old_timestamp() {
+        let tracker = QuotaTracker::new();
+        {
+            let mut state = tracker.state.write().unwrap();
+            state.updated_at = Some(Utc::now() - chrono::Duration::seconds(301));
+        }
+        assert!(tracker.is_stale());
+    }
+
+    #[test]
+    fn test_is_stale_boundary_300_secs() {
+        let tracker = QuotaTracker::new();
+        {
+            let mut state = tracker.state.write().unwrap();
+            state.updated_at = Some(Utc::now() - chrono::Duration::seconds(300));
+        }
+        assert!(!tracker.is_stale());
     }
 }
