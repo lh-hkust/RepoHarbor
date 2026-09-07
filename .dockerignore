@@ -1,0 +1,12 @@
+target/
+node_modules/
+.git/
+dist/
+.worktrees/
+*.log
+.comet/
+openspec/
+docs/
+*.md
+!frontend/package.json
+!frontend/package-lock.json

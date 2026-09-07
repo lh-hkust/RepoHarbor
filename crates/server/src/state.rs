@@ -83,6 +83,62 @@ fn create_repos(
 
 impl AppState {
     pub async fn new(shutdown_flag: Arc<AtomicBool>) -> Result<Self, Box<dyn std::error::Error>> {
+        if let Ok(data_dir) = std::env::var("REPOHARBOR_DATA_DIR") {
+            let data_dir = PathBuf::from(&data_dir);
+            std::fs::create_dir_all(&data_dir)?;
+            let db_file = data_dir.join("repoharbor.db");
+            let db_conn = create_db_connection(&db_file).await?;
+            let (
+                dock_repo, git_repo, sync_item_repo, sync_task_repo,
+                config_repo, destination_repo, settings_repo,
+            ) = create_repos(db_conn);
+
+            let settings_map = settings_repo.get_all().await?;
+            let settings = Settings {
+                default_proxy: settings_map.get("default_proxy").cloned(),
+                cache_ttl_days: settings_map.get("cache_ttl_days").and_then(|v| v.parse().ok()).unwrap_or(7),
+                db_path: settings_map.get("db_path").cloned(),
+                pause_timeout_hours: settings_map.get("pause_timeout_hours").and_then(|v| v.parse().ok()).unwrap_or(24),
+                git_path: settings_map.get("git_path").cloned(),
+                theme: settings_map.get("theme").cloned(),
+                llm_api_key: settings_map.get("llm_api_key").cloned(),
+                llm_model: settings_map.get("llm_model").cloned(),
+                llm_endpoint: settings_map.get("llm_endpoint").cloned(),
+                llm_api_format: settings_map.get("llm_api_format").cloned(),
+                language: settings_map.get("language").cloned(),
+                font_size: settings_map.get("font_size").cloned(),
+                log_retention_days: settings_map.get("log_retention_days").and_then(|v| v.parse().ok()).unwrap_or(30),
+                log_retention_count: settings_map.get("log_retention_count").and_then(|v| v.parse().ok()).unwrap_or(1000),
+                log_auto_cleanup_interval: settings_map.get("log_auto_cleanup_interval").and_then(|v| v.parse().ok()).unwrap_or(300),
+                wizard_completed: settings_map.get("wizard_completed").cloned(),
+                scheduled_checksum_action: settings_map.get("scheduled_checksum_action").cloned().or_else(|| Some("skip_mismatched".to_string())),
+                listen_port: settings_map.get("listen_port").and_then(|v| v.parse().ok()),
+                auto_start: settings_map.get("auto_start").map(|v| v == "true"),
+            };
+
+            let cache_dir = data_dir.join("cache");
+            std::fs::create_dir_all(&cache_dir)?;
+            let preview_cache = Arc::new(Mutex::new(HashMap::new()));
+            let settings_arc = Arc::new(RwLock::new(settings));
+            let dock_migration_locks = Arc::new(std::sync::Mutex::new(HashSet::new()));
+            let task_manager: Arc<dyn TaskManager> = Arc::new(InMemoryTaskManager::new(
+                sync_item_repo.clone(), sync_task_repo.clone(), dock_repo.clone(),
+                git_repo.clone(), cache_dir.clone(), settings_arc.clone(),
+                preview_cache.clone(), 4, dock_migration_locks.clone(),
+            ));
+
+            return Ok(Self {
+                dock_repo, git_repo, sync_item_repo, sync_task_repo,
+                config_repo, destination_repo, settings_repo,
+                preview_cache, settings: settings_arc, cache_dir,
+                scheduler_enabled: Arc::new(RwLock::new(
+                    settings_map.get("scheduler_enabled").map(|v| v == "true").unwrap_or(true),
+                )),
+                task_manager, dock_migration_locks, shutdown_flag,
+                last_log_cleanup: Arc::new(std::sync::Mutex::new(None)),
+            });
+        }
+
         let location = paths::read_location_file();
         let current_data_dir: PathBuf = location
             .db_path
