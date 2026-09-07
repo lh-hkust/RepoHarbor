@@ -26,10 +26,14 @@ sea-orm-migration = { workspace = true }
 cron = { workspace = true }
 async-stream = "0.3"
 tokio-stream = "0.1"
-tray-icon = "0.24"
-webbrowser = "1"
-image = { version = "0.25.5", default-features = false, features = ["ico", "png", "bmp"] }
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
+tray-icon = { version = "0.24", optional = true }
+webbrowser = { version = "1", optional = true }
+image = { version = "0.25.5", default-features = false, features = ["ico", "png", "bmp"], optional = true }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"], optional = true }
+
+[features]
+default = ["tray-icon", "webbrowser", "image", "windows-sys"]
+headless = []
 
 [dev-dependencies]
 tempfile = { workspace = true }
