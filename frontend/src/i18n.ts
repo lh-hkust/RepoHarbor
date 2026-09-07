@@ -359,6 +359,15 @@ export const translations = {
 
     // Dirty badge
     dirtyBadge: 'Needs Cleanup',
+
+    // Storage stats
+    navStorageStats: 'Storage',
+    storageStatsTitle: 'Storage Statistics',
+    storageTotalDocks: 'Docks',
+    storageTotalFiles: 'Total Files',
+    storageTotalSize: 'Total Size',
+    storageCacheSize: 'Cache Size',
+    storageNoDocks: 'No docks configured',
   },
 
   zh: {
@@ -719,6 +728,15 @@ export const translations = {
 
     // 待清理徽章
     dirtyBadge: '待清理',
+
+    // 存储统计
+    navStorageStats: '存储统计',
+    storageStatsTitle: '存储统计',
+    storageTotalDocks: '渡口数',
+    storageTotalFiles: '总文件数',
+    storageTotalSize: '总占用',
+    storageCacheSize: '缓存占用',
+    storageNoDocks: '暂无渡口',
   },
 } as const;
 
