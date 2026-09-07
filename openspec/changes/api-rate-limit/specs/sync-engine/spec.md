@@ -26,6 +26,8 @@
 - **AND** 错误信息包含 `reset_at` 时间戳和恢复倒计时
 - **AND** 不执行任何文件变更
 
+## ADDED Requirements
+
 ### Requirement: API rate limit backoff and retry
 
 系统 SHALL 在 GitHub API 触发限流时自动退避重试，退避期间释放并发资源。
