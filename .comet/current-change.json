@@ -1,6 +1,0 @@
-{
-  "schema": "comet.selection.v2",
-  "workflow": "classic",
-  "change": "containerized-deployment",
-  "branch": "comet/containerized-deployment"
-}
