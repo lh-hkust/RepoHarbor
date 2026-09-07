@@ -243,3 +243,10 @@ export interface ClassifyResponse {
   assets: ClassifiedAsset[];
   summary: ClassifySummary;
 }
+
+export interface GithubQuota {
+  remaining: number | null;
+  limit: number | null;
+  reset_at: string | null;
+  reset_in_secs: number | null;
+}
