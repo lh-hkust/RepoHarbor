@@ -5,6 +5,7 @@ pub mod git;
 pub mod license;
 pub mod models;
 pub mod paths;
+pub mod quota;
 pub mod releases;
 pub mod repository;
 pub mod scheduler;

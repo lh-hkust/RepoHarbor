@@ -1,0 +1,233 @@
+use chrono::{DateTime, TimeZone, Utc};
+use reqwest::header::HeaderMap;
+use serde::Serialize;
+use std::sync::{Arc, RwLock};
+
+#[derive(Debug, Clone, Default)]
+pub struct QuotaState {
+    pub remaining: Option<u32>,
+    pub limit: Option<u32>,
+    pub reset_at: Option<DateTime<Utc>>,
+    pub updated_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct QuotaStatus {
+    pub remaining: Option<u32>,
+    pub limit: Option<u32>,
+    pub reset_at: Option<String>,
+    pub reset_in_secs: Option<i64>,
+}
+
+#[derive(Clone)]
+pub struct QuotaTracker {
+    state: Arc<RwLock<QuotaState>>,
+}
+
+impl QuotaTracker {
+    pub fn new() -> Self {
+        Self {
+            state: Arc::new(RwLock::new(QuotaState::default())),
+        }
+    }
+
+    pub fn update_from_headers(&self, headers: &HeaderMap) {
+        let remaining = headers
+            .get("x-ratelimit-remaining")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.parse::<u32>().ok());
+
+        let limit = headers
+            .get("x-ratelimit-limit")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.parse::<u32>().ok());
+
+        let reset_at = headers
+            .get("x-ratelimit-reset")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.parse::<i64>().ok())
+            .map(|ts| Utc.timestamp_opt(ts, 0).single().unwrap_or_default());
+
+        if remaining.is_some() || limit.is_some() || reset_at.is_some() {
+            let mut state = self.state.write().unwrap();
+            if remaining.is_some() {
+                state.remaining = remaining;
+            }
+            if limit.is_some() {
+                state.limit = limit;
+            }
+            if reset_at.is_some() {
+                state.reset_at = reset_at;
+            }
+            state.updated_at = Some(Utc::now());
+        }
+    }
+
+    pub fn status(&self) -> QuotaStatus {
+        let state = self.state.read().unwrap();
+        let now = Utc::now();
+        let (reset_at_str, reset_in_secs) = match state.reset_at {
+            Some(ra) if ra > now => (Some(ra.to_rfc3339()), Some((ra - now).num_seconds())),
+            _ => (None, None),
+        };
+        let (remaining, limit) = if reset_in_secs.is_some() || state.reset_at.is_none() {
+            (state.remaining, state.limit)
+        } else {
+            (None, None)
+        };
+        QuotaStatus {
+            remaining,
+            limit,
+            reset_at: reset_at_str,
+            reset_in_secs,
+        }
+    }
+
+    pub fn is_quota_low(&self, threshold: u32) -> bool {
+        let state = self.state.read().unwrap();
+        match state.remaining {
+            Some(r) => r < threshold,
+            None => false,
+        }
+    }
+
+    pub fn get_reset_at(&self) -> Option<DateTime<Utc>> {
+        let state = self.state.read().unwrap();
+        state.reset_at
+    }
+
+    pub fn is_stale(&self) -> bool {
+        let state = self.state.read().unwrap();
+        match state.updated_at {
+            None => true,
+            Some(updated) => (Utc::now() - updated).num_seconds() > 300,
+        }
+    }
+
+    pub async fn refresh_if_stale(&self, client: &reqwest::Client) -> Result<(), reqwest::Error> {
+        if !self.is_stale() {
+            return Ok(());
+        }
+
+        let resp = client
+            .head("https://api.github.com/rate_limit")
+            .header("User-Agent", "RepoHarbor")
+            .send()
+            .await?;
+
+        self.update_from_headers(resp.headers());
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn make_headers(remaining: &str, limit: &str, reset: &str) -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        headers.insert("x-ratelimit-remaining", remaining.parse().unwrap());
+        headers.insert("x-ratelimit-limit", limit.parse().unwrap());
+        headers.insert("x-ratelimit-reset", reset.parse().unwrap());
+        headers
+    }
+
+    fn future_timestamp() -> i64 {
+        Utc::now().timestamp() + 3600
+    }
+
+    #[test]
+    fn test_update_from_headers_populates_state() {
+        let tracker = QuotaTracker::new();
+        let ts = future_timestamp();
+        let headers = make_headers("42", "5000", &ts.to_string());
+        tracker.update_from_headers(&headers);
+
+        let status = tracker.status();
+        assert_eq!(status.remaining, Some(42));
+        assert_eq!(status.limit, Some(5000));
+    }
+
+    #[test]
+    fn test_status_empty_when_no_data() {
+        let tracker = QuotaTracker::new();
+        let status = tracker.status();
+        assert!(status.remaining.is_none());
+        assert!(status.limit.is_none());
+        assert!(status.reset_at.is_none());
+        assert!(status.reset_in_secs.is_none());
+    }
+
+    #[test]
+    fn test_is_quota_low() {
+        let tracker = QuotaTracker::new();
+        assert!(!tracker.is_quota_low(5));
+
+        let ts = future_timestamp();
+        let headers = make_headers("3", "5000", &ts.to_string());
+        tracker.update_from_headers(&headers);
+        assert!(tracker.is_quota_low(5));
+        assert!(!tracker.is_quota_low(2));
+    }
+
+    #[test]
+    fn test_get_reset_at() {
+        let tracker = QuotaTracker::new();
+        assert!(tracker.get_reset_at().is_none());
+
+        let ts = future_timestamp();
+        let headers = make_headers("42", "5000", &ts.to_string());
+        tracker.update_from_headers(&headers);
+        assert!(tracker.get_reset_at().is_some());
+    }
+
+    #[tokio::test]
+    async fn test_refresh_if_stale_skips_when_fresh() {
+        let tracker = QuotaTracker::new();
+        let ts = future_timestamp();
+        let headers = make_headers("42", "5000", &ts.to_string());
+        tracker.update_from_headers(&headers);
+
+        let client = reqwest::Client::new();
+        let result = tracker.refresh_if_stale(&client).await;
+        assert!(result.is_ok());
+
+        let status = tracker.status();
+        assert_eq!(status.remaining, Some(42));
+    }
+
+    #[test]
+    fn test_is_stale_when_never_updated() {
+        let tracker = QuotaTracker::new();
+        assert!(tracker.is_stale());
+    }
+
+    #[test]
+    fn test_is_stale_when_recently_updated() {
+        let tracker = QuotaTracker::new();
+        let ts = future_timestamp();
+        let headers = make_headers("42", "5000", &ts.to_string());
+        tracker.update_from_headers(&headers);
+        assert!(!tracker.is_stale());
+    }
+
+    #[test]
+    fn test_is_stale_when_old_timestamp() {
+        let tracker = QuotaTracker::new();
+        {
+            let mut state = tracker.state.write().unwrap();
+            state.updated_at = Some(Utc::now() - chrono::Duration::seconds(301));
+        }
+        assert!(tracker.is_stale());
+    }
+
+    #[test]
+    fn test_is_stale_boundary_300_secs() {
+        let tracker = QuotaTracker::new();
+        {
+            let mut state = tracker.state.write().unwrap();
+            state.updated_at = Some(Utc::now() - chrono::Duration::seconds(300));
+        }
+        assert!(!tracker.is_stale());
+    }
+}
