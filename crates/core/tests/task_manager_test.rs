@@ -110,6 +110,7 @@ async fn setup_manager(max_concurrent: usize) -> InMemoryTaskManager {
         preview_cache,
         max_concurrent,
         dock_migration_locks,
+        repoharbor_core::quota::QuotaTracker::new(),
     )
 }
 

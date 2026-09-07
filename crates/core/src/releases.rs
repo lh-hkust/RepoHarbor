@@ -5,6 +5,9 @@ use crate::models::{
     ChecksumAction, ChecksumMismatch, ReleaseFileStatus, ReleaseFilter, ReleaseSyncFileEntry,
     ReleaseSyncPreview, SyncResult,
 };
+use crate::quota::QuotaTracker;
+use chrono::{DateTime, Utc};
+use reqwest::header::HeaderMap;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::path::Path;
@@ -52,6 +55,7 @@ pub async fn fetch_releases(
     owner: &str,
     repo: &str,
     proxy: Option<&str>,
+    quota_tracker: QuotaTracker,
 ) -> Result<Vec<GitHubRelease>, SyncError> {
     let client = build_client(proxy)?;
     let url = format!(
@@ -72,21 +76,20 @@ pub async fn fetch_releases(
             owner, repo
         )));
     }
+    if status.as_u16() == 429 {
+        quota_tracker.update_from_headers(resp.headers());
+        let reset_at = parse_reset_at_from_headers(resp.headers());
+        return Err(SyncError::ApiRateLimit { reset_at });
+    }
     if status.as_u16() == 403 {
+        quota_tracker.update_from_headers(resp.headers());
         let remaining = resp
             .headers()
             .get("x-ratelimit-remaining")
             .and_then(|v| v.to_str().ok())
             .unwrap_or("0");
         if remaining == "0" {
-            let reset_at = resp
-                .headers()
-                .get("x-ratelimit-reset")
-                .and_then(|v| v.to_str().ok())
-                .and_then(|s| s.parse::<i64>().ok())
-                .and_then(|ts| {
-                    chrono::DateTime::from_timestamp(ts, 0).map(|dt| dt.with_timezone(&chrono::Utc))
-                });
+            let reset_at = parse_reset_at_from_headers(resp.headers());
             return Err(SyncError::ApiRateLimit { reset_at });
         }
         return Err(SyncError::Auth(format!("GitHub API 403: {}", owner)));
@@ -107,11 +110,20 @@ pub async fn fetch_releases(
             status
         )));
     }
+    quota_tracker.update_from_headers(resp.headers());
     let releases: Vec<GitHubRelease> = resp
         .json()
         .await
         .map_err(|e| SyncError::Other(anyhow::anyhow!("Failed to parse releases: {}", e)))?;
     Ok(releases)
+}
+
+fn parse_reset_at_from_headers(headers: &HeaderMap) -> Option<DateTime<Utc>> {
+    headers
+        .get("x-ratelimit-reset")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.parse::<i64>().ok())
+        .and_then(|ts| DateTime::from_timestamp(ts, 0).map(|dt| dt.with_timezone(&Utc)))
 }
 
 fn build_client(proxy: Option<&str>) -> Result<reqwest::Client, SyncError> {
@@ -245,7 +257,12 @@ pub fn filter_releases(
         .collect()
 }
 
-pub async fn download_asset(url: &str, dest: &Path, proxy: Option<&str>) -> Result<(), SyncError> {
+pub async fn download_asset(
+    url: &str,
+    dest: &Path,
+    proxy: Option<&str>,
+    quota_tracker: QuotaTracker,
+) -> Result<(), SyncError> {
     let client = build_client(proxy)?;
     let resp = client
         .get(url)
@@ -253,8 +270,25 @@ pub async fn download_asset(url: &str, dest: &Path, proxy: Option<&str>) -> Resu
         .send()
         .await
         .map_err(|e| SyncError::Network(format!("download failed: {}", e)))?;
-    if !resp.status().is_success() {
-        let status = resp.status();
+    let status = resp.status();
+    if status.as_u16() == 429 {
+        quota_tracker.update_from_headers(resp.headers());
+        let reset_at = parse_reset_at_from_headers(resp.headers());
+        return Err(SyncError::ApiRateLimit { reset_at });
+    }
+    if status.as_u16() == 403 {
+        quota_tracker.update_from_headers(resp.headers());
+        let remaining = resp
+            .headers()
+            .get("x-ratelimit-remaining")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("0");
+        if remaining == "0" {
+            let reset_at = parse_reset_at_from_headers(resp.headers());
+            return Err(SyncError::ApiRateLimit { reset_at });
+        }
+    }
+    if !status.is_success() {
         if status.is_server_error()
             || status.as_u16() == 504
             || status.as_u16() == 502
@@ -270,6 +304,7 @@ pub async fn download_asset(url: &str, dest: &Path, proxy: Option<&str>) -> Resu
             status
         )));
     }
+    quota_tracker.update_from_headers(resp.headers());
     if let Some(parent) = dest.parent() {
         std::fs::create_dir_all(parent)
             .map_err(|e| SyncError::Other(anyhow::anyhow!("mkdir: {}", e)))?;
@@ -367,8 +402,9 @@ pub async fn sync_releases(
     dest_dir: &Path,
     proxy: Option<&str>,
     action: Option<ChecksumAction>,
+    quota_tracker: QuotaTracker,
 ) -> Result<SyncResult, SyncError> {
-    let releases = fetch_releases(owner, repo, proxy).await?;
+    let releases = fetch_releases(owner, repo, proxy, quota_tracker.clone()).await?;
     let filtered = filter_releases(releases, filter);
     let mut result = SyncResult {
         files_added: 0,
@@ -401,8 +437,13 @@ pub async fn sync_releases(
                 let old_entry = manifest.files.iter().find(|e| e.path == rel_key).cloned();
                 if need_download {
                     let temp_path = asset_path.with_extension("repoharbor_tmp");
-                    if let Err(e) =
-                        download_asset(&asset.browser_download_url, &temp_path, proxy).await
+                    if let Err(e) = download_asset(
+                        &asset.browser_download_url,
+                        &temp_path,
+                        proxy,
+                        quota_tracker.clone(),
+                    )
+                    .await
                     {
                         let _ = std::fs::remove_file(&temp_path);
                         return Err(e);
@@ -462,7 +503,13 @@ pub async fn sync_releases(
                 }
             } else {
                 if need_download {
-                    download_asset(&asset.browser_download_url, &asset_path, proxy).await?;
+                    download_asset(
+                        &asset.browser_download_url,
+                        &asset_path,
+                        proxy,
+                        quota_tracker.clone(),
+                    )
+                    .await?;
                     if std::fs::metadata(&asset_path).map(|m| m.len()).unwrap_or(0) == asset.size {
                         result.files_added += 1;
                     } else {
@@ -555,8 +602,9 @@ pub async fn plan_release_sync(
     filter: &ReleaseFilter,
     dest_dir: &Path,
     proxy: Option<&str>,
+    quota_tracker: QuotaTracker,
 ) -> Result<ReleaseSyncPreview, SyncError> {
-    let releases = fetch_releases(owner, repo, proxy).await?;
+    let releases = fetch_releases(owner, repo, proxy, quota_tracker).await?;
     let filtered = filter_releases(releases, filter);
 
     let mut expected: std::collections::HashMap<String, u64> = std::collections::HashMap::new();
