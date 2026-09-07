@@ -144,6 +144,10 @@ impl AppState {
                 .or_else(|| Some("skip_mismatched".to_string())),
             listen_port: settings_map.get("listen_port").and_then(|v| v.parse().ok()),
             auto_start: settings_map.get("auto_start").map(|v| v == "true"),
+            api_quota_threshold: settings_map
+                .get("api_quota_threshold")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(5),
         };
 
         let needs_migration = match (&settings.db_path, &location.db_path) {
