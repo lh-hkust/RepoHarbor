@@ -18,10 +18,13 @@ verification_report: docs/superpowers/reports/2026-09-07-api-rate-limit-verify.m
 branch_status: handled
 created_at: 2026-09-05
 verified_at: 2026-09-07
-archived: false
+archived: true
 direct_override: null
-handoff_context: openspec/changes/api-rate-limit/.comet/handoff/design-context.json
+handoff_context: openspec/changes/archive/2026-09-07-api-rate-limit/.comet/handoff/design-context.json
 handoff_hash: 4949ca0728e0bc4e4d04e7fde14c73212dfde9250fc54e13b89b5e0f959d0409
 classic_profile: full
 classic_migration: 1
 run_id: 55f833f8-99cf-4c26-8ba5-2d66422e34ca
+bound_branch: main
+verify_failures: 0
+archive_confirmation: confirmed
