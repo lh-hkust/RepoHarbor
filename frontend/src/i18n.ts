@@ -359,6 +359,15 @@ export const translations = {
 
     // Dirty badge
     dirtyBadge: 'Needs Cleanup',
+
+    // GitHub API quota
+    githubApiQuota: 'GitHub API Quota',
+    quotaRemaining: 'Remaining',
+    quotaResetIn: 'Reset In',
+    quotaUnknown: 'Quota status unknown',
+    quotaLowWarning: 'Low quota',
+    refresh: 'Refresh',
+    quotaRecoveryNote: 'Quota will recover after reset time',
   },
 
   zh: {
@@ -719,6 +728,15 @@ export const translations = {
 
     // 待清理徽章
     dirtyBadge: '待清理',
+
+    // GitHub API 配额
+    githubApiQuota: 'GitHub API 配额',
+    quotaRemaining: '剩余',
+    quotaResetIn: '重置倒计时',
+    quotaUnknown: '配额状态未知',
+    quotaLowWarning: '配额不足',
+    refresh: '刷新',
+    quotaRecoveryNote: '配额将在重置时间后恢复',
   },
 } as const;
 
