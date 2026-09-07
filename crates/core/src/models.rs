@@ -216,6 +216,8 @@ pub struct Settings {
     pub scheduled_checksum_action: Option<String>,
     pub listen_port: Option<u16>,
     pub auto_start: Option<bool>,
+    #[serde(default = "default_api_quota_threshold")]
+    pub api_quota_threshold: u32,
 }
 
 fn default_log_retention_days() -> u32 {
@@ -226,6 +228,9 @@ fn default_log_retention_count() -> u32 {
 }
 fn default_log_auto_cleanup_interval() -> u32 {
     300
+}
+fn default_api_quota_threshold() -> u32 {
+    5
 }
 
 impl Default for Settings {
@@ -250,6 +255,7 @@ impl Default for Settings {
             scheduled_checksum_action: Some("skip_mismatched".to_string()),
             listen_port: None,
             auto_start: None,
+            api_quota_threshold: 5,
         }
     }
 }
