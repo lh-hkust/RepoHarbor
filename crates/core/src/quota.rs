@@ -95,4 +95,119 @@ impl QuotaTracker {
         let state = self.state.read().unwrap();
         state.reset_at
     }
+
+    pub async fn refresh_if_stale(&self, client: &reqwest::Client) -> Result<(), reqwest::Error> {
+        let is_stale = {
+            let state = self.state.read().unwrap();
+            match state.updated_at {
+                None => true,
+                Some(updated) => (Utc::now() - updated).num_seconds() > 300,
+            }
+        };
+
+        if !is_stale {
+            return Ok(());
+        }
+
+        let resp = client
+            .head("https://api.github.com/rate_limit")
+            .header("User-Agent", "RepoHarbor")
+            .send()
+            .await?;
+
+        self.update_from_headers(resp.headers());
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn make_headers(remaining: &str, limit: &str, reset: &str) -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        headers.insert("x-ratelimit-remaining", remaining.parse().unwrap());
+        headers.insert("x-ratelimit-limit", limit.parse().unwrap());
+        headers.insert("x-ratelimit-reset", reset.parse().unwrap());
+        headers
+    }
+
+    fn future_timestamp() -> i64 {
+        Utc::now().timestamp() + 3600
+    }
+
+    #[test]
+    fn test_update_from_headers_populates_state() {
+        let tracker = QuotaTracker::new();
+        let ts = future_timestamp();
+        let headers = make_headers("42", "5000", &ts.to_string());
+        tracker.update_from_headers(&headers);
+
+        let status = tracker.status();
+        assert_eq!(status.remaining, Some(42));
+        assert_eq!(status.limit, Some(5000));
+    }
+
+    #[test]
+    fn test_status_empty_when_no_data() {
+        let tracker = QuotaTracker::new();
+        let status = tracker.status();
+        assert!(status.remaining.is_none());
+        assert!(status.limit.is_none());
+        assert!(status.reset_at.is_none());
+        assert!(status.reset_in_secs.is_none());
+    }
+
+    #[test]
+    fn test_is_quota_low() {
+        let tracker = QuotaTracker::new();
+        assert!(!tracker.is_quota_low(5));
+
+        let ts = future_timestamp();
+        let headers = make_headers("3", "5000", &ts.to_string());
+        tracker.update_from_headers(&headers);
+        assert!(tracker.is_quota_low(5));
+        assert!(!tracker.is_quota_low(2));
+    }
+
+    #[test]
+    fn test_get_reset_at() {
+        let tracker = QuotaTracker::new();
+        assert!(tracker.get_reset_at().is_none());
+
+        let ts = future_timestamp();
+        let headers = make_headers("42", "5000", &ts.to_string());
+        tracker.update_from_headers(&headers);
+        assert!(tracker.get_reset_at().is_some());
+    }
+
+    #[tokio::test]
+    async fn test_refresh_if_stale_skips_when_fresh() {
+        let tracker = QuotaTracker::new();
+        let ts = future_timestamp();
+        let headers = make_headers("42", "5000", &ts.to_string());
+        tracker.update_from_headers(&headers);
+
+        let client = reqwest::Client::new();
+        let result = tracker.refresh_if_stale(&client).await;
+        assert!(result.is_ok());
+
+        let status = tracker.status();
+        assert_eq!(status.remaining, Some(42));
+    }
+
+    #[tokio::test]
+    async fn test_refresh_if_stale_attempts_network_when_stale() {
+        let tracker = QuotaTracker::new();
+        let client = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_millis(100))
+            .build()
+            .unwrap();
+
+        let result = tracker.refresh_if_stale(&client).await;
+        assert!(result.is_err());
+
+        let status = tracker.status();
+        assert!(status.remaining.is_none());
+    }
 }
