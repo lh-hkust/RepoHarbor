@@ -358,5 +358,6 @@ pub fn config_to_settings(config: &Config) -> Settings {
         scheduled_checksum_action: Some("skip_mismatched".to_string()),
         listen_port: config.settings.listen_port,
         auto_start: config.settings.auto_start,
+        api_quota_threshold: 5,
     }
 }
