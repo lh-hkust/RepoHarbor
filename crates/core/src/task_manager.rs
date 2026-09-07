@@ -1,5 +1,6 @@
 use crate::error::DbError;
 use crate::models::*;
+use crate::quota::QuotaTracker;
 use crate::repository::{
     DockRepository, GitRepoRepository, SyncItemRepository, SyncTaskRepository,
 };
@@ -11,6 +12,12 @@ use std::sync::Arc;
 use tokio::sync::broadcast;
 use tokio::sync::{Mutex, Semaphore};
 use tokio_util::sync::CancellationToken;
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum TaskPhase {
+    Executing,
+    Backoff,
+}
 
 #[derive(Debug, Clone, serde::Serialize)]
 pub enum TaskSource {
@@ -150,6 +157,7 @@ pub struct InMemoryTaskManager {
     settings: Arc<std::sync::RwLock<Settings>>,
     preview_cache: Arc<Mutex<HashMap<uuid::Uuid, CachedPreview>>>,
     dock_migration_locks: Arc<std::sync::Mutex<HashSet<String>>>,
+    quota_tracker: QuotaTracker,
 }
 
 #[derive(Clone)]
@@ -160,6 +168,8 @@ struct RunningTask {
     task_id: String,
     source: String,
     checksum_action: Option<ChecksumAction>,
+    phase: TaskPhase,
+    backoff_retry_count: u32,
 }
 
 #[derive(Clone)]
@@ -175,6 +185,7 @@ struct InMemoryTaskManagerRef {
     settings: Arc<std::sync::RwLock<Settings>>,
     preview_cache: Arc<Mutex<HashMap<uuid::Uuid, CachedPreview>>>,
     dock_migration_locks: Arc<std::sync::Mutex<HashSet<String>>>,
+    quota_tracker: QuotaTracker,
 }
 
 impl InMemoryTaskManager {
@@ -188,6 +199,7 @@ impl InMemoryTaskManager {
         preview_cache: Arc<Mutex<HashMap<uuid::Uuid, CachedPreview>>>,
         max_concurrent: usize,
         dock_migration_locks: Arc<std::sync::Mutex<HashSet<String>>>,
+        quota_tracker: QuotaTracker,
     ) -> Self {
         let (progress_tx, _) = broadcast::channel(256);
         let semaphore = Arc::new(Semaphore::new(max_concurrent));
@@ -204,6 +216,7 @@ impl InMemoryTaskManager {
             settings,
             preview_cache,
             dock_migration_locks,
+            quota_tracker,
         }
     }
 
@@ -220,6 +233,7 @@ impl InMemoryTaskManager {
             settings: self.settings.clone(),
             preview_cache: self.preview_cache.clone(),
             dock_migration_locks: self.dock_migration_locks.clone(),
+            quota_tracker: self.quota_tracker.clone(),
         }
     }
 }
@@ -287,6 +301,8 @@ impl TaskManager for InMemoryTaskManager {
                     task_id: task.id.clone(),
                     source: source.to_string(),
                     checksum_action: None,
+                    phase: TaskPhase::Executing,
+                    backoff_retry_count: 0,
                 },
             );
         }
@@ -379,6 +395,8 @@ impl TaskManager for InMemoryTaskManager {
                     task_id: task.id.clone(),
                     source: source.to_string(),
                     checksum_action: None,
+                    phase: TaskPhase::Executing,
+                    backoff_retry_count: 0,
                 },
             );
         }
@@ -470,6 +488,8 @@ impl TaskManager for InMemoryTaskManager {
                     task_id: task.id.clone(),
                     source: source.to_string(),
                     checksum_action: None,
+                    phase: TaskPhase::Executing,
+                    backoff_retry_count: 0,
                 },
             );
         }
@@ -566,6 +586,8 @@ impl TaskManager for InMemoryTaskManager {
                     task_id: task.id.clone(),
                     source: source.to_string(),
                     checksum_action: checksum_action.clone(),
+                    phase: TaskPhase::Executing,
+                    backoff_retry_count: 0,
                 },
             );
         }
@@ -646,7 +668,10 @@ impl TaskManager for InMemoryTaskManager {
                 task_id: t.task_id.clone(),
                 item_id: t.item_id.clone(),
                 source: t.source.clone(),
-                phase: None,
+                phase: Some(match t.phase {
+                    TaskPhase::Executing => "executing",
+                    TaskPhase::Backoff => "backoff",
+                }.to_string()),
                 current: 0,
                 total: 0,
                 started_at: t.started_at,
@@ -1247,13 +1272,91 @@ impl InMemoryTaskManagerRef {
         ))
     }
 
+    async fn with_backoff_retry<F, Fut, T>(
+        &self,
+        task_id: &str,
+        cancel_token: &CancellationToken,
+        max_retries: u32,
+        f: F,
+    ) -> Result<T, crate::error::SyncError>
+    where
+        F: Fn() -> Fut,
+        Fut: std::future::Future<Output = Result<T, crate::error::SyncError>>,
+    {
+        let mut backoff_retry_count: u32 = 0;
+        loop {
+            let _permit = self.semaphore.acquire().await;
+
+            {
+                let mut running = self.running.lock().await;
+                if let Some(task) = running.get_mut(task_id) {
+                    task.phase = TaskPhase::Executing;
+                }
+            }
+            let _ = self.progress_tx.send(TaskEvent::PhaseChange {
+                task_id: task_id.to_string(),
+                phase: "executing".to_string(),
+                current: 0,
+                total: 1,
+            });
+
+            let attempt = f().await;
+
+            match &attempt {
+                Err(crate::error::SyncError::ApiRateLimit { reset_at })
+                    if backoff_retry_count < max_retries && !cancel_token.is_cancelled() =>
+                {
+                    drop(_permit);
+
+                    let wait_time =
+                        calculate_backoff_duration(*reset_at, backoff_retry_count, Utc::now());
+
+                    {
+                        let mut running = self.running.lock().await;
+                        if let Some(task) = running.get_mut(task_id) {
+                            task.phase = TaskPhase::Backoff;
+                            task.backoff_retry_count = backoff_retry_count + 1;
+                        }
+                    }
+                    let _ = self.progress_tx.send(TaskEvent::PhaseChange {
+                        task_id: task_id.to_string(),
+                        phase: "backoff".to_string(),
+                        current: (backoff_retry_count + 1) as u64,
+                        total: max_retries as u64,
+                    });
+
+                    tracing::info!(
+                        task_id = %task_id,
+                        retry_count = backoff_retry_count + 1,
+                        wait_secs = wait_time.as_secs(),
+                        "rate limited, entering backoff"
+                    );
+
+                    tokio::select! {
+                        _ = tokio::time::sleep(wait_time) => {}
+                        _ = cancel_token.cancelled() => {
+                            let mut running = self.running.lock().await;
+                            if let Some(task) = running.get_mut(task_id) {
+                                task.phase = TaskPhase::Executing;
+                            }
+                            return Err(crate::error::SyncError::Other(
+                                anyhow::anyhow!("cancelled"),
+                            ));
+                        }
+                    }
+                    backoff_retry_count += 1;
+                }
+                _ => return attempt,
+            }
+        }
+    }
+
     async fn run_release_preview_worker(
         &self,
         task_id: String,
         item_id: String,
         cancel_token: CancellationToken,
     ) {
-        let _permit = self.semaphore.acquire().await;
         let item_db: &dyn SyncItemRepository = &*self.item_repo;
         let task_db: &dyn SyncTaskRepository = &*self.task_repo;
         let now = chrono::Utc::now().to_rfc3339();
@@ -1280,7 +1383,9 @@ impl InMemoryTaskManagerRef {
             .map(|t| t.started_at)
             .unwrap_or_else(chrono::Utc::now);
         let result = self
-            .execute_release_preview_phases(&task_id, &item_id, &cancel_token)
+            .with_backoff_retry(&task_id, &cancel_token, 3, || {
+                self.execute_release_preview_phases(&task_id, &item_id, &cancel_token)
+            })
             .await;
         let is_cancelled = cancel_token.is_cancelled();
         let finished_at = chrono::Utc::now();
@@ -1449,9 +1554,15 @@ impl InMemoryTaskManagerRef {
 
         let dest_dir = crate::paths::resolve_dest_path(&dock, &repo, &item);
         let filter = item.release_filter.unwrap_or_default();
-        let release_preview =
-            crate::releases::plan_release_sync(&repo.owner, &repo.repo, &filter, &dest_dir, proxy)
-                .await?;
+        let release_preview = crate::releases::plan_release_sync(
+            &repo.owner,
+            &repo.repo,
+            &filter,
+            &dest_dir,
+            proxy,
+            self.quota_tracker.clone(),
+        )
+        .await?;
 
         let preview_id = uuid::Uuid::new_v4().to_string();
 
@@ -1475,7 +1586,6 @@ impl InMemoryTaskManagerRef {
         checksum_action: Option<ChecksumAction>,
         preview_id: Option<String>,
     ) {
-        let _permit = self.semaphore.acquire().await;
         let item_db: &dyn SyncItemRepository = &*self.item_repo;
         let task_db: &dyn SyncTaskRepository = &*self.task_repo;
         let now = chrono::Utc::now().to_rfc3339();
@@ -1523,7 +1633,9 @@ impl InMemoryTaskManagerRef {
             .map(|t| t.started_at)
             .unwrap_or_else(chrono::Utc::now);
         let result = self
-            .execute_release_phases(&task_id, &item_id, &cancel_token, checksum_action)
+            .with_backoff_retry(&task_id, &cancel_token, 3, || {
+                self.execute_release_phases(&task_id, &item_id, &cancel_token, checksum_action.clone())
+            })
             .await;
         let is_cancelled = cancel_token.is_cancelled();
         let finished_at = chrono::Utc::now();
@@ -1692,6 +1804,7 @@ impl InMemoryTaskManagerRef {
             &dest_dir,
             proxy,
             effective_action,
+            self.quota_tracker.clone(),
         )
         .await?;
 
@@ -1757,6 +1870,28 @@ fn perform_dirty_path_cleanup(old_path: Option<String>) -> std::io::Result<()> {
             }
         }
         None => Ok(()),
+    }
+}
+
+/// Calculates the backoff duration for rate-limit retries.
+///
+/// When `reset_at` is provided, waits until `reset_at + 1s` from `now`.
+/// When `reset_at` is None, uses exponential backoff: `30s * 2^retry_count`
+/// (30s, 60s, 120s, 240s, ...).
+pub(crate) fn calculate_backoff_duration(
+    reset_at: Option<DateTime<Utc>>,
+    retry_count: u32,
+    now: DateTime<Utc>,
+) -> std::time::Duration {
+    match reset_at {
+        Some(reset) if reset > now => {
+            let delta = reset - now + chrono::Duration::seconds(1);
+            delta.to_std().unwrap_or(std::time::Duration::from_secs(30))
+        }
+        _ => {
+            let base_secs: u64 = 30 * (1u64 << retry_count);
+            std::time::Duration::from_secs(base_secs)
+        }
     }
 }
 
@@ -1878,5 +2013,68 @@ mod tests {
     fn test_perform_dirty_path_cleanup_none_skips() {
         let result = perform_dirty_path_cleanup(None);
         assert!(result.is_ok());
+    }
+
+    #[test]
+    fn test_task_phase_executing_equals_itself() {
+        assert_eq!(TaskPhase::Executing, TaskPhase::Executing);
+    }
+
+    #[test]
+    fn test_task_phase_backoff_equals_itself() {
+        assert_eq!(TaskPhase::Backoff, TaskPhase::Backoff);
+    }
+
+    #[test]
+    fn test_task_phase_executing_not_equal_backoff() {
+        assert_ne!(TaskPhase::Executing, TaskPhase::Backoff);
+    }
+
+    #[test]
+    fn test_calculate_backoff_with_reset_at_future() {
+        let now = Utc::now();
+        let reset_at = now + chrono::Duration::seconds(60);
+        let duration = calculate_backoff_duration(Some(reset_at), 0, now);
+        assert_eq!(duration, std::time::Duration::from_secs(61));
+    }
+
+    #[test]
+    fn test_calculate_backoff_with_reset_at_past_uses_exponential() {
+        let now = Utc::now();
+        let reset_at = now - chrono::Duration::seconds(10);
+        let duration = calculate_backoff_duration(Some(reset_at), 0, now);
+        assert_eq!(duration, std::time::Duration::from_secs(30));
+    }
+
+    #[test]
+    fn test_calculate_backoff_without_reset_at_exponential() {
+        let now = Utc::now();
+        let duration = calculate_backoff_duration(None, 0, now);
+        assert_eq!(duration, std::time::Duration::from_secs(30));
+
+        let duration = calculate_backoff_duration(None, 1, now);
+        assert_eq!(duration, std::time::Duration::from_secs(60));
+
+        let duration = calculate_backoff_duration(None, 2, now);
+        assert_eq!(duration, std::time::Duration::from_secs(120));
+
+        let duration = calculate_backoff_duration(None, 3, now);
+        assert_eq!(duration, std::time::Duration::from_secs(240));
+    }
+
+    #[test]
+    fn test_calculate_backoff_reset_at_just_one_second_ahead() {
+        let now = Utc::now();
+        let reset_at = now + chrono::Duration::seconds(1);
+        let duration = calculate_backoff_duration(Some(reset_at), 0, now);
+        assert_eq!(duration, std::time::Duration::from_secs(2));
+    }
+
+    #[test]
+    fn test_calculate_backoff_reset_at_far_future_ignores_retry_count() {
+        let now = Utc::now();
+        let reset_at = now + chrono::Duration::seconds(300);
+        let duration = calculate_backoff_duration(Some(reset_at), 5, now);
+        assert_eq!(duration, std::time::Duration::from_secs(301));
     }
 }

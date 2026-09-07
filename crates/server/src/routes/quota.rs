@@ -1,0 +1,55 @@
+use crate::state::AppState;
+use axum::{extract::State, Json};
+use repoharbor_core::quota::QuotaStatus;
+use std::sync::Arc;
+
+pub async fn get_quota(State(state): State<Arc<AppState>>) -> Json<QuotaStatus> {
+    let status = state.quota_tracker.status();
+    if status.remaining.is_none() && status.reset_at.is_none() {
+        if let Ok(client) = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(10))
+            .build()
+        {
+            let _ = state.quota_tracker.refresh_if_stale(&client).await;
+            return Json(state.quota_tracker.status());
+        }
+    }
+    Json(status)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_quota_status_serialization() {
+        let status = QuotaStatus {
+            remaining: Some(42),
+            limit: Some(5000),
+            reset_at: Some("2024-01-01T00:00:00Z".to_string()),
+            reset_in_secs: Some(3600),
+        };
+        let json = serde_json::to_string(&status).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(v["remaining"], 42);
+        assert_eq!(v["limit"], 5000);
+        assert_eq!(v["reset_at"], "2024-01-01T00:00:00Z");
+        assert_eq!(v["reset_in_secs"], 3600);
+    }
+
+    #[test]
+    fn test_quota_status_serialization_null_fields() {
+        let status = QuotaStatus {
+            remaining: None,
+            limit: None,
+            reset_at: None,
+            reset_in_secs: None,
+        };
+        let json = serde_json::to_string(&status).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert!(v["remaining"].is_null());
+        assert!(v["limit"].is_null());
+        assert!(v["reset_at"].is_null());
+        assert!(v["reset_in_secs"].is_null());
+    }
+}
