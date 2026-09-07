@@ -1,0 +1,16 @@
+{
+  "change": "containerized-deployment",
+  "phase": "design",
+  "mode": "compact",
+  "canonical_spec": "openspec",
+  "generated_by": "comet-handoff.sh",
+  "context_hash": "a6cfd82d299c723db239881d9880da4d6f0b5dee9aecad90957b75eaf9036f84",
+  "files": [
+    { "path": "openspec/changes/containerized-deployment/proposal.md", "sha256": "6094c2979f9bf429c2de150e49f66054a3528793c52ae13310ba262a4e679158" },
+    { "path": "openspec/changes/containerized-deployment/design.md", "sha256": "cff1a60b357d8196c99cdefe453fe1a036917fdc39ec029954ef09da228b5c24" },
+    { "path": "openspec/changes/containerized-deployment/tasks.md", "sha256": "b04245a9acb182e6ddd6c88d5268478321f190776d4af1d21e1493d83fd3a542" },
+    { "path": "openspec/changes/containerized-deployment/specs/docker-compose/spec.md", "sha256": "014b334b4919de9c7355acb0a90bbe9fcbbdd81e800c2729c32eb608d81b3bad" },
+    { "path": "openspec/changes/containerized-deployment/specs/docker-image/spec.md", "sha256": "2e6abca268f4b67fc87588f030b464914446c4eae756b61029ff2dfdf83dc3d4" },
+    { "path": "openspec/changes/containerized-deployment/specs/headless-mode/spec.md", "sha256": "0c319882e0238b1e63120a1be97cfce28fec480fc22055ccbe8d86c194d43fc8" }
+  ]
+}
