@@ -79,7 +79,15 @@ pub async fn fetch_releases(
             .and_then(|v| v.to_str().ok())
             .unwrap_or("0");
         if remaining == "0" {
-            return Err(SyncError::ApiRateLimit);
+            let reset_at = resp
+                .headers()
+                .get("x-ratelimit-reset")
+                .and_then(|v| v.to_str().ok())
+                .and_then(|s| s.parse::<i64>().ok())
+                .and_then(|ts| {
+                    chrono::DateTime::from_timestamp(ts, 0).map(|dt| dt.with_timezone(&chrono::Utc))
+                });
+            return Err(SyncError::ApiRateLimit { reset_at });
         }
         return Err(SyncError::Auth(format!("GitHub API 403: {}", owner)));
     }
