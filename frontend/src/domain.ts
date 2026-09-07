@@ -243,3 +243,21 @@ export interface ClassifyResponse {
   assets: ClassifiedAsset[];
   summary: ClassifySummary;
 }
+
+export interface DockStorageStats {
+  dock_id: string;
+  dock_name: string;
+  sync_items_count: number;
+  files_count: number;
+  total_size: number;
+  last_synced_at: string | null;
+}
+
+export interface StorageStats {
+  total_docks: number;
+  total_sync_items: number;
+  total_files: number;
+  total_size: number;
+  cache_size: number;
+  docks: DockStorageStats[];
+}
