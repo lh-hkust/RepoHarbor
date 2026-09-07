@@ -212,19 +212,7 @@ mod tests {
     fn test_resolve_port_env_var() {
         std::env::set_var("REPOHARBOR_PORT", "9090");
         assert_eq!(resolve_port(None, None), 9090);
-        std::env::remove_var("REPOHARBOR_PORT");
-    }
-
-    #[test]
-    fn test_resolve_port_cli_over_env() {
-        std::env::set_var("REPOHARBOR_PORT", "9090");
         assert_eq!(resolve_port(Some(8080), None), 8080);
-        std::env::remove_var("REPOHARBOR_PORT");
-    }
-
-    #[test]
-    fn test_resolve_port_env_over_settings() {
-        std::env::set_var("REPOHARBOR_PORT", "9090");
         assert_eq!(resolve_port(None, Some(8080)), 9090);
         std::env::remove_var("REPOHARBOR_PORT");
     }
