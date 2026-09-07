@@ -2,6 +2,8 @@
 comet_change: containerized-deployment
 role: technical-design
 canonical_spec: openspec
+archived-with: 2026-09-07-containerized-deployment
+status: final
 ---
 
 # Containerized Deployment — 深度技术设计
