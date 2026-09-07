@@ -1,5 +1,13 @@
 use crate::state::AppState;
+use repoharbor_core::models::SyncItem;
 use repoharbor_core::task_manager::TaskSource;
+
+fn consumes_github_api(item: &SyncItem) -> bool {
+    match item.item_type.as_str() {
+        "release" => true,
+        _ => item.last_synced_at.is_none(),
+    }
+}
 
 pub async fn cleanup_orphaned_tasks(state: &AppState) {
     let task_db = &*state.sync_task_repo;
@@ -55,6 +63,13 @@ pub async fn scheduler_tick(state: &AppState) {
     let now = chrono::Utc::now();
     let mut submitted = 0;
     let available = state.task_manager.available_permits();
+
+    let quota_threshold = {
+        let settings = state.settings.read().unwrap();
+        settings.api_quota_threshold
+    };
+    let quota_low = state.quota_tracker.is_quota_low(quota_threshold);
+
     for item in items {
         if submitted >= available {
             break;
@@ -63,6 +78,15 @@ pub async fn scheduler_tick(state: &AppState) {
             continue;
         }
         if state.task_manager.is_item_running(&item.id).await {
+            continue;
+        }
+        if quota_low && consumes_github_api(&item) {
+            let status = state.quota_tracker.status();
+            tracing::info!(
+                item_id = %item.id,
+                remaining = ?status.remaining,
+                "Skipping API-consuming task due to low GitHub API quota"
+            );
             continue;
         }
         tracing::info!("scheduler: submitting sync for item {}", item.id);
@@ -120,5 +144,91 @@ pub async fn scheduler_tick(state: &AppState) {
                 tracing::error!("auto log cleanup: DB error, will retry next tick: {}", e);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::Utc;
+    use repoharbor_core::models::SyncItem;
+
+    fn make_item(item_type: &str, last_synced_at: Option<chrono::DateTime<Utc>>) -> SyncItem {
+        SyncItem {
+            id: "test-item".to_string(),
+            repo_id: "repo-1".to_string(),
+            dock_id: "dock-1".to_string(),
+            item_type: item_type.to_string(),
+            branch: "main".to_string(),
+            source_path: "/".to_string(),
+            mirror: false,
+            proxy: None,
+            exclude_patterns: vec![],
+            release_filter: None,
+            local_path_override: None,
+            sync_frequency: None,
+            last_status: None,
+            last_synced_at,
+            last_commit: None,
+            created_at: Utc::now(),
+            updated_at: Utc::now(),
+            current_state: "idle".to_string(),
+            dirty: false,
+            dirty_old_path: None,
+        }
+    }
+
+    #[test]
+    fn test_consumes_github_api_release_always_consumes() {
+        let item = make_item("release", Some(Utc::now()));
+        assert!(consumes_github_api(&item));
+    }
+
+    #[test]
+    fn test_consumes_github_api_non_release_no_sync_consumes() {
+        let item = make_item("git", None);
+        assert!(consumes_github_api(&item));
+    }
+
+    #[test]
+    fn test_consumes_github_api_non_release_with_sync_does_not_consume() {
+        let item = make_item("git", Some(Utc::now()));
+        assert!(!consumes_github_api(&item));
+    }
+
+    #[test]
+    fn test_consumes_github_api_release_no_sync_consumes() {
+        let item = make_item("release", None);
+        assert!(consumes_github_api(&item));
+    }
+
+    #[test]
+    fn test_quota_tracker_is_low_below_threshold() {
+        let tracker = repoharbor_core::quota::QuotaTracker::new();
+        let mut headers = reqwest::header::HeaderMap::new();
+        headers.insert("x-ratelimit-remaining", "3".parse().unwrap());
+        tracker.update_from_headers(&headers);
+        assert!(tracker.is_quota_low(5));
+    }
+
+    #[test]
+    fn test_quota_tracker_not_low_at_or_above_threshold() {
+        let tracker = repoharbor_core::quota::QuotaTracker::new();
+        let mut headers = reqwest::header::HeaderMap::new();
+        headers.insert("x-ratelimit-remaining", "5".parse().unwrap());
+        tracker.update_from_headers(&headers);
+        assert!(!tracker.is_quota_low(5));
+    }
+
+    #[test]
+    fn test_quota_tracker_not_low_when_unknown() {
+        let tracker = repoharbor_core::quota::QuotaTracker::new();
+        assert!(!tracker.is_quota_low(5));
+    }
+
+    #[test]
+    fn test_settings_api_quota_threshold_default() {
+        let settings = repoharbor_core::models::Settings::default();
+        assert_eq!(settings.api_quota_threshold, 5);
     }
 }
