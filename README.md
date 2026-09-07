@@ -24,6 +24,7 @@ GitHub is the ocean of repositories. RepoHarbor is your local harbor where they 
 - **Config import/export** — v3 auto-migration, secure key exclusion
 - **Multi-language UI** — English and Chinese
 - **Low memory** — target 15-25MB RSS
+- **Storage statistics dashboard** — view storage usage across all docks, including file counts, total sizes, and cache usage
 
 → See [Basic Usage](docs/tutorials/basic-usage.md) for the full feature walkthrough.
 
