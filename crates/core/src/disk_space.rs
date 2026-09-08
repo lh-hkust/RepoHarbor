@@ -120,4 +120,61 @@ mod tests {
         assert!(usage.total_bytes > 0);
         assert!(usage.available_bytes > 0);
     }
+
+    #[test]
+    fn test_integration_disk_space_sufficient_sync_proceeds() {
+        let available = 10_000_000u64;
+        let required = 5_000_000u64;
+        let threshold = 1_000_000u64;
+        let result = check_disk_space(available, required, threshold);
+        assert!(result.is_ok(), "sync should proceed when disk space is sufficient");
+    }
+
+    #[test]
+    fn test_integration_disk_space_insufficient_returns_error() {
+        let available = 3_000_000u64;
+        let required = 5_000_000u64;
+        let threshold = 1_000_000u64;
+        let result = check_disk_space(available, required, threshold);
+        assert!(result.is_err(), "sync should fail when disk space is insufficient");
+        if let Err(SyncError::DiskSpace { required_space, available_space }) = result {
+            assert_eq!(required_space, 6_000_000);
+            assert_eq!(available_space, 3_000_000);
+        } else {
+            panic!("expected DiskSpace error variant");
+        }
+    }
+
+    #[test]
+    fn test_integration_disk_space_exact_boundary_proceeds() {
+        let available = 6_000_000u64;
+        let required = 5_000_000u64;
+        let threshold = 1_000_000u64;
+        let result = check_disk_space(available, required, threshold);
+        assert!(result.is_ok(), "sync should proceed at exact boundary (available == required + threshold)");
+    }
+
+    #[test]
+    fn test_integration_disk_space_just_below_boundary_fails() {
+        let available = 5_999_999u64;
+        let required = 5_000_000u64;
+        let threshold = 1_000_000u64;
+        let result = check_disk_space(available, required, threshold);
+        assert!(result.is_err(), "sync should fail just below boundary");
+    }
+
+    #[test]
+    fn test_integration_calculate_changes_size_and_check_space() {
+        let dir = tempfile::tempdir().unwrap();
+        let file_path = dir.path().join("large_file.bin");
+        std::fs::write(&file_path, vec![0u8; 4096]).unwrap();
+        let changes = vec![
+            PreviewChange { path: PathBuf::from("large_file.bin"), kind: ChangeKind::Add },
+        ];
+        let size = calculate_changes_size(dir.path(), &changes);
+        assert_eq!(size, 4096);
+        let threshold = 1_000u64;
+        assert!(check_disk_space(10_000, size, threshold).is_ok());
+        assert!(check_disk_space(1_000, size, threshold).is_err());
+    }
 }
