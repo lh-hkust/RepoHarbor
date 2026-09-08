@@ -11,7 +11,7 @@
 
 ## 3. 后端 — 同步引擎磁盘空间检查
 
-- [ ] 3.1 在 `crates/core/src/disk_space.rs` 新增 `check_disk_space(path: &Path, required: u64, threshold: u64) -> Result<(), SyncError>` 函数；空间不足时返回 `SyncError::DiskSpace`；验证编译通过
+- [x] 3.1 在 `crates/core/src/disk_space.rs` 新增 `check_disk_space(path: &Path, required: u64, threshold: u64) -> Result<(), SyncError>` 函数；空间不足时返回 `SyncError::DiskSpace`；验证编译通过
 - [ ] 3.2 在 `crates/core/src/task_manager.rs` 的 `execute_sync_phases` Phase 1 clone 前添加 cache_dir 磁盘空间检查（使用 `count_files_and_size_unbounded` 获取源目录大小 + 安全阈值）；验证编译通过
 - [ ] 3.3 在 `crates/core/src/task_manager.rs` 的 `execute_sync_phases` Phase 3 apply 前添加目标目录磁盘空间检查（使用 compare 后的 changes 总大小 + 安全阈值）；验证 `cargo build` 通过
 - [ ] 3.4 添加集成测试：磁盘空间充足时正常同步；磁盘空间不足时返回 `disk_space` 错误；验证 `cargo test` 通过
