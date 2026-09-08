@@ -903,14 +903,15 @@ impl InMemoryTaskManagerRef {
         // Disk space check — clone phase
         let threshold = self.settings.read().unwrap_or_else(|e| e.into_inner())
             .disk_space_threshold_gb as u64 * 1_073_741_824;
-        let cache_dir_clone = self.cache_dir.clone();
-        let cache_usage = tokio::task::spawn_blocking(move || {
-            crate::disk_space::get_disk_usage(&cache_dir_clone)
-        })
-        .await
-        .unwrap_or_default();
 
         if repo.platform == "github" {
+            let cache_dir_clone = self.cache_dir.clone();
+            let cache_usage = tokio::task::spawn_blocking(move || {
+                crate::disk_space::get_disk_usage(&cache_dir_clone)
+            })
+            .await
+            .unwrap_or_default();
+
             match crate::releases::fetch_repo_size(
                 &repo.owner, &repo.repo, proxy, self.quota_tracker.clone(),
             ).await {
