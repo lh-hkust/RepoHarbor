@@ -35,4 +35,4 @@
 ## 6. 文档与集成验证
 
 - [ ] 6.1 更新 `README.md` 和 `README.zh-CN.md`，在功能列表中添加磁盘空间保护说明；验证文档内容正确
-- [ ] 6.2 集成验证：`cargo build` + `cargo test` + 前端 `npm run build`（如可执行）全部通过
+- [x] 6.2 集成验证：`cargo build` + `cargo test` + 前端 `npm run build`（如可执行）全部通过
