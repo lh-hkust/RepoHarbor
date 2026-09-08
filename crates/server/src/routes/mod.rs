@@ -1,5 +1,6 @@
 pub mod config;
 pub mod destinations;
+pub mod disk_usage;
 pub mod docks;
 pub mod error;
 pub mod filesystem;
@@ -131,6 +132,7 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         .route("/api/scheduler/status", get(scheduler::get_status))
         .route("/api/scheduler/toggle", post(scheduler::toggle))
         .route("/api/github/quota", get(quota::get_quota))
+        .route("/api/disk-usage", get(disk_usage::get_disk_usage))
         .fallback(crate::embed::serve_static)
         .with_state(state)
 }

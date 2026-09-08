@@ -42,6 +42,7 @@ impl IntoResponse for ApiError {
                     SyncError::Auth(_) => StatusCode::UNAUTHORIZED,
                     SyncError::Network(_) | SyncError::GitError(_) => StatusCode::BAD_GATEWAY,
                     SyncError::ApiRateLimit { .. } => StatusCode::TOO_MANY_REQUESTS,
+                    SyncError::DiskSpace { .. } => StatusCode::INSUFFICIENT_STORAGE,
                     SyncError::Other(_) => StatusCode::INTERNAL_SERVER_ERROR,
                 };
                 let category = e.category().to_string();
