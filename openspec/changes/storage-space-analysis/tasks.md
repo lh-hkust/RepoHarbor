@@ -39,7 +39,7 @@
 
 ## 8. 集成测试
 
-- [ ] 8.1 编写集成测试：同步完成后验证 `sync_items.storage_size` 被正确更新，验证 `cargo test` 通过
-- [ ] 8.2 编写集成测试：`GET /api/stats/storage-analysis` 各 group_by 模式返回正确的聚合数据，验证测试通过
-- [ ] 8.3 编写集成测试：dock/repo/sync-item 列表端点 sort_by=size 和 size_min/size_max 参数生效，验证测试通过
-- [ ] 8.4 运行全量测试套件 `cargo test` 和 `npm run build`，验证全部通过无编译错误
+- [x] 8.1 编写集成测试：同步完成后验证 `sync_items.storage_size` 被正确更新，验证 `cargo test` 通过
+- [x] 8.2 编写集成测试：`GET /api/stats/storage-analysis` 各 group_by 模式返回正确的聚合数据，验证测试通过
+- [x] 8.3 编写集成测试：dock/repo/sync-item 列表端点 sort_by=size 和 size_min/size_max 参数生效，验证测试通过
+- [x] 8.4 运行全量测试套件 `cargo test` 和 `npm run build`，验证全部通过无编译错误
