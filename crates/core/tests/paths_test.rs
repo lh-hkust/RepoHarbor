@@ -51,6 +51,7 @@ fn make_item(item_type: &str) -> SyncItem {
         current_state: "idle".to_string(),
         dirty: false,
         dirty_old_path: None,
+        storage_size: 0,
     }
 }
 
