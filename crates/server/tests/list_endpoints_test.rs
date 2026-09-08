@@ -757,3 +757,118 @@ async fn test_list_items_size_filter_max() {
     assert_eq!(arr.len(), 1);
     assert_eq!(arr[0]["storage_size"], 100);
 }
+
+#[tokio::test]
+async fn test_list_docks_sort_by_size_default_order() {
+    let state = setup_test_state().await.unwrap();
+    setup_docks_with_sizes(&state).await;
+
+    let app = routes::create_router(state);
+    let response = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/docks?sort_by=size")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let arr = json.as_array().unwrap();
+    assert_eq!(arr.len(), 2);
+    assert_eq!(arr[0]["name"], "dock-large");
+    assert_eq!(arr[1]["name"], "dock-small");
+}
+
+#[tokio::test]
+async fn test_list_items_sort_by_size_asc() {
+    let state = setup_test_state().await.unwrap();
+    let dock_dir = tempfile::tempdir().unwrap();
+    let dock = state
+        .dock_repo
+        .create(
+            "test-dock",
+            dock_dir.path().to_str().unwrap(),
+            "{owner}/{repo}",
+        )
+        .await
+        .unwrap();
+
+    let git_repo = state
+        .git_repo
+        .create("https://github.com/owner1/repo1")
+        .await
+        .unwrap();
+
+    let item1 = state
+        .sync_item_repo
+        .create(NewSyncItem {
+            repo_id: git_repo.id.clone(),
+            dock_id: dock.id.clone(),
+            item_type: "source".to_string(),
+            branch: "main".to_string(),
+            source_path: "/".to_string(),
+            mirror: true,
+            proxy: None,
+            exclude_patterns: vec![],
+            release_filter: None,
+            local_path_override: None,
+            sync_frequency: None,
+            dirty: false,
+            dirty_old_path: None,
+        })
+        .await
+        .unwrap();
+    state
+        .sync_item_repo
+        .update_status(&item1.id, "success", None, Some(100))
+        .await
+        .unwrap();
+
+    let item2 = state
+        .sync_item_repo
+        .create(NewSyncItem {
+            repo_id: git_repo.id.clone(),
+            dock_id: dock.id.clone(),
+            item_type: "release".to_string(),
+            branch: "main".to_string(),
+            source_path: "/".to_string(),
+            mirror: true,
+            proxy: None,
+            exclude_patterns: vec![],
+            release_filter: None,
+            local_path_override: None,
+            sync_frequency: None,
+            dirty: false,
+            dirty_old_path: None,
+        })
+        .await
+        .unwrap();
+    state
+        .sync_item_repo
+        .update_status(&item2.id, "success", None, Some(9999))
+        .await
+        .unwrap();
+
+    let app = routes::create_router(state);
+    let response = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/sync-items?sort_by=size&sort_order=asc")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let arr = json.as_array().unwrap();
+    assert_eq!(arr.len(), 2);
+    assert_eq!(arr[0]["storage_size"], 100);
+    assert_eq!(arr[1]["storage_size"], 9999);
+}
