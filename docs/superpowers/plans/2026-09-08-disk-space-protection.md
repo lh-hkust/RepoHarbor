@@ -382,7 +382,7 @@ git commit -m "feat: add disk_space_threshold_gb setting (default 1GB)"
 **Interfaces:**
 - Produces: `fetch_repo_size(owner, repo, proxy, quota_tracker) -> Result<u64, SyncError>`
 
-- [ ] **Step 1: Add GitHubRepoInfo struct and fetch_repo_size function**
+- [x] **Step 1: Add GitHubRepoInfo struct and fetch_repo_size function**
 
 In `crates/core/src/releases.rs`, add:
 ```rust
@@ -453,12 +453,12 @@ pub async fn fetch_repo_size(
 }
 ```
 
-- [ ] **Step 2: Verify build**
+- [x] **Step 2: Verify build**
 
 Run: `cargo build -p repoharbor-core`
 Expected: PASS
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add crates/core/src/releases.rs
