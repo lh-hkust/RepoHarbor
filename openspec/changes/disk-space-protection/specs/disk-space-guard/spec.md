@@ -46,6 +46,12 @@
 - **WHEN** cache 目录和 dock root_path 目标目录位于不同磁盘分区
 - **THEN** 系统分别检查各自磁盘的剩余空间
 
+#### Scenario: 非 GitHub 仓库跳过 clone 阶段磁盘空间检查
+
+- **WHEN** 同步引擎进入 clone 阶段，且仓库平台不是 GitHub（无法通过 API 获取仓库大小）
+- **THEN** 系统跳过 clone 阶段的磁盘空间检查
+- **AND** 仅在 apply 阶段执行磁盘空间检查
+
 ### Requirement: 磁盘空间不足错误分类
 
 系统 SHALL 在磁盘空间不足时返回 `SyncError::DiskSpace` 错误，错误信息 SHALL 包含 `required_space`（所需空间字节数）和 `available_space`（当前剩余空间字节数）。
