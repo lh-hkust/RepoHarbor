@@ -217,6 +217,7 @@ impl ConfigRepository for ConfigRepo {
                 created_at: Set(now),
                 dirty: Set(false),
                 dirty_old_path: Set(None),
+                storage_size: Set(0),
             };
             sync_item::Entity::insert(active).exec(&self.db).await?;
 
