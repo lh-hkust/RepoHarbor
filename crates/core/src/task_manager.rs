@@ -800,7 +800,7 @@ impl InMemoryTaskManagerRef {
                         None,
                     )
                     .await;
-                let _ = item_db.update_status(&item_id, "failed", None).await;
+                let _ = item_db.update_status(&item_id, "failed", None, None).await;
                 let _ = item_db.update_current_state(&item_id, "error").await;
                 let _ = self.progress_tx.send(TaskEvent::TaskCompleted {
                     task_id: task_id.clone(),
@@ -984,7 +984,7 @@ impl InMemoryTaskManagerRef {
         });
 
         let _ = item_db
-            .update_status(item_id, "success", Some(&commit))
+            .update_status(item_id, "success", Some(&commit), None)
             .await;
         Ok(result)
     }
@@ -1121,7 +1121,7 @@ impl InMemoryTaskManagerRef {
                         None,
                     )
                     .await;
-                let _ = item_db.update_status(&item_id, "failed", None).await;
+                let _ = item_db.update_status(&item_id, "failed", None, None).await;
                 let _ = item_db.update_current_state(&item_id, "error").await;
                 let _ = self.progress_tx.send(TaskEvent::TaskCompleted {
                     task_id: task_id.clone(),
@@ -1486,7 +1486,7 @@ impl InMemoryTaskManagerRef {
                         None,
                     )
                     .await;
-                let _ = item_db.update_status(&item_id, "failed", None).await;
+                let _ = item_db.update_status(&item_id, "failed", None, None).await;
                 let _ = item_db.update_current_state(&item_id, "error").await;
                 let _ = self.progress_tx.send(TaskEvent::TaskCompleted {
                     task_id: task_id.clone(),
@@ -1722,7 +1722,7 @@ impl InMemoryTaskManagerRef {
                         None,
                     )
                     .await;
-                let _ = item_db.update_status(&item_id, "failed", None).await;
+                let _ = item_db.update_status(&item_id, "failed", None, None).await;
                 let _ = item_db.update_current_state(&item_id, "error").await;
                 let _ = self.progress_tx.send(TaskEvent::TaskCompleted {
                     task_id: task_id.clone(),
@@ -1815,7 +1815,7 @@ impl InMemoryTaskManagerRef {
             total: (result.files_added + result.files_modified + result.files_deleted) as u64,
         });
 
-        let _ = item_db.update_status(item_id, "success", None).await;
+        let _ = item_db.update_status(item_id, "success", None, None).await;
         Ok(result)
     }
 }
