@@ -4,77 +4,77 @@ design-doc: docs/superpowers/specs/2026-09-08-disk-space-protection-design.md
 base-ref: 0b13e840bffd928f2f2ad6f731b8e09cfbceb6b7
 ---
 
-# Disk Space Protection Implementation Plan
+# 磁盘空间保护实现计划
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Add disk space protection to the sync engine (pre-clone and pre-apply checks) and provide disk usage query API + frontend display.
+**目标：** 为同步引擎添加磁盘空间保护（克隆前和应用前检查），并提供磁盘使用量查询 API + 前端展示。
 
-**Architecture:** Logic separation approach — pure logic functions (`check_disk_space`, `calculate_changes_size`) separated from filesystem access (`get_disk_usage` using fs2). GitHub API `fetch_repo_size` in releases.rs. New `disk_space.rs` module in core, new `disk_usage.rs` route in server, new `DiskUsageBar.tsx` component in frontend.
+**架构：** 逻辑分离方案 — 纯逻辑函数（`check_disk_space`、`calculate_changes_size`）与文件系统访问（`get_disk_usage` 使用 fs2）分离。GitHub API `fetch_repo_size` 放在 releases.rs 中。core 中新增 `disk_space.rs` 模块，server 中新增 `disk_usage.rs` 路由，前端新增 `DiskUsageBar.tsx` 组件。
 
-**Tech Stack:** Rust (fs2 crate, axum), TypeScript/React (frontend), TDD with cargo test
+**技术栈：** Rust（fs2 crate、axum），TypeScript/React（前端），TDD with cargo test
 
-## Global Constraints
+## 全局约束
 
-- Language: zh-CN (comments and i18n in Chinese where applicable)
-- Platform: Windows (primary), cross-platform (fs2 for disk space)
-- No new database schema changes
-- fs2 = "0.4" for cross-platform disk space queries
-- Default safety threshold: 1GB
-- Non-GitHub repos skip clone-phase check, only do apply-phase check
-- GitHub API rate limit: degrade to skip clone check (don't block sync)
-
----
-
-## File Structure
-
-| File | Action | Responsibility |
-|------|--------|---------------|
-| `crates/core/Cargo.toml` | Modify | Add fs2 dependency |
-| `crates/core/src/disk_space.rs` | Create | Disk space query + check logic + changes size calculation |
-| `crates/core/src/lib.rs` | Modify | Register disk_space module |
-| `crates/core/src/error.rs` | Modify | Add SyncError::DiskSpace variant |
-| `crates/core/src/models.rs` | Modify | Add disk_space_threshold_gb to Settings |
-| `crates/core/src/releases.rs` | Modify | Add fetch_repo_size function |
-| `crates/core/src/task_manager.rs` | Modify | Insert disk space checks in execute_sync_phases |
-| `crates/server/src/state.rs` | Modify | Read disk_space_threshold_gb setting |
-| `crates/server/src/routes/disk_usage.rs` | Create | Disk usage query API handlers |
-| `crates/server/src/routes/mod.rs` | Modify | Register disk_usage route |
-| `frontend/src/domain.ts` | Modify | Add DiskUsage interfaces |
-| `frontend/src/api.ts` | Modify | Add getDiskUsage function |
-| `frontend/src/components/DiskUsageBar.tsx` | Create | Disk usage progress bar component |
-| `frontend/src/i18n.ts` | Modify | Add disk usage i18n keys |
+- 语言：zh-CN（注释和 i18n 使用中文）
+- 平台：Windows（主要），跨平台（fs2 用于磁盘空间查询）
+- 不新增数据库 schema 变更
+- fs2 = "0.4" 用于跨平台磁盘空间查询
+- 默认安全阈值：1GB
+- 非 GitHub 仓库跳过克隆阶段检查，仅执行应用阶段检查
+- GitHub API 速率限制：降级为跳过克隆检查（不阻塞同步）
 
 ---
 
-## Task 1: Add fs2 dependency
+## 文件结构
 
-**Files:**
-- Modify: `crates/core/Cargo.toml`
+| 文件 | 操作 | 职责 |
+|------|------|------|
+| `crates/core/Cargo.toml` | 修改 | 添加 fs2 依赖 |
+| `crates/core/src/disk_space.rs` | 创建 | 磁盘空间查询 + 检查逻辑 + 变更大小计算 |
+| `crates/core/src/lib.rs` | 修改 | 注册 disk_space 模块 |
+| `crates/core/src/error.rs` | 修改 | 添加 SyncError::DiskSpace 变体 |
+| `crates/core/src/models.rs` | 修改 | 在 Settings 中添加 disk_space_threshold_gb |
+| `crates/core/src/releases.rs` | 修改 | 添加 fetch_repo_size 函数 |
+| `crates/core/src/task_manager.rs` | 修改 | 在 execute_sync_phases 中插入磁盘空间检查 |
+| `crates/server/src/state.rs` | 修改 | 读取 disk_space_threshold_gb 设置 |
+| `crates/server/src/routes/disk_usage.rs` | 创建 | 磁盘使用量查询 API 处理器 |
+| `crates/server/src/routes/mod.rs` | 修改 | 注册 disk_usage 路由 |
+| `frontend/src/domain.ts` | 修改 | 添加 DiskUsage 接口 |
+| `frontend/src/api.ts` | 修改 | 添加 getDiskUsage 函数 |
+| `frontend/src/components/DiskUsageBar.tsx` | 创建 | 磁盘使用量进度条组件 |
+| `frontend/src/i18n.ts` | 修改 | 添加磁盘使用量 i18n 键 |
 
-**Interfaces:**
-- Produces: fs2 crate available as dependency in repoharbor-core
+---
 
-- [x] **Step 1: Add fs2 to workspace dependencies**
+## 任务 1：添加 fs2 依赖
 
-In root `Cargo.toml`, add to `[workspace.dependencies]`:
+**文件：**
+- 修改：`crates/core/Cargo.toml`
+
+**接口：**
+- 产出：fs2 crate 可作为 repoharbor-core 的依赖
+
+- [x] **步骤 1：将 fs2 添加到 workspace 依赖**
+
+在根目录 `Cargo.toml` 的 `[workspace.dependencies]` 中添加：
 ```toml
 fs2 = "0.4"
 ```
 
-- [x] **Step 2: Add fs2 to core crate**
+- [x] **步骤 2：将 fs2 添加到 core crate**
 
-In `crates/core/Cargo.toml`, add:
+在 `crates/core/Cargo.toml` 中添加：
 ```toml
 fs2 = { workspace = true }
 ```
 
-- [x] **Step 3: Verify build**
+- [x] **步骤 3：验证构建**
 
-Run: `cargo build`
-Expected: PASS, no errors
+运行：`cargo build`
+预期：通过，无错误
 
-- [x] **Step 4: Commit**
+- [x] **步骤 4：提交**
 
 ```bash
 git add Cargo.toml crates/core/Cargo.toml
@@ -83,18 +83,18 @@ git commit -m "feat: add fs2 crate dependency for disk space queries"
 
 ---
 
-## Task 2: Create disk_space.rs module
+## 任务 2：创建 disk_space.rs 模块
 
-**Files:**
-- Create: `crates/core/src/disk_space.rs`
-- Modify: `crates/core/src/lib.rs`
+**文件：**
+- 创建：`crates/core/src/disk_space.rs`
+- 修改：`crates/core/src/lib.rs`
 
-**Interfaces:**
-- Produces: `DiskUsage` struct, `get_disk_usage()`, `check_disk_space()`, `calculate_changes_size()`
+**接口：**
+- 产出：`DiskUsage` 结构体、`get_disk_usage()`、`check_disk_space()`、`calculate_changes_size()`
 
-- [x] **Step 1: Write failing tests for check_disk_space**
+- [x] **步骤 1：为 check_disk_space 编写失败测试**
 
-Create `crates/core/src/disk_space.rs` with test module first:
+先创建 `crates/core/src/disk_space.rs` 并包含测试模块：
 ```rust
 use crate::error::SyncError;
 use crate::models::{ChangeKind, PreviewChange};
@@ -227,19 +227,19 @@ mod tests {
 }
 ```
 
-- [x] **Step 2: Register module in lib.rs**
+- [x] **步骤 2：在 lib.rs 中注册模块**
 
-In `crates/core/src/lib.rs`, add:
+在 `crates/core/src/lib.rs` 中添加：
 ```rust
 pub mod disk_space;
 ```
 
-- [x] **Step 3: Run tests (expect failures — SyncError::DiskSpace not yet defined)**
+- [x] **步骤 3：运行测试（预期失败 — SyncError::DiskSpace 尚未定义）**
 
-Run: `cargo test -p repoharbor-core disk_space`
-Expected: FAIL — `SyncError::DiskSpace` variant doesn't exist yet
+运行：`cargo test -p repoharbor-core disk_space`
+预期：失败 — `SyncError::DiskSpace` 变体尚不存在
 
-- [x] **Step 4: Commit (tests will pass after Task 3)**
+- [x] **步骤 4：提交（测试将在任务 3 完成后通过）**
 
 ```bash
 git add crates/core/src/disk_space.rs crates/core/src/lib.rs
@@ -248,17 +248,17 @@ git commit -m "feat: add disk_space module with get_disk_usage, check_disk_space
 
 ---
 
-## Task 3: Add SyncError::DiskSpace variant
+## 任务 3：添加 SyncError::DiskSpace 变体
 
-**Files:**
-- Modify: `crates/core/src/error.rs`
+**文件：**
+- 修改：`crates/core/src/error.rs`
 
-**Interfaces:**
-- Produces: `SyncError::DiskSpace { required_space: u64, available_space: u64 }`, `category() -> "disk_space"`
+**接口：**
+- 产出：`SyncError::DiskSpace { required_space: u64, available_space: u64 }`，`category() -> "disk_space"`
 
-- [x] **Step 1: Write failing test for DiskSpace category**
+- [x] **步骤 1：为 DiskSpace category 编写失败测试**
 
-In `crates/core/src/error.rs`, add to the test module (or create one):
+在 `crates/core/src/error.rs` 的测试模块中添加（或创建测试模块）：
 ```rust
 #[cfg(test)]
 mod tests {
@@ -286,14 +286,14 @@ mod tests {
 }
 ```
 
-- [x] **Step 2: Run test to verify it fails**
+- [x] **步骤 2：运行测试验证失败**
 
-Run: `cargo test -p repoharbor-core error::tests`
-Expected: FAIL — `DiskSpace` variant doesn't exist
+运行：`cargo test -p repoharbor-core error::tests`
+预期：失败 — `DiskSpace` 变体不存在
 
-- [x] **Step 3: Add DiskSpace variant to SyncError**
+- [x] **步骤 3：向 SyncError 添加 DiskSpace 变体**
 
-In `crates/core/src/error.rs`, add variant after `ApiRateLimit`:
+在 `crates/core/src/error.rs` 中，在 `ApiRateLimit` 之后添加变体：
 ```rust
     #[error("disk space insufficient: required {required_space} bytes, available {available_space} bytes")]
     DiskSpace {
@@ -302,22 +302,22 @@ In `crates/core/src/error.rs`, add variant after `ApiRateLimit`:
     },
 ```
 
-And add to `category()` match:
+并在 `category()` match 中添加：
 ```rust
             Self::DiskSpace { .. } => "disk_space",
 ```
 
-- [x] **Step 4: Run tests to verify they pass**
+- [x] **步骤 4：运行测试验证通过**
 
-Run: `cargo test -p repoharbor-core error`
-Expected: PASS
+运行：`cargo test -p repoharbor-core error`
+预期：通过
 
-- [x] **Step 5: Run disk_space tests (should now pass too)**
+- [x] **步骤 5：运行 disk_space 测试（此时也应通过）**
 
-Run: `cargo test -p repoharbor-core disk_space`
-Expected: PASS
+运行：`cargo test -p repoharbor-core disk_space`
+预期：通过
 
-- [x] **Step 6: Commit**
+- [x] **步骤 6：提交**
 
 ```bash
 git add crates/core/src/error.rs
@@ -326,33 +326,33 @@ git commit -m "feat: add SyncError::DiskSpace variant with category and display"
 
 ---
 
-## Task 4: Add disk_space_threshold_gb to Settings
+## 任务 4：在 Settings 中添加 disk_space_threshold_gb
 
-**Files:**
-- Modify: `crates/core/src/models.rs`
-- Modify: `crates/server/src/state.rs`
+**文件：**
+- 修改：`crates/core/src/models.rs`
+- 修改：`crates/server/src/state.rs`
 
-**Interfaces:**
-- Produces: `Settings.disk_space_threshold_gb: u32` (default 1)
+**接口：**
+- 产出：`Settings.disk_space_threshold_gb: u32`（默认 1）
 
-- [x] **Step 1: Add field to Settings struct**
+- [x] **步骤 1：向 Settings 结构体添加字段**
 
-In `crates/core/src/models.rs`, add to `Settings` struct (after `api_quota_threshold`):
+在 `crates/core/src/models.rs` 的 `Settings` 结构体中（在 `api_quota_threshold` 之后）添加：
 ```rust
     #[serde(default = "default_disk_space_threshold_gb")]
     pub disk_space_threshold_gb: u32,
 ```
 
-And add the default function:
+并添加默认函数：
 ```rust
 fn default_disk_space_threshold_gb() -> u32 {
     1
 }
 ```
 
-- [x] **Step 2: Add reading in state.rs (both REPOHARBOR_DATA_DIR and location paths)**
+- [x] **步骤 2：在 state.rs 中添加读取逻辑（REPOHARBOR_DATA_DIR 和 location 两条路径）**
 
-In `crates/server/src/state.rs`, add to both Settings construction blocks (after `api_quota_threshold`):
+在 `crates/server/src/state.rs` 的两个 Settings 构造块中（在 `api_quota_threshold` 之后）添加：
 ```rust
                 disk_space_threshold_gb: settings_map
                     .get("disk_space_threshold_gb")
@@ -360,12 +360,12 @@ In `crates/server/src/state.rs`, add to both Settings construction blocks (after
                     .unwrap_or(1),
 ```
 
-- [x] **Step 3: Verify build**
+- [x] **步骤 3：验证构建**
 
-Run: `cargo build`
-Expected: PASS
+运行：`cargo build`
+预期：通过
 
-- [x] **Step 4: Commit**
+- [x] **步骤 4：提交**
 
 ```bash
 git add crates/core/src/models.rs crates/server/src/state.rs
@@ -374,17 +374,17 @@ git commit -m "feat: add disk_space_threshold_gb setting (default 1GB)"
 
 ---
 
-## Task 5: Add fetch_repo_size to releases.rs
+## 任务 5：在 releases.rs 中添加 fetch_repo_size
 
-**Files:**
-- Modify: `crates/core/src/releases.rs`
+**文件：**
+- 修改：`crates/core/src/releases.rs`
 
-**Interfaces:**
-- Produces: `fetch_repo_size(owner, repo, proxy, quota_tracker) -> Result<u64, SyncError>`
+**接口：**
+- 产出：`fetch_repo_size(owner, repo, proxy, quota_tracker) -> Result<u64, SyncError>`
 
-- [x] **Step 1: Add GitHubRepoInfo struct and fetch_repo_size function**
+- [x] **步骤 1：添加 GitHubRepoInfo 结构体和 fetch_repo_size 函数**
 
-In `crates/core/src/releases.rs`, add:
+在 `crates/core/src/releases.rs` 中添加：
 ```rust
 #[derive(Deserialize)]
 struct GitHubRepoInfo {
@@ -453,12 +453,12 @@ pub async fn fetch_repo_size(
 }
 ```
 
-- [x] **Step 2: Verify build**
+- [x] **步骤 2：验证构建**
 
-Run: `cargo build -p repoharbor-core`
-Expected: PASS
+运行：`cargo build -p repoharbor-core`
+预期：通过
 
-- [x] **Step 3: Commit**
+- [x] **步骤 3：提交**
 
 ```bash
 git add crates/core/src/releases.rs
@@ -467,18 +467,18 @@ git commit -m "feat: add fetch_repo_size for GitHub API repo size estimation"
 
 ---
 
-## Task 6: Integrate disk space checks in execute_sync_phases
+## 任务 6：在 execute_sync_phases 中集成磁盘空间检查
 
-**Files:**
-- Modify: `crates/core/src/task_manager.rs`
+**文件：**
+- 修改：`crates/core/src/task_manager.rs`
 
-**Interfaces:**
-- Consumes: `disk_space::get_disk_usage`, `disk_space::check_disk_space`, `disk_space::calculate_changes_size`, `releases::fetch_repo_size`
-- Produces: Disk space checks before Phase 1 (clone) and Phase 3 (apply)
+**接口：**
+- 消费：`disk_space::get_disk_usage`、`disk_space::check_disk_space`、`disk_space::calculate_changes_size`、`releases::fetch_repo_size`
+- 产出：在 Phase 1（克隆）和 Phase 3（应用）之前插入磁盘空间检查
 
-- [x] **Step 1: Add clone-phase disk space check**
+- [x] **步骤 1：添加克隆阶段磁盘空间检查**
 
-In `crates/core/src/task_manager.rs`, in `execute_sync_phases`, before `// Phase 1: Clone` (around line 903), insert:
+在 `crates/core/src/task_manager.rs` 的 `execute_sync_phases` 中，在 `// Phase 1: Clone` 之前（约第 903 行）插入：
 ```rust
         // Disk space check — clone phase
         let threshold = self.settings.read().unwrap_or_else(|e| e.into_inner())
@@ -511,9 +511,9 @@ In `crates/core/src/task_manager.rs`, in `execute_sync_phases`, before `// Phase
         }
 ```
 
-- [x] **Step 2: Add apply-phase disk space check**
+- [x] **步骤 2：添加应用阶段磁盘空间检查**
 
-Before `// Phase 3: Apply` (around line 965), insert:
+在 `// Phase 3: Apply` 之前（约第 965 行）插入：
 ```rust
         // Disk space check — apply phase
         let dest_dir_clone = dest_dir.clone();
@@ -538,17 +538,17 @@ Before `// Phase 3: Apply` (around line 965), insert:
         }
 ```
 
-- [x] **Step 3: Verify build**
+- [x] **步骤 3：验证构建**
 
-Run: `cargo build`
-Expected: PASS
+运行：`cargo build`
+预期：通过
 
-- [x] **Step 4: Run all tests**
+- [x] **步骤 4：运行所有测试**
 
-Run: `cargo test`
-Expected: All existing tests pass (no new test failures)
+运行：`cargo test`
+预期：所有现有测试通过（无新增测试失败）
 
-- [x] **Step 5: Commit**
+- [x] **步骤 5：提交**
 
 ```bash
 git add crates/core/src/task_manager.rs
@@ -557,18 +557,18 @@ git commit -m "feat: integrate disk space checks in execute_sync_phases (clone +
 
 ---
 
-## Task 7: Create disk_usage API route
+## 任务 7：创建 disk_usage API 路由
 
-**Files:**
-- Create: `crates/server/src/routes/disk_usage.rs`
-- Modify: `crates/server/src/routes/mod.rs`
+**文件：**
+- 创建：`crates/server/src/routes/disk_usage.rs`
+- 修改：`crates/server/src/routes/mod.rs`
 
-**Interfaces:**
-- Produces: `GET /api/disk-usage` and `GET /api/disk-usage?dock_id=<id>`
+**接口：**
+- 产出：`GET /api/disk-usage` 和 `GET /api/disk-usage?dock_id=<id>`
 
-- [x] **Step 1: Create disk_usage.rs route handler**
+- [x] **步骤 1：创建 disk_usage.rs 路由处理器**
 
-Create `crates/server/src/routes/disk_usage.rs`:
+创建 `crates/server/src/routes/disk_usage.rs`：
 ```rust
 use crate::routes::error::ApiError;
 use crate::state::AppState;
@@ -693,21 +693,21 @@ pub async fn get_disk_usage(
 }
 ```
 
-- [x] **Step 2: Register module and route in mod.rs**
+- [x] **步骤 2：在 mod.rs 中注册模块和路由**
 
-In `crates/server/src/routes/mod.rs`, add:
+在 `crates/server/src/routes/mod.rs` 中添加：
 ```rust
 pub mod disk_usage;
 ```
 
-And add route in `create_router`:
+并在 `create_router` 中添加路由：
 ```rust
         .route("/api/disk-usage", get(disk_usage::get_disk_usage))
 ```
 
-- [x] **Step 3: Add Default impl for DiskUsageInfo**
+- [x] **步骤 3：为 DiskUsageInfo 添加 Default 实现**
 
-Add to `disk_usage.rs`:
+在 `disk_usage.rs` 中添加：
 ```rust
 impl Default for DiskUsageInfo {
     fn default() -> Self {
@@ -716,12 +716,12 @@ impl Default for DiskUsageInfo {
 }
 ```
 
-- [x] **Step 4: Verify build**
+- [x] **步骤 4：验证构建**
 
-Run: `cargo build`
-Expected: PASS
+运行：`cargo build`
+预期：通过
 
-- [x] **Step 5: Commit**
+- [x] **步骤 5：提交**
 
 ```bash
 git add crates/server/src/routes/disk_usage.rs crates/server/src/routes/mod.rs
@@ -730,18 +730,18 @@ git commit -m "feat: add GET /api/disk-usage endpoint for disk usage queries"
 
 ---
 
-## Task 8: Frontend — domain.ts and api.ts
+## 任务 8：前端 — domain.ts 和 api.ts
 
-**Files:**
-- Modify: `frontend/src/domain.ts`
-- Modify: `frontend/src/api.ts`
+**文件：**
+- 修改：`frontend/src/domain.ts`
+- 修改：`frontend/src/api.ts`
 
-**Interfaces:**
-- Produces: `DiskUsage`, `DockDiskUsage`, `DiskUsageResponse` interfaces, `getDiskUsage()` function
+**接口：**
+- 产出：`DiskUsage`、`DockDiskUsage`、`DiskUsageResponse` 接口，`getDiskUsage()` 函数
 
-- [x] **Step 1: Add interfaces to domain.ts**
+- [x] **步骤 1：向 domain.ts 添加接口**
 
-In `frontend/src/domain.ts`, add:
+在 `frontend/src/domain.ts` 中添加：
 ```typescript
 export interface DiskUsage {
   total_bytes: number;
@@ -761,9 +761,9 @@ export interface DiskUsageResponse extends DiskUsage {
 }
 ```
 
-- [x] **Step 2: Add API function to api.ts**
+- [x] **步骤 2：向 api.ts 添加 API 函数**
 
-In `frontend/src/api.ts`, add:
+在 `frontend/src/api.ts` 中添加：
 ```typescript
 export async function getDiskUsage(dockId?: string): Promise<DiskUsageResponse> {
   const params = dockId ? `?dock_id=${encodeURIComponent(dockId)}` : '';
@@ -775,17 +775,17 @@ export async function getDiskUsage(dockId?: string): Promise<DiskUsageResponse> 
 }
 ```
 
-Also add the import for `DiskUsageResponse`:
+同时添加 `DiskUsageResponse` 的导入：
 ```typescript
 import type { DiskUsageResponse } from './domain';
 ```
 
-- [x] **Step 3: Verify TypeScript compilation**
+- [x] **步骤 3：验证 TypeScript 编译**
 
-Run: `cd frontend && npx tsc --noEmit`
-Expected: PASS (or use `npm run build` if available)
+运行：`cd frontend && npx tsc --noEmit`
+预期：通过（如有 `npm run build` 也可使用）
 
-- [x] **Step 4: Commit**
+- [x] **步骤 4：提交**
 
 ```bash
 git add frontend/src/domain.ts frontend/src/api.ts
@@ -794,18 +794,18 @@ git commit -m "feat: add DiskUsage interfaces and getDiskUsage API function"
 
 ---
 
-## Task 9: Frontend — DiskUsageBar component
+## 任务 9：前端 — DiskUsageBar 组件
 
-**Files:**
-- Create: `frontend/src/components/DiskUsageBar.tsx`
-- Modify: `frontend/src/i18n.ts`
+**文件：**
+- 创建：`frontend/src/components/DiskUsageBar.tsx`
+- 修改：`frontend/src/i18n.ts`
 
-**Interfaces:**
-- Produces: `DiskUsageBar` component
+**接口：**
+- 产出：`DiskUsageBar` 组件
 
-- [x] **Step 1: Create DiskUsageBar component**
+- [x] **步骤 1：创建 DiskUsageBar 组件**
 
-Create `frontend/src/components/DiskUsageBar.tsx`:
+创建 `frontend/src/components/DiskUsageBar.tsx`：
 ```tsx
 import React from 'react';
 import type { DiskUsage } from '../domain';
@@ -857,9 +857,9 @@ export const DiskUsageBar: React.FC<DiskUsageBarProps> = ({ usage, label }) => {
 };
 ```
 
-- [x] **Step 2: Add i18n keys**
+- [x] **步骤 2：添加 i18n 键**
 
-In `frontend/src/i18n.ts`, add to both `en` and `zh` translation objects:
+在 `frontend/src/i18n.ts` 的 `en` 和 `zh` 翻译对象中添加：
 ```typescript
 // en:
 diskUsage: {
@@ -879,12 +879,12 @@ diskUsage: {
 },
 ```
 
-- [x] **Step 3: Verify build**
+- [x] **步骤 3：验证构建**
 
-Run: `cd frontend && npx tsc --noEmit`
-Expected: PASS
+运行：`cd frontend && npx tsc --noEmit`
+预期：通过
 
-- [x] **Step 4: Commit**
+- [x] **步骤 4：提交**
 
 ```bash
 git add frontend/src/components/DiskUsageBar.tsx frontend/src/i18n.ts
@@ -893,27 +893,27 @@ git commit -m "feat: add DiskUsageBar component with progress bar and low space 
 
 ---
 
-## Task 10: Integration verification
+## 任务 10：集成验证
 
-**Files:**
-- No new files
+**文件：**
+- 无新增文件
 
-- [x] **Step 1: Run cargo build**
+- [x] **步骤 1：运行 cargo build**
 
-Run: `cargo build`
-Expected: PASS, no errors
+运行：`cargo build`
+预期：通过，无错误
 
-- [x] **Step 2: Run cargo test**
+- [x] **步骤 2：运行 cargo test**
 
-Run: `cargo test`
-Expected: All tests pass
+运行：`cargo test`
+预期：所有测试通过
 
-- [x] **Step 3: Run frontend build (if available)**
+- [x] **步骤 3：运行前端构建（如可用）**
 
-Run: `cd frontend && npm run build`
-Expected: PASS (if npm build is configured)
+运行：`cd frontend && npm run build`
+预期：通过（如已配置 npm build）
 
-- [x] **Step 4: Commit any remaining changes**
+- [x] **步骤 4：提交所有剩余变更**
 
 ```bash
 git add -A
@@ -922,15 +922,15 @@ git commit -m "chore: integration verification for disk-space-protection"
 
 ---
 
-## Self-Review
+## 自我审查
 
-**1. Spec coverage:**
-- disk-space-guard: clone check (Task 6), apply check (Task 6), error classification (Task 3), threshold config (Task 4) ✓
-- disk-usage-query: API endpoint (Task 7), cache info (Task 7), frontend display (Task 9) ✓
-- sync-engine: clone + apply checks (Task 6), non-GitHub skip (Task 6) ✓
+**1. 规格覆盖：**
+- disk-space-guard：克隆检查（任务 6）、应用检查（任务 6）、错误分类（任务 3）、阈值配置（任务 4）✓
+- disk-usage-query：API 端点（任务 7）、缓存信息（任务 7）、前端展示（任务 9）✓
+- sync-engine：克隆 + 应用检查（任务 6）、非 GitHub 跳过（任务 6）✓
 
-**2. Placeholder scan:** No TBD/TODO found. All steps have complete code.
+**2. 占位符扫描：** 未发现 TBD/TODO。所有步骤均有完整代码。
 
-**3. Type consistency:** `DiskUsage` struct in core, `DiskUsageInfo` in server route, `DiskUsage` interface in frontend — all consistent field names. `check_disk_space(available, required, threshold)` matches usage in Task 6.
+**3. 类型一致性：** core 中的 `DiskUsage` 结构体、server 路由中的 `DiskUsageInfo`、前端的 `DiskUsage` 接口 — 字段名全部一致。`check_disk_space(available, required, threshold)` 与任务 6 中的使用匹配。
 
-**4. Task count:** 10 tasks covering 17 items from tasks.md (grouped logically).
+**4. 任务数量：** 10 个任务覆盖 tasks.md 中的 17 个条目（按逻辑分组）。
