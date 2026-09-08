@@ -64,7 +64,7 @@ pub async fn get_disk_usage(
 
     if let Some(dock_id) = query.dock_id {
         let dock = state.dock_repo.get(&dock_id).await?
-            .ok_or_else(|| ApiError::NotFound(format!("dock {} 不存在", dock_id)))?;
+            .ok_or_else(|| ApiError::NotFound(format!("dock {} not found", dock_id)))?;
 
         let dock_path = PathBuf::from(&dock.root_path);
         let usage = tokio::task::spawn_blocking(move || {
