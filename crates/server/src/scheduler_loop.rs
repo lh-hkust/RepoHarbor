@@ -175,6 +175,7 @@ mod tests {
             current_state: "idle".to_string(),
             dirty: false,
             dirty_old_path: None,
+            storage_size: 0,
         }
     }
 

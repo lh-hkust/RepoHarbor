@@ -268,3 +268,49 @@ export interface StorageStats {
   cache_size: number;
   docks: DockStorageStats[];
 }
+
+export interface StorageAnalysisGlobal {
+  total_size: number;
+  source_size: number;
+  release_size: number;
+  source_count: number;
+  release_count: number;
+}
+
+export interface StorageAnalysisDockItem {
+  dock_id: string;
+  dock_name: string;
+  total_size: number;
+  source_size: number;
+  release_size: number;
+  source_count: number;
+  release_count: number;
+}
+
+export interface StorageAnalysisRepoItem {
+  repo_id: string;
+  repo_owner: string;
+  repo_name: string;
+  total_size: number;
+  source_size: number;
+  release_size: number;
+  source_count: number;
+  release_count: number;
+}
+
+export interface StorageAnalysisDockRepoItem {
+  dock_id: string;
+  dock_name: string;
+  repo_id: string;
+  repo_owner: string;
+  repo_name: string;
+  total_size: number;
+  source_size: number;
+  release_size: number;
+}
+
+export type StorageAnalysisResponse =
+  | StorageAnalysisGlobal
+  | StorageAnalysisDockItem[]
+  | StorageAnalysisRepoItem[]
+  | StorageAnalysisDockRepoItem[];

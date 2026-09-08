@@ -67,6 +67,7 @@ pub async fn list_items(
             dock_id: q.dock_id,
             repo_id: q.repo_id,
             status: q.status,
+            ..Default::default()
         })
         .await?,
     ))
@@ -450,6 +451,7 @@ fn make_item() -> SyncItem {
         current_state: "idle".to_string(),
         dirty: false,
         dirty_old_path: None,
+        storage_size: 0,
     }
 }
 

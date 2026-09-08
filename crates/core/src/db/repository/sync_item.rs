@@ -5,7 +5,7 @@ use sea_orm::*;
 use crate::db::entity::dock;
 use crate::db::entity::sync_item;
 use crate::error::DbError;
-use crate::models::{ItemFilter, ItemPatch, NewSyncItem, ReleaseFilter, StorageBreakdown, SyncItem};
+use crate::models::{ItemFilter, ItemPatch, NewSyncItem, ReleaseFilter, StorageBreakdown, SyncItem, DockStorageBreakdown, RepoStorageBreakdown, DockRepoStorageBreakdown};
 use crate::repository::SyncItemRepository;
 use std::collections::HashMap;
 
@@ -28,6 +28,41 @@ struct BreakdownResult {
     release_size: i64,
     source_count: i64,
     release_count: i64,
+}
+
+#[derive(FromQueryResult)]
+struct DockBreakdownResult {
+    dock_id: String,
+    dock_name: String,
+    total_size: i64,
+    source_size: i64,
+    release_size: i64,
+    source_count: i64,
+    release_count: i64,
+}
+
+#[derive(FromQueryResult)]
+struct RepoBreakdownResult {
+    repo_id: String,
+    repo_owner: String,
+    repo_name: String,
+    total_size: i64,
+    source_size: i64,
+    release_size: i64,
+    source_count: i64,
+    release_count: i64,
+}
+
+#[derive(FromQueryResult)]
+struct DockRepoBreakdownResult {
+    dock_id: String,
+    dock_name: String,
+    repo_id: String,
+    repo_owner: String,
+    repo_name: String,
+    total_size: i64,
+    source_size: i64,
+    release_size: i64,
 }
 
 pub struct SyncItemRepo {
@@ -449,6 +484,158 @@ impl SyncItemRepository for SyncItemRepo {
             release_count: row.release_count,
         })
     }
+
+    async fn get_storage_breakdown_by_dock(
+        &self,
+        dock_id: Option<&str>,
+    ) -> Result<Vec<DockStorageBreakdown>, DbError> {
+        let (sql, params): (&str, Vec<Value>) = if let Some(did) = dock_id {
+            (
+                r#"SELECT d.id as dock_id, d.name as dock_name,
+                       COALESCE(SUM(si.storage_size), 0) as total_size,
+                       COALESCE(SUM(CASE WHEN si.item_type = 'source' THEN si.storage_size ELSE 0 END), 0) as source_size,
+                       COALESCE(SUM(CASE WHEN si.item_type = 'release' THEN si.storage_size ELSE 0 END), 0) as release_size,
+                       COUNT(CASE WHEN si.item_type = 'source' THEN 1 END) as source_count,
+                       COUNT(CASE WHEN si.item_type = 'release' THEN 1 END) as release_count
+                FROM docks d
+                LEFT JOIN sync_items si ON si.dock_id = d.id
+                WHERE d.id = ?
+                GROUP BY d.id, d.name"#,
+                vec![Value::String(Some(did.to_string()))],
+            )
+        } else {
+            (
+                r#"SELECT d.id as dock_id, d.name as dock_name,
+                       COALESCE(SUM(si.storage_size), 0) as total_size,
+                       COALESCE(SUM(CASE WHEN si.item_type = 'source' THEN si.storage_size ELSE 0 END), 0) as source_size,
+                       COALESCE(SUM(CASE WHEN si.item_type = 'release' THEN si.storage_size ELSE 0 END), 0) as release_size,
+                       COUNT(CASE WHEN si.item_type = 'source' THEN 1 END) as source_count,
+                       COUNT(CASE WHEN si.item_type = 'release' THEN 1 END) as release_count
+                FROM docks d
+                LEFT JOIN sync_items si ON si.dock_id = d.id
+                GROUP BY d.id, d.name"#,
+                vec![],
+            )
+        };
+        let stmt = Statement::from_sql_and_values(DatabaseBackend::Sqlite, sql, params);
+        let rows = DockBreakdownResult::find_by_statement(stmt)
+            .all(&self.db)
+            .await?;
+        Ok(rows
+            .into_iter()
+            .map(|r| DockStorageBreakdown {
+                dock_id: r.dock_id,
+                dock_name: r.dock_name,
+                total_size: r.total_size,
+                source_size: r.source_size,
+                release_size: r.release_size,
+                source_count: r.source_count,
+                release_count: r.release_count,
+            })
+            .collect())
+    }
+
+    async fn get_storage_breakdown_by_repo(
+        &self,
+        dock_id: Option<&str>,
+    ) -> Result<Vec<RepoStorageBreakdown>, DbError> {
+        let (sql, params): (&str, Vec<Value>) = if let Some(did) = dock_id {
+            (
+                r#"SELECT r.id as repo_id, r.owner as repo_owner, r.repo as repo_name,
+                       COALESCE(SUM(si.storage_size), 0) as total_size,
+                       COALESCE(SUM(CASE WHEN si.item_type = 'source' THEN si.storage_size ELSE 0 END), 0) as source_size,
+                       COALESCE(SUM(CASE WHEN si.item_type = 'release' THEN si.storage_size ELSE 0 END), 0) as release_size,
+                       COUNT(CASE WHEN si.item_type = 'source' THEN 1 END) as source_count,
+                       COUNT(CASE WHEN si.item_type = 'release' THEN 1 END) as release_count
+                FROM git_repositories r
+                LEFT JOIN sync_items si ON si.repo_id = r.id
+                WHERE si.dock_id = ?
+                GROUP BY r.id, r.owner, r.repo"#,
+                vec![Value::String(Some(did.to_string()))],
+            )
+        } else {
+            (
+                r#"SELECT r.id as repo_id, r.owner as repo_owner, r.repo as repo_name,
+                       COALESCE(SUM(si.storage_size), 0) as total_size,
+                       COALESCE(SUM(CASE WHEN si.item_type = 'source' THEN si.storage_size ELSE 0 END), 0) as source_size,
+                       COALESCE(SUM(CASE WHEN si.item_type = 'release' THEN si.storage_size ELSE 0 END), 0) as release_size,
+                       COUNT(CASE WHEN si.item_type = 'source' THEN 1 END) as source_count,
+                       COUNT(CASE WHEN si.item_type = 'release' THEN 1 END) as release_count
+                FROM git_repositories r
+                LEFT JOIN sync_items si ON si.repo_id = r.id
+                GROUP BY r.id, r.owner, r.repo"#,
+                vec![],
+            )
+        };
+        let stmt = Statement::from_sql_and_values(DatabaseBackend::Sqlite, sql, params);
+        let rows = RepoBreakdownResult::find_by_statement(stmt)
+            .all(&self.db)
+            .await?;
+        Ok(rows
+            .into_iter()
+            .map(|r| RepoStorageBreakdown {
+                repo_id: r.repo_id,
+                repo_owner: r.repo_owner,
+                repo_name: r.repo_name,
+                total_size: r.total_size,
+                source_size: r.source_size,
+                release_size: r.release_size,
+                source_count: r.source_count,
+                release_count: r.release_count,
+            })
+            .collect())
+    }
+
+    async fn get_storage_breakdown_by_dock_repo(
+        &self,
+        dock_id: Option<&str>,
+    ) -> Result<Vec<DockRepoStorageBreakdown>, DbError> {
+        let (sql, params): (&str, Vec<Value>) = if let Some(did) = dock_id {
+            (
+                r#"SELECT d.id as dock_id, d.name as dock_name,
+                       r.id as repo_id, r.owner as repo_owner, r.repo as repo_name,
+                       COALESCE(SUM(si.storage_size), 0) as total_size,
+                       COALESCE(SUM(CASE WHEN si.item_type = 'source' THEN si.storage_size ELSE 0 END), 0) as source_size,
+                       COALESCE(SUM(CASE WHEN si.item_type = 'release' THEN si.storage_size ELSE 0 END), 0) as release_size
+                FROM sync_items si
+                JOIN docks d ON si.dock_id = d.id
+                JOIN git_repositories r ON si.repo_id = r.id
+                WHERE si.dock_id = ?
+                GROUP BY d.id, d.name, r.id, r.owner, r.repo"#,
+                vec![Value::String(Some(did.to_string()))],
+            )
+        } else {
+            (
+                r#"SELECT d.id as dock_id, d.name as dock_name,
+                       r.id as repo_id, r.owner as repo_owner, r.repo as repo_name,
+                       COALESCE(SUM(si.storage_size), 0) as total_size,
+                       COALESCE(SUM(CASE WHEN si.item_type = 'source' THEN si.storage_size ELSE 0 END), 0) as source_size,
+                       COALESCE(SUM(CASE WHEN si.item_type = 'release' THEN si.storage_size ELSE 0 END), 0) as release_size
+                FROM sync_items si
+                JOIN docks d ON si.dock_id = d.id
+                JOIN git_repositories r ON si.repo_id = r.id
+                GROUP BY d.id, d.name, r.id, r.owner, r.repo"#,
+                vec![],
+            )
+        };
+        let stmt = Statement::from_sql_and_values(DatabaseBackend::Sqlite, sql, params);
+        let rows = DockRepoBreakdownResult::find_by_statement(stmt)
+            .all(&self.db)
+            .await?;
+        Ok(rows
+            .into_iter()
+            .map(|r| DockRepoStorageBreakdown {
+                dock_id: r.dock_id,
+                dock_name: r.dock_name,
+                repo_id: r.repo_id,
+                repo_owner: r.repo_owner,
+                repo_name: r.repo_name,
+                total_size: r.total_size,
+                source_size: r.source_size,
+                release_size: r.release_size,
+            })
+            .collect())
+    }
 }
 
 #[cfg(test)]
@@ -608,5 +795,190 @@ mod tests {
             release_count: 0,
         };
         let _ = serde_json::to_string(&b).unwrap();
+    }
+
+    use crate::db::entity::git_repository;
+
+    async fn insert_test_dock(db: &DatabaseConnection, id: &str, name: &str) {
+        let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
+        let active = dock::ActiveModel {
+            id: Set(id.to_string()),
+            name: Set(name.to_string()),
+            root_path: Set(format!("/tmp/{}", id)),
+            naming_strategy: Set("{owner}/{repo}".to_string()),
+            default_proxy: Set(None),
+            default_sync_frequency: Set(None),
+            scheduler_enabled: Set(true),
+            created_at: Set(now),
+        };
+        dock::Entity::insert(active).exec(db).await.unwrap();
+    }
+
+    async fn insert_test_repo(db: &DatabaseConnection, id: &str, owner: &str, repo: &str) {
+        let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
+        let active = git_repository::ActiveModel {
+            id: Set(id.to_string()),
+            url: Set(format!("https://github.com/{}/{}", owner, repo)),
+            protocol: Set("https".to_string()),
+            platform: Set("github".to_string()),
+            owner: Set(owner.to_string()),
+            repo: Set(repo.to_string()),
+            repo_created_at: Set(None),
+            repo_updated_at: Set(None),
+            created_at: Set(now),
+        };
+        git_repository::Entity::insert(active).exec(db).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn test_get_storage_breakdown_by_dock() {
+        let db = setup_test_db().await;
+        let repo = SyncItemRepo::new(db.clone());
+
+        insert_test_dock(&db, "dock-1", "Dock One").await;
+
+        let created1 = repo.create(make_new_item()).await.unwrap();
+        repo.update_status(&created1.id, "success", None, Some(1000))
+            .await
+            .unwrap();
+
+        let mut item2 = make_new_item();
+        item2.item_type = "release".to_string();
+        let created2 = repo.create(item2).await.unwrap();
+        repo.update_status(&created2.id, "success", None, Some(2000))
+            .await
+            .unwrap();
+
+        let breakdowns = repo.get_storage_breakdown_by_dock(None).await.unwrap();
+        assert_eq!(breakdowns.len(), 1);
+        assert_eq!(breakdowns[0].dock_id, "dock-1");
+        assert_eq!(breakdowns[0].dock_name, "Dock One");
+        assert_eq!(breakdowns[0].total_size, 3000);
+        assert_eq!(breakdowns[0].source_size, 1000);
+        assert_eq!(breakdowns[0].release_size, 2000);
+        assert_eq!(breakdowns[0].source_count, 1);
+        assert_eq!(breakdowns[0].release_count, 1);
+    }
+
+    #[tokio::test]
+    async fn test_get_storage_breakdown_by_dock_with_filter() {
+        let db = setup_test_db().await;
+        let repo = SyncItemRepo::new(db.clone());
+
+        insert_test_dock(&db, "dock-1", "Dock One").await;
+        insert_test_dock(&db, "dock-2", "Dock Two").await;
+
+        let created1 = repo.create(make_new_item()).await.unwrap();
+        repo.update_status(&created1.id, "success", None, Some(1000))
+            .await
+            .unwrap();
+
+        let mut item2 = make_new_item();
+        item2.dock_id = "dock-2".to_string();
+        let created2 = repo.create(item2).await.unwrap();
+        repo.update_status(&created2.id, "success", None, Some(2000))
+            .await
+            .unwrap();
+
+        let breakdowns = repo.get_storage_breakdown_by_dock(Some("dock-1"))
+            .await
+            .unwrap();
+        assert_eq!(breakdowns.len(), 1);
+        assert_eq!(breakdowns[0].dock_id, "dock-1");
+        assert_eq!(breakdowns[0].total_size, 1000);
+    }
+
+    #[tokio::test]
+    async fn test_get_storage_breakdown_by_repo() {
+        let db = setup_test_db().await;
+        let repo = SyncItemRepo::new(db.clone());
+
+        insert_test_repo(&db, "repo-1", "owner1", "repo1").await;
+
+        let created1 = repo.create(make_new_item()).await.unwrap();
+        repo.update_status(&created1.id, "success", None, Some(500))
+            .await
+            .unwrap();
+
+        let mut item2 = make_new_item();
+        item2.item_type = "release".to_string();
+        let created2 = repo.create(item2).await.unwrap();
+        repo.update_status(&created2.id, "success", None, Some(1500))
+            .await
+            .unwrap();
+
+        let breakdowns = repo.get_storage_breakdown_by_repo(None).await.unwrap();
+        assert_eq!(breakdowns.len(), 1);
+        assert_eq!(breakdowns[0].repo_id, "repo-1");
+        assert_eq!(breakdowns[0].repo_owner, "owner1");
+        assert_eq!(breakdowns[0].repo_name, "repo1");
+        assert_eq!(breakdowns[0].total_size, 2000);
+        assert_eq!(breakdowns[0].source_size, 500);
+        assert_eq!(breakdowns[0].release_size, 1500);
+        assert_eq!(breakdowns[0].source_count, 1);
+        assert_eq!(breakdowns[0].release_count, 1);
+    }
+
+    #[tokio::test]
+    async fn test_get_storage_breakdown_by_dock_repo() {
+        let db = setup_test_db().await;
+        let repo = SyncItemRepo::new(db.clone());
+
+        insert_test_dock(&db, "dock-1", "Dock One").await;
+        insert_test_repo(&db, "repo-1", "owner1", "repo1").await;
+
+        let created1 = repo.create(make_new_item()).await.unwrap();
+        repo.update_status(&created1.id, "success", None, Some(800))
+            .await
+            .unwrap();
+
+        let mut item2 = make_new_item();
+        item2.item_type = "release".to_string();
+        let created2 = repo.create(item2).await.unwrap();
+        repo.update_status(&created2.id, "success", None, Some(1200))
+            .await
+            .unwrap();
+
+        let breakdowns = repo.get_storage_breakdown_by_dock_repo(None)
+            .await
+            .unwrap();
+        assert_eq!(breakdowns.len(), 1);
+        assert_eq!(breakdowns[0].dock_id, "dock-1");
+        assert_eq!(breakdowns[0].dock_name, "Dock One");
+        assert_eq!(breakdowns[0].repo_id, "repo-1");
+        assert_eq!(breakdowns[0].repo_owner, "owner1");
+        assert_eq!(breakdowns[0].repo_name, "repo1");
+        assert_eq!(breakdowns[0].total_size, 2000);
+        assert_eq!(breakdowns[0].source_size, 800);
+        assert_eq!(breakdowns[0].release_size, 1200);
+    }
+
+    #[tokio::test]
+    async fn test_get_storage_breakdown_by_dock_repo_with_filter() {
+        let db = setup_test_db().await;
+        let repo = SyncItemRepo::new(db.clone());
+
+        insert_test_dock(&db, "dock-1", "Dock One").await;
+        insert_test_dock(&db, "dock-2", "Dock Two").await;
+        insert_test_repo(&db, "repo-1", "owner1", "repo1").await;
+
+        let created1 = repo.create(make_new_item()).await.unwrap();
+        repo.update_status(&created1.id, "success", None, Some(800))
+            .await
+            .unwrap();
+
+        let mut item2 = make_new_item();
+        item2.dock_id = "dock-2".to_string();
+        let created2 = repo.create(item2).await.unwrap();
+        repo.update_status(&created2.id, "success", None, Some(300))
+            .await
+            .unwrap();
+
+        let breakdowns = repo.get_storage_breakdown_by_dock_repo(Some("dock-1"))
+            .await
+            .unwrap();
+        assert_eq!(breakdowns.len(), 1);
+        assert_eq!(breakdowns[0].dock_id, "dock-1");
+        assert_eq!(breakdowns[0].total_size, 800);
     }
 }
