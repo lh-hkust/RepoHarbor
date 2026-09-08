@@ -476,7 +476,7 @@ git commit -m "feat: add fetch_repo_size for GitHub API repo size estimation"
 - Consumes: `disk_space::get_disk_usage`, `disk_space::check_disk_space`, `disk_space::calculate_changes_size`, `releases::fetch_repo_size`
 - Produces: Disk space checks before Phase 1 (clone) and Phase 3 (apply)
 
-- [ ] **Step 1: Add clone-phase disk space check**
+- [x] **Step 1: Add clone-phase disk space check**
 
 In `crates/core/src/task_manager.rs`, in `execute_sync_phases`, before `// Phase 1: Clone` (around line 903), insert:
 ```rust
@@ -511,7 +511,7 @@ In `crates/core/src/task_manager.rs`, in `execute_sync_phases`, before `// Phase
         }
 ```
 
-- [ ] **Step 2: Add apply-phase disk space check**
+- [x] **Step 2: Add apply-phase disk space check**
 
 Before `// Phase 3: Apply` (around line 965), insert:
 ```rust
@@ -538,17 +538,17 @@ Before `// Phase 3: Apply` (around line 965), insert:
         }
 ```
 
-- [ ] **Step 3: Verify build**
+- [x] **Step 3: Verify build**
 
 Run: `cargo build`
 Expected: PASS
 
-- [ ] **Step 4: Run all tests**
+- [x] **Step 4: Run all tests**
 
 Run: `cargo test`
 Expected: All existing tests pass (no new test failures)
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add crates/core/src/task_manager.rs
