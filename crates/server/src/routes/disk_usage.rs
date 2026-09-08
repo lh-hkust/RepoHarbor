@@ -125,3 +125,113 @@ pub async fn get_disk_usage(
         cache: cache_usage.into(),
     }))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_disk_usage_info_default() {
+        let info = DiskUsageInfo::default();
+        assert_eq!(info.total_bytes, 0);
+        assert_eq!(info.used_bytes, 0);
+        assert_eq!(info.available_bytes, 0);
+    }
+
+    #[test]
+    fn test_disk_usage_info_from_disk_usage() {
+        let usage = disk_space::DiskUsage {
+            total_bytes: 1000,
+            used_bytes: 300,
+            available_bytes: 700,
+        };
+        let info = DiskUsageInfo::from(usage);
+        assert_eq!(info.total_bytes, 1000);
+        assert_eq!(info.used_bytes, 300);
+        assert_eq!(info.available_bytes, 700);
+    }
+
+    #[test]
+    fn test_disk_usage_query_deserialize_no_dock_id() {
+        let json = r#"{}"#;
+        let query: DiskUsageQuery = serde_json::from_str(json).unwrap();
+        assert!(query.dock_id.is_none());
+    }
+
+    #[test]
+    fn test_disk_usage_query_deserialize_with_dock_id() {
+        let json = r#"{"dock_id":"dock-123"}"#;
+        let query: DiskUsageQuery = serde_json::from_str(json).unwrap();
+        assert_eq!(query.dock_id.as_deref(), Some("dock-123"));
+    }
+
+    #[test]
+    fn test_disk_usage_response_serialize_structure() {
+        let response = DiskUsageResponse {
+            total_bytes: 1000,
+            used_bytes: 300,
+            available_bytes: 700,
+            docks: vec![DockDiskUsage {
+                dock_id: "dock-1".to_string(),
+                dock_name: "Test Dock".to_string(),
+                root_path: "/tmp/dock1".to_string(),
+                total_bytes: 1000,
+                used_bytes: 300,
+                available_bytes: 700,
+            }],
+            cache: DiskUsageInfo {
+                total_bytes: 500,
+                used_bytes: 100,
+                available_bytes: 400,
+            },
+        };
+        let json = serde_json::to_string(&response).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+
+        assert_eq!(v["total_bytes"], 1000);
+        assert_eq!(v["used_bytes"], 300);
+        assert_eq!(v["available_bytes"], 700);
+        assert!(v["docks"].is_array());
+        assert_eq!(v["docks"][0]["dock_id"], "dock-1");
+        assert_eq!(v["docks"][0]["dock_name"], "Test Dock");
+        assert_eq!(v["docks"][0]["root_path"], "/tmp/dock1");
+        assert_eq!(v["cache"]["total_bytes"], 500);
+        assert_eq!(v["cache"]["used_bytes"], 100);
+        assert_eq!(v["cache"]["available_bytes"], 400);
+    }
+
+    #[test]
+    fn test_disk_usage_response_empty_docks() {
+        let response = DiskUsageResponse {
+            total_bytes: 0,
+            used_bytes: 0,
+            available_bytes: 0,
+            docks: vec![],
+            cache: DiskUsageInfo::default(),
+        };
+        let json = serde_json::to_string(&response).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert!(v["docks"].as_array().unwrap().is_empty());
+        assert_eq!(v["cache"]["total_bytes"], 0);
+    }
+
+    #[test]
+    fn test_dock_disk_usage_serialize() {
+        let dock_usage = DockDiskUsage {
+            dock_id: "dock-abc".to_string(),
+            dock_name: "My Dock".to_string(),
+            root_path: "/var/docks/abc".to_string(),
+            total_bytes: 2000,
+            used_bytes: 800,
+            available_bytes: 1200,
+        };
+        let json = serde_json::to_string(&dock_usage).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(v["dock_id"], "dock-abc");
+        assert_eq!(v["dock_name"], "My Dock");
+        assert_eq!(v["root_path"], "/var/docks/abc");
+        assert_eq!(v["total_bytes"], 2000);
+        assert_eq!(v["used_bytes"], 800);
+        assert_eq!(v["available_bytes"], 1200);
+    }
+}
