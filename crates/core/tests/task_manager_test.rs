@@ -1,5 +1,5 @@
 mod common;
-use common::setup_test_db;
+use common::{commit_file, create_test_git_repo, setup_test_db};
 use repoharbor_core::error::DbError;
 use repoharbor_core::models::{ChecksumMismatch, Settings};
 use repoharbor_core::task_manager::{
@@ -198,4 +198,101 @@ fn test_settings_default_scheduled_checksum_action_is_skip_mismatched() {
         settings.scheduled_checksum_action.as_deref(),
         Some("skip_mismatched")
     );
+}
+
+#[tokio::test]
+async fn test_storage_size_updated_after_sync_success() {
+    let db = setup_test_db().await;
+    let cache_dir = tempfile::tempdir().unwrap().keep();
+    let dock_root = tempfile::tempdir().unwrap().keep();
+
+    // Create a source git repo with some files
+    let source_repo = create_test_git_repo();
+    commit_file(source_repo.path(), "file1.txt", "hello world");
+    commit_file(source_repo.path(), "file2.txt", "another file");
+    let repo_url = source_repo.path().to_string_lossy().to_string();
+
+    // Create dock
+    let dock = db
+        .dock_repo
+        .create("test-dock", &dock_root.to_string_lossy(), "{owner}/{repo}")
+        .await
+        .unwrap();
+
+    // Create git repo record
+    let git_repo = db.git_repo.create(&repo_url).await.unwrap();
+
+    // Create sync item
+    let item = db
+        .sync_item_repo
+        .create(repoharbor_core::models::NewSyncItem {
+            repo_id: git_repo.id.clone(),
+            dock_id: dock.id.clone(),
+            item_type: "repo".to_string(),
+            branch: String::new(),
+            source_path: String::new(),
+            mirror: false,
+            proxy: None,
+            exclude_patterns: vec![],
+            release_filter: None,
+            local_path_override: None,
+            sync_frequency: None,
+            dirty: false,
+            dirty_old_path: None,
+        })
+        .await
+        .unwrap();
+
+    // Set up task manager
+    let settings = Arc::new(RwLock::new(Settings::default()));
+    let preview_cache = Arc::new(Mutex::new(HashMap::new()));
+    let dock_migration_locks = Arc::new(std::sync::Mutex::new(HashSet::new()));
+    let manager = InMemoryTaskManager::new(
+        Arc::clone(&db.sync_item_repo),
+        Arc::clone(&db.sync_task_repo),
+        Arc::clone(&db.dock_repo),
+        Arc::clone(&db.git_repo),
+        cache_dir,
+        settings,
+        preview_cache,
+        2,
+        dock_migration_locks,
+        repoharbor_core::quota::QuotaTracker::new(),
+    );
+
+    // Submit sync task
+    let _task_id = manager
+        .submit(item.id.clone(), TaskSource::Manual)
+        .await
+        .expect("submit should succeed");
+
+    // Poll for completion (up to 30 seconds)
+    let mut waited = 0u64;
+    loop {
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        waited += 200;
+        if waited > 30_000 {
+            panic!("sync did not complete within 30 seconds");
+        }
+        let updated = db.sync_item_repo.get(&item.id).await.unwrap().unwrap();
+        if updated.current_state == "idle" || updated.current_state == "error" {
+            break;
+        }
+    }
+
+    // Verify storage_size was updated
+    let updated = db.sync_item_repo.get(&item.id).await.unwrap().unwrap();
+    assert_eq!(
+        updated.last_status.as_deref(),
+        Some("success"),
+        "sync should have succeeded"
+    );
+    assert!(
+        updated.storage_size > 0,
+        "storage_size should be > 0 after successful sync, got {}",
+        updated.storage_size
+    );
+
+    // Clean up
+    let _ = std::fs::remove_dir_all(&dock_root);
 }
