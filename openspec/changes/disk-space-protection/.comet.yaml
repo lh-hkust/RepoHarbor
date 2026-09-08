@@ -1,6 +1,6 @@
 workflow: full
 language: zh-CN
-phase: design
+phase: build
 context_compression: off
 build_mode: null
 build_pause: null
@@ -11,7 +11,7 @@ isolation: worktree
 verify_mode: null
 auto_transition: true
 base_ref: 974c734fbb8baeadc339c7dbc49bb2969674251e
-design_doc: null
+design_doc: docs/superpowers/specs/2026-09-08-disk-space-protection-design.md
 plan: null
 verify_result: pending
 verify_failures: 0
@@ -24,7 +24,7 @@ archived: false
 bound_branch: comet/disk-space-protection
 direct_override: null
 handoff_context: openspec/changes/disk-space-protection/.comet/handoff/design-context.json
-handoff_hash: 015403721845034aace0e55e1f20cc0ab88a3a19204c180af0d3b91849912933
+handoff_hash: 57dc53408e06d058cdb9f34291ac8b5e77c723ed96461b5cfd959c6011e10343
 classic_profile: full
 classic_migration: 1
 run_id: b6bd8a20-f3e4-4ce6-8f79-614b8e7279d6
