@@ -26,6 +26,7 @@ pub struct Model {
     pub created_at: String,
     pub dirty: bool,
     pub dirty_old_path: Option<String>,
+    pub storage_size: i64,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

@@ -173,6 +173,7 @@ pub struct SyncItem {
     pub current_state: String,
     pub dirty: bool,
     pub dirty_old_path: Option<String>,
+    pub storage_size: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -318,10 +319,23 @@ pub struct NewSyncItem {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct StorageBreakdown {
+    pub total_size: i64,
+    pub source_size: i64,
+    pub release_size: i64,
+    pub source_count: i64,
+    pub release_count: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct ItemFilter {
     pub dock_id: Option<String>,
     pub repo_id: Option<String>,
     pub status: Option<String>,
+    pub sort_by: Option<String>,
+    pub sort_order: Option<String>,
+    pub size_min: Option<i64>,
+    pub size_max: Option<i64>,
 }
 
 mod double_option {
