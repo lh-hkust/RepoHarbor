@@ -900,6 +900,36 @@ impl InMemoryTaskManagerRef {
             }
         }
 
+        // Disk space check — clone phase
+        let threshold = self.settings.read().unwrap_or_else(|e| e.into_inner())
+            .disk_space_threshold_gb as u64 * 1_073_741_824;
+        let cache_dir_clone = self.cache_dir.clone();
+        let cache_usage = tokio::task::spawn_blocking(move || {
+            crate::disk_space::get_disk_usage(&cache_dir_clone)
+        })
+        .await
+        .unwrap_or_default();
+
+        if repo.platform == "github" {
+            match crate::releases::fetch_repo_size(
+                &repo.owner, &repo.repo, proxy, self.quota_tracker.clone(),
+            ).await {
+                Ok(estimated_size) => {
+                    if let Err(e) = crate::disk_space::check_disk_space(
+                        cache_usage.available_bytes, estimated_size, threshold
+                    ) {
+                        return Err(e);
+                    }
+                }
+                Err(crate::error::SyncError::ApiRateLimit { .. }) => {
+                    tracing::warn!(item_id = %item.id, "GitHub API rate limited, skipping clone disk space check");
+                }
+                Err(e) => {
+                    tracing::warn!(item_id = %item.id, error = %e, "Failed to fetch repo size, skipping clone disk space check");
+                }
+            }
+        }
+
         // Phase 1: Clone
         let _ = self.progress_tx.send(TaskEvent::PhaseChange {
             task_id: task_id.to_string(),
@@ -961,6 +991,28 @@ impl InMemoryTaskManagerRef {
             current: total_changes,
             total: total_changes,
         });
+
+        // Disk space check — apply phase
+        let dest_dir_clone = dest_dir.clone();
+        let dest_usage = tokio::task::spawn_blocking(move || {
+            crate::disk_space::get_disk_usage(&dest_dir_clone)
+        })
+        .await
+        .unwrap_or_default();
+
+        let source_dir_clone = source_dir.clone();
+        let changes_clone = changes.clone();
+        let changes_size = tokio::task::spawn_blocking(move || {
+            crate::disk_space::calculate_changes_size(&source_dir_clone, &changes_clone)
+        })
+        .await
+        .unwrap_or(0);
+
+        if let Err(e) = crate::disk_space::check_disk_space(
+            dest_usage.available_bytes, changes_size, threshold
+        ) {
+            return Err(e);
+        }
 
         // Phase 3: Apply
         if cancel_token.is_cancelled() {
