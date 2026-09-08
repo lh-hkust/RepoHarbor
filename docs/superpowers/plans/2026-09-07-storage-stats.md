@@ -2,6 +2,7 @@
 change: storage-stats
 design-doc: docs/superpowers/specs/2026-09-05-storage-stats-design.md
 base-ref: d0ba2109d29d422faf615aeb1e338a0b89ce3e41
+archived-with: 2026-09-08-storage-stats
 ---
 
 # storage-stats 实施计划
