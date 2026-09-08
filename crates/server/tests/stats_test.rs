@@ -93,6 +93,11 @@ async fn test_global_stats_empty() {
     assert_eq!(json["total_sync_items"], 0);
     assert_eq!(json["total_files"], 0);
     assert_eq!(json["total_size"], 0);
+    assert_eq!(json["source_size"], 0);
+    assert_eq!(json["release_size"], 0);
+    assert_eq!(json["source_count"], 0);
+    assert_eq!(json["release_count"], 0);
+    assert!(json["scanned_at"].is_string());
 }
 
 #[tokio::test]
@@ -120,6 +125,11 @@ async fn test_global_stats_with_dock() {
     assert_eq!(json["total_docks"], 1);
     assert_eq!(json["total_files"], 2);
     assert_eq!(json["total_size"], 11);
+    assert_eq!(json["source_size"], 0);
+    assert_eq!(json["release_size"], 0);
+    assert_eq!(json["source_count"], 0);
+    assert_eq!(json["release_count"], 0);
+    assert!(json["scanned_at"].is_string());
 }
 
 #[tokio::test]
@@ -160,6 +170,61 @@ async fn test_single_dock_stats() {
     assert_eq!(json["docks"][0]["dock_name"], "my-dock");
     assert_eq!(json["docks"][0]["files_count"], 1);
     assert_eq!(json["docks"][0]["total_size"], 3);
+    assert_eq!(json["docks"][0]["source_size"], 0);
+    assert_eq!(json["docks"][0]["release_size"], 0);
+    assert_eq!(json["docks"][0]["source_count"], 0);
+    assert_eq!(json["docks"][0]["release_count"], 0);
+    assert!(json["scanned_at"].is_string());
+}
+
+#[tokio::test]
+async fn test_storage_stats_with_breakdown() {
+    let state = setup_test_state().await.unwrap();
+    let (dock_id, _) = setup_storage_test_data(&state).await;
+
+    let app = routes::create_router(state);
+    let response = app
+        .oneshot(Request::builder().uri(format!("/api/stats/storage?dock_id={}", dock_id)).body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["source_size"], 1000);
+    assert_eq!(json["release_size"], 2000);
+    assert_eq!(json["source_count"], 1);
+    assert_eq!(json["release_count"], 1);
+    assert_eq!(json["docks"][0]["source_size"], 1000);
+    assert_eq!(json["docks"][0]["release_size"], 2000);
+    assert_eq!(json["docks"][0]["source_count"], 1);
+    assert_eq!(json["docks"][0]["release_count"], 1);
+    assert!(json["scanned_at"].is_string());
+}
+
+#[tokio::test]
+async fn test_global_storage_stats_with_breakdown() {
+    let state = setup_test_state().await.unwrap();
+    setup_storage_test_data(&state).await;
+
+    let app = routes::create_router(state);
+    let response = app
+        .oneshot(Request::builder().uri("/api/stats/storage").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["source_size"], 1000);
+    assert_eq!(json["release_size"], 2000);
+    assert_eq!(json["source_count"], 1);
+    assert_eq!(json["release_count"], 1);
+    assert_eq!(json["docks"][0]["source_size"], 1000);
+    assert_eq!(json["docks"][0]["release_size"], 2000);
+    assert_eq!(json["docks"][0]["source_count"], 1);
+    assert_eq!(json["docks"][0]["release_count"], 1);
+    assert!(json["scanned_at"].is_string());
 }
 
 async fn setup_storage_test_data(state: &Arc<AppState>) -> (String, String) {
@@ -247,7 +312,7 @@ async fn test_storage_analysis_global() {
 #[tokio::test]
 async fn test_storage_analysis_by_dock() {
     let state = setup_test_state().await.unwrap();
-    let (dock_id, _) = setup_storage_test_data(&state).await;
+    let (_dock_id, _) = setup_storage_test_data(&state).await;
 
     let app = routes::create_router(state);
     let response = app
