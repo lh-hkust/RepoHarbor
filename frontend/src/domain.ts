@@ -5,11 +5,26 @@ export interface GitRepository {
   created_at: string;
 }
 
+export interface RepositoryListItem {
+  id: string; url: string; protocol: string; platform: string;
+  owner: string; repo: string;
+  repo_created_at: string | null; repo_updated_at: string | null;
+  created_at: string;
+  total_size: number;
+}
+
 export interface Dock {
   id: string; name: string; root_path: string; naming_strategy: string;
   default_proxy: string | null; default_sync_frequency: string | null;
   scheduler_enabled: boolean;
   created_at: string;
+}
+
+export interface DockListItem {
+  id: string; name: string; root_path: string; naming_strategy: string;
+  default_proxy: string | null; default_sync_frequency: string | null;
+  scheduler_enabled: boolean; created_at: string;
+  total_size: number;
 }
 
 export interface DockPatch {
@@ -63,6 +78,7 @@ export interface SyncItem {
   last_commit: string | null;
   current_state: string;
   dirty: boolean;
+  storage_size: number;
   created_at: string; updated_at: string;
 }
 
@@ -257,6 +273,10 @@ export interface DockStorageStats {
   sync_items_count: number;
   files_count: number;
   total_size: number;
+  source_size: number;
+  release_size: number;
+  source_count: number;
+  release_count: number;
   last_synced_at: string | null;
 }
 
@@ -266,5 +286,56 @@ export interface StorageStats {
   total_files: number;
   total_size: number;
   cache_size: number;
+  source_size: number;
+  release_size: number;
+  source_count: number;
+  release_count: number;
+  scanned_at: string;
   docks: DockStorageStats[];
 }
+
+export interface StorageAnalysisGlobal {
+  total_size: number;
+  source_size: number;
+  release_size: number;
+  source_count: number;
+  release_count: number;
+}
+
+export interface StorageAnalysisDockItem {
+  dock_id: string;
+  dock_name: string;
+  total_size: number;
+  source_size: number;
+  release_size: number;
+  source_count: number;
+  release_count: number;
+}
+
+export interface StorageAnalysisRepoItem {
+  repo_id: string;
+  repo_owner: string;
+  repo_name: string;
+  total_size: number;
+  source_size: number;
+  release_size: number;
+  source_count: number;
+  release_count: number;
+}
+
+export interface StorageAnalysisDockRepoItem {
+  dock_id: string;
+  dock_name: string;
+  repo_id: string;
+  repo_owner: string;
+  repo_name: string;
+  total_size: number;
+  source_size: number;
+  release_size: number;
+}
+
+export type StorageAnalysisResponse =
+  | StorageAnalysisGlobal
+  | StorageAnalysisDockItem[]
+  | StorageAnalysisRepoItem[]
+  | StorageAnalysisDockRepoItem[];

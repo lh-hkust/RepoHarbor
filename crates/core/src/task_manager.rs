@@ -800,7 +800,31 @@ impl InMemoryTaskManagerRef {
                         None,
                     )
                     .await;
-                let _ = item_db.update_status(&item_id, "failed", None).await;
+                let storage_size = {
+                    let item = item_db.get(&item_id).await.ok().flatten();
+                    if let Some(item) = item {
+                        let dock_db: &dyn DockRepository = &*self.dock_repo;
+                        let repo_db: &dyn GitRepoRepository = &*self.git_repo;
+                        let dock = dock_db.get(&item.dock_id).await.ok().flatten();
+                        let repo = repo_db.get(&item.repo_id).await.ok().flatten();
+                        if let (Some(dock), Some(repo)) = (dock, repo) {
+                            let dest = crate::paths::resolve_dest_path(&dock, &repo, &item);
+                            let (_, size) = tokio::task::spawn_blocking(move || {
+                                crate::paths::count_files_and_size_unbounded(&dest)
+                            })
+                            .await
+                            .unwrap_or((0, 0));
+                            Some(size as i64)
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    }
+                };
+                let _ = item_db
+                    .update_status(&item_id, "failed", None, storage_size)
+                    .await;
                 let _ = item_db.update_current_state(&item_id, "error").await;
                 let _ = self.progress_tx.send(TaskEvent::TaskCompleted {
                     task_id: task_id.clone(),
@@ -983,8 +1007,15 @@ impl InMemoryTaskManagerRef {
             total: (result.files_added + result.files_modified + result.files_deleted) as u64,
         });
 
+        let scan_dir = dest_dir.clone();
+        let (_, size) = tokio::task::spawn_blocking(move || {
+            crate::paths::count_files_and_size_unbounded(&scan_dir)
+        })
+        .await
+        .unwrap_or((0, 0));
+
         let _ = item_db
-            .update_status(item_id, "success", Some(&commit))
+            .update_status(item_id, "success", Some(&commit), Some(size as i64))
             .await;
         Ok(result)
     }
@@ -1121,7 +1152,7 @@ impl InMemoryTaskManagerRef {
                         None,
                     )
                     .await;
-                let _ = item_db.update_status(&item_id, "failed", None).await;
+                let _ = item_db.update_status(&item_id, "failed", None, None).await;
                 let _ = item_db.update_current_state(&item_id, "error").await;
                 let _ = self.progress_tx.send(TaskEvent::TaskCompleted {
                     task_id: task_id.clone(),
@@ -1486,7 +1517,7 @@ impl InMemoryTaskManagerRef {
                         None,
                     )
                     .await;
-                let _ = item_db.update_status(&item_id, "failed", None).await;
+                let _ = item_db.update_status(&item_id, "failed", None, None).await;
                 let _ = item_db.update_current_state(&item_id, "error").await;
                 let _ = self.progress_tx.send(TaskEvent::TaskCompleted {
                     task_id: task_id.clone(),
@@ -1722,7 +1753,7 @@ impl InMemoryTaskManagerRef {
                         None,
                     )
                     .await;
-                let _ = item_db.update_status(&item_id, "failed", None).await;
+                let _ = item_db.update_status(&item_id, "failed", None, None).await;
                 let _ = item_db.update_current_state(&item_id, "error").await;
                 let _ = self.progress_tx.send(TaskEvent::TaskCompleted {
                     task_id: task_id.clone(),
@@ -1815,7 +1846,7 @@ impl InMemoryTaskManagerRef {
             total: (result.files_added + result.files_modified + result.files_deleted) as u64,
         });
 
-        let _ = item_db.update_status(item_id, "success", None).await;
+        let _ = item_db.update_status(item_id, "success", None, None).await;
         Ok(result)
     }
 }
