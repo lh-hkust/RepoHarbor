@@ -3,7 +3,7 @@
 - Change: disk-space-protection
 - Phase: design
 - Mode: compact
-- Context hash: 015403721845034aace0e55e1f20cc0ab88a3a19204c180af0d3b91849912933
+- Context hash: 57dc53408e06d058cdb9f34291ac8b5e77c723ed96461b5cfd959c6011e10343
 
 Generated-by: comet-handoff.sh
 
@@ -197,8 +197,8 @@ Full source: openspec/changes/disk-space-protection/design.md
 ## openspec/changes/disk-space-protection/specs/disk-space-guard/spec.md
 
 - Source: openspec/changes/disk-space-protection/specs/disk-space-guard/spec.md
-- Lines: 1-62
-- SHA256: 039da9d80a7d3d1ed5f57f287d6e823efe883043594065faf6c83de9f2d9d1cb
+- Lines: 1-68
+- SHA256: 80d30c75d2a55eabcb387a8725993bcdb41a70e3244f56324db8f55edb4ee0fd
 
 ```md
 ## Purpose
@@ -248,6 +248,12 @@ Full source: openspec/changes/disk-space-protection/design.md
 
 - **WHEN** cache 目录和 dock root_path 目标目录位于不同磁盘分区
 - **THEN** 系统分别检查各自磁盘的剩余空间
+
+#### Scenario: 非 GitHub 仓库跳过 clone 阶段磁盘空间检查
+
+- **WHEN** 同步引擎进入 clone 阶段，且仓库平台不是 GitHub（无法通过 API 获取仓库大小）
+- **THEN** 系统跳过 clone 阶段的磁盘空间检查
+- **AND** 仅在 apply 阶段执行磁盘空间检查
 
 ### Requirement: 磁盘空间不足错误分类
 
@@ -333,8 +339,8 @@ Full source: openspec/changes/disk-space-protection/design.md
 ## openspec/changes/disk-space-protection/specs/sync-engine/spec.md
 
 - Source: openspec/changes/disk-space-protection/specs/sync-engine/spec.md
-- Lines: 1-23
-- SHA256: fd6fd2df74a0c513f362c47f095b4a5540550b691910a4354df40fbf39cf0017
+- Lines: 1-29
+- SHA256: c24401e9422c6f6987ebd2a9abd9ac1d4568bea463436a445945e4f4988f6d38
 
 ```md
 ## ADDED Requirements
@@ -360,5 +366,11 @@ Full source: openspec/changes/disk-space-protection/design.md
 - **WHEN** 同步引擎在 clone 和 apply 阶段检查磁盘空间
 - **AND** 剩余空间充足
 - **THEN** 系统正常执行同步流程，不产生额外错误
+
+#### Scenario: 非 GitHub 仓库跳过 clone 阶段磁盘空间检查
+
+- **WHEN** 同步引擎进入 clone 阶段，且仓库平台不是 GitHub
+- **THEN** 系统跳过 clone 阶段磁盘空间检查
+- **AND** 仅在 apply 阶段执行磁盘空间检查
 
 ```
