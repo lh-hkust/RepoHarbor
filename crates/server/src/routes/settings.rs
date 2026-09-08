@@ -27,6 +27,7 @@ pub struct SettingsResponse {
     pub listen_port: Option<u16>,
     pub auto_start: bool,
     pub api_quota_threshold: u32,
+    pub disk_space_threshold_gb: u64,
 }
 
 pub async fn get_settings(
@@ -77,6 +78,10 @@ pub async fn get_settings(
             .get("api_quota_threshold")
             .and_then(|v| v.parse().ok())
             .unwrap_or(5),
+        disk_space_threshold_gb: all
+            .get("disk_space_threshold_gb")
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(1),
     }))
 }
 
@@ -102,6 +107,7 @@ pub struct UpdateSettingsBody {
     pub listen_port: Option<u16>,
     pub auto_start: Option<bool>,
     pub api_quota_threshold: Option<u32>,
+    pub disk_space_threshold_gb: Option<u64>,
 }
 
 pub async fn update_settings(
@@ -209,6 +215,12 @@ pub async fn update_settings(
             .set("api_quota_threshold", &v.to_string())
             .await?;
     }
+    if let Some(v) = body.disk_space_threshold_gb {
+        state
+            .settings_repo
+            .set("disk_space_threshold_gb", &v.to_string())
+            .await?;
+    }
     let all = state.settings_repo.get_all().await?;
     {
         let mut settings = state.settings.write().unwrap();
@@ -253,6 +265,10 @@ pub async fn update_settings(
             .get("api_quota_threshold")
             .and_then(|v| v.parse().ok())
             .unwrap_or(5);
+        settings.disk_space_threshold_gb = all
+            .get("disk_space_threshold_gb")
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(1);
     }
     Ok(Json(serde_json::json!({"status": "ok"})))
 }
