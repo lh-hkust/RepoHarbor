@@ -26,8 +26,8 @@
 
 ## 5. 前端 — 磁盘使用展示
 
-- [ ] 5.1 在 `frontend/src/domain.ts` 添加 `DiskUsage` 和 `DockDiskUsage` 接口；验证 TypeScript 编译通过
-- [ ] 5.2 在 `frontend/src/api.ts` 添加 `getDiskUsage(dockId?)` API 调用函数；验证 TypeScript 编译通过
+- [x] 5.1 在 `frontend/src/domain.ts` 添加 `DiskUsage` 和 `DockDiskUsage` 接口；验证 TypeScript 编译通过
+- [x] 5.2 在 `frontend/src/api.ts` 添加 `getDiskUsage(dockId?)` API 调用函数；验证 TypeScript 编译通过
 - [ ] 5.3 新增 `frontend/src/components/DiskUsageBar.tsx` 组件：进度条样式展示已用/剩余比例，空间不足时变红警告；验证组件渲染无报错
 - [ ] 5.4 在 dock 详情区域和同步预览中展示 `DiskUsageBar`；空间不足时给出明确提示；验证界面交互正常
 - [ ] 5.5 添加国际化文本：在 `frontend/src/i18n.ts` 添加磁盘使用相关翻译键值（en + zh）；验证中英文切换正常
