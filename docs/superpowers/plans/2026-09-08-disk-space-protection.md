@@ -566,7 +566,7 @@ git commit -m "feat: integrate disk space checks in execute_sync_phases (clone +
 **Interfaces:**
 - Produces: `GET /api/disk-usage` and `GET /api/disk-usage?dock_id=<id>`
 
-- [ ] **Step 1: Create disk_usage.rs route handler**
+- [x] **Step 1: Create disk_usage.rs route handler**
 
 Create `crates/server/src/routes/disk_usage.rs`:
 ```rust
@@ -693,7 +693,7 @@ pub async fn get_disk_usage(
 }
 ```
 
-- [ ] **Step 2: Register module and route in mod.rs**
+- [x] **Step 2: Register module and route in mod.rs**
 
 In `crates/server/src/routes/mod.rs`, add:
 ```rust
@@ -705,7 +705,7 @@ And add route in `create_router`:
         .route("/api/disk-usage", get(disk_usage::get_disk_usage))
 ```
 
-- [ ] **Step 3: Add Default impl for DiskUsageInfo**
+- [x] **Step 3: Add Default impl for DiskUsageInfo**
 
 Add to `disk_usage.rs`:
 ```rust
@@ -716,12 +716,12 @@ impl Default for DiskUsageInfo {
 }
 ```
 
-- [ ] **Step 4: Verify build**
+- [x] **Step 4: Verify build**
 
 Run: `cargo build`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add crates/server/src/routes/disk_usage.rs crates/server/src/routes/mod.rs
