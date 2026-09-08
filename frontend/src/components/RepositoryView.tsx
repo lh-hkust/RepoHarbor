@@ -1,11 +1,12 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
-import type { SyncItem, Dock, TaskEvent, ChecksumMismatch, ChecksumAction, ReleaseSyncPreview } from '../domain';
+import type { SyncItem, DockListItem, TaskEvent, ChecksumMismatch, ChecksumAction, ReleaseSyncPreview } from '../domain';
 import { RepositoryModal } from './RepositoryModal';
 import { AddSyncItemModal } from './AddSyncItemModal';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 import { ReleaseSyncPreviewModal } from './ReleaseSyncPreviewModal';
+import { formatSize, SIZE_RANGES } from '../utils/format';
 
 export function RepositoryView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'error' }) => void }) {
   const { t, repositories, syncItems, syncTasks, selectedRepo, setSelectedRepo, selectedSyncItem, setSelectedSyncItem, refreshSyncItems, updateSyncItemState, docks } = useConfig();
@@ -27,6 +28,12 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
   const [releasePreview, setReleasePreview] = useState<ReleaseSyncPreview | null>(null);
   const [releasePreviewId, setReleasePreviewId] = useState<string | null>(null);
   const [releasePreviewItemId, setReleasePreviewItemId] = useState<string | null>(null);
+  const [repoSortBy, setRepoSortBy] = useState<'size' | 'name'>('size');
+  const [repoSortOrder, setRepoSortOrder] = useState<'asc' | 'desc'>('desc');
+  const [repoSizeRangeIndex, setRepoSizeRangeIndex] = useState(0);
+  const [syncSortBy, setSyncSortBy] = useState<'size' | 'name'>('size');
+  const [syncSortOrder, setSyncSortOrder] = useState<'asc' | 'desc'>('desc');
+  const [syncSizeRangeIndex, setSyncSizeRangeIndex] = useState(0);
 
   useEffect(() => {
     api.listSyncItems().then(setAllSyncItems).catch(() => {});
@@ -63,7 +70,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
   }, []);
 
   const dockMap = useMemo(() => {
-    const m = new Map<string, Dock>();
+    const m = new Map<string, DockListItem>();
     docks.forEach(d => m.set(d.id, d));
     return m;
   }, [docks]);
@@ -121,6 +128,44 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
   }, [repositories, search]);
 
   const selectedRepoObj = repositories.find(r => r.id === selectedRepo);
+
+  const sortedFilteredRepos = useMemo(() => {
+    const range = SIZE_RANGES[repoSizeRangeIndex];
+    let result = filteredRepos.filter(r => {
+      if (range.min !== undefined && r.total_size < range.min) return false;
+      if (range.max !== undefined && r.total_size >= range.max) return false;
+      return true;
+    });
+    result = [...result].sort((a, b) => {
+      let cmp: number;
+      if (repoSortBy === 'size') {
+        cmp = a.total_size - b.total_size;
+      } else {
+        cmp = a.repo.localeCompare(b.repo);
+      }
+      return repoSortOrder === 'asc' ? cmp : -cmp;
+    });
+    return result;
+  }, [filteredRepos, repoSortBy, repoSortOrder, repoSizeRangeIndex]);
+
+  const sortedFilteredSyncItems = useMemo(() => {
+    const range = SIZE_RANGES[syncSizeRangeIndex];
+    let result = syncItems.filter(item => {
+      if (range.min !== undefined && item.storage_size < range.min) return false;
+      if (range.max !== undefined && item.storage_size >= range.max) return false;
+      return true;
+    });
+    result = [...result].sort((a, b) => {
+      let cmp: number;
+      if (syncSortBy === 'size') {
+        cmp = a.storage_size - b.storage_size;
+      } else {
+        cmp = a.branch.localeCompare(b.branch);
+      }
+      return syncSortOrder === 'asc' ? cmp : -cmp;
+    });
+    return result;
+  }, [syncItems, syncSortBy, syncSortOrder, syncSizeRangeIndex]);
 
   const handleSync = async (item: SyncItem) => {
     const refreshAll = async () => {
@@ -426,16 +471,42 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
             <div className="empty-state-hint">{t('noReposHint')}</div>
           </div>
         ) : (
+          <>
+          <div className="flex-row gap-2" style={{ padding: 'var(--space-2) var(--space-3)', flexWrap: 'wrap', alignItems: 'center' }}>
+            <button
+              className="btn btn-sm"
+              onClick={() => setRepoSortBy(repoSortBy === 'size' ? 'name' : 'size')}
+            >
+              {repoSortBy === 'size' ? t('sortBySize') : t('sortByName')}
+            </button>
+            <button
+              className="btn btn-sm"
+              onClick={() => setRepoSortOrder(repoSortOrder === 'asc' ? 'desc' : 'asc')}
+            >
+              {repoSortOrder === 'asc' ? t('sortAsc') : t('sortDesc')}
+            </button>
+            <span className="text-tertiary text-xs">{t('sizeRange')}:</span>
+            {SIZE_RANGES.map((range, idx) => (
+              <button
+                key={idx}
+                className={`btn btn-sm ${repoSizeRangeIndex === idx ? 'btn-primary' : ''}`}
+                onClick={() => setRepoSizeRangeIndex(idx)}
+              >
+                {idx === 0 ? t('allSizes') : range.label}
+              </button>
+            ))}
+          </div>
           <table className="repo-table">
             <thead>
               <tr>
                 <th>{t('repo')}</th>
                 <th>{t('dock')}</th>
                 <th>{t('syncStatus')}</th>
+                <th>{t('size')}</th>
               </tr>
             </thead>
             <tbody>
-              {filteredRepos.map(repo => {
+              {sortedFilteredRepos.map(repo => {
                 const dockNames = repoDockNames.get(repo.id) || [];
                 const statusInfo = getStatusLabel(repo.id);
                 return (
@@ -464,11 +535,15 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                         <span className="text-xs">{statusInfo.label}</span>
                       </span>
                     </td>
+                    <td>
+                      <span className="text-xs">{formatSize(repo.total_size)}</span>
+                    </td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
+          </>
         )}
 
         {selectedRepoObj && (
@@ -494,7 +569,32 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                       <div className="empty-state-hint">{t('noSyncItemsHint')}</div>
                     </div>
                   ) : (
-                    syncItems.map(item => (
+                    <>
+                    <div className="flex-row gap-2" style={{ padding: '0 var(--space-3) var(--space-2)', flexWrap: 'wrap', alignItems: 'center' }}>
+                      <button
+                        className="btn btn-sm"
+                        onClick={() => setSyncSortBy(syncSortBy === 'size' ? 'name' : 'size')}
+                      >
+                        {syncSortBy === 'size' ? t('sortBySize') : t('sortByName')}
+                      </button>
+                      <button
+                        className="btn btn-sm"
+                        onClick={() => setSyncSortOrder(syncSortOrder === 'asc' ? 'desc' : 'asc')}
+                      >
+                        {syncSortOrder === 'asc' ? t('sortAsc') : t('sortDesc')}
+                      </button>
+                      <span className="text-tertiary text-xs">{t('sizeRange')}:</span>
+                      {SIZE_RANGES.map((range, idx) => (
+                        <button
+                          key={idx}
+                          className={`btn btn-sm ${syncSizeRangeIndex === idx ? 'btn-primary' : ''}`}
+                          onClick={() => setSyncSizeRangeIndex(idx)}
+                        >
+                          {idx === 0 ? t('allSizes') : range.label}
+                        </button>
+                      ))}
+                    </div>
+                    {sortedFilteredSyncItems.map(item => (
                       <div key={item.id} className={`sync-item-card ${selectedSyncItem === item.id ? 'selected' : ''}`} onClick={() => setSelectedSyncItem(item.id)}>
                         <div className="sync-item-header">
                           <div className="flex-row gap-2">
@@ -529,6 +629,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                             {item.last_status || t('notSynced')}
                           </span>
                           {getStateBadge(item)}
+                          <span>{formatSize(item.storage_size)}</span>
                           {item.last_synced_at && <span>{t('lastSynced')}: {new Date(item.last_synced_at).toLocaleString()}</span>}
                           {item.mirror && <span className="badge badge-neutral">{t('mirror')}</span>}
                           {item.dirty && <span className="badge badge-warning">{t('dirtyBadge')}</span>}
@@ -558,6 +659,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                         )}
                       </div>
                     ))
+                    </>
                   )}
 
                   {selectedSyncItem && syncTasks.length > 0 && (
