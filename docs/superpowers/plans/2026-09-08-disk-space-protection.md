@@ -803,7 +803,7 @@ git commit -m "feat: add DiskUsage interfaces and getDiskUsage API function"
 **Interfaces:**
 - Produces: `DiskUsageBar` component
 
-- [ ] **Step 1: Create DiskUsageBar component**
+- [x] **Step 1: Create DiskUsageBar component**
 
 Create `frontend/src/components/DiskUsageBar.tsx`:
 ```tsx
@@ -857,7 +857,7 @@ export const DiskUsageBar: React.FC<DiskUsageBarProps> = ({ usage, label }) => {
 };
 ```
 
-- [ ] **Step 2: Add i18n keys**
+- [x] **Step 2: Add i18n keys**
 
 In `frontend/src/i18n.ts`, add to both `en` and `zh` translation objects:
 ```typescript
@@ -879,12 +879,12 @@ diskUsage: {
 },
 ```
 
-- [ ] **Step 3: Verify build**
+- [x] **Step 3: Verify build**
 
 Run: `cd frontend && npx tsc --noEmit`
 Expected: PASS
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add frontend/src/components/DiskUsageBar.tsx frontend/src/i18n.ts
