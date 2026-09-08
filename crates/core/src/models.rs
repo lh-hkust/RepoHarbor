@@ -24,6 +24,20 @@ pub struct GitRepository {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RepositoryListItem {
+    pub id: String,
+    pub url: String,
+    pub protocol: String,
+    pub platform: String,
+    pub owner: String,
+    pub repo: String,
+    pub repo_created_at: Option<DateTime<Utc>>,
+    pub repo_updated_at: Option<DateTime<Utc>>,
+    pub created_at: DateTime<Utc>,
+    pub total_size: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Dock {
     pub id: String,
     pub name: String,
@@ -33,6 +47,19 @@ pub struct Dock {
     pub default_sync_frequency: Option<String>,
     pub scheduler_enabled: bool,
     pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DockListItem {
+    pub id: String,
+    pub name: String,
+    pub root_path: String,
+    pub naming_strategy: String,
+    pub default_proxy: Option<String>,
+    pub default_sync_frequency: Option<String>,
+    pub scheduler_enabled: bool,
+    pub created_at: DateTime<Utc>,
+    pub total_size: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -173,6 +200,7 @@ pub struct SyncItem {
     pub current_state: String,
     pub dirty: bool,
     pub dirty_old_path: Option<String>,
+    pub storage_size: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -318,10 +346,58 @@ pub struct NewSyncItem {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct StorageBreakdown {
+    pub total_size: i64,
+    pub source_size: i64,
+    pub release_size: i64,
+    pub source_count: i64,
+    pub release_count: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DockStorageBreakdown {
+    pub dock_id: String,
+    pub dock_name: String,
+    pub total_size: i64,
+    pub source_size: i64,
+    pub release_size: i64,
+    pub source_count: i64,
+    pub release_count: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RepoStorageBreakdown {
+    pub repo_id: String,
+    pub repo_owner: String,
+    pub repo_name: String,
+    pub total_size: i64,
+    pub source_size: i64,
+    pub release_size: i64,
+    pub source_count: i64,
+    pub release_count: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DockRepoStorageBreakdown {
+    pub dock_id: String,
+    pub dock_name: String,
+    pub repo_id: String,
+    pub repo_owner: String,
+    pub repo_name: String,
+    pub total_size: i64,
+    pub source_size: i64,
+    pub release_size: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct ItemFilter {
     pub dock_id: Option<String>,
     pub repo_id: Option<String>,
     pub status: Option<String>,
+    pub sort_by: Option<String>,
+    pub sort_order: Option<String>,
+    pub size_min: Option<i64>,
+    pub size_max: Option<i64>,
 }
 
 mod double_option {
