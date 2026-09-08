@@ -55,26 +55,26 @@ base-ref: 0b13e840bffd928f2f2ad6f731b8e09cfbceb6b7
 **Interfaces:**
 - Produces: fs2 crate available as dependency in repoharbor-core
 
-- [ ] **Step 1: Add fs2 to workspace dependencies**
+- [x] **Step 1: Add fs2 to workspace dependencies**
 
 In root `Cargo.toml`, add to `[workspace.dependencies]`:
 ```toml
 fs2 = "0.4"
 ```
 
-- [ ] **Step 2: Add fs2 to core crate**
+- [x] **Step 2: Add fs2 to core crate**
 
 In `crates/core/Cargo.toml`, add:
 ```toml
 fs2 = { workspace = true }
 ```
 
-- [ ] **Step 3: Verify build**
+- [x] **Step 3: Verify build**
 
 Run: `cargo build`
 Expected: PASS, no errors
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add Cargo.toml crates/core/Cargo.toml
