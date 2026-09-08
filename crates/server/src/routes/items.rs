@@ -55,6 +55,10 @@ pub struct ListItemsQuery {
     pub dock_id: Option<String>,
     pub repo_id: Option<String>,
     pub status: Option<String>,
+    pub sort_by: Option<String>,
+    pub sort_order: Option<String>,
+    pub size_min: Option<i64>,
+    pub size_max: Option<i64>,
 }
 
 pub async fn list_items(
@@ -67,6 +71,10 @@ pub async fn list_items(
             dock_id: q.dock_id,
             repo_id: q.repo_id,
             status: q.status,
+            sort_by: q.sort_by,
+            sort_order: q.sort_order,
+            size_min: q.size_min,
+            size_max: q.size_max,
             ..Default::default()
         })
         .await?,

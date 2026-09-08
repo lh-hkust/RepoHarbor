@@ -49,9 +49,58 @@ pub async fn create_dock(
     Ok(Json(dock))
 }
 
-pub async fn list_docks(State(state): State<Arc<AppState>>) -> Result<Json<Vec<Dock>>, ApiError> {
-    let db = &*state.dock_repo;
-    Ok(Json(db.list().await?))
+#[derive(Deserialize)]
+pub struct ListDocksQuery {
+    pub sort_by: Option<String>,
+    pub sort_order: Option<String>,
+    pub size_min: Option<i64>,
+    pub size_max: Option<i64>,
+}
+
+pub async fn list_docks(
+    State(state): State<Arc<AppState>>,
+    Query(q): Query<ListDocksQuery>,
+) -> Result<Json<Vec<DockListItem>>, ApiError> {
+    let docks = state.dock_repo.list().await?;
+    let sizes = state.sync_item_repo.get_dock_sizes().await?;
+
+    let mut items: Vec<DockListItem> = docks
+        .into_iter()
+        .map(|dock| {
+            let total_size = *sizes.get(&dock.id).unwrap_or(&0);
+            DockListItem {
+                id: dock.id,
+                name: dock.name,
+                root_path: dock.root_path,
+                naming_strategy: dock.naming_strategy,
+                default_proxy: dock.default_proxy,
+                default_sync_frequency: dock.default_sync_frequency,
+                scheduler_enabled: dock.scheduler_enabled,
+                created_at: dock.created_at,
+                total_size,
+            }
+        })
+        .collect();
+
+    if let Some(min) = q.size_min {
+        items.retain(|i| i.total_size >= min);
+    }
+    if let Some(max) = q.size_max {
+        items.retain(|i| i.total_size <= max);
+    }
+
+    if q.sort_by.as_deref() == Some("size") {
+        let desc = q.sort_order.as_deref() != Some("asc");
+        items.sort_by(|a, b| {
+            if desc {
+                b.total_size.cmp(&a.total_size)
+            } else {
+                a.total_size.cmp(&b.total_size)
+            }
+        });
+    }
+
+    Ok(Json(items))
 }
 
 pub async fn get_dock(
