@@ -27,15 +27,15 @@
 
 ## 6. 前端：列表组件增强
 
-- [ ] 6.1 在 Dock 列表组件中添加 `total_size` 列（人类可读格式）、大小列头排序控件和大小区间筛选输入框，验证 UI 渲染正确
-- [ ] 6.2 在仓库列表组件中添加 `total_size` 列、大小列头排序控件和大小区间筛选输入框，验证 UI 渲染正确
-- [ ] 6.3 在同步项列表组件中添加 `storage_size` 列、大小列头排序控件和大小区间筛选输入框，验证 UI 渲染正确
-- [ ] 6.4 更新 `frontend/src/api.ts` 中 `listDocks`、`listRepositories`、`listSyncItems` 函数支持 sort_by/sort_order/size_min/size_max 参数，验证前端编译通过
+- [x] 6.1 在 Dock 列表组件中添加 `total_size` 列（人类可读格式）、大小列头排序控件和大小区间筛选输入框，验证 UI 渲染正确
+- [x] 6.2 在仓库列表组件中添加 `total_size` 列、大小列头排序控件和大小区间筛选输入框，验证 UI 渲染正确
+- [x] 6.3 在同步项列表组件中添加 `storage_size` 列、大小列头排序控件和大小区间筛选输入框，验证 UI 渲染正确
+- [x] 6.4 更新 `frontend/src/api.ts` 中 `listDocks`、`listRepositories`、`listSyncItems` 函数支持 sort_by/sort_order/size_min/size_max 参数，验证前端编译通过
 
 ## 7. 前端：存储仪表盘增强
 
-- [ ] 7.1 在 `StorageStatsView` 全局汇总区域添加 source_size 和 release_size 分类展示，验证 UI 渲染正确
-- [ ] 7.2 在 dock 统计卡片展开内容中添加 source/release 分类细分展示，验证 UI 渲染正确
+- [x] 7.1 在 `StorageStatsView` 全局汇总区域添加 source_size 和 release_size 分类展示，验证 UI 渲染正确
+- [x] 7.2 在 dock 统计卡片展开内容中添加 source/release 分类细分展示，验证 UI 渲染正确
 
 ## 8. 集成测试
 
