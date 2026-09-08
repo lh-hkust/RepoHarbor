@@ -15,10 +15,10 @@
 
 ## 4. 后端：列表端点增强
 
-- [ ] 4.1 增强 `GET /api/docks` 支持 `sort_by=size`、`sort_order`、`size_min`、`size_max` 参数，通过 SQL 聚合 `sync_items.storage_size` 计算 dock 总大小，验证 API 测试覆盖排序和筛选
-- [ ] 4.2 增强 `GET /api/repositories` 支持 `sort_by=size`、`sort_order`、`size_min`、`size_max` 参数，验证 API 测试通过
-- [ ] 4.3 增强 `GET /api/sync-items` 支持 `sort_by=size`、`sort_order`、`size_min`、`size_max` 参数，直接使用 `storage_size` 字段排序和筛选，验证 API 测试通过
-- [ ] 4.4 更新列表端点响应 DTO 添加 `total_size`（dock/repo）或 `storage_size`（sync-item）字段，验证响应包含大小数据
+- [x] 4.1 增强 `GET /api/docks` 支持 `sort_by=size`、`sort_order`、`size_min`、`size_max` 参数，通过 SQL 聚合 `sync_items.storage_size` 计算 dock 总大小，验证 API 测试覆盖排序和筛选
+- [x] 4.2 增强 `GET /api/repositories` 支持 `sort_by=size`、`sort_order`、`size_min`、`size_max` 参数，验证 API 测试通过
+- [x] 4.3 增强 `GET /api/sync-items` 支持 `sort_by=size`、`sort_order`、`size_min`、`size_max` 参数，直接使用 `storage_size` 字段排序和筛选，验证 API 测试通过
+- [x] 4.4 更新列表端点响应 DTO 添加 `total_size`（dock/repo）或 `storage_size`（sync-item）字段，验证响应包含大小数据
 
 ## 5. 后端：存储统计增强
 
