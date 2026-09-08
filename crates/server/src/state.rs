@@ -114,6 +114,10 @@ impl AppState {
                 scheduled_checksum_action: settings_map.get("scheduled_checksum_action").cloned().or_else(|| Some("skip_mismatched".to_string())),
                 listen_port: settings_map.get("listen_port").and_then(|v| v.parse().ok()),
                 auto_start: settings_map.get("auto_start").map(|v| v == "true"),
+                api_quota_threshold: settings_map
+                    .get("api_quota_threshold")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(5),
             };
 
             let cache_dir = data_dir.join("cache");
@@ -121,10 +125,12 @@ impl AppState {
             let preview_cache = Arc::new(Mutex::new(HashMap::new()));
             let settings_arc = Arc::new(RwLock::new(settings));
             let dock_migration_locks = Arc::new(std::sync::Mutex::new(HashSet::new()));
+            let quota_tracker = QuotaTracker::new();
             let task_manager: Arc<dyn TaskManager> = Arc::new(InMemoryTaskManager::new(
                 sync_item_repo.clone(), sync_task_repo.clone(), dock_repo.clone(),
                 git_repo.clone(), cache_dir.clone(), settings_arc.clone(),
                 preview_cache.clone(), 4, dock_migration_locks.clone(),
+                quota_tracker.clone(),
             ));
 
             return Ok(Self {
@@ -136,6 +142,7 @@ impl AppState {
                 )),
                 task_manager, dock_migration_locks, shutdown_flag,
                 last_log_cleanup: Arc::new(std::sync::Mutex::new(None)),
+                quota_tracker,
             });
         }
 

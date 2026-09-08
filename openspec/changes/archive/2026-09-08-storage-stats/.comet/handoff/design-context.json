@@ -1,0 +1,15 @@
+{
+  "change": "storage-stats",
+  "phase": "design",
+  "mode": "compact",
+  "canonical_spec": "openspec",
+  "generated_by": "comet-handoff.sh",
+  "context_hash": "c89e2f6e2a4c3f84b101d3581cce7a5e7cd7f107c945f5a7bba0a9f5f63db1ac",
+  "files": [
+    { "path": "openspec/changes/storage-stats/proposal.md", "sha256": "b13ab0d65f6d749ee4943903d78afc612b16906d1e77d001dfc5030ca719acc2" },
+    { "path": "openspec/changes/storage-stats/design.md", "sha256": "deb0d68273b3081fdabe5e78d2d77ee0d621c70f03520d43e037984326a8d3b9" },
+    { "path": "openspec/changes/storage-stats/tasks.md", "sha256": "b5d62bd29b3abb8424432db002080aeb763db3210388722e526051fcacd97a5f" },
+    { "path": "openspec/changes/storage-stats/specs/dock-edit-preview/spec.md", "sha256": "792bfd20701da9f2d4d8b4a154fbbee9a51c3c250f1caf17f6f138571bacda47" },
+    { "path": "openspec/changes/storage-stats/specs/storage-stats-dashboard/spec.md", "sha256": "a5e325fd262e02c395308910b725e357a58e85413754a3824afd0ee8c8087503" }
+  ]
+}

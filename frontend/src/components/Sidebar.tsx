@@ -76,6 +76,12 @@ export function Sidebar() {
           </svg>
           {t('navSettings')}
         </button>
+        <button className={`nav-item ${view === 'storage-stats' ? 'active' : ''}`} onClick={() => setView('storage-stats')}>
+          <svg className="nav-icon" viewBox="0 0 16 16" fill="currentColor">
+            <path d="M1 3.5A1.5 1.5 0 012.5 2h11A1.5 1.5 0 0115 3.5v9a1.5 1.5 0 01-1.5 1.5h-11A1.5 1.5 0 011 12.5v-9zm1.5 0v9h11v-9h-11zM3 5h3v3H3V5zm0 4h3v3H3V9zm4 0h6v3H7V9zm0-4h6v3H7V5z" />
+          </svg>
+          {t('navStorageStats')}
+        </button>
 
         {view === 'repositories' && docks.length > 0 && (
           <div className="sidebar-docks">
