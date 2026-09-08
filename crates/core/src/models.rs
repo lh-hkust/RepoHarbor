@@ -24,6 +24,20 @@ pub struct GitRepository {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RepositoryListItem {
+    pub id: String,
+    pub url: String,
+    pub protocol: String,
+    pub platform: String,
+    pub owner: String,
+    pub repo: String,
+    pub repo_created_at: Option<DateTime<Utc>>,
+    pub repo_updated_at: Option<DateTime<Utc>>,
+    pub created_at: DateTime<Utc>,
+    pub total_size: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Dock {
     pub id: String,
     pub name: String,
@@ -33,6 +47,19 @@ pub struct Dock {
     pub default_sync_frequency: Option<String>,
     pub scheduler_enabled: bool,
     pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DockListItem {
+    pub id: String,
+    pub name: String,
+    pub root_path: String,
+    pub naming_strategy: String,
+    pub default_proxy: Option<String>,
+    pub default_sync_frequency: Option<String>,
+    pub scheduler_enabled: bool,
+    pub created_at: DateTime<Utc>,
+    pub total_size: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
