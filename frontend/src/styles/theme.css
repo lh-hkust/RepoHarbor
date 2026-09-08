@@ -994,3 +994,427 @@ html[data-font-size="large"] {
   padding: var(--space-1) var(--space-2);
   margin-bottom: var(--space-1);
 }
+
+/* ── Storage Stats View ── */
+.storage-stats-view {
+  max-width: 960px;
+  margin: 0 auto;
+}
+
+.ss-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-5);
+}
+
+.ss-title {
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: -0.02em;
+}
+
+.ss-refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.ss-refresh-btn svg {
+  transition: transform 600ms ease;
+}
+
+.ss-refresh-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ss-refresh-btn:disabled svg {
+  transform: rotate(360deg);
+}
+
+.ss-section-heading {
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
+  margin-bottom: var(--space-3);
+  letter-spacing: -0.01em;
+}
+
+/* ── Disk Overview Card (donut chart) ── */
+.ss-overview-section {
+  margin-bottom: var(--space-5);
+}
+
+.ss-disk-overview-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  padding: var(--space-5);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  transition: border-color var(--transition-fast);
+}
+
+.ss-disk-overview-card:hover {
+  border-color: var(--border-strong);
+}
+
+.donut-chart {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.donut-chart-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.donut-percent {
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
+  line-height: 1;
+}
+
+.donut-label {
+  font-size: var(--font-size-xs);
+  color: var(--text-tertiary);
+  margin-top: 2px;
+}
+
+.ss-disk-overview-details {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.ss-disk-detail-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ss-detail-label {
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+}
+
+.ss-detail-value {
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+  font-family: var(--font-mono);
+  color: var(--text-primary);
+}
+
+/* ── Stat Cards Grid ── */
+.ss-stat-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--space-3);
+  margin-bottom: var(--space-5);
+}
+
+.ss-stat-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  transition: all var(--transition-fast);
+}
+
+.ss-stat-card:hover {
+  background: var(--surface-2);
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
+}
+
+.stat-card-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-md);
+  background: var(--accent-subtle);
+  color: var(--accent-text);
+  flex-shrink: 0;
+}
+
+.ss-stat-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ss-stat-label {
+  font-size: var(--font-size-xs);
+  color: var(--text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-weight: var(--font-weight-medium);
+}
+
+.ss-stat-value {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+  color: var(--text-primary);
+  letter-spacing: -0.02em;
+}
+
+/* ── Dock Cards Grid ── */
+.ss-docks-section {
+  margin-bottom: var(--space-5);
+}
+
+.ss-dock-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--space-3);
+}
+
+.ss-dock-card {
+  display: flex;
+  overflow: hidden;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  transition: all var(--transition-fast);
+}
+
+.ss-dock-card:hover {
+  background: var(--surface-2);
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
+}
+
+.ss-dock-accent-bar {
+  width: 3px;
+  flex-shrink: 0;
+}
+
+.ss-dock-card-body {
+  flex: 1;
+  padding: var(--space-3) var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.ss-dock-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.ss-dock-name {
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ss-dock-synced {
+  font-size: var(--font-size-xs);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ss-dock-path {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ss-dock-stats-row {
+  display: flex;
+  gap: var(--space-4);
+}
+
+.ss-dock-mini-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ss-mini-label {
+  font-size: var(--font-size-xs);
+  color: var(--text-tertiary);
+}
+
+.ss-mini-value {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
+}
+
+.ss-disk-usage-section {
+  margin-top: var(--space-1);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.ss-usage-bar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ss-usage-label {
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  font-weight: var(--font-weight-medium);
+}
+
+.ss-usage-percent {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  font-family: var(--font-mono);
+}
+
+.ss-usage-bar-track {
+  height: 6px;
+  background: var(--surface-3);
+  border-radius: 99px;
+  overflow: hidden;
+}
+
+.ss-usage-bar-fill {
+  height: 100%;
+  border-radius: 99px;
+  transition: width 400ms ease;
+}
+
+.ss-usage-detail {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--font-size-xs);
+  color: var(--text-tertiary);
+  font-family: var(--font-mono);
+}
+
+.ss-low-warning {
+  font-size: var(--font-size-xs);
+  color: var(--danger);
+  font-weight: var(--font-weight-medium);
+}
+
+/* ── Cache Section ── */
+.ss-cache-section {
+  margin-bottom: var(--space-5);
+}
+
+.ss-cache-card {
+  padding: var(--space-4);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  display: flex;
+  gap: var(--space-5);
+  align-items: center;
+  transition: border-color var(--transition-fast);
+}
+
+.ss-cache-card:hover {
+  border-color: var(--border-strong);
+}
+
+.ss-cache-info {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--space-3) var(--space-5);
+  flex-shrink: 0;
+}
+
+.ss-cache-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ss-cache-label {
+  font-size: var(--font-size-xs);
+  color: var(--text-tertiary);
+}
+
+.ss-cache-value {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  font-family: var(--font-mono);
+  color: var(--text-primary);
+}
+
+.ss-cache-bar-section {
+  flex: 1;
+  min-width: 0;
+}
+
+.ss-cache-bar-track {
+  height: 8px;
+}
+
+/* ── Empty State ── */
+.ss-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-6) var(--space-4);
+  text-align: center;
+}
+
+.ss-empty-icon {
+  color: var(--text-tertiary);
+  margin-bottom: var(--space-3);
+}
+
+.ss-empty-text {
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-medium);
+  color: var(--text-secondary);
+  margin-bottom: var(--space-1);
+}
+
+.ss-empty-hint {
+  font-size: var(--font-size-sm);
+  color: var(--text-tertiary);
+}
+
+/* ── Responsive ── */
+@media (max-width: 768px) {
+  .ss-stat-cards-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .ss-dock-grid {
+    grid-template-columns: 1fr;
+  }
+  .ss-disk-overview-card {
+    flex-direction: column;
+    text-align: center;
+  }
+  .ss-cache-card {
+    flex-direction: column;
+  }
+  .ss-cache-info {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
