@@ -6,6 +6,7 @@ import type {
   ClassifyResponse, ConfigPreviewResult, LogCleanupFilter,
   GithubQuota,
   StorageStats,
+  DiskUsageResponse,
 } from './domain';
 
 const BASE = '/api';
@@ -154,6 +155,12 @@ export const api = {
   getStorageStats: (dockId?: string) => {
     const qs = dockId ? `?dock_id=${encodeURIComponent(dockId)}` : '';
     return req<StorageStats>(`/stats/storage${qs}`);
+  },
+
+  // Disk usage
+  getDiskUsage: (dockId?: string) => {
+    const qs = dockId ? `?dock_id=${encodeURIComponent(dockId)}` : '';
+    return req<DiskUsageResponse>(`/disk-usage${qs}`);
   },
 
   // Config (unchanged)
