@@ -359,5 +359,6 @@ pub fn config_to_settings(config: &Config) -> Settings {
         listen_port: config.settings.listen_port,
         auto_start: config.settings.auto_start,
         api_quota_threshold: 5,
+        disk_space_threshold_gb: 1,
     }
 }
