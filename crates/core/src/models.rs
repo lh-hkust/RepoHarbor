@@ -327,6 +327,41 @@ pub struct StorageBreakdown {
     pub release_count: i64,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DockStorageBreakdown {
+    pub dock_id: String,
+    pub dock_name: String,
+    pub total_size: i64,
+    pub source_size: i64,
+    pub release_size: i64,
+    pub source_count: i64,
+    pub release_count: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RepoStorageBreakdown {
+    pub repo_id: String,
+    pub repo_owner: String,
+    pub repo_name: String,
+    pub total_size: i64,
+    pub source_size: i64,
+    pub release_size: i64,
+    pub source_count: i64,
+    pub release_count: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DockRepoStorageBreakdown {
+    pub dock_id: String,
+    pub dock_name: String,
+    pub repo_id: String,
+    pub repo_owner: String,
+    pub repo_name: String,
+    pub total_size: i64,
+    pub source_size: i64,
+    pub release_size: i64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct ItemFilter {
     pub dock_id: Option<String>,

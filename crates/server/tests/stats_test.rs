@@ -41,6 +41,7 @@ async fn setup_test_state() -> Result<Arc<AppState>, Box<dyn std::error::Error>>
     let settings = Arc::new(RwLock::new(Settings::default()));
     let preview_cache = Arc::new(Mutex::new(HashMap::new()));
     let dock_migration_locks = Arc::new(std::sync::Mutex::new(std::collections::HashSet::new()));
+    let quota_tracker = repoharbor_core::quota::QuotaTracker::new();
     let task_manager: Arc<dyn repoharbor_core::task_manager::TaskManager> =
         Arc::new(repoharbor_core::task_manager::InMemoryTaskManager::new(
             sync_item_repo.clone(),
@@ -52,6 +53,7 @@ async fn setup_test_state() -> Result<Arc<AppState>, Box<dyn std::error::Error>>
             preview_cache.clone(),
             4,
             dock_migration_locks.clone(),
+            quota_tracker.clone(),
         ));
 
     Ok(Arc::new(AppState {
@@ -70,6 +72,7 @@ async fn setup_test_state() -> Result<Arc<AppState>, Box<dyn std::error::Error>>
         dock_migration_locks,
         shutdown_flag: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         last_log_cleanup: Arc::new(std::sync::Mutex::new(None)),
+        quota_tracker,
     }))
 }
 
@@ -157,4 +160,179 @@ async fn test_single_dock_stats() {
     assert_eq!(json["docks"][0]["dock_name"], "my-dock");
     assert_eq!(json["docks"][0]["files_count"], 1);
     assert_eq!(json["docks"][0]["total_size"], 3);
+}
+
+async fn setup_storage_test_data(state: &Arc<AppState>) -> (String, String) {
+    let dock_dir = tempfile::tempdir().unwrap();
+    let dock = state.dock_repo
+        .create("test-dock", dock_dir.path().to_str().unwrap(), "{owner}/{repo}")
+        .await
+        .unwrap();
+
+    let git_repo = state.git_repo
+        .create("https://github.com/owner1/repo1")
+        .await
+        .unwrap();
+
+    let item1 = state.sync_item_repo
+        .create(NewSyncItem {
+            repo_id: git_repo.id.clone(),
+            dock_id: dock.id.clone(),
+            item_type: "source".to_string(),
+            branch: "main".to_string(),
+            source_path: "/".to_string(),
+            mirror: true,
+            proxy: None,
+            exclude_patterns: vec![],
+            release_filter: None,
+            local_path_override: None,
+            sync_frequency: None,
+            dirty: false,
+            dirty_old_path: None,
+        })
+        .await
+        .unwrap();
+    state.sync_item_repo
+        .update_status(&item1.id, "success", None, Some(1000))
+        .await
+        .unwrap();
+
+    let item2 = state.sync_item_repo
+        .create(NewSyncItem {
+            repo_id: git_repo.id.clone(),
+            dock_id: dock.id.clone(),
+            item_type: "release".to_string(),
+            branch: "main".to_string(),
+            source_path: "/".to_string(),
+            mirror: true,
+            proxy: None,
+            exclude_patterns: vec![],
+            release_filter: None,
+            local_path_override: None,
+            sync_frequency: None,
+            dirty: false,
+            dirty_old_path: None,
+        })
+        .await
+        .unwrap();
+    state.sync_item_repo
+        .update_status(&item2.id, "success", None, Some(2000))
+        .await
+        .unwrap();
+
+    (dock.id, git_repo.id)
+}
+
+#[tokio::test]
+async fn test_storage_analysis_global() {
+    let state = setup_test_state().await.unwrap();
+    setup_storage_test_data(&state).await;
+
+    let app = routes::create_router(state);
+    let response = app
+        .oneshot(Request::builder().uri("/api/stats/storage-analysis").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["total_size"], 3000);
+    assert_eq!(json["source_size"], 1000);
+    assert_eq!(json["release_size"], 2000);
+    assert_eq!(json["source_count"], 1);
+    assert_eq!(json["release_count"], 1);
+}
+
+#[tokio::test]
+async fn test_storage_analysis_by_dock() {
+    let state = setup_test_state().await.unwrap();
+    let (dock_id, _) = setup_storage_test_data(&state).await;
+
+    let app = routes::create_router(state);
+    let response = app
+        .oneshot(Request::builder().uri("/api/stats/storage-analysis?group_by=dock").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let arr = json.as_array().unwrap();
+    assert_eq!(arr.len(), 1);
+    assert_eq!(arr[0]["dock_name"], "test-dock");
+    assert_eq!(arr[0]["total_size"], 3000);
+    assert_eq!(arr[0]["source_size"], 1000);
+    assert_eq!(arr[0]["release_size"], 2000);
+    assert_eq!(arr[0]["source_count"], 1);
+    assert_eq!(arr[0]["release_count"], 1);
+}
+
+#[tokio::test]
+async fn test_storage_analysis_by_repo() {
+    let state = setup_test_state().await.unwrap();
+    setup_storage_test_data(&state).await;
+
+    let app = routes::create_router(state);
+    let response = app
+        .oneshot(Request::builder().uri("/api/stats/storage-analysis?group_by=repository").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let arr = json.as_array().unwrap();
+    assert_eq!(arr.len(), 1);
+    assert_eq!(arr[0]["repo_owner"], "owner1");
+    assert_eq!(arr[0]["repo_name"], "repo1");
+    assert_eq!(arr[0]["total_size"], 3000);
+    assert_eq!(arr[0]["source_size"], 1000);
+    assert_eq!(arr[0]["release_size"], 2000);
+    assert_eq!(arr[0]["source_count"], 1);
+    assert_eq!(arr[0]["release_count"], 1);
+}
+
+#[tokio::test]
+async fn test_storage_analysis_by_dock_repo() {
+    let state = setup_test_state().await.unwrap();
+    setup_storage_test_data(&state).await;
+
+    let app = routes::create_router(state);
+    let response = app
+        .oneshot(Request::builder().uri("/api/stats/storage-analysis?group_by=dock_repository").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let arr = json.as_array().unwrap();
+    assert_eq!(arr.len(), 1);
+    assert_eq!(arr[0]["dock_name"], "test-dock");
+    assert_eq!(arr[0]["repo_owner"], "owner1");
+    assert_eq!(arr[0]["repo_name"], "repo1");
+    assert_eq!(arr[0]["total_size"], 3000);
+    assert_eq!(arr[0]["source_size"], 1000);
+    assert_eq!(arr[0]["release_size"], 2000);
+}
+
+#[tokio::test]
+async fn test_storage_analysis_by_dock_with_filter() {
+    let state = setup_test_state().await.unwrap();
+    let (dock_id, _) = setup_storage_test_data(&state).await;
+
+    let app = routes::create_router(state);
+    let response = app
+        .oneshot(Request::builder().uri(format!("/api/stats/storage-analysis?group_by=dock&dock_id={}", dock_id)).body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let arr = json.as_array().unwrap();
+    assert_eq!(arr.len(), 1);
+    assert_eq!(arr[0]["dock_name"], "test-dock");
+    assert_eq!(arr[0]["total_size"], 3000);
 }
