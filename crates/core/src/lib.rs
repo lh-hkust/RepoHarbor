@@ -1,5 +1,6 @@
 pub mod config;
 pub mod db;
+pub mod disk_space;
 pub mod error;
 pub mod git;
 pub mod license;
