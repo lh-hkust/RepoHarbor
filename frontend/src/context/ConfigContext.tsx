@@ -1,14 +1,14 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { api } from '../api';
-import type { Dock, GitRepository, SyncItem, SyncTask, Settings, SchedulerStatus } from '../domain';
+import type { DockListItem, RepositoryListItem, SyncItem, SyncTask, Settings, SchedulerStatus } from '../domain';
 import type { Lang, TranslationKey } from '../i18n';
 import { getTranslator } from '../i18n';
 
 export type View = 'repositories' | 'tasks' | 'settings' | 'storage-stats';
 
 interface ConfigState {
-  docks: Dock[];
-  repositories: GitRepository[];
+  docks: DockListItem[];
+  repositories: RepositoryListItem[];
   syncItems: SyncItem[];
   syncTasks: SyncTask[];
   settings: Settings | null;
@@ -38,8 +38,8 @@ interface ConfigState {
 const ConfigContext = createContext<ConfigState | null>(null);
 
 export function ConfigProvider({ children }: { children: ReactNode }) {
-  const [docks, setDocks] = useState<Dock[]>([]);
-  const [repositories, setRepositories] = useState<GitRepository[]>([]);
+  const [docks, setDocks] = useState<DockListItem[]>([]);
+  const [repositories, setRepositories] = useState<RepositoryListItem[]>([]);
   const [syncItems, setSyncItems] = useState<SyncItem[]>([]);
   const [syncTasks, setSyncTasks] = useState<SyncTask[]>([]);
   const [settings, setSettings] = useState<Settings | null>(null);
