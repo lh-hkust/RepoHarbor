@@ -1,13 +1,13 @@
 ## 1. 后端 — 依赖与基础设施
 
 - [x] 1.1 在 `crates/core/Cargo.toml` 添加 `fs2` crate 依赖；验证 `cargo build` 通过
-- [ ] 1.2 在 `crates/core/src/` 新增 `disk_space.rs` 模块，实现 `get_disk_usage(path: &Path) -> (u64, u64, u64)`（total, used, available）函数；验证编译通过
-- [ ] 1.3 在 `crates/core/src/lib.rs` 注册 `pub mod disk_space;`；验证 `cargo build` 通过
+- [x] 1.2 在 `crates/core/src/` 新增 `disk_space.rs` 模块，实现 `get_disk_usage(path: &Path) -> (u64, u64, u64)`（total, used, available）函数；验证编译通过
+- [x] 1.3 在 `crates/core/src/lib.rs` 注册 `pub mod disk_space;`；验证 `cargo build` 通过
 
 ## 2. 后端 — 错误类型扩展
 
-- [ ] 2.1 在 `crates/core/src/error.rs` 的 `SyncError` 枚举新增 `DiskSpace { required_space: u64, available_space: u64 }` 变体；在 `category()` 返回 `"disk_space"`；验证编译通过
-- [ ] 2.2 添加单元测试：验证 `DiskSpace` 错误的 `category()` 返回 `"disk_space"`；验证 `cargo test` 通过
+- [x] 2.1 在 `crates/core/src/error.rs` 的 `SyncError` 枚举新增 `DiskSpace { required_space: u64, available_space: u64 }` 变体；在 `category()` 返回 `"disk_space"`；验证编译通过
+- [x] 2.2 添加单元测试：验证 `DiskSpace` 错误的 `category()` 返回 `"disk_space"`；验证 `cargo test` 通过
 
 ## 3. 后端 — 同步引擎磁盘空间检查
 
