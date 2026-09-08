@@ -92,7 +92,7 @@ git commit -m "feat: add fs2 crate dependency for disk space queries"
 **Interfaces:**
 - Produces: `DiskUsage` struct, `get_disk_usage()`, `check_disk_space()`, `calculate_changes_size()`
 
-- [ ] **Step 1: Write failing tests for check_disk_space**
+- [x] **Step 1: Write failing tests for check_disk_space**
 
 Create `crates/core/src/disk_space.rs` with test module first:
 ```rust
@@ -227,19 +227,19 @@ mod tests {
 }
 ```
 
-- [ ] **Step 2: Register module in lib.rs**
+- [x] **Step 2: Register module in lib.rs**
 
 In `crates/core/src/lib.rs`, add:
 ```rust
 pub mod disk_space;
 ```
 
-- [ ] **Step 3: Run tests (expect failures — SyncError::DiskSpace not yet defined)**
+- [x] **Step 3: Run tests (expect failures — SyncError::DiskSpace not yet defined)**
 
 Run: `cargo test -p repoharbor-core disk_space`
 Expected: FAIL — `SyncError::DiskSpace` variant doesn't exist yet
 
-- [ ] **Step 4: Commit (tests will pass after Task 3)**
+- [x] **Step 4: Commit (tests will pass after Task 3)**
 
 ```bash
 git add crates/core/src/disk_space.rs crates/core/src/lib.rs
