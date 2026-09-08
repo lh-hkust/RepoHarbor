@@ -5,7 +5,7 @@ import type {
   ChecksumAction, DockEditPreview, DockUpdateResponse,
   ClassifyResponse, ConfigPreviewResult, LogCleanupFilter,
   GithubQuota,
-  StorageStats,
+  StorageStats, StorageAnalysisResponse,
 } from './domain';
 
 const BASE = '/api';
@@ -154,6 +154,14 @@ export const api = {
   getStorageStats: (dockId?: string) => {
     const qs = dockId ? `?dock_id=${encodeURIComponent(dockId)}` : '';
     return req<StorageStats>(`/stats/storage${qs}`);
+  },
+
+  getStorageAnalysis: (params?: { group_by?: string; dock_id?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.group_by) qs.set('group_by', params.group_by);
+    if (params?.dock_id) qs.set('dock_id', params.dock_id);
+    const query = qs.toString();
+    return req<StorageAnalysisResponse>(`/stats/storage-analysis${query ? `?${query}` : ''}`);
   },
 
   // Config (unchanged)

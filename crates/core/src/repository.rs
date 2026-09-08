@@ -69,6 +69,18 @@ pub trait SyncItemRepository: Send + Sync {
         &self,
         dock_id: Option<&str>,
     ) -> Result<StorageBreakdown, DbError>;
+    async fn get_storage_breakdown_by_dock(
+        &self,
+        dock_id: Option<&str>,
+    ) -> Result<Vec<DockStorageBreakdown>, DbError>;
+    async fn get_storage_breakdown_by_repo(
+        &self,
+        dock_id: Option<&str>,
+    ) -> Result<Vec<RepoStorageBreakdown>, DbError>;
+    async fn get_storage_breakdown_by_dock_repo(
+        &self,
+        dock_id: Option<&str>,
+    ) -> Result<Vec<DockRepoStorageBreakdown>, DbError>;
 }
 
 #[async_trait]
