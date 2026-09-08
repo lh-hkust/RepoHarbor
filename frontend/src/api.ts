@@ -6,6 +6,7 @@ import type {
   ClassifyResponse, ConfigPreviewResult, LogCleanupFilter,
   GithubQuota,
   StorageStats, StorageAnalysisResponse,
+  DockListItem, RepositoryListItem,
 } from './domain';
 
 const BASE = '/api';
@@ -24,7 +25,15 @@ async function req<T>(path: string, options?: RequestInit): Promise<T> {
 
 export const api = {
   // Docks
-  listDocks: () => req<Dock[]>('/docks'),
+  listDocks: (params?: { sort_by?: string; sort_order?: string; size_min?: number; size_max?: number }) => {
+    const qs = new URLSearchParams();
+    if (params?.sort_by) qs.set('sort_by', params.sort_by);
+    if (params?.sort_order) qs.set('sort_order', params.sort_order);
+    if (params?.size_min !== undefined) qs.set('size_min', String(params.size_min));
+    if (params?.size_max !== undefined) qs.set('size_max', String(params.size_max));
+    const query = qs.toString();
+    return req<DockListItem[]>(`/docks${query ? `?${query}` : ''}`);
+  },
   createDock: (name: string, root_path: string, naming_strategy?: string) =>
     req<Dock>('/docks', { method: 'POST', body: JSON.stringify({ name, root_path, naming_strategy }) }),
   getDock: (id: string) => req<Dock>(`/docks/${id}`),
@@ -37,9 +46,15 @@ export const api = {
     req<any>(`/docks/${id}/deletion-preview`),
 
   // Repositories
-  listRepositories: (dockId?: string) => {
-    const qs = dockId ? `?dock_id=${encodeURIComponent(dockId)}` : '';
-    return req<GitRepository[]>(`/repositories${qs}`);
+  listRepositories: (dockId?: string, params?: { sort_by?: string; sort_order?: string; size_min?: number; size_max?: number }) => {
+    const qs = new URLSearchParams();
+    if (dockId) qs.set('dock_id', dockId);
+    if (params?.sort_by) qs.set('sort_by', params.sort_by);
+    if (params?.sort_order) qs.set('sort_order', params.sort_order);
+    if (params?.size_min !== undefined) qs.set('size_min', String(params.size_min));
+    if (params?.size_max !== undefined) qs.set('size_max', String(params.size_max));
+    const query = qs.toString();
+    return req<RepositoryListItem[]>(`/repositories${query ? `?${query}` : ''}`);
   },
   createRepository: (url: string) =>
     req<GitRepository>('/repositories', { method: 'POST', body: JSON.stringify({ url }) }),
@@ -53,11 +68,15 @@ export const api = {
     req(`/docks/${dockId}/repositories/${repoId}`, { method: 'DELETE' }),
 
   // Sync Items
-  listSyncItems: (params?: { dock_id?: string; repo_id?: string; status?: string }) => {
+  listSyncItems: (params?: { dock_id?: string; repo_id?: string; status?: string; sort_by?: string; sort_order?: string; size_min?: number; size_max?: number }) => {
     const qs = new URLSearchParams();
     if (params?.dock_id) qs.set('dock_id', params.dock_id);
     if (params?.repo_id) qs.set('repo_id', params.repo_id);
     if (params?.status) qs.set('status', params.status);
+    if (params?.sort_by) qs.set('sort_by', params.sort_by);
+    if (params?.sort_order) qs.set('sort_order', params.sort_order);
+    if (params?.size_min !== undefined) qs.set('size_min', String(params.size_min));
+    if (params?.size_max !== undefined) qs.set('size_max', String(params.size_max));
     const query = qs.toString();
     return req<SyncItem[]>(query ? `/sync-items?${query}` : '/sync-items');
   },

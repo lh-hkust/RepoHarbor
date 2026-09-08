@@ -22,8 +22,8 @@
 
 ## 5. 后端：存储统计增强
 
-- [ ] 5.1 增强 `GET /api/stats/storage` 响应添加 `source_size`、`release_size`、`source_count`、`release_count` 字段，从 DB 按 `item_type` 聚合 `storage_size`，验证 API 测试通过
-- [ ] 5.2 增强 `GET /api/stats/storage?dock_id=<id>` 响应添加同样的 source/release 分类字段，验证 API 测试通过
+- [x] 5.1 增强 `GET /api/stats/storage` 响应添加 `source_size`、`release_size`、`source_count`、`release_count` 字段，从 DB 按 `item_type` 聚合 `storage_size`，验证 API 测试通过
+- [x] 5.2 增强 `GET /api/stats/storage?dock_id=<id>` 响应添加同样的 source/release 分类字段，验证 API 测试通过
 
 ## 6. 前端：列表组件增强
 
