@@ -18,10 +18,10 @@
 
 ## 4. 后端 — 磁盘使用查询 API
 
-- [ ] 4.1 在 `crates/server/src/routes/` 新增 `disk_usage.rs` 模块，定义 `DiskUsageResponse` 和 `DockDiskUsage` 响应结构体；验证编译通过
-- [ ] 4.2 实现 `GET /api/disk-usage` 全局查询 handler：遍历所有 dock，查询各自磁盘使用情况；验证 `cargo build` 通过
-- [ ] 4.3 实现 `GET /api/disk-usage?dock_id=<id>` 单 dock 查询 handler：dock 不存在返回 404；验证 `cargo build` 通过
-- [ ] 4.4 在 `crates/server/src/routes/mod.rs` 注册 disk_usage 路由；验证 API 可访问
+- [x] 4.1 在 `crates/server/src/routes/` 新增 `disk_usage.rs` 模块，定义 `DiskUsageResponse` 和 `DockDiskUsage` 响应结构体；验证编译通过
+- [x] 4.2 实现 `GET /api/disk-usage` 全局查询 handler：遍历所有 dock，查询各自磁盘使用情况；验证 `cargo build` 通过
+- [x] 4.3 实现 `GET /api/disk-usage?dock_id=<id>` 单 dock 查询 handler：dock 不存在返回 404；验证 `cargo build` 通过
+- [x] 4.4 在 `crates/server/src/routes/mod.rs` 注册 disk_usage 路由；验证 API 可访问
 - [ ] 4.5 添加 API 集成测试：全局查询（空数据/有数据）、单 dock 查询（存在/不存在）；验证 `cargo test` 通过
 
 ## 5. 前端 — 磁盘使用展示
