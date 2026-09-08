@@ -335,7 +335,7 @@ git commit -m "feat: add SyncError::DiskSpace variant with category and display"
 **Interfaces:**
 - Produces: `Settings.disk_space_threshold_gb: u32` (default 1)
 
-- [ ] **Step 1: Add field to Settings struct**
+- [x] **Step 1: Add field to Settings struct**
 
 In `crates/core/src/models.rs`, add to `Settings` struct (after `api_quota_threshold`):
 ```rust
@@ -350,7 +350,7 @@ fn default_disk_space_threshold_gb() -> u32 {
 }
 ```
 
-- [ ] **Step 2: Add reading in state.rs (both REPOHARBOR_DATA_DIR and location paths)**
+- [x] **Step 2: Add reading in state.rs (both REPOHARBOR_DATA_DIR and location paths)**
 
 In `crates/server/src/state.rs`, add to both Settings construction blocks (after `api_quota_threshold`):
 ```rust
@@ -360,12 +360,12 @@ In `crates/server/src/state.rs`, add to both Settings construction blocks (after
                     .unwrap_or(1),
 ```
 
-- [ ] **Step 3: Verify build**
+- [x] **Step 3: Verify build**
 
 Run: `cargo build`
 Expected: PASS
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add crates/core/src/models.rs crates/server/src/state.rs
