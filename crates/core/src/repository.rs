@@ -57,11 +57,30 @@ pub trait SyncItemRepository: Send + Sync {
         id: &str,
         status: &str,
         commit: Option<&str>,
+        storage_size: Option<i64>,
     ) -> Result<(), DbError>;
     async fn list_with_frequency(&self) -> Result<Vec<SyncItem>, DbError>;
     async fn update_current_state(&self, id: &str, state: &str) -> Result<(), DbError>;
     async fn mark_dirty(&self, id: &str, old_path: Option<String>) -> Result<(), DbError>;
     async fn clear_dirty(&self, id: &str) -> Result<(), DbError>;
+    async fn get_dock_sizes(&self) -> Result<HashMap<String, i64>, DbError>;
+    async fn get_repo_sizes(&self) -> Result<HashMap<String, i64>, DbError>;
+    async fn get_storage_breakdown(
+        &self,
+        dock_id: Option<&str>,
+    ) -> Result<StorageBreakdown, DbError>;
+    async fn get_storage_breakdown_by_dock(
+        &self,
+        dock_id: Option<&str>,
+    ) -> Result<Vec<DockStorageBreakdown>, DbError>;
+    async fn get_storage_breakdown_by_repo(
+        &self,
+        dock_id: Option<&str>,
+    ) -> Result<Vec<RepoStorageBreakdown>, DbError>;
+    async fn get_storage_breakdown_by_dock_repo(
+        &self,
+        dock_id: Option<&str>,
+    ) -> Result<Vec<DockRepoStorageBreakdown>, DbError>;
 }
 
 #[async_trait]

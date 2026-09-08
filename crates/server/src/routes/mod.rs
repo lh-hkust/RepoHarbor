@@ -128,6 +128,7 @@ pub fn create_router(state: Arc<AppState>) -> Router {
             post(items::config_preview),
         )
         .route("/api/stats/storage", get(stats::get_storage_stats))
+        .route("/api/stats/storage-analysis", get(stats::get_storage_analysis))
         .route("/api/scheduler/status", get(scheduler::get_status))
         .route("/api/scheduler/toggle", post(scheduler::toggle))
         .route("/api/github/quota", get(quota::get_quota))

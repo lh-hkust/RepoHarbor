@@ -1,0 +1,17 @@
+{
+  "change": "storage-space-analysis",
+  "phase": "design",
+  "mode": "compact",
+  "canonical_spec": "openspec",
+  "generated_by": "comet-handoff.sh",
+  "context_hash": "f8b1d4e7783e036b993aa5b70088570284eb95e498fab67f47267561d94d9416",
+  "files": [
+    { "path": "openspec/changes/storage-space-analysis/proposal.md", "sha256": "087e08e52938cc159066a0de9cbdd89464d01e37ce3390cc8acc4e1157332aa2" },
+    { "path": "openspec/changes/storage-space-analysis/design.md", "sha256": "3c58672c45f34f9a09b9f193c4d9f1a6cd77cb26fc6c5a081bf58213d8b8152f" },
+    { "path": "openspec/changes/storage-space-analysis/tasks.md", "sha256": "4126dffbf1841709ed9dc7a1f1368b122fdae51e6ff623f706fa62b4110c2d84" },
+    { "path": "openspec/changes/storage-space-analysis/specs/storage-space-analysis/spec.md", "sha256": "decbdfcf015e86015faa9e7777811067f255139f99f89bfd1c8f68acc9cc2075" },
+    { "path": "openspec/changes/storage-space-analysis/specs/storage-stats-dashboard/spec.md", "sha256": "b56ea0999b3fba528db37b927b723eb91e5cef968f33a1dca075663011806657" },
+    { "path": "openspec/changes/storage-space-analysis/specs/sync-engine/spec.md", "sha256": "d84e8992196bbeceee9bc02f2cc4b7ba945b3fa9025e5632fc482ed492511acc" },
+    { "path": "openspec/changes/storage-space-analysis/specs/web-ui/spec.md", "sha256": "afd9004dfb27cc783c6da0a070aa61e8f7ab1c7f1b64aa8d650ed62c3545755a" }
+  ]
+}

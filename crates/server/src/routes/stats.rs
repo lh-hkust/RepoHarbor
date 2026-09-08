@@ -4,6 +4,7 @@ use axum::{
     extract::{Query, State},
     Json,
 };
+use chrono::Utc;
 use repoharbor_core::models::ItemFilter;
 use repoharbor_core::paths;
 use serde::{Deserialize, Serialize};
@@ -18,6 +19,10 @@ pub struct DockStorageStats {
     pub files_count: u64,
     pub total_size: u64,
     pub last_synced_at: Option<String>,
+    pub source_size: i64,
+    pub release_size: i64,
+    pub source_count: i64,
+    pub release_count: i64,
 }
 
 #[derive(Serialize)]
@@ -28,6 +33,11 @@ pub struct StorageStatsResponse {
     pub total_size: u64,
     pub cache_size: u64,
     pub docks: Vec<DockStorageStats>,
+    pub source_size: i64,
+    pub release_size: i64,
+    pub source_count: i64,
+    pub release_count: i64,
+    pub scanned_at: String,
 }
 
 #[derive(Deserialize)]
@@ -62,6 +72,8 @@ pub async fn get_storage_stats(
             paths::count_files_and_size_unbounded(&dock_path)
         }).await.unwrap_or((0, 0));
 
+        let breakdown = state.sync_item_repo.get_storage_breakdown(Some(&dock_id)).await?;
+
         let dock_stats = DockStorageStats {
             dock_id: dock.id.clone(),
             dock_name: dock.name.clone(),
@@ -69,6 +81,10 @@ pub async fn get_storage_stats(
             files_count,
             total_size,
             last_synced_at,
+            source_size: breakdown.source_size,
+            release_size: breakdown.release_size,
+            source_count: breakdown.source_count,
+            release_count: breakdown.release_count,
         };
 
         return Ok(Json(StorageStatsResponse {
@@ -78,6 +94,11 @@ pub async fn get_storage_stats(
             total_size,
             cache_size: 0,
             docks: vec![dock_stats],
+            source_size: breakdown.source_size,
+            release_size: breakdown.release_size,
+            source_count: breakdown.source_count,
+            release_count: breakdown.release_count,
+            scanned_at: Utc::now().to_rfc3339(),
         }));
     }
 
@@ -104,6 +125,8 @@ pub async fn get_storage_stats(
             paths::count_files_and_size_unbounded(&dock_path)
         }).await.unwrap_or((0, 0));
 
+        let dock_breakdown = state.sync_item_repo.get_storage_breakdown(Some(&dock.id)).await?;
+
         total_files += files_count;
         total_size += size;
         total_sync_items += sync_items_count;
@@ -115,6 +138,10 @@ pub async fn get_storage_stats(
             files_count,
             total_size: size,
             last_synced_at,
+            source_size: dock_breakdown.source_size,
+            release_size: dock_breakdown.release_size,
+            source_count: dock_breakdown.source_count,
+            release_count: dock_breakdown.release_count,
         });
     }
 
@@ -123,6 +150,8 @@ pub async fn get_storage_stats(
         paths::count_files_and_size_unbounded(&cache_dir).1
     }).await.unwrap_or(0);
 
+    let global_breakdown = state.sync_item_repo.get_storage_breakdown(None).await?;
+
     Ok(Json(StorageStatsResponse {
         total_docks: docks.len(),
         total_sync_items,
@@ -130,5 +159,143 @@ pub async fn get_storage_stats(
         total_size,
         cache_size,
         docks: dock_stats_list,
+        source_size: global_breakdown.source_size,
+        release_size: global_breakdown.release_size,
+        source_count: global_breakdown.source_count,
+        release_count: global_breakdown.release_count,
+        scanned_at: Utc::now().to_rfc3339(),
     }))
+}
+
+#[derive(Serialize)]
+pub struct StorageAnalysisGlobal {
+    pub total_size: i64,
+    pub source_size: i64,
+    pub release_size: i64,
+    pub source_count: i64,
+    pub release_count: i64,
+}
+
+#[derive(Serialize)]
+pub struct StorageAnalysisDockItem {
+    pub dock_id: String,
+    pub dock_name: String,
+    pub total_size: i64,
+    pub source_size: i64,
+    pub release_size: i64,
+    pub source_count: i64,
+    pub release_count: i64,
+}
+
+#[derive(Serialize)]
+pub struct StorageAnalysisRepoItem {
+    pub repo_id: String,
+    pub repo_owner: String,
+    pub repo_name: String,
+    pub total_size: i64,
+    pub source_size: i64,
+    pub release_size: i64,
+    pub source_count: i64,
+    pub release_count: i64,
+}
+
+#[derive(Serialize)]
+pub struct StorageAnalysisDockRepoItem {
+    pub dock_id: String,
+    pub dock_name: String,
+    pub repo_id: String,
+    pub repo_owner: String,
+    pub repo_name: String,
+    pub total_size: i64,
+    pub source_size: i64,
+    pub release_size: i64,
+}
+
+#[derive(Deserialize)]
+pub struct StorageAnalysisQuery {
+    pub group_by: Option<String>,
+    pub dock_id: Option<String>,
+}
+
+pub async fn get_storage_analysis(
+    State(state): State<Arc<AppState>>,
+    Query(query): Query<StorageAnalysisQuery>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let dock_id = query.dock_id.as_deref();
+
+    match query.group_by.as_deref() {
+        Some("dock") => {
+            let rows = state
+                .sync_item_repo
+                .get_storage_breakdown_by_dock(dock_id)
+                .await?;
+            let items: Vec<StorageAnalysisDockItem> = rows
+                .into_iter()
+                .map(|r| StorageAnalysisDockItem {
+                    dock_id: r.dock_id,
+                    dock_name: r.dock_name,
+                    total_size: r.total_size,
+                    source_size: r.source_size,
+                    release_size: r.release_size,
+                    source_count: r.source_count,
+                    release_count: r.release_count,
+                })
+                .collect();
+            Ok(Json(serde_json::to_value(items).unwrap()))
+        }
+        Some("repository") => {
+            let rows = state
+                .sync_item_repo
+                .get_storage_breakdown_by_repo(dock_id)
+                .await?;
+            let items: Vec<StorageAnalysisRepoItem> = rows
+                .into_iter()
+                .map(|r| StorageAnalysisRepoItem {
+                    repo_id: r.repo_id,
+                    repo_owner: r.repo_owner,
+                    repo_name: r.repo_name,
+                    total_size: r.total_size,
+                    source_size: r.source_size,
+                    release_size: r.release_size,
+                    source_count: r.source_count,
+                    release_count: r.release_count,
+                })
+                .collect();
+            Ok(Json(serde_json::to_value(items).unwrap()))
+        }
+        Some("dock_repository") => {
+            let rows = state
+                .sync_item_repo
+                .get_storage_breakdown_by_dock_repo(dock_id)
+                .await?;
+            let items: Vec<StorageAnalysisDockRepoItem> = rows
+                .into_iter()
+                .map(|r| StorageAnalysisDockRepoItem {
+                    dock_id: r.dock_id,
+                    dock_name: r.dock_name,
+                    repo_id: r.repo_id,
+                    repo_owner: r.repo_owner,
+                    repo_name: r.repo_name,
+                    total_size: r.total_size,
+                    source_size: r.source_size,
+                    release_size: r.release_size,
+                })
+                .collect();
+            Ok(Json(serde_json::to_value(items).unwrap()))
+        }
+        _ => {
+            let breakdown = state
+                .sync_item_repo
+                .get_storage_breakdown(dock_id)
+                .await?;
+            let global = StorageAnalysisGlobal {
+                total_size: breakdown.total_size,
+                source_size: breakdown.source_size,
+                release_size: breakdown.release_size,
+                source_count: breakdown.source_count,
+                release_count: breakdown.release_count,
+            };
+            Ok(Json(serde_json::to_value(global).unwrap()))
+        }
+    }
 }
