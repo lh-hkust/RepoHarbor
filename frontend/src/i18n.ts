@@ -377,6 +377,16 @@ export const translations = {
     storageTotalSize: 'Total Size',
     storageCacheSize: 'Cache Size',
     storageNoDocks: 'No docks configured',
+    storageNoDocksHint: 'Create a dock to see storage statistics',
+    storageOverview: 'Storage Overview',
+    storageDiskUsage: 'Disk Usage',
+    storageCacheDir: 'Cache Directory',
+    storageAvailable: 'Available',
+    storageUsed: 'Used',
+    storagePath: 'Path',
+    storageRefresh: 'Refresh',
+    storageItems: 'Items',
+    storageFiles: 'Files',
 
     // Disk usage
     diskUsageTitle: 'Disk Usage',
@@ -762,6 +772,16 @@ export const translations = {
     storageTotalSize: '总占用',
     storageCacheSize: '缓存占用',
     storageNoDocks: '暂无渡口',
+    storageNoDocksHint: '创建 Dock 以查看存储统计',
+    storageOverview: '存储概览',
+    storageDiskUsage: '磁盘使用',
+    storageCacheDir: '缓存目录',
+    storageAvailable: '可用',
+    storageUsed: '已用',
+    storagePath: '路径',
+    storageRefresh: '刷新',
+    storageItems: '项目',
+    storageFiles: '文件',
 
     // 磁盘使用
     diskUsageTitle: '磁盘使用',
