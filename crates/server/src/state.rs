@@ -118,6 +118,10 @@ impl AppState {
                     .get("api_quota_threshold")
                     .and_then(|v| v.parse().ok())
                     .unwrap_or(5),
+                disk_space_threshold_gb: settings_map
+                    .get("disk_space_threshold_gb")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(1),
             };
 
             let cache_dir = data_dir.join("cache");
@@ -211,6 +215,10 @@ impl AppState {
                 .get("api_quota_threshold")
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(5),
+            disk_space_threshold_gb: settings_map
+                .get("disk_space_threshold_gb")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(1),
         };
 
         let needs_migration = match (&settings.db_path, &location.db_path) {
