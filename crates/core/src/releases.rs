@@ -26,6 +26,72 @@ pub struct GitHubAsset {
     pub size: u64,
 }
 
+#[derive(Deserialize)]
+struct GitHubRepoInfo {
+    size: u64,
+}
+
+pub async fn fetch_repo_size(
+    owner: &str,
+    repo: &str,
+    proxy: Option<&str>,
+    quota_tracker: QuotaTracker,
+) -> Result<u64, SyncError> {
+    let client = build_client(proxy)?;
+    let url = format!("https://api.github.com/repos/{}/{}", owner, repo);
+    let resp = client
+        .get(&url)
+        .header("User-Agent", "RepoHarbor")
+        .header("Accept", "application/vnd.github+json")
+        .send()
+        .await
+        .map_err(|e| SyncError::Network(format!("GitHub API request failed: {}", e)))?;
+
+    let status = resp.status();
+    if status.as_u16() == 404 {
+        return Err(SyncError::NotFound(format!(
+            "Repository {}/{} not found",
+            owner, repo
+        )));
+    }
+    if status.as_u16() == 429 {
+        quota_tracker.update_from_headers(resp.headers());
+        let reset_at = parse_reset_at_from_headers(resp.headers());
+        return Err(SyncError::ApiRateLimit { reset_at });
+    }
+    if status.as_u16() == 403 {
+        quota_tracker.update_from_headers(resp.headers());
+        let remaining = resp
+            .headers()
+            .get("x-ratelimit-remaining")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("0");
+        if remaining == "0" {
+            let reset_at = parse_reset_at_from_headers(resp.headers());
+            return Err(SyncError::ApiRateLimit { reset_at });
+        }
+        return Err(SyncError::Auth(format!("GitHub API 403: {}", owner)));
+    }
+    if status.is_server_error() {
+        return Err(SyncError::Network(format!(
+            "GitHub API server error: {}",
+            status
+        )));
+    }
+    if !status.is_success() {
+        return Err(SyncError::Other(anyhow::anyhow!(
+            "GitHub API error: {}",
+            status
+        )));
+    }
+    quota_tracker.update_from_headers(resp.headers());
+    let info: GitHubRepoInfo = resp
+        .json()
+        .await
+        .map_err(|e| SyncError::Other(anyhow::anyhow!("Failed to parse repo info: {}", e)))?;
+    Ok(info.size * 1024)
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct ReleaseManifest {
     pub files: Vec<ManifestEntry>,
