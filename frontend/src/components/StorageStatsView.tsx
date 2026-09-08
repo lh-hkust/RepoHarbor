@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { api } from '../api';
 import { useConfig } from '../context/ConfigContext';
-import type { StorageStats, DockStorageStats } from '../domain';
+import { DiskUsageBar } from './DiskUsageBar';
+import type { StorageStats, DockStorageStats, DiskUsageResponse } from '../domain';
 
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -16,12 +17,16 @@ export function StorageStatsView() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [expandedDock, setExpandedDock] = useState<string | null>(null);
+  const [diskUsage, setDiskUsage] = useState<DiskUsageResponse | null>(null);
 
   useEffect(() => {
     api.getStorageStats()
       .then(setStats)
       .catch(e => setError(e.message))
       .finally(() => setLoading(false));
+    api.getDiskUsage()
+      .then(setDiskUsage)
+      .catch(() => {});
   }, []);
 
   if (loading) return <div className="storage-stats-view"><p>{t('loading')}</p></div>;
@@ -72,6 +77,14 @@ export function StorageStatsView() {
                   <span>{t('lastSynced')}: {new Date(dock.last_synced_at).toLocaleString()}</span>
                 )}
               </div>
+              {diskUsage?.docks.find(d => d.dock_id === dock.dock_id) && (
+                <div className="mt-2">
+                  <DiskUsageBar
+                    usage={diskUsage.docks.find(d => d.dock_id === dock.dock_id)!}
+                    label={t('diskUsageTitle')}
+                  />
+                </div>
+              )}
             </div>
           ))}
         </div>
