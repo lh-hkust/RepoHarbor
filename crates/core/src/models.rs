@@ -218,6 +218,8 @@ pub struct Settings {
     pub auto_start: Option<bool>,
     #[serde(default = "default_api_quota_threshold")]
     pub api_quota_threshold: u32,
+    #[serde(default = "default_disk_space_threshold_gb")]
+    pub disk_space_threshold_gb: u64,
 }
 
 fn default_log_retention_days() -> u32 {
@@ -231,6 +233,9 @@ fn default_log_auto_cleanup_interval() -> u32 {
 }
 fn default_api_quota_threshold() -> u32 {
     5
+}
+fn default_disk_space_threshold_gb() -> u64 {
+    1
 }
 
 impl Default for Settings {
@@ -256,6 +261,7 @@ impl Default for Settings {
             listen_port: None,
             auto_start: None,
             api_quota_threshold: 5,
+            disk_space_threshold_gb: 1,
         }
     }
 }
