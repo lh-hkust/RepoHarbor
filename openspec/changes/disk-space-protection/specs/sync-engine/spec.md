@@ -21,3 +21,9 @@
 - **WHEN** 同步引擎在 clone 和 apply 阶段检查磁盘空间
 - **AND** 剩余空间充足
 - **THEN** 系统正常执行同步流程，不产生额外错误
+
+#### Scenario: 非 GitHub 仓库跳过 clone 阶段磁盘空间检查
+
+- **WHEN** 同步引擎进入 clone 阶段，且仓库平台不是 GitHub
+- **THEN** 系统跳过 clone 阶段磁盘空间检查
+- **AND** 仅在 apply 阶段执行磁盘空间检查
