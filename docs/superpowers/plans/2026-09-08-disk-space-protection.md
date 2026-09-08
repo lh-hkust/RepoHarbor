@@ -256,7 +256,7 @@ git commit -m "feat: add disk_space module with get_disk_usage, check_disk_space
 **Interfaces:**
 - Produces: `SyncError::DiskSpace { required_space: u64, available_space: u64 }`, `category() -> "disk_space"`
 
-- [ ] **Step 1: Write failing test for DiskSpace category**
+- [x] **Step 1: Write failing test for DiskSpace category**
 
 In `crates/core/src/error.rs`, add to the test module (or create one):
 ```rust
@@ -286,12 +286,12 @@ mod tests {
 }
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `cargo test -p repoharbor-core error::tests`
 Expected: FAIL — `DiskSpace` variant doesn't exist
 
-- [ ] **Step 3: Add DiskSpace variant to SyncError**
+- [x] **Step 3: Add DiskSpace variant to SyncError**
 
 In `crates/core/src/error.rs`, add variant after `ApiRateLimit`:
 ```rust
@@ -307,17 +307,17 @@ And add to `category()` match:
             Self::DiskSpace { .. } => "disk_space",
 ```
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `cargo test -p repoharbor-core error`
 Expected: PASS
 
-- [ ] **Step 5: Run disk_space tests (should now pass too)**
+- [x] **Step 5: Run disk_space tests (should now pass too)**
 
 Run: `cargo test -p repoharbor-core disk_space`
 Expected: PASS
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add crates/core/src/error.rs
