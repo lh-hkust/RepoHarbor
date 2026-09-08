@@ -377,6 +377,13 @@ export const translations = {
     storageTotalSize: 'Total Size',
     storageCacheSize: 'Cache Size',
     storageNoDocks: 'No docks configured',
+
+    // Disk usage
+    diskUsageTitle: 'Disk Usage',
+    diskUsageAvailable: 'free',
+    diskUsageUsed: 'Used',
+    diskUsageTotal: 'Total',
+    diskUsageLowSpaceWarning: 'Low disk space',
   },
 
   zh: {
@@ -755,6 +762,13 @@ export const translations = {
     storageTotalSize: '总占用',
     storageCacheSize: '缓存占用',
     storageNoDocks: '暂无渡口',
+
+    // 磁盘使用
+    diskUsageTitle: '磁盘使用',
+    diskUsageAvailable: '可用',
+    diskUsageUsed: '已用',
+    diskUsageTotal: '总量',
+    diskUsageLowSpaceWarning: '磁盘空间不足',
   },
 } as const;
 
