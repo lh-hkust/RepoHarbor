@@ -5,6 +5,7 @@ import type {
   ChecksumAction, DockEditPreview, DockUpdateResponse,
   ClassifyResponse, ConfigPreviewResult, LogCleanupFilter,
   GithubQuota,
+  StorageStats,
 } from './domain';
 
 const BASE = '/api';
@@ -148,6 +149,12 @@ export const api = {
   systemValidate: (path: string) => req<ValidateResponse>('/fs/system-validate', { method: 'POST', body: JSON.stringify({ path }) }),
   systemMkdir: (path: string) => req<{ status: string }>('/fs/system-mkdir', { method: 'POST', body: JSON.stringify({ path }) }),
   systemCanonical: (path: string) => req<{ path: string }>(`/fs/system-canonical?path=${encodeURIComponent(path)}`),
+
+  // Storage stats
+  getStorageStats: (dockId?: string) => {
+    const qs = dockId ? `?dock_id=${encodeURIComponent(dockId)}` : '';
+    return req<StorageStats>(`/stats/storage${qs}`);
+  },
 
   // Config (unchanged)
   getConfig: () => req<any>('/config'),

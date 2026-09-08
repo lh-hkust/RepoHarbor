@@ -368,6 +368,15 @@ export const translations = {
     quotaLowWarning: 'Low quota',
     refresh: 'Refresh',
     quotaRecoveryNote: 'Quota will recover after reset time',
+
+    // Storage stats
+    navStorageStats: 'Storage',
+    storageStatsTitle: 'Storage Statistics',
+    storageTotalDocks: 'Docks',
+    storageTotalFiles: 'Total Files',
+    storageTotalSize: 'Total Size',
+    storageCacheSize: 'Cache Size',
+    storageNoDocks: 'No docks configured',
   },
 
   zh: {
@@ -737,6 +746,15 @@ export const translations = {
     quotaLowWarning: '配额不足',
     refresh: '刷新',
     quotaRecoveryNote: '配额将在重置时间后恢复',
+
+    // 存储统计
+    navStorageStats: '存储统计',
+    storageStatsTitle: '存储统计',
+    storageTotalDocks: '渡口数',
+    storageTotalFiles: '总文件数',
+    storageTotalSize: '总占用',
+    storageCacheSize: '缓存占用',
+    storageNoDocks: '暂无渡口',
   },
 } as const;
 
