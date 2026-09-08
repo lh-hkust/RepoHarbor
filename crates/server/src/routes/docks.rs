@@ -98,6 +98,7 @@ pub async fn update_dock(
                     dock_id: Some(id.clone()),
                     repo_id: None,
                     status: None,
+                    ..Default::default()
                 },
             )
             .await
@@ -135,6 +136,7 @@ pub async fn update_dock(
             dock_id: Some(id.clone()),
             repo_id: None,
             status: None,
+            ..Default::default()
         },
     )
     .await?;
@@ -369,6 +371,7 @@ pub async fn dock_edit_preview(
             dock_id: Some(id.clone()),
             repo_id: None,
             status: None,
+            ..Default::default()
         },
     )
     .await?;
@@ -480,6 +483,7 @@ pub async fn delete_dock(
             dock_id: Some(id.clone()),
             repo_id: None,
             status: None,
+            ..Default::default()
         },
     )
     .await?;
@@ -548,6 +552,7 @@ pub async fn dock_deletion_preview(
             dock_id: Some(id.clone()),
             repo_id: None,
             status: None,
+            ..Default::default()
         },
     )
     .await?;
