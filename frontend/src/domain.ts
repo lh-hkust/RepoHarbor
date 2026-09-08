@@ -268,3 +268,20 @@ export interface StorageStats {
   cache_size: number;
   docks: DockStorageStats[];
 }
+
+export interface DiskUsage {
+  total_bytes: number;
+  used_bytes: number;
+  available_bytes: number;
+}
+
+export interface DockDiskUsage extends DiskUsage {
+  dock_id: string;
+  dock_name: string;
+  root_path: string;
+}
+
+export interface DiskUsageResponse extends DiskUsage {
+  docks: DockDiskUsage[];
+  cache: DiskUsage;
+}
