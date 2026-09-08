@@ -739,7 +739,7 @@ git commit -m "feat: add GET /api/disk-usage endpoint for disk usage queries"
 **Interfaces:**
 - Produces: `DiskUsage`, `DockDiskUsage`, `DiskUsageResponse` interfaces, `getDiskUsage()` function
 
-- [ ] **Step 1: Add interfaces to domain.ts**
+- [x] **Step 1: Add interfaces to domain.ts**
 
 In `frontend/src/domain.ts`, add:
 ```typescript
@@ -761,7 +761,7 @@ export interface DiskUsageResponse extends DiskUsage {
 }
 ```
 
-- [ ] **Step 2: Add API function to api.ts**
+- [x] **Step 2: Add API function to api.ts**
 
 In `frontend/src/api.ts`, add:
 ```typescript
@@ -780,12 +780,12 @@ Also add the import for `DiskUsageResponse`:
 import type { DiskUsageResponse } from './domain';
 ```
 
-- [ ] **Step 3: Verify TypeScript compilation**
+- [x] **Step 3: Verify TypeScript compilation**
 
 Run: `cd frontend && npx tsc --noEmit`
 Expected: PASS (or use `npm run build` if available)
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add frontend/src/domain.ts frontend/src/api.ts
