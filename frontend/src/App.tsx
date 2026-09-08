@@ -4,6 +4,7 @@ import { Sidebar } from './components/Sidebar';
 import { RepositoryView } from './components/RepositoryView';
 import { TaskHistoryView } from './components/TaskHistoryView';
 import { SettingsView } from './components/SettingsView';
+import { StorageStatsView } from './components/StorageStatsView';
 import { SetupWizard } from './components/SetupWizard';
 import { Toast } from './components/Toast';
 import './styles/theme.css';
@@ -25,6 +26,7 @@ function AppInner() {
         {view === 'repositories' && <RepositoryView onToast={setToast} />}
         {view === 'tasks' && <TaskHistoryView />}
         {view === 'settings' && <SettingsView onToast={setToast} />}
+        {view === 'storage-stats' && <StorageStatsView />}
       </main>
       {toast && <Toast {...toast} onDismiss={() => setToast(null)} />}
       {showWizard && shouldShowWizard && (

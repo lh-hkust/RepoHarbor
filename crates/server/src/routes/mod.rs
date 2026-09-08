@@ -8,6 +8,7 @@ pub mod items;
 pub mod quota;
 pub mod releases;
 pub mod repositories;
+pub mod stats;
 pub mod roots;
 pub mod scheduler;
 pub mod settings;
@@ -126,6 +127,7 @@ pub fn create_router(state: Arc<AppState>) -> Router {
             "/api/sync-items/:id/config-preview",
             post(items::config_preview),
         )
+        .route("/api/stats/storage", get(stats::get_storage_stats))
         .route("/api/scheduler/status", get(scheduler::get_status))
         .route("/api/scheduler/toggle", post(scheduler::toggle))
         .route("/api/github/quota", get(quota::get_quota))
