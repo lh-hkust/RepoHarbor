@@ -231,9 +231,15 @@ pub async fn get_storage_overview(
 pub async fn trigger_snapshot(
     State(state): State<Arc<AppState>>,
 ) -> Result<axum::http::StatusCode, ApiError> {
-    if state.snapshot_in_progress.load(Ordering::SeqCst) {
+    let acquired = state
+        .snapshot_in_progress
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .is_ok();
+
+    if !acquired {
         return Err(ApiError::Conflict("snapshot already in progress".to_string()));
     }
+
     let snapshot_state = state.clone();
     tokio::spawn(async move {
         crate::snapshot::collect_snapshot(&snapshot_state).await;

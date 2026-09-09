@@ -7,8 +7,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 pub async fn collect_snapshot(state: &AppState) {
-    state.snapshot_in_progress.store(true, Ordering::SeqCst);
-
     let _guard = SnapshotGuard::new(state);
 
     if state.shutdown_flag.load(Ordering::SeqCst) {
@@ -136,6 +134,18 @@ pub async fn collect_snapshot(state: &AppState) {
     *state.last_snapshot_at.lock().unwrap() = Some(std::time::Instant::now());
 }
 
+async fn try_collect_snapshot(state: &AppState) {
+    let acquired = state
+        .snapshot_in_progress
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .is_ok();
+    if !acquired {
+        tracing::info!("snapshot: already in progress, skipping scheduled collection");
+        return;
+    }
+    collect_snapshot(state).await;
+}
+
 pub async fn spawn_snapshot_task(state: Arc<AppState>, shutdown_flag: Arc<std::sync::atomic::AtomicBool>) {
     let has_snapshot = state.storage_snapshot_repo.has_any_snapshot().await.unwrap_or(false);
 
@@ -144,7 +154,7 @@ pub async fn spawn_snapshot_task(state: Arc<AppState>, shutdown_flag: Arc<std::s
             _ = tokio::time::sleep(Duration::from_secs(30)) => {}
             _ = wait_for_shutdown(&shutdown_flag) => { return; }
         }
-        collect_snapshot(&state).await;
+        try_collect_snapshot(&state).await;
     } else {
         let now = chrono::Utc::now();
         let next_midnight = now
@@ -160,7 +170,7 @@ pub async fn spawn_snapshot_task(state: Arc<AppState>, shutdown_flag: Arc<std::s
             _ = tokio::time::sleep(duration_until_midnight.to_std().unwrap_or(Duration::from_secs(86400))) => {}
             _ = wait_for_shutdown(&shutdown_flag) => { return; }
         }
-        collect_snapshot(&state).await;
+        try_collect_snapshot(&state).await;
     }
 
     let mut interval = tokio::time::interval(Duration::from_secs(86400));
@@ -172,7 +182,7 @@ pub async fn spawn_snapshot_task(state: Arc<AppState>, shutdown_flag: Arc<std::s
                 if shutdown_flag.load(Ordering::SeqCst) {
                     break;
                 }
-                collect_snapshot(&state).await;
+                try_collect_snapshot(&state).await;
             }
             _ = wait_for_shutdown(&shutdown_flag) => { break; }
         }
