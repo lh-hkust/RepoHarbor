@@ -2,12 +2,13 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use repoharbor_core::db::migration::Migrator;
 use repoharbor_core::db::repository::{
-    ConfigRepo, DestinationRepo, DockRepo, GitRepoRepo, SettingsRepo, SyncItemRepo, SyncTaskRepo,
+    ConfigRepo, DestinationRepo, DockRepo, GitRepoRepo, SettingsRepo, StorageSnapshotRepo,
+    SyncItemRepo, SyncTaskRepo,
 };
 use repoharbor_core::models::*;
 use repoharbor_core::repository::{
     ConfigRepository, DestinationRepository, DockRepository, GitRepoRepository, SettingsRepository,
-    SyncItemRepository, SyncTaskRepository,
+    StorageSnapshotRepository, SyncItemRepository, SyncTaskRepository,
 };
 use repoharbor_server::routes;
 use repoharbor_server::state::AppState;
@@ -35,7 +36,9 @@ async fn setup_test_state() -> Result<Arc<AppState>, Box<dyn std::error::Error>>
     let config_repo: Arc<dyn ConfigRepository> = Arc::new(ConfigRepo::new(db_conn.clone()));
     let destination_repo: Arc<dyn DestinationRepository> =
         Arc::new(DestinationRepo::new(db_conn.clone()));
-    let settings_repo: Arc<dyn SettingsRepository> = Arc::new(SettingsRepo::new(db_conn));
+    let settings_repo: Arc<dyn SettingsRepository> = Arc::new(SettingsRepo::new(db_conn.clone()));
+    let storage_snapshot_repo: Arc<dyn StorageSnapshotRepository> =
+        Arc::new(StorageSnapshotRepo::new(db_conn));
 
     let cache_dir = tempfile::tempdir()?.keep();
     let settings = Arc::new(RwLock::new(Settings::default()));
@@ -64,6 +67,7 @@ async fn setup_test_state() -> Result<Arc<AppState>, Box<dyn std::error::Error>>
         config_repo,
         destination_repo,
         settings_repo,
+        storage_snapshot_repo,
         preview_cache,
         settings,
         cache_dir,
@@ -93,13 +97,15 @@ async fn test_global_stats_empty() {
     let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(json["total_docks"], 0);
+    assert_eq!(json["total_repos"], 0);
     assert_eq!(json["total_sync_items"], 0);
-    assert_eq!(json["total_files"], 0);
-    assert_eq!(json["total_size"], 0);
-    assert_eq!(json["source_size"], 0);
-    assert_eq!(json["release_size"], 0);
-    assert_eq!(json["source_count"], 0);
-    assert_eq!(json["release_count"], 0);
+    assert_eq!(json["dock_path_size"]["files_count"], 0);
+    assert_eq!(json["dock_path_size"]["total_size"], 0);
+    assert_eq!(json["sync_items_size"]["total"], 0);
+    assert_eq!(json["sync_items_size"]["source_size"], 0);
+    assert_eq!(json["sync_items_size"]["release_size"], 0);
+    assert_eq!(json["sync_items_size"]["source_count"], 0);
+    assert_eq!(json["sync_items_size"]["release_count"], 0);
     assert!(json["scanned_at"].is_string());
 }
 
@@ -126,12 +132,12 @@ async fn test_global_stats_with_dock() {
     let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(json["total_docks"], 1);
-    assert_eq!(json["total_files"], 2);
-    assert_eq!(json["total_size"], 11);
-    assert_eq!(json["source_size"], 0);
-    assert_eq!(json["release_size"], 0);
-    assert_eq!(json["source_count"], 0);
-    assert_eq!(json["release_count"], 0);
+    assert_eq!(json["dock_path_size"]["files_count"], 2);
+    assert_eq!(json["dock_path_size"]["total_size"], 11);
+    assert_eq!(json["sync_items_size"]["source_size"], 0);
+    assert_eq!(json["sync_items_size"]["release_size"], 0);
+    assert_eq!(json["sync_items_size"]["source_count"], 0);
+    assert_eq!(json["sync_items_size"]["release_count"], 0);
     assert!(json["scanned_at"].is_string());
 }
 
@@ -171,12 +177,12 @@ async fn test_single_dock_stats() {
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(json["total_docks"], 1);
     assert_eq!(json["docks"][0]["dock_name"], "my-dock");
-    assert_eq!(json["docks"][0]["files_count"], 1);
-    assert_eq!(json["docks"][0]["total_size"], 3);
-    assert_eq!(json["docks"][0]["source_size"], 0);
-    assert_eq!(json["docks"][0]["release_size"], 0);
-    assert_eq!(json["docks"][0]["source_count"], 0);
-    assert_eq!(json["docks"][0]["release_count"], 0);
+    assert_eq!(json["docks"][0]["dock_path_size"]["files_count"], 1);
+    assert_eq!(json["docks"][0]["dock_path_size"]["total_size"], 3);
+    assert_eq!(json["docks"][0]["sync_items_size"]["source_size"], 0);
+    assert_eq!(json["docks"][0]["sync_items_size"]["release_size"], 0);
+    assert_eq!(json["docks"][0]["sync_items_size"]["source_count"], 0);
+    assert_eq!(json["docks"][0]["sync_items_size"]["release_count"], 0);
     assert!(json["scanned_at"].is_string());
 }
 
@@ -194,14 +200,14 @@ async fn test_storage_stats_with_breakdown() {
     assert_eq!(response.status(), StatusCode::OK);
     let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(json["source_size"], 1000);
-    assert_eq!(json["release_size"], 2000);
-    assert_eq!(json["source_count"], 1);
-    assert_eq!(json["release_count"], 1);
-    assert_eq!(json["docks"][0]["source_size"], 1000);
-    assert_eq!(json["docks"][0]["release_size"], 2000);
-    assert_eq!(json["docks"][0]["source_count"], 1);
-    assert_eq!(json["docks"][0]["release_count"], 1);
+    assert_eq!(json["sync_items_size"]["source_size"], 1000);
+    assert_eq!(json["sync_items_size"]["release_size"], 2000);
+    assert_eq!(json["sync_items_size"]["source_count"], 1);
+    assert_eq!(json["sync_items_size"]["release_count"], 1);
+    assert_eq!(json["docks"][0]["sync_items_size"]["source_size"], 1000);
+    assert_eq!(json["docks"][0]["sync_items_size"]["release_size"], 2000);
+    assert_eq!(json["docks"][0]["sync_items_size"]["source_count"], 1);
+    assert_eq!(json["docks"][0]["sync_items_size"]["release_count"], 1);
     assert!(json["scanned_at"].is_string());
 }
 
@@ -219,14 +225,14 @@ async fn test_global_storage_stats_with_breakdown() {
     assert_eq!(response.status(), StatusCode::OK);
     let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(json["source_size"], 1000);
-    assert_eq!(json["release_size"], 2000);
-    assert_eq!(json["source_count"], 1);
-    assert_eq!(json["release_count"], 1);
-    assert_eq!(json["docks"][0]["source_size"], 1000);
-    assert_eq!(json["docks"][0]["release_size"], 2000);
-    assert_eq!(json["docks"][0]["source_count"], 1);
-    assert_eq!(json["docks"][0]["release_count"], 1);
+    assert_eq!(json["sync_items_size"]["source_size"], 1000);
+    assert_eq!(json["sync_items_size"]["release_size"], 2000);
+    assert_eq!(json["sync_items_size"]["source_count"], 1);
+    assert_eq!(json["sync_items_size"]["release_count"], 1);
+    assert_eq!(json["docks"][0]["sync_items_size"]["source_size"], 1000);
+    assert_eq!(json["docks"][0]["sync_items_size"]["release_size"], 2000);
+    assert_eq!(json["docks"][0]["sync_items_size"]["source_count"], 1);
+    assert_eq!(json["docks"][0]["sync_items_size"]["release_count"], 1);
     assert!(json["scanned_at"].is_string());
 }
 
@@ -403,4 +409,311 @@ async fn test_storage_analysis_by_dock_with_filter() {
     assert_eq!(arr.len(), 1);
     assert_eq!(arr[0]["dock_name"], "test-dock");
     assert_eq!(arr[0]["total_size"], 3000);
+}
+
+#[tokio::test]
+async fn test_storage_overview_empty() {
+    let state = setup_test_state().await.unwrap();
+    let app = routes::create_router(state);
+
+    let response = app
+        .oneshot(Request::builder().uri("/api/stats/storage-overview").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["total_repos"], 0);
+    assert!(json["program_data_size"].is_u64() || json["program_data_size"].is_i64());
+    assert!(json["cache_size"].is_u64() || json["cache_size"].is_i64());
+    assert!(json["disk_total_bytes"].is_u64() || json["disk_total_bytes"].is_i64());
+    assert!(json["disk_used_bytes"].is_u64() || json["disk_used_bytes"].is_i64());
+    assert!(json["disk_available_bytes"].is_u64() || json["disk_available_bytes"].is_i64());
+}
+
+#[tokio::test]
+async fn test_storage_overview_with_repos() {
+    let state = setup_test_state().await.unwrap();
+    setup_storage_test_data(&state).await;
+
+    let app = routes::create_router(state);
+    let response = app
+        .oneshot(Request::builder().uri("/api/stats/storage-overview").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["total_repos"], 1);
+}
+
+#[tokio::test]
+async fn test_storage_trend_empty() {
+    let state = setup_test_state().await.unwrap();
+    let app = routes::create_router(state);
+
+    let response = app
+        .oneshot(Request::builder().uri("/api/stats/storage-trend").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let arr = json.as_array().unwrap();
+    assert_eq!(arr.len(), 0);
+}
+
+#[tokio::test]
+async fn test_storage_trend_with_data() {
+    let state = setup_test_state().await.unwrap();
+
+    let today = chrono::Utc::now().date_naive().format("%Y-%m-%d").to_string();
+    let yesterday = (chrono::Utc::now().date_naive() - chrono::Duration::days(1))
+        .format("%Y-%m-%d")
+        .to_string();
+
+    let snap_yesterday = StorageSnapshot {
+        id: 0,
+        dock_id: None,
+        snapshot_date: yesterday.clone(),
+        dock_path_size: 1000,
+        sync_items_size: 500,
+        source_size: 300,
+        release_size: 200,
+        files_count: 100,
+        sync_items_count: 10,
+        created_at: format!("{} 00:00:00", yesterday),
+    };
+    state.storage_snapshot_repo.upsert(snap_yesterday).await.unwrap();
+
+    let snap_today = StorageSnapshot {
+        id: 0,
+        dock_id: None,
+        snapshot_date: today.clone(),
+        dock_path_size: 1200,
+        sync_items_size: 600,
+        source_size: 400,
+        release_size: 200,
+        files_count: 120,
+        sync_items_count: 10,
+        created_at: format!("{} 00:00:00", today),
+    };
+    state.storage_snapshot_repo.upsert(snap_today).await.unwrap();
+
+    let app = routes::create_router(state);
+    let response = app
+        .oneshot(Request::builder().uri("/api/stats/storage-trend").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let arr = json.as_array().unwrap();
+    assert_eq!(arr.len(), 2);
+    assert_eq!(arr[0]["date"], yesterday);
+    assert_eq!(arr[1]["date"], today);
+    assert_eq!(arr[0]["growth_rate"], serde_json::Value::Null);
+    assert!(arr[1]["growth_rate"].is_f64());
+    let rate = arr[1]["growth_rate"].as_f64().unwrap();
+    let expected_rate = ((1800.0 - 1500.0) / 1500.0) * 100.0;
+    assert!((rate - expected_rate).abs() < 0.01);
+    assert_eq!(arr[0]["anomaly"], false);
+    assert_eq!(arr[1]["anomaly"], false);
+}
+
+#[tokio::test]
+async fn test_storage_trend_anomaly() {
+    let state = setup_test_state().await.unwrap();
+
+    let today = chrono::Utc::now().date_naive().format("%Y-%m-%d").to_string();
+    let yesterday = (chrono::Utc::now().date_naive() - chrono::Duration::days(1))
+        .format("%Y-%m-%d")
+        .to_string();
+
+    let snap_yesterday = StorageSnapshot {
+        id: 0,
+        dock_id: None,
+        snapshot_date: yesterday.clone(),
+        dock_path_size: 1000,
+        sync_items_size: 500,
+        source_size: 300,
+        release_size: 200,
+        files_count: 100,
+        sync_items_count: 10,
+        created_at: format!("{} 00:00:00", yesterday),
+    };
+    state.storage_snapshot_repo.upsert(snap_yesterday).await.unwrap();
+
+    let snap_today = StorageSnapshot {
+        id: 0,
+        dock_id: None,
+        snapshot_date: today.clone(),
+        dock_path_size: 5000,
+        sync_items_size: 3000,
+        source_size: 2000,
+        release_size: 1000,
+        files_count: 500,
+        sync_items_count: 10,
+        created_at: format!("{} 00:00:00", today),
+    };
+    state.storage_snapshot_repo.upsert(snap_today).await.unwrap();
+
+    let app = routes::create_router(state);
+    let response = app
+        .oneshot(Request::builder().uri("/api/stats/storage-trend").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let arr = json.as_array().unwrap();
+    assert_eq!(arr[1]["anomaly"], true);
+    assert_eq!(arr[1]["anomaly_type"], "growth");
+}
+
+#[tokio::test]
+async fn test_storage_snapshot_conflict() {
+    let state = setup_test_state().await.unwrap();
+    state.snapshot_in_progress.store(true, std::sync::atomic::Ordering::SeqCst);
+
+    let app = routes::create_router(state);
+    let response = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/stats/storage-snapshot")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::CONFLICT);
+}
+
+#[tokio::test]
+async fn test_storage_snapshot_accept() {
+    let state = setup_test_state().await.unwrap();
+
+    let app = routes::create_router(state);
+    let response = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/stats/storage-snapshot")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::ACCEPTED);
+}
+
+#[tokio::test]
+async fn test_storage_by_platform_empty() {
+    let state = setup_test_state().await.unwrap();
+    let app = routes::create_router(state);
+
+    let response = app
+        .oneshot(Request::builder().uri("/api/stats/storage-by-platform").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let arr = json.as_array().unwrap();
+    assert_eq!(arr.len(), 0);
+}
+
+#[tokio::test]
+async fn test_storage_by_platform_with_data() {
+    let state = setup_test_state().await.unwrap();
+    setup_storage_test_data(&state).await;
+
+    let app = routes::create_router(state);
+    let response = app
+        .oneshot(Request::builder().uri("/api/stats/storage-by-platform").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let arr = json.as_array().unwrap();
+    assert_eq!(arr.len(), 1);
+    assert_eq!(arr[0]["platform"], "github");
+    assert_eq!(arr[0]["total_size"], 3000);
+    assert_eq!(arr[0]["source_size"], 1000);
+    assert_eq!(arr[0]["release_size"], 2000);
+    assert_eq!(arr[0]["source_count"], 1);
+    assert_eq!(arr[0]["release_count"], 1);
+    assert_eq!(arr[0]["repo_count"], 1);
+}
+
+#[tokio::test]
+async fn test_storage_top_repos_empty() {
+    let state = setup_test_state().await.unwrap();
+    let app = routes::create_router(state);
+
+    let response = app
+        .oneshot(Request::builder().uri("/api/stats/storage-top-repos").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let arr = json.as_array().unwrap();
+    assert_eq!(arr.len(), 0);
+}
+
+#[tokio::test]
+async fn test_storage_top_repos_with_data() {
+    let state = setup_test_state().await.unwrap();
+    setup_storage_test_data(&state).await;
+
+    let app = routes::create_router(state);
+    let response = app
+        .oneshot(Request::builder().uri("/api/stats/storage-top-repos").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let arr = json.as_array().unwrap();
+    assert_eq!(arr.len(), 1);
+    assert_eq!(arr[0]["repo_name"], "repo1");
+    assert_eq!(arr[0]["repo_owner"], "owner1");
+    assert_eq!(arr[0]["dock_name"], "test-dock");
+    assert_eq!(arr[0]["platform"], "github");
+    assert_eq!(arr[0]["storage_size"], 3000);
+    assert_eq!(arr[0]["sync_items_count"], 2);
+    assert_eq!(arr[0]["source_count"], 1);
+    assert_eq!(arr[0]["release_count"], 1);
+}
+
+#[tokio::test]
+async fn test_storage_top_repos_with_limit() {
+    let state = setup_test_state().await.unwrap();
+    setup_storage_test_data(&state).await;
+
+    let app = routes::create_router(state);
+    let response = app
+        .oneshot(Request::builder().uri("/api/stats/storage-top-repos?limit=20").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let arr = json.as_array().unwrap();
+    assert_eq!(arr.len(), 1);
 }

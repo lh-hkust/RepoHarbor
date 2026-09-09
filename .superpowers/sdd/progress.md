@@ -1,39 +1,15 @@
-# SDD Progress Ledger — storage-space-analysis
+# SDD Progress Ledger — storage-dashboard-redesign
 
 ## Tasks
 
-- [x] Task 1.1: DB Migration (m20250908_storage_size)
-- [x] Task 1.2: SyncItem entity + models + repository updates
-- [x] Task 2.1: Sync engine storage_size update
-- [x] Task 2.2: task_manager compile verification (merged with 2.1)
-- [x] Task 3.1: Storage analysis API endpoint
-- [x] Task 3.2: Frontend API types for storage-analysis
-- [x] Task 4.1: list_docks size sort/filter
-- [x] Task 4.2: list_repositories size sort/filter
-- [x] Task 4.3: list_sync_items size sort/filter
-- [x] Task 4.4: DTO verification (merged with 4.1-4.3)
-- [x] Task 5.1: Storage stats global enhancement
-- [x] Task 5.2: Storage stats per-dock enhancement (merged with 5.1)
-- [x] Task 6.1: Dock list frontend enhancement
-- [x] Task 6.2: Repository list frontend enhancement
-- [x] Task 6.3: Sync-item list frontend enhancement
-- [x] Task 6.4: Frontend API functions update
-- [x] Task 7.1: Storage dashboard global source/release
-- [x] Task 7.2: Storage dashboard dock source/release
-- [x] Task 8.1: Integration test - sync size update (covered in Phase 2)
-- [x] Task 8.2: Integration test - analysis API (covered in Phase 3)
-- [x] Task 8.3: Integration test - list sort/filter (covered in Phase 4 + 2 missing tests added)
-- [x] Task 8.4: Full test suite (404 passed, 0 failed)
+- [x] Task Group 1: AppState 修改 + Platform 修复 (tasks 1.1-1.4)
+- [x] Task Group 2: DB Migration (tasks 2.1-2.2)
+- [ ] Task Group 3: Backend API — 所有新端点 + 重构 (tasks 3-7)
+- [ ] Task Group 4: Frontend — 类型/API 层 + 色板 (tasks 8-9)
+- [ ] Task Group 5: Frontend — 仪表盘重构 (task 10)
+- [ ] Task Group 6: 集成测试 (task 11)
 
 ## Completed
 
-- Task 1.1: complete (commits 974c734..2a71d1d, review clean — spec ✅, quality Approved, 3 Minor)
-- Task 1.2: complete (merged with 1.1)
-- Task 2.1: complete (commits 2a71d1d..f2a1e37, review clean — spec ✅, quality Approved, 3 Minor)
-- Task 2.2: complete (merged with 2.1)
-- Task 3.1: complete (commits f2a1e37..f96a035, review clean — spec ✅, quality Approved, 5 Minor)
-- Task 3.2: complete (merged with 3.1)
-- Task 4.1-4.4: complete (commits f96a035..82007c1, review — spec ✅, quality Approved, 2 Important [missing test coverage], 4 Minor)
-- Task 5.1-5.2: complete (commits 82007c1..a0b3a6f, review clean — spec ✅, quality Approved, 0 issues)
-- Task 6.1-6.4, 7.1-7.2: complete (commits a0b3a6f..9ff8356, review — spec ✅, quality Approved, 2 Minor, 1 Suggestion)
-- Task 8.1-8.4: complete (commits 9ff8356..aa1ab99, 404 tests passed, 0 failed, test report generated)
+- Task Group 1: complete (commits 85af3a0..adb6eb4, review — spec ✅, quality Approved, 1 Important [SQL parameterization — fixed], 2 Minor)
+- Task Group 2: complete (commits adb6eb4..d4d910d, review — spec ✅, quality Approved after fix, 1 Critical [non-atomic upsert — fixed], 1 Important [redundant cloning — fixed], 1 Minor)
