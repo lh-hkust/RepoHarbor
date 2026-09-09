@@ -42,6 +42,7 @@ pub struct AppState {
     pub platform_quota: repoharbor_core::quota::PlatformQuotaTracker,
     pub platform_registry: Arc<PlatformRegistry>,
     pub platform_token_repo: Arc<dyn PlatformTokenRepository>,
+    pub gitlab_instances: Vec<String>,
 }
 
 async fn create_db_connection(
@@ -141,6 +142,22 @@ impl AppState {
             registry.register(Box::new(
                 repoharbor_core::platform::gitlab::GitLabPlatform::new(),
             ));
+            let gitlab_instances: Vec<String> = settings_map
+                .get("gitlab_instances")
+                .map(|v| {
+                    v.split(',')
+                        .map(|s| s.trim().to_string())
+                        .filter(|s| !s.is_empty())
+                        .collect()
+                })
+                .unwrap_or_default();
+            for instance in &gitlab_instances {
+                registry.register(Box::new(
+                    repoharbor_core::platform::gitlab::GitLabPlatform::with_base_url(
+                        &format!("https://{}", instance),
+                    ),
+                ));
+            }
             let platform_registry = Arc::new(registry);
             let task_manager: Arc<dyn TaskManager> = Arc::new(InMemoryTaskManager::new(
                 sync_item_repo.clone(), sync_task_repo.clone(), dock_repo.clone(),
@@ -162,6 +179,7 @@ impl AppState {
                 platform_quota,
                 platform_registry,
                 platform_token_repo,
+                gitlab_instances,
             });
         }
 
@@ -308,6 +326,22 @@ impl AppState {
         registry.register(Box::new(
             repoharbor_core::platform::gitlab::GitLabPlatform::new(),
         ));
+        let gitlab_instances: Vec<String> = settings_map
+            .get("gitlab_instances")
+            .map(|v| {
+                v.split(',')
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .collect()
+            })
+            .unwrap_or_default();
+        for instance in &gitlab_instances {
+            registry.register(Box::new(
+                repoharbor_core::platform::gitlab::GitLabPlatform::with_base_url(
+                    &format!("https://{}", instance),
+                ),
+            ));
+        }
         let platform_registry = Arc::new(registry);
         let task_manager: Arc<dyn TaskManager> = Arc::new(InMemoryTaskManager::new(
             sync_item_repo.clone(),
@@ -347,6 +381,7 @@ impl AppState {
             platform_quota,
             platform_registry,
             platform_token_repo,
+            gitlab_instances,
         })
     }
 }

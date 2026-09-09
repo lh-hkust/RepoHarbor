@@ -339,9 +339,10 @@ pub async fn sync_releases(
     action: Option<ChecksumAction>,
     quota_tracker: QuotaTracker,
     platform_name: &str,
+    base_url: Option<&str>,
     token: Option<&str>,
 ) -> Result<SyncResult, SyncError> {
-    let platform = crate::platform::create_platform(platform_name)
+    let platform = crate::platform::create_platform(platform_name, base_url)
         .ok_or_else(|| SyncError::Other(anyhow::anyhow!("Unknown platform: {}", platform_name)))?;
     let releases = platform.fetch_releases(owner, repo, proxy, token, &quota_tracker).await?;
     let filtered = filter_releases(releases, filter);
@@ -545,9 +546,10 @@ pub async fn plan_release_sync(
     proxy: Option<&str>,
     quota_tracker: QuotaTracker,
     platform_name: &str,
+    base_url: Option<&str>,
     token: Option<&str>,
 ) -> Result<ReleaseSyncPreview, SyncError> {
-    let platform = crate::platform::create_platform(platform_name)
+    let platform = crate::platform::create_platform(platform_name, base_url)
         .ok_or_else(|| SyncError::Other(anyhow::anyhow!("Unknown platform: {}", platform_name)))?;
     let releases = platform.fetch_releases(owner, repo, proxy, token, &quota_tracker).await?;
     let filtered = filter_releases(releases, filter);

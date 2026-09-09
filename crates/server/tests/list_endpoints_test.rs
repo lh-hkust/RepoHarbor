@@ -86,7 +86,7 @@ async fn setup_test_state() -> Result<Arc<AppState>, Box<dyn std::error::Error>>
         platform_quota,
         platform_registry,
         platform_token_repo,
-    }))
+    gitlab_instances: vec![],}))
 }
 
 async fn setup_docks_with_sizes(state: &Arc<AppState>) -> (String, String) {
@@ -114,7 +114,7 @@ async fn setup_docks_with_sizes(state: &Arc<AppState>) -> (String, String) {
 
     let git_repo = state
         .git_repo
-        .create("https://github.com/owner1/repo1")
+        .create("https://github.com/owner1/repo1", &[])
         .await
         .unwrap();
 
@@ -185,13 +185,13 @@ async fn setup_repos_with_sizes(state: &Arc<AppState>) -> (String, String) {
 
     let git_repo1 = state
         .git_repo
-        .create("https://github.com/owner1/repo1")
+        .create("https://github.com/owner1/repo1", &[])
         .await
         .unwrap();
 
     let git_repo2 = state
         .git_repo
-        .create("https://github.com/owner2/repo2")
+        .create("https://github.com/owner2/repo2", &[])
         .await
         .unwrap();
 
@@ -519,7 +519,7 @@ async fn test_list_items_sort_by_size_desc() {
 
     let git_repo = state
         .git_repo
-        .create("https://github.com/owner1/repo1")
+        .create("https://github.com/owner1/repo1", &[])
         .await
         .unwrap();
 
@@ -609,7 +609,7 @@ async fn test_list_items_size_filter() {
 
     let git_repo = state
         .git_repo
-        .create("https://github.com/owner1/repo1")
+        .create("https://github.com/owner1/repo1", &[])
         .await
         .unwrap();
 
@@ -698,7 +698,7 @@ async fn test_list_items_size_filter_max() {
 
     let git_repo = state
         .git_repo
-        .create("https://github.com/owner1/repo1")
+        .create("https://github.com/owner1/repo1", &[])
         .await
         .unwrap();
 
@@ -812,7 +812,7 @@ async fn test_list_items_sort_by_size_asc() {
 
     let git_repo = state
         .git_repo
-        .create("https://github.com/owner1/repo1")
+        .create("https://github.com/owner1/repo1", &[])
         .await
         .unwrap();
 

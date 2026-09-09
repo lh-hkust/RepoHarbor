@@ -21,7 +21,7 @@ pub trait DockRepository: Send + Sync {
 
 #[async_trait]
 pub trait GitRepoRepository: Send + Sync {
-    async fn create(&self, url: &str) -> Result<GitRepository, DbError>;
+    async fn create(&self, url: &str, gitlab_instances: &[String]) -> Result<GitRepository, DbError>;
     async fn delete(&self, id: &str) -> Result<(), DbError>;
     async fn list(&self) -> Result<Vec<GitRepository>, DbError>;
     async fn get(&self, id: &str) -> Result<Option<GitRepository>, DbError>;
