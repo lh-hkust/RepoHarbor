@@ -39,7 +39,7 @@ async fn setup_app_with_dock(dock_root: &str) -> (axum::Router, String) {
     let config_repo: Arc<dyn ConfigRepository> = Arc::new(ConfigRepo::new(db_conn.clone()));
     let destination_repo: Arc<dyn DestinationRepository> =
         Arc::new(DestinationRepo::new(db_conn.clone()));
-    let settings_repo: Arc<dyn SettingsRepository> = Arc::new(SettingsRepo::new(db_conn));
+    let settings_repo: Arc<dyn SettingsRepository> = Arc::new(SettingsRepo::new(db_conn.clone()));
     let storage_snapshot_repo: Arc<dyn StorageSnapshotRepository> = Arc::new(StorageSnapshotRepo::new(db_conn.clone()));
 
     let dock = dock_repo
