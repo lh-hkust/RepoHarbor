@@ -37,14 +37,14 @@ mod tests {
     use repoharbor_core::db::entity::git_repository;
     use repoharbor_core::db::migration::Migrator;
     use repoharbor_core::db::repository::{
-        ConfigRepo, DestinationRepo, DockRepo, GitRepoRepo, SettingsRepo, SyncItemRepo,
+        ConfigRepo, DestinationRepo, DockRepo, GitRepoRepo, SettingsRepo, StorageSnapshotRepo, SyncItemRepo,
         SyncTaskRepo,
     };
     use repoharbor_core::models::Settings;
     use repoharbor_core::quota::QuotaTracker;
     use repoharbor_core::repository::{
         ConfigRepository, DestinationRepository, DockRepository, GitRepoRepository,
-        SettingsRepository, SyncItemRepository, SyncTaskRepository,
+        SettingsRepository, StorageSnapshotRepository, SyncItemRepository, SyncTaskRepository,
     };
     use repoharbor_core::task_manager::{InMemoryTaskManager, TaskManager};
     use sea_orm::{Database, DatabaseConnection, EntityTrait, Set};
@@ -67,6 +67,7 @@ mod tests {
         let destination_repo: Arc<dyn DestinationRepository> =
             Arc::new(DestinationRepo::new(db.clone()));
         let settings_repo: Arc<dyn SettingsRepository> = Arc::new(SettingsRepo::new(db.clone()));
+        let storage_snapshot_repo: Arc<dyn StorageSnapshotRepository> = Arc::new(StorageSnapshotRepo::new(db.clone()));
 
         let settings = Settings {
             default_proxy: None,
@@ -118,6 +119,7 @@ mod tests {
             config_repo,
             destination_repo,
             settings_repo,
+            storage_snapshot_repo,
             preview_cache,
             settings: settings_arc,
             cache_dir,

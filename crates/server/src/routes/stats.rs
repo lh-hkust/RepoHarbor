@@ -9,16 +9,18 @@ use repoharbor_core::models::ItemFilter;
 use repoharbor_core::paths;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 #[derive(Serialize)]
-pub struct DockStorageStats {
-    pub dock_id: String,
-    pub dock_name: String,
-    pub sync_items_count: i64,
+pub struct DockPathSize {
     pub files_count: u64,
     pub total_size: u64,
-    pub last_synced_at: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct SyncItemsSize {
+    pub total: i64,
     pub source_size: i64,
     pub release_size: i64,
     pub source_count: i64,
@@ -26,17 +28,24 @@ pub struct DockStorageStats {
 }
 
 #[derive(Serialize)]
+pub struct DockStorageStats {
+    pub dock_id: String,
+    pub dock_name: String,
+    pub sync_items_count: i64,
+    pub dock_path_size: DockPathSize,
+    pub sync_items_size: SyncItemsSize,
+    pub last_synced_at: Option<String>,
+}
+
+#[derive(Serialize)]
 pub struct StorageStatsResponse {
     pub total_docks: usize,
+    pub total_repos: usize,
     pub total_sync_items: i64,
-    pub total_files: u64,
-    pub total_size: u64,
+    pub dock_path_size: DockPathSize,
+    pub sync_items_size: SyncItemsSize,
     pub cache_size: u64,
     pub docks: Vec<DockStorageStats>,
-    pub source_size: i64,
-    pub release_size: i64,
-    pub source_count: i64,
-    pub release_count: i64,
     pub scanned_at: String,
 }
 
@@ -50,6 +59,7 @@ pub async fn get_storage_stats(
     Query(query): Query<StorageStatsQuery>,
 ) -> Result<Json<StorageStatsResponse>, ApiError> {
     let docks = state.dock_repo.list().await?;
+    let total_repos = state.git_repo.list().await?.len();
 
     if let Some(dock_id) = query.dock_id {
         let dock = state.dock_repo.get(&dock_id).await?
@@ -78,26 +88,31 @@ pub async fn get_storage_stats(
             dock_id: dock.id.clone(),
             dock_name: dock.name.clone(),
             sync_items_count,
-            files_count,
-            total_size,
+            dock_path_size: DockPathSize { files_count, total_size },
+            sync_items_size: SyncItemsSize {
+                total: breakdown.source_size + breakdown.release_size,
+                source_size: breakdown.source_size,
+                release_size: breakdown.release_size,
+                source_count: breakdown.source_count,
+                release_count: breakdown.release_count,
+            },
             last_synced_at,
-            source_size: breakdown.source_size,
-            release_size: breakdown.release_size,
-            source_count: breakdown.source_count,
-            release_count: breakdown.release_count,
         };
 
         return Ok(Json(StorageStatsResponse {
             total_docks: 1,
+            total_repos,
             total_sync_items: sync_items_count,
-            total_files: files_count,
-            total_size,
+            dock_path_size: DockPathSize { files_count, total_size },
+            sync_items_size: SyncItemsSize {
+                total: breakdown.source_size + breakdown.release_size,
+                source_size: breakdown.source_size,
+                release_size: breakdown.release_size,
+                source_count: breakdown.source_count,
+                release_count: breakdown.release_count,
+            },
             cache_size: 0,
             docks: vec![dock_stats],
-            source_size: breakdown.source_size,
-            release_size: breakdown.release_size,
-            source_count: breakdown.source_count,
-            release_count: breakdown.release_count,
             scanned_at: Utc::now().to_rfc3339(),
         }));
     }
@@ -135,13 +150,15 @@ pub async fn get_storage_stats(
             dock_id: dock.id.clone(),
             dock_name: dock.name.clone(),
             sync_items_count,
-            files_count,
-            total_size: size,
+            dock_path_size: DockPathSize { files_count, total_size: size },
+            sync_items_size: SyncItemsSize {
+                total: dock_breakdown.source_size + dock_breakdown.release_size,
+                source_size: dock_breakdown.source_size,
+                release_size: dock_breakdown.release_size,
+                source_count: dock_breakdown.source_count,
+                release_count: dock_breakdown.release_count,
+            },
             last_synced_at,
-            source_size: dock_breakdown.source_size,
-            release_size: dock_breakdown.release_size,
-            source_count: dock_breakdown.source_count,
-            release_count: dock_breakdown.release_count,
         });
     }
 
@@ -154,17 +171,249 @@ pub async fn get_storage_stats(
 
     Ok(Json(StorageStatsResponse {
         total_docks: docks.len(),
+        total_repos,
         total_sync_items,
-        total_files,
-        total_size,
+        dock_path_size: DockPathSize { files_count: total_files, total_size },
+        sync_items_size: SyncItemsSize {
+            total: global_breakdown.source_size + global_breakdown.release_size,
+            source_size: global_breakdown.source_size,
+            release_size: global_breakdown.release_size,
+            source_count: global_breakdown.source_count,
+            release_count: global_breakdown.release_count,
+        },
         cache_size,
         docks: dock_stats_list,
-        source_size: global_breakdown.source_size,
-        release_size: global_breakdown.release_size,
-        source_count: global_breakdown.source_count,
-        release_count: global_breakdown.release_count,
         scanned_at: Utc::now().to_rfc3339(),
     }))
+}
+
+#[derive(Serialize)]
+pub struct StorageOverviewResponse {
+    pub total_repos: usize,
+    pub program_data_size: u64,
+    pub cache_size: u64,
+    pub disk_total_bytes: u64,
+    pub disk_used_bytes: u64,
+    pub disk_available_bytes: u64,
+}
+
+pub async fn get_storage_overview(
+    State(state): State<Arc<AppState>>,
+) -> Result<Json<StorageOverviewResponse>, ApiError> {
+    let total_repos = state.git_repo.list().await?.len();
+
+    let data_dir = state.data_dir.clone();
+    let cache_dir = state.cache_dir.clone();
+
+    let (program_data_size, cache_size) = tokio::task::spawn_blocking(move || {
+        let program = paths::count_files_and_size_unbounded(&data_dir).1;
+        let cache = paths::count_files_and_size_unbounded(&cache_dir).1;
+        (program.saturating_sub(cache), cache)
+    }).await.unwrap_or((0, 0));
+
+    let disk_usage = {
+        let data_dir = state.data_dir.clone();
+        tokio::task::spawn_blocking(move || {
+            repoharbor_core::disk_space::get_disk_usage(&data_dir)
+        }).await.unwrap_or_default()
+    };
+
+    Ok(Json(StorageOverviewResponse {
+        total_repos,
+        program_data_size,
+        cache_size,
+        disk_total_bytes: disk_usage.total_bytes,
+        disk_used_bytes: disk_usage.used_bytes,
+        disk_available_bytes: disk_usage.available_bytes,
+    }))
+}
+
+pub async fn trigger_snapshot(
+    State(state): State<Arc<AppState>>,
+) -> Result<axum::http::StatusCode, ApiError> {
+    if state.snapshot_in_progress.load(Ordering::SeqCst) {
+        return Err(ApiError::Conflict("snapshot already in progress".to_string()));
+    }
+    let snapshot_state = state.clone();
+    tokio::spawn(async move {
+        crate::snapshot::collect_snapshot(&snapshot_state).await;
+    });
+    Ok(axum::http::StatusCode::ACCEPTED)
+}
+
+#[derive(Deserialize)]
+pub struct StorageTrendQuery {
+    pub days: Option<u32>,
+    pub dock_id: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct StorageTrendPoint {
+    pub date: String,
+    pub total_dock_path_size: i64,
+    pub total_sync_items_size: i64,
+    pub total_source_size: i64,
+    pub total_release_size: i64,
+    pub total_files_count: i64,
+    pub total_sync_items_count: i32,
+    pub growth_rate: Option<f64>,
+    pub anomaly: bool,
+    pub anomaly_type: Option<String>,
+}
+
+pub async fn get_storage_trend(
+    State(state): State<Arc<AppState>>,
+    Query(query): Query<StorageTrendQuery>,
+) -> Result<Json<Vec<StorageTrendPoint>>, ApiError> {
+    let days = query.days.unwrap_or(30);
+    let dock_id = query.dock_id.as_deref();
+
+    let snapshots = state.storage_snapshot_repo.query_trend(days, dock_id).await?;
+
+    let mut points: Vec<StorageTrendPoint> = Vec::with_capacity(snapshots.len());
+    let mut prev: Option<&repoharbor_core::models::StorageSnapshot> = None;
+
+    for snap in &snapshots {
+        let total_size = snap.dock_path_size + snap.sync_items_size;
+
+        let (growth_rate, anomaly, anomaly_type) = match prev {
+            None => (None, false, None),
+            Some(prev_snap) => {
+                let prev_total = prev_snap.dock_path_size + prev_snap.sync_items_size;
+
+                let prev_date = chrono::NaiveDate::parse_from_str(&prev_snap.snapshot_date, "%Y-%m-%d").ok();
+                let curr_date = chrono::NaiveDate::parse_from_str(&snap.snapshot_date, "%Y-%m-%d").ok();
+
+                match (prev_date, curr_date) {
+                    (Some(p), Some(c)) => {
+                        let diff = c - p;
+                        if diff.num_hours() > 36 {
+                            (None, false, None)
+                        } else if prev_total == 0 {
+                            (None, false, None)
+                        } else {
+                            let rate = ((total_size as f64 - prev_total as f64) / prev_total as f64) * 100.0;
+                            let anom = rate.abs() > 10.0;
+                            let atype = if anom {
+                                if rate > 0.0 { Some("growth".to_string()) }
+                                else { Some("shrink".to_string()) }
+                            } else {
+                                None
+                            };
+                            (Some(rate), anom, atype)
+                        }
+                    }
+                    _ => (None, false, None),
+                }
+            }
+        };
+
+        points.push(StorageTrendPoint {
+            date: snap.snapshot_date.clone(),
+            total_dock_path_size: snap.dock_path_size,
+            total_sync_items_size: snap.sync_items_size,
+            total_source_size: snap.source_size,
+            total_release_size: snap.release_size,
+            total_files_count: snap.files_count,
+            total_sync_items_count: snap.sync_items_count,
+            growth_rate,
+            anomaly,
+            anomaly_type,
+        });
+
+        prev = Some(snap);
+    }
+
+    Ok(Json(points))
+}
+
+#[derive(Serialize)]
+pub struct StorageByPlatformItem {
+    pub platform: String,
+    pub total_size: i64,
+    pub source_size: i64,
+    pub release_size: i64,
+    pub source_count: i64,
+    pub release_count: i64,
+    pub repo_count: i64,
+}
+
+#[derive(Deserialize)]
+pub struct StorageByPlatformQuery {
+    pub dock_id: Option<String>,
+}
+
+pub async fn get_storage_by_platform(
+    State(state): State<Arc<AppState>>,
+    Query(query): Query<StorageByPlatformQuery>,
+) -> Result<Json<Vec<StorageByPlatformItem>>, ApiError> {
+    let dock_id = query.dock_id.as_deref();
+    let rows = state.sync_item_repo.get_storage_by_platform(dock_id).await?;
+
+    let items: Vec<StorageByPlatformItem> = rows
+        .into_iter()
+        .map(|r| StorageByPlatformItem {
+            platform: r.platform,
+            total_size: r.total_size,
+            source_size: r.source_size,
+            release_size: r.release_size,
+            source_count: r.source_count,
+            release_count: r.release_count,
+            repo_count: r.repo_count,
+        })
+        .collect();
+
+    Ok(Json(items))
+}
+
+#[derive(Serialize)]
+pub struct StorageTopRepoItem {
+    pub repo_name: String,
+    pub repo_owner: String,
+    pub dock_id: String,
+    pub dock_name: String,
+    pub platform: String,
+    pub storage_size: i64,
+    pub sync_items_count: i64,
+    pub source_count: i64,
+    pub release_count: i64,
+}
+
+#[derive(Deserialize)]
+pub struct StorageTopReposQuery {
+    pub dock_id: Option<String>,
+    pub limit: Option<u32>,
+}
+
+pub async fn get_storage_top_repos(
+    State(state): State<Arc<AppState>>,
+    Query(query): Query<StorageTopReposQuery>,
+) -> Result<Json<Vec<StorageTopRepoItem>>, ApiError> {
+    let limit = match query.limit.unwrap_or(10) {
+        20 => 20,
+        50 => 50,
+        _ => 10,
+    };
+
+    let dock_id = query.dock_id.as_deref();
+    let rows = state.sync_item_repo.get_storage_top_repos(dock_id, limit).await?;
+
+    let items: Vec<StorageTopRepoItem> = rows
+        .into_iter()
+        .map(|r| StorageTopRepoItem {
+            repo_name: r.repo_name,
+            repo_owner: r.repo_owner,
+            dock_id: r.dock_id,
+            dock_name: r.dock_name,
+            platform: r.platform,
+            storage_size: r.storage_size,
+            sync_items_count: r.sync_items_count,
+            source_count: r.source_count,
+            release_count: r.release_count,
+        })
+        .collect();
+
+    Ok(Json(items))
 }
 
 #[derive(Serialize)]
