@@ -105,7 +105,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       });
     }, 1000);
     return () => clearInterval(timer);
-  }, [platformQuotas]);
+  }, [platformQuotas, platforms]);
 
   useEffect(() => {
     if (!dockPath || dockPath.length < 2) { setPathStatus('idle'); return; }
@@ -457,6 +457,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       setTokenInputs({ ...tokenInputs, [platform]: '' });
       setTokenStatuses({ ...tokenStatuses, [platform]: true });
       onToast({ message: t('platformTokenSaved'), type: 'success' });
+      fetchPlatformsAndQuotas();
     } catch (e) {
       onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
     }
@@ -467,6 +468,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       await api.deletePlatformToken(platform);
       setTokenStatuses({ ...tokenStatuses, [platform]: false });
       onToast({ message: t('platformTokenDeleted'), type: 'success' });
+      fetchPlatformsAndQuotas();
     } catch (e) {
       onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
     }
@@ -475,7 +477,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   const handleTogglePlatform = async (platform: string, enabled: boolean) => {
     try {
       await api.setPlatformEnabled(platform, enabled);
-      setPlatforms(platforms.map(p => p.platform === platform ? { ...p, enabled } : p));
+      setPlatforms(prev => prev.map(p => p.platform === platform ? { ...p, enabled } : p));
     } catch (e) {
       onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
     }
