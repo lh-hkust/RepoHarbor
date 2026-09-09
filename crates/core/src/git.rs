@@ -48,7 +48,7 @@ impl GitCommand {
             .output()
             .map_err(|e| SyncError::Other(anyhow::anyhow!("git failed: {}", e)))?;
         if !output.status.success() {
-            let stderr = String::from_utf8_lossy(&output.stderr);
+            let stderr = redact_credentials(&String::from_utf8_lossy(&output.stderr));
             return Err(SyncError::from_git_stderr(
                 &stderr,
                 output.status.code().unwrap_or(-1),
@@ -107,6 +107,10 @@ impl GitCommand {
 }
 
 fn inject_token(url: &str, token: &str, platform: &str) -> String {
+    if !url.starts_with("https://") {
+        tracing::warn!("Token injection skipped: URL is not HTTPS");
+        return url.to_string();
+    }
     if platform == "gitlab" {
         url.replacen("https://", &format!("https://oauth2:{}@", token), 1)
     } else {
@@ -114,9 +118,14 @@ fn inject_token(url: &str, token: &str, platform: &str) -> String {
     }
 }
 
+fn redact_credentials(s: &str) -> String {
+    let re = regex::Regex::new(r"https://[^@\s]+@").unwrap();
+    re.replace_all(s, "https://***@").to_string()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::inject_token;
+    use super::{inject_token, redact_credentials};
 
     #[test]
     fn inject_token_github() {
@@ -137,5 +146,28 @@ mod tests {
         let url = "http://example.com/repo.git";
         let result = inject_token(url, "token", "github");
         assert_eq!(result, "http://example.com/repo.git");
+    }
+
+    #[test]
+    fn redact_credentials_removes_token() {
+        let stderr = "fatal: could not read from https://ghp_token@github.com/owner/repo.git";
+        let redacted = redact_credentials(stderr);
+        assert!(!redacted.contains("ghp_token"));
+        assert!(redacted.contains("https://***@github.com"));
+    }
+
+    #[test]
+    fn redact_credentials_handles_gitlab_url() {
+        let stderr = "error: https://oauth2:glpat_token@gitlab.com/owner/repo.git not found";
+        let redacted = redact_credentials(stderr);
+        assert!(!redacted.contains("glpat_token"));
+        assert!(redacted.contains("https://***@gitlab.com"));
+    }
+
+    #[test]
+    fn redact_credentials_no_url_unchanged() {
+        let stderr = "fatal: not a git repository";
+        let redacted = redact_credentials(stderr);
+        assert_eq!(redacted, stderr);
     }
 }
