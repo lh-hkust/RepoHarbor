@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   PieChart, Pie, Cell, ResponsiveContainer, Tooltip,
   AreaChart, Area, XAxis, YAxis, CartesianGrid,
@@ -107,7 +107,12 @@ function DockCard({
           </div>
           <div className="ss-dock-mini-stat">
             <span className="ss-mini-label">{t('storageDockPathSize')}</span>
-            <span className="ss-mini-value">{formatSize(dock.dock_path_size.total_size)}</span>
+            <span className="ss-mini-value">
+              {formatSize(dock.dock_path_size.total_size)}
+              {dock.dock_path_size.total_size !== dock.sync_items_size.total && (
+                <span className="ss-size-diff-warning" title={t('storageSizeDiffHint')}>⚠</span>
+              )}
+            </span>
           </div>
         </div>
         <div className="ss-dock-stats-row">
@@ -162,7 +167,7 @@ function OverviewTab({
   refreshing: boolean;
   onDockClick: (dockId: string, dockName: string) => void;
 }) {
-  if (!stats) return <p>{t('loading')}</p>;
+  if (!stats) return <div className="ss-skeleton" style={{ height: '200px' }} />;
 
   const overallUsedPercent = diskUsage && diskUsage.total_bytes > 0
     ? (diskUsage.used_bytes / diskUsage.total_bytes) * 100
@@ -193,7 +198,7 @@ function OverviewTab({
 
       <div className="ss-overview-section">
         <div className="ss-disk-overview-card">
-          <div className="ss-donut-wrapper">
+          <div className="ss-donut-wrapper" role="img" aria-label={t('storageUsed') + ': ' + Math.round(overallUsedPercent) + '%'}>
             {pieData.length > 0 && (
               <ResponsiveContainer width={160} height={160}>
                 <PieChart>
@@ -359,18 +364,20 @@ function OverviewTab({
 }
 
 function TrendTab({
-  t, theme, onRefresh, refreshing,
+  t, theme, initialData,
 }: {
   t: (key: TranslationKey) => string;
   theme: ReturnType<typeof useChartTheme>;
-  onRefresh: () => void;
-  refreshing: boolean;
+  initialData?: StorageTrendPoint[];
 }) {
-  const [trendData, setTrendData] = useState<StorageTrendPoint[]>([]);
+  const [trendData, setTrendData] = useState<StorageTrendPoint[]>(initialData ?? []);
   const [range, setRange] = useState<number | undefined>(30);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!(initialData && initialData.length > 0));
+  const [refreshing, setRefreshing] = useState(false);
+  const skipFirstFetch = useRef(!!(initialData && initialData.length > 0));
 
   const fetchTrend = useCallback(async (days?: number) => {
+    setRefreshing(true);
     setLoading(true);
     try {
       const data = await api.getStorageTrend(days);
@@ -379,10 +386,15 @@ function TrendTab({
       setTrendData([]);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
   useEffect(() => {
+    if (skipFirstFetch.current) {
+      skipFirstFetch.current = false;
+      return;
+    }
     fetchTrend(range);
   }, [range, fetchTrend]);
 
@@ -392,6 +404,14 @@ function TrendTab({
     { label: 'storageTrendRange90d', value: 90 },
     { label: 'storageTrendRangeAll', value: undefined },
   ];
+
+  const renderAnomalyDot = (props: any) => {
+    const { cx, cy, payload } = props;
+    if (payload?.anomaly) {
+      return <circle cx={cx} cy={cy} r={5} fill="var(--danger)" stroke="var(--danger)" strokeWidth={2} />;
+    }
+    return null;
+  };
 
   return (
     <>
@@ -407,7 +427,7 @@ function TrendTab({
             </button>
           ))}
         </div>
-        <button className="btn btn-sm ss-refresh-btn" onClick={onRefresh} disabled={refreshing}>
+        <button className="btn btn-sm ss-refresh-btn" onClick={() => fetchTrend(range)} disabled={refreshing}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ transform: refreshing ? 'rotate(360deg)' : 'none', transition: 'transform 600ms ease' }}>
             <polyline points="23 4 23 10 17 10" />
             <polyline points="1 20 1 14 7 14" />
@@ -418,7 +438,7 @@ function TrendTab({
       </div>
 
       {loading ? (
-        <p>{t('loading')}</p>
+        <div className="ss-skeleton" style={{ height: '320px' }} />
       ) : trendData.length === 0 ? (
         <div className="ss-empty-state">
           <p className="ss-empty-text">{t('storageNoTrendData')}</p>
@@ -461,6 +481,7 @@ function TrendTab({
                 fill="url(#colorDock)"
                 strokeWidth={2}
                 name="total_dock_path_size"
+                dot={renderAnomalyDot}
               />
               <Area
                 type="monotone"
@@ -469,6 +490,7 @@ function TrendTab({
                 fill="url(#colorSync)"
                 strokeWidth={2}
                 name="total_sync_items_size"
+                dot={renderAnomalyDot}
               />
             </AreaChart>
           </ResponsiveContainer>
@@ -494,7 +516,12 @@ function TrendTab({
                   {last.growth_rate.toFixed(2)}%
                 </span>
               </div>
-            ) : null;
+            ) : (
+              <div className="ss-trend-growth">
+                <span className="ss-trend-growth-label">{t('storageTrendGrowthRate')}</span>
+                <span className="ss-trend-growth-value">—</span>
+              </div>
+            );
           })()}
 
           {trendData.some((d: StorageTrendPoint) => d.anomaly) && (
@@ -509,17 +536,22 @@ function TrendTab({
 }
 
 function PlatformTab({
-  t, theme, onRefresh, refreshing,
+  t, theme, initialData,
 }: {
   t: (key: TranslationKey) => string;
   theme: ReturnType<typeof useChartTheme>;
-  onRefresh: () => void;
-  refreshing: boolean;
+  initialData?: StorageByPlatformItem[];
 }) {
-  const [platformData, setPlatformData] = useState<StorageByPlatformItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [platformData, setPlatformData] = useState<StorageByPlatformItem[]>(initialData ?? []);
+  const [loading, setLoading] = useState(!(initialData && initialData.length > 0));
+  const [refreshing, setRefreshing] = useState(false);
+  const [selectedPlatform, setSelectedPlatform] = useState<string | null>(null);
+  const [platformRepos, setPlatformRepos] = useState<StorageTopRepoItem[]>([]);
+  const [reposLoading, setReposLoading] = useState(false);
+  const skipFirstFetch = useRef(!!(initialData && initialData.length > 0));
 
   const fetchPlatform = useCallback(async () => {
+    setRefreshing(true);
     setLoading(true);
     try {
       const data = await api.getStorageByPlatform();
@@ -528,17 +560,40 @@ function PlatformTab({
       setPlatformData([]);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
   useEffect(() => {
+    if (skipFirstFetch.current) {
+      skipFirstFetch.current = false;
+      return;
+    }
     fetchPlatform();
   }, [fetchPlatform]);
+
+  const handlePlatformClick = async (platform: string) => {
+    if (selectedPlatform === platform) {
+      setSelectedPlatform(null);
+      return;
+    }
+    setSelectedPlatform(platform);
+    setReposLoading(true);
+    try {
+      const data = await api.getStorageTopRepos(100);
+      setPlatformRepos(data.filter(r => r.platform === platform));
+    } catch {
+      setPlatformRepos([]);
+    } finally {
+      setReposLoading(false);
+    }
+  };
 
   return (
     <>
       <div className="ss-toolbar">
-        <button className="btn btn-sm ss-refresh-btn" onClick={onRefresh} disabled={refreshing}>
+        <span className="ss-platform-click-hint">{t('storagePlatformClickHint')}</span>
+        <button className="btn btn-sm ss-refresh-btn" onClick={fetchPlatform} disabled={refreshing}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ transform: refreshing ? 'rotate(360deg)' : 'none', transition: 'transform 600ms ease' }}>
             <polyline points="23 4 23 10 17 10" />
             <polyline points="1 20 1 14 7 14" />
@@ -549,7 +604,7 @@ function PlatformTab({
       </div>
 
       {loading ? (
-        <p>{t('loading')}</p>
+        <div className="ss-skeleton" style={{ height: '200px' }} />
       ) : platformData.length === 0 ? (
         <div className="ss-empty-state">
           <p className="ss-empty-text">{t('storageNoPlatformData')}</p>
@@ -577,9 +632,9 @@ function PlatformTab({
                   contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}
                   formatter={(value: any) => formatSize(Number(value))}
                 />
-                <Bar dataKey="total_size" name={t('storagePlatformTotalSize')} radius={[0, 4, 4, 0]}>
-                  {platformData.map((_, index) => (
-                    <Cell key={index} fill={theme.colors[index % theme.colors.length]} />
+                <Bar dataKey="total_size" name={t('storagePlatformTotalSize')} radius={[0, 4, 4, 0]} onClick={(data: any) => handlePlatformClick(data.platform)} cursor="pointer">
+                  {platformData.map((item, index) => (
+                    <Cell key={index} fill={selectedPlatform === item.platform ? 'var(--accent)' : theme.colors[index % theme.colors.length]} />
                   ))}
                 </Bar>
               </BarChart>
@@ -595,7 +650,12 @@ function PlatformTab({
               <span>{t('storagePlatformRepoCount')}</span>
             </div>
             {platformData.map((item, i) => (
-              <div key={item.platform} className="ss-platform-table-row">
+              <div
+                key={item.platform}
+                className={`ss-platform-table-row ${selectedPlatform === item.platform ? 'selected' : ''}`}
+                onClick={() => handlePlatformClick(item.platform)}
+                style={{ cursor: 'pointer' }}
+              >
                 <span className="ss-platform-name">
                   <span className="ss-platform-color-dot" style={{ background: theme.colors[i % theme.colors.length] }} />
                   {item.platform}
@@ -607,6 +667,44 @@ function PlatformTab({
               </div>
             ))}
           </div>
+
+          {selectedPlatform && (
+            <div className="ss-platform-repos">
+              <h4 className="ss-section-heading">{t('storageTopRepos')} - {selectedPlatform}</h4>
+              {reposLoading ? (
+                <div className="ss-skeleton" style={{ height: '100px' }} />
+              ) : platformRepos.length === 0 ? (
+                <div className="ss-empty-state">
+                  <p className="ss-empty-text">{t('storageNoTopRepos')}</p>
+                </div>
+              ) : (
+                <div className="ss-top-repos-list">
+                  {platformRepos.map((repo, i) => (
+                    <div key={`${repo.dock_id}-${repo.repo_owner}-${repo.repo_name}`} className="ss-top-repo-item">
+                      <span className="ss-top-repo-rank">#{i + 1}</span>
+                      <div className="ss-top-repo-info">
+                        <span className="ss-top-repo-name">{repo.repo_owner}/{repo.repo_name}</span>
+                        <div className="ss-top-repo-meta">
+                          <span className="ss-top-repo-platform">{repo.platform}</span>
+                          <span className="ss-top-repo-dock">{repo.dock_name}</span>
+                        </div>
+                      </div>
+                      <div className="ss-top-repo-stats">
+                        <div className="ss-top-repo-stat">
+                          <span className="ss-top-repo-stat-label">{t('size')}</span>
+                          <span className="ss-top-repo-stat-value">{formatSize(repo.storage_size)}</span>
+                        </div>
+                        <div className="ss-top-repo-stat">
+                          <span className="ss-top-repo-stat-label">{t('storageSyncItemsCount')}</span>
+                          <span className="ss-top-repo-stat-value">{repo.sync_items_count}</span>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </>
       )}
     </>
@@ -614,21 +712,23 @@ function PlatformTab({
 }
 
 function RankingTab({
-  t, onRefresh, refreshing,
+  t, initialData,
 }: {
   t: (key: TranslationKey) => string;
-  onRefresh: () => void;
-  refreshing: boolean;
+  initialData?: StorageTopRepoItem[];
 }) {
-  const [topRepos, setTopRepos] = useState<StorageTopRepoItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [topRepos, setTopRepos] = useState<StorageTopRepoItem[]>(initialData ?? []);
+  const [loading, setLoading] = useState(!(initialData && initialData.length > 0));
+  const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState('');
   const [platformFilter, setPlatformFilter] = useState('');
   const [sortBy, setSortBy] = useState<'size' | 'name'>('size');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
   const [limit, setLimit] = useState(20);
+  const skipFirstFetch = useRef(!!(initialData && initialData.length > 0));
 
   const fetchTopRepos = useCallback(async () => {
+    setRefreshing(true);
     setLoading(true);
     try {
       const data = await api.getStorageTopRepos(limit);
@@ -637,21 +737,26 @@ function RankingTab({
       setTopRepos([]);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, [limit]);
 
   useEffect(() => {
+    if (skipFirstFetch.current) {
+      skipFirstFetch.current = false;
+      return;
+    }
     fetchTopRepos();
   }, [fetchTopRepos]);
 
-  const platforms = Array.from(new Set(topRepos.map(r => r.platform)));
+  const platforms = Array.from(new Set(topRepos.map((r: StorageTopRepoItem) => r.platform)));
 
   const filtered = topRepos
-    .filter(r => !platformFilter || r.platform === platformFilter)
-    .filter(r => !search ||
+    .filter((r: StorageTopRepoItem) => !platformFilter || r.platform === platformFilter)
+    .filter((r: StorageTopRepoItem) => !search ||
       r.repo_name.toLowerCase().includes(search.toLowerCase()) ||
       r.repo_owner.toLowerCase().includes(search.toLowerCase()))
-    .sort((a, b) => {
+    .sort((a: StorageTopRepoItem, b: StorageTopRepoItem) => {
       if (sortBy === 'size') {
         return sortOrder === 'desc' ? b.storage_size - a.storage_size : a.storage_size - b.storage_size;
       }
@@ -692,7 +797,7 @@ function RankingTab({
             <option value={100}>100</option>
           </select>
         </div>
-        <button className="btn btn-sm ss-refresh-btn" onClick={onRefresh} disabled={refreshing}>
+        <button className="btn btn-sm ss-refresh-btn" onClick={fetchTopRepos} disabled={refreshing}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ transform: refreshing ? 'rotate(360deg)' : 'none', transition: 'transform 600ms ease' }}>
             <polyline points="23 4 23 10 17 10" />
             <polyline points="1 20 1 14 7 14" />
@@ -703,14 +808,14 @@ function RankingTab({
       </div>
 
       {loading ? (
-        <p>{t('loading')}</p>
+        <div className="ss-skeleton" style={{ height: '200px' }} />
       ) : filtered.length === 0 ? (
         <div className="ss-empty-state">
           <p className="ss-empty-text">{t('storageNoTopRepos')}</p>
         </div>
       ) : (
         <div className="ss-top-repos-list">
-          {filtered.map((repo, i) => (
+          {filtered.map((repo: StorageTopRepoItem, i: number) => (
             <div key={`${repo.dock_id}-${repo.repo_owner}-${repo.repo_name}`} className="ss-top-repo-item">
               <span className="ss-top-repo-rank">#{i + 1}</span>
               <div className="ss-top-repo-info">
@@ -791,16 +896,17 @@ function DockDrillDown({
       </div>
 
       {loading ? (
-        <p>{t('loading')}</p>
+        <div className="ss-skeleton" style={{ height: '200px' }} />
       ) : repos.length === 0 ? (
         <div className="ss-empty-state">
           <p className="ss-empty-text">{t('storageNoData')}</p>
         </div>
       ) : (
         <div className="ss-top-repos-list">
+          {/* TODO: Add repo click drill-down to show detailed storage breakdown as a future enhancement */}
           {repos
-            .sort((a, b) => b.total_size - a.total_size)
-            .map((repo, i) => (
+            .sort((a: StorageAnalysisDockRepoItem, b: StorageAnalysisDockRepoItem) => b.total_size - a.total_size)
+            .map((repo: StorageAnalysisDockRepoItem, i: number) => (
               <div key={`${repo.dock_id}-${repo.repo_owner}-${repo.repo_name}`} className="ss-top-repo-item">
                 <span className="ss-top-repo-rank">#{i + 1}</span>
                 <div className="ss-top-repo-info">
@@ -840,6 +946,9 @@ export function StorageStatsView() {
   const [refreshing, setRefreshing] = useState(false);
   const [snapshotting, setSnapshotting] = useState(false);
   const [drillDownDock, setDrillDownDock] = useState<{ id: string; name: string } | null>(null);
+  const [prefetchedTrend, setPrefetchedTrend] = useState<StorageTrendPoint[]>([]);
+  const [prefetchedPlatform, setPrefetchedPlatform] = useState<StorageByPlatformItem[]>([]);
+  const [prefetchedTopRepos, setPrefetchedTopRepos] = useState<StorageTopRepoItem[]>([]);
 
   const fetchOverviewData = useCallback(async () => {
     setRefreshing(true);
@@ -863,6 +972,9 @@ export function StorageStatsView() {
 
   useEffect(() => {
     fetchOverviewData();
+    api.getStorageTrend(30).then(setPrefetchedTrend).catch(() => {});
+    api.getStorageByPlatform().then(setPrefetchedPlatform).catch(() => {});
+    api.getStorageTopRepos(20).then(setPrefetchedTopRepos).catch(() => {});
   }, [fetchOverviewData]);
 
   const handleSnapshot = async () => {
@@ -880,7 +992,7 @@ export function StorageStatsView() {
     setDrillDownDock({ id: dockId, name: dockName });
   };
 
-  if (loading) return <div className="storage-stats-view"><p>{t('loading')}</p></div>;
+  if (loading) return <div className="storage-stats-view"><div className="ss-skeleton" style={{ height: '300px' }} /></div>;
   if (error) return <div className="storage-stats-view"><p className="error">{error}</p></div>;
 
   const tabs: { key: Tab; label: TranslationKey }[] = [
@@ -943,15 +1055,15 @@ export function StorageStatsView() {
       )}
 
       {tab === 'ranking' && (
-        <RankingTab t={t} onRefresh={fetchOverviewData} refreshing={refreshing} />
+        <RankingTab t={t} initialData={prefetchedTopRepos} />
       )}
 
       {tab === 'trend' && (
-        <TrendTab t={t} theme={theme} onRefresh={fetchOverviewData} refreshing={refreshing} />
+        <TrendTab t={t} theme={theme} initialData={prefetchedTrend} />
       )}
 
       {tab === 'platform' && (
-        <PlatformTab t={t} theme={theme} onRefresh={fetchOverviewData} refreshing={refreshing} />
+        <PlatformTab t={t} theme={theme} initialData={prefetchedPlatform} />
       )}
     </div>
   );
