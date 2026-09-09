@@ -37,6 +37,7 @@ pub struct AppState {
     pub shutdown_flag: Arc<AtomicBool>,
     pub last_log_cleanup: Arc<std::sync::Mutex<Option<std::time::Instant>>>,
     pub quota_tracker: QuotaTracker,
+    pub platform_quota: repoharbor_core::quota::PlatformQuotaTracker,
 }
 
 async fn create_db_connection(
@@ -126,6 +127,7 @@ impl AppState {
             let settings_arc = Arc::new(RwLock::new(settings));
             let dock_migration_locks = Arc::new(std::sync::Mutex::new(HashSet::new()));
             let quota_tracker = QuotaTracker::new();
+            let platform_quota = repoharbor_core::quota::PlatformQuotaTracker::new();
             let task_manager: Arc<dyn TaskManager> = Arc::new(InMemoryTaskManager::new(
                 sync_item_repo.clone(), sync_task_repo.clone(), dock_repo.clone(),
                 git_repo.clone(), cache_dir.clone(), settings_arc.clone(),
@@ -143,6 +145,7 @@ impl AppState {
                 task_manager, dock_migration_locks, shutdown_flag,
                 last_log_cleanup: Arc::new(std::sync::Mutex::new(None)),
                 quota_tracker,
+                platform_quota,
             });
         }
 
@@ -279,6 +282,7 @@ impl AppState {
         let settings_arc = Arc::new(RwLock::new(settings));
         let dock_migration_locks = Arc::new(std::sync::Mutex::new(HashSet::new()));
         let quota_tracker = QuotaTracker::new();
+        let platform_quota = repoharbor_core::quota::PlatformQuotaTracker::new();
         let task_manager: Arc<dyn TaskManager> = Arc::new(InMemoryTaskManager::new(
             sync_item_repo.clone(),
             sync_task_repo.clone(),
@@ -313,6 +317,7 @@ impl AppState {
             shutdown_flag,
             last_log_cleanup: Arc::new(std::sync::Mutex::new(None)),
             quota_tracker,
+            platform_quota,
         })
     }
 }

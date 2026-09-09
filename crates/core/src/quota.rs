@@ -139,6 +139,59 @@ impl QuotaTracker {
     }
 }
 
+pub struct PlatformQuotaTracker {
+    trackers: std::sync::RwLock<std::collections::HashMap<String, QuotaTracker>>,
+}
+
+impl PlatformQuotaTracker {
+    pub fn new() -> Self {
+        Self {
+            trackers: std::sync::RwLock::new(std::collections::HashMap::new()),
+        }
+    }
+
+    pub fn get(&self, platform: &str) -> QuotaTracker {
+        let trackers = self.trackers.read().unwrap();
+        trackers
+            .get(platform)
+            .cloned()
+            .unwrap_or_else(QuotaTracker::new)
+    }
+
+    pub fn update_from_headers(&self, platform: &str, headers: &HeaderMap) {
+        let tracker = self.get(platform);
+        tracker.update_from_headers(headers);
+        let mut trackers = self.trackers.write().unwrap();
+        trackers.insert(platform.to_string(), tracker);
+    }
+
+    pub async fn refresh_if_stale(
+        &self,
+        platform: &str,
+        client: &reqwest::Client,
+    ) -> Result<(), reqwest::Error> {
+        let tracker = self.get(platform);
+        tracker.refresh_if_stale(client).await?;
+        let mut trackers = self.trackers.write().unwrap();
+        trackers.insert(platform.to_string(), tracker);
+        Ok(())
+    }
+
+    pub fn is_quota_low(&self, platform: &str, threshold: u32) -> bool {
+        self.get(platform).is_quota_low(threshold)
+    }
+
+    pub fn status(&self, platform: &str) -> QuotaStatus {
+        self.get(platform).status()
+    }
+}
+
+impl Default for PlatformQuotaTracker {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -272,5 +325,43 @@ mod tests {
         let status = tracker.status();
         assert_eq!(status.remaining, Some(30));
         assert_eq!(status.limit, Some(500));
+    }
+
+    #[test]
+    fn test_platform_quota_get_missing_returns_new() {
+        let pqt = PlatformQuotaTracker::new();
+        let tracker = pqt.get("github");
+        let status = tracker.status();
+        assert!(status.remaining.is_none());
+        assert!(status.limit.is_none());
+    }
+
+    #[test]
+    fn test_platform_quota_update_from_headers() {
+        let pqt = PlatformQuotaTracker::new();
+        let ts = future_timestamp();
+        let headers = make_headers("42", "5000", &ts.to_string());
+        pqt.update_from_headers("github", &headers);
+
+        let tracker = pqt.get("github");
+        let status = tracker.status();
+        assert_eq!(status.remaining, Some(42));
+        assert_eq!(status.limit, Some(5000));
+    }
+
+    #[test]
+    fn test_platform_quota_isolates_platforms() {
+        let pqt = PlatformQuotaTracker::new();
+        let ts = future_timestamp();
+        let headers = make_headers("42", "5000", &ts.to_string());
+        pqt.update_from_headers("github", &headers);
+
+        let github_tracker = pqt.get("github");
+        let gitlab_tracker = pqt.get("gitlab");
+        let github_status = github_tracker.status();
+        let gitlab_status = gitlab_tracker.status();
+
+        assert_eq!(github_status.remaining, Some(42));
+        assert!(gitlab_status.remaining.is_none());
     }
 }
