@@ -35,7 +35,7 @@ pub async fn list_releases(
     let proxy = default_proxy.as_deref();
     let quota_tracker = state.platform_quota.get(platform_name);
     let releases = platform
-        .fetch_releases(&q.owner, &q.repo, proxy, &quota_tracker)
+        .fetch_releases(&q.owner, &q.repo, proxy, None, &quota_tracker)
         .await
         .map_err(ApiError::from)?;
     Ok(Json(releases))
@@ -173,7 +173,7 @@ pub async fn classify(
     let proxy = req.proxy.as_deref().or(default_proxy.as_deref());
     let quota_tracker = state.platform_quota.get(platform_name);
     let releases = platform
-        .fetch_releases(&req.owner, &req.repo, proxy, &quota_tracker)
+        .fetch_releases(&req.owner, &req.repo, proxy, None, &quota_tracker)
         .await
         .map_err(ApiError::from)?;
 
