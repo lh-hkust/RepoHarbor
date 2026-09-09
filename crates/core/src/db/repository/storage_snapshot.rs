@@ -48,32 +48,31 @@ impl StorageSnapshotRepo {
 #[async_trait]
 impl StorageSnapshotRepository for StorageSnapshotRepo {
     async fn upsert(&self, snapshot: StorageSnapshot) -> Result<(), DbError> {
-        let dock_id_val: Value = match &snapshot.dock_id {
-            Some(d) => Value::String(Some(d.clone())),
-            None => Value::String(None),
-        };
+        let txn = self.db.begin().await?;
 
-        let delete_sql = match &snapshot.dock_id {
-            Some(_) => "DELETE FROM storage_snapshots WHERE dock_id = ? AND snapshot_date = ?",
-            None => "DELETE FROM storage_snapshots WHERE dock_id IS NULL AND snapshot_date = ?",
-        };
-
-        let delete_stmt = match &snapshot.dock_id {
-            Some(d) => Statement::from_sql_and_values(
-                DatabaseBackend::Sqlite,
-                delete_sql,
-                [
-                    Value::String(Some(d.clone())),
-                    Value::String(Some(snapshot.snapshot_date.clone())),
-                ],
+        let (delete_stmt, dock_id_val): (Statement, Value) = match &snapshot.dock_id {
+            Some(d) => (
+                Statement::from_sql_and_values(
+                    DatabaseBackend::Sqlite,
+                    "DELETE FROM storage_snapshots WHERE dock_id = ? AND snapshot_date = ?",
+                    [
+                        Value::String(Some(d.clone())),
+                        Value::String(Some(snapshot.snapshot_date.clone())),
+                    ],
+                ),
+                Value::String(Some(d.clone())),
             ),
-            None => Statement::from_sql_and_values(
-                DatabaseBackend::Sqlite,
-                delete_sql,
-                [Value::String(Some(snapshot.snapshot_date.clone()))],
+            None => (
+                Statement::from_sql_and_values(
+                    DatabaseBackend::Sqlite,
+                    "DELETE FROM storage_snapshots WHERE dock_id IS NULL AND snapshot_date = ?",
+                    [Value::String(Some(snapshot.snapshot_date.clone()))],
+                ),
+                Value::String(None),
             ),
         };
-        self.db.execute_raw(delete_stmt).await?;
+
+        txn.execute_raw(delete_stmt).await?;
 
         let insert_stmt = Statement::from_sql_and_values(
             DatabaseBackend::Sqlite,
@@ -92,7 +91,8 @@ impl StorageSnapshotRepository for StorageSnapshotRepo {
                 Value::String(Some(snapshot.created_at.clone())),
             ],
         );
-        self.db.execute_raw(insert_stmt).await?;
+        txn.execute_raw(insert_stmt).await?;
+        txn.commit().await?;
         Ok(())
     }
 
