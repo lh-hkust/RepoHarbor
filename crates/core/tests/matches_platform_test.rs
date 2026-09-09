@@ -9,7 +9,7 @@ fn make_release(tag: &str, asset_names: &[&str]) -> GitHubRelease {
             .iter()
             .map(|n| GitHubAsset {
                 name: n.to_string(),
-                browser_download_url: format!("https://example.com/{}", n),
+                download_url: format!("https://example.com/{}", n),
                 size: 1000,
             })
             .collect(),
