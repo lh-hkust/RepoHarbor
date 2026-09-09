@@ -1,0 +1,210 @@
+use crate::state::AppState;
+use repoharbor_core::platform::detect_platform;
+
+pub async fn fixup_platforms(state: &AppState) {
+    let repos = match state.git_repo.list().await {
+        Ok(r) => r,
+        Err(e) => {
+            tracing::warn!("Failed to list repos for platform fixup: {}", e);
+            return;
+        }
+    };
+
+    let mut fixed = 0;
+    for repo in &repos {
+        let detected = detect_platform(&repo.url);
+        if repo.platform != detected {
+            if let Err(e) = state.git_repo.update_platform(&repo.id, &detected).await {
+                tracing::warn!(
+                    "Failed to update platform for repo {}: {}",
+                    repo.id,
+                    e
+                );
+            } else {
+                fixed += 1;
+            }
+        }
+    }
+
+    if fixed > 0 {
+        tracing::info!("Platform fixup: corrected {} repo(s)", fixed);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use repoharbor_core::db::entity::git_repository;
+    use repoharbor_core::db::migration::Migrator;
+    use repoharbor_core::db::repository::{
+        ConfigRepo, DestinationRepo, DockRepo, GitRepoRepo, SettingsRepo, StorageSnapshotRepo, SyncItemRepo,
+        SyncTaskRepo,
+    };
+    use repoharbor_core::models::Settings;
+    use repoharbor_core::quota::QuotaTracker;
+    use repoharbor_core::repository::{
+        ConfigRepository, DestinationRepository, DockRepository, GitRepoRepository,
+        SettingsRepository, StorageSnapshotRepository, SyncItemRepository, SyncTaskRepository,
+    };
+    use repoharbor_core::task_manager::{InMemoryTaskManager, TaskManager};
+    use sea_orm::{Database, DatabaseConnection, EntityTrait, Set};
+    use sea_orm_migration::MigratorTrait;
+    use std::collections::{HashMap, HashSet};
+    use std::path::PathBuf;
+    use std::sync::atomic::AtomicBool;
+    use std::sync::{Arc, RwLock};
+    use tokio::sync::Mutex;
+
+    async fn setup_test_state() -> (AppState, DatabaseConnection) {
+        let db = Database::connect("sqlite::memory:").await.unwrap();
+        Migrator::up(&db, None).await.unwrap();
+
+        let dock_repo: Arc<dyn DockRepository> = Arc::new(DockRepo::new(db.clone()));
+        let git_repo: Arc<dyn GitRepoRepository> = Arc::new(GitRepoRepo::new(db.clone()));
+        let sync_item_repo: Arc<dyn SyncItemRepository> = Arc::new(SyncItemRepo::new(db.clone()));
+        let sync_task_repo: Arc<dyn SyncTaskRepository> = Arc::new(SyncTaskRepo::new(db.clone()));
+        let config_repo: Arc<dyn ConfigRepository> = Arc::new(ConfigRepo::new(db.clone()));
+        let destination_repo: Arc<dyn DestinationRepository> =
+            Arc::new(DestinationRepo::new(db.clone()));
+        let settings_repo: Arc<dyn SettingsRepository> = Arc::new(SettingsRepo::new(db.clone()));
+        let storage_snapshot_repo: Arc<dyn StorageSnapshotRepository> = Arc::new(StorageSnapshotRepo::new(db.clone()));
+
+        let settings = Settings {
+            default_proxy: None,
+            cache_ttl_days: 7,
+            db_path: None,
+            pause_timeout_hours: 24,
+            git_path: None,
+            theme: None,
+            llm_api_key: None,
+            llm_model: None,
+            llm_endpoint: None,
+            llm_api_format: None,
+            language: None,
+            font_size: None,
+            log_retention_days: 30,
+            log_retention_count: 1000,
+            log_auto_cleanup_interval: 300,
+            wizard_completed: None,
+            scheduled_checksum_action: Some("skip_mismatched".to_string()),
+            listen_port: None,
+            auto_start: None,
+            api_quota_threshold: 5,
+            disk_space_threshold_gb: 1,
+        };
+
+        let settings_arc = Arc::new(RwLock::new(settings));
+        let preview_cache = Arc::new(Mutex::new(HashMap::new()));
+        let dock_migration_locks = Arc::new(std::sync::Mutex::new(HashSet::new()));
+        let quota_tracker = QuotaTracker::new();
+        let cache_dir = PathBuf::from("/tmp/test_cache");
+        let task_manager: Arc<dyn TaskManager> = Arc::new(InMemoryTaskManager::new(
+            sync_item_repo.clone(),
+            sync_task_repo.clone(),
+            dock_repo.clone(),
+            git_repo.clone(),
+            cache_dir.clone(),
+            settings_arc.clone(),
+            preview_cache.clone(),
+            4,
+            dock_migration_locks.clone(),
+            quota_tracker.clone(),
+        ));
+
+        let state = AppState {
+            dock_repo,
+            git_repo,
+            sync_item_repo,
+            sync_task_repo,
+            config_repo,
+            destination_repo,
+            settings_repo,
+            storage_snapshot_repo,
+            preview_cache,
+            settings: settings_arc,
+            cache_dir,
+            data_dir: PathBuf::from("/tmp/test_data"),
+            snapshot_in_progress: Arc::new(AtomicBool::new(false)),
+            last_snapshot_at: Arc::new(std::sync::Mutex::new(None)),
+            scheduler_enabled: Arc::new(RwLock::new(true)),
+            task_manager,
+            dock_migration_locks,
+            shutdown_flag: Arc::new(AtomicBool::new(false)),
+            last_log_cleanup: Arc::new(std::sync::Mutex::new(None)),
+            quota_tracker,
+        };
+
+        (state, db)
+    }
+
+    async fn insert_repo_with_platform(
+        db: &DatabaseConnection,
+        id: &str,
+        url: &str,
+        platform: &str,
+    ) {
+        let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
+        let active = git_repository::ActiveModel {
+            id: Set(id.to_string()),
+            url: Set(url.to_string()),
+            protocol: Set("https".to_string()),
+            platform: Set(platform.to_string()),
+            owner: Set("owner".to_string()),
+            repo: Set("repo".to_string()),
+            repo_created_at: Set(None),
+            repo_updated_at: Set(None),
+            created_at: Set(now),
+        };
+        git_repository::Entity::insert(active).exec(db).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn test_fixup_corrects_wrong_platform() {
+        let (state, db) = setup_test_state().await;
+        insert_repo_with_platform(&db, "repo-1", "https://github.com/user/repo.git", "unknown").await;
+
+        fixup_platforms(&state).await;
+
+        let repos = state.git_repo.list().await.unwrap();
+        assert_eq!(repos.len(), 1);
+        assert_eq!(repos[0].platform, "github");
+    }
+
+    #[tokio::test]
+    async fn test_fixup_skips_correct_platform() {
+        let (state, db) = setup_test_state().await;
+        insert_repo_with_platform(&db, "repo-1", "https://github.com/user/repo.git", "github").await;
+
+        fixup_platforms(&state).await;
+
+        let repos = state.git_repo.list().await.unwrap();
+        assert_eq!(repos.len(), 1);
+        assert_eq!(repos[0].platform, "github");
+    }
+
+    #[tokio::test]
+    async fn test_fixup_handles_multiple_repos() {
+        let (state, db) = setup_test_state().await;
+        insert_repo_with_platform(&db, "repo-1", "https://github.com/user/repo.git", "unknown").await;
+        insert_repo_with_platform(&db, "repo-2", "https://gitee.com/user/repo.git", "github").await;
+        insert_repo_with_platform(&db, "repo-3", "https://gitlab.com/user/repo.git", "gitlab").await;
+
+        fixup_platforms(&state).await;
+
+        let repos = state.git_repo.list().await.unwrap();
+        assert_eq!(repos.len(), 3);
+        let by_id: HashMap<_, _> = repos.into_iter().map(|r| (r.id, r.platform)).collect();
+        assert_eq!(by_id.get("repo-1"), Some(&"github".to_string()));
+        assert_eq!(by_id.get("repo-2"), Some(&"gitee".to_string()));
+        assert_eq!(by_id.get("repo-3"), Some(&"gitlab".to_string()));
+    }
+
+    #[tokio::test]
+    async fn test_fixup_empty_db() {
+        let (state, _db) = setup_test_state().await;
+        fixup_platforms(&state).await;
+
+        let repos = state.git_repo.list().await.unwrap();
+        assert!(repos.is_empty());
+    }
+}

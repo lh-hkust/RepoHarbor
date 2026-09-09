@@ -2,11 +2,11 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use repoharbor_core::db::migration::Migrator;
 use repoharbor_core::db::repository::{
-    ConfigRepo, DestinationRepo, DockRepo, GitRepoRepo, SettingsRepo, SyncItemRepo, SyncTaskRepo,
+    ConfigRepo, DestinationRepo, DockRepo, GitRepoRepo, SettingsRepo, StorageSnapshotRepo, SyncItemRepo, SyncTaskRepo,
 };
 use repoharbor_core::models::*;
 use repoharbor_core::repository::{
-    ConfigRepository, DestinationRepository, DockRepository, GitRepoRepository, SettingsRepository,
+    ConfigRepository, DestinationRepository, DockRepository, GitRepoRepository, SettingsRepository, StorageSnapshotRepository,
     SyncItemRepository, SyncTaskRepository,
 };
 use repoharbor_server::routes;
@@ -40,7 +40,8 @@ async fn setup_test_state() -> Arc<AppState> {
     let config_repo: Arc<dyn ConfigRepository> = Arc::new(ConfigRepo::new(db_conn.clone()));
     let destination_repo: Arc<dyn DestinationRepository> =
         Arc::new(DestinationRepo::new(db_conn.clone()));
-    let settings_repo: Arc<dyn SettingsRepository> = Arc::new(SettingsRepo::new(db_conn));
+    let settings_repo: Arc<dyn SettingsRepository> = Arc::new(SettingsRepo::new(db_conn.clone()));
+    let storage_snapshot_repo: Arc<dyn StorageSnapshotRepository> = Arc::new(StorageSnapshotRepo::new(db_conn.clone()));
 
     let dock = dock_repo
         .create("test-dock", "C:/tmp/test", "flat")
@@ -97,9 +98,13 @@ async fn setup_test_state() -> Arc<AppState> {
         config_repo,
         destination_repo,
         settings_repo,
+        storage_snapshot_repo,
         preview_cache,
         settings,
         cache_dir,
+        data_dir: std::path::PathBuf::from("/tmp/test_data"),
+        snapshot_in_progress: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        last_snapshot_at: Arc::new(std::sync::Mutex::new(None)),
         scheduler_enabled: Arc::new(RwLock::new(true)),
         task_manager,
         dock_migration_locks,

@@ -52,6 +52,9 @@ pub async fn scheduler_tick(state: &AppState) {
     if !*state.scheduler_enabled.read().unwrap() {
         return;
     }
+    if state.snapshot_in_progress.load(std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
     let db = &*state.sync_item_repo;
     let items = match db.list_with_frequency().await {
         Ok(items) => items,
