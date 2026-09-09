@@ -1015,6 +1015,18 @@ html[data-font-size="large"] {
   margin-bottom: var(--space-1);
 }
 
+/* ── Skeleton Loading ── */
+.ss-skeleton {
+  background: var(--surface-2);
+  border-radius: var(--radius-md);
+  animation: skeleton-pulse 1.5s ease-in-out infinite;
+}
+
+@keyframes skeleton-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
 /* ── Storage Stats View ── */
 .storage-stats-view {
   max-width: 960px;
@@ -1284,6 +1296,13 @@ html[data-font-size="large"] {
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-semibold);
   color: var(--text-primary);
+}
+
+.ss-size-diff-warning {
+  margin-left: var(--space-1);
+  color: var(--warning);
+  cursor: help;
+  font-size: var(--font-size-xs);
 }
 
 .ss-disk-usage-section {
@@ -1582,6 +1601,24 @@ html[data-font-size="large"] {
   padding: var(--space-2) var(--space-3);
   border-top: 1px solid var(--border);
   font-size: var(--font-size-sm);
+  transition: background var(--transition-fast);
+}
+
+.ss-platform-table-row:hover {
+  background: var(--surface-2);
+}
+
+.ss-platform-table-row.selected {
+  background: var(--accent-subtle);
+}
+
+.ss-platform-click-hint {
+  font-size: var(--font-size-xs);
+  color: var(--text-tertiary);
+}
+
+.ss-platform-repos {
+  margin-top: var(--space-4);
 }
 
 .ss-platform-name {
