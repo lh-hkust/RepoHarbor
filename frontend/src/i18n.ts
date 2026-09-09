@@ -450,6 +450,13 @@ export const translations = {
     diskUsageUsed: 'Used',
     diskUsageTotal: 'Total',
     diskUsageLowSpaceWarning: 'Low disk space',
+
+    // Storage dashboard extras
+    storageSizeDiffHint: 'Path size differs from sync items size due to hardlinks, sparse files, or deduplication',
+    storageTrendTitle: 'Storage Trend',
+    storagePlatformTitle: 'Storage by Platform',
+    storageRankingTitle: 'Top Repositories',
+    storagePlatformClickHint: 'Click a platform to see repositories',
   },
 
   zh: {
@@ -901,6 +908,13 @@ export const translations = {
     diskUsageUsed: '已用',
     diskUsageTotal: '总量',
     diskUsageLowSpaceWarning: '磁盘空间不足',
+
+    // 存储看板扩展
+    storageSizeDiffHint: '路径大小与同步项大小不一致，可能因为硬链接、稀疏文件或去重',
+    storageTrendTitle: '存储趋势',
+    storagePlatformTitle: '按平台统计',
+    storageRankingTitle: '仓库排行',
+    storagePlatformClickHint: '点击平台查看仓库',
   },
 } as const;
 
