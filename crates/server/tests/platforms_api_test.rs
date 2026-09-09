@@ -58,6 +58,7 @@ async fn setup_test_state() -> Result<Arc<AppState>, Box<dyn std::error::Error>>
             4,
             dock_migration_locks.clone(),
             quota_tracker.clone(),
+            platform_token_repo.clone(),
         ));
 
     let mut registry = PlatformRegistry::new();
