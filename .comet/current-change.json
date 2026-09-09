@@ -1,6 +1,6 @@
 {
   "schema": "comet.selection.v2",
   "workflow": "classic",
-  "change": "storage-space-analysis",
-  "branch": "comet/storage-space-analysis"
+  "change": "git-platform-abstraction",
+  "branch": "comet/git-platform-abstraction"
 }
