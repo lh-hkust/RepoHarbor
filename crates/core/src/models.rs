@@ -633,3 +633,27 @@ pub struct StorageSnapshot {
     pub sync_items_count: i32,
     pub created_at: String,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PlatformStorageBreakdown {
+    pub platform: String,
+    pub total_size: i64,
+    pub source_size: i64,
+    pub release_size: i64,
+    pub source_count: i64,
+    pub release_count: i64,
+    pub repo_count: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TopRepoStorageBreakdown {
+    pub repo_name: String,
+    pub repo_owner: String,
+    pub dock_id: String,
+    pub dock_name: String,
+    pub platform: String,
+    pub storage_size: i64,
+    pub sync_items_count: i64,
+    pub source_count: i64,
+    pub release_count: i64,
+}
