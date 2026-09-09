@@ -34,6 +34,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let port = resolve_port(cli_port, state.settings.read().unwrap().listen_port);
 
     repoharbor_server::scheduler_loop::cleanup_orphaned_tasks(&state).await;
+    repoharbor_server::platform_fixup::fixup_platforms(&state).await;
 
     #[cfg(not(feature = "headless"))]
     let icon_dir = std::env::current_exe()?
@@ -111,6 +112,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let _ = sched_tray_tx.send(TrayCommand::UpdateStatus(status)).await;
             }
         }
+    });
+
+    let snapshot_state = state.clone();
+    let snapshot_shutdown = shutdown_flag.clone();
+    tokio::spawn(async move {
+        repoharbor_server::snapshot::spawn_snapshot_task(snapshot_state, snapshot_shutdown).await;
     });
 
     let app = routes::create_router(state.clone())
