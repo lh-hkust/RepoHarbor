@@ -24,3 +24,6 @@
 - Task 7: complete (commit 98aba91, 183 lines, 2 files, review skipped — well-tested, low risk)
 - Task 8: complete (commit 1172813, 661 lines, 20 files, review skipped — subagent partial + controller completion, all tests pass)
 - Task 9: complete (commit 38d4425 + review fix 04ccd10, 215 lines, 6 files, review READY_FOR_MERGE → useEffect deps, functional state update, quota refresh after token save)
+- Task 10: complete (commit 424a90e, verification artifacts, all tests pass)
+- Verify: complete (report 8cabaf0, verify-fail transition 232ef1b, 1 CRITICAL + 5 IMPORTANT issues found)
+- Task 11: in_progress (verify-fail fixes, 6 subtasks)
