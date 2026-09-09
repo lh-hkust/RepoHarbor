@@ -1,5 +1,6 @@
 pub mod autostart;
 pub mod embed;
+pub mod platform_fixup;
 pub mod routes;
 pub mod scheduler_loop;
 pub mod state;
