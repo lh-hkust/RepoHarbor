@@ -195,13 +195,18 @@ pub async fn download_asset_internal(
     url: &str,
     dest: &Path,
     proxy: Option<&str>,
+    auth_headers: Option<&reqwest::header::HeaderMap>,
 ) -> Result<(), SyncError> {
     let client = build_client(proxy)?;
-    let resp = client
+    let mut req = client
         .get(url)
-        .header("User-Agent", "RepoHarbor")
-        .send()
-        .await
+        .header("User-Agent", "RepoHarbor");
+    if let Some(headers) = auth_headers {
+        for (key, value) in headers.iter() {
+            req = req.header(key, value);
+        }
+    }
+    let resp = req.send().await
         .map_err(|e| SyncError::Network(format!("download failed: {}", e)))?;
     let status = resp.status();
     if status.as_u16() == 429 {
@@ -372,6 +377,7 @@ pub async fn sync_releases(
                         &asset.download_url,
                         &temp_path,
                         proxy,
+                        None,
                     )
                     .await
                     {
@@ -437,6 +443,7 @@ pub async fn sync_releases(
                         &asset.download_url,
                         &asset_path,
                         proxy,
+                        None,
                     )
                     .await?;
                     if std::fs::metadata(&asset_path).map(|m| m.len()).unwrap_or(0) == asset.size {
@@ -635,5 +642,21 @@ pub fn compute_release_diff(
         total_delete_size,
         requires_secondary_confirmation,
         checksum_protection_enabled: checksum_protection,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_download_asset_internal_with_no_auth() {
+        let result = download_asset_internal(
+            "http://invalid-url-test.local/file.zip",
+            std::path::Path::new("/tmp/test_download"),
+            None,
+            None,
+        ).await;
+        assert!(result.is_err());
     }
 }
