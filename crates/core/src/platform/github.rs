@@ -1,0 +1,220 @@
+use crate::error::SyncError;
+use crate::platform::{GitPlatform, Release, ReleaseAsset};
+use crate::quota::QuotaTracker;
+use reqwest::header::HeaderMap;
+use std::path::Path;
+
+pub struct GitHubPlatform;
+
+#[async_trait::async_trait]
+impl GitPlatform for GitHubPlatform {
+    fn name(&self) -> &str {
+        "github"
+    }
+
+    async fn fetch_releases(
+        &self,
+        owner: &str,
+        repo: &str,
+        proxy: Option<&str>,
+        quota_tracker: &QuotaTracker,
+    ) -> Result<Vec<Release>, SyncError> {
+        let client = build_client(proxy)?;
+        let url = format!(
+            "https://api.github.com/repos/{}/{}/releases?per_page=100",
+            owner, repo
+        );
+        let resp = client
+            .get(&url)
+            .header("User-Agent", "RepoHarbor")
+            .header("Accept", "application/vnd.github+json")
+            .send()
+            .await
+            .map_err(|e| SyncError::Network(format!("GitHub API request failed: {}", e)))?;
+        let status = resp.status();
+        if status.as_u16() == 404 {
+            return Err(SyncError::NotFound(format!(
+                "Repository {}/{} not found",
+                owner, repo
+            )));
+        }
+        if status.as_u16() == 429 || (status.as_u16() == 403 && is_rate_limited(resp.headers()))
+        {
+            self.update_from_headers(quota_tracker, resp.headers());
+            let reset_at = parse_reset_at_from_headers(resp.headers());
+            return Err(SyncError::ApiRateLimit { reset_at });
+        }
+        if status.is_server_error()
+            || status.as_u16() == 504
+            || status.as_u16() == 502
+            || status.as_u16() == 503
+        {
+            return Err(SyncError::Network(format!(
+                "GitHub API server error: {}",
+                status
+            )));
+        }
+        if !status.is_success() {
+            return Err(SyncError::Other(anyhow::anyhow!(
+                "GitHub API error: {}",
+                status
+            )));
+        }
+        self.update_from_headers(quota_tracker, resp.headers());
+        let github_releases: Vec<GitHubReleaseRaw> = resp
+            .json()
+            .await
+            .map_err(|e| SyncError::Other(anyhow::anyhow!("Failed to parse releases: {}", e)))?;
+        Ok(github_releases.into_iter().map(|r| r.into()).collect())
+    }
+
+    async fn fetch_rate_limit(
+        &self,
+        client: &reqwest::Client,
+        quota_tracker: &QuotaTracker,
+    ) -> Result<crate::quota::QuotaStatus, reqwest::Error> {
+        let resp = client
+            .head("https://api.github.com/rate_limit")
+            .header("User-Agent", "RepoHarbor")
+            .send()
+            .await?;
+        self.update_from_headers(quota_tracker, resp.headers());
+        Ok(quota_tracker.status())
+    }
+
+    fn update_from_headers(&self, quota_tracker: &QuotaTracker, headers: &HeaderMap) {
+        quota_tracker.update_from_headers(headers);
+    }
+
+    fn parse_url(&self, url: &str) -> Option<(String, String)> {
+        let url = url.trim_end_matches(".git").trim_end_matches('/');
+        let rest = url.strip_prefix("https://github.com/")?;
+        let parts: Vec<&str> = rest.splitn(3, '/').collect();
+        if parts.len() >= 2 {
+            Some((parts[0].to_string(), parts[1].to_string()))
+        } else {
+            None
+        }
+    }
+
+    async fn download_asset(
+        &self,
+        url: &str,
+        dest: &Path,
+        proxy: Option<&str>,
+    ) -> Result<(), SyncError> {
+        crate::releases::download_asset_internal(url, dest, proxy).await
+    }
+
+    fn authenticate(
+        &self,
+        builder: reqwest::RequestBuilder,
+        token: &str,
+    ) -> reqwest::RequestBuilder {
+        builder
+            .header("Authorization", format!("Bearer {}", token))
+            .header("Accept", "application/vnd.github+json")
+            .header("User-Agent", "RepoHarbor")
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct GitHubReleaseRaw {
+    tag_name: String,
+    name: Option<String>,
+    assets: Vec<GitHubAssetRaw>,
+}
+
+#[derive(serde::Deserialize)]
+struct GitHubAssetRaw {
+    name: String,
+    browser_download_url: String,
+    size: u64,
+}
+
+impl From<GitHubReleaseRaw> for Release {
+    fn from(r: GitHubReleaseRaw) -> Self {
+        Release {
+            tag_name: r.tag_name,
+            name: r.name,
+            assets: r.assets.into_iter().map(|a| a.into()).collect(),
+        }
+    }
+}
+
+impl From<GitHubAssetRaw> for ReleaseAsset {
+    fn from(a: GitHubAssetRaw) -> Self {
+        ReleaseAsset {
+            name: a.name,
+            download_url: a.browser_download_url,
+            size: a.size,
+        }
+    }
+}
+
+fn is_rate_limited(headers: &HeaderMap) -> bool {
+    headers
+        .get("x-ratelimit-remaining")
+        .and_then(|v| v.to_str().ok())
+        .map(|v| v == "0")
+        .unwrap_or(false)
+}
+
+fn parse_reset_at_from_headers(
+    headers: &HeaderMap,
+) -> Option<chrono::DateTime<chrono::Utc>> {
+    headers
+        .get("x-ratelimit-reset")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.parse::<i64>().ok())
+        .and_then(|ts| {
+            chrono::DateTime::from_timestamp(ts, 0).map(|dt| dt.with_timezone(&chrono::Utc))
+        })
+}
+
+fn build_client(proxy: Option<&str>) -> Result<reqwest::Client, SyncError> {
+    let mut builder = reqwest::Client::builder().timeout(std::time::Duration::from_secs(30));
+    if let Some(p) = proxy {
+        if !p.is_empty() {
+            builder = builder.proxy(
+                reqwest::Proxy::all(p)
+                    .map_err(|e| SyncError::Other(anyhow::anyhow!("proxy config: {}", e)))?,
+            );
+        }
+    }
+    builder
+        .build()
+        .map_err(|e| SyncError::Other(anyhow::anyhow!("HTTP client build: {}", e)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_parse_url_github() {
+        let platform = GitHubPlatform;
+        assert_eq!(
+            platform.parse_url("https://github.com/rust-lang/rust"),
+            Some(("rust-lang".to_string(), "rust".to_string()))
+        );
+    }
+
+    #[test]
+    fn test_parse_url_with_dot_git() {
+        let platform = GitHubPlatform;
+        assert_eq!(
+            platform.parse_url("https://github.com/rust-lang/rust.git"),
+            Some(("rust-lang".to_string(), "rust".to_string()))
+        );
+    }
+
+    #[test]
+    fn test_parse_url_invalid() {
+        let platform = GitHubPlatform;
+        assert_eq!(
+            platform.parse_url("https://gitlab.com/owner/repo"),
+            None
+        );
+    }
+}

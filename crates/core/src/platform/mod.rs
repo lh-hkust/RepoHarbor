@@ -3,6 +3,8 @@ use crate::quota::QuotaTracker;
 use reqwest::header::HeaderMap;
 use serde::{Deserialize, Serialize};
 
+pub mod github;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Release {
     pub tag_name: String,
