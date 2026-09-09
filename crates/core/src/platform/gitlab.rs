@@ -53,6 +53,10 @@ impl GitPlatform for GitLabPlatform {
         if status.as_u16() == 404 {
             return Err(SyncError::NotFound(format!("Project {}/{} not found", owner, repo)));
         }
+        if status.as_u16() == 429 || status.as_u16() == 403 {
+            self.update_from_headers(quota_tracker, resp.headers());
+            return Err(SyncError::Other(anyhow::anyhow!("GitLab API rate limit exceeded: {}", status)));
+        }
         if !status.is_success() {
             return Err(SyncError::Other(anyhow::anyhow!("GitLab API error: {}", status)));
         }
@@ -145,6 +149,7 @@ struct GitLabAssetsRaw {
 struct GitLabLinkRaw {
     name: String,
     direct_asset_url: String,
+    size: Option<u64>,
 }
 
 impl From<GitLabReleaseRaw> for Release {
@@ -155,7 +160,7 @@ impl From<GitLabReleaseRaw> for Release {
             assets: r.assets.links.into_iter().map(|l| ReleaseAsset {
                 name: l.name,
                 download_url: l.direct_asset_url,
-                size: 0,
+                size: l.size.unwrap_or(0),
             }).collect(),
         }
     }
@@ -222,5 +227,36 @@ mod tests {
         let _ = async move {
             platform.fetch_rate_limit(&client, &qt).await
         };
+    }
+
+    #[test]
+    fn test_gitlab_release_size_populated() {
+        let json = r#"[{"tag_name":"v1.0","name":"Release 1.0","assets":{"links":[{"name":"binary","direct_asset_url":"https://gitlab.com/test/-/releases/v1.0/downloads/binary","size":12345}]}}]"#;
+        let releases: Vec<GitLabReleaseRaw> = serde_json::from_str(json).unwrap();
+        let release: Release = releases.into_iter().next().unwrap().into();
+        assert_eq!(release.assets[0].size, 12345);
+    }
+
+    #[test]
+    fn test_gitlab_link_raw_deserializes_size() {
+        let json = r#"{"name":"test","direct_asset_url":"https://example.com/test","size":9999}"#;
+        let link: GitLabLinkRaw = serde_json::from_str(json).unwrap();
+        assert_eq!(link.size, Some(9999));
+    }
+
+    #[test]
+    fn test_gitlab_link_raw_size_null_defaults_to_zero() {
+        let json = r#"{"name":"test","direct_asset_url":"https://example.com/test","size":null}"#;
+        let link: GitLabLinkRaw = serde_json::from_str(json).unwrap();
+        assert_eq!(link.size, None);
+        let release = GitLabReleaseRaw {
+            tag_name: "v1".to_string(),
+            name: None,
+            assets: GitLabAssetsRaw {
+                links: vec![link],
+            },
+        };
+        let r: Release = release.into();
+        assert_eq!(r.assets[0].size, 0);
     }
 }
