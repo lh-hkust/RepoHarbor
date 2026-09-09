@@ -398,6 +398,7 @@ pub async fn get_storage_top_repos(
     let limit = match query.limit.unwrap_or(10) {
         20 => 20,
         50 => 50,
+        100 => 100,
         _ => 10,
     };
 
