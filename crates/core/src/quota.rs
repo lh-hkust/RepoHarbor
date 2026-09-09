@@ -63,6 +63,25 @@ impl QuotaTracker {
         }
     }
 
+    pub fn update_state(
+        &self,
+        remaining: Option<u32>,
+        limit: Option<u32>,
+        reset_at: Option<DateTime<Utc>>,
+    ) {
+        let mut state = self.state.write().unwrap();
+        if remaining.is_some() {
+            state.remaining = remaining;
+        }
+        if limit.is_some() {
+            state.limit = limit;
+        }
+        if reset_at.is_some() {
+            state.reset_at = reset_at;
+        }
+        state.updated_at = Some(Utc::now());
+    }
+
     pub fn status(&self) -> QuotaStatus {
         let state = self.state.read().unwrap();
         let now = Utc::now();
@@ -229,5 +248,29 @@ mod tests {
             state.updated_at = Some(Utc::now() - chrono::Duration::seconds(300));
         }
         assert!(!tracker.is_stale());
+    }
+
+    #[test]
+    fn test_update_state_populates_fields() {
+        let tracker = QuotaTracker::new();
+        let ts = future_timestamp();
+        tracker.update_state(Some(10), Some(100), Some(Utc.timestamp_opt(ts, 0).single().unwrap()));
+
+        let status = tracker.status();
+        assert_eq!(status.remaining, Some(10));
+        assert_eq!(status.limit, Some(100));
+    }
+
+    #[test]
+    fn test_update_state_partial_update() {
+        let tracker = QuotaTracker::new();
+        let ts = future_timestamp();
+        tracker.update_state(Some(50), Some(500), Some(Utc.timestamp_opt(ts, 0).single().unwrap()));
+
+        tracker.update_state(Some(30), None, None);
+
+        let status = tracker.status();
+        assert_eq!(status.remaining, Some(30));
+        assert_eq!(status.limit, Some(500));
     }
 }
