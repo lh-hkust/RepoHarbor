@@ -1,0 +1,20 @@
+{
+  "change": "git-platform-abstraction",
+  "phase": "design",
+  "mode": "compact",
+  "canonical_spec": "openspec",
+  "generated_by": "comet-handoff.sh",
+  "context_hash": "f35b2383ac5c5d1a55c7b2dade42701616740d0fcb69ac247ea31274d306c14d",
+  "files": [
+    { "path": "openspec/changes/git-platform-abstraction/proposal.md", "sha256": "d08b47d2d149d37ce121fe9b237ae825320e8bf7d065d59410bfb02aaef9fc9a" },
+    { "path": "openspec/changes/git-platform-abstraction/design.md", "sha256": "a34d50f1d594c08f8567366f5102f1b418b4f8a237c25259557b2776e6991546" },
+    { "path": "openspec/changes/git-platform-abstraction/tasks.md", "sha256": "9153676fc2507b3020d063a34b2b362f242f1f41e7d884e9258c8a806a6ad8fd" },
+    { "path": "openspec/changes/git-platform-abstraction/specs/api-quota-aware-scheduling/spec.md", "sha256": "c15d51ea5ad979e5cf6e8e81a1964896f267f9d1c53621a937094b655b38a43c" },
+    { "path": "openspec/changes/git-platform-abstraction/specs/config-management/spec.md", "sha256": "e17b653f2c90390adc0d6c73e4c44663b1ab76b685a5f31f3e7e08d0119c5b53" },
+    { "path": "openspec/changes/git-platform-abstraction/specs/git-platform-trait/spec.md", "sha256": "2d3a315398668cd36e12a6dd52bc770a736644026a6a8ee4dc38f3f4a19dcf5e" },
+    { "path": "openspec/changes/git-platform-abstraction/specs/path-conflict-detection/spec.md", "sha256": "4057dd934d64b5c149c30df9e452386acf8fd66cf40b519d86e7fd92d9d1732d" },
+    { "path": "openspec/changes/git-platform-abstraction/specs/platform-auth/spec.md", "sha256": "805bb2c91b98213eed9709e82bc8c77965ef45efc54021b0d0db7222d0e79366" },
+    { "path": "openspec/changes/git-platform-abstraction/specs/platform-detection/spec.md", "sha256": "3cbbb7bd4409f2d753003c523f69ef20d954a18000415a6af41ccc28638e9f44" },
+    { "path": "openspec/changes/git-platform-abstraction/specs/rate-limit-status-query/spec.md", "sha256": "98531cb287ea028a3125264406f24deac374d8e0a15308ff9b6e403f8430dadd" }
+  ]
+}
