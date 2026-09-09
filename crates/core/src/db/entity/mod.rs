@@ -10,5 +10,6 @@ pub mod root_directory;
 pub mod run_log;
 pub mod schedule;
 pub mod setting;
+pub mod storage_snapshot;
 pub mod sync_item;
 pub mod sync_task;
