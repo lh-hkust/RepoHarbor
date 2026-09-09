@@ -5,6 +5,7 @@ pub mod error;
 pub mod filesystem;
 pub mod groups;
 pub mod items;
+pub mod platforms;
 pub mod quota;
 pub mod releases;
 pub mod repositories;
@@ -17,7 +18,7 @@ pub mod task_events;
 pub mod tasks;
 
 use crate::state::AppState;
-use axum::routing::{delete, get, patch, post};
+use axum::routing::{delete, get, patch, post, put};
 use axum::Router;
 use serde::Serialize;
 use std::sync::Arc;
@@ -131,6 +132,21 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         .route("/api/stats/storage-analysis", get(stats::get_storage_analysis))
         .route("/api/scheduler/status", get(scheduler::get_status))
         .route("/api/scheduler/toggle", post(scheduler::toggle))
+        .route("/api/platforms", get(platforms::list_platforms))
+        .route(
+            "/api/platforms/:platform/enabled",
+            put(platforms::set_platform_enabled),
+        )
+        .route(
+            "/api/platforms/:platform/token",
+            get(platforms::get_token)
+                .put(platforms::set_token)
+                .delete(platforms::delete_token),
+        )
+        .route(
+            "/api/platforms/:platform/quota",
+            get(platforms::get_quota),
+        )
         .route("/api/github/quota", get(quota::get_quota))
         .fallback(crate::embed::serve_static)
         .with_state(state)
