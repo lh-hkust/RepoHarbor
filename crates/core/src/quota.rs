@@ -123,6 +123,7 @@ impl QuotaTracker {
         }
     }
 
+    #[deprecated(note = "use PlatformQuotaTracker::refresh_if_stale instead")]
     pub async fn refresh_if_stale(&self, client: &reqwest::Client) -> Result<(), reqwest::Error> {
         if !self.is_stale() {
             return Ok(());
@@ -170,7 +171,8 @@ impl PlatformQuotaTracker {
         &self,
         platform: &str,
         client: &reqwest::Client,
-    ) -> Result<(), reqwest::Error> {
+        registry: &crate::platform::PlatformRegistry,
+    ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         let is_stale = {
             let trackers = self.trackers.read().unwrap();
             trackers.get(platform).map(|t| t.is_stale()).unwrap_or(true)
@@ -178,16 +180,21 @@ impl PlatformQuotaTracker {
         if !is_stale {
             return Ok(());
         }
-        let resp = client
-            .head("https://api.github.com/rate_limit")
-            .header("User-Agent", "RepoHarbor")
-            .send()
-            .await?;
-        let mut trackers = self.trackers.write().unwrap();
-        let tracker = trackers
-            .entry(platform.to_string())
-            .or_insert_with(QuotaTracker::new);
-        tracker.update_from_headers(resp.headers());
+
+        let platform_impl = registry
+            .get(platform)
+            .ok_or_else(|| format!("Platform '{}' not found in registry", platform))?;
+
+        let tracker = {
+            let mut trackers = self.trackers.write().unwrap();
+            trackers
+                .entry(platform.to_string())
+                .or_insert_with(QuotaTracker::new)
+                .clone()
+        };
+
+        platform_impl.fetch_rate_limit(client, &tracker).await?;
+
         Ok(())
     }
 
@@ -397,8 +404,26 @@ mod tests {
 
     #[tokio::test]
     async fn test_platform_quota_refresh_if_stale_no_panic() {
+        use crate::platform::{PlatformRegistry, github::GitHubPlatform};
         let pqt = PlatformQuotaTracker::new();
         let client = reqwest::Client::new();
-        let _ = pqt.refresh_if_stale("github", &client).await;
+        let mut registry = PlatformRegistry::new();
+        registry.register(Box::new(GitHubPlatform));
+        let _ = pqt.refresh_if_stale("github", &client, &registry).await;
+    }
+
+    #[tokio::test]
+    async fn test_platform_quota_refresh_uses_registry() {
+        use crate::platform::{PlatformRegistry, github::GitHubPlatform};
+        let pqt = PlatformQuotaTracker::new();
+        let mut registry = PlatformRegistry::new();
+        registry.register(Box::new(GitHubPlatform));
+
+        let client = reqwest::Client::new();
+        let result = pqt.refresh_if_stale("github", &client, &registry).await;
+        let _ = result;
+
+        let result2 = pqt.refresh_if_stale("unknown", &client, &registry).await;
+        assert!(result2.is_err());
     }
 }
