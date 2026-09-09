@@ -101,6 +101,7 @@ async fn setup_test_state(max_concurrent: usize, scheduler_enabled: bool) -> Arc
         shutdown_flag: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         last_log_cleanup: Arc::new(std::sync::Mutex::new(None)),
         quota_tracker: repoharbor_core::quota::QuotaTracker::new(),
+        platform_quota: repoharbor_core::quota::PlatformQuotaTracker::new(),
     })
 }
 
@@ -195,6 +196,7 @@ async fn test_scheduler_tick_cleanup_error_leaves_last_log_cleanup_unchanged() {
         shutdown_flag: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         last_log_cleanup: Arc::new(std::sync::Mutex::new(None)),
         quota_tracker: repoharbor_core::quota::QuotaTracker::new(),
+        platform_quota: repoharbor_core::quota::PlatformQuotaTracker::new(),
     });
 
     assert!(state.last_log_cleanup.lock().unwrap().is_none());

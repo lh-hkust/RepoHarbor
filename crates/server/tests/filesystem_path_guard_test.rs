@@ -51,6 +51,7 @@ async fn setup_app_with_dock(dock_root: &str) -> (axum::Router, String) {
     let preview_cache = Arc::new(Mutex::new(HashMap::new()));
     let dock_migration_locks = Arc::new(std::sync::Mutex::new(HashSet::new()));
     let quota_tracker = repoharbor_core::quota::QuotaTracker::new();
+    let platform_quota = repoharbor_core::quota::PlatformQuotaTracker::new();
     let task_manager: Arc<dyn repoharbor_core::task_manager::TaskManager> =
         Arc::new(repoharbor_core::task_manager::InMemoryTaskManager::new(
             sync_item_repo.clone(),
@@ -82,6 +83,7 @@ async fn setup_app_with_dock(dock_root: &str) -> (axum::Router, String) {
         shutdown_flag: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         last_log_cleanup: Arc::new(std::sync::Mutex::new(None)),
         quota_tracker,
+        platform_quota,
     });
 
     let app = routes::create_router(state);
