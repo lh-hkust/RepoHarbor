@@ -2,12 +2,14 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use repoharbor_core::db::migration::Migrator;
 use repoharbor_core::db::repository::{
-    ConfigRepo, DestinationRepo, DockRepo, GitRepoRepo, SettingsRepo, SyncItemRepo, SyncTaskRepo,
+    ConfigRepo, DestinationRepo, DockRepo, GitRepoRepo, PlatformTokenRepo, SettingsRepo,
+    SyncItemRepo, SyncTaskRepo,
 };
 use repoharbor_core::models::*;
+use repoharbor_core::platform::{github::GitHubPlatform, gitlab::GitLabPlatform, PlatformRegistry};
 use repoharbor_core::repository::{
-    ConfigRepository, DestinationRepository, DockRepository, GitRepoRepository, SettingsRepository,
-    SyncItemRepository, SyncTaskRepository,
+    ConfigRepository, DestinationRepository, DockRepository, GitRepoRepository,
+    PlatformTokenRepository, SettingsRepository, SyncItemRepository, SyncTaskRepository,
 };
 use repoharbor_server::routes;
 use repoharbor_server::state::AppState;
@@ -38,7 +40,9 @@ async fn setup_test_state() -> Arc<AppState> {
     let config_repo: Arc<dyn ConfigRepository> = Arc::new(ConfigRepo::new(db_conn.clone()));
     let destination_repo: Arc<dyn DestinationRepository> =
         Arc::new(DestinationRepo::new(db_conn.clone()));
-    let settings_repo: Arc<dyn SettingsRepository> = Arc::new(SettingsRepo::new(db_conn));
+    let settings_repo: Arc<dyn SettingsRepository> = Arc::new(SettingsRepo::new(db_conn.clone()));
+    let platform_token_repo: Arc<dyn PlatformTokenRepository> =
+        Arc::new(PlatformTokenRepo::new(db_conn));
     let cache_dir = tempfile::tempdir().unwrap().keep();
     let settings = Arc::new(RwLock::new(Settings::default()));
     let preview_cache = Arc::new(Mutex::new(HashMap::new()));
@@ -75,6 +79,13 @@ async fn setup_test_state() -> Arc<AppState> {
         last_log_cleanup: Arc::new(std::sync::Mutex::new(None)),
         quota_tracker: repoharbor_core::quota::QuotaTracker::new(),
         platform_quota: repoharbor_core::quota::PlatformQuotaTracker::new(),
+        platform_registry: {
+            let mut r = PlatformRegistry::new();
+            r.register(Box::new(GitHubPlatform));
+            r.register(Box::new(GitLabPlatform::new()));
+            Arc::new(r)
+        },
+        platform_token_repo,
     })
 }
 
