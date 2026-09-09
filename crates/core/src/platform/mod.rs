@@ -4,6 +4,7 @@ use reqwest::header::HeaderMap;
 use serde::{Deserialize, Serialize};
 
 pub mod github;
+pub mod gitlab;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Release {
