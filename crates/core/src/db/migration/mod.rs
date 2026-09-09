@@ -3,10 +3,12 @@
 pub mod m20250902_initial;
 pub mod m20250904_dirty;
 pub mod m20250908_storage_size;
+pub mod m20260909_platform_tokens;
 
 pub use m20250902_initial::M20250902Initial;
 pub use m20250904_dirty::M20250904Dirty;
 pub use m20250908_storage_size::M20250908StorageSize;
+pub use m20260909_platform_tokens::M20260909PlatformTokens;
 
 use sea_orm_migration::prelude::*;
 
@@ -18,6 +20,7 @@ impl MigratorTrait for Migrator {
             Box::new(M20250902Initial),
             Box::new(M20250904Dirty),
             Box::new(M20250908StorageSize),
+            Box::new(M20260909PlatformTokens),
         ]
     }
 }

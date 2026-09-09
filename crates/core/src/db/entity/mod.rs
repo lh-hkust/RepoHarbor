@@ -6,6 +6,7 @@ pub mod dock;
 pub mod dock_repository;
 pub mod folder_group;
 pub mod git_repository;
+pub mod platform_token;
 pub mod root_directory;
 pub mod run_log;
 pub mod schedule;
