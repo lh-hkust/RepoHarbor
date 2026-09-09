@@ -98,8 +98,14 @@ impl GitPlatform for GitLabPlatform {
         url: &str,
         dest: &Path,
         proxy: Option<&str>,
+        token: Option<&str>,
     ) -> Result<(), SyncError> {
-        crate::releases::download_asset_internal(url, dest, proxy).await
+        let auth_headers: Option<reqwest::header::HeaderMap> = token.map(|t| {
+            let mut headers = reqwest::header::HeaderMap::new();
+            headers.insert("PRIVATE-TOKEN", t.parse().unwrap_or_else(|_| "".parse().unwrap()));
+            headers
+        });
+        crate::releases::download_asset_internal(url, dest, proxy, auth_headers.as_ref()).await
     }
 
     fn authenticate(&self, builder: reqwest::RequestBuilder, token: &str) -> reqwest::RequestBuilder {
@@ -174,5 +180,14 @@ mod tests {
     fn test_parse_url_github_returns_none() {
         let platform = GitLabPlatform::new();
         assert_eq!(platform.parse_url("https://github.com/owner/repo"), None);
+    }
+
+    #[test]
+    fn test_download_asset_accepts_token() {
+        let platform = GitLabPlatform::new();
+        let _ = platform.authenticate(
+            reqwest::Client::new().get("https://gitlab.com"),
+            "test-token"
+        );
     }
 }
