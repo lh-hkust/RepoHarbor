@@ -31,6 +31,9 @@ pub struct AppState {
     pub preview_cache: Arc<Mutex<HashMap<Uuid, CachedPreview>>>,
     pub settings: Arc<RwLock<Settings>>,
     pub cache_dir: std::path::PathBuf,
+    pub data_dir: std::path::PathBuf,
+    pub snapshot_in_progress: Arc<AtomicBool>,
+    pub last_snapshot_at: Arc<std::sync::Mutex<Option<std::time::Instant>>>,
     pub scheduler_enabled: Arc<RwLock<bool>>,
     pub task_manager: Arc<dyn TaskManager>,
     pub dock_migration_locks: Arc<std::sync::Mutex<HashSet<String>>>,
@@ -141,6 +144,9 @@ impl AppState {
                 dock_repo, git_repo, sync_item_repo, sync_task_repo,
                 config_repo, destination_repo, settings_repo,
                 preview_cache, settings: settings_arc, cache_dir,
+                data_dir: data_dir.clone(),
+                snapshot_in_progress: Arc::new(AtomicBool::new(false)),
+                last_snapshot_at: Arc::new(std::sync::Mutex::new(None)),
                 scheduler_enabled: Arc::new(RwLock::new(
                     settings_map.get("scheduler_enabled").map(|v| v == "true").unwrap_or(true),
                 )),
@@ -310,6 +316,9 @@ impl AppState {
             preview_cache,
             settings: settings_arc,
             cache_dir,
+            data_dir: final_data_dir.clone(),
+            snapshot_in_progress: Arc::new(AtomicBool::new(false)),
+            last_snapshot_at: Arc::new(std::sync::Mutex::new(None)),
             scheduler_enabled: Arc::new(RwLock::new(
                 settings_map
                     .get("scheduler_enabled")
