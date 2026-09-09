@@ -33,6 +33,7 @@ async fn test_migration_creates_all_tables() {
         "run_logs",
         "schedules",
         "settings",
+        "storage_snapshots",
         "sync_items",
         "sync_tasks",
     ];
@@ -40,7 +41,7 @@ async fn test_migration_creates_all_tables() {
 
     assert_eq!(
         tables, expected,
-        "all 11 tables should exist after migration"
+        "all 12 tables should exist after migration"
     );
 }
 
