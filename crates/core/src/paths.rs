@@ -116,7 +116,7 @@ pub fn resolve_dest_path(dock: &Dock, repo: &GitRepository, item: &SyncItem) -> 
         .strip_prefix("https://")
         .or_else(|| repo.url.strip_prefix("http://"))
         .and_then(|u| u.split('/').next())
-        .unwrap_or("github.com");
+        .unwrap_or("unknown");
     let sub_path = dock
         .naming_strategy
         .replace("{owner}", &repo.owner)
