@@ -72,6 +72,7 @@ async fn setup_test_state() -> Arc<AppState> {
         shutdown_flag: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         last_log_cleanup: Arc::new(std::sync::Mutex::new(None)),
         quota_tracker: repoharbor_core::quota::QuotaTracker::new(),
+        platform_quota: repoharbor_core::quota::PlatformQuotaTracker::new(),
     })
 }
 
