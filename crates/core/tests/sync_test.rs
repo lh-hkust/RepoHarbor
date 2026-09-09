@@ -169,11 +169,50 @@ fn test_prepare_source_reuse_cache() {
     let repo_url = repo_dir.path().to_string_lossy().to_string();
 
     let (_source_dir1, commit1) =
-        prepare_source(&item, &repo_url, cache_dir.path(), None, false).unwrap();
+        prepare_source(&item, &repo_url, cache_dir.path(), None, false, None, "github").unwrap();
 
     let (_source_dir2, commit2) =
-        prepare_source(&item, &repo_url, cache_dir.path(), None, true).unwrap();
+        prepare_source(&item, &repo_url, cache_dir.path(), None, true, None, "github").unwrap();
 
     assert_eq!(commit1, commit2);
     assert!(!commit1.is_empty());
+}
+
+#[test]
+fn test_prepare_source_with_token() {
+    let repo_dir = create_test_git_repo();
+    commit_file(repo_dir.path(), "file1.txt", "hello");
+
+    let cache_dir = tempfile::tempdir().unwrap();
+    let now = chrono::Utc::now();
+    let item = SyncItem {
+        id: "test-item-token".to_string(),
+        repo_id: "test-repo".to_string(),
+        dock_id: "test-dock".to_string(),
+        item_type: "git".to_string(),
+        branch: String::new(),
+        source_path: String::new(),
+        mirror: false,
+        proxy: None,
+        exclude_patterns: vec![],
+        release_filter: None,
+        local_path_override: None,
+        sync_frequency: None,
+        last_status: None,
+        last_synced_at: None,
+        last_commit: None,
+        created_at: now,
+        updated_at: now,
+        current_state: "active".to_string(),
+        dirty: false,
+        dirty_old_path: None,
+        storage_size: 0,
+    };
+
+    let repo_url = repo_dir.path().to_string_lossy().to_string();
+
+    let (_source_dir, commit) =
+        prepare_source(&item, &repo_url, cache_dir.path(), None, false, Some("test-token"), "github").unwrap();
+
+    assert!(!commit.is_empty());
 }

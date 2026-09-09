@@ -72,6 +72,7 @@ async fn setup_app_with_dock(dock_root: &str) -> (axum::Router, String) {
             4,
             dock_migration_locks.clone(),
             quota_tracker.clone(),
+            platform_token_repo.clone(),
         ));
 
     let state = Arc::new(AppState {
