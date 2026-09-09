@@ -153,3 +153,15 @@ pub trait DestinationRepository: Send + Sync {
     async fn list_by_item(&self, item_id: &str) -> Result<Vec<Destination>, DbError>;
     async fn count_direct(&self, item_id: &str) -> Result<i64, DbError>;
 }
+
+#[async_trait]
+pub trait StorageSnapshotRepository: Send + Sync {
+    async fn upsert(&self, snapshot: StorageSnapshot) -> Result<(), DbError>;
+    async fn query_trend(
+        &self,
+        days: u32,
+        dock_id: Option<&str>,
+    ) -> Result<Vec<StorageSnapshot>, DbError>;
+    async fn delete_before_date(&self, date: &str) -> Result<u64, DbError>;
+    async fn has_any_snapshot(&self) -> Result<bool, DbError>;
+}
