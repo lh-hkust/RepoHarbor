@@ -34,6 +34,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let port = resolve_port(cli_port, state.settings.read().unwrap().listen_port);
 
     repoharbor_server::scheduler_loop::cleanup_orphaned_tasks(&state).await;
+    repoharbor_server::platform_fixup::fixup_platforms(&state).await;
 
     #[cfg(not(feature = "headless"))]
     let icon_dir = std::env::current_exe()?

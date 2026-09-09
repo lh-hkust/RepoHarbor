@@ -62,7 +62,7 @@ impl GitRepoRepository for GitRepoRepo {
             id: Set(id.clone()),
             url: Set(url.to_string()),
             protocol: Set("https".to_string()),
-            platform: Set("github".to_string()),
+            platform: Set(crate::platform::detect_platform(url)),
             owner: Set(owner),
             repo: Set(repo),
             repo_created_at: Set(None),
@@ -158,6 +158,17 @@ impl GitRepoRepository for GitRepoRepo {
             .filter(dock_repository::Column::DockId.eq(dock_id))
             .filter(dock_repository::Column::RepoId.eq(repo_id))
             .exec(&self.db)
+            .await?;
+        Ok(())
+    }
+
+    async fn update_platform(&self, id: &str, platform: &str) -> Result<(), DbError> {
+        self.db
+            .execute_unprepared(&format!(
+                "UPDATE git_repositories SET platform = '{}' WHERE id = '{}'",
+                platform.replace('\'', "''"),
+                id.replace('\'', "''")
+            ))
             .await?;
         Ok(())
     }
