@@ -146,8 +146,8 @@ export interface TaskEvent {
 }
 export interface DirEntry { name: string; is_dir: boolean }
 export interface ValidateResponse { exists: boolean; is_dir: boolean; is_readable: boolean }
-export interface GitHubAsset { name: string; browser_download_url: string; size: number }
-export interface GitHubRelease { tag_name: string; name: string | null; assets: GitHubAsset[] }
+export interface ReleaseAsset { name: string; download_url: string; size: number }
+export interface Release { tag_name: string; name: string | null; assets: ReleaseAsset[] }
 export interface ChecksumMismatch {
   path: string;
   old_checksum: string;
@@ -260,11 +260,16 @@ export interface ClassifyResponse {
   summary: ClassifySummary;
 }
 
-export interface GithubQuota {
+export interface PlatformQuota {
   remaining: number | null;
   limit: number | null;
   reset_at: string | null;
   reset_in_secs: number | null;
+}
+
+export interface Platform {
+  platform: string;
+  enabled: boolean;
 }
 
 export interface DockStorageStats {

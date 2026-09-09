@@ -8,6 +8,7 @@ export function RepositoryModal({ onClose, onToast }: { onClose: () => void; onT
   const [url, setUrl] = useState('');
   const [selectedDockId, setSelectedDockId] = useState('');
   const [mouseDownPos, setMouseDownPos] = useState<{ x: number; y: number } | null>(null);
+  const [pathConflictError, setPathConflictError] = useState<string | null>(null);
 
   useEffect(() => {
     if (docks.length > 0 && !selectedDockId) setSelectedDockId(docks[0].id);
@@ -18,6 +19,8 @@ export function RepositoryModal({ onClose, onToast }: { onClose: () => void; onT
     document.addEventListener('keydown', handler);
     return () => document.removeEventListener('keydown', handler);
   }, [onClose]);
+
+  useEffect(() => { setPathConflictError(null); }, [url]);
 
   const handleAdd = async () => {
     if (!url) return;
@@ -32,7 +35,12 @@ export function RepositoryModal({ onClose, onToast }: { onClose: () => void; onT
       onToast({ message: t('syncCompleted'), type: 'success' });
       onClose();
     } catch (e) {
-      onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      const msg = e instanceof Error ? e.message : String(e);
+      if (msg.includes('Path conflict')) {
+        setPathConflictError(msg);
+      } else {
+        onToast({ message: `${t('syncFailed')}: ${msg}`, type: 'error' });
+      }
     }
   };
 
@@ -42,7 +50,7 @@ export function RepositoryModal({ onClose, onToast }: { onClose: () => void; onT
         <h3 className="modal-title">{t('addRepository')}</h3>
         <div className="form-row">
           <label className="form-label">{t('repositoryUrl')}</label>
-          <input className="input" placeholder="https://github.com/owner/repo" value={url} onChange={e => setUrl(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && url) handleAdd(); }} />
+          <input className="input" placeholder="https://github.com/owner/repo 或 https://gitlab.com/owner/repo" value={url} onChange={e => setUrl(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && url) handleAdd(); }} />
         </div>
         <div className="form-row">
           <label className="form-label">{t('selectDock')}</label>
@@ -55,6 +63,13 @@ export function RepositoryModal({ onClose, onToast }: { onClose: () => void; onT
           )}
           <span className="form-hint">{t('selectDockHint')}</span>
         </div>
+        {pathConflictError && (
+          <div className="form-hint" style={{ color: 'var(--danger)', marginTop: 'var(--space-2)' }}>
+            <strong>{t('pathConflictDetected')}</strong>
+            <p style={{ marginTop: 'var(--space-1)' }}>{t('pathConflictHint')}</p>
+            <code style={{ display: 'block', marginTop: 'var(--space-1)', fontSize: 'var(--font-size-sm)' }}>{pathConflictError}</code>
+          </div>
+        )}
         <div className="form-actions">
           <button className="btn" onClick={onClose}>{t('cancel')}</button>
           <button className="btn btn-primary" onClick={handleAdd} disabled={!url || !selectedDockId}>{t('add')}</button>

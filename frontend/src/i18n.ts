@@ -360,14 +360,25 @@ export const translations = {
     // Dirty badge
     dirtyBadge: 'Needs Cleanup',
 
-    // GitHub API quota
-    githubApiQuota: 'GitHub API Quota',
+    // API quota
+    apiQuota: 'API Quota',
     quotaRemaining: 'Remaining',
     quotaResetIn: 'Reset In',
     quotaUnknown: 'Quota status unknown',
     quotaLowWarning: 'Low quota',
     refresh: 'Refresh',
     quotaRecoveryNote: 'Quota will recover after reset time',
+
+    // Platform management
+    platformManagement: 'Platform Management',
+    platformToken: 'Access Token',
+    platformTokenHint: 'Enter token for {platform} API access',
+    platformTokenSaved: 'Token saved',
+    platformTokenDeleted: 'Token removed',
+    platformEnabled: 'Enabled',
+    platformDisabled: 'Disabled',
+    pathConflictDetected: 'Path Conflict Detected',
+    pathConflictHint: 'Multiple repositories would resolve to the same local path. Please use a different naming strategy or dock.',
 
     // Storage stats
     navStorageStats: 'Storage',
@@ -749,14 +760,25 @@ export const translations = {
     // 待清理徽章
     dirtyBadge: '待清理',
 
-    // GitHub API 配额
-    githubApiQuota: 'GitHub API 配额',
+    // API 配额
+    apiQuota: 'API 配额',
     quotaRemaining: '剩余',
     quotaResetIn: '重置倒计时',
     quotaUnknown: '配额状态未知',
     quotaLowWarning: '配额不足',
     refresh: '刷新',
     quotaRecoveryNote: '配额将在重置时间后恢复',
+
+    // 平台管理
+    platformManagement: '平台管理',
+    platformToken: '访问令牌',
+    platformTokenHint: '输入 {platform} 平台的 API 访问令牌',
+    platformTokenSaved: '令牌已保存',
+    platformTokenDeleted: '令牌已删除',
+    platformEnabled: '已启用',
+    platformDisabled: '已禁用',
+    pathConflictDetected: '检测到路径冲突',
+    pathConflictHint: '多个仓库将解析到相同的本地路径。请使用不同的命名策略或渡口。',
 
     // 存储统计
     navStorageStats: '存储统计',
