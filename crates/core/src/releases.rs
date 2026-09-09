@@ -5,6 +5,7 @@ use crate::models::{
     ChecksumAction, ChecksumMismatch, ReleaseFileStatus, ReleaseFilter, ReleaseSyncFileEntry,
     ReleaseSyncPreview, SyncResult,
 };
+use crate::platform::{GitPlatform, Release, ReleaseAsset};
 use crate::quota::QuotaTracker;
 use chrono::{DateTime, Utc};
 use reqwest::header::HeaderMap;
@@ -12,19 +13,8 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::path::Path;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct GitHubRelease {
-    pub tag_name: String,
-    pub name: Option<String>,
-    pub assets: Vec<GitHubAsset>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct GitHubAsset {
-    pub name: String,
-    pub browser_download_url: String,
-    pub size: u64,
-}
+pub type GitHubRelease = Release;
+pub type GitHubAsset = ReleaseAsset;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct ReleaseManifest {
@@ -51,71 +41,15 @@ pub fn parse_repo_url(repo_url: &str) -> Option<(String, String)> {
     }
 }
 
+#[deprecated(note = "use GitHubPlatform::fetch_releases instead")]
 pub async fn fetch_releases(
     owner: &str,
     repo: &str,
     proxy: Option<&str>,
     quota_tracker: QuotaTracker,
 ) -> Result<Vec<GitHubRelease>, SyncError> {
-    let client = build_client(proxy)?;
-    let url = format!(
-        "https://api.github.com/repos/{}/{}/releases?per_page=100",
-        owner, repo
-    );
-    let resp = client
-        .get(&url)
-        .header("User-Agent", "RepoHarbor")
-        .header("Accept", "application/vnd.github+json")
-        .send()
-        .await
-        .map_err(|e| SyncError::Network(format!("GitHub API request failed: {}", e)))?;
-    let status = resp.status();
-    if status.as_u16() == 404 {
-        return Err(SyncError::NotFound(format!(
-            "Repository {}/{} not found",
-            owner, repo
-        )));
-    }
-    if status.as_u16() == 429 {
-        quota_tracker.update_from_headers(resp.headers());
-        let reset_at = parse_reset_at_from_headers(resp.headers());
-        return Err(SyncError::ApiRateLimit { reset_at });
-    }
-    if status.as_u16() == 403 {
-        quota_tracker.update_from_headers(resp.headers());
-        let remaining = resp
-            .headers()
-            .get("x-ratelimit-remaining")
-            .and_then(|v| v.to_str().ok())
-            .unwrap_or("0");
-        if remaining == "0" {
-            let reset_at = parse_reset_at_from_headers(resp.headers());
-            return Err(SyncError::ApiRateLimit { reset_at });
-        }
-        return Err(SyncError::Auth(format!("GitHub API 403: {}", owner)));
-    }
-    if status.is_server_error()
-        || status.as_u16() == 504
-        || status.as_u16() == 502
-        || status.as_u16() == 503
-    {
-        return Err(SyncError::Network(format!(
-            "GitHub API server error: {}",
-            status
-        )));
-    }
-    if !status.is_success() {
-        return Err(SyncError::Other(anyhow::anyhow!(
-            "GitHub API error: {}",
-            status
-        )));
-    }
-    quota_tracker.update_from_headers(resp.headers());
-    let releases: Vec<GitHubRelease> = resp
-        .json()
-        .await
-        .map_err(|e| SyncError::Other(anyhow::anyhow!("Failed to parse releases: {}", e)))?;
-    Ok(releases)
+    let platform = crate::platform::github::GitHubPlatform;
+    platform.fetch_releases(owner, repo, proxy, &quota_tracker).await
 }
 
 fn parse_reset_at_from_headers(headers: &HeaderMap) -> Option<DateTime<Utc>> {
@@ -257,11 +191,10 @@ pub fn filter_releases(
         .collect()
 }
 
-pub async fn download_asset(
+pub async fn download_asset_internal(
     url: &str,
     dest: &Path,
     proxy: Option<&str>,
-    quota_tracker: QuotaTracker,
 ) -> Result<(), SyncError> {
     let client = build_client(proxy)?;
     let resp = client
@@ -272,12 +205,10 @@ pub async fn download_asset(
         .map_err(|e| SyncError::Network(format!("download failed: {}", e)))?;
     let status = resp.status();
     if status.as_u16() == 429 {
-        quota_tracker.update_from_headers(resp.headers());
         let reset_at = parse_reset_at_from_headers(resp.headers());
         return Err(SyncError::ApiRateLimit { reset_at });
     }
     if status.as_u16() == 403 {
-        quota_tracker.update_from_headers(resp.headers());
         let remaining = resp
             .headers()
             .get("x-ratelimit-remaining")
@@ -304,7 +235,6 @@ pub async fn download_asset(
             status
         )));
     }
-    quota_tracker.update_from_headers(resp.headers());
     if let Some(parent) = dest.parent() {
         std::fs::create_dir_all(parent)
             .map_err(|e| SyncError::Other(anyhow::anyhow!("mkdir: {}", e)))?;
@@ -404,7 +334,8 @@ pub async fn sync_releases(
     action: Option<ChecksumAction>,
     quota_tracker: QuotaTracker,
 ) -> Result<SyncResult, SyncError> {
-    let releases = fetch_releases(owner, repo, proxy, quota_tracker.clone()).await?;
+    let platform = crate::platform::github::GitHubPlatform;
+    let releases = platform.fetch_releases(owner, repo, proxy, &quota_tracker).await?;
     let filtered = filter_releases(releases, filter);
     let mut result = SyncResult {
         files_added: 0,
@@ -437,11 +368,10 @@ pub async fn sync_releases(
                 let old_entry = manifest.files.iter().find(|e| e.path == rel_key).cloned();
                 if need_download {
                     let temp_path = asset_path.with_extension("repoharbor_tmp");
-                    if let Err(e) = download_asset(
-                        &asset.browser_download_url,
+                    if let Err(e) = download_asset_internal(
+                        &asset.download_url,
                         &temp_path,
                         proxy,
-                        quota_tracker.clone(),
                     )
                     .await
                     {
@@ -503,11 +433,10 @@ pub async fn sync_releases(
                 }
             } else {
                 if need_download {
-                    download_asset(
-                        &asset.browser_download_url,
+                    download_asset_internal(
+                        &asset.download_url,
                         &asset_path,
                         proxy,
-                        quota_tracker.clone(),
                     )
                     .await?;
                     if std::fs::metadata(&asset_path).map(|m| m.len()).unwrap_or(0) == asset.size {
@@ -604,7 +533,8 @@ pub async fn plan_release_sync(
     proxy: Option<&str>,
     quota_tracker: QuotaTracker,
 ) -> Result<ReleaseSyncPreview, SyncError> {
-    let releases = fetch_releases(owner, repo, proxy, quota_tracker).await?;
+    let platform = crate::platform::github::GitHubPlatform;
+    let releases = platform.fetch_releases(owner, repo, proxy, &quota_tracker).await?;
     let filtered = filter_releases(releases, filter);
 
     let mut expected: std::collections::HashMap<String, u64> = std::collections::HashMap::new();
