@@ -11,3 +11,4 @@ pub mod repository;
 pub mod scheduler;
 pub mod sync;
 pub mod task_manager;
+pub mod platform;

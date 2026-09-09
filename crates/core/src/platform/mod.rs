@@ -1,0 +1,113 @@
+use crate::error::SyncError;
+use crate::quota::QuotaTracker;
+use reqwest::header::HeaderMap;
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Release {
+    pub tag_name: String,
+    pub name: Option<String>,
+    pub assets: Vec<ReleaseAsset>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReleaseAsset {
+    pub name: String,
+    pub download_url: String,
+    pub size: u64,
+}
+
+#[async_trait::async_trait]
+pub trait GitPlatform: Send + Sync {
+    fn name(&self) -> &str;
+    async fn fetch_releases(
+        &self,
+        owner: &str,
+        repo: &str,
+        proxy: Option<&str>,
+        quota_tracker: &QuotaTracker,
+    ) -> Result<Vec<Release>, SyncError>;
+    async fn fetch_rate_limit(
+        &self,
+        client: &reqwest::Client,
+        quota_tracker: &QuotaTracker,
+    ) -> Result<crate::quota::QuotaStatus, reqwest::Error>;
+    fn update_from_headers(&self, quota_tracker: &QuotaTracker, headers: &HeaderMap);
+    fn parse_url(&self, url: &str) -> Option<(String, String)>;
+    async fn download_asset(
+        &self,
+        url: &str,
+        dest: &std::path::Path,
+        proxy: Option<&str>,
+    ) -> Result<(), SyncError>;
+    fn authenticate(&self, builder: reqwest::RequestBuilder, token: &str) -> reqwest::RequestBuilder;
+}
+
+pub struct PlatformRegistry {
+    platforms: std::collections::HashMap<String, Box<dyn GitPlatform>>,
+}
+
+impl PlatformRegistry {
+    pub fn new() -> Self {
+        Self {
+            platforms: std::collections::HashMap::new(),
+        }
+    }
+
+    pub fn register(&mut self, platform: Box<dyn GitPlatform>) {
+        let name = platform.name().to_string();
+        self.platforms.insert(name, platform);
+    }
+
+    pub fn get(&self, platform: &str) -> Option<&dyn GitPlatform> {
+        self.platforms.get(platform).map(|p| p.as_ref())
+    }
+
+    pub fn list(&self) -> Vec<&str> {
+        self.platforms.keys().map(|s| s.as_str()).collect()
+    }
+}
+
+impl Default for PlatformRegistry {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct MockPlatform {
+        name: String,
+    }
+
+    #[async_trait::async_trait]
+    impl GitPlatform for MockPlatform {
+        fn name(&self) -> &str { &self.name }
+        async fn fetch_releases(&self, _: &str, _: &str, _: Option<&str>, _: &QuotaTracker) -> Result<Vec<Release>, SyncError> { Ok(vec![]) }
+        async fn fetch_rate_limit(&self, _: &reqwest::Client, _: &QuotaTracker) -> Result<crate::quota::QuotaStatus, reqwest::Error> { unimplemented!() }
+        fn update_from_headers(&self, _: &QuotaTracker, _: &HeaderMap) {}
+        fn parse_url(&self, _: &str) -> Option<(String, String)> { None }
+        async fn download_asset(&self, _: &str, _: &std::path::Path, _: Option<&str>) -> Result<(), SyncError> { Ok(()) }
+        fn authenticate(&self, b: reqwest::RequestBuilder, _: &str) -> reqwest::RequestBuilder { b }
+    }
+
+    #[test]
+    fn test_registry_register_and_get() {
+        let mut registry = PlatformRegistry::new();
+        registry.register(Box::new(MockPlatform { name: "github".to_string() }));
+        assert!(registry.get("github").is_some());
+        assert!(registry.get("gitlab").is_none());
+    }
+
+    #[test]
+    fn test_registry_list() {
+        let mut registry = PlatformRegistry::new();
+        registry.register(Box::new(MockPlatform { name: "github".to_string() }));
+        registry.register(Box::new(MockPlatform { name: "gitlab".to_string() }));
+        let mut names = registry.list();
+        names.sort();
+        assert_eq!(names, vec!["github", "gitlab"]);
+    }
+}
