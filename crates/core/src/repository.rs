@@ -82,6 +82,15 @@ pub trait SyncItemRepository: Send + Sync {
         &self,
         dock_id: Option<&str>,
     ) -> Result<Vec<DockRepoStorageBreakdown>, DbError>;
+    async fn get_storage_by_platform(
+        &self,
+        dock_id: Option<&str>,
+    ) -> Result<Vec<PlatformStorageBreakdown>, DbError>;
+    async fn get_storage_top_repos(
+        &self,
+        dock_id: Option<&str>,
+        limit: u32,
+    ) -> Result<Vec<TopRepoStorageBreakdown>, DbError>;
 }
 
 #[async_trait]
