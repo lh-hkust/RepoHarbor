@@ -221,7 +221,7 @@ async fn test_storage_size_updated_after_sync_success() {
         .unwrap();
 
     // Create git repo record
-    let git_repo = db.git_repo.create(&repo_url).await.unwrap();
+    let git_repo = db.git_repo.create(&repo_url, &[]).await.unwrap();
 
     // Create sync item
     let item = db

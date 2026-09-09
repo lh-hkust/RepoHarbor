@@ -1607,6 +1607,7 @@ impl InMemoryTaskManagerRef {
             .get_token(&repo.platform)
             .await
             .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("token fetch: {}", e)))?;
+        let base_url = crate::platform::detection::extract_base_url(&repo.url);
         let release_preview = crate::releases::plan_release_sync(
             &repo.owner,
             &repo.repo,
@@ -1615,6 +1616,7 @@ impl InMemoryTaskManagerRef {
             proxy,
             self.quota_tracker.clone(),
             &repo.platform,
+            base_url.as_deref(),
             token.as_deref(),
         )
         .await?;
@@ -1857,6 +1859,7 @@ impl InMemoryTaskManagerRef {
             .get_token(&repo.platform)
             .await
             .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("token fetch: {}", e)))?;
+        let base_url = crate::platform::detection::extract_base_url(&repo.url);
         let result = crate::releases::sync_releases(
             &repo.owner,
             &repo.repo,
@@ -1866,6 +1869,7 @@ impl InMemoryTaskManagerRef {
             effective_action,
             self.quota_tracker.clone(),
             &repo.platform,
+            base_url.as_deref(),
             token.as_deref(),
         )
         .await?;
