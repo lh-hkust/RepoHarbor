@@ -29,6 +29,7 @@ pub trait GitRepoRepository: Send + Sync {
     async fn list_by_dock(&self, dock_id: &str) -> Result<Vec<GitRepository>, DbError>;
     async fn add_to_dock(&self, dock_id: &str, repo_id: &str) -> Result<(), DbError>;
     async fn remove_from_dock(&self, dock_id: &str, repo_id: &str) -> Result<(), DbError>;
+    async fn update_platform(&self, id: &str, platform: &str) -> Result<(), DbError>;
 }
 
 #[async_trait]
@@ -81,6 +82,15 @@ pub trait SyncItemRepository: Send + Sync {
         &self,
         dock_id: Option<&str>,
     ) -> Result<Vec<DockRepoStorageBreakdown>, DbError>;
+    async fn get_storage_by_platform(
+        &self,
+        dock_id: Option<&str>,
+    ) -> Result<Vec<PlatformStorageBreakdown>, DbError>;
+    async fn get_storage_top_repos(
+        &self,
+        dock_id: Option<&str>,
+        limit: u32,
+    ) -> Result<Vec<TopRepoStorageBreakdown>, DbError>;
 }
 
 #[async_trait]
@@ -151,4 +161,16 @@ pub trait DestinationRepository: Send + Sync {
     async fn delete(&self, dest_id: &str) -> Result<(), DbError>;
     async fn list_by_item(&self, item_id: &str) -> Result<Vec<Destination>, DbError>;
     async fn count_direct(&self, item_id: &str) -> Result<i64, DbError>;
+}
+
+#[async_trait]
+pub trait StorageSnapshotRepository: Send + Sync {
+    async fn upsert(&self, snapshot: StorageSnapshot) -> Result<(), DbError>;
+    async fn query_trend(
+        &self,
+        days: u32,
+        dock_id: Option<&str>,
+    ) -> Result<Vec<StorageSnapshot>, DbError>;
+    async fn delete_before_date(&self, date: &str) -> Result<u64, DbError>;
+    async fn has_any_snapshot(&self) -> Result<bool, DbError>;
 }
