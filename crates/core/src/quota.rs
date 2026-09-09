@@ -159,10 +159,11 @@ impl PlatformQuotaTracker {
     }
 
     pub fn update_from_headers(&self, platform: &str, headers: &HeaderMap) {
-        let tracker = self.get(platform);
-        tracker.update_from_headers(headers);
         let mut trackers = self.trackers.write().unwrap();
-        trackers.insert(platform.to_string(), tracker);
+        let tracker = trackers
+            .entry(platform.to_string())
+            .or_insert_with(QuotaTracker::new);
+        tracker.update_from_headers(headers);
     }
 
     pub async fn refresh_if_stale(
@@ -170,10 +171,23 @@ impl PlatformQuotaTracker {
         platform: &str,
         client: &reqwest::Client,
     ) -> Result<(), reqwest::Error> {
-        let tracker = self.get(platform);
-        tracker.refresh_if_stale(client).await?;
+        let is_stale = {
+            let trackers = self.trackers.read().unwrap();
+            trackers.get(platform).map(|t| t.is_stale()).unwrap_or(true)
+        };
+        if !is_stale {
+            return Ok(());
+        }
+        let resp = client
+            .head("https://api.github.com/rate_limit")
+            .header("User-Agent", "RepoHarbor")
+            .send()
+            .await?;
         let mut trackers = self.trackers.write().unwrap();
-        trackers.insert(platform.to_string(), tracker);
+        let tracker = trackers
+            .entry(platform.to_string())
+            .or_insert_with(QuotaTracker::new);
+        tracker.update_from_headers(resp.headers());
         Ok(())
     }
 
@@ -363,5 +377,28 @@ mod tests {
 
         assert_eq!(github_status.remaining, Some(42));
         assert!(gitlab_status.remaining.is_none());
+    }
+
+    #[test]
+    fn test_platform_quota_update_from_headers_accumulates() {
+        let pqt = PlatformQuotaTracker::new();
+        let ts1 = Utc::now().timestamp() + 3600;
+        let ts2 = ts1 + 100;
+
+        let headers1 = make_headers("42", "5000", &ts1.to_string());
+        pqt.update_from_headers("github", &headers1);
+
+        let headers2 = make_headers("10", "5000", &ts2.to_string());
+        pqt.update_from_headers("github", &headers2);
+
+        let status = pqt.status("github");
+        assert_eq!(status.remaining, Some(10));
+    }
+
+    #[tokio::test]
+    async fn test_platform_quota_refresh_if_stale_no_panic() {
+        let pqt = PlatformQuotaTracker::new();
+        let client = reqwest::Client::new();
+        let _ = pqt.refresh_if_stale("github", &client).await;
     }
 }
