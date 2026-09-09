@@ -104,7 +104,7 @@ pub async fn get_quota(
         {
             let _ = state
                 .platform_quota
-                .refresh_if_stale(&platform, &client)
+                .refresh_if_stale(&platform, &client, &state.platform_registry)
                 .await;
             return Json(state.platform_quota.status(&platform));
         }
