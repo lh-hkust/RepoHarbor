@@ -163,12 +163,11 @@ impl GitRepoRepository for GitRepoRepo {
     }
 
     async fn update_platform(&self, id: &str, platform: &str) -> Result<(), DbError> {
-        self.db
-            .execute_unprepared(&format!(
-                "UPDATE git_repositories SET platform = '{}' WHERE id = '{}'",
-                platform.replace('\'', "''"),
-                id.replace('\'', "''")
-            ))
+        use sea_orm::sea_query::Expr;
+        git_repository::Entity::update_many()
+            .col_expr(git_repository::Column::Platform, Expr::value(platform))
+            .filter(git_repository::Column::Id.eq(id))
+            .exec(&self.db)
             .await?;
         Ok(())
     }
