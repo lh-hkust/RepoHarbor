@@ -43,6 +43,7 @@ pub trait GitPlatform: Send + Sync {
         url: &str,
         dest: &std::path::Path,
         proxy: Option<&str>,
+        token: Option<&str>,
     ) -> Result<(), SyncError>;
     fn authenticate(&self, builder: reqwest::RequestBuilder, token: &str) -> reqwest::RequestBuilder;
 }
@@ -93,7 +94,7 @@ mod tests {
         async fn fetch_rate_limit(&self, _: &reqwest::Client, _: &QuotaTracker) -> Result<crate::quota::QuotaStatus, reqwest::Error> { unimplemented!() }
         fn update_from_headers(&self, _: &QuotaTracker, _: &HeaderMap) {}
         fn parse_url(&self, _: &str) -> Option<(String, String)> { None }
-        async fn download_asset(&self, _: &str, _: &std::path::Path, _: Option<&str>) -> Result<(), SyncError> { Ok(()) }
+        async fn download_asset(&self, _: &str, _: &std::path::Path, _: Option<&str>, _: Option<&str>) -> Result<(), SyncError> { Ok(()) }
         fn authenticate(&self, b: reqwest::RequestBuilder, _: &str) -> reqwest::RequestBuilder { b }
     }
 
