@@ -146,7 +146,7 @@ impl AppState {
                 sync_item_repo.clone(), sync_task_repo.clone(), dock_repo.clone(),
                 git_repo.clone(), cache_dir.clone(), settings_arc.clone(),
                 preview_cache.clone(), 4, dock_migration_locks.clone(),
-                quota_tracker.clone(),
+                quota_tracker.clone(), platform_token_repo.clone(),
             ));
 
             return Ok(Self {
@@ -320,6 +320,7 @@ impl AppState {
             4,
             dock_migration_locks.clone(),
             quota_tracker.clone(),
+            platform_token_repo.clone(),
         ));
         Ok(Self {
             dock_repo,

@@ -86,6 +86,7 @@ async fn setup_test_state(max_concurrent: usize, scheduler_enabled: bool) -> Arc
         max_concurrent,
         dock_migration_locks.clone(),
         repoharbor_core::quota::QuotaTracker::new(),
+        platform_token_repo.clone(),
     ));
 
     Arc::new(AppState {
@@ -190,6 +191,7 @@ async fn test_scheduler_tick_cleanup_error_leaves_last_log_cleanup_unchanged() {
         4,
         dock_migration_locks.clone(),
         repoharbor_core::quota::QuotaTracker::new(),
+        platform_token_repo.clone(),
     ));
 
     let state = Arc::new(AppState {

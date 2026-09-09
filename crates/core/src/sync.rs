@@ -14,6 +14,8 @@ pub fn prepare_source(
     cache_dir: &Path,
     proxy: Option<&str>,
     reuse_cache: bool,
+    token: Option<&str>,
+    platform: &str,
 ) -> Result<(PathBuf, String), SyncError> {
     let item_cache_dir = cache_dir.join(&item.id);
     if reuse_cache && item_cache_dir.exists() {
@@ -33,7 +35,7 @@ pub fn prepare_source(
     std::fs::create_dir_all(&item_cache_dir)
         .map_err(|e| SyncError::Other(anyhow::anyhow!("create cache dir: {}", e)))?;
     let git = GitCommand::new(None);
-    let commit = git.clone_shallow(repo_url, &item.branch, &item_cache_dir, proxy, None, "github")?;
+    let commit = git.clone_shallow(repo_url, &item.branch, &item_cache_dir, proxy, token, platform)?;
     if item.source_path.is_empty() {
         git.sparse_checkout_disable(&item_cache_dir)?;
     } else {

@@ -158,6 +158,7 @@ pub struct InMemoryTaskManager {
     preview_cache: Arc<Mutex<HashMap<uuid::Uuid, CachedPreview>>>,
     dock_migration_locks: Arc<std::sync::Mutex<HashSet<String>>>,
     quota_tracker: QuotaTracker,
+    platform_token_repo: Arc<dyn crate::repository::PlatformTokenRepository>,
 }
 
 #[derive(Clone)]
@@ -186,6 +187,7 @@ struct InMemoryTaskManagerRef {
     preview_cache: Arc<Mutex<HashMap<uuid::Uuid, CachedPreview>>>,
     dock_migration_locks: Arc<std::sync::Mutex<HashSet<String>>>,
     quota_tracker: QuotaTracker,
+    platform_token_repo: Arc<dyn crate::repository::PlatformTokenRepository>,
 }
 
 impl InMemoryTaskManager {
@@ -200,6 +202,7 @@ impl InMemoryTaskManager {
         max_concurrent: usize,
         dock_migration_locks: Arc<std::sync::Mutex<HashSet<String>>>,
         quota_tracker: QuotaTracker,
+        platform_token_repo: Arc<dyn crate::repository::PlatformTokenRepository>,
     ) -> Self {
         let (progress_tx, _) = broadcast::channel(256);
         let semaphore = Arc::new(Semaphore::new(max_concurrent));
@@ -217,6 +220,7 @@ impl InMemoryTaskManager {
             preview_cache,
             dock_migration_locks,
             quota_tracker,
+            platform_token_repo,
         }
     }
 
@@ -234,6 +238,7 @@ impl InMemoryTaskManager {
             preview_cache: self.preview_cache.clone(),
             dock_migration_locks: self.dock_migration_locks.clone(),
             quota_tracker: self.quota_tracker.clone(),
+            platform_token_repo: self.platform_token_repo.clone(),
         }
     }
 }
@@ -945,6 +950,10 @@ impl InMemoryTaskManagerRef {
             .await
             .values()
             .any(|c| c.item_id == item_id);
+        let token = self.platform_token_repo.get_token(&repo.platform).await
+            .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("token fetch: {}", e)))?;
+        let token_clone = token.clone();
+        let platform_clone = repo.platform.clone();
         let (source_dir, commit) = tokio::task::spawn_blocking(move || {
             crate::sync::prepare_source(
                 &item_clone,
@@ -952,6 +961,8 @@ impl InMemoryTaskManagerRef {
                 &cache_dir,
                 proxy_clone.as_deref(),
                 reuse,
+                token_clone.as_deref(),
+                &platform_clone,
             )
         })
         .await
@@ -1231,6 +1242,10 @@ impl InMemoryTaskManagerRef {
         let item_clone = item.clone();
         let repo_url = repo.url.clone();
         let proxy_clone = proxy.map(|s| s.to_string());
+        let token = self.platform_token_repo.get_token(&repo.platform).await
+            .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("token fetch: {}", e)))?;
+        let token_clone = token.clone();
+        let platform_clone = repo.platform.clone();
         let (source_dir, commit) = tokio::task::spawn_blocking(move || {
             crate::sync::prepare_source(
                 &item_clone,
@@ -1238,6 +1253,8 @@ impl InMemoryTaskManagerRef {
                 &cache_dir,
                 proxy_clone.as_deref(),
                 false,
+                token_clone.as_deref(),
+                &platform_clone,
             )
         })
         .await
