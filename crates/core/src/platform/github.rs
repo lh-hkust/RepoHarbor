@@ -44,11 +44,13 @@ impl GitPlatform for GitHubPlatform {
             let reset_at = parse_reset_at_from_headers(resp.headers());
             return Err(SyncError::ApiRateLimit { reset_at });
         }
-        if status.is_server_error()
-            || status.as_u16() == 504
-            || status.as_u16() == 502
-            || status.as_u16() == 503
-        {
+        if status.as_u16() == 403 {
+            return Err(SyncError::Auth(format!(
+                "GitHub API 403: {}/{}",
+                owner, repo
+            )));
+        }
+        if status.is_server_error() {
             return Err(SyncError::Network(format!(
                 "GitHub API server error: {}",
                 status
