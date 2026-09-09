@@ -115,6 +115,7 @@ export interface Settings {
   scheduled_checksum_action: string | null;
   listen_port: number | null;
   auto_start: boolean;
+  disk_space_threshold_gb: number;
 }
 export type ChangeKind = 'Add' | 'Modify' | 'Delete'
 export interface PreviewChange { path: string; kind: ChangeKind }
@@ -339,3 +340,20 @@ export type StorageAnalysisResponse =
   | StorageAnalysisDockItem[]
   | StorageAnalysisRepoItem[]
   | StorageAnalysisDockRepoItem[];
+
+export interface DiskUsage {
+  total_bytes: number;
+  used_bytes: number;
+  available_bytes: number;
+}
+
+export interface DockDiskUsage extends DiskUsage {
+  dock_id: string;
+  dock_name: string;
+  root_path: string;
+}
+
+export interface DiskUsageResponse extends DiskUsage {
+  docks: DockDiskUsage[];
+  cache: DiskUsage;
+}
