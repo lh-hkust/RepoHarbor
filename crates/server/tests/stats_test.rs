@@ -2,12 +2,14 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use repoharbor_core::db::migration::Migrator;
 use repoharbor_core::db::repository::{
-    ConfigRepo, DestinationRepo, DockRepo, GitRepoRepo, SettingsRepo, SyncItemRepo, SyncTaskRepo,
+    ConfigRepo, DestinationRepo, DockRepo, GitRepoRepo, PlatformTokenRepo, SettingsRepo,
+    SyncItemRepo, SyncTaskRepo,
 };
 use repoharbor_core::models::*;
+use repoharbor_core::platform::{github::GitHubPlatform, gitlab::GitLabPlatform, PlatformRegistry};
 use repoharbor_core::repository::{
-    ConfigRepository, DestinationRepository, DockRepository, GitRepoRepository, SettingsRepository,
-    SyncItemRepository, SyncTaskRepository,
+    ConfigRepository, DestinationRepository, DockRepository, GitRepoRepository,
+    PlatformTokenRepository, SettingsRepository, SyncItemRepository, SyncTaskRepository,
 };
 use repoharbor_server::routes;
 use repoharbor_server::state::AppState;
@@ -35,7 +37,9 @@ async fn setup_test_state() -> Result<Arc<AppState>, Box<dyn std::error::Error>>
     let config_repo: Arc<dyn ConfigRepository> = Arc::new(ConfigRepo::new(db_conn.clone()));
     let destination_repo: Arc<dyn DestinationRepository> =
         Arc::new(DestinationRepo::new(db_conn.clone()));
-    let settings_repo: Arc<dyn SettingsRepository> = Arc::new(SettingsRepo::new(db_conn));
+    let settings_repo: Arc<dyn SettingsRepository> = Arc::new(SettingsRepo::new(db_conn.clone()));
+    let platform_token_repo: Arc<dyn PlatformTokenRepository> =
+        Arc::new(PlatformTokenRepo::new(db_conn));
 
     let cache_dir = tempfile::tempdir()?.keep();
     let settings = Arc::new(RwLock::new(Settings::default()));
@@ -43,6 +47,10 @@ async fn setup_test_state() -> Result<Arc<AppState>, Box<dyn std::error::Error>>
     let dock_migration_locks = Arc::new(std::sync::Mutex::new(std::collections::HashSet::new()));
     let quota_tracker = repoharbor_core::quota::QuotaTracker::new();
     let platform_quota = repoharbor_core::quota::PlatformQuotaTracker::new();
+    let mut registry = PlatformRegistry::new();
+    registry.register(Box::new(GitHubPlatform));
+    registry.register(Box::new(GitLabPlatform::new()));
+    let platform_registry = Arc::new(registry);
     let task_manager: Arc<dyn repoharbor_core::task_manager::TaskManager> =
         Arc::new(repoharbor_core::task_manager::InMemoryTaskManager::new(
             sync_item_repo.clone(),
@@ -75,6 +83,8 @@ async fn setup_test_state() -> Result<Arc<AppState>, Box<dyn std::error::Error>>
         last_log_cleanup: Arc::new(std::sync::Mutex::new(None)),
         quota_tracker,
         platform_quota,
+        platform_registry,
+        platform_token_repo,
     }))
 }
 
