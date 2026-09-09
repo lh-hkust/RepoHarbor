@@ -1,10 +1,11 @@
 use repoharbor_core::db::migration::Migrator;
 use repoharbor_core::db::repository::{
-    ConfigRepo, DestinationRepo, DockRepo, GitRepoRepo, SettingsRepo, SyncItemRepo, SyncTaskRepo,
+    ConfigRepo, DestinationRepo, DockRepo, GitRepoRepo, PlatformTokenRepo, SettingsRepo,
+    SyncItemRepo, SyncTaskRepo,
 };
 use repoharbor_core::repository::{
-    ConfigRepository, DestinationRepository, DockRepository, GitRepoRepository, SettingsRepository,
-    SyncItemRepository, SyncTaskRepository,
+    ConfigRepository, DestinationRepository, DockRepository, GitRepoRepository,
+    PlatformTokenRepository, SettingsRepository, SyncItemRepository, SyncTaskRepository,
 };
 use sea_orm::{ConnectionTrait, Database};
 use sea_orm_migration::MigratorTrait;
@@ -20,6 +21,7 @@ pub struct TestDb {
     pub config_repo: Arc<dyn ConfigRepository>,
     pub destination_repo: Arc<dyn DestinationRepository>,
     pub settings_repo: Arc<dyn SettingsRepository>,
+    pub platform_token_repo: Arc<dyn PlatformTokenRepository>,
 }
 
 pub async fn setup_test_db() -> TestDb {
@@ -40,7 +42,8 @@ pub async fn setup_test_db() -> TestDb {
         sync_task_repo: Arc::new(SyncTaskRepo::new(db_conn.clone())),
         config_repo: Arc::new(ConfigRepo::new(db_conn.clone())),
         destination_repo: Arc::new(DestinationRepo::new(db_conn.clone())),
-        settings_repo: Arc::new(SettingsRepo::new(db_conn)),
+        settings_repo: Arc::new(SettingsRepo::new(db_conn.clone())),
+        platform_token_repo: Arc::new(PlatformTokenRepo::new(db_conn)),
     }
 }
 

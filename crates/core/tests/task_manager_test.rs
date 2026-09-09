@@ -111,6 +111,7 @@ async fn setup_manager(max_concurrent: usize) -> InMemoryTaskManager {
         max_concurrent,
         dock_migration_locks,
         repoharbor_core::quota::QuotaTracker::new(),
+        Arc::clone(&db.platform_token_repo),
     )
 }
 
@@ -258,6 +259,7 @@ async fn test_storage_size_updated_after_sync_success() {
         2,
         dock_migration_locks,
         repoharbor_core::quota::QuotaTracker::new(),
+        Arc::clone(&db.platform_token_repo),
     );
 
     // Submit sync task

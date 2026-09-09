@@ -89,6 +89,7 @@ async fn setup_test_state(max_concurrent: usize) -> Arc<AppState> {
         max_concurrent,
         dock_migration_locks.clone(),
         repoharbor_core::quota::QuotaTracker::new(),
+        platform_token_repo.clone(),
     ));
 
     Arc::new(AppState {
