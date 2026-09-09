@@ -2,7 +2,7 @@ use crate::state::AppState;
 use repoharbor_core::models::SyncItem;
 use repoharbor_core::task_manager::TaskSource;
 
-fn consumes_github_api(item: &SyncItem) -> bool {
+fn consumes_platform_api(item: &SyncItem, _platform: &str) -> bool {
     match item.item_type.as_str() {
         "release" => true,
         _ => item.last_synced_at.is_none(),
@@ -68,7 +68,18 @@ pub async fn scheduler_tick(state: &AppState) {
         let settings = state.settings.read().unwrap();
         settings.api_quota_threshold
     };
-    let quota_low = state.quota_tracker.is_quota_low(quota_threshold);
+
+    let repos = match state.git_repo.list().await {
+        Ok(r) => r,
+        Err(e) => {
+            tracing::error!("scheduler: failed to list repos: {}", e);
+            return;
+        }
+    };
+    let repo_platforms: std::collections::HashMap<String, String> = repos
+        .iter()
+        .map(|r| (r.id.clone(), r.platform.clone()))
+        .collect();
 
     for item in items {
         if submitted >= available {
@@ -80,12 +91,19 @@ pub async fn scheduler_tick(state: &AppState) {
         if state.task_manager.is_item_running(&item.id).await {
             continue;
         }
-        if quota_low && consumes_github_api(&item) {
-            let status = state.quota_tracker.status();
+        let platform = repo_platforms
+            .get(&item.repo_id)
+            .cloned()
+            .unwrap_or_else(|| "github".to_string());
+        if state.platform_quota.is_quota_low(&platform, quota_threshold)
+            && consumes_platform_api(&item, &platform)
+        {
+            let status = state.platform_quota.status(&platform);
             tracing::info!(
                 item_id = %item.id,
+                platform = %platform,
                 remaining = ?status.remaining,
-                "Skipping API-consuming task due to low GitHub API quota"
+                "Skipping API-consuming task due to low {} API quota", platform
             );
             continue;
         }
@@ -182,25 +200,25 @@ mod tests {
     #[test]
     fn test_consumes_github_api_release_always_consumes() {
         let item = make_item("release", Some(Utc::now()));
-        assert!(consumes_github_api(&item));
+        assert!(consumes_platform_api(&item, "github"));
     }
 
     #[test]
     fn test_consumes_github_api_non_release_no_sync_consumes() {
         let item = make_item("git", None);
-        assert!(consumes_github_api(&item));
+        assert!(consumes_platform_api(&item, "github"));
     }
 
     #[test]
     fn test_consumes_github_api_non_release_with_sync_does_not_consume() {
         let item = make_item("git", Some(Utc::now()));
-        assert!(!consumes_github_api(&item));
+        assert!(!consumes_platform_api(&item, "github"));
     }
 
     #[test]
     fn test_consumes_github_api_release_no_sync_consumes() {
         let item = make_item("release", None);
-        assert!(consumes_github_api(&item));
+        assert!(consumes_platform_api(&item, "github"));
     }
 
     #[test]
