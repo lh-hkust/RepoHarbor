@@ -17,6 +17,7 @@ impl GitPlatform for GitHubPlatform {
         owner: &str,
         repo: &str,
         proxy: Option<&str>,
+        token: Option<&str>,
         quota_tracker: &QuotaTracker,
     ) -> Result<Vec<Release>, SyncError> {
         let client = build_client(proxy)?;
@@ -24,10 +25,16 @@ impl GitPlatform for GitHubPlatform {
             "https://api.github.com/repos/{}/{}/releases?per_page=100",
             owner, repo
         );
-        let resp = client
+        let builder = client
             .get(&url)
             .header("User-Agent", "RepoHarbor")
-            .header("Accept", "application/vnd.github+json")
+            .header("Accept", "application/vnd.github+json");
+        let builder = if let Some(t) = token {
+            self.authenticate(builder, t)
+        } else {
+            builder
+        };
+        let resp = builder
             .send()
             .await
             .map_err(|e| SyncError::Network(format!("GitHub API request failed: {}", e)))?;
@@ -233,5 +240,14 @@ mod tests {
             reqwest::Client::new().get("https://github.com"),
             "test-token"
         );
+    }
+
+    #[test]
+    fn test_github_fetch_releases_trait_has_token_param() {
+        let platform = GitHubPlatform;
+        let qt = QuotaTracker::new();
+        let _ = async move {
+            platform.fetch_releases("owner", "repo", None, Some("tok"), &qt).await
+        };
     }
 }
