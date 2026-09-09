@@ -7,6 +7,7 @@ import type {
   GithubQuota,
   StorageStats, StorageAnalysisResponse,
   DockListItem, RepositoryListItem,
+  DiskUsageResponse,
 } from './domain';
 
 const BASE = '/api';
@@ -181,6 +182,12 @@ export const api = {
     if (params?.dock_id) qs.set('dock_id', params.dock_id);
     const query = qs.toString();
     return req<StorageAnalysisResponse>(`/stats/storage-analysis${query ? `?${query}` : ''}`);
+  },
+
+  // Disk usage
+  getDiskUsage: (dockId?: string) => {
+    const qs = dockId ? `?dock_id=${encodeURIComponent(dockId)}` : '';
+    return req<DiskUsageResponse>(`/disk-usage${qs}`);
   },
 
   // Config (unchanged)
