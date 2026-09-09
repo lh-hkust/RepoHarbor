@@ -4,14 +4,14 @@ use repoharbor_core::quota::QuotaStatus;
 use std::sync::Arc;
 
 pub async fn get_quota(State(state): State<Arc<AppState>>) -> Json<QuotaStatus> {
-    let status = state.quota_tracker.status();
+    let status = state.platform_quota.status("github");
     if status.remaining.is_none() && status.reset_at.is_none() {
         if let Ok(client) = reqwest::Client::builder()
             .timeout(std::time::Duration::from_secs(10))
             .build()
         {
-            let _ = state.quota_tracker.refresh_if_stale(&client).await;
-            return Json(state.quota_tracker.status());
+            let _ = state.platform_quota.refresh_if_stale("github", &client).await;
+            return Json(state.platform_quota.status("github"));
         }
     }
     Json(status)

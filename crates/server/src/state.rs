@@ -1,13 +1,15 @@
 use repoharbor_core::db::migration::Migrator;
 use repoharbor_core::db::repository::{
-    ConfigRepo, DestinationRepo, DockRepo, GitRepoRepo, SettingsRepo, SyncItemRepo, SyncTaskRepo,
+    ConfigRepo, DestinationRepo, DockRepo, GitRepoRepo, PlatformTokenRepo, SettingsRepo,
+    SyncItemRepo, SyncTaskRepo,
 };
 use repoharbor_core::models::{CachedPreview, Settings};
 use repoharbor_core::paths;
+use repoharbor_core::platform::PlatformRegistry;
 use repoharbor_core::quota::QuotaTracker;
 use repoharbor_core::repository::{
-    ConfigRepository, DestinationRepository, DockRepository, GitRepoRepository, SettingsRepository,
-    SyncItemRepository, SyncTaskRepository,
+    ConfigRepository, DestinationRepository, DockRepository, GitRepoRepository,
+    PlatformTokenRepository, SettingsRepository, SyncItemRepository, SyncTaskRepository,
 };
 use repoharbor_core::task_manager::{InMemoryTaskManager, TaskManager};
 use sea_orm::ConnectionTrait;
@@ -38,6 +40,8 @@ pub struct AppState {
     pub last_log_cleanup: Arc<std::sync::Mutex<Option<std::time::Instant>>>,
     pub quota_tracker: QuotaTracker,
     pub platform_quota: repoharbor_core::quota::PlatformQuotaTracker,
+    pub platform_registry: Arc<PlatformRegistry>,
+    pub platform_token_repo: Arc<dyn PlatformTokenRepository>,
 }
 
 async fn create_db_connection(
@@ -92,7 +96,7 @@ impl AppState {
             let (
                 dock_repo, git_repo, sync_item_repo, sync_task_repo,
                 config_repo, destination_repo, settings_repo,
-            ) = create_repos(db_conn);
+            ) = create_repos(db_conn.clone());
 
             let settings_map = settings_repo.get_all().await?;
             let settings = Settings {
@@ -128,6 +132,16 @@ impl AppState {
             let dock_migration_locks = Arc::new(std::sync::Mutex::new(HashSet::new()));
             let quota_tracker = QuotaTracker::new();
             let platform_quota = repoharbor_core::quota::PlatformQuotaTracker::new();
+            let platform_token_repo: Arc<dyn PlatformTokenRepository> =
+                Arc::new(PlatformTokenRepo::new(db_conn.clone()));
+            let mut registry = PlatformRegistry::new();
+            registry.register(Box::new(
+                repoharbor_core::platform::github::GitHubPlatform,
+            ));
+            registry.register(Box::new(
+                repoharbor_core::platform::gitlab::GitLabPlatform::new(),
+            ));
+            let platform_registry = Arc::new(registry);
             let task_manager: Arc<dyn TaskManager> = Arc::new(InMemoryTaskManager::new(
                 sync_item_repo.clone(), sync_task_repo.clone(), dock_repo.clone(),
                 git_repo.clone(), cache_dir.clone(), settings_arc.clone(),
@@ -146,6 +160,8 @@ impl AppState {
                 last_log_cleanup: Arc::new(std::sync::Mutex::new(None)),
                 quota_tracker,
                 platform_quota,
+                platform_registry,
+                platform_token_repo,
             });
         }
 
@@ -169,7 +185,7 @@ impl AppState {
             mut config_repo,
             mut destination_repo,
             mut settings_repo,
-        ) = create_repos(db_conn);
+        ) = create_repos(db_conn.clone());
 
         let settings_map = settings_repo.get_all().await?;
         let settings = Settings {
@@ -283,6 +299,16 @@ impl AppState {
         let dock_migration_locks = Arc::new(std::sync::Mutex::new(HashSet::new()));
         let quota_tracker = QuotaTracker::new();
         let platform_quota = repoharbor_core::quota::PlatformQuotaTracker::new();
+        let platform_token_repo: Arc<dyn PlatformTokenRepository> =
+            Arc::new(PlatformTokenRepo::new(db_conn.clone()));
+        let mut registry = PlatformRegistry::new();
+        registry.register(Box::new(
+            repoharbor_core::platform::github::GitHubPlatform,
+        ));
+        registry.register(Box::new(
+            repoharbor_core::platform::gitlab::GitLabPlatform::new(),
+        ));
+        let platform_registry = Arc::new(registry);
         let task_manager: Arc<dyn TaskManager> = Arc::new(InMemoryTaskManager::new(
             sync_item_repo.clone(),
             sync_task_repo.clone(),
@@ -318,6 +344,8 @@ impl AppState {
             last_log_cleanup: Arc::new(std::sync::Mutex::new(None)),
             quota_tracker,
             platform_quota,
+            platform_registry,
+            platform_token_repo,
         })
     }
 }
