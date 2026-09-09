@@ -639,9 +639,69 @@ pub async fn add_repo_to_dock(
     Json(req): Json<AddRepoToDockRequest>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let repo_db = &*state.git_repo;
+    let item_db = &*state.sync_item_repo;
+    let dock_db = &*state.dock_repo;
+
+    let dock = DockRepository::get(dock_db, &dock_id)
+        .await?
+        .ok_or_else(|| ApiError::NotFound(format!("Dock {} not found", dock_id)))?;
+    let new_repo = repo_db
+        .get(&req.repo_id)
+        .await?
+        .ok_or_else(|| ApiError::NotFound(format!("Repository {} not found", req.repo_id)))?;
+    let existing_repos = repo_db.list_by_dock(&dock_id).await?;
+    let existing_items = SyncItemRepository::list(
+        item_db,
+        ItemFilter {
+            dock_id: Some(dock_id.clone()),
+            ..Default::default()
+        },
+    )
+    .await?;
+
+    let mut all_repos = existing_repos.clone();
+    all_repos.push(new_repo.clone());
+    let mut all_items = existing_items.clone();
+    if req.create_default_sync_items.unwrap_or(true) {
+        all_items.push(SyncItem {
+            id: "__new__".to_string(),
+            repo_id: req.repo_id.clone(),
+            dock_id: dock_id.clone(),
+            item_type: "repo".to_string(),
+            branch: "main".to_string(),
+            source_path: String::new(),
+            mirror: false,
+            proxy: None,
+            exclude_patterns: vec![],
+            release_filter: None,
+            local_path_override: None,
+            sync_frequency: None,
+            last_status: None,
+            last_synced_at: None,
+            last_commit: None,
+            created_at: chrono::Utc::now(),
+            updated_at: chrono::Utc::now(),
+            current_state: "idle".to_string(),
+            dirty: false,
+            dirty_old_path: None,
+            storage_size: 0,
+        });
+    }
+
+    let conflicts = paths::detect_path_conflicts(&dock, &all_repos, &all_items);
+    if !conflicts.is_empty() {
+        return Err(ApiError::Conflict(format!(
+            "Path conflict detected: {}",
+            conflicts
+                .iter()
+                .map(|c| format!("{} ({})", c.resolved_path, c.platform))
+                .collect::<Vec<_>>()
+                .join(", ")
+        )));
+    }
+
     repo_db.add_to_dock(&dock_id, &req.repo_id).await?;
     if req.create_default_sync_items.unwrap_or(true) {
-        let item_db = &*state.sync_item_repo;
         if item_db
             .find_by_repo_dock_type(&req.repo_id, &dock_id, "repo")
             .await?

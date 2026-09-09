@@ -138,6 +138,41 @@ pub fn resolve_dest_path(dock: &Dock, repo: &GitRepository, item: &SyncItem) -> 
     }
 }
 
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct PathConflict {
+    pub item_id: String,
+    pub repo_url: String,
+    pub platform: String,
+    pub resolved_path: String,
+}
+
+pub fn detect_path_conflicts(
+    dock: &Dock,
+    repos: &[GitRepository],
+    items: &[SyncItem],
+) -> Vec<PathConflict> {
+    let mut path_map: std::collections::HashMap<String, Vec<PathConflict>> =
+        std::collections::HashMap::new();
+    for item in items {
+        if let Some(repo) = repos.iter().find(|r| r.id == item.repo_id) {
+            let path = resolve_dest_path(dock, repo, item);
+            let path_str = path.to_string_lossy().replace('\\', "/");
+            let conflict = PathConflict {
+                item_id: item.id.clone(),
+                repo_url: repo.url.clone(),
+                platform: repo.platform.clone(),
+                resolved_path: path_str.clone(),
+            };
+            path_map.entry(path_str).or_default().push(conflict);
+        }
+    }
+    path_map
+        .into_values()
+        .filter(|group| group.len() > 1)
+        .flatten()
+        .collect()
+}
+
 pub fn copy_dir_recursive(src: &Path, dst: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(dst)?;
     for entry in std::fs::read_dir(src)? {
@@ -622,5 +657,92 @@ mod tests {
         let parent = std::path::Path::new("/tmp/rh_test_relative_parent");
         let relative = std::path::Path::new("foo/bar");
         assert!(!is_path_descendant(relative, parent));
+    }
+
+    fn make_dock(naming_strategy: &str) -> Dock {
+        Dock {
+            id: "d1".into(),
+            name: "test".into(),
+            root_path: "/data".into(),
+            naming_strategy: naming_strategy.into(),
+            default_proxy: None,
+            default_sync_frequency: None,
+            scheduler_enabled: true,
+            created_at: chrono::Utc::now(),
+        }
+    }
+
+    fn make_repo(id: &str, url: &str, platform: &str) -> GitRepository {
+        let repo_name = url.rsplit('/').next().unwrap_or("repo");
+        GitRepository {
+            id: id.into(),
+            url: url.into(),
+            protocol: "https".into(),
+            platform: platform.into(),
+            owner: "owner".into(),
+            repo: repo_name.into(),
+            repo_created_at: None,
+            repo_updated_at: None,
+            created_at: chrono::Utc::now(),
+        }
+    }
+
+    fn make_item(id: &str, repo_id: &str) -> SyncItem {
+        SyncItem {
+            id: id.into(),
+            repo_id: repo_id.into(),
+            dock_id: "d1".into(),
+            item_type: "repo".into(),
+            branch: "".into(),
+            source_path: "".into(),
+            mirror: false,
+            proxy: None,
+            exclude_patterns: vec![],
+            release_filter: None,
+            local_path_override: None,
+            sync_frequency: None,
+            last_status: None,
+            last_synced_at: None,
+            last_commit: None,
+            created_at: chrono::Utc::now(),
+            updated_at: chrono::Utc::now(),
+            current_state: "idle".into(),
+            dirty: false,
+            dirty_old_path: None,
+            storage_size: 0,
+        }
+    }
+
+    #[test]
+    fn test_no_conflict_different_hosts() {
+        let dock = make_dock("{host}/{owner}/{repo}");
+        let repo1 = make_repo("r1", "https://github.com/owner/repo", "github");
+        let repo2 = make_repo("r2", "https://gitlab.com/owner/repo", "gitlab");
+        let item1 = make_item("i1", "r1");
+        let item2 = make_item("i2", "r2");
+        let conflicts = detect_path_conflicts(&dock, &[repo1, repo2], &[item1, item2]);
+        assert!(conflicts.is_empty());
+    }
+
+    #[test]
+    fn test_conflict_same_path_different_platforms() {
+        let dock = make_dock("{owner}/{repo}");
+        let repo1 = make_repo("r1", "https://github.com/owner/repo", "github");
+        let repo2 = make_repo("r2", "https://gitlab.com/owner/repo", "gitlab");
+        let item1 = make_item("i1", "r1");
+        let item2 = make_item("i2", "r2");
+        let conflicts = detect_path_conflicts(&dock, &[repo1, repo2], &[item1, item2]);
+        assert_eq!(conflicts.len(), 2);
+    }
+
+    #[test]
+    fn test_no_conflict_same_platform_different_repos() {
+        let dock = make_dock("{owner}/{repo}");
+        let repo1 = make_repo("r1", "https://github.com/owner/repo1", "github");
+        let repo2 = make_repo("r2", "https://github.com/owner/repo2", "github");
+        let item1 = make_item("i1", "r1");
+        let item2 = make_item("i2", "r2");
+        let conflicts = detect_path_conflicts(&dock, &[repo1, repo2], &[item1, item2]);
+        assert!(conflicts.is_empty());
     }
 }
