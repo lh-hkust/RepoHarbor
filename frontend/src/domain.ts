@@ -99,6 +99,7 @@ export interface Settings {
   scheduled_checksum_action: string | null;
   listen_port: number | null;
   auto_start: boolean;
+  disk_space_threshold_gb: number;
 }
 export type ChangeKind = 'Add' | 'Modify' | 'Delete'
 export interface PreviewChange { path: string; kind: ChangeKind }
