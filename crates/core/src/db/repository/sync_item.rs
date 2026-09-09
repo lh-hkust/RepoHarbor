@@ -816,11 +816,12 @@ mod tests {
 
     async fn insert_test_repo(db: &DatabaseConnection, id: &str, owner: &str, repo: &str) {
         let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
+        let repo_url = format!("https://github.com/{}/{}", owner, repo);
         let active = git_repository::ActiveModel {
             id: Set(id.to_string()),
-            url: Set(format!("https://github.com/{}/{}", owner, repo)),
+            url: Set(repo_url.clone()),
             protocol: Set("https".to_string()),
-            platform: Set("github".to_string()),
+            platform: Set(crate::platform::detect_platform(&repo_url)),
             owner: Set(owner.to_string()),
             repo: Set(repo.to_string()),
             repo_created_at: Set(None),
