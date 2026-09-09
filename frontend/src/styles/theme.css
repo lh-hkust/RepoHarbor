@@ -68,6 +68,21 @@
   /* Transitions */
   --transition-fast: 120ms ease;
   --transition-normal: 200ms ease;
+
+  /* Chart palette — Okabe-Ito color-blind safe */
+  --chart-color-1: #E69F00;
+  --chart-color-2: #56B4E9;
+  --chart-color-3: #009E73;
+  --chart-color-4: #F0E442;
+  --chart-color-5: #0072B2;
+  --chart-color-6: #D55E00;
+  --chart-color-7: #CC79A7;
+  --chart-color-8: #999999;
+
+  /* Chart axis colors */
+  --chart-axis-color: #5e5e5e;
+  --chart-grid-color: #232327;
+  --chart-text-color: #9b9b9b;
 }
 
 /* Light theme overrides */
@@ -89,6 +104,11 @@
   --success-subtle: rgba(76, 183, 130, 0.08);
   --danger-subtle: rgba(229, 72, 77, 0.08);
   --warning-subtle: rgba(245, 166, 35, 0.08);
+
+  /* Chart overrides — light theme */
+  --chart-axis-color: #9b9b9b;
+  --chart-grid-color: #e4e4e7;
+  --chart-text-color: #6b6b6b;
 }
 
 /* ── Reset ── */
