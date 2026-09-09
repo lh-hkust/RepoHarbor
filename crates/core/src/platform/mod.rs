@@ -29,6 +29,7 @@ pub trait GitPlatform: Send + Sync {
         owner: &str,
         repo: &str,
         proxy: Option<&str>,
+        token: Option<&str>,
         quota_tracker: &QuotaTracker,
     ) -> Result<Vec<Release>, SyncError>;
     async fn fetch_rate_limit(
@@ -46,6 +47,14 @@ pub trait GitPlatform: Send + Sync {
         token: Option<&str>,
     ) -> Result<(), SyncError>;
     fn authenticate(&self, builder: reqwest::RequestBuilder, token: &str) -> reqwest::RequestBuilder;
+}
+
+pub fn create_platform(platform: &str) -> Option<Box<dyn GitPlatform>> {
+    match platform {
+        "github" => Some(Box::new(github::GitHubPlatform)),
+        "gitlab" => Some(Box::new(gitlab::GitLabPlatform::new())),
+        _ => None,
+    }
 }
 
 pub struct PlatformRegistry {
@@ -90,7 +99,7 @@ mod tests {
     #[async_trait::async_trait]
     impl GitPlatform for MockPlatform {
         fn name(&self) -> &str { &self.name }
-        async fn fetch_releases(&self, _: &str, _: &str, _: Option<&str>, _: &QuotaTracker) -> Result<Vec<Release>, SyncError> { Ok(vec![]) }
+        async fn fetch_releases(&self, _: &str, _: &str, _: Option<&str>, _: Option<&str>, _: &QuotaTracker) -> Result<Vec<Release>, SyncError> { Ok(vec![]) }
         async fn fetch_rate_limit(&self, _: &reqwest::Client, _: &QuotaTracker) -> Result<crate::quota::QuotaStatus, reqwest::Error> { unimplemented!() }
         fn update_from_headers(&self, _: &QuotaTracker, _: &HeaderMap) {}
         fn parse_url(&self, _: &str) -> Option<(String, String)> { None }
@@ -114,5 +123,24 @@ mod tests {
         let mut names = registry.list();
         names.sort();
         assert_eq!(names, vec!["github", "gitlab"]);
+    }
+
+    #[test]
+    fn test_create_platform_github() {
+        let p = create_platform("github");
+        assert!(p.is_some());
+        assert_eq!(p.unwrap().name(), "github");
+    }
+
+    #[test]
+    fn test_create_platform_gitlab() {
+        let p = create_platform("gitlab");
+        assert!(p.is_some());
+        assert_eq!(p.unwrap().name(), "gitlab");
+    }
+
+    #[test]
+    fn test_create_platform_unknown() {
+        assert!(create_platform("bitbucket").is_none());
     }
 }
