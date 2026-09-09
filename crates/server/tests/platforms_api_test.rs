@@ -86,7 +86,7 @@ async fn setup_test_state() -> Result<Arc<AppState>, Box<dyn std::error::Error>>
         platform_quota,
         platform_registry,
         platform_token_repo,
-    }))
+    gitlab_instances: vec![],}))
 }
 
 #[tokio::test]

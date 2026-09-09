@@ -87,7 +87,7 @@ async fn setup_test_state() -> Arc<AppState> {
             Arc::new(r)
         },
         platform_token_repo,
-    })
+    gitlab_instances: vec![],})
 }
 
 #[tokio::test]
@@ -101,7 +101,7 @@ async fn test_edit_preview_returns_correct_structure() {
         .unwrap();
     let repo = state
         .git_repo
-        .create("https://github.com/owner/repo.git")
+        .create("https://github.com/owner/repo.git", &[])
         .await
         .unwrap();
     state
@@ -171,7 +171,7 @@ async fn test_edit_preview_custom_path_item() {
         .unwrap();
     let repo = state
         .git_repo
-        .create("https://github.com/owner/custom-repo.git")
+        .create("https://github.com/owner/custom-repo.git", &[])
         .await
         .unwrap();
     state
