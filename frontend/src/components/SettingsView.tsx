@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
-import type { Settings, Dock, DockEditPreview, LogCleanupFilter, GithubQuota } from '../domain';
+import type { Settings, Dock, DockEditPreview, LogCleanupFilter, PlatformQuota, Platform } from '../domain';
 import { FolderPickerModal } from './FolderPickerModal';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 import { DockEditPreviewModal } from './DockEditPreviewModal';
@@ -23,10 +23,13 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   const [logPreviewResult, setLogPreviewResult] = useState<number | null>(null);
   const [logCleaningUp, setLogCleaningUp] = useState(false);
 
-  // GitHub API quota state
-  const [quota, setQuota] = useState<GithubQuota | null>(null);
+  // Platform quota state
+  const [platforms, setPlatforms] = useState<Platform[]>([]);
+  const [platformQuotas, setPlatformQuotas] = useState<Record<string, PlatformQuota | null>>({});
   const [quotaLoading, setQuotaLoading] = useState(false);
-  const [countdown, setCountdown] = useState<number | null>(null);
+  const [countdowns, setCountdowns] = useState<Record<string, number | null>>({});
+  const [tokenInputs, setTokenInputs] = useState<Record<string, string>>({});
+  const [tokenStatuses, setTokenStatuses] = useState<Record<string, boolean>>({});
 
   // Dock form
   const [dockName, setDockName] = useState('');
@@ -42,41 +45,67 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     api.getSettings().then(setSettings).catch(() => {});
   }, []);
 
-  const fetchQuota = async () => {
+  const platformDisplayName = (p: string) => {
+    const map: Record<string, string> = { github: 'GitHub', gitlab: 'GitLab' };
+    return map[p] || p.charAt(0).toUpperCase() + p.slice(1);
+  };
+
+  const fetchPlatformsAndQuotas = async () => {
     setQuotaLoading(true);
     try {
-      const q = await api.getGithubQuota();
-      setQuota(q);
+      const ps = await api.getPlatforms();
+      setPlatforms(ps);
+      const quotas: Record<string, PlatformQuota | null> = {};
+      for (const p of ps) {
+        try {
+          quotas[p.platform] = await api.getPlatformQuota(p.platform);
+        } catch {
+          quotas[p.platform] = null;
+        }
+      }
+      setPlatformQuotas(quotas);
+      const statuses: Record<string, boolean> = {};
+      for (const p of ps) {
+        try {
+          const res = await api.getPlatformToken(p.platform);
+          statuses[p.platform] = res.configured;
+        } catch {
+          statuses[p.platform] = false;
+        }
+      }
+      setTokenStatuses(statuses);
     } catch {
-      setQuota(null);
+      setPlatforms([]);
     }
     setQuotaLoading(false);
   };
 
   useEffect(() => {
-    fetchQuota();
-    const interval = setInterval(fetchQuota, 60_000);
+    fetchPlatformsAndQuotas();
+    const interval = setInterval(fetchPlatformsAndQuotas, 60_000);
     return () => clearInterval(interval);
   }, []);
 
   useEffect(() => {
-    if (quota?.reset_in_secs == null) {
-      setCountdown(null);
-      return;
+    const newCountdowns: Record<string, number | null> = {};
+    for (const p of platforms) {
+      const q = platformQuotas[p.platform];
+      newCountdowns[p.platform] = q?.reset_in_secs ?? null;
     }
-    setCountdown(quota.reset_in_secs);
+    setCountdowns(newCountdowns);
     const timer = setInterval(() => {
-      setCountdown(prev => {
-        if (prev == null) return null;
-        if (prev <= 1) {
-          clearInterval(timer);
-          return 0;
+      setCountdowns(prev => {
+        const updated: Record<string, number | null> = {};
+        for (const [k, v] of Object.entries(prev)) {
+          if (v == null) { updated[k] = null; continue; }
+          if (v <= 1) { updated[k] = 0; continue; }
+          updated[k] = v - 1;
         }
-        return prev - 1;
+        return updated;
       });
     }, 1000);
     return () => clearInterval(timer);
-  }, [quota?.reset_in_secs]);
+  }, [platformQuotas]);
 
   useEffect(() => {
     if (!dockPath || dockPath.length < 2) { setPathStatus('idle'); return; }
@@ -420,6 +449,38 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     }
   };
 
+  const handleSaveToken = async (platform: string) => {
+    const token = tokenInputs[platform];
+    if (!token) return;
+    try {
+      await api.setPlatformToken(platform, token);
+      setTokenInputs({ ...tokenInputs, [platform]: '' });
+      setTokenStatuses({ ...tokenStatuses, [platform]: true });
+      onToast({ message: t('platformTokenSaved'), type: 'success' });
+    } catch (e) {
+      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+    }
+  };
+
+  const handleDeleteToken = async (platform: string) => {
+    try {
+      await api.deletePlatformToken(platform);
+      setTokenStatuses({ ...tokenStatuses, [platform]: false });
+      onToast({ message: t('platformTokenDeleted'), type: 'success' });
+    } catch (e) {
+      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+    }
+  };
+
+  const handleTogglePlatform = async (platform: string, enabled: boolean) => {
+    try {
+      await api.setPlatformEnabled(platform, enabled);
+      setPlatforms(platforms.map(p => p.platform === platform ? { ...p, enabled } : p));
+    } catch (e) {
+      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+    }
+  };
+
   if (!settings) return <div className="main-body">Loading...</div>;
 
   return (
@@ -452,40 +513,77 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               </div>
 
               <div style={{ borderTop: '1px solid var(--border)', paddingTop: 'var(--space-4)' }}>
-                <h4 className="mb-4" style={{ fontSize: 'var(--font-size-sm)', fontWeight: 600, color: 'var(--text-secondary)' }}>{t('githubApiQuota')}</h4>
-                {quota && quota.remaining != null && quota.limit != null ? (
-                  <div className="flex-col" style={{ gap: 'var(--space-2)' }}>
-                    <div className="form-row">
-                      <label className="form-label">{t('quotaRemaining')}</label>
-                      <span style={{
-                        fontWeight: 600,
-                        color: quota.remaining <= Math.max(5, Math.floor(quota.limit * 0.1))
-                          ? 'var(--danger)'
-                          : quota.remaining <= Math.max(10, Math.floor(quota.limit * 0.2))
-                            ? 'var(--warning)'
-                            : 'var(--success)',
-                      }}>
-                        {quota.remaining}/{quota.limit}
-                      </span>
-                    </div>
-                    <div className="form-row">
-                      <label className="form-label">{t('quotaResetIn')}</label>
-                      <span className="text-mono text-xs">
-                        {countdown != null && countdown > 0
-                          ? `${Math.floor(countdown / 60)}m ${countdown % 60}s`
-                          : countdown === 0
-                            ? '—'
-                            : '—'}
-                      </span>
-                    </div>
-                    {quota.remaining <= Math.max(5, Math.floor(quota.limit * 0.1)) && (
-                      <div className="form-hint" style={{ color: 'var(--danger)' }}>{t('quotaLowWarning')}</div>
-                    )}
+                <h4 className="mb-4" style={{ fontSize: 'var(--font-size-sm)', fontWeight: 600, color: 'var(--text-secondary)' }}>{t('apiQuota')}</h4>
+                {platforms.length > 0 ? (
+                  <div className="flex-col" style={{ gap: 'var(--space-3)' }}>
+                    {platforms.map(p => {
+                      const q = platformQuotas[p.platform];
+                      const cd = countdowns[p.platform];
+                      return (
+                        <div key={p.platform} className="flex-col" style={{ gap: 'var(--space-2)', padding: 'var(--space-2)', background: 'var(--surface-2)', borderRadius: '6px' }}>
+                          <div className="form-row" style={{ alignItems: 'center' }}>
+                            <label className="form-label" style={{ fontWeight: 600 }}>{platformDisplayName(p.platform)}</label>
+                            <label className="toggle-switch">
+                              <input type="checkbox" checked={p.enabled} onChange={e => handleTogglePlatform(p.platform, e.target.checked)} />
+                              <span className="toggle-slider" />
+                            </label>
+                            <span className="form-hint">{p.enabled ? t('platformEnabled') : t('platformDisabled')}</span>
+                          </div>
+                          {q && q.remaining != null && q.limit != null ? (
+                            <>
+                              <div className="form-row">
+                                <label className="form-label">{t('quotaRemaining')}</label>
+                                <span style={{
+                                  fontWeight: 600,
+                                  color: q.remaining <= Math.max(5, Math.floor(q.limit * 0.1))
+                                    ? 'var(--danger)'
+                                    : q.remaining <= Math.max(10, Math.floor(q.limit * 0.2))
+                                      ? 'var(--warning)'
+                                      : 'var(--success)',
+                                }}>
+                                  {q.remaining}/{q.limit}
+                                </span>
+                              </div>
+                              <div className="form-row">
+                                <label className="form-label">{t('quotaResetIn')}</label>
+                                <span className="text-mono text-xs">
+                                  {cd != null && cd > 0
+                                    ? `${Math.floor(cd / 60)}m ${cd % 60}s`
+                                    : '—'}
+                                </span>
+                              </div>
+                              {q.remaining <= Math.max(5, Math.floor(q.limit * 0.1)) && (
+                                <div className="form-hint" style={{ color: 'var(--danger)' }}>{t('quotaLowWarning')}</div>
+                              )}
+                            </>
+                          ) : (
+                            <div className="flex-row" style={{ gap: 'var(--space-2)', alignItems: 'center' }}>
+                              <span className="form-hint">{t('quotaUnknown')}</span>
+                            </div>
+                          )}
+                          <div className="form-row" style={{ alignItems: 'center' }}>
+                            <label className="form-label">{t('platformToken')}</label>
+                            <input
+                              className="input"
+                              type="password"
+                              placeholder={tokenStatuses[p.platform] ? '••••••••' : t('platformTokenHint').replace('{platform}', platformDisplayName(p.platform))}
+                              value={tokenInputs[p.platform] || ''}
+                              onChange={e => setTokenInputs({ ...tokenInputs, [p.platform]: e.target.value })}
+                            />
+                            <button className="btn btn-sm btn-primary" onClick={() => handleSaveToken(p.platform)} disabled={!tokenInputs[p.platform]}>{t('save')}</button>
+                            {tokenStatuses[p.platform] && (
+                              <button className="btn btn-sm btn-danger" onClick={() => handleDeleteToken(p.platform)}>{t('delete')}</button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                    <button className="btn btn-sm" onClick={fetchPlatformsAndQuotas} disabled={quotaLoading}>{quotaLoading ? t('loading') : t('refresh')}</button>
                   </div>
                 ) : (
                   <div className="flex-row" style={{ gap: 'var(--space-2)', alignItems: 'center' }}>
                     <span className="form-hint">{t('quotaUnknown')}</span>
-                    <button className="btn btn-sm" onClick={fetchQuota} disabled={quotaLoading}>{quotaLoading ? t('loading') : t('refresh')}</button>
+                    <button className="btn btn-sm" onClick={fetchPlatformsAndQuotas} disabled={quotaLoading}>{quotaLoading ? t('loading') : t('refresh')}</button>
                   </div>
                 )}
               </div>

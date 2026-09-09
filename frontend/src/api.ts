@@ -1,10 +1,10 @@
 import type {
   Dock, GitRepository, SyncItem, SyncTask, Settings,
   TaskSubmitResponse, TaskEvent, DirEntry, ValidateResponse,
-  GitHubRelease, SchedulerStatus, TaskListResponse, LogsStats,
+  Release, SchedulerStatus, TaskListResponse, LogsStats,
   ChecksumAction, DockEditPreview, DockUpdateResponse,
   ClassifyResponse, ConfigPreviewResult, LogCleanupFilter,
-  GithubQuota,
+  PlatformQuota, Platform,
   StorageStats, StorageAnalysisResponse,
   DockListItem, RepositoryListItem,
 } from './domain';
@@ -147,7 +147,7 @@ export const api = {
 
   // Releases
   listReleases: (owner: string, repo: string) =>
-    req<GitHubRelease[]>(`/releases/list?owner=${encodeURIComponent(owner)}&repo=${encodeURIComponent(repo)}`),
+    req<Release[]>(`/releases/list?owner=${encodeURIComponent(owner)}&repo=${encodeURIComponent(repo)}`),
   classifyReleases: (owner: string, repo: string, proxy?: string) =>
     req<ClassifyResponse>('/releases/classify', { method: 'POST', body: JSON.stringify({ owner, repo, proxy }) }),
 
@@ -156,8 +156,13 @@ export const api = {
   updateSettings: (settings: any) => req('/settings', { method: 'PUT', body: JSON.stringify(settings) }),
   restartServer: () => req<{ status: string }>('/settings/restart', { method: 'POST' }),
 
-  // GitHub quota
-  getGithubQuota: () => req<GithubQuota>('/github/quota'),
+  // Platform management
+  getPlatforms: () => req<Platform[]>('/platforms'),
+  setPlatformEnabled: (platform: string, enabled: boolean) => req(`/platforms/${platform}/enabled`, { method: 'PUT', body: JSON.stringify({ enabled }) }),
+  getPlatformToken: (platform: string) => req<{ configured: boolean }>(`/platforms/${platform}/token`),
+  setPlatformToken: (platform: string, token: string) => req(`/platforms/${platform}/token`, { method: 'PUT', body: JSON.stringify({ token }) }),
+  deletePlatformToken: (platform: string) => req(`/platforms/${platform}/token`, { method: 'DELETE' }),
+  getPlatformQuota: (platform: string) => req<PlatformQuota>(`/platforms/${platform}/quota`),
 
   // Filesystem
   browse: (path: string, dockId: string) => req<DirEntry[]>(`/fs/browse?path=${encodeURIComponent(path)}&dock_id=${encodeURIComponent(dockId)}`),
