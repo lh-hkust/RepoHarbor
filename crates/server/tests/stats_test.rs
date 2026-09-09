@@ -522,7 +522,8 @@ async fn test_storage_trend_with_data() {
     let expected_rate = ((1800.0 - 1500.0) / 1500.0) * 100.0;
     assert!((rate - expected_rate).abs() < 0.01);
     assert_eq!(arr[0]["anomaly"], false);
-    assert_eq!(arr[1]["anomaly"], false);
+    assert_eq!(arr[1]["anomaly"], true);
+    assert_eq!(arr[1]["anomaly_type"], "growth");
 }
 
 #[tokio::test]
@@ -708,6 +709,292 @@ async fn test_storage_top_repos_with_limit() {
     let app = routes::create_router(state);
     let response = app
         .oneshot(Request::builder().uri("/api/stats/storage-top-repos?limit=20").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let arr = json.as_array().unwrap();
+    assert_eq!(arr.len(), 1);
+}
+
+#[tokio::test]
+async fn test_storage_trend_stale_data_gap() {
+    let state = setup_test_state().await.unwrap();
+
+    let today = chrono::Utc::now().date_naive().format("%Y-%m-%d").to_string();
+    let three_days_ago = (chrono::Utc::now().date_naive() - chrono::Duration::days(3))
+        .format("%Y-%m-%d")
+        .to_string();
+
+    let snap_old = StorageSnapshot {
+        id: 0,
+        dock_id: None,
+        snapshot_date: three_days_ago.clone(),
+        dock_path_size: 1000,
+        sync_items_size: 500,
+        source_size: 300,
+        release_size: 200,
+        files_count: 100,
+        sync_items_count: 10,
+        created_at: format!("{} 00:00:00", three_days_ago),
+    };
+    state.storage_snapshot_repo.upsert(snap_old).await.unwrap();
+
+    let snap_today = StorageSnapshot {
+        id: 0,
+        dock_id: None,
+        snapshot_date: today.clone(),
+        dock_path_size: 1200,
+        sync_items_size: 600,
+        source_size: 400,
+        release_size: 200,
+        files_count: 120,
+        sync_items_count: 10,
+        created_at: format!("{} 00:00:00", today),
+    };
+    state.storage_snapshot_repo.upsert(snap_today).await.unwrap();
+
+    let app = routes::create_router(state);
+    let response = app
+        .oneshot(Request::builder().uri("/api/stats/storage-trend").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let arr = json.as_array().unwrap();
+    assert_eq!(arr.len(), 2);
+    assert_eq!(arr[0]["growth_rate"], serde_json::Value::Null);
+    assert_eq!(arr[1]["growth_rate"], serde_json::Value::Null);
+    assert_eq!(arr[1]["anomaly"], false);
+}
+
+#[tokio::test]
+async fn test_storage_trend_divide_by_zero() {
+    let state = setup_test_state().await.unwrap();
+
+    let today = chrono::Utc::now().date_naive().format("%Y-%m-%d").to_string();
+    let yesterday = (chrono::Utc::now().date_naive() - chrono::Duration::days(1))
+        .format("%Y-%m-%d")
+        .to_string();
+
+    let snap_yesterday = StorageSnapshot {
+        id: 0,
+        dock_id: None,
+        snapshot_date: yesterday.clone(),
+        dock_path_size: 0,
+        sync_items_size: 0,
+        source_size: 0,
+        release_size: 0,
+        files_count: 0,
+        sync_items_count: 0,
+        created_at: format!("{} 00:00:00", yesterday),
+    };
+    state.storage_snapshot_repo.upsert(snap_yesterday).await.unwrap();
+
+    let snap_today = StorageSnapshot {
+        id: 0,
+        dock_id: None,
+        snapshot_date: today.clone(),
+        dock_path_size: 1000,
+        sync_items_size: 500,
+        source_size: 300,
+        release_size: 200,
+        files_count: 100,
+        sync_items_count: 10,
+        created_at: format!("{} 00:00:00", today),
+    };
+    state.storage_snapshot_repo.upsert(snap_today).await.unwrap();
+
+    let app = routes::create_router(state);
+    let response = app
+        .oneshot(Request::builder().uri("/api/stats/storage-trend").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let arr = json.as_array().unwrap();
+    assert_eq!(arr.len(), 2);
+    assert_eq!(arr[1]["growth_rate"], serde_json::Value::Null);
+    assert_eq!(arr[1]["anomaly"], false);
+}
+
+#[tokio::test]
+async fn test_storage_trend_shrink_anomaly() {
+    let state = setup_test_state().await.unwrap();
+
+    let today = chrono::Utc::now().date_naive().format("%Y-%m-%d").to_string();
+    let yesterday = (chrono::Utc::now().date_naive() - chrono::Duration::days(1))
+        .format("%Y-%m-%d")
+        .to_string();
+
+    let snap_yesterday = StorageSnapshot {
+        id: 0,
+        dock_id: None,
+        snapshot_date: yesterday.clone(),
+        dock_path_size: 5000,
+        sync_items_size: 5000,
+        source_size: 3000,
+        release_size: 2000,
+        files_count: 500,
+        sync_items_count: 10,
+        created_at: format!("{} 00:00:00", yesterday),
+    };
+    state.storage_snapshot_repo.upsert(snap_yesterday).await.unwrap();
+
+    let snap_today = StorageSnapshot {
+        id: 0,
+        dock_id: None,
+        snapshot_date: today.clone(),
+        dock_path_size: 1000,
+        sync_items_size: 1000,
+        source_size: 500,
+        release_size: 500,
+        files_count: 100,
+        sync_items_count: 10,
+        created_at: format!("{} 00:00:00", today),
+    };
+    state.storage_snapshot_repo.upsert(snap_today).await.unwrap();
+
+    let app = routes::create_router(state);
+    let response = app
+        .oneshot(Request::builder().uri("/api/stats/storage-trend").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let arr = json.as_array().unwrap();
+    assert_eq!(arr.len(), 2);
+    assert_eq!(arr[1]["anomaly"], true);
+    assert_eq!(arr[1]["anomaly_type"], "shrink");
+}
+
+#[tokio::test]
+async fn test_storage_by_platform_with_dock_filter() {
+    let state = setup_test_state().await.unwrap();
+    let (dock_id, _) = setup_storage_test_data(&state).await;
+
+    let app = routes::create_router(state);
+    let response = app
+        .oneshot(Request::builder().uri(format!("/api/stats/storage-by-platform?dock_id={}", dock_id)).body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let arr = json.as_array().unwrap();
+    assert_eq!(arr.len(), 1);
+    assert_eq!(arr[0]["platform"], "github");
+    assert_eq!(arr[0]["total_size"], 3000);
+}
+
+#[tokio::test]
+async fn test_storage_top_repos_with_dock_filter() {
+    let state = setup_test_state().await.unwrap();
+    let (dock_id, _) = setup_storage_test_data(&state).await;
+
+    let app = routes::create_router(state);
+    let response = app
+        .oneshot(Request::builder().uri(format!("/api/stats/storage-top-repos?dock_id={}", dock_id)).body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let arr = json.as_array().unwrap();
+    assert_eq!(arr.len(), 1);
+    assert_eq!(arr[0]["repo_name"], "repo1");
+    assert_eq!(arr[0]["storage_size"], 3000);
+}
+
+#[tokio::test]
+async fn test_storage_trend_with_dock_filter() {
+    let state = setup_test_state().await.unwrap();
+    let (dock_id, _) = setup_storage_test_data(&state).await;
+
+    let today = chrono::Utc::now().date_naive().format("%Y-%m-%d").to_string();
+    let yesterday = (chrono::Utc::now().date_naive() - chrono::Duration::days(1))
+        .format("%Y-%m-%d")
+        .to_string();
+
+    let snap_yesterday = StorageSnapshot {
+        id: 0,
+        dock_id: Some(dock_id.clone()),
+        snapshot_date: yesterday.clone(),
+        dock_path_size: 1000,
+        sync_items_size: 500,
+        source_size: 300,
+        release_size: 200,
+        files_count: 100,
+        sync_items_count: 10,
+        created_at: format!("{} 00:00:00", yesterday),
+    };
+    state.storage_snapshot_repo.upsert(snap_yesterday).await.unwrap();
+
+    let snap_today = StorageSnapshot {
+        id: 0,
+        dock_id: Some(dock_id.clone()),
+        snapshot_date: today.clone(),
+        dock_path_size: 1200,
+        sync_items_size: 600,
+        source_size: 400,
+        release_size: 200,
+        files_count: 120,
+        sync_items_count: 10,
+        created_at: format!("{} 00:00:00", today),
+    };
+    state.storage_snapshot_repo.upsert(snap_today).await.unwrap();
+
+    let app = routes::create_router(state);
+    let response = app
+        .oneshot(Request::builder().uri(format!("/api/stats/storage-trend?dock_id={}", dock_id)).body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let arr = json.as_array().unwrap();
+    assert_eq!(arr.len(), 2);
+    assert_eq!(arr[0]["date"], yesterday);
+    assert_eq!(arr[1]["date"], today);
+}
+
+#[tokio::test]
+async fn test_storage_top_repos_limit_50() {
+    let state = setup_test_state().await.unwrap();
+    setup_storage_test_data(&state).await;
+
+    let app = routes::create_router(state);
+    let response = app
+        .oneshot(Request::builder().uri("/api/stats/storage-top-repos?limit=50").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let arr = json.as_array().unwrap();
+    assert_eq!(arr.len(), 1);
+}
+
+#[tokio::test]
+async fn test_storage_top_repos_invalid_limit() {
+    let state = setup_test_state().await.unwrap();
+    setup_storage_test_data(&state).await;
+
+    let app = routes::create_router(state);
+    let response = app
+        .oneshot(Request::builder().uri("/api/stats/storage-top-repos?limit=999").body(Body::empty()).unwrap())
         .await
         .unwrap();
 
