@@ -46,13 +46,20 @@
 
 ### Requirement: Token 注入 git clone
 
-系统 SHALL 在执行 git clone 时将 Token 注入仓库 URL，支持私有仓库克隆。Token 注入方式为 `https://{token}@{host}/{owner}/{repo}.git`。
+系统 SHALL 在执行 git clone 时将 Token 注入仓库 URL，支持私有仓库克隆。不同平台的 Token 注入格式不同：GitHub 使用 `https://{token}@{host}/{owner}/{repo}.git`，GitLab 使用 `https://oauth2:{token}@{host}/{owner}/{repo}.git`（GitLab PAT 要求 `oauth2` 作为用户名）。
 
-#### Scenario: 私有仓库 clone
+#### Scenario: GitHub 私有仓库 clone
 
-- **WHEN** 用户添加一个私有仓库且已配置对应平台 Token
+- **WHEN** 用户添加一个 GitHub 私有仓库且已配置 GitHub Token
 - **AND** 执行 git clone
-- **THEN** 系统将 Token 注入 URL：`https://{token}@{host}/{owner}/{repo}.git`
+- **THEN** 系统将 Token 注入 URL：`https://{token}@github.com/{owner}/{repo}.git`
+- **AND** clone 成功完成
+
+#### Scenario: GitLab 私有仓库 clone
+
+- **WHEN** 用户添加一个 GitLab 私有仓库且已配置 GitLab Token
+- **AND** 执行 git clone
+- **THEN** 系统将 Token 注入 URL：`https://oauth2:{token}@gitlab.com/{owner}/{repo}.git`
 - **AND** clone 成功完成
 
 #### Scenario: 公开仓库 clone 不注入 Token
