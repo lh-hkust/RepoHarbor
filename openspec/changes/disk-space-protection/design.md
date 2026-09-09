@@ -69,9 +69,17 @@
 
 ### D6: 前端组件结构
 
-**选择**: 在 dock 详情页和同步预览中展示磁盘使用信息，新增 `DiskUsageBar` 组件（进度条样式）
+**选择**: 在 dock 详情页和同步预览中展示磁盘使用信息，新增 `DiskUsageBar` 组件（进度条样式）；新增 `StorageStatsView` 页面（环形图 + 统计卡片 + Dock 详情 + 缓存目录）
 
-**理由**: 进度条直观展示已用/剩余比例，与现有 UI 风格一致。空间不足时变红警告。
+**理由**: 进度条直观展示已用/剩余比例，与现有 UI 风格一致。空间不足时变红警告。存储统计页提供全局视图，环形图 + 卡片布局提供更丰富的数据展示。
+
+### D7: disk_space_threshold_gb 设置项
+
+**选择**: 在 Settings API (`SettingsResponse` / `UpdateSettingsBody`) 中暴露 `disk_space_threshold_gb` 字段，前端 Settings 页面 Program 标签页提供数字输入框
+
+**理由**: 用户需要可配置的磁盘空间阈值，默认 1GB。通过 Settings API 读写，与现有设置项（cache_ttl_days、pause_timeout_hours 等）模式一致。
+
+**替代方案**: 使用配置文件 — 不如 API 灵活，无法运行时修改
 
 ## Risks / Trade-offs
 

@@ -52,3 +52,39 @@
 - **WHEN** 用户发起同步预览
 - **THEN** 预览结果包含目标磁盘剩余空间信息
 - **AND** 空间不足时给出明确警告
+
+### Requirement: 存储统计仪表盘页面
+
+前端 SHALL 提供独立的存储统计页面，展示全局存储概览（环形图）、统计卡片（总量/Dock数/同步项/文件数）、各 Dock 详情卡片（带色条标识）、缓存目录专区。页面 SHALL 提供刷新按钮手动更新数据。
+
+#### Scenario: 查看存储统计页面
+
+- **WHEN** 用户导航到 Storage 页面
+- **THEN** 页面展示 SVG 环形图（已用/可用比例）、4 个统计卡片、各 Dock 详情卡片、缓存目录信息
+- **AND** 环形图在磁盘使用率超过 80% 时显示警告色
+
+#### Scenario: 刷新存储统计
+
+- **WHEN** 用户点击存储统计页面的刷新按钮
+- **THEN** 页面重新获取磁盘使用和存储统计数据并更新展示
+
+### Requirement: disk_space_threshold_gb 设置项
+
+系统 SHALL 在 Settings API 中暴露 `disk_space_threshold_gb` 字段，支持读取和修改。前端 Settings 页面 Program 标签页 SHALL 提供数字输入框用于配置该值。
+
+#### Scenario: 通过 API 读取磁盘空间阈值
+
+- **WHEN** 客户端请求 `GET /api/settings`
+- **THEN** 响应包含 `disk_space_threshold_gb` 字段（整数，默认 1）
+
+#### Scenario: 通过 API 修改磁盘空间阈值
+
+- **WHEN** 客户端请求 `PUT /api/settings` 包含 `disk_space_threshold_gb` 字段
+- **THEN** 系统更新设置并返回成功
+- **AND** 后续 `GET /api/settings` 返回更新后的值
+
+#### Scenario: 前端 Settings 页面配置磁盘空间阈值
+
+- **WHEN** 用户在 Settings → Program 标签页修改 "Disk Space Threshold (GB)" 并点击 Save
+- **THEN** 设置保存成功
+- **AND** 页面显示当前配置的值
