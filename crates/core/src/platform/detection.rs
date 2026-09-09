@@ -21,15 +21,18 @@ pub fn detect_platform(
 }
 
 pub fn extract_base_url(url: &str) -> Option<String> {
-    let host = url
-        .strip_prefix("https://")
-        .or_else(|| url.strip_prefix("http://"))?
-        .split('/')
-        .next()?;
+    let (scheme, rest) = if let Some(r) = url.strip_prefix("https://") {
+        ("https", r)
+    } else if let Some(r) = url.strip_prefix("http://") {
+        ("http", r)
+    } else {
+        return None;
+    };
+    let host = rest.split('/').next()?;
     if host == "gitlab.com" || host == "github.com" {
         None
     } else {
-        Some(format!("https://{}", host))
+        Some(format!("{}://{}", scheme, host))
     }
 }
 
@@ -81,7 +84,13 @@ mod tests {
     #[test]
     fn test_extract_base_url_http_returns_some() {
         let result = extract_base_url("http://gitlab.internal.com/owner/repo");
-        assert_eq!(result, Some("https://gitlab.internal.com".to_string()));
+        assert_eq!(result, Some("http://gitlab.internal.com".to_string()));
+    }
+
+    #[test]
+    fn test_extract_base_url_https_preserved() {
+        let result = extract_base_url("https://gitlab.secure.com/owner/repo");
+        assert_eq!(result, Some("https://gitlab.secure.com".to_string()));
     }
 
     #[test]
