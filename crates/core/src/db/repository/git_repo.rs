@@ -26,15 +26,19 @@ fn parse_created_at(s: &str) -> chrono::DateTime<chrono::Utc> {
         .unwrap_or_else(|_| chrono::Utc::now())
 }
 
-fn parse_github_url_parts(url: &str) -> (String, String) {
+fn parse_url_parts(url: &str) -> (String, String, String) {
     let url = url.trim_end_matches(".git");
-    if let Some(rest) = url.strip_prefix("https://github.com/") {
-        let parts: Vec<&str> = rest.splitn(3, '/').collect();
-        if parts.len() >= 2 {
-            return (parts[0].to_string(), parts[1].to_string());
-        }
+    let without_scheme = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"))
+        .unwrap_or(url);
+    let parts: Vec<&str> = without_scheme.splitn(3, '/').collect();
+    let host = parts.first().copied().unwrap_or("unknown").to_owned();
+    if parts.len() >= 3 {
+        (parts[1].to_owned(), parts[2].to_owned(), host)
+    } else {
+        ("unknown".to_owned(), "unknown".to_owned(), host)
     }
-    ("unknown".to_string(), "unknown".to_string())
 }
 
 fn entity_to_git_repo(m: git_repository::Model) -> GitRepository {
@@ -56,13 +60,15 @@ impl GitRepoRepository for GitRepoRepo {
     async fn create(&self, url: &str) -> Result<GitRepository, DbError> {
         let id = uuid::Uuid::new_v4().to_string();
         let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
-        let (owner, repo) = parse_github_url_parts(url);
+        let (owner, repo, _host) = parse_url_parts(url);
+        let platform = crate::platform::detection::detect_platform(url, &[])
+            .unwrap_or_else(|_| "unknown".to_string());
 
         let active = git_repository::ActiveModel {
             id: Set(id.clone()),
             url: Set(url.to_string()),
             protocol: Set("https".to_string()),
-            platform: Set("github".to_string()),
+            platform: Set(platform),
             owner: Set(owner),
             repo: Set(repo),
             repo_created_at: Set(None),
