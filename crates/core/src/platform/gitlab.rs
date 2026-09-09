@@ -31,14 +31,21 @@ impl GitPlatform for GitLabPlatform {
         owner: &str,
         repo: &str,
         proxy: Option<&str>,
+        token: Option<&str>,
         quota_tracker: &QuotaTracker,
     ) -> Result<Vec<Release>, SyncError> {
         let client = build_client(proxy)?;
         let project_id = format!("{}%2F{}", owner, repo);
         let url = format!("{}/api/v4/projects/{}/releases?per_page=100", self.base_url, project_id);
-        let resp = client
+        let builder = client
             .get(&url)
-            .header("Accept", "application/json")
+            .header("Accept", "application/json");
+        let builder = if let Some(t) = token {
+            self.authenticate(builder, t)
+        } else {
+            builder
+        };
+        let resp = builder
             .send()
             .await
             .map_err(|e| SyncError::Network(format!("GitLab API request failed: {}", e)))?;
@@ -189,5 +196,14 @@ mod tests {
             reqwest::Client::new().get("https://gitlab.com"),
             "test-token"
         );
+    }
+
+    #[test]
+    fn test_gitlab_fetch_releases_trait_has_token_param() {
+        let platform = GitLabPlatform::new();
+        let qt = QuotaTracker::new();
+        let _ = async move {
+            platform.fetch_releases("owner", "repo", None, Some("tok"), &qt).await
+        };
     }
 }

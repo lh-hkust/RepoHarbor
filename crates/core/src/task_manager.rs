@@ -1602,6 +1602,11 @@ impl InMemoryTaskManagerRef {
 
         let dest_dir = crate::paths::resolve_dest_path(&dock, &repo, &item);
         let filter = item.release_filter.unwrap_or_default();
+        let token = self
+            .platform_token_repo
+            .get_token(&repo.platform)
+            .await
+            .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("token fetch: {}", e)))?;
         let release_preview = crate::releases::plan_release_sync(
             &repo.owner,
             &repo.repo,
@@ -1609,6 +1614,8 @@ impl InMemoryTaskManagerRef {
             &dest_dir,
             proxy,
             self.quota_tracker.clone(),
+            &repo.platform,
+            token.as_deref(),
         )
         .await?;
 
@@ -1845,6 +1852,11 @@ impl InMemoryTaskManagerRef {
 
         let dest_dir = crate::paths::resolve_dest_path(&dock, &repo, &item);
         let filter = item.release_filter.unwrap_or_default();
+        let token = self
+            .platform_token_repo
+            .get_token(&repo.platform)
+            .await
+            .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("token fetch: {}", e)))?;
         let result = crate::releases::sync_releases(
             &repo.owner,
             &repo.repo,
@@ -1853,6 +1865,8 @@ impl InMemoryTaskManagerRef {
             proxy,
             effective_action,
             self.quota_tracker.clone(),
+            &repo.platform,
+            token.as_deref(),
         )
         .await?;
 
