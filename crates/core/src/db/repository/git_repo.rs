@@ -62,7 +62,7 @@ impl GitRepoRepository for GitRepoRepo {
             id: Set(id.clone()),
             url: Set(url.to_string()),
             protocol: Set("https".to_string()),
-            platform: Set("github".to_string()),
+            platform: Set(crate::platform::detect_platform(url)),
             owner: Set(owner),
             repo: Set(repo),
             repo_created_at: Set(None),
@@ -157,6 +157,16 @@ impl GitRepoRepository for GitRepoRepo {
         dock_repository::Entity::delete_many()
             .filter(dock_repository::Column::DockId.eq(dock_id))
             .filter(dock_repository::Column::RepoId.eq(repo_id))
+            .exec(&self.db)
+            .await?;
+        Ok(())
+    }
+
+    async fn update_platform(&self, id: &str, platform: &str) -> Result<(), DbError> {
+        use sea_orm::sea_query::Expr;
+        git_repository::Entity::update_many()
+            .col_expr(git_repository::Column::Platform, Expr::value(platform))
+            .filter(git_repository::Column::Id.eq(id))
             .exec(&self.db)
             .await?;
         Ok(())

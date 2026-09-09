@@ -1,6 +1,6 @@
 {
   "schema": "comet.selection.v2",
   "workflow": "classic",
-  "change": "disk-space-protection",
-  "branch": "comet/disk-space-protection"
+  "change": "storage-dashboard-redesign",
+  "branch": "comet/storage-dashboard-redesign"
 }

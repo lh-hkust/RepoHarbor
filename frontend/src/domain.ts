@@ -268,31 +268,81 @@ export interface GithubQuota {
   reset_in_secs: number | null;
 }
 
-export interface DockStorageStats {
-  dock_id: string;
-  dock_name: string;
-  sync_items_count: number;
+export interface DockPathSize {
   files_count: number;
   total_size: number;
+}
+
+export interface SyncItemsSize {
+  total: number;
   source_size: number;
   release_size: number;
   source_count: number;
   release_count: number;
+}
+
+export interface DockStorageStats {
+  dock_id: string;
+  dock_name: string;
+  sync_items_count: number;
+  dock_path_size: DockPathSize;
+  sync_items_size: SyncItemsSize;
   last_synced_at: string | null;
 }
 
 export interface StorageStats {
   total_docks: number;
+  total_repos: number;
   total_sync_items: number;
-  total_files: number;
-  total_size: number;
+  dock_path_size: DockPathSize;
+  sync_items_size: SyncItemsSize;
   cache_size: number;
+  docks: DockStorageStats[];
+  scanned_at: string;
+}
+
+export interface StorageOverview {
+  total_repos: number;
+  program_data_size: number;
+  cache_size: number;
+  disk_total_bytes: number;
+  disk_used_bytes: number;
+  disk_available_bytes: number;
+}
+
+export interface StorageTrendPoint {
+  date: string;
+  total_dock_path_size: number;
+  total_sync_items_size: number;
+  total_source_size: number;
+  total_release_size: number;
+  total_files_count: number;
+  total_sync_items_count: number;
+  growth_rate: number | null;
+  anomaly: boolean;
+  anomaly_type: string | null;
+}
+
+export interface StorageByPlatformItem {
+  platform: string;
+  total_size: number;
   source_size: number;
   release_size: number;
   source_count: number;
   release_count: number;
-  scanned_at: string;
-  docks: DockStorageStats[];
+  repo_count: number;
+}
+
+export interface StorageTopRepoItem {
+  repo_name: string;
+  repo_owner: string;
+  dock_id: string;
+  dock_name: string;
+  platform: string;
+  storage_size: number;
+  sync_items_count: number;
+  source_count: number;
+  release_count: number;
 }
 
 export interface StorageAnalysisGlobal {
