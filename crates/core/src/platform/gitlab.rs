@@ -66,9 +66,16 @@ impl GitPlatform for GitLabPlatform {
 
     async fn fetch_rate_limit(
         &self,
-        _client: &reqwest::Client,
+        client: &reqwest::Client,
         quota_tracker: &QuotaTracker,
     ) -> Result<crate::quota::QuotaStatus, reqwest::Error> {
+        let url = format!("{}/api/v4/projects", self.base_url);
+        let resp = client
+            .head(&url)
+            .header("User-Agent", "RepoHarbor")
+            .send()
+            .await?;
+        self.update_from_headers(quota_tracker, resp.headers());
         Ok(quota_tracker.status())
     }
 
@@ -204,6 +211,16 @@ mod tests {
         let qt = QuotaTracker::new();
         let _ = async move {
             platform.fetch_releases("owner", "repo", None, Some("tok"), &qt).await
+        };
+    }
+
+    #[test]
+    fn test_gitlab_fetch_rate_limit_uses_client() {
+        let platform = GitLabPlatform::new();
+        let qt = QuotaTracker::new();
+        let client = reqwest::Client::new();
+        let _ = async move {
+            platform.fetch_rate_limit(&client, &qt).await
         };
     }
 }
