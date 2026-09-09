@@ -66,9 +66,9 @@
 
 ## 11. Verify-fail fixes
 
-- [ ] 11.1 Fix C1: Wire token injection into sync/clone flow. sync.rs prepare_source fetches token from platform_token_repo and passes to clone_shallow. Verify: cargo test -p repoharbor-core passes, new test covers token injection path
-- [ ] 11.2 Fix C2: PlatformQuotaTracker race condition. Replace get()+update_from_headers() read-then-write with entry().or_default() or hold write lock for read-modify-write. Verify: cargo test -p repoharbor-core passes, existing tests unbroken
-- [ ] 11.3 Fix I1: PlatformQuotaTracker::refresh_if_stale delegates to QuotaTracker::refresh_if_stale which hits GitHub URL. Change to accept PlatformRegistry and call platform_impl.fetch_rate_limit(). Verify: cargo test -p repoharbor-core passes
-- [ ] 11.4 Fix I2: set_platform_enabled persists state. Use settings table to store platform_{name}_enabled key. list_platforms reads actual state. Verify: cargo test -p repoharbor-server passes, new test covers enable/disable
-- [ ] 11.5 Fix I3: releases.rs list_releases and classify use PlatformRegistry dispatch. Look up repo platform field and dispatch to correct platform impl. Verify: cargo test -p repoharbor-server passes
-- [ ] 11.6 Fix I5: GitLabPlatform::download_asset injects authentication. Accept token parameter, use authenticate() to inject PRIVATE-TOKEN header. Verify: cargo test -p repoharbor-core passes
+- [x] 11.1 Fix C1: Wire token injection into sync/clone flow. sync.rs prepare_source fetches token from platform_token_repo and passes to clone_shallow. Verify: cargo test -p repoharbor-core passes, new test covers token injection path
+- [x] 11.2 Fix C2: PlatformQuotaTracker race condition. Replace get()+update_from_headers() read-then-write with entry().or_default() or hold write lock for read-modify-write. Verify: cargo test -p repoharbor-core passes, existing tests unbroken
+- [x] 11.3 Fix I1: PlatformQuotaTracker::refresh_if_stale delegates to QuotaTracker::refresh_if_stale which hits GitHub URL. Change to accept PlatformRegistry and call platform_impl.fetch_rate_limit(). Verify: cargo test -p repoharbor-core passes
+- [x] 11.4 Fix I2: set_platform_enabled persists state. Use settings table to store platform_{name}_enabled key. list_platforms reads actual state. Verify: cargo test -p repoharbor-server passes, new test covers enable/disable
+- [x] 11.5 Fix I3: releases.rs list_releases and classify use PlatformRegistry dispatch. Look up repo platform field and dispatch to correct platform impl. Verify: cargo test -p repoharbor-server passes
+- [x] 11.6 Fix I5: GitLabPlatform::download_asset injects authentication. Accept token parameter, use authenticate() to inject PRIVATE-TOKEN header. Verify: cargo test -p repoharbor-core passes
