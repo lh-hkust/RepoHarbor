@@ -47,7 +47,7 @@ async fn setup_test_state(max_concurrent: usize, scheduler_enabled: bool) -> Arc
         .await
         .unwrap();
     let repo = git_repo
-        .create("https://github.com/test/test.git")
+        .create("https://github.com/test/test.git", &[])
         .await
         .unwrap();
     git_repo.add_to_dock(&dock.id, &repo.id).await.unwrap();
@@ -114,7 +114,7 @@ async fn setup_test_state(max_concurrent: usize, scheduler_enabled: bool) -> Arc
             Arc::new(r)
         },
         platform_token_repo,
-    })
+    gitlab_instances: vec![],})
 }
 
 #[tokio::test]
@@ -219,7 +219,7 @@ async fn test_scheduler_tick_cleanup_error_leaves_last_log_cleanup_unchanged() {
             Arc::new(r)
         },
         platform_token_repo,
-    });
+    gitlab_instances: vec![],});
 
     assert!(state.last_log_cleanup.lock().unwrap().is_none());
     scheduler_tick(&state).await;

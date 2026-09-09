@@ -135,7 +135,10 @@ pub enum ConfigError {
     Json(#[from] serde_json::Error),
 }
 
-pub fn parse_config_json(json_str: &str) -> Result<Config, ConfigError> {
+pub fn parse_config_json(
+    json_str: &str,
+    gitlab_instances: &[String],
+) -> Result<Config, ConfigError> {
     let value: serde_json::Value = serde_json::from_str(json_str)?;
     let version = value
         .get("schemaVersion")
@@ -145,12 +148,12 @@ pub fn parse_config_json(json_str: &str) -> Result<Config, ConfigError> {
     match version {
         4 => {
             let config: Config = serde_json::from_value(value)?;
-            validate_config(&config)?;
+            validate_config(&config, gitlab_instances)?;
             Ok(config)
         }
         3 => {
             let config = migrate_v3_to_v4(value)?;
-            validate_config(&config)?;
+            validate_config(&config, gitlab_instances)?;
             Ok(config)
         }
         2 => Err(ConfigError::InvalidVersion(2)),
@@ -272,10 +275,10 @@ pub fn migrate_v3_to_v4(value: serde_json::Value) -> Result<Config, ConfigError>
     })
 }
 
-pub fn validate_config(config: &Config) -> Result<(), ConfigError> {
+pub fn validate_config(config: &Config, gitlab_instances: &[String]) -> Result<(), ConfigError> {
     let mut errors = Vec::new();
     for item in &config.items {
-        if crate::platform::detection::detect_platform(&item.source_url, &[]).is_err() {
+        if crate::platform::detection::detect_platform(&item.source_url, gitlab_instances).is_err() {
             errors.push(format!("Invalid sourceUrl: {}", item.source_url));
         }
         let has_tree = item.source_url.contains("/tree/");

@@ -37,7 +37,7 @@ async fn test_sync_item_crud() {
         .unwrap();
     let repo = db
         .git_repo
-        .create("https://github.com/user/repo")
+        .create("https://github.com/user/repo", &[])
         .await
         .unwrap();
     let item = db
@@ -99,7 +99,7 @@ async fn test_destination_direct_count() {
         .unwrap();
     let repo = db
         .git_repo
-        .create("https://github.com/user/repo")
+        .create("https://github.com/user/repo", &[])
         .await
         .unwrap();
     let item = db
@@ -170,7 +170,7 @@ async fn test_cascade_delete() {
         .unwrap();
     let repo = db
         .git_repo
-        .create("https://github.com/user/repo")
+        .create("https://github.com/user/repo", &[])
         .await
         .unwrap();
     let item = db
@@ -224,7 +224,7 @@ async fn setup_item(db: &TestDb) -> (Dock, GitRepository, SyncItem) {
         .unwrap();
     let repo = db
         .git_repo
-        .create("https://github.com/user/repo")
+        .create("https://github.com/user/repo", &[])
         .await
         .unwrap();
     let item = db
@@ -400,7 +400,7 @@ async fn test_cleanup_tasks_with_filter_by_dock() {
         .unwrap();
     let repo2 = db
         .git_repo
-        .create("https://github.com/user/repo2")
+        .create("https://github.com/user/repo2", &[])
         .await
         .unwrap();
     let item2 = db
@@ -590,7 +590,7 @@ async fn test_new_sync_item_dirty_defaults_false() {
         .unwrap();
     let repo = db
         .git_repo
-        .create("https://github.com/user/repo")
+        .create("https://github.com/user/repo", &[])
         .await
         .unwrap();
     let item = db
