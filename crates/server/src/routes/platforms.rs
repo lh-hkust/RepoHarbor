@@ -47,6 +47,9 @@ pub async fn set_platform_enabled(
     Path(platform): Path<String>,
     Json(req): Json<SetEnabledRequest>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    if state.platform_registry.get(&platform).is_none() {
+        return Err(ApiError::NotFound(format!("Unknown platform: {}", platform)));
+    }
     let key = format!("platform_{}_enabled", platform);
     state
         .settings_repo
@@ -65,6 +68,9 @@ pub async fn get_token(
     State(state): State<Arc<AppState>>,
     Path(platform): Path<String>,
 ) -> Result<Json<TokenStatus>, ApiError> {
+    if state.platform_registry.get(&platform).is_none() {
+        return Err(ApiError::NotFound(format!("Unknown platform: {}", platform)));
+    }
     let token = state
         .platform_token_repo
         .get_token(&platform)
@@ -85,6 +91,9 @@ pub async fn set_token(
     Path(platform): Path<String>,
     Json(req): Json<SetTokenRequest>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    if state.platform_registry.get(&platform).is_none() {
+        return Err(ApiError::NotFound(format!("Unknown platform: {}", platform)));
+    }
     state
         .platform_token_repo
         .upsert_token(&platform, &req.token)
@@ -97,6 +106,9 @@ pub async fn delete_token(
     State(state): State<Arc<AppState>>,
     Path(platform): Path<String>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    if state.platform_registry.get(&platform).is_none() {
+        return Err(ApiError::NotFound(format!("Unknown platform: {}", platform)));
+    }
     state
         .platform_token_repo
         .delete_token(&platform)
@@ -172,5 +184,13 @@ mod tests {
         let stored: Option<String> = Some("true".to_string());
         let enabled = stored.map(|v| v == "true").unwrap_or(true);
         assert!(enabled);
+    }
+
+    #[test]
+    fn test_unknown_platform_returns_not_found() {
+        let mut registry = repoharbor_core::platform::PlatformRegistry::new();
+        registry.register(Box::new(repoharbor_core::platform::github::GitHubPlatform));
+        assert!(registry.get("bitbucket").is_none());
+        assert!(registry.get("github").is_some());
     }
 }
