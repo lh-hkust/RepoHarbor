@@ -1,0 +1,178 @@
+use crate::error::SyncError;
+use crate::platform::{GitPlatform, Release, ReleaseAsset};
+use crate::quota::QuotaTracker;
+use reqwest::header::HeaderMap;
+use std::path::Path;
+
+pub struct GitLabPlatform {
+    base_url: String,
+}
+
+impl GitLabPlatform {
+    pub fn new() -> Self {
+        Self { base_url: "https://gitlab.com".to_string() }
+    }
+
+    pub fn with_base_url(base_url: &str) -> Self {
+        Self { base_url: base_url.trim_end_matches('/').to_string() }
+    }
+}
+
+impl Default for GitLabPlatform {
+    fn default() -> Self { Self::new() }
+}
+
+#[async_trait::async_trait]
+impl GitPlatform for GitLabPlatform {
+    fn name(&self) -> &str { "gitlab" }
+
+    async fn fetch_releases(
+        &self,
+        owner: &str,
+        repo: &str,
+        proxy: Option<&str>,
+        quota_tracker: &QuotaTracker,
+    ) -> Result<Vec<Release>, SyncError> {
+        let client = build_client(proxy)?;
+        let project_id = format!("{}%2F{}", owner, repo);
+        let url = format!("{}/api/v4/projects/{}/releases?per_page=100", self.base_url, project_id);
+        let resp = client
+            .get(&url)
+            .header("Accept", "application/json")
+            .send()
+            .await
+            .map_err(|e| SyncError::Network(format!("GitLab API request failed: {}", e)))?;
+        let status = resp.status();
+        if status.as_u16() == 404 {
+            return Err(SyncError::NotFound(format!("Project {}/{} not found", owner, repo)));
+        }
+        if !status.is_success() {
+            return Err(SyncError::Other(anyhow::anyhow!("GitLab API error: {}", status)));
+        }
+        self.update_from_headers(quota_tracker, resp.headers());
+        let gl_releases: Vec<GitLabReleaseRaw> = resp
+            .json()
+            .await
+            .map_err(|e| SyncError::Other(anyhow::anyhow!("Failed to parse GitLab releases: {}", e)))?;
+        Ok(gl_releases.into_iter().map(|r| r.into()).collect())
+    }
+
+    async fn fetch_rate_limit(
+        &self,
+        _client: &reqwest::Client,
+        quota_tracker: &QuotaTracker,
+    ) -> Result<crate::quota::QuotaStatus, reqwest::Error> {
+        Ok(quota_tracker.status())
+    }
+
+    fn update_from_headers(&self, quota_tracker: &QuotaTracker, headers: &HeaderMap) {
+        let remaining = headers.get("ratelimit-remaining")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.parse::<u32>().ok());
+        let limit = headers.get("ratelimit-limit")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.parse::<u32>().ok());
+        let reset_at = headers.get("ratelimit-reset")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.parse::<i64>().ok())
+            .and_then(|ts| chrono::DateTime::from_timestamp(ts, 0).map(|dt| dt.with_timezone(&chrono::Utc)));
+        if remaining.is_some() || limit.is_some() || reset_at.is_some() {
+            quota_tracker.update_state(remaining, limit, reset_at);
+        }
+    }
+
+    fn parse_url(&self, url: &str) -> Option<(String, String)> {
+        let url = url.trim_end_matches(".git").trim_end_matches('/');
+        let prefix = format!("{}/", self.base_url);
+        let rest = url.strip_prefix(&prefix)?;
+        let parts: Vec<&str> = rest.splitn(3, '/').collect();
+        if parts.len() >= 2 {
+            Some((parts[0].to_string(), parts[1].to_string()))
+        } else {
+            None
+        }
+    }
+
+    async fn download_asset(
+        &self,
+        url: &str,
+        dest: &Path,
+        proxy: Option<&str>,
+    ) -> Result<(), SyncError> {
+        crate::releases::download_asset_internal(url, dest, proxy).await
+    }
+
+    fn authenticate(&self, builder: reqwest::RequestBuilder, token: &str) -> reqwest::RequestBuilder {
+        builder
+            .header("PRIVATE-TOKEN", token)
+            .header("Accept", "application/json")
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct GitLabReleaseRaw {
+    tag_name: String,
+    name: Option<String>,
+    assets: GitLabAssetsRaw,
+}
+
+#[derive(serde::Deserialize)]
+struct GitLabAssetsRaw {
+    links: Vec<GitLabLinkRaw>,
+}
+
+#[derive(serde::Deserialize)]
+struct GitLabLinkRaw {
+    name: String,
+    direct_asset_url: String,
+}
+
+impl From<GitLabReleaseRaw> for Release {
+    fn from(r: GitLabReleaseRaw) -> Self {
+        Release {
+            tag_name: r.tag_name,
+            name: r.name,
+            assets: r.assets.links.into_iter().map(|l| ReleaseAsset {
+                name: l.name,
+                download_url: l.direct_asset_url,
+                size: 0,
+            }).collect(),
+        }
+    }
+}
+
+fn build_client(proxy: Option<&str>) -> Result<reqwest::Client, SyncError> {
+    let mut builder = reqwest::Client::builder().timeout(std::time::Duration::from_secs(30));
+    if let Some(p) = proxy {
+        if !p.is_empty() {
+            builder = builder.proxy(
+                reqwest::Proxy::all(p)
+                    .map_err(|e| SyncError::Other(anyhow::anyhow!("proxy config: {}", e)))?,
+            );
+        }
+    }
+    builder.build().map_err(|e| SyncError::Other(anyhow::anyhow!("HTTP client build: {}", e)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_parse_url_gitlab() {
+        let platform = GitLabPlatform::new();
+        assert_eq!(platform.parse_url("https://gitlab.com/owner/repo"), Some(("owner".to_string(), "repo".to_string())));
+    }
+
+    #[test]
+    fn test_parse_url_self_hosted() {
+        let platform = GitLabPlatform::with_base_url("https://gitlab.example.com");
+        assert_eq!(platform.parse_url("https://gitlab.example.com/owner/repo"), Some(("owner".to_string(), "repo".to_string())));
+    }
+
+    #[test]
+    fn test_parse_url_github_returns_none() {
+        let platform = GitLabPlatform::new();
+        assert_eq!(platform.parse_url("https://github.com/owner/repo"), None);
+    }
+}
