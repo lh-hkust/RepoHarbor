@@ -1,39 +1,26 @@
-# SDD Progress Ledger — storage-space-analysis
+# SDD Progress Ledger — git-platform-abstraction
 
 ## Tasks
 
-- [x] Task 1.1: DB Migration (m20250908_storage_size)
-- [x] Task 1.2: SyncItem entity + models + repository updates
-- [x] Task 2.1: Sync engine storage_size update
-- [x] Task 2.2: task_manager compile verification (merged with 2.1)
-- [x] Task 3.1: Storage analysis API endpoint
-- [x] Task 3.2: Frontend API types for storage-analysis
-- [x] Task 4.1: list_docks size sort/filter
-- [x] Task 4.2: list_repositories size sort/filter
-- [x] Task 4.3: list_sync_items size sort/filter
-- [x] Task 4.4: DTO verification (merged with 4.1-4.3)
-- [x] Task 5.1: Storage stats global enhancement
-- [x] Task 5.2: Storage stats per-dock enhancement (merged with 5.1)
-- [x] Task 6.1: Dock list frontend enhancement
-- [x] Task 6.2: Repository list frontend enhancement
-- [x] Task 6.3: Sync-item list frontend enhancement
-- [x] Task 6.4: Frontend API functions update
-- [x] Task 7.1: Storage dashboard global source/release
-- [x] Task 7.2: Storage dashboard dock source/release
-- [x] Task 8.1: Integration test - sync size update (covered in Phase 2)
-- [x] Task 8.2: Integration test - analysis API (covered in Phase 3)
-- [x] Task 8.3: Integration test - list sort/filter (covered in Phase 4 + 2 missing tests added)
-- [x] Task 8.4: Full test suite (404 passed, 0 failed)
+- [x] Task 1: Platform 模块与 trait 定义
+- [x] Task 2: GitHub trait 实现（重构现有代码）
+- [x] Task 3: GitLab trait 实现
+- [x] Task 4: 平台认证管理（数据库迁移 + Entity + Repository）
+- [x] Task 5: 平台检测与启用/禁用
+- [x] Task 6: 多平台限流管理
+- [x] Task 7: 路径冲突检测
+- [x] Task 8: API 路由
+- [x] Task 9: 前端更新
+- [x] Task 10: 构建验证
 
-## Completed
+## Completed:
 
-- Task 1.1: complete (commits 974c734..2a71d1d, review clean — spec ✅, quality Approved, 3 Minor)
-- Task 1.2: complete (merged with 1.1)
-- Task 2.1: complete (commits 2a71d1d..f2a1e37, review clean — spec ✅, quality Approved, 3 Minor)
-- Task 2.2: complete (merged with 2.1)
-- Task 3.1: complete (commits f2a1e37..f96a035, review clean — spec ✅, quality Approved, 5 Minor)
-- Task 3.2: complete (merged with 3.1)
-- Task 4.1-4.4: complete (commits f96a035..82007c1, review — spec ✅, quality Approved, 2 Important [missing test coverage], 4 Minor)
-- Task 5.1-5.2: complete (commits 82007c1..a0b3a6f, review clean — spec ✅, quality Approved, 0 issues)
-- Task 6.1-6.4, 7.1-7.2: complete (commits a0b3a6f..9ff8356, review — spec ✅, quality Approved, 2 Minor, 1 Suggestion)
-- Task 8.1-8.4: complete (commits 9ff8356..aa1ab99, 404 tests passed, 0 failed, test report generated)
+- Task 1: complete (commit 4060cd4, 114 lines, 2 files, review skipped — low risk)
+- Task 2: complete (commit 81e976c + review fix e5eb131, 324 lines, 4 files, review NEEDS_FIX → 403 auth handler restored, server error checks simplified)
+- Task 3: complete (commit 72c2e20, 222 lines, 3 files, review skipped — additive, low risk)
+- Task 4: complete (commit 85e4ac8 + review fix 482a80f, 212 lines, 10 files, review NEEDS_FIX → credential redaction, non-HTTPS warning)
+- Task 5: complete (commit b62d8ee, 69 lines, 5 files, review skipped — mechanical, low risk)
+- Task 6: complete (commit 2359ce5, 141 lines, 17 files, review skipped — mechanical, low risk)
+- Task 7: complete (commit 98aba91, 183 lines, 2 files, review skipped — well-tested, low risk)
+- Task 8: complete (commit 1172813, 661 lines, 20 files, review skipped — subagent partial + controller completion, all tests pass)
+- Task 9: complete (commit 38d4425 + review fix 04ccd10, 215 lines, 6 files, review READY_FOR_MERGE → useEffect deps, functional state update, quota refresh after token save)
