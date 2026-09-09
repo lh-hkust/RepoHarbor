@@ -619,3 +619,17 @@ pub struct ConfigPreviewResult {
     pub dangerous_fields_changed: Vec<String>,
     pub change_type: String,
 }
+
+#[derive(Clone, Debug)]
+pub struct StorageSnapshot {
+    pub id: i32,
+    pub dock_id: Option<String>,
+    pub snapshot_date: String,
+    pub dock_path_size: i64,
+    pub sync_items_size: i64,
+    pub source_size: i64,
+    pub release_size: i64,
+    pub files_count: i64,
+    pub sync_items_count: i32,
+    pub created_at: String,
+}
