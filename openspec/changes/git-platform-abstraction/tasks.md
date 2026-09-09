@@ -72,3 +72,10 @@
 - [x] 11.4 Fix I2: set_platform_enabled persists state. Use settings table to store platform_{name}_enabled key. list_platforms reads actual state. Verify: cargo test -p repoharbor-server passes, new test covers enable/disable
 - [x] 11.5 Fix I3: releases.rs list_releases and classify use PlatformRegistry dispatch. Look up repo platform field and dispatch to correct platform impl. Verify: cargo test -p repoharbor-server passes
 - [x] 11.6 Fix I5: GitLabPlatform::download_asset injects authentication. Accept token parameter, use authenticate() to inject PRIVATE-TOKEN header. Verify: cargo test -p repoharbor-core passes
+
+## 12. Verify-fail round 2 fixes
+
+- [ ] 12.1 Fix C1+C2+C3: Wire token injection and PlatformRegistry dispatch into core sync path. fetch_releases trait method accepts token param and calls authenticate(). sync_releases and plan_release_sync use PlatformRegistry dispatch instead of hardcoding GitHubPlatform. download_asset_internal in sync_releases passes auth headers. Verify: cargo test --workspace passes, new test covers token injection in fetch_releases
+- [ ] 12.2 Fix I1+I2: Self-hosted GitLab instance support. Load configured GitLab instances from settings and register each with correct base_url in PlatformRegistry. detect_platform called with gitlab_instances from settings in config.rs and git_repo.rs. Verify: cargo test --workspace passes, new test covers self-hosted instance detection
+- [ ] 12.3 Fix I3: GitLab fetch_rate_limit makes API call. Make HEAD request to {base_url}/api/v4/projects and parse Ratelimit-* headers instead of returning cached state. Verify: cargo test -p repoharbor-core passes, new test covers GitLab quota refresh
+- [ ] 12.4 Fix I4: Platform validation in API routes. Validate platform parameter against PlatformRegistry in set_platform_enabled, set_token, delete_token. Return 404 for unknown platforms. Verify: cargo test -p repoharbor-server passes, new test covers 404 for unknown platform
