@@ -18,15 +18,24 @@ use std::sync::Arc;
 pub struct ListReleasesQuery {
     pub owner: String,
     pub repo: String,
+    #[serde(default)]
+    pub platform: Option<String>,
 }
 
 pub async fn list_releases(
     State(state): State<Arc<AppState>>,
     Query(q): Query<ListReleasesQuery>,
 ) -> Result<Json<Vec<releases::GitHubRelease>>, ApiError> {
+    let platform_name = q.platform.as_deref().unwrap_or("github");
+    let platform = state
+        .platform_registry
+        .get(platform_name)
+        .ok_or_else(|| ApiError::BadRequest(format!("Unknown platform: {}", platform_name)))?;
     let default_proxy = state.settings.read().unwrap().default_proxy.clone();
     let proxy = default_proxy.as_deref();
-    let releases = releases::fetch_releases(&q.owner, &q.repo, proxy, state.platform_quota.get("github"))
+    let quota_tracker = state.platform_quota.get(platform_name);
+    let releases = platform
+        .fetch_releases(&q.owner, &q.repo, proxy, &quota_tracker)
         .await
         .map_err(ApiError::from)?;
     Ok(Json(releases))
@@ -128,6 +137,8 @@ pub struct ClassifyRequest {
     pub owner: String,
     pub repo: String,
     pub proxy: Option<String>,
+    #[serde(default)]
+    pub platform: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -153,10 +164,16 @@ pub async fn classify(
     State(state): State<Arc<AppState>>,
     Json(req): Json<ClassifyRequest>,
 ) -> Result<Json<ClassifyResponse>, ApiError> {
+    let platform_name = req.platform.as_deref().unwrap_or("github");
+    let platform = state
+        .platform_registry
+        .get(platform_name)
+        .ok_or_else(|| ApiError::BadRequest(format!("Unknown platform: {}", platform_name)))?;
     let default_proxy = state.settings.read().unwrap().default_proxy.clone();
     let proxy = req.proxy.as_deref().or(default_proxy.as_deref());
-
-    let releases = releases::fetch_releases(&req.owner, &req.repo, proxy, state.platform_quota.get("github"))
+    let quota_tracker = state.platform_quota.get(platform_name);
+    let releases = platform
+        .fetch_releases(&req.owner, &req.repo, proxy, &quota_tracker)
         .await
         .map_err(ApiError::from)?;
 
@@ -206,6 +223,28 @@ mod tests {
         assert_eq!(req.owner, "rust-lang");
         assert_eq!(req.repo, "rust");
         assert_eq!(req.proxy.as_deref(), Some("http://proxy:8080"));
+        assert!(req.platform.is_none());
+    }
+
+    #[test]
+    fn test_classify_request_with_platform() {
+        let json = r#"{"owner":"owner","repo":"repo","proxy":null,"platform":"gitlab"}"#;
+        let req: ClassifyRequest = serde_json::from_str(json).unwrap();
+        assert_eq!(req.platform.as_deref(), Some("gitlab"));
+    }
+
+    #[test]
+    fn test_list_releases_query_with_platform() {
+        let json = r#"{"owner":"owner","repo":"repo","platform":"gitlab"}"#;
+        let q: ListReleasesQuery = serde_json::from_str(json).unwrap();
+        assert_eq!(q.platform.as_deref(), Some("gitlab"));
+    }
+
+    #[test]
+    fn test_list_releases_query_without_platform() {
+        let json = r#"{"owner":"owner","repo":"repo"}"#;
+        let q: ListReleasesQuery = serde_json::from_str(json).unwrap();
+        assert!(q.platform.is_none());
     }
 
     #[test]
