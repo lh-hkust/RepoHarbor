@@ -49,7 +49,7 @@ pub async fn fetch_releases(
     quota_tracker: QuotaTracker,
 ) -> Result<Vec<GitHubRelease>, SyncError> {
     let platform = crate::platform::github::GitHubPlatform;
-    platform.fetch_releases(owner, repo, proxy, &quota_tracker).await
+    platform.fetch_releases(owner, repo, proxy, None, &quota_tracker).await
 }
 
 fn parse_reset_at_from_headers(headers: &HeaderMap) -> Option<DateTime<Utc>> {
@@ -338,9 +338,12 @@ pub async fn sync_releases(
     proxy: Option<&str>,
     action: Option<ChecksumAction>,
     quota_tracker: QuotaTracker,
+    platform_name: &str,
+    token: Option<&str>,
 ) -> Result<SyncResult, SyncError> {
-    let platform = crate::platform::github::GitHubPlatform;
-    let releases = platform.fetch_releases(owner, repo, proxy, &quota_tracker).await?;
+    let platform = crate::platform::create_platform(platform_name)
+        .ok_or_else(|| SyncError::Other(anyhow::anyhow!("Unknown platform: {}", platform_name)))?;
+    let releases = platform.fetch_releases(owner, repo, proxy, token, &quota_tracker).await?;
     let filtered = filter_releases(releases, filter);
     let mut result = SyncResult {
         files_added: 0,
@@ -373,13 +376,14 @@ pub async fn sync_releases(
                 let old_entry = manifest.files.iter().find(|e| e.path == rel_key).cloned();
                 if need_download {
                     let temp_path = asset_path.with_extension("repoharbor_tmp");
-                    if let Err(e) = download_asset_internal(
-                        &asset.download_url,
-                        &temp_path,
-                        proxy,
-                        None,
-                    )
-                    .await
+                    if let Err(e) = platform
+                        .download_asset(
+                            &asset.download_url,
+                            &temp_path,
+                            proxy,
+                            token,
+                        )
+                        .await
                     {
                         let _ = std::fs::remove_file(&temp_path);
                         return Err(e);
@@ -439,13 +443,14 @@ pub async fn sync_releases(
                 }
             } else {
                 if need_download {
-                    download_asset_internal(
-                        &asset.download_url,
-                        &asset_path,
-                        proxy,
-                        None,
-                    )
-                    .await?;
+                    platform
+                        .download_asset(
+                            &asset.download_url,
+                            &asset_path,
+                            proxy,
+                            token,
+                        )
+                        .await?;
                     if std::fs::metadata(&asset_path).map(|m| m.len()).unwrap_or(0) == asset.size {
                         result.files_added += 1;
                     } else {
@@ -539,9 +544,12 @@ pub async fn plan_release_sync(
     dest_dir: &Path,
     proxy: Option<&str>,
     quota_tracker: QuotaTracker,
+    platform_name: &str,
+    token: Option<&str>,
 ) -> Result<ReleaseSyncPreview, SyncError> {
-    let platform = crate::platform::github::GitHubPlatform;
-    let releases = platform.fetch_releases(owner, repo, proxy, &quota_tracker).await?;
+    let platform = crate::platform::create_platform(platform_name)
+        .ok_or_else(|| SyncError::Other(anyhow::anyhow!("Unknown platform: {}", platform_name)))?;
+    let releases = platform.fetch_releases(owner, repo, proxy, token, &quota_tracker).await?;
     let filtered = filter_releases(releases, filter);
 
     let mut expected: std::collections::HashMap<String, u64> = std::collections::HashMap::new();

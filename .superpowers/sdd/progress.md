@@ -27,3 +27,5 @@
 - Task 10: complete (commit 424a90e, verification artifacts, all tests pass)
 - Verify: complete (report 8cabaf0, verify-fail transition 232ef1b, 1 CRITICAL + 5 IMPORTANT issues found)
 - Task 11: complete (6 fix commits: 582b92f C1, 8733ce2 C2, 1d48996 I1, 2c86bcc I2, 1670fd5 I3, 7a5beb4 I5; cargo test + npm run build pass)
+- Verify round 2: complete (report 69d1921, verify-fail transition fb80d4f, 3 CRITICAL + 4 IMPORTANT issues found)
+- Task 12: in_progress (verify-fail round 2 fixes, 4 subtasks)
