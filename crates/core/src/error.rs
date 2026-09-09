@@ -15,6 +15,11 @@ pub enum SyncError {
     ApiRateLimit {
         reset_at: Option<DateTime<Utc>>,
     },
+    #[error("disk space insufficient: required {required_space} bytes, available {available_space} bytes")]
+    DiskSpace {
+        required_space: u64,
+        available_space: u64,
+    },
     #[error(transparent)]
     Other(#[from] anyhow::Error),
 }
@@ -27,6 +32,7 @@ impl SyncError {
             Self::NotFound(_) => "not_found",
             Self::GitError(_) => "git_error",
             Self::ApiRateLimit { .. } => "api_rate_limit",
+            Self::DiskSpace { .. } => "disk_space",
             Self::Other(_) => "unknown",
         }
     }
@@ -105,5 +111,30 @@ pub enum DbError {
 impl From<DbError> for SyncError {
     fn from(e: DbError) -> Self {
         Self::Other(anyhow::anyhow!("database error: {}", e))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_disk_space_category() {
+        let err = SyncError::DiskSpace {
+            required_space: 1000,
+            available_space: 500,
+        };
+        assert_eq!(err.category(), "disk_space");
+    }
+
+    #[test]
+    fn test_disk_space_display() {
+        let err = SyncError::DiskSpace {
+            required_space: 1000,
+            available_space: 500,
+        };
+        let msg = err.to_string();
+        assert!(msg.contains("1000"));
+        assert!(msg.contains("500"));
     }
 }
