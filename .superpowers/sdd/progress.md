@@ -26,4 +26,4 @@
 - Task 9: complete (commit 38d4425 + review fix 04ccd10, 215 lines, 6 files, review READY_FOR_MERGE → useEffect deps, functional state update, quota refresh after token save)
 - Task 10: complete (commit 424a90e, verification artifacts, all tests pass)
 - Verify: complete (report 8cabaf0, verify-fail transition 232ef1b, 1 CRITICAL + 5 IMPORTANT issues found)
-- Task 11: in_progress (verify-fail fixes, 6 subtasks)
+- Task 11: complete (6 fix commits: 582b92f C1, 8733ce2 C2, 1d48996 I1, 2c86bcc I2, 1670fd5 I3, 7a5beb4 I5; cargo test + npm run build pass)
