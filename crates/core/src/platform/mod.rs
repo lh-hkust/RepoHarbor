@@ -49,10 +49,14 @@ pub trait GitPlatform: Send + Sync {
     fn authenticate(&self, builder: reqwest::RequestBuilder, token: &str) -> reqwest::RequestBuilder;
 }
 
-pub fn create_platform(platform: &str) -> Option<Box<dyn GitPlatform>> {
+pub fn create_platform(platform: &str, base_url: Option<&str>) -> Option<Box<dyn GitPlatform>> {
     match platform {
         "github" => Some(Box::new(github::GitHubPlatform)),
-        "gitlab" => Some(Box::new(gitlab::GitLabPlatform::new())),
+        "gitlab" => Some(Box::new(
+            base_url
+                .map(|u| gitlab::GitLabPlatform::with_base_url(u))
+                .unwrap_or_else(|| gitlab::GitLabPlatform::new()),
+        )),
         _ => None,
     }
 }
@@ -127,20 +131,27 @@ mod tests {
 
     #[test]
     fn test_create_platform_github() {
-        let p = create_platform("github");
+        let p = create_platform("github", None);
         assert!(p.is_some());
         assert_eq!(p.unwrap().name(), "github");
     }
 
     #[test]
     fn test_create_platform_gitlab() {
-        let p = create_platform("gitlab");
+        let p = create_platform("gitlab", None);
+        assert!(p.is_some());
+        assert_eq!(p.unwrap().name(), "gitlab");
+    }
+
+    #[test]
+    fn test_create_platform_gitlab_with_base_url() {
+        let p = create_platform("gitlab", Some("https://gitlab.example.com"));
         assert!(p.is_some());
         assert_eq!(p.unwrap().name(), "gitlab");
     }
 
     #[test]
     fn test_create_platform_unknown() {
-        assert!(create_platform("bitbucket").is_none());
+        assert!(create_platform("bitbucket", None).is_none());
     }
 }

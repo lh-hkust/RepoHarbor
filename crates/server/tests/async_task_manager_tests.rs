@@ -50,7 +50,7 @@ async fn setup_test_state(max_concurrent: usize) -> Arc<AppState> {
         .await
         .unwrap();
     let repo = git_repo
-        .create("https://github.com/test/test.git")
+        .create("https://github.com/test/test.git", &[])
         .await
         .unwrap();
     git_repo.add_to_dock(&dock.id, &repo.id).await.unwrap();
@@ -117,7 +117,7 @@ async fn setup_test_state(max_concurrent: usize) -> Arc<AppState> {
             Arc::new(r)
         },
         platform_token_repo,
-    })
+    gitlab_instances: vec![],})
 }
 
 async fn get_item_id(state: &Arc<AppState>) -> String {

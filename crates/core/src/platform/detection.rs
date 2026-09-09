@@ -20,6 +20,19 @@ pub fn detect_platform(
     Err(format!("无法识别的 Git 平台: {}", host))
 }
 
+pub fn extract_base_url(url: &str) -> Option<String> {
+    let host = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"))?
+        .split('/')
+        .next()?;
+    if host == "gitlab.com" || host == "github.com" {
+        None
+    } else {
+        Some(format!("https://{}", host))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -47,5 +60,32 @@ mod tests {
     fn test_detect_unknown() {
         let result = detect_platform("https://unknown.com/owner/repo", &[]);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_extract_base_url_gitlab_com_returns_none() {
+        assert_eq!(extract_base_url("https://gitlab.com/owner/repo"), None);
+    }
+
+    #[test]
+    fn test_extract_base_url_github_com_returns_none() {
+        assert_eq!(extract_base_url("https://github.com/owner/repo"), None);
+    }
+
+    #[test]
+    fn test_extract_base_url_self_hosted_returns_some() {
+        let result = extract_base_url("https://gitlab.example.com/owner/repo");
+        assert_eq!(result, Some("https://gitlab.example.com".to_string()));
+    }
+
+    #[test]
+    fn test_extract_base_url_http_returns_some() {
+        let result = extract_base_url("http://gitlab.internal.com/owner/repo");
+        assert_eq!(result, Some("https://gitlab.internal.com".to_string()));
+    }
+
+    #[test]
+    fn test_extract_base_url_invalid_returns_none() {
+        assert_eq!(extract_base_url("not-a-url"), None);
     }
 }

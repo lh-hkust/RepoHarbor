@@ -95,7 +95,7 @@ async fn setup_app_with_dock(dock_root: &str) -> (axum::Router, String) {
         platform_quota,
         platform_registry,
         platform_token_repo,
-    });
+    gitlab_instances: vec![],});
 
     let app = routes::create_router(state);
     (app, dock.id)

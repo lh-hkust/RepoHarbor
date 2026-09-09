@@ -30,7 +30,7 @@ pub async fn create_repository(
     if let Some(existing) = db.find_by_url(&req.url).await? {
         return Ok(Json(existing));
     }
-    Ok(Json(db.create(&req.url).await?))
+    Ok(Json(db.create(&req.url, &state.gitlab_instances).await?))
 }
 
 pub async fn list_repositories(

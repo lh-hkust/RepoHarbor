@@ -18,7 +18,7 @@ pub async fn import_config(
     State(state): State<Arc<AppState>>,
     Json(body): Json<ImportBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let config = parse_config_json(&body.json).map_err(|e| match e {
+    let config = parse_config_json(&body.json, &state.gitlab_instances).map_err(|e| match e {
         ConfigError::InvalidVersion(v) => {
             ApiError::BadRequest(format!("Unsupported schemaVersion: {}", v))
         }
