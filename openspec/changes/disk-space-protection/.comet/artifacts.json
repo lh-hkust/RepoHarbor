@@ -1,0 +1,8 @@
+{
+  "openspec_proposal": "openspec/changes/disk-space-protection/proposal.md",
+  "openspec_design": "openspec/changes/disk-space-protection/design.md",
+  "openspec_tasks": "openspec/changes/disk-space-protection/tasks.md",
+  "openspec_delta_spec": "openspec/changes/disk-space-protection/specs/disk-space-guard/spec.md",
+  "handoff_context": "openspec/changes/disk-space-protection/.comet/handoff/design-context.json",
+  "handoff_markdown": "openspec/changes/disk-space-protection/.comet/handoff/design-context.md"
+}

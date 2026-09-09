@@ -658,7 +658,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                           </div>
                         )}
                       </div>
-                    ))
+                    ))}
                     </>
                   )}
 
