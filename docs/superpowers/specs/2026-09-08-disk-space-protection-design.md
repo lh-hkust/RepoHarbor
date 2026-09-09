@@ -2,6 +2,8 @@
 comet_change: disk-space-protection
 role: technical-design
 canonical_spec: openspec
+archived-with: 2026-09-09-disk-space-protection
+status: final
 ---
 
 # Disk Space Protection — Technical Design

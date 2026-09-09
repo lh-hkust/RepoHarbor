@@ -2,6 +2,7 @@
 change: disk-space-protection
 design-doc: docs/superpowers/specs/2026-09-08-disk-space-protection-design.md
 base-ref: 0b13e840bffd928f2f2ad6f731b8e09cfbceb6b7
+archived-with: 2026-09-09-disk-space-protection
 ---
 
 # 磁盘空间保护实现计划
