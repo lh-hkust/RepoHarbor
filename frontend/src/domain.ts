@@ -302,7 +302,9 @@ export interface StorageStats {
 }
 
 export interface StorageOverview {
+  total_docks: number;
   total_repos: number;
+  total_sync_items: number;
   program_data_size: number;
   cache_size: number;
   disk_total_bytes: number;

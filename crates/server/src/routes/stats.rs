@@ -189,7 +189,9 @@ pub async fn get_storage_stats(
 
 #[derive(Serialize)]
 pub struct StorageOverviewResponse {
+    pub total_docks: usize,
     pub total_repos: usize,
+    pub total_sync_items: i64,
     pub program_data_size: u64,
     pub cache_size: u64,
     pub disk_total_bytes: u64,
@@ -200,7 +202,14 @@ pub struct StorageOverviewResponse {
 pub async fn get_storage_overview(
     State(state): State<Arc<AppState>>,
 ) -> Result<Json<StorageOverviewResponse>, ApiError> {
+    let docks = state.dock_repo.list().await?;
+    let total_docks = docks.len();
     let total_repos = state.git_repo.list().await?.len();
+
+    let mut total_sync_items = 0i64;
+    for dock in &docks {
+        total_sync_items += state.sync_item_repo.count_by_dock(&dock.id).await?;
+    }
 
     let data_dir = state.data_dir.clone();
     let cache_dir = state.cache_dir.clone();
@@ -219,7 +228,9 @@ pub async fn get_storage_overview(
     };
 
     Ok(Json(StorageOverviewResponse {
+        total_docks,
         total_repos,
+        total_sync_items,
         program_data_size,
         cache_size,
         disk_total_bytes: disk_usage.total_bytes,
@@ -230,7 +241,7 @@ pub async fn get_storage_overview(
 
 pub async fn trigger_snapshot(
     State(state): State<Arc<AppState>>,
-) -> Result<axum::http::StatusCode, ApiError> {
+) -> Result<(axum::http::StatusCode, Json<serde_json::Value>), ApiError> {
     let acquired = state
         .snapshot_in_progress
         .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
@@ -244,12 +255,12 @@ pub async fn trigger_snapshot(
     tokio::spawn(async move {
         crate::snapshot::collect_snapshot(&snapshot_state).await;
     });
-    Ok(axum::http::StatusCode::ACCEPTED)
+    Ok((axum::http::StatusCode::ACCEPTED, Json(serde_json::json!({"status": "started"}))))
 }
 
 #[derive(Deserialize)]
 pub struct StorageTrendQuery {
-    pub days: Option<u32>,
+    pub days: Option<String>,
     pub dock_id: Option<String>,
 }
 
@@ -271,7 +282,13 @@ pub async fn get_storage_trend(
     State(state): State<Arc<AppState>>,
     Query(query): Query<StorageTrendQuery>,
 ) -> Result<Json<Vec<StorageTrendPoint>>, ApiError> {
-    let days = query.days.unwrap_or(30);
+    let days = match query.days {
+        None => 30,
+        Some(s) => s.parse::<u32>().map_err(|_| ApiError::BadRequest("days must be a positive integer".to_string()))?,
+    };
+    if days == 0 {
+        return Err(ApiError::BadRequest("days must be greater than 0".to_string()));
+    }
     let dock_id = query.dock_id.as_deref();
 
     let snapshots = state.storage_snapshot_repo.query_trend(days, dock_id).await?;
@@ -388,18 +405,25 @@ pub struct StorageTopRepoItem {
 #[derive(Deserialize)]
 pub struct StorageTopReposQuery {
     pub dock_id: Option<String>,
-    pub limit: Option<u32>,
+    pub limit: Option<String>,
 }
 
 pub async fn get_storage_top_repos(
     State(state): State<Arc<AppState>>,
     Query(query): Query<StorageTopReposQuery>,
 ) -> Result<Json<Vec<StorageTopRepoItem>>, ApiError> {
-    let limit = match query.limit.unwrap_or(10) {
-        20 => 20,
-        50 => 50,
-        100 => 100,
-        _ => 10,
+    let limit = match query.limit.as_deref() {
+        None => 10,
+        Some(s) => {
+            let parsed = s.parse::<u32>().map_err(|_| ApiError::BadRequest("limit must be a non-negative integer".to_string()))?;
+            match parsed {
+                0 => 0,
+                20 => 20,
+                50 => 50,
+                100 => 100,
+                _ => 10,
+            }
+        }
     };
 
     let dock_id = query.dock_id.as_deref();
