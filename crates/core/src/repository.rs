@@ -131,6 +131,13 @@ pub trait SettingsRepository: Send + Sync {
 }
 
 #[async_trait]
+pub trait PlatformTokenRepository: Send + Sync {
+    async fn get_token(&self, platform: &str) -> Result<Option<String>, DbError>;
+    async fn upsert_token(&self, platform: &str, token: &str) -> Result<(), DbError>;
+    async fn delete_token(&self, platform: &str) -> Result<(), DbError>;
+}
+
+#[async_trait]
 pub trait ConfigRepository: Send + Sync {
     async fn export_config(&self) -> Result<Config, DbError>;
     async fn import_config(&self, config: &Config) -> Result<(), DbError>;

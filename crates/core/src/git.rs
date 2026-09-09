@@ -28,13 +28,19 @@ impl GitCommand {
         branch: &str,
         dest: &Path,
         proxy: Option<&str>,
+        token: Option<&str>,
+        platform: &str,
     ) -> Result<String, SyncError> {
+        let final_url = match token {
+            Some(t) => inject_token(url, t, platform),
+            None => url.to_string(),
+        };
         let mut cmd = self.base_command(None);
         cmd.args(["clone", "--depth", "1", "--sparse"]);
         if !branch.is_empty() {
             cmd.args(["--branch", branch]);
         }
-        cmd.arg(url).arg(dest);
+        cmd.arg(&final_url).arg(dest);
         if let Some(p) = proxy {
             cmd.arg("-c").arg(format!("http.proxy={}", p));
         }
@@ -97,5 +103,39 @@ impl GitCommand {
             ));
         }
         Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
+    }
+}
+
+fn inject_token(url: &str, token: &str, platform: &str) -> String {
+    if platform == "gitlab" {
+        url.replacen("https://", &format!("https://oauth2:{}@", token), 1)
+    } else {
+        url.replacen("https://", &format!("https://{}@", token), 1)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::inject_token;
+
+    #[test]
+    fn inject_token_github() {
+        let url = "https://github.com/owner/repo.git";
+        let result = inject_token(url, "ghp_token", "github");
+        assert_eq!(result, "https://ghp_token@github.com/owner/repo.git");
+    }
+
+    #[test]
+    fn inject_token_gitlab() {
+        let url = "https://gitlab.com/owner/repo.git";
+        let result = inject_token(url, "glpat_token", "gitlab");
+        assert_eq!(result, "https://oauth2:glpat_token@gitlab.com/owner/repo.git");
+    }
+
+    #[test]
+    fn inject_token_non_https_unchanged() {
+        let url = "http://example.com/repo.git";
+        let result = inject_token(url, "token", "github");
+        assert_eq!(result, "http://example.com/repo.git");
     }
 }
