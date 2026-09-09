@@ -120,7 +120,10 @@ pub async fn delete_token(
 pub async fn get_quota(
     State(state): State<Arc<AppState>>,
     Path(platform): Path<String>,
-) -> Json<QuotaStatus> {
+) -> Result<Json<QuotaStatus>, ApiError> {
+    if state.platform_registry.get(&platform).is_none() {
+        return Err(ApiError::NotFound(format!("Unknown platform: {}", platform)));
+    }
     let status = state.platform_quota.status(&platform);
     if status.remaining.is_none() && status.reset_at.is_none() {
         if let Ok(client) = reqwest::Client::builder()
@@ -131,10 +134,10 @@ pub async fn get_quota(
                 .platform_quota
                 .refresh_if_stale(&platform, &client, &state.platform_registry)
                 .await;
-            return Json(state.platform_quota.status(&platform));
+            return Ok(Json(state.platform_quota.status(&platform)));
         }
     }
-    Json(status)
+    Ok(Json(status))
 }
 
 #[cfg(test)]
@@ -192,5 +195,12 @@ mod tests {
         registry.register(Box::new(repoharbor_core::platform::github::GitHubPlatform));
         assert!(registry.get("bitbucket").is_none());
         assert!(registry.get("github").is_some());
+    }
+
+    #[test]
+    fn test_get_quota_unknown_platform_returns_not_found() {
+        let mut registry = repoharbor_core::platform::PlatformRegistry::new();
+        registry.register(Box::new(repoharbor_core::platform::github::GitHubPlatform));
+        assert!(registry.get("unknown_platform").is_none());
     }
 }

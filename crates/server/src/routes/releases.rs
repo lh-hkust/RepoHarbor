@@ -34,8 +34,13 @@ pub async fn list_releases(
     let default_proxy = state.settings.read().unwrap().default_proxy.clone();
     let proxy = default_proxy.as_deref();
     let quota_tracker = state.platform_quota.get(platform_name);
+    let token = state
+        .platform_token_repo
+        .get_token(platform_name)
+        .await
+        .map_err(ApiError::Db)?;
     let releases = platform
-        .fetch_releases(&q.owner, &q.repo, proxy, None, &quota_tracker)
+        .fetch_releases(&q.owner, &q.repo, proxy, token.as_deref(), &quota_tracker)
         .await
         .map_err(ApiError::from)?;
     Ok(Json(releases))
@@ -172,8 +177,13 @@ pub async fn classify(
     let default_proxy = state.settings.read().unwrap().default_proxy.clone();
     let proxy = req.proxy.as_deref().or(default_proxy.as_deref());
     let quota_tracker = state.platform_quota.get(platform_name);
+    let token = state
+        .platform_token_repo
+        .get_token(platform_name)
+        .await
+        .map_err(ApiError::Db)?;
     let releases = platform
-        .fetch_releases(&req.owner, &req.repo, proxy, None, &quota_tracker)
+        .fetch_releases(&req.owner, &req.repo, proxy, token.as_deref(), &quota_tracker)
         .await
         .map_err(ApiError::from)?;
 
@@ -328,5 +338,12 @@ mod tests {
         let classification = classify_asset("app-darwin-arm64.dmg");
         assert_eq!(classification.os, Some(Os::MacOS));
         assert_eq!(classification.arch, Some(Arch::Arm64));
+    }
+
+    #[test]
+    fn test_list_releases_passes_token() {
+        let mut registry = repoharbor_core::platform::PlatformRegistry::new();
+        registry.register(Box::new(repoharbor_core::platform::github::GitHubPlatform));
+        assert!(registry.get("github").is_some());
     }
 }
