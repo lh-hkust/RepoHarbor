@@ -23,6 +23,23 @@ function formatSize(bytes: number): string {
   return `${(bytes / Math.pow(1024, i)).toFixed(2)} ${units[i]}`;
 }
 
+function useContainerWidth<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const [width, setWidth] = useState(0);
+
+  useEffect(() => {
+    if (!ref.current) return;
+    const el = ref.current;
+    const update = () => setWidth(el.clientWidth);
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  return { ref, width };
+}
+
 function StatIcon({ type }: { type: 'dock' | 'files' | 'size' | 'cache' | 'repos' | 'sync' }) {
   const icons: Record<string, JSX.Element> = {
     dock: (
@@ -375,6 +392,7 @@ function TrendTab({
   const [loading, setLoading] = useState(!(initialData && initialData.length > 0));
   const [refreshing, setRefreshing] = useState(false);
   const skipFirstFetch = useRef(!!(initialData && initialData.length > 0));
+  const { ref: chartRef, width: chartWidth } = useContainerWidth<HTMLDivElement>();
 
   const fetchTrend = useCallback(async (days?: number) => {
     setRefreshing(true);
@@ -444,9 +462,9 @@ function TrendTab({
           <p className="ss-empty-text">{t('storageNoTrendData')}</p>
         </div>
       ) : (
-        <div className="ss-chart-container">
-          <ResponsiveContainer width="100%" height={320}>
-            <AreaChart data={trendData} margin={{ top: 10, right: 20, bottom: 10, left: 10 }}>
+        <div className="ss-chart-container" ref={chartRef}>
+          {chartWidth > 0 && (
+            <AreaChart width={chartWidth} height={320} data={trendData} margin={{ top: 10, right: 20, bottom: 10, left: 10 }}>
               <defs>
                 <linearGradient id="colorDock" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor={theme.colors[0]} stopOpacity={0.8} />
@@ -493,7 +511,7 @@ function TrendTab({
                 dot={renderAnomalyDot}
               />
             </AreaChart>
-          </ResponsiveContainer>
+          )}
 
           <div className="ss-trend-legend">
             <div className="ss-trend-legend-item">
@@ -549,6 +567,7 @@ function PlatformTab({
   const [platformRepos, setPlatformRepos] = useState<StorageTopRepoItem[]>([]);
   const [reposLoading, setReposLoading] = useState(false);
   const skipFirstFetch = useRef(!!(initialData && initialData.length > 0));
+  const { ref: chartRef, width: chartWidth } = useContainerWidth<HTMLDivElement>();
 
   const fetchPlatform = useCallback(async () => {
     setRefreshing(true);
@@ -611,9 +630,9 @@ function PlatformTab({
         </div>
       ) : (
         <>
-          <div className="ss-chart-container">
-            <ResponsiveContainer width="100%" height={Math.max(200, platformData.length * 50)}>
-              <BarChart data={platformData} layout="vertical" margin={{ top: 10, right: 20, bottom: 10, left: 80 }}>
+          <div className="ss-chart-container" ref={chartRef}>
+            {chartWidth > 0 && (
+              <BarChart width={chartWidth} height={Math.max(200, platformData.length * 50)} data={platformData} layout="vertical" margin={{ top: 10, right: 20, bottom: 10, left: 80 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke={theme.gridColor} horizontal={false} />
                 <XAxis
                   type="number"
@@ -638,7 +657,7 @@ function PlatformTab({
                   ))}
                 </Bar>
               </BarChart>
-            </ResponsiveContainer>
+            )}
           </div>
 
           <div className="ss-platform-table">
