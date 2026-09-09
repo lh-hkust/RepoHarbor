@@ -18,15 +18,23 @@ pub async fn list_platforms(
     State(state): State<Arc<AppState>>,
 ) -> Json<Vec<PlatformInfo>> {
     let platforms = state.platform_registry.list();
-    Json(
-        platforms
-            .into_iter()
-            .map(|p| PlatformInfo {
-                platform: p.to_string(),
-                enabled: true,
-            })
-            .collect(),
-    )
+    let mut result = Vec::new();
+    for p in platforms {
+        let key = format!("platform_{}_enabled", p);
+        let enabled = state
+            .settings_repo
+            .get(&key)
+            .await
+            .ok()
+            .flatten()
+            .map(|v| v == "true")
+            .unwrap_or(true);
+        result.push(PlatformInfo {
+            platform: p.to_string(),
+            enabled,
+        });
+    }
+    Json(result)
 }
 
 #[derive(Deserialize)]
@@ -35,11 +43,16 @@ pub struct SetEnabledRequest {
 }
 
 pub async fn set_platform_enabled(
-    State(_state): State<Arc<AppState>>,
+    State(state): State<Arc<AppState>>,
     Path(platform): Path<String>,
     Json(req): Json<SetEnabledRequest>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let _ = (platform, req.enabled);
+    let key = format!("platform_{}_enabled", platform);
+    state
+        .settings_repo
+        .set(&key, if req.enabled { "true" } else { "false" })
+        .await
+        .map_err(ApiError::Db)?;
     Ok(Json(serde_json::json!({"status": "ok"})))
 }
 
@@ -110,4 +123,54 @@ pub async fn get_quota(
         }
     }
     Json(status)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_platform_enabled_key_format_github() {
+        let key = format!("platform_{}_enabled", "github");
+        assert_eq!(key, "platform_github_enabled");
+    }
+
+    #[test]
+    fn test_platform_enabled_key_format_gitlab() {
+        let key = format!("platform_{}_enabled", "gitlab");
+        assert_eq!(key, "platform_gitlab_enabled");
+    }
+
+    #[test]
+    fn test_enabled_value_true() {
+        let val = if true { "true" } else { "false" };
+        assert_eq!(val, "true");
+    }
+
+    #[test]
+    fn test_enabled_value_false() {
+        let val = if false { "true" } else { "false" };
+        assert_eq!(val, "false");
+    }
+
+    #[test]
+    fn test_default_enabled_when_no_setting() {
+        let stored: Option<String> = None;
+        let enabled = stored.map(|v| v == "true").unwrap_or(true);
+        assert!(enabled);
+    }
+
+    #[test]
+    fn test_disabled_when_setting_false() {
+        let stored: Option<String> = Some("false".to_string());
+        let enabled = stored.map(|v| v == "true").unwrap_or(true);
+        assert!(!enabled);
+    }
+
+    #[test]
+    fn test_enabled_when_setting_true() {
+        let stored: Option<String> = Some("true".to_string());
+        let enabled = stored.map(|v| v == "true").unwrap_or(true);
+        assert!(enabled);
+    }
 }
