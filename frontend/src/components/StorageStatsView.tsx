@@ -10,7 +10,7 @@ import { useChartTheme } from '../hooks/useChartTheme';
 import type {
   StorageStats, DockStorageStats, DiskUsageResponse, DockDiskUsage,
   StorageOverview, StorageTrendPoint, StorageByPlatformItem, StorageTopRepoItem,
-  StorageAnalysisDockRepoItem,
+  StorageAnalysisDockRepoItem, SyncItem,
 } from '../domain';
 import type { TranslationKey } from '../i18n';
 
@@ -801,16 +801,34 @@ function DockDrillDown({
   t: (key: TranslationKey) => string;
   onBack: () => void;
 }) {
-  const [repos, setRepos] = useState<StorageAnalysisDockRepoItem[]>([]);
+  const [repos, setRepos] = useState<(StorageAnalysisDockRepoItem & { last_synced_at: string | null })[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const fetchRepos = async () => {
       setLoading(true);
       try {
-        const data = await api.getStorageAnalysis({ group_by: 'dock_repo', dock_id: dockId });
-        if (Array.isArray(data)) {
-          setRepos(data as StorageAnalysisDockRepoItem[]);
+        const [analysisData, syncItems] = await Promise.all([
+          api.getStorageAnalysis({ group_by: 'dock_repo', dock_id: dockId }),
+          api.listSyncItems({ dock_id: dockId }),
+        ]);
+
+        const lastSyncedByRepo = new Map<string, string | null>();
+        for (const item of syncItems as SyncItem[]) {
+          if (item.repo_id) {
+            const existing = lastSyncedByRepo.get(item.repo_id);
+            if (item.last_synced_at && (!existing || item.last_synced_at > existing)) {
+              lastSyncedByRepo.set(item.repo_id, item.last_synced_at);
+            }
+          }
+        }
+
+        if (Array.isArray(analysisData)) {
+          const merged = (analysisData as StorageAnalysisDockRepoItem[]).map((repo) => ({
+            ...repo,
+            last_synced_at: lastSyncedByRepo.get(repo.repo_id) ?? null,
+          }));
+          setRepos(merged);
         } else {
           setRepos([]);
         }
@@ -841,18 +859,22 @@ function DockDrillDown({
         <div className="ss-skeleton" style={{ height: '200px' }} />
       ) : repos.length === 0 ? (
         <div className="ss-empty-state">
-          <p className="ss-empty-text">{t('storageNoData')}</p>
+          <p className="ss-empty-text">暂无同步项数据</p>
         </div>
       ) : (
         <div className="ss-top-repos-list">
-          {/* TODO: Add repo click drill-down to show detailed storage breakdown as a future enhancement */}
           {repos
-            .sort((a: StorageAnalysisDockRepoItem, b: StorageAnalysisDockRepoItem) => b.total_size - a.total_size)
-            .map((repo: StorageAnalysisDockRepoItem, i: number) => (
+            .sort((a, b) => b.total_size - a.total_size)
+            .map((repo, i) => (
               <div key={`${repo.dock_id}-${repo.repo_owner}-${repo.repo_name}`} className="ss-top-repo-item">
                 <span className="ss-top-repo-rank">#{i + 1}</span>
                 <div className="ss-top-repo-info">
                   <span className="ss-top-repo-name">{repo.repo_owner}/{repo.repo_name}</span>
+                  {repo.last_synced_at && (
+                    <span className="ss-top-repo-meta">
+                      <span className="ss-top-repo-dock">最近同步: {new Date(repo.last_synced_at).toLocaleDateString()}</span>
+                    </span>
+                  )}
                 </div>
                 <div className="ss-top-repo-stats">
                   <div className="ss-top-repo-stat">
@@ -866,6 +888,12 @@ function DockDrillDown({
                   <div className="ss-top-repo-stat">
                     <span className="ss-top-repo-stat-label">{t('releaseSize')}</span>
                     <span className="ss-top-repo-stat-value">{formatSize(repo.release_size)}</span>
+                  </div>
+                  <div className="ss-top-repo-stat">
+                    <span className="ss-top-repo-stat-label">最近同步</span>
+                    <span className="ss-top-repo-stat-value">
+                      {repo.last_synced_at ? new Date(repo.last_synced_at).toLocaleDateString() : '—'}
+                    </span>
                   </div>
                 </div>
               </div>
