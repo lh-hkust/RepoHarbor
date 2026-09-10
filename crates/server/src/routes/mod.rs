@@ -5,6 +5,7 @@ pub mod disk_usage;
 pub mod docks;
 pub mod error;
 pub mod filesystem;
+pub mod fs_open;
 pub mod groups;
 pub mod items;
 pub mod platforms;
@@ -58,6 +59,7 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         .route("/api/fs/system-validate", post(filesystem::system_validate))
         .route("/api/fs/system-mkdir", post(filesystem::system_mkdir))
         .route("/api/fs/system-canonical", get(filesystem::system_canonical))
+        .route("/api/fs/open", post(fs_open::open_folder))
         .route(
             "/api/items/:id/destinations",
             get(destinations::list_destinations).post(destinations::create_destination),
