@@ -1,14 +1,15 @@
 pub mod config;
 pub mod db;
+pub mod disk_space;
 pub mod error;
 pub mod git;
 pub mod license;
 pub mod models;
 pub mod paths;
+pub mod platform;
 pub mod quota;
 pub mod releases;
 pub mod repository;
 pub mod scheduler;
 pub mod sync;
 pub mod task_manager;
-pub mod platform;
