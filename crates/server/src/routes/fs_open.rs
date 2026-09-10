@@ -23,12 +23,17 @@ pub async fn open_folder(
     headers: HeaderMap,
     Json(req): Json<OpenRequest>,
 ) -> Result<Json<OpenResponse>, ApiError> {
-    if let Some(origin) = headers.get("origin") {
-        if let Ok(origin_str) = origin.to_str() {
-            if !origin_str.contains("localhost") && !origin_str.contains("127.0.0.1") {
-                return Err(ApiError::Forbidden("Invalid origin".into()));
-            }
-        }
+    let origin = headers.get("origin").ok_or_else(|| ApiError::Forbidden("Missing origin header".into()))?;
+    let origin_str = origin.to_str().map_err(|_| ApiError::Forbidden("Invalid origin header".into()))?;
+    let host = origin_str
+        .strip_prefix("http://")
+        .or_else(|| origin_str.strip_prefix("https://"))
+        .unwrap_or(origin_str)
+        .split(':')
+        .next()
+        .unwrap_or("");
+    if host != "localhost" && host != "127.0.0.1" {
+        return Err(ApiError::Forbidden("Invalid origin".into()));
     }
 
     if req.path.is_empty() {
@@ -88,7 +93,7 @@ pub async fn open_folder(
         #[cfg(target_os = "windows")]
         {
             std::process::Command::new("explorer")
-                .arg(format!("/select,{}", path_str))
+                .arg(format!("/select,\"{}\"", path_str))
                 .spawn()
         }
         #[cfg(target_os = "macos")]
