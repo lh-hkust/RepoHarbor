@@ -105,6 +105,10 @@ pub fn create_router(state: Arc<AppState>) -> Router {
             "/api/repositories/:id",
             get(repositories::get_repository).delete(repositories::delete_repository),
         )
+        .route(
+            "/api/repositories/:id/delete-preview",
+            get(repositories::delete_preview),
+        )
         .route("/api/sync-tasks", get(tasks::list_tasks))
         .route("/api/tasks/:id/cancel", post(task_events::cancel_task))
         .route("/api/tasks/:id/events", get(task_events::task_events))
