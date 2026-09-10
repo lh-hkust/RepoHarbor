@@ -263,7 +263,7 @@ pub async fn get_storage_overview(
         let cache = tokio::task::spawn_blocking(move || {
             paths::count_files_and_size_unbounded(&cache_dir).1
         }).await.unwrap_or(0);
-        (dock_sum as u64, cache, "db".to_string())
+        ((dock_sum as u64).saturating_sub(cache as u64), cache, "db".to_string())
     } else {
         let data_dir = state.data_dir.clone();
         let (program, cache) = tokio::task::spawn_blocking(move || {
