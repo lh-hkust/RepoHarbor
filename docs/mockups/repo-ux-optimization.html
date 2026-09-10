@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>仓库栏目体验优化 — 效果图</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0d1117; color: #c9d1d9; padding: 24px; }
+  h1 { color: #58a6ff; font-size: 22px; margin-bottom: 8px; }
+  h2 { color: #58a6ff; font-size: 18px; margin: 32px 0 12px; padding-bottom: 6px; border-bottom: 1px solid #21262d; }
+  h3 { color: #d2a8ff; font-size: 15px; margin: 20px 0 8px; }
+  .section { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 20px; margin-bottom: 24px; }
+  .label { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; margin-left: 8px; }
+  .label-high { background: #1a7f37; color: #fff; }
+  .label-medium { background: #d29922; color: #000; }
+  .label-low { background: #6e7681; color: #fff; }
+  .analysis { font-size: 13px; line-height: 1.7; color: #8b949e; margin-top: 8px; }
+  .analysis strong { color: #c9d1d9; }
+  .cross { font-size: 12px; color: #f85149; margin-top: 4px; }
+  .cross::before { content: "⚠ 交叉审视: "; }
+
+  /* Mockup styles */
+  .mockup-container { display: flex; gap: 24px; flex-wrap: wrap; margin-top: 16px; }
+  .mockup { flex: 1; min-width: 480px; background: #0d1117; border: 1px solid #30363d; border-radius: 8px; overflow: hidden; }
+  .mockup-header { background: #161b22; padding: 10px 16px; border-bottom: 1px solid #30363d; font-size: 13px; color: #8b949e; }
+  .mockup-body { padding: 16px; }
+
+  /* Table styles */
+  .repo-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .repo-table th { text-align: left; padding: 8px 12px; background: #161b22; border-bottom: 1px solid #30363d; color: #8b949e; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  .repo-table th:hover { color: #58a6ff; }
+  .repo-table th .sort-icon { margin-left: 4px; opacity: 0.5; }
+  .repo-table td { padding: 10px 12px; border-bottom: 1px solid #21262d; }
+  .repo-table tbody tr { cursor: pointer; }
+  .repo-table tbody tr:hover { background: #161b22; }
+
+  /* Badges */
+  .badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 12px; font-size: 11px; font-weight: 500; }
+  .badge-platform { background: #1f6feb22; color: #58a6ff; border: 1px solid #1f6feb44; }
+  .badge-protocol { background: #6e768122; color: #8b949e; border: 1px solid #6e768144; }
+  .badge-status-synced { background: #1a7f3722; color: #3fb950; border: 1px solid #1a7f3744; }
+  .badge-status-partial { background: #d2992222; color: #d29922; border: 1px solid #d2992244; }
+  .badge-status-failed { background: #da363322; color: #f85149; border: 1px solid #da363344; }
+  .badge-status-notsynced { background: #6e768122; color: #8b949e; border: 1px solid #6e768144; }
+  .badge-dirty { background: #d2992222; color: #d29922; border: 1px solid #d2992244; }
+
+  /* Status dots */
+  .status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+  .dot-synced { background: #3fb950; }
+  .dot-partial { background: #d29922; }
+  .dot-failed { background: #f85149; }
+  .dot-notsynced { background: #6e7681; }
+
+  /* Action buttons */
+  .action-btn { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 6px; border: 1px solid #30363d; background: #161b22; color: #8b949e; cursor: pointer; font-size: 14px; }
+  .action-btn:hover { background: #21262d; color: #58a6ff; border-color: #58a6ff; }
+  .action-btn.danger:hover { color: #f85149; border-color: #f85149; }
+
+  /* Toolbar */
+  .toolbar { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+  .search-input { background: #0d1117; border: 1px solid #30363d; border-radius: 6px; padding: 6px 12px; color: #c9d1d9; font-size: 13px; width: 240px; }
+  .select { background: #0d1117; border: 1px solid #30363d; border-radius: 6px; padding: 6px 12px; color: #c9d1d9; font-size: 13px; }
+  .btn { background: #21262d; border: 1px solid #30363d; border-radius: 6px; padding: 6px 14px; color: #c9d1d9; font-size: 13px; cursor: pointer; }
+  .btn-primary { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+  .btn-sm { padding: 4px 10px; font-size: 12px; }
+
+  /* Hot zone indicators */
+  .hotzone { position: relative; }
+  .hotzone::after { content: ''; position: absolute; inset: -4px; border: 1px dashed transparent; border-radius: 4px; }
+  .hotzone:hover::after { border-color: #58a6ff55; }
+
+  /* Drawer mockup */
+  .drawer { background: #161b22; border: 1px solid #30363d; border-radius: 8px; overflow: hidden; }
+  .drawer-header { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid #30363d; }
+  .drawer-body { padding: 16px; }
+
+  /* Sync item card (current) */
+  .sync-card { background: #0d1117; border: 1px solid #30363d; border-radius: 8px; padding: 14px; margin-bottom: 12px; }
+  .sync-card-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .sync-card-meta { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: #8b949e; }
+
+  /* Sync item compact (proposed) */
+  .sync-compact { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-bottom: 1px solid #21262d; }
+  .sync-compact:last-child { border-bottom: none; }
+  .sync-compact:hover { background: #161b22; }
+
+  /* Flat view */
+  .flat-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .flat-table th { text-align: left; padding: 8px 12px; background: #161b22; border-bottom: 1px solid #30363d; color: #8b949e; font-weight: 600; }
+  .flat-table td { padding: 8px 12px; border-bottom: 1px solid #21262d; }
+
+  /* Tabs */
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid #30363d; margin-bottom: 16px; }
+  .tab { padding: 8px 16px; border-bottom: 2px solid transparent; color: #8b949e; cursor: pointer; font-size: 13px; }
+  .tab.active { color: #58a6ff; border-bottom-color: #58a6ff; }
+
+  .note { background: #161b22; border-left: 3px solid #58a6ff; padding: 8px 12px; margin: 8px 0; font-size: 12px; color: #8b949e; }
+  .vs-label { text-align: center; font-size: 12px; color: #6e7681; padding: 8px; }
+</style>
+</head>
+<body>
+
+<h1>仓库栏目体验优化 — 分析与效果图</h1>
+<p style="color:#8b949e;font-size:13px;margin-bottom:24px;">基于当前代码库分析，以下是对每项设想的评估、交叉审视和视觉方案</p>
+
+<!-- ========== Section 1: 仓库列表筛选/排序/分页 ========== -->
+<h2>一、仓库列表：查找、筛选、排序 <span class="label label-high">高价值</span></h2>
+
+<div class="section">
+  <h3>1.1 按渡口筛选</h3>
+  <div class="analysis">
+    <strong>现状：</strong>API 已支持 <code>dockId</code> 参数，但前端未使用。仅有搜索框和排序按钮。<br>
+    <strong>方案：</strong>在工具栏增加渡口下拉筛选器，选择渡口后仅显示该渡口关联的仓库。<br>
+    <strong>实现：</strong>调用 <code>api.listRepositories(dockId)</code>，前端维护 <code>selectedDock</code> 状态。
+  </div>
+  <div class="cross">渡口数量多时用下拉而非 Tab，避免 Tab 溢出。默认选项为"全部渡口"。</div>
+</div>
+
+<div class="section">
+  <h3>1.2 搜索范围扩展</h3>
+  <div class="analysis">
+    <strong>现状：</strong>搜索仅匹配 <code>repo</code>、<code>owner</code>、<code>url</code>。<br>
+    <strong>方案：</strong>扩展匹配范围至 <code>platform</code>（如 GitHub/GitLab）和关联渡口名。<br>
+    <strong>实现：</strong>前端 <code>useMemo</code> 过滤逻辑增加 <code>platform</code> 和 dock names 字段匹配。
+  </div>
+  <div class="cross">仓库数量 &lt;200 时客户端过滤足够。若未来超 500+，需迁移到服务端搜索。</div>
+</div>
+
+<div class="section">
+  <h3>1.3 表头点击排序</h3>
+  <div class="analysis">
+    <strong>现状：</strong>仅支持按 size/name 排序，通过独立按钮切换。<br>
+    <strong>方案：</strong>每个表头可点击切换升序/降序，当前排序列显示箭头图标。<br>
+    <strong>实现：</strong>将 <code>sortBy</code> + <code>sortOrder</code> 合并为表头点击事件。
+  </div>
+  <div class="cross">"同步状态"列排序语义需定义：按"已同步 > 部分同步 > 失败 > 未同步"优先级排序。"渡口"列按渡口名排序。</div>
+</div>
+
+<div class="section">
+  <h3>1.4 分页 vs 滚动</h3>
+  <div class="analysis">
+    <strong>现状：</strong>无分页，全量加载，客户端排序筛选。<br>
+    <strong>方案：</strong>保持滚动方案，增加 sticky 表头。镜像工具仓库数通常 &lt;100，无需分页。<br>
+    <strong>实现：</strong>CSS <code>position: sticky; top: 0</code> 固定表头。
+  </div>
+  <div class="cross">分页会打断浏览体验，且增加状态管理复杂度。若未来仓库数激增，可改为虚拟滚动（如 <code>react-window</code>）。</div>
+</div>
+
+<!-- ========== Section 2: 列表展示信息 ========== -->
+<h2>二、列表一层展示价值信息 <span class="label label-high">高价值</span></h2>
+
+<div class="section">
+  <h3>2.1 每行展示更多信息</h3>
+  <div class="analysis">
+    <strong>现状：</strong>列为：仓库名、渡口、同步状态、大小。<br>
+    <strong>方案：</strong>增加列：同步项数量、Git平台图标、协议标识（HTTPS/SSH）。<br>
+    <strong>实现：</strong>后端 <code>RepositoryListItem</code> 需增加 <code>sync_item_count</code> 字段。
+  </div>
+  <div class="cross">列数增加会导致横向拥挤。方案：用紧凑 badge 而非文本，平台用图标而非文字。宽度 &gt;1200px 时全列展示，窄屏时隐藏低优先列。</div>
+
+  <h3>效果图：当前 vs 优化后</h3>
+  <div class="mockup-container">
+    <!-- Current -->
+    <div class="mockup">
+      <div class="mockup-header">当前 — 4列</div>
+      <div class="mockup-body">
+        <table class="repo-table">
+          <thead><tr><th>仓库</th><th>渡口</th><th>同步状态</th><th>大小</th></tr></thead>
+          <tbody>
+            <tr><td>RepoHarbor</td><td>dock-01</td><td><span class="status-dot dot-synced"></span>已同步</td><td>1.2 GB</td></tr>
+            <tr><td>rust-lang/rust</td><td>dock-02</td><td><span class="status-dot dot-partial"></span>部分同步</td><td>5.8 GB</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <!-- Proposed -->
+    <div class="mockup">
+      <div class="mockup-header">优化后 — 7列 + 操作</div>
+      <div class="mockup-body">
+        <table class="repo-table">
+          <thead>
+            <tr>
+              <th>仓库 <span class="sort-icon">↕</span></th>
+              <th>平台 <span class="sort-icon">↕</span></th>
+              <th>渡口 <span class="sort-icon">↕</span></th>
+              <th>同步项 <span class="sort-icon">↕</span></th>
+              <th>状态 <span class="sort-icon">↕</span></th>
+              <th>大小 <span class="sort-icon">↓</span></th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="hotzone"><strong>RepoHarbor</strong><br><span style="font-size:11px;color:#6e7681">l00511986</span></td>
+              <td><span class="badge badge-platform">GitHub</span></td>
+              <td>dock-01</td>
+              <td class="hotzone" style="color:#58a6ff;cursor:pointer;">3</td>
+              <td class="hotzone"><span class="status-dot dot-synced"></span>已同步</td>
+              <td class="hotzone">1.2 GB</td>
+              <td>
+                <button class="action-btn" title="编辑">✎</button>
+                <button class="action-btn danger" title="删除">✕</button>
+                <button class="action-btn" title="立即同步">↻</button>
+              </td>
+            </tr>
+            <tr>
+              <td class="hotzone"><strong>rust-lang/rust</strong><br><span style="font-size:11px;color:#6e7681">rust-lang</span></td>
+              <td><span class="badge badge-platform">GitLab</span></td>
+              <td>dock-02</td>
+              <td class="hotzone" style="color:#58a6ff;cursor:pointer;">5</td>
+              <td class="hotzone"><span class="status-dot dot-partial"></span>部分同步</td>
+              <td class="hotzone">5.8 GB</td>
+              <td>
+                <button class="action-btn" title="编辑">✎</button>
+                <button class="action-btn danger" title="删除">✕</button>
+                <button class="action-btn" title="立即同步">↻</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="note">虚线框（hover 时显示）标识可点击热区。操作按钮默认隐藏，行 hover 时显示。</div>
+</div>
+
+<!-- ========== Section 3: 点击热区 ========== -->
+<h2>三、仓库列表的点击热区 <span class="label label-high">高价值</span></h2>
+
+<div class="section">
+  <div class="analysis">
+    <strong>现状：</strong>整行点击 → 打开同步项抽屉。单一热区。<br>
+    <strong>方案：</strong>划分多个热区，不同区域触发不同行为：
+  </div>
+
+  <h3>热区方案</h3>
+  <table class="repo-table" style="margin-top:8px;">
+    <thead><tr><th>热区</th><th>点击行为</th><th>展示方式</th></tr></thead>
+    <tbody>
+      <tr><td>仓库名称</td><td>打开同步项管理抽屉</td><td>抽屉（Drawer）</td></tr>
+      <tr><td>同步状态</td><td>展示最近 N 条同步历史</td><td>Popover 弹出层</td></tr>
+      <tr><td>大小</td><td>展示各同步项大小明细</td><td>Popover 弹出层</td></tr>
+      <tr><td>同步项数量</td><td>打开同步项管理抽屉</td><td>抽屉（Drawer）</td></tr>
+      <tr><td>操作按钮</td><td>编辑/删除/同步</td><td>按钮直接触发</td></tr>
+    </tbody>
+  </table>
+
+  <div class="cross">热区过多易误操作。关键原则：行空白区域仍可点击打开抽屉（兜底行为）。状态/大小列用 Popover 而非跳转，避免页面切换打断浏览。操作按钮 hover 显示，避免视觉干扰。</div>
+
+  <h3>效果图：热区 Popover 示意</h3>
+  <div class="mockup-container">
+    <div class="mockup">
+      <div class="mockup-header">点击"同步状态" → Popover 展示最近同步历史</div>
+      <div class="mockup-body">
+        <table class="repo-table">
+          <thead><tr><th>仓库</th><th>状态</th><th>大小</th></tr></thead>
+          <tbody>
+            <tr>
+              <td>rust-lang/rust</td>
+              <td style="position:relative;">
+                <span class="status-dot dot-partial"></span>部分同步
+                <div style="position:absolute;top:100%;left:0;z-index:10;background:#161b22;border:1px solid #30363d;border-radius:8px;padding:12px;width:320px;margin-top:4px;box-shadow:0 8px 24px rgba(0,0,0,0.4);">
+                  <div style="font-size:12px;color:#8b949e;margin-bottom:8px;">最近同步历史</div>
+                  <div style="display:flex;flex-direction:column;gap:6px;">
+                    <div style="display:flex;justify-content:space-between;font-size:12px;">
+                      <span><span class="status-dot dot-synced"></span>source/main</span>
+                      <span style="color:#6e7681">2024-09-09 14:30</span>
+                    </div>
+                    <div style="display:flex;justify-content:space-between;font-size:12px;">
+                      <span><span class="status-dot dot-failed"></span>release/latest</span>
+                      <span style="color:#6e7681">2024-09-09 14:28</span>
+                    </div>
+                    <div style="display:flex;justify-content:space-between;font-size:12px;">
+                      <span><span class="status-dot dot-synced"></span>source/dev</span>
+                      <span style="color:#6e7681">2024-09-08 10:15</span>
+                    </div>
+                  </div>
+                </div>
+              </td>
+              <td>5.8 GB</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="mockup">
+      <div class="mockup-header">点击"大小" → Popover 展示各同步项大小</div>
+      <div class="mockup-body">
+        <table class="repo-table">
+          <thead><tr><th>仓库</th><th>状态</th><th>大小</th></tr></thead>
+          <tbody>
+            <tr>
+              <td>rust-lang/rust</td>
+              <td><span class="status-dot dot-partial"></span>部分同步</td>
+              <td style="position:relative;">
+                5.8 GB
+                <div style="position:absolute;top:100%;right:0;z-index:10;background:#161b22;border:1px solid #30363d;border-radius:8px;padding:12px;width:300px;margin-top:4px;box-shadow:0 8px 24px rgba(0,0,0,0.4);">
+                  <div style="font-size:12px;color:#8b949e;margin-bottom:8px;">同步项大小明细</div>
+                  <div style="display:flex;flex-direction:column;gap:6px;">
+                    <div style="display:flex;justify-content:space-between;font-size:12px;">
+                      <span>source/main</span><span>3.2 GB</span>
+                    </div>
+                    <div style="display:flex;justify-content:space-between;font-size:12px;">
+                      <span>release/latest</span><span>1.8 GB</span>
+                    </div>
+                    <div style="display:flex;justify-content:space-between;font-size:12px;">
+                      <span>source/dev</span><span>0.8 GB</span>
+                    </div>
+                    <div style="border-top:1px solid #30363d;margin-top:4px;padding-top:4px;display:flex;justify-content:space-between;font-size:12px;font-weight:600;">
+                      <span>合计</span><span>5.8 GB</span>
+                    </div>
+                  </div>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ========== Section 4: 仓库管理行为 ========== -->
+<h2>四、仓库管理行为缺失 <span class="label label-high">高价值</span></h2>
+
+<div class="section">
+  <h3>4.1 快捷操作按钮</h3>
+  <div class="analysis">
+    <strong>现状：</strong>无编辑/删除/同步按钮。仅有拖拽到渡口和行点击打开抽屉。<br>
+    <strong>方案：</strong>行 hover 时显示操作按钮组：编辑、删除、立即同步全部、停止全部。<br>
+    <strong>实现：</strong>CSS hover + 事件处理。删除需确认弹窗，支持"仅删除记录"和"同时删除本地文件"。
+  </div>
+  <div class="cross">"停止全部"按钮仅在仓库有正在同步的任务时显示。"立即同步全部"需批量提交所有同步项的 preview。按钮图标需符合直觉：✎编辑、✕删除、↻同步、⏸暂停。</div>
+
+  <h3>4.2 编辑仓库属性</h3>
+  <div class="analysis">
+    <strong>现状：</strong>无编辑功能。创建后 URL/protocol 不可修改。<br>
+    <strong>方案：</strong>支持修改 URL 和 protocol。修改 URL 后需重新检测平台信息。<br>
+    <strong>实现：</strong>新增 <code>PATCH /api/repositories/:id</code> 接口。
+  </div>
+  <div class="cross">修改 URL 可能导致已有同步项路径失效。需增加影响预览：提示用户哪些同步项会受影响。Protocol 切换（HTTPS↔SSH）不影响本地路径，相对安全。</div>
+
+  <h3>4.3 删除仓库</h3>
+  <div class="analysis">
+    <strong>现状：</strong><code>DELETE /api/repositories/:id</code> 接口已存在，但前端无入口。<br>
+    <strong>方案：</strong>删除按钮 + 确认弹窗，支持"仅删除记录"和"同时删除本地文件"。<br>
+    <strong>实现：</strong>复用 <code>ConfirmDeleteModal</code>，增加仓库级别的删除逻辑。
+  </div>
+  <div class="cross">删除仓库需级联删除所有关联同步项。需展示影响范围："将删除 N 个同步项、M 条任务记录"。删除后触发渡口存储大小更新。</div>
+</div>
+
+<!-- ========== Section 5: 同步项管理 ========== -->
+<h2>五、同步项管理 <span class="label label-medium">中-高价值</span></h2>
+
+<div class="section">
+  <h3>5.1 默认分支自动查询</h3>
+  <div class="analysis">
+    <strong>现状：</strong>AddSyncItemModal 默认分支写死 <code>main</code>。<br>
+    <strong>方案：</strong>选择 source 类型后，自动调用 <code>git ls-remote</code> 查询分支列表，默认选中默认分支（HEAD 指向的分支）。<br>
+    <strong>实现：</strong>新增 <code>GET /api/repositories/:id/branches</code> 接口，后端调用 <code>git ls-remote --heads</code>。
+  </div>
+  <div class="cross">触发时机：用户在 AddSyncItemModal 中选择 item_type 为 "source" 时自动触发。需加 loading 状态和错误处理（私有仓库需认证）。结果可缓存，避免重复请求。</div>
+</div>
+
+<div class="section">
+  <h3>5.2 抽屉界面优化</h3>
+  <div class="analysis">
+    <strong>现状：</strong>同步项以卡片形式展示，每个卡片占 ~120px 高度。1-2 个同步项时抽屉显得空旷。<br>
+    <strong>方案：</strong>同步项 ≤3 时用紧凑列表模式，&gt;3 时用卡片模式。或统一改为紧凑表格 + 展开详情。
+  </div>
+  <div class="cross">卡片模式视觉好但空间利用率低。表格模式紧凑但交互受限。建议：统一用紧凑行，点击行展开详情面板（手风琴模式），兼顾密度和交互。</div>
+
+  <h3>效果图：卡片 vs 紧凑行</h3>
+  <div class="mockup-container">
+    <div class="mockup">
+      <div class="mockup-header">当前 — 卡片模式（2项时显得空旷）</div>
+      <div class="mockup-body">
+        <div class="sync-card">
+          <div class="sync-card-header">
+            <div><span class="badge badge-platform">source</span> <strong>main</strong></div>
+            <div><button class="action-btn">↻</button> <button class="action-btn">✎</button> <button class="action-btn danger">✕</button></div>
+          </div>
+          <div class="sync-card-meta">
+            <span><span class="status-dot dot-synced"></span>已同步</span>
+            <span>3.2 GB</span>
+            <span>2024-09-09 14:30</span>
+          </div>
+        </div>
+        <div class="sync-card">
+          <div class="sync-card-header">
+            <div><span class="badge badge-platform" style="background:#bc8c8f22;color:#bc8c8f;border-color:#bc8c8f44;">release</span> <strong>latest</strong></div>
+            <div><button class="action-btn">↻</button> <button class="action-btn">✎</button> <button class="action-btn danger">✕</button></div>
+          </div>
+          <div class="sync-card-meta">
+            <span><span class="status-dot dot-failed"></span>失败</span>
+            <span>1.8 GB</span>
+            <span>2024-09-09 14:28</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="mockup">
+      <div class="mockup-header">优化后 — 紧凑行 + 展开详情</div>
+      <div class="mockup-body">
+        <div class="sync-compact">
+          <span class="badge badge-platform" style="min-width:56px;justify-content:center;">source</span>
+          <strong style="min-width:80px;">main</strong>
+          <span class="status-dot dot-synced"></span><span style="font-size:12px;">已同步</span>
+          <span style="font-size:12px;color:#6e7681;margin-left:auto;">3.2 GB</span>
+          <button class="action-btn btn-sm">↻</button>
+          <button class="action-btn btn-sm">✎</button>
+          <button class="action-btn danger btn-sm">✕</button>
+        </div>
+        <div class="sync-compact" style="background:#161b22;">
+          <span class="badge badge-platform" style="min-width:56px;justify-content:center;background:#bc8c8f22;color:#bc8c8f;border-color:#bc8c8f44;">release</span>
+          <strong style="min-width:80px;">latest</strong>
+          <span class="status-dot dot-failed"></span><span style="font-size:12px;">失败</span>
+          <span style="font-size:12px;color:#6e7681;margin-left:auto;">1.8 GB</span>
+          <button class="action-btn btn-sm">↻</button>
+          <button class="action-btn btn-sm">✎</button>
+          <button class="action-btn danger btn-sm">✕</button>
+        </div>
+        <div style="margin-top:8px;padding:12px;background:#0d1117;border:1px solid #30363d;border-radius:6px;font-size:12px;color:#8b949e;">
+          <div style="display:flex;gap:16px;flex-wrap:wrap;">
+            <span>最后同步: 2024-09-09 14:28</span>
+            <span>错误: Network timeout</span>
+            <span>频率: 1d</span>
+            <span>镜像: 是</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>5.3 "待清理"(Needs Cleanup) 状态</h3>
+  <div class="analysis">
+    <strong>现状：</strong>同步项有 <code>dirty</code> 标志，当修改了危险字段（branch、mirror、exclude_patterns 等）后置为 true，旧路径存储在 <code>dirty_old_path</code>。<br>
+    <strong>语义：</strong>"待清理"意味着同步项配置已变更，旧的本地文件路径不再使用，需要清理旧文件。<br>
+    <strong>方案：</strong>明确文案 + 提供清理操作入口。清理时机：下次同步时自动清理旧路径文件；或用户手动触发清理。
+  </div>
+  <div class="cross">当前清理是自动的——下次同步时新路径生效，旧路径标记为孤儿。但用户看到"待清理"badge 会困惑。建议：改为"配置已变更"文案，并在同步项旁显示"立即生效"按钮，点击后触发一次同步来清理旧文件。</div>
+</div>
+
+<!-- ========== Section 6: 全部同步项铺平管理 ========== -->
+<h2>六、全部同步项铺平管理（新栏目） <span class="label label-high">高价值</span></h2>
+
+<div class="section">
+  <div class="analysis">
+    <strong>现状：</strong>同步项只能在仓库抽屉中按仓库查看。无法跨仓库查看所有同步项。<br>
+    <strong>方案：</strong>新增"同步项"标签页，铺平展示所有同步项，支持按渡口/仓库/大小/状态/类型筛选和排序。<br>
+    <strong>实现：</strong>复用 <code>api.listSyncItems()</code>（不传 repo_id），前端新增 SyncItemsView 组件。
+  </div>
+  <div class="cross">这是最有价值的新增功能。跨仓库管理同步项是高频场景。筛选维度建议：渡口、仓库、类型(source/release)、状态、大小范围。快捷操作：暂停/恢复、编辑、删除（仅记录/含文件）、立即同步。</div>
+
+  <h3>效果图：同步项铺平管理</h3>
+  <div class="mockup">
+    <div class="mockup-header">新增"同步项"标签页</div>
+    <div class="mockup-body">
+      <div class="tabs">
+        <div class="tab">仓库</div>
+        <div class="tab active">同步项</div>
+        <div class="tab">渡口</div>
+        <div class="tab">存储</div>
+        <div class="tab">设置</div>
+      </div>
+      <div class="toolbar">
+        <input class="search-input" placeholder="搜索同步项...">
+        <select class="select"><option>全部渡口</option><option>dock-01</option><option>dock-02</option></select>
+        <select class="select"><option>全部类型</option><option>source</option><option>release</option></select>
+        <select class="select"><option>全部状态</option><option>已同步</option><option>部分同步</option><option>失败</option><option>待清理</option></select>
+        <select class="select"><option>全部大小</option><option>&lt;100MB</option><option>100MB-1GB</option><option>1GB-10GB</option><option>&gt;10GB</option></select>
+        <button class="btn btn-primary btn-sm">+ 添加同步项</button>
+      </div>
+      <table class="flat-table">
+        <thead>
+          <tr>
+            <th>类型</th><th>分支/标签</th><th>仓库</th><th>渡口</th><th>状态</th><th>大小</th><th>最后同步</th><th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="badge badge-platform">source</span></td>
+            <td>main</td>
+            <td>RepoHarbor</td>
+            <td>dock-01</td>
+            <td><span class="status-dot dot-synced"></span>已同步</td>
+            <td>3.2 GB</td>
+            <td>09-09 14:30</td>
+            <td><button class="action-btn btn-sm">↻</button> <button class="action-btn btn-sm">✎</button> <button class="action-btn danger btn-sm">✕</button></td>
+          </tr>
+          <tr>
+            <td><span class="badge badge-platform" style="background:#bc8c8f22;color:#bc8c8f;border-color:#bc8c8f44;">release</span></td>
+            <td>latest</td>
+            <td>RepoHarbor</td>
+            <td>dock-01</td>
+            <td><span class="status-dot dot-failed"></span>失败</td>
+            <td>1.8 GB</td>
+            <td>09-09 14:28</td>
+            <td><button class="action-btn btn-sm">↻</button> <button class="action-btn btn-sm">✎</button> <button class="action-btn danger btn-sm">✕</button></td>
+          </tr>
+          <tr>
+            <td><span class="badge badge-platform">source</span></td>
+            <td>dev</td>
+            <td>rust-lang/rust</td>
+            <td>dock-02</td>
+            <td><span class="status-dot dot-synced"></span>已同步</td>
+            <td>0.8 GB</td>
+            <td>09-08 10:15</td>
+            <td><button class="action-btn btn-sm">↻</button> <button class="action-btn btn-sm">✎</button> <button class="action-btn danger btn-sm">✕</button></td>
+          </tr>
+          <tr>
+            <td><span class="badge badge-platform">source</span></td>
+            <td>main</td>
+            <td>towerbird/core</td>
+            <td>dock-01</td>
+            <td><span class="badge badge-dirty">配置已变更</span></td>
+            <td>2.1 GB</td>
+            <td>09-07 18:00</td>
+            <td><button class="action-btn btn-sm">↻</button> <button class="action-btn btn-sm">✎</button> <button class="action-btn danger btn-sm">✕</button></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ========== Summary ========== -->
+<h2>汇总：优先级与建议</h2>
+<div class="section">
+  <table class="flat-table">
+    <thead><tr><th>设想</th><th>价值</th><th>建议</th><th>交叉审视要点</th></tr></thead>
+    <tbody>
+      <tr><td>按渡口筛选</td><td><span class="label label-high">高</span></td><td>做。下拉筛选器</td><td>渡口多时用下拉不用 Tab</td></tr>
+      <tr><td>搜索范围扩展</td><td><span class="label label-medium">中</span></td><td>做。增加 platform + dock name 匹配</td><td>仓库数 &lt;200 时客户端足够</td></tr>
+      <tr><td>表头排序</td><td><span class="label label-high">高</span></td><td>做。表头可点击排序</td><td>状态列排序语义需定义</td></tr>
+      <tr><td>分页 vs 滚动</td><td><span class="label label-low">低</span></td><td>保持滚动 + sticky 表头</td><td>仓库数通常 &lt;100，无需分页</td></tr>
+      <tr><td>每行更多信息</td><td><span class="label label-high">高</span></td><td>做。增加同步项数/平台/协议</td><td>用紧凑 badge，窄屏隐藏低优先列</td></tr>
+      <tr><td>点击热区划分</td><td><span class="label label-high">高</span></td><td>做。状态/大小用 Popover</td><td>行空白区仍可点击打开抽屉</td></tr>
+      <tr><td>快捷操作按钮</td><td><span class="label label-high">高</span></td><td>做。hover 显示编辑/删除/同步</td><td>停止按钮仅在有同步任务时显示</td></tr>
+      <tr><td>编辑仓库属性</td><td><span class="label label-medium">中</span></td><td>做。支持修改 URL/protocol</td><td>修改 URL 需影响预览</td></tr>
+      <tr><td>删除仓库</td><td><span class="label label-high">高</span></td><td>做。API 已存在，补前端入口</td><td>需级联删除同步项 + 影响提示</td></tr>
+      <tr><td>默认分支自动查询</td><td><span class="label label-high">高</span></td><td>做。新增 branches API</td><td>私有仓库需认证，结果可缓存</td></tr>
+      <tr><td>抽屉紧凑展示</td><td><span class="label label-medium">中</span></td><td>做。改为紧凑行 + 展开详情</td><td>兼顾信息密度和交互</td></tr>
+      <tr><td>"待清理"状态澄清</td><td><span class="label label-medium">中</span></td><td>做。改文案为"配置已变更"</td><td>提供"立即生效"按钮触发同步</td></tr>
+      <tr><td>同步项铺平管理</td><td><span class="label label-high">高</span></td><td>做。新增标签页</td><td>最有价值的新增功能</td></tr>
+    </tbody>
+  </table>
+</div>
+
+</body>
+</html>
