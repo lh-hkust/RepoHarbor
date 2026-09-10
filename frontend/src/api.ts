@@ -9,6 +9,7 @@ import type {
   StorageOverview, StorageTrendPoint, StorageByPlatformItem, StorageTopRepoItem,
   DockListItem, RepositoryListItem,
   DiskUsageResponse,
+  DashboardSummary,
 } from './domain';
 
 const BASE = '/api';
@@ -235,4 +236,6 @@ export const api = {
   getConfig: () => req<any>('/config'),
   importConfig: (json: string) => req('/config/import', { method: 'POST', body: JSON.stringify({ json }) }),
   exportConfig: () => req<any>('/config/export'),
+
+  getDashboardSummary: () => req<DashboardSummary>('/dashboard/summary'),
 };
