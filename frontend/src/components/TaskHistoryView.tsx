@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { useConfig } from '../context/ConfigContext';
 import type { SyncTask, DockSnapshot } from '../domain';
+import { InteractivePath } from './InteractivePath';
 
 const ERROR_CATEGORIES = ['', 'network', 'auth', 'not_found', 'git_error', 'api_rate_limit', 'unknown'] as const;
 
@@ -177,7 +178,7 @@ export function TaskHistoryView() {
                       {(() => {
                         const snap = parseDockSnapshot(task.dock_snapshot);
                         if (!snap) return t('pathMayDiffer');
-                        return snap.root_path;
+                        return <InteractivePath path={snap.root_path} />;
                       })()}
                     </td>
                   </tr>
