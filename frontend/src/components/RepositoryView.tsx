@@ -24,7 +24,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
   const [taskProgress, setTaskProgress] = useState<Map<string, TaskEvent>>(new Map());
   const [activeTaskIds, setActiveTaskIds] = useState<Map<string, string>>(new Map());
   const eventSourceRefs = useRef<Map<string, EventSource>>(new Map());
-  const [, setAllSyncItems] = useState<SyncItem[]>([]);
+  const [allSyncItems, setAllSyncItems] = useState<SyncItem[]>([]);
   const [showMoveMenu, setShowMoveMenu] = useState<string | null>(null);
   const [targetDockId, setTargetDockId] = useState('');
   const [moveMode, setMoveMode] = useState<'item-only' | 'with-files'>('item-only');
@@ -566,6 +566,19 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
 
   const handleDragEnd = () => {};
 
+  const getHasActiveTasks = (repoId: string) => {
+    const repoItemIds = new Set(allSyncItems.filter(i => i.repo_id === repoId).map(i => i.id));
+    for (const itemId of activeTaskIds.keys()) {
+      if (repoItemIds.has(itemId)) return true;
+    }
+    return false;
+  };
+
+  const getIsPaused = (repoId: string) => {
+    const repoItems = allSyncItems.filter(i => i.repo_id === repoId);
+    return repoItems.length > 0 && repoItems.every(i => i.paused);
+  };
+
   const handleRowDragStart = (repoId: string) => (e: React.DragEvent<HTMLTableRowElement>) => {
     handleDragStart(e, repoId);
   };
@@ -588,6 +601,8 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
           onSort={handleSort}
           onOpenDrawer={setSelectedRepo}
           onAction={handleAction}
+          getHasActiveTasks={getHasActiveTasks}
+          getIsPaused={getIsPaused}
           onDragStart={handleRowDragStart}
           onDragEnd={handleDragEnd}
         />
