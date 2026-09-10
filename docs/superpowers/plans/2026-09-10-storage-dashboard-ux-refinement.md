@@ -294,7 +294,7 @@ git commit -m "feat: reuse count_files_and_size_unbounded result to update dock 
 - Consumes: `DockRepository::update_path_size` from Task 2
 - Consumes: `paths::count_files_and_size_unbounded` from `paths.rs`
 
-- [ ] **Step 1: 在 create_dock 中添加异步预计算**
+- [x] **Step 1: 在 create_dock 中添加异步预计算**
 
 在 `crates/server/src/routes/docks.rs` 的 `create_dock` 函数中，在 `Ok(Json(dock))` 之前添加：
 
@@ -312,7 +312,7 @@ tokio::spawn(async move {
 
 注意：`state.dock_repo` 是 `Arc<dyn DockRepository>`，可以直接 clone。需要确认 `AppState` 中 `dock_repo` 的类型。
 
-- [ ] **Step 2: 在 update_dock 中添加异步预计算（仅路径变更时）**
+- [x] **Step 2: 在 update_dock 中添加异步预计算（仅路径变更时）**
 
 在 `update_dock` 函数中，当 `root_path_changed` 为 true 时，在返回响应之前添加：
 
@@ -330,12 +330,12 @@ if root_path_changed {
 }
 ```
 
-- [ ] **Step 3: 验证编译**
+- [x] **Step 3: 验证编译**
 
 Run: `cargo build`
 Expected: PASS
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add crates/server/src/routes/docks.rs
