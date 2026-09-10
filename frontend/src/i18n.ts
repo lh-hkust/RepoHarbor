@@ -486,6 +486,14 @@ export const translations = {
     dashboardViewTasks: 'View Tasks',
     dashboardError: 'Failed to load dashboard data',
     retry: 'Retry',
+    popupBlocked: 'Popup blocked. Please allow popups for this site.',
+    urlAriaLabel: 'URL link',
+    urlTooltip: 'Click to open, Ctrl+click to copy',
+    pathAriaLabel: 'Path link',
+    pathTooltip: 'Click to copy, Ctrl+click to open folder',
+    pathNotExist: 'Path does not exist',
+    pathNotAllowed: 'Path not allowed',
+    openFolderFailed: 'Failed to open folder',
   },
 
   zh: {
@@ -973,6 +981,14 @@ export const translations = {
     dashboardViewTasks: '查看任务',
     dashboardError: '加载概览数据失败',
     retry: '重试',
+    popupBlocked: '弹窗被拦截，请允许此站点的弹窗。',
+    urlAriaLabel: 'URL 链接',
+    urlTooltip: '点击打开，Ctrl+点击复制',
+    pathAriaLabel: '路径链接',
+    pathTooltip: '点击复制，Ctrl+点击打开文件夹',
+    pathNotExist: '路径不存在',
+    pathNotAllowed: '路径不允许访问',
+    openFolderFailed: '打开文件夹失败',
   },
 } as const;
 
