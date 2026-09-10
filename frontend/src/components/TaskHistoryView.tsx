@@ -110,7 +110,7 @@ export function TaskHistoryView() {
 
       <div className="main-body">
         {loading ? (
-          <div className="empty-state"><div className="empty-state-hint">Loading...</div></div>
+          <div className="empty-state"><div className="empty-state-hint">{t('loading')}</div></div>
         ) : tasks.length === 0 ? (
           <div className="empty-state">
             <div className="empty-state-title">{t('noTasks')}</div>
@@ -145,7 +145,7 @@ export function TaskHistoryView() {
                     <td className="text-mono text-xs">{task.finished_at ? new Date(task.finished_at).toLocaleString() : '—'}</td>
                     <td className="text-mono text-xs">
                       {task.status === 'running' || !task.finished_at
-                        ? 'Running...'
+                        ? t('running')
                         : (() => {
                             const ms = new Date(task.finished_at!).getTime() - new Date(task.started_at).getTime();
                             const secs = Math.floor(ms / 1000);
