@@ -1705,8 +1705,13 @@ html[data-font-size="large"] {
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-wrap: wrap;
   gap: var(--space-2);
   margin-top: var(--space-2);
+  padding: var(--space-2);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
 }
 
 .ss-trend-growth-label {
@@ -1730,6 +1735,99 @@ html[data-font-size="large"] {
   font-size: var(--font-size-sm);
   color: var(--danger);
   text-align: center;
+}
+
+/* ── Trend Mock Data Banner ── */
+.ss-trend-mock-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.5);
+  border-radius: var(--radius-sm);
+}
+
+.ss-trend-mock-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  background: rgba(245, 158, 11, 0.9);
+  color: #fff;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+}
+
+.ss-trend-mock-hint {
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+}
+
+/* ── Trend Growth Summary (absolute values) ── */
+.ss-trend-growth-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 0 var(--space-2);
+}
+
+.ss-trend-growth-item.ss-trend-growth-secondary {
+  opacity: 0.6;
+  border-left: 1px solid var(--border);
+  margin-left: var(--space-1);
+}
+
+/* ── Trend Daily Detail Table ── */
+.ss-trend-detail-table {
+  margin-top: var(--space-3);
+}
+
+.ss-trend-detail-scroll {
+  max-height: 400px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
+}
+
+.ss-trend-detail-table-inner {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-sm);
+}
+
+.ss-trend-detail-table-inner thead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface-2);
+}
+
+.ss-trend-detail-table-inner th {
+  padding: var(--space-2) var(--space-3);
+  text-align: left;
+  font-weight: var(--font-weight-bold);
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.ss-trend-detail-table-inner td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border);
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+
+.ss-trend-detail-table-inner td:first-child {
+  font-family: inherit;
+}
+
+.ss-trend-detail-table-inner tbody tr:hover {
+  background: var(--surface-2);
 }
 
 /* ── Platform Table ── */
