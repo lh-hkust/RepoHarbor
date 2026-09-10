@@ -375,6 +375,13 @@ impl SyncItemRepository for SyncItemRepo {
         Ok(())
     }
 
+    async fn list_all(&self) -> Result<Vec<SyncItem>, DbError> {
+        let rows = sync_item::Entity::find()
+            .all(&self.db)
+            .await?;
+        Ok(rows.into_iter().map(entity_to_sync_item).collect())
+    }
+
     async fn list_with_frequency(&self) -> Result<Vec<SyncItem>, DbError> {
         let enabled_docks: Vec<String> = dock::Entity::find()
             .filter(dock::Column::SchedulerEnabled.eq(true))
