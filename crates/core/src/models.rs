@@ -201,6 +201,7 @@ pub struct SyncItem {
     pub dirty: bool,
     pub dirty_old_path: Option<String>,
     pub storage_size: i64,
+    pub paused: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -439,6 +440,7 @@ pub struct ItemPatch {
     #[serde(default, with = "double_option")]
     pub local_path_override: Option<Option<String>>,
     pub sync_frequency: Option<String>,
+    pub paused: Option<bool>,
 }
 
 impl ItemPatch {

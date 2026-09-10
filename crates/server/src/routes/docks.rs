@@ -685,6 +685,7 @@ pub async fn add_repo_to_dock(
             dirty: false,
             dirty_old_path: None,
             storage_size: 0,
+            paused: false,
         });
     }
 
