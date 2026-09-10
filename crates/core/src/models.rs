@@ -248,6 +248,7 @@ pub struct Settings {
     pub api_quota_threshold: u32,
     #[serde(default = "default_disk_space_threshold_gb")]
     pub disk_space_threshold_gb: u64,
+    pub default_landing_page: Option<String>,
 }
 
 fn default_log_retention_days() -> u32 {
@@ -290,6 +291,7 @@ impl Default for Settings {
             auto_start: None,
             api_quota_threshold: 5,
             disk_space_threshold_gb: 1,
+            default_landing_page: None,
         }
     }
 }

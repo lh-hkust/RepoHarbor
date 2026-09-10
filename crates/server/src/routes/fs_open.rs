@@ -59,7 +59,7 @@ pub async fn open_folder(
     let mut allowed = false;
     for item in &sync_items {
         if let Some(ref local_path) = item.local_path_override {
-            if req.path.starts_with(local_path.as_str()) {
+            if path.starts_with(std::path::Path::new(local_path)) {
                 allowed = true;
                 break;
             }
@@ -67,7 +67,7 @@ pub async fn open_folder(
     }
     if !allowed {
         for dock in &docks {
-            if req.path.starts_with(dock.root_path.as_str()) {
+            if path.starts_with(std::path::Path::new(&dock.root_path)) {
                 allowed = true;
                 break;
             }
