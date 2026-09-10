@@ -28,6 +28,7 @@ pub struct SettingsResponse {
     pub auto_start: bool,
     pub api_quota_threshold: u32,
     pub disk_space_threshold_gb: u64,
+    pub default_landing_page: Option<String>,
 }
 
 pub async fn get_settings(
@@ -82,6 +83,7 @@ pub async fn get_settings(
             .get("disk_space_threshold_gb")
             .and_then(|v| v.parse().ok())
             .unwrap_or(1),
+        default_landing_page: all.get("default_landing_page").cloned(),
     }))
 }
 
@@ -108,6 +110,7 @@ pub struct UpdateSettingsBody {
     pub auto_start: Option<bool>,
     pub api_quota_threshold: Option<u32>,
     pub disk_space_threshold_gb: Option<u64>,
+    pub default_landing_page: Option<String>,
 }
 
 pub async fn update_settings(
@@ -221,6 +224,9 @@ pub async fn update_settings(
             .set("disk_space_threshold_gb", &v.to_string())
             .await?;
     }
+    if let Some(v) = body.default_landing_page {
+        state.settings_repo.set("default_landing_page", &v).await?;
+    }
     let all = state.settings_repo.get_all().await?;
     {
         let mut settings = state.settings.write().unwrap();
@@ -269,6 +275,7 @@ pub async fn update_settings(
             .get("disk_space_threshold_gb")
             .and_then(|v| v.parse().ok())
             .unwrap_or(1);
+        settings.default_landing_page = all.get("default_landing_page").cloned();
     }
     Ok(Json(serde_json::json!({"status": "ok"})))
 }
