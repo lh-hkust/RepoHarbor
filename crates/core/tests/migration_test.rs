@@ -34,6 +34,7 @@ async fn test_migration_creates_all_tables() {
         "run_logs",
         "schedules",
         "settings",
+        "storage_snapshots",
         "sync_items",
         "sync_tasks",
     ];
