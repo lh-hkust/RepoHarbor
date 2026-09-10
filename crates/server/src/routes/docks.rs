@@ -41,7 +41,9 @@ pub async fn create_dock(
         })
         .await
         .unwrap_or((0, 0));
-        let _ = dock_repo.update_path_size(&dock_id, size as i64, files as i64).await;
+        if let Err(e) = dock_repo.update_path_size(&dock_id, size as i64, files as i64).await {
+            tracing::warn!("Failed to update path_size for dock {}: {e}", dock_id);
+        }
     });
 
     let needs_patch = req.default_proxy.is_some()
@@ -377,7 +379,9 @@ pub async fn update_dock(
             })
             .await
             .unwrap_or((0, 0));
-            let _ = dock_repo.update_path_size(&dock_id, size as i64, files as i64).await;
+            if let Err(e) = dock_repo.update_path_size(&dock_id, size as i64, files as i64).await {
+                tracing::warn!("Failed to update path_size for dock {}: {e}", dock_id);
+            }
         });
     }
 
