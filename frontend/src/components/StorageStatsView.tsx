@@ -343,7 +343,7 @@ function OverviewTab({
           <div className="ss-stat-card">
             <StatIcon type="size" />
             <div className="ss-stat-card-body">
-              <span className="ss-stat-label">程序数据</span>
+              <span className="ss-stat-label">{t('storageProgramData')}</span>
               <span className="ss-stat-value">{formatSize(overview?.program_data_size ?? 0)}</span>
             </div>
           </div>
@@ -401,7 +401,7 @@ function OverviewTab({
 
       {programDataSize > 0 && (
         <div className="ss-cache-section">
-          <h3 className="ss-section-heading">程序数据</h3>
+          <h3 className="ss-section-heading">{t('storageProgramData')}</h3>
           <div className="ss-cache-card">
             <div className="ss-cache-info">
               <div className="ss-cache-stat">
@@ -544,7 +544,7 @@ function OverviewTab({
             <h3 className="ss-section-heading">{t('storageTopRepos')}</h3>
             {topRepos.length > 5 && (
               <button className="ss-expand-link" onClick={() => setShowAllRepos(!showAllRepos)}>
-                {showAllRepos ? '收起' : '查看全部'}
+                {showAllRepos ? t('storageCollapseAll') : t('storageViewAll')}
               </button>
             )}
           </div>
@@ -599,7 +599,7 @@ function OverviewTab({
             <h3 className="ss-section-heading">{t('settingsDocks')}</h3>
             {stats.docks.length > 5 && (
               <button className="ss-expand-link" onClick={() => setShowAllDocks(!showAllDocks)}>
-                {showAllDocks ? '收起' : '展开全部'}
+                {showAllDocks ? t('storageCollapseAll') : t('storageExpandAll')}
               </button>
             )}
           </div>
@@ -859,7 +859,7 @@ function DockDrillDown({
         <div className="ss-skeleton" style={{ height: '200px' }} />
       ) : repos.length === 0 ? (
         <div className="ss-empty-state">
-          <p className="ss-empty-text">暂无同步项数据</p>
+          <p className="ss-empty-text">{t('storageNoSyncItems')}</p>
         </div>
       ) : (
         <div className="ss-top-repos-list">
@@ -872,7 +872,7 @@ function DockDrillDown({
                   <span className="ss-top-repo-name">{repo.repo_owner}/{repo.repo_name}</span>
                   {repo.last_synced_at && (
                     <span className="ss-top-repo-meta">
-                      <span className="ss-top-repo-dock">最近同步: {new Date(repo.last_synced_at).toLocaleDateString()}</span>
+                      <span className="ss-top-repo-dock">{t('storageLastSync')}: {new Date(repo.last_synced_at).toLocaleDateString()}</span>
                     </span>
                   )}
                 </div>
@@ -890,7 +890,7 @@ function DockDrillDown({
                     <span className="ss-top-repo-stat-value">{formatSize(repo.release_size)}</span>
                   </div>
                   <div className="ss-top-repo-stat">
-                    <span className="ss-top-repo-stat-label">最近同步</span>
+                    <span className="ss-top-repo-stat-label">{t('storageLastSync')}</span>
                     <span className="ss-top-repo-stat-value">
                       {repo.last_synced_at ? new Date(repo.last_synced_at).toLocaleDateString() : '—'}
                     </span>
