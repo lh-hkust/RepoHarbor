@@ -414,9 +414,7 @@ export const translations = {
 
     // Storage dashboard tabs
     storageTabOverview: 'Overview',
-    storageTabRanking: 'Ranking',
     storageTabTrend: 'Trend',
-    storageTabPlatform: 'Platform',
     storageProgramDataSize: 'Program Data',
     storageDockPathSize: 'Dock Path Size',
     storageSyncItemsSize: 'Sync Items Size',
@@ -468,6 +466,20 @@ export const translations = {
     storagePlatformTitle: 'Storage by Platform',
     storageRankingTitle: 'Top Repositories',
     storagePlatformClickHint: 'Click a platform to see repositories',
+    storageProgramData: 'Program Data',
+    storageExpandAll: 'Expand All',
+    storageCollapseAll: 'Collapse',
+    storageViewAll: 'View All',
+    storageNoSyncItems: 'No sync item data',
+    storageLastSync: 'Last Sync',
+    storageTrendMockData: 'Mock Data',
+    storageTrendGlobal: 'Global',
+    storageTrendByDock: 'By Dock',
+    storageTrendByRepo: 'By Repo',
+    storagePartitionRatio: 'Partition Ratio',
+    storageDataSource: 'Data Source',
+    storageDataSourceDB: 'Database',
+    storageDataSourceFallback: 'Real-time',
   },
 
   zh: {
@@ -883,9 +895,7 @@ export const translations = {
 
     // 存储看板标签页
     storageTabOverview: '概览',
-    storageTabRanking: '排名',
     storageTabTrend: '趋势',
-    storageTabPlatform: '平台',
     storageProgramDataSize: '程序数据',
     storageDockPathSize: 'Dock 路径占用',
     storageSyncItemsSize: '同步项占用',
@@ -937,6 +947,20 @@ export const translations = {
     storagePlatformTitle: '按平台统计',
     storageRankingTitle: '仓库排行',
     storagePlatformClickHint: '点击平台查看仓库',
+    storageProgramData: '程序数据',
+    storageExpandAll: '展开全部',
+    storageCollapseAll: '收起',
+    storageViewAll: '查看全部',
+    storageNoSyncItems: '暂无同步项数据',
+    storageLastSync: '最近同步',
+    storageTrendMockData: '模拟数据',
+    storageTrendGlobal: '全局',
+    storageTrendByDock: '按渡口',
+    storageTrendByRepo: '按仓库',
+    storagePartitionRatio: '占同分区比例',
+    storageDataSource: '数据来源',
+    storageDataSourceDB: '数据库',
+    storageDataSourceFallback: '实时计算',
   },
 } as const;
 
