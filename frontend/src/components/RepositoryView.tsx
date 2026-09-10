@@ -643,7 +643,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                           </span>
                           {getStateBadge(item)}
                           <span>{formatSize(item.storage_size)}</span>
-                          {item.source_path && <InteractiveUrl url={item.source_path} />}
+                          {item.source_path && <InteractivePath path={item.source_path} />}
                           {item.local_path_override && <InteractivePath path={item.local_path_override} />}
                           {item.last_synced_at && <span>{t('lastSynced')}: {new Date(item.last_synced_at).toLocaleString()}</span>}
                           {item.mirror && <span className="badge badge-neutral">{t('mirror')}</span>}
