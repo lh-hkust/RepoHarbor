@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
-  PieChart, Pie, Cell, Tooltip,
+  PieChart, Pie, Cell, Tooltip, Legend,
   AreaChart, Area, XAxis, YAxis, CartesianGrid,
   BarChart, Bar,
 } from 'recharts';
@@ -349,6 +349,26 @@ function OverviewTab({
         </div>
       </div>
 
+      {/* Section 2.5: 源码/制品分类汇总 */}
+      <div className="ss-source-release-summary">
+        <div className="ss-source-release-card">
+          <div className="ss-source-release-header">
+            <span className="ss-source-release-dot" style={{ background: theme.colors[0] }} />
+            <span className="ss-source-release-title">{t('sourceSize')}</span>
+          </div>
+          <div className="ss-source-release-value">{formatSize(stats.sync_items_size.source_size)}</div>
+          <div className="ss-source-release-count">{t('storageSourceCount')}: {stats.sync_items_size.source_count}</div>
+        </div>
+        <div className="ss-source-release-card">
+          <div className="ss-source-release-header">
+            <span className="ss-source-release-dot" style={{ background: theme.colors[1] }} />
+            <span className="ss-source-release-title">{t('releaseSize')}</span>
+          </div>
+          <div className="ss-source-release-value">{formatSize(stats.sync_items_size.release_size)}</div>
+          <div className="ss-source-release-count">{t('storageReleaseCount')}: {stats.sync_items_size.release_count}</div>
+        </div>
+      </div>
+
       {/* Section 3: 缓存/程序数据 */}
       {diskUsage?.cache && (
         <div className="ss-cache-section">
@@ -458,13 +478,14 @@ function OverviewTab({
                 />
                 <Tooltip
                   contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}
-                  formatter={(value: any) => formatSize(Number(value))}
+                  formatter={(value: any, name: any) => [formatSize(Number(value)), name]}
                 />
-                <Bar dataKey="total_size" name={t('storagePlatformTotalSize')} radius={[0, 4, 4, 0]} onClick={(data: any) => handlePlatformClick(data.platform)} cursor="pointer">
-                  {platformData.map((item, index) => (
-                    <Cell key={index} fill={selectedPlatform === item.platform ? 'var(--accent)' : theme.colors[index % theme.colors.length]} />
-                  ))}
-                </Bar>
+                <Legend
+                  wrapperStyle={{ fontSize: 12, paddingTop: 8 }}
+                  formatter={(value: string) => <span style={{ color: theme.textColor }}>{value}</span>}
+                />
+                <Bar dataKey="source_size" name={t('sourceSize')} stackId="a" fill={theme.colors[0]} radius={[0, 4, 4, 0]} onClick={(data: any) => handlePlatformClick(data.platform)} cursor="pointer" />
+                <Bar dataKey="release_size" name={t('releaseSize')} stackId="a" fill={theme.colors[1]} radius={[0, 4, 4, 0]} onClick={(data: any) => handlePlatformClick(data.platform)} cursor="pointer" />
               </BarChart>
             )}
           </div>
