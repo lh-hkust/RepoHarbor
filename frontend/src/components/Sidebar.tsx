@@ -118,7 +118,7 @@ export function Sidebar() {
             <span>{t('schedulerItemsScheduled').replace('{count}', String(schedulerStatus.items_with_schedule))}</span>
           </button>
         )}
-        <button className="lang-toggle" onClick={() => setLang(lang === 'en' ? 'zh' : 'en')} title={lang === 'en' ? '切换到中文' : 'Switch to English'}>
+        <button className="lang-toggle" onClick={() => setLang(lang === 'en' ? 'zh' : 'en')} title={lang === 'en' ? t('switchToChinese') : t('switchToEnglish')}>
           <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" style={{ flexShrink: 0 }}>
             <path d="M8 0a8 8 0 100 16A8 8 0 008 0zM1.5 8a6.5 6.5 0 1113 0 6.5 6.5 0 01-13 0z" />
             <path d="M8 1.5c-1.7 0-3.2 2.3-3.5 5.5h7C11.2 3.8 9.7 1.5 8 1.5zm-3.5 7c.3 3.2 1.8 5.5 3.5 5.5s3.2-2.3 3.5-5.5h-7z" />

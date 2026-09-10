@@ -491,7 +491,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     return <Navigate to="/settings/program" replace />;
   }
 
-  if (!settings) return <div className="main-body">Loading...</div>;
+  if (!settings) return <div className="main-body">{t('loading')}</div>;
 
   return (
     <>
