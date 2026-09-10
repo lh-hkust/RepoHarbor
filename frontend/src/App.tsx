@@ -26,7 +26,7 @@ function AppInner() {
       <main className="main-content">
         <Routes>
           <Route path="/" element={<RootRedirect />} />
-          <Route path="/dashboard" element={<DashboardView onToast={setToast} />} />
+          <Route path="/dashboard" element={<DashboardView />} />
           <Route path="/repositories" element={<RepositoryView onToast={setToast} />} />
           <Route path="/tasks" element={<TaskHistoryView />} />
           <Route path="/settings" element={<SettingsView onToast={setToast} />}>
