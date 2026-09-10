@@ -2,9 +2,12 @@ import { useConfig } from '../context/ConfigContext';
 
 export function InteractiveUrl({ url }: { url: string }) {
   const { t } = useConfig();
+  const isSafeUrl = /^https?:\/\//i.test(url);
+  const safeHref = isSafeUrl ? url : '#';
 
   const handleClick = (e: React.MouseEvent) => {
     e.preventDefault();
+    if (!isSafeUrl) return;
     const win = window.open(url, '_blank', 'noopener,noreferrer');
     if (!win) {
       alert(t('popupBlocked'));
@@ -15,10 +18,7 @@ export function InteractiveUrl({ url }: { url: string }) {
     const isModifier = e.metaKey || (!navigator.userAgent.includes('Mac') && e.ctrlKey);
     if (isModifier) {
       e.preventDefault();
-      navigator.clipboard.writeText(url).then(() => {
-      }).catch(() => {
-        fetch('/api/clipboard', { method: 'POST', body: JSON.stringify({ text: url }), headers: { 'Content-Type': 'application/json' } });
-      });
+      navigator.clipboard.writeText(url).catch(() => {});
     }
   };
 
@@ -29,15 +29,13 @@ export function InteractiveUrl({ url }: { url: string }) {
       if (!win) alert(t('popupBlocked'));
     } else if (e.key === 'Enter' && e.shiftKey) {
       e.preventDefault();
-      navigator.clipboard.writeText(url).catch(() => {
-        fetch('/api/clipboard', { method: 'POST', body: JSON.stringify({ text: url }), headers: { 'Content-Type': 'application/json' } });
-      });
+      navigator.clipboard.writeText(url).catch(() => {});
     }
   };
 
   return (
     <a
-      href={url}
+      href={safeHref}
       target="_blank"
       rel="noopener noreferrer"
       onClick={(e) => {
