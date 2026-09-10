@@ -2,6 +2,8 @@
 comet_change: git-platform-abstraction
 role: technical-design
 canonical_spec: openspec
+archived-with: 2026-09-10-git-platform-abstraction
+status: final
 ---
 
 # Design Doc: Git 平台层抽象

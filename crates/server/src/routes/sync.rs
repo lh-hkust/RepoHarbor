@@ -28,7 +28,7 @@ pub async fn preview(
             .get(item_id)
             .await?
             .ok_or_else(|| ApiError::NotFound(format!("Item {} not found", item_id)))?;
-        if item.current_state != "idle" {
+        if item.current_state != "idle" && item.current_state != "error" {
             return Err(ApiError::Conflict("正在同步中".to_string()));
         }
     }
