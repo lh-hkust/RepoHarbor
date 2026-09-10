@@ -369,91 +369,93 @@ function OverviewTab({
         </div>
       </div>
 
-      {/* Section 3: 缓存/程序数据 */}
-      {diskUsage?.cache && (
-        <div className="ss-cache-section">
-          <h3 className="ss-section-heading">{t('storageCacheDir')}</h3>
-          <div className="ss-cache-card">
-            <div className="ss-cache-info">
-              <div className="ss-cache-stat">
-                <span className="ss-cache-label">{t('storageCacheSize')}</span>
-                <span className="ss-cache-value">{formatSize(stats.cache_size)}</span>
-              </div>
-              <div className="ss-cache-stat">
-                <span className="ss-cache-label">{t('storageUsed')}</span>
-                <span className="ss-cache-value">{formatSize(diskUsage.cache.used_bytes)}</span>
-              </div>
-              <div className="ss-cache-stat">
-                <span className="ss-cache-label">{t('storageAvailable')}</span>
-                <span className="ss-cache-value">{formatSize(diskUsage.cache.available_bytes)}</span>
-              </div>
-              <div className="ss-cache-stat">
-                <span className="ss-cache-label">{t('diskUsageTotal')}</span>
-                <span className="ss-cache-value">{formatSize(diskUsage.cache.total_bytes)}</span>
-              </div>
-            </div>
-            <div className="ss-cache-bar-section">
-              {cachePartitionPercent > 0 && (
-                <div className="ss-cache-partition-info">
-                  {t('storageDiskUsage')}: {cachePartitionPercent.toFixed(1)}%
+      {/* Section 3: 缓存/程序数据 (2-3 column grid) */}
+      <div className="ss-info-cards-grid">
+        {diskUsage?.cache && (
+          <div className="ss-cache-section">
+            <h3 className="ss-section-heading">{t('storageCacheDir')}</h3>
+            <div className="ss-cache-card">
+              <div className="ss-cache-info">
+                <div className="ss-cache-stat">
+                  <span className="ss-cache-label">{t('storageCacheSize')}</span>
+                  <span className="ss-cache-value">{formatSize(stats.cache_size)}</span>
                 </div>
-              )}
-              <div className="ss-usage-bar-header">
-                <span className="ss-usage-label">{t('storageDiskUsage')}</span>
-                <span className="ss-usage-percent" style={{ color: cacheUsedPercent > 90 ? 'var(--danger)' : cacheUsedPercent > 75 ? 'var(--warning)' : 'var(--accent)' }}>
-                  {Math.round(cacheUsedPercent)}%
-                </span>
+                <div className="ss-cache-stat">
+                  <span className="ss-cache-label">{t('storageUsed')}</span>
+                  <span className="ss-cache-value">{formatSize(diskUsage.cache.used_bytes)}</span>
+                </div>
+                <div className="ss-cache-stat">
+                  <span className="ss-cache-label">{t('storageAvailable')}</span>
+                  <span className="ss-cache-value">{formatSize(diskUsage.cache.available_bytes)}</span>
+                </div>
+                <div className="ss-cache-stat">
+                  <span className="ss-cache-label">{t('diskUsageTotal')}</span>
+                  <span className="ss-cache-value">{formatSize(diskUsage.cache.total_bytes)}</span>
+                </div>
               </div>
-              <div className="ss-usage-bar-track ss-cache-bar-track">
-                <div
-                  className="ss-usage-bar-fill"
-                  style={{
-                    width: `${cacheUsedPercent}%`,
-                    background: cacheUsedPercent > 90 ? 'var(--danger)' : cacheUsedPercent > 75 ? 'var(--warning)' : 'var(--accent)',
-                  }}
-                />
+              <div className="ss-cache-bar-section">
+                {cachePartitionPercent > 0 && (
+                  <div className="ss-cache-partition-info">
+                    {t('storageDiskUsage')}: {cachePartitionPercent.toFixed(1)}%
+                  </div>
+                )}
+                <div className="ss-usage-bar-header">
+                  <span className="ss-usage-label">{t('storageDiskUsage')}</span>
+                  <span className="ss-usage-percent" style={{ color: cacheUsedPercent > 90 ? 'var(--danger)' : cacheUsedPercent > 75 ? 'var(--warning)' : 'var(--accent)' }}>
+                    {Math.round(cacheUsedPercent)}%
+                  </span>
+                </div>
+                <div className="ss-usage-bar-track ss-cache-bar-track">
+                  <div
+                    className="ss-usage-bar-fill"
+                    style={{
+                      width: `${cacheUsedPercent}%`,
+                      background: cacheUsedPercent > 90 ? 'var(--danger)' : cacheUsedPercent > 75 ? 'var(--warning)' : 'var(--accent)',
+                    }}
+                  />
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {programDataSize > 0 && (
-        <div className="ss-cache-section">
-          <h3 className="ss-section-heading">{t('storageProgramData')}</h3>
-          <div className="ss-cache-card">
-            <div className="ss-cache-info">
-              <div className="ss-cache-stat">
-                <span className="ss-cache-label">{t('storageTotalSize')}</span>
-                <span className="ss-cache-value">{formatSize(programDataSize)}</span>
-              </div>
-              <div className="ss-cache-stat">
-                <span className="ss-cache-label">{t('diskUsageTotal')}</span>
-                <span className="ss-cache-value">{diskUsage ? formatSize(diskUsage.total_bytes) : '—'}</span>
-              </div>
-            </div>
-            <div className="ss-cache-bar-section">
-              {programDataPercent > 0 && (
-                <div className="ss-cache-partition-info">
-                  {t('storageDiskUsage')}: {programDataPercent.toFixed(1)}%
+        {programDataSize > 0 && (
+          <div className="ss-cache-section">
+            <h3 className="ss-section-heading">{t('storageProgramData')}</h3>
+            <div className="ss-cache-card">
+              <div className="ss-cache-info">
+                <div className="ss-cache-stat">
+                  <span className="ss-cache-label">{t('storageTotalSize')}</span>
+                  <span className="ss-cache-value">{formatSize(programDataSize)}</span>
                 </div>
-              )}
-              <div className="ss-usage-bar-header">
-                <span className="ss-usage-label">{t('storageDiskUsage')}</span>
-                <span className="ss-usage-percent" style={{ color: 'var(--accent)' }}>
-                  {Math.round(programDataPercent)}%
-                </span>
+                <div className="ss-cache-stat">
+                  <span className="ss-cache-label">{t('diskUsageTotal')}</span>
+                  <span className="ss-cache-value">{diskUsage ? formatSize(diskUsage.total_bytes) : '—'}</span>
+                </div>
               </div>
-              <div className="ss-usage-bar-track ss-cache-bar-track">
-                <div
-                  className="ss-usage-bar-fill"
-                  style={{ width: `${programDataPercent}%`, background: 'var(--accent)' }}
-                />
+              <div className="ss-cache-bar-section">
+                {programDataPercent > 0 && (
+                  <div className="ss-cache-partition-info">
+                    {t('storageDiskUsage')}: {programDataPercent.toFixed(1)}%
+                  </div>
+                )}
+                <div className="ss-usage-bar-header">
+                  <span className="ss-usage-label">{t('storageDiskUsage')}</span>
+                  <span className="ss-usage-percent" style={{ color: 'var(--accent)' }}>
+                    {Math.round(programDataPercent)}%
+                  </span>
+                </div>
+                <div className="ss-usage-bar-track ss-cache-bar-track">
+                  <div
+                    className="ss-usage-bar-fill"
+                    style={{ width: `${programDataPercent}%`, background: 'var(--accent)' }}
+                  />
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       {/* Section 4: 平台分布 */}
       {platformData.length > 0 && (
@@ -1149,6 +1151,16 @@ export function StorageStatsView() {
     }
   };
 
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await api.triggerStorageSnapshot();
+    } catch {
+      // ignore snapshot errors, still refresh data
+    }
+    await fetchOverviewData();
+  };
+
   const handleDockClick = (dockId: string, dockName: string) => {
     setDrillDownDock({ id: dockId, name: dockName });
   };
@@ -1206,7 +1218,7 @@ export function StorageStatsView() {
             diskUsage={diskUsage}
             t={t}
             theme={theme}
-            onRefresh={fetchOverviewData}
+            onRefresh={handleRefresh}
             refreshing={refreshing}
             onDockClick={handleDockClick}
             platformData={prefetchedPlatform}
