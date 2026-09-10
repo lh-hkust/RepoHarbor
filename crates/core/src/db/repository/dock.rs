@@ -1,4 +1,5 @@
 use async_trait::async_trait;
+use sea_orm::sea_query::Expr;
 use sea_orm::*;
 
 use crate::db::entity::dock;
@@ -125,6 +126,21 @@ impl DockRepository for DockRepo {
     async fn remove_all_repos(&self, dock_id: &str) -> Result<(), DbError> {
         dock_repository::Entity::delete_many()
             .filter(dock_repository::Column::DockId.eq(dock_id))
+            .exec(&self.db)
+            .await?;
+        Ok(())
+    }
+
+    async fn update_path_size(
+        &self,
+        id: &str,
+        path_size: i64,
+        path_files_count: i64,
+    ) -> Result<(), DbError> {
+        dock::Entity::update_many()
+            .col_expr(dock::Column::PathSize, Expr::value(path_size))
+            .col_expr(dock::Column::PathFilesCount, Expr::value(path_files_count))
+            .filter(dock::Column::Id.eq(id))
             .exec(&self.db)
             .await?;
         Ok(())
