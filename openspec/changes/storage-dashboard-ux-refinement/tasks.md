@@ -16,8 +16,8 @@
 
 > **注意**：`storage_snapshots` 表和 `GET /api/stats/storage-trend` API 已存在（来自 `storage-dashboard-redesign` change），无需新建。
 
-- [ ] 3.1 编写独立脚本 `scripts/generate-mock-trend.rs`（在 `Cargo.toml` 中配置为独立 `[[bin]]` target，脚本 `Cargo.toml` 中单独添加 `rand` 依赖，当前主 crate 无 `rand`）：读取当前真实存储数据作为基准，为**每个 dock** 和**全局**（dock_id=NULL）各生成 30 天快照记录，按每日 0.5%-2% 随机增长率递减，随机插入 2-3 个异常点，支持 `--seed` 参数，使用 `INSERT OR REPLACE` 或先清除旧数据再插入以避免唯一索引冲突，验证运行后 DB 中有 30×(dock数+1) 条记录
-- [ ] 3.2 验证 `cargo build` 不编译脚本代码进 server 二进制，`stats.rs` 中无任何模拟数据生成逻辑
+- [x] 3.1 编写独立脚本 `scripts/generate-mock-trend.rs`（在 `Cargo.toml` 中配置为独立 `[[bin]]` target，脚本 `Cargo.toml` 中单独添加 `rand` 依赖，当前主 crate 无 `rand`）：读取当前真实存储数据作为基准，为**每个 dock** 和**全局**（dock_id=NULL）各生成 30 天快照记录，按每日 0.5%-2% 随机增长率递减，随机插入 2-3 个异常点，支持 `--seed` 参数，使用 `INSERT OR REPLACE` 或先清除旧数据再插入以避免唯一索引冲突，验证运行后 DB 中有 30×(dock数+1) 条记录
+- [x] 3.2 验证 `cargo build` 不编译脚本代码进 server 二进制，`stats.rs` 中无任何模拟数据生成逻辑
 
 ## 4. 前端：Tab 合并与布局重构（D1, D2, D8, D9, D10, D11）
 
