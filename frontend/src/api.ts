@@ -8,7 +8,7 @@ import type {
   StorageStats, StorageAnalysisResponse,
   StorageOverview, StorageTrendPoint, StorageByPlatformItem, StorageTopRepoItem,
   DockListItem, RepositoryListItem,
-  DiskUsageResponse,
+  DiskUsageResponse, DeletePreview,
 } from './domain';
 
 const BASE = '/api';
@@ -64,7 +64,7 @@ export const api = {
   deleteRepository: (id: string, deleteFiles?: boolean) =>
     req(`/repositories/${id}?${deleteFiles ? 'delete_files=true' : ''}`, { method: 'DELETE' }),
   getDeletePreview: (repoId: string) =>
-    req<any>(`/repositories/${repoId}/delete-preview`),
+    req<DeletePreview>(`/repositories/${repoId}/delete-preview`),
 
   // Dock-Repository association
   addRepoToDock: (dockId: string, repoId: string, createDefaultSyncItems?: boolean) =>
