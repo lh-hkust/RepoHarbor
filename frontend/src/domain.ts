@@ -11,6 +11,10 @@ export interface RepositoryListItem {
   repo_created_at: string | null; repo_updated_at: string | null;
   created_at: string;
   total_size: number;
+  sync_item_count: number;
+  dock_names: string[];
+  aggregated_status: string;
+  has_dirty_items: boolean;
 }
 
 export interface Dock {
@@ -79,6 +83,7 @@ export interface SyncItem {
   current_state: string;
   dirty: boolean;
   storage_size: number;
+  paused: boolean;
   created_at: string; updated_at: string;
 }
 
