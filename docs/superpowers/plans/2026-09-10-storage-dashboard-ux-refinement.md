@@ -434,7 +434,7 @@ git commit -m "feat: stats API reads from DB with fallback + data_source field"
 - Consumes: `docks` 表（已存在）
 - Produces: 30×(dock数+1) 条 `storage_snapshots` 记录
 
-- [ ] **Step 1: 创建 scripts/Cargo.toml**
+- [x] **Step 1: 创建 scripts/Cargo.toml**
 
 ```toml
 [package]
@@ -454,7 +454,7 @@ rand = "0.8"
 clap = { version = "4", features = ["derive"] }
 ```
 
-- [ ] **Step 2: 编写脚本**
+- [x] **Step 2: 编写脚本**
 
 创建 `scripts/generate-mock-trend.rs`，逻辑：
 1. 解析 `--seed` 和 `--db` 参数
@@ -466,7 +466,7 @@ clap = { version = "4", features = ["derive"] }
 7. 先 DELETE 旧数据，再 INSERT 新数据
 8. 为每个 dock_id（含 NULL 全局）各生成 30 条记录
 
-- [ ] **Step 3: 注册到 workspace**
+- [x] **Step 3: 注册到 workspace**
 
 修改根 `Cargo.toml`，在 `members` 中添加 `"scripts"`：
 
@@ -474,7 +474,7 @@ clap = { version = "4", features = ["derive"] }
 members = ["crates/core", "crates/server", "crates/desktop", "scripts"]
 ```
 
-- [ ] **Step 4: 验证脚本编译且不污染 server**
+- [x] **Step 4: 验证脚本编译且不污染 server**
 
 Run: `cargo build -p generate-mock-trend`
 Expected: PASS
@@ -482,7 +482,7 @@ Expected: PASS
 Run: `cargo build -p repoharbor-server`
 Expected: PASS，server 二进制不包含脚本代码
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add scripts/ Cargo.toml
