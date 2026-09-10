@@ -26,6 +26,12 @@
 - **THEN** 页面返回到仓库页
 - **AND** 地址栏更新为 `/#/repositories`
 
+#### Scenario: 无效 URL 路径重定向
+
+- **WHEN** 用户访问 `/#/nonexistent` 或其他未注册的一级路径
+- **THEN** 浏览器重定向到默认入口页面
+- **AND** 不显示错误页面
+
 ### Requirement: 二级 tab URL 路由
 
 系统 SHALL 为页面内的 tab 切换分配 URL 子路径，范式为 `/#/page/sub-page`。
@@ -40,6 +46,34 @@
 
 - **WHEN** 用户在浏览器地址栏输入 `http://localhost:8080/#/storage-stats/ranking`
 - **THEN** 应用直接加载存储统计页的排行 tab
+
+#### Scenario: 无效 tab 路径回退
+
+- **WHEN** 用户访问 `/#/settings/invalid-tab` 或其他未注册的二级路径
+- **THEN** 页面回退到该一级页面的默认 tab
+- **AND** 不显示错误页面
+
+### Requirement: URL query parameter 范式
+
+系统 SHALL 支持 URL query parameter 传递页面状态（如筛选条件、定位标识），范式为 `/#/page?key=value`。
+
+#### Scenario: 筛选状态 URL 参数
+
+- **WHEN** 用户从 Dashboard 点击失败数量
+- **THEN** 浏览器导航到 `/#/repositories?filter=failed`
+- **AND** 仓库列表页加载时读取 `filter` 参数并自动应用筛选
+
+#### Scenario: 任务定位 URL 参数
+
+- **WHEN** 用户从 Dashboard 点击某条近期任务
+- **THEN** 浏览器导航到 `/#/tasks?task_id=xxx`
+- **AND** 任务历史页加载时滚动定位到该任务记录
+
+#### Scenario: query parameter 持久化
+
+- **WHEN** 用户在仓库列表页手动切换筛选条件
+- **THEN** 地址栏 query parameter 实时更新
+- **AND** 用户可通过书签保存当前筛选状态
 
 ### Requirement: 默认入口重定向
 
@@ -56,6 +90,12 @@
 - **WHEN** 用户在设置中将默认入口改为"仓库列表"
 - **AND** 用户访问根路径 `/#/`
 - **THEN** 浏览器重定向到 `/#/repositories`
+
+#### Scenario: 无效默认入口值 fallback
+
+- **WHEN** `default_landing_page` 设置值为无效页面名（如手动篡改）
+- **AND** 用户访问根路径 `/#/`
+- **THEN** 浏览器重定向到 `/#/dashboard`（硬编码默认值）
 
 ### Requirement: 路由兼容桌面版
 
