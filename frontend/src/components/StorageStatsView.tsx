@@ -484,8 +484,8 @@ function OverviewTab({
                   wrapperStyle={{ fontSize: 12, paddingTop: 8 }}
                   formatter={(value: string) => <span style={{ color: theme.textColor }}>{value}</span>}
                 />
-                <Bar dataKey="source_size" name={t('sourceSize')} stackId="a" fill={theme.colors[0]} radius={[0, 4, 4, 0]} onClick={(data: any) => handlePlatformClick(data.platform)} cursor="pointer" />
-                <Bar dataKey="release_size" name={t('releaseSize')} stackId="a" fill={theme.colors[1]} radius={[0, 4, 4, 0]} onClick={(data: any) => handlePlatformClick(data.platform)} cursor="pointer" />
+                <Bar dataKey="source_size" name={t('sourceSize')} stackId="a" fill={theme.colors[0]} radius={[0, 6, 6, 0]} onClick={(data: any) => handlePlatformClick(data.platform)} cursor="pointer" />
+                <Bar dataKey="release_size" name={t('releaseSize')} stackId="a" fill={theme.colors[1]} radius={[0, 6, 6, 0]} onClick={(data: any) => handlePlatformClick(data.platform)} cursor="pointer" />
               </BarChart>
             )}
           </div>
