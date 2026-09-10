@@ -6,7 +6,9 @@ import type {
   ClassifyResponse, ConfigPreviewResult, LogCleanupFilter,
   PlatformQuota, Platform,
   StorageStats, StorageAnalysisResponse,
+  StorageOverview, StorageTrendPoint, StorageByPlatformItem, StorageTopRepoItem,
   DockListItem, RepositoryListItem,
+  DiskUsageResponse,
 } from './domain';
 
 const BASE = '/api';
@@ -186,6 +188,47 @@ export const api = {
     if (params?.dock_id) qs.set('dock_id', params.dock_id);
     const query = qs.toString();
     return req<StorageAnalysisResponse>(`/stats/storage-analysis${query ? `?${query}` : ''}`);
+  },
+
+  getStorageOverview: () =>
+    req<StorageOverview>('/stats/storage-overview'),
+
+  getStorageTrend: (days?: number, dockId?: string) => {
+    const qs = new URLSearchParams();
+    if (days) qs.set('days', String(days));
+    if (dockId) qs.set('dock_id', dockId);
+    const query = qs.toString();
+    return req<StorageTrendPoint[]>(`/stats/storage-trend${query ? `?${query}` : ''}`);
+  },
+
+  getStorageByPlatform: (dockId?: string) => {
+    const qs = dockId ? `?dock_id=${encodeURIComponent(dockId)}` : '';
+    return req<StorageByPlatformItem[]>(`/stats/storage-by-platform${qs}`);
+  },
+
+  getStorageTopRepos: (limit?: number, dockId?: string) => {
+    const qs = new URLSearchParams();
+    if (limit) qs.set('limit', String(limit));
+    if (dockId) qs.set('dock_id', dockId);
+    const query = qs.toString();
+    return req<StorageTopRepoItem[]>(`/stats/storage-top-repos${query ? `?${query}` : ''}`);
+  },
+
+  triggerStorageSnapshot: async () => {
+    const res = await fetch(`${BASE}/stats/storage-snapshot`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ error: res.statusText }));
+      throw new Error(err.error || res.statusText);
+    }
+  },
+
+  // Disk usage
+  getDiskUsage: (dockId?: string) => {
+    const qs = dockId ? `?dock_id=${encodeURIComponent(dockId)}` : '';
+    return req<DiskUsageResponse>(`/disk-usage${qs}`);
   },
 
   // Config (unchanged)

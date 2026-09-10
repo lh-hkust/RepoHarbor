@@ -7,7 +7,7 @@ TBD - created by archiving change core-sync-engine. Update Purpose after archive
 
 ### Requirement: Auto-sync repository
 
-系统 SHALL 在用户触发同步操作时自动执行仓库同步，无需用户逐次确认文件变更。
+系统 SHALL 在用户触发同步操作时自动执行仓库同步，无需用户逐次确认文件变更。同步完成后系统 SHALL 更新 sync_items 表的 last_status、last_synced_at、last_commit，并 SHALL 遍历同步项目标路径计算存储大小并更新 `storage_size` 字段。
 
 #### Scenario: Normal auto-sync
 
@@ -16,12 +16,21 @@ TBD - created by archiving change core-sync-engine. Update Purpose after archive
 - **AND** 变更中不存在异常情况（大规模删除、许可证变更）
 - **THEN** 系统自动执行 shallow clone、文件对比、写入目标目录
 - **AND** 同步完成后更新 sync_items 表的 last_status、last_synced_at、last_commit
+- **AND** 同步完成后遍历目标路径计算总大小并更新 storage_size 字段
 
 #### Scenario: Subdirectory auto-sync
 
 - **WHEN** 用户对一个 directory 类型的同步项触发同步（sourcePath 不为空）
 - **THEN** 系统执行 `git clone --depth 1 --filter=blob:none --sparse --branch <branch>` 后执行 `git sparse-checkout set --no-cone <source_path>`
 - **AND** 仅同步指定子目录的文件到目标位置
+- **AND** 同步完成后遍历目标路径计算总大小并更新 storage_size 字段
+
+#### Scenario: Storage size update after failed sync
+
+- **WHEN** 同步任务以失败状态结束
+- **AND** 目标路径中已有部分文件写入
+- **THEN** 系统 SHALL 仍然遍历目标路径并更新 storage_size 字段
+- **AND** storage_size 反映当前目标路径的实际占用大小
 
 ### Requirement: Mirror mode deletion
 
@@ -246,3 +255,31 @@ TBD - created by archiving change core-sync-engine. Update Purpose after archive
 - **WHEN** 退避重试已执行 3 次仍收到限流响应
 - **THEN** 系统返回 `SyncError::ApiRateLimit` 错误
 - **AND** 错误信息包含配额恢复时间
+
+### Requirement: 同步前磁盘空间检查
+
+系统 SHALL 在同步引擎的 clone 阶段（写入 cache 目录前）和 apply 阶段（写入目标目录前）分别检查对应磁盘的剩余空间。空间不足时 SHALL 中止同步并返回 `disk_space` 类别错误，错误信息包含所需空间和剩余空间。
+
+#### Scenario: clone 阶段磁盘空间检查
+
+- **WHEN** 同步引擎进入 clone 阶段，准备将源仓库克隆到 cache 目录
+- **THEN** 系统检查 cache 目录所在磁盘的剩余空间
+- **AND** 剩余空间不足时中止同步并返回 `disk_space` 错误
+
+#### Scenario: apply 阶段磁盘空间检查
+
+- **WHEN** 同步引擎进入 apply 阶段，准备将文件写入目标目录
+- **THEN** 系统检查目标目录所在磁盘的剩余空间
+- **AND** 剩余空间不足时中止同步并返回 `disk_space` 错误
+
+#### Scenario: 磁盘空间充足正常同步
+
+- **WHEN** 同步引擎在 clone 和 apply 阶段检查磁盘空间
+- **AND** 剩余空间充足
+- **THEN** 系统正常执行同步流程，不产生额外错误
+
+#### Scenario: 非 GitHub 仓库跳过 clone 阶段磁盘空间检查
+
+- **WHEN** 同步引擎进入 clone 阶段，且仓库平台不是 GitHub
+- **THEN** 系统跳过 clone 阶段磁盘空间检查
+- **AND** 仅在 apply 阶段执行磁盘空间检查

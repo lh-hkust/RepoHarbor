@@ -1,126 +1,58 @@
-# Task 3 Report: Storage Analysis API Endpoint
+# Task Group 3 Report: Backend API — All New Endpoints + Refactor
 
-## What I Implemented
+## Summary
 
-### Task 3.1 — Storage Analysis API Endpoint
+Implemented all 5 backend API tasks (Tasks 3-7) for the storage dashboard feature.
 
-**Backend (Rust):**
+## Tasks Completed
 
-1. **`crates/core/src/models.rs`** — Added 3 new result structs:
-   - `DockStorageBreakdown` — aggregated storage by dock
-   - `RepoStorageBreakdown` — aggregated storage by repository
-   - `DockRepoStorageBreakdown` — aggregated storage by dock+repo combination
+### Task 7 (BREAKING): Refactor `GET /api/stats/storage`
+- Restructured response to use nested `DockPathSize`, `SyncItemsSize` inside `DockStorageStats` and `StorageStatsResponse`
+- Added `total_repos` field
+- Dropped old field aliases (no backward compatibility)
 
-2. **`crates/core/src/repository.rs`** — Added 3 new trait methods to `SyncItemRepository`:
-   - `get_storage_breakdown_by_dock(dock_id: Option<&str>)` → `Vec<DockStorageBreakdown>`
-   - `get_storage_breakdown_by_repo(dock_id: Option<&str>)` → `Vec<RepoStorageBreakdown>`
-   - `get_storage_breakdown_by_dock_repo(dock_id: Option<&str>)` → `Vec<DockRepoStorageBreakdown>`
+### Task 3: `GET /api/stats/storage-overview`
+- Returns disk usage, program data size, cache size
+- Uses existing `get_disk_usage()` and `count_files_and_size_unbounded()`
 
-3. **`crates/core/src/db/repository/sync_item.rs`** — Implemented the 3 new methods:
-   - Added `DockBreakdownResult`, `RepoBreakdownResult`, `DockRepoBreakdownResult` `FromQueryResult` structs
-   - `get_storage_breakdown_by_dock`: LEFT JOIN docks ↔ sync_items, GROUP BY dock, optional `WHERE d.id = ?`
-   - `get_storage_breakdown_by_repo`: LEFT JOIN git_repositories ↔ sync_items, GROUP BY repo, optional `WHERE si.dock_id = ?`
-   - `get_storage_breakdown_by_dock_repo`: INNER JOIN sync_items → docks + git_repositories, GROUP BY dock+repo, optional `WHERE si.dock_id = ?`
-   - **Note**: Used `r.repo` (not `r.name`) for the repo name column, matching the actual `git_repositories` table schema
+### Task 4: Snapshot Collection System
+- New `crates/server/src/snapshot.rs` module with `collect_snapshot()` and `spawn_snapshot_task()`
+- `POST /api/stats/storage-snapshot` — triggers snapshot, returns 409 if already in progress
+- `GET /api/stats/storage-trend` — returns historical snapshots with growth rate calculation
+- Growth rate: 36-hour staleness check, divide-by-zero protection, anomaly detection (>10% change → null)
+- Snapshot scheduling: midnight-aligned, daily interval, `tokio::select!` shutdown
+- RAII `SnapshotGuard` with Drop trait ensures `snapshot_in_progress` flag is reset
 
-4. **`crates/server/src/routes/stats.rs`** — Added:
-   - Response types: `StorageAnalysisGlobal`, `StorageAnalysisDockItem`, `StorageAnalysisRepoItem`, `StorageAnalysisDockRepoItem`
-   - Query params: `StorageAnalysisQuery` with `group_by` and `dock_id`
-   - Handler: `get_storage_analysis` — dispatches to appropriate repository method based on `group_by` param
+### Task 5: `GET /api/stats/storage-by-platform`
+- Raw SQL JOINs across `sync_item`, `git_repository`, `dock` tables
+- Added `get_storage_by_platform()` to `SyncItemRepository` trait
+- Returns `PlatformStorageBreakdown` with per-platform size/count breakdown
 
-5. **`crates/server/src/routes/mod.rs`** — Registered route: `/api/stats/storage-analysis`
+### Task 6: `GET /api/stats/storage-top-repos`
+- Raw SQL with ORDER BY + LIMIT
+- Added `get_storage_top_repos()` to `SyncItemRepository` trait
+- Supports `limit` query parameter (10/20/50, default 10)
+- Returns `TopRepoStorageBreakdown` with repo/dock/platform details
 
-### Task 3.2 — Frontend API Types
+## Files Modified
 
-6. **`frontend/src/domain.ts`** — Added TypeScript interfaces:
-   - `StorageAnalysisGlobal`, `StorageAnalysisDockItem`, `StorageAnalysisRepoItem`, `StorageAnalysisDockRepoItem`
-   - `StorageAnalysisResponse` union type
+| File | Change |
+|------|--------|
+| `crates/server/src/state.rs` | Added `storage_snapshot_repo` field, updated `create_repos()` and both `AppState::new()` paths |
+| `crates/core/src/models.rs` | Added `PlatformStorageBreakdown` and `TopRepoStorageBreakdown` structs |
+| `crates/core/src/repository.rs` | Added `get_storage_by_platform` and `get_storage_top_repos` to `SyncItemRepository` trait |
+| `crates/core/src/db/repository/sync_item.rs` | Implemented new trait methods with raw SQL + FromQueryResult structs |
+| `crates/server/src/routes/stats.rs` | Complete rewrite: refactored structs + 5 new handlers |
+| `crates/server/src/snapshot.rs` | **New file**: `collect_snapshot`, `spawn_snapshot_task`, `SnapshotGuard` |
+| `crates/server/src/lib.rs` | Added `pub mod snapshot;` |
+| `crates/server/src/routes/mod.rs` | Registered 5 new routes |
+| `crates/server/src/main.rs` | Spawn snapshot task at startup |
+| `crates/server/src/scheduler_loop.rs` | Added `snapshot_in_progress` check |
+| `crates/server/tests/stats_test.rs` | Complete rewrite with updated + new tests |
+| 14 other test files | Added `storage_snapshot_repo` field to AppState construction |
+| `crates/server/tests/platform_fixup.rs` | Added `storage_snapshot_repo` field to AppState construction |
 
-7. **`frontend/src/api.ts`** — Added `getStorageAnalysis` function with `group_by` and `dock_id` params
+## Verification
 
-### Pre-existing Compilation Fixes
-
-Fixed compilation errors in the server crate that were present at commit f2a1e37:
-- **`crates/server/src/routes/items.rs`**: Added `..Default::default()` to `ItemFilter` construction; added `storage_size: 0` to test `SyncItem` construction
-- **`crates/server/src/routes/docks.rs`**: Added `..Default::default()` to 5 `ItemFilter` constructions
-- **`crates/server/src/scheduler_loop.rs`**: Added `storage_size: 0` to test `SyncItem` construction
-- **`crates/server/tests/stats_test.rs`**: Added `quota_tracker` to `InMemoryTaskManager::new()` call and `AppState` construction
-- **`frontend/dist/index.html`**: Created placeholder file for RustEmbed compilation
-
-## TDD Evidence
-
-### RED Phase
-
-Command: `cargo check -p repoharbor-core --tests`
-
-Output:
-```
-error[E0046]: not all trait items implemented, missing: `get_storage_breakdown_by_dock`, `get_storage_breakdown_by_repo`, `get_storage_breakdown_by_dock_repo`
-error: could not compile `repoharbor-core` (lib) due to 1 previous error; 1 warning emitted
-error: could not compile `repoharbor-core` (lib test) due to 1 previous error; 1 warning emitted
-```
-
-Failure was expected because the trait methods were declared but not yet implemented in `SyncItemRepo`.
-
-### GREEN Phase
-
-Command: `cargo test -p repoharbor-core --lib -- sync_item::tests`
-
-Output:
-```
-test db::repository::sync_item::tests::test_storage_breakdown_derives ... ok
-test db::repository::sync_item::tests::test_item_filter_size_fields ... ok
-test db::repository::sync_item::tests::test_storage_size_field_default ... ok
-test db::repository::sync_item::tests::test_update_status_with_storage_size ... ok
-test db::repository::sync_item::tests::test_get_storage_breakdown ... ok
-test db::repository::sync_item::tests::test_get_repo_sizes ... ok
-test db::repository::sync_item::tests::test_get_dock_sizes ... ok
-test db::repository::sync_item::tests::test_get_storage_breakdown_all ... ok
-test db::repository::sync_item::tests::test_update_status_without_storage_size ... ok
-test db::repository::sync_item::tests::test_get_storage_breakdown_by_repo ... ok
-test db::repository::sync_item::tests::test_get_storage_breakdown_by_dock_repo_with_filter ... ok
-test db::repository::sync_item::tests::test_get_storage_breakdown_by_dock_with_filter ... ok
-test db::repository::sync_item::tests::test_get_storage_breakdown_by_dock ... ok
-test db::repository::sync_item::tests::test_get_storage_breakdown_by_dock_repo ... ok
-test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 78 filtered out
-```
-
-Command: `cargo test -p repoharbor-server --test stats_test`
-
-Output:
-```
-test test_global_stats_empty ... ok
-test test_global_stats_with_dock ... ok
-test test_single_dock_stats_not_found ... ok
-test test_single_dock_stats ... ok
-test test_storage_analysis_by_dock_repo ... ok
-test test_storage_analysis_by_dock ... ok
-test test_storage_analysis_by_dock_with_filter ... ok
-test test_storage_analysis_global ... ok
-test test_storage_analysis_by_repo ... ok
-test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured
-```
-
-Full workspace test suite: All tests passing (0 failures).
-
-## Files Changed
-
-1. `crates/core/src/models.rs` — Added 3 new structs
-2. `crates/core/src/repository.rs` — Added 3 trait methods
-3. `crates/core/src/db/repository/sync_item.rs` — Added 3 `FromQueryResult` structs, 3 method implementations, 6 tests, 2 test helpers
-4. `crates/server/src/routes/stats.rs` — Added 4 response types, query struct, handler
-5. `crates/server/src/routes/mod.rs` — Registered new route
-6. `crates/server/src/routes/items.rs` — Fixed pre-existing compilation (ItemFilter, SyncItem)
-7. `crates/server/src/routes/docks.rs` — Fixed pre-existing compilation (ItemFilter)
-8. `crates/server/src/scheduler_loop.rs` — Fixed pre-existing compilation (SyncItem)
-9. `crates/server/tests/stats_test.rs` — Fixed pre-existing compilation (quota_tracker), added 5 new tests
-10. `frontend/src/domain.ts` — Added 5 TypeScript types
-11. `frontend/src/api.ts` — Added `getStorageAnalysis` function
-12. `frontend/dist/index.html` — Created placeholder for RustEmbed
-
-## Self-Review Findings
-
-- **Column name correction**: The task brief mentioned `r.name` for the git_repositories table, but the actual column is `r.repo`. Used `r.repo as repo_name` in SQL queries.
-- **dock_repository SQL**: Used INNER JOIN (not CROSS JOIN) per the task brief's revised SQL, which only returns dock+repo combinations that have sync_items.
-- **Pre-existing fixes**: The server crate had compilation errors from Phase 1 changes (missing `storage_size` field, missing `ItemFilter` fields, missing `quota_tracker`). These were fixed to enable the new feature to compile.
-- **No overbuilding**: Only implemented what was specified in the task brief.
+- `cargo build -p repoharbor-server` — **PASS** (only pre-existing warnings in core crate)
+- `cargo test` — **ALL PASS** (415+ tests, 0 failures, 3 ignored)

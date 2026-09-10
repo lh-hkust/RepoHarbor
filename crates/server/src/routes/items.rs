@@ -428,7 +428,7 @@ mod tests {
             id: "repo-1".to_string(),
             url: "https://github.com/owner/repo".to_string(),
             protocol: "https".to_string(),
-            platform: "github".to_string(),
+            platform: repoharbor_core::platform::detection::detect_platform("https://github.com/owner/repo", &[]).unwrap_or_else(|_| "github".to_string()),
             owner: "owner".to_string(),
             repo: "repo".to_string(),
             repo_created_at: None,
