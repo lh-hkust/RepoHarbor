@@ -486,7 +486,7 @@ export const translations = {
     syncItemsCount: '{count} sync items',
     taskRecordsCount: '{count} task records',
     configChanged: 'Config Changed',
-    alsoDeleteFiles: 'Also delete local files',
+    total: 'Total',
   },
 
   zh: {
@@ -974,7 +974,7 @@ export const translations = {
     syncItemsCount: '{count} 个同步项',
     taskRecordsCount: '{count} 条任务记录',
     configChanged: '配置已变更',
-    alsoDeleteFiles: '同时删除本地文件',
+    total: '总计',
   },
 } as const;
 

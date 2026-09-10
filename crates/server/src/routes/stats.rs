@@ -130,8 +130,8 @@ pub async fn get_storage_stats(
         });
     }
     let mut file_counts: Vec<(u64, u64)> = Vec::new();
-    while let Some(res) = file_count_tasks.join().await {
-        file_counts.push(res.unwrap_or((0, 0)));
+    while let Some(res) = file_count_tasks.join_next().await {
+        file_counts.push(res.unwrap_or((0u64, 0u64)));
     }
 
     for (i, dock) in docks.iter().enumerate() {
