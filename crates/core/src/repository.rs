@@ -60,6 +60,7 @@ pub trait SyncItemRepository: Send + Sync {
         commit: Option<&str>,
         storage_size: Option<i64>,
     ) -> Result<(), DbError>;
+    async fn list_all(&self) -> Result<Vec<SyncItem>, DbError>;
     async fn list_with_frequency(&self) -> Result<Vec<SyncItem>, DbError>;
     async fn update_current_state(&self, id: &str, state: &str) -> Result<(), DbError>;
     async fn mark_dirty(&self, id: &str, old_path: Option<String>) -> Result<(), DbError>;
@@ -131,6 +132,7 @@ pub trait SyncTaskRepository: Send + Sync {
     async fn delete_by_dock(&self, dock_id: &str) -> Result<u64, DbError>;
     async fn count_by_item(&self, item_id: &str) -> Result<i64, DbError>;
     async fn count_by_dock(&self, dock_id: &str) -> Result<i64, DbError>;
+    async fn list_recent(&self, limit: u64) -> Result<Vec<SyncTask>, DbError>;
 }
 
 #[async_trait]
