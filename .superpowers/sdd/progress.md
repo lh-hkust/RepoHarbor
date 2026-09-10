@@ -3,7 +3,7 @@
 ## Tasks
 
 - [x] Task 1: Add paused field to SyncItem model and database (commit e4e5bbf, 3 tests pass)
-- [ ] Task 2: Add aggregated fields to RepositoryListItem
+- [x] Task 2: Add aggregated fields to RepositoryListItem (commit f8350ac, 7 tests pass)
 - [ ] Task 3: Add delete-preview endpoint and enhance cascade delete
 - [ ] Task 4: Update frontend types and API functions
 - [ ] Task 5: Add i18n keys
