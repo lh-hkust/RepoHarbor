@@ -6,7 +6,7 @@
 
 ## 2. 后端：DB 预计算逻辑（D5）
 
-- [ ] 2.1 在 `DockRepository` trait（`crates/core/src/repository.rs:8`）新增 `update_path_size` 方法，接收 `(dock_id, path_size, path_files_count)` 写入 DB。在同步任务完成回调（`task_manager.rs:1075`）中**复用已有的 `count_files_and_size_unbounded` 调用结果**（当前代码使用 `(_, size)` 丢弃了 file_count，改为同时获取两者），调用 `update_path_size` 写入 `docks.path_size` 和 `docks.path_files_count`，验证同步完成后 DB 中字段已更新
+- [x] 2.1 在 `DockRepository` trait（`crates/core/src/repository.rs:8`）新增 `update_path_size` 方法，接收 `(dock_id, path_size, path_files_count)` 写入 DB。在同步任务完成回调（`task_manager.rs:1075`）中**复用已有的 `count_files_and_size_unbounded` 调用结果**（当前代码使用 `(_, size)` 丢弃了 file_count，改为同时获取两者），调用 `update_path_size` 写入 `docks.path_size` 和 `docks.path_files_count`，验证同步完成后 DB 中字段已更新
 - [ ] 2.2 在 dock 创建 API（`docks.rs:25` `create_dock`）中触发异步预计算（`tokio::spawn`），不阻塞创建 API 响应，验证新建 dock 后 path_size 异步更新
 - [ ] 2.3 在 dock 路径修改 API（`docks.rs:116` `update_dock`）中触发异步预计算，验证修改路径后 path_size 异步更新
 - [ ] 2.4 修改 `get_storage_stats`（`stats.rs:59`）：dock 路径大小和文件数从 DB `docks.path_size` / `docks.path_files_count` 读取，字段为 NULL 或 0 时同步阻塞回退到实时遍历并写入 DB，`source_size` 和 `release_size` 从 `sync_items.storage_size` 按 `item_type` 聚合获取，响应添加 `data_source: "db" | "fallback"` 字段，验证 API 返回正确数据
