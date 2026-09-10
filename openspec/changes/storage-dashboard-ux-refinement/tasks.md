@@ -35,8 +35,8 @@
 
 - [x] 5.1 所有 recharts 图表统一使用 `useContainerWidth` hook 获取容器像素宽度并传入 `width` prop，移除 `ResponsiveContainer width={160}` 硬编码模式（当前代码 `StorageStatsView.tsx:229` 使用固定 `width={160}`），验证所有图表在容器内正确渲染且自适应宽度
 - [x] 5.2 确认所有包含绝对定位子元素的图表容器有 `position: relative` CSS 属性（`.ss-donut-wrapper` 已在 `theme.css:1137` 设置，其他新增图表容器需补充），验证甜甜圈中心文字相对于图定位且滚动时跟随
-- [ ] 5.3 平台分布图从饼图改为堆叠柱状图（BarChart + stacked），每个平台一根柱子分两段颜色显示 source_size 和 release_size，验证图例标注源码和制品颜色含义
-- [ ] 5.4 全局存储概览区域展示 source_size 和 release_size 分类汇总及 source_count / release_count，验证概览区域显示分类数据
+- [x] 5.3 平台分布图从饼图改为堆叠柱状图（BarChart + stacked），每个平台一根柱子分两段颜色显示 source_size 和 release_size，验证图例标注源码和制品颜色含义
+- [x] 5.4 全局存储概览区域展示 source_size 和 release_size 分类汇总及 source_count / release_count，验证概览区域显示分类数据
 - [ ] 5.5 所有矩形/条形元素（柱状图条、温度计、统计卡片）统一使用 `--radius-sm`（6px）圆角，验证全局圆角一致
 
 ## 6. 前端：趋势 Tab + 布局密度优化（D12）
