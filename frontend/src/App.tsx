@@ -7,7 +7,6 @@ import { SettingsView } from './components/SettingsView';
 import { StorageStatsView } from './components/StorageStatsView';
 import { SetupWizard } from './components/SetupWizard';
 import { Toast } from './components/Toast';
-import './styles/theme.css';
 
 function AppInner() {
   const { view, settings, docks, refresh } = useConfig();
