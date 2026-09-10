@@ -1639,6 +1639,34 @@ html[data-font-size="large"] {
   color: var(--accent-text-on-accent, #fff);
 }
 
+.ss-range-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* ── Scope Selector (Trend tab) ── */
+.ss-scope-selector {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 2px;
+}
+
+.ss-dock-select {
+  margin-left: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--font-size-sm);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text-primary);
+  cursor: pointer;
+  max-width: 180px;
+}
+
 /* ── Chart Container ── */
 .ss-chart-container {
   width: 100%;
