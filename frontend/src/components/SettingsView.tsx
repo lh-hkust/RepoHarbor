@@ -520,6 +520,16 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                     <span className="toggle-slider" />
                   </label>
                 </div>
+                <div className="form-row">
+                  <label className="form-label">{t('settingsDefaultLandingPage')}</label>
+                  <select className="select" value={settings.default_landing_page || 'dashboard'} onChange={e => handleInstantSave('default_landing_page', e.target.value)}>
+                    <option value="dashboard">{t('navDashboard')}</option>
+                    <option value="repositories">{t('navRepositories')}</option>
+                    <option value="tasks">{t('navTasks')}</option>
+                    <option value="settings">{t('navSettings')}</option>
+                    <option value="storage-stats">{t('navStorageStats')}</option>
+                  </select>
+                </div>
               </div>
 
               <div style={{ borderTop: '1px solid var(--border)', paddingTop: 'var(--space-4)' }}>

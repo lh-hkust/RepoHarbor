@@ -223,6 +223,7 @@ export const translations = {
 
     // Issue 13: Settings reorganization
     settingsProgram: 'Program',
+    settingsDefaultLandingPage: 'Default landing page',
     settingsAppearance: 'Appearance',
     fontSize: 'Font Size',
     fontSizeSmall: 'Small',
@@ -709,6 +710,7 @@ export const translations = {
 
     // Issue 13: Settings reorganization
     settingsProgram: '程序',
+    settingsDefaultLandingPage: '默认入口页面',
     settingsAppearance: '外观',
     fontSize: '字体大小',
     fontSizeSmall: '小',
