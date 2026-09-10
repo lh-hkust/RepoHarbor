@@ -5,7 +5,7 @@ use sea_orm::*;
 use crate::db::entity::dock;
 use crate::db::entity::sync_item;
 use crate::error::DbError;
-use crate::models::{ItemFilter, ItemPatch, NewSyncItem, ReleaseFilter, StorageBreakdown, SyncItem, DockStorageBreakdown, RepoStorageBreakdown, DockRepoStorageBreakdown, PlatformStorageBreakdown, TopRepoStorageBreakdown};
+use crate::models::{ItemFilter, ItemPatch, NewSyncItem, ReleaseFilter, StorageBreakdown, SyncItem, DockStorageBreakdown, RepoStorageBreakdown, DockRepoStorageBreakdown, PlatformStorageBreakdown, TopRepoStorageBreakdown, RepoSummary};
 use crate::repository::SyncItemRepository;
 use std::collections::HashMap;
 
@@ -19,6 +19,15 @@ struct DockSizeResult {
 struct RepoSizeResult {
     repo_id: String,
     total: i64,
+}
+
+#[derive(FromQueryResult)]
+struct RepoSummaryResult {
+    repo_id: String,
+    total_size: i64,
+    sync_item_count: i64,
+    dock_names: String,
+    has_dirty_items: i64,
 }
 
 #[derive(FromQueryResult)]
@@ -473,6 +482,59 @@ impl SyncItemRepository for SyncItemRepo {
         Ok(map)
     }
 
+    async fn get_repo_summaries(&self) -> Result<HashMap<String, RepoSummary>, DbError> {
+        let stmt = Statement::from_sql_and_values(
+            DatabaseBackend::Sqlite,
+            r#"SELECT si.repo_id,
+                      COALESCE(SUM(si.storage_size), 0) as total_size,
+                      COUNT(*) as sync_item_count,
+                      COALESCE(GROUP_CONCAT(DISTINCT d.name), '') as dock_names,
+                      MAX(si.dirty) as has_dirty_items
+               FROM sync_items si
+               LEFT JOIN docks d ON si.dock_id = d.id
+               WHERE si.repo_id IS NOT NULL
+               GROUP BY si.repo_id"#,
+            [],
+        );
+        let rows = RepoSummaryResult::find_by_statement(stmt).all(&self.db).await?;
+
+        let status_rows = sync_item::Entity::find()
+            .filter(sync_item::Column::RepoId.is_not_null())
+            .all(&self.db)
+            .await?;
+
+        let mut status_map: HashMap<String, Vec<Option<String>>> = HashMap::new();
+        for row in &status_rows {
+            if let Some(ref repo_id) = row.repo_id {
+                status_map
+                    .entry(repo_id.clone())
+                    .or_default()
+                    .push(row.last_status.clone());
+            }
+        }
+
+        let mut summaries = HashMap::new();
+        for row in rows {
+            let dock_names: Vec<String> = if row.dock_names.is_empty() {
+                Vec::new()
+            } else {
+                row.dock_names.split(',').map(|s| s.to_string()).collect()
+            };
+            let statuses = status_map.remove(&row.repo_id).unwrap_or_default();
+            summaries.insert(
+                row.repo_id.clone(),
+                RepoSummary {
+                    total_size: row.total_size,
+                    sync_item_count: row.sync_item_count,
+                    dock_names,
+                    has_dirty_items: row.has_dirty_items != 0,
+                    item_statuses: statuses,
+                },
+            );
+        }
+        Ok(summaries)
+    }
+
     async fn get_storage_breakdown(
         &self,
         dock_id: Option<&str>,
@@ -792,6 +854,7 @@ impl SyncItemRepository for SyncItemRepo {
 mod tests {
     use super::*;
     use crate::db::migration::Migrator;
+    use crate::models::compute_aggregated_status;
     use sea_orm_migration::MigratorTrait;
 
     async fn setup_test_db() -> DatabaseConnection {
@@ -1191,5 +1254,93 @@ mod tests {
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].id, created1.id);
         assert!(!items[0].paused);
+    }
+
+    #[test]
+    fn test_compute_aggregated_status_empty() {
+        let statuses: Vec<Option<String>> = vec![];
+        assert_eq!(compute_aggregated_status(&statuses), "not_synced");
+    }
+
+    #[test]
+    fn test_compute_aggregated_status_all_success() {
+        let statuses = vec![
+            Some("success".to_string()),
+            Some("success".to_string()),
+        ];
+        assert_eq!(compute_aggregated_status(&statuses), "synced");
+    }
+
+    #[test]
+    fn test_compute_aggregated_status_any_failed() {
+        let statuses = vec![
+            Some("success".to_string()),
+            Some("failed".to_string()),
+        ];
+        assert_eq!(compute_aggregated_status(&statuses), "failed");
+    }
+
+    #[test]
+    fn test_compute_aggregated_status_mixed() {
+        let statuses = vec![
+            Some("success".to_string()),
+            Some("running".to_string()),
+        ];
+        assert_eq!(compute_aggregated_status(&statuses), "partial");
+    }
+
+    #[tokio::test]
+    async fn test_get_repo_summaries() {
+        let db = setup_test_db().await;
+        let repo = SyncItemRepo::new(db.clone());
+
+        insert_test_dock(&db, "dock-1", "Dock One").await;
+
+        let created1 = repo.create(make_new_item()).await.unwrap();
+        repo.update_status(&created1.id, "success", None, Some(500))
+            .await
+            .unwrap();
+
+        let mut item2 = make_new_item();
+        item2.item_type = "release".to_string();
+        let created2 = repo.create(item2).await.unwrap();
+        repo.update_status(&created2.id, "failed", None, Some(300))
+            .await
+            .unwrap();
+
+        let summaries = repo.get_repo_summaries().await.unwrap();
+        let s = summaries.get("repo-1").expect("repo-1 should exist");
+        assert_eq!(s.sync_item_count, 2);
+        assert_eq!(s.total_size, 800);
+        assert!(s.dock_names.contains(&"Dock One".to_string()));
+        assert!(!s.has_dirty_items);
+        assert_eq!(s.item_statuses.len(), 2);
+        assert_eq!(compute_aggregated_status(&s.item_statuses), "failed");
+    }
+
+    #[tokio::test]
+    async fn test_get_repo_summaries_dirty() {
+        let db = setup_test_db().await;
+        let repo = SyncItemRepo::new(db.clone());
+
+        insert_test_dock(&db, "dock-1", "Dock One").await;
+
+        let created = repo.create(make_new_item()).await.unwrap();
+        repo.mark_dirty(&created.id, Some("/old/path".to_string()))
+            .await
+            .unwrap();
+
+        let summaries = repo.get_repo_summaries().await.unwrap();
+        let s = summaries.get("repo-1").expect("repo-1 should exist");
+        assert!(s.has_dirty_items);
+    }
+
+    #[tokio::test]
+    async fn test_get_repo_summaries_empty() {
+        let db = setup_test_db().await;
+        let repo = SyncItemRepo::new(db);
+
+        let summaries = repo.get_repo_summaries().await.unwrap();
+        assert!(summaries.is_empty());
     }
 }
