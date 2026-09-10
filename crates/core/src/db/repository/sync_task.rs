@@ -578,4 +578,13 @@ impl SyncTaskRepository for SyncTaskRepo {
             .await? as i64;
         Ok(count)
     }
+
+    async fn list_recent(&self, limit: u64) -> Result<Vec<SyncTask>, DbError> {
+        let rows = sync_task::Entity::find()
+            .order_by_desc(sync_task::Column::CreatedAt)
+            .limit(limit)
+            .all(&self.db)
+            .await?;
+        Ok(rows.into_iter().map(entity_to_sync_task).collect())
+    }
 }
