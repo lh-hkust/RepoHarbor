@@ -51,7 +51,7 @@
 
 ## 7. 集成验证
 
-- [ ] 7.1 启动服务，运行 `scripts/generate-mock-trend --seed 42` 插入模拟趋势数据，验证 `GET /api/stats/storage-trend?days=30` 返回 30 个数据点且包含异常标注
-- [ ] 7.2 验证 `GET /api/stats/storage` 首次响应 <1 秒（DB 聚合），30 秒内二次响应 <50ms（缓存命中），`data_source` 字段正确标识数据来源
-- [ ] 7.3 前端端到端验证：2 Tab 布局、6 section 顺序、统计隐式分组、渡口列表后移 + Top-N 折叠 + 路径显示、图表正确渲染、下钻 Tab 切换重置 + 空状态、平台堆叠柱状图、趋势 Tab 双面积图 + 范围选择器（"按仓库"置灰）+ 绝对值明细 + "模拟数据"标签、全局统一圆角、"查看全部"内联展开、"刷新"按钮、i18n 翻译完整
-- [ ] 7.4 验证 `cargo build` 和 `npm run build` 均无错误
+- [x] 7.1 启动服务，运行 `scripts/generate-mock-trend --seed 42` 插入模拟趋势数据，验证 `GET /api/stats/storage-trend?days=30` 返回 30 个数据点且包含异常标注
+- [x] 7.2 验证 `GET /api/stats/storage` 首次响应 <1 秒（DB 聚合），30 秒内二次响应 <50ms（缓存命中），`data_source` 字段正确标识数据来源
+- [x] 7.3 前端端到端验证：2 Tab 布局、6 section 顺序、统计隐式分组、渡口列表后移 + Top-N 折叠 + 路径显示、图表正确渲染、下钻 Tab 切换重置 + 空状态、平台堆叠柱状图、趋势 Tab 双面积图 + 范围选择器（"按仓库"置灰）+ 绝对值明细 + "模拟数据"标签、全局统一圆角、"查看全部"内联展开、"刷新"按钮、i18n 翻译完整
+- [x] 7.4 验证 `cargo build` 和 `npm run build` 均无错误
