@@ -1,6 +1,6 @@
 # Repository List UX Optimization Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Optimize the Repository list view with 5-column table, hot zones, hover action buttons, delete cascade with preview, and sync item pause/resume scheduling.
 
@@ -36,7 +36,7 @@ base-ref: 040d6bf038b304aa04a2a5c1b3cd0da3671644e0
 **Interfaces:**
 - Produces: `SyncItem.paused: bool` field, `ItemPatch.paused: Option<bool>` field
 
-- [ ] **Step 1: Add `paused` field to SyncItem struct**
+- [x] **Step 1: Add `paused` field to SyncItem struct**
 
 In `crates/core/src/models.rs`, add `paused: bool` to the `SyncItem` struct after `storage_size`:
 
@@ -48,7 +48,7 @@ pub struct SyncItem {
 }
 ```
 
-- [ ] **Step 2: Add `paused` field to ItemPatch struct**
+- [x] **Step 2: Add `paused` field to ItemPatch struct**
 
 In `crates/core/src/models.rs`, add `paused: Option<bool>` to `ItemPatch`:
 
@@ -60,11 +60,11 @@ pub struct ItemPatch {
 }
 ```
 
-- [ ] **Step 3: Update SyncItem insert to include `paused` default false**
+- [x] **Step 3: Update SyncItem insert to include `paused` default false**
 
 In `crates/core/src/db/repository/sync_item.rs`, find the `create`/`insert` method and ensure new sync items get `paused: false`. Add `paused` to the insert active model.
 
-- [ ] **Step 4: Update `update` method to handle `paused` patch**
+- [x] **Step 4: Update `update` method to handle `paused` patch**
 
 In `crates/core/src/db/repository/sync_item.rs` ~line 257, add handling for `patch.paused`:
 
@@ -74,7 +74,7 @@ if let Some(paused) = patch.paused {
 }
 ```
 
-- [ ] **Step 5: Add database migration for `paused` column**
+- [x] **Step 5: Add database migration for `paused` column**
 
 In the database initialization or migration code, add:
 
@@ -84,12 +84,12 @@ ALTER TABLE sync_items ADD COLUMN paused BOOLEAN DEFAULT 0;
 
 Look for existing migration patterns in `crates/core/src/db/` — if there's a migration runner, add there. If schema is created on startup, add the column to the CREATE TABLE statement.
 
-- [ ] **Step 6: Verify cargo check passes**
+- [x] **Step 6: Verify cargo check passes**
 
 Run: `cargo check`
 Expected: PASS (0 errors)
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add -A && git commit -m "feat: add paused field to SyncItem model and database"
@@ -108,7 +108,7 @@ git add -A && git commit -m "feat: add paused field to SyncItem model and databa
 - Produces: `RepositoryListItem.sync_item_count: i64`, `dock_names: Vec<String>`, `aggregated_status: String`, `has_dirty_items: bool`
 - Produces: new `get_repo_summaries()` method returning a struct with all aggregated fields
 
-- [ ] **Step 1: Add fields to RepositoryListItem struct**
+- [x] **Step 1: Add fields to RepositoryListItem struct**
 
 In `crates/core/src/models.rs`, add 4 fields to `RepositoryListItem`:
 
@@ -123,7 +123,7 @@ pub struct RepositoryListItem {
 }
 ```
 
-- [ ] **Step 2: Create `RepoSummary` struct for aggregated data**
+- [x] **Step 2: Create `RepoSummary` struct for aggregated data**
 
 In `crates/core/src/models.rs`, add:
 
@@ -138,7 +138,7 @@ pub struct RepoSummary {
 }
 ```
 
-- [ ] **Step 3: Implement `get_repo_summaries()` method**
+- [x] **Step 3: Implement `get_repo_summaries()` method**
 
 In `crates/core/src/db/repository/sync_item.rs`, add a new method that returns `HashMap<String, RepoSummary>`:
 
@@ -164,7 +164,7 @@ async fn get_repo_summaries(&self) -> Result<HashMap<String, RepoSummary>, DbErr
 
 Also query `SELECT repo_id, last_status FROM sync_items WHERE repo_id IS NOT NULL` to compute `aggregated_status`.
 
-- [ ] **Step 4: Implement `compute_aggregated_status()` helper**
+- [x] **Step 4: Implement `compute_aggregated_status()` helper**
 
 In `crates/core/src/models.rs` or a utility module:
 
@@ -185,7 +185,7 @@ pub fn compute_aggregated_status(statuses: &[Option<String>]) -> String {
 }
 ```
 
-- [ ] **Step 5: Update `list_repositories` handler to use summaries**
+- [x] **Step 5: Update `list_repositories` handler to use summaries**
 
 In `crates/server/src/routes/repositories.rs`, replace `get_repo_sizes()` with `get_repo_summaries()`:
 
@@ -228,12 +228,12 @@ pub async fn list_repositories(
 }
 ```
 
-- [ ] **Step 6: Verify cargo check passes**
+- [x] **Step 6: Verify cargo check passes**
 
 Run: `cargo check`
 Expected: PASS (0 errors)
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add -A && git commit -m "feat: add aggregated fields to RepositoryListItem"
@@ -253,7 +253,7 @@ git add -A && git commit -m "feat: add aggregated fields to RepositoryListItem"
 - Produces: `GET /api/repositories/:id/delete-preview` → `{ sync_item_count, task_count, total_size }`
 - Produces: `DELETE /api/repositories/:id?delete_files=true|false` → `{ success, deleted_items, deleted_files }`
 
-- [ ] **Step 1: Add `delete_preview` handler**
+- [x] **Step 1: Add `delete_preview` handler**
 
 In `crates/server/src/routes/repositories.rs`:
 
@@ -286,7 +286,7 @@ pub async fn delete_preview(
 }
 ```
 
-- [ ] **Step 2: Add `count_by_item_ids` method to task repository**
+- [x] **Step 2: Add `count_by_item_ids` method to task repository**
 
 In the task repository trait and implementation, add:
 
@@ -296,7 +296,7 @@ async fn count_by_item_ids(&self, item_ids: &[String]) -> Result<i64, DbError>;
 
 Implementation: `SELECT COUNT(*) FROM sync_tasks WHERE sync_item_id IN (?, ?, ...)`
 
-- [ ] **Step 3: Add `list_by_repo` method if not exists**
+- [x] **Step 3: Add `list_by_repo` method if not exists**
 
 Check if `list_by_repo` already exists in the sync item repository. If not, add:
 
@@ -304,7 +304,7 @@ Check if `list_by_repo` already exists in the sync item repository. If not, add:
 async fn list_by_repo(&self, repo_id: &str) -> Result<Vec<SyncItem>, DbError>;
 ```
 
-- [ ] **Step 4: Enhance `delete_repository` handler with cascade**
+- [x] **Step 4: Enhance `delete_repository` handler with cascade**
 
 In `crates/server/src/routes/repositories.rs`, replace the simple delete:
 
@@ -364,14 +364,14 @@ pub async fn delete_repository(
 }
 ```
 
-- [ ] **Step 5: Add `delete_by_repo` and `delete_by_item_ids` methods**
+- [x] **Step 5: Add `delete_by_repo` and `delete_by_item_ids` methods**
 
 Add to the respective repositories:
 - `sync_item_repo.delete_by_repo(repo_id) -> Result<i64, DbError>`
 - `task_repo.delete_by_item_ids(item_ids) -> Result<i64, DbError>`
 - `task_repo.has_running_tasks(item_ids) -> Result<bool, DbError>`
 
-- [ ] **Step 6: Register new route**
+- [x] **Step 6: Register new route**
 
 In `crates/server/src/routes/mod.rs`, add the delete-preview route:
 
@@ -382,12 +382,12 @@ In `crates/server/src/routes/mod.rs`, add the delete-preview route:
 )
 ```
 
-- [ ] **Step 7: Verify cargo check passes**
+- [x] **Step 7: Verify cargo check passes**
 
 Run: `cargo check`
 Expected: PASS (0 errors)
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit**
 
 ```bash
 git add -A && git commit -m "feat: add delete-preview endpoint and enhance cascade delete"
@@ -405,7 +405,7 @@ git add -A && git commit -m "feat: add delete-preview endpoint and enhance casca
 - Produces: Updated `RepositoryListItem` with 4 new fields, `SyncItem` with `paused` field
 - Produces: `api.getDeletePreview(repoId)`, `api.deleteRepository(id, deleteFiles?)`
 
-- [ ] **Step 1: Update RepositoryListItem interface**
+- [x] **Step 1: Update RepositoryListItem interface**
 
 In `frontend/src/domain.ts`:
 
@@ -423,7 +423,7 @@ export interface RepositoryListItem {
 }
 ```
 
-- [ ] **Step 2: Update SyncItem interface**
+- [x] **Step 2: Update SyncItem interface**
 
 In `frontend/src/domain.ts`, add `paused: boolean;` to the `SyncItem` interface:
 
@@ -436,7 +436,7 @@ export interface SyncItem {
 }
 ```
 
-- [ ] **Step 3: Add `getDeletePreview` API function**
+- [x] **Step 3: Add `getDeletePreview` API function**
 
 In `frontend/src/api.ts`, add to the `api` object:
 
@@ -445,7 +445,7 @@ getDeletePreview: (repoId: string) =>
   req<any>(`/repositories/${repoId}/delete-preview`),
 ```
 
-- [ ] **Step 4: Update `deleteRepository` to support `delete_files` param**
+- [x] **Step 4: Update `deleteRepository` to support `delete_files` param**
 
 In `frontend/src/api.ts`, update:
 
@@ -454,12 +454,12 @@ deleteRepository: (id: string, deleteFiles?: boolean) =>
   req(`/repositories/${id}?${deleteFiles ? 'delete_files=true' : ''}`, { method: 'DELETE' }),
 ```
 
-- [ ] **Step 5: Verify TypeScript compilation**
+- [x] **Step 5: Verify TypeScript compilation**
 
 Run: `cd frontend && npx tsc --noEmit`
 Expected: PASS (0 errors)
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add -A && git commit -m "feat: update frontend types and API for repo-list-ux"
@@ -472,7 +472,7 @@ git add -A && git commit -m "feat: update frontend types and API for repo-list-u
 **Files:**
 - Modify: `frontend/src/i18n.ts`
 
-- [ ] **Step 1: Add new translation keys**
+- [x] **Step 1: Add new translation keys**
 
 In `frontend/src/i18n.ts`, add to both `en` and `zh` objects:
 
@@ -510,12 +510,12 @@ taskRecordsCount: '{count} 条任务记录',
 configChanged: '配置已变更',
 ```
 
-- [ ] **Step 2: Verify TypeScript compilation**
+- [x] **Step 2: Verify TypeScript compilation**
 
 Run: `cd frontend && npx tsc --noEmit`
 Expected: PASS (0 errors)
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add -A && git commit -m "feat: add i18n keys for repo-list-ux"
@@ -532,7 +532,7 @@ git add -A && git commit -m "feat: add i18n keys for repo-list-ux"
 - Consumes: `docks: Dock[]`, `selectedDock`, `searchQuery`, `onDockChange`, `onSearchChange`
 - Produces: Toolbar component with dock filter dropdown and search input
 
-- [ ] **Step 1: Create RepoToolbar component**
+- [x] **Step 1: Create RepoToolbar component**
 
 ```tsx
 import { useTranslation } from '../i18n';
@@ -579,12 +579,12 @@ export function RepoToolbar({ docks, selectedDock, searchQuery, onDockChange, on
 }
 ```
 
-- [ ] **Step 2: Verify TypeScript compilation**
+- [x] **Step 2: Verify TypeScript compilation**
 
 Run: `cd frontend && npx tsc --noEmit`
 Expected: PASS (0 errors)
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add -A && git commit -m "feat: create RepoToolbar component"
@@ -602,7 +602,7 @@ git add -A && git commit -m "feat: create RepoToolbar component"
 - Consumes: `repoId: string`, `onClose: () => void`
 - Uses: `api.listSyncItems({ repo_id })` for lazy loading
 
-- [ ] **Step 1: Create StatusPopover component**
+- [x] **Step 1: Create StatusPopover component**
 
 ```tsx
 import { useState, useEffect, useRef } from 'react';
@@ -671,7 +671,7 @@ export function StatusPopover({ repoId, anchorRef, onClose }: StatusPopoverProps
 }
 ```
 
-- [ ] **Step 2: Create SizePopover component**
+- [x] **Step 2: Create SizePopover component**
 
 ```tsx
 import { useState, useEffect, useRef } from 'react';
@@ -747,12 +747,12 @@ export function SizePopover({ repoId, anchorRef, onClose }: SizePopoverProps) {
 }
 ```
 
-- [ ] **Step 3: Verify TypeScript compilation**
+- [x] **Step 3: Verify TypeScript compilation**
 
 Run: `cd frontend && npx tsc --noEmit`
 Expected: PASS (0 errors)
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add -A && git commit -m "feat: create StatusPopover and SizePopover components"
@@ -769,7 +769,7 @@ git add -A && git commit -m "feat: create StatusPopover and SizePopover componen
 - Consumes: `repo: RepositoryListItem`, `onClose`, `onConfirm`
 - Uses: `api.getDeletePreview(repoId)` for impact preview
 
-- [ ] **Step 1: Create RepoDeleteModal component**
+- [x] **Step 1: Create RepoDeleteModal component**
 
 ```tsx
 import { useState, useEffect } from 'react';
@@ -839,12 +839,12 @@ export function RepoDeleteModal({ repo, onClose, onConfirm }: RepoDeleteModalPro
 }
 ```
 
-- [ ] **Step 2: Verify TypeScript compilation**
+- [x] **Step 2: Verify TypeScript compilation**
 
 Run: `cd frontend && npx tsc --noEmit`
 Expected: PASS (0 errors)
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add -A && git commit -m "feat: create RepoDeleteModal component"
@@ -861,7 +861,7 @@ git add -A && git commit -m "feat: create RepoDeleteModal component"
 - Consumes: `repo: RepositoryListItem`, `onOpenDrawer`, `onAction(action, repo)`
 - Produces: Table row with 5 columns, 3 hot zones, 3 hover action buttons
 
-- [ ] **Step 1: Create RepoRow component**
+- [x] **Step 1: Create RepoRow component**
 
 Create `frontend/src/components/RepoRow.tsx` with:
 - 5 columns: Repository (platform badge + name + owner + sync_item_count) | Dock (dock_names) | Status (aggregated_status + dirty indicator) | Size (total_size) | Actions (3 hover buttons)
@@ -872,12 +872,12 @@ Create `frontend/src/components/RepoRow.tsx` with:
 - Platform badge: text badge with color based on `repo.platform`
 - Dirty indicator: small "config changed" badge if `repo.has_dirty_items`
 
-- [ ] **Step 2: Verify TypeScript compilation**
+- [x] **Step 2: Verify TypeScript compilation**
 
 Run: `cd frontend && npx tsc --noEmit`
 Expected: PASS (0 errors)
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add -A && git commit -m "feat: create RepoRow component with hot zones and action buttons"
@@ -894,7 +894,7 @@ git add -A && git commit -m "feat: create RepoRow component with hot zones and a
 - Consumes: `repos: RepositoryListItem[]`, `sortBy`, `sortOrder`, `onSort`, `onOpenDrawer`, `onAction`
 - Produces: Table with sortable headers and RepoRow children
 
-- [ ] **Step 1: Create RepoTable component**
+- [x] **Step 1: Create RepoTable component**
 
 Create `frontend/src/components/RepoTable.tsx` with:
 - Table header with 5 columns, columns 1-4 clickable for sorting
@@ -903,12 +903,12 @@ Create `frontend/src/components/RepoTable.tsx` with:
 - Maps repos to RepoRow components
 - Empty state when repos array is empty
 
-- [ ] **Step 2: Verify TypeScript compilation**
+- [x] **Step 2: Verify TypeScript compilation**
 
 Run: `cd frontend && npx tsc --noEmit`
 Expected: PASS (0 errors)
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add -A && git commit -m "feat: create RepoTable component"
@@ -921,7 +921,7 @@ git add -A && git commit -m "feat: create RepoTable component"
 **Files:**
 - Modify: `frontend/src/components/RepositoryView.tsx` (replace inline logic with new components)
 
-- [ ] **Step 1: Refactor RepositoryView**
+- [x] **Step 1: Refactor RepositoryView**
 
 Replace the 783-line RepositoryView with a container that:
 - Renders RepoToolbar (search + dock filter + add button)
@@ -931,12 +931,12 @@ Replace the 783-line RepositoryView with a container that:
 - Keeps existing drawer logic (extracted as RepoDrawer or inline)
 - Keeps existing drag-and-drop handlers
 
-- [ ] **Step 2: Verify frontend build**
+- [x] **Step 2: Verify frontend build**
 
 Run: `cd frontend && npm run build`
 Expected: PASS (0 errors)
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add -A && git commit -m "refactor: decompose RepositoryView into focused components"
@@ -949,32 +949,32 @@ git add -A && git commit -m "refactor: decompose RepositoryView into focused com
 **Files:**
 - Modify: `frontend/src/components/RepositoryView.tsx` (action handlers)
 
-- [ ] **Step 1: Implement sync/stop action**
+- [x] **Step 1: Implement sync/stop action**
 
 In RepositoryView, add handler:
 - Sync: fetch sync items for repo, filter source-type, call `api.preview(itemIds)`
 - Stop: fetch active tasks for repo's sync items, loop `api.cancelTask(taskId)`
 
-- [ ] **Step 2: Implement pause/resume action**
+- [x] **Step 2: Implement pause/resume action**
 
 In RepositoryView, add handler:
 - Fetch sync items for repo via `api.listSyncItems({ repo_id })`
 - Loop through items and call `api.updateSyncItem(id, { paused: true/false })`
 - Refresh repo list after
 
-- [ ] **Step 3: Implement delete action**
+- [x] **Step 3: Implement delete action**
 
 In RepositoryView, add handler:
 - Open RepoDeleteModal
 - On confirm: call `api.deleteRepository(id, deleteFiles)`
 - Remove repo from list, close modal
 
-- [ ] **Step 4: Verify frontend build**
+- [x] **Step 4: Verify frontend build**
 
 Run: `cd frontend && npm run build`
 Expected: PASS (0 errors)
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add -A && git commit -m "feat: implement sync/stop, pause/resume, delete actions"
@@ -984,17 +984,17 @@ git add -A && git commit -m "feat: implement sync/stop, pause/resume, delete act
 
 ## Task 13: Backend build verification
 
-- [ ] **Step 1: Run cargo build**
+- [x] **Step 1: Run cargo build**
 
 Run: `cargo build`
 Expected: PASS (0 errors)
 
-- [ ] **Step 2: Run cargo test**
+- [x] **Step 2: Run cargo test**
 
 Run: `cargo test`
 Expected: All existing tests pass
 
-- [ ] **Step 3: Commit any fixes if needed**
+- [x] **Step 3: Commit any fixes if needed**
 
 ```bash
 git add -A && git commit -m "fix: backend build verification"
@@ -1004,17 +1004,17 @@ git add -A && git commit -m "fix: backend build verification"
 
 ## Task 14: Frontend build verification
 
-- [ ] **Step 1: Run frontend build**
+- [x] **Step 1: Run frontend build**
 
 Run: `cd frontend && npm run build`
 Expected: PASS (0 errors)
 
-- [ ] **Step 2: Run frontend type check**
+- [x] **Step 2: Run frontend type check**
 
 Run: `cd frontend && npx tsc --noEmit`
 Expected: PASS (0 errors)
 
-- [ ] **Step 3: Commit any fixes if needed**
+- [x] **Step 3: Commit any fixes if needed**
 
 ```bash
 git add -A && git commit -m "fix: frontend build verification"
