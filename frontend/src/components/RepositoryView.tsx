@@ -7,6 +7,8 @@ import { RepositoryModal } from './RepositoryModal';
 import { AddSyncItemModal } from './AddSyncItemModal';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 import { ReleaseSyncPreviewModal } from './ReleaseSyncPreviewModal';
+import { InteractiveUrl } from './InteractiveUrl';
+import { InteractivePath } from './InteractivePath';
 import { formatSize, SIZE_RANGES } from '../utils/format';
 
 export function RepositoryView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'error' }) => void }) {
@@ -565,7 +567,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                 <div className="drawer-header">
                   <div className="flex-col" style={{ gap: '2px' }}>
                     <span style={{ fontWeight: 600 }}>{selectedRepoObj.repo}</span>
-                    <span className="text-tertiary text-xs text-mono">{selectedRepoObj.url}</span>
+                    <InteractiveUrl url={selectedRepoObj.url} />
                   </div>
                   <div className="flex-row gap-2">
                     <button className="btn btn-sm" onClick={() => setShowAddSyncItem(true)}>+ {t('addSyncItem')}</button>
@@ -641,6 +643,8 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                           </span>
                           {getStateBadge(item)}
                           <span>{formatSize(item.storage_size)}</span>
+                          {item.source_path && <InteractiveUrl url={item.source_path} />}
+                          {item.local_path_override && <InteractivePath path={item.local_path_override} />}
                           {item.last_synced_at && <span>{t('lastSynced')}: {new Date(item.last_synced_at).toLocaleString()}</span>}
                           {item.mirror && <span className="badge badge-neutral">{t('mirror')}</span>}
                           {item.dirty && <span className="badge badge-warning">{t('dirtyBadge')}</span>}
