@@ -1,0 +1,19 @@
+{
+  "change": "frontend-interaction-foundation",
+  "phase": "design",
+  "mode": "compact",
+  "canonical_spec": "openspec",
+  "generated_by": "comet-handoff.sh",
+  "context_hash": "5b8125c50fbb151137737cca136384bf135ec4021d66376dc82b0666046491c0",
+  "files": [
+    { "path": "openspec/changes/frontend-interaction-foundation/proposal.md", "sha256": "d95e71f3279fa77157b9375b01e4ef8046a0ce16c06628ca214bcdba70ed1754" },
+    { "path": "openspec/changes/frontend-interaction-foundation/design.md", "sha256": "1757f5f1826ea8e25d9747566fbe2cece8b8e4fdfb8b27a0118300d77db39114" },
+    { "path": "openspec/changes/frontend-interaction-foundation/tasks.md", "sha256": "1b234979be0a4785d45f44b73467994a785cbfdedba63f29347dfdd6cac482d6" },
+    { "path": "openspec/changes/frontend-interaction-foundation/specs/config-management/spec.md", "sha256": "747563cb3952051faee982ef657c205ed8602f218f238c77483603df6c2d98db" },
+    { "path": "openspec/changes/frontend-interaction-foundation/specs/dashboard-overview/spec.md", "sha256": "cab5f33ce01fbd6e147d14668dba6fd160239c9ad5385a920c974c163f8fdd6a" },
+    { "path": "openspec/changes/frontend-interaction-foundation/specs/interactive-paths/spec.md", "sha256": "334fe823d3d68328f674d0a0e1165a704543439918f4bf4e111a1ccca09247b9" },
+    { "path": "openspec/changes/frontend-interaction-foundation/specs/runtime-settings/spec.md", "sha256": "02ec4c83ea48c269dc6a1d172111175db3d5ee1ff3b67dda1821065e9735e621" },
+    { "path": "openspec/changes/frontend-interaction-foundation/specs/url-routing/spec.md", "sha256": "b811928c1bc295b9cffef1c25baf8eab1833f3d60d7577117eb2708acd3319ee" },
+    { "path": "openspec/changes/frontend-interaction-foundation/specs/web-ui/spec.md", "sha256": "d7accefeb45916ab42c970e28437cb104b0d2cf912011119593d696a281acaaf" }
+  ]
+}

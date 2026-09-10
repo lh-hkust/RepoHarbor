@@ -22,3 +22,18 @@
 - **WHEN** 用户在设置页查看默认入口选项
 - **THEN** 选项列表包含所有一级页面（dashboard、repositories、tasks、settings、storage-stats）
 - **AND** 不包含二级 tab 或更深层级页面
+
+#### Scenario: 首次启动使用默认值
+
+- **WHEN** 系统首次启动且 settings 表中无 `default_landing_page` 键
+- **AND** 用户访问根路径
+- **THEN** 系统使用硬编码默认值 `dashboard`
+- **AND** 重定向到 `/#/dashboard`
+
+#### Scenario: 无效值 fallback
+
+- **WHEN** `default_landing_page` 存储值无效（如页面已被移除或值被手动篡改）
+- **AND** 用户访问根路径
+- **THEN** 系统回退到硬编码默认值 `dashboard`
+- **AND** 重定向到 `/#/dashboard`
+- **AND** 不抛出错误
