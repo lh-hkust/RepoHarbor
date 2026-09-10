@@ -47,6 +47,13 @@
 - **AND** 按 Enter 键
 - **THEN** 组件执行默认点击行为（URL 打开新页签 / 路径复制到剪贴板）
 
+#### Scenario: 键盘次要操作
+
+- **WHEN** 键盘用户通过 Tab 键聚焦到 InteractiveUrl 或 InteractivePath 组件
+- **AND** 按 Shift+Enter 键
+- **THEN** 组件执行次要行为（URL 复制到剪贴板 / 路径打开文件夹）
+- **AND** 行为与 Ctrl+点击（或 Cmd+点击）的次要操作一致
+
 #### Scenario: ARIA 标签描述交互行为
 
 - **WHEN** 屏幕阅读器聚焦到交互组件

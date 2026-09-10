@@ -28,7 +28,8 @@
 
 - **WHEN** 浏览器的 `navigator.clipboard` API 不可用（如非安全上下文环境）
 - **AND** 用户 Ctrl+点击复制 URL
-- **THEN** 系统 fallback 到 `document.execCommand('copy')` 或通过后端 API 间接复制
+- **THEN** 系统 fallback 到后端 API（`POST /api/clipboard`）间接复制
+- **AND** 不使用已废弃的 `document.execCommand('copy')`
 - **AND** 复制成功后显示"已复制到剪贴板"提示
 
 #### Scenario: URL 含特殊字符
@@ -67,7 +68,8 @@
 
 - **WHEN** 浏览器的 `navigator.clipboard` API 不可用
 - **AND** 用户点击复制本地路径
-- **THEN** 系统 fallback 到 `document.execCommand('copy')` 或通过后端 API 间接复制
+- **THEN** 系统 fallback 到后端 API（`POST /api/clipboard`）间接复制
+- **AND** 不使用已废弃的 `document.execCommand('copy')`
 - **AND** 复制成功后显示"已复制到剪贴板"提示
 
 #### Scenario: 路径含特殊字符
@@ -79,25 +81,63 @@
 
 ### Requirement: 文件夹打开 API 契约
 
-系统 SHALL 提供 `POST /api/fs/open` 端点，接收路径参数并调用系统文件管理器打开所在文件夹。
+系统 SHALL 提供 `POST /api/fs/open` 端点，接收路径参数并调用系统文件管理器打开所在文件夹。端点 SHALL 实施路径校验、命令注入防护和 CSRF 防护。
 
 #### Scenario: 成功打开文件夹
 
 - **WHEN** 前端调用 `POST /api/fs/open`，body 为 `{ "path": "C:\\Users\\test\\repo" }`
-- **THEN** 系统调用文件管理器（Windows: `explorer /select,"path"`，macOS: `open -R "path"`，Linux: `xdg-open "dirname"`)
-- **AND** 返回 HTTP 200 成功状态
+- **AND** 路径通过校验（绝对路径、不含 `..`、存在于同步项路径集合中）
+- **THEN** 系统使用参数化命令调用文件管理器（Windows: `explorer /select,"path"`，macOS: `open -R "path"`，Linux: `xdg-open "dirname"`）
+- **AND** 返回 HTTP 200，响应体为 `{ "success": true }`
 
 #### Scenario: 路径不存在
 
-- **WHEN** 前端调用 `POST /api/fs/open`，body 中的路径不存在
+- **WHEN** 前端调用 `POST /api/fs/open`，body 中的路径不存在于文件系统
 - **THEN** 系统返回 HTTP 404 状态码
 - **AND** 响应体包含 `error` 字段描述"路径不存在"
+
+#### Scenario: 路径参数缺失
+
+- **WHEN** 前端调用 `POST /api/fs/open`，body 中无 `path` 字段或为空字符串
+- **THEN** 系统返回 HTTP 400 状态码
+- **AND** 响应体包含 `error` 字段描述"路径参数缺失"
+
+#### Scenario: 路径校验失败——相对路径
+
+- **WHEN** 前端调用 `POST /api/fs/open`，body 中路径为相对路径（如 `./repo` 或 `../repo`）
+- **THEN** 系统返回 HTTP 400 状态码
+- **AND** 响应体包含 `error` 字段描述"仅允许绝对路径"
+
+#### Scenario: 路径校验失败——路径遍历
+
+- **WHEN** 前端调用 `POST /api/fs/open`，body 中路径包含 `..`（如 `C:\Users\test\..\..\Windows\System32`）
+- **THEN** 系统返回 HTTP 400 状态码
+- **AND** 响应体包含 `error` 字段描述"路径不允许包含目录遍历"
+
+#### Scenario: 路径白名单校验
+
+- **WHEN** 前端调用 `POST /api/fs/open`，body 中路径不在已知同步项路径集合中
+- **THEN** 系统返回 HTTP 403 状态码
+- **AND** 响应体包含 `error` 字段描述"路径不在允许范围内"
+
+#### Scenario: 系统命令执行失败
+
+- **WHEN** 前端调用 `POST /api/fs/open`，路径通过校验但系统文件管理器调用失败
+- **THEN** 系统返回 HTTP 500 状态码
+- **AND** 响应体包含 `error` 字段描述"文件管理器启动失败"
 
 #### Scenario: 安全约束——仅打开目录
 
 - **WHEN** 前端调用 `POST /api/fs/open`
 - **THEN** 系统仅调用文件管理器打开路径所在文件夹
 - **AND** 不执行任何文件内容读取、修改或删除操作
+- **AND** 路径参数通过 Rust `std::process::Command::arg()` 参数化传递，禁止字符串拼接
+
+#### Scenario: CSRF 防护
+
+- **WHEN** 恶意网页跨域调用 `POST /api/fs/open`
+- **THEN** 系统校验 `Origin` header，拒绝非 localhost 来源的请求
+- **AND** 返回 HTTP 403 状态码
 
 ### Requirement: 交互行为上下文差异化
 

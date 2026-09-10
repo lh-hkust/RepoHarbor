@@ -113,3 +113,10 @@
 - **WHEN** 用户通过嵌入二进制的静态文件访问应用
 - **AND** 直接访问 `http://localhost:8080/#/tasks`
 - **THEN** 应用正常加载任务历史页
+
+#### Scenario: 页面刷新后状态保持
+
+- **WHEN** 用户在设置页的"外观"tab 上按浏览器刷新按钮
+- **THEN** 页面重新加载后仍停留在 `/#/settings/appearance`
+- **AND** 不回退到默认 tab
+- **AND** HashRouter 的 hash 片段在刷新后由客户端重新解析
