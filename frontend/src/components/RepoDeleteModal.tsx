@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { api } from '../api';
 import { useConfig } from '../context/ConfigContext';
-import type { RepositoryListItem } from '../domain';
+import type { RepositoryListItem, DeletePreview } from '../domain';
+import { formatSize } from '../utils/format';
 
 interface RepoDeleteModalProps {
   repo: RepositoryListItem;
@@ -9,14 +10,9 @@ interface RepoDeleteModalProps {
   onConfirm: (deleteFiles: boolean) => void;
 }
 
-function formatSize(bytes: number): string {
-  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
-}
-
 export function RepoDeleteModal({ repo, onClose, onConfirm }: RepoDeleteModalProps) {
   const { t } = useConfig();
-  const [preview, setPreview] = useState<{ sync_item_count: number; task_count: number; total_size: number } | null>(null);
+  const [preview, setPreview] = useState<DeletePreview | null>(null);
   const [deleteFiles, setDeleteFiles] = useState(false);
   const [loading, setLoading] = useState(true);
 

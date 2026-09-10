@@ -419,3 +419,9 @@ export interface DiskUsageResponse extends DiskUsage {
   docks: DockDiskUsage[];
   cache: DiskUsage;
 }
+
+export interface DeletePreview {
+  sync_item_count: number;
+  task_count: number;
+  total_size: number;
+}

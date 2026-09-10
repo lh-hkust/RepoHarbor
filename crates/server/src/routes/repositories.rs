@@ -5,7 +5,10 @@ use axum::{
     Json,
 };
 use repoharbor_core::models::{self, *};
-use repoharbor_core::repository::{SyncItemRepository, SyncTaskRepository};
+use repoharbor_core::paths;
+use repoharbor_core::repository::{
+    DockRepository, GitRepoRepository, SyncItemRepository, SyncTaskRepository,
+};
 use serde::Deserialize;
 use std::sync::Arc;
 
@@ -108,6 +111,7 @@ pub async fn delete_repository(
     let sync_item_repo = &*state.sync_item_repo;
     let task_repo = &*state.sync_task_repo;
     let repo_db = &*state.git_repo;
+    let dock_db = &*state.dock_repo;
     let task_mgr = &state.task_manager;
 
     let items = SyncItemRepository::list(
@@ -127,8 +131,27 @@ pub async fn delete_repository(
         }
     }
 
-    let deleted_files = 0u64;
-    let _ = q.delete_files.unwrap_or(false);
+    let mut deleted_files = 0u64;
+    if q.delete_files.unwrap_or(false) {
+        for item in &items {
+            let dock = DockRepository::get(dock_db, &item.dock_id)
+                .await
+                .ok()
+                .flatten();
+            let repo = GitRepoRepository::get(repo_db, &item.repo_id)
+                .await
+                .ok()
+                .flatten();
+            if let (Some(dock), Some(repo)) = (dock, repo) {
+                let path = paths::resolve_dest_path(&dock, &repo, item);
+                if path.exists() {
+                    if std::fs::remove_dir_all(&path).is_ok() {
+                        deleted_files += 1;
+                    }
+                }
+            }
+        }
+    }
 
     let mut deleted_tasks = 0u64;
     for item in &items {
@@ -140,6 +163,10 @@ pub async fn delete_repository(
     let deleted_items = SyncItemRepository::delete_by_repo(sync_item_repo, &id)
         .await
         .unwrap_or(0);
+
+    GitRepoRepository::remove_all_dock_associations(repo_db, &id)
+        .await
+        .ok();
 
     repo_db.delete(&id).await?;
 

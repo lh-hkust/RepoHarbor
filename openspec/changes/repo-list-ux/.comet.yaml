@@ -8,13 +8,13 @@ subagent_dispatch: confirmed
 tdd_mode: tdd
 review_mode: standard
 isolation: worktree
-verify_mode: null
+verify_mode: full
 auto_transition: true
 base_ref: 82433f623132d324c50fc71a758c8b9a9bbf7d35
 design_doc: docs/superpowers/specs/2026-09-10-repo-list-ux-design.md
 plan: docs/superpowers/plans/2026-09-10-repo-list-ux.md
-verify_result: pending
-verify_failures: 0
+verify_result: fail
+verify_failures: 1
 verification_report: null
 branch_status: pending
 created_at: 2026-09-10
