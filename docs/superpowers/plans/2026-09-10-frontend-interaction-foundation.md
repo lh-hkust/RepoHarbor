@@ -6,7 +6,7 @@ base-ref: 1ec441ada9724d867795292432783cbb23ebe141
 
 # 前端交互基础 Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** 引入 HashRouter 路由、Dashboard 概览页、URL/路径交互组件和默认入口设置
 
@@ -34,13 +34,13 @@ base-ref: 1ec441ada9724d867795292432783cbb23ebe141
 **Interfaces:**
 - Produces: `react-router-dom` 可用在前端所有组件中
 
-- [ ] **Step 1: 安装依赖**
+- [x] **Step 1: 安装依赖**
 
 ```bash
 cd frontend && npm install react-router-dom@^6.30.0
 ```
 
-- [ ] **Step 2: 验证依赖安装**
+- [x] **Step 2: 验证依赖安装**
 
 ```bash
 cd frontend && node -e "require('react-router-dom'); console.log('OK')"
@@ -48,7 +48,7 @@ cd frontend && node -e "require('react-router-dom'); console.log('OK')"
 
 Expected: `OK`
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add frontend/package.json frontend/package-lock.json
@@ -65,7 +65,7 @@ git commit -m "feat: add react-router-dom dependency"
 **Interfaces:**
 - Produces: 应用根节点被 `<HashRouter>` 包裹，所有子组件可使用路由 hooks
 
-- [ ] **Step 1: 修改 main.tsx**
+- [x] **Step 1: 修改 main.tsx**
 
 ```tsx
 import React from 'react';
@@ -85,11 +85,11 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
 
 注意：`import './styles/theme.css'` 原本在 `App.tsx` 中，移到 `main.tsx` 统一管理。
 
-- [ ] **Step 2: 从 App.tsx 移除 theme.css import**
+- [x] **Step 2: 从 App.tsx 移除 theme.css import**
 
 在 `frontend/src/App.tsx` 中删除 `import './styles/theme.css';` 行。
 
-- [ ] **Step 3: 验证应用启动**
+- [x] **Step 3: 验证应用启动**
 
 ```bash
 cd frontend && npm run dev
@@ -97,7 +97,7 @@ cd frontend && npm run dev
 
 Expected: 应用启动，地址栏出现 `/#/` 前缀，无控制台错误。
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add frontend/src/main.tsx frontend/src/App.tsx
@@ -116,7 +116,7 @@ git commit -m "feat: wrap App with HashRouter"
 - Consumes: `HashRouter`（from Task 2）
 - Produces: 5 条一级路由 + 根路径重定向 + 无效路径 fallback
 
-- [ ] **Step 1: 在 ConfigContext 中添加 'dashboard' 到 View 类型**
+- [x] **Step 1: 在 ConfigContext 中添加 'dashboard' 到 View 类型**
 
 `frontend/src/context/ConfigContext.tsx` 第 7 行：
 
@@ -124,7 +124,7 @@ git commit -m "feat: wrap App with HashRouter"
 export type View = 'dashboard' | 'repositories' | 'tasks' | 'settings' | 'storage-stats';
 ```
 
-- [ ] **Step 2: 重写 App.tsx**
+- [x] **Step 2: 重写 App.tsx**
 
 ```tsx
 import { useState } from 'react';
@@ -186,7 +186,7 @@ export default function App() {
 
 注意：`DashboardView` 尚未创建，Task 7 会创建。此步骤先创建占位组件。
 
-- [ ] **Step 3: 创建 DashboardView 占位组件**
+- [x] **Step 3: 创建 DashboardView 占位组件**
 
 `frontend/src/components/DashboardView.tsx`:
 
@@ -196,7 +196,7 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
 }
 ```
 
-- [ ] **Step 4: 在 domain.ts 中添加 default_landing_page 到 Settings 类型**
+- [x] **Step 4: 在 domain.ts 中添加 default_landing_page 到 Settings 类型**
 
 找到 `Settings` 接口定义，添加字段：
 
@@ -204,7 +204,7 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
 default_landing_page?: string;
 ```
 
-- [ ] **Step 5: 验证路由工作**
+- [x] **Step 5: 验证路由工作**
 
 ```bash
 cd frontend && npm run dev
@@ -213,7 +213,7 @@ cd frontend && npm run dev
 访问 `http://localhost:5173/#/dashboard` → 显示 Dashboard placeholder。
 访问 `http://localhost:5173/#/nonexistent` → 重定向到 `/#/dashboard`。
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add frontend/src/App.tsx frontend/src/context/ConfigContext.tsx frontend/src/components/DashboardView.tsx frontend/src/domain.ts
@@ -231,7 +231,7 @@ git commit -m "feat: replace conditional rendering with Routes, register 5 page 
 - Consumes: `HashRouter` + `Routes`（from Task 2, 3）
 - Produces: 侧边栏导航项为 `<NavLink>`，点击更新 URL
 
-- [ ] **Step 1: 重写 Sidebar 导航部分**
+- [x] **Step 1: 重写 Sidebar 导航部分**
 
 将 Sidebar.tsx 中的 `<button className="nav-item ...">` 替换为 `<NavLink>`：
 
@@ -297,7 +297,7 @@ export function Sidebar() {
 }
 ```
 
-- [ ] **Step 2: 添加 i18n key `navDashboard`**
+- [x] **Step 2: 添加 i18n key `navDashboard`**
 
 在 `frontend/src/i18n.ts` 中找到翻译表，添加：
 
@@ -305,7 +305,7 @@ export function Sidebar() {
 navDashboard: { en: 'Dashboard', zh: '概览' }
 ```
 
-- [ ] **Step 3: 验证导航更新 URL**
+- [x] **Step 3: 验证导航更新 URL**
 
 ```bash
 cd frontend && npm run dev
@@ -313,7 +313,7 @@ cd frontend && npm run dev
 
 点击侧边栏导航项 → 地址栏更新为对应 URL，当前项高亮。
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add frontend/src/components/Sidebar.tsx frontend/src/i18n.ts
@@ -332,7 +332,7 @@ git commit -m "feat: refactor Sidebar to use NavLink for URL-driven navigation"
 - Consumes: `NavLink` + `Routes`（from Task 3, 4）
 - Produces: Settings tab 切换更新 URL（`/#/settings/program` 等）
 
-- [ ] **Step 1: 修改 App.tsx 的 settings 路由为嵌套路由**
+- [x] **Step 1: 修改 App.tsx 的 settings 路由为嵌套路由**
 
 ```tsx
 <Route path="/settings" element={<SettingsView onToast={setToast} />}>
@@ -340,7 +340,7 @@ git commit -m "feat: refactor Sidebar to use NavLink for URL-driven navigation"
 </Route>
 ```
 
-- [ ] **Step 2: 在 SettingsView 中用 useParams 替换 useState**
+- [x] **Step 2: 在 SettingsView 中用 useParams 替换 useState**
 
 在 `SettingsView.tsx` 中：
 
@@ -359,7 +359,7 @@ const navigate = useNavigate();
 // setTab('program') → navigate('/settings/program')
 ```
 
-- [ ] **Step 3: 修改 tab 按钮为 NavLink**
+- [x] **Step 3: 修改 tab 按钮为 NavLink**
 
 将 tab 切换按钮改为：
 
@@ -368,7 +368,7 @@ const navigate = useNavigate();
 <NavLink to="/settings/docks" className={({ isActive }) => `tab-button ${isActive ? 'active' : ''}`}>{t('settingsDocks')}</NavLink>
 ```
 
-- [ ] **Step 4: 添加无效 tab 回退**
+- [x] **Step 4: 添加无效 tab 回退**
 
 在 SettingsView 组件开头添加：
 
@@ -378,12 +378,12 @@ if (tab && !validTabs.includes(tab as Tab)) {
 }
 ```
 
-- [ ] **Step 5: 验证 tab 切换更新 URL**
+- [x] **Step 5: 验证 tab 切换更新 URL**
 
 访问 `/#/settings/appearance` → 直接加载外观 tab。
 访问 `/#/settings/invalid-tab` → 回退到 program tab。
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add frontend/src/components/SettingsView.tsx frontend/src/App.tsx
@@ -402,7 +402,7 @@ git commit -m "feat: refactor SettingsView tab to nested route params"
 - Consumes: `NavLink` + `Routes`（from Task 3, 4）
 - Produces: StorageStats tab 切换更新 URL（`/#/storage-stats/overview` 等）
 
-- [ ] **Step 1: 修改 App.tsx 的 storage-stats 路由**
+- [x] **Step 1: 修改 App.tsx 的 storage-stats 路由**
 
 ```tsx
 <Route path="/storage-stats" element={<StorageStatsView />}>
@@ -410,7 +410,7 @@ git commit -m "feat: refactor SettingsView tab to nested route params"
 </Route>
 ```
 
-- [ ] **Step 2: 在 StorageStatsView 中用 useParams 替换 useState**
+- [x] **Step 2: 在 StorageStatsView 中用 useParams 替换 useState**
 
 同 Task 5 模式：
 
@@ -426,7 +426,7 @@ if (tab && !validTabs.includes(tab as Tab)) {
 }
 ```
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add frontend/src/components/StorageStatsView.tsx frontend/src/App.tsx
@@ -445,7 +445,7 @@ git commit -m "feat: refactor StorageStatsView tab to nested route params"
 - Consumes: `HashRouter` + `Routes`（from Task 3）
 - Produces: RepositoryView 读取 `?filter=failed`，TaskHistoryView 读取 `?task_id=xxx`
 
-- [ ] **Step 1: 在 RepositoryView 中读取 filter 参数**
+- [x] **Step 1: 在 RepositoryView 中读取 filter 参数**
 
 ```tsx
 import { useSearchParams } from 'react-router-dom';
@@ -459,7 +459,7 @@ const filteredItems = filter === 'failed'
   : syncItems;
 ```
 
-- [ ] **Step 2: 在 TaskHistoryView 中读取 task_id 参数并滚动定位**
+- [x] **Step 2: 在 TaskHistoryView 中读取 task_id 参数并滚动定位**
 
 ```tsx
 import { useSearchParams, useNavigate } from 'react-router-dom';
@@ -475,7 +475,7 @@ useEffect(() => {
 }, [taskId, syncTasks]);
 ```
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add frontend/src/components/RepositoryView.tsx frontend/src/components/TaskHistoryView.tsx
@@ -493,7 +493,7 @@ git commit -m "feat: implement URL query parameter support for filter and task_i
 - Consumes: 所有路由迁移完成（Task 3-7）
 - Produces: ConfigContext 不再包含 `view` 和 `setView`
 
-- [ ] **Step 1: 移除 view/setView 从 ConfigState 接口**
+- [x] **Step 1: 移除 view/setView 从 ConfigState 接口**
 
 删除 `ConfigContext.tsx` 中的：
 - `view: View;` 和 `setView: (view: View) => void;` 从 `ConfigState` 接口
@@ -502,7 +502,7 @@ git commit -m "feat: implement URL query parameter support for filter and task_i
 
 保留 `View` 类型导出（其他地方可能引用）。
 
-- [ ] **Step 2: 验证无残留 setView 引用**
+- [x] **Step 2: 验证无残留 setView 引用**
 
 ```bash
 cd frontend && grep -r "setView" src/ --include="*.tsx" --include="*.ts"
@@ -510,7 +510,7 @@ cd frontend && grep -r "setView" src/ --include="*.tsx" --include="*.ts"
 
 Expected: 无输出（或仅在注释中）。
 
-- [ ] **Step 3: 验证应用正常工作**
+- [x] **Step 3: 验证应用正常工作**
 
 ```bash
 cd frontend && npm run dev
@@ -518,7 +518,7 @@ cd frontend && npm run dev
 
 所有页面导航正常，无控制台错误。
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add frontend/src/context/ConfigContext.tsx
@@ -538,7 +538,7 @@ git commit -m "refactor: remove view/setView from ConfigContext, routing now URL
 **Interfaces:**
 - Produces: `GET /api/dashboard/summary` → `{ status_counts, recent_tasks, storage_summary }`
 
-- [ ] **Step 1: 创建 dashboard.rs 路由模块**
+- [x] **Step 1: 创建 dashboard.rs 路由模块**
 
 ```rust
 use axum::extract::State;
@@ -630,7 +630,7 @@ pub async fn get_dashboard_summary(
 }
 ```
 
-- [ ] **Step 2: 在 mod.rs 中注册路由**
+- [x] **Step 2: 在 mod.rs 中注册路由**
 
 ```rust
 pub mod dashboard;
@@ -642,13 +642,13 @@ pub mod dashboard;
 .route("/api/dashboard/summary", get(dashboard::get_dashboard_summary))
 ```
 
-- [ ] **Step 3: 在 lib.rs 中声明模块**
+- [x] **Step 3: 在 lib.rs 中声明模块**
 
 ```rust
 pub mod dashboard;
 ```
 
-- [ ] **Step 4: 在 SyncTaskRepository trait 中添加 list_recent 方法**
+- [x] **Step 4: 在 SyncTaskRepository trait 中添加 list_recent 方法**
 
 `crates/core/src/repository.rs`:
 
@@ -664,13 +664,13 @@ async fn list_recent(&self, limit: u64) -> Result<Vec<SyncTask>, DbError> {
 }
 ```
 
-- [ ] **Step 5: 在 SyncItemRepository trait 中添加 list_all 方法**
+- [x] **Step 5: 在 SyncItemRepository trait 中添加 list_all 方法**
 
 ```rust
 async fn list_all(&self) -> Result<Vec<SyncItem>, DbError>;
 ```
 
-- [ ] **Step 6: 验证端点**
+- [x] **Step 6: 验证端点**
 
 ```bash
 cargo build --release
@@ -680,7 +680,7 @@ curl http://localhost:8080/api/dashboard/summary
 
 Expected: 返回包含 `status_counts`、`recent_tasks`、`storage_summary` 的 JSON。
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add crates/server/src/routes/dashboard.rs crates/server/src/routes/mod.rs crates/server/src/lib.rs crates/core/src/repository.rs crates/core/src/db/repository/sync_item.rs crates/core/src/db/repository/sync_task.rs
@@ -701,7 +701,7 @@ git commit -m "feat: add GET /api/dashboard/summary aggregation endpoint"
 - Consumes: `GET /api/dashboard/summary`（from Task 9）
 - Produces: 完整 Dashboard 概览页
 
-- [ ] **Step 1: 在 domain.ts 中添加 Dashboard 类型**
+- [x] **Step 1: 在 domain.ts 中添加 Dashboard 类型**
 
 ```ts
 export interface DashboardSummary {
@@ -711,13 +711,13 @@ export interface DashboardSummary {
 }
 ```
 
-- [ ] **Step 2: 在 api.ts 中添加调用**
+- [x] **Step 2: 在 api.ts 中添加调用**
 
 ```ts
 getDashboardSummary: () => apiGet<DashboardSummary>('/api/dashboard/summary'),
 ```
 
-- [ ] **Step 3: 重写 DashboardView.tsx**
+- [x] **Step 3: 重写 DashboardView.tsx**
 
 ```tsx
 import { useState, useEffect, useCallback, useRef } from 'react';
@@ -855,11 +855,11 @@ function formatSize(bytes: number): string {
 }
 ```
 
-- [ ] **Step 4: 添加 i18n keys**
+- [x] **Step 4: 添加 i18n keys**
 
 在 `frontend/src/i18n.ts` 中添加所有 `dashboard*` 翻译键。
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add frontend/src/components/DashboardView.tsx frontend/src/api.ts frontend/src/domain.ts frontend/src/i18n.ts
@@ -877,7 +877,7 @@ git commit -m "feat: create DashboardView with status cards, recent tasks, stora
 **Interfaces:**
 - Produces: `<InteractiveUrl url="..." />` 可复用组件
 
-- [ ] **Step 1: 创建 InteractiveUrl.tsx**
+- [x] **Step 1: 创建 InteractiveUrl.tsx**
 
 ```tsx
 import { useConfig } from '../context/ConfigContext';
@@ -941,7 +941,7 @@ export function InteractiveUrl({ url }: { url: string }) {
 }
 ```
 
-- [ ] **Step 2: 添加 i18n keys**
+- [x] **Step 2: 添加 i18n keys**
 
 ```ts
 urlAriaLabel: { en: 'Git URL, Enter to open, Shift+Enter to copy', zh: 'Git URL，Enter 打开，Shift+Enter 复制' },
@@ -949,7 +949,7 @@ urlTooltip: { en: 'Click to open, Ctrl+Click to copy', zh: '点击打开，Ctrl+
 popupBlocked: { en: 'Popup blocked. Please allow popups or copy manually.', zh: '弹窗被拦截，请允许弹窗或手动复制。' },
 ```
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add frontend/src/components/InteractiveUrl.tsx frontend/src/i18n.ts
@@ -967,7 +967,7 @@ git commit -m "feat: create InteractiveUrl component with click/Ctrl+click/keybo
 **Interfaces:**
 - Produces: `<InteractivePath path="..." exists={true} />` 可复用组件
 
-- [ ] **Step 1: 创建 InteractivePath.tsx**
+- [x] **Step 1: 创建 InteractivePath.tsx**
 
 ```tsx
 import { useConfig } from '../context/ConfigContext';
@@ -1045,7 +1045,7 @@ export function InteractivePath({ path, exists = true }: { path: string; exists?
 }
 ```
 
-- [ ] **Step 2: 添加 i18n keys**
+- [x] **Step 2: 添加 i18n keys**
 
 ```ts
 pathAriaLabel: { en: 'Local path, Enter to copy, Shift+Enter to open folder', zh: '本地路径，Enter 复制，Shift+Enter 打开文件夹' },
@@ -1054,7 +1054,7 @@ pathNotExist: { en: 'Path does not exist', zh: '路径不存在' },
 openFolderFailed: { en: 'Failed to open folder', zh: '打开文件夹失败' },
 ```
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add frontend/src/components/InteractivePath.tsx frontend/src/i18n.ts
@@ -1073,7 +1073,7 @@ git commit -m "feat: create InteractivePath component with click/Ctrl+click/keyb
 **Interfaces:**
 - Produces: `POST /api/fs/open` with path validation, whitelist, CSRF protection
 
-- [ ] **Step 1: 创建 fs_open.rs**
+- [x] **Step 1: 创建 fs_open.rs**
 
 ```rust
 use axum::extract::State;
@@ -1168,7 +1168,7 @@ pub async fn open_folder(
 }
 ```
 
-- [ ] **Step 2: 在 mod.rs 中注册路由**
+- [x] **Step 2: 在 mod.rs 中注册路由**
 
 ```rust
 pub mod fs_open;
@@ -1180,13 +1180,13 @@ pub mod fs_open;
 .route("/api/fs/open", post(fs_open::open_folder))
 ```
 
-- [ ] **Step 3: 在 lib.rs 中声明模块**
+- [x] **Step 3: 在 lib.rs 中声明模块**
 
 ```rust
 pub mod fs_open;
 ```
 
-- [ ] **Step 4: 验证端点**
+- [x] **Step 4: 验证端点**
 
 ```bash
 cargo build --release
@@ -1195,7 +1195,7 @@ curl -X POST http://localhost:8080/api/fs/open -H "Content-Type: application/jso
 
 Expected: HTTP 404 或 403。
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add crates/server/src/routes/fs_open.rs crates/server/src/routes/mod.rs crates/server/src/lib.rs
@@ -1212,7 +1212,7 @@ git commit -m "feat: add POST /api/fs/open endpoint with path validation and CSR
 **Interfaces:**
 - Consumes: `InteractiveUrl` + `InteractivePath`（from Task 11, 12）
 
-- [ ] **Step 1: 在项列表中替换 sourceUrl 为 InteractiveUrl**
+- [x] **Step 1: 在项列表中替换 sourceUrl 为 InteractiveUrl**
 
 找到 RepositoryView 中渲染 `sourceUrl` 的位置，替换为：
 
@@ -1227,13 +1227,13 @@ import { InteractivePath } from './InteractivePath';
 <InteractivePath path={item.destination_path} exists={!!item.destination_exists} />
 ```
 
-- [ ] **Step 2: 在详情面板中同样替换**
+- [x] **Step 2: 在详情面板中同样替换**
 
-- [ ] **Step 3: 验证交互行为**
+- [x] **Step 3: 验证交互行为**
 
 点击 URL → 新页签打开。Ctrl+点击 URL → 复制。点击路径 → 复制。Ctrl+点击路径 → 打开文件夹。
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add frontend/src/components/RepositoryView.tsx
@@ -1250,7 +1250,7 @@ git commit -m "feat: replace URL/path text with InteractiveUrl/InteractivePath i
 **Interfaces:**
 - Consumes: `InteractivePath`（from Task 12）
 
-- [ ] **Step 1: 在任务详情中替换目标路径为 InteractivePath**
+- [x] **Step 1: 在任务详情中替换目标路径为 InteractivePath**
 
 ```tsx
 import { InteractivePath } from './InteractivePath';
@@ -1258,7 +1258,7 @@ import { InteractivePath } from './InteractivePath';
 <InteractivePath path={task.destination_path} exists={true} />
 ```
 
-- [ ] **Step 2: Commit**
+- [x] **Step 2: Commit**
 
 ```bash
 git add frontend/src/components/TaskHistoryView.tsx
@@ -1278,7 +1278,7 @@ git commit -m "feat: replace path text with InteractivePath in TaskHistoryView"
 - Consumes: `GET/PUT /api/settings`（现有）
 - Produces: 设置页"程序"tab 中有默认入口下拉选择器
 
-- [ ] **Step 1: 在 SettingsView 的"程序"tab 中添加下拉选择器**
+- [x] **Step 1: 在 SettingsView 的"程序"tab 中添加下拉选择器**
 
 ```tsx
 <label>
@@ -1296,13 +1296,13 @@ git commit -m "feat: replace path text with InteractivePath in TaskHistoryView"
 </label>
 ```
 
-- [ ] **Step 2: 添加 i18n keys**
+- [x] **Step 2: 添加 i18n keys**
 
 ```ts
 settingsDefaultLandingPage: { en: 'Default landing page', zh: '默认入口页面' },
 ```
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add frontend/src/components/SettingsView.tsx frontend/src/i18n.ts
@@ -1316,7 +1316,7 @@ git commit -m "feat: add default_landing_page setting in SettingsView program ta
 **Files:**
 - Modify: `frontend/src/i18n.ts`
 
-- [ ] **Step 1: 补全所有新增 i18n keys**
+- [x] **Step 1: 补全所有新增 i18n keys**
 
 确保以下所有 key 都有 en 和 zh 翻译：
 - `navDashboard`, `dashboardTitle`, `dashboardFailed`, `dashboardTotal`, `dashboardSuccess`, `dashboardInProgress`
@@ -1327,7 +1327,7 @@ git commit -m "feat: add default_landing_page setting in SettingsView program ta
 - `pathAriaLabel`, `pathTooltip`, `pathNotExist`, `openFolderFailed`
 - `settingsDefaultLandingPage`
 
-- [ ] **Step 2: 验证无硬编码文本**
+- [x] **Step 2: 验证无硬编码文本**
 
 ```bash
 cd frontend && grep -rn "['\"][\u4e00-\u9fa5]" src/components/DashboardView.tsx src/components/InteractiveUrl.tsx src/components/InteractivePath.tsx
@@ -1335,7 +1335,7 @@ cd frontend && grep -rn "['\"][\u4e00-\u9fa5]" src/components/DashboardView.tsx 
 
 Expected: 无输出（所有中文文本通过 i18n）。
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add frontend/src/i18n.ts
@@ -1346,7 +1346,7 @@ git commit -m "feat: add all i18n resource entries for new UI text"
 
 ## Task 18: 构建与集成验证
 
-- [ ] **Step 1: 构建前端**
+- [x] **Step 1: 构建前端**
 
 ```bash
 cd frontend && npm run build
@@ -1354,7 +1354,7 @@ cd frontend && npm run build
 
 Expected: 构建无错误，`frontend/dist/index.html` 生成。
 
-- [ ] **Step 2: 构建后端**
+- [x] **Step 2: 构建后端**
 
 ```bash
 cargo build --release
@@ -1362,7 +1362,7 @@ cargo build --release
 
 Expected: 编译无错误，新端点已注册。
 
-- [ ] **Step 3: 启动服务并验证**
+- [x] **Step 3: 启动服务并验证**
 
 ```bash
 cargo run --release
@@ -1376,7 +1376,7 @@ cargo run --release
 - URL/路径交互行为正确
 - 空状态和错误状态正确展示
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add -A
