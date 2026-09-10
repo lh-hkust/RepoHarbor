@@ -1381,6 +1381,18 @@ html[data-font-size="large"] {
   font-weight: var(--font-weight-medium);
 }
 
+/* ── Info Cards Grid (cache + program data in 2-3 column grid) ── */
+.ss-info-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+.ss-info-cards-grid .ss-cache-section {
+  margin-bottom: 0;
+}
+
 /* ── Cache Section ── */
 .ss-cache-section {
   margin-bottom: var(--space-5);
@@ -1584,6 +1596,9 @@ html[data-font-size="large"] {
   }
   .ss-cache-info {
     grid-template-columns: repeat(2, 1fr);
+  }
+  .ss-info-cards-grid {
+    grid-template-columns: 1fr;
   }
 }
 
