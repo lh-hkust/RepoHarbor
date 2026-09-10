@@ -14,7 +14,7 @@ import type {
 } from '../domain';
 import type { TranslationKey } from '../i18n';
 
-type Tab = 'overview' | 'ranking' | 'trend' | 'platform';
+type Tab = 'overview' | 'trend';
 
 function formatSize(bytes: number): string {
   if (bytes === 0) return '0 B';
@@ -174,6 +174,7 @@ function DockCard({
 
 function OverviewTab({
   stats, overview, diskUsage, t, theme, onRefresh, refreshing, onDockClick,
+  platformData, topRepos,
 }: {
   stats: StorageStats | null;
   overview: StorageOverview | null;
@@ -183,7 +184,16 @@ function OverviewTab({
   onRefresh: () => void;
   refreshing: boolean;
   onDockClick: (dockId: string, dockName: string) => void;
+  platformData: StorageByPlatformItem[];
+  topRepos: StorageTopRepoItem[];
 }) {
+  const [showAllRepos, setShowAllRepos] = useState(false);
+  const [showAllDocks, setShowAllDocks] = useState(false);
+  const [selectedPlatform, setSelectedPlatform] = useState<string | null>(null);
+  const [platformRepos, setPlatformRepos] = useState<StorageTopRepoItem[]>([]);
+  const [reposLoading, setReposLoading] = useState(false);
+  const { ref: chartRef, width: chartWidth } = useContainerWidth<HTMLDivElement>();
+
   if (!stats) return <div className="ss-skeleton" style={{ height: '200px' }} />;
 
   const overallUsedPercent = diskUsage && diskUsage.total_bytes > 0
@@ -192,6 +202,13 @@ function OverviewTab({
   const cacheUsedPercent = diskUsage?.cache && diskUsage.cache.total_bytes > 0
     ? (diskUsage.cache.used_bytes / diskUsage.cache.total_bytes) * 100
     : 0;
+  const programDataSize = overview?.program_data_size ?? 0;
+  const programDataPercent = diskUsage && diskUsage.total_bytes > 0 && programDataSize > 0
+    ? (programDataSize / diskUsage.total_bytes) * 100
+    : 0;
+  const cachePartitionPercent = diskUsage && diskUsage.total_bytes > 0 && stats.cache_size > 0
+    ? (stats.cache_size / diskUsage.total_bytes) * 100
+    : 0;
 
   const pieData = diskUsage
     ? [
@@ -199,6 +216,26 @@ function OverviewTab({
         { name: t('storageAvailable'), value: diskUsage.available_bytes },
       ]
     : [];
+
+  const handlePlatformClick = async (platform: string) => {
+    if (selectedPlatform === platform) {
+      setSelectedPlatform(null);
+      return;
+    }
+    setSelectedPlatform(platform);
+    setReposLoading(true);
+    try {
+      const data = await api.getStorageTopRepos(100);
+      setPlatformRepos(data.filter((r: StorageTopRepoItem) => r.platform === platform));
+    } catch {
+      setPlatformRepos([]);
+    } finally {
+      setReposLoading(false);
+    }
+  };
+
+  const topReposToShow = showAllRepos ? topRepos : topRepos.slice(0, 5);
+  const docksToShow = showAllDocks ? stats.docks : stats.docks.slice(0, 5);
 
   return (
     <>
@@ -213,127 +250,107 @@ function OverviewTab({
         </button>
       </div>
 
-      <div className="ss-overview-section">
-        <div className="ss-disk-overview-card">
-          <div className="ss-donut-wrapper" role="img" aria-label={t('storageUsed') + ': ' + Math.round(overallUsedPercent) + '%'}>
-            {pieData.length > 0 && (
-              <ResponsiveContainer width={160} height={160}>
-                <PieChart>
-                  <Pie
-                    data={pieData}
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={50}
-                    outerRadius={70}
-                    paddingAngle={2}
-                    dataKey="value"
-                    startAngle={90}
-                    endAngle={-270}
-                  >
-                    <Cell fill={overallUsedPercent > 90 ? 'var(--danger)' : overallUsedPercent > 75 ? 'var(--warning)' : theme.colors[0]} />
-                    <Cell fill="var(--surface-3)" />
-                  </Pie>
-                  <Tooltip
-                    formatter={(value: any) => formatSize(Number(value))}
-                    contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}
-                  />
-                </PieChart>
-              </ResponsiveContainer>
-            )}
-            <div className="donut-chart-center">
-              <span className="donut-percent" style={{ color: overallUsedPercent > 90 ? 'var(--danger)' : overallUsedPercent > 75 ? 'var(--warning)' : 'var(--accent)' }}>{Math.round(overallUsedPercent)}%</span>
-              <span className="donut-label">{t('storageUsed')}</span>
+      {/* Section 1+2: 磁盘概览 + 关键统计 (2fr 3fr grid) */}
+      <div className="ss-overview-top-row">
+        {/* Section 1: 磁盘概览 */}
+        <div className="ss-overview-section">
+          <div className="ss-disk-overview-card">
+            <div className="ss-donut-wrapper" role="img" aria-label={t('storageUsed') + ': ' + Math.round(overallUsedPercent) + '%'}>
+              {pieData.length > 0 && (
+                <ResponsiveContainer width={160} height={160}>
+                  <PieChart>
+                    <Pie
+                      data={pieData}
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={50}
+                      outerRadius={70}
+                      paddingAngle={2}
+                      dataKey="value"
+                      startAngle={90}
+                      endAngle={-270}
+                    >
+                      <Cell fill={overallUsedPercent > 90 ? 'var(--danger)' : overallUsedPercent > 75 ? 'var(--warning)' : theme.colors[0]} />
+                      <Cell fill="var(--surface-3)" />
+                    </Pie>
+                    <Tooltip
+                      formatter={(value: any) => formatSize(Number(value))}
+                      contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
+              )}
+              <div className="donut-chart-center">
+                <span className="donut-percent" style={{ color: overallUsedPercent > 90 ? 'var(--danger)' : overallUsedPercent > 75 ? 'var(--warning)' : 'var(--accent)' }}>{Math.round(overallUsedPercent)}%</span>
+                <span className="donut-label">{t('storageUsed')}</span>
+              </div>
+            </div>
+            <div className="ss-disk-overview-details">
+              <h3 className="ss-section-heading">{t('storageOverview')}</h3>
+              <div className="ss-disk-detail-row">
+                <span className="ss-detail-label">{t('storageUsed')}</span>
+                <span className="ss-detail-value">{diskUsage ? formatSize(diskUsage.used_bytes) : '—'}</span>
+              </div>
+              <div className="ss-disk-detail-row">
+                <span className="ss-detail-label">{t('storageAvailable')}</span>
+                <span className="ss-detail-value">{diskUsage ? formatSize(diskUsage.available_bytes) : '—'}</span>
+              </div>
+              <div className="ss-disk-detail-row">
+                <span className="ss-detail-label">{t('diskUsageTotal')}</span>
+                <span className="ss-detail-value">{diskUsage ? formatSize(diskUsage.total_bytes) : '—'}</span>
+              </div>
             </div>
           </div>
-          <div className="ss-disk-overview-details">
-            <h3 className="ss-section-heading">{t('storageOverview')}</h3>
-            <div className="ss-disk-detail-row">
-              <span className="ss-detail-label">{t('storageUsed')}</span>
-              <span className="ss-detail-value">{diskUsage ? formatSize(diskUsage.used_bytes) : '—'}</span>
+        </div>
+
+        {/* Section 2: 关键统计 (implicit grouping: counts on top, sizes on bottom) */}
+        <div className="ss-stat-cards-grid ss-stat-cards-grid-6">
+          <div className="ss-stat-card">
+            <StatIcon type="dock" />
+            <div className="ss-stat-card-body">
+              <span className="ss-stat-label">{t('storageTotalDocks')}</span>
+              <span className="ss-stat-value">{stats.total_docks}</span>
             </div>
-            <div className="ss-disk-detail-row">
-              <span className="ss-detail-label">{t('storageAvailable')}</span>
-              <span className="ss-detail-value">{diskUsage ? formatSize(diskUsage.available_bytes) : '—'}</span>
+          </div>
+          <div className="ss-stat-card">
+            <StatIcon type="repos" />
+            <div className="ss-stat-card-body">
+              <span className="ss-stat-label">{t('storageTotalRepos')}</span>
+              <span className="ss-stat-value">{overview?.total_repos ?? stats.total_repos}</span>
             </div>
-            <div className="ss-disk-detail-row">
-              <span className="ss-detail-label">{t('diskUsageTotal')}</span>
-              <span className="ss-detail-value">{diskUsage ? formatSize(diskUsage.total_bytes) : '—'}</span>
+          </div>
+          <div className="ss-stat-card">
+            <StatIcon type="sync" />
+            <div className="ss-stat-card-body">
+              <span className="ss-stat-label">{t('storageTotalSyncItems')}</span>
+              <span className="ss-stat-value">{stats.total_sync_items}</span>
+            </div>
+          </div>
+          <div className="ss-stat-card">
+            <StatIcon type="size" />
+            <div className="ss-stat-card-body">
+              <span className="ss-stat-label">{t('storageTotalSize')}</span>
+              <span className="ss-stat-value">{formatSize(stats.dock_path_size.total_size)}</span>
+            </div>
+          </div>
+          <div className="ss-stat-card">
+            <StatIcon type="cache" />
+            <div className="ss-stat-card-body">
+              <span className="ss-stat-label">{t('storageCacheSize')}</span>
+              <span className="ss-stat-value">{formatSize(stats.cache_size)}</span>
+            </div>
+          </div>
+          <div className="ss-stat-card">
+            <StatIcon type="size" />
+            <div className="ss-stat-card-body">
+              <span className="ss-stat-label">程序数据</span>
+              <span className="ss-stat-value">{formatSize(overview?.program_data_size ?? 0)}</span>
             </div>
           </div>
         </div>
       </div>
 
-      <div className="ss-stat-cards-grid">
-        <div className="ss-stat-card">
-          <StatIcon type="dock" />
-          <div className="ss-stat-card-body">
-            <span className="ss-stat-label">{t('storageTotalDocks')}</span>
-            <span className="ss-stat-value">{stats.total_docks}</span>
-          </div>
-        </div>
-        <div className="ss-stat-card">
-          <StatIcon type="repos" />
-          <div className="ss-stat-card-body">
-            <span className="ss-stat-label">{t('storageTotalRepos')}</span>
-            <span className="ss-stat-value">{overview?.total_repos ?? stats.total_repos}</span>
-          </div>
-        </div>
-        <div className="ss-stat-card">
-          <StatIcon type="files" />
-          <div className="ss-stat-card-body">
-            <span className="ss-stat-label">{t('storageTotalFiles')}</span>
-            <span className="ss-stat-value">{stats.dock_path_size.files_count.toLocaleString()}</span>
-          </div>
-        </div>
-        <div className="ss-stat-card">
-          <StatIcon type="size" />
-          <div className="ss-stat-card-body">
-            <span className="ss-stat-label">{t('storageTotalSize')}</span>
-            <span className="ss-stat-value">{formatSize(stats.dock_path_size.total_size)}</span>
-          </div>
-        </div>
-        <div className="ss-stat-card">
-          <StatIcon type="sync" />
-          <div className="ss-stat-card-body">
-            <span className="ss-stat-label">{t('storageTotalSyncItems')}</span>
-            <span className="ss-stat-value">{stats.total_sync_items}</span>
-          </div>
-        </div>
-        <div className="ss-stat-card">
-          <StatIcon type="cache" />
-          <div className="ss-stat-card-body">
-            <span className="ss-stat-label">{t('storageCacheSize')}</span>
-            <span className="ss-stat-value">{formatSize(stats.cache_size)}</span>
-          </div>
-        </div>
-      </div>
-
-      {stats.docks.length === 0 ? (
-        <div className="ss-empty-state">
-          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="ss-empty-icon">
-            <rect x="3" y="4" width="18" height="6" rx="1" />
-            <rect x="3" y="14" width="18" height="6" rx="1" />
-          </svg>
-          <p className="ss-empty-text">{t('storageNoDocks')}</p>
-          <p className="ss-empty-hint">{t('storageNoDocksHint')}</p>
-        </div>
-      ) : (
-        <div className="ss-docks-section">
-          <h3 className="ss-section-heading">{t('settingsDocks')}</h3>
-          <div className="ss-dock-grid">
-            {stats.docks.map((dock: DockStorageStats) => (
-              <DockCard
-                key={dock.dock_id}
-                dock={dock}
-                diskUsage={diskUsage?.docks.find(d => d.dock_id === dock.dock_id)}
-                t={t}
-                onClick={() => onDockClick(dock.dock_id, dock.dock_name)}
-              />
-            ))}
-          </div>
-        </div>
-      )}
-
+      {/* Section 3: 缓存/程序数据 */}
       {diskUsage?.cache && (
         <div className="ss-cache-section">
           <h3 className="ss-section-heading">{t('storageCacheDir')}</h3>
@@ -357,6 +374,11 @@ function OverviewTab({
               </div>
             </div>
             <div className="ss-cache-bar-section">
+              {cachePartitionPercent > 0 && (
+                <div className="ss-cache-partition-info">
+                  {t('storageDiskUsage')}: {cachePartitionPercent.toFixed(1)}%
+                </div>
+              )}
               <div className="ss-usage-bar-header">
                 <span className="ss-usage-label">{t('storageDiskUsage')}</span>
                 <span className="ss-usage-percent" style={{ color: cacheUsedPercent > 90 ? 'var(--danger)' : cacheUsedPercent > 75 ? 'var(--warning)' : 'var(--accent)' }}>
@@ -373,6 +395,224 @@ function OverviewTab({
                 />
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {programDataSize > 0 && (
+        <div className="ss-cache-section">
+          <h3 className="ss-section-heading">程序数据</h3>
+          <div className="ss-cache-card">
+            <div className="ss-cache-info">
+              <div className="ss-cache-stat">
+                <span className="ss-cache-label">{t('storageTotalSize')}</span>
+                <span className="ss-cache-value">{formatSize(programDataSize)}</span>
+              </div>
+              <div className="ss-cache-stat">
+                <span className="ss-cache-label">{t('diskUsageTotal')}</span>
+                <span className="ss-cache-value">{diskUsage ? formatSize(diskUsage.total_bytes) : '—'}</span>
+              </div>
+            </div>
+            <div className="ss-cache-bar-section">
+              {programDataPercent > 0 && (
+                <div className="ss-cache-partition-info">
+                  {t('storageDiskUsage')}: {programDataPercent.toFixed(1)}%
+                </div>
+              )}
+              <div className="ss-usage-bar-header">
+                <span className="ss-usage-label">{t('storageDiskUsage')}</span>
+                <span className="ss-usage-percent" style={{ color: 'var(--accent)' }}>
+                  {Math.round(programDataPercent)}%
+                </span>
+              </div>
+              <div className="ss-usage-bar-track ss-cache-bar-track">
+                <div
+                  className="ss-usage-bar-fill"
+                  style={{ width: `${programDataPercent}%`, background: 'var(--accent)' }}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Section 4: 平台分布 */}
+      {platformData.length > 0 && (
+        <div className="ss-platform-section">
+          <h3 className="ss-section-heading">{t('storagePlatformTitle')}</h3>
+          <div className="ss-chart-container" ref={chartRef}>
+            {chartWidth > 0 && (
+              <BarChart width={chartWidth} height={Math.max(200, platformData.length * 50)} data={platformData} layout="vertical" margin={{ top: 10, right: 20, bottom: 10, left: 80 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke={theme.gridColor} horizontal={false} />
+                <XAxis
+                  type="number"
+                  stroke={theme.axisColor}
+                  tick={{ fill: theme.textColor, fontSize: 12 }}
+                  tickFormatter={(v: number) => formatSize(v)}
+                />
+                <YAxis
+                  type="category"
+                  dataKey="platform"
+                  stroke={theme.axisColor}
+                  tick={{ fill: theme.textColor, fontSize: 12 }}
+                  width={80}
+                />
+                <Tooltip
+                  contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}
+                  formatter={(value: any) => formatSize(Number(value))}
+                />
+                <Bar dataKey="total_size" name={t('storagePlatformTotalSize')} radius={[0, 4, 4, 0]} onClick={(data: any) => handlePlatformClick(data.platform)} cursor="pointer">
+                  {platformData.map((item, index) => (
+                    <Cell key={index} fill={selectedPlatform === item.platform ? 'var(--accent)' : theme.colors[index % theme.colors.length]} />
+                  ))}
+                </Bar>
+              </BarChart>
+            )}
+          </div>
+
+          <div className="ss-platform-table">
+            <div className="ss-platform-table-header">
+              <span>{t('storageTopRepoPlatform')}</span>
+              <span>{t('storagePlatformTotalSize')}</span>
+              <span>{t('storagePlatformSourceSize')}</span>
+              <span>{t('storagePlatformReleaseSize')}</span>
+              <span>{t('storagePlatformRepoCount')}</span>
+            </div>
+            {platformData.map((item, i) => (
+              <div
+                key={item.platform}
+                className={`ss-platform-table-row ${selectedPlatform === item.platform ? 'selected' : ''}`}
+                onClick={() => handlePlatformClick(item.platform)}
+                style={{ cursor: 'pointer' }}
+              >
+                <span className="ss-platform-name">
+                  <span className="ss-platform-color-dot" style={{ background: theme.colors[i % theme.colors.length] }} />
+                  {item.platform}
+                </span>
+                <span className="ss-platform-value">{formatSize(item.total_size)}</span>
+                <span className="ss-platform-value">{formatSize(item.source_size)}</span>
+                <span className="ss-platform-value">{formatSize(item.release_size)}</span>
+                <span className="ss-platform-value">{item.repo_count}</span>
+              </div>
+            ))}
+          </div>
+
+          {selectedPlatform && (
+            <div className="ss-platform-repos">
+              <h4 className="ss-section-heading">{t('storageTopRepos')} - {selectedPlatform}</h4>
+              {reposLoading ? (
+                <div className="ss-skeleton" style={{ height: '100px' }} />
+              ) : platformRepos.length === 0 ? (
+                <div className="ss-empty-state">
+                  <p className="ss-empty-text">{t('storageNoTopRepos')}</p>
+                </div>
+              ) : (
+                <div className="ss-top-repos-list">
+                  {platformRepos.map((repo, i) => (
+                    <div key={`${repo.dock_id}-${repo.repo_owner}-${repo.repo_name}`} className="ss-top-repo-item">
+                      <span className="ss-top-repo-rank">#{i + 1}</span>
+                      <div className="ss-top-repo-info">
+                        <span className="ss-top-repo-name">{repo.repo_owner}/{repo.repo_name}</span>
+                        <div className="ss-top-repo-meta">
+                          <span className="ss-top-repo-platform">{repo.platform}</span>
+                          <span className="ss-top-repo-dock">{repo.dock_name}</span>
+                        </div>
+                      </div>
+                      <div className="ss-top-repo-stats">
+                        <div className="ss-top-repo-stat">
+                          <span className="ss-top-repo-stat-label">{t('size')}</span>
+                          <span className="ss-top-repo-stat-value">{formatSize(repo.storage_size)}</span>
+                        </div>
+                        <div className="ss-top-repo-stat">
+                          <span className="ss-top-repo-stat-label">{t('storageSyncItemsCount')}</span>
+                          <span className="ss-top-repo-stat-value">{repo.sync_items_count}</span>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Section 5: Top-5 仓库 */}
+      {topRepos.length > 0 && (
+        <div className="ss-top-repos-section">
+          <div className="ss-section-heading-row">
+            <h3 className="ss-section-heading">{t('storageTopRepos')}</h3>
+            {topRepos.length > 5 && (
+              <button className="ss-expand-link" onClick={() => setShowAllRepos(!showAllRepos)}>
+                {showAllRepos ? '收起' : '查看全部'}
+              </button>
+            )}
+          </div>
+          <div className="ss-top-repos-list">
+            {topReposToShow.map((repo, i) => (
+              <div key={`${repo.dock_id}-${repo.repo_owner}-${repo.repo_name}`} className="ss-top-repo-item">
+                <span className="ss-top-repo-rank">#{i + 1}</span>
+                <div className="ss-top-repo-info">
+                  <span className="ss-top-repo-name">{repo.repo_owner}/{repo.repo_name}</span>
+                  <div className="ss-top-repo-meta">
+                    <span className="ss-top-repo-platform">{repo.platform}</span>
+                    <span className="ss-top-repo-dock">{repo.dock_name}</span>
+                  </div>
+                </div>
+                <div className="ss-top-repo-stats">
+                  <div className="ss-top-repo-stat">
+                    <span className="ss-top-repo-stat-label">{t('size')}</span>
+                    <span className="ss-top-repo-stat-value">{formatSize(repo.storage_size)}</span>
+                  </div>
+                  <div className="ss-top-repo-stat">
+                    <span className="ss-top-repo-stat-label">{t('storageSyncItemsCount')}</span>
+                    <span className="ss-top-repo-stat-value">{repo.sync_items_count}</span>
+                  </div>
+                  <div className="ss-top-repo-stat">
+                    <span className="ss-top-repo-stat-label">{t('storageSourceCount')}</span>
+                    <span className="ss-top-repo-stat-value">{repo.source_count}</span>
+                  </div>
+                  <div className="ss-top-repo-stat">
+                    <span className="ss-top-repo-stat-label">{t('storageReleaseCount')}</span>
+                    <span className="ss-top-repo-stat-value">{repo.release_count}</span>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Section 6: 渡口列表 */}
+      {stats.docks.length === 0 ? (
+        <div className="ss-empty-state">
+          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="ss-empty-icon">
+            <rect x="3" y="4" width="18" height="6" rx="1" />
+            <rect x="3" y="14" width="18" height="6" rx="1" />
+          </svg>
+          <p className="ss-empty-text">{t('storageNoDocks')}</p>
+          <p className="ss-empty-hint">{t('storageNoDocksHint')}</p>
+        </div>
+      ) : (
+        <div className="ss-docks-section">
+          <div className="ss-section-heading-row">
+            <h3 className="ss-section-heading">{t('settingsDocks')}</h3>
+            {stats.docks.length > 5 && (
+              <button className="ss-expand-link" onClick={() => setShowAllDocks(!showAllDocks)}>
+                {showAllDocks ? '收起' : '展开全部'}
+              </button>
+            )}
+          </div>
+          <div className="ss-dock-list">
+            {docksToShow.map((dock: DockStorageStats) => (
+              <DockCard
+                key={dock.dock_id}
+                dock={dock}
+                diskUsage={diskUsage?.docks.find(d => d.dock_id === dock.dock_id)}
+                t={t}
+                onClick={() => onDockClick(dock.dock_id, dock.dock_name)}
+              />
+            ))}
           </div>
         </div>
       )}
@@ -553,323 +793,6 @@ function TrendTab({
   );
 }
 
-function PlatformTab({
-  t, theme, initialData,
-}: {
-  t: (key: TranslationKey) => string;
-  theme: ReturnType<typeof useChartTheme>;
-  initialData?: StorageByPlatformItem[];
-}) {
-  const [platformData, setPlatformData] = useState<StorageByPlatformItem[]>(initialData ?? []);
-  const [loading, setLoading] = useState(!(initialData && initialData.length > 0));
-  const [refreshing, setRefreshing] = useState(false);
-  const [selectedPlatform, setSelectedPlatform] = useState<string | null>(null);
-  const [platformRepos, setPlatformRepos] = useState<StorageTopRepoItem[]>([]);
-  const [reposLoading, setReposLoading] = useState(false);
-  const skipFirstFetch = useRef(!!(initialData && initialData.length > 0));
-  const { ref: chartRef, width: chartWidth } = useContainerWidth<HTMLDivElement>();
-
-  const fetchPlatform = useCallback(async () => {
-    setRefreshing(true);
-    setLoading(true);
-    try {
-      const data = await api.getStorageByPlatform();
-      setPlatformData(data);
-    } catch {
-      setPlatformData([]);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (skipFirstFetch.current) {
-      skipFirstFetch.current = false;
-      return;
-    }
-    fetchPlatform();
-  }, [fetchPlatform]);
-
-  const handlePlatformClick = async (platform: string) => {
-    if (selectedPlatform === platform) {
-      setSelectedPlatform(null);
-      return;
-    }
-    setSelectedPlatform(platform);
-    setReposLoading(true);
-    try {
-      const data = await api.getStorageTopRepos(100);
-      setPlatformRepos(data.filter(r => r.platform === platform));
-    } catch {
-      setPlatformRepos([]);
-    } finally {
-      setReposLoading(false);
-    }
-  };
-
-  return (
-    <>
-      <div className="ss-toolbar">
-        <span className="ss-platform-click-hint">{t('storagePlatformClickHint')}</span>
-        <button className="btn btn-sm ss-refresh-btn" onClick={fetchPlatform} disabled={refreshing}>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ transform: refreshing ? 'rotate(360deg)' : 'none', transition: 'transform 600ms ease' }}>
-            <polyline points="23 4 23 10 17 10" />
-            <polyline points="1 20 1 14 7 14" />
-            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
-          </svg>
-          {t('storageRefresh')}
-        </button>
-      </div>
-
-      {loading ? (
-        <div className="ss-skeleton" style={{ height: '200px' }} />
-      ) : platformData.length === 0 ? (
-        <div className="ss-empty-state">
-          <p className="ss-empty-text">{t('storageNoPlatformData')}</p>
-        </div>
-      ) : (
-        <>
-          <div className="ss-chart-container" ref={chartRef}>
-            {chartWidth > 0 && (
-              <BarChart width={chartWidth} height={Math.max(200, platformData.length * 50)} data={platformData} layout="vertical" margin={{ top: 10, right: 20, bottom: 10, left: 80 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke={theme.gridColor} horizontal={false} />
-                <XAxis
-                  type="number"
-                  stroke={theme.axisColor}
-                  tick={{ fill: theme.textColor, fontSize: 12 }}
-                  tickFormatter={(v: number) => formatSize(v)}
-                />
-                <YAxis
-                  type="category"
-                  dataKey="platform"
-                  stroke={theme.axisColor}
-                  tick={{ fill: theme.textColor, fontSize: 12 }}
-                  width={80}
-                />
-                <Tooltip
-                  contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}
-                  formatter={(value: any) => formatSize(Number(value))}
-                />
-                <Bar dataKey="total_size" name={t('storagePlatformTotalSize')} radius={[0, 4, 4, 0]} onClick={(data: any) => handlePlatformClick(data.platform)} cursor="pointer">
-                  {platformData.map((item, index) => (
-                    <Cell key={index} fill={selectedPlatform === item.platform ? 'var(--accent)' : theme.colors[index % theme.colors.length]} />
-                  ))}
-                </Bar>
-              </BarChart>
-            )}
-          </div>
-
-          <div className="ss-platform-table">
-            <div className="ss-platform-table-header">
-              <span>{t('storageTopRepoPlatform')}</span>
-              <span>{t('storagePlatformTotalSize')}</span>
-              <span>{t('storagePlatformSourceSize')}</span>
-              <span>{t('storagePlatformReleaseSize')}</span>
-              <span>{t('storagePlatformRepoCount')}</span>
-            </div>
-            {platformData.map((item, i) => (
-              <div
-                key={item.platform}
-                className={`ss-platform-table-row ${selectedPlatform === item.platform ? 'selected' : ''}`}
-                onClick={() => handlePlatformClick(item.platform)}
-                style={{ cursor: 'pointer' }}
-              >
-                <span className="ss-platform-name">
-                  <span className="ss-platform-color-dot" style={{ background: theme.colors[i % theme.colors.length] }} />
-                  {item.platform}
-                </span>
-                <span className="ss-platform-value">{formatSize(item.total_size)}</span>
-                <span className="ss-platform-value">{formatSize(item.source_size)}</span>
-                <span className="ss-platform-value">{formatSize(item.release_size)}</span>
-                <span className="ss-platform-value">{item.repo_count}</span>
-              </div>
-            ))}
-          </div>
-
-          {selectedPlatform && (
-            <div className="ss-platform-repos">
-              <h4 className="ss-section-heading">{t('storageTopRepos')} - {selectedPlatform}</h4>
-              {reposLoading ? (
-                <div className="ss-skeleton" style={{ height: '100px' }} />
-              ) : platformRepos.length === 0 ? (
-                <div className="ss-empty-state">
-                  <p className="ss-empty-text">{t('storageNoTopRepos')}</p>
-                </div>
-              ) : (
-                <div className="ss-top-repos-list">
-                  {platformRepos.map((repo, i) => (
-                    <div key={`${repo.dock_id}-${repo.repo_owner}-${repo.repo_name}`} className="ss-top-repo-item">
-                      <span className="ss-top-repo-rank">#{i + 1}</span>
-                      <div className="ss-top-repo-info">
-                        <span className="ss-top-repo-name">{repo.repo_owner}/{repo.repo_name}</span>
-                        <div className="ss-top-repo-meta">
-                          <span className="ss-top-repo-platform">{repo.platform}</span>
-                          <span className="ss-top-repo-dock">{repo.dock_name}</span>
-                        </div>
-                      </div>
-                      <div className="ss-top-repo-stats">
-                        <div className="ss-top-repo-stat">
-                          <span className="ss-top-repo-stat-label">{t('size')}</span>
-                          <span className="ss-top-repo-stat-value">{formatSize(repo.storage_size)}</span>
-                        </div>
-                        <div className="ss-top-repo-stat">
-                          <span className="ss-top-repo-stat-label">{t('storageSyncItemsCount')}</span>
-                          <span className="ss-top-repo-stat-value">{repo.sync_items_count}</span>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-        </>
-      )}
-    </>
-  );
-}
-
-function RankingTab({
-  t, initialData,
-}: {
-  t: (key: TranslationKey) => string;
-  initialData?: StorageTopRepoItem[];
-}) {
-  const [topRepos, setTopRepos] = useState<StorageTopRepoItem[]>(initialData ?? []);
-  const [loading, setLoading] = useState(!(initialData && initialData.length > 0));
-  const [refreshing, setRefreshing] = useState(false);
-  const [search, setSearch] = useState('');
-  const [platformFilter, setPlatformFilter] = useState('');
-  const [sortBy, setSortBy] = useState<'size' | 'name'>('size');
-  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
-  const [limit, setLimit] = useState(20);
-  const skipFirstFetch = useRef(!!(initialData && initialData.length > 0));
-
-  const fetchTopRepos = useCallback(async () => {
-    setRefreshing(true);
-    setLoading(true);
-    try {
-      const data = await api.getStorageTopRepos(limit);
-      setTopRepos(data);
-    } catch {
-      setTopRepos([]);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [limit]);
-
-  useEffect(() => {
-    if (skipFirstFetch.current) {
-      skipFirstFetch.current = false;
-      return;
-    }
-    fetchTopRepos();
-  }, [fetchTopRepos]);
-
-  const platforms = Array.from(new Set(topRepos.map((r: StorageTopRepoItem) => r.platform)));
-
-  const filtered = topRepos
-    .filter((r: StorageTopRepoItem) => !platformFilter || r.platform === platformFilter)
-    .filter((r: StorageTopRepoItem) => !search ||
-      r.repo_name.toLowerCase().includes(search.toLowerCase()) ||
-      r.repo_owner.toLowerCase().includes(search.toLowerCase()))
-    .sort((a: StorageTopRepoItem, b: StorageTopRepoItem) => {
-      if (sortBy === 'size') {
-        return sortOrder === 'desc' ? b.storage_size - a.storage_size : a.storage_size - b.storage_size;
-      }
-      return sortOrder === 'desc'
-        ? b.repo_name.localeCompare(a.repo_name)
-        : a.repo_name.localeCompare(b.repo_name);
-    });
-
-  return (
-    <>
-      <div className="ss-toolbar">
-        <div className="ss-ranking-filters">
-          <input
-            type="text"
-            className="ss-search-input"
-            placeholder={t('storageTopRepoSearch')}
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-          />
-          <select className="ss-filter-select" value={platformFilter} onChange={e => setPlatformFilter(e.target.value)}>
-            <option value="">{t('storageAllPlatforms')}</option>
-            {platforms.map(p => (
-              <option key={p} value={p}>{p}</option>
-            ))}
-          </select>
-          <select className="ss-filter-select" value={sortBy} onChange={e => setSortBy(e.target.value as 'size' | 'name')}>
-            <option value="size">{t('sortBySize')}</option>
-            <option value="name">{t('sortByName')}</option>
-          </select>
-          <select className="ss-filter-select" value={sortOrder} onChange={e => setSortOrder(e.target.value as 'asc' | 'desc')}>
-            <option value="desc">{t('sortDesc')}</option>
-            <option value="asc">{t('sortAsc')}</option>
-          </select>
-          <select className="ss-filter-select" value={limit} onChange={e => setLimit(Number(e.target.value))}>
-            <option value={10}>10</option>
-            <option value={20}>20</option>
-            <option value={50}>50</option>
-            <option value={100}>100</option>
-          </select>
-        </div>
-        <button className="btn btn-sm ss-refresh-btn" onClick={fetchTopRepos} disabled={refreshing}>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ transform: refreshing ? 'rotate(360deg)' : 'none', transition: 'transform 600ms ease' }}>
-            <polyline points="23 4 23 10 17 10" />
-            <polyline points="1 20 1 14 7 14" />
-            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
-          </svg>
-          {t('storageRefresh')}
-        </button>
-      </div>
-
-      {loading ? (
-        <div className="ss-skeleton" style={{ height: '200px' }} />
-      ) : filtered.length === 0 ? (
-        <div className="ss-empty-state">
-          <p className="ss-empty-text">{t('storageNoTopRepos')}</p>
-        </div>
-      ) : (
-        <div className="ss-top-repos-list">
-          {filtered.map((repo: StorageTopRepoItem, i: number) => (
-            <div key={`${repo.dock_id}-${repo.repo_owner}-${repo.repo_name}`} className="ss-top-repo-item">
-              <span className="ss-top-repo-rank">#{i + 1}</span>
-              <div className="ss-top-repo-info">
-                <span className="ss-top-repo-name">{repo.repo_owner}/{repo.repo_name}</span>
-                <div className="ss-top-repo-meta">
-                  <span className="ss-top-repo-platform">{repo.platform}</span>
-                  <span className="ss-top-repo-dock">{repo.dock_name}</span>
-                </div>
-              </div>
-              <div className="ss-top-repo-stats">
-                <div className="ss-top-repo-stat">
-                  <span className="ss-top-repo-stat-label">{t('size')}</span>
-                  <span className="ss-top-repo-stat-value">{formatSize(repo.storage_size)}</span>
-                </div>
-                <div className="ss-top-repo-stat">
-                  <span className="ss-top-repo-stat-label">{t('storageSyncItemsCount')}</span>
-                  <span className="ss-top-repo-stat-value">{repo.sync_items_count}</span>
-                </div>
-                <div className="ss-top-repo-stat">
-                  <span className="ss-top-repo-stat-label">{t('storageSourceCount')}</span>
-                  <span className="ss-top-repo-stat-value">{repo.source_count}</span>
-                </div>
-                <div className="ss-top-repo-stat">
-                  <span className="ss-top-repo-stat-label">{t('storageReleaseCount')}</span>
-                  <span className="ss-top-repo-stat-value">{repo.release_count}</span>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-    </>
-  );
-}
-
 function DockDrillDown({
   dockId, dockName, t, onBack,
 }: {
@@ -1016,9 +939,7 @@ export function StorageStatsView() {
 
   const tabs: { key: Tab; label: TranslationKey }[] = [
     { key: 'overview', label: 'storageTabOverview' },
-    { key: 'ranking', label: 'storageTabRanking' },
     { key: 'trend', label: 'storageTabTrend' },
-    { key: 'platform', label: 'storageTabPlatform' },
   ];
 
   return (
@@ -1044,7 +965,7 @@ export function StorageStatsView() {
           <button
             key={tb.key}
             className={`settings-tab ${tab === tb.key ? 'active' : ''}`}
-            onClick={() => setTab(tb.key)}
+            onClick={() => { setTab(tb.key); setDrillDownDock(null); }}
           >
             {t(tb.label)}
           </button>
@@ -1069,20 +990,14 @@ export function StorageStatsView() {
             onRefresh={fetchOverviewData}
             refreshing={refreshing}
             onDockClick={handleDockClick}
+            platformData={prefetchedPlatform}
+            topRepos={prefetchedTopRepos}
           />
         )
       )}
 
-      {tab === 'ranking' && (
-        <RankingTab t={t} initialData={prefetchedTopRepos} />
-      )}
-
       {tab === 'trend' && (
         <TrendTab t={t} theme={theme} initialData={prefetchedTrend} />
-      )}
-
-      {tab === 'platform' && (
-        <PlatformTab t={t} theme={theme} initialData={prefetchedPlatform} />
       )}
     </div>
   );
