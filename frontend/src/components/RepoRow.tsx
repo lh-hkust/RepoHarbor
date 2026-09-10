@@ -1,5 +1,5 @@
 import { useState, useRef } from 'react';
-import type { RepositoryListItem } from '../domain';
+import type { RepositoryListItem, SyncItem } from '../domain';
 import { useConfig } from '../context/ConfigContext';
 import { formatSize } from '../utils/format';
 import { StatusPopover } from './StatusPopover';
@@ -9,6 +9,8 @@ interface RepoRowProps {
   repo: RepositoryListItem;
   onOpenDrawer: (repoId: string) => void;
   onAction: (action: 'sync' | 'stop' | 'pause' | 'resume' | 'delete', repo: RepositoryListItem) => void;
+  hasActiveTasks: boolean;
+  isPaused: boolean;
   draggable?: boolean;
   onDragStart?: (e: React.DragEvent<HTMLTableRowElement>) => void;
   onDragEnd?: (e: React.DragEvent<HTMLTableRowElement>) => void;
@@ -27,23 +29,21 @@ const statusMap: Record<string, { dot: string; key: 'statusSynced' | 'statusPart
   not_synced: { dot: 'never', key: 'statusNotSynced' },
 };
 
-export function RepoRow({ repo, onOpenDrawer, onAction, draggable, onDragStart, onDragEnd }: RepoRowProps) {
+export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused, draggable, onDragStart, onDragEnd }: RepoRowProps) {
   const { t } = useConfig();
   const statusRef = useRef<HTMLTableCellElement>(null);
   const sizeRef = useRef<HTMLTableCellElement>(null);
   const [showStatusPopover, setShowStatusPopover] = useState(false);
   const [showSizePopover, setShowSizePopover] = useState(false);
+  const [cachedSyncItems, setCachedSyncItems] = useState<SyncItem[] | null>(null);
 
   const statusInfo = statusMap[repo.aggregated_status] ?? statusMap['not_synced'];
   const platformClass = platformColors[repo.platform] ?? 'badge-neutral';
-  const platformLabel = platformColors[repo.platform]
-    ? repo.platform.charAt(0).toUpperCase() + repo.platform.slice(1)
-    : repo.platform.charAt(0).toUpperCase() + repo.platform.slice(1);
+  const platformLabel = repo.platform.charAt(0).toUpperCase() + repo.platform.slice(1);
   const dockNames = repo.dock_names ?? [];
 
   return (
     <>
-      <style>{`tr.repo-row:hover .repo-actions { opacity: 1; }`}</style>
       <tr
         className="repo-row cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800"
         draggable={draggable}
@@ -87,7 +87,13 @@ export function RepoRow({ repo, onOpenDrawer, onAction, draggable, onDragStart, 
             )}
           </div>
           {showStatusPopover && (
-            <StatusPopover repoId={repo.id} anchorRef={statusRef} onClose={() => setShowStatusPopover(false)} />
+            <StatusPopover
+              repoId={repo.id}
+              anchorRef={statusRef}
+              onClose={() => setShowStatusPopover(false)}
+              initialItems={cachedSyncItems}
+              onItemsLoaded={setCachedSyncItems}
+            />
           )}
         </td>
         <td
@@ -97,25 +103,51 @@ export function RepoRow({ repo, onOpenDrawer, onAction, draggable, onDragStart, 
         >
           <span className="text-xs">{formatSize(repo.total_size)}</span>
           {showSizePopover && (
-            <SizePopover repoId={repo.id} anchorRef={sizeRef} onClose={() => setShowSizePopover(false)} />
+            <SizePopover
+              repoId={repo.id}
+              anchorRef={sizeRef}
+              onClose={() => setShowSizePopover(false)}
+              initialItems={cachedSyncItems}
+              onItemsLoaded={setCachedSyncItems}
+            />
           )}
         </td>
         <td>
           <div className="repo-actions flex-row gap-1" style={{ opacity: 0 }}>
-            <button
-              className="btn btn-sm btn-ghost"
-              title={t('syncAll')}
-              onClick={(e) => { e.stopPropagation(); onAction('sync', repo); }}
-            >
-              ↻
-            </button>
-            <button
-              className="btn btn-sm btn-ghost"
-              title={t('pauseSchedule')}
-              onClick={(e) => { e.stopPropagation(); onAction('pause', repo); }}
-            >
-              ⏸
-            </button>
+            {hasActiveTasks ? (
+              <button
+                className="btn btn-sm btn-ghost"
+                title={t('stopAll')}
+                onClick={(e) => { e.stopPropagation(); onAction('stop', repo); }}
+              >
+                ■
+              </button>
+            ) : (
+              <button
+                className="btn btn-sm btn-ghost"
+                title={t('syncAll')}
+                onClick={(e) => { e.stopPropagation(); onAction('sync', repo); }}
+              >
+                ↻
+              </button>
+            )}
+            {isPaused ? (
+              <button
+                className="btn btn-sm btn-ghost"
+                title={t('resumeSchedule')}
+                onClick={(e) => { e.stopPropagation(); onAction('resume', repo); }}
+              >
+                ▶
+              </button>
+            ) : (
+              <button
+                className="btn btn-sm btn-ghost"
+                title={t('pauseSchedule')}
+                onClick={(e) => { e.stopPropagation(); onAction('pause', repo); }}
+              >
+                ⏸
+              </button>
+            )}
             <button
               className="btn btn-sm btn-ghost"
               title={t('deleteRepository')}
