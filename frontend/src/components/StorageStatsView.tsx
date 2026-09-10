@@ -736,7 +736,13 @@ function TrendTab({
             <button
               key={opt.value}
               className={`ss-range-btn ${scope === opt.value ? 'active' : ''}`}
-              onClick={() => !opt.disabled && setScope(opt.value)}
+              onClick={() => {
+                if (opt.disabled) return;
+                setScope(opt.value);
+                if (opt.value === 'dock' && !selectedDockId && docks.length > 0) {
+                  setSelectedDockId(docks[0].dock_id);
+                }
+              }}
               disabled={opt.disabled}
               style={opt.disabled ? { opacity: 0.4, cursor: 'not-allowed' } : undefined}
               title={opt.disabled ? t('storageTrendByRepo') : undefined}
@@ -913,15 +919,15 @@ function TrendTab({
                 </div>
                 <div className="ss-trend-growth-item">
                   <span className="ss-trend-growth-label">{t('storageTrendDailyAvg')}</span>
-                  <span className="ss-trend-growth-value">{fmtSigned(dailyAvg)}/天</span>
+                  <span className="ss-trend-growth-value">{fmtSigned(dailyAvg)}{t('storageTrendPerDay')}</span>
                 </div>
                 <div className="ss-trend-growth-item">
                   <span className="ss-trend-growth-label">{t('storageTrendFileGrowth')}</span>
                   <span className="ss-trend-growth-value">{fmtSignedInt(totalFileGrowth)}</span>
                 </div>
                 <div className="ss-trend-growth-item">
-                  <span className="ss-trend-growth-label">{t('storageTrendFileGrowth')}/天</span>
-                  <span className="ss-trend-growth-value">{fmtSignedInt(Math.round(dailyFileAvg))}/天</span>
+                  <span className="ss-trend-growth-label">{t('storageTrendFileGrowth')}{t('storageTrendPerDay')}</span>
+                  <span className="ss-trend-growth-value">{fmtSignedInt(Math.round(dailyFileAvg))}{t('storageTrendPerDay')}</span>
                 </div>
                 {last.growth_rate != null && (
                   <div className="ss-trend-growth-item ss-trend-growth-secondary">
