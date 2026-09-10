@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { useParams, Navigate, NavLink } from 'react-router-dom';
 import {
   PieChart, Pie, Cell, ResponsiveContainer, Tooltip,
   AreaChart, Area, XAxis, YAxis, CartesianGrid,
@@ -956,7 +957,9 @@ function DockDrillDown({
 export function StorageStatsView() {
   const { t } = useConfig();
   const theme = useChartTheme();
-  const [tab, setTab] = useState<Tab>('overview');
+  const { tab } = useParams<{ tab: string }>();
+  const validTabs: Tab[] = ['overview', 'ranking', 'trend', 'platform'];
+  const currentTab: Tab = validTabs.includes(tab as Tab) ? (tab as Tab) : 'overview';
   const [stats, setStats] = useState<StorageStats | null>(null);
   const [overview, setOverview] = useState<StorageOverview | null>(null);
   const [diskUsage, setDiskUsage] = useState<DiskUsageResponse | null>(null);
@@ -1011,6 +1014,10 @@ export function StorageStatsView() {
     setDrillDownDock({ id: dockId, name: dockName });
   };
 
+  if (tab && !validTabs.includes(tab as Tab)) {
+    return <Navigate to="/storage-stats/overview" replace />;
+  }
+
   if (loading) return <div className="storage-stats-view"><div className="ss-skeleton" style={{ height: '300px' }} /></div>;
   if (error) return <div className="storage-stats-view"><p className="error">{error}</p></div>;
 
@@ -1041,17 +1048,17 @@ export function StorageStatsView() {
 
       <div className="settings-tabs">
         {tabs.map(tb => (
-          <button
+          <NavLink
             key={tb.key}
-            className={`settings-tab ${tab === tb.key ? 'active' : ''}`}
-            onClick={() => setTab(tb.key)}
+            to={`/storage-stats/${tb.key}`}
+            className={({ isActive }) => `settings-tab ${isActive ? 'active' : ''}`}
           >
             {t(tb.label)}
-          </button>
+          </NavLink>
         ))}
       </div>
 
-      {tab === 'overview' && (
+      {currentTab === 'overview' && (
         drillDownDock ? (
           <DockDrillDown
             dockId={drillDownDock.id}
@@ -1073,15 +1080,15 @@ export function StorageStatsView() {
         )
       )}
 
-      {tab === 'ranking' && (
+      {currentTab === 'ranking' && (
         <RankingTab t={t} initialData={prefetchedTopRepos} />
       )}
 
-      {tab === 'trend' && (
+      {currentTab === 'trend' && (
         <TrendTab t={t} theme={theme} initialData={prefetchedTrend} />
       )}
 
-      {tab === 'platform' && (
+      {currentTab === 'platform' && (
         <PlatformTab t={t} theme={theme} initialData={prefetchedPlatform} />
       )}
     </div>
