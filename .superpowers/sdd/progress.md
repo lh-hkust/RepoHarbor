@@ -14,7 +14,7 @@
 - [x] Task 10: Create RepoTable component (commit 5bcc121, 68 lines)
 - [x] Task 11: Refactor RepositoryView to use new components (commit ed997e2, 713 lines, down from 783)
 - [x] Task 12: Implement action button behaviors (commit ec82008, tsc + vite build pass)
-- [ ] Task 13: Backend build verification
-- [ ] Task 14: Frontend build verification
+- [x] Task 13: Backend build verification (commit 98ecf0e, cargo build pass, 175+66 tests pass, 1 pre-existing env failure)
+- [x] Task 14: Frontend build verification (tsc 0 errors, vite build pass)
 
 ## Completed:
