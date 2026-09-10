@@ -35,6 +35,34 @@ pub struct RepositoryListItem {
     pub repo_updated_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
     pub total_size: i64,
+    pub sync_item_count: i64,
+    pub dock_names: Vec<String>,
+    pub aggregated_status: String,
+    pub has_dirty_items: bool,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct RepoSummary {
+    pub total_size: i64,
+    pub sync_item_count: i64,
+    pub dock_names: Vec<String>,
+    pub has_dirty_items: bool,
+    pub item_statuses: Vec<Option<String>>,
+}
+
+pub fn compute_aggregated_status(statuses: &[Option<String>]) -> String {
+    if statuses.is_empty() {
+        return "not_synced".to_string();
+    }
+    let has_failed = statuses.iter().any(|s| s.as_deref() == Some("failed"));
+    let all_synced = statuses.iter().all(|s| s.as_deref() == Some("success"));
+    if has_failed {
+        "failed".to_string()
+    } else if all_synced {
+        "synced".to_string()
+    } else {
+        "partial".to_string()
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
