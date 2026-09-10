@@ -22,8 +22,9 @@
 
 ### Modified Capabilities
 
-- `web-ui`: 导航结构从 useState 切换为路由驱动，Sidebar 改为路由链接，App.tsx 条件渲染改为 Route 组件，新增 Dashboard 路由入口
+- `web-ui`: 导航结构从 useState 切换为路由驱动，Sidebar 改为路由链接，App.tsx 条件渲染改为 Route 组件，新增 Dashboard 路由入口，Item list 和 Detail panel 中的 URL/路径改为交互组件
 - `runtime-settings`: 新增 `default_landing_page` 设置项，允许用户在一级页面范围内自定义默认入口，默认值为 dashboard
+- `config-management`: 将 `default_landing_page` 加入 Extended settings 清单和 Tier 2 生效层级
 
 ## Impact
 
