@@ -3,8 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { useConfig } from '../context/ConfigContext';
 import type { DashboardSummary } from '../domain';
+import { formatSize } from '../utils/format';
 
-export function DashboardView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'error' }) => void }) {
+export function DashboardView() {
   const { t } = useConfig();
   const navigate = useNavigate();
   const [data, setData] = useState<DashboardSummary | null>(null);
@@ -113,17 +114,10 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
       </div>
 
       <div className="quick-actions">
-        <button onClick={() => onToast({ message: 'TODO: open add sync modal', type: 'success' })}>{t('dashboardAddSync')}</button>
+        <button onClick={() => navigate('/repositories')}>{t('dashboardAddSync')}</button>
         <button onClick={() => navigate('/tasks')}>{t('dashboardSyncAll')}</button>
         <button onClick={() => navigate('/tasks')}>{t('dashboardViewTasks')}</button>
       </div>
     </div>
   );
-}
-
-function formatSize(bytes: number): string {
-  if (bytes === 0) return '0 B';
-  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(1024));
-  return `${(bytes / Math.pow(1024, i)).toFixed(2)} ${units[i]}`;
 }

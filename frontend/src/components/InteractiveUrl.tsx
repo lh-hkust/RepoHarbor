@@ -5,7 +5,7 @@ export function InteractiveUrl({ url }: { url: string }) {
 
   const handleClick = (e: React.MouseEvent) => {
     e.preventDefault();
-    const win = window.open(url, '_blank');
+    const win = window.open(url, '_blank', 'noopener,noreferrer');
     if (!win) {
       alert(t('popupBlocked'));
     }
@@ -25,7 +25,7 @@ export function InteractiveUrl({ url }: { url: string }) {
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      const win = window.open(url, '_blank');
+      const win = window.open(url, '_blank', 'noopener,noreferrer');
       if (!win) alert(t('popupBlocked'));
     } else if (e.key === 'Enter' && e.shiftKey) {
       e.preventDefault();
@@ -38,6 +38,8 @@ export function InteractiveUrl({ url }: { url: string }) {
   return (
     <a
       href={url}
+      target="_blank"
+      rel="noopener noreferrer"
       onClick={(e) => {
         if (e.metaKey || (!navigator.userAgent.includes('Mac') && e.ctrlKey)) {
           handleCtrlClick(e);
