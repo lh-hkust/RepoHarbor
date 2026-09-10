@@ -954,6 +954,8 @@ mod tests {
             default_proxy: Set(None),
             default_sync_frequency: Set(None),
             scheduler_enabled: Set(true),
+            path_size: Set(None),
+            path_files_count: Set(None),
             created_at: Set(now),
         };
         dock::Entity::insert(active).exec(db).await.unwrap();
