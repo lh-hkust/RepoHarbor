@@ -153,6 +153,7 @@ fn entity_to_sync_item(m: sync_item::Model) -> SyncItem {
         dirty: m.dirty,
         dirty_old_path: m.dirty_old_path,
         storage_size: m.storage_size,
+        paused: m.paused,
     }
 }
 
@@ -191,6 +192,7 @@ impl SyncItemRepository for SyncItemRepo {
             dirty: Set(item.dirty),
             dirty_old_path: Set(None),
             storage_size: Set(0),
+            paused: Set(false),
         };
         sync_item::Entity::insert(active).exec(&self.db).await?;
 
@@ -282,6 +284,7 @@ impl SyncItemRepository for SyncItemRepo {
             .local_path_override
             .unwrap_or(item.local_path_override);
         let sync_frequency = patch.sync_frequency.or(item.sync_frequency);
+        let paused = patch.paused.unwrap_or(item.paused);
         let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
 
         let mut active: sync_item::ActiveModel = existing.into();
@@ -292,6 +295,7 @@ impl SyncItemRepository for SyncItemRepo {
         active.release_filter = Set(release_filter);
         active.local_path_override = Set(local_path_override);
         active.sync_frequency = Set(sync_frequency);
+        active.paused = Set(paused);
         active.updated_at = Set(Some(now));
 
         let updated = active.update(&self.db).await?;
@@ -386,7 +390,8 @@ impl SyncItemRepository for SyncItemRepo {
 
         let mut query = sync_item::Entity::find()
             .filter(sync_item::Column::SyncFrequency.is_not_null())
-            .filter(sync_item::Column::SyncFrequency.ne(""));
+            .filter(sync_item::Column::SyncFrequency.ne(""))
+            .filter(sync_item::Column::Paused.eq(false));
 
         if !enabled_docks.is_empty() {
             query = query.filter(
@@ -1126,5 +1131,65 @@ mod tests {
         assert_eq!(breakdowns.len(), 1);
         assert_eq!(breakdowns[0].dock_id, "dock-1");
         assert_eq!(breakdowns[0].total_size, 800);
+    }
+
+    #[tokio::test]
+    async fn test_paused_default_false() {
+        let db = setup_test_db().await;
+        let repo = SyncItemRepo::new(db);
+        let item = repo.create(make_new_item()).await.unwrap();
+        assert!(!item.paused);
+    }
+
+    #[tokio::test]
+    async fn test_paused_update_to_true() {
+        let db = setup_test_db().await;
+        let repo = SyncItemRepo::new(db);
+        let item = repo.create(make_new_item()).await.unwrap();
+        let patch = ItemPatch {
+            mirror: None,
+            proxy: None,
+            exclude_patterns: None,
+            branch: None,
+            release_filter: None,
+            local_path_override: None,
+            sync_frequency: None,
+            paused: Some(true),
+        };
+        let updated = repo.update(&item.id, patch).await.unwrap();
+        assert!(updated.paused);
+    }
+
+    #[tokio::test]
+    async fn test_list_with_frequency_excludes_paused() {
+        let db = setup_test_db().await;
+        let repo = SyncItemRepo::new(db.clone());
+
+        insert_test_dock(&db, "dock-1", "Dock One").await;
+
+        let mut item1 = make_new_item();
+        item1.sync_frequency = Some("0 * * * *".to_string());
+        let created1 = repo.create(item1).await.unwrap();
+
+        let mut item2 = make_new_item();
+        item2.sync_frequency = Some("0 * * * *".to_string());
+        let created2 = repo.create(item2).await.unwrap();
+
+        let patch = ItemPatch {
+            mirror: None,
+            proxy: None,
+            exclude_patterns: None,
+            branch: None,
+            release_filter: None,
+            local_path_override: None,
+            sync_frequency: None,
+            paused: Some(true),
+        };
+        repo.update(&created2.id, patch).await.unwrap();
+
+        let items = repo.list_with_frequency().await.unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].id, created1.id);
+        assert!(!items[0].paused);
     }
 }
