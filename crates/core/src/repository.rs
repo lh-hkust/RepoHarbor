@@ -29,6 +29,7 @@ pub trait GitRepoRepository: Send + Sync {
     async fn list_by_dock(&self, dock_id: &str) -> Result<Vec<GitRepository>, DbError>;
     async fn add_to_dock(&self, dock_id: &str, repo_id: &str) -> Result<(), DbError>;
     async fn remove_from_dock(&self, dock_id: &str, repo_id: &str) -> Result<(), DbError>;
+    async fn remove_all_dock_associations(&self, repo_id: &str) -> Result<(), DbError>;
     async fn update_platform(&self, id: &str, platform: &str) -> Result<(), DbError>;
 }
 
