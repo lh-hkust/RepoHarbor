@@ -167,4 +167,14 @@ impl GitRepoRepository for GitRepoRepo {
             .await?;
         Ok(())
     }
+
+    async fn update_platform(&self, id: &str, platform: &str) -> Result<(), DbError> {
+        use sea_orm::sea_query::Expr;
+        git_repository::Entity::update_many()
+            .col_expr(git_repository::Column::Platform, Expr::value(platform))
+            .filter(git_repository::Column::Id.eq(id))
+            .exec(&self.db)
+            .await?;
+        Ok(())
+    }
 }
