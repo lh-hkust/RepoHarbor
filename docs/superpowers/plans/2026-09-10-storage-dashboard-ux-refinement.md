@@ -239,7 +239,7 @@ git commit -m "feat: add update_path_size method to DockRepository trait"
 - Consumes: `DockRepository::update_path_size` from Task 2
 - Consumes: `count_files_and_size_unbounded` from `paths.rs`（已存在）
 
-- [ ] **Step 1: 修改 task_manager.rs 复用已有调用结果**
+- [x] **Step 1: 修改 task_manager.rs 复用已有调用结果**
 
 在 `crates/core/src/task_manager.rs` 中，找到约 1075 行的：
 
@@ -269,12 +269,12 @@ let _ = self.dock_repo.update_path_size(&item.dock_id, size as i64, files as i64
 
 注意：需要确认 `item.dock_id` 的实际字段名。如果 `item` 结构体中没有 `dock_id`，需要从 `item` 的其他字段或上下文中获取。检查 `SyncItem` 的定义确认字段名。
 
-- [ ] **Step 2: 验证编译**
+- [x] **Step 2: 验证编译**
 
 Run: `cargo build`
 Expected: PASS
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add crates/core/src/task_manager.rs
