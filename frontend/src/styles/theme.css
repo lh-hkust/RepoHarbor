@@ -1022,6 +1022,15 @@ html[data-font-size="large"] {
   animation: skeleton-pulse 1.5s ease-in-out infinite;
 }
 
+.loading-spinner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 200px;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-sm);
+}
+
 @keyframes skeleton-pulse {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.5; }

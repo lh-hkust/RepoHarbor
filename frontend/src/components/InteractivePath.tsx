@@ -7,7 +7,7 @@ export function InteractivePath({ path, exists = true }: { path: string; exists?
     try {
       await navigator.clipboard.writeText(path);
     } catch {
-      await fetch('/api/clipboard', { method: 'POST', body: JSON.stringify({ text: path }), headers: { 'Content-Type': 'application/json' } });
+      // Clipboard API unavailable in non-secure context
     }
   };
 

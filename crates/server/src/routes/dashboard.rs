@@ -60,7 +60,7 @@ pub async fn get_dashboard_summary(
         .count();
     let in_progress = items
         .iter()
-        .filter(|i| i.current_state == "syncing")
+        .filter(|i| i.current_state == "syncing" || i.current_state == "queued")
         .count();
 
     let total_size: i64 = items.iter().map(|i| i.storage_size).sum();
