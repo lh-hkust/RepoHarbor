@@ -13,7 +13,7 @@
 - [x] Task 9: Create RepoRow component with hot zones and action buttons (commit 56d8b62, 131 lines)
 - [x] Task 10: Create RepoTable component (commit 5bcc121, 68 lines)
 - [x] Task 11: Refactor RepositoryView to use new components (commit ed997e2, 713 lines, down from 783)
-- [ ] Task 12: Implement action button behaviors
+- [x] Task 12: Implement action button behaviors (commit ec82008, tsc + vite build pass)
 - [ ] Task 13: Backend build verification
 - [ ] Task 14: Frontend build verification
 
