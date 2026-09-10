@@ -1075,6 +1075,14 @@ html[data-font-size="large"] {
 
 /* ── Disk Overview Card (donut chart) ── */
 .ss-overview-section {
+  margin-bottom: 0;
+}
+
+/* ── Overview Top Row: 2fr 3fr grid for disk overview + key stats ── */
+.ss-overview-top-row {
+  display: grid;
+  grid-template-columns: 2fr 3fr;
+  gap: var(--space-4);
   margin-bottom: var(--space-5);
 }
 
@@ -1153,6 +1161,11 @@ html[data-font-size="large"] {
   margin-bottom: var(--space-5);
 }
 
+.ss-stat-cards-grid-6 {
+  grid-template-columns: repeat(3, 1fr);
+  margin-bottom: 0;
+}
+
 .ss-stat-card {
   display: flex;
   align-items: center;
@@ -1212,6 +1225,12 @@ html[data-font-size="large"] {
 .ss-dock-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
+  gap: var(--space-3);
+}
+
+.ss-dock-list {
+  display: flex;
+  flex-direction: column;
   gap: var(--space-3);
 }
 
@@ -1362,6 +1381,58 @@ html[data-font-size="large"] {
   margin-bottom: var(--space-5);
 }
 
+.ss-cache-path {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-bottom: var(--space-1);
+}
+
+.ss-cache-partition-info {
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  margin-bottom: var(--space-1);
+}
+
+/* ── Section Heading Row (heading + expand link) ── */
+.ss-section-heading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-3);
+}
+
+.ss-section-heading-row .ss-section-heading {
+  margin-bottom: 0;
+}
+
+.ss-expand-link {
+  background: none;
+  border: none;
+  color: var(--accent);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+  padding: 0;
+  text-decoration: none;
+}
+
+.ss-expand-link:hover {
+  text-decoration: underline;
+}
+
+/* ── Platform Section (in overview) ── */
+.ss-platform-section {
+  margin-bottom: var(--space-5);
+}
+
+/* ── Top Repos Section (in overview) ── */
+.ss-top-repos-section {
+  margin-bottom: var(--space-5);
+}
+
 .ss-cache-card {
   padding: var(--space-4);
   background: var(--surface-1);
@@ -1442,6 +1513,12 @@ html[data-font-size="large"] {
 @media (max-width: 768px) {
   .ss-stat-cards-grid {
     grid-template-columns: repeat(2, 1fr);
+  }
+  .ss-stat-cards-grid-6 {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .ss-overview-top-row {
+    grid-template-columns: 1fr;
   }
   .ss-dock-grid {
     grid-template-columns: 1fr;
