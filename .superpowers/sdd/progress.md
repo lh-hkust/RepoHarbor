@@ -5,7 +5,7 @@
 - [x] Task 1: Add paused field to SyncItem model and database (commit e4e5bbf, 3 tests pass)
 - [x] Task 2: Add aggregated fields to RepositoryListItem (commit f8350ac, 7 tests pass)
 - [x] Task 3: Add delete-preview endpoint and enhance cascade delete (commit c46e5a5, 1 test pass)
-- [ ] Task 4: Update frontend types and API functions
+- [x] Task 4: Update frontend types and API functions (commit f2dfbf7)
 - [ ] Task 5: Add i18n keys
 - [ ] Task 6: Create RepoToolbar component
 - [ ] Task 7: Create StatusPopover and SizePopover components
