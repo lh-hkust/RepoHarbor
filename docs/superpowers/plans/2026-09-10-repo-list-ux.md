@@ -1,21 +1,21 @@
-# Repository List UX Optimization Implementation Plan
+# 仓库列表 UX 优化实施计划
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Optimize the Repository list view with 5-column table, hot zones, hover action buttons, delete cascade with preview, and sync item pause/resume scheduling.
+**目标：** 优化仓库列表视图，实现 5 列表格、热区点击、hover 操作按钮、带预览的级联删除、同步项暂停/恢复调度。
 
-**Architecture:** Backend adds aggregated fields to RepositoryListItem via SQL GROUP BY, a new delete-preview endpoint, and enhanced cascade delete. Frontend decomposes the 783-line RepositoryView.tsx into 6 focused components (RepoToolbar, RepoTable, RepoRow, StatusPopover, SizePopover, RepoDeleteModal) with lazy-loaded Popovers and hover action buttons.
+**架构：** 后端通过 SQL GROUP BY 为 RepositoryListItem 添加聚合字段，新增 delete-preview 端点，增强级联删除。前端将 783 行的 RepositoryView.tsx 拆分为 6 个专注组件（RepoToolbar、RepoTable、RepoRow、StatusPopover、SizePopover、RepoDeleteModal），支持懒加载 Popover 和 hover 操作按钮。
 
-**Tech Stack:** Rust (Axum, SeaORM), React + TypeScript, Vite
+**技术栈：** Rust (Axum, SeaORM), React + TypeScript, Vite
 
-## Global Constraints
+## 全局约束
 
-- Language: zh-CN for i18n values, English for code identifiers
-- Frontend sorting remains client-side
-- "Sync All" only applies to source-type items; release items require individual preview
-- Popover data is lazy-loaded on first click and cached in component state
-- Database: SQLite, new columns use `DEFAULT 0` for boolean fields
-- Existing modals (AddSyncItemModal, ConfirmDeleteModal) remain unchanged
+- 语言：zh-CN 用于 i18n 值，英文用于代码标识符
+- 前端排序保持客户端实现
+- "立即同步" 仅适用于 source 类型项；release 项需单独预览
+- Popover 数据首次点击时懒加载并缓存在组件 state 中
+- 数据库：SQLite，新列使用 `DEFAULT 0` 表示布尔值
+- 现有弹窗（AddSyncItemModal、ConfirmDeleteModal）保持不变
 
 ---
 ```yaml
@@ -26,19 +26,19 @@ base-ref: 040d6bf038b304aa04a2a5c1b3cd0da3671644e0
 
 ---
 
-## Task 1: Add `paused` field to SyncItem model and database
+## 任务 1：为 SyncItem 模型和数据库添加 `paused` 字段
 
-**Files:**
-- Modify: `crates/core/src/models.rs` (SyncItem struct ~line 182, ItemPatch struct ~line 432)
-- Modify: `crates/core/src/db/repository/sync_item.rs` (update method ~line 257, insert method)
-- Modify: `crates/core/src/db/repository/sync_item.rs` (migration / schema setup)
+**文件：**
+- 修改：`crates/core/src/models.rs`（SyncItem 结构体 ~行 182，ItemPatch 结构体 ~行 432）
+- 修改：`crates/core/src/db/repository/sync_item.rs`（update 方法 ~行 257，insert 方法）
+- 修改：`crates/core/src/db/repository/sync_item.rs`（迁移 / schema 设置）
 
-**Interfaces:**
-- Produces: `SyncItem.paused: bool` field, `ItemPatch.paused: Option<bool>` field
+**接口：**
+- 产出：`SyncItem.paused: bool` 字段，`ItemPatch.paused: Option<bool>` 字段
 
-- [x] **Step 1: Add `paused` field to SyncItem struct**
+- [x] **步骤 1：为 SyncItem 结构体添加 `paused` 字段**
 
-In `crates/core/src/models.rs`, add `paused: bool` to the `SyncItem` struct after `storage_size`:
+在 `crates/core/src/models.rs` 中，于 `SyncItem` 结构体的 `storage_size` 之后添加 `paused: bool`：
 
 ```rust
 pub struct SyncItem {
@@ -48,9 +48,9 @@ pub struct SyncItem {
 }
 ```
 
-- [x] **Step 2: Add `paused` field to ItemPatch struct**
+- [x] **步骤 2：为 ItemPatch 结构体添加 `paused` 字段**
 
-In `crates/core/src/models.rs`, add `paused: Option<bool>` to `ItemPatch`:
+在 `crates/core/src/models.rs` 中，为 `ItemPatch` 添加 `paused: Option<bool>`：
 
 ```rust
 pub struct ItemPatch {
@@ -60,13 +60,13 @@ pub struct ItemPatch {
 }
 ```
 
-- [x] **Step 3: Update SyncItem insert to include `paused` default false**
+- [x] **步骤 3：更新 SyncItem insert 以包含 `paused` 默认 false**
 
-In `crates/core/src/db/repository/sync_item.rs`, find the `create`/`insert` method and ensure new sync items get `paused: false`. Add `paused` to the insert active model.
+在 `crates/core/src/db/repository/sync_item.rs` 中，找到 `create`/`insert` 方法，确保新同步项的 `paused` 默认为 `false`。将 `paused` 添加到 insert active model 中。
 
-- [x] **Step 4: Update `update` method to handle `paused` patch**
+- [x] **步骤 4：更新 `update` 方法以处理 `paused` patch**
 
-In `crates/core/src/db/repository/sync_item.rs` ~line 257, add handling for `patch.paused`:
+在 `crates/core/src/db/repository/sync_item.rs` ~行 257，添加 `patch.paused` 处理：
 
 ```rust
 if let Some(paused) = patch.paused {
@@ -74,22 +74,22 @@ if let Some(paused) = patch.paused {
 }
 ```
 
-- [x] **Step 5: Add database migration for `paused` column**
+- [x] **步骤 5：为 `paused` 列添加数据库迁移**
 
-In the database initialization or migration code, add:
+在数据库初始化或迁移代码中添加：
 
 ```sql
 ALTER TABLE sync_items ADD COLUMN paused BOOLEAN DEFAULT 0;
 ```
 
-Look for existing migration patterns in `crates/core/src/db/` — if there's a migration runner, add there. If schema is created on startup, add the column to the CREATE TABLE statement.
+查找 `crates/core/src/db/` 中的现有迁移模式 — 如有迁移运行器则添加到其中。如 schema 在启动时创建，则将列添加到 CREATE TABLE 语句中。
 
-- [x] **Step 6: Verify cargo check passes**
+- [x] **步骤 6：验证 cargo check 通过**
 
-Run: `cargo check`
-Expected: PASS (0 errors)
+运行：`cargo check`
+预期：PASS（0 错误）
 
-- [x] **Step 7: Commit**
+- [x] **步骤 7：提交**
 
 ```bash
 git add -A && git commit -m "feat: add paused field to SyncItem model and database"
@@ -97,20 +97,20 @@ git add -A && git commit -m "feat: add paused field to SyncItem model and databa
 
 ---
 
-## Task 2: Add aggregated fields to RepositoryListItem
+## 任务 2：为 RepositoryListItem 添加聚合字段
 
-**Files:**
-- Modify: `crates/core/src/models.rs` (RepositoryListItem struct ~line 27)
-- Modify: `crates/core/src/db/repository/sync_item.rs` (get_repo_sizes method ~line 457)
-- Modify: `crates/server/src/routes/repositories.rs` (list_repositories ~line 36)
+**文件：**
+- 修改：`crates/core/src/models.rs`（RepositoryListItem 结构体 ~行 27）
+- 修改：`crates/core/src/db/repository/sync_item.rs`（get_repo_sizes 方法 ~行 457）
+- 修改：`crates/server/src/routes/repositories.rs`（list_repositories ~行 36）
 
-**Interfaces:**
-- Produces: `RepositoryListItem.sync_item_count: i64`, `dock_names: Vec<String>`, `aggregated_status: String`, `has_dirty_items: bool`
-- Produces: new `get_repo_summaries()` method returning a struct with all aggregated fields
+**接口：**
+- 产出：`RepositoryListItem.sync_item_count: i64`、`dock_names: Vec<String>`、`aggregated_status: String`、`has_dirty_items: bool`
+- 产出：新的 `get_repo_summaries()` 方法返回包含所有聚合字段的结构体
 
-- [x] **Step 1: Add fields to RepositoryListItem struct**
+- [x] **步骤 1：为 RepositoryListItem 结构体添加字段**
 
-In `crates/core/src/models.rs`, add 4 fields to `RepositoryListItem`:
+在 `crates/core/src/models.rs` 中，为 `RepositoryListItem` 添加 4 个字段：
 
 ```rust
 pub struct RepositoryListItem {
@@ -123,9 +123,9 @@ pub struct RepositoryListItem {
 }
 ```
 
-- [x] **Step 2: Create `RepoSummary` struct for aggregated data**
+- [x] **步骤 2：创建 `RepoSummary` 结构体用于聚合数据**
 
-In `crates/core/src/models.rs`, add:
+在 `crates/core/src/models.rs` 中添加：
 
 ```rust
 #[derive(Debug, Clone, Default)]
@@ -138,9 +138,9 @@ pub struct RepoSummary {
 }
 ```
 
-- [x] **Step 3: Implement `get_repo_summaries()` method**
+- [x] **步骤 3：实现 `get_repo_summaries()` 方法**
 
-In `crates/core/src/db/repository/sync_item.rs`, add a new method that returns `HashMap<String, RepoSummary>`:
+在 `crates/core/src/db/repository/sync_item.rs` 中添加返回 `HashMap<String, RepoSummary>` 的新方法：
 
 ```rust
 async fn get_repo_summaries(&self) -> Result<HashMap<String, RepoSummary>, DbError> {
@@ -162,11 +162,11 @@ async fn get_repo_summaries(&self) -> Result<HashMap<String, RepoSummary>, DbErr
 }
 ```
 
-Also query `SELECT repo_id, last_status FROM sync_items WHERE repo_id IS NOT NULL` to compute `aggregated_status`.
+同时查询 `SELECT repo_id, last_status FROM sync_items WHERE repo_id IS NOT NULL` 以计算 `aggregated_status`。
 
-- [x] **Step 4: Implement `compute_aggregated_status()` helper**
+- [x] **步骤 4：实现 `compute_aggregated_status()` 辅助函数**
 
-In `crates/core/src/models.rs` or a utility module:
+在 `crates/core/src/models.rs` 或工具模块中：
 
 ```rust
 pub fn compute_aggregated_status(statuses: &[Option<String>]) -> String {
@@ -185,9 +185,9 @@ pub fn compute_aggregated_status(statuses: &[Option<String>]) -> String {
 }
 ```
 
-- [x] **Step 5: Update `list_repositories` handler to use summaries**
+- [x] **步骤 5：更新 `list_repositories` handler 使用 summaries**
 
-In `crates/server/src/routes/repositories.rs`, replace `get_repo_sizes()` with `get_repo_summaries()`:
+在 `crates/server/src/routes/repositories.rs` 中，将 `get_repo_sizes()` 替换为 `get_repo_summaries()`：
 
 ```rust
 pub async fn list_repositories(
@@ -228,12 +228,12 @@ pub async fn list_repositories(
 }
 ```
 
-- [x] **Step 6: Verify cargo check passes**
+- [x] **步骤 6：验证 cargo check 通过**
 
-Run: `cargo check`
-Expected: PASS (0 errors)
+运行：`cargo check`
+预期：PASS（0 错误）
 
-- [x] **Step 7: Commit**
+- [x] **步骤 7：提交**
 
 ```bash
 git add -A && git commit -m "feat: add aggregated fields to RepositoryListItem"
@@ -241,21 +241,21 @@ git add -A && git commit -m "feat: add aggregated fields to RepositoryListItem"
 
 ---
 
-## Task 3: Add delete-preview endpoint and enhance cascade delete
+## 任务 3：添加 delete-preview 端点并增强级联删除
 
-**Files:**
-- Modify: `crates/server/src/routes/repositories.rs` (add `delete_preview` handler, enhance `delete_repository`)
-- Modify: `crates/server/src/routes/mod.rs` (add route registration)
-- Modify: `crates/core/src/repository.rs` (add trait methods if needed)
-- Modify: `crates/core/src/db/repository/sync_item.rs` (add query methods)
+**文件：**
+- 修改：`crates/server/src/routes/repositories.rs`（添加 `delete_preview` handler，增强 `delete_repository`）
+- 修改：`crates/server/src/routes/mod.rs`（添加路由注册）
+- 修改：`crates/core/src/repository.rs`（如需要添加 trait 方法）
+- 修改：`crates/core/src/db/repository/sync_item.rs`（添加查询方法）
 
-**Interfaces:**
-- Produces: `GET /api/repositories/:id/delete-preview` → `{ sync_item_count, task_count, total_size }`
-- Produces: `DELETE /api/repositories/:id?delete_files=true|false` → `{ success, deleted_items, deleted_files }`
+**接口：**
+- 产出：`GET /api/repositories/:id/delete-preview` → `{ sync_item_count, task_count, total_size }`
+- 产出：`DELETE /api/repositories/:id?delete_files=true|false` → `{ success, deleted_items, deleted_files }`
 
-- [x] **Step 1: Add `delete_preview` handler**
+- [x] **步骤 1：添加 `delete_preview` handler**
 
-In `crates/server/src/routes/repositories.rs`:
+在 `crates/server/src/routes/repositories.rs` 中：
 
 ```rust
 pub async fn delete_preview(
@@ -265,12 +265,10 @@ pub async fn delete_preview(
     let sync_item_repo = &*state.sync_item_repo;
     let task_repo = &*state.task_repo;
 
-    // Count sync items for this repo
     let items = sync_item_repo.list_by_repo(&id).await?;
     let sync_item_count = items.len() as i64;
     let total_size: i64 = items.iter().map(|i| i.storage_size).sum();
 
-    // Count tasks for these sync items
     let item_ids: Vec<String> = items.iter().map(|i| i.id.clone()).collect();
     let task_count = if item_ids.is_empty() {
         0
@@ -286,27 +284,27 @@ pub async fn delete_preview(
 }
 ```
 
-- [x] **Step 2: Add `count_by_item_ids` method to task repository**
+- [x] **步骤 2：为 task repository 添加 `count_by_item_ids` 方法**
 
-In the task repository trait and implementation, add:
+在 task repository trait 和实现中添加：
 
 ```rust
 async fn count_by_item_ids(&self, item_ids: &[String]) -> Result<i64, DbError>;
 ```
 
-Implementation: `SELECT COUNT(*) FROM sync_tasks WHERE sync_item_id IN (?, ?, ...)`
+实现：`SELECT COUNT(*) FROM sync_tasks WHERE sync_item_id IN (?, ?, ...)`
 
-- [x] **Step 3: Add `list_by_repo` method if not exists**
+- [x] **步骤 3：如不存在则添加 `list_by_repo` 方法**
 
-Check if `list_by_repo` already exists in the sync item repository. If not, add:
+检查 sync item repository 是否已存在 `list_by_repo`。如不存在则添加：
 
 ```rust
 async fn list_by_repo(&self, repo_id: &str) -> Result<Vec<SyncItem>, DbError>;
 ```
 
-- [x] **Step 4: Enhance `delete_repository` handler with cascade**
+- [x] **步骤 4：增强 `delete_repository` handler 实现级联删除**
 
-In `crates/server/src/routes/repositories.rs`, replace the simple delete:
+在 `crates/server/src/routes/repositories.rs` 中替换简单删除：
 
 ```rust
 #[derive(Deserialize)]
@@ -323,7 +321,7 @@ pub async fn delete_repository(
     let task_repo = &*state.task_repo;
     let repo_db = &*state.git_repo;
 
-    // 1. Check for running tasks
+    // 1. 检查运行中的任务
     let items = sync_item_repo.list_by_repo(&id).await?;
     let item_ids: Vec<String> = items.iter().map(|i| i.id.clone()).collect();
     if !item_ids.is_empty() {
@@ -333,27 +331,24 @@ pub async fn delete_repository(
         }
     }
 
-    // 2. Optionally delete local files
+    // 2. 可选删除本地文件
     let mut deleted_files = 0;
     if q.delete_files.unwrap_or(false) {
         for item in &items {
-            // Delete local files using existing file deletion logic
-            // (reference existing delete_item implementation)
+            // 使用现有文件删除逻辑
         }
     }
 
-    // 3. Delete sync_tasks
+    // 3. 删除 sync_tasks
     let deleted_tasks = if !item_ids.is_empty() {
         task_repo.delete_by_item_ids(&item_ids).await?
     } else { 0 };
 
-    // 4. Delete sync_items
+    // 4. 删除 sync_items
     let deleted_items = sync_item_repo.delete_by_repo(&id).await?;
 
-    // 5. Delete dock_repository associations
-    // (use existing method or add one)
-
-    // 6. Delete repository
+    // 5. 删除 dock_repository 关联
+    // 6. 删除 repository
     repo_db.delete(&id).await?;
 
     Ok(Json(serde_json::json!({
@@ -364,16 +359,16 @@ pub async fn delete_repository(
 }
 ```
 
-- [x] **Step 5: Add `delete_by_repo` and `delete_by_item_ids` methods**
+- [x] **步骤 5：添加 `delete_by_repo` 和 `delete_by_item_ids` 方法**
 
-Add to the respective repositories:
+添加到相应的 repository：
 - `sync_item_repo.delete_by_repo(repo_id) -> Result<i64, DbError>`
 - `task_repo.delete_by_item_ids(item_ids) -> Result<i64, DbError>`
 - `task_repo.has_running_tasks(item_ids) -> Result<bool, DbError>`
 
-- [x] **Step 6: Register new route**
+- [x] **步骤 6：注册新路由**
 
-In `crates/server/src/routes/mod.rs`, add the delete-preview route:
+在 `crates/server/src/routes/mod.rs` 中添加 delete-preview 路由：
 
 ```rust
 .route(
@@ -382,12 +377,12 @@ In `crates/server/src/routes/mod.rs`, add the delete-preview route:
 )
 ```
 
-- [x] **Step 7: Verify cargo check passes**
+- [x] **步骤 7：验证 cargo check 通过**
 
-Run: `cargo check`
-Expected: PASS (0 errors)
+运行：`cargo check`
+预期：PASS（0 错误）
 
-- [x] **Step 8: Commit**
+- [x] **步骤 8：提交**
 
 ```bash
 git add -A && git commit -m "feat: add delete-preview endpoint and enhance cascade delete"
@@ -395,19 +390,19 @@ git add -A && git commit -m "feat: add delete-preview endpoint and enhance casca
 
 ---
 
-## Task 4: Update frontend types and API functions
+## 任务 4：更新前端类型定义和 API 函数
 
-**Files:**
-- Modify: `frontend/src/domain.ts` (RepositoryListItem ~line 8, SyncItem ~line 71)
-- Modify: `frontend/src/api.ts` (add `getDeletePreview`, update `deleteRepository`)
+**文件：**
+- 修改：`frontend/src/domain.ts`（RepositoryListItem ~行 8，SyncItem ~行 71）
+- 修改：`frontend/src/api.ts`（添加 `getDeletePreview`，更新 `deleteRepository`）
 
-**Interfaces:**
-- Produces: Updated `RepositoryListItem` with 4 new fields, `SyncItem` with `paused` field
-- Produces: `api.getDeletePreview(repoId)`, `api.deleteRepository(id, deleteFiles?)`
+**接口：**
+- 产出：更新后的 `RepositoryListItem` 包含 4 个新字段，`SyncItem` 包含 `paused` 字段
+- 产出：`api.getDeletePreview(repoId)`，`api.deleteRepository(id, deleteFiles?)`
 
-- [x] **Step 1: Update RepositoryListItem interface**
+- [x] **步骤 1：更新 RepositoryListItem 接口**
 
-In `frontend/src/domain.ts`:
+在 `frontend/src/domain.ts` 中：
 
 ```typescript
 export interface RepositoryListItem {
@@ -423,9 +418,9 @@ export interface RepositoryListItem {
 }
 ```
 
-- [x] **Step 2: Update SyncItem interface**
+- [x] **步骤 2：更新 SyncItem 接口**
 
-In `frontend/src/domain.ts`, add `paused: boolean;` to the `SyncItem` interface:
+在 `frontend/src/domain.ts` 中，为 `SyncItem` 接口添加 `paused: boolean;`：
 
 ```typescript
 export interface SyncItem {
@@ -436,30 +431,30 @@ export interface SyncItem {
 }
 ```
 
-- [x] **Step 3: Add `getDeletePreview` API function**
+- [x] **步骤 3：添加 `getDeletePreview` API 函数**
 
-In `frontend/src/api.ts`, add to the `api` object:
+在 `frontend/src/api.ts` 中，添加到 `api` 对象：
 
 ```typescript
 getDeletePreview: (repoId: string) =>
   req<any>(`/repositories/${repoId}/delete-preview`),
 ```
 
-- [x] **Step 4: Update `deleteRepository` to support `delete_files` param**
+- [x] **步骤 4：更新 `deleteRepository` 以支持 `delete_files` 参数**
 
-In `frontend/src/api.ts`, update:
+在 `frontend/src/api.ts` 中更新：
 
 ```typescript
 deleteRepository: (id: string, deleteFiles?: boolean) =>
   req(`/repositories/${id}?${deleteFiles ? 'delete_files=true' : ''}`, { method: 'DELETE' }),
 ```
 
-- [x] **Step 5: Verify TypeScript compilation**
+- [x] **步骤 5：验证 TypeScript 编译**
 
-Run: `cd frontend && npx tsc --noEmit`
-Expected: PASS (0 errors)
+运行：`cd frontend && npx tsc --noEmit`
+预期：PASS（0 错误）
 
-- [x] **Step 6: Commit**
+- [x] **步骤 6：提交**
 
 ```bash
 git add -A && git commit -m "feat: update frontend types and API for repo-list-ux"
@@ -467,14 +462,14 @@ git add -A && git commit -m "feat: update frontend types and API for repo-list-u
 
 ---
 
-## Task 5: Add i18n keys
+## 任务 5：添加 i18n 键
 
-**Files:**
-- Modify: `frontend/src/i18n.ts`
+**文件：**
+- 修改：`frontend/src/i18n.ts`
 
-- [x] **Step 1: Add new translation keys**
+- [x] **步骤 1：添加新翻译键**
 
-In `frontend/src/i18n.ts`, add to both `en` and `zh` objects:
+在 `frontend/src/i18n.ts` 中，同时添加到 `en` 和 `zh` 对象：
 
 ```typescript
 // English
@@ -510,12 +505,12 @@ taskRecordsCount: '{count} 条任务记录',
 configChanged: '配置已变更',
 ```
 
-- [x] **Step 2: Verify TypeScript compilation**
+- [x] **步骤 2：验证 TypeScript 编译**
 
-Run: `cd frontend && npx tsc --noEmit`
-Expected: PASS (0 errors)
+运行：`cd frontend && npx tsc --noEmit`
+预期：PASS（0 错误）
 
-- [x] **Step 3: Commit**
+- [x] **步骤 3：提交**
 
 ```bash
 git add -A && git commit -m "feat: add i18n keys for repo-list-ux"
@@ -523,16 +518,16 @@ git add -A && git commit -m "feat: add i18n keys for repo-list-ux"
 
 ---
 
-## Task 6: Create RepoToolbar component
+## 任务 6：创建 RepoToolbar 组件
 
-**Files:**
-- Create: `frontend/src/components/RepoToolbar.tsx`
+**文件：**
+- 创建：`frontend/src/components/RepoToolbar.tsx`
 
-**Interfaces:**
-- Consumes: `docks: Dock[]`, `selectedDock`, `searchQuery`, `onDockChange`, `onSearchChange`
-- Produces: Toolbar component with dock filter dropdown and search input
+**接口：**
+- 消费：`docks: Dock[]`、`selectedDock`、`searchQuery`、`onDockChange`、`onSearchChange`
+- 产出：带渡口筛选下拉框和搜索输入框的工具栏组件
 
-- [x] **Step 1: Create RepoToolbar component**
+- [x] **步骤 1：创建 RepoToolbar 组件**
 
 ```tsx
 import { useTranslation } from '../i18n';
@@ -579,12 +574,12 @@ export function RepoToolbar({ docks, selectedDock, searchQuery, onDockChange, on
 }
 ```
 
-- [x] **Step 2: Verify TypeScript compilation**
+- [x] **步骤 2：验证 TypeScript 编译**
 
-Run: `cd frontend && npx tsc --noEmit`
-Expected: PASS (0 errors)
+运行：`cd frontend && npx tsc --noEmit`
+预期：PASS（0 错误）
 
-- [x] **Step 3: Commit**
+- [x] **步骤 3：提交**
 
 ```bash
 git add -A && git commit -m "feat: create RepoToolbar component"
@@ -592,17 +587,17 @@ git add -A && git commit -m "feat: create RepoToolbar component"
 
 ---
 
-## Task 7: Create StatusPopover and SizePopover components
+## 任务 7：创建 StatusPopover 和 SizePopover 组件
 
-**Files:**
-- Create: `frontend/src/components/StatusPopover.tsx`
-- Create: `frontend/src/components/SizePopover.tsx`
+**文件：**
+- 创建：`frontend/src/components/StatusPopover.tsx`
+- 创建：`frontend/src/components/SizePopover.tsx`
 
-**Interfaces:**
-- Consumes: `repoId: string`, `onClose: () => void`
-- Uses: `api.listSyncItems({ repo_id })` for lazy loading
+**接口：**
+- 消费：`repoId: string`、`onClose: () => void`
+- 使用：`api.listSyncItems({ repo_id })` 进行懒加载
 
-- [x] **Step 1: Create StatusPopover component**
+- [x] **步骤 1：创建 StatusPopover 组件**
 
 ```tsx
 import { useState, useEffect, useRef } from 'react';
@@ -671,7 +666,7 @@ export function StatusPopover({ repoId, anchorRef, onClose }: StatusPopoverProps
 }
 ```
 
-- [x] **Step 2: Create SizePopover component**
+- [x] **步骤 2：创建 SizePopover 组件**
 
 ```tsx
 import { useState, useEffect, useRef } from 'react';
@@ -747,12 +742,12 @@ export function SizePopover({ repoId, anchorRef, onClose }: SizePopoverProps) {
 }
 ```
 
-- [x] **Step 3: Verify TypeScript compilation**
+- [x] **步骤 3：验证 TypeScript 编译**
 
-Run: `cd frontend && npx tsc --noEmit`
-Expected: PASS (0 errors)
+运行：`cd frontend && npx tsc --noEmit`
+预期：PASS（0 错误）
 
-- [x] **Step 4: Commit**
+- [x] **步骤 4：提交**
 
 ```bash
 git add -A && git commit -m "feat: create StatusPopover and SizePopover components"
@@ -760,16 +755,16 @@ git add -A && git commit -m "feat: create StatusPopover and SizePopover componen
 
 ---
 
-## Task 8: Create RepoDeleteModal component
+## 任务 8：创建 RepoDeleteModal 组件
 
-**Files:**
-- Create: `frontend/src/components/RepoDeleteModal.tsx`
+**文件：**
+- 创建：`frontend/src/components/RepoDeleteModal.tsx`
 
-**Interfaces:**
-- Consumes: `repo: RepositoryListItem`, `onClose`, `onConfirm`
-- Uses: `api.getDeletePreview(repoId)` for impact preview
+**接口：**
+- 消费：`repo: RepositoryListItem`、`onClose`、`onConfirm`
+- 使用：`api.getDeletePreview(repoId)` 获取影响范围预览
 
-- [x] **Step 1: Create RepoDeleteModal component**
+- [x] **步骤 1：创建 RepoDeleteModal 组件**
 
 ```tsx
 import { useState, useEffect } from 'react';
@@ -839,12 +834,12 @@ export function RepoDeleteModal({ repo, onClose, onConfirm }: RepoDeleteModalPro
 }
 ```
 
-- [x] **Step 2: Verify TypeScript compilation**
+- [x] **步骤 2：验证 TypeScript 编译**
 
-Run: `cd frontend && npx tsc --noEmit`
-Expected: PASS (0 errors)
+运行：`cd frontend && npx tsc --noEmit`
+预期：PASS（0 错误）
 
-- [x] **Step 3: Commit**
+- [x] **步骤 3：提交**
 
 ```bash
 git add -A && git commit -m "feat: create RepoDeleteModal component"
@@ -852,32 +847,32 @@ git add -A && git commit -m "feat: create RepoDeleteModal component"
 
 ---
 
-## Task 9: Create RepoRow component with hot zones and action buttons
+## 任务 9：创建 RepoRow 组件（含热区和操作按钮）
 
-**Files:**
-- Create: `frontend/src/components/RepoRow.tsx`
+**文件：**
+- 创建：`frontend/src/components/RepoRow.tsx`
 
-**Interfaces:**
-- Consumes: `repo: RepositoryListItem`, `onOpenDrawer`, `onAction(action, repo)`
-- Produces: Table row with 5 columns, 3 hot zones, 3 hover action buttons
+**接口：**
+- 消费：`repo: RepositoryListItem`、`onOpenDrawer`、`onAction(action, repo)`
+- 产出：5 列表格行，3 个热区，3 个 hover 操作按钮
 
-- [x] **Step 1: Create RepoRow component**
+- [x] **步骤 1：创建 RepoRow 组件**
 
-Create `frontend/src/components/RepoRow.tsx` with:
-- 5 columns: Repository (platform badge + name + owner + sync_item_count) | Dock (dock_names) | Status (aggregated_status + dirty indicator) | Size (total_size) | Actions (3 hover buttons)
-- Hot zones: repo name click → onOpenDrawer, status click → toggle StatusPopover, size click → toggle SizePopover
-- Status and Size cells use `e.stopPropagation()` to prevent row click
-- Action buttons: sync/stop, pause/resume, delete — all with `e.stopPropagation()`
-- Action buttons `opacity: 0` by default, `opacity: 1` on `tr:hover`
-- Platform badge: text badge with color based on `repo.platform`
-- Dirty indicator: small "config changed" badge if `repo.has_dirty_items`
+创建 `frontend/src/components/RepoRow.tsx`，包含：
+- 5 列：Repository（平台 badge + 名称 + owner + sync_item_count）| Dock（dock_names）| Status（aggregated_status + dirty 指示器）| Size（total_size）| Actions（3 个 hover 按钮）
+- 热区：仓库名点击 → onOpenDrawer，状态点击 → 切换 StatusPopover，大小点击 → 切换 SizePopover
+- Status 和 Size 单元格使用 `e.stopPropagation()` 阻止行点击事件
+- 操作按钮：sync/stop、pause/resume、delete — 均使用 `e.stopPropagation()`
+- 操作按钮默认 `opacity: 0`，`tr:hover` 时 `opacity: 1`
+- 平台 badge：根据 `repo.platform` 显示带颜色的文本 badge
+- Dirty 指示器：`repo.has_dirty_items` 为 true 时显示 "config changed" badge
 
-- [x] **Step 2: Verify TypeScript compilation**
+- [x] **步骤 2：验证 TypeScript 编译**
 
-Run: `cd frontend && npx tsc --noEmit`
-Expected: PASS (0 errors)
+运行：`cd frontend && npx tsc --noEmit`
+预期：PASS（0 错误）
 
-- [x] **Step 3: Commit**
+- [x] **步骤 3：提交**
 
 ```bash
 git add -A && git commit -m "feat: create RepoRow component with hot zones and action buttons"
@@ -885,30 +880,30 @@ git add -A && git commit -m "feat: create RepoRow component with hot zones and a
 
 ---
 
-## Task 10: Create RepoTable component
+## 任务 10：创建 RepoTable 组件
 
-**Files:**
-- Create: `frontend/src/components/RepoTable.tsx`
+**文件：**
+- 创建：`frontend/src/components/RepoTable.tsx`
 
-**Interfaces:**
-- Consumes: `repos: RepositoryListItem[]`, `sortBy`, `sortOrder`, `onSort`, `onOpenDrawer`, `onAction`
-- Produces: Table with sortable headers and RepoRow children
+**接口：**
+- 消费：`repos: RepositoryListItem[]`、`sortBy`、`sortOrder`、`onSort`、`onOpenDrawer`、`onAction`
+- 产出：带可排序表头和 RepoRow 子组件的表格
 
-- [x] **Step 1: Create RepoTable component**
+- [x] **步骤 1：创建 RepoTable 组件**
 
-Create `frontend/src/components/RepoTable.tsx` with:
-- Table header with 5 columns, columns 1-4 clickable for sorting
-- Sort indicator (▲/▼) on active sort column
-- Sticky header (`position: sticky; top: 0`)
-- Maps repos to RepoRow components
-- Empty state when repos array is empty
+创建 `frontend/src/components/RepoTable.tsx`，包含：
+- 5 列表头，列 1-4 可点击排序
+- 活跃排序列显示排序指示器（▲/▼）
+- Sticky 表头（`position: sticky; top: 0`）
+- 将 repos 映射为 RepoRow 组件
+- repos 数组为空时显示空状态
 
-- [x] **Step 2: Verify TypeScript compilation**
+- [x] **步骤 2：验证 TypeScript 编译**
 
-Run: `cd frontend && npx tsc --noEmit`
-Expected: PASS (0 errors)
+运行：`cd frontend && npx tsc --noEmit`
+预期：PASS（0 错误）
 
-- [x] **Step 3: Commit**
+- [x] **步骤 3：提交**
 
 ```bash
 git add -A && git commit -m "feat: create RepoTable component"
@@ -916,27 +911,27 @@ git add -A && git commit -m "feat: create RepoTable component"
 
 ---
 
-## Task 11: Refactor RepositoryView to use new components
+## 任务 11：重构 RepositoryView 使用新组件
 
-**Files:**
-- Modify: `frontend/src/components/RepositoryView.tsx` (replace inline logic with new components)
+**文件：**
+- 修改：`frontend/src/components/RepositoryView.tsx`（用新组件替换内联逻辑）
 
-- [x] **Step 1: Refactor RepositoryView**
+- [x] **步骤 1：重构 RepositoryView**
 
-Replace the 783-line RepositoryView with a container that:
-- Renders RepoToolbar (search + dock filter + add button)
-- Renders RepoTable (table with sortable headers + RepoRow children)
-- Manages state: searchQuery, selectedDock, sortBy, sortOrder, selectedRepo (for drawer), deleteRepo (for modal)
-- Handles action callbacks: sync/stop, pause/resume, delete
-- Keeps existing drawer logic (extracted as RepoDrawer or inline)
-- Keeps existing drag-and-drop handlers
+将 783 行的 RepositoryView 替换为容器组件，包含：
+- 渲染 RepoToolbar（搜索 + 渡口筛选 + 添加按钮）
+- 渲染 RepoTable（带可排序表头的表格 + RepoRow 子组件）
+- 管理 state：searchQuery、selectedDock、sortBy、sortOrder、selectedRepo（用于抽屉）、deleteRepo（用于弹窗）
+- 处理 action 回调：sync/stop、pause/resume、delete
+- 保留现有抽屉逻辑
+- 保留现有拖拽处理器
 
-- [x] **Step 2: Verify frontend build**
+- [x] **步骤 2：验证前端构建**
 
-Run: `cd frontend && npm run build`
-Expected: PASS (0 errors)
+运行：`cd frontend && npm run build`
+预期：PASS（0 错误）
 
-- [x] **Step 3: Commit**
+- [x] **步骤 3：提交**
 
 ```bash
 git add -A && git commit -m "refactor: decompose RepositoryView into focused components"
@@ -944,37 +939,37 @@ git add -A && git commit -m "refactor: decompose RepositoryView into focused com
 
 ---
 
-## Task 12: Implement action button behaviors
+## 任务 12：实现操作按钮行为
 
-**Files:**
-- Modify: `frontend/src/components/RepositoryView.tsx` (action handlers)
+**文件：**
+- 修改：`frontend/src/components/RepositoryView.tsx`（action handlers）
 
-- [x] **Step 1: Implement sync/stop action**
+- [x] **步骤 1：实现 sync/stop 操作**
 
-In RepositoryView, add handler:
-- Sync: fetch sync items for repo, filter source-type, call `api.preview(itemIds)`
-- Stop: fetch active tasks for repo's sync items, loop `api.cancelTask(taskId)`
+在 RepositoryView 中添加 handler：
+- 同步：获取仓库的同步项，筛选 source 类型，调用 `api.preview(itemIds)`
+- 停止：获取仓库同步项的活跃任务，循环 `api.cancelTask(taskId)`
 
-- [x] **Step 2: Implement pause/resume action**
+- [x] **步骤 2：实现 pause/resume 操作**
 
-In RepositoryView, add handler:
-- Fetch sync items for repo via `api.listSyncItems({ repo_id })`
-- Loop through items and call `api.updateSyncItem(id, { paused: true/false })`
-- Refresh repo list after
+在 RepositoryView 中添加 handler：
+- 通过 `api.listSyncItems({ repo_id })` 获取仓库同步项
+- 循环调用 `api.updateSyncItem(id, { paused: true/false })`
+- 刷新仓库列表
 
-- [x] **Step 3: Implement delete action**
+- [x] **步骤 3：实现 delete 操作**
 
-In RepositoryView, add handler:
-- Open RepoDeleteModal
-- On confirm: call `api.deleteRepository(id, deleteFiles)`
-- Remove repo from list, close modal
+在 RepositoryView 中添加 handler：
+- 打开 RepoDeleteModal
+- 确认时调用 `api.deleteRepository(id, deleteFiles)`
+- 从列表中移除仓库，关闭弹窗
 
-- [x] **Step 4: Verify frontend build**
+- [x] **步骤 4：验证前端构建**
 
-Run: `cd frontend && npm run build`
-Expected: PASS (0 errors)
+运行：`cd frontend && npm run build`
+预期：PASS（0 错误）
 
-- [x] **Step 5: Commit**
+- [x] **步骤 5：提交**
 
 ```bash
 git add -A && git commit -m "feat: implement sync/stop, pause/resume, delete actions"
@@ -982,19 +977,19 @@ git add -A && git commit -m "feat: implement sync/stop, pause/resume, delete act
 
 ---
 
-## Task 13: Backend build verification
+## 任务 13：后端构建验证
 
-- [x] **Step 1: Run cargo build**
+- [x] **步骤 1：运行 cargo build**
 
-Run: `cargo build`
-Expected: PASS (0 errors)
+运行：`cargo build`
+预期：PASS（0 错误）
 
-- [x] **Step 2: Run cargo test**
+- [x] **步骤 2：运行 cargo test**
 
-Run: `cargo test`
-Expected: All existing tests pass
+运行：`cargo test`
+预期：所有现有测试通过
 
-- [x] **Step 3: Commit any fixes if needed**
+- [x] **步骤 3：如有需要提交修复**
 
 ```bash
 git add -A && git commit -m "fix: backend build verification"
@@ -1002,19 +997,19 @@ git add -A && git commit -m "fix: backend build verification"
 
 ---
 
-## Task 14: Frontend build verification
+## 任务 14：前端构建验证
 
-- [x] **Step 1: Run frontend build**
+- [x] **步骤 1：运行前端构建**
 
-Run: `cd frontend && npm run build`
-Expected: PASS (0 errors)
+运行：`cd frontend && npm run build`
+预期：PASS（0 错误）
 
-- [x] **Step 2: Run frontend type check**
+- [x] **步骤 2：运行前端类型检查**
 
-Run: `cd frontend && npx tsc --noEmit`
-Expected: PASS (0 errors)
+运行：`cd frontend && npx tsc --noEmit`
+预期：PASS（0 错误）
 
-- [x] **Step 3: Commit any fixes if needed**
+- [x] **步骤 3：如有需要提交修复**
 
 ```bash
 git add -A && git commit -m "fix: frontend build verification"
