@@ -66,6 +66,7 @@ pub trait SyncItemRepository: Send + Sync {
     async fn clear_dirty(&self, id: &str) -> Result<(), DbError>;
     async fn get_dock_sizes(&self) -> Result<HashMap<String, i64>, DbError>;
     async fn get_repo_sizes(&self) -> Result<HashMap<String, i64>, DbError>;
+    async fn get_repo_summaries(&self) -> Result<HashMap<String, RepoSummary>, DbError>;
     async fn get_storage_breakdown(
         &self,
         dock_id: Option<&str>,
