@@ -7,20 +7,24 @@ interface StatusPopoverProps {
   repoId: string;
   anchorRef: React.RefObject<HTMLElement>;
   onClose: () => void;
+  initialItems?: SyncItem[] | null;
+  onItemsLoaded?: (items: SyncItem[]) => void;
 }
 
-export function StatusPopover({ repoId, anchorRef, onClose }: StatusPopoverProps) {
+export function StatusPopover({ repoId, anchorRef, onClose, initialItems, onItemsLoaded }: StatusPopoverProps) {
   const { t } = useConfig();
-  const [items, setItems] = useState<SyncItem[] | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [items, setItems] = useState<SyncItem[] | null>(initialItems ?? null);
+  const [loading, setLoading] = useState(!initialItems);
   const popoverRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (initialItems) return;
     api.listSyncItems({ repo_id: repoId }).then((data) => {
       setItems(data);
       setLoading(false);
+      onItemsLoaded?.(data);
     }).catch(() => setLoading(false));
-  }, [repoId]);
+  }, [repoId, initialItems, onItemsLoaded]);
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {

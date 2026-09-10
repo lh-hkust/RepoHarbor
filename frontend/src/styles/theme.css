@@ -333,6 +333,8 @@ body {
   border-collapse: collapse;
 }
 
+tr.repo-row:hover .repo-actions { opacity: 1; }
+
 .repo-table th {
   text-align: left;
   padding: var(--space-2) var(--space-3);
