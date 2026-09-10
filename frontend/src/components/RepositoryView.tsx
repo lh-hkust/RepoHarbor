@@ -1,39 +1,43 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
-import type { SyncItem, DockListItem, TaskEvent, ChecksumMismatch, ChecksumAction, ReleaseSyncPreview } from '../domain';
+import type { SyncItem, TaskEvent, ChecksumMismatch, ChecksumAction, ReleaseSyncPreview, RepositoryListItem } from '../domain';
 import { RepositoryModal } from './RepositoryModal';
 import { AddSyncItemModal } from './AddSyncItemModal';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 import { ReleaseSyncPreviewModal } from './ReleaseSyncPreviewModal';
+import { RepoToolbar } from './RepoToolbar';
+import { RepoTable } from './RepoTable';
+import { RepoDeleteModal } from './RepoDeleteModal';
 import { formatSize, SIZE_RANGES } from '../utils/format';
 
 export function RepositoryView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'error' }) => void }) {
-  const { t, repositories, syncItems, syncTasks, selectedRepo, setSelectedRepo, selectedSyncItem, setSelectedSyncItem, refreshSyncItems, updateSyncItemState, docks } = useConfig();
-  const [search, setSearch] = useState('');
+  const { t, repositories, syncItems, syncTasks, selectedRepo, setSelectedRepo, selectedSyncItem, setSelectedSyncItem, refreshSyncItems, refreshRepositories, updateSyncItemState, docks } = useConfig();
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedDock, setSelectedDock] = useState<string | null>(null);
+  const [sortBy, setSortBy] = useState<'name' | 'dock' | 'status' | 'size'>('size');
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
+  const [deleteRepo, setDeleteRepo] = useState<RepositoryListItem | null>(null);
   const [showRepoModal, setShowRepoModal] = useState(false);
   const [showAddSyncItem, setShowAddSyncItem] = useState(false);
   const [editSyncItem, setEditSyncItem] = useState<SyncItem | null>(null);
   const [taskProgress, setTaskProgress] = useState<Map<string, TaskEvent>>(new Map());
   const [activeTaskIds, setActiveTaskIds] = useState<Map<string, string>>(new Map());
   const eventSourceRefs = useRef<Map<string, EventSource>>(new Map());
-  const [allSyncItems, setAllSyncItems] = useState<SyncItem[]>([]);
+  const [, setAllSyncItems] = useState<SyncItem[]>([]);
   const [showMoveMenu, setShowMoveMenu] = useState<string | null>(null);
   const [targetDockId, setTargetDockId] = useState('');
   const [moveMode, setMoveMode] = useState<'item-only' | 'with-files'>('item-only');
-  const [draggingRepoId, setDraggingRepoId] = useState<string | null>(null);
   const moveMenuRef = useRef<HTMLDivElement | null>(null);
   const [checksumMismatches, setChecksumMismatches] = useState<ChecksumMismatch[] | null>(null);
   const [pendingMismatchItemId, setPendingMismatchItemId] = useState<string | null>(null);
   const [releasePreview, setReleasePreview] = useState<ReleaseSyncPreview | null>(null);
   const [releasePreviewId, setReleasePreviewId] = useState<string | null>(null);
   const [releasePreviewItemId, setReleasePreviewItemId] = useState<string | null>(null);
-  const [repoSortBy, setRepoSortBy] = useState<'size' | 'name'>('size');
-  const [repoSortOrder, setRepoSortOrder] = useState<'asc' | 'desc'>('desc');
-  const [repoSizeRangeIndex, setRepoSizeRangeIndex] = useState(0);
   const [syncSortBy, setSyncSortBy] = useState<'size' | 'name'>('size');
   const [syncSortOrder, setSyncSortOrder] = useState<'asc' | 'desc'>('desc');
   const [syncSizeRangeIndex, setSyncSizeRangeIndex] = useState(0);
+  const [deleteItemId, setDeleteItemId] = useState<string | null>(null);
 
   useEffect(() => {
     api.listSyncItems().then(setAllSyncItems).catch(() => {});
@@ -69,84 +73,68 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
     };
   }, []);
 
-  const dockMap = useMemo(() => {
-    const m = new Map<string, DockListItem>();
-    docks.forEach(d => m.set(d.id, d));
-    return m;
-  }, [docks]);
+  const filteredRepos = useMemo(() => {
+    let result = repositories;
 
-  const repoDockNames = useMemo(() => {
-    const m = new Map<string, string[]>();
-    for (const si of allSyncItems) {
-      const names = m.get(si.repo_id) || [];
-      const dockName = dockMap.get(si.dock_id)?.name;
-      if (dockName && !names.includes(dockName)) names.push(dockName);
-      m.set(si.repo_id, names);
+    if (searchQuery) {
+      const q = searchQuery.toLowerCase();
+      result = result.filter(r =>
+        r.repo.toLowerCase().includes(q) ||
+        r.owner.toLowerCase().includes(q) ||
+        r.url.toLowerCase().includes(q) ||
+        r.platform.toLowerCase().includes(q) ||
+        (r.dock_names || []).some(n => n.toLowerCase().includes(q))
+      );
     }
-    return m;
-  }, [allSyncItems, dockMap]);
 
-  const repoAggregatedStatus = useMemo(() => {
-    const m = new Map<string, { status: string; label: string }>();
-    for (const si of allSyncItems) {
-      const existing = m.get(si.repo_id);
-      const siStatus = si.last_status || 'never';
-      if (!existing) {
-        m.set(si.repo_id, { status: siStatus, label: siStatus });
-      } else {
-        if (existing.status === 'success' && siStatus === 'success') {
-          m.set(si.repo_id, { status: 'success', label: 'synced' });
-        } else if (existing.status === 'failed' || siStatus === 'failed') {
-          m.set(si.repo_id, { status: 'failed', label: 'partial' });
-        } else if (siStatus === 'never' && existing.status === 'never') {
-          m.set(si.repo_id, { status: 'never', label: 'never' });
-        } else {
-          m.set(si.repo_id, { status: siStatus, label: 'partial' });
-        }
+    if (selectedDock) {
+      const dockName = docks.find(d => d.id === selectedDock)?.name;
+      if (dockName) {
+        result = result.filter(r => (r.dock_names || []).includes(dockName));
       }
     }
-    return m;
-  }, [allSyncItems]);
 
-  const getStatusLabel = (repoId: string) => {
-    const agg = repoAggregatedStatus.get(repoId);
-    if (!agg) return { dot: 'never', label: t('statusNotSynced') };
-    if (agg.label === 'synced') return { dot: 'success', label: t('statusSynced') };
-    if (agg.label === 'partial') return { dot: 'pending', label: t('statusPartial') };
-    if (agg.label === 'failed') return { dot: 'failed', label: t('statusFailed') };
-    return { dot: 'never', label: t('statusNotSynced') };
+    return result;
+  }, [repositories, searchQuery, selectedDock, docks]);
+
+  const statusPriority: Record<string, number> = { synced: 0, partial: 1, failed: 2, not_synced: 3 };
+
+  const sortedRepos = useMemo(() => {
+    return [...filteredRepos].sort((a, b) => {
+      let cmp = 0;
+      switch (sortBy) {
+        case 'name': cmp = a.repo.localeCompare(b.repo); break;
+        case 'dock': cmp = (a.dock_names[0] || '').localeCompare(b.dock_names[0] || ''); break;
+        case 'status': cmp = (statusPriority[a.aggregated_status] ?? 4) - (statusPriority[b.aggregated_status] ?? 4); break;
+        case 'size': cmp = a.total_size - b.total_size; break;
+      }
+      return sortOrder === 'asc' ? cmp : -cmp;
+    });
+  }, [filteredRepos, sortBy, sortOrder]);
+
+  const handleSort = (column: 'name' | 'dock' | 'status' | 'size') => {
+    if (sortBy === column) {
+      setSortOrder(prev => prev === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortBy(column);
+      setSortOrder('desc');
+    }
   };
 
-  const filteredRepos = useMemo(() => {
-    if (!search) return repositories;
-    const q = search.toLowerCase();
-    return repositories.filter(r =>
-      r.repo.toLowerCase().includes(q) ||
-      r.owner.toLowerCase().includes(q) ||
-      r.url.toLowerCase().includes(q)
-    );
-  }, [repositories, search]);
+  const handleAction = (action: 'sync' | 'stop' | 'pause' | 'resume' | 'delete', repo: RepositoryListItem) => {
+    switch (action) {
+      case 'delete':
+        setDeleteRepo(repo);
+        break;
+      case 'sync':
+      case 'stop':
+      case 'pause':
+      case 'resume':
+        break;
+    }
+  };
 
   const selectedRepoObj = repositories.find(r => r.id === selectedRepo);
-
-  const sortedFilteredRepos = useMemo(() => {
-    const range = SIZE_RANGES[repoSizeRangeIndex];
-    let result = filteredRepos.filter(r => {
-      if (range.min !== undefined && r.total_size < range.min) return false;
-      if (range.max !== undefined && r.total_size >= range.max) return false;
-      return true;
-    });
-    result = [...result].sort((a, b) => {
-      let cmp: number;
-      if (repoSortBy === 'size') {
-        cmp = a.total_size - b.total_size;
-      } else {
-        cmp = a.repo.localeCompare(b.repo);
-      }
-      return repoSortOrder === 'asc' ? cmp : -cmp;
-    });
-    return result;
-  }, [filteredRepos, repoSortBy, repoSortOrder, repoSizeRangeIndex]);
 
   const sortedFilteredSyncItems = useMemo(() => {
     const range = SIZE_RANGES[syncSizeRangeIndex];
@@ -309,8 +297,6 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
     }
   };
 
-  const [deleteItemId, setDeleteItemId] = useState<string | null>(null);
-
   const handleDeleteSyncItem = async (deleteFiles: boolean) => {
     if (!deleteItemId) return;
     try {
@@ -444,110 +430,37 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
   };
 
   const handleDragStart = (e: React.DragEvent, repoId: string) => {
-    setDraggingRepoId(repoId);
     e.dataTransfer.setData('text/repo-id', repoId);
     e.dataTransfer.effectAllowed = 'move';
   };
 
-  const handleDragEnd = () => {
-    setDraggingRepoId(null);
+  const handleDragEnd = () => {};
+
+  const handleRowDragStart = (repoId: string) => (e: React.DragEvent<HTMLTableRowElement>) => {
+    handleDragStart(e, repoId);
   };
 
   return (
     <>
-      <div className="main-header">
-        <div className="search-bar">
-          <svg className="search-icon" width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-            <path d="M11.5 7a4.5 4.5 0 10-9 0 4.5 4.5 0 009 0zm-.82 4.74a6 6 0 111.06-1.06l3.04 3.04a.75.75 0 11-1.06 1.06l-3.04-3.04z" />
-          </svg>
-          <input className="search-input" placeholder={t('searchRepos')} value={search} onChange={e => setSearch(e.target.value)} />
-        </div>
-        <div className="main-header-actions">
-          <button className="btn btn-primary btn-sm" onClick={() => setShowRepoModal(true)}>+ {t('addRepo')}</button>
-        </div>
-      </div>
-
+      <RepoToolbar
+        docks={docks}
+        selectedDock={selectedDock}
+        searchQuery={searchQuery}
+        onDockChange={setSelectedDock}
+        onSearchChange={setSearchQuery}
+        onAddRepo={() => setShowRepoModal(true)}
+      />
       <div className="main-body" style={{ padding: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', position: 'relative' }}>
-        {filteredRepos.length === 0 ? (
-          <div className="empty-state">
-            <div className="empty-state-title">{t('noRepos')}</div>
-            <div className="empty-state-hint">{t('noReposHint')}</div>
-          </div>
-        ) : (
-          <>
-          <div className="flex-row gap-2" style={{ padding: 'var(--space-2) var(--space-3)', flexWrap: 'wrap', alignItems: 'center' }}>
-            <button
-              className="btn btn-sm"
-              onClick={() => setRepoSortBy(repoSortBy === 'size' ? 'name' : 'size')}
-            >
-              {repoSortBy === 'size' ? t('sortBySize') : t('sortByName')}
-            </button>
-            <button
-              className="btn btn-sm"
-              onClick={() => setRepoSortOrder(repoSortOrder === 'asc' ? 'desc' : 'asc')}
-            >
-              {repoSortOrder === 'asc' ? t('sortAsc') : t('sortDesc')}
-            </button>
-            <span className="text-tertiary text-xs">{t('sizeRange')}:</span>
-            {SIZE_RANGES.map((range, idx) => (
-              <button
-                key={idx}
-                className={`btn btn-sm ${repoSizeRangeIndex === idx ? 'btn-primary' : ''}`}
-                onClick={() => setRepoSizeRangeIndex(idx)}
-              >
-                {idx === 0 ? t('allSizes') : range.label}
-              </button>
-            ))}
-          </div>
-          <table className="repo-table">
-            <thead>
-              <tr>
-                <th>{t('repo')}</th>
-                <th>{t('dock')}</th>
-                <th>{t('syncStatus')}</th>
-                <th>{t('size')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {sortedFilteredRepos.map(repo => {
-                const dockNames = repoDockNames.get(repo.id) || [];
-                const statusInfo = getStatusLabel(repo.id);
-                return (
-                  <tr
-                    key={repo.id}
-                    className={`${selectedRepo === repo.id ? 'selected' : ''} ${draggingRepoId === repo.id ? 'dragging' : ''}`}
-                    draggable
-                    onDragStart={e => handleDragStart(e, repo.id)}
-                    onDragEnd={handleDragEnd}
-                    onClick={() => setSelectedRepo(repo.id)}
-                  >
-                    <td>
-                      <div className="repo-name">{repo.repo}</div>
-                      <div className="repo-owner">{repo.owner}</div>
-                    </td>
-                    <td>
-                      {dockNames.length > 0 ? (
-                        <span className="text-sm">{dockNames.join(', ')}</span>
-                      ) : (
-                        <span className="text-tertiary text-xs">—</span>
-                      )}
-                    </td>
-                    <td>
-                      <span className="flex-row gap-1">
-                        <span className={`status-dot ${statusInfo.dot}`} />
-                        <span className="text-xs">{statusInfo.label}</span>
-                      </span>
-                    </td>
-                    <td>
-                      <span className="text-xs">{formatSize(repo.total_size)}</span>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          </>
-        )}
+        <RepoTable
+          repos={sortedRepos}
+          sortBy={sortBy}
+          sortOrder={sortOrder}
+          onSort={handleSort}
+          onOpenDrawer={setSelectedRepo}
+          onAction={handleAction}
+          onDragStart={handleRowDragStart}
+          onDragEnd={handleDragEnd}
+        />
 
         {selectedRepoObj && (
           <>
@@ -726,6 +639,23 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
           id={deleteItemId}
           onConfirm={handleDeleteSyncItem}
           onClose={() => setDeleteItemId(null)}
+        />
+      )}
+      {deleteRepo && (
+        <RepoDeleteModal
+          repo={deleteRepo}
+          onClose={() => setDeleteRepo(null)}
+          onConfirm={async (deleteFiles) => {
+            try {
+              await api.deleteRepository(deleteRepo.id, deleteFiles);
+              setDeleteRepo(null);
+              await refreshRepositories();
+              onToast({ message: 'Deleted', type: 'success' });
+            } catch (e) {
+              onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+              setDeleteRepo(null);
+            }
+          }}
         />
       )}
       {checksumMismatches && (
