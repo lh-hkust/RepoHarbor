@@ -327,6 +327,14 @@ impl SyncItemRepository for SyncItemRepo {
         Ok(result.rows_affected)
     }
 
+    async fn delete_by_repo(&self, repo_id: &str) -> Result<u64, DbError> {
+        let result = sync_item::Entity::delete_many()
+            .filter(sync_item::Column::RepoId.eq(repo_id))
+            .exec(&self.db)
+            .await?;
+        Ok(result.rows_affected)
+    }
+
     async fn count_by_dock(&self, dock_id: &str) -> Result<i64, DbError> {
         let count = sync_item::Entity::find()
             .filter(sync_item::Column::DockId.eq(dock_id))
@@ -1342,5 +1350,44 @@ mod tests {
 
         let summaries = repo.get_repo_summaries().await.unwrap();
         assert!(summaries.is_empty());
+    }
+
+    #[tokio::test]
+    async fn test_delete_by_repo() {
+        let db = setup_test_db().await;
+        let repo = SyncItemRepo::new(db);
+
+        let mut item1 = make_new_item();
+        item1.repo_id = "repo-a".to_string();
+        repo.create(item1).await.unwrap();
+
+        let mut item2 = make_new_item();
+        item2.repo_id = "repo-a".to_string();
+        repo.create(item2).await.unwrap();
+
+        let mut item3 = make_new_item();
+        item3.repo_id = "repo-b".to_string();
+        repo.create(item3).await.unwrap();
+
+        let deleted = repo.delete_by_repo("repo-a").await.unwrap();
+        assert_eq!(deleted, 2);
+
+        let remaining_repo_a = repo
+            .list(ItemFilter {
+                repo_id: Some("repo-a".to_string()),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        assert!(remaining_repo_a.is_empty());
+
+        let remaining_repo_b = repo
+            .list(ItemFilter {
+                repo_id: Some("repo-b".to_string()),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        assert_eq!(remaining_repo_b.len(), 1);
     }
 }
