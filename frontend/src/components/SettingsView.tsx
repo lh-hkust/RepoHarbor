@@ -278,6 +278,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         pause_timeout_hours: settings.pause_timeout_hours,
         git_path: settings.git_path || undefined,
         scheduled_checksum_action: settings.scheduled_checksum_action || undefined,
+        disk_space_threshold_gb: settings.disk_space_threshold_gb,
       });
       await refresh();
       onToast({ message: t('settingsSaved'), type: 'success' });
@@ -628,6 +629,11 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                     <option value="keep_existing">{t('keepExisting')}</option>
                   </select>
                   <span className="form-hint">{t('scheduledChecksumActionHint')}</span>
+                </div>
+                <div className="form-row">
+                  <label className="form-label">{t('diskSpaceThreshold')}</label>
+                  <input className="input" type="number" min={1} value={settings.disk_space_threshold_gb ?? 1} onChange={e => setSettings({ ...settings, disk_space_threshold_gb: Number(e.target.value) })} />
+                  <span className="form-hint">{t('diskSpaceThresholdHint')}</span>
                 </div>
                 <div className="form-actions">
                   <button className="btn btn-primary" onClick={handleProgramSave} disabled={saving}>{saving ? t('saving') : t('save')}</button>

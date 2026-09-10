@@ -1,5 +1,6 @@
 pub mod config;
 pub mod destinations;
+pub mod disk_usage;
 pub mod docks;
 pub mod error;
 pub mod filesystem;
@@ -130,6 +131,11 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         )
         .route("/api/stats/storage", get(stats::get_storage_stats))
         .route("/api/stats/storage-analysis", get(stats::get_storage_analysis))
+        .route("/api/stats/storage-overview", get(stats::get_storage_overview))
+        .route("/api/stats/storage-snapshot", post(stats::trigger_snapshot))
+        .route("/api/stats/storage-trend", get(stats::get_storage_trend))
+        .route("/api/stats/storage-by-platform", get(stats::get_storage_by_platform))
+        .route("/api/stats/storage-top-repos", get(stats::get_storage_top_repos))
         .route("/api/scheduler/status", get(scheduler::get_status))
         .route("/api/scheduler/toggle", post(scheduler::toggle))
         .route("/api/platforms", get(platforms::list_platforms))
@@ -148,6 +154,7 @@ pub fn create_router(state: Arc<AppState>) -> Router {
             get(platforms::get_quota),
         )
         .route("/api/github/quota", get(quota::get_quota))
+        .route("/api/disk-usage", get(disk_usage::get_disk_usage))
         .fallback(crate::embed::serve_static)
         .with_state(state)
 }

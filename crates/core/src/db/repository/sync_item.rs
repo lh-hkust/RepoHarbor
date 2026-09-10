@@ -5,7 +5,7 @@ use sea_orm::*;
 use crate::db::entity::dock;
 use crate::db::entity::sync_item;
 use crate::error::DbError;
-use crate::models::{ItemFilter, ItemPatch, NewSyncItem, ReleaseFilter, StorageBreakdown, SyncItem, DockStorageBreakdown, RepoStorageBreakdown, DockRepoStorageBreakdown};
+use crate::models::{ItemFilter, ItemPatch, NewSyncItem, ReleaseFilter, StorageBreakdown, SyncItem, DockStorageBreakdown, RepoStorageBreakdown, DockRepoStorageBreakdown, PlatformStorageBreakdown, TopRepoStorageBreakdown};
 use crate::repository::SyncItemRepository;
 use std::collections::HashMap;
 
@@ -63,6 +63,30 @@ struct DockRepoBreakdownResult {
     total_size: i64,
     source_size: i64,
     release_size: i64,
+}
+
+#[derive(FromQueryResult)]
+struct PlatformBreakdownResult {
+    platform: String,
+    total_size: i64,
+    source_size: i64,
+    release_size: i64,
+    source_count: i64,
+    release_count: i64,
+    repo_count: i64,
+}
+
+#[derive(FromQueryResult)]
+struct TopRepoResult {
+    repo_name: String,
+    repo_owner: String,
+    dock_id: String,
+    dock_name: String,
+    platform: String,
+    storage_size: i64,
+    sync_items_count: i64,
+    source_count: i64,
+    release_count: i64,
 }
 
 pub struct SyncItemRepo {
@@ -636,6 +660,127 @@ impl SyncItemRepository for SyncItemRepo {
             })
             .collect())
     }
+
+    async fn get_storage_by_platform(
+        &self,
+        dock_id: Option<&str>,
+    ) -> Result<Vec<PlatformStorageBreakdown>, DbError> {
+        let (sql, params): (&str, Vec<Value>) = if let Some(did) = dock_id {
+            (
+                r#"SELECT
+                    COALESCE(NULLIF(r.platform, ''), 'unknown') as platform,
+                    COALESCE(SUM(si.storage_size), 0) as total_size,
+                    COALESCE(SUM(CASE WHEN si.item_type = 'source' THEN si.storage_size ELSE 0 END), 0) as source_size,
+                    COALESCE(SUM(CASE WHEN si.item_type = 'release' THEN si.storage_size ELSE 0 END), 0) as release_size,
+                    COUNT(CASE WHEN si.item_type = 'source' THEN 1 END) as source_count,
+                    COUNT(CASE WHEN si.item_type = 'release' THEN 1 END) as release_count,
+                    COUNT(DISTINCT si.repo_id) as repo_count
+                FROM sync_items si
+                JOIN git_repositories r ON si.repo_id = r.id
+                WHERE si.dock_id = ?
+                GROUP BY COALESCE(NULLIF(r.platform, ''), 'unknown')"#,
+                vec![Value::String(Some(did.to_string()))],
+            )
+        } else {
+            (
+                r#"SELECT
+                    COALESCE(NULLIF(r.platform, ''), 'unknown') as platform,
+                    COALESCE(SUM(si.storage_size), 0) as total_size,
+                    COALESCE(SUM(CASE WHEN si.item_type = 'source' THEN si.storage_size ELSE 0 END), 0) as source_size,
+                    COALESCE(SUM(CASE WHEN si.item_type = 'release' THEN si.storage_size ELSE 0 END), 0) as release_size,
+                    COUNT(CASE WHEN si.item_type = 'source' THEN 1 END) as source_count,
+                    COUNT(CASE WHEN si.item_type = 'release' THEN 1 END) as release_count,
+                    COUNT(DISTINCT si.repo_id) as repo_count
+                FROM sync_items si
+                JOIN git_repositories r ON si.repo_id = r.id
+                GROUP BY COALESCE(NULLIF(r.platform, ''), 'unknown')"#,
+                vec![],
+            )
+        };
+        let stmt = Statement::from_sql_and_values(DatabaseBackend::Sqlite, sql, params);
+        let rows = PlatformBreakdownResult::find_by_statement(stmt)
+            .all(&self.db)
+            .await?;
+        Ok(rows
+            .into_iter()
+            .map(|r| PlatformStorageBreakdown {
+                platform: r.platform,
+                total_size: r.total_size,
+                source_size: r.source_size,
+                release_size: r.release_size,
+                source_count: r.source_count,
+                release_count: r.release_count,
+                repo_count: r.repo_count,
+            })
+            .collect())
+    }
+
+    async fn get_storage_top_repos(
+        &self,
+        dock_id: Option<&str>,
+        limit: u32,
+    ) -> Result<Vec<TopRepoStorageBreakdown>, DbError> {
+        let (sql, params): (&str, Vec<Value>) = if let Some(did) = dock_id {
+            (
+                r#"SELECT
+                    r.repo as repo_name,
+                    r.owner as repo_owner,
+                    d.id as dock_id,
+                    d.name as dock_name,
+                    COALESCE(NULLIF(r.platform, ''), 'unknown') as platform,
+                    COALESCE(SUM(si.storage_size), 0) as storage_size,
+                    COUNT(si.id) as sync_items_count,
+                    COUNT(CASE WHEN si.item_type = 'source' THEN 1 END) as source_count,
+                    COUNT(CASE WHEN si.item_type = 'release' THEN 1 END) as release_count
+                FROM sync_items si
+                JOIN git_repositories r ON si.repo_id = r.id
+                JOIN docks d ON si.dock_id = d.id
+                WHERE si.dock_id = ?
+                GROUP BY r.repo, r.owner, d.id, d.name, r.platform
+                ORDER BY storage_size DESC
+                LIMIT ?"#,
+                vec![Value::String(Some(did.to_string())), Value::Int(Some(limit as i32))],
+            )
+        } else {
+            (
+                r#"SELECT
+                    r.repo as repo_name,
+                    r.owner as repo_owner,
+                    d.id as dock_id,
+                    d.name as dock_name,
+                    COALESCE(NULLIF(r.platform, ''), 'unknown') as platform,
+                    COALESCE(SUM(si.storage_size), 0) as storage_size,
+                    COUNT(si.id) as sync_items_count,
+                    COUNT(CASE WHEN si.item_type = 'source' THEN 1 END) as source_count,
+                    COUNT(CASE WHEN si.item_type = 'release' THEN 1 END) as release_count
+                FROM sync_items si
+                JOIN git_repositories r ON si.repo_id = r.id
+                JOIN docks d ON si.dock_id = d.id
+                GROUP BY r.repo, r.owner, d.id, d.name, r.platform
+                ORDER BY storage_size DESC
+                LIMIT ?"#,
+                vec![Value::Int(Some(limit as i32))],
+            )
+        };
+        let stmt = Statement::from_sql_and_values(DatabaseBackend::Sqlite, sql, params);
+        let rows = TopRepoResult::find_by_statement(stmt)
+            .all(&self.db)
+            .await?;
+        Ok(rows
+            .into_iter()
+            .map(|r| TopRepoStorageBreakdown {
+                repo_name: r.repo_name,
+                repo_owner: r.repo_owner,
+                dock_id: r.dock_id,
+                dock_name: r.dock_name,
+                platform: r.platform,
+                storage_size: r.storage_size,
+                sync_items_count: r.sync_items_count,
+                source_count: r.source_count,
+                release_count: r.release_count,
+            })
+            .collect())
+    }
 }
 
 #[cfg(test)]
@@ -816,11 +961,12 @@ mod tests {
 
     async fn insert_test_repo(db: &DatabaseConnection, id: &str, owner: &str, repo: &str) {
         let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
+        let repo_url = format!("https://github.com/{}/{}", owner, repo);
         let active = git_repository::ActiveModel {
             id: Set(id.to_string()),
-            url: Set(format!("https://github.com/{}/{}", owner, repo)),
+            url: Set(repo_url.clone()),
             protocol: Set("https".to_string()),
-            platform: Set("github".to_string()),
+            platform: Set(crate::platform::detection::detect_platform(&repo_url, &[]).unwrap_or_else(|_| "unknown".to_string())),
             owner: Set(owner.to_string()),
             repo: Set(repo.to_string()),
             repo_created_at: Set(None),
