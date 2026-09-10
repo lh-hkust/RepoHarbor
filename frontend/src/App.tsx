@@ -29,8 +29,12 @@ function AppInner() {
           <Route path="/dashboard" element={<DashboardView onToast={setToast} />} />
           <Route path="/repositories" element={<RepositoryView onToast={setToast} />} />
           <Route path="/tasks" element={<TaskHistoryView />} />
-          <Route path="/settings/*" element={<SettingsView onToast={setToast} />} />
-          <Route path="/storage-stats/*" element={<StorageStatsView />} />
+          <Route path="/settings" element={<SettingsView onToast={setToast} />}>
+            <Route path=":tab" element={null} />
+          </Route>
+          <Route path="/storage-stats" element={<StorageStatsView />}>
+            <Route path=":tab" element={null} />
+          </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
