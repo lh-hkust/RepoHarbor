@@ -49,7 +49,10 @@ function AppInner() {
 }
 
 function RootRedirect() {
-  const { settings } = useConfig();
+  const { settings, docks } = useConfig();
+  if (!settings && docks.length === 0) {
+    return <div className="loading-spinner" />;
+  }
   const landing = settings?.default_landing_page || 'dashboard';
   const validPages = ['dashboard', 'repositories', 'tasks', 'settings', 'storage-stats'];
   const target = validPages.includes(landing) ? landing : 'dashboard';

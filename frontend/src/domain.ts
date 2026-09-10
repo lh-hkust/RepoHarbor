@@ -115,6 +115,7 @@ export interface Settings {
   scheduled_checksum_action: string | null;
   listen_port: number | null;
   auto_start: boolean;
+  api_quota_threshold: number;
   disk_space_threshold_gb: number;
   default_landing_page?: string;
 }
