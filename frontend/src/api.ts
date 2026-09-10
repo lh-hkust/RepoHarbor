@@ -195,7 +195,7 @@ export const api = {
 
   getStorageTrend: (days?: number, dockId?: string) => {
     const qs = new URLSearchParams();
-    if (days) qs.set('days', String(days));
+    if (days !== undefined) qs.set('days', String(days));
     if (dockId) qs.set('dock_id', dockId);
     const query = qs.toString();
     return req<StorageTrendPoint[]>(`/stats/storage-trend${query ? `?${query}` : ''}`);
