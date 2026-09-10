@@ -357,7 +357,7 @@ git commit -m "feat: trigger async path_size calculation on dock create/update"
 - Consumes: `DockRepository::update_path_size` from Task 2
 - Produces: `data_source: "db" | "fallback"` 字段在 API 响应中
 
-- [ ] **Step 1: 在 StorageStatsResponse 中添加 data_source 字段**
+- [x] **Step 1: 在 StorageStatsResponse 中添加 data_source 字段**
 
 修改 `crates/server/src/routes/stats.rs` 的 `StorageStatsResponse` struct：
 
@@ -376,7 +376,7 @@ pub struct StorageStatsResponse {
 }
 ```
 
-- [ ] **Step 2: 修改 get_storage_stats 优先读 DB**
+- [x] **Step 2: 修改 get_storage_stats 优先读 DB**
 
 在 `get_storage_stats` 函数中，对每个 dock 的路径大小计算逻辑改为：
 
@@ -403,16 +403,16 @@ let (dock_files, dock_size) = if let (Some(ps), Some(fc)) = (dock.path_size, doc
 
 在构建最终 response 时设置 `data_source` 字段。
 
-- [ ] **Step 3: 修改 get_storage_overview 添加 data_source 字段**
+- [x] **Step 3: 修改 get_storage_overview 添加 data_source 字段**
 
 对 `get_storage_overview` 做同样的 DB 优先读取 + 回退逻辑，并在响应中添加 `data_source` 字段。
 
-- [ ] **Step 4: 验证编译**
+- [x] **Step 4: 验证编译**
 
 Run: `cargo build`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add crates/server/src/routes/stats.rs
