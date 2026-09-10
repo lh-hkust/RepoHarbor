@@ -1,4 +1,5 @@
 pub mod config;
+pub mod dashboard;
 pub mod destinations;
 pub mod disk_usage;
 pub mod docks;
@@ -155,6 +156,7 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         )
         .route("/api/github/quota", get(quota::get_quota))
         .route("/api/disk-usage", get(disk_usage::get_disk_usage))
+        .route("/api/dashboard/summary", get(dashboard::get_dashboard_summary))
         .fallback(crate::embed::serve_static)
         .with_state(state)
 }
