@@ -121,16 +121,146 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
     }
   };
 
-  const handleAction = (action: 'sync' | 'stop' | 'pause' | 'resume' | 'delete', repo: RepositoryListItem) => {
+  const handleAction = async (action: 'sync' | 'stop' | 'pause' | 'resume' | 'delete', repo: RepositoryListItem) => {
     switch (action) {
       case 'delete':
         setDeleteRepo(repo);
         break;
-      case 'sync':
-      case 'stop':
-      case 'pause':
-      case 'resume':
+      case 'sync': {
+        try {
+          const items = await api.listSyncItems({ repo_id: repo.id });
+          const sourceItems = items.filter(i => i.item_type === 'repo');
+          if (sourceItems.length === 0) {
+            onToast({ message: t('noSyncItems'), type: 'error' });
+            return;
+          }
+          const itemIds = sourceItems.map(i => i.id);
+          const results = await api.preview(itemIds);
+
+          results.forEach((result, idx) => {
+            const item = sourceItems[idx];
+            updateSyncItemState(item.id, 'syncing');
+            setActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, result.task_id); return m; });
+
+            const es = api.subscribeTaskEvents(result.task_id, (event) => {
+              if (event.type === 'phase_change') {
+                setTaskProgress(prev => { const m = new Map(prev); m.set(item.id, event); return m; });
+              } else if (event.type === 'task_completed') {
+                eventSourceRefs.current.get(item.id)?.close();
+                eventSourceRefs.current.delete(item.id);
+                setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; });
+                setTaskProgress(prev => { const m = new Map(prev); m.delete(item.id); return m; });
+
+                if (event.preview_id) {
+                  api.execute(event.preview_id).then(execResult => {
+                    setActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, execResult.task_id); return m; });
+                    const execEs = api.subscribeTaskEvents(execResult.task_id, (execEvent) => {
+                      if (execEvent.type === 'task_completed') {
+                        eventSourceRefs.current.get(item.id)?.close();
+                        eventSourceRefs.current.delete(item.id);
+                        setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; });
+                        refreshRepositories();
+                        api.listSyncItems().then(setAllSyncItems).catch(() => {});
+                        if (execEvent.error) {
+                          onToast({ message: `${t('syncFailed')}: ${execEvent.error}`, type: 'error' });
+                        } else {
+                          onToast({ message: t('syncCompleted'), type: 'success' });
+                        }
+                      }
+                    }, () => {
+                      eventSourceRefs.current.get(item.id)?.close();
+                      eventSourceRefs.current.delete(item.id);
+                      setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; });
+                      onToast({ message: t('syncFailed'), type: 'error' });
+                    });
+                    eventSourceRefs.current.set(item.id, execEs);
+                  }).catch(() => {
+                    onToast({ message: t('syncFailed'), type: 'error' });
+                  });
+                } else {
+                  refreshRepositories();
+                  api.listSyncItems().then(setAllSyncItems).catch(() => {});
+                  if (event.error) {
+                    onToast({ message: `${t('syncFailed')}: ${event.error}`, type: 'error' });
+                  } else {
+                    onToast({ message: t('syncCompleted'), type: 'success' });
+                  }
+                }
+              }
+            }, () => {
+              eventSourceRefs.current.get(item.id)?.close();
+              eventSourceRefs.current.delete(item.id);
+              setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; });
+              onToast({ message: t('syncFailed'), type: 'error' });
+            });
+            eventSourceRefs.current.set(item.id, es);
+          });
+
+          onToast({ message: t('syncing'), type: 'success' });
+        } catch (e) {
+          onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+        }
         break;
+      }
+      case 'stop': {
+        try {
+          const items = await api.listSyncItems({ repo_id: repo.id });
+          const repoItemIds = new Set(items.map(i => i.id));
+
+          const tasksToCancel: { itemId: string; taskId: string }[] = [];
+          activeTaskIds.forEach((taskId, itemId) => {
+            if (repoItemIds.has(itemId)) {
+              tasksToCancel.push({ itemId, taskId });
+            }
+          });
+
+          if (tasksToCancel.length === 0) {
+            onToast({ message: 'No active tasks', type: 'error' });
+            return;
+          }
+
+          await Promise.all(tasksToCancel.map(({ itemId, taskId }) =>
+            api.cancelTask(taskId).then(() => {
+              eventSourceRefs.current.get(itemId)?.close();
+              eventSourceRefs.current.delete(itemId);
+              setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+              setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+              updateSyncItemState(itemId, 'idle');
+            })
+          ));
+
+          await refreshRepositories();
+          api.listSyncItems().then(setAllSyncItems).catch(() => {});
+          onToast({ message: t('cancel') + ' ✓', type: 'success' });
+        } catch (e) {
+          onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+        }
+        break;
+      }
+      case 'pause': {
+        try {
+          const items = await api.listSyncItems({ repo_id: repo.id });
+          await Promise.all(items.map(i => api.updateSyncItem(i.id, { paused: true })));
+          await refreshRepositories();
+          api.listSyncItems().then(setAllSyncItems).catch(() => {});
+          onToast({ message: t('paused'), type: 'success' });
+        } catch (e) {
+          onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+        }
+        break;
+      }
+      case 'resume': {
+        try {
+          const items = await api.listSyncItems({ repo_id: repo.id });
+          await Promise.all(items.map(i => api.updateSyncItem(i.id, { paused: false })));
+          await refreshRepositories();
+          api.listSyncItems().then(setAllSyncItems).catch(() => {});
+          onToast({ message: t('resumeSchedule'), type: 'success' });
+        } catch (e) {
+          onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+        }
+        break;
+      }
     }
   };
 
