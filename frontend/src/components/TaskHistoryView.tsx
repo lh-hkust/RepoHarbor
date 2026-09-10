@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { useConfig } from '../context/ConfigContext';
 import type { SyncTask, DockSnapshot } from '../domain';
@@ -7,6 +8,8 @@ const ERROR_CATEGORIES = ['', 'network', 'auth', 'not_found', 'git_error', 'api_
 
 export function TaskHistoryView() {
   const { t } = useConfig();
+  const [searchParams] = useSearchParams();
+  const taskId = searchParams.get('task_id');
   const [tasks, setTasks] = useState<SyncTask[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -45,6 +48,13 @@ export function TaskHistoryView() {
   useEffect(() => {
     loadTasks(0);
   }, [statusFilter, errorCategoryFilter, dateFrom, dateTo, sortBy, sortDir]);
+
+  useEffect(() => {
+    if (taskId) {
+      const el = document.getElementById(`task-${taskId}`);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [taskId, tasks]);
 
   const from = offset + 1;
   const to = Math.min(offset + limit, total);
@@ -123,7 +133,7 @@ export function TaskHistoryView() {
               </thead>
               <tbody>
                 {tasks.map(task => (
-                  <tr key={task.id}>
+                  <tr key={task.id} id={`task-${task.id}`}>
                     <td>
                       <span className="flex-row gap-1">
                         <span className={`status-dot ${task.status === 'success' ? 'success' : task.status === 'failed' ? 'failed' : task.status === 'running' ? 'pending' : 'pending'}`} />
