@@ -640,25 +640,31 @@ function OverviewTab({
   );
 }
 
+type TrendScope = 'global' | 'dock' | 'repo';
+
 function TrendTab({
-  t, theme, initialData,
+  t, theme, initialData, docks,
 }: {
   t: (key: TranslationKey) => string;
   theme: ReturnType<typeof useChartTheme>;
   initialData?: StorageTrendPoint[];
+  docks: DockStorageStats[];
 }) {
   const [trendData, setTrendData] = useState<StorageTrendPoint[]>(initialData ?? []);
   const [range, setRange] = useState<number | undefined>(30);
   const [loading, setLoading] = useState(!(initialData && initialData.length > 0));
   const [refreshing, setRefreshing] = useState(false);
+  const [scope, setScope] = useState<TrendScope>('global');
+  const [selectedDockId, setSelectedDockId] = useState<string | undefined>(undefined);
   const skipFirstFetch = useRef(!!(initialData && initialData.length > 0));
   const { ref: chartRef, width: chartWidth } = useContainerWidth<HTMLDivElement>();
+  const { ref: countChartRef, width: countChartWidth } = useContainerWidth<HTMLDivElement>();
 
-  const fetchTrend = useCallback(async (days?: number) => {
+  const fetchTrend = useCallback(async (days?: number, dockId?: string) => {
     setRefreshing(true);
     setLoading(true);
     try {
-      const data = await api.getStorageTrend(days);
+      const data = await api.getStorageTrend(days, dockId);
       setTrendData(data);
     } catch {
       setTrendData([]);
@@ -673,14 +679,21 @@ function TrendTab({
       skipFirstFetch.current = false;
       return;
     }
-    fetchTrend(range);
-  }, [range, fetchTrend]);
+    const dockId = scope === 'dock' ? selectedDockId : undefined;
+    fetchTrend(range, dockId);
+  }, [range, scope, selectedDockId, fetchTrend]);
 
   const ranges: { label: TranslationKey; value: number | undefined }[] = [
     { label: 'storageTrendRange7d', value: 7 },
     { label: 'storageTrendRange30d', value: 30 },
     { label: 'storageTrendRange90d', value: 90 },
     { label: 'storageTrendRangeAll', value: undefined },
+  ];
+
+  const scopeOptions: { label: TranslationKey; value: TrendScope; disabled?: boolean }[] = [
+    { label: 'storageTrendGlobal', value: 'global' },
+    { label: 'storageTrendByDock', value: 'dock' },
+    { label: 'storageTrendByRepo', value: 'repo', disabled: true },
   ];
 
   const renderAnomalyDot = (props: any) => {
@@ -690,6 +703,17 @@ function TrendTab({
     }
     return null;
   };
+
+  const sizeSeries = [
+    { key: 'total_dock_path_size', label: t('storageDockPathSize'), color: theme.colors[0], gradientId: 'colorDockPath' },
+    { key: 'total_source_size', label: t('sourceSize'), color: theme.colors[1], gradientId: 'colorSource' },
+    { key: 'total_release_size', label: t('releaseSize'), color: theme.colors[2] ?? theme.colors[1], gradientId: 'colorRelease' },
+  ];
+
+  const countSeries = [
+    { key: 'total_files_count', label: t('storageFiles'), color: theme.colors[0], gradientId: 'colorFilesCount' },
+    { key: 'total_sync_items_count', label: t('storageSyncItemsCount'), color: theme.colors[1], gradientId: 'colorSyncItemsCount' },
+  ];
 
   return (
     <>
@@ -705,7 +729,33 @@ function TrendTab({
             </button>
           ))}
         </div>
-        <button className="btn btn-sm ss-refresh-btn" onClick={() => fetchTrend(range)} disabled={refreshing}>
+        <div className="ss-scope-selector">
+          {scopeOptions.map(opt => (
+            <button
+              key={opt.value}
+              className={`ss-range-btn ${scope === opt.value ? 'active' : ''}`}
+              onClick={() => !opt.disabled && setScope(opt.value)}
+              disabled={opt.disabled}
+              style={opt.disabled ? { opacity: 0.4, cursor: 'not-allowed' } : undefined}
+              title={opt.disabled ? t('storageTrendByRepo') : undefined}
+            >
+              {t(opt.label)}
+            </button>
+          ))}
+          {scope === 'dock' && (
+            <select
+              className="ss-dock-select"
+              value={selectedDockId ?? ''}
+              onChange={(e) => setSelectedDockId(e.target.value || undefined)}
+            >
+              <option value="">{t('storageTrendSelectDock')}</option>
+              {docks.map(d => (
+                <option key={d.dock_id} value={d.dock_id}>{d.dock_name}</option>
+              ))}
+            </select>
+          )}
+        </div>
+        <button className="btn btn-sm ss-refresh-btn" onClick={() => fetchTrend(range, scope === 'dock' ? selectedDockId : undefined)} disabled={refreshing}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ transform: refreshing ? 'rotate(360deg)' : 'none', transition: 'transform 600ms ease' }}>
             <polyline points="23 4 23 10 17 10" />
             <polyline points="1 20 1 14 7 14" />
@@ -716,71 +766,125 @@ function TrendTab({
       </div>
 
       {loading ? (
-        <div className="ss-skeleton" style={{ height: '320px' }} />
+        <div className="ss-skeleton" style={{ height: '640px' }} />
       ) : trendData.length === 0 ? (
         <div className="ss-empty-state">
           <p className="ss-empty-text">{t('storageNoTrendData')}</p>
         </div>
       ) : (
-        <div className="ss-chart-container" ref={chartRef}>
-          {chartWidth > 0 && (
-            <AreaChart width={chartWidth} height={320} data={trendData} margin={{ top: 10, right: 20, bottom: 10, left: 10 }}>
-              <defs>
-                <linearGradient id="colorDock" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor={theme.colors[0]} stopOpacity={0.8} />
-                  <stop offset="95%" stopColor={theme.colors[0]} stopOpacity={0.1} />
-                </linearGradient>
-                <linearGradient id="colorSync" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor={theme.colors[1]} stopOpacity={0.8} />
-                  <stop offset="95%" stopColor={theme.colors[1]} stopOpacity={0.1} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke={theme.gridColor} />
-              <XAxis
-                dataKey="date"
-                stroke={theme.axisColor}
-                tick={{ fill: theme.textColor, fontSize: 12 }}
-                tickFormatter={(v: string) => v.slice(5)}
-              />
-              <YAxis
-                stroke={theme.axisColor}
-                tick={{ fill: theme.textColor, fontSize: 12 }}
-                tickFormatter={(v: number) => formatSize(v)}
-              />
-              <Tooltip
-                contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}
-                formatter={(value: any, name: any) => [formatSize(Number(value)), name === 'total_dock_path_size' ? t('storageDockPathSize') : t('storageSyncItemsSize')]}
-                labelFormatter={(label: any) => String(label)}
-              />
-              <Area
-                type="monotone"
-                dataKey="total_dock_path_size"
-                stroke={theme.colors[0]}
-                fill="url(#colorDock)"
-                strokeWidth={2}
-                name="total_dock_path_size"
-                dot={renderAnomalyDot}
-              />
-              <Area
-                type="monotone"
-                dataKey="total_sync_items_size"
-                stroke={theme.colors[1]}
-                fill="url(#colorSync)"
-                strokeWidth={2}
-                name="total_sync_items_size"
-                dot={renderAnomalyDot}
-              />
-            </AreaChart>
-          )}
+        <>
+          {/* Chart 1: Storage Size Trends */}
+          <div className="ss-chart-container" ref={chartRef}>
+            <h4 className="ss-section-heading">{t('storageTrendSizeTitle')}</h4>
+            {chartWidth > 0 && (
+              <AreaChart width={chartWidth} height={320} data={trendData} margin={{ top: 10, right: 20, bottom: 10, left: 10 }}>
+                <defs>
+                  {sizeSeries.map(s => (
+                    <linearGradient key={s.gradientId} id={s.gradientId} x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor={s.color} stopOpacity={0.8} />
+                      <stop offset="95%" stopColor={s.color} stopOpacity={0.1} />
+                    </linearGradient>
+                  ))}
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke={theme.gridColor} />
+                <XAxis
+                  dataKey="date"
+                  stroke={theme.axisColor}
+                  tick={{ fill: theme.textColor, fontSize: 12 }}
+                  tickFormatter={(v: string) => v.slice(5)}
+                />
+                <YAxis
+                  stroke={theme.axisColor}
+                  tick={{ fill: theme.textColor, fontSize: 12 }}
+                  tickFormatter={(v: number) => formatSize(v)}
+                />
+                <Tooltip
+                  contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}
+                  formatter={(value: any, name: any) => {
+                    const series = sizeSeries.find(s => s.key === name);
+                    return [formatSize(Number(value)), series ? series.label : name];
+                  }}
+                  labelFormatter={(label: any) => String(label)}
+                />
+                {sizeSeries.map(s => (
+                  <Area
+                    key={s.key}
+                    type="monotone"
+                    dataKey={s.key}
+                    stroke={s.color}
+                    fill={`url(#${s.gradientId})`}
+                    strokeWidth={2}
+                    name={s.key}
+                    dot={renderAnomalyDot}
+                  />
+                ))}
+              </AreaChart>
+            )}
 
-          <div className="ss-trend-legend">
-            <div className="ss-trend-legend-item">
-              <span className="ss-trend-legend-color" style={{ background: theme.colors[0] }} />
-              <span>{t('storageDockPathSize')}</span>
+            <div className="ss-trend-legend">
+              {sizeSeries.map(s => (
+                <div key={s.key} className="ss-trend-legend-item">
+                  <span className="ss-trend-legend-color" style={{ background: s.color }} />
+                  <span>{s.label}</span>
+                </div>
+              ))}
             </div>
-            <div className="ss-trend-legend-item">
-              <span className="ss-trend-legend-color" style={{ background: theme.colors[1] }} />
-              <span>{t('storageSyncItemsSize')}</span>
+          </div>
+
+          {/* Chart 2: Count Trends */}
+          <div className="ss-chart-container" ref={countChartRef} style={{ marginTop: '16px' }}>
+            <h4 className="ss-section-heading">{t('storageTrendCountTitle')}</h4>
+            {countChartWidth > 0 && (
+              <AreaChart width={countChartWidth} height={280} data={trendData} margin={{ top: 10, right: 20, bottom: 10, left: 10 }}>
+                <defs>
+                  {countSeries.map(s => (
+                    <linearGradient key={s.gradientId} id={s.gradientId} x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor={s.color} stopOpacity={0.8} />
+                      <stop offset="95%" stopColor={s.color} stopOpacity={0.1} />
+                    </linearGradient>
+                  ))}
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke={theme.gridColor} />
+                <XAxis
+                  dataKey="date"
+                  stroke={theme.axisColor}
+                  tick={{ fill: theme.textColor, fontSize: 12 }}
+                  tickFormatter={(v: string) => v.slice(5)}
+                />
+                <YAxis
+                  stroke={theme.axisColor}
+                  tick={{ fill: theme.textColor, fontSize: 12 }}
+                />
+                <Tooltip
+                  contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}
+                  formatter={(value: any, name: any) => {
+                    const series = countSeries.find(s => s.key === name);
+                    return [Number(value).toLocaleString(), series ? series.label : name];
+                  }}
+                  labelFormatter={(label: any) => String(label)}
+                />
+                {countSeries.map(s => (
+                  <Area
+                    key={s.key}
+                    type="monotone"
+                    dataKey={s.key}
+                    stroke={s.color}
+                    fill={`url(#${s.gradientId})`}
+                    strokeWidth={2}
+                    name={s.key}
+                    dot={renderAnomalyDot}
+                  />
+                ))}
+              </AreaChart>
+            )}
+
+            <div className="ss-trend-legend">
+              {countSeries.map(s => (
+                <div key={s.key} className="ss-trend-legend-item">
+                  <span className="ss-trend-legend-color" style={{ background: s.color }} />
+                  <span>{s.label}</span>
+                </div>
+              ))}
             </div>
           </div>
 
@@ -807,7 +911,7 @@ function TrendTab({
               {t('storageTrendAnomalyDetected')}
             </div>
           )}
-        </div>
+        </>
       )}
     </>
   );
@@ -1045,7 +1149,7 @@ export function StorageStatsView() {
       )}
 
       {tab === 'trend' && (
-        <TrendTab t={t} theme={theme} initialData={prefetchedTrend} />
+        <TrendTab t={t} theme={theme} initialData={prefetchedTrend} docks={stats?.docks ?? []} />
       )}
     </div>
   );
