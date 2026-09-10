@@ -1,35 +1,32 @@
 # Comet Subagent Progress Checkpoint — storage-dashboard-ux-refinement
 
-## Previous Task: Task 1 — DB Migration — docks 表新增预计算字段 (COMPLETE)
+## Previous Task: Task 2 — DockRepository trait 新增 update_path_size 方法 (COMPLETE)
 
-- **Plan task text:** `### Task 1: DB Migration — docks 表新增预计算字段`
-- **OpenSpec task text:** `1.1 创建 migration 脚本 m20260910_dock_path_size` / `1.2 更新 Dock entity` / `1.3 更新 dock 相关 DB 查询`
 - **Phase:** done
-- **Model:** default
-- **Base SHA:** ddea5d72b1ae4539bd370dc94f148c31e05189be
-- **Head SHA:** 0f75244
-- **Implementation commits:** 0f75244
-- **Changed files:** m20260910_dock_path_size.rs (CREATE), mod.rs, dock.rs (entity), models.rs, dock.rs (repository)
-- **RED/GREEN evidence:** RED: cargo test --test task1_tdd_test → E0560 (no field path_size/path_files_count); GREEN: cargo build PASS + cargo test --test task1_tdd_test 1 passed
+- **Base SHA:** d23c42f
+- **Head SHA:** d6ba2ad
+- **Implementation commits:** d6ba2ad
+- **Changed files:** repository.rs, dock.rs, sync_item.rs, paths.rs, paths_test.rs
+- **RED/GREEN evidence:** RED: cargo build --tests → E0599 (no method update_path_size); GREEN: cargo build --tests PASS
 - **review_mode:** standard
-- **Risk signals hit:** data/schema migration
+- **Risk signals hit:** cross-module coordination, public API contract
 - **Review rounds:** 1 (max 1 for standard)
 - **Task-level review dispatched:** yes
+- **Reviewer verdict:** Approved (no Critical/Important)
 - **Reviewer feedback resolution:**
-  - Critical #1 (brief/report/diff mismatch): FALSE POSITIVE — verified all three artifacts describe the same DB migration task. Reviewer likely read stale files from previous change.
-  - Important #2 (no tests): Acceptable for DB migration task. RED/GREEN evidence provided. No permanent test file needed for nullable column addition.
-  - Important #3 (no update path for new fields): BY DESIGN — Task 2 adds `update_path_size` to DockRepository trait. Plan deliberately separates concerns.
-  - Minor #4 (DockListItem not updated): BY DESIGN — separate struct for list views, new fields are for internal pre-computation.
-  - Minor #5 (migration naming): Not an issue.
-- **Reviewer feedback unresolved:** (none — all resolved by controller)
+  - ⚠️ update_path_size caller not in diff: BY DESIGN — Task 3 adds the caller
+  - ⚠️ rand crate constraint: Not relevant to this task
+  - Minor #1 (silent no-op on missing dock): Acceptable — method is called with valid dock IDs
+  - Minor #2 (no doc comment): Consistent with existing code, not a regression
+- **Reviewer feedback unresolved:** (none)
 
-## Current Task: Task 2 — DockRepository trait 新增 update_path_size 方法
+## Current Task: Task 3 — 同步任务完成回调中复用已有调用写入 DB
 
-- **Plan task text:** `### Task 2: DockRepository trait 新增 update_path_size 方法`
-- **OpenSpec task text:** `2.1 在 DockRepository trait 新增 update_path_size 方法`
+- **Plan task text:** `### Task 3: 同步任务完成回调中复用已有调用写入 DB`
+- **OpenSpec task text:** `2.1 在 DockRepository trait 新增 update_path_size 方法...` (partially — the callback part)
 - **Phase:** implementing
 - **Model:** default
-- **Base SHA:** 0f75244
+- **Base SHA:** (pending — will be HEAD after checkoff commit)
 - **Implementation commits:** (pending)
 - **Changed files:** (pending)
 - **RED/GREEN evidence:** (pending)
