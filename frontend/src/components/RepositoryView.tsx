@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
 import type { SyncItem, DockListItem, TaskEvent, ChecksumMismatch, ChecksumAction, ReleaseSyncPreview } from '../domain';
@@ -34,6 +35,9 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
   const [syncSortBy, setSyncSortBy] = useState<'size' | 'name'>('size');
   const [syncSortOrder, setSyncSortOrder] = useState<'asc' | 'desc'>('desc');
   const [syncSizeRangeIndex, setSyncSizeRangeIndex] = useState(0);
+
+  const [searchParams] = useSearchParams();
+  const filter = searchParams.get('filter');
 
   useEffect(() => {
     api.listSyncItems().then(setAllSyncItems).catch(() => {});
@@ -166,6 +170,10 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
     });
     return result;
   }, [syncItems, syncSortBy, syncSortOrder, syncSizeRangeIndex]);
+
+  const filteredItems = filter === 'failed'
+    ? sortedFilteredSyncItems.filter(item => item.last_status === 'failed')
+    : sortedFilteredSyncItems;
 
   const handleSync = async (item: SyncItem) => {
     const refreshAll = async () => {
@@ -597,7 +605,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                         </button>
                       ))}
                     </div>
-                    {sortedFilteredSyncItems.map(item => (
+                    {filteredItems.map(item => (
                       <div key={item.id} className={`sync-item-card ${selectedSyncItem === item.id ? 'selected' : ''}`} onClick={() => setSelectedSyncItem(item.id)}>
                         <div className="sync-item-header">
                           <div className="flex-row gap-2">
