@@ -520,12 +520,12 @@ git commit -m "feat: add generate-mock-trend script for 30-day mock snapshots"
 **Files:**
 - Test: 全项目
 
-- [ ] **Step 1: 运行脚本插入模拟数据**
+- [x] **Step 1: 运行脚本插入模拟数据**
 
 Run: `cargo run -p generate-mock-trend -- --seed 42 --db <db_path>`
 Expected: DB 中有 30×(dock数+1) 条 storage_snapshots 记录
 
-- [ ] **Step 2: 验证 API 响应**
+- [x] **Step 2: 验证 API 响应**
 
 Run: 启动服务，请求 `GET /api/stats/storage-trend?days=30`
 Expected: 返回 30 个数据点
@@ -533,17 +533,17 @@ Expected: 返回 30 个数据点
 Run: 请求 `GET /api/stats/storage`
 Expected: 首次 <1s，`data_source` 字段存在
 
-- [ ] **Step 3: 验证前端构建**
+- [x] **Step 3: 验证前端构建**
 
 Run: `npm run build`
 Expected: PASS
 
-- [ ] **Step 4: 验证后端构建**
+- [x] **Step 4: 验证后端构建**
 
 Run: `cargo build`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add -A
