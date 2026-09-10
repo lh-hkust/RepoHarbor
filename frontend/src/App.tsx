@@ -1,15 +1,17 @@
 import { useState } from 'react';
+import { Routes, Route, Navigate } from 'react-router-dom';
 import { ConfigProvider, useConfig } from './context/ConfigContext';
 import { Sidebar } from './components/Sidebar';
 import { RepositoryView } from './components/RepositoryView';
 import { TaskHistoryView } from './components/TaskHistoryView';
 import { SettingsView } from './components/SettingsView';
 import { StorageStatsView } from './components/StorageStatsView';
+import { DashboardView } from './components/DashboardView';
 import { SetupWizard } from './components/SetupWizard';
 import { Toast } from './components/Toast';
 
 function AppInner() {
-  const { view, settings, docks, refresh } = useConfig();
+  const { settings, docks, refresh } = useConfig();
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
   const [showWizard, setShowWizard] = useState(false);
 
@@ -22,10 +24,15 @@ function AppInner() {
     <div className="app-shell">
       <Sidebar />
       <main className="main-content">
-        {view === 'repositories' && <RepositoryView onToast={setToast} />}
-        {view === 'tasks' && <TaskHistoryView />}
-        {view === 'settings' && <SettingsView onToast={setToast} />}
-        {view === 'storage-stats' && <StorageStatsView />}
+        <Routes>
+          <Route path="/" element={<RootRedirect />} />
+          <Route path="/dashboard" element={<DashboardView onToast={setToast} />} />
+          <Route path="/repositories" element={<RepositoryView onToast={setToast} />} />
+          <Route path="/tasks" element={<TaskHistoryView />} />
+          <Route path="/settings/*" element={<SettingsView onToast={setToast} />} />
+          <Route path="/storage-stats/*" element={<StorageStatsView />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
       </main>
       {toast && <Toast {...toast} onDismiss={() => setToast(null)} />}
       {showWizard && shouldShowWizard && (
@@ -33,6 +40,14 @@ function AppInner() {
       )}
     </div>
   );
+}
+
+function RootRedirect() {
+  const { settings } = useConfig();
+  const landing = settings?.default_landing_page || 'dashboard';
+  const validPages = ['dashboard', 'repositories', 'tasks', 'settings', 'storage-stats'];
+  const target = validPages.includes(landing) ? landing : 'dashboard';
+  return <Navigate to={`/${target}`} replace />;
 }
 
 export default function App() {
