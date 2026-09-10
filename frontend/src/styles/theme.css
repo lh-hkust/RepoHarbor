@@ -1106,6 +1106,11 @@ html[data-font-size="large"] {
   flex-shrink: 0;
 }
 
+.ss-donut-wrapper {
+  position: relative;
+  flex-shrink: 0;
+}
+
 .donut-chart-center {
   position: absolute;
   inset: 0;

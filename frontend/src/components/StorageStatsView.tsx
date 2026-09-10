@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
-  PieChart, Pie, Cell, ResponsiveContainer, Tooltip,
+  PieChart, Pie, Cell, Tooltip,
   AreaChart, Area, XAxis, YAxis, CartesianGrid,
   BarChart, Bar,
 } from 'recharts';
@@ -193,6 +193,7 @@ function OverviewTab({
   const [platformRepos, setPlatformRepos] = useState<StorageTopRepoItem[]>([]);
   const [reposLoading, setReposLoading] = useState(false);
   const { ref: chartRef, width: chartWidth } = useContainerWidth<HTMLDivElement>();
+  const { ref: donutRef, width: donutWidth } = useContainerWidth<HTMLDivElement>();
 
   if (!stats) return <div className="ss-skeleton" style={{ height: '200px' }} />;
 
@@ -255,30 +256,28 @@ function OverviewTab({
         {/* Section 1: 磁盘概览 */}
         <div className="ss-overview-section">
           <div className="ss-disk-overview-card">
-            <div className="ss-donut-wrapper" role="img" aria-label={t('storageUsed') + ': ' + Math.round(overallUsedPercent) + '%'}>
-              {pieData.length > 0 && (
-                <ResponsiveContainer width={160} height={160}>
-                  <PieChart>
-                    <Pie
-                      data={pieData}
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={50}
-                      outerRadius={70}
-                      paddingAngle={2}
-                      dataKey="value"
-                      startAngle={90}
-                      endAngle={-270}
-                    >
-                      <Cell fill={overallUsedPercent > 90 ? 'var(--danger)' : overallUsedPercent > 75 ? 'var(--warning)' : theme.colors[0]} />
-                      <Cell fill="var(--surface-3)" />
-                    </Pie>
-                    <Tooltip
-                      formatter={(value: any) => formatSize(Number(value))}
-                      contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}
-                    />
-                  </PieChart>
-                </ResponsiveContainer>
+            <div className="ss-donut-wrapper" ref={donutRef} role="img" aria-label={t('storageUsed') + ': ' + Math.round(overallUsedPercent) + '%'}>
+              {pieData.length > 0 && donutWidth > 0 && (
+                <PieChart width={donutWidth} height={160}>
+                  <Pie
+                    data={pieData}
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={50}
+                    outerRadius={70}
+                    paddingAngle={2}
+                    dataKey="value"
+                    startAngle={90}
+                    endAngle={-270}
+                  >
+                    <Cell fill={overallUsedPercent > 90 ? 'var(--danger)' : overallUsedPercent > 75 ? 'var(--warning)' : theme.colors[0]} />
+                    <Cell fill="var(--surface-3)" />
+                  </Pie>
+                  <Tooltip
+                    formatter={(value: any) => formatSize(Number(value))}
+                    contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}
+                  />
+                </PieChart>
               )}
               <div className="donut-chart-center">
                 <span className="donut-percent" style={{ color: overallUsedPercent > 90 ? 'var(--danger)' : overallUsedPercent > 75 ? 'var(--warning)' : 'var(--accent)' }}>{Math.round(overallUsedPercent)}%</span>
