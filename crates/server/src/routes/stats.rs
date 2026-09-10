@@ -122,7 +122,19 @@ pub async fn get_storage_stats(
     let mut total_size = 0u64;
     let mut total_sync_items = 0i64;
 
+    let mut file_count_tasks = tokio::task::JoinSet::new();
     for dock in &docks {
+        let dock_path = PathBuf::from(&dock.root_path);
+        file_count_tasks.spawn(async move {
+            paths::count_files_and_size_unbounded(&dock_path)
+        });
+    }
+    let mut file_counts: Vec<(u64, u64)> = Vec::new();
+    while let Some(res) = file_count_tasks.join().await {
+        file_counts.push(res.unwrap_or((0, 0)));
+    }
+
+    for (i, dock) in docks.iter().enumerate() {
         let sync_items_count = state.sync_item_repo.count_by_dock(&dock.id).await?;
 
         let items = state.sync_item_repo.list(ItemFilter {
@@ -135,10 +147,7 @@ pub async fn get_storage_stats(
             .max()
             .map(|dt| dt.to_rfc3339());
 
-        let dock_path = PathBuf::from(&dock.root_path);
-        let (files_count, size) = tokio::task::spawn_blocking(move || {
-            paths::count_files_and_size_unbounded(&dock_path)
-        }).await.unwrap_or((0, 0));
+        let (files_count, size) = file_counts.get(i).copied().unwrap_or((0, 0));
 
         let dock_breakdown = state.sync_item_repo.get_storage_breakdown(Some(&dock.id)).await?;
 
