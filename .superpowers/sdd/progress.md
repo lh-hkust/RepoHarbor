@@ -6,7 +6,7 @@
 - [x] Task 2: Add aggregated fields to RepositoryListItem (commit f8350ac, 7 tests pass)
 - [x] Task 3: Add delete-preview endpoint and enhance cascade delete (commit c46e5a5, 1 test pass)
 - [x] Task 4: Update frontend types and API functions (commit f2dfbf7)
-- [ ] Task 5: Add i18n keys
+- [x] Task 5: Add i18n keys (commit b247ac0, fixed duplicate storageProgramDataSize)
 - [ ] Task 6: Create RepoToolbar component
 - [ ] Task 7: Create StatusPopover and SizePopover components
 - [ ] Task 8: Create RepoDeleteModal component
