@@ -7,9 +7,9 @@
 - [x] Task 3: Add delete-preview endpoint and enhance cascade delete (commit c46e5a5, 1 test pass)
 - [x] Task 4: Update frontend types and API functions (commit f2dfbf7)
 - [x] Task 5: Add i18n keys (commit b247ac0, fixed duplicate storageProgramDataSize)
-- [ ] Task 6: Create RepoToolbar component
-- [ ] Task 7: Create StatusPopover and SizePopover components
-- [ ] Task 8: Create RepoDeleteModal component
+- [x] Task 6: Create RepoToolbar component (commit 1ee8929)
+- [x] Task 7: Create StatusPopover and SizePopover components (commit 1ee8929)
+- [x] Task 8: Create RepoDeleteModal component (commit 37a82ef)
 - [ ] Task 9: Create RepoRow component with hot zones and action buttons
 - [ ] Task 10: Create RepoTable component
 - [ ] Task 11: Refactor RepositoryView to use new components
