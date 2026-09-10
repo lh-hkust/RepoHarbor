@@ -25,11 +25,18 @@ function useContainerWidth<T extends HTMLElement>() {
   useEffect(() => {
     if (!ref.current) return;
     const el = ref.current;
-    const update = () => setWidth(el.clientWidth);
+    let raf = 0;
+    const update = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => setWidth(el.clientWidth));
+    };
     update();
     const ro = new ResizeObserver(update);
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+    };
   }, []);
 
   return { ref, width };
@@ -195,6 +202,8 @@ function OverviewTab({
       ]
     : [];
 
+  const { ref: distRef, width: distWidth } = useContainerWidth<HTMLDivElement>();
+
   return (
     <>
       <div className="ss-toolbar">
@@ -238,6 +247,9 @@ function OverviewTab({
             <div className="donut-chart-center">
               <span className="donut-percent" style={{ color: overallUsedPercent > 90 ? 'var(--danger)' : overallUsedPercent > 75 ? 'var(--warning)' : 'var(--accent)' }}>{Math.round(overallUsedPercent)}%</span>
               <span className="donut-label">{t('storageUsed')}</span>
+              {diskUsage && (
+                <span className="donut-sublabel">{formatSize(diskUsage.used_bytes)}</span>
+              )}
             </div>
           </div>
           <div className="ss-disk-overview-details">
@@ -254,6 +266,76 @@ function OverviewTab({
               <span className="ss-detail-label">{t('diskUsageTotal')}</span>
               <span className="ss-detail-value">{diskUsage ? formatSize(diskUsage.total_bytes) : '—'}</span>
             </div>
+          </div>
+        </div>
+
+        <div className="ss-distribution-grid" ref={distRef}>
+          <div className="ss-chart-card">
+            <h4 className="ss-chart-card-title">{t('sourceSize')} / {t('releaseSize')}</h4>
+            {distWidth > 0 && (
+              <PieChart width={distWidth} height={200}>
+                <Pie
+                  data={[
+                    { name: t('sourceSize'), value: stats.sync_items_size.source_size },
+                    { name: t('releaseSize'), value: stats.sync_items_size.release_size },
+                  ]}
+                  cx="50%"
+                  cy="50%"
+                  outerRadius={70}
+                  dataKey="value"
+                  startAngle={90}
+                  endAngle={-270}
+                >
+                  <Cell fill={theme.colors[2]} />
+                  <Cell fill={theme.colors[3]} />
+                </Pie>
+                <Tooltip
+                  formatter={(value: any) => formatSize(Number(value))}
+                  contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}
+                />
+              </PieChart>
+            )}
+            <div className="ss-trend-legend">
+              <div className="ss-trend-legend-item">
+                <span className="ss-trend-legend-color" style={{ background: theme.colors[2] }} />
+                <span>{t('sourceSize')}: {formatSize(stats.sync_items_size.source_size)}</span>
+              </div>
+              <div className="ss-trend-legend-item">
+                <span className="ss-trend-legend-color" style={{ background: theme.colors[3] }} />
+                <span>{t('releaseSize')}: {formatSize(stats.sync_items_size.release_size)}</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="ss-chart-card">
+            <h4 className="ss-chart-card-title">{t('settingsDocks')}</h4>
+            {stats.docks.length > 0 ? (
+              distWidth > 0 && (
+                <PieChart width={distWidth} height={200}>
+                  <Pie
+                    data={stats.docks.map(d => ({ name: d.dock_name, value: d.dock_path_size.total_size }))}
+                    cx="50%"
+                    cy="50%"
+                    outerRadius={70}
+                    dataKey="value"
+                    startAngle={90}
+                    endAngle={-270}
+                  >
+                    {stats.docks.map((_, i) => (
+                      <Cell key={i} fill={theme.colors[i % theme.colors.length]} />
+                    ))}
+                  </Pie>
+                  <Tooltip
+                    formatter={(value: any) => formatSize(Number(value))}
+                    contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}
+                  />
+                </PieChart>
+              )
+            ) : (
+              <div className="ss-empty-state" style={{ height: 200 }}>
+                <p className="ss-empty-text">{t('storageNoDocks')}</p>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -332,6 +414,7 @@ function OverviewTab({
       {diskUsage?.cache && (
         <div className="ss-cache-section">
           <h3 className="ss-section-heading">{t('storageCacheDir')}</h3>
+          <p className="ss-cache-hint">{t('storageCacheHint')}</p>
           <div className="ss-cache-card">
             <div className="ss-cache-info">
               <div className="ss-cache-stat">
@@ -371,6 +454,32 @@ function OverviewTab({
           </div>
         </div>
       )}
+
+      {overview && overview.program_data_size > 0 && (
+        <div className="ss-program-data-section">
+          <h3 className="ss-section-heading">{t('storageProgramData')}</h3>
+          <div className="ss-program-data-card">
+            <div className="ss-program-data-info">
+              <div className="ss-cache-stat">
+                <span className="ss-cache-label">{t('storageProgramDataSize')}</span>
+                <span className="ss-cache-value">{formatSize(overview.program_data_size)}</span>
+              </div>
+              <div className="ss-cache-stat">
+                <span className="ss-cache-label">{t('storageCacheSize')}</span>
+                <span className="ss-cache-value">{formatSize(overview.cache_size)}</span>
+              </div>
+              <div className="ss-cache-stat">
+                <span className="ss-cache-label">{t('diskUsageTotal')}</span>
+                <span className="ss-cache-value">{formatSize(overview.disk_total_bytes)}</span>
+              </div>
+              <div className="ss-cache-stat">
+                <span className="ss-cache-label">{t('storageUsed')}</span>
+                <span className="ss-cache-value">{formatSize(overview.disk_used_bytes)}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }
@@ -386,6 +495,7 @@ function TrendTab({
   const [range, setRange] = useState<number | undefined>(30);
   const [loading, setLoading] = useState(!(initialData && initialData.length > 0));
   const [refreshing, setRefreshing] = useState(false);
+  const [metric, setMetric] = useState<'dock_path' | 'sync_items' | 'source' | 'release' | 'files' | 'items_count'>('dock_path');
   const skipFirstFetch = useRef(!!(initialData && initialData.length > 0));
   const { ref: chartRef, width: chartWidth } = useContainerWidth<HTMLDivElement>();
 
@@ -418,6 +528,18 @@ function TrendTab({
     { label: 'storageTrendRangeAll', value: undefined },
   ];
 
+  const metrics: { key: typeof metric; label: TranslationKey; dataKey: string; colorIdx: number }[] = [
+    { key: 'dock_path', label: 'storageDockPathSize', dataKey: 'total_dock_path_size', colorIdx: 0 },
+    { key: 'sync_items', label: 'storageSyncItemsSize', dataKey: 'total_sync_items_size', colorIdx: 1 },
+    { key: 'source', label: 'sourceSize', dataKey: 'total_source_size', colorIdx: 2 },
+    { key: 'release', label: 'releaseSize', dataKey: 'total_release_size', colorIdx: 3 },
+    { key: 'files', label: 'storageFiles', dataKey: 'total_files_count', colorIdx: 4 },
+    { key: 'items_count', label: 'storageItems', dataKey: 'total_sync_items_count', colorIdx: 5 },
+  ];
+
+  const currentMetric = metrics.find(m => m.key === metric)!;
+  const isSizeMetric = metric === 'dock_path' || metric === 'sync_items' || metric === 'source' || metric === 'release';
+
   const renderAnomalyDot = (props: any) => {
     const { cx, cy, payload } = props;
     if (payload?.anomaly) {
@@ -440,6 +562,11 @@ function TrendTab({
             </button>
           ))}
         </div>
+        <select className="ss-filter-select" value={metric} onChange={e => setMetric(e.target.value as typeof metric)}>
+          {metrics.map(m => (
+            <option key={m.key} value={m.key}>{t(m.label)}</option>
+          ))}
+        </select>
         <button className="btn btn-sm ss-refresh-btn" onClick={() => fetchTrend(range)} disabled={refreshing}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ transform: refreshing ? 'rotate(360deg)' : 'none', transition: 'transform 600ms ease' }}>
             <polyline points="23 4 23 10 17 10" />
@@ -461,13 +588,9 @@ function TrendTab({
           {chartWidth > 0 && (
             <AreaChart width={chartWidth} height={320} data={trendData} margin={{ top: 10, right: 20, bottom: 10, left: 10 }}>
               <defs>
-                <linearGradient id="colorDock" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor={theme.colors[0]} stopOpacity={0.8} />
-                  <stop offset="95%" stopColor={theme.colors[0]} stopOpacity={0.1} />
-                </linearGradient>
-                <linearGradient id="colorSync" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor={theme.colors[1]} stopOpacity={0.8} />
-                  <stop offset="95%" stopColor={theme.colors[1]} stopOpacity={0.1} />
+                <linearGradient id="colorMetric" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor={theme.colors[currentMetric.colorIdx]} stopOpacity={0.8} />
+                  <stop offset="95%" stopColor={theme.colors[currentMetric.colorIdx]} stopOpacity={0.1} />
                 </linearGradient>
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke={theme.gridColor} />
@@ -480,29 +603,20 @@ function TrendTab({
               <YAxis
                 stroke={theme.axisColor}
                 tick={{ fill: theme.textColor, fontSize: 12 }}
-                tickFormatter={(v: number) => formatSize(v)}
+                tickFormatter={isSizeMetric ? (v: number) => formatSize(v) : (v: number) => v.toLocaleString()}
               />
               <Tooltip
                 contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}
-                formatter={(value: any, name: any) => [formatSize(Number(value)), name === 'total_dock_path_size' ? t('storageDockPathSize') : t('storageSyncItemsSize')]}
+                formatter={(value: any) => isSizeMetric ? formatSize(Number(value)) : Number(value).toLocaleString()}
                 labelFormatter={(label: any) => String(label)}
               />
               <Area
                 type="monotone"
-                dataKey="total_dock_path_size"
-                stroke={theme.colors[0]}
-                fill="url(#colorDock)"
+                dataKey={currentMetric.dataKey}
+                stroke={theme.colors[currentMetric.colorIdx]}
+                fill="url(#colorMetric)"
                 strokeWidth={2}
-                name="total_dock_path_size"
-                dot={renderAnomalyDot}
-              />
-              <Area
-                type="monotone"
-                dataKey="total_sync_items_size"
-                stroke={theme.colors[1]}
-                fill="url(#colorSync)"
-                strokeWidth={2}
-                name="total_sync_items_size"
+                name={currentMetric.dataKey}
                 dot={renderAnomalyDot}
               />
             </AreaChart>
@@ -510,12 +624,8 @@ function TrendTab({
 
           <div className="ss-trend-legend">
             <div className="ss-trend-legend-item">
-              <span className="ss-trend-legend-color" style={{ background: theme.colors[0] }} />
-              <span>{t('storageDockPathSize')}</span>
-            </div>
-            <div className="ss-trend-legend-item">
-              <span className="ss-trend-legend-color" style={{ background: theme.colors[1] }} />
-              <span>{t('storageSyncItemsSize')}</span>
+              <span className="ss-trend-legend-color" style={{ background: theme.colors[currentMetric.colorIdx] }} />
+              <span>{t(currentMetric.label)}</span>
             </div>
           </div>
 
@@ -726,9 +836,10 @@ function PlatformTab({
 }
 
 function RankingTab({
-  t, initialData,
+  t, theme, initialData,
 }: {
   t: (key: TranslationKey) => string;
+  theme: ReturnType<typeof useChartTheme>;
   initialData?: StorageTopRepoItem[];
 }) {
   const [topRepos, setTopRepos] = useState<StorageTopRepoItem[]>(initialData ?? []);
@@ -740,6 +851,7 @@ function RankingTab({
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
   const [limit, setLimit] = useState(20);
   const skipFirstFetch = useRef(!!(initialData && initialData.length > 0));
+  const { ref: chartRef, width: chartWidth } = useContainerWidth<HTMLDivElement>();
 
   const fetchTopRepos = useCallback(async () => {
     setRefreshing(true);
@@ -828,7 +940,39 @@ function RankingTab({
           <p className="ss-empty-text">{t('storageNoTopRepos')}</p>
         </div>
       ) : (
-        <div className="ss-top-repos-list">
+        <>
+          <div className="ss-chart-container" ref={chartRef}>
+            {chartWidth > 0 && (
+              <BarChart width={chartWidth} height={Math.max(200, Math.min(filtered.length, 15) * 40)} data={filtered.slice(0, 15)} layout="vertical" margin={{ top: 10, right: 20, bottom: 10, left: 120 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke={theme.gridColor} horizontal={false} />
+                <XAxis
+                  type="number"
+                  stroke={theme.axisColor}
+                  tick={{ fill: theme.textColor, fontSize: 12 }}
+                  tickFormatter={(v: number) => formatSize(v)}
+                />
+                <YAxis
+                  type="category"
+                  dataKey={(d: any) => `${d.repo_owner}/${d.repo_name}`}
+                  stroke={theme.axisColor}
+                  tick={{ fill: theme.textColor, fontSize: 11 }}
+                  width={120}
+                  tickFormatter={(v: string) => v.length > 20 ? v.slice(0, 18) + '…' : v}
+                />
+                <Tooltip
+                  contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}
+                  formatter={(value: any) => formatSize(Number(value))}
+                />
+                <Bar dataKey="storage_size" name={t('size')} radius={[0, 4, 4, 0]}>
+                  {filtered.slice(0, 15).map((_, index) => (
+                    <Cell key={index} fill={theme.colors[index % theme.colors.length]} />
+                  ))}
+                </Bar>
+              </BarChart>
+            )}
+          </div>
+
+          <div className="ss-top-repos-list">
           {filtered.map((repo: StorageTopRepoItem, i: number) => (
             <div key={`${repo.dock_id}-${repo.repo_owner}-${repo.repo_name}`} className="ss-top-repo-item">
               <span className="ss-top-repo-rank">#{i + 1}</span>
@@ -860,6 +1004,7 @@ function RankingTab({
             </div>
           ))}
         </div>
+        </>
       )}
     </>
   );
@@ -1008,12 +1153,30 @@ export function StorageStatsView() {
     setDrillDownDock({ id: dockId, name: dockName });
   };
 
-  if (tab && !validTabs.includes(tab as Tab)) {
+if (tab && !validTabs.includes(tab as Tab)) {
     return <Navigate to="/storage-stats/overview" replace />;
   }
 
-  if (loading) return <div className="storage-stats-view"><div className="ss-skeleton" style={{ height: '300px' }} /></div>;
-  if (error) return <div className="storage-stats-view"><p className="error">{error}</p></div>;
+  if (loading) return (
+    <>
+      <div className="main-header">
+        <span className="main-header-title">{t('storageStatsTitle')}</span>
+      </div>
+      <div className="main-body">
+        <div className="ss-skeleton" style={{ height: '300px' }} />
+      </div>
+    </>
+  );
+  if (error) return (
+    <>
+      <div className="main-header">
+        <span className="main-header-title">{t('storageStatsTitle')}</span>
+      </div>
+      <div className="main-body">
+        <p className="error">{error}</p>
+      </div>
+    </>
+  );
 
   const tabs: { key: Tab; label: TranslationKey }[] = [
     { key: 'overview', label: 'storageTabOverview' },
@@ -1023,68 +1186,74 @@ export function StorageStatsView() {
   ];
 
   return (
-    <div className="storage-stats-view">
-      <div className="ss-header">
-        <h2 className="ss-title">{t('storageStatsTitle')}</h2>
-        <button
-          className="btn btn-sm ss-snapshot-btn"
-          onClick={handleSnapshot}
-          disabled={snapshotting}
-          title={t('storageSnapshot')}
-        >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
-            <circle cx="12" cy="13" r="4" />
-          </svg>
-          {t('storageSnapshot')}
-        </button>
-      </div>
-
-      <div className="settings-tabs">
-        {tabs.map(tb => (
-          <NavLink
-            key={tb.key}
-            to={`/storage-stats/${tb.key}`}
-            className={({ isActive }) => `settings-tab ${isActive ? 'active' : ''}`}
+<>
+      <div className="main-header">
+        <span className="main-header-title">{t('storageStatsTitle')}</span>
+        <div className="main-header-actions">
+          <button
+            className="btn btn-sm ss-snapshot-btn"
+            onClick={handleSnapshot}
+            disabled={snapshotting}
+            title={t('storageSnapshot')}
           >
-            {t(tb.label)}
-          </NavLink>
-        ))}
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+              <circle cx="12" cy="13" r="4" />
+            </svg>
+            {t('storageSnapshot')}
+          </button>
+        </div>
       </div>
 
-      {currentTab === 'overview' && (
-        drillDownDock ? (
-          <DockDrillDown
-            dockId={drillDownDock.id}
-            dockName={drillDownDock.name}
-            t={t}
-            onBack={() => setDrillDownDock(null)}
-          />
-        ) : (
-          <OverviewTab
-            stats={stats}
-            overview={overview}
-            diskUsage={diskUsage}
-            t={t}
-            theme={theme}
-            onRefresh={fetchOverviewData}
-            refreshing={refreshing}
-            onDockClick={handleDockClick}
-          />
-        )
-      )}
+      <div className="main-body">
+        <div className="storage-stats-view">
+          <div className="settings-tabs">
+            {tabs.map(tb => (
+              <NavLink
+                key={tb.key}
+                to={`/storage-stats/${tb.key}`}
+                className={({ isActive }) => `settings-tab ${isActive ? 'active' : ''}`}
+              >
+                {t(tb.label)}
+              </NavLink>
+            ))}
+          </div>
 
-      {currentTab === 'ranking' && (
-        <RankingTab t={t} initialData={prefetchedTopRepos} />
-      )}
+          {currentTab === 'overview' && (
+            drillDownDock ? (
+              <DockDrillDown
+                dockId={drillDownDock.id}
+                dockName={drillDownDock.name}
+                t={t}
+                onBack={() => setDrillDownDock(null)}
+              />
+            ) : (
+              <OverviewTab
+                stats={stats}
+                overview={overview}
+                diskUsage={diskUsage}
+                t={t}
+                theme={theme}
+                onRefresh={fetchOverviewData}
+                refreshing={refreshing}
+                onDockClick={handleDockClick}
+              />
+            )
+          )}
 
-      {currentTab === 'trend' && (
-        <TrendTab t={t} theme={theme} initialData={prefetchedTrend} />
-      )}
+          {currentTab === 'ranking' && (
+            <RankingTab t={t} theme={theme} initialData={prefetchedTopRepos} />
+          )}
 
-      {currentTab === 'platform' && (
-        <PlatformTab t={t} theme={theme} initialData={prefetchedPlatform} />
-      )}
-    </div>
+          {currentTab === 'trend' && (
+            <TrendTab t={t} theme={theme} initialData={prefetchedTrend} />
+          )}
+
+          {currentTab === 'platform' && (
+            <PlatformTab t={t} theme={theme} initialData={prefetchedPlatform} />
+          )}
+        </div>
+      </div>
+    </>
   );
 }
