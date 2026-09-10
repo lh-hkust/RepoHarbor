@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { ConfigProvider, useConfig } from './context/ConfigContext';
 import { Sidebar } from './components/Sidebar';
@@ -16,9 +16,11 @@ function AppInner() {
   const [showWizard, setShowWizard] = useState(false);
 
   const shouldShowWizard = !settings?.wizard_completed && docks.length === 0;
-  if (shouldShowWizard && !showWizard) {
-    setShowWizard(true);
-  }
+  useEffect(() => {
+    if (shouldShowWizard && !showWizard) {
+      setShowWizard(true);
+    }
+  }, [shouldShowWizard, showWizard]);
 
   return (
     <div className="app-shell">
