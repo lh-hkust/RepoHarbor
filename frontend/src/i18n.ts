@@ -7,6 +7,7 @@ export const translations = {
     appTagline: 'Git Repository Mirror & Sync',
 
     // Nav
+    navDashboard: 'Dashboard',
     navRepositories: 'Repositories',
     navTasks: 'Sync Tasks',
     navSettings: 'Settings',
@@ -476,6 +477,7 @@ export const translations = {
     appTagline: 'Git 仓库镜像与同步',
 
     // Nav
+    navDashboard: '概览',
     navRepositories: '仓库',
     navTasks: '同步任务',
     navSettings: '设置',
