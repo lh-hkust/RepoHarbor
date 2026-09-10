@@ -11,6 +11,8 @@ pub struct Model {
     pub default_proxy: Option<String>,
     pub default_sync_frequency: Option<String>,
     pub scheduler_enabled: bool,
+    pub path_size: Option<i64>,
+    pub path_files_count: Option<i64>,
     pub created_at: String,
 }
 

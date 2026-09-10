@@ -35,6 +35,8 @@ fn entity_to_dock(m: dock::Model) -> Dock {
         default_proxy: m.default_proxy,
         default_sync_frequency: m.default_sync_frequency,
         scheduler_enabled: m.scheduler_enabled,
+        path_size: m.path_size,
+        path_files_count: m.path_files_count,
         created_at: parse_created_at(&m.created_at),
     }
 }
@@ -58,6 +60,8 @@ impl DockRepository for DockRepo {
             default_proxy: Set(None),
             default_sync_frequency: Set(None),
             scheduler_enabled: Set(true),
+            path_size: Set(None),
+            path_files_count: Set(None),
             created_at: Set(now),
         };
         dock::Entity::insert(active).exec(&self.db).await?;
