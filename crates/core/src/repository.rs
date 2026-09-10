@@ -46,6 +46,7 @@ pub trait SyncItemRepository: Send + Sync {
     async fn update(&self, id: &str, patch: ItemPatch) -> Result<SyncItem, DbError>;
     async fn delete(&self, id: &str) -> Result<(), DbError>;
     async fn delete_by_dock(&self, dock_id: &str) -> Result<u64, DbError>;
+    async fn delete_by_repo(&self, repo_id: &str) -> Result<u64, DbError>;
     async fn count_by_dock(&self, dock_id: &str) -> Result<i64, DbError>;
     async fn move_item(
         &self,
