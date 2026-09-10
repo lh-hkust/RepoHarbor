@@ -116,6 +116,7 @@ export interface Settings {
   listen_port: number | null;
   auto_start: boolean;
   disk_space_threshold_gb: number;
+  default_landing_page?: string;
 }
 export type ChangeKind = 'Add' | 'Modify' | 'Delete'
 export interface PreviewChange { path: string; kind: ChangeKind }
