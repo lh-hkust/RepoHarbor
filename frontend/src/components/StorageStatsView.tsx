@@ -765,6 +765,11 @@ function TrendTab({
         </button>
       </div>
 
+      <div className="ss-trend-mock-banner">
+        <span className="ss-trend-mock-badge">{t('storageTrendMockData')}</span>
+        <span className="ss-trend-mock-hint">{t('storageTrendMockDataHint')}</span>
+      </div>
+
       {loading ? (
         <div className="ss-skeleton" style={{ height: '640px' }} />
       ) : trendData.length === 0 ? (
@@ -889,19 +894,81 @@ function TrendTab({
           </div>
 
           {trendData.length > 0 && (() => {
+            const first = trendData[0];
             const last = trendData[trendData.length - 1];
-            return last.growth_rate != null ? (
+            const totalGrowth = last.total_dock_path_size - first.total_dock_path_size;
+            const days = trendData.length > 1 ? trendData.length - 1 : 1;
+            const dailyAvg = totalGrowth / days;
+            const totalFileGrowth = last.total_files_count - first.total_files_count;
+            const dailyFileAvg = totalFileGrowth / days;
+            const fmtSigned = (v: number) => `${v >= 0 ? '+' : ''}${formatSize(v)}`;
+            const fmtSignedInt = (v: number) => `${v >= 0 ? '+' : ''}${v.toLocaleString()}`;
+            return (
               <div className="ss-trend-growth">
-                <span className="ss-trend-growth-label">{t('storageTrendGrowthRate')}</span>
-                <span className="ss-trend-growth-value">
-                  {last.growth_rate > 0 ? '+' : ''}
-                  {last.growth_rate.toFixed(2)}%
-                </span>
+                <div className="ss-trend-growth-item">
+                  <span className="ss-trend-growth-label">{t('storageTrendTotalGrowth')}</span>
+                  <span className="ss-trend-growth-value">{fmtSigned(totalGrowth)}</span>
+                </div>
+                <div className="ss-trend-growth-item">
+                  <span className="ss-trend-growth-label">{t('storageTrendDailyAvg')}</span>
+                  <span className="ss-trend-growth-value">{fmtSigned(dailyAvg)}/天</span>
+                </div>
+                <div className="ss-trend-growth-item">
+                  <span className="ss-trend-growth-label">{t('storageTrendFileGrowth')}</span>
+                  <span className="ss-trend-growth-value">{fmtSignedInt(totalFileGrowth)}</span>
+                </div>
+                <div className="ss-trend-growth-item">
+                  <span className="ss-trend-growth-label">{t('storageTrendFileGrowth')}/天</span>
+                  <span className="ss-trend-growth-value">{fmtSignedInt(Math.round(dailyFileAvg))}/天</span>
+                </div>
+                {last.growth_rate != null && (
+                  <div className="ss-trend-growth-item ss-trend-growth-secondary">
+                    <span className="ss-trend-growth-label">{t('storageTrendGrowthRate')}</span>
+                    <span className="ss-trend-growth-value">
+                      {last.growth_rate > 0 ? '+' : ''}{last.growth_rate.toFixed(2)}%
+                    </span>
+                  </div>
+                )}
               </div>
-            ) : (
-              <div className="ss-trend-growth">
-                <span className="ss-trend-growth-label">{t('storageTrendGrowthRate')}</span>
-                <span className="ss-trend-growth-value">—</span>
+            );
+          })()}
+
+          {trendData.length > 0 && (() => {
+            const detailRows = trendData.slice(-15).reverse();
+            const fullData = trendData;
+            return (
+              <div className="ss-trend-detail-table">
+                <h4 className="ss-section-heading">{t('storageTrendDailyDetail')}</h4>
+                <div className="ss-trend-detail-scroll">
+                  <table className="ss-trend-detail-table-inner">
+                    <thead>
+                      <tr>
+                        <th>{t('storageTrendDate')}</th>
+                        <th>{t('storageTrendStorageSize')}</th>
+                        <th>{t('storageTrendGrowthAbsolute')}</th>
+                        <th>{t('storageTrendFileCount')}</th>
+                        <th>{t('storageTrendFileGrowth')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {detailRows.map((row) => {
+                        const fullIdx = fullData.indexOf(row);
+                        const prev = fullIdx > 0 ? fullData[fullIdx - 1] : null;
+                        const sizeGrowth = prev ? row.total_dock_path_size - prev.total_dock_path_size : null;
+                        const fileGrowth = prev ? row.total_files_count - prev.total_files_count : null;
+                        return (
+                          <tr key={row.date}>
+                            <td>{row.date}</td>
+                            <td>{formatSize(row.total_dock_path_size)}</td>
+                            <td>{sizeGrowth != null ? `${sizeGrowth >= 0 ? '+' : ''}${formatSize(sizeGrowth)}` : '—'}</td>
+                            <td>{row.total_files_count.toLocaleString()}</td>
+                            <td>{fileGrowth != null ? `${fileGrowth >= 0 ? '+' : ''}${fileGrowth.toLocaleString()}` : '—'}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             );
           })()}
