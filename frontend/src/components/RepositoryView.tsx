@@ -273,7 +273,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       if (msg.includes('正在同步中') || msg.includes('already running')) {
-        onToast({ message: '正在同步中，请稍候', type: 'error' });
+        onToast({ message: t('syncInProgress'), type: 'error' });
       } else {
         onToast({ message: `${t('syncFailed')}: ${msg}`, type: 'error' });
       }

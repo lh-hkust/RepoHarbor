@@ -494,6 +494,10 @@ export const translations = {
     pathNotExist: 'Path does not exist',
     pathNotAllowed: 'Path not allowed',
     openFolderFailed: 'Failed to open folder',
+    syncInProgress: 'Sync in progress, please wait',
+    switchToChinese: 'Switch to Chinese',
+    switchToEnglish: 'Switch to English',
+    running: 'Running...',
   },
 
   zh: {
@@ -989,6 +993,10 @@ export const translations = {
     pathNotExist: '路径不存在',
     pathNotAllowed: '路径不允许访问',
     openFolderFailed: '打开文件夹失败',
+    syncInProgress: '同步进行中，请稍候',
+    switchToChinese: '切换到中文',
+    switchToEnglish: '切换到英文',
+    running: '运行中...',
   },
 } as const;
 
