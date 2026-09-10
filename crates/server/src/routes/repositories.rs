@@ -5,6 +5,7 @@ use axum::{
     Json,
 };
 use repoharbor_core::models::{self, *};
+use repoharbor_core::repository::{SyncItemRepository, SyncTaskRepository};
 use serde::Deserialize;
 use std::sync::Arc;
 
@@ -102,8 +103,88 @@ pub async fn get_repository(
 pub async fn delete_repository(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
+    Query(q): Query<DeleteRepoQuery>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let db = &*state.git_repo;
-    db.delete(&id).await?;
-    Ok(Json(serde_json::json!({"status": "ok"})))
+    let sync_item_repo = &*state.sync_item_repo;
+    let task_repo = &*state.sync_task_repo;
+    let repo_db = &*state.git_repo;
+    let task_mgr = &state.task_manager;
+
+    let items = SyncItemRepository::list(
+        sync_item_repo,
+        ItemFilter {
+            repo_id: Some(id.clone()),
+            ..Default::default()
+        },
+    )
+    .await?;
+
+    for item in &items {
+        if task_mgr.is_item_running(&item.id).await {
+            return Err(ApiError::Conflict(
+                "Cannot delete: sync tasks are still running".into(),
+            ));
+        }
+    }
+
+    let deleted_files = 0u64;
+    let _ = q.delete_files.unwrap_or(false);
+
+    let mut deleted_tasks = 0u64;
+    for item in &items {
+        deleted_tasks += SyncTaskRepository::delete_by_item(task_repo, &item.id)
+            .await
+            .unwrap_or(0);
+    }
+
+    let deleted_items = SyncItemRepository::delete_by_repo(sync_item_repo, &id)
+        .await
+        .unwrap_or(0);
+
+    repo_db.delete(&id).await?;
+
+    Ok(Json(serde_json::json!({
+        "success": true,
+        "deleted_items": deleted_items,
+        "deleted_tasks": deleted_tasks,
+        "deleted_files": deleted_files,
+    })))
+}
+
+#[derive(Deserialize)]
+pub struct DeleteRepoQuery {
+    pub delete_files: Option<bool>,
+}
+
+pub async fn delete_preview(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let sync_item_repo = &*state.sync_item_repo;
+    let task_repo = &*state.sync_task_repo;
+
+    let items = SyncItemRepository::list(
+        sync_item_repo,
+        ItemFilter {
+            repo_id: Some(id.clone()),
+            ..Default::default()
+        },
+    )
+    .await?;
+
+    let sync_item_count = items.len() as i64;
+    let total_size: i64 = items.iter().map(|i| i.storage_size).sum();
+
+    let mut task_count = 0i64;
+    for item in &items {
+        task_count += SyncTaskRepository::count_by_item(task_repo, &item.id)
+            .await
+            .unwrap_or(0);
+    }
+
+    Ok(Json(serde_json::json!({
+        "sync_item_count": sync_item_count,
+        "task_count": task_count,
+        "total_size": total_size,
+    })))
 }
