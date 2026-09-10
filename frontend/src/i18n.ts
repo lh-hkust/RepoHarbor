@@ -469,6 +469,22 @@ export const translations = {
     storagePlatformTitle: 'Storage by Platform',
     storageRankingTitle: 'Top Repositories',
     storagePlatformClickHint: 'Click a platform to see repositories',
+
+    // Dashboard
+    dashboardTitle: 'Dashboard',
+    dashboardFailed: 'Failed',
+    dashboardTotal: 'Total',
+    dashboardSuccess: 'Success',
+    dashboardInProgress: 'In Progress',
+    dashboardRecentTasks: 'Recent Tasks',
+    dashboardNoTasks: 'No recent tasks',
+    dashboardStorage: 'Storage Overview',
+    dashboardNoStorage: 'No storage data',
+    dashboardAddSync: 'Add Sync Item',
+    dashboardSyncAll: 'Sync All',
+    dashboardViewTasks: 'View Tasks',
+    dashboardError: 'Failed to load dashboard data',
+    retry: 'Retry',
   },
 
   zh: {
@@ -939,6 +955,22 @@ export const translations = {
     storagePlatformTitle: '按平台统计',
     storageRankingTitle: '仓库排行',
     storagePlatformClickHint: '点击平台查看仓库',
+
+    // 概览
+    dashboardTitle: '概览',
+    dashboardFailed: '失败',
+    dashboardTotal: '总计',
+    dashboardSuccess: '成功',
+    dashboardInProgress: '进行中',
+    dashboardRecentTasks: '近期任务',
+    dashboardNoTasks: '暂无任务',
+    dashboardStorage: '存储概览',
+    dashboardNoStorage: '暂无存储数据',
+    dashboardAddSync: '添加同步项',
+    dashboardSyncAll: '全部同步',
+    dashboardViewTasks: '查看任务',
+    dashboardError: '加载概览数据失败',
+    retry: '重试',
   },
 } as const;
 

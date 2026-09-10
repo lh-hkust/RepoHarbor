@@ -415,3 +415,9 @@ export interface DiskUsageResponse extends DiskUsage {
   docks: DockDiskUsage[];
   cache: DiskUsage;
 }
+
+export interface DashboardSummary {
+  status_counts: { total: number; success: number; failed: number; in_progress: number };
+  recent_tasks: { task_id: string; status: string; repo_name: string; executed_at: string }[];
+  storage_summary: { total_size: number; per_platform: { platform: string; size: number; percentage: number }[] };
+}
