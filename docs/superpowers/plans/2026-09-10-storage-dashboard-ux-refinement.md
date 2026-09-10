@@ -181,7 +181,7 @@ git commit -m "feat: add path_size and path_files_count fields to docks table"
 **Interfaces:**
 - Produces: `DockRepository::update_path_size(&self, dock_id: &str, path_size: i64, path_files_count: i64) -> Result<(), DbError>`，供 Task 3-5 调用
 
-- [ ] **Step 1: 在 trait 中声明方法**
+- [x] **Step 1: 在 trait 中声明方法**
 
 修改 `crates/core/src/repository.rs` 的 `DockRepository` trait，在 `remove_all_repos` 之前添加：
 
@@ -194,7 +194,7 @@ async fn update_path_size(
 ) -> Result<(), DbError>;
 ```
 
-- [ ] **Step 2: 在 DockRepo 中实现方法**
+- [x] **Step 2: 在 DockRepo 中实现方法**
 
 修改 `crates/core/src/db/repository/dock.rs` 的 `impl DockRepository for DockRepo`，在 `remove_all_repos` 之前添加：
 
@@ -215,12 +215,12 @@ async fn update_path_size(
 }
 ```
 
-- [ ] **Step 3: 验证编译**
+- [x] **Step 3: 验证编译**
 
 Run: `cargo build`
 Expected: PASS
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add crates/core/src/repository.rs crates/core/src/db/repository/dock.rs
