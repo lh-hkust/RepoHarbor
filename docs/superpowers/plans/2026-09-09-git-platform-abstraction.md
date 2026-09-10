@@ -2,21 +2,22 @@
 change: git-platform-abstraction
 design-doc: docs/superpowers/specs/2026-09-09-git-platform-abstraction-design.md
 base-ref: bb7df1eb99e64e57b6b376fec98ce95eaebb310c
+archived-with: 2026-09-10-git-platform-abstraction
 ---
 
-# Git 平台层抽象实施计�?
+# Git 平台层抽象实施计�?
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
-**目标:** �?GitHub 硬编码重构为 GitPlatform trait 抽象层，新增 GitLab 平台支持
+**目标:** �?GitHub 硬编码重构为 GitPlatform trait 抽象层，新增 GitLab 平台支持
 
-**架构:** �?`crates/core/src/platform/` 下定�?`GitPlatform` trait，GitHub �?GitLab 各为实现。`PlatformRegistry` 管理平台注册，`PlatformQuotaTracker` 管理多平台配额。上层通过 trait 调用，不关心底层平台�?
+**架构:** �?`crates/core/src/platform/` 下定�?`GitPlatform` trait，GitHub �?GitLab 各为实现。`PlatformRegistry` 管理平台注册，`PlatformQuotaTracker` 管理多平台配额。上层通过 trait 调用，不关心底层平台�?
 **技术栈:** Rust (workspace), axum, sea-orm, reqwest, async-trait, React + TypeScript + Vite
 
 ## 全局约束
 
 - 语言: zh-CN
-- Rust 工具�? 1.94.0
-- 工作�? `D:\GitRepo\l00511986\RepoMirror\.worktrees\git-platform-abstraction`
+- Rust 工具�? 1.94.0
+- 工作�? `D:\GitRepo\l00511986\RepoMirror\.worktrees\git-platform-abstraction`
 - 分支: `comet/git-platform-abstraction`
 - 现有测试 305 个必须保持通过（回归测试）
 - 前端构建: `npm run build`
@@ -35,7 +36,7 @@ base-ref: bb7df1eb99e64e57b6b376fec98ce95eaebb310c
 | `crates/core/src/platform/github.rs` | GitHub trait 实现（重构） |
 | `crates/core/src/platform/gitlab.rs` | GitLab trait 实现（新增） |
 | `crates/core/src/platform/detection.rs` | URL 平台识别 |
-| `crates/core/src/db/migration/m20260909_platform_tokens.rs` | platform_tokens 表迁�?|
+| `crates/core/src/db/migration/m20260909_platform_tokens.rs` | platform_tokens 表迁�?|
 | `crates/core/src/db/entity/platform_token.rs` | platform_tokens Entity |
 | `crates/core/src/db/repository/platform_token.rs` | platform_tokens Repository |
 | `crates/server/src/routes/platforms.rs` | 平台管理 API 路由 |
@@ -45,27 +46,27 @@ base-ref: bb7df1eb99e64e57b6b376fec98ce95eaebb310c
 | 文件 | 变更 |
 |------|------|
 | `crates/core/src/lib.rs` | 导出 `platform` 模块 |
-| `crates/core/src/releases.rs` | `GitHubRelease` �?统一 `Release`，`filter_releases` 签名变更 |
+| `crates/core/src/releases.rs` | `GitHubRelease` �?统一 `Release`，`filter_releases` 签名变更 |
 | `crates/core/src/quota.rs` | 新增 `update_state()`，`PlatformQuotaTracker` |
 | `crates/core/src/config.rs` | URL 校验改为 `detect_platform()` |
-| `crates/core/src/paths.rs` | `resolve_dest_path` host 提取，新�?`detect_path_conflicts` |
+| `crates/core/src/paths.rs` | `resolve_dest_path` host 提取，新�?`detect_path_conflicts` |
 | `crates/core/src/git.rs` | `clone_shallow` Token 注入 |
-| `crates/core/src/db/repository/git_repo.rs` | `parse_github_url_parts` �?`detect_platform` |
-| `crates/core/src/db/migration/mod.rs` | 注册新迁�?|
-| `crates/server/src/state.rs` | `quota_tracker` �?`platform_quota`，新�?`PlatformRegistry` |
-| `crates/server/src/scheduler_loop.rs` | `consumes_github_api` �?`consumes_platform_api` |
+| `crates/core/src/db/repository/git_repo.rs` | `parse_github_url_parts` �?`detect_platform` |
+| `crates/core/src/db/migration/mod.rs` | 注册新迁�?|
+| `crates/server/src/state.rs` | `quota_tracker` �?`platform_quota`，新�?`PlatformRegistry` |
+| `crates/server/src/scheduler_loop.rs` | `consumes_github_api` �?`consumes_platform_api` |
 | `crates/server/src/routes/mod.rs` | 注册 platforms 路由 |
-| `crates/server/src/routes/quota.rs` | �?platform 参数查询 |
+| `crates/server/src/routes/quota.rs` | �?platform 参数查询 |
 | `crates/server/src/routes/releases.rs` | 通过 PlatformRegistry 分发 |
-| `frontend/src/api.ts` | `getGithubQuota` �?`getPlatformQuota` |
-| `frontend/src/domain.ts` | `GitHubRelease` �?`Release`，`GithubQuota` �?`PlatformQuota` |
-| `frontend/src/components/SettingsView.tsx` | 多平台配额显�?|
-| `frontend/src/components/RepositoryModal.tsx` | URL placeholder 通用�?|
+| `frontend/src/api.ts` | `getGithubQuota` �?`getPlatformQuota` |
+| `frontend/src/domain.ts` | `GitHubRelease` �?`Release`，`GithubQuota` �?`PlatformQuota` |
+| `frontend/src/components/SettingsView.tsx` | 多平台配额显�?|
+| `frontend/src/components/RepositoryModal.tsx` | URL placeholder 通用�?|
 | `frontend/src/i18n.ts` | 翻译 key 更名 |
 
 ---
 
-## Task 1: Platform 模块�?trait 定义
+## Task 1: Platform 模块�?trait 定义
 
 **Files:**
 - Create: `crates/core/src/platform/mod.rs`
@@ -75,7 +76,7 @@ base-ref: bb7df1eb99e64e57b6b376fec98ce95eaebb310c
 **Interfaces:**
 - Produces: `GitPlatform` trait, `Release` struct, `ReleaseAsset` struct, `PlatformRegistry` struct
 
-- [x] **Step 1: 创建 `platform/mod.rs`，定�?trait 和统一数据模型**
+- [x] **Step 1: 创建 `platform/mod.rs`，定�?trait 和统一数据模型**
 
 ```rust
 use crate::error::SyncError;
@@ -155,9 +156,9 @@ impl Default for PlatformRegistry {
 }
 ```
 
-- [x] **Step 2: �?`lib.rs` 中导�?platform 模块**
+- [x] **Step 2: �?`lib.rs` 中导�?platform 模块**
 
-�?`crates/core/src/lib.rs` 末尾添加:
+�?`crates/core/src/lib.rs` 末尾添加:
 
 ```rust
 pub mod platform;
@@ -166,11 +167,11 @@ pub mod platform;
 - [x] **Step 3: 验证编译**
 
 Run: `cargo check -p repoharbor-core`
-Expected: PASS (可能�?unused warning)
+Expected: PASS (可能�?unused warning)
 
 - [x] **Step 4: 编写 PlatformRegistry 单元测试**
 
-�?`platform/mod.rs` 末尾添加:
+�?`platform/mod.rs` 末尾添加:
 
 ```rust
 #[cfg(test)]
@@ -237,7 +238,7 @@ git commit -m "feat(platform): define GitPlatform trait, Release model, Platform
 - Consumes: `GitPlatform` trait, `Release`, `ReleaseAsset` from Task 1
 - Produces: `GitHubPlatform` struct implementing `GitPlatform`
 
-- [x] **Step 1: 创建 `platform/github.rs`，实�?`GitHubPlatform`**
+- [x] **Step 1: 创建 `platform/github.rs`，实�?`GitHubPlatform`**
 
 ```rust
 use crate::error::SyncError;
@@ -423,24 +424,24 @@ mod tests {
 }
 ```
 
-- [x] **Step 2: �?`platform/mod.rs` 中添�?`pub mod github;`**
+- [x] **Step 2: �?`platform/mod.rs` 中添�?`pub mod github;`**
 
-�?`platform/mod.rs` 顶部添加:
+�?`platform/mod.rs` 顶部添加:
 ```rust
 pub mod github;
 ```
 
-- [x] **Step 3: 修改 `releases.rs`，将 `download_asset` 重命名为 `download_asset_internal`，移�?quota_tracker 参数**
+- [x] **Step 3: 修改 `releases.rs`，将 `download_asset` 重命名为 `download_asset_internal`，移�?quota_tracker 参数**
 
-�?`releases.rs` 中的 `download_asset` 函数重命名为 `download_asset_internal`，移�?`quota_tracker` 参数和所�?quota 相关逻辑（header 更新已移�?trait 实现）。同时将 `GitHubRelease`/`GitHubAsset` 保留为兼容类型别名，�?`filter_releases` 改为接受 `Vec<Release>`�?
-�?`releases.rs` �?
-- �?`pub struct GitHubRelease` 改为 `pub type GitHubRelease = crate::platform::Release;`
-- �?`pub struct GitHubAsset` 改为 `pub type GitHubAsset = crate::platform::ReleaseAsset;`
-- �?`GitHubRelease.browser_download_url` 引用改为 `ReleaseAsset.download_url`
-- �?`filter_releases` 签名改为 `pub fn filter_releases(releases: Vec<Release>, filter: &ReleaseFilter) -> Vec<(Release, Vec<ReleaseAsset>)>`
-- �?`download_asset` 重命名为 `download_asset_internal`，移�?`quota_tracker` 参数
-- �?`sync_releases` �?`plan_release_sync` 中的 `quota_tracker` 参数改为 `&QuotaTracker`，调用改�?`GitHubPlatform.fetch_releases()`
-- �?`fetch_releases` 标记�?`#[deprecated]`，委托给 `GitHubPlatform`
+�?`releases.rs` 中的 `download_asset` 函数重命名为 `download_asset_internal`，移�?`quota_tracker` 参数和所�?quota 相关逻辑（header 更新已移�?trait 实现）。同时将 `GitHubRelease`/`GitHubAsset` 保留为兼容类型别名，�?`filter_releases` 改为接受 `Vec<Release>`�?
+�?`releases.rs` �?
+- �?`pub struct GitHubRelease` 改为 `pub type GitHubRelease = crate::platform::Release;`
+- �?`pub struct GitHubAsset` 改为 `pub type GitHubAsset = crate::platform::ReleaseAsset;`
+- �?`GitHubRelease.browser_download_url` 引用改为 `ReleaseAsset.download_url`
+- �?`filter_releases` 签名改为 `pub fn filter_releases(releases: Vec<Release>, filter: &ReleaseFilter) -> Vec<(Release, Vec<ReleaseAsset>)>`
+- �?`download_asset` 重命名为 `download_asset_internal`，移�?`quota_tracker` 参数
+- �?`sync_releases` �?`plan_release_sync` 中的 `quota_tracker` 参数改为 `&QuotaTracker`，调用改�?`GitHubPlatform.fetch_releases()`
+- �?`fetch_releases` 标记�?`#[deprecated]`，委托给 `GitHubPlatform`
 
 - [x] **Step 4: 验证编译**
 
@@ -450,7 +451,7 @@ Expected: PASS
 - [x] **Step 5: 运行现有 releases 测试**
 
 Run: `cargo test -p repoharbor-core releases`
-Expected: 现有测试通过（可能有类型名变更需调整�?
+Expected: 现有测试通过（可能有类型名变更需调整�?
 - [x] **Step 6: 提交**
 
 ```bash
@@ -653,7 +654,7 @@ mod tests {
 }
 ```
 
-- [x] **Step 2: �?`platform/mod.rs` 中添�?`pub mod gitlab;`**
+- [x] **Step 2: �?`platform/mod.rs` 中添�?`pub mod gitlab;`**
 
 - [x] **Step 3: 验证编译**
 
@@ -674,7 +675,7 @@ git commit -m "feat(platform): implement GitLabPlatform trait"
 
 ---
 
-## Task 4: 平台认证管理（数据库迁移 + Entity + Repository�?
+## Task 4: 平台认证管理（数据库迁移 + Entity + Repository�?
 **Files:**
 - Create: `crates/core/src/db/migration/m20260909_platform_tokens.rs`
 - Create: `crates/core/src/db/entity/platform_token.rs`
@@ -728,14 +729,14 @@ impl MigrationTrait for M20260909PlatformTokens {
 }
 ```
 
-- [x] **Step 2: 注册迁移�?`mod.rs`**
+- [x] **Step 2: 注册迁移�?`mod.rs`**
 
-�?`migration/mod.rs` 中添�?
+�?`migration/mod.rs` 中添�?
 ```rust
 pub mod m20260909_platform_tokens;
 pub use m20260909_platform_tokens::M20260909PlatformTokens;
 ```
-�?`Migrator::migrations()` �?vec 中添�?
+�?`Migrator::migrations()` �?vec 中添�?
 ```rust
 Box::new(M20260909PlatformTokens),
 ```
@@ -815,9 +816,9 @@ impl PlatformTokenRepository for PlatformTokenRepo {
 }
 ```
 
-- [x] **Step 5: 修改 `git.rs` �?`clone_shallow`，支�?Token 注入**
+- [x] **Step 5: 修改 `git.rs` �?`clone_shallow`，支�?Token 注入**
 
-�?`clone_shallow` 方法中，添加可�?`token` �?`platform` 参数:
+�?`clone_shallow` 方法中，添加可�?`token` �?`platform` 参数:
 ```rust
 pub fn clone_shallow(
     &self,
@@ -844,7 +845,7 @@ fn inject_token(url: &str, token: &str, platform: &str) -> String {
 }
 ```
 
-- [x] **Step 6: 验证编译和测�?*
+- [x] **Step 6: 验证编译和测�?*
 
 Run: `cargo check -p repoharbor-core && cargo test -p repoharbor-core`
 Expected: PASS
@@ -894,7 +895,7 @@ pub fn detect_platform(
     if gitlab_instances.iter().any(|h| h == host) {
         return Ok("gitlab".to_string());
     }
-    Err(format!("无法识别�?Git 平台: {}", host))
+    Err(format!("无法识别�?Git 平台: {}", host))
 }
 
 #[cfg(test)]
@@ -924,11 +925,11 @@ mod tests {
 }
 ```
 
-- [x] **Step 2: �?`platform/mod.rs` 中添�?`pub mod detection;`**
+- [x] **Step 2: �?`platform/mod.rs` 中添�?`pub mod detection;`**
 
-- [x] **Step 3: 修改 `db/repository/git_repo.rs` �?`parse_github_url_parts`**
+- [x] **Step 3: 修改 `db/repository/git_repo.rs` �?`parse_github_url_parts`**
 
-�?`parse_github_url_parts` 替换为使�?`detect_platform`:
+�?`parse_github_url_parts` 替换为使�?`detect_platform`:
 ```rust
 fn parse_url_parts(url: &str) -> (String, String, String) {
     let url = url.trim_end_matches(".git");
@@ -944,10 +945,10 @@ fn parse_url_parts(url: &str) -> (String, String, String) {
     }
 }
 ```
-�?`create` 方法中，�?`parse_url_parts` 替换 `parse_github_url_parts`，设置正确的 `platform` 字段�?
-- [x] **Step 4: 修改 `config.rs` �?`validate_config`**
+�?`create` 方法中，�?`parse_url_parts` 替换 `parse_github_url_parts`，设置正确的 `platform` 字段�?
+- [x] **Step 4: 修改 `config.rs` �?`validate_config`**
 
-�?`if !item.source_url.starts_with("https://github.com/")` 替换�?
+�?`if !item.source_url.starts_with("https://github.com/")` 替换�?
 ```rust
 let platform = crate::platform::detection::detect_platform(&item.source_url, &[]);
 if platform.is_err() {
@@ -955,16 +956,16 @@ if platform.is_err() {
 }
 ```
 
-- [x] **Step 5: 修改 `paths.rs` �?`resolve_dest_path`**
+- [x] **Step 5: 修改 `paths.rs` �?`resolve_dest_path`**
 
-�?`unwrap_or("github.com")` 改为�?URL 提取 host，无默认回退:
+�?`unwrap_or("github.com")` 改为�?URL 提取 host，无默认回退:
 ```rust
 let host = repo.url.strip_prefix("https://").or_else(|| repo.url.strip_prefix("http://"))
     .and_then(|u| u.split('/').next())
     .unwrap_or("unknown");
 ```
 
-- [x] **Step 6: 验证编译和测�?*
+- [x] **Step 6: 验证编译和测�?*
 
 Run: `cargo check -p repoharbor-core && cargo test -p repoharbor-core`
 Expected: PASS
@@ -978,7 +979,7 @@ git commit -m "feat(platform): add detect_platform, refactor URL parsing and con
 
 ---
 
-## Task 6: 多平台限流管�?
+## Task 6: 多平台限流管�?
 **Files:**
 - Modify: `crates/core/src/quota.rs`
 - Modify: `crates/server/src/scheduler_loop.rs`
@@ -988,7 +989,7 @@ git commit -m "feat(platform): add detect_platform, refactor URL parsing and con
 - Consumes: `QuotaTracker` from existing code
 - Produces: `PlatformQuotaTracker`, `update_state()` method
 
-- [x] **Step 1: �?`quota.rs` 中添�?`update_state` 方法**
+- [x] **Step 1: �?`quota.rs` 中添�?`update_state` 方法**
 
 ```rust
 impl QuotaTracker {
@@ -1009,7 +1010,7 @@ impl QuotaTracker {
 
 - [x] **Step 2: 创建 `PlatformQuotaTracker`**
 
-�?`quota.rs` 中添�?
+�?`quota.rs` 中添�?
 ```rust
 pub struct PlatformQuotaTracker {
     trackers: std::sync::RwLock<std::collections::HashMap<String, QuotaTracker>>,
@@ -1056,7 +1057,7 @@ impl Default for PlatformQuotaTracker {
 
 - [x] **Step 3: 修改 `scheduler_loop.rs`**
 
-�?`consumes_github_api` 重命名为 `consumes_platform_api`，添�?platform 参数:
+�?`consumes_github_api` 重命名为 `consumes_platform_api`，添�?platform 参数:
 ```rust
 fn consumes_platform_api(item: &SyncItem, platform: &str) -> bool {
     match item.item_type.as_str() {
@@ -1066,9 +1067,9 @@ fn consumes_platform_api(item: &SyncItem, platform: &str) -> bool {
 }
 ```
 
-�?`scheduler_tick` 中，�?`state.quota_tracker` 改为 `state.platform_quota`，按 item �?platform 查询:
+�?`scheduler_tick` 中，�?`state.quota_tracker` 改为 `state.platform_quota`，按 item �?platform 查询:
 ```rust
-let platform = &item.platform; // 需要从 SyncItem �?repo 获取 platform
+let platform = &item.platform; // 需要从 SyncItem �?repo 获取 platform
 let quota_low = state.platform_quota.is_quota_low(platform, quota_threshold);
 if quota_low && consumes_platform_api(&item, platform) {
     let status = state.platform_quota.status(platform);
@@ -1101,7 +1102,7 @@ git commit -m "feat(platform): add PlatformQuotaTracker, refactor scheduler for 
 
 ---
 
-## Task 7: 路径冲突检�?
+## Task 7: 路径冲突检�?
 **Files:**
 - Modify: `crates/core/src/paths.rs`
 - Modify: `crates/server/src/routes/docks.rs` (or relevant route handler)
@@ -1110,7 +1111,7 @@ git commit -m "feat(platform): add PlatformQuotaTracker, refactor scheduler for 
 - Consumes: `resolve_dest_path` from existing code
 - Produces: `PathConflict` struct, `detect_path_conflicts()` function
 
-- [x] **Step 1: �?`paths.rs` 中添加路径冲突检�?*
+- [x] **Step 1: �?`paths.rs` 中添加路径冲突检�?*
 
 ```rust
 #[derive(Debug, Clone, serde::Serialize)]
@@ -1147,15 +1148,15 @@ pub fn detect_path_conflicts(
 }
 ```
 
-- [x] **Step 2: 在添加仓库和保存 Dock �?handler 中调用冲突检�?*
+- [x] **Step 2: 在添加仓库和保存 Dock �?handler 中调用冲突检�?*
 
-�?`routes/docks.rs` �?`add_repo_to_dock` handler 中，保存前调�?`detect_path_conflicts()`，冲突时返回错误�?
-- [x] **Step 3: 在修�?naming strategy �?handler 中调用冲突检�?*
+�?`routes/docks.rs` �?`add_repo_to_dock` handler 中，保存前调�?`detect_path_conflicts()`，冲突时返回错误�?
+- [x] **Step 3: 在修�?naming strategy �?handler 中调用冲突检�?*
 
-�?`update_dock` handler 中，�?`naming_strategy` 变更时，�?Dock 内所有仓库执行冲突检测�?
-- [x] **Step 4: 在导入配�?handler 中调用冲突检�?*
+�?`update_dock` handler 中，�?`naming_strategy` 变更时，�?Dock 内所有仓库执行冲突检测�?
+- [x] **Step 4: 在导入配�?handler 中调用冲突检�?*
 
-�?`routes/config.rs` �?`import_config` handler 中，写入数据库前对所�?Dock 执行冲突检测�?
+�?`routes/config.rs` �?`import_config` handler 中，写入数据库前对所�?Dock 执行冲突检测�?
 - [x] **Step 5: 编写单元测试**
 
 ```rust
@@ -1188,7 +1189,7 @@ mod tests {
 }
 ```
 
-- [x] **Step 6: 验证编译和测�?*
+- [x] **Step 6: 验证编译和测�?*
 
 Run: `cargo check -p repoharbor-core && cargo test -p repoharbor-core paths`
 Expected: PASS
@@ -1218,29 +1219,29 @@ git commit -m "feat(platform): add path conflict detection for cross-platform re
 - [x] **Step 1: 创建 `routes/platforms.rs`**
 
 实现以下端点:
-- `GET /api/platforms` �?返回所有平台及启用状�?- `PUT /api/platforms/:platform/enabled` �?启用/禁用平台
-- `GET/PUT/DELETE /api/platforms/:platform/token` �?Token 管理
-- `GET /api/platforms/:platform/quota` �?平台配额查询
+- `GET /api/platforms` �?返回所有平台及启用状�?- `PUT /api/platforms/:platform/enabled` �?启用/禁用平台
+- `GET/PUT/DELETE /api/platforms/:platform/token` �?Token 管理
+- `GET /api/platforms/:platform/quota` �?平台配额查询
 
 - [x] **Step 2: 修改 `state.rs`**
 
-�?`quota_tracker: QuotaTracker` 替换�?`platform_quota: PlatformQuotaTracker`，新�?`platform_registry: Arc<PlatformRegistry>` �?`platform_token_repo: Arc<dyn PlatformTokenRepository>`�?
+�?`quota_tracker: QuotaTracker` 替换�?`platform_quota: PlatformQuotaTracker`，新�?`platform_registry: Arc<PlatformRegistry>` �?`platform_token_repo: Arc<dyn PlatformTokenRepository>`�?
 - [x] **Step 3: 修改 `routes/mod.rs`**
 
-注册新路�?
+注册新路�?
 ```rust
 .route("/api/platforms", get(platforms::list_platforms))
 .route("/api/platforms/:platform/enabled", put(platforms::set_platform_enabled))
 .route("/api/platforms/:platform/token", get(platforms::get_token).put(platforms::set_token).delete(platforms::delete_token))
 .route("/api/platforms/:platform/quota", get(platforms::get_quota))
 ```
-保留 `/api/github/quota` 作为别名�?
+保留 `/api/github/quota` 作为别名�?
 - [x] **Step 4: 修改 `routes/quota.rs`**
 
-`get_quota` 改为�?platform 参数查询，或保留为别名转发�?
+`get_quota` 改为�?platform 参数查询，或保留为别名转发�?
 - [x] **Step 5: 修改 `routes/releases.rs`**
 
-`list_releases` �?`classify` 通过 `PlatformRegistry` 分发到对应平台实现，返回类型�?`Vec<GitHubRelease>` 改为 `Vec<Release>`�?
+`list_releases` �?`classify` 通过 `PlatformRegistry` 分发到对应平台实现，返回类型�?`Vec<GitHubRelease>` 改为 `Vec<Release>`�?
 - [x] **Step 6: 验证编译**
 
 Run: `cargo check -p repoharbor-server`
@@ -1266,12 +1267,12 @@ git commit -m "feat(platform): add platform management API routes, refactor stat
 
 - [x] **Step 1: 修改 `domain.ts`**
 
-�?`GitHubRelease`/`GitHubAsset` 改为 `Release`/`ReleaseAsset`:
+�?`GitHubRelease`/`GitHubAsset` 改为 `Release`/`ReleaseAsset`:
 ```typescript
 export interface ReleaseAsset { name: string; download_url: string; size: number }
 export interface Release { tag_name: string; name: string | null; assets: ReleaseAsset[] }
 ```
-�?`GithubQuota` 改为 `PlatformQuota`:
+�?`GithubQuota` 改为 `PlatformQuota`:
 ```typescript
 export interface PlatformQuota {
   remaining: number | null; limit: number | null;
@@ -1284,7 +1285,7 @@ export interface Platform {
 
 - [x] **Step 2: 修改 `api.ts`**
 
-�?`getGithubQuota` 改为 `getPlatformQuota`:
+�?`getGithubQuota` 改为 `getPlatformQuota`:
 ```typescript
 getPlatformQuota: (platform: string) => req<PlatformQuota>(`/platforms/${platform}/quota`),
 getPlatforms: () => req<Platform[]>('/platforms'),
@@ -1293,19 +1294,19 @@ getPlatformToken: (platform: string) => req<{ configured: boolean }>(`/platforms
 setPlatformToken: (platform: string, token: string) => req(`/platforms/${platform}/token`, { method: 'PUT', body: JSON.stringify({ token }) }),
 deletePlatformToken: (platform: string) => req(`/platforms/${platform}/token`, { method: 'DELETE' }),
 ```
-�?`listReleases` 返回类型�?`GitHubRelease[]` 改为 `Release[]`�?
+�?`listReleases` 返回类型�?`GitHubRelease[]` 改为 `Release[]`�?
 - [x] **Step 3: 修改 `SettingsView.tsx`**
 
-配额区域改为遍历已启用平台显示，新增平台启用/禁用开关和 Token 配置输入框�?
+配额区域改为遍历已启用平台显示，新增平台启用/禁用开关和 Token 配置输入框�?
 - [x] **Step 4: 修改 `RepositoryModal.tsx`**
 
-URL placeholder 改为通用提示（如 `https://github.com/owner/repo �?https://gitlab.com/owner/repo`）�?
+URL placeholder 改为通用提示（如 `https://github.com/owner/repo �?https://gitlab.com/owner/repo`）�?
 - [x] **Step 5: 修改 `i18n.ts`**
 
-�?`githubApiQuota` 改为 `apiQuota`，新增平台管理相关翻�?key�?
-- [x] **Step 6: 新增路径冲突提示对话框组�?*
+�?`githubApiQuota` 改为 `apiQuota`，新增平台管理相关翻�?key�?
+- [x] **Step 6: 新增路径冲突提示对话框组�?*
 
-�?API 返回路径冲突错误时显示冲突详情，提供"修改 naming strategy"�?选择其它 Dock"操作入口�?
+�?API 返回路径冲突错误时显示冲突详情，提供"修改 naming strategy"�?选择其它 Dock"操作入口�?
 - [x] **Step 7: 验证前端构建**
 
 Run: `npm run build`
@@ -1325,7 +1326,7 @@ git commit -m "feat(platform): refactor frontend for multi-platform support"
 - [x] **Step 1: 运行全部后端测试**
 
 Run: `cargo test --workspace`
-Expected: 所有现有测�?+ 新增测试通过
+Expected: 所有现有测�?+ 新增测试通过
 
 - [x] **Step 2: 运行 release 构建**
 
@@ -1340,9 +1341,9 @@ Expected: PASS
 - [x] **Step 4: 运行 platform 模块测试**
 
 Run: `cargo test --workspace platform`
-Expected: 所�?platform 模块单元测试通过
+Expected: 所�?platform 模块单元测试通过
 
-- [x] **Step 5: 提交最终验证状�?*
+- [x] **Step 5: 提交最终验证状�?*
 
 ```bash
 git add -A

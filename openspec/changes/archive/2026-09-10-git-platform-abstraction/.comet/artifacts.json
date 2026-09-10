@@ -3,6 +3,7 @@
   "openspec_design": "openspec/changes/git-platform-abstraction/design.md",
   "openspec_tasks": "openspec/changes/git-platform-abstraction/tasks.md",
   "openspec_delta_spec": "openspec/changes/git-platform-abstraction/specs/api-quota-aware-scheduling/spec.md",
-  "handoff_context": "openspec/changes/git-platform-abstraction/.comet/handoff/design-context.json",
-  "handoff_markdown": "openspec/changes/git-platform-abstraction/.comet/handoff/design-context.md"
+  "handoff_context": "openspec/changes/archive/2026-09-10-git-platform-abstraction/.comet/handoff/design-context.json",
+  "handoff_markdown": "openspec/changes/archive/2026-09-10-git-platform-abstraction/.comet/handoff/design-context.md",
+  "archive_directory": "openspec/changes/archive/2026-09-10-git-platform-abstraction"
 }

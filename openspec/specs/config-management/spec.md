@@ -2,7 +2,9 @@
 
 ## Purpose
 TBD - created by archiving change core-sync-engine. Update Purpose after archive.
+
 ## Requirements
+
 ### Requirement: Config schema version 4
 
 系统 SHALL 使用 schemaVersion 4 的 JSON 格式作为配置的可移植表示，包含 settings、rootDirectories、folderGroups、items（含 destinations、schedule、proxy、excludePatterns、releaseFilter）和 llm 部分。
@@ -23,12 +25,26 @@ TBD - created by archiving change core-sync-engine. Update Purpose after archive
 
 ### Requirement: Config validation
 
-系统 SHALL 在导入或更新配置时执行全面验证，包括路径存在性、URL 格式、分支/路径一致性、目标名称合法性和目标路径唯一性。
+系统 SHALL 在导入或更新配置时执行全面验证，包括路径存在性、URL 格式、分支/路径一致性、目标名称合法性和目标路径唯一性。URL 格式校验 SHALL 接受所有已启用平台的 URL，不再仅限 `https://github.com/`。
 
 #### Scenario: Invalid source URL
 
-- **WHEN** 配置中某同步项的 sourceUrl 不是 https://github.com/ 开头
-- **THEN** 系统拒绝该配置并返回验证错误
+- **WHEN** 配置中某同步项的 sourceUrl 属于未启用的平台
+- **THEN** 系统拒绝该配置并返回验证错误"平台 {platform} 未启用"
+- **WHEN** 配置中某同步项的 sourceUrl 不匹配任何已启用平台的域名
+- **THEN** 系统拒绝该配置并返回验证错误"无法识别的 Git 平台"
+
+#### Scenario: GitHub URL accepted
+
+- **WHEN** 配置中某同步项的 sourceUrl 为 `https://github.com/owner/repo`
+- **AND** GitHub 平台已启用
+- **THEN** 系统接受该配置
+
+#### Scenario: GitLab URL accepted
+
+- **WHEN** 配置中某同步项的 sourceUrl 为 `https://gitlab.com/owner/repo`
+- **AND** GitLab 平台已启用
+- **THEN** 系统接受该配置
 
 #### Scenario: Branch and sourcePath consistency
 
@@ -187,4 +203,3 @@ TBD - created by archiving change core-sync-engine. Update Purpose after archive
 - **THEN** Tier 3 设置项（listen_port、db_path）显示在需重启生效区域
 - **AND** 每个设置项各自有"保存并重启"或"保存并迁移"按钮
 - **AND** 该区域与其他层级用分隔线分开
-

@@ -219,7 +219,10 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
       } else {
         const results = await api.preview([item.id]);
         const taskId = results[0]?.task_id;
-        if (!taskId) return;
+        if (!taskId) {
+          onToast({ message: t('syncFailed'), type: 'error' });
+          return;
+        }
         updateSyncItemState(item.id, 'syncing');
         setActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, taskId); return m; });
         subscribeToTask(taskId, async (event) => {

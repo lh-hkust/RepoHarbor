@@ -1,6 +1,0 @@
-{
-  "schema": "comet.selection.v2",
-  "workflow": "classic",
-  "change": "git-platform-abstraction",
-  "branch": "comet/git-platform-abstraction"
-}
