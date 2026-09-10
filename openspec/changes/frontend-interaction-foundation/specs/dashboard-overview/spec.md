@@ -133,7 +133,7 @@
 #### Scenario: 成功获取概览数据
 
 - **WHEN** 前端调用 `GET /api/dashboard/summary`
-- **THEN** 系统返回 JSON，包含 `status_counts`（total/success/failed/in_progress）、`recent_tasks`（最近 10 条任务记录数组）、`storage_summary`（total_size + per_platform 占比数组）
+- **THEN** 系统返回 JSON，包含 `status_counts`（对象：`total`/`success`/`failed`/`in_progress`，均为整数）、`recent_tasks`（数组，每项含 `task_id`: string、`status`: string、`repo_name`: string、`executed_at`: ISO 8601 时间戳，最多 10 条）、`storage_summary`（对象：`total_size`: 整数字节、`per_platform`: 数组，每项含 `platform`: string、`size`: 整数字节、`percentage`: 浮点数）
 
 #### Scenario: 数据库查询失败
 
