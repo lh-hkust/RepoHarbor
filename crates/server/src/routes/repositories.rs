@@ -4,7 +4,7 @@ use axum::{
     extract::{Path, Query, State},
     Json,
 };
-use repoharbor_core::models::*;
+use repoharbor_core::models::{self, *};
 use serde::Deserialize;
 use std::sync::Arc;
 
@@ -43,12 +43,12 @@ pub async fn list_repositories(
     } else {
         db.list().await?
     };
-    let sizes = state.sync_item_repo.get_repo_sizes().await?;
+    let summaries = state.sync_item_repo.get_repo_summaries().await?;
 
     let mut items: Vec<RepositoryListItem> = repos
         .into_iter()
         .map(|repo| {
-            let total_size = *sizes.get(&repo.id).unwrap_or(&0);
+            let s = summaries.get(&repo.id).cloned().unwrap_or_default();
             RepositoryListItem {
                 id: repo.id,
                 url: repo.url,
@@ -59,7 +59,11 @@ pub async fn list_repositories(
                 repo_created_at: repo.repo_created_at,
                 repo_updated_at: repo.repo_updated_at,
                 created_at: repo.created_at,
-                total_size,
+                total_size: s.total_size,
+                sync_item_count: s.sync_item_count,
+                dock_names: s.dock_names,
+                aggregated_status: models::compute_aggregated_status(&s.item_statuses),
+                has_dirty_items: s.has_dirty_items,
             }
         })
         .collect();
