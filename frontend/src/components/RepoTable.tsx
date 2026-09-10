@@ -11,6 +11,8 @@ interface RepoTableProps {
   onSort: (column: SortColumn) => void;
   onOpenDrawer: (repoId: string) => void;
   onAction: (action: 'sync' | 'stop' | 'pause' | 'resume' | 'delete', repo: RepositoryListItem) => void;
+  onDragStart?: (repoId: string) => (e: React.DragEvent<HTMLTableRowElement>) => void;
+  onDragEnd?: () => void;
 }
 
 const columns: { key: SortColumn; labelKey: 'repo' | 'dock' | 'syncStatus' | 'size' }[] = [
@@ -20,7 +22,7 @@ const columns: { key: SortColumn; labelKey: 'repo' | 'dock' | 'syncStatus' | 'si
   { key: 'size', labelKey: 'size' },
 ];
 
-export function RepoTable({ repos, sortBy, sortOrder, onSort, onOpenDrawer, onAction }: RepoTableProps) {
+export function RepoTable({ repos, sortBy, sortOrder, onSort, onOpenDrawer, onAction, onDragStart, onDragEnd }: RepoTableProps) {
   const { t } = useConfig();
 
   return (
@@ -59,6 +61,9 @@ export function RepoTable({ repos, sortBy, sortOrder, onSort, onOpenDrawer, onAc
               repo={repo}
               onOpenDrawer={onOpenDrawer}
               onAction={onAction}
+              draggable={!!onDragStart}
+              onDragStart={onDragStart?.(repo.id)}
+              onDragEnd={onDragEnd}
             />
           ))
         )}

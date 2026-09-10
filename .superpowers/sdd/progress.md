@@ -11,7 +11,7 @@
 - [x] Task 7: Create StatusPopover and SizePopover components (commit 1ee8929)
 - [x] Task 8: Create RepoDeleteModal component (commit 37a82ef)
 - [x] Task 9: Create RepoRow component with hot zones and action buttons (commit 56d8b62, 131 lines)
-- [ ] Task 10: Create RepoTable component
+- [x] Task 10: Create RepoTable component (commit 5bcc121, 68 lines)
 - [ ] Task 11: Refactor RepositoryView to use new components
 - [ ] Task 12: Implement action button behaviors
 - [ ] Task 13: Backend build verification
