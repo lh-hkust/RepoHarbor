@@ -681,7 +681,7 @@ function TrendTab({
       skipFirstFetch.current = false;
       return;
     }
-    const dockId = scope === 'dock' ? selectedDockId : undefined;
+    const dockId = (scope === 'dock' || scope === 'repo') ? selectedDockId : undefined;
     fetchTrend(range, dockId);
   }, [range, scope, selectedDockId, fetchTrend]);
 
@@ -695,7 +695,7 @@ function TrendTab({
   const scopeOptions: { label: TranslationKey; value: TrendScope; disabled?: boolean }[] = [
     { label: 'storageTrendGlobal', value: 'global' },
     { label: 'storageTrendByDock', value: 'dock' },
-    { label: 'storageTrendByRepo', value: 'repo', disabled: true },
+    { label: 'storageTrendByRepo', value: 'repo' },
   ];
 
   const renderAnomalyDot = (props: any) => {
@@ -739,7 +739,7 @@ function TrendTab({
               onClick={() => {
                 if (opt.disabled) return;
                 setScope(opt.value);
-                if (opt.value === 'dock' && !selectedDockId && docks.length > 0) {
+                if ((opt.value === 'dock' || opt.value === 'repo') && !selectedDockId && docks.length > 0) {
                   setSelectedDockId(docks[0].dock_id);
                 }
               }}
@@ -750,7 +750,7 @@ function TrendTab({
               {t(opt.label)}
             </button>
           ))}
-          {scope === 'dock' && (
+          {(scope === 'dock' || scope === 'repo') && (
             <select
               className="ss-dock-select"
               value={selectedDockId ?? ''}
@@ -763,7 +763,7 @@ function TrendTab({
             </select>
           )}
         </div>
-        <button className="btn btn-sm ss-refresh-btn" onClick={() => fetchTrend(range, scope === 'dock' ? selectedDockId : undefined)} disabled={refreshing}>
+        <button className="btn btn-sm ss-refresh-btn" onClick={() => fetchTrend(range, (scope === 'dock' || scope === 'repo') ? selectedDockId : undefined)} disabled={refreshing}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ transform: refreshing ? 'rotate(360deg)' : 'none', transition: 'transform 600ms ease' }}>
             <polyline points="23 4 23 10 17 10" />
             <polyline points="1 20 1 14 7 14" />
@@ -773,13 +773,8 @@ function TrendTab({
         </button>
       </div>
 
-      <div className="ss-trend-mock-banner">
-        <span className="ss-trend-mock-badge">{t('storageTrendMockData')}</span>
-        <span className="ss-trend-mock-hint">{t('storageTrendMockDataHint')}</span>
-      </div>
-
       {loading ? (
-        <div className="ss-skeleton" style={{ height: '640px' }} />
+        <div className="ss-skeleton" style={{ height: '300px' }} />
       ) : trendData.length === 0 ? (
         <div className="ss-empty-state">
           <p className="ss-empty-text">{t('storageNoTrendData')}</p>
@@ -954,8 +949,10 @@ function TrendTab({
                         <th>{t('storageTrendDate')}</th>
                         <th>{t('storageTrendStorageSize')}</th>
                         <th>{t('storageTrendGrowthAbsolute')}</th>
+                        <th>{t('storageTrendGrowthRate')}</th>
                         <th>{t('storageTrendFileCount')}</th>
                         <th>{t('storageTrendFileGrowth')}</th>
+                        <th>{t('storageTrendStatus')}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -969,8 +966,10 @@ function TrendTab({
                             <td>{row.date}</td>
                             <td>{formatSize(row.total_dock_path_size)}</td>
                             <td>{sizeGrowth != null ? `${sizeGrowth >= 0 ? '+' : ''}${formatSize(sizeGrowth)}` : '—'}</td>
+                            <td>{row.growth_rate != null ? `${row.growth_rate > 0 ? '+' : ''}${row.growth_rate.toFixed(2)}%` : '—'}</td>
                             <td>{row.total_files_count.toLocaleString()}</td>
                             <td>{fileGrowth != null ? `${fileGrowth >= 0 ? '+' : ''}${fileGrowth.toLocaleString()}` : '—'}</td>
+                            <td>{row.anomaly ? <span className="ss-trend-status-anomaly">{t('storageTrendAnomaly')}</span> : <span className="ss-trend-status-normal">{t('storageTrendNormal')}</span>}</td>
                           </tr>
                         );
                       })}

@@ -92,14 +92,20 @@ pub async fn get_disk_usage(
     }
 
     let mut dock_usages = Vec::new();
+    let mut disk_tasks = tokio::task::JoinSet::new();
     for dock in &docks {
         let dock_path = PathBuf::from(&dock.root_path);
-        let usage = tokio::task::spawn_blocking(move || {
+        disk_tasks.spawn(async move {
             disk_space::get_disk_usage(&dock_path)
-        })
-        .await
-        .unwrap_or_default();
+        });
+    }
+    let mut disk_results: Vec<disk_space::DiskUsage> = Vec::new();
+    while let Some(res) = disk_tasks.join_next().await {
+        disk_results.push(res.unwrap_or_default());
+    }
 
+    for (i, dock) in docks.iter().enumerate() {
+        let usage = disk_results.get(i).cloned().unwrap_or_default();
         dock_usages.push(DockDiskUsage {
             dock_id: dock.id.clone(),
             dock_name: dock.name.clone(),
