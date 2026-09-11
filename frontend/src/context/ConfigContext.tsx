@@ -4,7 +4,7 @@ import type { DockListItem, RepositoryListItem, SyncItem, SyncTask, Settings, Sc
 import type { Lang, TranslationKey } from '../i18n';
 import { getTranslator } from '../i18n';
 
-export type View = 'dashboard' | 'repositories' | 'tasks' | 'settings' | 'storage-stats';
+export type View = 'dashboard' | 'repositories' | 'tasks' | 'settings';
 
 interface ConfigState {
   docks: DockListItem[];

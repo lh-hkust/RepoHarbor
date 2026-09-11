@@ -6,7 +6,6 @@ import { RepositoryView } from './components/RepositoryView';
 import { TaskHistoryView } from './components/TaskHistoryView';
 import { SettingsView } from './components/SettingsView';
 import { StorageStatsView } from './components/StorageStatsView';
-import { DashboardView } from './components/DashboardView';
 import { SetupWizard } from './components/SetupWizard';
 import { Toast } from './components/Toast';
 
@@ -28,13 +27,15 @@ function AppInner() {
       <main className="main-content">
         <Routes>
           <Route path="/" element={<RootRedirect />} />
-          <Route path="/dashboard" element={<DashboardView />} />
+          <Route path="/dashboard" element={<StorageStatsView />}>
+            <Route path=":tab" element={null} />
+          </Route>
           <Route path="/repositories" element={<RepositoryView onToast={setToast} />} />
           <Route path="/tasks" element={<TaskHistoryView />} />
           <Route path="/settings" element={<SettingsView onToast={setToast} />}>
             <Route path=":tab" element={null} />
           </Route>
-          <Route path="/storage-stats" element={<StorageStatsView />}>
+          <Route path="/storage-stats" element={<Navigate to="/dashboard" replace />}>
             <Route path=":tab" element={null} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
@@ -54,7 +55,7 @@ function RootRedirect() {
     return <div className="loading-spinner" />;
   }
   const landing = settings?.default_landing_page || 'dashboard';
-  const validPages = ['dashboard', 'repositories', 'tasks', 'settings', 'storage-stats'];
+  const validPages = ['dashboard', 'repositories', 'tasks', 'settings'];
   const target = validPages.includes(landing) ? landing : 'dashboard';
   return <Navigate to={`/${target}`} replace />;
 }
