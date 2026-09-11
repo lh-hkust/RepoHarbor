@@ -460,6 +460,7 @@ fn make_item() -> SyncItem {
         dirty: false,
         dirty_old_path: None,
         storage_size: 0,
+        paused: false,
     }
 }
 

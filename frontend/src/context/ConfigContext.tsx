@@ -4,7 +4,7 @@ import type { DockListItem, RepositoryListItem, SyncItem, SyncTask, Settings, Sc
 import type { Lang, TranslationKey } from '../i18n';
 import { getTranslator } from '../i18n';
 
-export type View = 'repositories' | 'tasks' | 'settings' | 'storage-stats';
+export type View = 'dashboard' | 'repositories' | 'tasks' | 'settings';
 
 interface ConfigState {
   docks: DockListItem[];
@@ -30,9 +30,6 @@ interface ConfigState {
   lang: Lang;
   setLang: (lang: Lang) => void;
   t: (key: TranslationKey) => string;
-
-  view: View;
-  setView: (view: View) => void;
 }
 
 const ConfigContext = createContext<ConfigState | null>(null);
@@ -47,7 +44,6 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
   const [selectedRepo, setSelectedRepo] = useState<string | null>(null);
   const [selectedSyncItem, setSelectedSyncItem] = useState<string | null>(null);
   const [lang, setLangState] = useState<Lang>('en');
-  const [view, setView] = useState<View>('repositories');
 
   const t = getTranslator(lang);
 
@@ -135,7 +131,6 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
       refresh, refreshRepositories, refreshSyncItems, refreshSyncTasks, refreshScheduler,
       updateSyncItemState,
       lang, setLang, t,
-      view, setView,
     }}>
       {children}
     </ConfigContext.Provider>
