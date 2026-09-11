@@ -141,7 +141,7 @@ pub async fn get_storage_stats(
     let mut total_sync_items = 0i64;
     let mut data_source = "db".to_string();
 
-    for dock in &docks {
+    for (i, dock) in docks.iter().enumerate() {
         let sync_items_count = state.sync_item_repo.count_by_dock(&dock.id).await?;
 
         let items = state.sync_item_repo.list(ItemFilter {
@@ -163,7 +163,9 @@ pub async fn get_storage_stats(
                     let (f, s) = tokio::task::spawn_blocking(move || {
                         paths::count_files_and_size_unbounded(&dock_path)
                     }).await.unwrap_or((0, 0));
-                    let _ = state.dock_repo.update_path_size(&dock.id, s as i64, f as i64).await;
+                    if let Err(e) = state.dock_repo.update_path_size(&dock.id, s as i64, f as i64).await {
+                        tracing::warn!("Failed to update path_size for dock {}: {e}", dock.id);
+                    }
                     data_source = "fallback".to_string();
                     (f, s)
                 }
@@ -172,7 +174,9 @@ pub async fn get_storage_stats(
                 let (f, s) = tokio::task::spawn_blocking(move || {
                     paths::count_files_and_size_unbounded(&dock_path)
                 }).await.unwrap_or((0, 0));
-                let _ = state.dock_repo.update_path_size(&dock.id, s as i64, f as i64).await;
+                if let Err(e) = state.dock_repo.update_path_size(&dock.id, s as i64, f as i64).await {
+                    tracing::warn!("Failed to update path_size for dock {}: {e}", dock.id);
+                }
                 data_source = "fallback".to_string();
                 (f, s)
             };

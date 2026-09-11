@@ -35,6 +35,34 @@ pub struct RepositoryListItem {
     pub repo_updated_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
     pub total_size: i64,
+    pub sync_item_count: i64,
+    pub dock_names: Vec<String>,
+    pub aggregated_status: String,
+    pub has_dirty_items: bool,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct RepoSummary {
+    pub total_size: i64,
+    pub sync_item_count: i64,
+    pub dock_names: Vec<String>,
+    pub has_dirty_items: bool,
+    pub item_statuses: Vec<Option<String>>,
+}
+
+pub fn compute_aggregated_status(statuses: &[Option<String>]) -> String {
+    if statuses.is_empty() {
+        return "not_synced".to_string();
+    }
+    let has_failed = statuses.iter().any(|s| s.as_deref() == Some("failed"));
+    let all_synced = statuses.iter().all(|s| s.as_deref() == Some("success"));
+    if has_failed {
+        "failed".to_string()
+    } else if all_synced {
+        "synced".to_string()
+    } else {
+        "partial".to_string()
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -203,6 +231,7 @@ pub struct SyncItem {
     pub dirty: bool,
     pub dirty_old_path: Option<String>,
     pub storage_size: i64,
+    pub paused: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -250,6 +279,7 @@ pub struct Settings {
     pub api_quota_threshold: u32,
     #[serde(default = "default_disk_space_threshold_gb")]
     pub disk_space_threshold_gb: u64,
+    pub default_landing_page: Option<String>,
 }
 
 fn default_log_retention_days() -> u32 {
@@ -292,6 +322,7 @@ impl Default for Settings {
             auto_start: None,
             api_quota_threshold: 5,
             disk_space_threshold_gb: 1,
+            default_landing_page: None,
         }
     }
 }
@@ -441,6 +472,7 @@ pub struct ItemPatch {
     #[serde(default, with = "double_option")]
     pub local_path_override: Option<Option<String>>,
     pub sync_frequency: Option<String>,
+    pub paused: Option<bool>,
 }
 
 impl ItemPatch {

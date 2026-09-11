@@ -54,6 +54,7 @@ fn make_item(item_type: &str) -> SyncItem {
         dirty: false,
         dirty_old_path: None,
         storage_size: 0,
+        paused: false,
     }
 }
 
