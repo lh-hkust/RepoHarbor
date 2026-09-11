@@ -12,13 +12,13 @@ use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 pub struct DockPathSize {
     pub files_count: u64,
     pub total_size: u64,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 pub struct SyncItemsSize {
     pub total: i64,
     pub source_size: i64,
@@ -27,7 +27,7 @@ pub struct SyncItemsSize {
     pub release_count: i64,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 pub struct DockStorageStats {
     pub dock_id: String,
     pub dock_name: String,
@@ -37,7 +37,7 @@ pub struct DockStorageStats {
     pub last_synced_at: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 pub struct StorageStatsResponse {
     pub total_docks: usize,
     pub total_repos: usize,
@@ -59,6 +59,17 @@ pub async fn get_storage_stats(
     State(state): State<Arc<AppState>>,
     Query(query): Query<StorageStatsQuery>,
 ) -> Result<Json<StorageStatsResponse>, ApiError> {
+    const CACHE_TTL: std::time::Duration = std::time::Duration::from_secs(30);
+
+    if query.dock_id.is_none() {
+        let cache = state.storage_stats_cache.lock().unwrap();
+        if let Some((instant, data)) = cache.as_ref() {
+            if instant.elapsed() < CACHE_TTL {
+                return Ok(Json(data.clone()));
+            }
+        }
+    }
+
     let docks = state.dock_repo.list().await?;
     let total_repos = state.git_repo.list().await?.len();
 
@@ -135,72 +146,96 @@ pub async fn get_storage_stats(
         }));
     }
 
+    let total_docks = docks.len();
+    let sync_item_repo = state.sync_item_repo.clone();
+    let dock_repo = state.dock_repo.clone();
+
+    let mut tasks = tokio::task::JoinSet::new();
+    for dock in docks {
+        let sir = sync_item_repo.clone();
+        let dr = dock_repo.clone();
+        tasks.spawn(async move {
+            let sync_items_count = sir.count_by_dock(&dock.id).await?;
+            let items = sir.list(ItemFilter {
+                dock_id: Some(dock.id.clone()),
+                ..Default::default()
+            }).await?;
+
+            let last_synced_at = items.iter()
+                .filter_map(|i| i.last_synced_at.as_ref())
+                .max()
+                .map(|dt| dt.to_rfc3339());
+
+            let mut ds = "db".to_string();
+            let (files_count, size) =
+                if let (Some(ps), Some(fc)) = (dock.path_size, dock.path_files_count) {
+                    if ps > 0 {
+                        (fc as u64, ps as u64)
+                    } else {
+                        let dock_path = PathBuf::from(&dock.root_path);
+                        let (f, s) = tokio::task::spawn_blocking(move || {
+                            paths::count_files_and_size_unbounded(&dock_path)
+                        }).await.unwrap_or((0, 0));
+                        if let Err(e) = dr.update_path_size(&dock.id, s as i64, f as i64).await {
+                            tracing::warn!("Failed to update path_size for dock {}: {e}", dock.id);
+                        }
+                        ds = "fallback".to_string();
+                        (f, s)
+                    }
+                } else {
+                    let dock_path = PathBuf::from(&dock.root_path);
+                    let (f, s) = tokio::task::spawn_blocking(move || {
+                        paths::count_files_and_size_unbounded(&dock_path)
+                    }).await.unwrap_or((0, 0));
+                    if let Err(e) = dr.update_path_size(&dock.id, s as i64, f as i64).await {
+                        tracing::warn!("Failed to update path_size for dock {}: {e}", dock.id);
+                    }
+                    ds = "fallback".to_string();
+                    (f, s)
+                };
+
+            let dock_breakdown = sir.get_storage_breakdown(Some(&dock.id)).await?;
+
+            Ok::<_, ApiError>((dock, files_count, size, sync_items_count, dock_breakdown, last_synced_at, ds))
+        });
+    }
+
     let mut dock_stats_list = Vec::new();
     let mut total_files = 0u64;
     let mut total_size = 0u64;
     let mut total_sync_items = 0i64;
     let mut data_source = "db".to_string();
 
-    for (i, dock) in docks.iter().enumerate() {
-        let sync_items_count = state.sync_item_repo.count_by_dock(&dock.id).await?;
-
-        let items = state.sync_item_repo.list(ItemFilter {
-            dock_id: Some(dock.id.clone()),
-            ..Default::default()
-        }).await?;
-
-        let last_synced_at = items.iter()
-            .filter_map(|i| i.last_synced_at.as_ref())
-            .max()
-            .map(|dt| dt.to_rfc3339());
-
-        let (files_count, size) =
-            if let (Some(ps), Some(fc)) = (dock.path_size, dock.path_files_count) {
-                if ps > 0 {
-                    (fc as u64, ps as u64)
-                } else {
-                    let dock_path = PathBuf::from(&dock.root_path);
-                    let (f, s) = tokio::task::spawn_blocking(move || {
-                        paths::count_files_and_size_unbounded(&dock_path)
-                    }).await.unwrap_or((0, 0));
-                    if let Err(e) = state.dock_repo.update_path_size(&dock.id, s as i64, f as i64).await {
-                        tracing::warn!("Failed to update path_size for dock {}: {e}", dock.id);
-                    }
+    while let Some(res) = tasks.join_next().await {
+        match res {
+            Ok(Ok((dock, files_count, size, sync_items_count, dock_breakdown, last_synced_at, ds))) => {
+                total_files += files_count;
+                total_size += size;
+                total_sync_items += sync_items_count;
+                if ds == "fallback" {
                     data_source = "fallback".to_string();
-                    (f, s)
                 }
-            } else {
-                let dock_path = PathBuf::from(&dock.root_path);
-                let (f, s) = tokio::task::spawn_blocking(move || {
-                    paths::count_files_and_size_unbounded(&dock_path)
-                }).await.unwrap_or((0, 0));
-                if let Err(e) = state.dock_repo.update_path_size(&dock.id, s as i64, f as i64).await {
-                    tracing::warn!("Failed to update path_size for dock {}: {e}", dock.id);
-                }
-                data_source = "fallback".to_string();
-                (f, s)
-            };
-
-        let dock_breakdown = state.sync_item_repo.get_storage_breakdown(Some(&dock.id)).await?;
-
-        total_files += files_count;
-        total_size += size;
-        total_sync_items += sync_items_count;
-
-        dock_stats_list.push(DockStorageStats {
-            dock_id: dock.id.clone(),
-            dock_name: dock.name.clone(),
-            sync_items_count,
-            dock_path_size: DockPathSize { files_count, total_size: size },
-            sync_items_size: SyncItemsSize {
-                total: dock_breakdown.source_size + dock_breakdown.release_size,
-                source_size: dock_breakdown.source_size,
-                release_size: dock_breakdown.release_size,
-                source_count: dock_breakdown.source_count,
-                release_count: dock_breakdown.release_count,
-            },
-            last_synced_at,
-        });
+                dock_stats_list.push(DockStorageStats {
+                    dock_id: dock.id,
+                    dock_name: dock.name,
+                    sync_items_count,
+                    dock_path_size: DockPathSize { files_count, total_size: size },
+                    sync_items_size: SyncItemsSize {
+                        total: dock_breakdown.source_size + dock_breakdown.release_size,
+                        source_size: dock_breakdown.source_size,
+                        release_size: dock_breakdown.release_size,
+                        source_count: dock_breakdown.source_count,
+                        release_count: dock_breakdown.release_count,
+                    },
+                    last_synced_at,
+                });
+            }
+            Ok(Err(e)) => return Err(e),
+            Err(e) => {
+                tracing::error!("Dock processing task failed: {e}");
+                return Err(ApiError::Internal(format!("dock processing failed: {e}")));
+            }
+        }
     }
 
     let cache_dir = state.cache_dir.clone();
@@ -210,8 +245,8 @@ pub async fn get_storage_stats(
 
     let global_breakdown = state.sync_item_repo.get_storage_breakdown(None).await?;
 
-    Ok(Json(StorageStatsResponse {
-        total_docks: docks.len(),
+    let response = StorageStatsResponse {
+        total_docks,
         total_repos,
         total_sync_items,
         dock_path_size: DockPathSize { files_count: total_files, total_size },
@@ -226,10 +261,17 @@ pub async fn get_storage_stats(
         docks: dock_stats_list,
         scanned_at: Utc::now().to_rfc3339(),
         data_source,
-    }))
+    };
+
+    {
+        let mut cache = state.storage_stats_cache.lock().unwrap();
+        *cache = Some((std::time::Instant::now(), response.clone()));
+    }
+
+    Ok(Json(response))
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 pub struct StorageOverviewResponse {
     pub total_docks: usize,
     pub total_repos: usize,
@@ -245,13 +287,33 @@ pub struct StorageOverviewResponse {
 pub async fn get_storage_overview(
     State(state): State<Arc<AppState>>,
 ) -> Result<Json<StorageOverviewResponse>, ApiError> {
+    const CACHE_TTL: std::time::Duration = std::time::Duration::from_secs(30);
+
+    {
+        let cache = state.storage_overview_cache.lock().unwrap();
+        if let Some((instant, data)) = cache.as_ref() {
+            if instant.elapsed() < CACHE_TTL {
+                return Ok(Json(data.clone()));
+            }
+        }
+    }
+
     let docks = state.dock_repo.list().await?;
     let total_docks = docks.len();
     let total_repos = state.git_repo.list().await?.len();
 
-    let mut total_sync_items = 0i64;
+    let sync_item_repo = state.sync_item_repo.clone();
+    let mut count_tasks = tokio::task::JoinSet::new();
     for dock in &docks {
-        total_sync_items += state.sync_item_repo.count_by_dock(&dock.id).await?;
+        let sir = sync_item_repo.clone();
+        let dock_id = dock.id.clone();
+        count_tasks.spawn(async move {
+            sir.count_by_dock(&dock_id).await.unwrap_or(0)
+        });
+    }
+    let mut total_sync_items = 0i64;
+    while let Some(res) = count_tasks.join_next().await {
+        total_sync_items += res.unwrap_or(0);
     }
 
     let cache_dir = state.cache_dir.clone();
@@ -285,7 +347,7 @@ pub async fn get_storage_overview(
         }).await.unwrap_or_default()
     };
 
-    Ok(Json(StorageOverviewResponse {
+    let response = StorageOverviewResponse {
         total_docks,
         total_repos,
         total_sync_items,
@@ -295,7 +357,14 @@ pub async fn get_storage_overview(
         disk_used_bytes: disk_usage.used_bytes,
         disk_available_bytes: disk_usage.available_bytes,
         data_source,
-    }))
+    };
+
+    {
+        let mut cache = state.storage_overview_cache.lock().unwrap();
+        *cache = Some((std::time::Instant::now(), response.clone()));
+    }
+
+    Ok(Json(response))
 }
 
 pub async fn trigger_snapshot(
