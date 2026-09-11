@@ -114,6 +114,10 @@ pub async fn delete_repository(
     let dock_db = &*state.dock_repo;
     let task_mgr = &state.task_manager;
 
+    repo_db.get(&id).await?.ok_or_else(|| {
+        ApiError::NotFound(format!("Repository {} not found", id))
+    })?;
+
     let items = SyncItemRepository::list(
         sync_item_repo,
         ItemFilter {
@@ -189,6 +193,11 @@ pub async fn delete_preview(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let sync_item_repo = &*state.sync_item_repo;
     let task_repo = &*state.sync_task_repo;
+    let repo_db = &*state.git_repo;
+
+    repo_db.get(&id).await?.ok_or_else(|| {
+        ApiError::NotFound(format!("Repository {} not found", id))
+    })?;
 
     let items = SyncItemRepository::list(
         sync_item_repo,
