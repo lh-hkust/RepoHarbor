@@ -137,6 +137,7 @@ impl AppState {
                     .get("disk_space_threshold_gb")
                     .and_then(|v| v.parse().ok())
                     .unwrap_or(1),
+                default_landing_page: settings_map.get("default_landing_page").cloned(),
             };
 
             let cache_dir = data_dir.join("cache");
@@ -269,6 +270,7 @@ impl AppState {
                 .get("disk_space_threshold_gb")
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(1),
+            default_landing_page: settings_map.get("default_landing_page").cloned(),
         };
 
         let needs_migration = match (&settings.db_path, &location.db_path) {
