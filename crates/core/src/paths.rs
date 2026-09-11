@@ -668,6 +668,8 @@ mod tests {
             default_proxy: None,
             default_sync_frequency: None,
             scheduler_enabled: true,
+            path_size: None,
+            path_files_count: None,
             created_at: chrono::Utc::now(),
         }
     }
