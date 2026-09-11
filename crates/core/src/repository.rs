@@ -35,6 +35,7 @@ pub trait GitRepoRepository: Send + Sync {
     async fn list_by_dock(&self, dock_id: &str) -> Result<Vec<GitRepository>, DbError>;
     async fn add_to_dock(&self, dock_id: &str, repo_id: &str) -> Result<(), DbError>;
     async fn remove_from_dock(&self, dock_id: &str, repo_id: &str) -> Result<(), DbError>;
+    async fn remove_all_dock_associations(&self, repo_id: &str) -> Result<(), DbError>;
     async fn update_platform(&self, id: &str, platform: &str) -> Result<(), DbError>;
 }
 
@@ -52,6 +53,7 @@ pub trait SyncItemRepository: Send + Sync {
     async fn update(&self, id: &str, patch: ItemPatch) -> Result<SyncItem, DbError>;
     async fn delete(&self, id: &str) -> Result<(), DbError>;
     async fn delete_by_dock(&self, dock_id: &str) -> Result<u64, DbError>;
+    async fn delete_by_repo(&self, repo_id: &str) -> Result<u64, DbError>;
     async fn count_by_dock(&self, dock_id: &str) -> Result<i64, DbError>;
     async fn move_item(
         &self,
@@ -73,6 +75,7 @@ pub trait SyncItemRepository: Send + Sync {
     async fn clear_dirty(&self, id: &str) -> Result<(), DbError>;
     async fn get_dock_sizes(&self) -> Result<HashMap<String, i64>, DbError>;
     async fn get_repo_sizes(&self) -> Result<HashMap<String, i64>, DbError>;
+    async fn get_repo_summaries(&self) -> Result<HashMap<String, RepoSummary>, DbError>;
     async fn get_storage_breakdown(
         &self,
         dock_id: Option<&str>,

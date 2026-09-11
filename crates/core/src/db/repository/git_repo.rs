@@ -168,6 +168,14 @@ impl GitRepoRepository for GitRepoRepo {
         Ok(())
     }
 
+    async fn remove_all_dock_associations(&self, repo_id: &str) -> Result<(), DbError> {
+        dock_repository::Entity::delete_many()
+            .filter(dock_repository::Column::RepoId.eq(repo_id))
+            .exec(&self.db)
+            .await?;
+        Ok(())
+    }
+
     async fn update_platform(&self, id: &str, platform: &str) -> Result<(), DbError> {
         use sea_orm::sea_query::Expr;
         git_repository::Entity::update_many()

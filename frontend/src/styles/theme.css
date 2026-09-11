@@ -314,11 +314,21 @@ body {
   pointer-events: none;
 }
 
+/* ── Repository list toolbar ── */
+.repo-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
 /* ── Repository list (Vercel data table pattern) ── */
 .repo-table {
   width: 100%;
   border-collapse: collapse;
 }
+
+tr.repo-row:hover .repo-actions { opacity: 1; }
 
 .repo-table th {
   text-align: left;
