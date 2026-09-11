@@ -97,6 +97,7 @@ mod tests {
             auto_start: None,
             api_quota_threshold: 5,
             disk_space_threshold_gb: 1,
+            default_landing_page: None,
         };
 
         let settings_arc = Arc::new(RwLock::new(settings));
@@ -148,6 +149,8 @@ mod tests {
             platform_registry,
             platform_token_repo,
             gitlab_instances: Vec::new(),
+            storage_stats_cache: Arc::new(std::sync::Mutex::new(None)),
+            storage_overview_cache: Arc::new(std::sync::Mutex::new(None)),
         };
 
         (state, db)
