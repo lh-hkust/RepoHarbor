@@ -8,7 +8,7 @@ import type {
   StorageStats, StorageAnalysisResponse,
   StorageOverview, StorageTrendPoint, StorageByPlatformItem, StorageTopRepoItem,
   DockListItem, RepositoryListItem,
-  DiskUsageResponse,
+  DiskUsageResponse, DeletePreview,
   DashboardSummary,
 } from './domain';
 
@@ -62,7 +62,10 @@ export const api = {
   createRepository: (url: string) =>
     req<GitRepository>('/repositories', { method: 'POST', body: JSON.stringify({ url }) }),
   getRepository: (id: string) => req<GitRepository>(`/repositories/${id}`),
-  deleteRepository: (id: string) => req(`/repositories/${id}`, { method: 'DELETE' }),
+  deleteRepository: (id: string, deleteFiles?: boolean) =>
+    req(`/repositories/${id}?${deleteFiles ? 'delete_files=true' : ''}`, { method: 'DELETE' }),
+  getDeletePreview: (repoId: string) =>
+    req<DeletePreview>(`/repositories/${repoId}/delete-preview`),
 
   // Dock-Repository association
   addRepoToDock: (dockId: string, repoId: string, createDefaultSyncItems?: boolean) =>

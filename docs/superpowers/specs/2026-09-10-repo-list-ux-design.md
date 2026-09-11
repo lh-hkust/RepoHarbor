@@ -1,3 +1,11 @@
+---
+comet_change: repo-list-ux
+role: technical-design
+canonical_spec: openspec
+archived-with: 2026-09-11-repo-list-ux
+status: final
+---
+
 # Design: Repository List UX Optimization
 
 **Change ID:** `repo-list-ux`
