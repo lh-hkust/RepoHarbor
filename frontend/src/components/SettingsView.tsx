@@ -527,7 +527,6 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                     <option value="repositories">{t('navRepositories')}</option>
                     <option value="tasks">{t('navTasks')}</option>
                     <option value="settings">{t('navSettings')}</option>
-                    <option value="storage-stats">{t('navStorageStats')}</option>
                   </select>
                 </div>
               </div>
