@@ -19,10 +19,11 @@
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| `GET` | `/api/repositories` | 列出所有仓库（可选: `?dock_id=...`） |
+| `GET` | `/api/repositories` | 列出所有仓库（可选: `?dock_id=...`）。返回聚合字段：`sync_item_count`、`dock_names`、`aggregated_status`、`has_dirty_items` |
 | `POST` | `/api/repositories` | 从 URL 创建仓库（body: `{ "url": "https://github.com/owner/repo" }`） |
 | `GET` | `/api/repositories/:id` | 获取仓库详情 |
-| `DELETE` | `/api/repositories/:id` | 删除仓库 |
+| `GET` | `/api/repositories/:id/delete-preview` | 预览仓库删除影响。返回将被级联删除的 sync_items、sync_tasks、dock_repository 关联记录及本地文件列表 |
+| `DELETE` | `/api/repositories/:id` | 删除仓库。级联删除关联的 sync_items、sync_tasks、dock_repository 记录及仓库本身。可选 `?delete_files=true` 同时删除本地已同步的文件 |
 
 ## 同步项 (Sync Items)
 
@@ -31,7 +32,7 @@
 | `POST` | `/api/sync-items` | 创建同步项（body: `{ "repo_id", "dock_id", "item_type", "branch", "source_path" }`） |
 | `GET` | `/api/sync-items` | 列出同步项（query: `?dock_id=&repo_id=&status=`） |
 | `GET` | `/api/sync-items/:id` | 获取同步项详情 |
-| `PATCH` | `/api/sync-items/:id` | 更新同步项（mirror, proxy, exclude_patterns, branch, release_filter, local_path_override, sync_frequency） |
+| `PATCH` | `/api/sync-items/:id` | 更新同步项（mirror, proxy, exclude_patterns, branch, release_filter, local_path_override, sync_frequency, paused） |
 | `DELETE` | `/api/sync-items/:id` | 删除同步项 |
 | `POST` | `/api/sync-items/:id/move` | 移动同步项到其他渡口（body: `{ "target_dock_id", "move_files": bool }`） |
 

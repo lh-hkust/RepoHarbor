@@ -1,0 +1,16 @@
+{
+  "change": "repo-list-ux",
+  "phase": "design",
+  "mode": "compact",
+  "canonical_spec": "openspec",
+  "generated_by": "comet-handoff.sh",
+  "context_hash": "af558d94a29225d78dfba04f32fcd8f8d43d9310312b581d64a68fe9d9657cbb",
+  "files": [
+    { "path": "openspec/changes/repo-list-ux/proposal.md", "sha256": "f988584a647fdeff94b995f42ca0a39e28f5db1b803fbfa3801310d025740594" },
+    { "path": "openspec/changes/repo-list-ux/design.md", "sha256": "d0f6f6dd2b096875af307f48f186f00853cab50ee9f689bc855f9ce965b3862a" },
+    { "path": "openspec/changes/repo-list-ux/tasks.md", "sha256": "48617516b49c69b7e51933477a6da1bec8a32c66937aa5976d19814860900af7" },
+    { "path": "openspec/changes/repo-list-ux/specs/repo-list-ux/spec.md", "sha256": "e73be2e7894f88d39080351f7e68ff93b2c6a65ad484d70049a864e25858e46d" },
+    { "path": "openspec/changes/repo-list-ux/specs/rest-api/spec.md", "sha256": "ecc4ee26405088493487d005950dcedb591188bbabb808d30e5ad846be9bb2bf" },
+    { "path": "openspec/changes/repo-list-ux/specs/sync-item-management/spec.md", "sha256": "6bbe8a95216206f3558eeabe487b5f8a1318714ab6d2fa0f02e5f7a4169da17a" }
+  ]
+}

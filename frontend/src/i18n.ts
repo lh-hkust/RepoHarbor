@@ -420,6 +420,7 @@ export const translations = {
     // Storage dashboard tabs
     storageTabOverview: 'Overview',
     storageTabTrend: 'Trend',
+    storageTabPlatform: 'Platform',
     storageDockPathSize: 'Dock Path Size',
     storageSyncItemsSize: 'Sync Items Size',
     storageTotalRepos: 'Total Repos',
@@ -470,6 +471,23 @@ export const translations = {
     storagePlatformTitle: 'Storage by Platform',
     storageRankingTitle: 'Top Repositories',
     storagePlatformClickHint: 'Click a platform to see repositories',
+
+    // Repository list UX
+    allDocks: 'All Docks',
+    syncItemCount: '{count} items',
+    syncHistory: 'Sync History',
+    sizeBreakdown: 'Size Breakdown',
+    syncAll: 'Sync All',
+    stopAll: 'Stop All',
+    pauseSchedule: 'Pause Schedule',
+    resumeSchedule: 'Resume Schedule',
+    paused: 'Paused',
+    deleteRepository: 'Delete Repository',
+    deleteRepoWarning: 'This will delete:',
+    syncItemsCount: '{count} sync items',
+    taskRecordsCount: '{count} task records',
+    configChanged: 'Config Changed',
+    total: 'Total',
 
     // Dashboard
     dashboardTitle: 'Dashboard',
@@ -945,6 +963,7 @@ export const translations = {
     // 存储看板标签页
     storageTabOverview: '概览',
     storageTabTrend: '趋势',
+    storageTabPlatform: '平台',
     storageDockPathSize: 'Dock 路径占用',
     storageSyncItemsSize: '同步项占用',
     storageTotalRepos: '仓库总数',
@@ -995,6 +1014,23 @@ export const translations = {
     storagePlatformTitle: '按平台统计',
     storageRankingTitle: '仓库排行',
     storagePlatformClickHint: '点击平台查看仓库',
+
+    // 仓库列表 UX
+    allDocks: '全部渡口',
+    syncItemCount: '{count} 项',
+    syncHistory: '同步历史',
+    sizeBreakdown: '大小明细',
+    syncAll: '立即同步',
+    stopAll: '停止同步',
+    pauseSchedule: '暂停调度',
+    resumeSchedule: '恢复调度',
+    paused: '已暂停',
+    deleteRepository: '删除仓库',
+    deleteRepoWarning: '将删除以下内容：',
+    syncItemsCount: '{count} 个同步项',
+    taskRecordsCount: '{count} 条任务记录',
+    configChanged: '配置已变更',
+    total: '总计',
 
     // 概览
     dashboardTitle: '概览',
