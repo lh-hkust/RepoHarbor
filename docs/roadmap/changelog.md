@@ -9,3 +9,4 @@
 | **P1** | A3 | 命名策略校验 | 2.85 | 路径分隔符规范化；长度限制；未知变量警告+实时预览 |
 | **P1** | #5 | 设置页 `scheduled_checksum_action` | 2.90 | 设置 > 程序标签页下拉选择器 |
 | **P2** | C2a | Release 资产命名模式匹配 — 规则引擎 | 2.55 | 规则引擎（扩展名+关键词+架构别名表）；`POST /api/releases/classify` |
+| **P1** | repo-list-ux | 仓库列表 UX 重设计 | — | 五列聚合表格（平台徽标、名称、所有者、同步项数、渡口名称、聚合状态、大小）；悬停操作按钮（同步/停止、暂停/恢复、删除）；点击热区（仓库名→抽屉、状态→弹窗、大小→弹窗）；删除确认弹窗含级联影响预览；`GET /api/repositories/:id/delete-preview`；`DELETE /api/repositories/:id` 级联删除（sync_items、sync_tasks、dock_repository、本地文件 `?delete_files=true`）；`GET /api/repositories` 聚合字段（`sync_item_count`、`dock_names`、`aggregated_status`、`has_dirty_items`）；SyncItem `paused` 字段与调度器跳过逻辑 |

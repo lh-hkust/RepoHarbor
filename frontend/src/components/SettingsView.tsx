@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useParams, Navigate, NavLink } from 'react-router-dom';
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
 import type { Settings, Dock, DockEditPreview, LogCleanupFilter, PlatformQuota, Platform } from '../domain';
@@ -10,7 +11,9 @@ type Tab = 'program' | 'docks' | 'appearance' | 'advanced' | 'logs';
 
 export function SettingsView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'error' }) => void }) {
   const { t, refresh, docks, setLang, schedulerStatus, refreshScheduler } = useConfig();
-  const [tab, setTab] = useState<Tab>('program');
+  const { tab } = useParams<{ tab: string }>();
+  const validTabs: Tab[] = ['program', 'docks', 'appearance', 'advanced', 'logs'];
+  const currentTab: Tab = validTabs.includes(tab as Tab) ? (tab as Tab) : 'program';
   const [settings, setSettings] = useState<Settings | null>(null);
   const [saving, setSaving] = useState(false);
   const [showFolderPicker, setShowFolderPicker] = useState(false);
@@ -484,7 +487,11 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     }
   };
 
-  if (!settings) return <div className="main-body">Loading...</div>;
+  if (tab && !validTabs.includes(tab as Tab)) {
+    return <Navigate to="/settings/program" replace />;
+  }
+
+  if (!settings) return <div className="main-body">{t('loading')}</div>;
 
   return (
     <>
@@ -494,15 +501,15 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
 
       <div className="main-body">
         <div className="settings-tabs">
-          <button className={`settings-tab ${tab === 'program' ? 'active' : ''}`} onClick={() => setTab('program')}>{t('settingsProgram')}</button>
-          <button className={`settings-tab ${tab === 'docks' ? 'active' : ''}`} onClick={() => setTab('docks')}>{t('settingsDocks')}</button>
-          <button className={`settings-tab ${tab === 'appearance' ? 'active' : ''}`} onClick={() => setTab('appearance')}>{t('settingsAppearance')}</button>
-          <button className={`settings-tab ${tab === 'advanced' ? 'active' : ''}`} onClick={() => setTab('advanced')}>{t('settingsAdvanced')}</button>
-          <button className={`settings-tab ${tab === 'logs' ? 'active' : ''}`} onClick={() => setTab('logs')}>{t('settingsLogs')}</button>
+          <NavLink to="/settings/program" className={({ isActive }) => `settings-tab ${isActive ? 'active' : ''}`}>{t('settingsProgram')}</NavLink>
+          <NavLink to="/settings/docks" className={({ isActive }) => `settings-tab ${isActive ? 'active' : ''}`}>{t('settingsDocks')}</NavLink>
+          <NavLink to="/settings/appearance" className={({ isActive }) => `settings-tab ${isActive ? 'active' : ''}`}>{t('settingsAppearance')}</NavLink>
+          <NavLink to="/settings/advanced" className={({ isActive }) => `settings-tab ${isActive ? 'active' : ''}`}>{t('settingsAdvanced')}</NavLink>
+          <NavLink to="/settings/logs" className={({ isActive }) => `settings-tab ${isActive ? 'active' : ''}`}>{t('settingsLogs')}</NavLink>
         </div>
 
         <div className="settings-section">
-          {tab === 'program' && (
+          {currentTab === 'program' && (
             <div className="flex-col" style={{ gap: 'var(--space-4)' }}>
               <div>
                 <h4 className="mb-4" style={{ fontSize: 'var(--font-size-sm)', fontWeight: 600, color: 'var(--text-secondary)' }}>{t('tierInstant')}</h4>
@@ -512,6 +519,15 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                     <input type="checkbox" checked={settings.auto_start} onChange={handleAutoStartToggle} />
                     <span className="toggle-slider" />
                   </label>
+                </div>
+                <div className="form-row">
+                  <label className="form-label">{t('settingsDefaultLandingPage')}</label>
+                  <select className="select" value={settings.default_landing_page || 'dashboard'} onChange={e => handleInstantSave('default_landing_page', e.target.value)}>
+                    <option value="dashboard">{t('navDashboard')}</option>
+                    <option value="repositories">{t('navRepositories')}</option>
+                    <option value="tasks">{t('navTasks')}</option>
+                    <option value="settings">{t('navSettings')}</option>
+                  </select>
                 </div>
               </div>
 
@@ -661,7 +677,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             </div>
           )}
 
-          {tab === 'docks' && (
+          {currentTab === 'docks' && (
             <div>
               {docks.map(dock => (
                 <div key={dock.id} className="dock-row">
@@ -740,7 +756,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             </div>
           )}
 
-          {tab === 'appearance' && (
+          {currentTab === 'appearance' && (
             <div className="flex-col" style={{ gap: 'var(--space-4)' }}>
               <div className="form-row">
                 <label className="form-label">{t('theme')}</label>
@@ -768,7 +784,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             </div>
           )}
 
-          {tab === 'advanced' && (
+          {currentTab === 'advanced' && (
             <div className="flex-col" style={{ gap: 'var(--space-4)' }}>
               <div>
                 <h4 className="mb-4" style={{ fontSize: 'var(--font-size-sm)', fontWeight: 600, color: 'var(--text-secondary)' }}>{t('llmSettings')}</h4>
@@ -812,7 +828,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             </div>
           )}
 
-          {tab === 'logs' && (
+          {currentTab === 'logs' && (
             <div className="flex-col" style={{ gap: 'var(--space-4)' }}>
               <div>
                 <h4 className="mb-4" style={{ fontSize: 'var(--font-size-sm)', fontWeight: 600, color: 'var(--text-secondary)' }}>{t('logPreviewCleanup')}</h4>
