@@ -120,7 +120,9 @@ export interface Settings {
   scheduled_checksum_action: string | null;
   listen_port: number | null;
   auto_start: boolean;
+  api_quota_threshold: number;
   disk_space_threshold_gb: number;
+  default_landing_page?: string;
 }
 export type ChangeKind = 'Add' | 'Modify' | 'Delete'
 export interface PreviewChange { path: string; kind: ChangeKind }
@@ -424,4 +426,10 @@ export interface DeletePreview {
   sync_item_count: number;
   task_count: number;
   total_size: number;
+}
+
+export interface DashboardSummary {
+  status_counts: { total: number; success: number; failed: number; in_progress: number };
+  recent_tasks: { task_id: string; status: string; repo_name: string; executed_at: string }[];
+  storage_summary: { total_size: number; per_platform: { platform: string; size: number; percentage: number }[] };
 }
