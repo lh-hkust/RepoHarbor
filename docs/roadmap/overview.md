@@ -22,11 +22,20 @@ Release OS/架构多选 UI，路径选择器，非空目录警告，命名策略
 
 存储概览（磁盘使用环形图、渡口/仓库/文件统计卡片、渡口卡片含路径大小不一致警告、缓存目录卡片），仓库排名（搜索/平台筛选/排序/数量限制/分页），存储趋势（AreaChart 双系列面积图、Okabe-Ito 色盲安全调色板、异常点标记、时间范围选择、增长率计算），平台分析（BarChart 柱状图、平台表格、点击展开仓库列表），存储快照触发，暗色/亮色主题适配，中英文国际化，可访问性（role/aria-label），recharts 图表库集成，useContainerWidth 自适应宽度 hook。
 
+### 仓库列表 UX 重设计（Phase 3.3）
+
+五列聚合表格（平台徽标、名称、所有者、同步项数、渡口名称、聚合状态、大小），悬停操作按钮（同步/停止、暂停/恢复、删除），点击热区（仓库名→抽屉、状态→弹窗、大小→弹窗），删除确认弹窗含级联影响预览，`GET /api/repositories/:id/delete-preview` 端点，`DELETE /api/repositories/:id` 级联删除（sync_items、sync_tasks、dock_repository、本地文件 `?delete_files=true`），`GET /api/repositories` 聚合字段（`sync_item_count`、`dock_names`、`aggregated_status`、`has_dirty_items`），SyncItem `paused` 字段与调度器跳过逻辑。
+
 ## 活跃优化项
 
 | 优先级 | ID | 项目 | 状态 | 说明 |
 |--------|----|----|------|------|
 | **P2** | C2b | Release 资产命名模式匹配 — LLM 兜底 | 阻塞于 Phase 4 | 依赖 Phase 4（LLM Intelligence）完成 |
+| **P2** | SD-1 | 存储仪表盘活动流标签页 | 待提案 | 新增 Activity Tab，实时展示推送/拉取/GC 事件，复用 SSE 模式 |
+| **P2** | SD-2 | 侧边栏响应式收起与移动端适配 | 待提案 | 固定 240px 侧边栏改为响应式，窄屏自动收起 |
+| **P2** | SD-3 | 本地 Web 字体打包 | 待提案 | 打包 Inter + Geist Mono woff2 字体，保持离线可用 |
+| **P2** | SD-4 | 存储配额告警仪表盘集成 | 待提案 | 复用 QuotaTracker 基础设施，仪表盘展示各渡口配额状态 |
+| **P2** | SD-5 | 存储快照对比视图 | 待提案 | 选择两个历史快照日期，展示各渡口存储变化 |
 
 ## 未来规划
 

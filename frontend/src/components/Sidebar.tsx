@@ -1,8 +1,11 @@
+import { NavLink, useLocation } from 'react-router-dom';
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
 
 export function Sidebar() {
-  const { t, lang, setLang, view, setView, settings, docks, refresh, schedulerStatus, refreshScheduler } = useConfig();
+  const { t, lang, setLang, settings, docks, refresh, schedulerStatus, refreshScheduler } = useConfig();
+  const location = useLocation();
+  const isReposRoute = location.pathname.startsWith('/repositories');
 
   const toggleTheme = async () => {
     const current = document.documentElement.getAttribute('data-theme');
@@ -56,34 +59,34 @@ export function Sidebar() {
       </div>
 
       <nav className="sidebar-nav">
-        <button className={`nav-item ${view === 'repositories' ? 'active' : ''}`} onClick={() => setView('repositories')}>
+        <NavLink to="/dashboard" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
+          <svg className="nav-icon" viewBox="0 0 16 16" fill="currentColor">
+            <path d="M1 3.5A1.5 1.5 0 012.5 2h11A1.5 1.5 0 0115 3.5v9a1.5 1.5 0 01-1.5 1.5h-11A1.5 1.5 0 011 12.5v-9zm1.5 0v9h11v-9h-11zM3 5h3v3H3V5zm0 4h3v3H3V9zm4 0h6v3H7V9zm0-4h6v3H7V5z" />
+          </svg>
+          {t('navDashboard')}
+        </NavLink>
+        <NavLink to="/repositories" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
           <svg className="nav-icon" viewBox="0 0 16 16" fill="currentColor">
             <path d="M2 2.5A2.5 2.5 0 014.5 0h7A2.5 2.5 0 0114 2.5v11.25a.75.75 0 01-1.05.68L8 12.5l-4.95 1.93A.75.75 0 012 13.75V2.5z" />
           </svg>
           {t('navRepositories')}
-        </button>
-        <button className={`nav-item ${view === 'tasks' ? 'active' : ''}`} onClick={() => setView('tasks')}>
+        </NavLink>
+        <NavLink to="/tasks" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
           <svg className="nav-icon" viewBox="0 0 16 16" fill="currentColor">
             <path d="M1.5 8a6.5 6.5 0 1113 0 6.5 6.5 0 01-13 0zM8 3a5 5 0 100 10A5 5 0 008 3z" />
             <path d="M7.25 1.5h1.5v3h-1.5v-3zM7.25 11.5h1.5v3h-1.5v-3zM1.5 7.25h3v1.5h-3v-1.5zM11.5 7.25h3v1.5h-3v-1.5z" />
           </svg>
           {t('navTasks')}
-        </button>
-        <button className={`nav-item ${view === 'settings' ? 'active' : ''}`} onClick={() => setView('settings')}>
+        </NavLink>
+        <NavLink to="/settings" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
           <svg className="nav-icon" viewBox="0 0 16 16" fill="currentColor">
             <path d="M8 4.754a3.246 3.246 0 100 6.492 3.246 3.246 0 000-6.492zM5.754 8a2.246 2.246 0 114.492 0 2.246 2.246 0 01-4.492 0z" />
             <path d="M9.796 1.343c-.527-1.79-3.065-1.79-3.592 0l-.094.319a.873.873 0 01-1.255.52l-.292-.16c-1.64-.892-3.43.902-2.54 2.541l.159.292a.873.873 0 01-.52 1.255l-.319.094c-1.79.527-1.79 3.065 0 3.592l.319.094a.873.873 0 01.52 1.255l-.16.292c-.892 1.64.902 3.43 2.541 2.54l.292-.159a.873.873 0 011.255.52l.094.319c.527 1.79 3.065 1.79 3.592 0l.094-.319a.873.873 0 011.255-.52l.292.16c1.64.892 3.43-.902 2.54-2.541l-.159-.292a.873.873 0 01.52-1.255l.319-.094c1.79-.527 1.79-3.065 0-3.592l-.319-.094a.873.873 0 01-.52-1.255l.16-.292c.892-1.64-.902-3.43-2.541-2.54l-.292.159a.873.873 0 01-1.255-.52l-.094-.319z" />
           </svg>
           {t('navSettings')}
-        </button>
-        <button className={`nav-item ${view === 'storage-stats' ? 'active' : ''}`} onClick={() => setView('storage-stats')}>
-          <svg className="nav-icon" viewBox="0 0 16 16" fill="currentColor">
-            <path d="M1 3.5A1.5 1.5 0 012.5 2h11A1.5 1.5 0 0115 3.5v9a1.5 1.5 0 01-1.5 1.5h-11A1.5 1.5 0 011 12.5v-9zm1.5 0v9h11v-9h-11zM3 5h3v3H3V5zm0 4h3v3H3V9zm4 0h6v3H7V9zm0-4h6v3H7V5z" />
-          </svg>
-          {t('navStorageStats')}
-        </button>
+        </NavLink>
 
-        {view === 'repositories' && docks.length > 0 && (
+        {isReposRoute && docks.length > 0 && (
           <div className="sidebar-docks">
             <div className="sidebar-docks-title">{t('docksSection')}</div>
             {docks.map(d => (
@@ -109,7 +112,7 @@ export function Sidebar() {
             <span>{t('schedulerItemsScheduled').replace('{count}', String(schedulerStatus.items_with_schedule))}</span>
           </button>
         )}
-        <button className="lang-toggle" onClick={() => setLang(lang === 'en' ? 'zh' : 'en')} title={lang === 'en' ? '切换到中文' : 'Switch to English'}>
+        <button className="lang-toggle" onClick={() => setLang(lang === 'en' ? 'zh' : 'en')} title={lang === 'en' ? t('switchToChinese') : t('switchToEnglish')}>
           <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" style={{ flexShrink: 0 }}>
             <path d="M8 0a8 8 0 100 16A8 8 0 008 0zM1.5 8a6.5 6.5 0 1113 0 6.5 6.5 0 01-13 0z" />
             <path d="M8 1.5c-1.7 0-3.2 2.3-3.5 5.5h7C11.2 3.8 9.7 1.5 8 1.5zm-3.5 7c.3 3.2 1.8 5.5 3.5 5.5s3.2-2.3 3.5-5.5h-7z" />
