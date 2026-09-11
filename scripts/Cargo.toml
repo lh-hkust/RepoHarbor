@@ -1,0 +1,15 @@
+[package]
+name = "generate-mock-trend"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "generate-mock-trend"
+path = "generate-mock-trend.rs"
+
+[dependencies]
+tokio = { workspace = true }
+sea-orm = { workspace = true }
+chrono = { workspace = true }
+rand = "0.8"
+clap = { version = "4", features = ["derive"] }

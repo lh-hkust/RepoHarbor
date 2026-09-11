@@ -1072,7 +1072,7 @@ impl InMemoryTaskManagerRef {
         });
 
         let scan_dir = dest_dir.clone();
-        let (_, size) = tokio::task::spawn_blocking(move || {
+        let (files, size) = tokio::task::spawn_blocking(move || {
             crate::paths::count_files_and_size_unbounded(&scan_dir)
         })
         .await
@@ -1081,6 +1081,9 @@ impl InMemoryTaskManagerRef {
         let _ = item_db
             .update_status(item_id, "success", Some(&commit), Some(size as i64))
             .await;
+        if let Err(e) = self.dock_repo.update_path_size(&item.dock_id, size as i64, files as i64).await {
+            tracing::warn!("Failed to update path_size for dock {}: {e}", item.dock_id);
+        }
         Ok(result)
     }
 
