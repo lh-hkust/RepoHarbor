@@ -1,24 +1,22 @@
-# SDD Progress Ledger — storage-dashboard-ux-refinement
+# SDD Progress Ledger — repo-list-ux
 
 ## Tasks
 
-- [ ] Task 1: DB Migration — docks 表新增预计算字段
-- [ ] Task 2: DockRepository trait 新增 update_path_size 方法
-- [ ] Task 3: 同步任务完成回调中复用已有调用写入 DB
-- [ ] Task 4: dock 创建/修改 API 中触发异步预计算
-- [ ] Task 5: 修改 stats API 从 DB 读取 + 同步阻塞回退 + data_source 字段
-- [ ] Task 6: 独立脚本 generate-mock-trend
-- [ ] Task 7: 前端 Tab 合并 + 6 section 布局
-- [ ] Task 8: 下钻数据 + 空状态
-- [ ] Task 9: i18n 翻译键
-- [ ] Task 10: 图表 useContainerWidth + position:relative
-- [ ] Task 11: 平台分布堆叠柱状图
-- [ ] Task 12: 全局统一圆角
-- [ ] Task 13: 趋势 Tab 范围选择器 + 双面积图
-- [ ] Task 14: 趋势 Tab 绝对值明细 + 模拟数据标签
-- [ ] Task 15: 布局密度 + 刷新按钮
-- [ ] Task 16: 集成验证
+- [x] Task 1: Add paused field to SyncItem model and database (commit e4e5bbf, 3 tests pass)
+- [x] Task 2: Add aggregated fields to RepositoryListItem (commit f8350ac, 7 tests pass)
+- [x] Task 3: Add delete-preview endpoint and enhance cascade delete (commit c46e5a5, 1 test pass)
+- [x] Task 4: Update frontend types and API functions (commit f2dfbf7)
+- [x] Task 5: Add i18n keys (commit b247ac0, fixed duplicate storageProgramDataSize)
+- [x] Task 6: Create RepoToolbar component (commit 1ee8929)
+- [x] Task 7: Create StatusPopover and SizePopover components (commit 1ee8929)
+- [x] Task 8: Create RepoDeleteModal component (commit 37a82ef)
+- [x] Task 9: Create RepoRow component with hot zones and action buttons (commit 56d8b62, 131 lines)
+- [x] Task 10: Create RepoTable component (commit 5bcc121, 68 lines)
+- [x] Task 11: Refactor RepositoryView to use new components (commit ed997e2, 713 lines, down from 783)
+- [x] Task 12: Implement action button behaviors (commit ec82008, tsc + vite build pass)
+- [x] Task 13: Backend build verification (commit 98ecf0e, cargo build pass, 175+66 tests pass, 1 pre-existing env failure)
+- [x] Task 14: Frontend build verification (tsc 0 errors, vite build pass)
 
 ## Completed:
 
-(none yet)
+All 14 tasks completed. Change archived on 2026-09-11.

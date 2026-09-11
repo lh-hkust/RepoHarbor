@@ -4,7 +4,11 @@ use axum::{
     extract::{Path, Query, State},
     Json,
 };
-use repoharbor_core::models::*;
+use repoharbor_core::models::{self, *};
+use repoharbor_core::paths;
+use repoharbor_core::repository::{
+    DockRepository, GitRepoRepository, SyncItemRepository, SyncTaskRepository,
+};
 use serde::Deserialize;
 use std::sync::Arc;
 
@@ -43,12 +47,12 @@ pub async fn list_repositories(
     } else {
         db.list().await?
     };
-    let sizes = state.sync_item_repo.get_repo_sizes().await?;
+    let summaries = state.sync_item_repo.get_repo_summaries().await?;
 
     let mut items: Vec<RepositoryListItem> = repos
         .into_iter()
         .map(|repo| {
-            let total_size = *sizes.get(&repo.id).unwrap_or(&0);
+            let s = summaries.get(&repo.id).cloned().unwrap_or_default();
             RepositoryListItem {
                 id: repo.id,
                 url: repo.url,
@@ -59,7 +63,11 @@ pub async fn list_repositories(
                 repo_created_at: repo.repo_created_at,
                 repo_updated_at: repo.repo_updated_at,
                 created_at: repo.created_at,
-                total_size,
+                total_size: s.total_size,
+                sync_item_count: s.sync_item_count,
+                dock_names: s.dock_names,
+                aggregated_status: models::compute_aggregated_status(&s.item_statuses),
+                has_dirty_items: s.has_dirty_items,
             }
         })
         .collect();
@@ -98,8 +106,121 @@ pub async fn get_repository(
 pub async fn delete_repository(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
+    Query(q): Query<DeleteRepoQuery>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let db = &*state.git_repo;
-    db.delete(&id).await?;
-    Ok(Json(serde_json::json!({"status": "ok"})))
+    let sync_item_repo = &*state.sync_item_repo;
+    let task_repo = &*state.sync_task_repo;
+    let repo_db = &*state.git_repo;
+    let dock_db = &*state.dock_repo;
+    let task_mgr = &state.task_manager;
+
+    repo_db.get(&id).await?.ok_or_else(|| {
+        ApiError::NotFound(format!("Repository {} not found", id))
+    })?;
+
+    let items = SyncItemRepository::list(
+        sync_item_repo,
+        ItemFilter {
+            repo_id: Some(id.clone()),
+            ..Default::default()
+        },
+    )
+    .await?;
+
+    for item in &items {
+        if task_mgr.is_item_running(&item.id).await {
+            return Err(ApiError::Conflict(
+                "Cannot delete: sync tasks are still running".into(),
+            ));
+        }
+    }
+
+    let mut deleted_files = 0u64;
+    if q.delete_files.unwrap_or(false) {
+        for item in &items {
+            let dock = DockRepository::get(dock_db, &item.dock_id)
+                .await
+                .ok()
+                .flatten();
+            let repo = GitRepoRepository::get(repo_db, &item.repo_id)
+                .await
+                .ok()
+                .flatten();
+            if let (Some(dock), Some(repo)) = (dock, repo) {
+                let path = paths::resolve_dest_path(&dock, &repo, item);
+                if path.exists() {
+                    if std::fs::remove_dir_all(&path).is_ok() {
+                        deleted_files += 1;
+                    }
+                }
+            }
+        }
+    }
+
+    let mut deleted_tasks = 0u64;
+    for item in &items {
+        deleted_tasks += SyncTaskRepository::delete_by_item(task_repo, &item.id)
+            .await
+            .unwrap_or(0);
+    }
+
+    let deleted_items = SyncItemRepository::delete_by_repo(sync_item_repo, &id)
+        .await
+        .unwrap_or(0);
+
+    GitRepoRepository::remove_all_dock_associations(repo_db, &id)
+        .await
+        .ok();
+
+    repo_db.delete(&id).await?;
+
+    Ok(Json(serde_json::json!({
+        "success": true,
+        "deleted_items": deleted_items,
+        "deleted_tasks": deleted_tasks,
+        "deleted_files": deleted_files,
+    })))
+}
+
+#[derive(Deserialize)]
+pub struct DeleteRepoQuery {
+    pub delete_files: Option<bool>,
+}
+
+pub async fn delete_preview(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let sync_item_repo = &*state.sync_item_repo;
+    let task_repo = &*state.sync_task_repo;
+    let repo_db = &*state.git_repo;
+
+    repo_db.get(&id).await?.ok_or_else(|| {
+        ApiError::NotFound(format!("Repository {} not found", id))
+    })?;
+
+    let items = SyncItemRepository::list(
+        sync_item_repo,
+        ItemFilter {
+            repo_id: Some(id.clone()),
+            ..Default::default()
+        },
+    )
+    .await?;
+
+    let sync_item_count = items.len() as i64;
+    let total_size: i64 = items.iter().map(|i| i.storage_size).sum();
+
+    let mut task_count = 0i64;
+    for item in &items {
+        task_count += SyncTaskRepository::count_by_item(task_repo, &item.id)
+            .await
+            .unwrap_or(0);
+    }
+
+    Ok(Json(serde_json::json!({
+        "sync_item_count": sync_item_count,
+        "task_count": task_count,
+        "total_size": total_size,
+    })))
 }
