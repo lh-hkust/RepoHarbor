@@ -47,6 +47,7 @@ pub struct StorageStatsResponse {
     pub cache_size: u64,
     pub docks: Vec<DockStorageStats>,
     pub scanned_at: String,
+    pub data_source: String,
 }
 
 #[derive(Deserialize)]
@@ -77,10 +78,26 @@ pub async fn get_storage_stats(
             .max()
             .map(|dt| dt.to_rfc3339());
 
-        let dock_path = PathBuf::from(&dock.root_path);
-        let (files_count, total_size) = tokio::task::spawn_blocking(move || {
-            paths::count_files_and_size_unbounded(&dock_path)
-        }).await.unwrap_or((0, 0));
+        let (files_count, total_size, data_source) =
+            if let (Some(ps), Some(fc)) = (dock.path_size, dock.path_files_count) {
+                if ps > 0 {
+                    (fc as u64, ps as u64, "db".to_string())
+                } else {
+                    let dock_path = PathBuf::from(&dock.root_path);
+                    let (f, s) = tokio::task::spawn_blocking(move || {
+                        paths::count_files_and_size_unbounded(&dock_path)
+                    }).await.unwrap_or((0, 0));
+                    let _ = state.dock_repo.update_path_size(&dock.id, s as i64, f as i64).await;
+                    (f, s, "fallback".to_string())
+                }
+            } else {
+                let dock_path = PathBuf::from(&dock.root_path);
+                let (f, s) = tokio::task::spawn_blocking(move || {
+                    paths::count_files_and_size_unbounded(&dock_path)
+                }).await.unwrap_or((0, 0));
+                let _ = state.dock_repo.update_path_size(&dock.id, s as i64, f as i64).await;
+                (f, s, "fallback".to_string())
+            };
 
         let breakdown = state.sync_item_repo.get_storage_breakdown(Some(&dock_id)).await?;
 
@@ -114,6 +131,7 @@ pub async fn get_storage_stats(
             cache_size: 0,
             docks: vec![dock_stats],
             scanned_at: Utc::now().to_rfc3339(),
+            data_source,
         }));
     }
 
@@ -121,18 +139,7 @@ pub async fn get_storage_stats(
     let mut total_files = 0u64;
     let mut total_size = 0u64;
     let mut total_sync_items = 0i64;
-
-    let mut file_count_tasks = tokio::task::JoinSet::new();
-    for dock in &docks {
-        let dock_path = PathBuf::from(&dock.root_path);
-        file_count_tasks.spawn(async move {
-            paths::count_files_and_size_unbounded(&dock_path)
-        });
-    }
-    let mut file_counts: Vec<(u64, u64)> = Vec::new();
-    while let Some(res) = file_count_tasks.join_next().await {
-        file_counts.push(res.unwrap_or((0u64, 0u64)));
-    }
+    let mut data_source = "db".to_string();
 
     for (i, dock) in docks.iter().enumerate() {
         let sync_items_count = state.sync_item_repo.count_by_dock(&dock.id).await?;
@@ -147,7 +154,32 @@ pub async fn get_storage_stats(
             .max()
             .map(|dt| dt.to_rfc3339());
 
-        let (files_count, size) = file_counts.get(i).copied().unwrap_or((0, 0));
+        let (files_count, size) =
+            if let (Some(ps), Some(fc)) = (dock.path_size, dock.path_files_count) {
+                if ps > 0 {
+                    (fc as u64, ps as u64)
+                } else {
+                    let dock_path = PathBuf::from(&dock.root_path);
+                    let (f, s) = tokio::task::spawn_blocking(move || {
+                        paths::count_files_and_size_unbounded(&dock_path)
+                    }).await.unwrap_or((0, 0));
+                    if let Err(e) = state.dock_repo.update_path_size(&dock.id, s as i64, f as i64).await {
+                        tracing::warn!("Failed to update path_size for dock {}: {e}", dock.id);
+                    }
+                    data_source = "fallback".to_string();
+                    (f, s)
+                }
+            } else {
+                let dock_path = PathBuf::from(&dock.root_path);
+                let (f, s) = tokio::task::spawn_blocking(move || {
+                    paths::count_files_and_size_unbounded(&dock_path)
+                }).await.unwrap_or((0, 0));
+                if let Err(e) = state.dock_repo.update_path_size(&dock.id, s as i64, f as i64).await {
+                    tracing::warn!("Failed to update path_size for dock {}: {e}", dock.id);
+                }
+                data_source = "fallback".to_string();
+                (f, s)
+            };
 
         let dock_breakdown = state.sync_item_repo.get_storage_breakdown(Some(&dock.id)).await?;
 
@@ -193,6 +225,7 @@ pub async fn get_storage_stats(
         cache_size,
         docks: dock_stats_list,
         scanned_at: Utc::now().to_rfc3339(),
+        data_source,
     }))
 }
 
@@ -206,6 +239,7 @@ pub struct StorageOverviewResponse {
     pub disk_total_bytes: u64,
     pub disk_used_bytes: u64,
     pub disk_available_bytes: u64,
+    pub data_source: String,
 }
 
 pub async fn get_storage_overview(
@@ -220,14 +254,29 @@ pub async fn get_storage_overview(
         total_sync_items += state.sync_item_repo.count_by_dock(&dock.id).await?;
     }
 
-    let data_dir = state.data_dir.clone();
     let cache_dir = state.cache_dir.clone();
 
-    let (program_data_size, cache_size) = tokio::task::spawn_blocking(move || {
-        let program = paths::count_files_and_size_unbounded(&data_dir).1;
-        let cache = paths::count_files_and_size_unbounded(&cache_dir).1;
-        (program.saturating_sub(cache), cache)
-    }).await.unwrap_or((0, 0));
+    let all_in_db = docks.iter().all(|d| {
+        d.path_size.map(|ps| ps > 0).unwrap_or(false)
+    });
+
+    let (program_data_size, cache_size, data_source) = if all_in_db && !docks.is_empty() {
+        let dock_sum: i64 = docks.iter()
+            .filter_map(|d| d.path_size)
+            .sum();
+        let cache = tokio::task::spawn_blocking(move || {
+            paths::count_files_and_size_unbounded(&cache_dir).1
+        }).await.unwrap_or(0);
+        ((dock_sum as u64).saturating_sub(cache as u64), cache, "db".to_string())
+    } else {
+        let data_dir = state.data_dir.clone();
+        let (program, cache) = tokio::task::spawn_blocking(move || {
+            let program = paths::count_files_and_size_unbounded(&data_dir).1;
+            let cache = paths::count_files_and_size_unbounded(&cache_dir).1;
+            (program.saturating_sub(cache), cache)
+        }).await.unwrap_or((0, 0));
+        (program, cache, "fallback".to_string())
+    };
 
     let disk_usage = {
         let data_dir = state.data_dir.clone();
@@ -245,6 +294,7 @@ pub async fn get_storage_overview(
         disk_total_bytes: disk_usage.total_bytes,
         disk_used_bytes: disk_usage.used_bytes,
         disk_available_bytes: disk_usage.available_bytes,
+        data_source,
     }))
 }
 

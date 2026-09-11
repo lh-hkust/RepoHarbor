@@ -9,6 +9,7 @@ import type {
   StorageOverview, StorageTrendPoint, StorageByPlatformItem, StorageTopRepoItem,
   DockListItem, RepositoryListItem,
   DiskUsageResponse, DeletePreview,
+  DashboardSummary,
 } from './domain';
 
 const BASE = '/api';
@@ -198,7 +199,7 @@ export const api = {
 
   getStorageTrend: (days?: number, dockId?: string) => {
     const qs = new URLSearchParams();
-    if (days) qs.set('days', String(days));
+    if (days !== undefined) qs.set('days', String(days));
     if (dockId) qs.set('dock_id', dockId);
     const query = qs.toString();
     return req<StorageTrendPoint[]>(`/stats/storage-trend${query ? `?${query}` : ''}`);
@@ -238,4 +239,6 @@ export const api = {
   getConfig: () => req<any>('/config'),
   importConfig: (json: string) => req('/config/import', { method: 'POST', body: JSON.stringify({ json }) }),
   exportConfig: () => req<any>('/config/export'),
+
+  getDashboardSummary: () => req<DashboardSummary>('/dashboard/summary'),
 };
