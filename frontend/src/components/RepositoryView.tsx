@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
 import type { SyncItem, TaskEvent, ChecksumMismatch, ChecksumAction, ReleaseSyncPreview, RepositoryListItem } from '../domain';
@@ -9,6 +10,8 @@ import { ReleaseSyncPreviewModal } from './ReleaseSyncPreviewModal';
 import { RepoToolbar } from './RepoToolbar';
 import { RepoTable } from './RepoTable';
 import { RepoDeleteModal } from './RepoDeleteModal';
+import { InteractiveUrl } from './InteractiveUrl';
+import { InteractivePath } from './InteractivePath';
 import { formatSize, SIZE_RANGES } from '../utils/format';
 
 export function RepositoryView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'error' }) => void }) {
@@ -38,6 +41,9 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
   const [syncSortOrder, setSyncSortOrder] = useState<'asc' | 'desc'>('desc');
   const [syncSizeRangeIndex, setSyncSizeRangeIndex] = useState(0);
   const [deleteItemId, setDeleteItemId] = useState<string | null>(null);
+
+  const [searchParams] = useSearchParams();
+  const filter = searchParams.get('filter');
 
   useEffect(() => {
     api.listSyncItems().then(setAllSyncItems).catch(() => {});
@@ -285,6 +291,10 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
     return result;
   }, [syncItems, syncSortBy, syncSortOrder, syncSizeRangeIndex]);
 
+  const filteredItems = filter === 'failed'
+    ? sortedFilteredSyncItems.filter(item => item.last_status === 'failed')
+    : sortedFilteredSyncItems;
+
   const handleSync = async (item: SyncItem) => {
     const refreshAll = async () => {
       if (selectedRepo) await refreshSyncItems(selectedRepo);
@@ -381,7 +391,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       if (msg.includes('正在同步中') || msg.includes('already running')) {
-        onToast({ message: '正在同步中，请稍候', type: 'error' });
+        onToast({ message: t('syncInProgress'), type: 'error' });
       } else {
         onToast({ message: `${t('syncFailed')}: ${msg}`, type: 'error' });
       }
@@ -615,7 +625,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                 <div className="drawer-header">
                   <div className="flex-col" style={{ gap: '2px' }}>
                     <span style={{ fontWeight: 600 }}>{selectedRepoObj.repo}</span>
-                    <span className="text-tertiary text-xs text-mono">{selectedRepoObj.url}</span>
+                    <InteractiveUrl url={selectedRepoObj.url} />
                   </div>
                   <div className="flex-row gap-2">
                     <button className="btn btn-sm" onClick={() => setShowAddSyncItem(true)}>+ {t('addSyncItem')}</button>
@@ -655,7 +665,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                         </button>
                       ))}
                     </div>
-                    {sortedFilteredSyncItems.map(item => (
+                    {filteredItems.map(item => (
                       <div key={item.id} className={`sync-item-card ${selectedSyncItem === item.id ? 'selected' : ''}`} onClick={() => setSelectedSyncItem(item.id)}>
                         <div className="sync-item-header">
                           <div className="flex-row gap-2">
@@ -691,6 +701,8 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                           </span>
                           {getStateBadge(item)}
                           <span>{formatSize(item.storage_size)}</span>
+                          {item.source_path && <InteractivePath path={item.source_path} />}
+                          {item.local_path_override && <InteractivePath path={item.local_path_override} />}
                           {item.last_synced_at && <span>{t('lastSynced')}: {new Date(item.last_synced_at).toLocaleString()}</span>}
                           {item.mirror && <span className="badge badge-neutral">{t('mirror')}</span>}
                           {item.dirty && <span className="badge badge-warning">{t('dirtyBadge')}</span>}

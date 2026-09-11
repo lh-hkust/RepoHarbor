@@ -1,9 +1,11 @@
 pub mod config;
+pub mod dashboard;
 pub mod destinations;
 pub mod disk_usage;
 pub mod docks;
 pub mod error;
 pub mod filesystem;
+pub mod fs_open;
 pub mod groups;
 pub mod items;
 pub mod platforms;
@@ -57,6 +59,7 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         .route("/api/fs/system-validate", post(filesystem::system_validate))
         .route("/api/fs/system-mkdir", post(filesystem::system_mkdir))
         .route("/api/fs/system-canonical", get(filesystem::system_canonical))
+        .route("/api/fs/open", post(fs_open::open_folder))
         .route(
             "/api/items/:id/destinations",
             get(destinations::list_destinations).post(destinations::create_destination),
@@ -159,6 +162,7 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         )
         .route("/api/github/quota", get(quota::get_quota))
         .route("/api/disk-usage", get(disk_usage::get_disk_usage))
+        .route("/api/dashboard/summary", get(dashboard::get_dashboard_summary))
         .fallback(crate::embed::serve_static)
         .with_state(state)
 }
