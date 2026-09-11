@@ -2,6 +2,7 @@
 comet_change: frontend-interaction-foundation
 role: technical-design
 canonical_spec: openspec
+archived-with: 2026-09-11-frontend-interaction-foundation
 status: final
 ---
 

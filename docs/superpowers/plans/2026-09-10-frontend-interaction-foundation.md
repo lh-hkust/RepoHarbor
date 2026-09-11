@@ -2,6 +2,7 @@
 change: frontend-interaction-foundation
 design-doc: docs/superpowers/specs/2026-09-10-frontend-interaction-foundation-design.md
 base-ref: 1ec441ada9724d867795292432783cbb23ebe141
+archived-with: 2026-09-11-frontend-interaction-foundation
 ---
 
 # 前端交互基础 Implementation Plan
