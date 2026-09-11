@@ -16,6 +16,7 @@ GitHub is the ocean of repositories. RepoHarbor is your local harbor where they 
 
 - **Dock-based organization** — independent root paths and naming strategies
 - **Repository management** — add by URL, deduplicated, shareable across docks
+- **Repository list** — 5-column table with aggregated info (platform badge, name, owner, sync item count, dock names, aggregated status, size), hover action buttons (sync/stop, pause/resume, delete), click hot zones (repo name → drawer, status → popover, size → popover), delete confirmation modal with impact preview
 - **Three-column UI** — dock list | repository list | sync item panel
 - **Mirror mode** — make destination an exact copy of source
 - **GitHub Releases sync** — download assets with platform/format filtering
