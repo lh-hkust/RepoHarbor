@@ -48,6 +48,8 @@ pub struct AppState {
     pub platform_registry: Arc<PlatformRegistry>,
     pub platform_token_repo: Arc<dyn PlatformTokenRepository>,
     pub gitlab_instances: Vec<String>,
+    pub storage_stats_cache: Arc<std::sync::Mutex<Option<(std::time::Instant, crate::routes::stats::StorageStatsResponse)>>>,
+    pub storage_overview_cache: Arc<std::sync::Mutex<Option<(std::time::Instant, crate::routes::stats::StorageOverviewResponse)>>>,
 }
 
 async fn create_db_connection(
@@ -197,6 +199,8 @@ impl AppState {
                 platform_registry,
                 platform_token_repo,
                 gitlab_instances,
+                storage_stats_cache: Arc::new(std::sync::Mutex::new(None)),
+                storage_overview_cache: Arc::new(std::sync::Mutex::new(None)),
             });
         }
 
@@ -412,6 +416,8 @@ impl AppState {
             platform_registry,
             platform_token_repo,
             gitlab_instances,
+            storage_stats_cache: Arc::new(std::sync::Mutex::new(None)),
+            storage_overview_cache: Arc::new(std::sync::Mutex::new(None)),
         })
     }
 }
