@@ -118,7 +118,7 @@ TBD - created by archiving change core-sync-engine. Update Purpose after archive
 
 ### Requirement: Extended settings
 
-系统 SHALL 支持以下扩展设置项：`theme`（界面主题，默认 system）、`language`（界面语言，默认 zh-CN）、`font_size`（字体大小，默认 medium）、`cache_ttl_days`（缓存保留天数，默认 7）、`db_path`（数据库路径，默认平台数据目录）、`pause_timeout_hours`（异常暂停超时小时数，默认 24）、`listen_port`（监听端口，默认 8080）、`auto_start`（开机自启，默认 false）、`default_proxy`（默认代理地址）、`git_path`（Git 可执行文件路径）、`llm_api_url`（LLM API 地址）、`llm_api_key`（LLM API 密钥）、`llm_model`（LLM 模型名称）、`log_retention_days`（日志保留天数）、`scheduled_checksum_action`（定时校验动作）。系统 SHALL 按生效层级将设置项分为三层：Tier 1 即时生效（`theme`、`language`、`font_size`、`auto_start`）、Tier 2 保存后生效（`default_proxy`、`cache_ttl_days`、`pause_timeout_hours`、`git_path`、`llm_api_url`、`llm_api_key`、`llm_model`、`log_retention_days`、`scheduled_checksum_action`）、Tier 3 需重启生效（`listen_port`、`db_path`）。修改 `db_path` 时系统 SHALL 自动复制现有数据到新路径。修改 `listen_port` 时系统 SHALL 触发优雅重启。修改 `auto_start` 时系统 SHALL 动态修改注册表自启项。Tier 1 设置项修改后系统 SHALL 立即通过 `PUT /api/settings` 持久化，无需用户点击保存按钮。Tier 2 设置项修改后系统 SHALL 在用户点击保存按钮后批量持久化。
+系统 SHALL 支持以下扩展设置项：`theme`（界面主题，默认 system）、`language`（界面语言，默认 zh-CN）、`font_size`（字体大小，默认 medium）、`cache_ttl_days`（缓存保留天数，默认 7）、`db_path`（数据库路径，默认平台数据目录）、`pause_timeout_hours`（异常暂停超时小时数，默认 24）、`listen_port`（监听端口，默认 8080）、`auto_start`（开机自启，默认 false）、`default_proxy`（默认代理地址）、`git_path`（Git 可执行文件路径）、`llm_api_url`（LLM API 地址）、`llm_api_key`（LLM API 密钥）、`llm_model`（LLM 模型名称）、`log_retention_days`（日志保留天数）、`scheduled_checksum_action`（定时校验动作）、`default_landing_page`（默认入口页面，默认 dashboard）。系统 SHALL 按生效层级将设置项分为三层：Tier 1 即时生效（`theme`、`language`、`font_size`、`auto_start`）、Tier 2 保存后生效（`default_proxy`、`cache_ttl_days`、`pause_timeout_hours`、`git_path`、`llm_api_url`、`llm_api_key`、`llm_model`、`log_retention_days`、`scheduled_checksum_action`、`default_landing_page`）、Tier 3 需重启生效（`listen_port`、`db_path`）。修改 `db_path` 时系统 SHALL 自动复制现有数据到新路径。修改 `listen_port` 时系统 SHALL 触发优雅重启。修改 `auto_start` 时系统 SHALL 动态修改注册表自启项。Tier 1 设置项修改后系统 SHALL 立即通过 `PUT /api/settings` 持久化，无需用户点击保存按钮。Tier 2 设置项修改后系统 SHALL 在用户点击保存按钮后批量持久化。
 
 #### Scenario: Default data directory
 
@@ -179,6 +179,13 @@ TBD - created by archiving change core-sync-engine. Update Purpose after archive
 - **AND** 保存成功后显示成功反馈
 - **AND** 保存失败时保留用户修改并显示错误提示
 
+#### Scenario: Default landing page configuration
+
+- **WHEN** 用户在设置页的"程序"tab 中修改 `default_landing_page` 从 dashboard 改为 repositories
+- **AND** 点击保存
+- **THEN** 系统将 `default_landing_page` 更新为 repositories
+- **AND** 下次访问根路径时重定向到 `/#/repositories`
+
 ### Requirement: Settings effect tier UI model
 
 系统 SHALL 在设置界面中按生效层级（Tier 1 即时生效、Tier 2 保存后生效、Tier 3 需重启生效）分组展示设置项。每个层级 SHALL 用视觉分隔（分隔线）区分。Tier 1 区域 SHALL 不显示保存按钮。Tier 2 区域 SHALL 显示一个共享的保存按钮。Tier 3 区域的每个设置项 SHALL 各自显示"保存并重启"或"保存并迁移"按钮。
@@ -193,7 +200,7 @@ TBD - created by archiving change core-sync-engine. Update Purpose after archive
 #### Scenario: Tier 2 area display
 
 - **WHEN** 用户打开设置界面
-- **THEN** Tier 2 设置项（default_proxy、cache_ttl_days、pause_timeout_hours、git_path、llm_*、log_retention_days、scheduled_checksum_action）显示在保存后生效区域
+- **THEN** Tier 2 设置项（default_proxy、cache_ttl_days、pause_timeout_hours、git_path、llm_*、log_retention_days、scheduled_checksum_action、default_landing_page）显示在保存后生效区域
 - **AND** 该区域显示一个共享的保存按钮
 - **AND** 该区域与其他层级用分隔线分开
 
