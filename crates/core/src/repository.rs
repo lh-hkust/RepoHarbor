@@ -17,6 +17,12 @@ pub trait DockRepository: Send + Sync {
     async fn get(&self, id: &str) -> Result<Option<Dock>, DbError>;
     async fn update(&self, id: &str, patch: DockPatch) -> Result<Dock, DbError>;
     async fn remove_all_repos(&self, dock_id: &str) -> Result<(), DbError>;
+    async fn update_path_size(
+        &self,
+        id: &str,
+        path_size: i64,
+        path_files_count: i64,
+    ) -> Result<(), DbError>;
 }
 
 #[async_trait]

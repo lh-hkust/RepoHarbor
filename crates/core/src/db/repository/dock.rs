@@ -1,4 +1,5 @@
 use async_trait::async_trait;
+use sea_orm::sea_query::Expr;
 use sea_orm::*;
 
 use crate::db::entity::dock;
@@ -35,6 +36,8 @@ fn entity_to_dock(m: dock::Model) -> Dock {
         default_proxy: m.default_proxy,
         default_sync_frequency: m.default_sync_frequency,
         scheduler_enabled: m.scheduler_enabled,
+        path_size: m.path_size,
+        path_files_count: m.path_files_count,
         created_at: parse_created_at(&m.created_at),
     }
 }
@@ -58,6 +61,8 @@ impl DockRepository for DockRepo {
             default_proxy: Set(None),
             default_sync_frequency: Set(None),
             scheduler_enabled: Set(true),
+            path_size: Set(None),
+            path_files_count: Set(None),
             created_at: Set(now),
         };
         dock::Entity::insert(active).exec(&self.db).await?;
@@ -121,6 +126,21 @@ impl DockRepository for DockRepo {
     async fn remove_all_repos(&self, dock_id: &str) -> Result<(), DbError> {
         dock_repository::Entity::delete_many()
             .filter(dock_repository::Column::DockId.eq(dock_id))
+            .exec(&self.db)
+            .await?;
+        Ok(())
+    }
+
+    async fn update_path_size(
+        &self,
+        id: &str,
+        path_size: i64,
+        path_files_count: i64,
+    ) -> Result<(), DbError> {
+        dock::Entity::update_many()
+            .col_expr(dock::Column::PathSize, Expr::value(path_size))
+            .col_expr(dock::Column::PathFilesCount, Expr::value(path_files_count))
+            .filter(dock::Column::Id.eq(id))
             .exec(&self.db)
             .await?;
         Ok(())
