@@ -31,6 +31,21 @@ pub async fn create_dock(
         .naming_strategy
         .unwrap_or_else(|| "{owner}/{repo}/{type}".to_string());
     let dock = db.create(&req.name, &req.root_path, &naming).await?;
+
+    let dock_id = dock.id.clone();
+    let root_path = dock.root_path.clone();
+    let dock_repo = state.dock_repo.clone();
+    tokio::spawn(async move {
+        let (files, size) = tokio::task::spawn_blocking(move || {
+            paths::count_files_and_size_unbounded(std::path::Path::new(&root_path))
+        })
+        .await
+        .unwrap_or((0, 0));
+        if let Err(e) = dock_repo.update_path_size(&dock_id, size as i64, files as i64).await {
+            tracing::warn!("Failed to update path_size for dock {}: {e}", dock_id);
+        }
+    });
+
     let needs_patch = req.default_proxy.is_some()
         || req.default_sync_frequency.is_some()
         || req.scheduler_enabled.is_some();
@@ -353,6 +368,22 @@ pub async fn update_dock(
     }
 
     drop(lock_guard);
+
+    if root_path_changed {
+        let dock_id = id.clone();
+        let new_path = new_root_path.clone();
+        let dock_repo = state.dock_repo.clone();
+        tokio::spawn(async move {
+            let (files, size) = tokio::task::spawn_blocking(move || {
+                paths::count_files_and_size_unbounded(std::path::Path::new(&new_path))
+            })
+            .await
+            .unwrap_or((0, 0));
+            if let Err(e) = dock_repo.update_path_size(&dock_id, size as i64, files as i64).await {
+                tracing::warn!("Failed to update path_size for dock {}: {e}", dock_id);
+            }
+        });
+    }
 
     let items_failed = migration_errors.len();
     let summary = MigrationSummary {
