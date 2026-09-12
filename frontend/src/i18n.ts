@@ -488,6 +488,14 @@ export const translations = {
     taskRecordsCount: '{count} task records',
     configChanged: 'Config Changed',
     total: 'Total',
+    localFiles: 'local files',
+    basicInfo: 'Basic Info',
+    deleting: 'Deleting...',
+    loadFailed: 'Load failed',
+    syncItemsLabel: 'Sync Items',
+    platform: 'Platform',
+    totalSize: 'Total Size',
+    docks: 'Docks',
 
     // Dashboard
     dashboardTitle: 'Dashboard',
@@ -684,7 +692,7 @@ export const translations = {
     // Status labels
     statusSuccess: '成功',
     statusFailed: '失败',
-    statusPending: '等待中',
+    statusPending: '进行中',
     statusRunning: '运行中',
     statusNever: '未执行',
 
@@ -1031,6 +1039,14 @@ export const translations = {
     taskRecordsCount: '{count} 条任务记录',
     configChanged: '配置已变更',
     total: '总计',
+    localFiles: '本地文件',
+    basicInfo: '基本信息',
+    deleting: '删除中...',
+    loadFailed: '加载失败',
+    syncItemsLabel: '同步项数',
+    platform: '平台',
+    totalSize: '总大小',
+    docks: '渡口',
 
     // 概览
     dashboardTitle: '概览',
