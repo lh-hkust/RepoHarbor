@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import type { RepositoryListItem, SyncItem } from '../domain';
 import { useConfig } from '../context/ConfigContext';
 import { formatSize } from '../utils/format';
@@ -16,12 +16,6 @@ interface RepoRowProps {
   onDragEnd?: (e: React.DragEvent<HTMLTableRowElement>) => void;
 }
 
-const platformColors: Record<string, string> = {
-  github: 'badge-accent',
-  gitlab: 'badge-warning',
-  gitee: 'badge-danger',
-};
-
 const statusMap: Record<string, { dot: string; key: 'statusSynced' | 'statusPartial' | 'statusFailed' | 'statusNotSynced' }> = {
   synced: { dot: 'success', key: 'statusSynced' },
   partial: { dot: 'pending', key: 'statusPartial' },
@@ -37,30 +31,43 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
   const [showSizePopover, setShowSizePopover] = useState(false);
   const [cachedSyncItems, setCachedSyncItems] = useState<SyncItem[] | null>(null);
 
+  useEffect(() => { setCachedSyncItems(null); }, [repo.id, repo.aggregated_status, repo.sync_item_count]);
+
   const statusInfo = statusMap[repo.aggregated_status] ?? statusMap['not_synced'];
-  const platformClass = platformColors[repo.platform] ?? 'badge-neutral';
   const platformLabel = repo.platform.charAt(0).toUpperCase() + repo.platform.slice(1);
   const dockNames = repo.dock_names ?? [];
+
+  const handleStatusClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setShowSizePopover(false);
+    setShowStatusPopover((v) => !v);
+  };
+
+  const handleSizeClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setShowStatusPopover(false);
+    setShowSizePopover((v) => !v);
+  };
 
   return (
     <>
       <tr
-        className="repo-row cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800"
+        className="repo-row"
         draggable={draggable}
         onDragStart={onDragStart}
         onDragEnd={onDragEnd}
         onClick={() => onOpenDrawer(repo.id)}
       >
-        <td>
-          <div className="flex-col gap-1">
-            <div className="flex-row gap-2 items-center">
-              <span className={`badge ${platformClass}`}>{platformLabel}</span>
-              <span className="repo-name text-sm font-medium">{repo.repo}</span>
+        <td className="hot-zone">
+          <div className="hot-zone-content flex-col gap-1">
+            <div className="flex-row gap-2">
+              <span className={"badge badge-platform " + repo.platform}>{platformLabel}</span>
+              <span className="repo-name text-sm">{repo.repo}</span>
             </div>
-            <div className="flex-row gap-2 items-center">
+            <div className="flex-row gap-2">
               <span className="text-xs text-tertiary">{repo.owner}</span>
               {repo.sync_item_count > 0 && (
-                <span className="badge badge-neutral">
+                <span className="badge badge-neutral badge-count">
                   {t('syncItemCount').replace('{count}', String(repo.sync_item_count))}
                 </span>
               )}
@@ -69,19 +76,20 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
         </td>
         <td>
           {dockNames.length > 0 ? (
-            <span className="text-sm">{dockNames.join(', ')}</span>
+            <span className="dock-names">{dockNames.join(', ')}</span>
           ) : (
             <span className="text-tertiary text-xs">—</span>
           )}
         </td>
         <td
           ref={statusRef}
-          onClick={(e) => { e.stopPropagation(); setShowStatusPopover((v) => !v); }}
-          style={{ position: 'relative', cursor: 'pointer' }}
+          onClick={handleStatusClick}
+          className="hot-zone"
         >
-          <div className="flex-row gap-1 items-center">
+          <div className="hot-zone-content flex-row gap-1">
             <span className={`status-dot ${statusInfo.dot}`} />
             <span className="text-xs">{t(statusInfo.key)}</span>
+            {isPaused && <span className="badge badge-neutral">{t('paused')}</span>}
             {repo.has_dirty_items && (
               <span className="badge badge-warning">{t('configChanged')}</span>
             )}
@@ -98,10 +106,12 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
         </td>
         <td
           ref={sizeRef}
-          onClick={(e) => { e.stopPropagation(); setShowSizePopover((v) => !v); }}
-          style={{ position: 'relative', cursor: 'pointer' }}
+          onClick={handleSizeClick}
+          className="hot-zone"
         >
-          <span className="text-xs">{formatSize(repo.total_size)}</span>
+          <span className={"hot-zone-content size-cell-content" + (repo.total_size === 0 ? " zero" : "")}>
+            {formatSize(repo.total_size)}
+          </span>
           {showSizePopover && (
             <SizePopover
               repoId={repo.id}
@@ -113,10 +123,10 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
           )}
         </td>
         <td>
-          <div className="repo-actions flex-row gap-1" style={{ opacity: 0 }}>
+          <div className="repo-actions flex-row gap-1">
             {hasActiveTasks ? (
               <button
-                className="btn btn-sm btn-ghost"
+                className="action-btn"
                 title={t('stopAll')}
                 onClick={(e) => { e.stopPropagation(); onAction('stop', repo); }}
               >
@@ -124,7 +134,7 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
               </button>
             ) : (
               <button
-                className="btn btn-sm btn-ghost"
+                className="action-btn"
                 title={t('syncAll')}
                 onClick={(e) => { e.stopPropagation(); onAction('sync', repo); }}
               >
@@ -133,7 +143,7 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
             )}
             {isPaused ? (
               <button
-                className="btn btn-sm btn-ghost"
+                className="action-btn"
                 title={t('resumeSchedule')}
                 onClick={(e) => { e.stopPropagation(); onAction('resume', repo); }}
               >
@@ -141,7 +151,7 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
               </button>
             ) : (
               <button
-                className="btn btn-sm btn-ghost"
+                className="action-btn"
                 title={t('pauseSchedule')}
                 onClick={(e) => { e.stopPropagation(); onAction('pause', repo); }}
               >
@@ -149,7 +159,7 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
               </button>
             )}
             <button
-              className="btn btn-sm btn-ghost"
+              className="action-btn action-delete"
               title={t('deleteRepository')}
               onClick={(e) => { e.stopPropagation(); onAction('delete', repo); }}
             >

@@ -380,6 +380,174 @@ tr.repo-row:hover .repo-actions { opacity: 1; }
   color: var(--text-tertiary);
 }
 
+/* ── Repo actions (hover-visible) ── */
+.repo-actions {
+  opacity: 0;
+  transition: opacity var(--transition-fast);
+}
+
+/* ── Popover (fixed positioning, avoids overflow clipping) ── */
+.popover {
+  position: fixed;
+  z-index: 50;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+  opacity: 0;
+  transform: translateY(-4px);
+  transition: opacity var(--transition-fast), transform var(--transition-fast);
+  pointer-events: none;
+}
+.popover.open {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+.popover-header {
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-secondary);
+  text-transform: uppercase;
+}
+.popover-body {
+  padding: var(--space-3) var(--space-4);
+  max-height: 300px;
+  overflow-y: auto;
+}
+.popover-footer {
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--border);
+  display: flex;
+  justify-content: space-between;
+  font-weight: var(--font-weight-semibold);
+}
+
+/* ── Action buttons (28x28 square, hover accent) ── */
+.action-btn {
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  font-size: var(--font-size-sm);
+}
+.action-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-subtle);
+}
+.action-btn.action-delete:hover {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: var(--danger-subtle);
+}
+
+/* ── Hot zones (clickable cells with hover accent) ── */
+.hot-zone {
+  cursor: pointer;
+  position: relative;
+}
+.hot-zone-content {
+  transition: color var(--transition-fast);
+}
+.hot-zone:hover .hot-zone-content {
+  color: var(--accent);
+}
+
+/* ── Platform badges ── */
+.badge-platform {
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  font-weight: var(--font-weight-semibold);
+}
+.badge-platform.github { background: rgba(37, 99, 235, 0.12); color: #6080d8; }
+.badge-platform.gitlab { background: rgba(249, 115, 22, 0.12); color: #f97316; }
+.badge-platform.gitee { background: rgba(220, 38, 38, 0.12); color: var(--danger); }
+
+/* ── Type badges (source/release) ── */
+.badge-type {
+  font-size: var(--font-size-xs);
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  font-weight: var(--font-weight-medium);
+}
+.badge-type.source { background: var(--accent-subtle); color: var(--accent-text); }
+.badge-type.release { background: var(--warning-subtle); color: var(--warning); }
+
+/* ── Count badge (pill) ── */
+.badge-count {
+  min-width: 18px;
+  height: 18px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  padding: 0 4px;
+}
+
+/* ── Size cell content ── */
+.size-cell-content {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+.size-cell-content.zero {
+  color: var(--text-tertiary);
+}
+
+/* ── Dock names ── */
+.dock-names {
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+}
+
+/* ── Sort indicator ── */
+.sort-indicator {
+  opacity: 0.3;
+  font-size: 10px;
+}
+.sorted .sort-indicator {
+  opacity: 1;
+  color: var(--accent);
+}
+
+/* ── Repo table wrapper ── */
+.repo-table-wrapper {
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+/* ── Drawer sections ── */
+.drawer-section {
+  margin-bottom: var(--space-5);
+}
+.drawer-section-title {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  margin-bottom: var(--space-3);
+}
+.drawer-info-row {
+  display: flex;
+  justify-content: space-between;
+  padding: var(--space-1) 0;
+}
+.drawer-info-row .label { color: var(--text-secondary); }
+.drawer-info-row .value { color: var(--text-primary); font-weight: var(--font-weight-medium); }
+
 /* ── Drawer (slides in from right) ── */
 .drawer-backdrop {
   position: absolute;
