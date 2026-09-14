@@ -1,18 +1,13 @@
 import { NavLink, useLocation } from 'react-router-dom';
 import { useConfig } from '../context/ConfigContext';
+import { useColorMode } from '../context/ColorModeContext';
 import { api } from '../api';
 
 export function Sidebar() {
-  const { t, lang, setLang, settings, docks, refresh, schedulerStatus, refreshScheduler } = useConfig();
+  const { t, lang, setLang, docks, refresh, schedulerStatus, refreshScheduler } = useConfig();
+  const { toggleColorMode, colorMode } = useColorMode();
   const location = useLocation();
   const isReposRoute = location.pathname.startsWith('/repositories');
-
-  const toggleTheme = async () => {
-    const current = document.documentElement.getAttribute('data-theme');
-    const next = current === 'dark' ? 'light' : 'dark';
-    document.documentElement.setAttribute('data-theme', next);
-    await api.updateSettings({ theme: next });
-  };
 
   const handleToggleScheduler = async () => {
     if (!schedulerStatus) return;
@@ -120,8 +115,8 @@ export function Sidebar() {
           </svg>
           {lang === 'en' ? '中' : 'EN'}
         </button>
-        <button className="theme-toggle" onClick={toggleTheme} title={t('theme')}>
-          {settings?.theme === 'dark' || (!settings?.theme && window.matchMedia('(prefers-color-scheme: dark)').matches) ? '☀' : '☾'}
+        <button className="theme-toggle" onClick={toggleColorMode} title={t('theme')}>
+          {colorMode === 'dark' ? '☀' : '☾'}
         </button>
       </div>
     </aside>
