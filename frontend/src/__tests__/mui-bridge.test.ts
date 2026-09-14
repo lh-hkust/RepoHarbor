@@ -49,6 +49,35 @@ describe('mui-bridge.css', () => {
     expect(cssContent).toContain('--accent: #1976d2');
   });
 
+  it('should define --accent-hover in dark and light modes', () => {
+    expect(cssContent).toContain('--accent-hover: #1565c0');
+  });
+
+  it('should define --accent-subtle in dark mode', () => {
+    expect(cssContent).toContain('--accent-subtle: rgba(25, 118, 210, 0.12)');
+  });
+
+  it('should define --accent-text in dark mode', () => {
+    expect(cssContent).toContain('--accent-text: #42a5f5');
+  });
+
+  it('should define --accent-text in light mode', () => {
+    expect(cssContent).toContain('--accent-text: #1565c0');
+  });
+
+  it('should define --chart-axis-color in dark and light modes', () => {
+    expect(cssContent).toContain('--chart-axis-color: rgba(255, 255, 255, 0.38)');
+    expect(cssContent).toContain('--chart-axis-color: rgba(0, 0, 0, 0.38)');
+  });
+
+  it('should define --chart-grid-color in dark mode', () => {
+    expect(cssContent).toContain('--chart-grid-color: rgba(255, 255, 255, 0.12)');
+  });
+
+  it('should define --chart-text-color in dark mode', () => {
+    expect(cssContent).toContain('--chart-text-color: rgba(255, 255, 255, 0.6)');
+  });
+
   it('should define --success, --danger, --warning variables', () => {
     expect(cssContent).toContain('--success:');
     expect(cssContent).toContain('--danger:');
