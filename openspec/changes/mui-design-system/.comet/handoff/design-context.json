@@ -4,12 +4,12 @@
   "mode": "compact",
   "canonical_spec": "openspec",
   "generated_by": "comet-handoff.sh",
-  "context_hash": "d4c1d7a41feb5de6e3dc16ce55486a365bc179e6808ea9725eadf7ef602d0d14",
+  "context_hash": "15024eabfdd2cd0336b7554f1ac77c7cff0670a0ced9487bf362acee2cf01b72",
   "files": [
     { "path": "openspec/changes/mui-design-system/proposal.md", "sha256": "ed0705e020bf31c063ca507e276277b4ab8f644f03b19380352118a13bf833d9" },
-    { "path": "openspec/changes/mui-design-system/design.md", "sha256": "0ac61f990af9a2878e27057f16d73d5f9fb2c0876f6e15240d0471c3ff60171e" },
-    { "path": "openspec/changes/mui-design-system/tasks.md", "sha256": "989a4420e6a167858620f8913e185e75a5af4dd6f83ff2d8f7e66a51cc573d7f" },
-    { "path": "openspec/changes/mui-design-system/specs/mui-design-system/spec.md", "sha256": "4453ec70c8c63495fbfc30e0b76be38cf8d2aa60169586ad5b9b1968a05d88d0" },
+    { "path": "openspec/changes/mui-design-system/design.md", "sha256": "e086c5ef082c470d32234946159d7332f10ec1e52d032825c63209453165ded4" },
+    { "path": "openspec/changes/mui-design-system/tasks.md", "sha256": "18582e9c2e88af82c8ac0d69a1f05cf577b69d54fc1c3cb6061baedc75cac9c6" },
+    { "path": "openspec/changes/mui-design-system/specs/mui-design-system/spec.md", "sha256": "bff1e16118dd4324784d2506b9314ea62f0f6063c9917afce908024cde2adb40" },
     { "path": "openspec/changes/mui-design-system/specs/web-ui/spec.md", "sha256": "3452ba1f204d0cf62b017706d729eb5ce1d8b329663bf4c8ad6d4cc828af6b5a" }
   ]
 }
