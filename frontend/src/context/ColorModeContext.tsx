@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from 'react';
 import type { ColorMode, FontSize } from '../theme/index';
+import { api } from '../api';
 
 interface ColorModeContextValue {
   colorMode: ColorMode;
@@ -37,7 +38,11 @@ export function ColorModeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const toggleColorMode = useCallback(() => {
-    setColorModeState((prev) => (prev === 'dark' ? 'light' : 'dark'));
+    setColorModeState((prev) => {
+      const next = prev === 'dark' ? 'light' : 'dark';
+      api.updateSettings({ theme: next }).catch(console.error);
+      return next;
+    });
   }, []);
 
   return (
