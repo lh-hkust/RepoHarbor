@@ -1,4 +1,21 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
+import Dialog from '@mui/material/Dialog';
+import DialogTitle from '@mui/material/DialogTitle';
+import DialogContent from '@mui/material/DialogContent';
+import DialogActions from '@mui/material/DialogActions';
+import {
+  Alert,
+  Box,
+  Button,
+  Checkbox,
+  FormControlLabel,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableRow,
+  Typography,
+} from '@mui/material';
 import { useConfig } from '../context/ConfigContext';
 import type { ReleaseSyncPreview } from '../domain';
 
@@ -23,102 +40,104 @@ export function ReleaseSyncPreviewModal({
   const { t } = useConfig();
   const [confirmed, setConfirmed] = useState(false);
 
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onCancel(); };
-    document.addEventListener('keydown', handler);
-    return () => document.removeEventListener('keydown', handler);
-  }, [onCancel]);
-
   const canConfirm = !preview.requires_secondary_confirmation || confirmed;
 
   return (
-    <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) onCancel(); }}>
-      <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '640px' }}>
-        <h3 className="modal-title">{t('releaseSyncPreviewTitle')}</h3>
-        <p className="text-secondary text-sm" style={{ marginBottom: 'var(--space-3)' }}>{t('releaseSyncPreviewHint')}</p>
+    <Dialog open={true} onClose={onCancel} maxWidth="sm" fullWidth>
+      <DialogTitle>{t('releaseSyncPreviewTitle')}</DialogTitle>
+      <DialogContent>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+          {t('releaseSyncPreviewHint')}
+        </Typography>
 
         {preview.checksum_protection_enabled && (
-          <div style={{ padding: 'var(--space-3)', background: 'var(--surface-2)', borderRadius: 'var(--radius-sm)', marginBottom: 'var(--space-3)' }}>
-            <p className="text-sm text-secondary">{t('checksumProtectionNotice')}</p>
-          </div>
+          <Box sx={{ p: 1.5, bgcolor: 'custom.surface2', borderRadius: 1, mb: 3 }}>
+            <Typography variant="body2" color="text.secondary">
+              {t('checksumProtectionNotice')}
+            </Typography>
+          </Box>
         )}
 
-        <div style={{ maxHeight: '300px', overflowY: 'auto', marginBottom: 'var(--space-3)' }}>
-          <div style={{ marginBottom: 'var(--space-3)' }}>
-            <div style={{ fontSize: 'var(--font-size-xs)', fontWeight: 600, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 'var(--space-2)' }}>
+        <Box sx={{ maxHeight: 300, overflowY: 'auto', mb: 3 }}>
+          <Box sx={{ mb: 3 }}>
+            <Typography variant="caption" sx={{ fontWeight: 600, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.04em', display: 'block', mb: 1 }}>
               {t('filesToDownload')} ({preview.total_download_count})
-            </div>
+            </Typography>
             {preview.to_download.length === 0 ? (
-              <p className="text-sm text-secondary">{t('noFilesToDownload')}</p>
+              <Typography variant="body2" color="text.secondary">{t('noFilesToDownload')}</Typography>
             ) : (
-              <table className="repo-table" style={{ width: '100%' }}>
-                <tbody>
-                  {preview.to_download.map((f, i) => (
-                    <tr key={i}>
-                      <td style={{ wordBreak: 'break-all' }}>{f.path}</td>
-                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{formatSize(f.size)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <TableContainer>
+                <Table size="small" sx={{ width: '100%' }}>
+                  <TableBody>
+                    {preview.to_download.map((f, i) => (
+                      <TableRow key={i}>
+                        <TableCell sx={{ wordBreak: 'break-all' }}>{f.path}</TableCell>
+                        <TableCell sx={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{formatSize(f.size)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </TableContainer>
             )}
-          </div>
+          </Box>
 
-          <div>
-            <div style={{ fontSize: 'var(--font-size-xs)', fontWeight: 600, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 'var(--space-2)' }}>
+          <Box>
+            <Typography variant="caption" sx={{ fontWeight: 600, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.04em', display: 'block', mb: 1 }}>
               {t('filesToDelete')} ({preview.total_delete_count})
-            </div>
+            </Typography>
             {preview.to_delete.length === 0 ? (
-              <p className="text-sm text-secondary">{t('noFilesToDelete')}</p>
+              <Typography variant="body2" color="text.secondary">{t('noFilesToDelete')}</Typography>
             ) : (
-              <table className="repo-table" style={{ width: '100%' }}>
-                <tbody>
-                  {preview.to_delete.map((f, i) => (
-                    <tr key={i}>
-                      <td style={{ wordBreak: 'break-all' }}>{f.path}</td>
-                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{formatSize(f.size)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <TableContainer>
+                <Table size="small" sx={{ width: '100%' }}>
+                  <TableBody>
+                    {preview.to_delete.map((f, i) => (
+                      <TableRow key={i}>
+                        <TableCell sx={{ wordBreak: 'break-all' }}>{f.path}</TableCell>
+                        <TableCell sx={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{formatSize(f.size)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </TableContainer>
             )}
-          </div>
-        </div>
+          </Box>
+        </Box>
 
-        <div style={{ padding: 'var(--space-3)', background: 'var(--surface-2)', borderRadius: 'var(--radius-sm)', marginBottom: 'var(--space-3)' }}>
-          <div className="flex-row" style={{ justifyContent: 'space-between', marginBottom: 'var(--space-1)' }}>
-            <span className="text-sm text-secondary">{t('totalDownloadSize')}</span>
-            <span className="text-sm text-mono">{formatSize(preview.total_download_size)}</span>
-          </div>
-          <div className="flex-row" style={{ justifyContent: 'space-between' }}>
-            <span className="text-sm text-secondary">{t('totalDeleteSize')}</span>
-            <span className="text-sm text-mono">{formatSize(preview.total_delete_size)}</span>
-          </div>
-        </div>
+        <Box sx={{ p: 1.5, bgcolor: 'custom.surface2', borderRadius: 1, mb: 3 }}>
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }}>
+            <Typography variant="body2" color="text.secondary">{t('totalDownloadSize')}</Typography>
+            <Typography variant="body2" sx={{ fontFamily: 'monospace' }}>{formatSize(preview.total_download_size)}</Typography>
+          </Box>
+          <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+            <Typography variant="body2" color="text.secondary">{t('totalDeleteSize')}</Typography>
+            <Typography variant="body2" sx={{ fontFamily: 'monospace' }}>{formatSize(preview.total_delete_size)}</Typography>
+          </Box>
+        </Box>
 
         {preview.requires_secondary_confirmation && (
-          <div style={{ marginBottom: 'var(--space-3)' }}>
-            <div className="alert alert-danger" style={{ padding: 'var(--space-3)', borderRadius: 'var(--radius-sm)', background: 'var(--danger)', color: 'white', marginBottom: 'var(--space-2)' }}>
+          <Box sx={{ mb: 3 }}>
+            <Alert severity="error" sx={{ mb: 1 }}>
               {t('secondaryConfirmationWarning')}
-            </div>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', cursor: 'pointer' }}>
-              <input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />
-              <span className="text-sm">{t('iUnderstandTheRisks')}</span>
-            </label>
-          </div>
+            </Alert>
+            <FormControlLabel
+              control={<Checkbox checked={confirmed} onChange={e => setConfirmed(e.target.checked)} size="small" />}
+              label={t('iUnderstandTheRisks')}
+            />
+          </Box>
         )}
+      </DialogContent>
 
-        <div className="form-actions">
-          <button className="btn" onClick={onCancel}>{t('cancel')}</button>
-          <button
-            className="btn btn-primary"
-            disabled={!canConfirm}
-            onClick={() => onConfirm(previewId)}
-          >
-            {t('confirmSync')}
-          </button>
-        </div>
-      </div>
-    </div>
+      <DialogActions>
+        <Button onClick={onCancel}>{t('cancel')}</Button>
+        <Button
+          variant="contained"
+          disabled={!canConfirm}
+          onClick={() => onConfirm(previewId)}
+        >
+          {t('confirmSync')}
+        </Button>
+      </DialogActions>
+    </Dialog>
   );
 }
