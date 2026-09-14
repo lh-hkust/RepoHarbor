@@ -22,6 +22,22 @@
 - **AND** secondary 色使用 Material Design 默认次要色
 - **AND** error、warning、success、info 色使用 MUI 默认语义色
 
+#### Scenario: CssBaseline 延迟启用
+
+- **WHEN** 迁移期间应用启动
+- **THEN** MUI ThemeProvider 在根节点注入主题
+- **AND** CssBaseline 暂不渲染（避免与现有 CSS reset 冲突）
+- **WHEN** 迁移完成且 theme.css 已删除
+- **THEN** CssBaseline 启用，提供全局样式 reset
+
+#### Scenario: 兼容层过渡
+
+- **WHEN** 迁移期间未迁移组件渲染
+- **THEN** 兼容层 CSS 文件将原有 CSS 变量映射到 MUI 主题值
+- **AND** 未迁移组件通过 CSS 变量间接使用 MUI 主题值
+- **WHEN** 所有组件迁移完成
+- **THEN** 兼容层文件删除
+
 ### Requirement: Dark/Light 主题切换
 
 系统 SHALL 通过 MUI `palette.mode` 属性实现 dark/light 主题切换。主题切换 SHALL 通过 `ColorModeContext` 在组件树中共享当前模式。切换主题时 SHALL 持久化到用户设置（调用 PUT /api/settings 更新 theme 字段）。
