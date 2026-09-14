@@ -38,7 +38,7 @@
 ## 5. 模态框迁移
 
 - [x] 5.1 迁移 RepositoryModal 为 MUI Dialog，同步替换 var() 引用，验证表单输入、验证和提交功能正常
-- [ ] 5.2 迁移 RepoDeleteModal 为 MUI Dialog，同步替换 var() 引用，验证确认删除交互正常
+- [x] 5.2 迁移 RepoDeleteModal 为 MUI Dialog，同步替换 var() 引用，验证确认删除交互正常
 - [ ] 5.3 迁移 ConfirmDeleteModal 为 MUI Dialog，同步替换 var() 引用，验证确认交互正常
 - [ ] 5.4 迁移 ReleaseSyncPreviewModal 为 MUI Dialog，同步替换 var() 引用，验证预览内容和操作功能正常
 - [ ] 5.5 迁移 FolderPickerModal 为 MUI Dialog + TreeView（@mui/x-tree-view），同步替换 var() 引用，验证目录浏览和选择功能正常
