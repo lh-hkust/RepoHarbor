@@ -348,6 +348,12 @@ export const translations = {
     logSourceScheduler: 'Scheduler',
     statusCancelled: 'Cancelled',
     statusInterrupted: 'Interrupted',
+    prevPage: 'Previous',
+    nextPage: 'Next',
+    pageInfo: 'Page {current}/{total}',
+    errorDetails: 'Error Details',
+    snapshotExpired: 'Config Expired',
+    copy: 'Copy',
 
     // Config preview
     configPreviewTitle: 'Configuration Change Preview',
@@ -891,6 +897,12 @@ export const translations = {
     logSourceScheduler: '调度器',
     statusCancelled: '已取消',
     statusInterrupted: '已中断',
+    prevPage: '上一页',
+    nextPage: '下一页',
+    pageInfo: '第 {current}/{total} 页',
+    errorDetails: '错误详情',
+    snapshotExpired: '配置已过期',
+    copy: '复制',
 
     // 配置变更预览
     configPreviewTitle: '配置变更预览',
