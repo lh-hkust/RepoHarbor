@@ -793,7 +793,7 @@ git commit -m "refactor(mui): 移除 App.tsx 中的 Radix TooltipProvider（主�
 - Consumes: `api.updateSettings()` from `src/api.ts`
 - Produces: `toggleColorMode` 更新状态 + 持久化到后端
 
-- [ ] **Step 1: 扩展 ColorModeContext 的 toggleColorMode**
+- [x] **Step 1: 扩展 ColorModeContext 的 toggleColorMode**
 
 在 `ColorModeContext.tsx` 中，修改 `toggleColorMode` 以同时调用 API：
 
@@ -809,13 +809,13 @@ const toggleColorMode = useCallback(() => {
 
 需要导入 api 模块：`import { api } from '../api';`
 
-- [ ] **Step 2: 验证 TypeScript 编译**
+- [x] **Step 2: 验证 TypeScript 编译**
 
 ```bash
 npx tsc --noEmit
 ```
 
-- [ ] **Step 3: 验证主题切换功能**
+- [x] **Step 3: 验证主题切换功能**
 
 ```bash
 npm run dev
@@ -823,7 +823,7 @@ npm run dev
 
 手动验证：点击主题切换按钮，确认暗色/亮色切换，刷新后保持。
 
-- [ ] **Step 4: 提交**
+- [x] **Step 4: 提交**
 
 ```bash
 git add frontend/src/context/ColorModeContext.tsx
