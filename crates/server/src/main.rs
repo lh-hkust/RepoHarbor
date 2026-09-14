@@ -120,6 +120,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         repoharbor_server::snapshot::spawn_snapshot_task(snapshot_state, snapshot_shutdown).await;
     });
 
+    let stats_cache_state = state.clone();
+    let stats_cache_shutdown = shutdown_flag.clone();
+    tokio::spawn(async move {
+        repoharbor_server::snapshot::spawn_stats_cache_task(stats_cache_state, stats_cache_shutdown).await;
+    });
+
     let app = routes::create_router(state.clone())
         .layer(CorsLayer::permissive())
         .layer(TraceLayer::new_for_http());

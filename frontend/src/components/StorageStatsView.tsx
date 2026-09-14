@@ -241,6 +241,13 @@ function OverviewTab({
   return (
     <>
       <div className="ss-toolbar">
+        {overview?.last_snapshot_at && (
+          <span className="ss-snapshot-badge">
+            {overview.snapshot_age_seconds != null && overview.snapshot_age_seconds < 60
+              ? t('storageDataFresh')
+              : `${t('storageLastSnapshot')}: ${overview.last_snapshot_at.substring(11, 19)}`}
+          </span>
+        )}
         <button className="btn btn-sm ss-refresh-btn" onClick={onRefresh} disabled={refreshing}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ transform: refreshing ? 'rotate(360deg)' : 'none', transition: 'transform 600ms ease' }}>
             <polyline points="23 4 23 10 17 10" />
@@ -270,8 +277,8 @@ function OverviewTab({
                     startAngle={90}
                     endAngle={-270}
                   >
-                    <Cell fill={overallUsedPercent > 90 ? 'var(--danger)' : overallUsedPercent > 75 ? 'var(--warning)' : theme.colors[0]} />
-                    <Cell fill="var(--surface-3)" />
+                    <Cell fill={overallUsedPercent > 90 ? theme.danger : overallUsedPercent > 75 ? theme.warning : theme.colors[0]} />
+                    <Cell fill={theme.surface3} />
                   </Pie>
                   <Tooltip
                     formatter={(value: any) => formatSize(Number(value))}
@@ -302,8 +309,10 @@ function OverviewTab({
           </div>
         </div>
 
-        {/* Section 2: 关键统计 (implicit grouping: counts on top, sizes on bottom) */}
-        <div className="ss-stat-cards-grid ss-stat-cards-grid-6">
+        {/* Section 2: 关键统计 */}
+        <div className="ss-key-stats-section">
+          <h3 className="ss-section-heading">{t('storageKeyStats')}</h3>
+          <div className="ss-stat-cards-grid ss-stat-cards-grid-6">
           <div className="ss-stat-card">
             <StatIcon type="dock" />
             <div className="ss-stat-card-body">
@@ -347,6 +356,7 @@ function OverviewTab({
             </div>
           </div>
         </div>
+        </div>
       </div>
 
       {/* Section 2.5: 源码/制品分类汇总 */}
@@ -374,6 +384,9 @@ function OverviewTab({
         {diskUsage?.cache && (
           <div className="ss-cache-section">
             <h3 className="ss-section-heading">{t('storageCacheDir')}</h3>
+            {overview?.cache_dir_path && (
+              <div className="ss-path-text">📁 {overview.cache_dir_path}</div>
+            )}
             <div className="ss-cache-card">
               <div className="ss-cache-info">
                 <div className="ss-cache-stat">
@@ -419,18 +432,28 @@ function OverviewTab({
           </div>
         )}
 
-        {programDataSize > 0 && (
-          <div className="ss-cache-section">
-            <h3 className="ss-section-heading">{t('storageProgramData')}</h3>
-            <div className="ss-cache-card">
+        <div className="ss-cache-section">
+          <h3 className="ss-section-heading">{t('storageProgramData')}</h3>
+          {overview?.data_dir_path && (
+            <div className="ss-path-text">📁 {overview.data_dir_path}</div>
+          )}
+          <div className="ss-cache-card">
               <div className="ss-cache-info">
                 <div className="ss-cache-stat">
                   <span className="ss-cache-label">{t('storageTotalSize')}</span>
                   <span className="ss-cache-value">{formatSize(programDataSize)}</span>
                 </div>
                 <div className="ss-cache-stat">
+                  <span className="ss-cache-label">{t('storageUsed')}</span>
+                  <span className="ss-cache-value">{overview ? formatSize(overview.disk_used_bytes) : '—'}</span>
+                </div>
+                <div className="ss-cache-stat">
+                  <span className="ss-cache-label">{t('storageAvailable')}</span>
+                  <span className="ss-cache-value">{overview ? formatSize(overview.disk_available_bytes) : '—'}</span>
+                </div>
+                <div className="ss-cache-stat">
                   <span className="ss-cache-label">{t('diskUsageTotal')}</span>
-                  <span className="ss-cache-value">{diskUsage ? formatSize(diskUsage.total_bytes) : '—'}</span>
+                  <span className="ss-cache-value">{overview ? formatSize(overview.disk_total_bytes) : '—'}</span>
                 </div>
               </div>
               <div className="ss-cache-bar-section">
@@ -454,7 +477,6 @@ function OverviewTab({
               </div>
             </div>
           </div>
-        )}
       </div>
 
       {/* Section 4: 平台分布 */}
@@ -773,219 +795,219 @@ function TrendTab({
         </button>
       </div>
 
-      {loading ? (
-        <div className="ss-skeleton" style={{ height: '300px' }} />
-      ) : trendData.length === 0 ? (
-        <div className="ss-empty-state">
-          <p className="ss-empty-text">{t('storageNoTrendData')}</p>
-        </div>
-      ) : (
-        <>
-          {/* Chart 1: Storage Size Trends */}
-          <div className="ss-chart-container" ref={chartRef}>
-            <h4 className="ss-section-heading">{t('storageTrendSizeTitle')}</h4>
-            {chartWidth > 0 && (
-              <AreaChart width={chartWidth} height={320} data={trendData} margin={{ top: 10, right: 20, bottom: 10, left: 10 }}>
-                <defs>
-                  {sizeSeries.map(s => (
-                    <linearGradient key={s.gradientId} id={s.gradientId} x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor={s.color} stopOpacity={0.8} />
-                      <stop offset="95%" stopColor={s.color} stopOpacity={0.1} />
-                    </linearGradient>
-                  ))}
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke={theme.gridColor} />
-                <XAxis
-                  dataKey="date"
-                  stroke={theme.axisColor}
-                  tick={{ fill: theme.textColor, fontSize: 12 }}
-                  tickFormatter={(v: string) => v.slice(5)}
-                />
-                <YAxis
-                  stroke={theme.axisColor}
-                  tick={{ fill: theme.textColor, fontSize: 12 }}
-                  tickFormatter={(v: number) => formatSize(v)}
-                />
-                <Tooltip
-                  contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}
-                  formatter={(value: any, name: any) => {
-                    const series = sizeSeries.find(s => s.key === name);
-                    return [formatSize(Number(value)), series ? series.label : name];
-                  }}
-                  labelFormatter={(label: any) => String(label)}
-                />
-                {sizeSeries.map(s => (
-                  <Area
-                    key={s.key}
-                    type="monotone"
-                    dataKey={s.key}
-                    stroke={s.color}
-                    fill={`url(#${s.gradientId})`}
-                    strokeWidth={2}
-                    name={s.key}
-                    dot={renderAnomalyDot}
-                  />
-                ))}
-              </AreaChart>
-            )}
-
-            <div className="ss-trend-legend">
+      {/* Chart 1: Storage Size Trends — container always mounted */}
+      <div className="ss-chart-container" ref={chartRef}>
+        <h4 className="ss-section-heading">{t('storageTrendSizeTitle')}</h4>
+        {loading ? (
+          <div className="ss-skeleton" style={{ height: '320px' }} />
+        ) : trendData.length === 0 ? (
+          <div className="ss-empty-state">
+            <p className="ss-empty-text">{t('storageNoTrendData')}</p>
+          </div>
+        ) : chartWidth > 0 && (
+          <AreaChart width={chartWidth} height={320} data={trendData} margin={{ top: 10, right: 20, bottom: 10, left: 10 }}>
+            <defs>
               {sizeSeries.map(s => (
-                <div key={s.key} className="ss-trend-legend-item">
-                  <span className="ss-trend-legend-color" style={{ background: s.color }} />
-                  <span>{s.label}</span>
-                </div>
+                <linearGradient key={s.gradientId} id={s.gradientId} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor={s.color} stopOpacity={0.8} />
+                  <stop offset="95%" stopColor={s.color} stopOpacity={0.1} />
+                </linearGradient>
               ))}
+            </defs>
+            <CartesianGrid strokeDasharray="3 3" stroke={theme.gridColor} />
+            <XAxis
+              dataKey="date"
+              stroke={theme.axisColor}
+              tick={{ fill: theme.textColor, fontSize: 12 }}
+              tickFormatter={(v: string) => v.slice(5)}
+            />
+            <YAxis
+              stroke={theme.axisColor}
+              tick={{ fill: theme.textColor, fontSize: 12 }}
+              tickFormatter={(v: number) => formatSize(v)}
+            />
+            <Tooltip
+              contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}
+              formatter={(value: any, name: any) => {
+                const series = sizeSeries.find(s => s.key === name);
+                return [formatSize(Number(value)), series ? series.label : name];
+              }}
+              labelFormatter={(label: any) => String(label)}
+            />
+            {sizeSeries.map(s => (
+              <Area
+                key={s.key}
+                type="monotone"
+                dataKey={s.key}
+                stroke={s.color}
+                fill={`url(#${s.gradientId})`}
+                strokeWidth={2}
+                name={s.key}
+                dot={renderAnomalyDot}
+              />
+            ))}
+          </AreaChart>
+        )}
+        <div className="ss-trend-legend">
+          {sizeSeries.map(s => (
+            <div key={s.key} className="ss-trend-legend-item">
+              <span className="ss-trend-legend-color" style={{ background: s.color }} />
+              <span>{s.label}</span>
             </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Chart 2: Count Trends — container always mounted */}
+      <div className="ss-chart-container" ref={countChartRef} style={{ marginTop: '16px' }}>
+        <h4 className="ss-section-heading">{t('storageTrendCountTitle')}</h4>
+        {loading ? (
+          <div className="ss-skeleton" style={{ height: '280px' }} />
+        ) : trendData.length === 0 ? (
+          <div className="ss-empty-state">
+            <p className="ss-empty-text">{t('storageNoTrendData')}</p>
           </div>
-
-          {/* Chart 2: Count Trends */}
-          <div className="ss-chart-container" ref={countChartRef} style={{ marginTop: '16px' }}>
-            <h4 className="ss-section-heading">{t('storageTrendCountTitle')}</h4>
-            {countChartWidth > 0 && (
-              <AreaChart width={countChartWidth} height={280} data={trendData} margin={{ top: 10, right: 20, bottom: 10, left: 10 }}>
-                <defs>
-                  {countSeries.map(s => (
-                    <linearGradient key={s.gradientId} id={s.gradientId} x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor={s.color} stopOpacity={0.8} />
-                      <stop offset="95%" stopColor={s.color} stopOpacity={0.1} />
-                    </linearGradient>
-                  ))}
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke={theme.gridColor} />
-                <XAxis
-                  dataKey="date"
-                  stroke={theme.axisColor}
-                  tick={{ fill: theme.textColor, fontSize: 12 }}
-                  tickFormatter={(v: string) => v.slice(5)}
-                />
-                <YAxis
-                  stroke={theme.axisColor}
-                  tick={{ fill: theme.textColor, fontSize: 12 }}
-                />
-                <Tooltip
-                  contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}
-                  formatter={(value: any, name: any) => {
-                    const series = countSeries.find(s => s.key === name);
-                    return [Number(value).toLocaleString(), series ? series.label : name];
-                  }}
-                  labelFormatter={(label: any) => String(label)}
-                />
-                {countSeries.map(s => (
-                  <Area
-                    key={s.key}
-                    type="monotone"
-                    dataKey={s.key}
-                    stroke={s.color}
-                    fill={`url(#${s.gradientId})`}
-                    strokeWidth={2}
-                    name={s.key}
-                    dot={renderAnomalyDot}
-                  />
-                ))}
-              </AreaChart>
-            )}
-
-            <div className="ss-trend-legend">
+        ) : countChartWidth > 0 && (
+          <AreaChart width={countChartWidth} height={280} data={trendData} margin={{ top: 10, right: 20, bottom: 10, left: 10 }}>
+            <defs>
               {countSeries.map(s => (
-                <div key={s.key} className="ss-trend-legend-item">
-                  <span className="ss-trend-legend-color" style={{ background: s.color }} />
-                  <span>{s.label}</span>
-                </div>
+                <linearGradient key={s.gradientId} id={s.gradientId} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor={s.color} stopOpacity={0.8} />
+                  <stop offset="95%" stopColor={s.color} stopOpacity={0.1} />
+                </linearGradient>
               ))}
+            </defs>
+            <CartesianGrid strokeDasharray="3 3" stroke={theme.gridColor} />
+            <XAxis
+              dataKey="date"
+              stroke={theme.axisColor}
+              tick={{ fill: theme.textColor, fontSize: 12 }}
+              tickFormatter={(v: string) => v.slice(5)}
+            />
+            <YAxis
+              stroke={theme.axisColor}
+              tick={{ fill: theme.textColor, fontSize: 12 }}
+            />
+            <Tooltip
+              contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}
+              formatter={(value: any, name: any) => {
+                const series = countSeries.find(s => s.key === name);
+                return [Number(value).toLocaleString(), series ? series.label : name];
+              }}
+              labelFormatter={(label: any) => String(label)}
+            />
+            {countSeries.map(s => (
+              <Area
+                key={s.key}
+                type="monotone"
+                dataKey={s.key}
+                stroke={s.color}
+                fill={`url(#${s.gradientId})`}
+                strokeWidth={2}
+                name={s.key}
+                dot={renderAnomalyDot}
+              />
+            ))}
+          </AreaChart>
+        )}
+        <div className="ss-trend-legend">
+          {countSeries.map(s => (
+            <div key={s.key} className="ss-trend-legend-item">
+              <span className="ss-trend-legend-color" style={{ background: s.color }} />
+              <span>{s.label}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {!loading && trendData.length > 0 && (() => {
+        const first = trendData[0];
+        const last = trendData[trendData.length - 1];
+        const totalGrowth = last.total_dock_path_size - first.total_dock_path_size;
+        const days = trendData.length > 1 ? trendData.length - 1 : 1;
+        const dailyAvg = totalGrowth / days;
+        const totalFileGrowth = last.total_files_count - first.total_files_count;
+        const dailyFileAvg = totalFileGrowth / days;
+        const fmtSigned = (v: number) => `${v >= 0 ? '+' : ''}${formatSize(v)}`;
+        const fmtSignedInt = (v: number) => `${v >= 0 ? '+' : ''}${v.toLocaleString()}`;
+        return (
+          <div className="ss-trend-growth">
+            <div className="ss-trend-growth-item">
+              <span className="ss-trend-growth-label">{t('storageTrendTotalGrowth')}</span>
+              <span className="ss-trend-growth-value">{fmtSigned(totalGrowth)}</span>
+            </div>
+            <div className="ss-trend-growth-item">
+              <span className="ss-trend-growth-label">{t('storageTrendDailyAvg')}</span>
+              <span className="ss-trend-growth-value">{fmtSigned(dailyAvg)}{t('storageTrendPerDay')}</span>
+            </div>
+            <div className="ss-trend-growth-item">
+              <span className="ss-trend-growth-label">{t('storageTrendFileGrowth')}</span>
+              <span className="ss-trend-growth-value">{fmtSignedInt(totalFileGrowth)}</span>
+            </div>
+            <div className="ss-trend-growth-item">
+              <span className="ss-trend-growth-label">{t('storageTrendFileGrowth')}{t('storageTrendPerDay')}</span>
+              <span className="ss-trend-growth-value">{fmtSignedInt(Math.round(dailyFileAvg))}{t('storageTrendPerDay')}</span>
+            </div>
+            {last.growth_rate != null && (
+              <div className="ss-trend-growth-item ss-trend-growth-secondary">
+                <span className="ss-trend-growth-label">{t('storageTrendGrowthRate')}</span>
+                <span className="ss-trend-growth-value">
+                  {last.growth_rate > 0 ? '+' : ''}{last.growth_rate.toFixed(2)}%
+                </span>
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
+      {!loading && trendData.length > 0 && (() => {
+        const detailRows = trendData.slice(-15).reverse();
+        const fullData = trendData;
+        return (
+          <div className="ss-trend-detail-table">
+            <h4 className="ss-section-heading">{t('storageTrendDailyDetail')}</h4>
+            <div className="ss-trend-detail-scroll">
+              <table className="ss-trend-detail-table-inner">
+                <thead>
+                  <tr>
+                    <th>{t('storageTrendDate')}</th>
+                    <th>{t('storageTrendStorageSize')}</th>
+                    <th>{t('storageTrendGrowthAbsolute')}</th>
+                    <th>{t('storageTrendGrowthRate')}</th>
+                    <th>{t('storageTrendFileCount')}</th>
+                    <th>{t('storageTrendFileGrowth')}</th>
+                    <th>{t('storageTrendStatus')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {detailRows.map((row) => {
+                    const fullIdx = fullData.indexOf(row);
+                    const prev = fullIdx > 0 ? fullData[fullIdx - 1] : null;
+                    const sizeGrowth = prev ? row.total_dock_path_size - prev.total_dock_path_size : null;
+                    const fileGrowth = prev ? row.total_files_count - prev.total_files_count : null;
+                    return (
+                      <tr key={row.date}>
+                        <td>{row.date}</td>
+                        <td>{formatSize(row.total_dock_path_size)}</td>
+                        <td>{sizeGrowth != null ? `${sizeGrowth >= 0 ? '+' : ''}${formatSize(sizeGrowth)}` : '—'}</td>
+                        <td>{row.growth_rate != null ? `${row.growth_rate > 0 ? '+' : ''}${row.growth_rate.toFixed(2)}%` : '—'}</td>
+                        <td>{row.total_files_count.toLocaleString()}</td>
+                        <td>{fileGrowth != null ? `${fileGrowth >= 0 ? '+' : ''}${fileGrowth.toLocaleString()}` : '—'}</td>
+                        <td>{row.anomaly ? <span className="ss-trend-status-anomaly">{t('storageTrendAnomaly')}</span> : <span className="ss-trend-status-normal">{t('storageTrendNormal')}</span>}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           </div>
+        );
+      })()}
 
-          {trendData.length > 0 && (() => {
-            const first = trendData[0];
-            const last = trendData[trendData.length - 1];
-            const totalGrowth = last.total_dock_path_size - first.total_dock_path_size;
-            const days = trendData.length > 1 ? trendData.length - 1 : 1;
-            const dailyAvg = totalGrowth / days;
-            const totalFileGrowth = last.total_files_count - first.total_files_count;
-            const dailyFileAvg = totalFileGrowth / days;
-            const fmtSigned = (v: number) => `${v >= 0 ? '+' : ''}${formatSize(v)}`;
-            const fmtSignedInt = (v: number) => `${v >= 0 ? '+' : ''}${v.toLocaleString()}`;
-            return (
-              <div className="ss-trend-growth">
-                <div className="ss-trend-growth-item">
-                  <span className="ss-trend-growth-label">{t('storageTrendTotalGrowth')}</span>
-                  <span className="ss-trend-growth-value">{fmtSigned(totalGrowth)}</span>
-                </div>
-                <div className="ss-trend-growth-item">
-                  <span className="ss-trend-growth-label">{t('storageTrendDailyAvg')}</span>
-                  <span className="ss-trend-growth-value">{fmtSigned(dailyAvg)}{t('storageTrendPerDay')}</span>
-                </div>
-                <div className="ss-trend-growth-item">
-                  <span className="ss-trend-growth-label">{t('storageTrendFileGrowth')}</span>
-                  <span className="ss-trend-growth-value">{fmtSignedInt(totalFileGrowth)}</span>
-                </div>
-                <div className="ss-trend-growth-item">
-                  <span className="ss-trend-growth-label">{t('storageTrendFileGrowth')}{t('storageTrendPerDay')}</span>
-                  <span className="ss-trend-growth-value">{fmtSignedInt(Math.round(dailyFileAvg))}{t('storageTrendPerDay')}</span>
-                </div>
-                {last.growth_rate != null && (
-                  <div className="ss-trend-growth-item ss-trend-growth-secondary">
-                    <span className="ss-trend-growth-label">{t('storageTrendGrowthRate')}</span>
-                    <span className="ss-trend-growth-value">
-                      {last.growth_rate > 0 ? '+' : ''}{last.growth_rate.toFixed(2)}%
-                    </span>
-                  </div>
-                )}
-              </div>
-            );
-          })()}
-
-          {trendData.length > 0 && (() => {
-            const detailRows = trendData.slice(-15).reverse();
-            const fullData = trendData;
-            return (
-              <div className="ss-trend-detail-table">
-                <h4 className="ss-section-heading">{t('storageTrendDailyDetail')}</h4>
-                <div className="ss-trend-detail-scroll">
-                  <table className="ss-trend-detail-table-inner">
-                    <thead>
-                      <tr>
-                        <th>{t('storageTrendDate')}</th>
-                        <th>{t('storageTrendStorageSize')}</th>
-                        <th>{t('storageTrendGrowthAbsolute')}</th>
-                        <th>{t('storageTrendGrowthRate')}</th>
-                        <th>{t('storageTrendFileCount')}</th>
-                        <th>{t('storageTrendFileGrowth')}</th>
-                        <th>{t('storageTrendStatus')}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {detailRows.map((row) => {
-                        const fullIdx = fullData.indexOf(row);
-                        const prev = fullIdx > 0 ? fullData[fullIdx - 1] : null;
-                        const sizeGrowth = prev ? row.total_dock_path_size - prev.total_dock_path_size : null;
-                        const fileGrowth = prev ? row.total_files_count - prev.total_files_count : null;
-                        return (
-                          <tr key={row.date}>
-                            <td>{row.date}</td>
-                            <td>{formatSize(row.total_dock_path_size)}</td>
-                            <td>{sizeGrowth != null ? `${sizeGrowth >= 0 ? '+' : ''}${formatSize(sizeGrowth)}` : '—'}</td>
-                            <td>{row.growth_rate != null ? `${row.growth_rate > 0 ? '+' : ''}${row.growth_rate.toFixed(2)}%` : '—'}</td>
-                            <td>{row.total_files_count.toLocaleString()}</td>
-                            <td>{fileGrowth != null ? `${fileGrowth >= 0 ? '+' : ''}${fileGrowth.toLocaleString()}` : '—'}</td>
-                            <td>{row.anomaly ? <span className="ss-trend-status-anomaly">{t('storageTrendAnomaly')}</span> : <span className="ss-trend-status-normal">{t('storageTrendNormal')}</span>}</td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            );
-          })()}
-
-          {trendData.some((d: StorageTrendPoint) => d.anomaly) && (
-            <div className="ss-trend-anomaly-warning">
-              {t('storageTrendAnomalyDetected')}
-            </div>
-          )}
-        </>
+      {!loading && trendData.some((d: StorageTrendPoint) => d.anomaly) && (
+        <div className="ss-trend-anomaly-warning">
+          {t('storageTrendAnomalyDetected')}
+        </div>
       )}
     </>
   );
