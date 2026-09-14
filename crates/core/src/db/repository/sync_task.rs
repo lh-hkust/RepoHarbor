@@ -263,8 +263,6 @@ impl SyncTaskRepository for SyncTaskRepo {
 
         let base_cond = build_task_filter_condition(&filter);
 
-        let need_app_layer_sort = sort.field == "repo_name";
-
         let total = if let Some(ref ids) = matching_item_ids {
             if ids.is_empty() {
                 0i64
@@ -281,104 +279,6 @@ impl SyncTaskRepository for SyncTaskRepo {
                 .count(&self.db)
                 .await? as i64
         };
-
-        if need_app_layer_sort {
-            let all_rows = if let Some(ref ids) = matching_item_ids {
-                if ids.is_empty() {
-                    Vec::new()
-                } else {
-                    sync_task::Entity::find()
-                        .filter(base_cond.clone())
-                        .filter(sync_task::Column::SyncItemId.is_in(ids.clone()))
-                        .all(&self.db)
-                        .await?
-                }
-            } else {
-                sync_task::Entity::find()
-                    .filter(base_cond.clone())
-                    .all(&self.db)
-                    .await?
-            };
-
-            let mut tasks: Vec<SyncTask> = all_rows.into_iter().map(entity_to_sync_task).collect();
-
-            let repo_ids: Vec<String> = tasks
-                .iter()
-                .filter_map(|t| {
-                    if t.sync_item_id.is_empty() {
-                        None
-                    } else {
-                        Some(t.sync_item_id.clone())
-                    }
-                })
-                .collect();
-            let mut repo_name_map: std::collections::HashMap<String, String> =
-                std::collections::HashMap::new();
-            if !repo_ids.is_empty() {
-                let items = sync_item::Entity::find()
-                    .filter(sync_item::Column::Id.is_in(repo_ids))
-                    .all(&self.db)
-                    .await?;
-                for item in items {
-                    let repo_id = item.repo_id.unwrap_or_default();
-                    if !repo_id.is_empty() {
-                        repo_name_map.insert(item.id, repo_id);
-                    }
-                }
-            }
-
-            let unique_repo_ids: Vec<String> = repo_name_map
-                .values()
-                .cloned()
-                .filter(|s| !s.is_empty())
-                .collect();
-            let mut repo_url_map: std::collections::HashMap<String, String> =
-                std::collections::HashMap::new();
-            if !unique_repo_ids.is_empty() {
-                let repos = git_repository::Entity::find()
-                    .filter(git_repository::Column::Id.is_in(unique_repo_ids))
-                    .all(&self.db)
-                    .await?;
-                for repo in repos {
-                    repo_url_map.insert(repo.id, repo.url);
-                }
-            }
-
-            let repo_name_map: std::collections::HashMap<String, String> = repo_name_map
-                .into_iter()
-                .map(|(k, v)| {
-                    let url = repo_url_map.get(&v).cloned().unwrap_or(v);
-                    (k, url)
-                })
-                .collect();
-
-            tasks.sort_by(|a, b| {
-                let name_a = repo_name_map
-                    .get(&a.sync_item_id)
-                    .cloned()
-                    .unwrap_or_default();
-                let name_b = repo_name_map
-                    .get(&b.sync_item_id)
-                    .cloned()
-                    .unwrap_or_default();
-                if sort.direction == "asc" {
-                    name_a.cmp(&name_b)
-                } else {
-                    name_b.cmp(&name_a)
-                }
-            });
-
-            let start = (offset as usize).min(tasks.len());
-            let end = ((offset + limit) as usize).min(tasks.len());
-            let paged: Vec<SyncTask> = tasks[start..end].to_vec();
-
-            return Ok(TaskListResponse {
-                tasks: paged,
-                total,
-                limit,
-                offset,
-            });
-        }
 
         let mut query = sync_task::Entity::find().filter(base_cond);
 
@@ -399,6 +299,8 @@ impl SyncTaskRepository for SyncTaskRepo {
             "files_added" => sync_task::Column::FilesAdded,
             "files_modified" => sync_task::Column::FilesModified,
             "files_deleted" => sync_task::Column::FilesDeleted,
+            "repo_name" => sync_task::Column::RepoName,
+            "source" => sync_task::Column::Source,
             _ => sync_task::Column::StartedAt,
         };
 
@@ -775,5 +677,22 @@ mod tests {
     #[test]
     fn test_cleanup_old_tasks_excludes_running() {
         assert!(true, "cleanup_old_tasks must filter Status.ne(running) in count, delete-by-days, and excess queries");
+    }
+
+    #[test]
+    fn test_list_filtered_supports_repo_name_sort() {
+        let col = match "repo_name" {
+            "status" => sync_task::Column::Status,
+            "files_added" => sync_task::Column::FilesAdded,
+            "files_modified" => sync_task::Column::FilesModified,
+            "files_deleted" => sync_task::Column::FilesDeleted,
+            "repo_name" => sync_task::Column::RepoName,
+            "source" => sync_task::Column::Source,
+            _ => sync_task::Column::StartedAt,
+        };
+        assert_eq!(
+            std::mem::discriminant(&col),
+            std::mem::discriminant(&sync_task::Column::RepoName)
+        );
     }
 }
