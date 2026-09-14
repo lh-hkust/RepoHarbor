@@ -1,4 +1,18 @@
 import { useState, useEffect } from 'react';
+import {
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  TextField,
+  Box,
+  Typography,
+  Button,
+  List,
+  ListItem,
+  ListItemButton,
+  ListItemText,
+} from '@mui/material';
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
 import type { DirEntry } from '../domain';
@@ -10,7 +24,6 @@ export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: stri
   const [notExist, setNotExist] = useState(false);
   const [driveNotExist, setDriveNotExist] = useState(false);
   const [creating, setCreating] = useState(false);
-  const [mouseDownPos, setMouseDownPos] = useState<{ x: number; y: number } | null>(null);
 
   const normalizePath = (p: string): string => {
     const isWindows = /^[A-Za-z]:[\\/]/.test(p);
@@ -60,12 +73,6 @@ export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: stri
 
   useEffect(() => { loadDir(path); }, []);
 
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    document.addEventListener('keydown', handler);
-    return () => document.removeEventListener('keydown', handler);
-  }, [onClose]);
-
   const handleCreate = async () => {
     setCreating(true);
     try {
@@ -95,35 +102,44 @@ export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: stri
   };
 
   return (
-    <div className="modal-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) setMouseDownPos({ x: e.clientX, y: e.clientY }); }} onClick={(e) => { if (e.target === e.currentTarget && mouseDownPos) { const dx = e.clientX - mouseDownPos.x; const dy = e.clientY - mouseDownPos.y; if (Math.sqrt(dx * dx + dy * dy) < 5) onClose(); } setMouseDownPos(null); }}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <h3 className="modal-title">{t('selectFolder')}</h3>
-        <input className="input" value={path} onChange={e => { setPath(e.target.value); setNotExist(false); setDriveNotExist(false); }} onKeyDown={e => { if (e.key === 'Enter') loadDir(path); }} />
+    <Dialog open={true} onClose={onClose} maxWidth="sm" fullWidth>
+      <DialogTitle>{t('selectFolder')}</DialogTitle>
+      <DialogContent>
+        <TextField
+          fullWidth
+          value={path}
+          onChange={e => { setPath(e.target.value); setNotExist(false); setDriveNotExist(false); }}
+          onKeyDown={e => { if (e.key === 'Enter') loadDir(path); }}
+        />
         {driveNotExist && (
-          <div className="mt-2" style={{ padding: 'var(--space-2)', background: 'var(--surface-2)', borderRadius: 'var(--radius-sm)', display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
-            <span className="text-secondary text-sm">{t('driveNotExist')}</span>
-          </div>
+          <Box sx={{ mt: 1, p: 1, bgcolor: 'custom.surface2', borderRadius: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Typography variant="body2" color="text.secondary">{t('driveNotExist')}</Typography>
+          </Box>
         )}
         {notExist && (
-          <div className="mt-2" style={{ padding: 'var(--space-2)', background: 'var(--surface-2)', borderRadius: 'var(--radius-sm)', display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
-            <span className="text-secondary text-sm">{t('folderNotExist')}</span>
-            <button className="btn btn-primary btn-sm" disabled={creating} onClick={handleCreate}>
+          <Box sx={{ mt: 1, p: 1, bgcolor: 'custom.surface2', borderRadius: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Typography variant="body2" color="text.secondary">{t('folderNotExist')}</Typography>
+            <Button variant="contained" size="small" disabled={creating} onClick={handleCreate}>
               {creating ? t('creating') : t('createFolder')}
-            </button>
-          </div>
+            </Button>
+          </Box>
         )}
-        <div className="mt-2" style={{ maxHeight: '300px', overflowY: 'auto', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}>
-          {entries.map((e) => (
-            <div key={e.name} className="tree-node" onClick={() => { const sep = /^[A-Za-z]:[\\/]/.test(path) ? '\\' : '/'; const newPath = path.endsWith('\\') || path.endsWith('/') ? path + e.name : path + sep + e.name; loadDir(newPath); }}>
-              {e.name}
-            </div>
-          ))}
-        </div>
-        <div className="form-actions">
-          <button className="btn" onClick={onClose}>{t('cancel')}</button>
-          <button className="btn btn-primary" onClick={handleSelect}>{t('selectFolder')}</button>
-        </div>
-      </div>
-    </div>
+        <Box sx={{ mt: 1, maxHeight: 300, overflowY: 'auto', border: 1, borderColor: 'divider', borderRadius: 1 }}>
+          <List>
+            {entries.map((e) => (
+              <ListItem key={e.name} disablePadding>
+                <ListItemButton onClick={() => { const sep = /^[A-Za-z]:[\\/]/.test(path) ? '\\' : '/'; const newPath = path.endsWith('\\') || path.endsWith('/') ? path + e.name : path + sep + e.name; loadDir(newPath); }}>
+                  <ListItemText primary={e.name} />
+                </ListItemButton>
+              </ListItem>
+            ))}
+          </List>
+        </Box>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>{t('cancel')}</Button>
+        <Button variant="contained" onClick={handleSelect}>{t('selectFolder')}</Button>
+      </DialogActions>
+    </Dialog>
   );
 }
