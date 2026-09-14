@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
-import { useParams, Navigate, NavLink } from 'react-router-dom';
+import { useParams, Navigate, useNavigate } from 'react-router-dom';
+import { Box, Typography, Select, MenuItem, TextField, Button, Switch, Tabs, Tab, Dialog, DialogContent } from '@mui/material';
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
 import type { Settings, Dock, DockEditPreview, LogCleanupFilter, PlatformQuota, Platform } from '../domain';
@@ -7,13 +8,14 @@ import { FolderPickerModal } from './FolderPickerModal';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 import { DockEditPreviewModal } from './DockEditPreviewModal';
 
-type Tab = 'program' | 'docks' | 'appearance' | 'advanced' | 'logs';
+type TabName = 'program' | 'docks' | 'appearance' | 'advanced' | 'logs';
 
 export function SettingsView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'error' }) => void }) {
   const { t, refresh, docks, setLang, schedulerStatus, refreshScheduler } = useConfig();
+  const navigate = useNavigate();
   const { tab } = useParams<{ tab: string }>();
-  const validTabs: Tab[] = ['program', 'docks', 'appearance', 'advanced', 'logs'];
-  const currentTab: Tab = validTabs.includes(tab as Tab) ? (tab as Tab) : 'program';
+  const validTabs: TabName[] = ['program', 'docks', 'appearance', 'advanced', 'logs'];
+  const currentTab: TabName = validTabs.includes(tab as TabName) ? (tab as TabName) : 'program';
   const [settings, setSettings] = useState<Settings | null>(null);
   const [saving, setSaving] = useState(false);
   const [showFolderPicker, setShowFolderPicker] = useState(false);
@@ -487,441 +489,420 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     }
   };
 
-  if (tab && !validTabs.includes(tab as Tab)) {
+  if (tab && !validTabs.includes(tab as TabName)) {
     return <Navigate to="/settings/program" replace />;
   }
 
-  if (!settings) return <div className="main-body">{t('loading')}</div>;
+  if (!settings) return <Box sx={{ p: 3 }}><Typography>{t('loading')}</Typography></Box>;
 
   return (
     <>
-      <div className="main-header">
-        <span className="main-header-title">{t('navSettings')}</span>
-      </div>
+      <Box sx={{ px: 3, py: 2, borderBottom: 1, borderColor: 'divider' }}>
+        <Typography variant="h6">{t('navSettings')}</Typography>
+      </Box>
 
-      <div className="main-body">
-        <div className="settings-tabs">
-          <NavLink to="/settings/program" className={({ isActive }) => `settings-tab ${isActive ? 'active' : ''}`}>{t('settingsProgram')}</NavLink>
-          <NavLink to="/settings/docks" className={({ isActive }) => `settings-tab ${isActive ? 'active' : ''}`}>{t('settingsDocks')}</NavLink>
-          <NavLink to="/settings/appearance" className={({ isActive }) => `settings-tab ${isActive ? 'active' : ''}`}>{t('settingsAppearance')}</NavLink>
-          <NavLink to="/settings/advanced" className={({ isActive }) => `settings-tab ${isActive ? 'active' : ''}`}>{t('settingsAdvanced')}</NavLink>
-          <NavLink to="/settings/logs" className={({ isActive }) => `settings-tab ${isActive ? 'active' : ''}`}>{t('settingsLogs')}</NavLink>
-        </div>
+      <Box sx={{ p: 3 }}>
+        <Tabs value={currentTab} onChange={(_, v: string) => navigate(`/settings/${v}`)}>
+          <Tab value="program" label={t('settingsProgram')} />
+          <Tab value="docks" label={t('settingsDocks')} />
+          <Tab value="appearance" label={t('settingsAppearance')} />
+          <Tab value="advanced" label={t('settingsAdvanced')} />
+          <Tab value="logs" label={t('settingsLogs')} />
+        </Tabs>
 
-        <div className="settings-section">
+        <Box sx={{ mt: 2 }}>
           {currentTab === 'program' && (
-            <div className="flex-col" style={{ gap: 'var(--space-4)' }}>
-              <div>
-                <h4 className="mb-4" style={{ fontSize: 'var(--font-size-sm)', fontWeight: 600, color: 'var(--text-secondary)' }}>{t('tierInstant')}</h4>
-                <div className="form-row">
-                  <label className="form-label">{t('autoStart')}</label>
-                  <label className="toggle-switch">
-                    <input type="checkbox" checked={settings.auto_start} onChange={handleAutoStartToggle} />
-                    <span className="toggle-slider" />
-                  </label>
-                </div>
-                <div className="form-row">
-                  <label className="form-label">{t('settingsDefaultLandingPage')}</label>
-                  <select className="select" value={settings.default_landing_page || 'dashboard'} onChange={e => handleInstantSave('default_landing_page', e.target.value)}>
-                    <option value="dashboard">{t('navDashboard')}</option>
-                    <option value="repositories">{t('navRepositories')}</option>
-                    <option value="tasks">{t('navTasks')}</option>
-                    <option value="settings">{t('navSettings')}</option>
-                  </select>
-                </div>
-              </div>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <Box>
+                <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('tierInstant')}</Typography>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('autoStart')}</Typography>
+                  <Switch checked={settings.auto_start} onChange={handleAutoStartToggle} />
+                </Box>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('settingsDefaultLandingPage')}</Typography>
+                  <Select size="small" value={settings.default_landing_page || 'dashboard'} onChange={e => handleInstantSave('default_landing_page', e.target.value)}>
+                    <MenuItem value="dashboard">{t('navDashboard')}</MenuItem>
+                    <MenuItem value="repositories">{t('navRepositories')}</MenuItem>
+                    <MenuItem value="tasks">{t('navTasks')}</MenuItem>
+                    <MenuItem value="settings">{t('navSettings')}</MenuItem>
+                  </Select>
+                </Box>
+              </Box>
 
-              <div style={{ borderTop: '1px solid var(--border)', paddingTop: 'var(--space-4)' }}>
-                <h4 className="mb-4" style={{ fontSize: 'var(--font-size-sm)', fontWeight: 600, color: 'var(--text-secondary)' }}>{t('apiQuota')}</h4>
+              <Box sx={{ borderTop: 1, borderColor: 'divider', pt: 2 }}>
+                <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('apiQuota')}</Typography>
                 {platforms.length > 0 ? (
-                  <div className="flex-col" style={{ gap: 'var(--space-3)' }}>
+                  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
                     {platforms.map(p => {
                       const q = platformQuotas[p.platform];
                       const cd = countdowns[p.platform];
                       return (
-                        <div key={p.platform} className="flex-col" style={{ gap: 'var(--space-2)', padding: 'var(--space-2)', background: 'var(--surface-2)', borderRadius: '6px' }}>
-                          <div className="form-row" style={{ alignItems: 'center' }}>
-                            <label className="form-label" style={{ fontWeight: 600 }}>{platformDisplayName(p.platform)}</label>
-                            <label className="toggle-switch">
-                              <input type="checkbox" checked={p.enabled} onChange={e => handleTogglePlatform(p.platform, e.target.checked)} />
-                              <span className="toggle-slider" />
-                            </label>
-                            <span className="form-hint">{p.enabled ? t('platformEnabled') : t('platformDisabled')}</span>
-                          </div>
+                        <Box key={p.platform} sx={{ display: 'flex', flexDirection: 'column', gap: 1, p: 1, bgcolor: 'action.hover', borderRadius: 1 }}>
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                            <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0, fontWeight: 600 }}>{platformDisplayName(p.platform)}</Typography>
+                            <Switch checked={p.enabled} onChange={e => handleTogglePlatform(p.platform, e.target.checked)} />
+                            <Typography variant="caption" color="text.secondary">{p.enabled ? t('platformEnabled') : t('platformDisabled')}</Typography>
+                          </Box>
                           {q && q.remaining != null && q.limit != null ? (
                             <>
-                              <div className="form-row">
-                                <label className="form-label">{t('quotaRemaining')}</label>
-                                <span style={{
+                              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                                <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('quotaRemaining')}</Typography>
+                                <Typography sx={{
                                   fontWeight: 600,
                                   color: q.remaining <= Math.max(5, Math.floor(q.limit * 0.1))
-                                    ? 'var(--danger)'
+                                    ? 'error.main'
                                     : q.remaining <= Math.max(10, Math.floor(q.limit * 0.2))
-                                      ? 'var(--warning)'
-                                      : 'var(--success)',
+                                      ? 'warning.main'
+                                      : 'success.main',
                                 }}>
                                   {q.remaining}/{q.limit}
-                                </span>
-                              </div>
-                              <div className="form-row">
-                                <label className="form-label">{t('quotaResetIn')}</label>
-                                <span className="text-mono text-xs">
+                                </Typography>
+                              </Box>
+                              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                                <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('quotaResetIn')}</Typography>
+                                <Typography component="span" variant="caption" sx={{ fontFamily: 'monospace' }}>
                                   {cd != null && cd > 0
                                     ? `${Math.floor(cd / 60)}m ${cd % 60}s`
                                     : '—'}
-                                </span>
-                              </div>
+                                </Typography>
+                              </Box>
                               {q.remaining <= Math.max(5, Math.floor(q.limit * 0.1)) && (
-                                <div className="form-hint" style={{ color: 'var(--danger)' }}>{t('quotaLowWarning')}</div>
+                                <Typography variant="caption" color="error.main">{t('quotaLowWarning')}</Typography>
                               )}
                             </>
                           ) : (
-                            <div className="flex-row" style={{ gap: 'var(--space-2)', alignItems: 'center' }}>
-                              <span className="form-hint">{t('quotaUnknown')}</span>
-                            </div>
+                            <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                              <Typography variant="caption" color="text.secondary">{t('quotaUnknown')}</Typography>
+                            </Box>
                           )}
-                          <div className="form-row" style={{ alignItems: 'center' }}>
-                            <label className="form-label">{t('platformToken')}</label>
-                            <input
-                              className="input"
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                            <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('platformToken')}</Typography>
+                            <TextField
+                              size="small"
                               type="password"
                               placeholder={tokenStatuses[p.platform] ? '••••••••' : t('platformTokenHint').replace('{platform}', platformDisplayName(p.platform))}
                               value={tokenInputs[p.platform] || ''}
                               onChange={e => setTokenInputs({ ...tokenInputs, [p.platform]: e.target.value })}
                             />
-                            <button className="btn btn-sm btn-primary" onClick={() => handleSaveToken(p.platform)} disabled={!tokenInputs[p.platform]}>{t('save')}</button>
+                            <Button size="small" variant="contained" onClick={() => handleSaveToken(p.platform)} disabled={!tokenInputs[p.platform]}>{t('save')}</Button>
                             {tokenStatuses[p.platform] && (
-                              <button className="btn btn-sm btn-danger" onClick={() => handleDeleteToken(p.platform)}>{t('delete')}</button>
+                              <Button size="small" variant="contained" color="error" onClick={() => handleDeleteToken(p.platform)}>{t('delete')}</Button>
                             )}
-                          </div>
-                        </div>
+                          </Box>
+                        </Box>
                       );
                     })}
-                    <button className="btn btn-sm" onClick={fetchPlatformsAndQuotas} disabled={quotaLoading}>{quotaLoading ? t('loading') : t('refresh')}</button>
-                  </div>
+                    <Button size="small" onClick={fetchPlatformsAndQuotas} disabled={quotaLoading}>{quotaLoading ? t('loading') : t('refresh')}</Button>
+                  </Box>
                 ) : (
-                  <div className="flex-row" style={{ gap: 'var(--space-2)', alignItems: 'center' }}>
-                    <span className="form-hint">{t('quotaUnknown')}</span>
-                    <button className="btn btn-sm" onClick={fetchPlatformsAndQuotas} disabled={quotaLoading}>{quotaLoading ? t('loading') : t('refresh')}</button>
-                  </div>
+                  <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                    <Typography variant="caption" color="text.secondary">{t('quotaUnknown')}</Typography>
+                    <Button size="small" onClick={fetchPlatformsAndQuotas} disabled={quotaLoading}>{quotaLoading ? t('loading') : t('refresh')}</Button>
+                  </Box>
                 )}
-              </div>
+              </Box>
 
-              <div style={{ borderTop: '1px solid var(--border)', paddingTop: 'var(--space-4)' }}>
-                <h4 className="mb-4" style={{ fontSize: 'var(--font-size-sm)', fontWeight: 600, color: 'var(--text-secondary)' }}>{t('tierSaveRequired')}</h4>
-                <div className="form-row">
-                  <label className="form-label">{t('defaultProxy')}</label>
-                  <input className="input" placeholder="http://127.0.0.1:7890" value={settings.default_proxy || ''} onChange={e => setSettings({ ...settings, default_proxy: e.target.value })} />
-                </div>
-                <div className="form-row">
-                  <label className="form-label">{t('cacheTtl')}</label>
-                  <input className="input" type="number" value={settings.cache_ttl_days} onChange={e => setSettings({ ...settings, cache_ttl_days: Number(e.target.value) })} />
-                </div>
-                <div className="form-row">
-                  <label className="form-label">{t('pauseTimeout')}</label>
-                  <input className="input" type="number" value={settings.pause_timeout_hours} onChange={e => setSettings({ ...settings, pause_timeout_hours: Number(e.target.value) })} />
-                </div>
-                <div className="form-row">
-                  <label className="form-label">{t('gitPath')}</label>
-                  <input className="input" placeholder="(use PATH)" value={settings.git_path || ''} onChange={e => setSettings({ ...settings, git_path: e.target.value })} />
-                </div>
-                <div className="form-row">
-                  <label className="form-label">{t('schedulerRunning')}</label>
-                  <label className="toggle-switch">
-                    <input type="checkbox" checked={schedulerStatus?.enabled ?? false} onChange={async () => {
-                      if (schedulerStatus) {
-                        await api.toggleScheduler(!schedulerStatus.enabled);
-                        await refreshScheduler();
-                      }
-                    }} />
-                    <span className="toggle-slider" />
-                  </label>
-                </div>
-                <div className="form-row">
-                  <label className="form-label">{t('scheduledChecksumAction')}</label>
-                  <select className="select" value={settings.scheduled_checksum_action || 'skip_mismatched'} onChange={e => setSettings({ ...settings, scheduled_checksum_action: e.target.value })}>
-                    <option value="skip_mismatched">{t('skipMismatched')}</option>
-                    <option value="overwrite">{t('overwriteFiles')}</option>
-                    <option value="keep_existing">{t('keepExisting')}</option>
-                  </select>
-                  <span className="form-hint">{t('scheduledChecksumActionHint')}</span>
-                </div>
-                <div className="form-row">
-                  <label className="form-label">{t('diskSpaceThreshold')}</label>
-                  <input className="input" type="number" min={1} value={settings.disk_space_threshold_gb ?? 1} onChange={e => setSettings({ ...settings, disk_space_threshold_gb: Number(e.target.value) })} />
-                  <span className="form-hint">{t('diskSpaceThresholdHint')}</span>
-                </div>
-                <div className="form-actions">
-                  <button className="btn btn-primary" onClick={handleProgramSave} disabled={saving}>{saving ? t('saving') : t('save')}</button>
-                </div>
-              </div>
+              <Box sx={{ borderTop: 1, borderColor: 'divider', pt: 2 }}>
+                <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('tierSaveRequired')}</Typography>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('defaultProxy')}</Typography>
+                  <TextField size="small" placeholder="http://127.0.0.1:7890" value={settings.default_proxy || ''} onChange={e => setSettings({ ...settings, default_proxy: e.target.value })} />
+                </Box>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('cacheTtl')}</Typography>
+                  <TextField size="small" type="number" value={settings.cache_ttl_days} onChange={e => setSettings({ ...settings, cache_ttl_days: Number(e.target.value) })} />
+                </Box>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('pauseTimeout')}</Typography>
+                  <TextField size="small" type="number" value={settings.pause_timeout_hours} onChange={e => setSettings({ ...settings, pause_timeout_hours: Number(e.target.value) })} />
+                </Box>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('gitPath')}</Typography>
+                  <TextField size="small" placeholder="(use PATH)" value={settings.git_path || ''} onChange={e => setSettings({ ...settings, git_path: e.target.value })} />
+                </Box>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('schedulerRunning')}</Typography>
+                  <Switch checked={schedulerStatus?.enabled ?? false} onChange={async () => {
+                    if (schedulerStatus) {
+                      await api.toggleScheduler(!schedulerStatus.enabled);
+                      await refreshScheduler();
+                    }
+                  }} />
+                </Box>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('scheduledChecksumAction')}</Typography>
+                  <Select size="small" value={settings.scheduled_checksum_action || 'skip_mismatched'} onChange={e => setSettings({ ...settings, scheduled_checksum_action: e.target.value })}>
+                    <MenuItem value="skip_mismatched">{t('skipMismatched')}</MenuItem>
+                    <MenuItem value="overwrite">{t('overwriteFiles')}</MenuItem>
+                    <MenuItem value="keep_existing">{t('keepExisting')}</MenuItem>
+                  </Select>
+                  <Typography variant="caption" color="text.secondary">{t('scheduledChecksumActionHint')}</Typography>
+                </Box>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('diskSpaceThreshold')}</Typography>
+                  <TextField size="small" type="number" inputProps={{ min: 1 }} value={settings.disk_space_threshold_gb ?? 1} onChange={e => setSettings({ ...settings, disk_space_threshold_gb: Number(e.target.value) })} />
+                  <Typography variant="caption" color="text.secondary">{t('diskSpaceThresholdHint')}</Typography>
+                </Box>
+                <Box sx={{ display: 'flex', gap: 1, mt: 2 }}>
+                  <Button variant="contained" onClick={handleProgramSave} disabled={saving}>{saving ? t('saving') : t('save')}</Button>
+                </Box>
+              </Box>
 
-              <div style={{ borderTop: '1px solid var(--border)', paddingTop: 'var(--space-4)' }}>
-                <h4 className="mb-4" style={{ fontSize: 'var(--font-size-sm)', fontWeight: 600, color: 'var(--text-secondary)' }}>{t('tierRestartRequired')}</h4>
-                <div className="form-row">
-                  <label className="form-label">{t('listenPort')}</label>
-                  <div className="flex-row" style={{ gap: 'var(--space-2)' }}>
-                    <input className="input" type="number" min={1} max={65535} value={settings.listen_port ?? 8080} onChange={e => setSettings({ ...settings, listen_port: Number(e.target.value) })} style={{ width: '120px' }} />
-                    <button className="btn btn-primary" onClick={handlePortSaveAndRestart} disabled={saving || restartCountdown !== null}>{saving ? t('saving') : t('saveAndRestart')}</button>
-                  </div>
-                </div>
-                <div className="form-row">
-                  <label className="form-label">{t('dataPath')}</label>
-                  <div className="flex-row" style={{ gap: 'var(--space-2)' }}>
-                    <input className="input" value={settings.db_path || ''} onChange={e => setSettings({ ...settings, db_path: e.target.value })} placeholder="(default)" />
-                    <button className="btn" onClick={() => setShowDataPathPicker(true)}>{t('browse')}</button>
-                    <button className="btn btn-primary" onClick={handleDataPathSaveAndRestart} disabled={saving || restartCountdown !== null}>{saving ? t('saving') : t('saveAndRestart')}</button>
-                  </div>
-                </div>
-              </div>
-            </div>
+              <Box sx={{ borderTop: 1, borderColor: 'divider', pt: 2 }}>
+                <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('tierRestartRequired')}</Typography>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('listenPort')}</Typography>
+                  <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                    <TextField size="small" type="number" inputProps={{ min: 1, max: 65535 }} sx={{ width: '120px' }} value={settings.listen_port ?? 8080} onChange={e => setSettings({ ...settings, listen_port: Number(e.target.value) })} />
+                    <Button variant="contained" onClick={handlePortSaveAndRestart} disabled={saving || restartCountdown !== null}>{saving ? t('saving') : t('saveAndRestart')}</Button>
+                  </Box>
+                </Box>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('dataPath')}</Typography>
+                  <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                    <TextField size="small" value={settings.db_path || ''} onChange={e => setSettings({ ...settings, db_path: e.target.value })} placeholder="(default)" />
+                    <Button variant="outlined" onClick={() => setShowDataPathPicker(true)}>{t('browse')}</Button>
+                    <Button variant="contained" onClick={handleDataPathSaveAndRestart} disabled={saving || restartCountdown !== null}>{saving ? t('saving') : t('saveAndRestart')}</Button>
+                  </Box>
+                </Box>
+              </Box>
+            </Box>
           )}
 
           {currentTab === 'docks' && (
-            <div>
+            <Box>
               {docks.map(dock => (
-                <div key={dock.id} className="dock-row">
-                  <div className="dock-row-info">
-                    <span className="dock-row-name">{dock.name}</span>
-                    <span className="dock-row-path">{dock.root_path}</span>
-                    <span className="dock-row-path">{dock.naming_strategy}</span>
-                  </div>
-                  <label className="toggle-switch" title={dock.scheduler_enabled ? t('dockSchedulerEnabled') : t('dockSchedulerDisabled')}>
-                    <input type="checkbox" checked={dock.scheduler_enabled} onChange={async () => {
-                      try {
-                        await api.updateDock(dock.id, { scheduler_enabled: !dock.scheduler_enabled });
-                        await refresh();
-                      } catch (e) {
-                        onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
-                      }
-                    }} />
-                    <span className="toggle-slider" />
-                  </label>
-                  <div className="dock-row-actions">
-                    <button className="btn btn-sm" onClick={() => handleEditDock(dock)}>{t('edit')}</button>
-                    <button className="btn btn-danger btn-sm" onClick={() => setDeleteDockId(dock.id)}>{t('delete')}</button>
-                  </div>
-                </div>
+                <Box key={dock.id} sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 1, borderBottom: 1, borderColor: 'divider' }}>
+                  <Box sx={{ flex: 1 }}>
+                    <Typography sx={{ fontWeight: 600 }}>{dock.name}</Typography>
+                    <Typography variant="body2" color="text.secondary">{dock.root_path}</Typography>
+                    <Typography variant="body2" color="text.secondary">{dock.naming_strategy}</Typography>
+                  </Box>
+                  <Switch title={dock.scheduler_enabled ? t('dockSchedulerEnabled') : t('dockSchedulerDisabled')} checked={dock.scheduler_enabled} onChange={async () => {
+                    try {
+                      await api.updateDock(dock.id, { scheduler_enabled: !dock.scheduler_enabled });
+                      await refresh();
+                    } catch (e) {
+                      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+                    }
+                  }} />
+                  <Box sx={{ display: 'flex', gap: 0.5 }}>
+                    <Button size="small" onClick={() => handleEditDock(dock)}>{t('edit')}</Button>
+                    <Button size="small" variant="contained" color="error" onClick={() => setDeleteDockId(dock.id)}>{t('delete')}</Button>
+                  </Box>
+                </Box>
               ))}
               {docks.length === 0 && (
-                <div className="empty-state">
-                  <div className="empty-state-title">{t('noDocks')}</div>
-                  <div className="empty-state-hint">{t('noDocksHint')}</div>
-                </div>
+                <Box sx={{ py: 4, textAlign: 'center' }}>
+                  <Typography>{t('noDocks')}</Typography>
+                  <Typography variant="body2" color="text.secondary">{t('noDocksHint')}</Typography>
+                </Box>
               )}
 
-              <div style={{ marginTop: 'var(--space-5)', paddingTop: 'var(--space-4)', borderTop: '1px solid var(--border)' }}>
-                <h4 className="mb-4" style={{ fontSize: 'var(--font-size-sm)', fontWeight: 600 }}>
+              <Box sx={{ mt: 2.5, pt: 2, borderTop: 1, borderColor: 'divider' }}>
+                <Typography variant="subtitle2" sx={{ mb: 2 }}>
                   {editingDockId ? t('editDock') : t('addDock')}
-                </h4>
-                <div className="form-row">
-                  <label className="form-label">{t('dockName')}</label>
-                  <input className="input" value={dockName} onChange={e => setDockName(e.target.value)} />
-                </div>
-                <div className="form-row">
-                  <label className="form-label">{t('rootPath')}</label>
-                  <div className="flex-row">
-                    <input className="input" value={dockPath} onChange={e => setDockPath(e.target.value)} />
-                    <button className="btn" onClick={() => setShowFolderPicker(true)}>...</button>
-                  </div>
-                  {pathStatus === 'validating' && <span className="form-hint">{t('pathValidating')}</span>}
-                  {pathStatus === 'valid' && <span className="form-hint" style={{ color: 'var(--success)' }}>{t('pathAccessible')}</span>}
-                  {pathStatus === 'invalid' && <span className="form-hint" style={{ color: 'var(--danger)' }}>{t('pathInvalid')}</span>}
-                  {pathStatus === 'drive_not_exist' && <span className="form-hint" style={{ color: 'var(--danger)' }}>{t('pathDriveNotExist')}</span>}
-                  {pathStatus === 'non_empty' && <span className="form-hint" style={{ color: 'var(--warning)' }}>{t('directoryNotEmpty')}</span>}
-                </div>
-                <div className="form-row">
-                  <label className="form-label">{t('namingStrategy')}</label>
-                  <input className="input" value={dockStrategy} onChange={e => setDockStrategy(e.target.value)} placeholder="{owner}/{repo}/{type}" />
-                  <span className="form-hint">{t('namingStrategyHint')}</span>
+                </Typography>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('dockName')}</Typography>
+                  <TextField size="small" value={dockName} onChange={e => setDockName(e.target.value)} />
+                </Box>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('rootPath')}</Typography>
+                  <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                    <TextField size="small" value={dockPath} onChange={e => setDockPath(e.target.value)} />
+                    <Button variant="outlined" onClick={() => setShowFolderPicker(true)}>...</Button>
+                  </Box>
+                  {pathStatus === 'validating' && <Typography variant="caption" color="text.secondary">{t('pathValidating')}</Typography>}
+                  {pathStatus === 'valid' && <Typography variant="caption" color="success.main">{t('pathAccessible')}</Typography>}
+                  {pathStatus === 'invalid' && <Typography variant="caption" color="error.main">{t('pathInvalid')}</Typography>}
+                  {pathStatus === 'drive_not_exist' && <Typography variant="caption" color="error.main">{t('pathDriveNotExist')}</Typography>}
+                  {pathStatus === 'non_empty' && <Typography variant="caption" color="warning.main">{t('directoryNotEmpty')}</Typography>}
+                </Box>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('namingStrategy')}</Typography>
+                  <TextField size="small" value={dockStrategy} onChange={e => setDockStrategy(e.target.value)} placeholder="{owner}/{repo}/{type}" />
+                  <Typography variant="caption" color="text.secondary">{t('namingStrategyHint')}</Typography>
                   {namingWarnings.length > 0 && namingWarnings.map(v => {
-                    if (v === 'separator') return <span key={v} className="form-hint" style={{ color: 'var(--warning)' }}>{t('namingStrategySeparator')}</span>;
-                    if (v === 'too_long') return <span key={v} className="form-hint" style={{ color: 'var(--danger)' }}>{t('namingStrategyTooLong')}</span>;
-                    return <span key={v} className="form-hint" style={{ color: 'var(--warning)' }}>{t('namingStrategyUnknownVar').replace('{var}', `{${v}}`)}</span>;
+                    if (v === 'separator') return <Typography key={v} variant="caption" color="warning.main">{t('namingStrategySeparator')}</Typography>;
+                    if (v === 'too_long') return <Typography key={v} variant="caption" color="error.main">{t('namingStrategyTooLong')}</Typography>;
+                    return <Typography key={v} variant="caption" color="warning.main">{t('namingStrategyUnknownVar').replace('{var}', `{${v}}`)}</Typography>;
                   })}
                   {namingPreview && (
-                    <div className="form-hint" style={{ marginTop: 'var(--space-1)' }}>
-                      <span style={{ opacity: 0.7 }}>{t('namingStrategyPreview')}: </span>
-                      <code style={{ background: 'var(--surface-2)', padding: '2px 6px', borderRadius: '4px', fontSize: 'var(--font-size-sm)' }}>{namingPreview}</code>
-                    </div>
+                    <Box sx={{ mt: 0.25 }}>
+                      <Typography variant="caption" sx={{ opacity: 0.7 }}>{t('namingStrategyPreview')}: </Typography>
+                      <Box component="code" sx={{ bgcolor: 'action.hover', px: 0.5, py: 0.25, borderRadius: 0.5, fontSize: '0.875rem' }}>{namingPreview}</Box>
+                    </Box>
                   )}
-                </div>
-                <div className="form-actions">
-                  {editingDockId &&                   <button className="btn" onClick={() => { setEditingDockId(null); setDockName(''); setDockPath(''); setDockStrategy('{owner}/{repo}/{type}'); }}>{t('cancel')}</button>}
-                  <button className="btn btn-primary" onClick={handleCreateDock} disabled={!dockName || !dockPath || previewLoading}>
+                </Box>
+                <Box sx={{ display: 'flex', gap: 1, mt: 2 }}>
+                  {editingDockId && <Button variant="outlined" onClick={() => { setEditingDockId(null); setDockName(''); setDockPath(''); setDockStrategy('{owner}/{repo}/{type}'); }}>{t('cancel')}</Button>}
+                  <Button variant="contained" onClick={handleCreateDock} disabled={!dockName || !dockPath || previewLoading}>
                     {previewLoading ? t('loading') : editingDockId ? (dockPath !== docks.find(d => d.id === editingDockId)?.root_path || dockStrategy !== docks.find(d => d.id === editingDockId)?.naming_strategy ? t('previewChanges') : t('save')) : t('create')}
-                  </button>
-                </div>
-              </div>
-            </div>
+                  </Button>
+                </Box>
+              </Box>
+            </Box>
           )}
 
           {currentTab === 'appearance' && (
-            <div className="flex-col" style={{ gap: 'var(--space-4)' }}>
-              <div className="form-row">
-                <label className="form-label">{t('theme')}</label>
-                <select className="select" value={settings.theme || ''} onChange={e => handleInstantSave('theme', e.target.value || null)}>
-                  <option value="">{t('themeSystem')}</option>
-                  <option value="light">{t('themeLight')}</option>
-                  <option value="dark">{t('themeDark')}</option>
-                </select>
-              </div>
-              <div className="form-row">
-                <label className="form-label">{t('language')}</label>
-                <select className="select" value={settings.language || 'en'} onChange={e => handleInstantSave('language', e.target.value)}>
-                  <option value="en">{t('english')}</option>
-                  <option value="zh">{t('chinese')}</option>
-                </select>
-              </div>
-              <div className="form-row">
-                <label className="form-label">{t('fontSize')}</label>
-                <select className="select" value={settings.font_size || 'medium'} onChange={e => handleInstantSave('font_size', e.target.value)}>
-                  <option value="small">{t('fontSizeSmall')}</option>
-                  <option value="medium">{t('fontSizeMedium')}</option>
-                  <option value="large">{t('fontSizeLarge')}</option>
-                </select>
-              </div>
-            </div>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('theme')}</Typography>
+                <Select size="small" value={settings.theme || ''} onChange={e => handleInstantSave('theme', e.target.value || null)}>
+                  <MenuItem value="">{t('themeSystem')}</MenuItem>
+                  <MenuItem value="light">{t('themeLight')}</MenuItem>
+                  <MenuItem value="dark">{t('themeDark')}</MenuItem>
+                </Select>
+              </Box>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('language')}</Typography>
+                <Select size="small" value={settings.language || 'en'} onChange={e => handleInstantSave('language', e.target.value)}>
+                  <MenuItem value="en">{t('english')}</MenuItem>
+                  <MenuItem value="zh">{t('chinese')}</MenuItem>
+                </Select>
+              </Box>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('fontSize')}</Typography>
+                <Select size="small" value={settings.font_size || 'medium'} onChange={e => handleInstantSave('font_size', e.target.value)}>
+                  <MenuItem value="small">{t('fontSizeSmall')}</MenuItem>
+                  <MenuItem value="medium">{t('fontSizeMedium')}</MenuItem>
+                  <MenuItem value="large">{t('fontSizeLarge')}</MenuItem>
+                </Select>
+              </Box>
+            </Box>
           )}
 
           {currentTab === 'advanced' && (
-            <div className="flex-col" style={{ gap: 'var(--space-4)' }}>
-              <div>
-                <h4 className="mb-4" style={{ fontSize: 'var(--font-size-sm)', fontWeight: 600, color: 'var(--text-secondary)' }}>{t('llmSettings')}</h4>
-                <div className="form-row">
-                  <label className="form-label">{t('llmApiFormat')}</label>
-                  <select className="select" value={settings.llm_api_format || ''} onChange={e => setSettings({ ...settings, llm_api_format: e.target.value || null })}>
-                    <option value="">—</option>
-                    <option value="openai">OpenAI</option>
-                    <option value="anthropic">Anthropic</option>
-                  </select>
-                  <span className="form-hint">OpenAI / Anthropic</span>
-                </div>
-                <div className="form-row">
-                  <label className="form-label">{t('llmEndpoint')}</label>
-                  <input className="input" placeholder="https://api.openai.com/v1" value={settings.llm_endpoint || ''} onChange={e => setSettings({ ...settings, llm_endpoint: e.target.value })} />
-                  <span className="form-hint">API request URL</span>
-                </div>
-                <div className="form-row">
-                  <label className="form-label">{t('llmModel')}</label>
-                  <input className="input" placeholder="gpt-4o" value={settings.llm_model || ''} onChange={e => setSettings({ ...settings, llm_model: e.target.value })} />
-                </div>
-                <div className="form-row">
-                  <label className="form-label">{t('llmApiKey')}</label>
-                  <input className="input" type="password" placeholder="(optional)" value={settings.llm_api_key || ''} onChange={e => setSettings({ ...settings, llm_api_key: e.target.value })} />
-                  <span className="form-hint">Used for AI-assisted exception analysis</span>
-                </div>
-              </div>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <Box>
+                <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('llmSettings')}</Typography>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('llmApiFormat')}</Typography>
+                  <Select size="small" value={settings.llm_api_format || ''} onChange={e => setSettings({ ...settings, llm_api_format: e.target.value || null })}>
+                    <MenuItem value="">—</MenuItem>
+                    <MenuItem value="openai">OpenAI</MenuItem>
+                    <MenuItem value="anthropic">Anthropic</MenuItem>
+                  </Select>
+                  <Typography variant="caption" color="text.secondary">OpenAI / Anthropic</Typography>
+                </Box>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('llmEndpoint')}</Typography>
+                  <TextField size="small" placeholder="https://api.openai.com/v1" value={settings.llm_endpoint || ''} onChange={e => setSettings({ ...settings, llm_endpoint: e.target.value })} />
+                  <Typography variant="caption" color="text.secondary">API request URL</Typography>
+                </Box>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('llmModel')}</Typography>
+                  <TextField size="small" placeholder="gpt-4o" value={settings.llm_model || ''} onChange={e => setSettings({ ...settings, llm_model: e.target.value })} />
+                </Box>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('llmApiKey')}</Typography>
+                  <TextField size="small" type="password" placeholder="(optional)" value={settings.llm_api_key || ''} onChange={e => setSettings({ ...settings, llm_api_key: e.target.value })} />
+                  <Typography variant="caption" color="text.secondary">Used for AI-assisted exception analysis</Typography>
+                </Box>
+              </Box>
 
-              <div style={{ borderTop: '1px solid var(--border)', paddingTop: 'var(--space-5)', marginTop: 'var(--space-4)' }}>
-                <h4 className="mb-4" style={{ fontSize: 'var(--font-size-sm)', fontWeight: 600, color: 'var(--text-secondary)' }}>{t('configManagement')}</h4>
-                <div className="flex-row" style={{ gap: 'var(--space-2)' }}>
-                  <button className="btn" onClick={handleExport}>{t('exportConfig')}</button>
-                  <input type="file" accept=".json" onChange={handleImport} style={{ display: 'none' }} id="import-config-input" />
-                  <button className="btn" onClick={() => document.getElementById('import-config-input')?.click()}>{t('importConfig')}</button>
-                </div>
-              </div>
+              <Box sx={{ borderTop: 1, borderColor: 'divider', pt: 2.5, mt: 2 }}>
+                <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('configManagement')}</Typography>
+                <Box sx={{ display: 'flex', gap: 1 }}>
+                  <Button variant="outlined" onClick={handleExport}>{t('exportConfig')}</Button>
+                  <input type="file" accept=".json" onChange={handleImport} id="import-config-input" style={{ display: 'none' }} />
+                  <Button variant="outlined" onClick={() => document.getElementById('import-config-input')?.click()}>{t('importConfig')}</Button>
+                </Box>
+              </Box>
 
-              <div className="form-actions">
-                <button className="btn btn-primary" onClick={handleAdvancedSave} disabled={saving}>{saving ? t('saving') : t('save')}</button>
-              </div>
-            </div>
+              <Box sx={{ display: 'flex', gap: 1, mt: 2 }}>
+                <Button variant="contained" onClick={handleAdvancedSave} disabled={saving}>{saving ? t('saving') : t('save')}</Button>
+              </Box>
+            </Box>
           )}
 
           {currentTab === 'logs' && (
-            <div className="flex-col" style={{ gap: 'var(--space-4)' }}>
-              <div>
-                <h4 className="mb-4" style={{ fontSize: 'var(--font-size-sm)', fontWeight: 600, color: 'var(--text-secondary)' }}>{t('logPreviewCleanup')}</h4>
-                <div className="form-row">
-                  <label className="form-label">{t('dock')}</label>
-                  <select className="select" value={logFilter.dock_id || ''} onChange={e => setLogFilter({ ...logFilter, dock_id: e.target.value || undefined })}>
-                    <option value="">{t('logAllDocks')}</option>
-                    {docks.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
-                  </select>
-                </div>
-                <div className="form-row">
-                  <label className="form-label">{t('dateFrom')}</label>
-                  <input className="input" type="date" value={logFilter.start_date || ''} onChange={e => setLogFilter({ ...logFilter, start_date: e.target.value || undefined })} />
-                </div>
-                <div className="form-row">
-                  <label className="form-label">{t('dateTo')}</label>
-                  <input className="input" type="date" value={logFilter.end_date || ''} onChange={e => setLogFilter({ ...logFilter, end_date: e.target.value || undefined })} />
-                </div>
-                <div className="form-row">
-                  <label className="form-label">{t('status')}</label>
-                  <div className="flex-row" style={{ gap: 'var(--space-3)', flexWrap: 'wrap' }}>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <Box>
+                <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('logPreviewCleanup')}</Typography>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('dock')}</Typography>
+                  <Select size="small" value={logFilter.dock_id || ''} onChange={e => setLogFilter({ ...logFilter, dock_id: e.target.value || undefined })}>
+                    <MenuItem value="">{t('logAllDocks')}</MenuItem>
+                    {docks.map(d => <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>)}
+                  </Select>
+                </Box>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('dateFrom')}</Typography>
+                  <TextField size="small" type="date" value={logFilter.start_date || ''} onChange={e => setLogFilter({ ...logFilter, start_date: e.target.value || undefined })} />
+                </Box>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('dateTo')}</Typography>
+                  <TextField size="small" type="date" value={logFilter.end_date || ''} onChange={e => setLogFilter({ ...logFilter, end_date: e.target.value || undefined })} />
+                </Box>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('status')}</Typography>
+                  <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
                     {['success', 'failed', 'cancelled', 'interrupted'].map(s => (
-                      <label key={s} className="flex-row" style={{ gap: 'var(--space-1)', alignItems: 'center' }}>
-                        <input type="checkbox" checked={logStatusFilter.includes(s)} onChange={e => {
+                      <Box key={s} sx={{ display: 'flex', gap: 0.25, alignItems: 'center' }}>
+                        <Switch size="small" checked={logStatusFilter.includes(s)} onChange={e => {
                           if (e.target.checked) setLogStatusFilter([...logStatusFilter, s]);
                           else setLogStatusFilter(logStatusFilter.filter(v => v !== s));
                         }} />
-                        <span>{s === 'success' ? t('statusSuccess') : s === 'failed' ? t('statusFailed') : s === 'cancelled' ? t('statusCancelled') : t('statusInterrupted')}</span>
-                      </label>
+                        <Typography variant="body2">{s === 'success' ? t('statusSuccess') : s === 'failed' ? t('statusFailed') : s === 'cancelled' ? t('statusCancelled') : t('statusInterrupted')}</Typography>
+                      </Box>
                     ))}
-                  </div>
-                </div>
-                <div className="form-row">
-                  <label className="form-label">{t('logSource')}</label>
-                  <select className="select" value={logFilter.source || ''} onChange={e => setLogFilter({ ...logFilter, source: e.target.value || undefined })}>
-                    <option value="">{t('logAllSources')}</option>
-                    <option value="manual">{t('logSourceManual')}</option>
-                    <option value="scheduler">{t('logSourceScheduler')}</option>
-                  </select>
-                </div>
-                <div className="form-actions">
-                  <button className="btn" disabled={logCleaningUp} onClick={handlePreviewCleanup}>{logCleaningUp ? t('loading') : t('logPreviewCleanup')}</button>
-                  <button className="btn btn-danger" disabled={logCleaningUp || !logPreviewResult} onClick={handleConfirmCleanup}>{t('logConfirmCleanup')}</button>
-                </div>
+                  </Box>
+                </Box>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('logSource')}</Typography>
+                  <Select size="small" value={logFilter.source || ''} onChange={e => setLogFilter({ ...logFilter, source: e.target.value || undefined })}>
+                    <MenuItem value="">{t('logAllSources')}</MenuItem>
+                    <MenuItem value="manual">{t('logSourceManual')}</MenuItem>
+                    <MenuItem value="scheduler">{t('logSourceScheduler')}</MenuItem>
+                  </Select>
+                </Box>
+                <Box sx={{ display: 'flex', gap: 1, mt: 2 }}>
+                  <Button variant="outlined" disabled={logCleaningUp} onClick={handlePreviewCleanup}>{logCleaningUp ? t('loading') : t('logPreviewCleanup')}</Button>
+                  <Button variant="contained" color="error" disabled={logCleaningUp || !logPreviewResult} onClick={handleConfirmCleanup}>{t('logConfirmCleanup')}</Button>
+                </Box>
                 {logPreviewResult !== null && (
-                  <div className="form-hint" style={{ color: 'var(--warning)' }}>
+                  <Typography variant="caption" color="warning.main">
                     {t('logWouldDelete').replace('{count}', String(logPreviewResult))}
-                  </div>
+                  </Typography>
                 )}
-              </div>
+              </Box>
 
-              <div style={{ borderTop: '1px solid var(--border)', paddingTop: 'var(--space-4)' }}>
-                <h4 className="mb-4" style={{ fontSize: 'var(--font-size-sm)', fontWeight: 600, color: 'var(--text-secondary)' }}>{t('tierSaveRequired')}</h4>
-                <div className="form-row">
-                  <label className="form-label">{t('logAutoCleanupInterval')}</label>
-                  <input className="input" type="number" min={60} value={settings.log_auto_cleanup_interval ?? 300} onChange={e => setSettings({ ...settings, log_auto_cleanup_interval: Number(e.target.value) })} />
-                </div>
-                <div className="form-row">
-                  <label className="form-label">{t('logRetentionDays')}</label>
-                  <input className="input" type="number" value={settings.log_retention_days ?? 30} onChange={e => setSettings({ ...settings, log_retention_days: Number(e.target.value) })} />
-                </div>
-                <div className="form-row">
-                  <label className="form-label">{t('logRetentionCount')}</label>
-                  <input className="input" type="number" value={settings.log_retention_count ?? 1000} onChange={e => setSettings({ ...settings, log_retention_count: Number(e.target.value) })} />
-                </div>
-                <div className="form-actions">
-                  <button className="btn btn-primary" onClick={handleLogSettingsSave} disabled={saving}>{saving ? t('saving') : t('save')}</button>
-                </div>
-              </div>
-            </div>
+              <Box sx={{ borderTop: 1, borderColor: 'divider', pt: 2 }}>
+                <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('tierSaveRequired')}</Typography>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('logAutoCleanupInterval')}</Typography>
+                  <TextField size="small" type="number" inputProps={{ min: 60 }} value={settings.log_auto_cleanup_interval ?? 300} onChange={e => setSettings({ ...settings, log_auto_cleanup_interval: Number(e.target.value) })} />
+                </Box>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('logRetentionDays')}</Typography>
+                  <TextField size="small" type="number" value={settings.log_retention_days ?? 30} onChange={e => setSettings({ ...settings, log_retention_days: Number(e.target.value) })} />
+                </Box>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('logRetentionCount')}</Typography>
+                  <TextField size="small" type="number" value={settings.log_retention_count ?? 1000} onChange={e => setSettings({ ...settings, log_retention_count: Number(e.target.value) })} />
+                </Box>
+                <Box sx={{ display: 'flex', gap: 1, mt: 2 }}>
+                  <Button variant="contained" onClick={handleLogSettingsSave} disabled={saving}>{saving ? t('saving') : t('save')}</Button>
+                </Box>
+              </Box>
+            </Box>
           )}
-        </div>
-      </div>
+        </Box>
+      </Box>
 
-      {restartCountdown !== null && (
-        <div style={{
-          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-          background: 'rgba(0, 0, 0, 0.7)', display: 'flex',
-          alignItems: 'center', justifyContent: 'center', zIndex: 9999,
-        }}>
-          <div style={{
-            background: 'var(--surface-1)', padding: 'var(--space-6)',
-            borderRadius: '8px', textAlign: 'center', maxWidth: '400px',
-          }}>
-            <p style={{ fontSize: 'var(--font-size-lg)', fontWeight: 600, marginBottom: 'var(--space-2)' }}>
-              {t('restartingIn').replace('{seconds}', String(restartCountdown))}
-            </p>
-            <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--font-size-sm)' }}>
-              {t('reconnectHint')}
-            </p>
-          </div>
-        </div>
-      )}
+      <Dialog open={restartCountdown !== null} maxWidth="xs" fullWidth>
+        <DialogContent sx={{ textAlign: 'center' }}>
+          <Typography variant="h6" sx={{ mb: 1 }}>
+            {t('restartingIn').replace('{seconds}', String(restartCountdown))}
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            {t('reconnectHint')}
+          </Typography>
+        </DialogContent>
+      </Dialog>
 
       {showFolderPicker && (
         <FolderPickerModal
