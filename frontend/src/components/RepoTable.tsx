@@ -35,7 +35,9 @@ export function RepoTable({ repos, sortBy, sortOrder, onSort, onOpenDrawer, onAc
             {columns.map((col) => (
               <th
                 key={col.key}
+                tabIndex={0}
                 onClick={() => onSort(col.key)}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSort(col.key); } }}
                 className={"sort-header" + (sortBy === col.key ? " sorted" : "")}
                 style={{ width: col.width }}
               >
