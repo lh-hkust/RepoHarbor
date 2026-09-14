@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { useConfig } from '../context/ConfigContext';
-import type { SyncTask, DockSnapshot } from '../domain';
+import type { SyncTask, RuntimeConfigSnapshot } from '../domain';
 import { InteractivePath } from './InteractivePath';
 
 const ERROR_CATEGORIES = ['', 'network', 'auth', 'not_found', 'git_error', 'api_rate_limit', 'unknown'] as const;
@@ -72,9 +72,9 @@ export function TaskHistoryView() {
     return map[cat] || cat;
   };
 
-  const parseDockSnapshot = (snapshot: string | null): DockSnapshot | null => {
+  const parseRuntimeConfigSnapshot = (snapshot: string | null): RuntimeConfigSnapshot | null => {
     if (!snapshot) return null;
-    try { return JSON.parse(snapshot) as DockSnapshot; } catch { return null; }
+    try { return JSON.parse(snapshot) as RuntimeConfigSnapshot; } catch { return null; }
   };
 
   return (
@@ -176,7 +176,7 @@ export function TaskHistoryView() {
                     </td>
                     <td className="text-xs text-tertiary">
                       {(() => {
-                        const snap = parseDockSnapshot(task.dock_snapshot);
+                        const snap = parseRuntimeConfigSnapshot(task.runtime_config_snapshot);
                         if (!snap) return t('pathMayDiffer');
                         return <InteractivePath path={snap.root_path} />;
                       })()}
