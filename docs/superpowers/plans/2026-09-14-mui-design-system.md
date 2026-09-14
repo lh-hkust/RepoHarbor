@@ -746,13 +746,13 @@ git commit -m "feat(mui): 升级测试基础设施（全局 ThemeProvider + rend
 - Consumes: `AppThemeProvider` (已在 main.tsx 注入)
 - Produces: App 组件不再包含 Radix TooltipProvider
 
-- [ ] **Step 1: 读取当前 App.tsx**
+- [x] **Step 1: 读取当前 App.tsx**
 
 ```bash
 cat frontend/src/App.tsx
 ```
 
-- [ ] **Step 2: 移除 Radix TooltipProvider**
+- [x] **Step 2: 移除 Radix TooltipProvider**
 
 将 App.tsx 中的 `<TooltipProvider>` 包裹器移除（主题 Provider 已在 main.tsx 中注入）。
 
@@ -761,19 +761,19 @@ cat frontend/src/App.tsx
 - 移除 `<TooltipProvider>` 包裹
 - 保留其余路由和布局逻辑不变
 
-- [ ] **Step 3: 验证 TypeScript 编译**
+- [x] **Step 3: 验证 TypeScript 编译**
 
 ```bash
 npx tsc --noEmit
 ```
 
-- [ ] **Step 4: 验证应用启动**
+- [x] **Step 4: 验证应用启动**
 
 ```bash
 npm run dev
 ```
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 git add frontend/src/App.tsx
