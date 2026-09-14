@@ -2,6 +2,8 @@
 comet_change: storage-dashboard-ux-refinement
 role: technical-design
 canonical_spec: openspec
+archived-with: 2026-09-14-storage-dashboard-ux-refinement
+status: final
 ---
 
 # 存储仪表盘 UX 精炼 — 技术设计文档
