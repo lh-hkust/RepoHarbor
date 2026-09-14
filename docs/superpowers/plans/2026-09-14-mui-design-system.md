@@ -239,7 +239,7 @@ git commit -m "feat(mui): 创建 MUI 主题配置（createAppTheme，含自定�
 - Produces: CSS 变量映射文件，使未迁移组件在 MUI 主题下继续工作
 - 后续任务 1.8 (main.tsx) 导入此文件
 
-- [ ] **Step 1: 创建兼容层文件**
+- [x] **Step 1: 创建兼容层文件**
 
 ```css
 /* frontend/src/styles/mui-bridge.css */
@@ -319,13 +319,13 @@ git commit -m "feat(mui): 创建 MUI 主题配置（createAppTheme，含自定�
 }
 ```
 
-- [ ] **Step 2: 验证文件存在且语法正确**
+- [x] **Step 2: 验证文件存在且语法正确**
 
 ```bash
 ls -la frontend/src/styles/mui-bridge.css
 ```
 
-- [ ] **Step 3: 提交**
+- [x] **Step 3: 提交**
 
 ```bash
 git add frontend/src/styles/mui-bridge.css

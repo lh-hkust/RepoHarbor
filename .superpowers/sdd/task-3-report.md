@@ -1,60 +1,74 @@
-# Task 3 Report: 同步任务完成回调中复用已有调用写入 DB
+# Task 3 Report: 创建兼容层 mui-bridge.css
 
-## 实现内容
+## Task Status: DONE
 
-在 `crates/core/src/task_manager.rs` 的 `execute_sync_phases` 函数中：
+## What was created
 
-1. **Line 1075**: 将 `let (_, size)` 改为 `let (files, size)`，不再丢弃 `count_files_and_size_unbounded` 返回的文件计数
-2. **Line 1084**: 在 `update_status` 调用之后添加 `let _ = self.dock_repo.update_path_size(&item.dock_id, size as i64, files as i64).await;`，将预计算的 path_size 和 path_files_count 写入 DB
+1. **`frontend/src/styles/mui-bridge.css`** — CSS 兼容层文件，将原有 CSS 变量映射到 MUI 主题值
+   - `:root, [data-theme="dark"]` 选择器：dark 模式变量（canvas, surface, text, border, accent, semantic, radius, space, font-size, chart-color）
+   - `[data-theme="light"]` 选择器：light 模式变量
+   - TODO 注释标记迁移完成后删除（任务 8.2）
 
-### 验证的字段名和类型
+2. **`frontend/src/__tests__/mui-bridge.test.ts`** — 19 个测试用例验证 CSS 文件存在性和关键变量
 
-- `SyncItem.dock_id: String` — 在 `crates/core/src/models.rs:187` 确认
-- `InMemoryTaskManager.dock_repo: Arc<dyn DockRepository>` — 在 `task_manager.rs:154` 确认（通过 `InMemoryTaskManagerRef` 访问）
-- `DockRepository::update_path_size(&self, id: &str, path_size: i64, path_files_count: i64)` — 在 `repository.rs:20` 确认
-- 函数签名为 `async fn execute_sync_phases(&self, ...)` — `self` 是 `&self`（`InMemoryTaskManagerRef`）
+## TDD Evidence
 
-## TDD 证据
+### RED (test written first, CSS file not yet created)
 
-### RED
-- **命令**: `cargo build -p repoharbor-core`
-- **操作**: 仅添加 `update_path_size` 调用（引用 `files`），不修改 `(_, size)` 解构
-- **失败输出**: `error[E0425]: cannot find value 'files' in this scope` at `task_manager.rs:1084:77`
-- **原因**: `files` 变量不存在，因为 `(_, size)` 丢弃了文件计数
+First attempt with `?raw` import:
+```
+FAIL  src/__tests__/mui-bridge.test.ts
+Error: Failed to resolve import "../styles/mui-bridge.css?raw" from "src/__tests__/mui-bridge.test.ts". Does the file exist?
+```
 
-### GREEN
-- **命令**: `cargo build -p repoharbor-core`
-- **操作**: 将 `(_, size)` 改为 `(files, size)`
-- **结果**: 编译通过，仅有 3 个预存在的 dead_code 警告（与本次修改无关）
+After switching to `readFileSync` approach (`?raw` returned empty string in vitest jsdom env), CSS file still not created:
+```
+× mui-bridge.css > should be non-empty
+  → expected 0 to be greater than 0  (cssContent was '' because file didn't exist)
+(19 tests failed)
+```
 
-## 变更文件
+### GREEN (CSS file created, all tests pass)
 
-- `crates/core/src/task_manager.rs` — 2 行变更（1 改 1 增）
+```
+✓ src/__tests__/mui-bridge.test.ts (19 tests) 3ms
 
-## Self-Review
+Test Files  1 passed (1)
+     Tests  19 passed (19)
+```
 
-### 完整性
-- [x] `(_, size)` 改为 `(files, size)` ✓
-- [x] 添加了 `update_path_size` 调用 ✓
-- [x] `cargo build` 通过 ✓
+## Verification Results
 
-### 质量
-- [x] `update_path_size` 调用位于 `update_status` 之后 ✓
-- [x] 类型转换正确（`size as i64`, `files as i64`）✓
+- `npx tsc --noEmit`: **PASS** (no errors)
+- `npx vitest run`: **PASS** (31 tests, 5 files, all green)
 
-### 纪律
-- [x] 未修改同步引擎核心逻辑 ✓
-- [x] 仅在完成回调中添加预计算触发 ✓
+## Refactor Review
 
-## 风险信号自报告
+CSS variable values verified consistent with `theme/index.ts`:
 
-- **跨模块协调**: 是 — 调用 `DockRepository::update_path_size`（Task 2 新增的 trait 方法）
-- **并发**: 否 — 在同步任务完成回调中顺序执行，无并发问题
-- **安全敏感**: 否
-- **数据/Schema 迁移**: 否 — Task 1 已完成 schema 迁移
-- **公共 API 契约**: 否 — 修改的是内部方法
-- **diff > 200 行**: 否 — 仅 2 行变更
+| CSS Variable | theme/index.ts (dark) | CSS (dark) | Match |
+|---|---|---|---|
+| `--canvas` | `background.default: '#1a1a1a'` | `#1a1a1a` | YES |
+| `--surface-1` | `background.paper: '#242424'` | `#242424` | YES |
+| `--surface-2` | `custom.surface2: '#2a2a2a'` | `#2a2a2a` | YES |
+| `--surface-3` | `custom.surface3: '#333333'` | `#333333` | YES |
+| `--text-primary` | `text.primary: 'rgba(255,255,255,0.87)'` | `rgba(255, 255, 255, 0.87)` | YES |
+| `--text-secondary` | `text.secondary: 'rgba(255,255,255,0.6)'` | `rgba(255, 255, 255, 0.6)` | YES |
+| `--text-tertiary` | `custom.textTertiary: 'rgba(255,255,255,0.38)'` | `rgba(255, 255, 255, 0.38)` | YES |
+| `--border-subtle` | `custom.borderSubtle: 'rgba(255,255,255,0.08)'` | `rgba(255, 255, 255, 0.08)` | YES |
+| `--border-strong` | `custom.borderStrong: 'rgba(255,255,255,0.2)'` | `rgba(255, 255, 255, 0.2)` | YES |
+| `--accent` | `primary.main: '#1976d2'` | `#1976d2` | YES |
+| `--space-1` | `spacing: 4` | `4px` | YES |
+| `--radius-sm` | `shape.borderRadius: 6` | `6px` | YES |
 
-## 问题或顾虑
+Light mode values also verified consistent. No refactoring needed.
 
-无。变更与计划文档一致，字段名和类型均与实际代码库匹配。
+## Deviations
+
+1. **Test approach**: Initially used Vite `?raw` import (`import cssContent from '../styles/mui-bridge.css?raw'`), but it returned empty string in vitest jsdom environment. Switched to `readFileSync` from `node:fs` with `@ts-expect-error` comments for TypeScript compatibility (project lacks `@types/node`). This is a test-only deviation; the CSS file content is identical to the brief.
+
+## Commit
+
+- Hash: `4dd9e1d`
+- Message: `feat(mui): 创建兼容层 mui-bridge.css（CSS 变量 → MUI 主题值映射）`
+- Files: `frontend/src/styles/mui-bridge.css`, `frontend/src/__tests__/mui-bridge.test.ts`
