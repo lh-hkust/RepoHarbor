@@ -29,4 +29,16 @@ describe('Sidebar.tsx', () => {
       "import { useColorMode } from '../context/ColorModeContext'"
     );
   });
+
+  it('should not contain any var(-- CSS variable references', () => {
+    expect(sidebarContent).not.toContain('var(--');
+  });
+
+  it('should import Drawer from @mui/material', () => {
+    expect(sidebarContent).toContain('Drawer');
+  });
+
+  it('should import ListItem from @mui/material', () => {
+    expect(sidebarContent).toContain('ListItem');
+  });
 });
