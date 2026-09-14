@@ -1,4 +1,9 @@
 import { useState, useEffect } from 'react';
+import Dialog from '@mui/material/Dialog';
+import DialogTitle from '@mui/material/DialogTitle';
+import DialogContent from '@mui/material/DialogContent';
+import DialogActions from '@mui/material/DialogActions';
+import { Button, Typography, Box, FormControlLabel, Checkbox } from '@mui/material';
 import { api } from '../api';
 import { useConfig } from '../context/ConfigContext';
 import type { RepositoryListItem, DeletePreview } from '../domain';
@@ -33,14 +38,6 @@ export function RepoDeleteModal({ repo, onClose, onDeleted }: RepoDeleteModalPro
     return () => { mounted = false; };
   }, [repo.id]);
 
-  useEffect(() => {
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape' && !confirming) onClose();
-    }
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [onClose, confirming]);
-
   const handleConfirm = async () => {
     setConfirming(true);
     setError(null);
@@ -54,46 +51,56 @@ export function RepoDeleteModal({ repo, onClose, onDeleted }: RepoDeleteModalPro
   };
 
   return (
-    <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget && !confirming) onClose(); }}>
-      <div className="modal">
-        <h3 className="text-lg font-medium mb-4">{t('deleteRepository')}</h3>
-        <p className="text-sm text-secondary mb-2">{repo.owner}/{repo.repo}</p>
+    <Dialog open={true} onClose={() => { if (!confirming) onClose(); }} maxWidth="sm" fullWidth>
+      <DialogTitle>{t('deleteRepository')}</DialogTitle>
+      <DialogContent>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+          {repo.owner}/{repo.repo}
+        </Typography>
         {loading ? (
-          <div className="text-sm text-secondary">{t('loading')}</div>
+          <Typography variant="body2" color="text.secondary">{t('loading')}</Typography>
         ) : previewError ? (
-          <div className="mb-4 text-sm" style={{ color: 'var(--danger)' }}>
+          <Typography variant="body2" color="error" sx={{ mb: 2 }}>
             {t('loadFailed')}: {previewError}
-          </div>
+          </Typography>
         ) : preview ? (
-          <div className="mb-4">
-            <p className="text-sm font-medium mb-2">{t('deleteRepoWarning')}</p>
-            <ul className="text-sm flex-col gap-1 ml-4">
-              <li>• {t('syncItemsCount').replace('{count}', String(preview.sync_item_count))} ({t('localFiles')})</li>
-              <li>• {t('taskRecordsCount').replace('{count}', String(preview.task_count))}</li>
-              <li>• {formatSize(preview.total_size)}</li>
-            </ul>
-            <label className="flex-row gap-2 mt-3 text-sm">
-              <input type="checkbox" checked={deleteFiles} onChange={(e) => setDeleteFiles(e.target.checked)} />
-              {t('alsoDeleteFiles')}
-            </label>
-          </div>
+          <Box sx={{ mb: 2 }}>
+            <Typography variant="body2" sx={{ fontWeight: 'medium', mb: 1 }}>
+              {t('deleteRepoWarning')}
+            </Typography>
+            <Box sx={{ pl: 2 }}>
+              <Typography variant="body2" sx={{ mb: 0.5 }}>
+                • {t('syncItemsCount').replace('{count}', String(preview.sync_item_count))} ({t('localFiles')})
+              </Typography>
+              <Typography variant="body2" sx={{ mb: 0.5 }}>
+                • {t('taskRecordsCount').replace('{count}', String(preview.task_count))}
+              </Typography>
+              <Typography variant="body2" sx={{ mb: 0.5 }}>
+                • {formatSize(preview.total_size)}
+              </Typography>
+            </Box>
+            <FormControlLabel
+              control={<Checkbox checked={deleteFiles} onChange={(e) => setDeleteFiles(e.target.checked)} size="small" />}
+              label={t('alsoDeleteFiles')}
+              sx={{ mt: 1.5 }}
+            />
+          </Box>
         ) : null}
         {error && (
-          <div className="mb-4 text-sm" style={{ color: 'var(--danger)' }}>{error}</div>
+          <Typography variant="body2" color="error" sx={{ mb: 2 }}>{error}</Typography>
         )}
-        <div className="flex-row justify-end gap-2">
-          <button onClick={onClose} className="btn" disabled={confirming}>
-            {t('cancel')}
-          </button>
-          <button
-            onClick={handleConfirm}
-            className="btn btn-danger"
-            disabled={loading || confirming || !!previewError}
-          >
-            {confirming ? t('deleting') : t('delete')}
-          </button>
-        </div>
-      </div>
-    </div>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose} disabled={confirming}>{t('cancel')}</Button>
+        <Button
+          color="error"
+          variant="contained"
+          onClick={handleConfirm}
+          disabled={loading || confirming || !!previewError}
+        >
+          {confirming ? t('deleting') : t('delete')}
+        </Button>
+      </DialogActions>
+    </Dialog>
   );
 }
