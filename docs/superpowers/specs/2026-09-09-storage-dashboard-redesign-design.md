@@ -2,6 +2,8 @@
 comet_change: storage-dashboard-redesign
 role: technical-design
 canonical_spec: openspec
+archived-with: 2026-09-14-storage-dashboard-redesign
+status: final
 ---
 
 # 存储仪表盘重构 — 技术设计文档

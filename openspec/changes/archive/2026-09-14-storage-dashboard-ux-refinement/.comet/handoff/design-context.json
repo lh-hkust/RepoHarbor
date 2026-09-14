@@ -1,0 +1,16 @@
+{
+  "change": "storage-dashboard-ux-refinement",
+  "phase": "design",
+  "mode": "compact",
+  "canonical_spec": "openspec",
+  "generated_by": "comet-handoff.sh",
+  "context_hash": "e19b215ad1b054c2405b712e714bdd035d0f54c966c2eef4d12c5ba5a6f2d286",
+  "files": [
+    { "path": "openspec/changes/storage-dashboard-ux-refinement/proposal.md", "sha256": "d69ea8f3386aa6ffc561d23190652df522e1e119ea1401e2951416af5eb757ed" },
+    { "path": "openspec/changes/storage-dashboard-ux-refinement/design.md", "sha256": "515b81e0e25220794903d0a54377f8b9ac2b8fe9ecb0afd20a842640091dacb6" },
+    { "path": "openspec/changes/storage-dashboard-ux-refinement/tasks.md", "sha256": "9aebcc679eab6aa5dc725e5b94a6670c6cdcebecb6a5f02ef8484ac2efc46725" },
+    { "path": "openspec/changes/storage-dashboard-ux-refinement/specs/storage-mock-trend/spec.md", "sha256": "5c720c1d944882159ab2c747452a5a9e942ed846a2daf634f404b19f1380a792" },
+    { "path": "openspec/changes/storage-dashboard-ux-refinement/specs/storage-stats-dashboard/spec.md", "sha256": "0e1f52e066552aac3e8ddefa2a97adcd5719f05dc339e6cf39d61f946121d7b5" },
+    { "path": "openspec/changes/storage-dashboard-ux-refinement/specs/web-ui/spec.md", "sha256": "ab71ce2b6d25c963a089b6a40a380ac3bf68d1abaeededf78ee9c8d1602193f1" }
+  ]
+}
