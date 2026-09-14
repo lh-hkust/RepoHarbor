@@ -33,7 +33,7 @@
 - [x] 4.4 迁移 StatusCell 为 MUI Chip/Badge 组件，同步替换 var() 引用，验证状态标签显示正常
 - [x] 4.5 迁移 FileChangesCell 为 MUI 组件，同步替换 var() 引用，验证 +/~/- 统计数字显示正常
 - [x] 4.6 迁移 ErrorCell 为 MUI Tooltip + Dialog 组件（替代 Radix UI），同步替换 var() 引用，验证错误详情弹窗和工具提示功能正常
-- [ ] 4.7 迁移 ConfigSnapshotCell 为 MUI 组件，同步替换 var() 引用，验证快照信息显示和交互正常
+- [x] 4.7 迁移 ConfigSnapshotCell 为 MUI 组件，同步替换 var() 引用，验证快照信息显示和交互正常
 
 ## 5. 模态框迁移
 
