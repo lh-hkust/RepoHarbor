@@ -28,7 +28,7 @@
 ## 4. 表格组件迁移
 
 - [x] 4.1 迁移 RepoTable 为 MUI TableContainer + Table + TableHead + TableBody，同步替换 var() 引用，验证表格渲染和排序功能正常
-- [ ] 4.2 迁移 RepoRow 为 MUI TableRow + TableCell，保留原生 DnD（draggable/onDragStart/onDragEnd 放在 TableRow 上），同步替换 var() 引用，验证行点击、拖拽、hover 功能正常
+- [x] 4.2 迁移 RepoRow 为 MUI TableRow + TableCell，保留原生 DnD（draggable/onDragStart/onDragEnd 放在 TableRow 上），同步替换 var() 引用，验证行点击、拖拽、hover 功能正常
 - [ ] 4.3 迁移 SortableHeader 为 MUI TableCell + TableSortLabel，同步替换 var() 引用，验证排序指示器显示和点击排序功能正常
 - [ ] 4.4 迁移 StatusCell 为 MUI Chip/Badge 组件，同步替换 var() 引用，验证状态标签显示正常
 - [ ] 4.5 迁移 FileChangesCell 为 MUI 组件，同步替换 var() 引用，验证 +/~/- 统计数字显示正常
