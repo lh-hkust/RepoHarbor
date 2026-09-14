@@ -284,9 +284,9 @@ async fn test_dock_snapshot_populated_on_task_create() {
         .await
         .unwrap();
 
-    assert!(task.dock_snapshot.is_some());
+    assert!(task.runtime_config_snapshot.is_some());
     let snapshot: serde_json::Value =
-        serde_json::from_str(task.dock_snapshot.as_ref().unwrap()).unwrap();
+        serde_json::from_str(task.runtime_config_snapshot.as_ref().unwrap()).unwrap();
     assert_eq!(snapshot["root_path"].as_str().unwrap(), "C:/tmp/test");
     assert_eq!(snapshot["naming_strategy"].as_str().unwrap(), "flat");
 }

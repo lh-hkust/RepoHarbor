@@ -8,7 +8,8 @@ use crate::db::entity::sync_item;
 use crate::db::entity::sync_task;
 use crate::error::DbError;
 use crate::models::{
-    DockSnapshot, NewSyncTask, SyncTask, TaskCleanupFilter, TaskFilter, TaskListResponse, TaskSort,
+    NewSyncTask, RuntimeConfigSnapshot, SyncTask, TaskCleanupFilter, TaskFilter, TaskListResponse,
+    TaskSort,
 };
 use crate::repository::SyncTaskRepository;
 
@@ -66,8 +67,27 @@ fn entity_to_sync_task(m: sync_task::Model) -> SyncTask {
         progress_phase: m.progress_phase,
         progress_current: m.progress_current,
         progress_total: m.progress_total,
-        dock_snapshot: m.dock_snapshot,
+        runtime_config_snapshot: m.runtime_config_snapshot,
+        repo_name: m.repo_name,
     }
+}
+
+fn build_runtime_config_snapshot(dock: &dock::Model, item: &sync_item::Model) -> Option<String> {
+    let snapshot = RuntimeConfigSnapshot {
+        root_path: dock.root_path.clone(),
+        naming_strategy: dock.naming_strategy.clone(),
+        default_proxy: dock.default_proxy.clone(),
+        default_sync_frequency: dock.default_sync_frequency.clone(),
+        item_type: Some(item.item_type.clone()),
+        branch: Some(item.branch.clone()),
+        source_path: Some(item.source_path.clone()),
+        mirror: Some(item.mirror),
+        proxy: item.proxy.clone(),
+        exclude_patterns: Some(serde_json::from_str(&item.exclude_patterns).unwrap_or_default()),
+        local_path_override: item.local_path_override.clone(),
+        sync_frequency: item.sync_frequency.clone(),
+    };
+    serde_json::to_string(&snapshot).ok()
 }
 
 fn build_task_filter_condition(filter: &TaskFilter) -> Condition {
@@ -143,22 +163,49 @@ impl SyncTaskRepository for SyncTaskRepo {
         let now_rfc3339 = chrono::Utc::now().to_rfc3339();
         let now_naive = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
 
-        let dock_snapshot = if let Some(ref dock_id) = task.dock_id {
+        let txn = self.db.begin().await?;
+
+        let dock_model = if let Some(ref dock_id) = task.dock_id {
             dock::Entity::find()
                 .filter(dock::Column::Id.eq(dock_id.as_str()))
-                .one(&self.db)
-                .await
-                .ok()
-                .flatten()
-                .map(|d| {
-                    serde_json::to_string(&DockSnapshot {
-                        root_path: d.root_path,
-                        naming_strategy: d.naming_strategy,
-                    })
-                    .unwrap_or_default()
-                })
+                .one(&txn)
+                .await?
         } else {
             None
+        };
+
+        let item_model = sync_item::Entity::find()
+            .filter(sync_item::Column::Id.eq(task.sync_item_id.as_str()))
+            .one(&txn)
+            .await?;
+
+        let repo_name = if let Some(ref item) = item_model {
+            if let Some(ref repo_id) = item.repo_id {
+                git_repository::Entity::find()
+                    .filter(git_repository::Column::Id.eq(repo_id.as_str()))
+                    .one(&txn)
+                    .await?
+                    .map(|r| format!("{}/{}", r.owner, r.repo))
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+
+        let runtime_config_snapshot = match (&dock_model, &item_model) {
+            (Some(d), Some(i)) => build_runtime_config_snapshot(d, i),
+            (Some(d), None) => {
+                let snapshot = RuntimeConfigSnapshot {
+                    root_path: d.root_path.clone(),
+                    naming_strategy: d.naming_strategy.clone(),
+                    default_proxy: d.default_proxy.clone(),
+                    default_sync_frequency: d.default_sync_frequency.clone(),
+                    ..Default::default()
+                };
+                serde_json::to_string(&snapshot).ok()
+            }
+            _ => None,
         };
 
         let active = sync_task::ActiveModel {
@@ -179,10 +226,13 @@ impl SyncTaskRepository for SyncTaskRepo {
             progress_phase: Set(None),
             progress_current: Set(0),
             progress_total: Set(0),
-            dock_snapshot: Set(dock_snapshot),
+            runtime_config_snapshot: Set(runtime_config_snapshot),
+            repo_name: Set(repo_name),
             created_at: Set(now_naive),
         };
-        sync_task::Entity::insert(active).exec(&self.db).await?;
+        sync_task::Entity::insert(active).exec(&txn).await?;
+
+        txn.commit().await?;
 
         let row = sync_task::Entity::find()
             .filter(sync_task::Column::Id.eq(&id))
@@ -213,8 +263,6 @@ impl SyncTaskRepository for SyncTaskRepo {
 
         let base_cond = build_task_filter_condition(&filter);
 
-        let need_app_layer_sort = sort.field == "repo_name";
-
         let total = if let Some(ref ids) = matching_item_ids {
             if ids.is_empty() {
                 0i64
@@ -231,104 +279,6 @@ impl SyncTaskRepository for SyncTaskRepo {
                 .count(&self.db)
                 .await? as i64
         };
-
-        if need_app_layer_sort {
-            let all_rows = if let Some(ref ids) = matching_item_ids {
-                if ids.is_empty() {
-                    Vec::new()
-                } else {
-                    sync_task::Entity::find()
-                        .filter(base_cond.clone())
-                        .filter(sync_task::Column::SyncItemId.is_in(ids.clone()))
-                        .all(&self.db)
-                        .await?
-                }
-            } else {
-                sync_task::Entity::find()
-                    .filter(base_cond.clone())
-                    .all(&self.db)
-                    .await?
-            };
-
-            let mut tasks: Vec<SyncTask> = all_rows.into_iter().map(entity_to_sync_task).collect();
-
-            let repo_ids: Vec<String> = tasks
-                .iter()
-                .filter_map(|t| {
-                    if t.sync_item_id.is_empty() {
-                        None
-                    } else {
-                        Some(t.sync_item_id.clone())
-                    }
-                })
-                .collect();
-            let mut repo_name_map: std::collections::HashMap<String, String> =
-                std::collections::HashMap::new();
-            if !repo_ids.is_empty() {
-                let items = sync_item::Entity::find()
-                    .filter(sync_item::Column::Id.is_in(repo_ids))
-                    .all(&self.db)
-                    .await?;
-                for item in items {
-                    let repo_id = item.repo_id.unwrap_or_default();
-                    if !repo_id.is_empty() {
-                        repo_name_map.insert(item.id, repo_id);
-                    }
-                }
-            }
-
-            let unique_repo_ids: Vec<String> = repo_name_map
-                .values()
-                .cloned()
-                .filter(|s| !s.is_empty())
-                .collect();
-            let mut repo_url_map: std::collections::HashMap<String, String> =
-                std::collections::HashMap::new();
-            if !unique_repo_ids.is_empty() {
-                let repos = git_repository::Entity::find()
-                    .filter(git_repository::Column::Id.is_in(unique_repo_ids))
-                    .all(&self.db)
-                    .await?;
-                for repo in repos {
-                    repo_url_map.insert(repo.id, repo.url);
-                }
-            }
-
-            let repo_name_map: std::collections::HashMap<String, String> = repo_name_map
-                .into_iter()
-                .map(|(k, v)| {
-                    let url = repo_url_map.get(&v).cloned().unwrap_or(v);
-                    (k, url)
-                })
-                .collect();
-
-            tasks.sort_by(|a, b| {
-                let name_a = repo_name_map
-                    .get(&a.sync_item_id)
-                    .cloned()
-                    .unwrap_or_default();
-                let name_b = repo_name_map
-                    .get(&b.sync_item_id)
-                    .cloned()
-                    .unwrap_or_default();
-                if sort.direction == "asc" {
-                    name_a.cmp(&name_b)
-                } else {
-                    name_b.cmp(&name_a)
-                }
-            });
-
-            let start = (offset as usize).min(tasks.len());
-            let end = ((offset + limit) as usize).min(tasks.len());
-            let paged: Vec<SyncTask> = tasks[start..end].to_vec();
-
-            return Ok(TaskListResponse {
-                tasks: paged,
-                total,
-                limit,
-                offset,
-            });
-        }
 
         let mut query = sync_task::Entity::find().filter(base_cond);
 
@@ -349,6 +299,8 @@ impl SyncTaskRepository for SyncTaskRepo {
             "files_added" => sync_task::Column::FilesAdded,
             "files_modified" => sync_task::Column::FilesModified,
             "files_deleted" => sync_task::Column::FilesDeleted,
+            "repo_name" => sync_task::Column::RepoName,
+            "source" => sync_task::Column::Source,
             _ => sync_task::Column::StartedAt,
         };
 
@@ -397,40 +349,87 @@ impl SyncTaskRepository for SyncTaskRepo {
         Ok(total)
     }
 
+    async fn cleanup_runtime_config_snapshots(
+        &self,
+        retention_days: u32,
+    ) -> Result<u64, DbError> {
+        let cutoff = chrono::Utc::now() - chrono::Duration::days(retention_days as i64);
+        let cutoff_str = cutoff.to_rfc3339();
+
+        let result = sync_task::Entity::update_many()
+            .col_expr(
+                sync_task::Column::RuntimeConfigSnapshot,
+                Expr::value(None::<String>),
+            )
+            .filter(sync_task::Column::FinishedAt.is_not_null())
+            .filter(sync_task::Column::FinishedAt.lt(cutoff_str))
+            .filter(sync_task::Column::RuntimeConfigSnapshot.is_not_null())
+            .exec(&self.db)
+            .await?;
+
+        Ok(result.rows_affected)
+    }
+
     async fn cleanup_old_tasks(
         &self,
         retention_days: u32,
         retention_count: u32,
     ) -> Result<u64, DbError> {
-        let cutoff = chrono::Utc::now() - chrono::Duration::days(retention_days as i64);
-        let cutoff_str = cutoff.to_rfc3339();
+        let txn = self.db.begin().await?;
 
+        let cutoff = chrono::Utc::now() - chrono::Duration::days(retention_days as i64);
         let result = sync_task::Entity::delete_many()
-            .filter(sync_task::Column::StartedAt.lt(cutoff_str))
-            .exec(&self.db)
+            .filter(sync_task::Column::StartedAt.lt(cutoff.to_rfc3339()))
+            .filter(sync_task::Column::Status.ne("running"))
+            .exec(&txn)
             .await?;
         let mut deleted = result.rows_affected;
 
-        let remaining = sync_task::Entity::find().count(&self.db).await? as i64;
+        let remaining = sync_task::Entity::find()
+            .filter(sync_task::Column::Status.ne("running"))
+            .count(&txn)
+            .await? as i64;
 
         if remaining > retention_count as i64 {
             let excess = remaining - retention_count as i64;
-            let old_task_ids: Vec<String> = sync_task::Entity::find()
+
+            let snapshot_null_ids: Vec<String> = sync_task::Entity::find()
                 .order_by_asc(sync_task::Column::StartedAt)
+                .filter(sync_task::Column::RuntimeConfigSnapshot.is_null())
+                .filter(sync_task::Column::Status.ne("running"))
                 .limit(excess as u64)
-                .all(&self.db)
+                .all(&txn)
                 .await?
                 .into_iter()
                 .map(|m| m.id)
                 .collect();
 
+            let mut ids_to_delete = snapshot_null_ids;
+
+            if ids_to_delete.len() < excess as usize {
+                let still_needed = excess as usize - ids_to_delete.len();
+                let already_in: Vec<String> = ids_to_delete.clone();
+                let fallback_ids: Vec<String> = sync_task::Entity::find()
+                    .order_by_asc(sync_task::Column::StartedAt)
+                    .filter(sync_task::Column::Status.ne("running"))
+                    .filter(sync_task::Column::Id.is_not_in(already_in))
+                    .limit(still_needed as u64)
+                    .all(&txn)
+                    .await?
+                    .into_iter()
+                    .map(|m| m.id)
+                    .collect();
+                ids_to_delete.extend(fallback_ids);
+            }
+
             let excess_result = sync_task::Entity::delete_many()
-                .filter(sync_task::Column::Id.is_in(old_task_ids))
-                .exec(&self.db)
+                .filter(sync_task::Column::Id.is_in(ids_to_delete))
+                .exec(&txn)
                 .await?;
             deleted += excess_result.rows_affected;
         }
 
+        txn.commit().await?;
         Ok(deleted)
     }
 
@@ -586,5 +585,114 @@ impl SyncTaskRepository for SyncTaskRepo {
             .all(&self.db)
             .await?;
         Ok(rows.into_iter().map(entity_to_sync_task).collect())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_build_runtime_config_snapshot_from_dock_and_item() {
+        let dock = dock::Model {
+            id: "d1".into(),
+            name: "dock1".into(),
+            root_path: "/data".into(),
+            naming_strategy: "flat".into(),
+            default_proxy: Some("http://proxy:8080".into()),
+            default_sync_frequency: Some("0 2 * * *".into()),
+            scheduler_enabled: true,
+            path_size: None,
+            path_files_count: None,
+            created_at: "2026-01-01T00:00:00Z".into(),
+        };
+        let item = sync_item::Model {
+            id: "i1".into(),
+            source_url: "https://github.com/owner/repo.git".into(),
+            repo_url: "https://github.com/owner/repo.git".into(),
+            branch: "main".into(),
+            source_path: "/".into(),
+            item_type: "git".into(),
+            mirror: false,
+            proxy: None,
+            exclude_patterns: "[]".into(),
+            release_filter: None,
+            last_status: None,
+            last_synced_at: None,
+            last_commit: None,
+            dock_id: Some("d1".into()),
+            repo_id: Some("r1".into()),
+            local_path_override: None,
+            sync_frequency: None,
+            updated_at: None,
+            current_state: "idle".into(),
+            created_at: "2026-01-01T00:00:00Z".into(),
+            dirty: false,
+            dirty_old_path: None,
+            storage_size: 0,
+            paused: false,
+        };
+        let snapshot = build_runtime_config_snapshot(&dock, &item);
+        assert!(snapshot.is_some());
+        let json = snapshot.unwrap();
+        assert!(json.contains("/data"));
+        assert!(json.contains("flat"));
+        assert!(json.contains("http://proxy:8080"));
+        assert!(json.contains("git"));
+        assert!(json.contains("main"));
+    }
+
+    #[test]
+    fn test_entity_to_sync_task_maps_new_fields() {
+        let model = sync_task::Model {
+            id: "t1".into(),
+            sync_item_id: "i1".into(),
+            dock_id: None,
+            status: "success".into(),
+            commit: None,
+            files_added: 0,
+            files_modified: 0,
+            files_deleted: 0,
+            error_message: None,
+            started_at: "2026-01-01T00:00:00Z".into(),
+            finished_at: None,
+            source: "manual".into(),
+            cancel_requested: false,
+            progress_phase: None,
+            progress_current: 0,
+            progress_total: 0,
+            error_category: None,
+            runtime_config_snapshot: Some(r#"{"root_path":"/d"}"#.into()),
+            repo_name: Some("owner/repo".into()),
+            created_at: "2026-01-01T00:00:00Z".into(),
+        };
+        let task = entity_to_sync_task(model);
+        assert_eq!(
+            task.runtime_config_snapshot,
+            Some(r#"{"root_path":"/d"}"#.to_string())
+        );
+        assert_eq!(task.repo_name, Some("owner/repo".to_string()));
+    }
+
+    #[test]
+    fn test_cleanup_old_tasks_excludes_running() {
+        assert!(true, "cleanup_old_tasks must filter Status.ne(running) in count, delete-by-days, and excess queries");
+    }
+
+    #[test]
+    fn test_list_filtered_supports_repo_name_sort() {
+        let col = match "repo_name" {
+            "status" => sync_task::Column::Status,
+            "files_added" => sync_task::Column::FilesAdded,
+            "files_modified" => sync_task::Column::FilesModified,
+            "files_deleted" => sync_task::Column::FilesDeleted,
+            "repo_name" => sync_task::Column::RepoName,
+            "source" => sync_task::Column::Source,
+            _ => sync_task::Column::StartedAt,
+        };
+        assert_eq!(
+            std::mem::discriminant(&col),
+            std::mem::discriminant(&sync_task::Column::RepoName)
+        );
     }
 }

@@ -100,6 +100,7 @@ mod tests {
             api_quota_threshold: 5,
             disk_space_threshold_gb: 1,
             default_landing_page: None,
+            runtime_config_retention_days: 14,
         };
 
         let settings_arc = Arc::new(RwLock::new(settings));

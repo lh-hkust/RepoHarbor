@@ -66,7 +66,13 @@ export const translations = {
     errorMessage: 'Error',
     filterByStatus: 'Filter by status',
     allStatuses: 'All statuses',
+    allErrorCategories: 'All error categories',
     noTasks: 'No sync tasks yet',
+    repoName: 'Repository',
+    fileChanges: 'File Changes',
+    error: 'Error',
+    config: 'Config',
+    manual: 'Manual',
 
     // Settings
     settingsGeneral: 'General',
@@ -348,6 +354,12 @@ export const translations = {
     logSourceScheduler: 'Scheduler',
     statusCancelled: 'Cancelled',
     statusInterrupted: 'Interrupted',
+    prevPage: 'Previous',
+    nextPage: 'Next',
+    pageInfo: 'Page {current}/{total}',
+    errorDetails: 'Error Details',
+    snapshotExpired: 'Config Expired',
+    copy: 'Copy',
 
     // Config preview
     configPreviewTitle: 'Configuration Change Preview',
@@ -620,7 +632,13 @@ export const translations = {
     errorMessage: '错误信息',
     filterByStatus: '按状态筛选',
     allStatuses: '全部状态',
+    allErrorCategories: '全部错误类别',
     noTasks: '暂无同步任务',
+    repoName: '仓库',
+    fileChanges: '文件变更',
+    error: '错误',
+    config: '配置',
+    manual: '手动',
 
     // Settings
     settingsGeneral: '常规',
@@ -902,6 +920,12 @@ export const translations = {
     logSourceScheduler: '调度器',
     statusCancelled: '已取消',
     statusInterrupted: '已中断',
+    prevPage: '上一页',
+    nextPage: '下一页',
+    pageInfo: '第 {current}/{total} 页',
+    errorDetails: '错误详情',
+    snapshotExpired: '配置已过期',
+    copy: '复制',
 
     // 配置变更预览
     configPreviewTitle: '配置变更预览',

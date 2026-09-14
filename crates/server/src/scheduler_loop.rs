@@ -149,12 +149,23 @@ pub async fn scheduler_tick(state: &AppState) {
         }
     };
     if should_cleanup {
-        let (retention_days, retention_count) = {
+        let (rt_days, log_days, log_count) = {
             let settings = state.settings.read().unwrap();
-            (settings.log_retention_days, settings.log_retention_count)
+            (
+                settings.runtime_config_retention_days,
+                settings.log_retention_days,
+                settings.log_retention_count,
+            )
         };
         let db = &*state.sync_task_repo;
-        match db.cleanup_old_tasks(retention_days, retention_count).await {
+
+        if rt_days < log_days {
+            if let Err(e) = db.cleanup_runtime_config_snapshots(rt_days).await {
+                tracing::error!("runtime config cleanup: {}", e);
+            }
+        }
+
+        match db.cleanup_old_tasks(log_days, log_count).await {
             Ok(deleted) => {
                 if deleted > 0 {
                     tracing::info!("auto log cleanup: deleted {} tasks", deleted);
