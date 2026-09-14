@@ -53,7 +53,7 @@
 - [x] 6.4 迁移 DiskUsageBar 为 MUI LinearProgress，同步替换 var() 引用，验证进度条显示正常
 - [x] 6.5 迁移 Toast 为 MUI Snackbar + Alert，同步替换 var() 引用，验证 success/error 通知显示和自动关闭功能正常
 - [x] 6.6 迁移 StatusPopover 为 MUI Popover，同步替换 var() 引用，验证状态详情弹出显示正常
-- [ ] 6.7 迁移 SizePopover 为 MUI Popover，同步替换 var() 引用，验证大小详情弹出显示正常
+- [x] 6.7 迁移 SizePopover 为 MUI Popover，同步替换 var() 引用，验证大小详情弹出显示正常
 
 ## 7. 视图页面迁移
 
