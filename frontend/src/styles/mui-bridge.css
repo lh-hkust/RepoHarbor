@@ -15,6 +15,9 @@
   --border-subtle: rgba(255, 255, 255, 0.08);
   --border-strong: rgba(255, 255, 255, 0.2);
   --accent: #1976d2;
+  --accent-hover: #1565c0;
+  --accent-subtle: rgba(25, 118, 210, 0.12);
+  --accent-text: #42a5f5;
   --success: #66bb6a;
   --danger: #ef5350;
   --warning: #ff9800;
@@ -44,6 +47,9 @@
   --chart-color-6: #4dd0e1;
   --chart-color-7: #aed581;
   --chart-color-8: #ff8a65;
+  --chart-axis-color: rgba(255, 255, 255, 0.38);
+  --chart-grid-color: rgba(255, 255, 255, 0.12);
+  --chart-text-color: rgba(255, 255, 255, 0.6);
 }
 
 [data-theme="light"] {
@@ -58,6 +64,9 @@
   --border-subtle: rgba(0, 0, 0, 0.08);
   --border-strong: rgba(0, 0, 0, 0.2);
   --accent: #1976d2;
+  --accent-hover: #1565c0;
+  --accent-subtle: rgba(25, 118, 210, 0.12);
+  --accent-text: #1565c0;
   --success: #2e7d32;
   --danger: #c62828;
   --warning: #ed6c02;
@@ -72,4 +81,7 @@
   --chart-color-6: #0097a7;
   --chart-color-7: #689f38;
   --chart-color-8: #e64a19;
+  --chart-axis-color: rgba(0, 0, 0, 0.38);
+  --chart-grid-color: rgba(0, 0, 0, 0.12);
+  --chart-text-color: rgba(0, 0, 0, 0.6);
 }
