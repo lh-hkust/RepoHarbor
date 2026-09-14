@@ -175,6 +175,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                       eventSourceRefs.current.get(item.id)?.close();
                       eventSourceRefs.current.delete(item.id);
                       setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; });
+                      setTaskProgress(prev => { const m = new Map(prev); m.delete(item.id); return m; });
                       updateSyncItemState(item.id, 'idle');
                       onToast({ message: t('syncFailed'), type: 'error' });
                     });
@@ -223,7 +224,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
           });
 
           if (tasksToCancel.length === 0) {
-            onToast({ message: 'No active tasks', type: 'error' });
+            onToast({ message: t('noActiveTasks'), type: 'error' });
             return;
           }
 
@@ -638,7 +639,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                     <div className="drawer-info-grid">
                       <div className="drawer-info-row">
                         <span className="drawer-info-label">{t('platform')}</span>
-                        <span className={`badge badge-platform platform-${selectedRepoObj.platform}`}>{selectedRepoObj.platform}</span>
+                        <span className={`badge badge-platform ${selectedRepoObj.platform}`}>{selectedRepoObj.platform}</span>
                       </div>
                       <div className="drawer-info-row">
                         <span className="drawer-info-label">Owner</span>
