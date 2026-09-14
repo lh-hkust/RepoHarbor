@@ -72,6 +72,24 @@ fn entity_to_sync_task(m: sync_task::Model) -> SyncTask {
     }
 }
 
+fn build_runtime_config_snapshot(dock: &dock::Model, item: &sync_item::Model) -> Option<String> {
+    let snapshot = RuntimeConfigSnapshot {
+        root_path: dock.root_path.clone(),
+        naming_strategy: dock.naming_strategy.clone(),
+        default_proxy: dock.default_proxy.clone(),
+        default_sync_frequency: dock.default_sync_frequency.clone(),
+        item_type: Some(item.item_type.clone()),
+        branch: Some(item.branch.clone()),
+        source_path: Some(item.source_path.clone()),
+        mirror: Some(item.mirror),
+        proxy: item.proxy.clone(),
+        exclude_patterns: Some(serde_json::from_str(&item.exclude_patterns).unwrap_or_default()),
+        local_path_override: item.local_path_override.clone(),
+        sync_frequency: item.sync_frequency.clone(),
+    };
+    serde_json::to_string(&snapshot).ok()
+}
+
 fn build_task_filter_condition(filter: &TaskFilter) -> Condition {
     let mut cond = Condition::all();
     if let Some(ref item_id) = filter.item_id {
@@ -145,23 +163,49 @@ impl SyncTaskRepository for SyncTaskRepo {
         let now_rfc3339 = chrono::Utc::now().to_rfc3339();
         let now_naive = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
 
-        let dock_snapshot = if let Some(ref dock_id) = task.dock_id {
+        let txn = self.db.begin().await?;
+
+        let dock_model = if let Some(ref dock_id) = task.dock_id {
             dock::Entity::find()
                 .filter(dock::Column::Id.eq(dock_id.as_str()))
-                .one(&self.db)
-                .await
-                .ok()
-                .flatten()
-                .map(|d| {
-                    serde_json::to_string(&RuntimeConfigSnapshot {
-                        root_path: d.root_path,
-                        naming_strategy: d.naming_strategy,
-                        ..Default::default()
-                    })
-                    .unwrap_or_default()
-                })
+                .one(&txn)
+                .await?
         } else {
             None
+        };
+
+        let item_model = sync_item::Entity::find()
+            .filter(sync_item::Column::Id.eq(task.sync_item_id.as_str()))
+            .one(&txn)
+            .await?;
+
+        let repo_name = if let Some(ref item) = item_model {
+            if let Some(ref repo_id) = item.repo_id {
+                git_repository::Entity::find()
+                    .filter(git_repository::Column::Id.eq(repo_id.as_str()))
+                    .one(&txn)
+                    .await?
+                    .map(|r| format!("{}/{}", r.owner, r.repo))
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+
+        let runtime_config_snapshot = match (&dock_model, &item_model) {
+            (Some(d), Some(i)) => build_runtime_config_snapshot(d, i),
+            (Some(d), None) => {
+                let snapshot = RuntimeConfigSnapshot {
+                    root_path: d.root_path.clone(),
+                    naming_strategy: d.naming_strategy.clone(),
+                    default_proxy: d.default_proxy.clone(),
+                    default_sync_frequency: d.default_sync_frequency.clone(),
+                    ..Default::default()
+                };
+                serde_json::to_string(&snapshot).ok()
+            }
+            _ => None,
         };
 
         let active = sync_task::ActiveModel {
@@ -182,11 +226,13 @@ impl SyncTaskRepository for SyncTaskRepo {
             progress_phase: Set(None),
             progress_current: Set(0),
             progress_total: Set(0),
-            runtime_config_snapshot: Set(dock_snapshot),
-            repo_name: Set(None),
+            runtime_config_snapshot: Set(runtime_config_snapshot),
+            repo_name: Set(repo_name),
             created_at: Set(now_naive),
         };
-        sync_task::Entity::insert(active).exec(&self.db).await?;
+        sync_task::Entity::insert(active).exec(&txn).await?;
+
+        txn.commit().await?;
 
         let row = sync_task::Entity::find()
             .filter(sync_task::Column::Id.eq(&id))
@@ -596,6 +642,56 @@ impl SyncTaskRepository for SyncTaskRepo {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_build_runtime_config_snapshot_from_dock_and_item() {
+        let dock = dock::Model {
+            id: "d1".into(),
+            name: "dock1".into(),
+            root_path: "/data".into(),
+            naming_strategy: "flat".into(),
+            default_proxy: Some("http://proxy:8080".into()),
+            default_sync_frequency: Some("0 2 * * *".into()),
+            scheduler_enabled: true,
+            path_size: None,
+            path_files_count: None,
+            created_at: "2026-01-01T00:00:00Z".into(),
+        };
+        let item = sync_item::Model {
+            id: "i1".into(),
+            source_url: "https://github.com/owner/repo.git".into(),
+            repo_url: "https://github.com/owner/repo.git".into(),
+            branch: "main".into(),
+            source_path: "/".into(),
+            item_type: "git".into(),
+            mirror: false,
+            proxy: None,
+            exclude_patterns: "[]".into(),
+            release_filter: None,
+            last_status: None,
+            last_synced_at: None,
+            last_commit: None,
+            dock_id: Some("d1".into()),
+            repo_id: Some("r1".into()),
+            local_path_override: None,
+            sync_frequency: None,
+            updated_at: None,
+            current_state: "idle".into(),
+            created_at: "2026-01-01T00:00:00Z".into(),
+            dirty: false,
+            dirty_old_path: None,
+            storage_size: 0,
+            paused: false,
+        };
+        let snapshot = build_runtime_config_snapshot(&dock, &item);
+        assert!(snapshot.is_some());
+        let json = snapshot.unwrap();
+        assert!(json.contains("/data"));
+        assert!(json.contains("flat"));
+        assert!(json.contains("http://proxy:8080"));
+        assert!(json.contains("git"));
+        assert!(json.contains("main"));
+    }
 
     #[test]
     fn test_entity_to_sync_task_maps_new_fields() {
