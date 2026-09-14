@@ -1,5 +1,6 @@
 import type { DiskUsage } from '../domain';
 import { useConfig } from '../context/ConfigContext';
+import { Box, LinearProgress, Typography } from '@mui/material';
 
 interface DiskUsageBarProps {
   usage: DiskUsage;
@@ -22,28 +23,33 @@ export function DiskUsageBar({ usage, label }: DiskUsageBarProps) {
   const availablePercent = 100 - usedPercent;
   const isLow = availablePercent < 20;
 
-  const barColor = isLow ? '#ef4444' : '#3b82f6';
-  const textColor = isLow ? 'text-red-600' : 'text-gray-600';
-
   return (
-    <div className="disk-usage-bar">
-      {label && <div className="text-sm font-medium mb-1">{label}</div>}
-      <div className="flex items-center gap-2">
-        <div className="flex-1 h-4 bg-gray-200 rounded overflow-hidden">
-          <div
-            className="h-full rounded transition-all"
-            style={{ width: `${usedPercent}%`, backgroundColor: barColor }}
-          />
-        </div>
-        <span className={`text-xs whitespace-nowrap ${textColor}`}>
-          {formatBytes(available)} {t('diskUsageAvailable')} / {formatBytes(total)}
-        </span>
-      </div>
-      {isLow && (
-        <div className="text-xs text-red-600 mt-1">
-          {t('diskUsageLowSpaceWarning')}
-        </div>
+    <Box>
+      {label && (
+        <Typography variant="body2" sx={{ fontWeight: 500, mb: 0.5 }}>
+          {label}
+        </Typography>
       )}
-    </div>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+        <LinearProgress
+          variant="determinate"
+          value={usedPercent}
+          color={isLow ? 'error' : 'primary'}
+          sx={{ height: 8, borderRadius: 4, flex: 1 }}
+        />
+        <Typography
+          variant="caption"
+          sx={{ whiteSpace: 'nowrap' }}
+          color={isLow ? 'error' : 'text.secondary'}
+        >
+          {formatBytes(available)} {t('diskUsageAvailable')} / {formatBytes(total)}
+        </Typography>
+      </Box>
+      {isLow && (
+        <Typography variant="caption" color="error" sx={{ mt: 0.5 }}>
+          {t('diskUsageLowSpaceWarning')}
+        </Typography>
+      )}
+    </Box>
   );
 }
