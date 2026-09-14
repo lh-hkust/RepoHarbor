@@ -1,7 +1,7 @@
 use repoharbor_core::db::migration::Migrator;
 use repoharbor_core::db::repository::{
     ConfigRepo, DestinationRepo, DockRepo, GitRepoRepo, PlatformTokenRepo, SettingsRepo,
-    StorageSnapshotRepo, SyncItemRepo, SyncTaskRepo,
+    StorageSnapshotRepo, StorageStatsCacheRepo, SyncItemRepo, SyncTaskRepo,
 };
 use repoharbor_core::models::{CachedPreview, Settings};
 use repoharbor_core::paths;
@@ -9,8 +9,8 @@ use repoharbor_core::platform::PlatformRegistry;
 use repoharbor_core::quota::QuotaTracker;
 use repoharbor_core::repository::{
     ConfigRepository, DestinationRepository, DockRepository, GitRepoRepository,
-    PlatformTokenRepository, SettingsRepository, StorageSnapshotRepository, SyncItemRepository,
-    SyncTaskRepository,
+    PlatformTokenRepository, SettingsRepository, StorageSnapshotRepository,
+    StorageStatsCacheRepository, SyncItemRepository, SyncTaskRepository,
 };
 use repoharbor_core::task_manager::{InMemoryTaskManager, TaskManager};
 use sea_orm::ConnectionTrait;
@@ -32,6 +32,7 @@ pub struct AppState {
     pub destination_repo: Arc<dyn DestinationRepository>,
     pub settings_repo: Arc<dyn SettingsRepository>,
     pub storage_snapshot_repo: Arc<dyn StorageSnapshotRepository>,
+    pub storage_stats_cache_repo: Arc<dyn StorageStatsCacheRepository>,
     pub preview_cache: Arc<Mutex<HashMap<Uuid, CachedPreview>>>,
     pub settings: Arc<RwLock<Settings>>,
     pub cache_dir: std::path::PathBuf,
@@ -73,6 +74,7 @@ fn create_repos(
     Arc<dyn DestinationRepository>,
     Arc<dyn SettingsRepository>,
     Arc<dyn StorageSnapshotRepository>,
+    Arc<dyn StorageStatsCacheRepository>,
 ) {
     let dock_repo: Arc<dyn DockRepository> = Arc::new(DockRepo::new(db_conn.clone()));
     let git_repo: Arc<dyn GitRepoRepository> = Arc::new(GitRepoRepo::new(db_conn.clone()));
@@ -83,7 +85,9 @@ fn create_repos(
         Arc::new(DestinationRepo::new(db_conn.clone()));
     let settings_repo: Arc<dyn SettingsRepository> = Arc::new(SettingsRepo::new(db_conn.clone()));
     let storage_snapshot_repo: Arc<dyn StorageSnapshotRepository> =
-        Arc::new(StorageSnapshotRepo::new(db_conn));
+        Arc::new(StorageSnapshotRepo::new(db_conn.clone()));
+    let storage_stats_cache_repo: Arc<dyn StorageStatsCacheRepository> =
+        Arc::new(StorageStatsCacheRepo::new(db_conn));
     (
         dock_repo,
         git_repo,
@@ -93,6 +97,7 @@ fn create_repos(
         destination_repo,
         settings_repo,
         storage_snapshot_repo,
+        storage_stats_cache_repo,
     )
 }
 
@@ -106,6 +111,7 @@ impl AppState {
             let (
                 dock_repo, git_repo, sync_item_repo, sync_task_repo,
                 config_repo, destination_repo, settings_repo, storage_snapshot_repo,
+                storage_stats_cache_repo,
             ) = create_repos(db_conn.clone());
 
             let settings_map = settings_repo.get_all().await?;
@@ -187,6 +193,7 @@ impl AppState {
             return Ok(Self {
                 dock_repo, git_repo, sync_item_repo, sync_task_repo,
                 config_repo, destination_repo, settings_repo, storage_snapshot_repo,
+                storage_stats_cache_repo,
                 preview_cache, settings: settings_arc, cache_dir,
                 data_dir: data_dir.clone(),
                 snapshot_in_progress: Arc::new(AtomicBool::new(false)),
@@ -225,6 +232,7 @@ impl AppState {
             mut destination_repo,
             mut settings_repo,
             mut storage_snapshot_repo,
+            mut storage_stats_cache_repo,
         ) = create_repos(db_conn.clone());
 
         let settings_map = settings_repo.get_all().await?;
@@ -313,6 +321,7 @@ impl AppState {
                     drop(destination_repo);
                     drop(settings_repo);
                     drop(storage_snapshot_repo);
+                    drop(storage_stats_cache_repo);
                     let new_db_file = target_dir.join("repoharbor.db");
                     let new_db_conn = create_db_connection(&new_db_file).await?;
                     let (
@@ -324,6 +333,7 @@ impl AppState {
                         new_destination_repo,
                         new_settings_repo,
                         new_storage_snapshot_repo,
+                        new_storage_stats_cache_repo,
                     ) = create_repos(new_db_conn);
                     dock_repo = new_dock_repo;
                     git_repo = new_git_repo;
@@ -333,6 +343,7 @@ impl AppState {
                     destination_repo = new_destination_repo;
                     settings_repo = new_settings_repo;
                     storage_snapshot_repo = new_storage_snapshot_repo;
+                    storage_stats_cache_repo = new_storage_stats_cache_repo;
                     final_data_dir = target_dir;
                 }
                 Err(e) => {
@@ -399,6 +410,7 @@ impl AppState {
             destination_repo,
             settings_repo,
             storage_snapshot_repo,
+            storage_stats_cache_repo,
             preview_cache,
             settings: settings_arc,
             cache_dir,

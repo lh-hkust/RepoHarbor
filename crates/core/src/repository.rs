@@ -196,3 +196,10 @@ pub trait StorageSnapshotRepository: Send + Sync {
     async fn delete_before_date(&self, date: &str) -> Result<u64, DbError>;
     async fn has_any_snapshot(&self) -> Result<bool, DbError>;
 }
+
+#[async_trait]
+pub trait StorageStatsCacheRepository: Send + Sync {
+    async fn upsert(&self, cache: StorageStatsCache) -> Result<(), DbError>;
+    async fn get_latest(&self) -> Result<Option<StorageStatsCache>, DbError>;
+    async fn delete_before(&self, cutoff: &str) -> Result<u64, DbError>;
+}

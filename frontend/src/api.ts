@@ -7,7 +7,7 @@ import type {
   PlatformQuota, Platform,
   StorageStats, StorageAnalysisResponse,
   StorageOverview, StorageTrendPoint, StorageByPlatformItem, StorageTopRepoItem,
-  DockListItem, RepositoryListItem,
+  DockListItem, RepositoryListItem, ItemPatch,
   DiskUsageResponse, DeletePreview,
   DashboardSummary,
 } from './domain';
@@ -63,7 +63,7 @@ export const api = {
     req<GitRepository>('/repositories', { method: 'POST', body: JSON.stringify({ url }) }),
   getRepository: (id: string) => req<GitRepository>(`/repositories/${id}`),
   deleteRepository: (id: string, deleteFiles?: boolean) =>
-    req(`/repositories/${id}?${deleteFiles ? 'delete_files=true' : ''}`, { method: 'DELETE' }),
+    req<{ status: string }>(`/repositories/${id}?${deleteFiles ? 'delete_files=true' : ''}`, { method: 'DELETE' }),
   getDeletePreview: (repoId: string) =>
     req<DeletePreview>(`/repositories/${repoId}/delete-preview`),
 
@@ -89,7 +89,7 @@ export const api = {
   createSyncItem: (repo_id: string, dock_id: string, item_type: string, branch?: string, source_path?: string) =>
     req<SyncItem>('/sync-items', { method: 'POST', body: JSON.stringify({ repo_id, dock_id, item_type, branch, source_path }) }),
   getSyncItem: (id: string) => req<SyncItem>(`/sync-items/${id}`),
-  updateSyncItem: (id: string, patch: any) => req<SyncItem>(`/sync-items/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  updateSyncItem: (id: string, patch: ItemPatch) => req<SyncItem>(`/sync-items/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   deleteSyncItem: (id: string, deleteFiles?: boolean) =>
     req(`/sync-items/${id}?${deleteFiles ? 'delete_files=true' : ''}`, { method: 'DELETE' }),
   itemDeletionPreview: (id: string) =>

@@ -18,6 +18,7 @@
 - **AND** 同步状态列显示聚合状态图标和文字
 - **AND** 大小列显示人类可读的总存储大小
 - **AND** 操作列在行 hover 时显示操作按钮
+- **AND** 触屏设备（不支持 hover）操作列始终显示操作按钮
 
 #### Scenario: 空仓库列表
 
@@ -93,6 +94,12 @@
 - **AND** 弹窗调用 GET /api/repositories/:id/delete-preview 获取影响范围
 - **AND** 弹窗显示将被删除的同步项数量、关联任务数量、本地文件路径列表
 - **AND** 弹窗显示"确认删除"和"取消"按钮
+
+#### Scenario: 删除预览加载失败
+
+- **WHEN** delete-preview API 返回错误
+- **THEN** 弹窗显示错误信息
+- **AND** "确认删除"按钮禁用
 
 #### Scenario: 确认删除
 

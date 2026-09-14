@@ -275,27 +275,18 @@ fn normalize_for_comparison(path: &Path) -> PathBuf {
 pub fn count_files_and_size_unbounded(path: &Path) -> (u64, u64) {
     let mut file_count: u64 = 0;
     let mut total_size: u64 = 0;
-    fn walk(dir: &Path, file_count: &mut u64, total_size: &mut u64) {
-        if let Ok(entries) = std::fs::read_dir(dir) {
-            for entry in entries.flatten() {
-                let entry_path = entry.path();
-                if let Ok(meta) = std::fs::symlink_metadata(&entry_path) {
-                    if meta.file_type().is_symlink() {
-                        continue;
-                    }
-                    if meta.is_dir() {
-                        walk(&entry_path, file_count, total_size);
-                    } else {
-                        *file_count += 1;
-                        if let Ok(file_meta) = entry.metadata() {
-                            *total_size += file_meta.len();
-                        }
-                    }
-                }
+    for entry in walkdir::WalkDir::new(path)
+        .into_iter()
+        .filter_map(|e| e.ok())
+        .filter(|e| !e.file_type().is_symlink())
+    {
+        if entry.file_type().is_file() {
+            file_count += 1;
+            if let Ok(meta) = entry.metadata() {
+                total_size += meta.len();
             }
         }
     }
-    walk(path, &mut file_count, &mut total_size);
     (file_count, total_size)
 }
 
