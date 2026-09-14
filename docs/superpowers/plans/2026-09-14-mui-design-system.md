@@ -843,7 +843,7 @@ git commit -m "feat(mui): 实现主题切换逻辑（toggleColorMode 更新状�
 - Consumes: `api.updateSettings()` from `src/api.ts`
 - Produces: `setFontSize` 更新状态 + useMemo 依赖重建 theme
 
-- [ ] **Step 1: 扩展 setFontSize**
+- [x] **Step 1: 扩展 setFontSize**
 
 在 `ColorModeContext.tsx` 中，修改 `setFontSize` 以同时调用 API：
 
@@ -854,13 +854,13 @@ const setFontSize = useCallback((size: FontSize) => {
 }, []);
 ```
 
-- [ ] **Step 2: 验证 TypeScript 编译**
+- [x] **Step 2: 验证 TypeScript 编译**
 
 ```bash
 npx tsc --noEmit
 ```
 
-- [ ] **Step 3: 验证字体大小切换**
+- [x] **Step 3: 验证字体大小切换**
 
 ```bash
 npm run dev
@@ -868,7 +868,7 @@ npm run dev
 
 手动验证：切换字体大小档位，确认所有 MUI 组件字体正确调整。
 
-- [ ] **Step 4: 提交**
+- [x] **Step 4: 提交**
 
 ```bash
 git add frontend/src/context/ColorModeContext.tsx
