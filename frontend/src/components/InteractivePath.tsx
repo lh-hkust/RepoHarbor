@@ -1,4 +1,5 @@
 import { useConfig } from '../context/ConfigContext';
+import { Button, Tooltip } from '@mui/material';
 
 export function InteractivePath({ path, exists = true }: { path: string; exists?: boolean }) {
   const { t } = useConfig();
@@ -7,7 +8,6 @@ export function InteractivePath({ path, exists = true }: { path: string; exists?
     try {
       await navigator.clipboard.writeText(path);
     } catch {
-      // Clipboard API unavailable in non-secure context
     }
   };
 
@@ -54,22 +54,23 @@ export function InteractivePath({ path, exists = true }: { path: string; exists?
   };
 
   return (
-    <span
-      onClick={(e) => {
-        if (e.metaKey || (!navigator.userAgent.includes('Mac') && e.ctrlKey)) {
-          handleCtrlClick(e);
-        } else {
-          handleClick(e);
-        }
-      }}
-      onKeyDown={handleKeyDown}
-      tabIndex={0}
-      role="button"
-      aria-label={t('pathAriaLabel')}
-      title={exists ? t('pathTooltip') : t('pathNotExist')}
-      className={`interactive-path ${!exists ? 'disabled' : ''}`}
-    >
-      {path}
-    </span>
+    <Tooltip title={exists ? t('pathTooltip') : t('pathNotExist')}>
+      <Button
+        variant="text"
+        size="small"
+        onClick={(e) => {
+          if (e.metaKey || (!navigator.userAgent.includes('Mac') && e.ctrlKey)) {
+            handleCtrlClick(e);
+          } else {
+            handleClick(e);
+          }
+        }}
+        onKeyDown={handleKeyDown}
+        aria-label={t('pathAriaLabel')}
+        sx={{ color: !exists ? 'text.disabled' : 'inherit', textTransform: 'none' }}
+      >
+        {path}
+      </Button>
+    </Tooltip>
   );
 }
