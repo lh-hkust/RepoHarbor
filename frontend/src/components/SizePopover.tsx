@@ -87,7 +87,7 @@ export function SizePopover({ repoId, anchorRef, onClose, initialItems, onItemsL
   const typeText = (tp: string) => tp === 'source' ? t('source') : t('releases');
 
   return (
-    <div ref={popoverRef} className={`popover ${visible ? 'open' : ''}`} style={{ top: position.top, left: position.left, minWidth: '320px' }}>
+    <div ref={popoverRef} className={`popover ${visible ? 'open' : ''}`} style={{ top: position.top, left: position.left, minWidth: '320px' }} onClick={e => e.stopPropagation()}>
       <div className="popover-header">{t('sizeBreakdown')}</div>
       <div className="popover-body">
         {loading ? (

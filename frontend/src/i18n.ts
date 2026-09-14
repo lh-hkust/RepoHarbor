@@ -498,6 +498,7 @@ export const translations = {
     platform: 'Platform',
     totalSize: 'Total Size',
     docks: 'Docks',
+    noActiveTasks: 'No active tasks',
 
     // Dashboard
     dashboardTitle: 'Dashboard',
@@ -1051,6 +1052,7 @@ export const translations = {
     platform: '平台',
     totalSize: '总大小',
     docks: '渡口',
+    noActiveTasks: '无运行中任务',
 
     // 概览
     dashboardTitle: '概览',
