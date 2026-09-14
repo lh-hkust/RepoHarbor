@@ -66,7 +66,13 @@ export const translations = {
     errorMessage: 'Error',
     filterByStatus: 'Filter by status',
     allStatuses: 'All statuses',
+    allErrorCategories: 'All error categories',
     noTasks: 'No sync tasks yet',
+    repoName: 'Repository',
+    fileChanges: 'File Changes',
+    error: 'Error',
+    config: 'Config',
+    manual: 'Manual',
 
     // Settings
     settingsGeneral: 'General',
@@ -615,7 +621,13 @@ export const translations = {
     errorMessage: '错误信息',
     filterByStatus: '按状态筛选',
     allStatuses: '全部状态',
+    allErrorCategories: '全部错误类别',
     noTasks: '暂无同步任务',
+    repoName: '仓库',
+    fileChanges: '文件变更',
+    error: '错误',
+    config: '配置',
+    manual: '手动',
 
     // Settings
     settingsGeneral: '常规',
