@@ -70,6 +70,36 @@
 **理由**: 现有设计系统使用 4px 间距网格和 6px 圆角（见 `theme.css` 中 `--space-1` 到 `--space-12` 和 `--radius`）。MUI 默认 spacing 为 8px、borderRadius 为 4px。通过自定义保持与现有布局密度的一致性，减少迁移时的视觉偏移。
 **备选**: 使用 MUI 默认值（8px spacing、4px radius）——会导致布局变松、圆角变小，与现有设计密度不一致
 
+### D9: CssBaseline 延迟启用
+
+**选择**: 迁移期间不渲染 `<CssBaseline />`，最终清理阶段（删除 theme.css 后）才启用
+**理由**: CssBaseline 的全局 reset（body font-size: 1rem=16px、background、color）与 theme.css 的 reset（body font-size: 14px、自定义背景色）冲突。迁移期间保留 theme.css 的 reset 确保未迁移组件正常工作。迁移完成后删除 theme.css 并启用 CssBaseline 接管全局 reset。
+**备选**: 立即启用 CssBaseline（导致 body font-size 从 14px 跳到 16px，影响所有未迁移组件）
+
+### D10: Emotion 注入顺序控制
+
+**选择**: 使用 `CacheProvider` + `createCache({ insertionPoint })` 控制 Emotion 样式注入位置
+**理由**: Emotion 默认将 `<style>` 标签追加到 `<head>` 末尾，可能覆盖 theme.css 的样式。通过 `insertionPoint` 指定注入位置在 theme.css 之后，确保 MUI 样式可以覆盖 theme.css（对于已迁移组件），而 theme.css 的样式对未迁移组件仍然生效。
+**备选**: 不控制注入顺序（可能导致样式优先级不确定，调试困难）
+
+### D11: 兼容层过渡方案
+
+**选择**: 创建 `mui-bridge.css` 临时文件，将原有 CSS 变量映射到 MUI 主题值，迁移期间作为新旧系统桥梁
+**理由**: 144 处内联 `var()` 引用不可能一次性替换。兼容层允许逐组件迁移，迁移期间应用始终可用。硬性退出条件：`grep "var(--" --include="*.tsx"` 返回 0 结果时强制删除。
+**备选**: Big Bang 全量替换（风险集中，回退困难）；逐组件同步替换无兼容层（迁移期间部分组件样式断裂）
+
+### D12: 保留原生 HTML5 DnD
+
+**选择**: 保留原生 HTML5 Drag and Drop API，适配到 MUI 组件 DOM 结构
+**理由**: 当前 DnD 极简（4 个 handler，无排序、无嵌套拖放），原生 API 在 MUI 组件上完全可用（MUI 组件就是标准 HTML 元素）。`.drag-over` CSS 类改用 `sx` prop 实现。引入 @dnd-kit/core 增加依赖且该库处于维护模式，对简单场景不值得。
+**备选**: 引入 @dnd-kit/core（增加 ~20KB gzipped，需重写拖拽逻辑，库处于维护模式）
+
+### D13: useChartTheme 渐进迁移
+
+**选择**: 迁移期间 ColorModeContext 继续设置 `data-theme` 属性（useChartTheme 的 MutationObserver 依赖），最终阶段将 useChartTheme 改为从 `useTheme()` 读取并移除 MutationObserver
+**理由**: useChartTheme 通过 MutationObserver 监听 `data-theme` 属性变化来更新图表色板。如果迁移期间停止设置 `data-theme`，图表颜色不会随主题切换更新。渐进迁移确保迁移期间图表主题适配功能不中断。
+**备选**: 立即重写 useChartTheme（需先完成 ColorModeContext 实现，但迁移期间其他组件可能尚未迁移完成）
+
 ## Risks / Trade-offs
 
 - **[Bundle 体积增大]** MUI 库体积较大（~300KB gzipped），需通过 tree-shaking 和按需导入控制。→ 缓解：使用 `@mui/material` 的 named import，Vite 的 tree-shaking 能力较好
@@ -79,8 +109,11 @@
 - **[测试用例需更新]** 现有测试使用 @testing-library/react 查询自定义类名和结构。→ 缓解：测试逻辑不变，只更新组件引用和查询方式（如 getByRole 替代 getByClassName）
 - **[CRITICAL: CSS 变量内联引用断裂]** 现有代码中有 144+ 处内联 `var(--font-size-*)`、`var(--surface-*)`、`var(--space-*)` 等 CSS 变量引用，删除 `theme.css` 后这些引用将全部失效。→ 缓解：在全量迁移时必须逐一替换为 MUI 主题值（`theme.typography.*`、`theme.palette.*`、`theme.spacing(*)`）或 MUI 组件属性，不能遗漏
 - **[字体大小系统不匹配]** MUI `typography.fontSize` 仅影响使用 MUI typography variant 的组件，非 MUI 组件或内联样式中的 `var(--font-size-*)` 不会自动跟随。→ 缓解：D7 方案要求全量替换内联 CSS 变量引用，确保所有文本均通过 MUI 主题系统控制
-- **[拖拽功能视觉回归]** 现有拖拽功能（Dock 列表、RepoRow 排序）依赖特定 DOM 结构和 CSS 类名，迁移到 MUI 组件后 DOM 结构变化可能导致拖拽行为异常。→ 缓解：迁移每个含拖拽的组件后立即验证拖拽功能，必要时调整拖拽库配置或改用 MUI Drag and Drop 组件
+- **[拖拽功能视觉回归]** 现有拖拽功能（Dock 列表、RepoRow 拖拽）依赖特定 DOM 结构和 CSS 类名（`.drag-over`），迁移到 MUI 组件后 DOM 结构变化可能导致拖拽行为异常。→ 缓解：保留原生 HTML5 DnD，`.drag-over` 改用 `sx` prop，迁移每个含拖拽的组件后立即验证
 - **[布局密度规范违规]** MUI 默认 spacing（8px）和 borderRadius（4px）与现有设计系统（4px spacing、6px radius）不一致，直接使用默认值会导致布局变松、圆角变小。→ 缓解：D8 通过 `createTheme()` 自定义 spacing 和 shape.borderRadius
 - **[测试基础设施缺少 ThemeProvider]** 现有测试未包裹 MUI ThemeProvider，迁移后组件在测试中无法访问 MUI 主题上下文，将抛出错误。→ 缓解：在 `test-setup.ts` 中添加全局 ThemeProvider wrapper，确保所有测试用例自动获得 MUI 主题上下文
 - **[main.tsx 入口点未更新]** `main.tsx` 当前导入 `theme.css` 并直接渲染 App，迁移后需移除 CSS 导入并注入 ThemeProvider。若遗漏，应用将无法获得 MUI 主题。→ 缓解：在任务清单中明确包含 main.tsx 更新任务
-- **[useChartTheme 重写复杂度]** 现有 `useChartTheme` hook 使用 MutationObserver 监听 DOM 属性变化来检测主题切换，迁移后需改为读取 MUI ColorModeContext。重写涉及监听机制的根本性变化，可能引入时序问题。→ 缓解：先完成 ColorModeContext 实现，再重写 useChartTheme，确保主题切换时 recharts 能正确响应
+- **[useChartTheme 重写复杂度]** 现有 `useChartTheme` hook 使用 MutationObserver 监听 DOM 属性变化来检测主题切换，迁移后需改为读取 MUI ColorModeContext。重写涉及监听机制的根本性变化，可能引入时序问题。→ 缓解：D13 渐进迁移方案，迁移期间保留 data-theme 属性，最终阶段再重写
+- **[CRITICAL: CssBaseline 与 theme.css 全局 reset 冲突]** CssBaseline 设置 body font-size: 1rem(16px)，theme.css 设置 14px。两者同时启用会导致未迁移组件字体跳变。→ 缓解：D9 延迟启用 CssBaseline，迁移完成后才启用
+- **[Emotion 样式注入顺序]** Emotion 默认注入 `<head>` 末尾，可能与 theme.css 选择器优先级冲突。→ 缓解：D10 使用 CacheProvider + insertionPoint 控制注入顺序
+- **[兼容层固化]** 临时兼容层文件可能变成永久文件。→ 缓解：D11 设定硬性退出条件（grep var(-- 在 .tsx 中返回 0）

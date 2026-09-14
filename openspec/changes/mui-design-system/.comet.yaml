@@ -1,6 +1,6 @@
 workflow: full
 language: zh-CN
-phase: open
+phase: design
 context_compression: off
 build_mode: null
 build_pause: null
@@ -22,3 +22,9 @@ verified_at: null
 archive_confirmation: null
 archived: false
 bound_branch: comet/mui-design-system
+direct_override: null
+handoff_context: openspec/changes/mui-design-system/.comet/handoff/design-context.json
+handoff_hash: d4c1d7a41feb5de6e3dc16ce55486a365bc179e6808ea9725eadf7ef602d0d14
+classic_profile: full
+classic_migration: 1
+run_id: 7ba6c03f-a251-4016-895e-44d6862dfc54
