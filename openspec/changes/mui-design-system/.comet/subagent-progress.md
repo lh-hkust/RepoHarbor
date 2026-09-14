@@ -1,20 +1,21 @@
 # Subagent Progress Checkpoint
 
-## Current Task: Task 19 — StatusCell 迁移为 MUI Chip
+## Current Task: Task 21 — ErrorCell 迁移为 MUI Tooltip + Dialog
 
-- **Plan task text:** `4.4 迁移 StatusCell 为 MUI Chip/Badge 组件，同步替换 var() 引用，验证状态标签显示正常`
-- **OpenSpec task text:** `- [ ] 4.4 迁移 StatusCell 为 MUI Chip/Badge 组件，同步替换 var() 引用，验证状态标签显示正常`
+- **Plan task text:** `4.6 迁移 ErrorCell 为 MUI Tooltip + Dialog 组件（替代 Radix UI），同步替换 var() 引用，验证错误详情弹窗和工具提示功能正常`
 - **Phase:** implementing
-- **Base commit:** e5a1043
+- **Base commit:** 47e70e7
 - **Model:** general
 - **review_mode:** thorough
 - **tdd_mode:** tdd
 - **Review-fix rounds:** 0/2
-- **Brief file:** .superpowers/sdd/task-19-brief.md
-- **Report file:** .superpowers/sdd/task-19-report.md
+- **Brief file:** .superpowers/sdd/task-21-brief.md
+- **Report file:** (pending)
 
 ## Previous Tasks (all complete)
 
+### Task 20 — FileChangesCell MUI Box + Typography (commit 47e70e7, approved)
+### Task 19 — StatusCell MUI Chip (commit 0b65f75, approved)
 ### Task 18 — SortableHeader MUI TableCell + TableSortLabel (commit 1f002c1, approved)
 ### Task 17 — RepoRow MUI TableRow + TableCell (commit 72730e7, approved)
 ### Task 16 — RepoTable MUI TableContainer + Table (commit 4dcea82, approved)
