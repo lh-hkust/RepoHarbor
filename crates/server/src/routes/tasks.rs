@@ -8,6 +8,16 @@ use repoharbor_core::models::*;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
+fn parse_date_input(s: &str) -> Option<chrono::DateTime<chrono::Utc>> {
+    if let Ok(dt) = chrono::DateTime::parse_from_rfc3339(s) {
+        return Some(dt.with_timezone(&chrono::Utc));
+    }
+    if let Ok(d) = chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d") {
+        return Some(d.and_hms_opt(0, 0, 0)?.and_utc());
+    }
+    None
+}
+
 #[derive(Deserialize)]
 pub struct ListTasksQuery {
     pub item_id: Option<String>,
@@ -36,16 +46,8 @@ pub async fn list_tasks(
         repo_id: q.repo_id,
         status: q.status,
         error_category: q.error_category,
-        date_from: q.date_from.and_then(|s| {
-            chrono::DateTime::parse_from_rfc3339(&s)
-                .ok()
-                .map(|dt| dt.with_timezone(&chrono::Utc))
-        }),
-        date_to: q.date_to.and_then(|s| {
-            chrono::DateTime::parse_from_rfc3339(&s)
-                .ok()
-                .map(|dt| dt.with_timezone(&chrono::Utc))
-        }),
+        date_from: q.date_from.and_then(|s| parse_date_input(&s)),
+        date_to: q.date_to.and_then(|s| parse_date_input(&s)),
     };
     let sort = TaskSort {
         field: q.sort_by.unwrap_or_else(|| "started_at".into()),
