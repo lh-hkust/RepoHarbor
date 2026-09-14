@@ -15,7 +15,7 @@
 - [x] 2.1 重写 App.tsx，用 AppThemeProvider 替换 Radix TooltipProvider，验证应用正常启动且主题生效
 - [x] 2.2 实现 dark/light 主题切换逻辑（toggleColorMode 更新状态 + 调用 PUT /api/settings），验证主题切换功能正常
 - [x] 2.3 实现字体大小三档切换（setFontSize 更新 useMemo 依赖重建 theme），验证三档切换后所有 MUI 组件字体正确调整
-- [ ] 2.4 重构 `ConfigContext.tsx`：移除两个 setAttribute useEffect，改为通过 useColorMode() 获取 setter 单向同步 settings.theme 和 settings.font_size，验证主题状态通过 React Context 传递
+- [x] 2.4 重构 `ConfigContext.tsx`：移除两个 setAttribute useEffect，改为通过 useColorMode() 获取 setter 单向同步 settings.theme 和 settings.font_size，验证主题状态通过 React Context 传递
 - [ ] 2.5 统一 `toggleTheme` 逻辑到 ColorModeContext（移除 Sidebar.tsx 中的直接 DOM 操作），验证主题切换入口单一
 - [ ] 2.6 移除 `@radix-ui/react-dialog` 和 `@radix-ui/react-tooltip` 依赖（在所有组件迁移完成后），验证 package.json 中不再包含这两个包
 
