@@ -322,6 +322,11 @@ export interface StorageOverview {
   disk_total_bytes: number;
   disk_used_bytes: number;
   disk_available_bytes: number;
+  data_source: string;
+  data_dir_path: string;
+  cache_dir_path: string;
+  last_snapshot_at: string | null;
+  snapshot_age_seconds: number | null;
 }
 
 export interface StorageTrendPoint {

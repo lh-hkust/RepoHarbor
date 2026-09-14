@@ -7,6 +7,7 @@ pub mod m20250909_storage_snapshots;
 pub mod m20260909_platform_tokens;
 pub mod m20260910_dock_path_size;
 pub mod m20260911_paused;
+pub mod m20260912_storage_stats_cache;
 
 pub use m20250902_initial::M20250902Initial;
 pub use m20250904_dirty::M20250904Dirty;
@@ -15,6 +16,7 @@ pub use m20250909_storage_snapshots::M20250909StorageSnapshots;
 pub use m20260909_platform_tokens::M20260909PlatformTokens;
 pub use m20260910_dock_path_size::M20260910DockPathSize;
 pub use m20260911_paused::M20260911Paused;
+pub use m20260912_storage_stats_cache::M20260912StorageStatsCache;
 
 use sea_orm_migration::prelude::*;
 
@@ -30,6 +32,7 @@ impl MigratorTrait for Migrator {
             Box::new(M20260909PlatformTokens),
             Box::new(M20260910DockPathSize),
             Box::new(M20260911Paused),
+            Box::new(M20260912StorageStatsCache),
         ]
     }
 }
