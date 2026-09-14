@@ -7,7 +7,7 @@
 - [x] 1.5 创建 `AppThemeProvider` 包装组件（useMemo 重建 theme、ColorModeContext.Provider、**不渲染 CssBaseline**、迁移期间继续设置 data-theme 属性），验证在 App 根节点注入成功
 - [x] 1.6 配置 Emotion CacheProvider + insertionPoint（在 index.html 添加 emotion-insertion-point 元素），验证 MUI 样式在 theme.css 之后注入
 - [x] 1.7 重写 `useChartTheme` hook 第一阶段：保留 MutationObserver 监听 data-theme，但色板值改为从兼容层 CSS 变量读取（确保与 MUI 主题一致），验证图表色板随主题切换更新
-- [ ] 1.8 更新 `main.tsx`：移除 `theme.css` 直接导入改为通过 AppThemeProvider 注入、导入 mui-bridge.css、用 AppThemeProvider 包裹 App，验证应用启动且主题生效
+- [x] 1.8 更新 `main.tsx`：移除 `theme.css` 直接导入改为通过 AppThemeProvider 注入、导入 mui-bridge.css、用 AppThemeProvider 包裹 App，验证应用启动且主题生效
 - [ ] 1.9 更新 `test-setup.ts`：添加全局 ThemeProvider wrapper + Emotion CacheProvider；创建 `test-utils.tsx` 导出 `renderWithTheme`，验证现有测试在 MUI 上下文下可运行
 
 ## 2. 主题系统迁移
