@@ -1,17 +1,41 @@
-# Task 8 Report — Create RepoDeleteModal Component
+# Task 8 Report: 更新 main.tsx
 
-## Status
-Complete
+## Task Status: DONE
 
-## Summary
-Created `RepoDeleteModal.tsx` — a modal component that shows delete impact preview (sync item count, task count, total size) and confirms deletion with an optional "delete files" checkbox.
+## What Was Done
 
-## Files Changed
-- `frontend/src/components/RepoDeleteModal.tsx` — NEW: Modal component with delete preview loading, impact display, and confirmation buttons
+- **Created** `frontend/src/__tests__/main.test.ts` — 7 tests using `readFileSync` to verify `main.tsx` imports and JSX structure
+- **Modified** `frontend/src/main.tsx` — added imports for `AppThemeProvider`, `EmotionCacheProvider`, and `mui-bridge.css`; wrapped `HashRouter` with `AppThemeProvider` → `EmotionCacheProvider`
 
-## Verification
-- `npx tsc --noEmit`: No new errors from this file. All errors are pre-existing module resolution issues (Cannot find module 'react', JSX.IntrinsicElements) that affect every .tsx file in the project equally.
+## TDD Evidence
+
+### RED Phase
+
+```
+Test Files  1 failed (1)
+     Tests  6 failed | 1 passed (7)
+```
+
+6 tests failed because current `main.tsx` lacked the new imports and JSX wrapping. The 1 passing test (`should still import theme.css`) passed because `theme.css` was already imported.
+
+### GREEN Phase
+
+```
+Test Files  9 passed (9)
+     Tests  60 passed (60)
+```
+
+All 7 `main.test.ts` tests pass, and all 53 existing tests across 8 other test files continue to pass.
+
+## Verification Results
+
+- `npx tsc --noEmit` — **no errors**
+- `npx vitest run` — **60/60 tests passed** across 9 test files
+
+## Deviations
+
+None. Implementation matches the brief exactly.
 
 ## Commit
-- SHA: 98970c4
-- Message: feat: create RepoToolbar component (RepoDeleteModal.tsx was included in this commit)
+
+- `14931d8` — `feat(mui): 更新 main.tsx（AppThemeProvider + EmotionCacheProvider 包裹 App）`

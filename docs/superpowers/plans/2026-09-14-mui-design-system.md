@@ -595,7 +595,7 @@ cat frontend/src/hooks/useChartTheme.ts
 - Consumes: `AppThemeProvider` from Task 5, `EmotionCacheProvider` from Task 6
 - Produces: 应用入口注入 MUI 主题
 
-- [ ] **Step 1: 读取当前 main.tsx**
+- [x] **Step 1: 读取当前 main.tsx**
 
 当前内容（13 行）：
 ```typescript
@@ -614,7 +614,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
 )
 ```
 
-- [ ] **Step 2: 重写 main.tsx**
+- [x] **Step 2: 重写 main.tsx**
 
 ```typescript
 import React from 'react'
@@ -639,7 +639,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
 )
 ```
 
-- [ ] **Step 3: 验证 TypeScript 编译**
+- [x] **Step 3: 验证 TypeScript 编译**
 
 ```bash
 npx tsc --noEmit
@@ -647,7 +647,7 @@ npx tsc --noEmit
 
 Expected: 无错误。
 
-- [ ] **Step 4: 验证应用启动**
+- [x] **Step 4: 验证应用启动**
 
 ```bash
 npm run dev
@@ -655,7 +655,7 @@ npm run dev
 
 手动验证：浏览器打开应用，确认主题生效（暗色背景），无控制台错误。
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 git add frontend/src/main.tsx
