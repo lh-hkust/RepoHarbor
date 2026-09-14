@@ -12,7 +12,7 @@
 
 ## 2. 主题系统迁移
 
-- [ ] 2.1 重写 App.tsx，用 AppThemeProvider 替换 Radix TooltipProvider，验证应用正常启动且主题生效
+- [x] 2.1 重写 App.tsx，用 AppThemeProvider 替换 Radix TooltipProvider，验证应用正常启动且主题生效
 - [ ] 2.2 实现 dark/light 主题切换逻辑（toggleColorMode 更新状态 + 调用 PUT /api/settings），验证主题切换功能正常
 - [ ] 2.3 实现字体大小三档切换（setFontSize 更新 useMemo 依赖重建 theme），验证三档切换后所有 MUI 组件字体正确调整
 - [ ] 2.4 重构 `ConfigContext.tsx`：移除两个 setAttribute useEffect，改为通过 useColorMode() 获取 setter 单向同步 settings.theme 和 settings.font_size，验证主题状态通过 React Context 传递
