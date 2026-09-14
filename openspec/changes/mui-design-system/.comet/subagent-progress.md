@@ -1,20 +1,21 @@
 # Subagent Progress Checkpoint
 
-## Current Task: Task 18 — SortableHeader 迁移为 MUI TableCell + TableSortLabel
+## Current Task: Task 19 — StatusCell 迁移为 MUI Chip
 
-- **Plan task text:** `4.3 迁移 SortableHeader 为 MUI TableCell + TableSortLabel，同步替换 var() 引用，验证排序指示器显示和点击排序功能正常`
-- **OpenSpec task text:** `- [ ] 4.3 迁移 SortableHeader 为 MUI TableCell + TableSortLabel，同步替换 var() 引用，验证排序指示器显示和点击排序功能正常`
+- **Plan task text:** `4.4 迁移 StatusCell 为 MUI Chip/Badge 组件，同步替换 var() 引用，验证状态标签显示正常`
+- **OpenSpec task text:** `- [ ] 4.4 迁移 StatusCell 为 MUI Chip/Badge 组件，同步替换 var() 引用，验证状态标签显示正常`
 - **Phase:** implementing
-- **Base commit:** 5531600
+- **Base commit:** e5a1043
 - **Model:** general
 - **review_mode:** thorough
 - **tdd_mode:** tdd
 - **Review-fix rounds:** 0/2
-- **Brief file:** .superpowers/sdd/task-18-brief.md
-- **Report file:** .superpowers/sdd/task-18-report.md
+- **Brief file:** .superpowers/sdd/task-19-brief.md
+- **Report file:** .superpowers/sdd/task-19-report.md
 
 ## Previous Tasks (all complete)
 
+### Task 18 — SortableHeader MUI TableCell + TableSortLabel (commit 1f002c1, approved)
 ### Task 17 — RepoRow MUI TableRow + TableCell (commit 72730e7, approved)
 ### Task 16 — RepoTable MUI TableContainer + Table (commit 4dcea82, approved)
 ### Task 15 — Sidebar MUI Drawer + List (commit ccd5b00, approved)
