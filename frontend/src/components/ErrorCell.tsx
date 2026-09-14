@@ -1,6 +1,11 @@
 import { useState } from 'react';
-import * as Tooltip from '@radix-ui/react-tooltip';
-import * as Dialog from '@radix-ui/react-dialog';
+import Tooltip from '@mui/material/Tooltip';
+import Dialog from '@mui/material/Dialog';
+import DialogTitle from '@mui/material/DialogTitle';
+import DialogContent from '@mui/material/DialogContent';
+import DialogActions from '@mui/material/DialogActions';
+import { Box, Typography, Button, Chip } from '@mui/material';
+import InfoIcon from '@mui/icons-material/Info';
 import { useConfig } from '../context/ConfigContext';
 
 interface ErrorCellProps {
@@ -8,58 +13,48 @@ interface ErrorCellProps {
   category: string | null;
 }
 
-const InfoIcon = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-    <circle cx="12" cy="12" r="10" /><line x1="12" y1="16" x2="12" y2="12" /><line x1="12" y1="8" x2="12.01" y2="8" />
-  </svg>
-);
-
 export function ErrorCell({ message, category }: ErrorCellProps) {
   const { t } = useConfig();
   const [open, setOpen] = useState(false);
 
   if (!message) {
-    return category ? <span className="badge badge-warning">{category}</span> : <span>—</span>;
+    return category
+      ? <Chip size="small" color="warning" label={category} />
+      : <Typography variant="caption" color="text.secondary">—</Typography>;
   }
 
   const isLong = message.length > 500;
 
   return (
     <>
-      <Tooltip.Root>
-        <Tooltip.Trigger asChild>
-          <span className="error-cell" onClick={() => isLong && setOpen(true)} style={{ cursor: isLong ? 'pointer' : 'default' }}>
-            <InfoIcon />
-            <span className="text-xs text-tertiary" style={{ maxWidth: '300px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {message}
-            </span>
-          </span>
-        </Tooltip.Trigger>
-        <Tooltip.Portal>
-          <Tooltip.Content className="tooltip-content" style={{ maxWidth: '400px' }}>
+      <Tooltip title={message} arrow>
+        <Box
+          sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, cursor: isLong ? 'pointer' : 'default' }}
+          onClick={() => isLong && setOpen(true)}
+        >
+          <InfoIcon fontSize="small" />
+          <Typography variant="caption" color="text.secondary" sx={{ maxWidth: '300px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {message}
-            <Tooltip.Arrow />
-          </Tooltip.Content>
-        </Tooltip.Portal>
-      </Tooltip.Root>
+          </Typography>
+        </Box>
+      </Tooltip>
       {isLong && (
-        <Dialog.Root open={open} onOpenChange={setOpen}>
-          <Dialog.Portal>
-            <Dialog.Overlay className="modal-overlay" />
-            <Dialog.Content className="modal" style={{ maxWidth: '600px' }}>
-              <Dialog.Title>{t('errorDetails')}</Dialog.Title>
-              <pre className="error-detail-pre">{message}</pre>
-              <button className="btn btn-sm" onClick={() => navigator.clipboard.writeText(message)}>
-                {t('copy')}
-              </button>
-              <div style={{ marginTop: 'var(--space-2)' }}>
-                <Dialog.Close asChild>
-                  <button className="btn btn-sm">{t('close')}</button>
-                </Dialog.Close>
-              </div>
-            </Dialog.Content>
-          </Dialog.Portal>
-        </Dialog.Root>
+        <Dialog open={open} onClose={() => setOpen(false)} maxWidth="sm" fullWidth>
+          <DialogTitle>{t('errorDetails')}</DialogTitle>
+          <DialogContent>
+            <Box component="pre" sx={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', overflow: 'auto', maxHeight: '60vh', m: 0 }}>
+              {message}
+            </Box>
+          </DialogContent>
+          <DialogActions>
+            <Button size="small" onClick={() => navigator.clipboard.writeText(message)}>
+              {t('copy')}
+            </Button>
+            <Button size="small" onClick={() => setOpen(false)}>
+              {t('close')}
+            </Button>
+          </DialogActions>
+        </Dialog>
       )}
     </>
   );
