@@ -564,13 +564,13 @@ git commit -m "feat(mui): 配置 Emotion CacheProvider + insertionPoint（控制
 - Consumes: 兼容层 CSS 变量（通过 getComputedStyle）
 - Produces: ChartTheme 接口不变，色板值改为从兼容层读取
 
-- [ ] **Step 1: 读取当前 useChartTheme.ts**
+- [x] **Step 1: 读取当前 useChartTheme.ts**
 
 ```bash
 cat frontend/src/hooks/useChartTheme.ts
 ```
 
-- [ ] **Step 2: 修改 useChartTheme，色板值改为从兼容层 CSS 变量读取**
+- [x] **Step 2: 修改 useChartTheme，色板值改为从兼容层 CSS 变量读取**
 
 保留 MutationObserver 监听 data-theme 变化，但色板值改为从兼容层 CSS 变量读取（确保与 MUI 主题一致）。核心改动：确保 `getComputedStyle` 读取的 CSS 变量来自 mui-bridge.css 而非 theme.css。
 
@@ -578,7 +578,7 @@ cat frontend/src/hooks/useChartTheme.ts
 
 验证：确认 useChartTheme.ts 无需修改，兼容层已提供相同的 CSS 变量名。
 
-- [ ] **Step 3: 提交（如有修改）**
+- [x] **Step 3: 提交（如有修改）**
 
 如果代码无修改，跳过提交。记录验证结果。
 
