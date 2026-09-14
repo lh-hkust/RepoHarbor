@@ -2,6 +2,7 @@
 change: storage-dashboard-redesign
 design-doc: docs/superpowers/specs/2026-09-09-storage-dashboard-redesign-design.md
 base-ref: 85af3a06b0ac17384244cbcbec773cc3e3fb7033
+archived-with: 2026-09-14-storage-dashboard-redesign
 ---
 
 # 存储仪表盘重构 — 实施计划

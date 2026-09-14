@@ -5,6 +5,9 @@ export interface ChartTheme {
   axisColor: string;
   gridColor: string;
   textColor: string;
+  danger: string;
+  warning: string;
+  surface3: string;
 }
 
 function readChartTheme(): ChartTheme {
@@ -19,6 +22,9 @@ function readChartTheme(): ChartTheme {
     axisColor: style.getPropertyValue('--chart-axis-color').trim() || '#5e5e5e',
     gridColor: style.getPropertyValue('--chart-grid-color').trim() || '#232327',
     textColor: style.getPropertyValue('--chart-text-color').trim() || '#9b9b9b',
+    danger: style.getPropertyValue('--danger').trim() || '#e5484d',
+    warning: style.getPropertyValue('--warning').trim() || '#f5a623',
+    surface3: style.getPropertyValue('--surface-3').trim() || '#1c1c20',
   };
 }
 

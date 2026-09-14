@@ -5,16 +5,26 @@ export interface GitRepository {
   created_at: string;
 }
 
-export interface RepositoryListItem {
-  id: string; url: string; protocol: string; platform: string;
-  owner: string; repo: string;
-  repo_created_at: string | null; repo_updated_at: string | null;
-  created_at: string;
+export type AggregatedStatus = 'synced' | 'partial' | 'failed' | 'not_synced';
+
+export interface RepositoryListItem extends GitRepository {
   total_size: number;
   sync_item_count: number;
   dock_names: string[];
-  aggregated_status: string;
+  aggregated_status: AggregatedStatus;
   has_dirty_items: boolean;
+  all_paused: boolean;
+  has_active_tasks: boolean;
+}
+
+export interface ItemPatch {
+  paused?: boolean;
+  branch?: string;
+  source_path?: string;
+  sync_frequency?: string | null;
+  proxy?: string | null;
+  exclude_patterns?: string[];
+  release_filter?: ReleaseFilter | null;
 }
 
 export interface Dock {
@@ -40,7 +50,7 @@ export interface DockPatch {
 
 export interface SyncTask {
   id: string; sync_item_id: string; dock_id: string | null;
-  status: string; commit: string | null;
+  status: 'running' | 'success' | 'failed' | 'cancelled' | 'interrupted'; commit: string | null;
   files_added: number; files_modified: number; files_deleted: number;
   error_message: string | null; error_category: string | null;
   started_at: string; finished_at: string | null; created_at: string;
@@ -90,12 +100,12 @@ export interface LogsStats {
 }
 
 export interface SyncItem {
-  id: string; repo_id: string; dock_id: string; item_type: string;
+  id: string; repo_id: string; dock_id: string; item_type: 'source' | 'release';
   branch: string; source_path: string; mirror: boolean;
   proxy: string | null; exclude_patterns: string[];
   release_filter: ReleaseFilter | null;
   local_path_override: string | null; sync_frequency: string | null;
-  last_status: string | null; last_synced_at: string | null;
+  last_status: 'success' | 'failed' | 'pending' | null; last_synced_at: string | null;
   last_commit: string | null;
   current_state: string;
   dirty: boolean;
@@ -334,6 +344,11 @@ export interface StorageOverview {
   disk_total_bytes: number;
   disk_used_bytes: number;
   disk_available_bytes: number;
+  data_source: string;
+  data_dir_path: string;
+  cache_dir_path: string;
+  last_snapshot_at: string | null;
+  snapshot_age_seconds: number | null;
 }
 
 export interface StorageTrendPoint {
