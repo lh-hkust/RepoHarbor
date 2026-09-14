@@ -11,6 +11,11 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@emotion/react": "^11.14.0",
+    "@emotion/styled": "^11.14.1",
+    "@mui/icons-material": "^5.18.0",
+    "@mui/material": "^6.5.0",
+    "@mui/x-tree-view": "^6.17.0",
     "@radix-ui/react-dialog": "^1.1.0",
     "@radix-ui/react-tooltip": "^1.1.0",
     "react": "^18.3.1",
@@ -19,6 +24,7 @@
     "recharts": "^3.8.1"
   },
   "devDependencies": {
+    "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^6.1.0",
     "@testing-library/react": "^16.0.0",
     "@types/react": "^18.3.12",
