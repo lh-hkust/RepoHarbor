@@ -21,7 +21,8 @@ pub struct Model {
     pub progress_current: i64,
     pub progress_total: i64,
     pub error_category: Option<String>,
-    pub dock_snapshot: Option<String>,
+    pub runtime_config_snapshot: Option<String>,
+    pub repo_name: Option<String>,
     pub created_at: String,
 }
 
