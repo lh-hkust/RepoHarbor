@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef, useLayoutEffect } from 'react';
+import { useState, useEffect } from 'react';
+import { Popover, Box, Typography, Chip } from '@mui/material';
 import { api } from '../api';
 import type { SyncItem } from '../domain';
 import { useConfig } from '../context/ConfigContext';
@@ -17,9 +18,6 @@ export function SizePopover({ repoId, anchorRef, onClose, initialItems, onItemsL
   const [items, setItems] = useState<SyncItem[] | null>(initialItems ?? null);
   const [loading, setLoading] = useState(!initialItems);
   const [error, setError] = useState<string | null>(null);
-  const popoverRef = useRef<HTMLDivElement>(null);
-  const [position, setPosition] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
-  const [visible, setVisible] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -36,92 +34,54 @@ export function SizePopover({ repoId, anchorRef, onClose, initialItems, onItemsL
     return () => { mounted = false; };
   }, [repoId]);
 
-  const updatePosition = () => {
-    if (anchorRef.current) {
-      const rect = anchorRef.current.getBoundingClientRect();
-      const popoverWidth = 320;
-      let left = rect.left;
-      if (left + popoverWidth > window.innerWidth) {
-        left = window.innerWidth - popoverWidth - 8;
-      }
-      let top = rect.bottom + 4;
-      if (top + 300 > window.innerHeight) {
-        top = rect.top - 304;
-      }
-      setPosition({ top, left });
-    }
-  };
-
-  useLayoutEffect(() => {
-    updatePosition();
-    setVisible(true);
-    const handleScroll = () => updatePosition();
-    window.addEventListener('scroll', handleScroll, true);
-    window.addEventListener('resize', handleScroll);
-    return () => {
-      window.removeEventListener('scroll', handleScroll, true);
-      window.removeEventListener('resize', handleScroll);
-    };
-  }, []);
-
-  useEffect(() => {
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') onClose();
-    }
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
-
-  useEffect(() => {
-    function handleClickOutside(e: MouseEvent) {
-      if (popoverRef.current && !popoverRef.current.contains(e.target as Node) &&
-          anchorRef.current && !anchorRef.current.contains(e.target as Node)) {
-        onClose();
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [onClose, anchorRef]);
-
   const total = items?.reduce((sum, i) => sum + i.storage_size, 0) ?? 0;
   const typeText = (tp: string) => tp === 'source' ? t('source') : t('releases');
 
   return (
-    <div ref={popoverRef} className={`popover ${visible ? 'open' : ''}`} style={{ top: position.top, left: position.left, minWidth: '320px' }}>
-      <div className="popover-header">{t('sizeBreakdown')}</div>
-      <div className="popover-body">
+    <Popover
+      open
+      anchorEl={anchorRef.current}
+      onClose={onClose}
+      anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+      transformOrigin={{ vertical: 'top', horizontal: 'left' }}
+      slotProps={{ paper: { sx: { width: 320 } } }}
+    >
+      <Box sx={{ p: 1.5, borderBottom: 1, borderColor: 'divider' }}>
+        <Typography variant="subtitle2">{t('sizeBreakdown')}</Typography>
+      </Box>
+      <Box sx={{ p: 1.5, maxHeight: 300, overflowY: 'auto' }}>
         {loading ? (
-          <div className="text-secondary text-sm">{t('loading')}</div>
+          <Typography variant="body2" color="text.secondary">{t('loading')}</Typography>
         ) : error ? (
-          <div className="text-sm" style={{ color: 'var(--danger)' }}>{error}</div>
+          <Typography variant="body2" color="error">{error}</Typography>
         ) : items && items.length > 0 ? (
-          <div className="flex-col gap-1">
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
             {items.map((item) => {
               const pct = total > 0 ? (item.storage_size / total * 100).toFixed(1) : '0.0';
               return (
-                <div key={item.id} className="flex-row justify-between text-sm">
-                  <span className="flex-row gap-2">
-                    <span className={"badge-type " + item.item_type}>{typeText(item.item_type)}</span>
-                    <span>{item.branch || '-'}</span>
-                  </span>
-                  <span className="flex-row gap-2" role="group" aria-label={t('size')}>
-                    <span className="text-secondary">{formatSize(item.storage_size)}</span>
-                    <span className="text-xs text-tertiary">{pct}%</span>
-                  </span>
-                </div>
+                <Box key={item.id} sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                    <Chip size="small" label={typeText(item.item_type)} variant="outlined" />
+                    <Typography variant="body2">{item.branch || '-'}</Typography>
+                  </Box>
+                  <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }} role="group" aria-label={t('size')}>
+                    <Typography variant="body2" color="text.secondary">{formatSize(item.storage_size)}</Typography>
+                    <Typography variant="caption" color="text.disabled">{pct}%</Typography>
+                  </Box>
+                </Box>
               );
             })}
-          </div>
+          </Box>
         ) : (
-          <div className="text-secondary text-sm">{t('noSyncItems')}</div>
+          <Typography variant="body2" color="text.secondary">{t('noSyncItems')}</Typography>
         )}
-      </div>
+      </Box>
       {items && items.length > 0 && (
-        <div className="popover-footer">
-          <span className="text-sm font-medium">{t('total')}</span>
-          <span className="text-sm font-medium">{formatSize(total)}</span>
-        </div>
+        <Box sx={{ p: 1, borderTop: 1, borderColor: 'divider', display: 'flex', justifyContent: 'space-between' }}>
+          <Typography variant="body2" sx={{ fontWeight: 500 }}>{t('total')}</Typography>
+          <Typography variant="body2" sx={{ fontWeight: 500 }}>{formatSize(total)}</Typography>
+        </Box>
       )}
-    </div>
+    </Popover>
   );
 }
