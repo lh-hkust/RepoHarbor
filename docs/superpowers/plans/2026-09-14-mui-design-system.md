@@ -947,13 +947,13 @@ git commit -m "refactor(mui): 重构 ConfigContext（移除 setAttribute，改�
 - Consumes: `useColorMode().toggleColorMode` from Task 4
 - Produces: 主题切换入口单一化，Sidebar 不再直接操作 DOM
 
-- [ ] **Step 1: 读取 Sidebar.tsx 中的主题切换逻辑**
+- [x] **Step 1: 读取 Sidebar.tsx 中的主题切换逻辑**
 
 ```bash
 grep -n "toggleTheme\|data-theme\|setAttribute" frontend/src/components/Sidebar.tsx
 ```
 
-- [ ] **Step 2: 替换直接 DOM 操作为 useColorMode()**
+- [x] **Step 2: 替换直接 DOM 操作为 useColorMode()**
 
 在 Sidebar.tsx 中：
 1. 添加 `import { useColorMode } from '../context/ColorModeContext'`
@@ -961,19 +961,19 @@ grep -n "toggleTheme\|data-theme\|setAttribute" frontend/src/components/Sidebar.
 3. 将原有的 toggleTheme 函数（直接 setAttribute）替换为调用 `toggleColorMode()`
 4. 移除任何直接 DOM 操作
 
-- [ ] **Step 3: 验证 TypeScript 编译**
+- [x] **Step 3: 验证 TypeScript 编译**
 
 ```bash
 npx tsc --noEmit
 ```
 
-- [ ] **Step 4: 验证主题切换功能**
+- [x] **Step 4: 验证主题切换功能**
 
 ```bash
 npm run dev
 ```
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 git add frontend/src/components/Sidebar.tsx
