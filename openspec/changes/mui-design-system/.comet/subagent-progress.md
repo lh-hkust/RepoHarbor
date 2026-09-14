@@ -1,9 +1,9 @@
 # Subagent Progress Tracker
 
 ## Current Task
-**Task 32**: InteractivePath 迁移为 MUI Button + Tooltip (tasks.md 6.3)
+**Task 33**: DiskUsageBar 迁移为 MUI LinearProgress (tasks.md 6.4)
 **Status**: dispatching implementer
-**Base commit**: `3ff5cf5`
+**Base commit**: `42ec39c`
 
 ## Configuration
 - build_mode: subagent-driven-development
@@ -21,10 +21,11 @@
 - Task 26-29 (5.1-5.7): 模态框迁移 — DONE (all 7 modals)
 - Task 30 (6.1): RepoToolbar MUI 组件 — DONE
 - Task 31 (6.2): InteractiveUrl MUI Link + Tooltip — DONE
+- Task 32 (6.3): InteractivePath MUI Button + Tooltip — DONE
 
 ## Task History
 | Task | Description | Implementer Commit | Reviewer Verdict | Checkoff Commit |
 |------|-------------|-------------------|------------------|-----------------|
-| 1-30 | Groups 1-6.1 | various | various | various |
-| 31 (6.2) | InteractiveUrl MUI Link + Tooltip | 3ff5cf5 | APPROVED 12/12 | (pending) |
-| 32 (6.3) | InteractivePath MUI Button + Tooltip | (dispatching) | — | — |
+| 1-31 | Groups 1-6.2 | various | various | various |
+| 32 (6.3) | InteractivePath MUI Button + Tooltip | 42ec39c | APPROVED 14/14 | (pending) |
+| 33 (6.4) | DiskUsageBar MUI LinearProgress | (dispatching) | — | — |
