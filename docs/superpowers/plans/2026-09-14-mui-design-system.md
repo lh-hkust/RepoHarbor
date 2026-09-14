@@ -346,7 +346,7 @@ git commit -m "feat(mui): 创建兼容层 mui-bridge.css（CSS 变量 → MUI �
 - 暴露: `colorMode`, `setColorMode`, `fontSize`, `setFontSize`, `toggleColorMode`
 - 后续任务 1.5 (AppThemeProvider) 和 2.4 (ConfigContext 重构) 消费此接口
 
-- [ ] **Step 1: 创建 ColorModeContext**
+- [x] **Step 1: 创建 ColorModeContext**
 
 ```typescript
 // frontend/src/context/ColorModeContext.tsx
@@ -407,7 +407,7 @@ export function useColorMode(): ColorModeContextValue {
 }
 ```
 
-- [ ] **Step 2: 验证 TypeScript 编译**
+- [x] **Step 2: 验证 TypeScript 编译**
 
 ```bash
 npx tsc --noEmit
@@ -415,7 +415,7 @@ npx tsc --noEmit
 
 Expected: 无错误。
 
-- [ ] **Step 3: 提交**
+- [x] **Step 3: 提交**
 
 ```bash
 git add frontend/src/context/ColorModeContext.tsx
