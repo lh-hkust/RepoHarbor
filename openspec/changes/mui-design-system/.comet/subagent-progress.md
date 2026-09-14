@@ -1,19 +1,20 @@
 # Subagent Progress Checkpoint
 
-## Current Task: Task 23 — RepositoryModal 迁移为 MUI Dialog
+## Current Task: Task 24 — RepoDeleteModal 迁移为 MUI Dialog
 
-- **Plan task text:** `5.1 迁移 RepositoryModal 为 MUI Dialog，同步替换 var() 引用，验证表单输入、验证和提交功能正常`
+- **Plan task text:** `5.2 迁移 RepoDeleteModal 为 MUI Dialog，同步替换 var() 引用，验证确认删除交互正常`
 - **Phase:** implementing
-- **Base commit:** 6af5fda
+- **Base commit:** e67527e
 - **Model:** general
 - **review_mode:** thorough
 - **tdd_mode:** tdd
 - **Review-fix rounds:** 0/2
-- **Brief file:** .superpowers/sdd/task-23-brief.md
+- **Brief file:** .superpowers/sdd/task-24-brief.md
 - **Report file:** (pending)
 
 ## Previous Tasks (all complete)
 
+### Task 23 — RepositoryModal MUI Dialog (commit e67527e, approved)
 ### Task 22 — ConfigSnapshotCell MUI Typography (commit 6af5fda, approved)
 ### Task 21 — ErrorCell MUI Tooltip + Dialog (commit 8d36566, approved)
 ### Task 20 — FileChangesCell MUI Box + Typography (commit 47e70e7, approved)
