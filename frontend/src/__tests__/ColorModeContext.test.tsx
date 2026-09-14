@@ -2,6 +2,12 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { ColorModeProvider, useColorMode } from '../context/ColorModeContext';
+import { renderWithTheme } from '../test-utils';
+import { api } from '../api';
+
+vi.mock('../api', () => ({
+  api: { updateSettings: vi.fn().mockResolvedValue({}) },
+}));
 
 function createWrapper() {
   return ({ children }: { children: ReactNode }) => (
@@ -126,5 +132,18 @@ describe('ColorModeContext', () => {
       result.current.setFontSize('large');
     });
     expect(document.documentElement.getAttribute('data-font-size')).toBe('large');
+  });
+
+  it('should call api.updateSettings when toggleColorMode is invoked', () => {
+    mockMatchMedia(false);
+    function TestComponent() {
+      const { toggleColorMode } = useColorMode();
+      return <button onClick={toggleColorMode}>toggle</button>;
+    }
+    const { getByText } = renderWithTheme(<TestComponent />);
+    act(() => {
+      getByText('toggle').click();
+    });
+    expect(api.updateSettings).toHaveBeenCalledWith({ theme: 'light' });
   });
 });
