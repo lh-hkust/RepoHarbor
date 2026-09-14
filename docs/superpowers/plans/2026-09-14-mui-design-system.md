@@ -676,7 +676,7 @@ git commit -m "feat(mui): 更新 main.tsx（AppThemeProvider + EmotionCacheProvi
 - Produces: `renderWithTheme(ui)` 测试工具函数
 - 后续所有组件迁移任务的测试使用此函数
 
-- [ ] **Step 1: 更新 test-setup.ts**
+- [x] **Step 1: 更新 test-setup.ts**
 
 ```typescript
 // frontend/src/test-setup.ts
@@ -691,7 +691,7 @@ const theme = createAppTheme('dark', 'base');
 afterEach(cleanup);
 ```
 
-- [ ] **Step 2: 创建 test-utils.tsx**
+- [x] **Step 2: 创建 test-utils.tsx**
 
 ```typescript
 // frontend/src/test-utils.tsx
@@ -718,7 +718,7 @@ export function renderWithTheme(
 }
 ```
 
-- [ ] **Step 3: 验证现有测试通过**
+- [x] **Step 3: 验证现有测试通过**
 
 ```bash
 npx vitest run
@@ -726,7 +726,7 @@ npx vitest run
 
 Expected: 3 个测试文件全部通过（domain.test.ts, TaskHistoryView.test.tsx, StatusCell.test.tsx）。如果有失败，修复测试以适配新的 Provider 结构。
 
-- [ ] **Step 4: 提交**
+- [x] **Step 4: 提交**
 
 ```bash
 git add frontend/src/test-setup.ts frontend/src/test-utils.tsx
