@@ -1,20 +1,21 @@
 # Subagent Progress Checkpoint
 
-## Current Task: Task 16 — RepoTable 迁移为 MUI TableContainer + Table
+## Current Task: Task 17 — RepoRow 迁移为 MUI TableRow + TableCell
 
-- **Plan task text:** `4.1 迁移 RepoTable 为 MUI TableContainer + Table + TableHead + TableBody，同步替换 var() 引用，验证表格渲染和排序功能正常`
-- **OpenSpec task text:** `- [ ] 4.1 迁移 RepoTable 为 MUI TableContainer + Table + TableHead + TableBody，同步替换 var() 引用，验证表格渲染和排序功能正常`
+- **Plan task text:** `4.2 迁移 RepoRow 为 MUI TableRow + TableCell，保留原生 DnD（draggable/onDragStart/onDragEnd 放在 TableRow 上），同步替换 var() 引用，验证行点击、拖拽、hover 功能正常`
+- **OpenSpec task text:** `- [ ] 4.2 迁移 RepoRow 为 MUI TableRow + TableCell，保留原生 DnD（draggable/onDragStart/onDragEnd 放在 TableRow 上），同步替换 var() 引用，验证行点击、拖拽、hover 功能正常`
 - **Phase:** implementing
-- **Base commit:** 34ee46a
+- **Base commit:** 4ec7024
 - **Model:** general
 - **review_mode:** thorough
 - **tdd_mode:** tdd
 - **Review-fix rounds:** 0/2
-- **Brief file:** .superpowers/sdd/task-16-brief.md
-- **Report file:** .superpowers/sdd/task-16-report.md
+- **Brief file:** .superpowers/sdd/task-17-brief.md
+- **Report file:** .superpowers/sdd/task-17-report.md
 
 ## Previous Tasks (all complete)
 
+### Task 16 — RepoTable MUI TableContainer + Table (commit 4dcea82, approved)
 ### Task 15 — Sidebar MUI Drawer + List (commit ccd5b00, approved)
 ### Task 14 — 统一 toggleTheme 逻辑 (commit c50b092, approved)
 ### Task 13 — 重构 ConfigContext (commit 9176174, approved)
