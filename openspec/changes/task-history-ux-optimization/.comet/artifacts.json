@@ -1,0 +1,8 @@
+{
+  "openspec_proposal": "openspec/changes/task-history-ux-optimization/proposal.md",
+  "openspec_design": "openspec/changes/task-history-ux-optimization/design.md",
+  "openspec_tasks": "openspec/changes/task-history-ux-optimization/tasks.md",
+  "openspec_delta_spec": "openspec/changes/task-history-ux-optimization/specs/sync-execution/spec.md",
+  "handoff_context": "openspec/changes/task-history-ux-optimization/.comet/handoff/design-context.json",
+  "handoff_markdown": "openspec/changes/task-history-ux-optimization/.comet/handoff/design-context.md"
+}

@@ -1,0 +1,16 @@
+{
+  "change": "task-history-ux-optimization",
+  "phase": "design",
+  "mode": "compact",
+  "canonical_spec": "openspec",
+  "generated_by": "comet-handoff.sh",
+  "context_hash": "aae4ac9b81babf7cc9c83a7ba2617ef3dffeca6fe739a1ba7bc85b9404dcbad6",
+  "files": [
+    { "path": "openspec/changes/task-history-ux-optimization/proposal.md", "sha256": "7bd41d4e8ecd82a8770ffbbcb5797e71cca57aebe35db015418f0797a0c4a268" },
+    { "path": "openspec/changes/task-history-ux-optimization/design.md", "sha256": "cf10eac8e53a2e50ffd23bca769299fefc796b8a241a9144544e03744eadfbfb" },
+    { "path": "openspec/changes/task-history-ux-optimization/tasks.md", "sha256": "1ad36bdfbf4673e056e40652dbd4bb38fa344febab6382632e8ce45b145e2863" },
+    { "path": "openspec/changes/task-history-ux-optimization/specs/sync-execution/spec.md", "sha256": "0019311756adff7156fbeb6ac3107dd86621d46d8bfcea7bc60abad670b22793" },
+    { "path": "openspec/changes/task-history-ux-optimization/specs/task-history-ux/spec.md", "sha256": "20371ad1466b0718d2302ea873379efc4fd50d251751ed7697eb830208620b55" },
+    { "path": "openspec/changes/task-history-ux-optimization/specs/task-log-management/spec.md", "sha256": "e51ffbb79af2bfe07e3f5a3314df990e425763e720e4cfa6187ff549ea0ba0be" }
+  ]
+}
