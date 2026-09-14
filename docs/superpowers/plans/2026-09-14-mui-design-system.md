@@ -888,13 +888,13 @@ git commit -m "feat(mui): 实现字体大小三档切换（setFontSize + useMemo
 - Consumes: `useColorMode()` from Task 4
 - Produces: ConfigContext 不再直接操作 DOM，通过 useColorMode setter 同步
 
-- [ ] **Step 1: 读取当前 ConfigContext.tsx**
+- [x] **Step 1: 读取当前 ConfigContext.tsx**
 
 ```bash
 cat frontend/src/context/ConfigContext.tsx
 ```
 
-- [ ] **Step 2: 移除两个 setAttribute useEffect，改用 useColorMode() 同步**
+- [x] **Step 2: 移除两个 setAttribute useEffect，改用 useColorMode() 同步**
 
 关键改动：
 1. 添加 `import { useColorMode } from './ColorModeContext'`
@@ -913,13 +913,13 @@ useEffect(() => {
 
 4. 移除 `document.documentElement.setAttribute('data-theme', ...)` 和 `document.documentElement.setAttribute('data-font-size', ...)` 的 useEffect
 
-- [ ] **Step 3: 验证 TypeScript 编译**
+- [x] **Step 3: 验证 TypeScript 编译**
 
 ```bash
 npx tsc --noEmit
 ```
 
-- [ ] **Step 4: 验证应用启动和主题同步**
+- [x] **Step 4: 验证应用启动和主题同步**
 
 ```bash
 npm run dev
@@ -927,7 +927,7 @@ npm run dev
 
 手动验证：应用启动后主题与设置一致，切换主题后设置持久化。
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 git add frontend/src/context/ConfigContext.tsx
