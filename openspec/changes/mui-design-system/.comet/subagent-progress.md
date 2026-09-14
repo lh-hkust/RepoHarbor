@@ -1,19 +1,20 @@
 # Subagent Progress Checkpoint
 
-## Current Task: Task 21 — ErrorCell 迁移为 MUI Tooltip + Dialog
+## Current Task: Task 22 — ConfigSnapshotCell 迁移为 MUI Box + Typography
 
-- **Plan task text:** `4.6 迁移 ErrorCell 为 MUI Tooltip + Dialog 组件（替代 Radix UI），同步替换 var() 引用，验证错误详情弹窗和工具提示功能正常`
+- **Plan task text:** `4.7 迁移 ConfigSnapshotCell 为 MUI 组件，同步替换 var() 引用，验证快照信息显示和交互正常`
 - **Phase:** implementing
-- **Base commit:** 47e70e7
+- **Base commit:** 8d36566
 - **Model:** general
 - **review_mode:** thorough
 - **tdd_mode:** tdd
 - **Review-fix rounds:** 0/2
-- **Brief file:** .superpowers/sdd/task-21-brief.md
+- **Brief file:** .superpowers/sdd/task-22-brief.md
 - **Report file:** (pending)
 
 ## Previous Tasks (all complete)
 
+### Task 21 — ErrorCell MUI Tooltip + Dialog (commit 8d36566, approved)
 ### Task 20 — FileChangesCell MUI Box + Typography (commit 47e70e7, approved)
 ### Task 19 — StatusCell MUI Chip (commit 0b65f75, approved)
 ### Task 18 — SortableHeader MUI TableCell + TableSortLabel (commit 1f002c1, approved)
