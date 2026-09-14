@@ -54,7 +54,24 @@ export interface SyncTask {
   files_added: number; files_modified: number; files_deleted: number;
   error_message: string | null; error_category: string | null;
   started_at: string; finished_at: string | null; created_at: string;
-  dock_snapshot: string | null;
+  source: string;
+  repo_name: string | null;
+  runtime_config_snapshot: string | null;
+}
+
+export interface RuntimeConfigSnapshot {
+  root_path: string;
+  naming_strategy: string;
+  default_proxy?: string;
+  default_sync_frequency?: string;
+  item_type?: string;
+  branch?: string;
+  source_path?: string;
+  mirror?: boolean;
+  proxy?: string;
+  exclude_patterns?: string[];
+  local_path_override?: string;
+  sync_frequency?: string;
 }
 
 export interface DockSchedulerState {
@@ -243,11 +260,6 @@ export interface MigrationSummary {
 export interface DockUpdateResponse {
   dock: Dock;
   migration_summary: MigrationSummary | null;
-}
-
-export interface DockSnapshot {
-  root_path: string;
-  naming_strategy: string;
 }
 
 export interface ClassifiedAsset {

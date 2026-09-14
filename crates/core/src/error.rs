@@ -24,6 +24,40 @@ pub enum SyncError {
     Other(#[from] anyhow::Error),
 }
 
+struct ClassifyRule {
+    matches: &'static [&'static str],
+    excludes: &'static [&'static str],
+    category: SyncError,
+}
+
+const CLASSIFY_RULES: &[ClassifyRule] = &[
+    ClassifyRule {
+        matches: &["could not resolve host", "connection refused", "connection timeout", "connect tunnel failed", "failed to connect", "ssl certificate"],
+        excludes: &["lock timeout", "acquire timeout"],
+        category: SyncError::Network(String::new()),
+    },
+    ClassifyRule {
+        matches: &["401", "403", "authentication failed", "not authorized", "invalid username or token"],
+        excludes: &["rate limit", "secondary rate limit", "x-ratelimit"],
+        category: SyncError::Auth(String::new()),
+    },
+    ClassifyRule {
+        matches: &["repository not found", "repository unavailable", "remote: repository not found", "could not find repository"],
+        excludes: &["branch", "path", "reference"],
+        category: SyncError::NotFound(String::new()),
+    },
+    ClassifyRule {
+        matches: &["rate limit", "too many requests", "429"],
+        excludes: &[],
+        category: SyncError::ApiRateLimit { reset_at: None },
+    },
+    ClassifyRule {
+        matches: &["no space left on device", "disk full", "insufficient disk space", "write error: no space"],
+        excludes: &[],
+        category: SyncError::DiskSpace { required_space: 0, available_space: 0 },
+    },
+];
+
 impl SyncError {
     pub fn category(&self) -> &'static str {
         match self {
@@ -39,28 +73,34 @@ impl SyncError {
 
     pub fn from_git_stderr(stderr: &str, exit_code: i32) -> Self {
         let lower = stderr.to_lowercase();
-        if lower.contains("could not resolve host")
-            || lower.contains("connection refused")
-            || lower.contains("timeout")
-        {
-            Self::Network(stderr.to_string())
-        } else if lower.contains("401")
-            || lower.contains("403")
-            || lower.contains("authentication failed")
-            || lower.contains("not authorized")
-        {
-            Self::Auth(stderr.to_string())
-        } else if lower.contains("404")
-            || lower.contains("not found")
-            || lower.contains("repository unavailable")
-        {
-            Self::NotFound(stderr.to_string())
-        } else if lower.contains("rate limit") {
-            Self::ApiRateLimit { reset_at: None }
-        } else if exit_code != 0 {
+
+        for rule in CLASSIFY_RULES {
+            let matched = rule.matches.iter().any(|p| lower.contains(p));
+            if !matched { continue; }
+            let excluded = rule.excludes.iter().any(|p| lower.contains(p));
+            if excluded { continue; }
+            return Self::clone_with_message(&rule.category, stderr);
+        }
+
+        if exit_code != 0 {
             Self::GitError(stderr.to_string())
         } else {
             Self::Other(anyhow::anyhow!("unknown git error: {}", stderr))
+        }
+    }
+
+    fn clone_with_message(template: &Self, msg: &str) -> Self {
+        match template {
+            Self::Network(_) => Self::Network(msg.to_string()),
+            Self::Auth(_) => Self::Auth(msg.to_string()),
+            Self::NotFound(_) => Self::NotFound(msg.to_string()),
+            Self::ApiRateLimit { reset_at } => Self::ApiRateLimit { reset_at: *reset_at },
+            Self::DiskSpace { required_space, available_space } => Self::DiskSpace {
+                required_space: *required_space,
+                available_space: *available_space,
+            },
+            Self::GitError(_) => Self::GitError(msg.to_string()),
+            Self::Other(_) => Self::Other(anyhow::anyhow!("{}", msg)),
         }
     }
 }
@@ -136,5 +176,109 @@ mod tests {
         let msg = err.to_string();
         assert!(msg.contains("1000"));
         assert!(msg.contains("500"));
+    }
+
+    #[test]
+    fn test_classify_network_dns() {
+        let err = SyncError::from_git_stderr("fatal: could not resolve host github.com", 1);
+        assert_eq!(err.category(), "network");
+    }
+
+    #[test]
+    fn test_classify_network_ssl() {
+        let err = SyncError::from_git_stderr("SSL certificate problem", 1);
+        assert_eq!(err.category(), "network");
+    }
+
+    #[test]
+    fn test_classify_network_excludes_lock_timeout() {
+        let err = SyncError::from_git_stderr("the lock timeout", 1);
+        assert_ne!(err.category(), "network");
+        assert_eq!(err.category(), "git_error");
+    }
+
+    #[test]
+    fn test_classify_auth_401() {
+        let err = SyncError::from_git_stderr("401 Unauthorized", 1);
+        assert_eq!(err.category(), "auth");
+    }
+
+    #[test]
+    fn test_classify_auth_403_excludes_rate_limit() {
+        let err = SyncError::from_git_stderr("403 rate limit exceeded", 1);
+        assert_eq!(err.category(), "api_rate_limit");
+    }
+
+    #[test]
+    fn test_classify_not_found_repository() {
+        let err = SyncError::from_git_stderr("repository not found", 1);
+        assert_eq!(err.category(), "not_found");
+    }
+
+    #[test]
+    fn test_classify_not_found_excludes_branch() {
+        let err = SyncError::from_git_stderr("branch 'foo' not found", 1);
+        assert_ne!(err.category(), "not_found");
+        assert_eq!(err.category(), "git_error");
+    }
+
+    #[test]
+    fn test_classify_rate_limit_429() {
+        let err = SyncError::from_git_stderr("429 Too Many Requests", 1);
+        assert_eq!(err.category(), "api_rate_limit");
+    }
+
+    #[test]
+    fn test_classify_disk_space() {
+        let err = SyncError::from_git_stderr("fatal: no space left on device", 1);
+        assert_eq!(err.category(), "disk_space");
+    }
+
+    #[test]
+    fn test_classify_disk_space_full() {
+        let err = SyncError::from_git_stderr("write error: disk full", 1);
+        assert_eq!(err.category(), "disk_space");
+    }
+
+    #[test]
+    fn test_classify_git_error_nonzero_exit() {
+        let err = SyncError::from_git_stderr("merge conflict", 1);
+        assert_eq!(err.category(), "git_error");
+    }
+
+    #[test]
+    fn test_classify_unknown_zero_exit() {
+        let err = SyncError::from_git_stderr("unknown output", 0);
+        assert_eq!(err.category(), "unknown");
+    }
+
+    #[test]
+    fn test_classify_case_insensitive() {
+        let err = SyncError::from_git_stderr("COULD NOT RESOLVE HOST", 1);
+        assert_eq!(err.category(), "network");
+    }
+
+    #[test]
+    fn test_classify_priority_network_over_404() {
+        let err = SyncError::from_git_stderr("could not resolve host and 404", 1);
+        assert_eq!(err.category(), "network");
+    }
+
+    #[test]
+    fn test_classify_empty_stderr_nonzero_exit() {
+        let err = SyncError::from_git_stderr("", 1);
+        assert_eq!(err.category(), "git_error");
+    }
+
+    #[test]
+    fn test_classify_empty_stderr_zero_exit() {
+        let err = SyncError::from_git_stderr("", 0);
+        assert_eq!(err.category(), "unknown");
+    }
+
+    #[test]
+    fn test_classify_403_secondary_rate_limit() {
+        let err = SyncError::from_git_stderr("403 secondary rate limit", 1);
+        assert_eq!(err.category(), "api_rate_limit");
     }
 }

@@ -129,7 +129,10 @@ pub struct SyncTask {
     pub progress_phase: Option<String>,
     pub progress_current: i64,
     pub progress_total: i64,
-    pub dock_snapshot: Option<String>,
+    #[serde(alias = "dock_snapshot", rename = "runtime_config_snapshot")]
+    pub runtime_config_snapshot: Option<String>,
+    #[serde(default)]
+    pub repo_name: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -284,6 +287,8 @@ pub struct Settings {
     #[serde(default = "default_disk_space_threshold_gb")]
     pub disk_space_threshold_gb: u64,
     pub default_landing_page: Option<String>,
+    #[serde(default = "default_runtime_config_retention_days")]
+    pub runtime_config_retention_days: u32,
 }
 
 fn default_log_retention_days() -> u32 {
@@ -300,6 +305,9 @@ fn default_api_quota_threshold() -> u32 {
 }
 fn default_disk_space_threshold_gb() -> u64 {
     1
+}
+fn default_runtime_config_retention_days() -> u32 {
+    14
 }
 
 impl Default for Settings {
@@ -327,6 +335,7 @@ impl Default for Settings {
             api_quota_threshold: 5,
             disk_space_threshold_gb: 1,
             default_landing_page: None,
+            runtime_config_retention_days: 14,
         }
     }
 }
@@ -366,6 +375,50 @@ mod settings_tests {
     fn test_settings_default_log_auto_cleanup_interval() {
         let s = Settings::default();
         assert_eq!(s.log_auto_cleanup_interval, 300);
+    }
+
+    #[test]
+    fn test_runtime_config_snapshot_old_json_compatibility() {
+        let old_json = r#"{"root_path":"/data","naming_strategy":"flat"}"#;
+        let snapshot: Result<RuntimeConfigSnapshot, _> = serde_json::from_str(old_json);
+        assert!(snapshot.is_ok());
+        let s = snapshot.unwrap();
+        assert_eq!(s.root_path, "/data");
+        assert_eq!(s.naming_strategy, "flat");
+        assert_eq!(s.default_proxy, None);
+        assert_eq!(s.default_sync_frequency, None);
+        assert_eq!(s.item_type, None);
+        assert_eq!(s.branch, None);
+    }
+
+    #[test]
+    fn test_runtime_config_snapshot_full_json() {
+        let json = r#"{"root_path":"/data","naming_strategy":"flat","default_proxy":"http://proxy:8080","default_sync_frequency":"0 2 * * *","item_type":"git","branch":"main","source_path":"/","mirror":false,"proxy":null,"exclude_patterns":[],"local_path_override":null,"sync_frequency":null}"#;
+        let snapshot: RuntimeConfigSnapshot = serde_json::from_str(json).unwrap();
+        assert_eq!(snapshot.default_proxy.as_deref(), Some("http://proxy:8080"));
+        assert_eq!(snapshot.item_type.as_deref(), Some("git"));
+    }
+
+    #[test]
+    fn test_sync_task_has_repo_name_and_runtime_config_snapshot() {
+        let json = r#"{"id":"t1","sync_item_id":"i1","dock_id":null,"status":"success","commit":null,"files_added":0,"files_modified":0,"files_deleted":0,"error_message":null,"error_category":null,"started_at":"2026-01-01T00:00:00Z","finished_at":"2026-01-01T01:00:00Z","created_at":"2026-01-01T00:00:00Z","source":"manual","cancel_requested":false,"progress_phase":null,"progress_current":0,"progress_total":0,"runtime_config_snapshot":null,"repo_name":null}"#;
+        let task: SyncTask = serde_json::from_str(json).unwrap();
+        assert_eq!(task.repo_name, None);
+        assert_eq!(task.runtime_config_snapshot, None);
+    }
+
+    #[test]
+    fn test_sync_task_accepts_old_dock_snapshot_alias() {
+        let json = r#"{"id":"t1","sync_item_id":"i1","dock_id":null,"status":"success","commit":null,"files_added":0,"files_modified":0,"files_deleted":0,"error_message":null,"error_category":null,"started_at":"2026-01-01T00:00:00Z","finished_at":null,"created_at":"2026-01-01T00:00:00Z","source":"manual","cancel_requested":false,"progress_phase":null,"progress_current":0,"progress_total":0,"dock_snapshot":"{\"root_path\":\"/d\",\"naming_strategy\":\"flat\"}"}"#;
+        let task: SyncTask = serde_json::from_str(json).unwrap();
+        assert!(task.runtime_config_snapshot.is_some());
+        assert_eq!(task.repo_name, None);
+    }
+
+    #[test]
+    fn test_settings_default_runtime_config_retention_days() {
+        let s = Settings::default();
+        assert_eq!(s.runtime_config_retention_days, 14);
     }
 }
 
@@ -583,10 +636,30 @@ pub struct ReleaseSyncPreview {
     pub checksum_protection_enabled: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct DockSnapshot {
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct RuntimeConfigSnapshot {
     pub root_path: String,
     pub naming_strategy: String,
+    #[serde(default)]
+    pub default_proxy: Option<String>,
+    #[serde(default)]
+    pub default_sync_frequency: Option<String>,
+    #[serde(default)]
+    pub item_type: Option<String>,
+    #[serde(default)]
+    pub branch: Option<String>,
+    #[serde(default)]
+    pub source_path: Option<String>,
+    #[serde(default)]
+    pub mirror: Option<bool>,
+    #[serde(default)]
+    pub proxy: Option<String>,
+    #[serde(default)]
+    pub exclude_patterns: Option<Vec<String>>,
+    #[serde(default)]
+    pub local_path_override: Option<String>,
+    #[serde(default)]
+    pub sync_frequency: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

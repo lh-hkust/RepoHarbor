@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
+import { TooltipProvider } from '@radix-ui/react-tooltip';
 import { ConfigProvider, useConfig } from './context/ConfigContext';
 import { Sidebar } from './components/Sidebar';
 import { RepositoryView } from './components/RepositoryView';
@@ -22,30 +23,32 @@ function AppInner() {
   }, [shouldShowWizard, showWizard]);
 
   return (
-    <div className="app-shell">
-      <Sidebar />
-      <main className="main-content">
-        <Routes>
-          <Route path="/" element={<RootRedirect />} />
-          <Route path="/dashboard" element={<StorageStatsView />}>
-            <Route path=":tab" element={null} />
-          </Route>
-          <Route path="/repositories" element={<RepositoryView onToast={setToast} />} />
-          <Route path="/tasks" element={<TaskHistoryView />} />
-          <Route path="/settings" element={<SettingsView onToast={setToast} />}>
-            <Route path=":tab" element={null} />
-          </Route>
-          <Route path="/storage-stats" element={<Navigate to="/dashboard" replace />}>
-            <Route path=":tab" element={null} />
-          </Route>
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </main>
-      {toast && <Toast {...toast} onDismiss={() => setToast(null)} />}
-      {showWizard && shouldShowWizard && (
-        <SetupWizard onComplete={async () => { setShowWizard(false); await refresh(); }} />
-      )}
-    </div>
+    <TooltipProvider delayDuration={300}>
+      <div className="app-shell">
+        <Sidebar />
+        <main className="main-content">
+          <Routes>
+            <Route path="/" element={<RootRedirect />} />
+            <Route path="/dashboard" element={<StorageStatsView />}>
+              <Route path=":tab" element={null} />
+            </Route>
+            <Route path="/repositories" element={<RepositoryView onToast={setToast} />} />
+            <Route path="/tasks" element={<TaskHistoryView />} />
+            <Route path="/settings" element={<SettingsView onToast={setToast} />}>
+              <Route path=":tab" element={null} />
+            </Route>
+            <Route path="/storage-stats" element={<Navigate to="/dashboard" replace />}>
+              <Route path=":tab" element={null} />
+            </Route>
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </main>
+        {toast && <Toast {...toast} onDismiss={() => setToast(null)} />}
+        {showWizard && shouldShowWizard && (
+          <SetupWizard onComplete={async () => { setShowWizard(false); await refresh(); }} />
+        )}
+      </div>
+    </TooltipProvider>
   );
 }
 
