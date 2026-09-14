@@ -3,7 +3,7 @@
 - Change: mui-design-system
 - Phase: design
 - Mode: compact
-- Context hash: d4c1d7a41feb5de6e3dc16ce55486a365bc179e6808ea9725eadf7ef602d0d14
+- Context hash: 15024eabfdd2cd0336b7554f1ac77c7cff0670a0ced9487bf362acee2cf01b72
 
 Generated-by: comet-handoff.sh
 
@@ -71,8 +71,8 @@ OpenSpec remains the canonical capability spec. This handoff is a deterministic,
 ## openspec/changes/mui-design-system/design.md
 
 - Source: openspec/changes/mui-design-system/design.md
-- Lines: 1-86
-- SHA256: 0ac61f990af9a2878e27057f16d73d5f9fb2c0876f6e15240d0471c3ff60171e
+- Lines: 1-119
+- SHA256: e086c5ef082c470d32234946159d7332f10ec1e52d032825c63209453165ded4
 
 [TRUNCATED]
 
@@ -149,14 +149,14 @@ OpenSpec remains the canonical capability spec. This handoff is a deterministic,
 **理由**: 现有设计系统使用 4px 间距网格和 6px 圆角（见 `theme.css` 中 `--space-1` 到 `--space-12` 和 `--radius`）。MUI 默认 spacing 为 8px、borderRadius 为 4px。通过自定义保持与现有布局密度的一致性，减少迁移时的视觉偏移。
 **备选**: 使用 MUI 默认值（8px spacing、4px radius）——会导致布局变松、圆角变小，与现有设计密度不一致
 
-## Risks / Trade-offs
+### D9: CssBaseline 延迟启用
 
-- **[Bundle 体积增大]** MUI 库体积较大（~300KB gzipped），需通过 tree-shaking 和按需导入控制。→ 缓解：使用 `@mui/material` 的 named import，Vite 的 tree-shaking 能力较好
-- **[视觉风格突变]** 从 Linear/Vercel 风格切换到 Material Design，用户可能不适应。→ 缓解：Material Design 是主流设计语言，用户认知度高
-- **[迁移范围大]** 28 个组件 + 2400 行 CSS 全量替换，工作量大。→ 缓解：按组件类别分批迁移（基础设施 → 表格 → 模态框 → 其他），每批完成后运行测试验证
-- **[recharts 与 MUI 样式冲突]** recharts 使用 SVG 渲染，与 MUI 的 CSS-in-JS 样式系统独立。→ 缓解：通过 useChartTheme hook 桥接，不依赖 MUI 的 styled API
-- **[测试用例需更新]** 现有测试使用 @testing-library/react 查询自定义类名和结构。→ 缓解：测试逻辑不变，只更新组件引用和查询方式（如 getByRole 替代 getByClassName）
-- **[CRITICAL: CSS 变量内联引用断裂]** 现有代码中有 144+ 处内联 `var(--font-size-*)`、`var(--surface-*)`、`var(--space-*)` 等 CSS 变量引用，删除 `theme.css` 后这些引用将全部失效。→ 缓解：在全量迁移时必须逐一替换为 MUI 主题值（`theme.typography.*`、`theme.palette.*`、`theme.spacing(*)`）或 MUI 组件属性，不能遗漏
+**选择**: 迁移期间不渲染 `<CssBaseline />`，最终清理阶段（删除 theme.css 后）才启用
+**理由**: CssBaseline 的全局 reset（body font-size: 1rem=16px、background、color）与 theme.css 的 reset（body font-size: 14px、自定义背景色）冲突。迁移期间保留 theme.css 的 reset 确保未迁移组件正常工作。迁移完成后删除 theme.css 并启用 CssBaseline 接管全局 reset。
+**备选**: 立即启用 CssBaseline（导致 body font-size 从 14px 跳到 16px，影响所有未迁移组件）
+
+### D10: Emotion 注入顺序控制
+
 
 ```
 
@@ -165,8 +165,8 @@ Full source: openspec/changes/mui-design-system/design.md
 ## openspec/changes/mui-design-system/tasks.md
 
 - Source: openspec/changes/mui-design-system/tasks.md
-- Lines: 1-89
-- SHA256: 989a4420e6a167858620f8913e185e75a5af4dd6f83ff2d8f7e66a51cc573d7f
+- Lines: 1-91
+- SHA256: 18582e9c2e88af82c8ac0d69a1f05cf577b69d54fc1c3cb6061baedc75cac9c6
 
 [TRUNCATED]
 
@@ -174,83 +174,83 @@ Full source: openspec/changes/mui-design-system/design.md
 ## 1. 基础设施搭建
 
 - [ ] 1.1 安装 MUI v6 依赖（@mui/material、@mui/icons-material、@emotion/react、@emotion/styled、@mui/x-tree-view），验证 `npm install` 成功且 package.json 更新
-- [ ] 1.2 创建 `theme/index.ts`，定义 MUI `createTheme()` 配置（Material Design 默认调色板、排版、spacing 基准 4px、borderRadius 6px），验证主题配置可被导入
-- [ ] 1.3 创建 `ColorModeContext` 和 `useColorMode` hook，验证 light/dark 模式可切换
-- [ ] 1.4 创建 `ThemeProvider` 包装组件（包含 CssBaseline、ColorModeContext、createTheme），验证在 App 根节点注入成功
-- [ ] 1.5 重写 `useChartTheme` hook（从 MutationObserver DOM 监听改为读取 ColorModeContext），根据 palette.mode 返回 Okabe-Ito 色板和坐标轴颜色，验证 hook 返回正确的色板数组且主题切换时图表色板正确更新
-- [ ] 1.6 更新 `main.tsx`：移除 `theme.css` 导入，用 ThemeProvider 包裹 App 组件，验证应用启动且 CssBaseline 生效
-- [ ] 1.7 更新 `test-setup.ts`：添加全局 ThemeProvider wrapper，确保所有测试用例自动获得 MUI 主题上下文，验证现有测试在 MUI 上下文下可运行
+- [ ] 1.2 创建 `theme/index.ts`，定义 MUI `createTheme()` 配置（Material Design 默认调色板、排版、spacing 基准 4px、borderRadius 6px、自定义 surface2/surface3/textTertiary），验证主题配置可被导入
+- [ ] 1.3 创建 `styles/mui-bridge.css` 兼容层文件，将原有 CSS 变量映射到 MUI 主题值（surface ladder、text、borders、semantic、spacing、typography），在 theme.css 之后导入，验证未迁移组件在 MUI 主题下正常工作
+- [ ] 1.4 创建 `ColorModeContext` 和 `useColorMode` hook，暴露 colorMode/setColorMode/fontSize/setFontSize/toggleColorMode，验证 light/dark 模式和字体三档可切换
+- [ ] 1.5 创建 `AppThemeProvider` 包装组件（useMemo 重建 theme、ColorModeContext.Provider、**不渲染 CssBaseline**、迁移期间继续设置 data-theme 属性），验证在 App 根节点注入成功
+- [ ] 1.6 配置 Emotion CacheProvider + insertionPoint（在 index.html 添加 emotion-insertion-point 元素），验证 MUI 样式在 theme.css 之后注入
+- [ ] 1.7 重写 `useChartTheme` hook 第一阶段：保留 MutationObserver 监听 data-theme，但色板值改为从兼容层 CSS 变量读取（确保与 MUI 主题一致），验证图表色板随主题切换更新
+- [ ] 1.8 更新 `main.tsx`：移除 `theme.css` 直接导入改为通过 AppThemeProvider 注入、导入 mui-bridge.css、用 AppThemeProvider 包裹 App，验证应用启动且主题生效
+- [ ] 1.9 更新 `test-setup.ts`：添加全局 ThemeProvider wrapper + Emotion CacheProvider；创建 `test-utils.tsx` 导出 `renderWithTheme`，验证现有测试在 MUI 上下文下可运行
 
 ## 2. 主题系统迁移
 
-- [ ] 2.1 重写 App.tsx，用 MUI ThemeProvider 替换 Radix TooltipProvider，验证应用正常启动且 CssBaseline 生效
-- [ ] 2.2 实现 dark/light 主题切换逻辑（读取 settings.theme、检测 prefers-color-scheme、切换时调用 PUT /api/settings），验证主题切换功能正常
-- [ ] 2.3 实现字体大小三档切换（small/base/large，通过切换 MUI createTheme 的 typography.fontSize 基准值），验证三档切换后所有 MUI 组件字体正确调整
-- [ ] 2.4 移除 `@radix-ui/react-dialog` 和 `@radix-ui/react-tooltip` 依赖，验证 package.json 中不再包含这两个包
-- [ ] 2.5 重构 `ConfigContext.tsx`：将 DOM 属性操作（document.documentElement.setAttribute）替换为 MUI ColorModeContext 方案，验证主题状态通过 React Context 传递而非 DOM 操作
+- [ ] 2.1 重写 App.tsx，用 AppThemeProvider 替换 Radix TooltipProvider，验证应用正常启动且主题生效
+- [ ] 2.2 实现 dark/light 主题切换逻辑（toggleColorMode 更新状态 + 调用 PUT /api/settings），验证主题切换功能正常
+- [ ] 2.3 实现字体大小三档切换（setFontSize 更新 useMemo 依赖重建 theme），验证三档切换后所有 MUI 组件字体正确调整
+- [ ] 2.4 重构 `ConfigContext.tsx`：移除两个 setAttribute useEffect，改为通过 useColorMode() 获取 setter 单向同步 settings.theme 和 settings.font_size，验证主题状态通过 React Context 传递
+- [ ] 2.5 统一 `toggleTheme` 逻辑到 ColorModeContext（移除 Sidebar.tsx 中的直接 DOM 操作），验证主题切换入口单一
+- [ ] 2.6 移除 `@radix-ui/react-dialog` 和 `@radix-ui/react-tooltip` 依赖（在所有组件迁移完成后），验证 package.json 中不再包含这两个包
 
 ## 3. App 骨架与侧边栏迁移
 
-- [ ] 3.1 迁移 Sidebar 组件为 MUI Drawer + List + ListItem，验证导航链接和路由高亮功能正常
-- [ ] 3.2 迁移 Sidebar 底部的主题切换和语言切换按钮为 MUI IconButton + Tooltip，验证按钮功能正常
-- [ ] 3.3 迁移 Sidebar 的 Dock 列表区域为 MUI 组件，验证拖拽功能和 Dock 显示正常
-- [ ] 3.4 验证拖拽功能（Dock 列表排序）在 MUI DOM 结构下行为正常，必要时调整拖拽库配置或事件绑定
+- [ ] 3.1 迁移 Sidebar 组件为 MUI Drawer + List + ListItem，同步替换该组件内所有 var() 引用为 MUI 主题值，验证导航链接和路由高亮功能正常
+- [ ] 3.2 迁移 Sidebar 底部的主题切换和语言切换按钮为 MUI IconButton + Tooltip，同步替换 var() 引用，验证按钮功能正常
+- [ ] 3.3 迁移 Sidebar 的 Dock 列表区域为 MUI 组件，保留原生 HTML5 DnD（draggable 属性放在 MUI ListItem 上，.drag-over 改用 sx prop），同步替换 var() 引用，验证拖拽功能和 Dock 显示正常
 
 ## 4. 表格组件迁移
 
-- [ ] 4.1 迁移 RepoTable 为 MUI TableContainer + Table + TableHead + TableBody，验证表格渲染和排序功能正常
-- [ ] 4.2 迁移 RepoRow 为 MUI TableRow + TableCell，验证行点击、拖拽、hover 显示操作按钮功能正常
-- [ ] 4.3 迁移 SortableHeader 为 MUI TableCell + TableSortLabel，验证排序指示器显示和点击排序功能正常
-- [ ] 4.4 迁移 StatusCell 为 MUI Chip/Badge 组件，验证状态标签（success/failed/pending/never）显示正常
-- [ ] 4.5 迁移 FileChangesCell 为 MUI 组件，验证 +/~/- 统计数字显示正常
-- [ ] 4.6 迁移 ErrorCell 为 MUI Tooltip + Dialog 组件（替代 Radix UI），验证错误详情弹窗和工具提示功能正常
-- [ ] 4.7 迁移 ConfigSnapshotCell 为 MUI 组件，验证快照信息显示和交互正常
+- [ ] 4.1 迁移 RepoTable 为 MUI TableContainer + Table + TableHead + TableBody，同步替换 var() 引用，验证表格渲染和排序功能正常
+- [ ] 4.2 迁移 RepoRow 为 MUI TableRow + TableCell，保留原生 DnD（draggable/onDragStart/onDragEnd 放在 TableRow 上），同步替换 var() 引用，验证行点击、拖拽、hover 功能正常
+- [ ] 4.3 迁移 SortableHeader 为 MUI TableCell + TableSortLabel，同步替换 var() 引用，验证排序指示器显示和点击排序功能正常
+- [ ] 4.4 迁移 StatusCell 为 MUI Chip/Badge 组件，同步替换 var() 引用，验证状态标签显示正常
+- [ ] 4.5 迁移 FileChangesCell 为 MUI 组件，同步替换 var() 引用，验证 +/~/- 统计数字显示正常
+- [ ] 4.6 迁移 ErrorCell 为 MUI Tooltip + Dialog 组件（替代 Radix UI），同步替换 var() 引用，验证错误详情弹窗和工具提示功能正常
+- [ ] 4.7 迁移 ConfigSnapshotCell 为 MUI 组件，同步替换 var() 引用，验证快照信息显示和交互正常
 
 ## 5. 模态框迁移
 
-- [ ] 5.1 迁移 RepositoryModal 为 MUI Dialog，验证表单输入、验证和提交功能正常
-- [ ] 5.2 迁移 RepoDeleteModal 为 MUI Dialog，验证确认删除交互正常
-- [ ] 5.3 迁移 ConfirmDeleteModal 为 MUI Dialog，验证确认交互正常
-- [ ] 5.4 迁移 ReleaseSyncPreviewModal 为 MUI Dialog，验证预览内容和操作功能正常
-- [ ] 5.5 迁移 FolderPickerModal 为 MUI Dialog + TreeView（@mui/x-tree-view），验证目录浏览和选择功能正常
-- [ ] 5.6 迁移 DockEditPreviewModal 为 MUI Dialog，验证 Dock 编辑和预览功能正常
-- [ ] 5.7 迁移 AddSyncItemModal 为 MUI Dialog，验证批量添加同步源功能正常
+- [ ] 5.1 迁移 RepositoryModal 为 MUI Dialog，同步替换 var() 引用，验证表单输入、验证和提交功能正常
+- [ ] 5.2 迁移 RepoDeleteModal 为 MUI Dialog，同步替换 var() 引用，验证确认删除交互正常
+- [ ] 5.3 迁移 ConfirmDeleteModal 为 MUI Dialog，同步替换 var() 引用，验证确认交互正常
+- [ ] 5.4 迁移 ReleaseSyncPreviewModal 为 MUI Dialog，同步替换 var() 引用，验证预览内容和操作功能正常
+- [ ] 5.5 迁移 FolderPickerModal 为 MUI Dialog + TreeView（@mui/x-tree-view），同步替换 var() 引用，验证目录浏览和选择功能正常
+- [ ] 5.6 迁移 DockEditPreviewModal 为 MUI Dialog，同步替换 var() 引用，验证 Dock 编辑和预览功能正常
+- [ ] 5.7 迁移 AddSyncItemModal 为 MUI Dialog，同步替换 var() 引用，验证批量添加同步源功能正常
 
 ## 6. 其他组件迁移
 
-- [ ] 6.1 迁移 RepoToolbar 为 MUI Toolbar/Box + Button + TextField，验证搜索和操作按钮功能正常
-- [ ] 6.2 迁移 InteractiveUrl 为 MUI Link + Tooltip，验证点击打开和 Ctrl+点击复制功能正常
-- [ ] 6.3 迁移 InteractivePath 为 MUI Button + Tooltip，验证点击复制和 Ctrl+点击打开文件夹功能正常
-- [ ] 6.4 迁移 DiskUsageBar 为 MUI LinearProgress，验证进度条显示正常
-- [ ] 6.5 迁移 Toast 为 MUI Snackbar + Alert，验证 success/error 通知显示和自动关闭功能正常
-- [ ] 6.6 迁移 StatusPopover 为 MUI Popover，验证状态详情弹出显示正常
-- [ ] 6.7 迁移 SizePopover 为 MUI Popover，验证大小详情弹出显示正常
+- [ ] 6.1 迁移 RepoToolbar 为 MUI Toolbar/Box + Button + TextField，同步替换 var() 引用，验证搜索和操作按钮功能正常
+- [ ] 6.2 迁移 InteractiveUrl 为 MUI Link + Tooltip，同步替换 var() 引用，验证点击打开和 Ctrl+点击复制功能正常
+- [ ] 6.3 迁移 InteractivePath 为 MUI Button + Tooltip，同步替换 var() 引用，验证点击复制和 Ctrl+点击打开文件夹功能正常
+- [ ] 6.4 迁移 DiskUsageBar 为 MUI LinearProgress，同步替换 var() 引用，验证进度条显示正常
+- [ ] 6.5 迁移 Toast 为 MUI Snackbar + Alert，同步替换 var() 引用，验证 success/error 通知显示和自动关闭功能正常
+- [ ] 6.6 迁移 StatusPopover 为 MUI Popover，同步替换 var() 引用，验证状态详情弹出显示正常
+- [ ] 6.7 迁移 SizePopover 为 MUI Popover，同步替换 var() 引用，验证大小详情弹出显示正常
 
 ## 7. 视图页面迁移
 
-- [ ] 7.1 迁移 DashboardView 为 MUI 组件，验证概览页面渲染和所有子组件正常
-- [ ] 7.2 迁移 StorageStatsView 为 MUI Tabs + Box + Card 组件，验证 Tab 切换、图表渲染和数据加载功能正常
-- [ ] 7.3 迁移 RepositoryView 为 MUI 组件，验证仓库列表、详情抽屉和所有交互功能正常
-- [ ] 7.4 迁移 TaskHistoryView 为 MUI Table + Pagination 组件，验证任务历史表格、排序和分页功能正常
-- [ ] 7.5 迁移 SettingsView 为 MUI Tabs + Box + TextField + Switch 组件，验证设置页面所有 Tab 和表单功能正常
-- [ ] 7.6 迁移 SetupWizard 为 MUI Stepper + Dialog 组件，验证设置向导步骤导航和完成功能正常
+- [ ] 7.1 迁移 DashboardView 为 MUI 组件，同步替换 var() 引用，验证概览页面渲染和所有子组件正常
+- [ ] 7.2 迁移 StorageStatsView 为 MUI Tabs + Box + Card 组件，同步替换 var() 引用，验证 Tab 切换、图表渲染和数据加载功能正常
+- [ ] 7.3 迁移 RepositoryView 为 MUI 组件，同步替换 var() 引用，验证仓库列表、详情抽屉和所有交互功能正常
+- [ ] 7.4 迁移 TaskHistoryView 为 MUI Table + Pagination 组件，同步替换 var() 引用，验证任务历史表格、排序和分页功能正常
+- [ ] 7.5 迁移 SettingsView 为 MUI Tabs + Box + TextField + Switch 组件，同步替换 var() 引用，验证设置页面所有 Tab 和表单功能正常
+- [ ] 7.6 迁移 SetupWizard 为 MUI Stepper + Dialog 组件，同步替换 var() 引用，验证设置向导步骤导航和完成功能正常
 
-## 8. CSS 变量内联引用替换
+## 8. CSS 变量引用审计
 
-- [ ] 8.1 审计全部 144+ 处内联 CSS 变量引用（`var(--font-size-*)`、`var(--surface-*)`、`var(--space-*)`、`var(--radius)`、`var(--text-*)` 等），生成替换清单
-- [ ] 8.2 替换 `var(--font-size-*)` 引用为 MUI `theme.typography.*` 值或 MUI 组件属性，验证字体大小三档切换在所有文本上生效
-- [ ] 8.3 替换 `var(--surface-*)`、`var(--space-*)`、`var(--radius)`、`var(--text-*)` 等引用为 MUI `theme.palette.*`、`theme.spacing(*)`、`theme.shape.borderRadius` 值，验证视觉一致性
+- [ ] 8.1 全局搜索 `var(--` 在所有 .tsx 文件中的引用，确认每处均已被替换为 MUI 主题值，生成审计报告
+- [ ] 8.2 删除 `styles/mui-bridge.css` 兼容层文件（硬性退出条件：grep var(-- 在 .tsx 中返回 0 结果），验证应用不依赖任何 CSS 变量
 
-## 9. 页面内布局调整
+## 9. 页面内布局微调
 
-- [ ] 9.1 调整 StorageStatsView 内部布局：将 CSS 间距/网格替换为 MUI `Box` + `sx` 间距系统，验证布局密度与迁移前一致
-- [ ] 9.2 调整 SettingsView 内部布局：将 CSS 间距/对齐替换为 MUI `Stack`/`Box` + `sx` 间距系统，验证表单布局和对齐正常
-- [ ] 9.3 调整 RepositoryView 内部布局：将 CSS 间距/布局替换为 MUI `Box`/`Grid` + `sx` 间距系统，验证表格、抽屉和工具栏布局正常
+- [ ] 9.1 微调 StorageStatsView 内部布局：确认 MUI Box + sx 间距系统布局密度与迁移前一致，验证 Tab 切换和图表布局正常
+- [ ] 9.2 微调 SettingsView 内部布局：确认 MUI Stack/Box + sx 间距系统表单布局和对齐正常
+- [ ] 9.3 微调 RepositoryView 内部布局：确认 MUI Box/Grid + sx 间距系统表格、抽屉和工具栏布局正常
 
 ## 10. 清理与验证
 
-- [ ] 10.1 删除 `theme.css` 文件，验证应用不依赖任何自定义 CSS 类
-- [ ] 10.2 更新所有测试用例（更新组件引用和查询方式），验证 `npx vitest run` 全部通过
+- [ ] 10.1 删除 `theme.css` 文件，启用 `<CssBaseline />`（在 AppThemeProvider 中渲染），验证 CssBaseline 接管全局 reset
 
 ```
 
@@ -259,8 +259,8 @@ Full source: openspec/changes/mui-design-system/tasks.md
 ## openspec/changes/mui-design-system/specs/mui-design-system/spec.md
 
 - Source: openspec/changes/mui-design-system/specs/mui-design-system/spec.md
-- Lines: 1-93
-- SHA256: 4453ec70c8c63495fbfc30e0b76be38cf8d2aa60169586ad5b9b1968a05d88d0
+- Lines: 1-109
+- SHA256: bff1e16118dd4324784d2506b9314ea62f0f6063c9917afce908024cde2adb40
 
 [TRUNCATED]
 
@@ -288,6 +288,22 @@ Full source: openspec/changes/mui-design-system/tasks.md
 - **THEN** primary 色使用 Material Design 默认主色
 - **AND** secondary 色使用 Material Design 默认次要色
 - **AND** error、warning、success、info 色使用 MUI 默认语义色
+
+#### Scenario: CssBaseline 延迟启用
+
+- **WHEN** 迁移期间应用启动
+- **THEN** MUI ThemeProvider 在根节点注入主题
+- **AND** CssBaseline 暂不渲染（避免与现有 CSS reset 冲突）
+- **WHEN** 迁移完成且 theme.css 已删除
+- **THEN** CssBaseline 启用，提供全局样式 reset
+
+#### Scenario: 兼容层过渡
+
+- **WHEN** 迁移期间未迁移组件渲染
+- **THEN** 兼容层 CSS 文件将原有 CSS 变量映射到 MUI 主题值
+- **AND** 未迁移组件通过 CSS 变量间接使用 MUI 主题值
+- **WHEN** 所有组件迁移完成
+- **THEN** 兼容层文件删除
 
 ### Requirement: Dark/Light 主题切换
 
@@ -329,22 +345,6 @@ Full source: openspec/changes/mui-design-system/tasks.md
 - 模态框（.modal-overlay/.modal）→ MUI Dialog
 - 表格（.repo-table/.task-table）→ MUI Table
 - 侧边栏（.sidebar）→ MUI Drawer + List
-- 工具提示（Radix Tooltip）→ MUI Tooltip
-- Toast → MUI Snackbar
-- 按钮（.btn/.action-btn）→ MUI Button / IconButton
-- 输入框（.input）→ MUI TextField
-- 选择器（.select）→ MUI Select
-- 标签页（.settings-tabs）→ MUI Tabs
-- 抽屉面板（.drawer）→ MUI Drawer
-- Popover → MUI Popover
-- 进度条（.progress-bar）→ MUI LinearProgress
-- 树形选择器 → MUI TreeView
-- 设置向导 → MUI Stepper
-- 徽章（.badge）→ MUI Badge / Chip
-
-#### Scenario: 组件映射覆盖完整
-
-- **WHEN** 迁移完成后审查前端组件
 
 ```
 
