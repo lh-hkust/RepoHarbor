@@ -3,7 +3,7 @@
 - [x] 1.1 安装 MUI v6 依赖（@mui/material、@mui/icons-material、@emotion/react、@emotion/styled、@mui/x-tree-view），验证 `npm install` 成功且 package.json 更新
 - [x] 1.2 创建 `theme/index.ts`，定义 MUI `createTheme()` 配置（Material Design 默认调色板、排版、spacing 基准 4px、borderRadius 6px、自定义 surface2/surface3/textTertiary），验证主题配置可被导入
 - [x] 1.3 创建 `styles/mui-bridge.css` 兼容层文件，将原有 CSS 变量映射到 MUI 主题值（surface ladder、text、borders、semantic、spacing、typography），在 theme.css 之后导入，验证未迁移组件在 MUI 主题下正常工作
-- [ ] 1.4 创建 `ColorModeContext` 和 `useColorMode` hook，暴露 colorMode/setColorMode/fontSize/setFontSize/toggleColorMode，验证 light/dark 模式和字体三档可切换
+- [x] 1.4 创建 `ColorModeContext` 和 `useColorMode` hook，暴露 colorMode/setColorMode/fontSize/setFontSize/toggleColorMode，验证 light/dark 模式和字体三档可切换
 - [ ] 1.5 创建 `AppThemeProvider` 包装组件（useMemo 重建 theme、ColorModeContext.Provider、**不渲染 CssBaseline**、迁移期间继续设置 data-theme 属性），验证在 App 根节点注入成功
 - [ ] 1.6 配置 Emotion CacheProvider + insertionPoint（在 index.html 添加 emotion-insertion-point 元素），验证 MUI 样式在 theme.css 之后注入
 - [ ] 1.7 重写 `useChartTheme` hook 第一阶段：保留 MutationObserver 监听 data-theme，但色板值改为从兼容层 CSS 变量读取（确保与 MUI 主题一致），验证图表色板随主题切换更新
