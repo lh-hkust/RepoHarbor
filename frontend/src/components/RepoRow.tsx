@@ -31,7 +31,7 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
   const [showSizePopover, setShowSizePopover] = useState(false);
   const [cachedSyncItems, setCachedSyncItems] = useState<SyncItem[] | null>(null);
 
-  useEffect(() => { setCachedSyncItems(null); }, [repo.id, repo.aggregated_status, repo.sync_item_count]);
+  useEffect(() => { setCachedSyncItems(null); }, [repo.id, repo.aggregated_status, repo.sync_item_count, repo.total_size]);
 
   const statusInfo = statusMap[repo.aggregated_status] ?? statusMap['not_synced'];
   const platformLabel = repo.platform.charAt(0).toUpperCase() + repo.platform.slice(1);
@@ -49,14 +49,24 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
     setShowSizePopover((v) => !v);
   };
 
+  const handleKeyDown = (e: React.KeyboardEvent, handler?: () => void) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      e.stopPropagation();
+      handler?.();
+    }
+  };
+
   return (
     <>
       <tr
         className="repo-row"
+        tabIndex={0}
         draggable={draggable}
         onDragStart={onDragStart}
         onDragEnd={onDragEnd}
         onClick={() => onOpenDrawer(repo.id)}
+        onKeyDown={(e) => handleKeyDown(e, () => onOpenDrawer(repo.id))}
       >
         <td className="hot-zone">
           <div className="hot-zone-content flex-col gap-1">
@@ -83,7 +93,9 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
         </td>
         <td
           ref={statusRef}
+          tabIndex={0}
           onClick={handleStatusClick}
+          onKeyDown={(e) => handleKeyDown(e, () => { setShowSizePopover(false); setShowStatusPopover(v => !v); })}
           className="hot-zone"
         >
           <div className="hot-zone-content flex-row gap-1">
@@ -106,7 +118,9 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
         </td>
         <td
           ref={sizeRef}
+          tabIndex={0}
           onClick={handleSizeClick}
+          onKeyDown={(e) => handleKeyDown(e, () => { setShowStatusPopover(false); setShowSizePopover(v => !v); })}
           className="hot-zone"
         >
           <span className={"hot-zone-content size-cell-content" + (repo.total_size === 0 ? " zero" : "")}>
@@ -128,6 +142,7 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
               <button
                 className="action-btn"
                 title={t('stopAll')}
+                aria-label={t('stopAll')}
                 onClick={(e) => { e.stopPropagation(); onAction('stop', repo); }}
               >
                 ■
@@ -136,6 +151,7 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
               <button
                 className="action-btn"
                 title={t('syncAll')}
+                aria-label={t('syncAll')}
                 onClick={(e) => { e.stopPropagation(); onAction('sync', repo); }}
               >
                 ↻
@@ -145,6 +161,7 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
               <button
                 className="action-btn"
                 title={t('resumeSchedule')}
+                aria-label={t('resumeSchedule')}
                 onClick={(e) => { e.stopPropagation(); onAction('resume', repo); }}
               >
                 ▶
@@ -153,6 +170,7 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
               <button
                 className="action-btn"
                 title={t('pauseSchedule')}
+                aria-label={t('pauseSchedule')}
                 onClick={(e) => { e.stopPropagation(); onAction('pause', repo); }}
               >
                 ⏸
@@ -161,6 +179,7 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
             <button
               className="action-btn action-delete"
               title={t('deleteRepository')}
+              aria-label={t('deleteRepository')}
               onClick={(e) => { e.stopPropagation(); onAction('delete', repo); }}
             >
               ✕
