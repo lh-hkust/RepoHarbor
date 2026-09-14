@@ -1,19 +1,20 @@
 # Subagent Progress Checkpoint
 
-## Current Task: Task 22 — ConfigSnapshotCell 迁移为 MUI Box + Typography
+## Current Task: Task 23 — RepositoryModal 迁移为 MUI Dialog
 
-- **Plan task text:** `4.7 迁移 ConfigSnapshotCell 为 MUI 组件，同步替换 var() 引用，验证快照信息显示和交互正常`
+- **Plan task text:** `5.1 迁移 RepositoryModal 为 MUI Dialog，同步替换 var() 引用，验证表单输入、验证和提交功能正常`
 - **Phase:** implementing
-- **Base commit:** 8d36566
+- **Base commit:** 6af5fda
 - **Model:** general
 - **review_mode:** thorough
 - **tdd_mode:** tdd
 - **Review-fix rounds:** 0/2
-- **Brief file:** .superpowers/sdd/task-22-brief.md
+- **Brief file:** .superpowers/sdd/task-23-brief.md
 - **Report file:** (pending)
 
 ## Previous Tasks (all complete)
 
+### Task 22 — ConfigSnapshotCell MUI Typography (commit 6af5fda, approved)
 ### Task 21 — ErrorCell MUI Tooltip + Dialog (commit 8d36566, approved)
 ### Task 20 — FileChangesCell MUI Box + Typography (commit 47e70e7, approved)
 ### Task 19 — StatusCell MUI Chip (commit 0b65f75, approved)
