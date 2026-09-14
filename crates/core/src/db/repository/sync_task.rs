@@ -67,8 +67,8 @@ fn entity_to_sync_task(m: sync_task::Model) -> SyncTask {
         progress_phase: m.progress_phase,
         progress_current: m.progress_current,
         progress_total: m.progress_total,
-        runtime_config_snapshot: m.dock_snapshot,
-        repo_name: None,
+        runtime_config_snapshot: m.runtime_config_snapshot,
+        repo_name: m.repo_name,
     }
 }
 
@@ -182,7 +182,8 @@ impl SyncTaskRepository for SyncTaskRepo {
             progress_phase: Set(None),
             progress_current: Set(0),
             progress_total: Set(0),
-            dock_snapshot: Set(dock_snapshot),
+            runtime_config_snapshot: Set(dock_snapshot),
+            repo_name: Set(None),
             created_at: Set(now_naive),
         };
         sync_task::Entity::insert(active).exec(&self.db).await?;
