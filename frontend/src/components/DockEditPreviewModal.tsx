@@ -1,4 +1,22 @@
 import { useState } from 'react';
+import Dialog from '@mui/material/Dialog';
+import DialogTitle from '@mui/material/DialogTitle';
+import DialogContent from '@mui/material/DialogContent';
+import DialogActions from '@mui/material/DialogActions';
+import {
+  Box,
+  Button,
+  Radio,
+  RadioGroup,
+  FormControlLabel,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  Typography,
+} from '@mui/material';
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
 import type { DockEditPreview, DockUpdateResponse } from '../domain';
@@ -53,160 +71,170 @@ export function DockEditPreviewModal({ preview, dockId, patch, onDone, onClose }
   if (result) {
     const s = result.migration_summary;
     return (
-      <div className="modal-overlay" onClick={onClose}>
-        <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: '600px' }}>
-          <div className="modal-header">
-            <h3>{t('migrationResult')}</h3>
-            <button className="modal-close" onClick={onClose}>×</button>
-          </div>
-          <div className="modal-body">
-            {s ? (
-              <>
-                <div className="flex-col" style={{ gap: 'var(--space-3)' }}>
-                  <div className="flex-row" style={{ gap: 'var(--space-4)', justifyContent: 'space-around' }}>
-                    <div style={{ textAlign: 'center' }}>
-                      <div style={{ fontSize: 'var(--font-size-lg)', fontWeight: 600, color: 'var(--success)' }}>{s.items_moved}</div>
-                      <div className="text-xs text-secondary">{t('itemsMoved')}</div>
-                    </div>
-                    <div style={{ textAlign: 'center' }}>
-                      <div style={{ fontSize: 'var(--font-size-lg)', fontWeight: 600, color: 'var(--text-secondary)' }}>{s.items_skipped}</div>
-                      <div className="text-xs text-secondary">{t('itemsSkipped')}</div>
-                    </div>
-                    {s.items_failed > 0 && (
-                      <div style={{ textAlign: 'center' }}>
-                        <div style={{ fontSize: 'var(--font-size-lg)', fontWeight: 600, color: 'var(--danger)' }}>{s.items_failed}</div>
-                        <div className="text-xs text-secondary">{t('itemsFailed')}</div>
-                      </div>
-                    )}
-                  </div>
-                  {s.errors.length > 0 && (
-                    <div style={{ maxHeight: '200px', overflowY: 'auto' }}>
-                      {s.errors.map((err, i) => (
-                        <div key={i} style={{ padding: 'var(--space-2)', borderBottom: '1px solid var(--border)', fontSize: 'var(--font-size-sm)' }}>
-                          <div style={{ fontWeight: 500 }}>{err.repo_full_name}</div>
-                          <div className="text-xs text-secondary">{err.old_path} → {err.new_path}</div>
-                          <div className="text-xs" style={{ color: 'var(--danger)' }}>{err.error}</div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </>
-            ) : (
-              <div>{t('dockUpdatedNoMigration')}</div>
-            )}
-          </div>
-          <div className="modal-footer">
-            <button className="btn btn-primary" onClick={onClose}>{t('close')}</button>
-          </div>
-        </div>
-      </div>
+      <Dialog open={true} onClose={onClose} maxWidth="sm" fullWidth>
+        <DialogTitle>{t('migrationResult')}</DialogTitle>
+        <DialogContent>
+          {s ? (
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+              <Box sx={{ display: 'flex', gap: 2, justifyContent: 'space-around' }}>
+                <Box sx={{ textAlign: 'center' }}>
+                  <Typography sx={{ fontSize: '1.25rem', fontWeight: 600, color: 'success.main' }}>{s.items_moved}</Typography>
+                  <Typography variant="caption" color="text.secondary">{t('itemsMoved')}</Typography>
+                </Box>
+                <Box sx={{ textAlign: 'center' }}>
+                  <Typography sx={{ fontSize: '1.25rem', fontWeight: 600, color: 'text.secondary' }}>{s.items_skipped}</Typography>
+                  <Typography variant="caption" color="text.secondary">{t('itemsSkipped')}</Typography>
+                </Box>
+                {s.items_failed > 0 && (
+                  <Box sx={{ textAlign: 'center' }}>
+                    <Typography sx={{ fontSize: '1.25rem', fontWeight: 600, color: 'error.main' }}>{s.items_failed}</Typography>
+                    <Typography variant="caption" color="text.secondary">{t('itemsFailed')}</Typography>
+                  </Box>
+                )}
+              </Box>
+              {s.errors.length > 0 && (
+                <Box sx={{ maxHeight: '200px', overflowY: 'auto' }}>
+                  {s.errors.map((err, i) => (
+                    <Box key={i} sx={{ p: 1, borderBottom: 1, borderColor: 'divider' }}>
+                      <Typography variant="body2" sx={{ fontWeight: 500 }}>{err.repo_full_name}</Typography>
+                      <Typography variant="caption" color="text.secondary">{err.old_path} → {err.new_path}</Typography>
+                      <Typography variant="caption" sx={{ color: 'error.main', display: 'block' }}>{err.error}</Typography>
+                    </Box>
+                  ))}
+                </Box>
+              )}
+            </Box>
+          ) : (
+            <Typography variant="body2">{t('dockUpdatedNoMigration')}</Typography>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button variant="contained" onClick={onClose}>{t('close')}</Button>
+        </DialogActions>
+      </Dialog>
     );
   }
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: '700px' }}>
-        <div className="modal-header">
-          <h3>{t('editPreviewTitle')}</h3>
-          <button className="modal-close" onClick={onClose}>×</button>
-        </div>
-        <div className="modal-body">
-          {preview.has_running_tasks && (
-            <div style={{ padding: 'var(--space-2) var(--space-3)', background: 'var(--warning-bg, rgba(255,193,7,0.1))', borderRadius: '6px', marginBottom: 'var(--space-3)', border: '1px solid var(--warning)' }}>
-              <span style={{ color: 'var(--warning)' }}>⚠ {t('runningTaskWarning')}</span>
-            </div>
-          )}
-
-          <div style={{ marginBottom: 'var(--space-3)' }}>
-            {preview.root_path_changed && (
-              <div className="text-sm" style={{ marginBottom: 'var(--space-1)' }}>
-                <strong>{t('rootPath')}:</strong> <code>{preview.old_root_path}</code> → <code>{preview.new_root_path}</code>
-              </div>
-            )}
-            {preview.naming_strategy_changed && (
-              <div className="text-sm" style={{ marginBottom: 'var(--space-1)' }}>
-                <strong>{t('namingStrategy')}:</strong> <code>{preview.old_naming_strategy}</code> → <code>{preview.new_naming_strategy}</code>
-              </div>
-            )}
-          </div>
-
-          {preview.affected_items.length > 0 ? (
-            <table className="task-table" style={{ marginBottom: 'var(--space-3)' }}>
-              <thead>
-                <tr>
-                  <th>{t('repository')}</th>
-                  <th>{t('oldPath')}</th>
-                  <th>{t('newPath')}</th>
-                  <th>{t('files')}</th>
-                  <th>{t('size')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {preview.affected_items.map(item => (
-                  <tr key={item.item_id}>
-                    <td>{item.repo_full_name}</td>
-                    <td className="text-xs text-mono" style={{ maxWidth: '200px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {item.old_path}
-                    </td>
-                    <td className="text-xs text-mono" style={{ maxWidth: '200px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {item.new_path}
-                    </td>
-                    <td className="text-xs">
-                      {item.is_custom_path ? '—' : item.truncated ? `${item.file_count}+` : item.file_count > 0 ? item.file_count : '—'}
-                    </td>
-                    <td className="text-xs">{item.is_custom_path ? '—' : item.truncated ? '—' : formatSize(item.total_size)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : (
-            <div className="empty-state" style={{ marginBottom: 'var(--space-3)' }}>
-              <div className="empty-state-hint">{t('noAffectedItems')}</div>
-            </div>
-          )}
-
-          {preview.items_needing_migration > 0 && !preview.has_running_tasks && (
-            <div style={{ marginBottom: 'var(--space-3)' }}>
-              <label className="form-label" style={{ fontWeight: 600 }}>{t('migrationOptions')}</label>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
-                <label className="flex-row" style={{ gap: 'var(--space-2)', cursor: 'pointer' }}>
-                  <input type="radio" checked={moveFiles} onChange={() => setMoveFiles(true)} />
-                  <span>
-                    <strong>{t('moveFiles')}</strong>
-                    <span className="form-hint" style={{ display: 'block' }}>{t('moveFilesHint')}</span>
-                  </span>
-                </label>
-                <label className="flex-row" style={{ gap: 'var(--space-2)', cursor: 'pointer' }}>
-                  <input type="radio" checked={!moveFiles} onChange={() => setMoveFiles(false)} />
-                  <span>
-                    <strong>{t('dontMoveFiles')}</strong>
-                    <span className="form-hint" style={{ display: 'block' }}>{t('dontMoveFilesHint')}</span>
-                  </span>
-                </label>
-              </div>
-            </div>
-          )}
-
-          {preview.items_needing_migration > 0 && (
-            <div className="text-xs text-secondary" style={{ marginBottom: 'var(--space-2)' }}>
-              {t('itemsNeedingMigration')}: <strong>{preview.items_needing_migration}</strong>
-              {preview.total_files_to_move > 0 && ` · ${preview.total_files_to_move} ${t('files')} · ${formatSize(preview.total_size_to_move)}`}
-            </div>
-          )}
-        </div>
-        {submitError && (
-          <div style={{ padding: 'var(--space-2) var(--space-3)', margin: '0 var(--space-4)', background: 'var(--danger-bg, rgba(220,53,69,0.1))', borderRadius: '6px', border: '1px solid var(--danger)' }}>
-            <span style={{ color: 'var(--danger)', fontSize: 'var(--font-size-sm)' }}>{submitError}</span>
-          </div>
+    <Dialog open={true} onClose={onClose} maxWidth="md" fullWidth>
+      <DialogTitle>{t('editPreviewTitle')}</DialogTitle>
+      <DialogContent>
+        {preview.has_running_tasks && (
+          <Box sx={{ p: 1, px: 1.5, bgcolor: 'rgba(255,193,7,0.1)', borderRadius: 1, mb: 1.5, border: 1, borderColor: 'warning.main' }}>
+            <Typography variant="body2" sx={{ color: 'warning.main' }}>⚠ {t('runningTaskWarning')}</Typography>
+          </Box>
         )}
-        <div className="modal-footer">
-          <button className="btn" onClick={onClose}>{t('cancel')}</button>
-          <button className="btn btn-primary" onClick={handleConfirm} disabled={submitting || preview.has_running_tasks}>
-            {submitting ? t('saving') : t('confirm')}
-          </button>
-        </div>
-      </div>
-    </div>
+
+        <Box sx={{ mb: 1.5 }}>
+          {preview.root_path_changed && (
+            <Typography variant="body2" sx={{ mb: 0.5 }}>
+              <strong>{t('rootPath')}:</strong> <code>{preview.old_root_path}</code> → <code>{preview.new_root_path}</code>
+            </Typography>
+          )}
+          {preview.naming_strategy_changed && (
+            <Typography variant="body2" sx={{ mb: 0.5 }}>
+              <strong>{t('namingStrategy')}:</strong> <code>{preview.old_naming_strategy}</code> → <code>{preview.new_naming_strategy}</code>
+            </Typography>
+          )}
+        </Box>
+
+        {preview.affected_items.length > 0 ? (
+          <TableContainer sx={{ mb: 1.5 }}>
+            <Table size="small">
+              <TableHead>
+                <TableRow>
+                  <TableCell>{t('repository')}</TableCell>
+                  <TableCell>{t('oldPath')}</TableCell>
+                  <TableCell>{t('newPath')}</TableCell>
+                  <TableCell>{t('files')}</TableCell>
+                  <TableCell>{t('size')}</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {preview.affected_items.map(item => (
+                  <TableRow key={item.item_id}>
+                    <TableCell>{item.repo_full_name}</TableCell>
+                    <TableCell sx={{ maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      <Typography variant="caption" sx={{ fontFamily: 'monospace' }}>
+                        {item.old_path}
+                      </Typography>
+                    </TableCell>
+                    <TableCell sx={{ maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      <Typography variant="caption" sx={{ fontFamily: 'monospace' }}>
+                        {item.new_path}
+                      </Typography>
+                    </TableCell>
+                    <TableCell>
+                      <Typography variant="caption">
+                        {item.is_custom_path ? '—' : item.truncated ? `${item.file_count}+` : item.file_count > 0 ? item.file_count : '—'}
+                      </Typography>
+                    </TableCell>
+                    <TableCell>
+                      <Typography variant="caption">
+                        {item.is_custom_path ? '—' : item.truncated ? '—' : formatSize(item.total_size)}
+                      </Typography>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        ) : (
+          <Box sx={{ textAlign: 'center', py: 3, mb: 1.5 }}>
+            <Typography variant="body2" color="text.secondary">{t('noAffectedItems')}</Typography>
+          </Box>
+        )}
+
+        {preview.items_needing_migration > 0 && !preview.has_running_tasks && (
+          <Box sx={{ mb: 1.5 }}>
+            <Typography variant="body2" sx={{ fontWeight: 600 }}>{t('migrationOptions')}</Typography>
+            <RadioGroup
+              value={moveFiles ? 'move' : 'dontMove'}
+              onChange={e => setMoveFiles(e.target.value === 'move')}
+              sx={{ mt: 0.5 }}
+            >
+              <FormControlLabel
+                value="move"
+                control={<Radio size="small" />}
+                label={
+                  <Box>
+                    <Typography component="span" variant="body2" sx={{ fontWeight: 600 }}>{t('moveFiles')}</Typography>
+                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{t('moveFilesHint')}</Typography>
+                  </Box>
+                }
+              />
+              <FormControlLabel
+                value="dontMove"
+                control={<Radio size="small" />}
+                label={
+                  <Box>
+                    <Typography component="span" variant="body2" sx={{ fontWeight: 600 }}>{t('dontMoveFiles')}</Typography>
+                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{t('dontMoveFilesHint')}</Typography>
+                  </Box>
+                }
+              />
+            </RadioGroup>
+          </Box>
+        )}
+
+        {preview.items_needing_migration > 0 && (
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+            {t('itemsNeedingMigration')}: <strong>{preview.items_needing_migration}</strong>
+            {preview.total_files_to_move > 0 && ` · ${preview.total_files_to_move} ${t('files')} · ${formatSize(preview.total_size_to_move)}`}
+          </Typography>
+        )}
+      </DialogContent>
+      {submitError && (
+        <Box sx={{ p: 1, px: 1.5, mx: 2, bgcolor: 'rgba(220,53,69,0.1)', borderRadius: 1, border: 1, borderColor: 'error.main' }}>
+          <Typography variant="body2" sx={{ color: 'error.main' }}>{submitError}</Typography>
+        </Box>
+      )}
+      <DialogActions>
+        <Button onClick={onClose}>{t('cancel')}</Button>
+        <Button variant="contained" onClick={handleConfirm} disabled={submitting || preview.has_running_tasks}>
+          {submitting ? t('saving') : t('confirm')}
+        </Button>
+      </DialogActions>
+    </Dialog>
   );
 }
