@@ -21,9 +21,9 @@
 
 ## 3. App 骨架与侧边栏迁移
 
-- [ ] 3.1 迁移 Sidebar 组件为 MUI Drawer + List + ListItem，同步替换该组件内所有 var() 引用为 MUI 主题值，验证导航链接和路由高亮功能正常
-- [ ] 3.2 迁移 Sidebar 底部的主题切换和语言切换按钮为 MUI IconButton + Tooltip，同步替换 var() 引用，验证按钮功能正常
-- [ ] 3.3 迁移 Sidebar 的 Dock 列表区域为 MUI 组件，保留原生 HTML5 DnD（draggable 属性放在 MUI ListItem 上，.drag-over 改用 sx prop），同步替换 var() 引用，验证拖拽功能和 Dock 显示正常
+- [x] 3.1 迁移 Sidebar 组件为 MUI Drawer + List + ListItem，同步替换该组件内所有 var() 引用为 MUI 主题值，验证导航链接和路由高亮功能正常
+- [x] 3.2 迁移 Sidebar 底部的主题切换和语言切换按钮为 MUI IconButton + Tooltip，同步替换 var() 引用，验证按钮功能正常
+- [x] 3.3 迁移 Sidebar 的 Dock 列表区域为 MUI 组件，保留原生 HTML5 DnD（draggable 属性放在 MUI ListItem 上，.drag-over 改用 sx prop），同步替换 var() 引用，验证拖拽功能和 Dock 显示正常
 
 ## 4. 表格组件迁移
 
