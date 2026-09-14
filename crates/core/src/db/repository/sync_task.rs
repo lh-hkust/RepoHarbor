@@ -8,7 +8,8 @@ use crate::db::entity::sync_item;
 use crate::db::entity::sync_task;
 use crate::error::DbError;
 use crate::models::{
-    DockSnapshot, NewSyncTask, SyncTask, TaskCleanupFilter, TaskFilter, TaskListResponse, TaskSort,
+    NewSyncTask, RuntimeConfigSnapshot, SyncTask, TaskCleanupFilter, TaskFilter, TaskListResponse,
+    TaskSort,
 };
 use crate::repository::SyncTaskRepository;
 
@@ -66,7 +67,8 @@ fn entity_to_sync_task(m: sync_task::Model) -> SyncTask {
         progress_phase: m.progress_phase,
         progress_current: m.progress_current,
         progress_total: m.progress_total,
-        dock_snapshot: m.dock_snapshot,
+        runtime_config_snapshot: m.dock_snapshot,
+        repo_name: None,
     }
 }
 
@@ -151,9 +153,10 @@ impl SyncTaskRepository for SyncTaskRepo {
                 .ok()
                 .flatten()
                 .map(|d| {
-                    serde_json::to_string(&DockSnapshot {
+                    serde_json::to_string(&RuntimeConfigSnapshot {
                         root_path: d.root_path,
                         naming_strategy: d.naming_strategy,
+                        ..Default::default()
                     })
                     .unwrap_or_default()
                 })
