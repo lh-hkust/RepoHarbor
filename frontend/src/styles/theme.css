@@ -540,13 +540,37 @@ tr.repo-row:hover .repo-actions { opacity: 1; }
   text-transform: uppercase;
   margin-bottom: var(--space-3);
 }
+.drawer-info-grid {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-2) var(--space-4);
+}
 .drawer-info-row {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   padding: var(--space-1) 0;
+}
+.drawer-info-label {
+  color: var(--text-secondary);
+  font-weight: var(--font-weight-medium);
+  font-size: var(--font-size-sm);
+  white-space: nowrap;
 }
 .drawer-info-row .label { color: var(--text-secondary); }
 .drawer-info-row .value { color: var(--text-primary); font-weight: var(--font-weight-medium); }
+
+/* ── Utility classes ── */
+.justify-between { justify-content: space-between; }
+
+/* ── Sort header ── */
+.sort-header {
+  cursor: pointer;
+  user-select: none;
+  transition: color var(--transition-fast);
+}
+.sort-header:hover { color: var(--text-secondary); }
+.sort-header.sorted { color: var(--accent); }
 
 /* ── Drawer (slides in from right) ── */
 .drawer-backdrop {
@@ -609,11 +633,17 @@ tr.repo-row:hover .repo-actions { opacity: 1; }
 
 /* ── Move menu (inline dropdown) ── */
 .move-menu {
+  position: absolute;
+  left: var(--space-3);
+  right: var(--space-3);
+  top: calc(100% - 1px);
+  z-index: 5;
   margin-top: var(--space-2);
   padding: var(--space-3);
   background: var(--surface-2);
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -621,6 +651,43 @@ tr.repo-row:hover .repo-actions { opacity: 1; }
 
 .move-menu .select {
   flex: 1;
+}
+
+/* ── Touch device: always show actions ── */
+@media (hover: none) {
+  .repo-actions { opacity: 1; }
+}
+
+/* ── Responsive: narrow screens ── */
+@media (max-width: 768px) {
+  .repo-toolbar {
+    flex-wrap: wrap;
+  }
+  .repo-toolbar .search-bar {
+    flex: 1 1 100%;
+    margin-bottom: var(--space-2);
+  }
+  .repo-table-wrapper {
+    overflow-x: auto;
+  }
+  .repo-table th,
+  .repo-table td {
+    padding: var(--space-2);
+    font-size: var(--font-size-xs);
+  }
+  .drawer {
+    width: 100%;
+    min-width: 100%;
+    max-width: 100%;
+  }
+  .repo-actions {
+    opacity: 1;
+  }
+  .sync-item-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-2);
+  }
 }
 
 .move-options {
@@ -651,6 +718,7 @@ tr.repo-row:hover .repo-actions { opacity: 1; }
 
 /* ── Sync item cards ── */
 .sync-item-card {
+  position: relative;
   padding: var(--space-3) var(--space-4);
   border-bottom: 1px solid var(--border-subtle);
   cursor: pointer;

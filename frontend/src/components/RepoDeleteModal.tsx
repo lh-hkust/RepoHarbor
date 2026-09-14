@@ -17,6 +17,7 @@ export function RepoDeleteModal({ repo, onClose, onDeleted }: RepoDeleteModalPro
   const [loading, setLoading] = useState(true);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
 
   useEffect(() => {
     let mounted = true;
@@ -24,7 +25,11 @@ export function RepoDeleteModal({ repo, onClose, onDeleted }: RepoDeleteModalPro
       if (!mounted) return;
       setPreview(data);
       setLoading(false);
-    }).catch(() => { if (mounted) setLoading(false); });
+    }).catch((e) => {
+      if (!mounted) return;
+      setPreviewError(e instanceof Error ? e.message : t('loadFailed'));
+      setLoading(false);
+    });
     return () => { mounted = false; };
   }, [repo.id]);
 
@@ -55,6 +60,10 @@ export function RepoDeleteModal({ repo, onClose, onDeleted }: RepoDeleteModalPro
         <p className="text-sm text-secondary mb-2">{repo.owner}/{repo.repo}</p>
         {loading ? (
           <div className="text-sm text-secondary">{t('loading')}</div>
+        ) : previewError ? (
+          <div className="mb-4 text-sm" style={{ color: 'var(--danger)' }}>
+            {t('loadFailed')}: {previewError}
+          </div>
         ) : preview ? (
           <div className="mb-4">
             <p className="text-sm font-medium mb-2">{t('deleteRepoWarning')}</p>
@@ -79,7 +88,7 @@ export function RepoDeleteModal({ repo, onClose, onDeleted }: RepoDeleteModalPro
           <button
             onClick={handleConfirm}
             className="btn btn-danger"
-            disabled={loading || confirming}
+            disabled={loading || confirming || !!previewError}
           >
             {confirming ? t('deleting') : t('delete')}
           </button>
