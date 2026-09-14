@@ -1,19 +1,20 @@
 # Subagent Progress Checkpoint
 
-## Current Task: Task 25 — ConfirmDeleteModal 迁移为 MUI Dialog
+## Current Task: Task 26 — ReleaseSyncPreviewModal 迁移为 MUI Dialog
 
-- **Plan task text:** `5.3 迁移 ConfirmDeleteModal 为 MUI Dialog，同步替换 var() 引用，验证确认交互正常`
+- **Plan task text:** `5.4 迁移 ReleaseSyncPreviewModal 为 MUI Dialog，同步替换 var() 引用，验证预览内容和操作功能正常`
 - **Phase:** implementing
-- **Base commit:** d9512df
+- **Base commit:** 0ef7478
 - **Model:** general
 - **review_mode:** thorough
 - **tdd_mode:** tdd
 - **Review-fix rounds:** 0/2
-- **Brief file:** .superpowers/sdd/task-25-brief.md
+- **Brief file:** .superpowers/sdd/task-26-brief.md
 - **Report file:** (pending)
 
 ## Previous Tasks (all complete)
 
+### Task 25 — ConfirmDeleteModal MUI Dialog (commit 0ef7478, approved)
 ### Task 24 — RepoDeleteModal MUI Dialog (commit d9512df, approved)
 ### Task 23 — RepositoryModal MUI Dialog (commit e67527e, approved)
 ### Task 22 — ConfigSnapshotCell MUI Typography (commit 6af5fda, approved)
