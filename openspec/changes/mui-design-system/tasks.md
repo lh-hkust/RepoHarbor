@@ -48,7 +48,7 @@
 ## 6. 其他组件迁移
 
 - [x] 6.1 迁移 RepoToolbar 为 MUI Toolbar/Box + Button + TextField，同步替换 var() 引用，验证搜索和操作按钮功能正常
-- [ ] 6.2 迁移 InteractiveUrl 为 MUI Link + Tooltip，同步替换 var() 引用，验证点击打开和 Ctrl+点击复制功能正常
+- [x] 6.2 迁移 InteractiveUrl 为 MUI Link + Tooltip，同步替换 var() 引用，验证点击打开和 Ctrl+点击复制功能正常
 - [ ] 6.3 迁移 InteractivePath 为 MUI Button + Tooltip，同步替换 var() 引用，验证点击复制和 Ctrl+点击打开文件夹功能正常
 - [ ] 6.4 迁移 DiskUsageBar 为 MUI LinearProgress，同步替换 var() 引用，验证进度条显示正常
 - [ ] 6.5 迁移 Toast 为 MUI Snackbar + Alert，同步替换 var() 引用，验证 success/error 通知显示和自动关闭功能正常
