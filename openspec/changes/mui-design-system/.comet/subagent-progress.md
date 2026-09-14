@@ -1,9 +1,9 @@
 # Subagent Progress Tracker
 
 ## Current Task
-**Task 34**: Toast 迁移为 MUI Snackbar + Alert (tasks.md 6.5)
+**Task 35**: StatusPopover 迁移为 MUI Popover (tasks.md 6.6)
 **Status**: dispatching implementer
-**Base commit**: `5635268`
+**Base commit**: `c0c8cbe`
 
 ## Configuration
 - build_mode: subagent-driven-development
@@ -23,10 +23,11 @@
 - Task 31 (6.2): InteractiveUrl MUI Link + Tooltip — DONE
 - Task 32 (6.3): InteractivePath MUI Button + Tooltip — DONE
 - Task 33 (6.4): DiskUsageBar MUI LinearProgress — DONE
+- Task 34 (6.5): Toast MUI Snackbar + Alert — DONE
 
 ## Task History
 | Task | Description | Implementer Commit | Reviewer Verdict | Checkoff Commit |
 |------|-------------|-------------------|------------------|-----------------|
-| 1-32 | Groups 1-6.3 | various | various | various |
-| 33 (6.4) | DiskUsageBar MUI LinearProgress | 5635268 | APPROVED 15/15 | (pending) |
-| 34 (6.5) | Toast MUI Snackbar + Alert | (dispatching) | — | — |
+| 1-33 | Groups 1-6.4 | various | various | various |
+| 34 (6.5) | Toast MUI Snackbar + Alert | c0c8cbe | APPROVED 14/14 | (pending) |
+| 35 (6.6) | StatusPopover MUI Popover | (dispatching) | — | — |
