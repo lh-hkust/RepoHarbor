@@ -592,3 +592,40 @@ impl SyncTaskRepository for SyncTaskRepo {
         Ok(rows.into_iter().map(entity_to_sync_task).collect())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_entity_to_sync_task_maps_new_fields() {
+        let model = sync_task::Model {
+            id: "t1".into(),
+            sync_item_id: "i1".into(),
+            dock_id: None,
+            status: "success".into(),
+            commit: None,
+            files_added: 0,
+            files_modified: 0,
+            files_deleted: 0,
+            error_message: None,
+            started_at: "2026-01-01T00:00:00Z".into(),
+            finished_at: None,
+            source: "manual".into(),
+            cancel_requested: false,
+            progress_phase: None,
+            progress_current: 0,
+            progress_total: 0,
+            error_category: None,
+            runtime_config_snapshot: Some(r#"{"root_path":"/d"}"#.into()),
+            repo_name: Some("owner/repo".into()),
+            created_at: "2026-01-01T00:00:00Z".into(),
+        };
+        let task = entity_to_sync_task(model);
+        assert_eq!(
+            task.runtime_config_snapshot,
+            Some(r#"{"root_path":"/d"}"#.to_string())
+        );
+        assert_eq!(task.repo_name, Some("owner/repo".to_string()));
+    }
+}
