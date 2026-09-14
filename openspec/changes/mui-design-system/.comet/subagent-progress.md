@@ -1,9 +1,9 @@
 # Subagent Progress Tracker
 
 ## Current Task
-**Task 28**: DockEditPreviewModal 迁移为 MUI Dialog (tasks.md 5.6)
+**Task 29**: AddSyncItemModal 迁移为 MUI Dialog (tasks.md 5.7)
 **Status**: dispatching implementer
-**Base commit**: `4ffea6a`
+**Base commit**: `0d50a01`
 
 ## Configuration
 - build_mode: subagent-driven-development
@@ -18,16 +18,12 @@
 - Task 10-15 (2.1-2.5, 2.6 deferred): 主题系统迁移 — DONE (2.6 deferred to end)
 - Task 16-18 (3.1-3.3): App 骨架与侧边栏迁移 — DONE
 - Task 19-25 (4.1-4.7): 表格组件迁移 — DONE
-- Task 26-30 (5.1-5.5): 模态框迁移 — DONE (RepositoryModal, RepoDeleteModal, ConfirmDeleteModal, ReleaseSyncPreviewModal, FolderPickerModal)
-- Task 31 (5.6): DockEditPreviewModal MUI Dialog — IN PROGRESS
+- Task 26-32 (5.1-5.6): 模态框迁移 — DONE (RepositoryModal, RepoDeleteModal, ConfirmDeleteModal, ReleaseSyncPreviewModal, FolderPickerModal, DockEditPreviewModal)
+- Task 33 (5.7): AddSyncItemModal MUI Dialog — IN PROGRESS
 
 ## Task History
 | Task | Description | Implementer Commit | Reviewer Verdict | Checkoff Commit |
 |------|-------------|-------------------|------------------|-----------------|
-| 1-30 | Groups 1-5 (partial) | various | various | various |
-| 26 (5.1) | RepositoryModal MUI Dialog | e67527e | APPROVED 14/14 | c69f246 |
-| 27 (5.2) | RepoDeleteModal MUI Dialog | d9512df | APPROVED 15/15 | 08d298a |
-| 28 (5.3) | ConfirmDeleteModal MUI Dialog | 0ef7478 | APPROVED 14/14 | 5138f3c |
-| 29 (5.4) | ReleaseSyncPreviewModal MUI Dialog | d24f7c0 | APPROVED 14/14 | 5138f3c |
-| 30 (5.5) | FolderPickerModal MUI Dialog | 4ffea6a | APPROVED 14/14 | (pending) |
-| 31 (5.6) | DockEditPreviewModal MUI Dialog | (dispatching) | — | — |
+| 1-32 | Groups 1-5 (partial) | various | various | various |
+| 31 (5.6) | DockEditPreviewModal MUI Dialog | 0d50a01 | APPROVED 14/14 | f936de5 |
+| 33 (5.7) | AddSyncItemModal MUI Dialog | (dispatching) | — | — |
