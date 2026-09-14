@@ -993,13 +993,13 @@ git commit -m "refactor(mui): 统一 toggleTheme 逻辑到 ColorModeContext（�
 - Consumes: MUI Drawer, List, ListItem, ListItemButton, ListItemIcon, ListItemText, IconButton, Tooltip
 - Produces: MUI 化的 Sidebar 组件，保留原生 HTML5 DnD
 
-- [ ] **Step 1: 读取当前 Sidebar.tsx 完整内容**
+- [x] **Step 1: 读取当前 Sidebar.tsx 完整内容**
 
 ```bash
 cat frontend/src/components/Sidebar.tsx
 ```
 
-- [ ] **Step 2: 迁移 Sidebar 为 MUI 组件**
+- [x] **Step 2: 迁移 Sidebar 为 MUI 组件**
 
 关键迁移点：
 1. `.sidebar` 容器 → `<Drawer variant="permanent">`
@@ -1011,17 +1011,17 @@ cat frontend/src/components/Sidebar.tsx
 7. 所有 `var(--xxx)` 引用 → MUI `theme.palette.xxx` 或 `sx` prop
 8. 间距 `var(--space-N)` → `spacing(N)` 或 `sx={{ p: N }}`
 
-- [ ] **Step 3: 同步替换所有 var() 引用**
+- [x] **Step 3: 同步替换所有 var() 引用**
 
 使用 Design Doc 第 3 节翻译模板，逐个替换 Sidebar.tsx 中的 `var(--xxx)` 引用。
 
-- [ ] **Step 4: 验证 TypeScript 编译**
+- [x] **Step 4: 验证 TypeScript 编译**
 
 ```bash
 npx tsc --noEmit
 ```
 
-- [ ] **Step 5: 验证功能**
+- [x] **Step 5: 验证功能**
 
 ```bash
 npm run dev
@@ -1029,13 +1029,13 @@ npm run dev
 
 手动验证：导航链接、路由高亮、主题切换、语言切换、Dock 拖拽功能正常。
 
-- [ ] **Step 6: 运行测试**
+- [x] **Step 6: 运行测试**
 
 ```bash
 npx vitest run
 ```
 
-- [ ] **Step 7: 提交**
+- [x] **Step 7: 提交**
 
 ```bash
 git add frontend/src/components/Sidebar.tsx
