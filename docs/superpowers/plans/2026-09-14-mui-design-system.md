@@ -435,7 +435,7 @@ git commit -m "feat(mui): 创建 ColorModeContext（colorMode/fontSize 状态管
 - Consumes: `createAppTheme()` from Task 2, `ColorModeProvider` from Task 4
 - Produces: `<AppThemeProvider>` 组件，后续任务 1.8 (main.tsx) 使用
 
-- [ ] **Step 1: 创建 AppThemeProvider**
+- [x] **Step 1: 创建 AppThemeProvider**
 
 ```typescript
 // frontend/src/components/AppThemeProvider.tsx
@@ -472,7 +472,7 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
 }
 ```
 
-- [ ] **Step 2: 验证 TypeScript 编译**
+- [x] **Step 2: 验证 TypeScript 编译**
 
 ```bash
 npx tsc --noEmit
@@ -480,7 +480,7 @@ npx tsc --noEmit
 
 Expected: 无错误。
 
-- [ ] **Step 3: 提交**
+- [x] **Step 3: 提交**
 
 ```bash
 git add frontend/src/components/AppThemeProvider.tsx

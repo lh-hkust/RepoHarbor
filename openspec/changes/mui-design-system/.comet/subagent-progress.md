@@ -5,7 +5,7 @@
 - **Plan task text:** `1.5 创建 AppThemeProvider 包装组件`
 - **OpenSpec task text:** `- [ ] 1.5 创建 AppThemeProvider 包装组件（useMemo 重建 theme、ColorModeContext.Provider、不渲染 CssBaseline、迁移期间继续设置 data-theme 属性），验证在 App 根节点注入成功`
 - **Phase:** implementing
-- **Base commit:** (to be set at dispatch)
+- **Base commit:** 84e49b87bebf151349f4219213e644b500072407
 - **Model:** general
 - **review_mode:** thorough
 - **tdd_mode:** tdd
