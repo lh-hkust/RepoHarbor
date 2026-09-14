@@ -1,9 +1,9 @@
 # Subagent Progress Tracker
 
 ## Current Task
-**Task 36**: SizePopover 迁移为 MUI Popover (tasks.md 6.7)
+**Task 37**: DashboardView 迁移为 MUI 组件 (tasks.md 7.1)
 **Status**: dispatching implementer
-**Base commit**: `1410124`
+**Base commit**: `9b17684`
 
 ## Configuration
 - build_mode: subagent-driven-development
@@ -19,16 +19,11 @@
 - Task 16-18 (3.1-3.3): App 骨架与侧边栏迁移 — DONE
 - Task 19-25 (4.1-4.7): 表格组件迁移 — DONE
 - Task 26-29 (5.1-5.7): 模态框迁移 — DONE (all 7 modals)
-- Task 30 (6.1): RepoToolbar — DONE
-- Task 31 (6.2): InteractiveUrl — DONE
-- Task 32 (6.3): InteractivePath — DONE
-- Task 33 (6.4): DiskUsageBar — DONE
-- Task 34 (6.5): Toast — DONE
-- Task 35 (6.6): StatusPopover — DONE
+- Task 30-36 (6.1-6.7): 其他组件迁移 — DONE (Group 6 complete!)
 
 ## Task History
 | Task | Description | Implementer Commit | Reviewer Verdict | Checkoff Commit |
 |------|-------------|-------------------|------------------|-----------------|
-| 1-34 | Groups 1-6.5 | various | various | various |
-| 35 (6.6) | StatusPopover MUI Popover | 1410124 | APPROVED 22/22 | (pending) |
-| 36 (6.7) | SizePopover MUI Popover | (dispatching) | — | — |
+| 1-35 | Groups 1-6.6 | various | various | various |
+| 36 (6.7) | SizePopover MUI Popover | 9b17684 | APPROVED 23/23 | (pending) |
+| 37 (7.1) | DashboardView MUI 组件 | (dispatching) | — | — |
