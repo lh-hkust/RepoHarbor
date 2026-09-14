@@ -1,20 +1,21 @@
 # Subagent Progress Checkpoint
 
-## Current Task: Task 15 — Sidebar 迁移为 MUI Drawer + List
+## Current Task: Task 16 — RepoTable 迁移为 MUI TableContainer + Table
 
-- **Plan task text:** `3.1, 3.2, 3.3 — 迁移 Sidebar 组件为 MUI Drawer + List + ListItem，同步替换该组件内所有 var() 引用为 MUI 主题值，验证导航链接和路由高亮功能正常`
-- **OpenSpec task text:** `- [ ] 3.1 迁移 Sidebar 组件为 MUI Drawer + List + ListItem，同步替换该组件内所有 var() 引用为 MUI 主题值，验证导航链接和路由高亮功能正常`
+- **Plan task text:** `4.1 迁移 RepoTable 为 MUI TableContainer + Table + TableHead + TableBody，同步替换 var() 引用，验证表格渲染和排序功能正常`
+- **OpenSpec task text:** `- [ ] 4.1 迁移 RepoTable 为 MUI TableContainer + Table + TableHead + TableBody，同步替换 var() 引用，验证表格渲染和排序功能正常`
 - **Phase:** implementing
-- **Base commit:** e6deadb
+- **Base commit:** 34ee46a
 - **Model:** general
 - **review_mode:** thorough
 - **tdd_mode:** tdd
 - **Review-fix rounds:** 0/2
-- **Brief file:** .superpowers/sdd/task-15-brief.md
-- **Report file:** .superpowers/sdd/task-15-report.md
+- **Brief file:** .superpowers/sdd/task-16-brief.md
+- **Report file:** .superpowers/sdd/task-16-report.md
 
 ## Previous Tasks (all complete)
 
+### Task 15 — Sidebar MUI Drawer + List (commit ccd5b00, approved)
 ### Task 14 — 统一 toggleTheme 逻辑 (commit c50b092, approved)
 ### Task 13 — 重构 ConfigContext (commit 9176174, approved)
 ### Task 12 — 实现字体大小三档切换 (commit 2462526, approved)
