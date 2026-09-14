@@ -1,6 +1,7 @@
 import type { RepositoryListItem } from '../domain';
 import { useConfig } from '../context/ConfigContext';
 import { RepoRow } from './RepoRow';
+import { TableContainer, Table, TableHead, TableBody, TableRow, TableCell, TableSortLabel, Box, Typography } from '@mui/material';
 
 type SortColumn = 'name' | 'dock' | 'status' | 'size';
 
@@ -28,38 +29,34 @@ export function RepoTable({ repos, sortBy, sortOrder, onSort, onOpenDrawer, onAc
   const { t } = useConfig();
 
   return (
-    <div className="repo-table-wrapper">
-      <table className="repo-table">
-        <thead>
-          <tr>
+    <TableContainer>
+      <Table>
+        <TableHead>
+          <TableRow>
             {columns.map((col) => (
-              <th
-                key={col.key}
-                tabIndex={0}
-                onClick={() => onSort(col.key)}
-                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSort(col.key); } }}
-                className={"sort-header" + (sortBy === col.key ? " sorted" : "")}
-                style={{ width: col.width }}
-              >
-                <span>{t(col.labelKey)}</span>
-                <span className="sort-indicator">{sortBy === col.key ? (sortOrder === 'asc' ? '▲' : '▼') : '▲▼'}</span>
-              </th>
+              <TableCell key={col.key} sx={{ width: col.width }}>
+                <TableSortLabel
+                  active={sortBy === col.key}
+                  direction={sortBy === col.key ? sortOrder : 'asc'}
+                  onClick={() => onSort(col.key)}
+                >
+                  {t(col.labelKey)}
+                </TableSortLabel>
+              </TableCell>
             ))}
-            <th className="sort-header" style={{ width: '26%' }}>
-              {t('actions')}
-            </th>
-          </tr>
-        </thead>
-        <tbody>
+            <TableCell sx={{ width: '26%' }}>{t('actions')}</TableCell>
+          </TableRow>
+        </TableHead>
+        <TableBody>
           {repos.length === 0 ? (
-            <tr>
-              <td colSpan={5} style={{ textAlign: 'center', padding: '2rem' }}>
-                <div className="empty-state">
-                  <div className="empty-state-title">{t('noRepos')}</div>
-                  <div className="empty-state-hint">{t('noReposHint')}</div>
-                </div>
-              </td>
-            </tr>
+            <TableRow>
+              <TableCell colSpan={5}>
+                <Box sx={{ textAlign: 'center', py: 4 }}>
+                  <Typography variant="body1">{t('noRepos')}</Typography>
+                  <Typography variant="body2" color="text.secondary">{t('noReposHint')}</Typography>
+                </Box>
+              </TableCell>
+            </TableRow>
           ) : (
             repos.map((repo) => (
               <RepoRow
@@ -75,8 +72,8 @@ export function RepoTable({ repos, sortBy, sortOrder, onSort, onOpenDrawer, onAc
               />
             ))
           )}
-        </tbody>
-      </table>
-    </div>
+        </TableBody>
+      </Table>
+    </TableContainer>
   );
 }
