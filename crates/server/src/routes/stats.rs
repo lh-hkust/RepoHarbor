@@ -54,25 +54,10 @@ pub struct StorageStatsResponse {
 pub struct StorageStatsQuery {
     pub dock_id: Option<String>,
 }
-
 pub async fn get_storage_stats(
     State(state): State<Arc<AppState>>,
     Query(query): Query<StorageStatsQuery>,
 ) -> Result<Json<StorageStatsResponse>, ApiError> {
-    const CACHE_TTL: std::time::Duration = std::time::Duration::from_secs(30);
-
-    if query.dock_id.is_none() {
-        let cache = state.storage_stats_cache.lock().unwrap();
-        if let Some((instant, data)) = cache.as_ref() {
-            if instant.elapsed() < CACHE_TTL {
-                return Ok(Json(data.clone()));
-            }
-        }
-    }
-
-    let docks = state.dock_repo.list().await?;
-    let total_repos = state.git_repo.list().await?.len();
-
     if let Some(dock_id) = query.dock_id {
         let dock = state.dock_repo.get(&dock_id).await?
             .ok_or_else(|| ApiError::NotFound(format!("dock {} 不存在", dock_id)))?;
@@ -129,7 +114,7 @@ pub async fn get_storage_stats(
 
         return Ok(Json(StorageStatsResponse {
             total_docks: 1,
-            total_repos,
+            total_repos: 0,
             total_sync_items: sync_items_count,
             dock_path_size: DockPathSize { files_count, total_size },
             sync_items_size: SyncItemsSize {
@@ -146,7 +131,10 @@ pub async fn get_storage_stats(
         }));
     }
 
-    let total_docks = docks.len();
+    let cache = state.storage_stats_cache_repo.get_latest().await
+        .map_err(|e| ApiError::Internal(format!("failed to read stats cache: {e}")))?;
+
+    let docks = state.dock_repo.list().await?;
     let sync_item_repo = state.sync_item_repo.clone();
     let dock_repo = state.dock_repo.clone();
 
@@ -166,7 +154,6 @@ pub async fn get_storage_stats(
                 .max()
                 .map(|dt| dt.to_rfc3339());
 
-            let mut ds = "db".to_string();
             let (files_count, size) =
                 if let (Some(ps), Some(fc)) = (dock.path_size, dock.path_files_count) {
                     if ps > 0 {
@@ -179,7 +166,6 @@ pub async fn get_storage_stats(
                         if let Err(e) = dr.update_path_size(&dock.id, s as i64, f as i64).await {
                             tracing::warn!("Failed to update path_size for dock {}: {e}", dock.id);
                         }
-                        ds = "fallback".to_string();
                         (f, s)
                     }
                 } else {
@@ -190,13 +176,12 @@ pub async fn get_storage_stats(
                     if let Err(e) = dr.update_path_size(&dock.id, s as i64, f as i64).await {
                         tracing::warn!("Failed to update path_size for dock {}: {e}", dock.id);
                     }
-                    ds = "fallback".to_string();
                     (f, s)
                 };
 
             let dock_breakdown = sir.get_storage_breakdown(Some(&dock.id)).await?;
 
-            Ok::<_, ApiError>((dock, files_count, size, sync_items_count, dock_breakdown, last_synced_at, ds))
+            Ok::<_, ApiError>((dock, files_count, size, sync_items_count, dock_breakdown, last_synced_at))
         });
     }
 
@@ -204,17 +189,13 @@ pub async fn get_storage_stats(
     let mut total_files = 0u64;
     let mut total_size = 0u64;
     let mut total_sync_items = 0i64;
-    let mut data_source = "db".to_string();
 
     while let Some(res) = tasks.join_next().await {
         match res {
-            Ok(Ok((dock, files_count, size, sync_items_count, dock_breakdown, last_synced_at, ds))) => {
+            Ok(Ok((dock, files_count, size, sync_items_count, dock_breakdown, last_synced_at))) => {
                 total_files += files_count;
                 total_size += size;
                 total_sync_items += sync_items_count;
-                if ds == "fallback" {
-                    data_source = "fallback".to_string();
-                }
                 dock_stats_list.push(DockStorageStats {
                     dock_id: dock.id,
                     dock_name: dock.name,
@@ -238,35 +219,33 @@ pub async fn get_storage_stats(
         }
     }
 
-    let cache_dir = state.cache_dir.clone();
-    let cache_size = tokio::task::spawn_blocking(move || {
-        paths::count_files_and_size_unbounded(&cache_dir).1
-    }).await.unwrap_or(0);
+    let (cache_size, data_source) = match &cache {
+        Some(c) => (c.cache_size as u64, "snapshot".to_string()),
+        None => (0, "empty".to_string()),
+    };
 
     let global_breakdown = state.sync_item_repo.get_storage_breakdown(None).await?;
 
     let response = StorageStatsResponse {
-        total_docks,
-        total_repos,
+        total_docks: dock_stats_list.len(),
+        total_repos: cache.as_ref().map(|c| c.total_repos as usize).unwrap_or(0),
         total_sync_items,
         dock_path_size: DockPathSize { files_count: total_files, total_size },
-        sync_items_size: SyncItemsSize {
-            total: global_breakdown.source_size + global_breakdown.release_size,
-            source_size: global_breakdown.source_size,
-            release_size: global_breakdown.release_size,
-            source_count: global_breakdown.source_count,
-            release_count: global_breakdown.release_count,
+        sync_items_size: match &cache {
+            Some(c) => SyncItemsSize {
+                total: c.sync_items_size,
+                source_size: c.source_size,
+                release_size: c.release_size,
+                source_count: global_breakdown.source_count,
+                release_count: global_breakdown.release_count,
+            },
+            None => SyncItemsSize { total: 0, source_size: 0, release_size: 0, source_count: 0, release_count: 0 },
         },
         cache_size,
         docks: dock_stats_list,
         scanned_at: Utc::now().to_rfc3339(),
         data_source,
     };
-
-    {
-        let mut cache = state.storage_stats_cache.lock().unwrap();
-        *cache = Some((std::time::Instant::now(), response.clone()));
-    }
 
     Ok(Json(response))
 }
@@ -282,87 +261,61 @@ pub struct StorageOverviewResponse {
     pub disk_used_bytes: u64,
     pub disk_available_bytes: u64,
     pub data_source: String,
+    pub data_dir_path: String,
+    pub cache_dir_path: String,
+    pub last_snapshot_at: Option<String>,
+    pub snapshot_age_seconds: Option<u64>,
 }
 
 pub async fn get_storage_overview(
     State(state): State<Arc<AppState>>,
 ) -> Result<Json<StorageOverviewResponse>, ApiError> {
-    const CACHE_TTL: std::time::Duration = std::time::Duration::from_secs(30);
+    let cache = state.storage_stats_cache_repo.get_latest().await?;
 
-    {
-        let cache = state.storage_overview_cache.lock().unwrap();
-        if let Some((instant, data)) = cache.as_ref() {
-            if instant.elapsed() < CACHE_TTL {
-                return Ok(Json(data.clone()));
+    let response = match cache {
+        Some(c) => {
+            let snapshot_age = chrono::NaiveDateTime::parse_from_str(&c.collected_at, "%Y-%m-%d %H:%M:%S")
+                .ok()
+                .map(|dt| {
+                    let now = chrono::Utc::now();
+                    let dt_utc = dt.and_utc();
+                    (now - dt_utc).num_seconds().max(0) as u64
+                });
+
+            StorageOverviewResponse {
+                total_docks: c.total_docks as usize,
+                total_repos: c.total_repos as usize,
+                total_sync_items: c.total_sync_items,
+                program_data_size: c.program_data_size as u64,
+                cache_size: c.cache_size as u64,
+                disk_total_bytes: c.disk_total_bytes as u64,
+                disk_used_bytes: c.disk_used_bytes as u64,
+                disk_available_bytes: c.disk_available_bytes as u64,
+                data_source: "snapshot".to_string(),
+                data_dir_path: c.data_dir_path,
+                cache_dir_path: c.cache_dir_path,
+                last_snapshot_at: Some(c.collected_at),
+                snapshot_age_seconds: snapshot_age,
             }
         }
-    }
-
-    let docks = state.dock_repo.list().await?;
-    let total_docks = docks.len();
-    let total_repos = state.git_repo.list().await?.len();
-
-    let sync_item_repo = state.sync_item_repo.clone();
-    let mut count_tasks = tokio::task::JoinSet::new();
-    for dock in &docks {
-        let sir = sync_item_repo.clone();
-        let dock_id = dock.id.clone();
-        count_tasks.spawn(async move {
-            sir.count_by_dock(&dock_id).await.unwrap_or(0)
-        });
-    }
-    let mut total_sync_items = 0i64;
-    while let Some(res) = count_tasks.join_next().await {
-        total_sync_items += res.unwrap_or(0);
-    }
-
-    let cache_dir = state.cache_dir.clone();
-
-    let all_in_db = docks.iter().all(|d| {
-        d.path_size.map(|ps| ps > 0).unwrap_or(false)
-    });
-
-    let (program_data_size, cache_size, data_source) = if all_in_db && !docks.is_empty() {
-        let dock_sum: i64 = docks.iter()
-            .filter_map(|d| d.path_size)
-            .sum();
-        let cache = tokio::task::spawn_blocking(move || {
-            paths::count_files_and_size_unbounded(&cache_dir).1
-        }).await.unwrap_or(0);
-        ((dock_sum as u64).saturating_sub(cache as u64), cache, "db".to_string())
-    } else {
-        let data_dir = state.data_dir.clone();
-        let (program, cache) = tokio::task::spawn_blocking(move || {
-            let program = paths::count_files_and_size_unbounded(&data_dir).1;
-            let cache = paths::count_files_and_size_unbounded(&cache_dir).1;
-            (program.saturating_sub(cache), cache)
-        }).await.unwrap_or((0, 0));
-        (program, cache, "fallback".to_string())
+        None => {
+            StorageOverviewResponse {
+                total_docks: 0,
+                total_repos: 0,
+                total_sync_items: 0,
+                program_data_size: 0,
+                cache_size: 0,
+                disk_total_bytes: 0,
+                disk_used_bytes: 0,
+                disk_available_bytes: 0,
+                data_source: "empty".to_string(),
+                data_dir_path: state.data_dir.to_string_lossy().to_string(),
+                cache_dir_path: state.cache_dir.to_string_lossy().to_string(),
+                last_snapshot_at: None,
+                snapshot_age_seconds: None,
+            }
+        }
     };
-
-    let disk_usage = {
-        let data_dir = state.data_dir.clone();
-        tokio::task::spawn_blocking(move || {
-            repoharbor_core::disk_space::get_disk_usage(&data_dir)
-        }).await.unwrap_or_default()
-    };
-
-    let response = StorageOverviewResponse {
-        total_docks,
-        total_repos,
-        total_sync_items,
-        program_data_size,
-        cache_size,
-        disk_total_bytes: disk_usage.total_bytes,
-        disk_used_bytes: disk_usage.used_bytes,
-        disk_available_bytes: disk_usage.available_bytes,
-        data_source,
-    };
-
-    {
-        let mut cache = state.storage_overview_cache.lock().unwrap();
-        *cache = Some((std::time::Instant::now(), response.clone()));
-    }
 
     Ok(Json(response))
 }
