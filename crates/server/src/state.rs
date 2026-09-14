@@ -138,6 +138,10 @@ impl AppState {
                     .and_then(|v| v.parse().ok())
                     .unwrap_or(1),
                 default_landing_page: settings_map.get("default_landing_page").cloned(),
+                runtime_config_retention_days: settings_map
+                    .get("runtime_config_retention_days")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(14),
             };
 
             let cache_dir = data_dir.join("cache");
@@ -271,6 +275,10 @@ impl AppState {
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(1),
             default_landing_page: settings_map.get("default_landing_page").cloned(),
+            runtime_config_retention_days: settings_map
+                .get("runtime_config_retention_days")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(14),
         };
 
         let needs_migration = match (&settings.db_path, &location.db_path) {
