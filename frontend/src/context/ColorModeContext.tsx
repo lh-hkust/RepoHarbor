@@ -35,6 +35,7 @@ export function ColorModeProvider({ children }: { children: ReactNode }) {
 
   const setFontSize = useCallback((size: FontSize) => {
     setFontSizeState(size);
+    api.updateSettings({ font_size: size }).catch(console.error);
   }, []);
 
   const toggleColorMode = useCallback(() => {
