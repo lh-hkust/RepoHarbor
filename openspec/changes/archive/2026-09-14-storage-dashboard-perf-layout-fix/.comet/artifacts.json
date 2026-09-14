@@ -1,5 +1,6 @@
 {
   "openspec_proposal": "openspec/changes/storage-dashboard-perf-layout-fix/proposal.md",
   "openspec_design": "openspec/changes/storage-dashboard-perf-layout-fix/design.md",
-  "openspec_tasks": "openspec/changes/storage-dashboard-perf-layout-fix/tasks.md"
+  "openspec_tasks": "openspec/changes/storage-dashboard-perf-layout-fix/tasks.md",
+  "archive_directory": "openspec/changes/archive/2026-09-14-storage-dashboard-perf-layout-fix"
 }
