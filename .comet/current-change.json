@@ -1,6 +1,0 @@
-{
-  "schema": "comet.selection.v2",
-  "workflow": "classic",
-  "change": "repo-list-ux-defects-fix",
-  "branch": "comet/repo-list-ux-defects-fix"
-}
