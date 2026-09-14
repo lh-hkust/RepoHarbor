@@ -1,3 +1,4 @@
+import { Typography } from '@mui/material';
 import { useConfig } from '../context/ConfigContext';
 import type { RuntimeConfigSnapshot } from '../domain';
 
@@ -9,7 +10,7 @@ export function ConfigSnapshotCell({ snapshot }: ConfigSnapshotCellProps) {
   const { t } = useConfig();
 
   if (!snapshot) {
-    return <span className="text-tertiary">{t('snapshotExpired')}</span>;
+    return <Typography variant="caption" color="text.secondary">{t('snapshotExpired')}</Typography>;
   }
 
   try {
@@ -19,11 +20,11 @@ export function ConfigSnapshotCell({ snapshot }: ConfigSnapshotCellProps) {
     if (config.item_type) parts.push(config.item_type);
 
     return (
-      <span className="text-xs text-secondary" title={snapshot}>
+      <Typography variant="caption" color="text.secondary" title={snapshot}>
         {parts.join(' / ')}
-      </span>
+      </Typography>
     );
   } catch {
-    return <span className="text-tertiary">—</span>;
+    return <Typography variant="caption" color="text.secondary">—</Typography>;
   }
 }
