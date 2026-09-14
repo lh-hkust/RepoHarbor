@@ -1,3 +1,4 @@
+import { Link, Tooltip } from '@mui/material';
 import { useConfig } from '../context/ConfigContext';
 
 export function InteractiveUrl({ url }: { url: string }) {
@@ -34,25 +35,25 @@ export function InteractiveUrl({ url }: { url: string }) {
   };
 
   return (
-    <a
-      href={safeHref}
-      target="_blank"
-      rel="noopener noreferrer"
-      onClick={(e) => {
-        if (e.metaKey || (!navigator.userAgent.includes('Mac') && e.ctrlKey)) {
-          handleCtrlClick(e);
-        } else {
-          handleClick(e);
-        }
-      }}
-      onKeyDown={handleKeyDown}
-      tabIndex={0}
-      role="link"
-      aria-label={t('urlAriaLabel')}
-      title={t('urlTooltip')}
-      className="interactive-url"
-    >
-      {url}
-    </a>
+    <Tooltip title={t('urlTooltip')}>
+      <Link
+        href={safeHref}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={(e) => {
+          if (e.metaKey || (!navigator.userAgent.includes('Mac') && e.ctrlKey)) {
+            handleCtrlClick(e);
+          } else {
+            handleClick(e);
+          }
+        }}
+        onKeyDown={handleKeyDown}
+        tabIndex={0}
+        role="link"
+        aria-label={t('urlAriaLabel')}
+      >
+        {url}
+      </Link>
+    </Tooltip>
   );
 }
