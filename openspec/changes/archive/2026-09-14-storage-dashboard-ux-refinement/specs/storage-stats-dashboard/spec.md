@@ -21,7 +21,7 @@
 - **WHEN** 数据库中无 dock 和同步项
 - **THEN** 系统返回所有数值为 0 的统计
 
-### Requirement: 文件数与大小从 DB 预计算获取
+### Requirement: 文件数与大小从无截断遍历获取
 
 文件数和大小 SHALL 从 DB 中预计算的 `docks.path_size` 和 `docks.path_files_count` 字段获取，而非请求时实时遍历文件系统。三个时机 SHALL 触发预计算：(1) 同步任务完成时；(2) 用户新建 dock 时（异步，不阻塞创建 API）；(3) 用户修改 dock 路径时（异步）。首次启动或预计算字段为空时，系统 SHALL 同步阻塞回退到实时遍历并写入 DB，前端显示加载指示。
 
@@ -55,6 +55,19 @@
 
 - **WHEN** 某同步项对应目录包含超过 10,000 个文件
 - **THEN** 统计 API 返回完整遍历结果，不截断
+
+#### Scenario: 目录不存在
+
+- **WHEN** 某 dock 的 root_path 不存在
+- **THEN** 该 dock 的 `dock_path_size.files_count` 和 `dock_path_size.total_size` 为 0
+- **AND** `sync_items_size` 仍然从 DB 聚合返回
+
+#### Scenario: dock 路径包含非同步文件
+
+- **WHEN** dock 的 root_path 下存在不属于任何同步项的文件
+- **THEN** `dock_path_size.total_size` 包含这些文件的大小
+- **AND** `sync_items_size.total` 仅包含已同步项的 storage_size 之和
+- **AND** 两个数值可能不同
 
 ### Requirement: 存储统计仪表盘前端组件
 
@@ -118,6 +131,65 @@
 - **AND** 再切换回总览 Tab
 - **THEN** 系统重置到渡口列表视图，不保留下钻状态
 
+#### Scenario: 查看存储仪表盘
+
+- **WHEN** 用户点击侧边栏"存储统计"导航项
+- **THEN** 系统显示存储统计仪表盘，默认展示总览 Tab
+- **AND** 总览区展示全局汇总（dock 数、仓库数、同步文件数、Git Cache 目录大小、磁盘使用环形图）和各 dock 的统计卡片
+
+#### Scenario: 单 dock 详情
+
+- **WHEN** 用户点击某 dock 的统计卡片
+- **THEN** 系统展开该 dock 的详情
+- **AND** 展示该 dock 下各同步项的文件数和最近同步时间
+- **AND** 展示该 dock 下各仓库的存储占用情况（数据来自已有 `GET /api/stats/storage-analysis?group_by=repository&dock_id=<id>` 端点）
+
+#### Scenario: 查看存储仪表盘概览 Tab
+
+- **WHEN** 用户在总览 Tab 中查看仪表盘
+- **THEN** 总览区展示：dock 数、仓库数、同步文件数、Git Cache 目录大小、磁盘使用环形图（已用/可用比例）
+- **AND** 磁盘使用率超过 80% 时环形图显示警告色
+- **AND** source/release 占比可视化标注各自的大小和同步项数
+
+#### Scenario: 查看趋势 Tab
+
+- **WHEN** 用户点击"趋势"Tab
+- **THEN** 展示各 dock 按天存储变化趋势面积图（recharts AreaChart）
+- **AND** 支持选择时间范围（7天/30天/90天/全部，默认 30天）
+- **AND** 面积图上标注增长率超过 10% 的异常点
+
+#### Scenario: 查看平台 Tab
+
+- **WHEN** 用户查看总览 Tab 的平台分布区域
+- **THEN** 展示各 Git 平台的存储占用堆叠柱状图（recharts BarChart + stacked）
+- **AND** 标注平台名称和占用大小
+- **AND** Tooltip 显示百分比和绝对大小
+
+#### Scenario: 查看排行 Tab
+
+- **WHEN** 用户查看总览 Tab 的 Top-5 仓库排行区域
+- **THEN** 展示存储占用 Top-5 仓库排行列表
+- **AND** 每项包含仓库名、所属 dock、存储大小、同步项数
+- **AND** 提供"查看全部"链接展开完整排行
+
+#### Scenario: 分层交互下钻
+
+- **WHEN** 用户点击渡口列表中某 dock 卡片
+- **THEN** 展开该 dock 的详情
+- **AND** 展示该 dock 下各仓库的占用情况（数据来自已有 `GET /api/stats/storage-analysis?group_by=repository&dock_id=<id>` 端点）
+- **AND** 点击某仓库展示该仓库的文件数和同步项大小（数据来自已有 `GET /api/stats/storage-analysis?group_by=dock_repository&dock_id=<id>` 端点）
+
+#### Scenario: 点击平台下钻
+
+- **WHEN** 用户点击总览 Tab 平台分布区域中某 Git 平台
+- **THEN** 展示该平台下各仓库的存储占用列表（数据来自已有 `GET /api/stats/storage-analysis` 端点过滤）
+
+#### Scenario: dock 卡片展示双重大小
+
+- **WHEN** 用户查看 dock 统计卡片
+- **THEN** 卡片展示 `dock_path_size`（标注"路径实际占用"）和 `sync_items_size`（标注"同步项累计大小"）
+- **AND** 两者不同时以 tooltip 解释差异原因
+
 ### Requirement: 存储统计仪表盘 source/release 分类展示
 
 前端 SHALL 在存储统计仪表盘中展示 source 和 release 的分类统计。平台分布图 SHALL 使用堆叠柱状图，每个平台的柱子分色显示源码占用和制品占用，而非仅显示总占用大小。
@@ -139,6 +211,8 @@
 
 - **WHEN** 用户展开某渡口卡片
 - **THEN** 展示该 dock 的 source_size、release_size、source_count、release_count
+
+## ADDED Requirements
 
 ### Requirement: 图表容器宽度统一管理
 
