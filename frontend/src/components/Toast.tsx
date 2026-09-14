@@ -1,6 +1,9 @@
-import { useEffect } from 'react';
+import { Snackbar, Alert } from '@mui/material';
 
 export function Toast({ message, type, onDismiss }: { message: string; type: 'success' | 'error'; onDismiss: () => void }) {
-  useEffect(() => { const t = setTimeout(onDismiss, 3000); return () => clearTimeout(t); }, []);
-  return <div className={`toast ${type}`}>{message}</div>;
+  return (
+    <Snackbar open autoHideDuration={3000} onClose={onDismiss} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
+      <Alert severity={type} onClose={onDismiss}>{message}</Alert>
+    </Snackbar>
+  );
 }
