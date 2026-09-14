@@ -1,4 +1,9 @@
 import { useState, useEffect } from 'react';
+import Dialog from '@mui/material/Dialog';
+import DialogTitle from '@mui/material/DialogTitle';
+import DialogContent from '@mui/material/DialogContent';
+import DialogActions from '@mui/material/DialogActions';
+import { Alert, Button, Typography, Box, FormControlLabel, Checkbox } from '@mui/material';
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
 
@@ -50,12 +55,6 @@ export function ConfirmDeleteModal({
     fetch();
   }, [id, type]);
 
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    document.addEventListener('keydown', handler);
-    return () => document.removeEventListener('keydown', handler);
-  }, [onClose]);
-
   const hasRunning = type === 'dock' ? preview?.has_running_tasks : preview?.has_running_task;
   const taskCount = preview?.task_records_count ?? 0;
   const itemCount = preview?.sync_items_count ?? 0;
@@ -63,83 +62,89 @@ export function ConfirmDeleteModal({
   const localPathExists = type === 'dock' ? true : preview?.local_path_exists;
 
   return (
-    <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '480px' }}>
-        <h3 className="modal-title">
-          {type === 'dock' ? t('deleteDock') : t('deleteSyncItem')}
-        </h3>
+    <Dialog open={true} onClose={onClose} maxWidth="xs" fullWidth>
+      <DialogTitle>
+        {type === 'dock' ? t('deleteDock') : t('deleteSyncItem')}
+      </DialogTitle>
 
-        {loading && <p className="text-secondary text-sm">{t('loading')}</p>}
+      <DialogContent>
+        {loading && (
+          <Typography variant="body2" color="text.secondary">{t('loading')}</Typography>
+        )}
 
         {!loading && hasRunning && (
-          <div className="alert alert-danger" style={{ padding: 'var(--space-3)', borderRadius: 'var(--radius-sm)', background: 'var(--danger)', color: 'white', marginBottom: 'var(--space-3)' }}>
+          <Alert severity="error" sx={{ mb: 3 }}>
             {t('cannotDeleteRunning')}
-          </div>
+          </Alert>
         )}
 
         {!loading && !hasRunning && (
           <>
             {type === 'dock' && (
-              <div style={{ marginBottom: 'var(--space-3)' }}>
-                <p style={{ fontWeight: 600 }}>{preview?.dock_name}</p>
-                <p className="text-secondary text-sm" style={{ marginTop: 'var(--space-1)' }}>{preview?.root_path}</p>
-              </div>
+              <Box sx={{ mb: 3 }}>
+                <Typography variant="body2" sx={{ fontWeight: 600 }}>{preview?.dock_name}</Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{preview?.root_path}</Typography>
+              </Box>
             )}
 
             {type === 'item' && (
-              <div style={{ marginBottom: 'var(--space-3)' }}>
-                <p style={{ fontWeight: 600 }}>{preview?.item_type} / {preview?.branch}</p>
+              <Box sx={{ mb: 3 }}>
+                <Typography variant="body2" sx={{ fontWeight: 600 }}>{preview?.item_type} / {preview?.branch}</Typography>
                 {preview?.local_path && (
-                  <p className="text-secondary text-sm" style={{ marginTop: 'var(--space-1)', wordBreak: 'break-all' }}>{preview.local_path}</p>
+                  <Typography variant="body2" color="text.secondary" sx={{ mt: 1, wordBreak: 'break-all' }}>{preview.local_path}</Typography>
                 )}
-              </div>
+              </Box>
             )}
 
-            <div style={{ padding: 'var(--space-3)', background: 'var(--surface-2)', borderRadius: 'var(--radius-sm)', marginBottom: 'var(--space-3)' }}>
+            <Box sx={{ p: 1.5, bgcolor: 'custom.surface2', borderRadius: 1, mb: 3 }}>
               {type === 'dock' && itemCount > 0 && (
-                <p className="text-sm" style={{ marginBottom: 'var(--space-1)' }}>
+                <Typography variant="body2" sx={{ mb: 1 }}>
                   {t('willDeleteItems').replace('{count}', String(itemCount))}
-                </p>
+                </Typography>
               )}
               {taskCount > 0 && (
-                <p className="text-sm" style={{ marginBottom: 'var(--space-1)' }}>
+                <Typography variant="body2" sx={{ mb: 1 }}>
                   {t('willDeleteTasks').replace('{count}', String(taskCount))}
-                </p>
+                </Typography>
               )}
               {type === 'dock' && itemCount === 0 && taskCount === 0 && (
-                <p className="text-sm text-secondary">{t('emptyDock')}</p>
+                <Typography variant="body2" color="text.secondary">{t('emptyDock')}</Typography>
               )}
               {type === 'item' && taskCount === 0 && (
-                <p className="text-sm text-secondary">{t('noTaskRecords')}</p>
+                <Typography variant="body2" color="text.secondary">{t('noTaskRecords')}</Typography>
               )}
-            </div>
+            </Box>
 
             {localPath && localPathExists && (
-              <label style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', cursor: 'pointer', marginBottom: 'var(--space-3)' }}>
-                <input type="checkbox" checked={deleteFiles} onChange={e => setDeleteFiles(e.target.checked)} />
-                <span className="text-sm">{t('alsoDeleteFiles')}</span>
-              </label>
+              <FormControlLabel
+                control={<Checkbox checked={deleteFiles} onChange={e => setDeleteFiles(e.target.checked)} size="small" />}
+                label={t('alsoDeleteFiles')}
+                sx={{ mb: 3 }}
+              />
             )}
-
-            <div className="form-actions">
-              <button className="btn" onClick={onClose}>{t('cancel')}</button>
-              <button
-                className="btn btn-danger"
-                disabled={hasRunning}
-                onClick={() => onConfirm(deleteFiles)}
-              >
-                {t('delete')}
-              </button>
-            </div>
           </>
         )}
+      </DialogContent>
 
+      <DialogActions>
         {!loading && hasRunning && (
-          <div className="form-actions">
-            <button className="btn" onClick={onClose}>{t('close')}</button>
-          </div>
+          <Button onClick={onClose}>{t('close')}</Button>
         )}
-      </div>
-    </div>
+
+        {!loading && !hasRunning && (
+          <>
+            <Button onClick={onClose}>{t('cancel')}</Button>
+            <Button
+              color="error"
+              variant="contained"
+              disabled={hasRunning}
+              onClick={() => onConfirm(deleteFiles)}
+            >
+              {t('delete')}
+            </Button>
+          </>
+        )}
+      </DialogActions>
+    </Dialog>
   );
 }
