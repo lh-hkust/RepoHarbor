@@ -500,7 +500,7 @@ git commit -m "feat(mui): 创建 AppThemeProvider（useMemo 重建 theme，不�
 **Interfaces:**
 - Produces: `<EmotionCacheProvider>` 组件，确保 MUI 样式在 theme.css 之后注入
 
-- [ ] **Step 1: 在 index.html 添加 insertion point**
+- [x] **Step 1: 在 index.html 添加 insertion point**
 
 修改 `frontend/index.html`，在 `<head>` 中 `<title>` 之后添加：
 
@@ -518,7 +518,7 @@ git commit -m "feat(mui): 创建 AppThemeProvider（useMemo 重建 theme，不�
 </head>
 ```
 
-- [ ] **Step 2: 创建 EmotionCacheProvider**
+- [x] **Step 2: 创建 EmotionCacheProvider**
 
 ```typescript
 // frontend/src/context/EmotionCacheProvider.tsx
@@ -536,7 +536,7 @@ export function EmotionCacheProvider({ children }: { children: ReactNode }) {
 }
 ```
 
-- [ ] **Step 3: 验证 TypeScript 编译**
+- [x] **Step 3: 验证 TypeScript 编译**
 
 ```bash
 npx tsc --noEmit
@@ -544,7 +544,7 @@ npx tsc --noEmit
 
 Expected: 无错误。
 
-- [ ] **Step 4: 提交**
+- [x] **Step 4: 提交**
 
 ```bash
 git add frontend/index.html frontend/src/context/EmotionCacheProvider.tsx
