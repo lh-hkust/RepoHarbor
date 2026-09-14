@@ -58,7 +58,7 @@
 ## 7. 视图页面迁移
 
 - [x] 7.1 迁移 DashboardView 为 MUI 组件，同步替换 var() 引用，验证概览页面渲染和所有子组件正常
-- [ ] 7.2 迁移 StorageStatsView 为 MUI Tabs + Box + Card 组件，同步替换 var() 引用，验证 Tab 切换、图表渲染和数据加载功能正常
+- [x] 7.2 迁移 StorageStatsView 为 MUI Tabs + Box + Card 组件，同步替换 var() 引用，验证 Tab 切换、图表渲染和数据加载功能正常
 - [ ] 7.3 迁移 RepositoryView 为 MUI 组件，同步替换 var() 引用，验证仓库列表、详情抽屉和所有交互功能正常
 - [ ] 7.4 迁移 TaskHistoryView 为 MUI Table + Pagination 组件，同步替换 var() 引用，验证任务历史表格、排序和分页功能正常
 - [ ] 7.5 迁移 SettingsView 为 MUI Tabs + Box + TextField + Switch 组件，同步替换 var() 引用，验证设置页面所有 Tab 和表单功能正常
