@@ -1,3 +1,5 @@
+import { Box, TextField, InputAdornment, FormControl, Select, MenuItem, Button } from '@mui/material';
+import SearchIcon from '@mui/icons-material/Search';
 import { useConfig } from '../context/ConfigContext';
 import type { DockListItem } from '../domain';
 
@@ -13,33 +15,29 @@ interface RepoToolbarProps {
 export function RepoToolbar({ docks, selectedDock, searchQuery, onDockChange, onSearchChange, onAddRepo }: RepoToolbarProps) {
   const { t } = useConfig();
   return (
-    <div className="repo-toolbar">
-      <div className="search-bar" style={{ maxWidth: 'none', flex: 1 }}>
-        <svg className="search-icon" width="16" height="16" viewBox="0 0 16 16" fill="none">
-          <path d="M7 2a5 5 0 100 10A5 5 0 007 2zM1 7a6 6 0 1110.5 4L15 14.5l-.5.5-3.5-3.5A6 6 0 011 7z" fill="currentColor" />
-        </svg>
-        <input
-          type="text"
-          className="search-input"
-          placeholder={t('searchRepos')}
-          value={searchQuery}
-          onChange={(e) => onSearchChange(e.target.value)}
-        />
-      </div>
-      <select
-        value={selectedDock ?? ''}
-        onChange={(e) => onDockChange(e.target.value || null)}
-        className="select"
-        style={{ width: 'auto', minWidth: '140px' }}
-      >
-        <option value="">{t('allDocks')}</option>
-        {docks.map((d) => (
-          <option key={d.id} value={d.id}>{d.name}</option>
-        ))}
-      </select>
-      <button onClick={onAddRepo} className="btn btn-primary">
+    <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', px: 2, py: 1 }}>
+      <TextField
+        fullWidth
+        placeholder={t('searchRepos')}
+        value={searchQuery}
+        onChange={(e) => onSearchChange(e.target.value)}
+        slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> } }}
+      />
+      <FormControl sx={{ minWidth: 140 }}>
+        <Select
+          value={selectedDock ?? ''}
+          onChange={(e) => onDockChange(e.target.value || null)}
+          displayEmpty
+        >
+          <MenuItem value="">{t('allDocks')}</MenuItem>
+          {docks.map((d) => (
+            <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>
+          ))}
+        </Select>
+      </FormControl>
+      <Button variant="contained" onClick={onAddRepo}>
         {t('addRepo')}
-      </button>
-    </div>
+      </Button>
+    </Box>
   );
 }
