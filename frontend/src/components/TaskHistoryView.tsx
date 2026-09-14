@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { Box, Typography, Select, MenuItem, TextField, Button, Alert, TableContainer, Table, TableHead, TableBody, TableRow, TableCell } from '@mui/material';
 import { api } from '../api';
 import { useConfig } from '../context/ConfigContext';
 import type { SyncTask } from '../domain';
@@ -68,80 +69,84 @@ export function TaskHistoryView() {
   const currentPage = Math.floor(offset / limit) + 1;
 
   return (
-    <div>
-      <h2>{t('taskHistory')}</h2>
+    <Box>
+      <Typography variant="h6">{t('taskHistory')}</Typography>
 
-      <div className="flex-row gap-2" style={{ marginBottom: 'var(--space-3)' }}>
-        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-          <option value="">{t('allStatuses')}</option>
-          <option value="success">{t('statusSuccess')}</option>
-          <option value="failed">{t('statusFailed')}</option>
-          <option value="running">{t('statusRunning')}</option>
-          <option value="pending">{t('statusPending')}</option>
-          <option value="cancelled">{t('statusCancelled')}</option>
-          <option value="interrupted">{t('statusInterrupted')}</option>
-        </select>
-        <select value={errorCategoryFilter} onChange={(e) => setErrorCategoryFilter(e.target.value)}>
-          <option value="">{t('allErrorCategories')}</option>
-          {ERROR_CATEGORIES.filter(c => c).map(c => <option key={c} value={c}>{c}</option>)}
-        </select>
-        <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
-        <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
-      </div>
+      <Box sx={{ display: 'flex', gap: 1, mb: 2, alignItems: 'center', flexWrap: 'wrap' }}>
+        <Select size="small" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+          <MenuItem value="">{t('allStatuses')}</MenuItem>
+          <MenuItem value="success">{t('statusSuccess')}</MenuItem>
+          <MenuItem value="failed">{t('statusFailed')}</MenuItem>
+          <MenuItem value="running">{t('statusRunning')}</MenuItem>
+          <MenuItem value="pending">{t('statusPending')}</MenuItem>
+          <MenuItem value="cancelled">{t('statusCancelled')}</MenuItem>
+          <MenuItem value="interrupted">{t('statusInterrupted')}</MenuItem>
+        </Select>
+        <Select size="small" value={errorCategoryFilter} onChange={(e) => setErrorCategoryFilter(e.target.value)}>
+          <MenuItem value="">{t('allErrorCategories')}</MenuItem>
+          {ERROR_CATEGORIES.filter(c => c).map(c => <MenuItem key={c} value={c}>{c}</MenuItem>)}
+        </Select>
+        <TextField type="date" size="small" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
+        <TextField type="date" size="small" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+      </Box>
 
       {error && (
-        <div className="error-banner" role="alert">
+        <Alert severity="error">
           {error}
-          <button className="btn btn-sm" onClick={() => loadTasks(0)}>{t('retry')}</button>
-        </div>
+          <Button size="small" onClick={() => loadTasks(0)}>{t('retry')}</Button>
+        </Alert>
       )}
 
       {loading ? (
-        <div className="ss-skeleton" style={{ height: '200px' }} />
+        <Box sx={{ height: 200, animation: 'pulse 1.5s ease-in-out infinite', bgcolor: 'action.hover', borderRadius: 1 }} />
       ) : tasks.length === 0 ? (
-        <div className="empty-state">{t('noTasks')}</div>
+        <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1, py: 4 }}>
+          <Typography>{t('noTasks')}</Typography>
+        </Box>
       ) : (
-        <table className="task-table">
-          <thead>
-            <tr>
-              <SortableHeader label={t('status')} field="status" currentSort={sortBy} sortDir={sortDir} onSort={handleSort} />
-              <SortableHeader label={t('repoName')} field="repo_name" currentSort={sortBy} sortDir={sortDir} onSort={handleSort} />
-              <SortableHeader label={t('source')} field="source" currentSort={sortBy} sortDir={sortDir} onSort={handleSort} />
-              <th>{t('fileChanges')}</th>
-              <th>{t('error')}</th>
-              <th>{t('config')}</th>
-              <SortableHeader label={t('startedAt')} field="started_at" currentSort={sortBy} sortDir={sortDir} onSort={handleSort} />
-            </tr>
-          </thead>
-          <tbody>
-            {tasks.map((task) => (
-              <tr key={task.id} className={taskId === task.id ? 'highlighted' : ''}>
-                <td><StatusCell status={task.status} /></td>
-                <td>{task.repo_name || '—'}</td>
-                <td>{task.source || t('manual')}</td>
-                <td><FileChangesCell added={task.files_added} modified={task.files_modified} deleted={task.files_deleted} /></td>
-                <td><ErrorCell message={task.error_message} category={task.error_category} /></td>
-                <td><ConfigSnapshotCell snapshot={task.runtime_config_snapshot} /></td>
-                <td className="text-xs text-secondary">{task.started_at.replace('T', ' ').slice(0, 19)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <TableContainer>
+          <Table>
+            <TableHead>
+              <TableRow>
+                <SortableHeader label={t('status')} field="status" currentSort={sortBy} sortDir={sortDir} onSort={handleSort} />
+                <SortableHeader label={t('repoName')} field="repo_name" currentSort={sortBy} sortDir={sortDir} onSort={handleSort} />
+                <SortableHeader label={t('source')} field="source" currentSort={sortBy} sortDir={sortDir} onSort={handleSort} />
+                <TableCell>{t('fileChanges')}</TableCell>
+                <TableCell>{t('error')}</TableCell>
+                <TableCell>{t('config')}</TableCell>
+                <SortableHeader label={t('startedAt')} field="started_at" currentSort={sortBy} sortDir={sortDir} onSort={handleSort} />
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {tasks.map((task) => (
+                <TableRow key={task.id} sx={taskId === task.id ? { bgcolor: 'action.selected' } : {}}>
+                  <TableCell><StatusCell status={task.status} /></TableCell>
+                  <TableCell>{task.repo_name || '—'}</TableCell>
+                  <TableCell>{task.source || t('manual')}</TableCell>
+                  <TableCell><FileChangesCell added={task.files_added} modified={task.files_modified} deleted={task.files_deleted} /></TableCell>
+                  <TableCell><ErrorCell message={task.error_message} category={task.error_category} /></TableCell>
+                  <TableCell><ConfigSnapshotCell snapshot={task.runtime_config_snapshot} /></TableCell>
+                  <TableCell><Typography variant="caption" color="text.secondary">{task.started_at.replace('T', ' ').slice(0, 19)}</Typography></TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableContainer>
       )}
 
       {total > limit && (
-        <div className="flex-row" style={{ gap: 'var(--space-2)', marginTop: 'var(--space-3)' }}>
-          <button className="btn btn-sm" disabled={offset === 0} onClick={() => loadTasks(offset - limit)}>
+        <Box sx={{ display: 'flex', gap: 1, mt: 2, alignItems: 'center' }}>
+          <Button size="small" disabled={offset === 0} onClick={() => loadTasks(offset - limit)}>
             {t('prevPage')}
-          </button>
-          <span className="text-xs text-secondary">
+          </Button>
+          <Typography variant="caption" color="text.secondary">
             {t('pageInfo').replace('{current}', String(currentPage)).replace('{total}', String(totalPages))}
-          </span>
-          <button className="btn btn-sm" disabled={offset + limit >= total} onClick={() => loadTasks(offset + limit)}>
+          </Typography>
+          <Button size="small" disabled={offset + limit >= total} onClick={() => loadTasks(offset + limit)}>
             {t('nextPage')}
-          </button>
-        </div>
+          </Button>
+        </Box>
       )}
-    </div>
+    </Box>
   );
 }
