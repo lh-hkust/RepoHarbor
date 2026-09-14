@@ -1,3 +1,5 @@
+import { Box, Typography } from '@mui/material';
+
 interface FileChangesCellProps {
   added: number;
   modified: number;
@@ -6,13 +8,13 @@ interface FileChangesCellProps {
 
 export function FileChangesCell({ added, modified, deleted }: FileChangesCellProps) {
   if (added === 0 && modified === 0 && deleted === 0) {
-    return <span className="text-tertiary">—</span>;
+    return <Typography variant="caption" color="text.secondary">—</Typography>;
   }
   return (
-    <span className="flex-row gap-1" aria-label={`+${added} ~${modified} -${deleted}`}>
-      {added > 0 && <span className="task-stat-add">+{added}</span>}
-      {modified > 0 && <span className="task-stat-mod">~{modified}</span>}
-      {deleted > 0 && <span className="task-stat-del">-{deleted}</span>}
-    </span>
+    <Box sx={{ display: 'flex', gap: 0.5 }} aria-label={`+${added} ~${modified} -${deleted}`}>
+      {added > 0 && <Typography variant="caption" sx={{ color: 'success.main' }}>+{added}</Typography>}
+      {modified > 0 && <Typography variant="caption" sx={{ color: 'warning.main' }}>~{modified}</Typography>}
+      {deleted > 0 && <Typography variant="caption" sx={{ color: 'error.main' }}>-{deleted}</Typography>}
+    </Box>
   );
 }
