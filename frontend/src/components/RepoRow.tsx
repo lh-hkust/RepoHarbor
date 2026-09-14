@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import { TableRow, TableCell, Box, Typography, Chip, IconButton } from '@mui/material';
 import type { RepositoryListItem, SyncItem } from '../domain';
 import { useConfig } from '../context/ConfigContext';
 import { formatSize } from '../utils/format';
@@ -21,6 +22,13 @@ const statusMap: Record<string, { dot: string; key: 'statusSynced' | 'statusPart
   partial: { dot: 'pending', key: 'statusPartial' },
   failed: { dot: 'failed', key: 'statusFailed' },
   not_synced: { dot: 'never', key: 'statusNotSynced' },
+};
+
+const statusColorMap: Record<string, string> = {
+  success: 'success.main',
+  pending: 'warning.main',
+  failed: 'error.main',
+  never: 'text.disabled',
 };
 
 export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused, draggable, onDragStart, onDragEnd }: RepoRowProps) {
@@ -58,135 +66,106 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
   };
 
   return (
-    <>
-      <tr
-        className="repo-row"
+    <TableRow
+      tabIndex={0}
+      draggable={draggable}
+      onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
+      onClick={() => onOpenDrawer(repo.id)}
+      onKeyDown={(e) => handleKeyDown(e, () => onOpenDrawer(repo.id))}
+      sx={{ cursor: 'pointer' }}
+    >
+      <TableCell>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+          <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+            <Chip label={platformLabel} size="small" variant="outlined" />
+            <Typography variant="body2">{repo.repo}</Typography>
+          </Box>
+          <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+            <Typography variant="caption" color="text.secondary">{repo.owner}</Typography>
+            {repo.sync_item_count > 0 && (
+              <Chip label={t('syncItemCount').replace('{count}', String(repo.sync_item_count))} size="small" variant="outlined" />
+            )}
+          </Box>
+        </Box>
+      </TableCell>
+      <TableCell>
+        {dockNames.length > 0 ? (
+          <Typography variant="body2">{dockNames.join(', ')}</Typography>
+        ) : (
+          <Typography variant="caption" color="text.secondary">—</Typography>
+        )}
+      </TableCell>
+      <TableCell
+        ref={statusRef}
         tabIndex={0}
-        draggable={draggable}
-        onDragStart={onDragStart}
-        onDragEnd={onDragEnd}
-        onClick={() => onOpenDrawer(repo.id)}
-        onKeyDown={(e) => handleKeyDown(e, () => onOpenDrawer(repo.id))}
+        onClick={handleStatusClick}
+        onKeyDown={(e) => handleKeyDown(e, () => { setShowSizePopover(false); setShowStatusPopover(v => !v); })}
+        sx={{ cursor: 'pointer' }}
       >
-        <td className="hot-zone">
-          <div className="hot-zone-content flex-col gap-1">
-            <div className="flex-row gap-2">
-              <span className={"badge badge-platform " + repo.platform}>{platformLabel}</span>
-              <span className="repo-name text-sm">{repo.repo}</span>
-            </div>
-            <div className="flex-row gap-2">
-              <span className="text-xs text-tertiary">{repo.owner}</span>
-              {repo.sync_item_count > 0 && (
-                <span className="badge badge-neutral badge-count">
-                  {t('syncItemCount').replace('{count}', String(repo.sync_item_count))}
-                </span>
-              )}
-            </div>
-          </div>
-        </td>
-        <td>
-          {dockNames.length > 0 ? (
-            <span className="dock-names">{dockNames.join(', ')}</span>
+        <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>
+          <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: statusColorMap[statusInfo.dot] }} />
+          <Typography variant="caption">{t(statusInfo.key)}</Typography>
+          {isPaused && <Chip label={t('paused')} size="small" variant="outlined" />}
+          {repo.has_dirty_items && (
+            <Chip label={t('configChanged')} size="small" color="warning" />
+          )}
+        </Box>
+        {showStatusPopover && (
+          <StatusPopover
+            repoId={repo.id}
+            anchorRef={statusRef}
+            onClose={() => setShowStatusPopover(false)}
+            initialItems={cachedSyncItems}
+            onItemsLoaded={setCachedSyncItems}
+          />
+        )}
+      </TableCell>
+      <TableCell
+        ref={sizeRef}
+        tabIndex={0}
+        onClick={handleSizeClick}
+        onKeyDown={(e) => handleKeyDown(e, () => { setShowStatusPopover(false); setShowSizePopover(v => !v); })}
+        sx={{ cursor: 'pointer' }}
+      >
+        <Typography variant="body2" sx={{ color: repo.total_size === 0 ? 'text.disabled' : 'text.primary' }}>
+          {formatSize(repo.total_size)}
+        </Typography>
+        {showSizePopover && (
+          <SizePopover
+            repoId={repo.id}
+            anchorRef={sizeRef}
+            onClose={() => setShowSizePopover(false)}
+            initialItems={cachedSyncItems}
+            onItemsLoaded={setCachedSyncItems}
+          />
+        )}
+      </TableCell>
+      <TableCell>
+        <Box sx={{ display: 'flex', gap: 0.5 }}>
+          {hasActiveTasks ? (
+            <IconButton size="small" aria-label={t('stopAll')} onClick={(e) => { e.stopPropagation(); onAction('stop', repo); }}>
+              ■
+            </IconButton>
           ) : (
-            <span className="text-tertiary text-xs">—</span>
+            <IconButton size="small" aria-label={t('syncAll')} onClick={(e) => { e.stopPropagation(); onAction('sync', repo); }}>
+              ↻
+            </IconButton>
           )}
-        </td>
-        <td
-          ref={statusRef}
-          tabIndex={0}
-          onClick={handleStatusClick}
-          onKeyDown={(e) => handleKeyDown(e, () => { setShowSizePopover(false); setShowStatusPopover(v => !v); })}
-          className="hot-zone"
-        >
-          <div className="hot-zone-content flex-row gap-1">
-            <span className={`status-dot ${statusInfo.dot}`} />
-            <span className="text-xs">{t(statusInfo.key)}</span>
-            {isPaused && <span className="badge badge-neutral">{t('paused')}</span>}
-            {repo.has_dirty_items && (
-              <span className="badge badge-warning">{t('configChanged')}</span>
-            )}
-          </div>
-          {showStatusPopover && (
-            <StatusPopover
-              repoId={repo.id}
-              anchorRef={statusRef}
-              onClose={() => setShowStatusPopover(false)}
-              initialItems={cachedSyncItems}
-              onItemsLoaded={setCachedSyncItems}
-            />
+          {isPaused ? (
+            <IconButton size="small" aria-label={t('resumeSchedule')} onClick={(e) => { e.stopPropagation(); onAction('resume', repo); }}>
+              ▶
+            </IconButton>
+          ) : (
+            <IconButton size="small" aria-label={t('pauseSchedule')} onClick={(e) => { e.stopPropagation(); onAction('pause', repo); }}>
+              ⏸
+            </IconButton>
           )}
-        </td>
-        <td
-          ref={sizeRef}
-          tabIndex={0}
-          onClick={handleSizeClick}
-          onKeyDown={(e) => handleKeyDown(e, () => { setShowStatusPopover(false); setShowSizePopover(v => !v); })}
-          className="hot-zone"
-        >
-          <span className={"hot-zone-content size-cell-content" + (repo.total_size === 0 ? " zero" : "")}>
-            {formatSize(repo.total_size)}
-          </span>
-          {showSizePopover && (
-            <SizePopover
-              repoId={repo.id}
-              anchorRef={sizeRef}
-              onClose={() => setShowSizePopover(false)}
-              initialItems={cachedSyncItems}
-              onItemsLoaded={setCachedSyncItems}
-            />
-          )}
-        </td>
-        <td>
-          <div className="repo-actions flex-row gap-1">
-            {hasActiveTasks ? (
-              <button
-                className="action-btn"
-                title={t('stopAll')}
-                aria-label={t('stopAll')}
-                onClick={(e) => { e.stopPropagation(); onAction('stop', repo); }}
-              >
-                ■
-              </button>
-            ) : (
-              <button
-                className="action-btn"
-                title={t('syncAll')}
-                aria-label={t('syncAll')}
-                onClick={(e) => { e.stopPropagation(); onAction('sync', repo); }}
-              >
-                ↻
-              </button>
-            )}
-            {isPaused ? (
-              <button
-                className="action-btn"
-                title={t('resumeSchedule')}
-                aria-label={t('resumeSchedule')}
-                onClick={(e) => { e.stopPropagation(); onAction('resume', repo); }}
-              >
-                ▶
-              </button>
-            ) : (
-              <button
-                className="action-btn"
-                title={t('pauseSchedule')}
-                aria-label={t('pauseSchedule')}
-                onClick={(e) => { e.stopPropagation(); onAction('pause', repo); }}
-              >
-                ⏸
-              </button>
-            )}
-            <button
-              className="action-btn action-delete"
-              title={t('deleteRepository')}
-              aria-label={t('deleteRepository')}
-              onClick={(e) => { e.stopPropagation(); onAction('delete', repo); }}
-            >
-              ✕
-            </button>
-          </div>
-        </td>
-      </tr>
-    </>
+          <IconButton size="small" color="error" aria-label={t('deleteRepository')} onClick={(e) => { e.stopPropagation(); onAction('delete', repo); }}>
+            ✕
+          </IconButton>
+        </Box>
+      </TableCell>
+    </TableRow>
   );
 }
