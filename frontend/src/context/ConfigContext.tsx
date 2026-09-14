@@ -3,6 +3,7 @@ import { api } from '../api';
 import type { DockListItem, RepositoryListItem, SyncItem, SyncTask, Settings, SchedulerStatus } from '../domain';
 import type { Lang, TranslationKey } from '../i18n';
 import { getTranslator } from '../i18n';
+import { useColorMode } from './ColorModeContext';
 
 export type View = 'dashboard' | 'repositories' | 'tasks' | 'settings';
 
@@ -44,6 +45,8 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
   const [selectedRepo, setSelectedRepo] = useState<string | null>(null);
   const [selectedSyncItem, setSelectedSyncItem] = useState<string | null>(null);
   const [lang, setLangState] = useState<Lang>('en');
+
+  const { setColorMode, setFontSize } = useColorMode();
 
   const t = getTranslator(lang);
 
@@ -105,14 +108,19 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    const theme = settings?.theme || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-    document.documentElement.setAttribute('data-theme', theme);
-  }, [settings?.theme]);
+    if (settings?.theme === 'dark' || settings?.theme === 'light') {
+      setColorMode(settings.theme);
+    }
+  }, [settings?.theme, setColorMode]);
 
   useEffect(() => {
-    const fontSize = settings?.font_size || 'medium';
-    document.documentElement.setAttribute('data-font-size', fontSize);
-  }, [settings?.font_size]);
+    const fs = settings?.font_size;
+    if (fs === 'small' || fs === 'base' || fs === 'large') {
+      setFontSize(fs);
+    } else if (fs === 'medium') {
+      setFontSize('base');
+    }
+  }, [settings?.font_size, setFontSize]);
 
   return (
     <ConfigContext.Provider value={{
