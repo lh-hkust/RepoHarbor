@@ -1,0 +1,6 @@
+{
+  "schema": "comet.selection.v2",
+  "workflow": "classic",
+  "change": "mui-design-system",
+  "branch": "comet/mui-design-system"
+}
