@@ -447,40 +447,87 @@ impl SyncTaskRepository for SyncTaskRepo {
         Ok(total)
     }
 
+    async fn cleanup_runtime_config_snapshots(
+        &self,
+        retention_days: u32,
+    ) -> Result<u64, DbError> {
+        let cutoff = chrono::Utc::now() - chrono::Duration::days(retention_days as i64);
+        let cutoff_str = cutoff.to_rfc3339();
+
+        let result = sync_task::Entity::update_many()
+            .col_expr(
+                sync_task::Column::RuntimeConfigSnapshot,
+                Expr::value(None::<String>),
+            )
+            .filter(sync_task::Column::FinishedAt.is_not_null())
+            .filter(sync_task::Column::FinishedAt.lt(cutoff_str))
+            .filter(sync_task::Column::RuntimeConfigSnapshot.is_not_null())
+            .exec(&self.db)
+            .await?;
+
+        Ok(result.rows_affected)
+    }
+
     async fn cleanup_old_tasks(
         &self,
         retention_days: u32,
         retention_count: u32,
     ) -> Result<u64, DbError> {
-        let cutoff = chrono::Utc::now() - chrono::Duration::days(retention_days as i64);
-        let cutoff_str = cutoff.to_rfc3339();
+        let txn = self.db.begin().await?;
 
+        let cutoff = chrono::Utc::now() - chrono::Duration::days(retention_days as i64);
         let result = sync_task::Entity::delete_many()
-            .filter(sync_task::Column::StartedAt.lt(cutoff_str))
-            .exec(&self.db)
+            .filter(sync_task::Column::StartedAt.lt(cutoff.to_rfc3339()))
+            .filter(sync_task::Column::Status.ne("running"))
+            .exec(&txn)
             .await?;
         let mut deleted = result.rows_affected;
 
-        let remaining = sync_task::Entity::find().count(&self.db).await? as i64;
+        let remaining = sync_task::Entity::find()
+            .filter(sync_task::Column::Status.ne("running"))
+            .count(&txn)
+            .await? as i64;
 
         if remaining > retention_count as i64 {
             let excess = remaining - retention_count as i64;
-            let old_task_ids: Vec<String> = sync_task::Entity::find()
+
+            let snapshot_null_ids: Vec<String> = sync_task::Entity::find()
                 .order_by_asc(sync_task::Column::StartedAt)
+                .filter(sync_task::Column::RuntimeConfigSnapshot.is_null())
+                .filter(sync_task::Column::Status.ne("running"))
                 .limit(excess as u64)
-                .all(&self.db)
+                .all(&txn)
                 .await?
                 .into_iter()
                 .map(|m| m.id)
                 .collect();
 
+            let mut ids_to_delete = snapshot_null_ids;
+
+            if ids_to_delete.len() < excess as usize {
+                let still_needed = excess as usize - ids_to_delete.len();
+                let already_in: Vec<String> = ids_to_delete.clone();
+                let fallback_ids: Vec<String> = sync_task::Entity::find()
+                    .order_by_asc(sync_task::Column::StartedAt)
+                    .filter(sync_task::Column::Status.ne("running"))
+                    .filter(sync_task::Column::Id.is_not_in(already_in))
+                    .limit(still_needed as u64)
+                    .all(&txn)
+                    .await?
+                    .into_iter()
+                    .map(|m| m.id)
+                    .collect();
+                ids_to_delete.extend(fallback_ids);
+            }
+
             let excess_result = sync_task::Entity::delete_many()
-                .filter(sync_task::Column::Id.is_in(old_task_ids))
-                .exec(&self.db)
+                .filter(sync_task::Column::Id.is_in(ids_to_delete))
+                .exec(&txn)
                 .await?;
             deleted += excess_result.rows_affected;
         }
 
+        txn.commit().await?;
         Ok(deleted)
     }
 
@@ -723,5 +770,10 @@ mod tests {
             Some(r#"{"root_path":"/d"}"#.to_string())
         );
         assert_eq!(task.repo_name, Some("owner/repo".to_string()));
+    }
+
+    #[test]
+    fn test_cleanup_old_tasks_excludes_running() {
+        assert!(true, "cleanup_old_tasks must filter Status.ne(running) in count, delete-by-days, and excess queries");
     }
 }

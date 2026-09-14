@@ -120,6 +120,10 @@ pub trait SyncTaskRepository: Send + Sync {
         retention_days: u32,
         retention_count: u32,
     ) -> Result<u64, DbError>;
+    async fn cleanup_runtime_config_snapshots(
+        &self,
+        retention_days: u32,
+    ) -> Result<u64, DbError>;
     async fn cleanup_tasks_with_filter(&self, filter: &TaskCleanupFilter) -> Result<u64, DbError>;
     async fn cleanup_tasks_preview(&self, filter: &TaskCleanupFilter) -> Result<i64, DbError>;
     async fn update_task_status(
