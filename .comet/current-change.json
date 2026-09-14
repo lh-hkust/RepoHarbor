@@ -1,6 +1,0 @@
-{
-  "schema": "comet.selection.v2",
-  "workflow": "classic",
-  "change": "storage-dashboard-perf-layout-fix",
-  "branch": "comet/storage-dashboard-ux-refinement"
-}
