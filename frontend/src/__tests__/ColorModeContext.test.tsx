@@ -146,4 +146,17 @@ describe('ColorModeContext', () => {
     });
     expect(api.updateSettings).toHaveBeenCalledWith({ theme: 'light' });
   });
+
+  it('should call api.updateSettings with font_size when setFontSize is invoked', () => {
+    vi.mocked(api.updateSettings).mockClear();
+    function TestComponent() {
+      const { setFontSize } = useColorMode();
+      return <button onClick={() => setFontSize('large')}>set-font-size</button>;
+    }
+    const { getByText } = renderWithTheme(<TestComponent />);
+    act(() => {
+      getByText('set-font-size').click();
+    });
+    expect(api.updateSettings).toHaveBeenCalledWith({ font_size: 'large' });
+  });
 });
