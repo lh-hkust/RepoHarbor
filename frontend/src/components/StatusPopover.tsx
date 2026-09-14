@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef, useLayoutEffect } from 'react';
+import { useState, useEffect } from 'react';
+import { Popover, Box, Typography, Chip } from '@mui/material';
 import { api } from '../api';
 import type { SyncItem } from '../domain';
 import { useConfig } from '../context/ConfigContext';
@@ -16,9 +17,6 @@ export function StatusPopover({ repoId, anchorRef, onClose, initialItems, onItem
   const [items, setItems] = useState<SyncItem[] | null>(initialItems ?? null);
   const [loading, setLoading] = useState(!initialItems);
   const [error, setError] = useState<string | null>(null);
-  const popoverRef = useRef<HTMLDivElement>(null);
-  const [position, setPosition] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
-  const [visible, setVisible] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -35,54 +33,7 @@ export function StatusPopover({ repoId, anchorRef, onClose, initialItems, onItem
     return () => { mounted = false; };
   }, [repoId]);
 
-  const updatePosition = () => {
-    if (anchorRef.current) {
-      const rect = anchorRef.current.getBoundingClientRect();
-      const popoverWidth = 320;
-      let left = rect.left;
-      if (left + popoverWidth > window.innerWidth) {
-        left = window.innerWidth - popoverWidth - 8;
-      }
-      let top = rect.bottom + 4;
-      if (top + 300 > window.innerHeight) {
-        top = rect.top - 304;
-      }
-      setPosition({ top, left });
-    }
-  };
-
-  useLayoutEffect(() => {
-    updatePosition();
-    setVisible(true);
-    const handleScroll = () => updatePosition();
-    window.addEventListener('scroll', handleScroll, true);
-    window.addEventListener('resize', handleScroll);
-    return () => {
-      window.removeEventListener('scroll', handleScroll, true);
-      window.removeEventListener('resize', handleScroll);
-    };
-  }, []);
-
-  useEffect(() => {
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') onClose();
-    }
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
-
-  useEffect(() => {
-    function handleClickOutside(e: MouseEvent) {
-      if (popoverRef.current && !popoverRef.current.contains(e.target as Node) &&
-          anchorRef.current && !anchorRef.current.contains(e.target as Node)) {
-        onClose();
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [onClose, anchorRef]);
-
-  const statusDot = (s: string | null) => s === 'success' ? 'success' : s === 'failed' ? 'failed' : s === 'pending' ? 'pending' : 'never';
+  const statusColor = (s: string | null) => s === 'success' ? 'success.main' : s === 'failed' ? 'error.main' : s === 'pending' ? 'warning.main' : 'text.disabled';
   const statusText = (s: string | null) => s === 'success' ? t('statusSuccess') : s === 'failed' ? t('statusFailed') : s === 'pending' ? t('statusPending') : t('statusNever');
   const typeText = (tp: string) => tp === 'source' ? t('source') : t('releases');
 
@@ -96,38 +47,47 @@ export function StatusPopover({ repoId, anchorRef, onClose, initialItems, onItem
   };
 
   return (
-    <div ref={popoverRef} className={`popover ${visible ? 'open' : ''}`} style={{ top: position.top, left: position.left, minWidth: '320px' }}>
-      <div className="popover-header">{t('syncHistory')}</div>
-      <div className="popover-body">
+    <Popover
+      open
+      anchorEl={anchorRef.current}
+      onClose={onClose}
+      anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+      transformOrigin={{ vertical: 'top', horizontal: 'left' }}
+      slotProps={{ paper: { sx: { width: 320 } } }}
+    >
+      <Box sx={{ p: 1.5, borderBottom: 1, borderColor: 'divider' }}>
+        <Typography variant="subtitle2">{t('syncHistory')}</Typography>
+      </Box>
+      <Box sx={{ p: 1.5, maxHeight: 300, overflowY: 'auto' }}>
         {loading ? (
-          <div className="text-secondary text-sm">{t('loading')}</div>
+          <Typography variant="body2" color="text.secondary">{t('loading')}</Typography>
         ) : error ? (
-          <div className="text-sm" style={{ color: 'var(--danger)' }}>{error}</div>
+          <Typography variant="body2" color="error">{error}</Typography>
         ) : items && items.length > 0 ? (
-          <div className="flex-col gap-1">
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
             {items.map((item) => (
-              <div key={item.id} className="flex-row justify-between text-sm">
-                <span className="flex-row gap-2">
-                  <span className={"badge-type " + item.item_type}>{typeText(item.item_type)}</span>
-                  <span>{item.branch || '-'}</span>
-                </span>
-                <span className="flex-row gap-1" role="group" aria-label={t('lastSynced')}>
-                  <span className={`status-dot ${statusDot(item.last_status)}`} />
-                  <span className="text-xs text-secondary">{statusText(item.last_status)}</span>
-                  <span className="text-xs text-tertiary">{formatTime(item.last_synced_at)}</span>
-                </span>
-              </div>
+              <Box key={item.id} sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                  <Chip size="small" label={typeText(item.item_type)} variant="outlined" />
+                  <Typography variant="body2">{item.branch || '-'}</Typography>
+                </Box>
+                <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }} role="group" aria-label={t('lastSynced')}>
+                  <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: statusColor(item.last_status) }} />
+                  <Typography variant="caption" color="text.secondary">{statusText(item.last_status)}</Typography>
+                  <Typography variant="caption" color="text.disabled">{formatTime(item.last_synced_at)}</Typography>
+                </Box>
+              </Box>
             ))}
-          </div>
+          </Box>
         ) : (
-          <div className="text-secondary text-sm">{t('noSyncItems')}</div>
+          <Typography variant="body2" color="text.secondary">{t('noSyncItems')}</Typography>
         )}
-      </div>
+      </Box>
       {items && items.length > 0 && (
-        <div className="popover-footer">
-          <span className="text-sm text-secondary">{items.length} {t('items')}</span>
-        </div>
+        <Box sx={{ p: 1, borderTop: 1, borderColor: 'divider' }}>
+          <Typography variant="body2" color="text.secondary">{items.length} {t('items')}</Typography>
+        </Box>
       )}
-    </div>
+    </Popover>
   );
 }
