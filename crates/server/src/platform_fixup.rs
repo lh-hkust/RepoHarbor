@@ -39,7 +39,7 @@ mod tests {
     use repoharbor_core::db::migration::Migrator;
     use repoharbor_core::db::repository::{
         ConfigRepo, DestinationRepo, DockRepo, GitRepoRepo, PlatformTokenRepo, SettingsRepo,
-        StorageSnapshotRepo, SyncItemRepo, SyncTaskRepo,
+        StorageSnapshotRepo, StorageStatsCacheRepo, SyncItemRepo, SyncTaskRepo,
     };
     use repoharbor_core::models::Settings;
     use repoharbor_core::platform::PlatformRegistry;
@@ -47,7 +47,7 @@ mod tests {
     use repoharbor_core::repository::{
         ConfigRepository, DestinationRepository, DockRepository, GitRepoRepository,
         PlatformTokenRepository, SettingsRepository, StorageSnapshotRepository,
-        SyncItemRepository, SyncTaskRepository,
+        StorageStatsCacheRepository, SyncItemRepository, SyncTaskRepository,
     };
     use repoharbor_core::task_manager::{InMemoryTaskManager, TaskManager};
     use sea_orm::{Database, DatabaseConnection, EntityTrait, Set};
@@ -72,6 +72,8 @@ mod tests {
         let settings_repo: Arc<dyn SettingsRepository> = Arc::new(SettingsRepo::new(db.clone()));
         let storage_snapshot_repo: Arc<dyn StorageSnapshotRepository> =
             Arc::new(StorageSnapshotRepo::new(db.clone()));
+        let storage_stats_cache_repo: Arc<dyn StorageStatsCacheRepository> =
+            Arc::new(StorageStatsCacheRepo::new(db.clone()));
         let platform_token_repo: Arc<dyn PlatformTokenRepository> =
             Arc::new(PlatformTokenRepo::new(db.clone()));
 
@@ -97,6 +99,7 @@ mod tests {
             auto_start: None,
             api_quota_threshold: 5,
             disk_space_threshold_gb: 1,
+            default_landing_page: None,
         };
 
         let settings_arc = Arc::new(RwLock::new(settings));
@@ -132,6 +135,7 @@ mod tests {
             destination_repo,
             settings_repo,
             storage_snapshot_repo,
+            storage_stats_cache_repo,
             preview_cache,
             settings: settings_arc,
             cache_dir,
