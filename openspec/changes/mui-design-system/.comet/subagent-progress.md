@@ -1,9 +1,9 @@
 # Subagent Progress Tracker
 
 ## Current Task
-**Task 33**: DiskUsageBar 迁移为 MUI LinearProgress (tasks.md 6.4)
+**Task 34**: Toast 迁移为 MUI Snackbar + Alert (tasks.md 6.5)
 **Status**: dispatching implementer
-**Base commit**: `42ec39c`
+**Base commit**: `5635268`
 
 ## Configuration
 - build_mode: subagent-driven-development
@@ -22,10 +22,11 @@
 - Task 30 (6.1): RepoToolbar MUI 组件 — DONE
 - Task 31 (6.2): InteractiveUrl MUI Link + Tooltip — DONE
 - Task 32 (6.3): InteractivePath MUI Button + Tooltip — DONE
+- Task 33 (6.4): DiskUsageBar MUI LinearProgress — DONE
 
 ## Task History
 | Task | Description | Implementer Commit | Reviewer Verdict | Checkoff Commit |
 |------|-------------|-------------------|------------------|-----------------|
-| 1-31 | Groups 1-6.2 | various | various | various |
-| 32 (6.3) | InteractivePath MUI Button + Tooltip | 42ec39c | APPROVED 14/14 | (pending) |
-| 33 (6.4) | DiskUsageBar MUI LinearProgress | (dispatching) | — | — |
+| 1-32 | Groups 1-6.3 | various | various | various |
+| 33 (6.4) | DiskUsageBar MUI LinearProgress | 5635268 | APPROVED 15/15 | (pending) |
+| 34 (6.5) | Toast MUI Snackbar + Alert | (dispatching) | — | — |
