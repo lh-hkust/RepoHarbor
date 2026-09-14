@@ -1,22 +1,44 @@
-# SDD Progress Ledger — repo-list-ux
+# SDD Progress Ledger — task-history-ux-optimization
 
 ## Tasks
 
-- [x] Task 1: Add paused field to SyncItem model and database (commit e4e5bbf, 3 tests pass)
-- [x] Task 2: Add aggregated fields to RepositoryListItem (commit f8350ac, 7 tests pass)
-- [x] Task 3: Add delete-preview endpoint and enhance cascade delete (commit c46e5a5, 1 test pass)
-- [x] Task 4: Update frontend types and API functions (commit f2dfbf7)
-- [x] Task 5: Add i18n keys (commit b247ac0, fixed duplicate storageProgramDataSize)
-- [x] Task 6: Create RepoToolbar component (commit 1ee8929)
-- [x] Task 7: Create StatusPopover and SizePopover components (commit 1ee8929)
-- [x] Task 8: Create RepoDeleteModal component (commit 37a82ef)
-- [x] Task 9: Create RepoRow component with hot zones and action buttons (commit 56d8b62, 131 lines)
-- [x] Task 10: Create RepoTable component (commit 5bcc121, 68 lines)
-- [x] Task 11: Refactor RepositoryView to use new components (commit ed997e2, 713 lines, down from 783)
-- [x] Task 12: Implement action button behaviors (commit ec82008, tsc + vite build pass)
-- [x] Task 13: Backend build verification (commit 98ecf0e, cargo build pass, 175+66 tests pass, 1 pre-existing env failure)
-- [x] Task 14: Frontend build verification (tsc 0 errors, vite build pass)
+- [x] Task 1: RuntimeConfigSnapshot + Settings Model Changes (commits 991c80a..46c3f7c, review clean, 180/180 tests pass)
+- [x] Task 2: Database Migrations (commits 46c3f7c..94c8365, review clean, 354/354 tests pass)
+- [x] Task 3: Entity Model + entity_to_sync_task Update (commits 94c8365..ebe6dd7, review clean, 1 test pass)
+- [x] Task 4: Error Classification Refactor (commits ebe6dd7..9477b82, review clean, 19 tests pass)
+- [x] Task 5: Snapshot Collection with Transaction (commits 9477b82..5b4c89a, review clean, 199/199 tests pass)
+- [x] Task 6: Layered Cleanup (commits 5b4c89a..52e924b, review clean, 200/200 tests pass)
+- [x] Task 7: API list_filtered Refactor (commits 52e924b..b359abc, review clean, 201/201 tests pass)
+- [x] Task 8: Frontend Dependencies + CSS + i18n (commits b359abc..15e50a8, review clean, tsc passes)
+- [x] Task 9: Frontend domain.ts Interface Update (commits 15e50a8..3344bcd, review clean, 2/2 tests pass)
+- [x] Task 10: Frontend Sub-Components (commits 3344bcd..b49a4ce, review clean, 5/5 tests pass)
+- [x] Task 11: Frontend TaskHistoryView Refactor (commits b49a4ce..698ff2b, review clean, 6/6 tests pass)
 
 ## Completed:
 
-All 14 tasks completed. Change archived on 2026-09-11.
+Task 4: complete (commits ebe6dd7..9477b82, review clean, 19 tests pass)
+Minor findings: (1) two exclusion tests don't exercise exclusions (plan-mandated), (2) dead arms in clone_with_message for GitError/Other (plan-mandated)
+
+Task 5: complete (commits 9477b82..5b4c89a, review clean, 199/199 tests pass)
+Minor findings: (1) dock-only fallback masks data integrity issues, (2) exclude_patterns deserialization swallows errors, (3) test coverage gap for create() transaction logic
+
+Task 6: complete (commits 5b4c89a..52e924b, review clean, 200/200 tests pass)
+Minor findings: none
+
+Task 7: complete (commits 52e924b..b359abc, review clean, 201/201 tests pass)
+Minor findings: none
+
+Task 8: complete (commits b359abc..15e50a8, review clean, tsc passes)
+Minor findings: none
+
+Task 9: complete (commits 15e50a8..3344bcd, review clean, 2/2 tests pass)
+Minor findings: (1) i18n key 'dockSnapshot' still used in TaskHistoryView.tsx:132 — outside Task 9 scope, will be fixed in Task 11
+
+Task 10: complete (commits 3344bcd..b49a4ce, review clean, 5/5 tests pass)
+Minor findings: none
+
+Task 11: complete (commits b49a4ce..698ff2b, review clean, 6/6 tests pass)
+Minor findings: none
+
+## All 11 tasks complete. Ready for whole-branch code review.
+## Full commit range: 991c80a..698ff2b

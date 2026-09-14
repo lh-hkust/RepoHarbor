@@ -420,8 +420,8 @@ mod tests {
             default_sync_frequency: None,
             scheduler_enabled: false,
             created_at: Utc::now(),
-            path_files_count: None,
             path_size: None,
+            path_files_count: None,
         }
     }
 
