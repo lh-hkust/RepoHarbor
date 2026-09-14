@@ -96,7 +96,7 @@ export function StatusPopover({ repoId, anchorRef, onClose, initialItems, onItem
   };
 
   return (
-    <div ref={popoverRef} className={`popover ${visible ? 'open' : ''}`} style={{ top: position.top, left: position.left, minWidth: '320px' }}>
+    <div ref={popoverRef} className={`popover ${visible ? 'open' : ''}`} style={{ top: position.top, left: position.left, minWidth: '320px' }} onClick={e => e.stopPropagation()}>
       <div className="popover-header">{t('syncHistory')}</div>
       <div className="popover-body">
         {loading ? (

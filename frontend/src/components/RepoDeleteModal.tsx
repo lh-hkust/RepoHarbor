@@ -55,7 +55,7 @@ export function RepoDeleteModal({ repo, onClose, onDeleted }: RepoDeleteModalPro
 
   return (
     <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget && !confirming) onClose(); }}>
-      <div className="modal">
+      <div className="modal" role="dialog" aria-modal="true" aria-label={t('confirmDelete')}>
         <h3 className="text-lg font-medium mb-4">{t('deleteRepository')}</h3>
         <p className="text-sm text-secondary mb-2">{repo.owner}/{repo.repo}</p>
         {loading ? (

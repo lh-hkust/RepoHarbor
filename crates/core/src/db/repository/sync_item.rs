@@ -4,6 +4,7 @@ use sea_orm::*;
 
 use crate::db::entity::dock;
 use crate::db::entity::sync_item;
+use crate::db::entity::sync_task;
 use crate::error::DbError;
 use crate::models::{ItemFilter, ItemPatch, NewSyncItem, ReleaseFilter, StorageBreakdown, SyncItem, DockStorageBreakdown, RepoStorageBreakdown, DockRepoStorageBreakdown, PlatformStorageBreakdown, TopRepoStorageBreakdown, RepoSummary};
 use crate::repository::SyncItemRepository;
@@ -519,14 +520,31 @@ impl SyncItemRepository for SyncItemRepo {
             .await?;
 
         let mut status_map: HashMap<String, Vec<Option<String>>> = HashMap::new();
+        let mut paused_map: HashMap<String, Vec<bool>> = HashMap::new();
+        let mut repo_item_ids: HashMap<String, Vec<String>> = HashMap::new();
         for row in &status_rows {
             if let Some(ref repo_id) = row.repo_id {
                 status_map
                     .entry(repo_id.clone())
                     .or_default()
                     .push(row.last_status.clone());
+                paused_map
+                    .entry(repo_id.clone())
+                    .or_default()
+                    .push(row.paused);
+                repo_item_ids
+                    .entry(repo_id.clone())
+                    .or_default()
+                    .push(row.id.clone());
             }
         }
+
+        let active_task_rows = sync_task::Entity::find()
+            .filter(sync_task::Column::Status.is_in(["running", "pending"]))
+            .all(&self.db)
+            .await?;
+        let active_item_ids: std::collections::HashSet<String> =
+            active_task_rows.iter().map(|t| t.sync_item_id.clone()).collect();
 
         let mut summaries = HashMap::new();
         for row in rows {
@@ -536,6 +554,10 @@ impl SyncItemRepository for SyncItemRepo {
                 row.dock_names.split(',').map(|s| s.to_string()).collect()
             };
             let statuses = status_map.remove(&row.repo_id).unwrap_or_default();
+            let paused_vals = paused_map.remove(&row.repo_id).unwrap_or_default();
+            let all_paused = !paused_vals.is_empty() && paused_vals.iter().all(|&p| p);
+            let item_ids = repo_item_ids.remove(&row.repo_id).unwrap_or_default();
+            let has_active_tasks = item_ids.iter().any(|id| active_item_ids.contains(id));
             summaries.insert(
                 row.repo_id.clone(),
                 RepoSummary {
@@ -544,6 +566,8 @@ impl SyncItemRepository for SyncItemRepo {
                     dock_names,
                     has_dirty_items: row.has_dirty_items != 0,
                     item_statuses: statuses,
+                    all_paused,
+                    has_active_tasks,
                 },
             );
         }
