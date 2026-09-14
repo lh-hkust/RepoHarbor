@@ -8,6 +8,7 @@ pub mod m20260909_platform_tokens;
 pub mod m20260910_dock_path_size;
 pub mod m20260911_paused;
 pub mod m20260912_rename_dock_snapshot;
+pub mod m20260912_storage_stats_cache;
 pub mod m20260913_add_repo_name;
 
 pub use m20250902_initial::M20250902Initial;
@@ -18,6 +19,7 @@ pub use m20260909_platform_tokens::M20260909PlatformTokens;
 pub use m20260910_dock_path_size::M20260910DockPathSize;
 pub use m20260911_paused::M20260911Paused;
 pub use m20260912_rename_dock_snapshot::M20260912RenameDockSnapshot;
+pub use m20260912_storage_stats_cache::M20260912StorageStatsCache;
 pub use m20260913_add_repo_name::M20260913AddRepoName;
 
 use sea_orm_migration::prelude::*;
@@ -35,6 +37,7 @@ impl MigratorTrait for Migrator {
             Box::new(M20260910DockPathSize),
             Box::new(M20260911Paused),
             Box::new(M20260912RenameDockSnapshot),
+            Box::new(M20260912StorageStatsCache),
             Box::new(M20260913AddRepoName),
         ]
     }

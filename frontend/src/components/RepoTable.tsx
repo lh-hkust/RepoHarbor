@@ -17,61 +17,66 @@ interface RepoTableProps {
   onDragEnd?: () => void;
 }
 
-const columns: { key: SortColumn; labelKey: 'repo' | 'dock' | 'syncStatus' | 'size' }[] = [
-  { key: 'name', labelKey: 'repo' },
-  { key: 'dock', labelKey: 'dock' },
-  { key: 'status', labelKey: 'syncStatus' },
-  { key: 'size', labelKey: 'size' },
+const columns: { key: SortColumn; labelKey: 'repo' | 'dock' | 'syncStatus' | 'size'; width: string }[] = [
+  { key: 'name', labelKey: 'repo', width: '30%' },
+  { key: 'dock', labelKey: 'dock', width: '14%' },
+  { key: 'status', labelKey: 'syncStatus', width: '16%' },
+  { key: 'size', labelKey: 'size', width: '14%' },
 ];
 
 export function RepoTable({ repos, sortBy, sortOrder, onSort, onOpenDrawer, onAction, getHasActiveTasks, getIsPaused, onDragStart, onDragEnd }: RepoTableProps) {
   const { t } = useConfig();
 
   return (
-    <table className="repo-table">
-      <thead>
-        <tr>
-          {columns.map((col) => (
-            <th
-              key={col.key}
-              onClick={() => onSort(col.key)}
-              style={{ cursor: 'pointer', position: 'sticky', top: 0, zIndex: 10, background: 'var(--bg-secondary, white)' }}
-            >
-              {t(col.labelKey)}
-              {sortBy === col.key && (sortOrder === 'asc' ? ' ▲' : ' ▼')}
-            </th>
-          ))}
-          <th style={{ position: 'sticky', top: 0, zIndex: 10, background: 'var(--bg-secondary, white)' }}>
-            {t('actions')}
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        {repos.length === 0 ? (
+    <div className="repo-table-wrapper">
+      <table className="repo-table">
+        <thead>
           <tr>
-            <td colSpan={5} style={{ textAlign: 'center', padding: '2rem' }}>
-              <div className="empty-state">
-                <div className="empty-state-title">{t('noRepos')}</div>
-                <div className="empty-state-hint">{t('noReposHint')}</div>
-              </div>
-            </td>
+            {columns.map((col) => (
+              <th
+                key={col.key}
+                tabIndex={0}
+                onClick={() => onSort(col.key)}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSort(col.key); } }}
+                className={"sort-header" + (sortBy === col.key ? " sorted" : "")}
+                style={{ width: col.width }}
+              >
+                <span>{t(col.labelKey)}</span>
+                <span className="sort-indicator">{sortBy === col.key ? (sortOrder === 'asc' ? '▲' : '▼') : '▲▼'}</span>
+              </th>
+            ))}
+            <th className="sort-header" style={{ width: '26%' }}>
+              {t('actions')}
+            </th>
           </tr>
-        ) : (
-          repos.map((repo) => (
-            <RepoRow
-              key={repo.id}
-              repo={repo}
-              onOpenDrawer={onOpenDrawer}
-              onAction={onAction}
-              hasActiveTasks={getHasActiveTasks(repo.id)}
-              isPaused={getIsPaused(repo.id)}
-              draggable={!!onDragStart}
-              onDragStart={onDragStart?.(repo.id)}
-              onDragEnd={onDragEnd}
-            />
-          ))
-        )}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {repos.length === 0 ? (
+            <tr>
+              <td colSpan={5} style={{ textAlign: 'center', padding: '2rem' }}>
+                <div className="empty-state">
+                  <div className="empty-state-title">{t('noRepos')}</div>
+                  <div className="empty-state-hint">{t('noReposHint')}</div>
+                </div>
+              </td>
+            </tr>
+          ) : (
+            repos.map((repo) => (
+              <RepoRow
+                key={repo.id}
+                repo={repo}
+                onOpenDrawer={onOpenDrawer}
+                onAction={onAction}
+                hasActiveTasks={getHasActiveTasks(repo.id)}
+                isPaused={getIsPaused(repo.id)}
+                draggable={!!onDragStart}
+                onDragStart={onDragStart?.(repo.id)}
+                onDragEnd={onDragEnd}
+              />
+            ))
+          )}
+        </tbody>
+      </table>
+    </div>
   );
 }
