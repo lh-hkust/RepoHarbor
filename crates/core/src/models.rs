@@ -668,6 +668,25 @@ pub struct StorageSnapshot {
     pub created_at: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct StorageStatsCache {
+    pub cache_size: i64,
+    pub program_data_size: i64,
+    pub source_size: i64,
+    pub release_size: i64,
+    pub sync_items_size: i64,
+    pub dock_path_size: i64,
+    pub total_docks: i32,
+    pub total_repos: i32,
+    pub total_sync_items: i64,
+    pub disk_total_bytes: i64,
+    pub disk_used_bytes: i64,
+    pub disk_available_bytes: i64,
+    pub data_dir_path: String,
+    pub cache_dir_path: String,
+    pub collected_at: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PlatformStorageBreakdown {
     pub platform: String,
