@@ -2,12 +2,16 @@ import { NavLink, useLocation } from 'react-router-dom';
 import { useConfig } from '../context/ConfigContext';
 import { useColorMode } from '../context/ColorModeContext';
 import { api } from '../api';
+import { Drawer, List, ListItem, ListItemButton, ListItemIcon, ListItemText, IconButton, Tooltip, Box, Typography } from '@mui/material';
+import SvgIcon from '@mui/material/SvgIcon';
+import { useState } from 'react';
 
 export function Sidebar() {
   const { t, lang, setLang, docks, refresh, schedulerStatus, refreshScheduler } = useConfig();
   const { toggleColorMode, colorMode } = useColorMode();
   const location = useLocation();
   const isReposRoute = location.pathname.startsWith('/repositories');
+  const [dragOverDockId, setDragOverDockId] = useState<string | null>(null);
 
   const handleToggleScheduler = async () => {
     if (!schedulerStatus) return;
@@ -19,16 +23,19 @@ export function Sidebar() {
 
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
-    e.currentTarget.classList.add('drag-over');
   };
 
-  const handleDragLeave = (e: React.DragEvent) => {
-    e.currentTarget.classList.remove('drag-over');
+  const handleDragEnter = (dockId: string) => {
+    setDragOverDockId(dockId);
+  };
+
+  const handleDragLeave = () => {
+    setDragOverDockId(null);
   };
 
   const handleDrop = async (e: React.DragEvent, dockId: string) => {
     e.preventDefault();
-    e.currentTarget.classList.remove('drag-over');
+    setDragOverDockId(null);
     const repoId = e.dataTransfer.getData('text/repo-id');
     if (!repoId) return;
     try {
@@ -45,80 +52,145 @@ export function Sidebar() {
   };
 
   return (
-    <aside className="sidebar">
-      <div className="sidebar-header">
-        <div className="flex-col" style={{ gap: '0' }}>
-          <span className="sidebar-logo">{t('appName')}</span>
-          <span className="sidebar-tagline">{t('appTagline')}</span>
-        </div>
-      </div>
+    <Drawer
+      variant="permanent"
+      sx={{
+        width: 240,
+        flexShrink: 0,
+        '& .MuiDrawer-paper': {
+          width: 240,
+          boxSizing: 'border-box',
+        },
+      }}
+    >
+      <Box sx={{ p: 2 }}>
+        <Typography variant="h6">{t('appName')}</Typography>
+        <Typography variant="caption" color="text.secondary">{t('appTagline')}</Typography>
+      </Box>
 
-      <nav className="sidebar-nav">
-        <NavLink to="/dashboard" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-          <svg className="nav-icon" viewBox="0 0 16 16" fill="currentColor">
-            <path d="M1 3.5A1.5 1.5 0 012.5 2h11A1.5 1.5 0 0115 3.5v9a1.5 1.5 0 01-1.5 1.5h-11A1.5 1.5 0 011 12.5v-9zm1.5 0v9h11v-9h-11zM3 5h3v3H3V5zm0 4h3v3H3V9zm4 0h6v3H7V9zm0-4h6v3H7V5z" />
-          </svg>
-          {t('navDashboard')}
-        </NavLink>
-        <NavLink to="/repositories" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-          <svg className="nav-icon" viewBox="0 0 16 16" fill="currentColor">
-            <path d="M2 2.5A2.5 2.5 0 014.5 0h7A2.5 2.5 0 0114 2.5v11.25a.75.75 0 01-1.05.68L8 12.5l-4.95 1.93A.75.75 0 012 13.75V2.5z" />
-          </svg>
-          {t('navRepositories')}
-        </NavLink>
-        <NavLink to="/tasks" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-          <svg className="nav-icon" viewBox="0 0 16 16" fill="currentColor">
-            <path d="M1.5 8a6.5 6.5 0 1113 0 6.5 6.5 0 01-13 0zM8 3a5 5 0 100 10A5 5 0 008 3z" />
-            <path d="M7.25 1.5h1.5v3h-1.5v-3zM7.25 11.5h1.5v3h-1.5v-3zM1.5 7.25h3v1.5h-3v-1.5zM11.5 7.25h3v1.5h-3v-1.5z" />
-          </svg>
-          {t('navTasks')}
-        </NavLink>
-        <NavLink to="/settings" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-          <svg className="nav-icon" viewBox="0 0 16 16" fill="currentColor">
-            <path d="M8 4.754a3.246 3.246 0 100 6.492 3.246 3.246 0 000-6.492zM5.754 8a2.246 2.246 0 114.492 0 2.246 2.246 0 01-4.492 0z" />
-            <path d="M9.796 1.343c-.527-1.79-3.065-1.79-3.592 0l-.094.319a.873.873 0 01-1.255.52l-.292-.16c-1.64-.892-3.43.902-2.54 2.541l.159.292a.873.873 0 01-.52 1.255l-.319.094c-1.79.527-1.79 3.065 0 3.592l.319.094a.873.873 0 01.52 1.255l-.16.292c-.892 1.64.902 3.43 2.541 2.54l.292-.159a.873.873 0 011.255.52l.094.319c.527 1.79 3.065 1.79 3.592 0l.094-.319a.873.873 0 011.255-.52l.292.16c1.64.892 3.43-.902 2.54-2.541l-.159-.292a.873.873 0 01.52-1.255l.319-.094c1.79-.527 1.79-3.065 0-3.592l-.319-.094a.873.873 0 01-.52-1.255l.16-.292c.892-1.64-.902-3.43-2.541-2.54l-.292.159a.873.873 0 01-1.255-.52l-.094-.319z" />
-          </svg>
-          {t('navSettings')}
-        </NavLink>
+      <List>
+        <ListItem disablePadding>
+          <ListItemButton
+            component={NavLink}
+            to="/dashboard"
+            sx={{ '&.active': { bgcolor: 'action.selected' } }}
+          >
+            <ListItemIcon>
+              <SvgIcon fontSize="small" viewBox="0 0 16 16">
+                <path d="M1 3.5A1.5 1.5 0 012.5 2h11A1.5 1.5 0 0115 3.5v9a1.5 1.5 0 01-1.5 1.5h-11A1.5 1.5 0 011 12.5v-9zm1.5 0v9h11v-9h-11zM3 5h3v3H3V5zm0 4h3v3H3V9zm4 0h6v3H7V9zm0-4h6v3H7V5z" />
+              </SvgIcon>
+            </ListItemIcon>
+            <ListItemText primary={t('navDashboard')} />
+          </ListItemButton>
+        </ListItem>
+        <ListItem disablePadding>
+          <ListItemButton
+            component={NavLink}
+            to="/repositories"
+            sx={{ '&.active': { bgcolor: 'action.selected' } }}
+          >
+            <ListItemIcon>
+              <SvgIcon fontSize="small" viewBox="0 0 16 16">
+                <path d="M2 2.5A2.5 2.5 0 014.5 0h7A2.5 2.5 0 0114 2.5v11.25a.75.75 0 01-1.05.68L8 12.5l-4.95 1.93A.75.75 0 012 13.75V2.5z" />
+              </SvgIcon>
+            </ListItemIcon>
+            <ListItemText primary={t('navRepositories')} />
+          </ListItemButton>
+        </ListItem>
+        <ListItem disablePadding>
+          <ListItemButton
+            component={NavLink}
+            to="/tasks"
+            sx={{ '&.active': { bgcolor: 'action.selected' } }}
+          >
+            <ListItemIcon>
+              <SvgIcon fontSize="small" viewBox="0 0 16 16">
+                <path d="M1.5 8a6.5 6.5 0 1113 0 6.5 6.5 0 01-13 0zM8 3a5 5 0 100 10A5 5 0 008 3z" />
+                <path d="M7.25 1.5h1.5v3h-1.5v-3zM7.25 11.5h1.5v3h-1.5v-3zM1.5 7.25h3v1.5h-3v-1.5zM11.5 7.25h3v1.5h-3v-1.5z" />
+              </SvgIcon>
+            </ListItemIcon>
+            <ListItemText primary={t('navTasks')} />
+          </ListItemButton>
+        </ListItem>
+        <ListItem disablePadding>
+          <ListItemButton
+            component={NavLink}
+            to="/settings"
+            sx={{ '&.active': { bgcolor: 'action.selected' } }}
+          >
+            <ListItemIcon>
+              <SvgIcon fontSize="small" viewBox="0 0 16 16">
+                <path d="M8 4.754a3.246 3.246 0 100 6.492 3.246 3.246 0 000-6.492zM5.754 8a2.246 2.246 0 114.492 0 2.246 2.246 0 01-4.492 0z" />
+                <path d="M9.796 1.343c-.527-1.79-3.065-1.79-3.592 0l-.094.319a.873.873 0 01-1.255.52l-.292-.16c-1.64-.892-3.43.902-2.54 2.541l.159.292a.873.873 0 01-.52 1.255l-.319.094c-1.79.527-1.79 3.065 0 3.592l.319.094a.873.873 0 01.52 1.255l-.16.292c-.892 1.64.902 3.43 2.541 2.54l.292-.159a.873.873 0 011.255.52l.094.319c.527 1.79 3.065 1.79 3.592 0l.094-.319a.873.873 0 011.255-.52l.292.16c1.64.892 3.43-.902 2.54-2.541l-.159-.292a.873.873 0 01.52-1.255l.319-.094c1.79-.527 1.79-3.065 0-3.592l-.319-.094a.873.873 0 01-.52-1.255l.16-.292c.892-1.64-.902-3.43-2.541-2.54l-.292.159a.873.873 0 01-1.255-.52l-.094-.319z" />
+              </SvgIcon>
+            </ListItemIcon>
+            <ListItemText primary={t('navSettings')} />
+          </ListItemButton>
+        </ListItem>
 
         {isReposRoute && docks.length > 0 && (
-          <div className="sidebar-docks">
-            <div className="sidebar-docks-title">{t('docksSection')}</div>
-            {docks.map(d => (
-              <button
-                key={d.id}
-                type="button"
-                className="dock-drop-zone nav-item"
-                onDragOver={handleDragOver}
-                onDragLeave={handleDragLeave}
-                onDrop={e => handleDrop(e, d.id)}
-              >
-                {d.name}
-              </button>
-            ))}
-          </div>
+          <Box sx={{ mt: 2 }}>
+            <Typography variant="overline" color="text.secondary">{t('docksSection')}</Typography>
+            <List>
+              {docks.map(d => (
+                <ListItem
+                  key={d.id}
+                  disablePadding
+                  draggable
+                  onDragOver={handleDragOver}
+                  onDragEnter={() => handleDragEnter(d.id)}
+                  onDragLeave={handleDragLeave}
+                  onDrop={(e) => handleDrop(e, d.id)}
+                  sx={{
+                    ...(dragOverDockId === d.id && { bgcolor: 'action.selected' }),
+                  }}
+                >
+                  <ListItemButton>{d.name}</ListItemButton>
+                </ListItem>
+              ))}
+            </List>
+          </Box>
         )}
-      </nav>
+      </List>
 
-      <div className="sidebar-footer">
+      <Box sx={{ p: 2, mt: 'auto' }}>
         {schedulerStatus && (
-          <button className="nav-item" style={{ padding: '4px 8px', fontSize: 'var(--font-size-xs)', gap: 'var(--space-1)' }} onClick={handleToggleScheduler} title={schedulerStatus.enabled ? t('schedulerRunning') : t('schedulerPaused')}>
-            <span className={`status-dot ${schedulerStatus.enabled ? 'success' : ''}`} style={{ width: '8px', height: '8px', minWidth: '8px' }} />
-            <span>{t('schedulerItemsScheduled').replace('{count}', String(schedulerStatus.items_with_schedule))}</span>
-          </button>
+          <ListItem disablePadding>
+            <ListItemButton
+              onClick={handleToggleScheduler}
+              sx={{ gap: 1 }}
+            >
+              <Box
+                sx={{
+                  width: 8,
+                  height: 8,
+                  minWidth: 8,
+                  borderRadius: '50%',
+                  bgcolor: schedulerStatus.enabled ? 'success.main' : 'text.disabled',
+                }}
+              />
+              <Typography variant="caption">
+                {t('schedulerItemsScheduled').replace('{count}', String(schedulerStatus.items_with_schedule))}
+              </Typography>
+            </ListItemButton>
+          </ListItem>
         )}
-        <button className="lang-toggle" onClick={() => setLang(lang === 'en' ? 'zh' : 'en')} title={lang === 'en' ? t('switchToChinese') : t('switchToEnglish')}>
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" style={{ flexShrink: 0 }}>
-            <path d="M8 0a8 8 0 100 16A8 8 0 008 0zM1.5 8a6.5 6.5 0 1113 0 6.5 6.5 0 01-13 0z" />
-            <path d="M8 1.5c-1.7 0-3.2 2.3-3.5 5.5h7C11.2 3.8 9.7 1.5 8 1.5zm-3.5 7c.3 3.2 1.8 5.5 3.5 5.5s3.2-2.3 3.5-5.5h-7z" />
-            <path d="M1.5 8h13M8 1.5v13" fill="none" stroke="currentColor" strokeWidth="1" />
-          </svg>
-          {lang === 'en' ? '中' : 'EN'}
-        </button>
-        <button className="theme-toggle" onClick={toggleColorMode} title={t('theme')}>
-          {colorMode === 'dark' ? '☀' : '☾'}
-        </button>
-      </div>
-    </aside>
+        <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
+          <IconButton
+            size="small"
+            onClick={() => setLang(lang === 'en' ? 'zh' : 'en')}
+          >
+            <Tooltip title={lang === 'en' ? t('switchToChinese') : t('switchToEnglish')}>
+              <Typography variant="caption">{lang === 'en' ? '中' : 'EN'}</Typography>
+            </Tooltip>
+          </IconButton>
+          <IconButton size="small" onClick={toggleColorMode}>
+            <Tooltip title={t('theme')}>
+              <Typography variant="caption">{colorMode === 'dark' ? '☀' : '☾'}</Typography>
+            </Tooltip>
+          </IconButton>
+        </Box>
+      </Box>
+    </Drawer>
   );
 }
