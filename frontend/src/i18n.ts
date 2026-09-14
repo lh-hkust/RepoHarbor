@@ -405,6 +405,7 @@ export const translations = {
     allSizes: 'All',
     storageNoDocksHint: 'Create a dock to see storage statistics',
     storageOverview: 'Storage Overview',
+    storageKeyStats: 'Key Stats',
     storageDiskUsage: 'Disk Usage',
     storageCacheDir: 'Cache Directory',
     storageCacheHint: 'Git sync cache — temporary clones stored during repository synchronization. Auto-cleaned after sync completes.',
@@ -413,6 +414,8 @@ export const translations = {
     storageUsed: 'Used',
     storagePath: 'Path',
     storageRefresh: 'Refresh',
+    storageDataFresh: 'Data is fresh',
+    storageLastSnapshot: 'Last snapshot',
     storageItems: 'Items',
     storageFiles: 'Files',
 
@@ -947,6 +950,7 @@ export const translations = {
     allSizes: '全部',
     storageNoDocksHint: '创建 Dock 以查看存储统计',
     storageOverview: '存储概览',
+    storageKeyStats: '关键统计',
     storageDiskUsage: '磁盘使用',
     storageCacheDir: '缓存目录',
     storageCacheHint: 'Git 同步缓存——同步期间产生的临时克隆副本，同步完成后自动清理。',
@@ -955,6 +959,8 @@ export const translations = {
     storageUsed: '已用',
     storagePath: '路径',
     storageRefresh: '刷新',
+    storageDataFresh: '数据最新',
+    storageLastSnapshot: '最近快照',
     storageItems: '项目',
     storageFiles: '文件',
 
