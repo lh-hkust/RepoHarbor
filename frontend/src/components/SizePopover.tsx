@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useLayoutEffect } from 'react';
 import { api } from '../api';
 import type { SyncItem } from '../domain';
 import { useConfig } from '../context/ConfigContext';
@@ -16,8 +16,10 @@ export function SizePopover({ repoId, anchorRef, onClose, initialItems, onItemsL
   const { t } = useConfig();
   const [items, setItems] = useState<SyncItem[] | null>(initialItems ?? null);
   const [loading, setLoading] = useState(!initialItems);
+  const [error, setError] = useState<string | null>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
+  const [visible, setVisible] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -26,11 +28,15 @@ export function SizePopover({ repoId, anchorRef, onClose, initialItems, onItemsL
       setItems(data);
       setLoading(false);
       onItemsLoaded?.(data);
-    }).catch(() => { if (mounted) setLoading(false); });
+    }).catch((e) => {
+      if (!mounted) return;
+      setError(e instanceof Error ? e.message : t('loadFailed'));
+      setLoading(false);
+    });
     return () => { mounted = false; };
   }, [repoId]);
 
-  useEffect(() => {
+  const updatePosition = () => {
     if (anchorRef.current) {
       const rect = anchorRef.current.getBoundingClientRect();
       const popoverWidth = 320;
@@ -44,7 +50,19 @@ export function SizePopover({ repoId, anchorRef, onClose, initialItems, onItemsL
       }
       setPosition({ top, left });
     }
-  }, [anchorRef]);
+  };
+
+  useLayoutEffect(() => {
+    updatePosition();
+    setVisible(true);
+    const handleScroll = () => updatePosition();
+    window.addEventListener('scroll', handleScroll, true);
+    window.addEventListener('resize', handleScroll);
+    return () => {
+      window.removeEventListener('scroll', handleScroll, true);
+      window.removeEventListener('resize', handleScroll);
+    };
+  }, []);
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -69,22 +87,30 @@ export function SizePopover({ repoId, anchorRef, onClose, initialItems, onItemsL
   const typeText = (tp: string) => tp === 'source' ? t('source') : t('releases');
 
   return (
-    <div ref={popoverRef} className="popover open" style={{ top: position.top, left: position.left, minWidth: '320px' }}>
+    <div ref={popoverRef} className={`popover ${visible ? 'open' : ''}`} style={{ top: position.top, left: position.left, minWidth: '320px' }}>
       <div className="popover-header">{t('sizeBreakdown')}</div>
       <div className="popover-body">
         {loading ? (
           <div className="text-secondary text-sm">{t('loading')}</div>
+        ) : error ? (
+          <div className="text-sm" style={{ color: 'var(--danger)' }}>{error}</div>
         ) : items && items.length > 0 ? (
           <div className="flex-col gap-1">
-            {items.map((item) => (
-              <div key={item.id} className="flex-row justify-between text-sm">
-                <span className="flex-row gap-2">
-                  <span className={"badge-type " + item.item_type}>{typeText(item.item_type)}</span>
-                  <span>{item.branch || '-'}</span>
-                </span>
-                <span className="text-secondary">{formatSize(item.storage_size)}</span>
-              </div>
-            ))}
+            {items.map((item) => {
+              const pct = total > 0 ? (item.storage_size / total * 100).toFixed(1) : '0.0';
+              return (
+                <div key={item.id} className="flex-row justify-between text-sm">
+                  <span className="flex-row gap-2">
+                    <span className={"badge-type " + item.item_type}>{typeText(item.item_type)}</span>
+                    <span>{item.branch || '-'}</span>
+                  </span>
+                  <span className="flex-row gap-2" role="group" aria-label={t('size')}>
+                    <span className="text-secondary">{formatSize(item.storage_size)}</span>
+                    <span className="text-xs text-tertiary">{pct}%</span>
+                  </span>
+                </div>
+              );
+            })}
           </div>
         ) : (
           <div className="text-secondary text-sm">{t('noSyncItems')}</div>
