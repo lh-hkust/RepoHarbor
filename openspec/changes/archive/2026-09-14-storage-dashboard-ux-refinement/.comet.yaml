@@ -19,11 +19,11 @@ verification_report: docs/superpowers/reports/2026-09-11-storage-dashboard-ux-re
 branch_status: pending
 created_at: 2026-09-10
 verified_at: 2026-09-10
-archive_confirmation: pending
-archived: false
-bound_branch: comet/storage-dashboard-ux-refinement
+archive_confirmation: confirmed
+archived: true
+bound_branch: main
 direct_override: null
-handoff_context: openspec/changes/storage-dashboard-ux-refinement/.comet/handoff/design-context.json
+handoff_context: openspec/changes/archive/2026-09-14-storage-dashboard-ux-refinement/.comet/handoff/design-context.json
 handoff_hash: e19b215ad1b054c2405b712e714bdd035d0f54c966c2eef4d12c5ba5a6f2d286
 classic_profile: full
 classic_migration: 1
