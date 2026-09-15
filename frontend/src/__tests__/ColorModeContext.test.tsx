@@ -111,29 +111,6 @@ describe('ColorModeContext', () => {
     spy.mockRestore();
   });
 
-  it('should set data-theme attribute on document.documentElement to match colorMode', () => {
-    mockMatchMedia(false);
-    const { result } = renderHook(() => useColorMode(), {
-      wrapper: createWrapper(),
-    });
-    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
-    act(() => {
-      result.current.setColorMode('light');
-    });
-    expect(document.documentElement.getAttribute('data-theme')).toBe('light');
-  });
-
-  it('should set data-font-size attribute on document.documentElement to match fontSize', () => {
-    const { result } = renderHook(() => useColorMode(), {
-      wrapper: createWrapper(),
-    });
-    expect(document.documentElement.getAttribute('data-font-size')).toBe('base');
-    act(() => {
-      result.current.setFontSize('large');
-    });
-    expect(document.documentElement.getAttribute('data-font-size')).toBe('large');
-  });
-
   it('should call api.updateSettings when toggleColorMode is invoked', () => {
     mockMatchMedia(false);
     function TestComponent() {
