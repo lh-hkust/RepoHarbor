@@ -1,11 +1,8 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { screen } from '@testing-library/react';
 import { renderWithTheme } from '../test-utils';
-// @ts-expect-error - Node.js module available in vitest runtime
 import { readFileSync } from 'node:fs';
-// @ts-expect-error - Node.js module available in vitest runtime
 import { resolve, dirname } from 'node:path';
-// @ts-expect-error - Node.js module available in vitest runtime
 import { fileURLToPath } from 'node:url';
 
 function mockMatchMedia(prefersLight: boolean = false) {

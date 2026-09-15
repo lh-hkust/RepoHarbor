@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-// @ts-expect-error - importing source for static analysis
 const source = readFileSync(join(__dirname, '..', 'components', 'StorageStatsView.tsx'), 'utf-8');
 
 describe('StorageStatsView MUI migration', () => {
