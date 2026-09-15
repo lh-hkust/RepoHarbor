@@ -135,6 +135,7 @@ pub async fn get_storage_stats(
         .map_err(|e| ApiError::Internal(format!("failed to read stats cache: {e}")))?;
 
     let docks = state.dock_repo.list().await?;
+    let repos = state.git_repo.list().await?;
     let sync_item_repo = state.sync_item_repo.clone();
     let dock_repo = state.dock_repo.clone();
 
@@ -228,18 +229,15 @@ pub async fn get_storage_stats(
 
     let response = StorageStatsResponse {
         total_docks: dock_stats_list.len(),
-        total_repos: cache.as_ref().map(|c| c.total_repos as usize).unwrap_or(0),
+        total_repos: repos.len(),
         total_sync_items,
         dock_path_size: DockPathSize { files_count: total_files, total_size },
-        sync_items_size: match &cache {
-            Some(c) => SyncItemsSize {
-                total: c.sync_items_size,
-                source_size: c.source_size,
-                release_size: c.release_size,
-                source_count: global_breakdown.source_count,
-                release_count: global_breakdown.release_count,
-            },
-            None => SyncItemsSize { total: 0, source_size: 0, release_size: 0, source_count: 0, release_count: 0 },
+        sync_items_size: SyncItemsSize {
+            total: global_breakdown.source_size + global_breakdown.release_size,
+            source_size: global_breakdown.source_size,
+            release_size: global_breakdown.release_size,
+            source_count: global_breakdown.source_count,
+            release_count: global_breakdown.release_count,
         },
         cache_size,
         docks: dock_stats_list,
@@ -272,48 +270,52 @@ pub async fn get_storage_overview(
 ) -> Result<Json<StorageOverviewResponse>, ApiError> {
     let cache = state.storage_stats_cache_repo.get_latest().await?;
 
-    let response = match cache {
-        Some(c) => {
-            let snapshot_age = chrono::NaiveDateTime::parse_from_str(&c.collected_at, "%Y-%m-%d %H:%M:%S")
-                .ok()
-                .map(|dt| {
-                    let now = chrono::Utc::now();
-                    let dt_utc = dt.and_utc();
-                    (now - dt_utc).num_seconds().max(0) as u64
-                });
+    let docks = state.dock_repo.list().await?;
+    let repos = state.git_repo.list().await?;
+    let mut total_sync_items = 0i64;
+    for d in &docks {
+        total_sync_items += state.sync_item_repo.count_by_dock(&d.id).await.unwrap_or(0);
+    }
 
-            StorageOverviewResponse {
-                total_docks: c.total_docks as usize,
-                total_repos: c.total_repos as usize,
-                total_sync_items: c.total_sync_items,
-                program_data_size: c.program_data_size as u64,
-                cache_size: c.cache_size as u64,
-                disk_total_bytes: c.disk_total_bytes as u64,
-                disk_used_bytes: c.disk_used_bytes as u64,
-                disk_available_bytes: c.disk_available_bytes as u64,
-                data_source: "snapshot".to_string(),
-                data_dir_path: c.data_dir_path,
-                cache_dir_path: c.cache_dir_path,
-                last_snapshot_at: Some(c.collected_at),
-                snapshot_age_seconds: snapshot_age,
-            }
+    let response = if let Some(c) = cache {
+        let snapshot_age = chrono::NaiveDateTime::parse_from_str(&c.collected_at, "%Y-%m-%d %H:%M:%S")
+            .ok()
+            .map(|dt| {
+                let now = chrono::Utc::now();
+                let dt_utc = dt.and_utc();
+                (now - dt_utc).num_seconds().max(0) as u64
+            });
+
+        StorageOverviewResponse {
+            total_docks: docks.len(),
+            total_repos: repos.len(),
+            total_sync_items,
+            program_data_size: c.program_data_size as u64,
+            cache_size: c.cache_size as u64,
+            disk_total_bytes: c.disk_total_bytes as u64,
+            disk_used_bytes: c.disk_used_bytes as u64,
+            disk_available_bytes: c.disk_available_bytes as u64,
+            data_source: "snapshot".to_string(),
+            data_dir_path: c.data_dir_path,
+            cache_dir_path: c.cache_dir_path,
+            last_snapshot_at: Some(c.collected_at),
+            snapshot_age_seconds: snapshot_age,
         }
-        None => {
-            StorageOverviewResponse {
-                total_docks: 0,
-                total_repos: 0,
-                total_sync_items: 0,
-                program_data_size: 0,
-                cache_size: 0,
-                disk_total_bytes: 0,
-                disk_used_bytes: 0,
-                disk_available_bytes: 0,
-                data_source: "empty".to_string(),
-                data_dir_path: state.data_dir.to_string_lossy().to_string(),
-                cache_dir_path: state.cache_dir.to_string_lossy().to_string(),
-                last_snapshot_at: None,
-                snapshot_age_seconds: None,
-            }
+    } else {
+        StorageOverviewResponse {
+            total_docks: docks.len(),
+            total_repos: repos.len(),
+            total_sync_items,
+            program_data_size: 0,
+            cache_size: 0,
+            disk_total_bytes: 0,
+            disk_used_bytes: 0,
+            disk_available_bytes: 0,
+            data_source: "empty".to_string(),
+            data_dir_path: state.data_dir.to_string_lossy().to_string(),
+            cache_dir_path: state.cache_dir.to_string_lossy().to_string(),
+            last_snapshot_at: None,
+            snapshot_age_seconds: None,
         }
     };
 
