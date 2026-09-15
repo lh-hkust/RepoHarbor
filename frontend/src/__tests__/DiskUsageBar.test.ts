@@ -1,9 +1,6 @@
 import { describe, it, expect } from 'vitest';
-// @ts-expect-error - Node.js module available in vitest runtime
 import { readFileSync } from 'node:fs';
-// @ts-expect-error - Node.js module available in vitest runtime
 import { resolve, dirname } from 'node:path';
-// @ts-expect-error - Node.js module available in vitest runtime
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
