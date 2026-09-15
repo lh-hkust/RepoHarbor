@@ -4,7 +4,6 @@ import { HashRouter } from 'react-router-dom';
 import App from './App';
 import { AppThemeProvider } from './components/AppThemeProvider';
 import { EmotionCacheProvider } from './context/EmotionCacheProvider';
-import './styles/theme.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

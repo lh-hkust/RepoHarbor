@@ -1,5 +1,6 @@
 import { useMemo, type ReactNode } from 'react';
 import { ThemeProvider } from '@mui/material/styles';
+import { CssBaseline } from '@mui/material';
 import { ColorModeProvider, useColorMode } from '../context/ColorModeContext';
 import { createAppTheme } from '../theme/index';
 
@@ -12,6 +13,7 @@ function ThemedApp({ children }: { children: ReactNode }) {
 
   return (
     <ThemeProvider theme={theme}>
+      <CssBaseline />
       {children}
     </ThemeProvider>
   );
