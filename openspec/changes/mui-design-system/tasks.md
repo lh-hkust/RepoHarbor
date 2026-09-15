@@ -78,7 +78,7 @@
 ## 10. 清理与验证
 
 - [x] 10.1 删除 `theme.css` 文件，启用 `<CssBaseline />`（在 AppThemeProvider 中渲染），验证 CssBaseline 接管全局 reset
-- [ ] 10.2 重写 `useChartTheme` hook 第二阶段：从 `useTheme()` 读取 MUI palette.mode 返回色板，移除 MutationObserver，停止设置 data-theme 属性，验证图表色板随主题切换正确更新
+- [x] 10.2 重写 `useChartTheme` hook 第二阶段：从 `useTheme()` 读取 MUI palette.mode 返回色板，移除 MutationObserver，停止设置 data-theme 属性，验证图表色板随主题切换正确更新
 - [ ] 10.3 更新所有测试用例（更新组件引用和查询方式），验证 `npx vitest run` 全部通过
 - [ ] 10.4 运行 `npm run build`（tsc + vite build），验证 TypeScript 编译和构建无错误
 - [ ] 10.5 验证 dark/light 主题切换在所有页面正常工作
