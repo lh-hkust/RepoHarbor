@@ -88,7 +88,7 @@ type
     szSystemStatus: array[0..128] of Char;
     iMaxSockets: Word;
     iMaxUdpDg: Word;
-    lpVendorInfo: PChar;
+    lpVendorInfo: String;
   end;
 
   TSockAddrIn = record
@@ -178,7 +178,7 @@ function PrepareToInstall(var Succeeded: Boolean): String;
 var
   ResultCode: Integer;
   OutputTempFile: String;
-  OutputText: String;
+  OutputText: AnsiString;
 begin
   Result := '';
   OutputTempFile := ExpandConstant('{tmp}\tasklist_output.txt');
@@ -188,7 +188,10 @@ begin
   end;
   if FileExists(OutputTempFile) then
   begin
-    LoadStringFromFile(OutputTempFile, OutputText);
+    if not LoadStringFromFile(OutputTempFile, OutputText) then
+    begin
+      // 读取文件失败，继续安装流程
+    end;
     if Pos('repoharbor-server.exe', OutputText) > 0 then
     begin
       if MsgBox('检测到 repoharbor-server.exe 正在运行，是否终止？', mbConfirmation, MB_YESNO) = IDYES then
