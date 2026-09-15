@@ -1,11 +1,34 @@
-import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
+import { screen } from '@testing-library/react';
+import { renderWithTheme } from '../test-utils';
 // @ts-expect-error - Node.js module available in vitest runtime
 import { readFileSync } from 'node:fs';
 // @ts-expect-error - Node.js module available in vitest runtime
 import { resolve, dirname } from 'node:path';
 // @ts-expect-error - Node.js module available in vitest runtime
 import { fileURLToPath } from 'node:url';
+
+function mockMatchMedia(prefersLight: boolean = false) {
+  const matchMediaMock = vi.fn().mockImplementation((query: string) => ({
+    matches: query.includes('light') ? prefersLight : !prefersLight,
+    media: query,
+    onchange: null,
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  }));
+  vi.stubGlobal('matchMedia', matchMediaMock);
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+beforeEach(() => {
+  mockMatchMedia(false);
+});
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -44,17 +67,17 @@ describe('StatusCell', () => {
   });
 
   it('renders success status with label', () => {
-    render(<StatusCell status="success" />);
+    renderWithTheme(<StatusCell status="success" />);
     expect(screen.getByText('Success')).toBeInTheDocument();
   });
 
   it('renders pending status', () => {
-    render(<StatusCell status="pending" />);
+    renderWithTheme(<StatusCell status="pending" />);
     expect(screen.getByText('Pending')).toBeInTheDocument();
   });
 
   it('falls back to cancelled for unknown status', () => {
-    render(<StatusCell status="unknown" />);
+    renderWithTheme(<StatusCell status="unknown" />);
     expect(screen.getByText('Cancelled')).toBeInTheDocument();
   });
 });
