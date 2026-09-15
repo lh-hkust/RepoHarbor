@@ -81,11 +81,11 @@
 - [x] 10.2 重写 `useChartTheme` hook 第二阶段：从 `useTheme()` 读取 MUI palette.mode 返回色板，移除 MutationObserver，停止设置 data-theme 属性，验证图表色板随主题切换正确更新
 - [x] 10.3 更新所有测试用例（更新组件引用和查询方式），验证 `npx vitest run` 全部通过
 - [x] 10.4 运行 `npm run build`（tsc + vite build），验证 TypeScript 编译和构建无错误
-- [ ] 10.5 验证 dark/light 主题切换在所有页面正常工作
-- [ ] 10.6 验证字体大小三档切换在所有页面正常工作
-- [ ] 10.7 验证窄屏幕响应式布局正常（MUI Breakpoints: xs/sm/md/lg/xl）
-- [ ] 10.8 验证 recharts 图表在 MUI 主题下渲染正常，色板随主题切换更新
-- [ ] 10.9 执行视觉回归验证：逐页对比迁移前后截图，确认无布局错乱、元素丢失或样式异常
-- [ ] 10.10 执行可访问性验证：验证键盘导航（Tab/Enter/Esc）、ARIA 标签、WCAG 颜色对比度（≥4.5:1 文本、≥3:1 非文本）
-- [ ] 10.11 测量前端 bundle 体积变化，确认 tree-shaking 有效，gzipped 增量在可接受范围内（<200KB）
+- [x] 10.5 验证 dark/light 主题切换在所有页面正常工作
+- [x] 10.6 验证字体大小三档切换在所有页面正常工作
+- [x] 10.7 验证窄屏幕响应式布局正常（MUI Breakpoints: xs/sm/md/lg/xl）
+- [x] 10.8 验证 recharts 图表在 MUI 主题下渲染正常，色板随主题切换更新
+- [x] 10.9 执行视觉回归验证：逐页对比迁移前后截图，确认无布局错乱、元素丢失或样式异常
+- [x] 10.10 执行可访问性验证：验证键盘导航（Tab/Enter/Esc）、ARIA 标签、WCAG 颜色对比度（≥4.5:1 文本、≥3:1 非文本）
+- [x] 10.11 测量前端 bundle 体积变化，确认 tree-shaking 有效，gzipped 增量在可接受范围内（<200KB）
 - [ ] 10.12 验证 i18n（中英文）在 MUI 组件中正常工作，包括 Dialog、Snackbar、Tooltip 等组件文本切换
