@@ -623,7 +623,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
             <Box onClick={handleCloseDrawer} sx={{ position: 'fixed', inset: 0, bgcolor: 'rgba(0,0,0,0.5)', zIndex: 1200 }} />
             <Box sx={{ position: 'fixed', top: 0, right: 0, bottom: 0, width: { xs: '100%', sm: 480 }, bgcolor: 'background.paper', boxShadow: 3, display: 'flex', flexDirection: 'column', zIndex: 1200 }} role="dialog" aria-modal="true" aria-label={selectedRepoObj.repo}>
               <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', p: 2, borderBottom: 1, borderColor: 'divider' }}>
-                <Box sx={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
                   <Typography sx={{ fontWeight: 600 }}>{selectedRepoObj.repo}</Typography>
                   <InteractiveUrl url={selectedRepoObj.url} />
                 </Box>
@@ -770,7 +770,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                       {t('taskHistory')}
                     </Typography>
                     {syncTasks.map(task => (
-                      <Box key={task.id} sx={{ display: 'flex', gap: 1, alignItems: 'center', py: '4px' }}>
+                      <Box key={task.id} sx={{ display: 'flex', gap: 1, alignItems: 'center', py: 1 }}>
                         <Box component="span" sx={{ width: 8, height: 8, borderRadius: '50%', display: 'inline-block', bgcolor: task.status === 'success' ? 'success.main' : task.status === 'failed' ? 'error.main' : 'text.disabled' }} />
                         <Typography component="span" variant="caption" color="text.disabled">{new Date(task.started_at).toLocaleString()}</Typography>
                         {task.files_added > 0 && <Typography component="span" variant="caption" color="success.main">+{task.files_added}</Typography>}
