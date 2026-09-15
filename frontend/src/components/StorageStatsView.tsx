@@ -24,9 +24,11 @@ const chartTooltipStyle = { background: 'rgba(0,0,0,0.8)', border: 'none', borde
 
 function formatSize(bytes: number): string {
   if (bytes === 0) return '0 B';
+  const sign = bytes < 0 ? '-' : '';
+  const abs = Math.abs(bytes);
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(1024));
-  return `${(bytes / Math.pow(1024, i)).toFixed(2)} ${units[i]}`;
+  const i = Math.floor(Math.log(abs) / Math.log(1024));
+  return `${sign}${(abs / Math.pow(1024, i)).toFixed(2)} ${units[i]}`;
 }
 
 function useContainerWidth<T extends HTMLElement>() {
