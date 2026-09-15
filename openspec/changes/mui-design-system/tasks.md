@@ -72,7 +72,7 @@
 ## 9. 页面内布局微调
 
 - [x] 9.1 微调 StorageStatsView 内部布局：确认 MUI Box + sx 间距系统布局密度与迁移前一致，验证 Tab 切换和图表布局正常
-- [ ] 9.2 微调 SettingsView 内部布局：确认 MUI Stack/Box + sx 间距系统表单布局和对齐正常
+- [x] 9.2 微调 SettingsView 内部布局：确认 MUI Stack/Box + sx 间距系统表单布局和对齐正常
 - [ ] 9.3 微调 RepositoryView 内部布局：确认 MUI Box/Grid + sx 间距系统表格、抽屉和工具栏布局正常
 
 ## 10. 清理与验证
