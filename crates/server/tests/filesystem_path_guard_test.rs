@@ -3,14 +3,14 @@ use axum::http::{Request, StatusCode};
 use repoharbor_core::db::migration::Migrator;
 use repoharbor_core::db::repository::{
     ConfigRepo, DestinationRepo, DockRepo, GitRepoRepo, PlatformTokenRepo, SettingsRepo,
-    StorageSnapshotRepo, SyncItemRepo, SyncTaskRepo,
+    StorageSnapshotRepo, StorageStatsCacheRepo, SyncItemRepo, SyncTaskRepo,
 };
 use repoharbor_core::models::Settings;
 use repoharbor_core::platform::{github::GitHubPlatform, gitlab::GitLabPlatform, PlatformRegistry};
 use repoharbor_core::repository::{
     ConfigRepository, DestinationRepository, DockRepository, GitRepoRepository,
     PlatformTokenRepository, SettingsRepository, StorageSnapshotRepository,
-    SyncItemRepository, SyncTaskRepository,
+    StorageStatsCacheRepository, SyncItemRepository, SyncTaskRepository,
 };
 use repoharbor_server::routes;
 use repoharbor_server::state::AppState;
@@ -46,6 +46,7 @@ async fn setup_app_with_dock(dock_root: &str) -> (axum::Router, String) {
     let platform_token_repo: Arc<dyn PlatformTokenRepository> =
         Arc::new(PlatformTokenRepo::new(db_conn.clone()));
     let storage_snapshot_repo: Arc<dyn StorageSnapshotRepository> = Arc::new(StorageSnapshotRepo::new(db_conn.clone()));
+    let storage_stats_cache_repo: Arc<dyn StorageStatsCacheRepository> = Arc::new(StorageStatsCacheRepo::new(db_conn.clone()));
 
     let dock = dock_repo
         .create("test-dock", dock_root, "flat")
@@ -86,6 +87,7 @@ async fn setup_app_with_dock(dock_root: &str) -> (axum::Router, String) {
         destination_repo,
         settings_repo,
         storage_snapshot_repo,
+        storage_stats_cache_repo,
         preview_cache,
         settings,
         cache_dir,
