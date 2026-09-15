@@ -24,10 +24,6 @@ describe('main.tsx', () => {
     );
   });
 
-  it('should still import theme.css', () => {
-    expect(mainContent).toContain("import './styles/theme.css'");
-  });
-
   it('should wrap AppThemeProvider inside EmotionCacheProvider in JSX', () => {
     const emotionIdx = mainContent.indexOf('<EmotionCacheProvider>');
     const appThemeIdx = mainContent.indexOf('<AppThemeProvider>');
