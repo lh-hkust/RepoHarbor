@@ -700,7 +700,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 </Box>
               )}
 
-              <Box sx={{ mt: 2.5, pt: 2, borderTop: 1, borderColor: 'divider' }}>
+              <Box sx={{ mt: 3, pt: 2, borderTop: 1, borderColor: 'divider' }}>
                 <Typography variant="subtitle2" sx={{ mb: 2 }}>
                   {editingDockId ? t('editDock') : t('addDock')}
                 </Typography>
@@ -803,7 +803,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 </Box>
               </Box>
 
-              <Box sx={{ borderTop: 1, borderColor: 'divider', pt: 2.5, mt: 2 }}>
+              <Box sx={{ borderTop: 1, borderColor: 'divider', pt: 2 }}>
                 <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('configManagement')}</Typography>
                 <Box sx={{ display: 'flex', gap: 1 }}>
                   <Button variant="outlined" onClick={handleExport}>{t('exportConfig')}</Button>
