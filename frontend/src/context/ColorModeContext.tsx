@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from 'react';
+import { createContext, useContext, useState, useCallback, type ReactNode } from 'react';
 import type { ColorMode, FontSize } from '../theme/index';
 import { api } from '../api';
 
@@ -20,14 +20,6 @@ export function ColorModeProvider({ children }: { children: ReactNode }) {
     return 'dark';
   });
   const [fontSize, setFontSizeState] = useState<FontSize>('base');
-
-  useEffect(() => {
-    document.documentElement.setAttribute('data-theme', colorMode);
-  }, [colorMode]);
-
-  useEffect(() => {
-    document.documentElement.setAttribute('data-font-size', fontSize);
-  }, [fontSize]);
 
   const setColorMode = useCallback((mode: ColorMode) => {
     setColorModeState(mode);
