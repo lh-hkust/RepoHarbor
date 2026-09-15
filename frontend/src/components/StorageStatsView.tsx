@@ -288,17 +288,17 @@ function OverviewTab({
                   <Typography variant="caption" color="text.secondary">{t('storageUsed')}</Typography>
                 </Box>
               </Box>
-              <Box sx={{ mt: 1 }}>
-                <Typography variant="subtitle1" sx={{ mb: 1 }}>{t('storageOverview')}</Typography>
-                <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.5 }}>
+              <Box sx={{ mt: 1, display: 'flex', flexDirection: 'column', gap: 1 }}>
+                <Typography variant="subtitle1">{t('storageOverview')}</Typography>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
                   <Typography variant="body2" color="text.secondary">{t('storageUsed')}</Typography>
                   <Typography variant="body2">{diskUsage ? formatSize(diskUsage.used_bytes) : '—'}</Typography>
                 </Box>
-                <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.5 }}>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
                   <Typography variant="body2" color="text.secondary">{t('storageAvailable')}</Typography>
                   <Typography variant="body2">{diskUsage ? formatSize(diskUsage.available_bytes) : '—'}</Typography>
                 </Box>
-                <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.5 }}>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
                   <Typography variant="body2" color="text.secondary">{t('diskUsageTotal')}</Typography>
                   <Typography variant="body2">{diskUsage ? formatSize(diskUsage.total_bytes) : '—'}</Typography>
                 </Box>
