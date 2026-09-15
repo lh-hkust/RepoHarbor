@@ -5,7 +5,6 @@ import App from './App';
 import { AppThemeProvider } from './components/AppThemeProvider';
 import { EmotionCacheProvider } from './context/EmotionCacheProvider';
 import './styles/theme.css';
-import './styles/mui-bridge.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

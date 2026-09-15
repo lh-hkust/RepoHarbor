@@ -24,20 +24,8 @@ describe('main.tsx', () => {
     );
   });
 
-  it('should import mui-bridge.css', () => {
-    expect(mainContent).toContain("import './styles/mui-bridge.css'");
-  });
-
   it('should still import theme.css', () => {
     expect(mainContent).toContain("import './styles/theme.css'");
-  });
-
-  it('should import theme.css before mui-bridge.css', () => {
-    const themeIdx = mainContent.indexOf("import './styles/theme.css'");
-    const bridgeIdx = mainContent.indexOf("import './styles/mui-bridge.css'");
-    expect(themeIdx).toBeGreaterThan(-1);
-    expect(bridgeIdx).toBeGreaterThan(-1);
-    expect(themeIdx).toBeLessThan(bridgeIdx);
   });
 
   it('should wrap AppThemeProvider inside EmotionCacheProvider in JSX', () => {
