@@ -32,7 +32,7 @@ struct ClassifyRule {
 
 const CLASSIFY_RULES: &[ClassifyRule] = &[
     ClassifyRule {
-        matches: &["could not resolve host", "connection refused", "connection timeout", "connect tunnel failed", "failed to connect", "ssl certificate"],
+        matches: &["could not resolve host", "connection refused", "connection timeout", "operation timeout", "connect tunnel failed", "failed to connect", "ssl certificate"],
         excludes: &["lock timeout", "acquire timeout"],
         category: SyncError::Network(String::new()),
     },
@@ -42,7 +42,7 @@ const CLASSIFY_RULES: &[ClassifyRule] = &[
         category: SyncError::Auth(String::new()),
     },
     ClassifyRule {
-        matches: &["repository not found", "repository unavailable", "remote: repository not found", "could not find repository"],
+        matches: &["repository not found", "repository unavailable", "remote: repository not found", "could not find repository", "404 not found"],
         excludes: &["branch", "path", "reference"],
         category: SyncError::NotFound(String::new()),
     },
