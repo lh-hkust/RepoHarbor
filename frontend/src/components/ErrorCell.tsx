@@ -47,7 +47,7 @@ export function ErrorCell({ message, category }: ErrorCellProps) {
             </Box>
           </DialogContent>
           <DialogActions>
-            <Button size="small" onClick={() => navigator.clipboard.writeText(message)}>
+            <Button size="small" onClick={() => navigator.clipboard.writeText(message).catch(() => {})}>
               {t('copy')}
             </Button>
             <Button size="small" onClick={() => setOpen(false)}>
