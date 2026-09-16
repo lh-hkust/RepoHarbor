@@ -10,21 +10,29 @@ pub struct GitLabPlatform {
 
 impl GitLabPlatform {
     pub fn new() -> Self {
-        Self { base_url: "https://gitlab.com".to_string() }
+        Self {
+            base_url: "https://gitlab.com".to_string(),
+        }
     }
 
     pub fn with_base_url(base_url: &str) -> Self {
-        Self { base_url: base_url.trim_end_matches('/').to_string() }
+        Self {
+            base_url: base_url.trim_end_matches('/').to_string(),
+        }
     }
 }
 
 impl Default for GitLabPlatform {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 #[async_trait::async_trait]
 impl GitPlatform for GitLabPlatform {
-    fn name(&self) -> &str { "gitlab" }
+    fn name(&self) -> &str {
+        "gitlab"
+    }
 
     async fn fetch_releases(
         &self,
@@ -36,10 +44,11 @@ impl GitPlatform for GitLabPlatform {
     ) -> Result<Vec<Release>, SyncError> {
         let client = build_client(proxy)?;
         let project_id = format!("{}%2F{}", owner, repo);
-        let url = format!("{}/api/v4/projects/{}/releases?per_page=100", self.base_url, project_id);
-        let builder = client
-            .get(&url)
-            .header("Accept", "application/json");
+        let url = format!(
+            "{}/api/v4/projects/{}/releases?per_page=100",
+            self.base_url, project_id
+        );
+        let builder = client.get(&url).header("Accept", "application/json");
         let builder = if let Some(t) = token {
             self.authenticate(builder, t)
         } else {
@@ -51,20 +60,28 @@ impl GitPlatform for GitLabPlatform {
             .map_err(|e| SyncError::Network(format!("GitLab API request failed: {}", e)))?;
         let status = resp.status();
         if status.as_u16() == 404 {
-            return Err(SyncError::NotFound(format!("Project {}/{} not found", owner, repo)));
+            return Err(SyncError::NotFound(format!(
+                "Project {}/{} not found",
+                owner, repo
+            )));
         }
         if status.as_u16() == 429 || status.as_u16() == 403 {
             self.update_from_headers(quota_tracker, resp.headers());
-            return Err(SyncError::Other(anyhow::anyhow!("GitLab API rate limit exceeded: {}", status)));
+            return Err(SyncError::Other(anyhow::anyhow!(
+                "GitLab API rate limit exceeded: {}",
+                status
+            )));
         }
         if !status.is_success() {
-            return Err(SyncError::Other(anyhow::anyhow!("GitLab API error: {}", status)));
+            return Err(SyncError::Other(anyhow::anyhow!(
+                "GitLab API error: {}",
+                status
+            )));
         }
         self.update_from_headers(quota_tracker, resp.headers());
-        let gl_releases: Vec<GitLabReleaseRaw> = resp
-            .json()
-            .await
-            .map_err(|e| SyncError::Other(anyhow::anyhow!("Failed to parse GitLab releases: {}", e)))?;
+        let gl_releases: Vec<GitLabReleaseRaw> = resp.json().await.map_err(|e| {
+            SyncError::Other(anyhow::anyhow!("Failed to parse GitLab releases: {}", e))
+        })?;
         Ok(gl_releases.into_iter().map(|r| r.into()).collect())
     }
 
@@ -84,16 +101,21 @@ impl GitPlatform for GitLabPlatform {
     }
 
     fn update_from_headers(&self, quota_tracker: &QuotaTracker, headers: &HeaderMap) {
-        let remaining = headers.get("ratelimit-remaining")
+        let remaining = headers
+            .get("ratelimit-remaining")
             .and_then(|v| v.to_str().ok())
             .and_then(|v| v.parse::<u32>().ok());
-        let limit = headers.get("ratelimit-limit")
+        let limit = headers
+            .get("ratelimit-limit")
             .and_then(|v| v.to_str().ok())
             .and_then(|v| v.parse::<u32>().ok());
-        let reset_at = headers.get("ratelimit-reset")
+        let reset_at = headers
+            .get("ratelimit-reset")
             .and_then(|v| v.to_str().ok())
             .and_then(|v| v.parse::<i64>().ok())
-            .and_then(|ts| chrono::DateTime::from_timestamp(ts, 0).map(|dt| dt.with_timezone(&chrono::Utc)));
+            .and_then(|ts| {
+                chrono::DateTime::from_timestamp(ts, 0).map(|dt| dt.with_timezone(&chrono::Utc))
+            });
         if remaining.is_some() || limit.is_some() || reset_at.is_some() {
             quota_tracker.update_state(remaining, limit, reset_at);
         }
@@ -120,13 +142,20 @@ impl GitPlatform for GitLabPlatform {
     ) -> Result<(), SyncError> {
         let auth_headers: Option<reqwest::header::HeaderMap> = token.map(|t| {
             let mut headers = reqwest::header::HeaderMap::new();
-            headers.insert("PRIVATE-TOKEN", t.parse().unwrap_or_else(|_| "".parse().unwrap()));
+            headers.insert(
+                "PRIVATE-TOKEN",
+                t.parse().unwrap_or_else(|_| "".parse().unwrap()),
+            );
             headers
         });
         crate::releases::download_asset_internal(url, dest, proxy, auth_headers.as_ref()).await
     }
 
-    fn authenticate(&self, builder: reqwest::RequestBuilder, token: &str) -> reqwest::RequestBuilder {
+    fn authenticate(
+        &self,
+        builder: reqwest::RequestBuilder,
+        token: &str,
+    ) -> reqwest::RequestBuilder {
         builder
             .header("PRIVATE-TOKEN", token)
             .header("Accept", "application/json")
@@ -157,11 +186,16 @@ impl From<GitLabReleaseRaw> for Release {
         Release {
             tag_name: r.tag_name,
             name: r.name,
-            assets: r.assets.links.into_iter().map(|l| ReleaseAsset {
-                name: l.name,
-                download_url: l.direct_asset_url,
-                size: l.size.unwrap_or(0),
-            }).collect(),
+            assets: r
+                .assets
+                .links
+                .into_iter()
+                .map(|l| ReleaseAsset {
+                    name: l.name,
+                    download_url: l.direct_asset_url,
+                    size: l.size.unwrap_or(0),
+                })
+                .collect(),
         }
     }
 }
@@ -176,7 +210,9 @@ fn build_client(proxy: Option<&str>) -> Result<reqwest::Client, SyncError> {
             );
         }
     }
-    builder.build().map_err(|e| SyncError::Other(anyhow::anyhow!("HTTP client build: {}", e)))
+    builder
+        .build()
+        .map_err(|e| SyncError::Other(anyhow::anyhow!("HTTP client build: {}", e)))
 }
 
 #[cfg(test)]
@@ -186,13 +222,19 @@ mod tests {
     #[test]
     fn test_parse_url_gitlab() {
         let platform = GitLabPlatform::new();
-        assert_eq!(platform.parse_url("https://gitlab.com/owner/repo"), Some(("owner".to_string(), "repo".to_string())));
+        assert_eq!(
+            platform.parse_url("https://gitlab.com/owner/repo"),
+            Some(("owner".to_string(), "repo".to_string()))
+        );
     }
 
     #[test]
     fn test_parse_url_self_hosted() {
         let platform = GitLabPlatform::with_base_url("https://gitlab.example.com");
-        assert_eq!(platform.parse_url("https://gitlab.example.com/owner/repo"), Some(("owner".to_string(), "repo".to_string())));
+        assert_eq!(
+            platform.parse_url("https://gitlab.example.com/owner/repo"),
+            Some(("owner".to_string(), "repo".to_string()))
+        );
     }
 
     #[test]
@@ -206,7 +248,7 @@ mod tests {
         let platform = GitLabPlatform::new();
         let _ = platform.authenticate(
             reqwest::Client::new().get("https://gitlab.com"),
-            "test-token"
+            "test-token",
         );
     }
 
@@ -215,7 +257,9 @@ mod tests {
         let platform = GitLabPlatform::new();
         let qt = QuotaTracker::new();
         let _ = async move {
-            platform.fetch_releases("owner", "repo", None, Some("tok"), &qt).await
+            platform
+                .fetch_releases("owner", "repo", None, Some("tok"), &qt)
+                .await
         };
     }
 
@@ -224,9 +268,7 @@ mod tests {
         let platform = GitLabPlatform::new();
         let qt = QuotaTracker::new();
         let client = reqwest::Client::new();
-        let _ = async move {
-            platform.fetch_rate_limit(&client, &qt).await
-        };
+        let _ = async move { platform.fetch_rate_limit(&client, &qt).await };
     }
 
     #[test]
@@ -252,9 +294,7 @@ mod tests {
         let release = GitLabReleaseRaw {
             tag_name: "v1".to_string(),
             name: None,
-            assets: GitLabAssetsRaw {
-                links: vec![link],
-            },
+            assets: GitLabAssetsRaw { links: vec![link] },
         };
         let r: Release = release.into();
         assert_eq!(r.assets[0].size, 0);

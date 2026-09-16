@@ -1,7 +1,4 @@
-pub fn detect_platform(
-    url: &str,
-    gitlab_instances: &[String],
-) -> Result<String, String> {
+pub fn detect_platform(url: &str, gitlab_instances: &[String]) -> Result<String, String> {
     let host = url
         .strip_prefix("https://")
         .or_else(|| url.strip_prefix("http://"))

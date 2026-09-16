@@ -1,90 +1,90 @@
-# 从源码构建
+# Build from Source
 
-## 前置条件
+## Prerequisites
 
-- **Rust** 1.75+（含 `cargo`）
-- **Node.js** 18+（含 `npm`）
-- **Git** — 已安装并在 `PATH` 中
+- **Rust** 1.75+ (including `cargo`)
+- **Node.js** 18+ (including `npm`)
+- **Git** — installed and in your `PATH`
 
-## 手动构建
+## Manual Build
 
 ```bash
-# 1. 构建前端（输出到 frontend/dist/）
+# 1. Build the frontend (output to frontend/dist/)
 cd frontend
 npm install
 npm run build
 cd ..
 
-# 2. 构建服务器（通过 rust-embed 内嵌前端）
+# 2. Build the server (frontend embedded via rust-embed)
 cargo build --release -p repoharbor-server
 
-# 3. 运行服务器（默认端口 8427）
+# 3. Run the server (default port 8427)
 cargo run --release -p repoharbor-server
 
-# 或指定自定义端口：
+# Or specify a custom port:
 cargo run --release -p repoharbor-server -- --port 3000
 ```
 
-## 构建发行包
+## Building Release Packages
 
-使用构建脚本创建面向终端用户的可分发制品：
+Use the build scripts to create distributable artifacts for end users:
 
 ```bash
-# Windows (PowerShell) — 产出 3 个制品：
-#   1. 便携版 exe（重命名的二进制）
-#   2. 便携版 ZIP（二进制 + start.bat + README.txt）
-#   3. 安装向导 exe（Inno Setup，需 ISCC.exe）
+# Windows (PowerShell) — produces 3 artifacts:
+#   1. Portable exe (renamed binary)
+#   2. Portable ZIP (binary + start.bat + README.txt)
+#   3. Installer exe (Inno Setup, requires ISCC.exe)
 .\scripts\build-release.ps1
 
-# Linux (Bash) — 产出 2 个制品：
-#   1. .tar.gz 压缩包（二进制 + start.sh + .desktop + README.txt）
-#   2. 便携版 ZIP（二进制 + start.sh + README.txt）
+# Linux (Bash) — produces 2 artifacts:
+#   1. .tar.gz archive (binary + start.sh + .desktop + README.txt)
+#   2. Portable ZIP (binary + start.sh + README.txt)
 chmod +x scripts/build-release.sh
 ./scripts/build-release.sh
 
-# 自定义版本号和端口：
+# Custom version and port:
 .\scripts\build-release.ps1 -Version "0.2.0" -Port 3000
 ./scripts/build-release.sh --version 0.2.0 --port 3000
 
-# 跳过 Inno Setup 安装向导（Windows）：
+# Skip Inno Setup installer (Windows):
 .\scripts\build-release.ps1 -SkipInstaller
 ```
 
-制品输出到 `dist/` 目录，命名规范：`repoharbor-v{version}-{platform}-{arch}-{variant}.{ext}`
+Artifacts are output to the `dist/` directory with the naming convention: `repoharbor-v{version}-{platform}-{arch}-{variant}.{ext}`
 
-### Windows 前置条件
+### Windows Prerequisites
 
-- [Inno Setup 6](https://jrsoftware.org/isdl.php) — 生成 `setup.exe` 所需（可选，脚本检测不到时自动跳过）
+- [Inno Setup 6](https://jrsoftware.org/isdl.php) — required to generate `setup.exe` (optional, automatically skipped if not detected)
 
-### Linux 前置条件
+### Linux Prerequisites
 
-- `zip` 命令或 Python 3（两者之一即可）
+- `zip` command or Python 3 (either one suffices)
 
-## 开发模式
+## Development Mode
 
-前端开发支持热更新：
+Frontend development supports hot reloading:
 
 ```bash
-# 终端 1：启动 Rust API 服务器
+# Terminal 1: Start the Rust API server
 cargo run -p repoharbor-server
 
-# 终端 2：启动 Vite 开发服务器（API 请求代理到 :8427）
+# Terminal 2: Start the Vite dev server (API requests proxied to :8427)
 cd frontend
 npm run dev
 ```
 
-打开 Vite 开发地址（通常为 `http://localhost:5173`）即可实时编辑界面。
+Open the Vite dev URL (typically `http://localhost:5173`) to edit the UI in real time.
 
-## 运行测试
+## Running Tests
 
 ```bash
-# 所有 Rust 单元测试
+# All Rust unit tests
 cargo test
 
-# 前端类型检查
+# Frontend type checking
 cd frontend && npx tsc --noEmit
 ```
 
-## 贡献规范
+## Contributing Guidelines
 
-详见 [贡献者指南](contributing.md)。
+See the [Contributing Guide](contributing.md).

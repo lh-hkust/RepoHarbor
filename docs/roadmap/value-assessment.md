@@ -1,15 +1,15 @@
-# 价值评估体系
+# Value Assessment System
 
-优化项按 5 个维度评分（每项 1-5 分）：
+Optimization items are scored across 5 dimensions (each rated 1-5):
 
-| 维度 | 权重 | 说明 |
-|------|------|------|
-| 安全风险消除 | 30% | 降低数据丢失、安全漏洞的风险 |
-| 用户体验提升 | 25% | 改善交互流程和易用性 |
-| 核心价值增强 | 20% | 增强核心同步功能 |
-| 实现性价比 | 15% | 投入产出比 |
-| 技术债务 | 10% | 减少技术债务或避免新增 |
+| Dimension | Weight | Description |
+|-----------|--------|-------------|
+| Security risk reduction | 30% | Reducing risk of data loss and security vulnerabilities |
+| User experience improvement | 25% | Improving interaction flow and usability |
+| Core value enhancement | 20% | Enhancing core sync functionality |
+| Implementation cost-effectiveness | 15% | Return on investment |
+| Technical debt | 10% | Reducing technical debt or avoiding new debt |
 
-综合评分 = Σ(维度评分 × 权重)
+Composite score = Σ(dimension score × weight)
 
-完整评分详见 [内部评估文档](../internal/analysis/2026-08-26-value-assessment.md)。
+For full scoring details, see the [internal assessment document](../internal/analysis/2026-08-26-value-assessment.md).

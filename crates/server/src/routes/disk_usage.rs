@@ -9,17 +9,11 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-#[derive(Serialize)]
+#[derive(Serialize, Default)]
 pub struct DiskUsageInfo {
     pub total_bytes: u64,
     pub used_bytes: u64,
     pub available_bytes: u64,
-}
-
-impl Default for DiskUsageInfo {
-    fn default() -> Self {
-        Self { total_bytes: 0, used_bytes: 0, available_bytes: 0 }
-    }
 }
 
 impl From<disk_space::DiskUsage> for DiskUsageInfo {
@@ -63,15 +57,16 @@ pub async fn get_disk_usage(
     let docks = state.dock_repo.list().await?;
 
     if let Some(dock_id) = query.dock_id {
-        let dock = state.dock_repo.get(&dock_id).await?
+        let dock = state
+            .dock_repo
+            .get(&dock_id)
+            .await?
             .ok_or_else(|| ApiError::NotFound(format!("dock {} not found", dock_id)))?;
 
         let dock_path = PathBuf::from(&dock.root_path);
-        let usage = tokio::task::spawn_blocking(move || {
-            disk_space::get_disk_usage(&dock_path)
-        })
-        .await
-        .unwrap_or_default();
+        let usage = tokio::task::spawn_blocking(move || disk_space::get_disk_usage(&dock_path))
+            .await
+            .unwrap_or_default();
 
         let dock_usage = DockDiskUsage {
             dock_id: dock.id.clone(),
@@ -95,9 +90,7 @@ pub async fn get_disk_usage(
     let mut disk_tasks = tokio::task::JoinSet::new();
     for dock in &docks {
         let dock_path = PathBuf::from(&dock.root_path);
-        disk_tasks.spawn(async move {
-            disk_space::get_disk_usage(&dock_path)
-        });
+        disk_tasks.spawn(async move { disk_space::get_disk_usage(&dock_path) });
     }
     let mut disk_results: Vec<disk_space::DiskUsage> = Vec::new();
     while let Some(res) = disk_tasks.join_next().await {
@@ -117,11 +110,9 @@ pub async fn get_disk_usage(
     }
 
     let cache_dir = state.cache_dir.clone();
-    let cache_usage = tokio::task::spawn_blocking(move || {
-        disk_space::get_disk_usage(&cache_dir)
-    })
-    .await
-    .unwrap_or_default();
+    let cache_usage = tokio::task::spawn_blocking(move || disk_space::get_disk_usage(&cache_dir))
+        .await
+        .unwrap_or_default();
 
     Ok(Json(DiskUsageResponse {
         total_bytes: cache_usage.total_bytes,

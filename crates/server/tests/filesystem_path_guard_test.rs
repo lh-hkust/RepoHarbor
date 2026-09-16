@@ -45,8 +45,10 @@ async fn setup_app_with_dock(dock_root: &str) -> (axum::Router, String) {
     let settings_repo: Arc<dyn SettingsRepository> = Arc::new(SettingsRepo::new(db_conn.clone()));
     let platform_token_repo: Arc<dyn PlatformTokenRepository> =
         Arc::new(PlatformTokenRepo::new(db_conn.clone()));
-    let storage_snapshot_repo: Arc<dyn StorageSnapshotRepository> = Arc::new(StorageSnapshotRepo::new(db_conn.clone()));
-    let storage_stats_cache_repo: Arc<dyn StorageStatsCacheRepository> = Arc::new(StorageStatsCacheRepo::new(db_conn.clone()));
+    let storage_snapshot_repo: Arc<dyn StorageSnapshotRepository> =
+        Arc::new(StorageSnapshotRepo::new(db_conn.clone()));
+    let storage_stats_cache_repo: Arc<dyn StorageStatsCacheRepository> =
+        Arc::new(StorageStatsCacheRepo::new(db_conn.clone()));
 
     let dock = dock_repo
         .create("test-dock", dock_root, "flat")
@@ -103,7 +105,8 @@ async fn setup_app_with_dock(dock_root: &str) -> (axum::Router, String) {
         platform_quota,
         platform_registry,
         platform_token_repo,
-    gitlab_instances: vec![],});
+        gitlab_instances: vec![],
+    });
 
     let app = routes::create_router(state);
     (app, dock.id)
@@ -130,7 +133,10 @@ async fn test_browse_within_dock() {
     let dock_root = to_url_path(&tmp);
     let (app, dock_id) = setup_app_with_dock(&dock_root).await;
 
-    let uri = build_query_uri("/api/fs/browse", &[("path", &dock_root), ("dock_id", &dock_id)]);
+    let uri = build_query_uri(
+        "/api/fs/browse",
+        &[("path", &dock_root), ("dock_id", &dock_id)],
+    );
     let req = Request::builder()
         .method("GET")
         .uri(uri)
@@ -169,7 +175,10 @@ async fn test_canonical_within_dock() {
     let dock_root = to_url_path(&tmp);
     let (app, dock_id) = setup_app_with_dock(&dock_root).await;
 
-    let uri = build_query_uri("/api/fs/canonical", &[("path", &dock_root), ("dock_id", &dock_id)]);
+    let uri = build_query_uri(
+        "/api/fs/canonical",
+        &[("path", &dock_root), ("dock_id", &dock_id)],
+    );
     let req = Request::builder()
         .method("GET")
         .uri(uri)
@@ -191,7 +200,10 @@ async fn test_browse_outside_dock() {
     let (app, dock_id) = setup_app_with_dock(&dock_root).await;
 
     let outside = to_url_path(&std::env::temp_dir());
-    let uri = build_query_uri("/api/fs/browse", &[("path", &outside), ("dock_id", &dock_id)]);
+    let uri = build_query_uri(
+        "/api/fs/browse",
+        &[("path", &outside), ("dock_id", &dock_id)],
+    );
     let req = Request::builder()
         .method("GET")
         .uri(uri)
@@ -271,7 +283,10 @@ async fn test_browse_relative_path() {
     let dock_root = to_url_path(&tmp);
     let (app, dock_id) = setup_app_with_dock(&dock_root).await;
 
-    let uri = build_query_uri("/api/fs/browse", &[("path", "../outside"), ("dock_id", &dock_id)]);
+    let uri = build_query_uri(
+        "/api/fs/browse",
+        &[("path", "../outside"), ("dock_id", &dock_id)],
+    );
     let req = Request::builder()
         .method("GET")
         .uri(uri)
@@ -368,7 +383,10 @@ async fn test_canonical_outside_dock() {
     let (app, dock_id) = setup_app_with_dock(&dock_root).await;
 
     let outside = to_url_path(&std::env::temp_dir());
-    let uri = build_query_uri("/api/fs/canonical", &[("path", &outside), ("dock_id", &dock_id)]);
+    let uri = build_query_uri(
+        "/api/fs/canonical",
+        &[("path", &outside), ("dock_id", &dock_id)],
+    );
     let req = Request::builder()
         .method("GET")
         .uri(uri)

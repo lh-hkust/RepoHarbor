@@ -24,6 +24,12 @@ pub struct QuotaTracker {
     state: Arc<RwLock<QuotaState>>,
 }
 
+impl Default for QuotaTracker {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl QuotaTracker {
     pub fn new() -> Self {
         Self {
@@ -161,9 +167,7 @@ impl PlatformQuotaTracker {
 
     pub fn update_from_headers(&self, platform: &str, headers: &HeaderMap) {
         let mut trackers = self.trackers.write().unwrap();
-        let tracker = trackers
-            .entry(platform.to_string())
-            .or_insert_with(QuotaTracker::new);
+        let tracker = trackers.entry(platform.to_string()).or_default();
         tracker.update_from_headers(headers);
     }
 
@@ -187,10 +191,7 @@ impl PlatformQuotaTracker {
 
         let tracker = {
             let mut trackers = self.trackers.write().unwrap();
-            trackers
-                .entry(platform.to_string())
-                .or_insert_with(QuotaTracker::new)
-                .clone()
+            trackers.entry(platform.to_string()).or_default().clone()
         };
 
         platform_impl.fetch_rate_limit(client, &tracker).await?;
@@ -328,7 +329,11 @@ mod tests {
     fn test_update_state_populates_fields() {
         let tracker = QuotaTracker::new();
         let ts = future_timestamp();
-        tracker.update_state(Some(10), Some(100), Some(Utc.timestamp_opt(ts, 0).single().unwrap()));
+        tracker.update_state(
+            Some(10),
+            Some(100),
+            Some(Utc.timestamp_opt(ts, 0).single().unwrap()),
+        );
 
         let status = tracker.status();
         assert_eq!(status.remaining, Some(10));
@@ -339,7 +344,11 @@ mod tests {
     fn test_update_state_partial_update() {
         let tracker = QuotaTracker::new();
         let ts = future_timestamp();
-        tracker.update_state(Some(50), Some(500), Some(Utc.timestamp_opt(ts, 0).single().unwrap()));
+        tracker.update_state(
+            Some(50),
+            Some(500),
+            Some(Utc.timestamp_opt(ts, 0).single().unwrap()),
+        );
 
         tracker.update_state(Some(30), None, None);
 
@@ -404,7 +413,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_platform_quota_refresh_if_stale_no_panic() {
-        use crate::platform::{PlatformRegistry, github::GitHubPlatform};
+        use crate::platform::{github::GitHubPlatform, PlatformRegistry};
         let pqt = PlatformQuotaTracker::new();
         let client = reqwest::Client::new();
         let mut registry = PlatformRegistry::new();
@@ -414,7 +423,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_platform_quota_refresh_uses_registry() {
-        use crate::platform::{PlatformRegistry, github::GitHubPlatform};
+        use crate::platform::{github::GitHubPlatform, PlatformRegistry};
         let pqt = PlatformQuotaTracker::new();
         let mut registry = PlatformRegistry::new();
         registry.register(Box::new(GitHubPlatform));

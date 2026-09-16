@@ -16,11 +16,7 @@ pub async fn fixup_platforms(state: &AppState) {
             .unwrap_or_else(|_| "unknown".to_string());
         if repo.platform != detected {
             if let Err(e) = state.git_repo.update_platform(&repo.id, &detected).await {
-                tracing::warn!(
-                    "Failed to update platform for repo {}: {}",
-                    repo.id,
-                    e
-                );
+                tracing::warn!("Failed to update platform for repo {}: {}", repo.id, e);
             } else {
                 fixed += 1;
             }
@@ -111,7 +107,9 @@ mod tests {
         let cache_dir = PathBuf::from("/tmp/test_cache");
         let mut registry = PlatformRegistry::new();
         registry.register(Box::new(repoharbor_core::platform::github::GitHubPlatform));
-        registry.register(Box::new(repoharbor_core::platform::gitlab::GitLabPlatform::new()));
+        registry.register(Box::new(
+            repoharbor_core::platform::gitlab::GitLabPlatform::new(),
+        ));
         let platform_registry = Arc::new(registry);
         let task_manager: Arc<dyn TaskManager> = Arc::new(InMemoryTaskManager::new(
             sync_item_repo.clone(),
@@ -176,13 +174,17 @@ mod tests {
             repo_updated_at: Set(None),
             created_at: Set(now),
         };
-        git_repository::Entity::insert(active).exec(db).await.unwrap();
+        git_repository::Entity::insert(active)
+            .exec(db)
+            .await
+            .unwrap();
     }
 
     #[tokio::test]
     async fn test_fixup_corrects_wrong_platform() {
         let (state, db) = setup_test_state().await;
-        insert_repo_with_platform(&db, "repo-1", "https://github.com/user/repo.git", "unknown").await;
+        insert_repo_with_platform(&db, "repo-1", "https://github.com/user/repo.git", "unknown")
+            .await;
 
         fixup_platforms(&state).await;
 
@@ -194,7 +196,8 @@ mod tests {
     #[tokio::test]
     async fn test_fixup_skips_correct_platform() {
         let (state, db) = setup_test_state().await;
-        insert_repo_with_platform(&db, "repo-1", "https://github.com/user/repo.git", "github").await;
+        insert_repo_with_platform(&db, "repo-1", "https://github.com/user/repo.git", "github")
+            .await;
 
         fixup_platforms(&state).await;
 
@@ -206,9 +209,12 @@ mod tests {
     #[tokio::test]
     async fn test_fixup_handles_multiple_repos() {
         let (state, db) = setup_test_state().await;
-        insert_repo_with_platform(&db, "repo-1", "https://github.com/user/repo.git", "unknown").await;
-        insert_repo_with_platform(&db, "repo-2", "https://gitlab.com/user/repo.git", "github").await;
-        insert_repo_with_platform(&db, "repo-3", "https://gitlab.com/user/repo2.git", "gitlab").await;
+        insert_repo_with_platform(&db, "repo-1", "https://github.com/user/repo.git", "unknown")
+            .await;
+        insert_repo_with_platform(&db, "repo-2", "https://gitlab.com/user/repo.git", "github")
+            .await;
+        insert_repo_with_platform(&db, "repo-3", "https://gitlab.com/user/repo2.git", "gitlab")
+            .await;
 
         fixup_platforms(&state).await;
 

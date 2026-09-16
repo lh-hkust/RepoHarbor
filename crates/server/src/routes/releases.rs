@@ -183,7 +183,13 @@ pub async fn classify(
         .await
         .map_err(ApiError::Db)?;
     let releases = platform
-        .fetch_releases(&req.owner, &req.repo, proxy, token.as_deref(), &quota_tracker)
+        .fetch_releases(
+            &req.owner,
+            &req.repo,
+            proxy,
+            token.as_deref(),
+            &quota_tracker,
+        )
         .await
         .map_err(ApiError::from)?;
 

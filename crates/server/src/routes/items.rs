@@ -75,7 +75,6 @@ pub async fn list_items(
             sort_order: q.sort_order,
             size_min: q.size_min,
             size_max: q.size_max,
-            ..Default::default()
         })
         .await?,
     ))
@@ -402,7 +401,9 @@ pub async fn config_preview(
         .await?
         .ok_or_else(|| ApiError::NotFound(format!("Repository {} not found", item.repo_id)))?;
 
-    Ok(Json(compute_config_preview(&dock, &repo, &item, &patch).await))
+    Ok(Json(
+        compute_config_preview(&dock, &repo, &item, &patch).await,
+    ))
 }
 
 #[cfg(test)]
@@ -430,7 +431,11 @@ mod tests {
             id: "repo-1".to_string(),
             url: "https://github.com/owner/repo".to_string(),
             protocol: "https".to_string(),
-            platform: repoharbor_core::platform::detection::detect_platform("https://github.com/owner/repo", &[]).unwrap_or_else(|_| "github".to_string()),
+            platform: repoharbor_core::platform::detection::detect_platform(
+                "https://github.com/owner/repo",
+                &[],
+            )
+            .unwrap_or_else(|_| "github".to_string()),
             owner: "owner".to_string(),
             repo: "repo".to_string(),
             repo_created_at: None,
@@ -439,32 +444,32 @@ mod tests {
         }
     }
 
-fn make_item() -> SyncItem {
-    SyncItem {
-        id: "item-1".to_string(),
-        repo_id: "repo-1".to_string(),
-        dock_id: "dock-1".to_string(),
-        item_type: "repo".to_string(),
-        branch: "main".to_string(),
-        source_path: "/".to_string(),
-        mirror: false,
-        proxy: None,
-        exclude_patterns: vec![],
-        release_filter: None,
-        local_path_override: None,
-        sync_frequency: None,
-        last_status: None,
-        last_synced_at: None,
-        last_commit: None,
-        created_at: Utc::now(),
-        updated_at: Utc::now(),
-        current_state: "idle".to_string(),
-        dirty: false,
-        dirty_old_path: None,
-        storage_size: 0,
-        paused: false,
+    fn make_item() -> SyncItem {
+        SyncItem {
+            id: "item-1".to_string(),
+            repo_id: "repo-1".to_string(),
+            dock_id: "dock-1".to_string(),
+            item_type: "repo".to_string(),
+            branch: "main".to_string(),
+            source_path: "/".to_string(),
+            mirror: false,
+            proxy: None,
+            exclude_patterns: vec![],
+            release_filter: None,
+            local_path_override: None,
+            sync_frequency: None,
+            last_status: None,
+            last_synced_at: None,
+            last_commit: None,
+            created_at: Utc::now(),
+            updated_at: Utc::now(),
+            current_state: "idle".to_string(),
+            dirty: false,
+            dirty_old_path: None,
+            storage_size: 0,
+            paused: false,
+        }
     }
-}
 
     #[tokio::test]
     async fn test_path_change_branch() {
@@ -479,7 +484,9 @@ fn make_item() -> SyncItem {
         assert!(result.path_changed);
         assert_eq!(result.change_type, "path_change");
         assert!(result.has_impact);
-        assert!(result.dangerous_fields_changed.contains(&"branch".to_string()));
+        assert!(result
+            .dangerous_fields_changed
+            .contains(&"branch".to_string()));
         assert!(result.orphan_path.is_some());
         assert!(!result.orphan_path_exists);
         assert!(!result.new_path_exists);
@@ -498,7 +505,9 @@ fn make_item() -> SyncItem {
         assert!(!result.path_changed);
         assert_eq!(result.change_type, "structure_change");
         assert!(result.has_impact);
-        assert!(result.dangerous_fields_changed.contains(&"mirror".to_string()));
+        assert!(result
+            .dangerous_fields_changed
+            .contains(&"mirror".to_string()));
         assert!(result.orphan_path.is_none());
     }
 

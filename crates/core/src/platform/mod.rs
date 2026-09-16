@@ -46,7 +46,11 @@ pub trait GitPlatform: Send + Sync {
         proxy: Option<&str>,
         token: Option<&str>,
     ) -> Result<(), SyncError>;
-    fn authenticate(&self, builder: reqwest::RequestBuilder, token: &str) -> reqwest::RequestBuilder;
+    fn authenticate(
+        &self,
+        builder: reqwest::RequestBuilder,
+        token: &str,
+    ) -> reqwest::RequestBuilder;
 }
 
 pub fn create_platform(platform: &str, base_url: Option<&str>) -> Option<Box<dyn GitPlatform>> {
@@ -54,8 +58,8 @@ pub fn create_platform(platform: &str, base_url: Option<&str>) -> Option<Box<dyn
         "github" => Some(Box::new(github::GitHubPlatform)),
         "gitlab" => Some(Box::new(
             base_url
-                .map(|u| gitlab::GitLabPlatform::with_base_url(u))
-                .unwrap_or_else(|| gitlab::GitLabPlatform::new()),
+                .map(gitlab::GitLabPlatform::with_base_url)
+                .unwrap_or_default(),
         )),
         _ => None,
     }
@@ -102,19 +106,50 @@ mod tests {
 
     #[async_trait::async_trait]
     impl GitPlatform for MockPlatform {
-        fn name(&self) -> &str { &self.name }
-        async fn fetch_releases(&self, _: &str, _: &str, _: Option<&str>, _: Option<&str>, _: &QuotaTracker) -> Result<Vec<Release>, SyncError> { Ok(vec![]) }
-        async fn fetch_rate_limit(&self, _: &reqwest::Client, _: &QuotaTracker) -> Result<crate::quota::QuotaStatus, reqwest::Error> { unimplemented!() }
+        fn name(&self) -> &str {
+            &self.name
+        }
+        async fn fetch_releases(
+            &self,
+            _: &str,
+            _: &str,
+            _: Option<&str>,
+            _: Option<&str>,
+            _: &QuotaTracker,
+        ) -> Result<Vec<Release>, SyncError> {
+            Ok(vec![])
+        }
+        async fn fetch_rate_limit(
+            &self,
+            _: &reqwest::Client,
+            _: &QuotaTracker,
+        ) -> Result<crate::quota::QuotaStatus, reqwest::Error> {
+            unimplemented!()
+        }
         fn update_from_headers(&self, _: &QuotaTracker, _: &HeaderMap) {}
-        fn parse_url(&self, _: &str) -> Option<(String, String)> { None }
-        async fn download_asset(&self, _: &str, _: &std::path::Path, _: Option<&str>, _: Option<&str>) -> Result<(), SyncError> { Ok(()) }
-        fn authenticate(&self, b: reqwest::RequestBuilder, _: &str) -> reqwest::RequestBuilder { b }
+        fn parse_url(&self, _: &str) -> Option<(String, String)> {
+            None
+        }
+        async fn download_asset(
+            &self,
+            _: &str,
+            _: &std::path::Path,
+            _: Option<&str>,
+            _: Option<&str>,
+        ) -> Result<(), SyncError> {
+            Ok(())
+        }
+        fn authenticate(&self, b: reqwest::RequestBuilder, _: &str) -> reqwest::RequestBuilder {
+            b
+        }
     }
 
     #[test]
     fn test_registry_register_and_get() {
         let mut registry = PlatformRegistry::new();
-        registry.register(Box::new(MockPlatform { name: "github".to_string() }));
+        registry.register(Box::new(MockPlatform {
+            name: "github".to_string(),
+        }));
         assert!(registry.get("github").is_some());
         assert!(registry.get("gitlab").is_none());
     }
@@ -122,8 +157,12 @@ mod tests {
     #[test]
     fn test_registry_list() {
         let mut registry = PlatformRegistry::new();
-        registry.register(Box::new(MockPlatform { name: "github".to_string() }));
-        registry.register(Box::new(MockPlatform { name: "gitlab".to_string() }));
+        registry.register(Box::new(MockPlatform {
+            name: "github".to_string(),
+        }));
+        registry.register(Box::new(MockPlatform {
+            name: "gitlab".to_string(),
+        }));
         let mut names = registry.list();
         names.sort();
         assert_eq!(names, vec!["github", "gitlab"]);

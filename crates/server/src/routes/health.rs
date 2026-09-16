@@ -18,9 +18,7 @@ struct UnhealthyResponse {
     error: &'static str,
 }
 
-pub async fn health_check(
-    State(state): State<Arc<AppState>>,
-) -> Response {
+pub async fn health_check(State(state): State<Arc<AppState>>) -> Response {
     match state.settings_repo.get_all().await {
         Ok(_) => (
             StatusCode::OK,

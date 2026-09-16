@@ -43,7 +43,8 @@ async fn setup_test_state() -> Result<Arc<AppState>, Box<dyn std::error::Error>>
         Arc::new(PlatformTokenRepo::new(db_conn.clone()));
     let storage_snapshot_repo: Arc<dyn StorageSnapshotRepository> =
         Arc::new(StorageSnapshotRepo::new(db_conn.clone()));
-    let storage_stats_cache_repo: Arc<dyn StorageStatsCacheRepository> = Arc::new(StorageStatsCacheRepo::new(db_conn.clone()));
+    let storage_stats_cache_repo: Arc<dyn StorageStatsCacheRepository> =
+        Arc::new(StorageStatsCacheRepo::new(db_conn.clone()));
 
     let cache_dir = tempfile::tempdir()?.keep();
     let settings = Arc::new(RwLock::new(Settings::default()));
@@ -95,7 +96,8 @@ async fn setup_test_state() -> Result<Arc<AppState>, Box<dyn std::error::Error>>
         platform_quota,
         platform_registry,
         platform_token_repo,
-    gitlab_instances: vec![],}))
+        gitlab_instances: vec![],
+    }))
 }
 
 #[tokio::test]
@@ -104,12 +106,19 @@ async fn test_global_stats_empty() {
     let app = routes::create_router(state);
 
     let response = app
-        .oneshot(Request::builder().uri("/api/stats/storage").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri("/api/stats/storage")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::OK);
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(json["total_docks"], 0);
     assert_eq!(json["total_repos"], 0);
@@ -132,19 +141,31 @@ async fn test_global_stats_with_dock() {
     std::fs::write(dock_dir.path().join("file1.txt"), "hello").unwrap();
     std::fs::write(dock_dir.path().join("file2.txt"), "world!").unwrap();
 
-    state.dock_repo
-        .create("test-dock", dock_dir.path().to_str().unwrap(), "{owner}/{repo}")
+    state
+        .dock_repo
+        .create(
+            "test-dock",
+            dock_dir.path().to_str().unwrap(),
+            "{owner}/{repo}",
+        )
         .await
         .unwrap();
 
     let app = routes::create_router(state);
     let response = app
-        .oneshot(Request::builder().uri("/api/stats/storage").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri("/api/stats/storage")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::OK);
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(json["total_docks"], 1);
     assert_eq!(json["dock_path_size"]["files_count"], 2);
@@ -162,7 +183,12 @@ async fn test_single_dock_stats_not_found() {
     let app = routes::create_router(state);
 
     let response = app
-        .oneshot(Request::builder().uri("/api/stats/storage?dock_id=nonexistent").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri("/api/stats/storage?dock_id=nonexistent")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
 
@@ -176,19 +202,31 @@ async fn test_single_dock_stats() {
     let dock_dir = tempfile::tempdir().unwrap();
     std::fs::write(dock_dir.path().join("a.txt"), "aaa").unwrap();
 
-    let dock = state.dock_repo
-        .create("my-dock", dock_dir.path().to_str().unwrap(), "{owner}/{repo}")
+    let dock = state
+        .dock_repo
+        .create(
+            "my-dock",
+            dock_dir.path().to_str().unwrap(),
+            "{owner}/{repo}",
+        )
         .await
         .unwrap();
 
     let app = routes::create_router(state);
     let response = app
-        .oneshot(Request::builder().uri(format!("/api/stats/storage?dock_id={}", dock.id)).body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri(format!("/api/stats/storage?dock_id={}", dock.id))
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::OK);
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(json["total_docks"], 1);
     assert_eq!(json["docks"][0]["dock_name"], "my-dock");
@@ -208,12 +246,19 @@ async fn test_storage_stats_with_breakdown() {
 
     let app = routes::create_router(state);
     let response = app
-        .oneshot(Request::builder().uri(format!("/api/stats/storage?dock_id={}", dock_id)).body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri(format!("/api/stats/storage?dock_id={}", dock_id))
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::OK);
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(json["sync_items_size"]["source_size"], 1000);
     assert_eq!(json["sync_items_size"]["release_size"], 2000);
@@ -233,12 +278,19 @@ async fn test_global_storage_stats_with_breakdown() {
 
     let app = routes::create_router(state);
     let response = app
-        .oneshot(Request::builder().uri("/api/stats/storage").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri("/api/stats/storage")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::OK);
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(json["sync_items_size"]["source_size"], 1000);
     assert_eq!(json["sync_items_size"]["release_size"], 2000);
@@ -253,17 +305,24 @@ async fn test_global_storage_stats_with_breakdown() {
 
 async fn setup_storage_test_data(state: &Arc<AppState>) -> (String, String) {
     let dock_dir = tempfile::tempdir().unwrap();
-    let dock = state.dock_repo
-        .create("test-dock", dock_dir.path().to_str().unwrap(), "{owner}/{repo}")
+    let dock = state
+        .dock_repo
+        .create(
+            "test-dock",
+            dock_dir.path().to_str().unwrap(),
+            "{owner}/{repo}",
+        )
         .await
         .unwrap();
 
-    let git_repo = state.git_repo
+    let git_repo = state
+        .git_repo
         .create("https://github.com/owner1/repo1", &[])
         .await
         .unwrap();
 
-    let item1 = state.sync_item_repo
+    let item1 = state
+        .sync_item_repo
         .create(NewSyncItem {
             repo_id: git_repo.id.clone(),
             dock_id: dock.id.clone(),
@@ -281,12 +340,14 @@ async fn setup_storage_test_data(state: &Arc<AppState>) -> (String, String) {
         })
         .await
         .unwrap();
-    state.sync_item_repo
+    state
+        .sync_item_repo
         .update_status(&item1.id, "success", None, Some(1000))
         .await
         .unwrap();
 
-    let item2 = state.sync_item_repo
+    let item2 = state
+        .sync_item_repo
         .create(NewSyncItem {
             repo_id: git_repo.id.clone(),
             dock_id: dock.id.clone(),
@@ -304,7 +365,8 @@ async fn setup_storage_test_data(state: &Arc<AppState>) -> (String, String) {
         })
         .await
         .unwrap();
-    state.sync_item_repo
+    state
+        .sync_item_repo
         .update_status(&item2.id, "success", None, Some(2000))
         .await
         .unwrap();
@@ -319,12 +381,19 @@ async fn test_storage_analysis_global() {
 
     let app = routes::create_router(state);
     let response = app
-        .oneshot(Request::builder().uri("/api/stats/storage-analysis").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri("/api/stats/storage-analysis")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::OK);
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(json["total_size"], 3000);
     assert_eq!(json["source_size"], 1000);
@@ -340,12 +409,19 @@ async fn test_storage_analysis_by_dock() {
 
     let app = routes::create_router(state);
     let response = app
-        .oneshot(Request::builder().uri("/api/stats/storage-analysis?group_by=dock").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri("/api/stats/storage-analysis?group_by=dock")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::OK);
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     let arr = json.as_array().unwrap();
     assert_eq!(arr.len(), 1);
@@ -364,12 +440,19 @@ async fn test_storage_analysis_by_repo() {
 
     let app = routes::create_router(state);
     let response = app
-        .oneshot(Request::builder().uri("/api/stats/storage-analysis?group_by=repository").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri("/api/stats/storage-analysis?group_by=repository")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::OK);
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     let arr = json.as_array().unwrap();
     assert_eq!(arr.len(), 1);
@@ -389,12 +472,19 @@ async fn test_storage_analysis_by_dock_repo() {
 
     let app = routes::create_router(state);
     let response = app
-        .oneshot(Request::builder().uri("/api/stats/storage-analysis?group_by=dock_repository").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri("/api/stats/storage-analysis?group_by=dock_repository")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::OK);
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     let arr = json.as_array().unwrap();
     assert_eq!(arr.len(), 1);
@@ -413,12 +503,22 @@ async fn test_storage_analysis_by_dock_with_filter() {
 
     let app = routes::create_router(state);
     let response = app
-        .oneshot(Request::builder().uri(format!("/api/stats/storage-analysis?group_by=dock&dock_id={}", dock_id)).body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri(format!(
+                    "/api/stats/storage-analysis?group_by=dock&dock_id={}",
+                    dock_id
+                ))
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::OK);
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     let arr = json.as_array().unwrap();
     assert_eq!(arr.len(), 1);
@@ -432,12 +532,19 @@ async fn test_storage_overview_empty() {
     let app = routes::create_router(state);
 
     let response = app
-        .oneshot(Request::builder().uri("/api/stats/storage-overview").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri("/api/stats/storage-overview")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::OK);
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(json["total_repos"], 0);
     assert!(json["program_data_size"].is_u64() || json["program_data_size"].is_i64());
@@ -454,12 +561,19 @@ async fn test_storage_overview_with_repos() {
 
     let app = routes::create_router(state);
     let response = app
-        .oneshot(Request::builder().uri("/api/stats/storage-overview").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri("/api/stats/storage-overview")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::OK);
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(json["total_repos"], 1);
 }
@@ -470,12 +584,19 @@ async fn test_storage_trend_empty() {
     let app = routes::create_router(state);
 
     let response = app
-        .oneshot(Request::builder().uri("/api/stats/storage-trend").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri("/api/stats/storage-trend")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::OK);
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     let arr = json.as_array().unwrap();
     assert_eq!(arr.len(), 0);
@@ -485,7 +606,10 @@ async fn test_storage_trend_empty() {
 async fn test_storage_trend_with_data() {
     let state = setup_test_state().await.unwrap();
 
-    let today = chrono::Utc::now().date_naive().format("%Y-%m-%d").to_string();
+    let today = chrono::Utc::now()
+        .date_naive()
+        .format("%Y-%m-%d")
+        .to_string();
     let yesterday = (chrono::Utc::now().date_naive() - chrono::Duration::days(1))
         .format("%Y-%m-%d")
         .to_string();
@@ -502,7 +626,11 @@ async fn test_storage_trend_with_data() {
         sync_items_count: 10,
         created_at: format!("{} 00:00:00", yesterday),
     };
-    state.storage_snapshot_repo.upsert(snap_yesterday).await.unwrap();
+    state
+        .storage_snapshot_repo
+        .upsert(snap_yesterday)
+        .await
+        .unwrap();
 
     let snap_today = StorageSnapshot {
         id: 0,
@@ -516,16 +644,27 @@ async fn test_storage_trend_with_data() {
         sync_items_count: 10,
         created_at: format!("{} 00:00:00", today),
     };
-    state.storage_snapshot_repo.upsert(snap_today).await.unwrap();
+    state
+        .storage_snapshot_repo
+        .upsert(snap_today)
+        .await
+        .unwrap();
 
     let app = routes::create_router(state);
     let response = app
-        .oneshot(Request::builder().uri("/api/stats/storage-trend").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri("/api/stats/storage-trend")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::OK);
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     let arr = json.as_array().unwrap();
     assert_eq!(arr.len(), 2);
@@ -545,7 +684,10 @@ async fn test_storage_trend_with_data() {
 async fn test_storage_trend_anomaly() {
     let state = setup_test_state().await.unwrap();
 
-    let today = chrono::Utc::now().date_naive().format("%Y-%m-%d").to_string();
+    let today = chrono::Utc::now()
+        .date_naive()
+        .format("%Y-%m-%d")
+        .to_string();
     let yesterday = (chrono::Utc::now().date_naive() - chrono::Duration::days(1))
         .format("%Y-%m-%d")
         .to_string();
@@ -562,7 +704,11 @@ async fn test_storage_trend_anomaly() {
         sync_items_count: 10,
         created_at: format!("{} 00:00:00", yesterday),
     };
-    state.storage_snapshot_repo.upsert(snap_yesterday).await.unwrap();
+    state
+        .storage_snapshot_repo
+        .upsert(snap_yesterday)
+        .await
+        .unwrap();
 
     let snap_today = StorageSnapshot {
         id: 0,
@@ -576,16 +722,27 @@ async fn test_storage_trend_anomaly() {
         sync_items_count: 10,
         created_at: format!("{} 00:00:00", today),
     };
-    state.storage_snapshot_repo.upsert(snap_today).await.unwrap();
+    state
+        .storage_snapshot_repo
+        .upsert(snap_today)
+        .await
+        .unwrap();
 
     let app = routes::create_router(state);
     let response = app
-        .oneshot(Request::builder().uri("/api/stats/storage-trend").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri("/api/stats/storage-trend")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::OK);
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     let arr = json.as_array().unwrap();
     assert_eq!(arr[1]["anomaly"], true);
@@ -595,7 +752,9 @@ async fn test_storage_trend_anomaly() {
 #[tokio::test]
 async fn test_storage_snapshot_conflict() {
     let state = setup_test_state().await.unwrap();
-    state.snapshot_in_progress.store(true, std::sync::atomic::Ordering::SeqCst);
+    state
+        .snapshot_in_progress
+        .store(true, std::sync::atomic::Ordering::SeqCst);
 
     let app = routes::create_router(state);
     let response = app
@@ -637,12 +796,19 @@ async fn test_storage_by_platform_empty() {
     let app = routes::create_router(state);
 
     let response = app
-        .oneshot(Request::builder().uri("/api/stats/storage-by-platform").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri("/api/stats/storage-by-platform")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::OK);
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     let arr = json.as_array().unwrap();
     assert_eq!(arr.len(), 0);
@@ -655,12 +821,19 @@ async fn test_storage_by_platform_with_data() {
 
     let app = routes::create_router(state);
     let response = app
-        .oneshot(Request::builder().uri("/api/stats/storage-by-platform").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri("/api/stats/storage-by-platform")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::OK);
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     let arr = json.as_array().unwrap();
     assert_eq!(arr.len(), 1);
@@ -679,12 +852,19 @@ async fn test_storage_top_repos_empty() {
     let app = routes::create_router(state);
 
     let response = app
-        .oneshot(Request::builder().uri("/api/stats/storage-top-repos").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri("/api/stats/storage-top-repos")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::OK);
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     let arr = json.as_array().unwrap();
     assert_eq!(arr.len(), 0);
@@ -697,12 +877,19 @@ async fn test_storage_top_repos_with_data() {
 
     let app = routes::create_router(state);
     let response = app
-        .oneshot(Request::builder().uri("/api/stats/storage-top-repos").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri("/api/stats/storage-top-repos")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::OK);
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     let arr = json.as_array().unwrap();
     assert_eq!(arr.len(), 1);
@@ -723,12 +910,19 @@ async fn test_storage_top_repos_with_limit() {
 
     let app = routes::create_router(state);
     let response = app
-        .oneshot(Request::builder().uri("/api/stats/storage-top-repos?limit=20").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri("/api/stats/storage-top-repos?limit=20")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::OK);
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     let arr = json.as_array().unwrap();
     assert_eq!(arr.len(), 1);
@@ -738,7 +932,10 @@ async fn test_storage_top_repos_with_limit() {
 async fn test_storage_trend_stale_data_gap() {
     let state = setup_test_state().await.unwrap();
 
-    let today = chrono::Utc::now().date_naive().format("%Y-%m-%d").to_string();
+    let today = chrono::Utc::now()
+        .date_naive()
+        .format("%Y-%m-%d")
+        .to_string();
     let three_days_ago = (chrono::Utc::now().date_naive() - chrono::Duration::days(3))
         .format("%Y-%m-%d")
         .to_string();
@@ -769,16 +966,27 @@ async fn test_storage_trend_stale_data_gap() {
         sync_items_count: 10,
         created_at: format!("{} 00:00:00", today),
     };
-    state.storage_snapshot_repo.upsert(snap_today).await.unwrap();
+    state
+        .storage_snapshot_repo
+        .upsert(snap_today)
+        .await
+        .unwrap();
 
     let app = routes::create_router(state);
     let response = app
-        .oneshot(Request::builder().uri("/api/stats/storage-trend").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri("/api/stats/storage-trend")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::OK);
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     let arr = json.as_array().unwrap();
     assert_eq!(arr.len(), 2);
@@ -791,7 +999,10 @@ async fn test_storage_trend_stale_data_gap() {
 async fn test_storage_trend_divide_by_zero() {
     let state = setup_test_state().await.unwrap();
 
-    let today = chrono::Utc::now().date_naive().format("%Y-%m-%d").to_string();
+    let today = chrono::Utc::now()
+        .date_naive()
+        .format("%Y-%m-%d")
+        .to_string();
     let yesterday = (chrono::Utc::now().date_naive() - chrono::Duration::days(1))
         .format("%Y-%m-%d")
         .to_string();
@@ -808,7 +1019,11 @@ async fn test_storage_trend_divide_by_zero() {
         sync_items_count: 0,
         created_at: format!("{} 00:00:00", yesterday),
     };
-    state.storage_snapshot_repo.upsert(snap_yesterday).await.unwrap();
+    state
+        .storage_snapshot_repo
+        .upsert(snap_yesterday)
+        .await
+        .unwrap();
 
     let snap_today = StorageSnapshot {
         id: 0,
@@ -822,16 +1037,27 @@ async fn test_storage_trend_divide_by_zero() {
         sync_items_count: 10,
         created_at: format!("{} 00:00:00", today),
     };
-    state.storage_snapshot_repo.upsert(snap_today).await.unwrap();
+    state
+        .storage_snapshot_repo
+        .upsert(snap_today)
+        .await
+        .unwrap();
 
     let app = routes::create_router(state);
     let response = app
-        .oneshot(Request::builder().uri("/api/stats/storage-trend").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri("/api/stats/storage-trend")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::OK);
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     let arr = json.as_array().unwrap();
     assert_eq!(arr.len(), 2);
@@ -843,7 +1069,10 @@ async fn test_storage_trend_divide_by_zero() {
 async fn test_storage_trend_shrink_anomaly() {
     let state = setup_test_state().await.unwrap();
 
-    let today = chrono::Utc::now().date_naive().format("%Y-%m-%d").to_string();
+    let today = chrono::Utc::now()
+        .date_naive()
+        .format("%Y-%m-%d")
+        .to_string();
     let yesterday = (chrono::Utc::now().date_naive() - chrono::Duration::days(1))
         .format("%Y-%m-%d")
         .to_string();
@@ -860,7 +1089,11 @@ async fn test_storage_trend_shrink_anomaly() {
         sync_items_count: 10,
         created_at: format!("{} 00:00:00", yesterday),
     };
-    state.storage_snapshot_repo.upsert(snap_yesterday).await.unwrap();
+    state
+        .storage_snapshot_repo
+        .upsert(snap_yesterday)
+        .await
+        .unwrap();
 
     let snap_today = StorageSnapshot {
         id: 0,
@@ -874,16 +1107,27 @@ async fn test_storage_trend_shrink_anomaly() {
         sync_items_count: 10,
         created_at: format!("{} 00:00:00", today),
     };
-    state.storage_snapshot_repo.upsert(snap_today).await.unwrap();
+    state
+        .storage_snapshot_repo
+        .upsert(snap_today)
+        .await
+        .unwrap();
 
     let app = routes::create_router(state);
     let response = app
-        .oneshot(Request::builder().uri("/api/stats/storage-trend").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri("/api/stats/storage-trend")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::OK);
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     let arr = json.as_array().unwrap();
     assert_eq!(arr.len(), 2);
@@ -898,12 +1142,22 @@ async fn test_storage_by_platform_with_dock_filter() {
 
     let app = routes::create_router(state);
     let response = app
-        .oneshot(Request::builder().uri(format!("/api/stats/storage-by-platform?dock_id={}", dock_id)).body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri(format!(
+                    "/api/stats/storage-by-platform?dock_id={}",
+                    dock_id
+                ))
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::OK);
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     let arr = json.as_array().unwrap();
     assert_eq!(arr.len(), 1);
@@ -918,12 +1172,19 @@ async fn test_storage_top_repos_with_dock_filter() {
 
     let app = routes::create_router(state);
     let response = app
-        .oneshot(Request::builder().uri(format!("/api/stats/storage-top-repos?dock_id={}", dock_id)).body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri(format!("/api/stats/storage-top-repos?dock_id={}", dock_id))
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::OK);
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     let arr = json.as_array().unwrap();
     assert_eq!(arr.len(), 1);
@@ -936,7 +1197,10 @@ async fn test_storage_trend_with_dock_filter() {
     let state = setup_test_state().await.unwrap();
     let (dock_id, _) = setup_storage_test_data(&state).await;
 
-    let today = chrono::Utc::now().date_naive().format("%Y-%m-%d").to_string();
+    let today = chrono::Utc::now()
+        .date_naive()
+        .format("%Y-%m-%d")
+        .to_string();
     let yesterday = (chrono::Utc::now().date_naive() - chrono::Duration::days(1))
         .format("%Y-%m-%d")
         .to_string();
@@ -953,7 +1217,11 @@ async fn test_storage_trend_with_dock_filter() {
         sync_items_count: 10,
         created_at: format!("{} 00:00:00", yesterday),
     };
-    state.storage_snapshot_repo.upsert(snap_yesterday).await.unwrap();
+    state
+        .storage_snapshot_repo
+        .upsert(snap_yesterday)
+        .await
+        .unwrap();
 
     let snap_today = StorageSnapshot {
         id: 0,
@@ -967,16 +1235,27 @@ async fn test_storage_trend_with_dock_filter() {
         sync_items_count: 10,
         created_at: format!("{} 00:00:00", today),
     };
-    state.storage_snapshot_repo.upsert(snap_today).await.unwrap();
+    state
+        .storage_snapshot_repo
+        .upsert(snap_today)
+        .await
+        .unwrap();
 
     let app = routes::create_router(state);
     let response = app
-        .oneshot(Request::builder().uri(format!("/api/stats/storage-trend?dock_id={}", dock_id)).body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri(format!("/api/stats/storage-trend?dock_id={}", dock_id))
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::OK);
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     let arr = json.as_array().unwrap();
     assert_eq!(arr.len(), 2);
@@ -991,12 +1270,19 @@ async fn test_storage_top_repos_limit_50() {
 
     let app = routes::create_router(state);
     let response = app
-        .oneshot(Request::builder().uri("/api/stats/storage-top-repos?limit=50").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri("/api/stats/storage-top-repos?limit=50")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::OK);
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     let arr = json.as_array().unwrap();
     assert_eq!(arr.len(), 1);
@@ -1009,12 +1295,19 @@ async fn test_storage_top_repos_invalid_limit() {
 
     let app = routes::create_router(state);
     let response = app
-        .oneshot(Request::builder().uri("/api/stats/storage-top-repos?limit=999").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri("/api/stats/storage-top-repos?limit=999")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::OK);
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     let arr = json.as_array().unwrap();
     assert_eq!(arr.len(), 1);

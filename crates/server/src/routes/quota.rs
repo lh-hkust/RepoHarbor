@@ -10,7 +10,10 @@ pub async fn get_quota(State(state): State<Arc<AppState>>) -> Json<QuotaStatus> 
             .timeout(std::time::Duration::from_secs(10))
             .build()
         {
-            let _ = state.platform_quota.refresh_if_stale("github", &client, &state.platform_registry).await;
+            let _ = state
+                .platform_quota
+                .refresh_if_stale("github", &client, &state.platform_registry)
+                .await;
             return Json(state.platform_quota.status("github"));
         }
     }

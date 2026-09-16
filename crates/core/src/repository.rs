@@ -27,7 +27,11 @@ pub trait DockRepository: Send + Sync {
 
 #[async_trait]
 pub trait GitRepoRepository: Send + Sync {
-    async fn create(&self, url: &str, gitlab_instances: &[String]) -> Result<GitRepository, DbError>;
+    async fn create(
+        &self,
+        url: &str,
+        gitlab_instances: &[String],
+    ) -> Result<GitRepository, DbError>;
     async fn delete(&self, id: &str) -> Result<(), DbError>;
     async fn list(&self) -> Result<Vec<GitRepository>, DbError>;
     async fn get(&self, id: &str) -> Result<Option<GitRepository>, DbError>;
@@ -120,12 +124,10 @@ pub trait SyncTaskRepository: Send + Sync {
         retention_days: u32,
         retention_count: u32,
     ) -> Result<u64, DbError>;
-    async fn cleanup_runtime_config_snapshots(
-        &self,
-        retention_days: u32,
-    ) -> Result<u64, DbError>;
+    async fn cleanup_runtime_config_snapshots(&self, retention_days: u32) -> Result<u64, DbError>;
     async fn cleanup_tasks_with_filter(&self, filter: &TaskCleanupFilter) -> Result<u64, DbError>;
     async fn cleanup_tasks_preview(&self, filter: &TaskCleanupFilter) -> Result<i64, DbError>;
+    #[allow(clippy::too_many_arguments)]
     async fn update_task_status(
         &self,
         id: &str,
