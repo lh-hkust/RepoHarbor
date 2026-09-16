@@ -1,16 +1,16 @@
-# 配置导入导出
+# Configuration Import & Export
 
-## 导出配置
+## Export Configuration
 
 ```bash
 curl http://localhost:8427/api/config/export -o config.json
 ```
 
-或在设置页点击 **导出配置**。
+Or click **Export Configuration** in the settings page.
 
-> 🔒 `llm_api_key` 始终被排除在导出之外，确保安全。
+> 🔒 `llm_api_key` is always excluded from exports for security.
 
-## 导入配置
+## Import Configuration
 
 ```bash
 curl -X POST http://localhost:8427/api/config/import \
@@ -18,15 +18,15 @@ curl -X POST http://localhost:8427/api/config/import \
   -d '{"json": "..."}'
 ```
 
-或在设置页点击 **导入配置**，粘贴 JSON。
+Or click **Import Configuration** in the settings page and paste the JSON.
 
-## v3 → v4 迁移
+## v3 → v4 Migration
 
-v3 配置会自动迁移到 v4+：
-- `rootId` / `folderGroup` / `destinationName` 通过 root_directories → docks 迁移映射到渡口
-- `llm.apiKey` 始终被丢弃
-- Release 项导出干净（无 `branch` / `source_path`）
+v3 configurations are automatically migrated to v4+:
+- `rootId` / `folderGroup` / `destinationName` are mapped to docks via the root_directories → docks migration
+- `llm.apiKey` is always discarded
+- Release items export cleanly (no `branch` / `source_path`)
 
-## 配置格式
+## Configuration Format
 
-详见 [配置 Schema 参考](../reference/config-schema.md)。
+See [Configuration Schema Reference](../reference/config-schema.md) for details.

@@ -98,7 +98,7 @@ impl From<TaskError> for crate::error::DbError {
             TaskError::Db(e) => e,
             TaskError::AlreadyRunning(msg) => DbError::Conflict(msg),
             TaskError::NotFound(msg) => DbError::NotFound(msg),
-            TaskError::Internal(msg) => DbError::Sqlx(sqlx::Error::Protocol(msg.into())),
+            TaskError::Internal(msg) => DbError::Sqlx(sqlx::Error::Protocol(msg)),
             TaskError::DockMigrationInProgress(msg) => DbError::Conflict(msg),
         }
     }
@@ -148,6 +148,7 @@ pub struct InMemoryTaskManager {
     semaphore: Arc<Semaphore>,
     running: Arc<Mutex<HashMap<String, RunningTask>>>,
     progress_tx: broadcast::Sender<TaskEvent>,
+    #[allow(dead_code)]
     max_concurrent: usize,
     item_repo: Arc<dyn SyncItemRepository>,
     task_repo: Arc<dyn SyncTaskRepository>,
@@ -168,6 +169,7 @@ struct RunningTask {
     started_at: DateTime<Utc>,
     task_id: String,
     source: String,
+    #[allow(dead_code)]
     checksum_action: Option<ChecksumAction>,
     phase: TaskPhase,
     backoff_retry_count: u32,
@@ -185,12 +187,14 @@ struct InMemoryTaskManagerRef {
     cache_dir: PathBuf,
     settings: Arc<std::sync::RwLock<Settings>>,
     preview_cache: Arc<Mutex<HashMap<uuid::Uuid, CachedPreview>>>,
+    #[allow(dead_code)]
     dock_migration_locks: Arc<std::sync::Mutex<HashSet<String>>>,
     quota_tracker: QuotaTracker,
     platform_token_repo: Arc<dyn crate::repository::PlatformTokenRepository>,
 }
 
 impl InMemoryTaskManager {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         item_repo: Arc<dyn SyncItemRepository>,
         task_repo: Arc<dyn SyncTaskRepository>,
@@ -673,10 +677,13 @@ impl TaskManager for InMemoryTaskManager {
                 task_id: t.task_id.clone(),
                 item_id: t.item_id.clone(),
                 source: t.source.clone(),
-                phase: Some(match t.phase {
-                    TaskPhase::Executing => "executing",
-                    TaskPhase::Backoff => "backoff",
-                }.to_string()),
+                phase: Some(
+                    match t.phase {
+                        TaskPhase::Executing => "executing",
+                        TaskPhase::Backoff => "backoff",
+                    }
+                    .to_string(),
+                ),
                 current: 0,
                 total: 0,
                 started_at: t.started_at,
@@ -882,7 +889,7 @@ impl InMemoryTaskManagerRef {
             .unwrap_or_else(|e| e.into_inner())
             .default_proxy
             .clone();
-        let proxy = item.proxy.as_deref().or_else(|| default_proxy.as_deref());
+        let proxy = item.proxy.as_deref().or(default_proxy.as_deref());
 
         // Phase 0: Dirty cleanup
         let cleanup_action = decide_dirty_cleanup(item.dirty, item.mirror);
@@ -897,10 +904,8 @@ impl InMemoryTaskManagerRef {
             DirtyCleanupAction::DeletePath => {
                 let old_path = item.dirty_old_path.clone();
                 let item_id = item.id.clone();
-                let cleanup_result = tokio::task::spawn_blocking(move || {
-                    perform_dirty_path_cleanup(old_path)
-                })
-                .await;
+                let cleanup_result =
+                    tokio::task::spawn_blocking(move || perform_dirty_path_cleanup(old_path)).await;
                 match cleanup_result {
                     Ok(Ok(())) => {
                         if let Err(e) = item_db.clear_dirty(&item_id).await {
@@ -930,8 +935,12 @@ impl InMemoryTaskManagerRef {
         }
 
         // Disk space check — clone phase
-        let threshold = self.settings.read().unwrap_or_else(|e| e.into_inner())
-            .disk_space_threshold_gb as u64 * 1_073_741_824;
+        let threshold = self
+            .settings
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .disk_space_threshold_gb
+            * 1_073_741_824;
 
         if repo.platform == "github" {
             let cache_dir_clone = self.cache_dir.clone();
@@ -942,14 +951,19 @@ impl InMemoryTaskManagerRef {
             .unwrap_or_default();
 
             match crate::releases::fetch_repo_size(
-                &repo.owner, &repo.repo, proxy, self.quota_tracker.clone(),
-            ).await {
+                &repo.owner,
+                &repo.repo,
+                proxy,
+                self.quota_tracker.clone(),
+            )
+            .await
+            {
                 Ok(estimated_size) => {
-                    if let Err(e) = crate::disk_space::check_disk_space(
-                        cache_usage.available_bytes, estimated_size, threshold
-                    ) {
-                        return Err(e);
-                    }
+                    crate::disk_space::check_disk_space(
+                        cache_usage.available_bytes,
+                        estimated_size,
+                        threshold,
+                    )?;
                 }
                 Err(crate::error::SyncError::ApiRateLimit { .. }) => {
                     tracing::warn!(item_id = %item.id, "GitHub API rate limited, skipping clone disk space check");
@@ -981,7 +995,10 @@ impl InMemoryTaskManagerRef {
             .await
             .values()
             .any(|c| c.item_id == item_id);
-        let token = self.platform_token_repo.get_token(&repo.platform).await
+        let token = self
+            .platform_token_repo
+            .get_token(&repo.platform)
+            .await
             .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("token fetch: {}", e)))?;
         let token_clone = token.clone();
         let platform_clone = repo.platform.clone();
@@ -1030,11 +1047,10 @@ impl InMemoryTaskManagerRef {
 
         // Disk space check — apply phase
         let dest_dir_clone = dest_dir.clone();
-        let dest_usage = tokio::task::spawn_blocking(move || {
-            crate::disk_space::get_disk_usage(&dest_dir_clone)
-        })
-        .await
-        .unwrap_or_default();
+        let dest_usage =
+            tokio::task::spawn_blocking(move || crate::disk_space::get_disk_usage(&dest_dir_clone))
+                .await
+                .unwrap_or_default();
 
         let source_dir_clone = source_dir.clone();
         let changes_clone = changes.clone();
@@ -1044,11 +1060,7 @@ impl InMemoryTaskManagerRef {
         .await
         .unwrap_or(0);
 
-        if let Err(e) = crate::disk_space::check_disk_space(
-            dest_usage.available_bytes, changes_size, threshold
-        ) {
-            return Err(e);
-        }
+        crate::disk_space::check_disk_space(dest_usage.available_bytes, changes_size, threshold)?;
 
         // Phase 3: Apply
         if cancel_token.is_cancelled() {
@@ -1081,7 +1093,11 @@ impl InMemoryTaskManagerRef {
         let _ = item_db
             .update_status(item_id, "success", Some(&commit), Some(size as i64))
             .await;
-        if let Err(e) = self.dock_repo.update_path_size(&item.dock_id, size as i64, files as i64).await {
+        if let Err(e) = self
+            .dock_repo
+            .update_path_size(&item.dock_id, size as i64, files as i64)
+            .await
+        {
             tracing::warn!("Failed to update path_size for dock {}: {e}", item.dock_id);
         }
         Ok(result)
@@ -1131,7 +1147,7 @@ impl InMemoryTaskManagerRef {
         match &result {
             Ok((preview_id, preview_json, changes, exceptions, commit, source_dir)) => {
                 let cached = CachedPreview {
-                    preview_id: uuid::Uuid::parse_str(&preview_id)
+                    preview_id: uuid::Uuid::parse_str(preview_id)
                         .unwrap_or_else(|_| uuid::Uuid::new_v4()),
                     item_id: item_id.clone(),
                     commit: commit.clone(),
@@ -1143,7 +1159,7 @@ impl InMemoryTaskManagerRef {
                     release_preview: None,
                 };
                 self.preview_cache.lock().await.insert(
-                    uuid::Uuid::parse_str(&preview_id).unwrap_or_else(|_| uuid::Uuid::new_v4()),
+                    uuid::Uuid::parse_str(preview_id).unwrap_or_else(|_| uuid::Uuid::new_v4()),
                     cached,
                 );
                 let _ = task_db
@@ -1282,7 +1298,7 @@ impl InMemoryTaskManagerRef {
             .unwrap_or_else(|e| e.into_inner())
             .default_proxy
             .clone();
-        let proxy = item.proxy.as_deref().or_else(|| default_proxy.as_deref());
+        let proxy = item.proxy.as_deref().or(default_proxy.as_deref());
 
         let _ = self.progress_tx.send(TaskEvent::PhaseChange {
             task_id: task_id.to_string(),
@@ -1298,7 +1314,10 @@ impl InMemoryTaskManagerRef {
         let item_clone = item.clone();
         let repo_url = repo.url.clone();
         let proxy_clone = proxy.map(|s| s.to_string());
-        let token = self.platform_token_repo.get_token(&repo.platform).await
+        let token = self
+            .platform_token_repo
+            .get_token(&repo.platform)
+            .await
             .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("token fetch: {}", e)))?;
         let token_clone = token.clone();
         let platform_clone = repo.platform.clone();
@@ -1502,7 +1521,7 @@ impl InMemoryTaskManagerRef {
                 let preview_json =
                     serde_json::to_value(release_preview).unwrap_or(serde_json::Value::Null);
                 let cached = CachedPreview {
-                    preview_id: uuid::Uuid::parse_str(&preview_id)
+                    preview_id: uuid::Uuid::parse_str(preview_id)
                         .unwrap_or_else(|_| uuid::Uuid::new_v4()),
                     item_id: item_id.clone(),
                     commit: String::new(),
@@ -1514,7 +1533,7 @@ impl InMemoryTaskManagerRef {
                     release_preview: Some(release_preview.clone()),
                 };
                 self.preview_cache.lock().await.insert(
-                    uuid::Uuid::parse_str(&preview_id).unwrap_or_else(|_| uuid::Uuid::new_v4()),
+                    uuid::Uuid::parse_str(preview_id).unwrap_or_else(|_| uuid::Uuid::new_v4()),
                     cached,
                 );
                 let _ = task_db
@@ -1643,7 +1662,7 @@ impl InMemoryTaskManagerRef {
             .unwrap_or_else(|e| e.into_inner())
             .default_proxy
             .clone();
-        let proxy = item.proxy.as_deref().or_else(|| default_proxy.as_deref());
+        let proxy = item.proxy.as_deref().or(default_proxy.as_deref());
 
         let _ = self.progress_tx.send(TaskEvent::PhaseChange {
             task_id: task_id.to_string(),
@@ -1747,7 +1766,12 @@ impl InMemoryTaskManagerRef {
             .unwrap_or_else(chrono::Utc::now);
         let result = self
             .with_backoff_retry(&task_id, &cancel_token, 3, || {
-                self.execute_release_phases(&task_id, &item_id, &cancel_token, checksum_action.clone())
+                self.execute_release_phases(
+                    &task_id,
+                    &item_id,
+                    &cancel_token,
+                    checksum_action.clone(),
+                )
             })
             .await;
         let is_cancelled = cancel_token.is_cancelled();
@@ -1889,7 +1913,7 @@ impl InMemoryTaskManagerRef {
             .unwrap_or_else(|e| e.into_inner())
             .default_proxy
             .clone();
-        let proxy = item.proxy.as_deref().or_else(|| default_proxy.as_deref());
+        let proxy = item.proxy.as_deref().or(default_proxy.as_deref());
 
         let effective_action = {
             let settings_guard = self.settings.read().unwrap_or_else(|e| e.into_inner());

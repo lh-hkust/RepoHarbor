@@ -1,63 +1,63 @@
-# 高级同步选项
+# Advanced Sync Options
 
-配置排除规则、本地路径覆盖和逐项代理，精细控制同步行为。
+Configure exclude rules, local path overrides, and per-item proxy to finely control sync behavior.
 
-## Glob 排除规则
+## Glob Exclude Rules
 
-排除匹配模式的文件，避免同步不需要的文件：
+Exclude files matching patterns to avoid syncing unnecessary files:
 
 ```
 PATCH /api/sync-items/:id
 Body: { "exclude_patterns": ["*.tmp", ".git/*", "node_modules"] }
 ```
 
-支持的 Glob 模式：
+Supported glob patterns:
 
-| 模式 | 匹配 |
+| Pattern | Matches |
 |------|------|
-| `*.tmp` | 所有 `.tmp` 后缀文件 |
-| `.git/*` | `.git` 目录下的一级文件 |
-| `node_modules` | 名为 `node_modules` 的文件或目录 |
-| `**/test/**` | 任意层级的 `test` 目录内容 |
+| `*.tmp` | All files with `.tmp` extension |
+| `.git/*` | First-level files under the `.git` directory |
+| `node_modules` | Any file or directory named `node_modules` |
+| `**/test/**` | Contents of `test` directories at any level |
 
-> 排除规则在文件比较阶段生效，被排除的文件不会触发删除或新增。
+> Exclude rules take effect during the file comparison phase. Excluded files do not trigger deletions or additions.
 
-## 本地路径覆盖
+## Local Path Override
 
-为同步项指定自定义目标路径，绕过渡口的命名策略：
+Specify a custom target path for a sync item, bypassing the dock's naming strategy:
 
 ```
 PATCH /api/sync-items/:id
 Body: { "local_path_override": "D:/custom/path" }
 ```
 
-- 设置后，该同步项的文件同步到 `local_path_override` 指定的路径
-- 清空 `local_path_override`（设为 `null`）恢复使用渡口命名策略
-- 路径覆盖不影响其他同步项
+- Once set, the sync item's files sync to the path specified by `local_path_override`
+- Clear `local_path_override` (set to `null`) to restore using the dock's naming strategy
+- Path overrides do not affect other sync items
 
-## 逐项 HTTP 代理
+## Per-Item HTTP Proxy
 
-为单个同步项配置代理，不影响其他项：
+Configure a proxy for a single sync item without affecting others:
 
 ```
 PATCH /api/sync-items/:id
 Body: { "proxy": "http://127.0.0.1:7890" }
 ```
 
-- 未设置时使用渡口的 `default_proxy`
-- 渡口也未设置时使用全局 `default_proxy`
-- 清空 `proxy`（设为 `null`）回退到渡口/全局代理
+- When not set, the dock's `default_proxy` is used
+- When the dock also doesn't set it, the global `default_proxy` is used
+- Clear `proxy` (set to `null`) to fall back to dock/global proxy
 
-## 代理优先级
+## Proxy Priority
 
-同步时代理按以下优先级生效：
+Proxy precedence during sync:
 
-1. 同步项 `proxy`（最高）
-2. 渡口 `default_proxy`
-3. 全局 `default_proxy`（最低）
+1. Sync item `proxy` (highest)
+2. Dock `default_proxy`
+3. Global `default_proxy` (lowest)
 
-## 相关文档
+## Related Docs
 
-- [API 参考](../reference/api.md) — 同步项更新接口
-- [配置 Schema](../reference/config-schema.md) — `excludePatterns`、`localPathOverride` 字段说明
-- [故障排查](troubleshooting.md) — 代理和网络错误排查
+- [API Reference](../reference/api.md) — Sync item update endpoints
+- [Configuration Schema](../reference/config-schema.md) — `excludePatterns`, `localPathOverride` field descriptions
+- [Troubleshooting](troubleshooting.md) — Proxy and network error troubleshooting

@@ -227,7 +227,9 @@ pub async fn update_settings(
     if let Some(v) = body.default_landing_page {
         let valid_pages = ["dashboard", "repositories", "tasks", "settings"];
         if !valid_pages.contains(&v.as_str()) {
-            return Err(ApiError::BadRequest("Invalid default_landing_page value".into()));
+            return Err(ApiError::BadRequest(
+                "Invalid default_landing_page value".into(),
+            ));
         }
         state.settings_repo.set("default_landing_page", &v).await?;
     }

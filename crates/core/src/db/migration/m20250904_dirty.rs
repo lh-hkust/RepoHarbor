@@ -35,11 +35,7 @@ impl MigrationTrait for M20250904Dirty {
             .alter_table(
                 Table::alter()
                     .table(SyncItems::Table)
-                    .add_column(
-                        ColumnDef::new(SyncItems::DirtyOldPath)
-                            .text()
-                            .null(),
-                    )
+                    .add_column(ColumnDef::new(SyncItems::DirtyOldPath).text().null())
                     .to_owned(),
             )
             .await

@@ -63,6 +63,7 @@ async fn create_db_connection(
     Ok(db_conn)
 }
 
+#[allow(clippy::type_complexity)]
 fn create_repos(
     db_conn: DatabaseConnection,
 ) -> (
@@ -109,17 +110,29 @@ impl AppState {
             let db_file = data_dir.join("repoharbor.db");
             let db_conn = create_db_connection(&db_file).await?;
             let (
-                dock_repo, git_repo, sync_item_repo, sync_task_repo,
-                config_repo, destination_repo, settings_repo, storage_snapshot_repo,
+                dock_repo,
+                git_repo,
+                sync_item_repo,
+                sync_task_repo,
+                config_repo,
+                destination_repo,
+                settings_repo,
+                storage_snapshot_repo,
                 storage_stats_cache_repo,
             ) = create_repos(db_conn.clone());
 
             let settings_map = settings_repo.get_all().await?;
             let settings = Settings {
                 default_proxy: settings_map.get("default_proxy").cloned(),
-                cache_ttl_days: settings_map.get("cache_ttl_days").and_then(|v| v.parse().ok()).unwrap_or(7),
+                cache_ttl_days: settings_map
+                    .get("cache_ttl_days")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(7),
                 db_path: settings_map.get("db_path").cloned(),
-                pause_timeout_hours: settings_map.get("pause_timeout_hours").and_then(|v| v.parse().ok()).unwrap_or(24),
+                pause_timeout_hours: settings_map
+                    .get("pause_timeout_hours")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(24),
                 git_path: settings_map.get("git_path").cloned(),
                 theme: settings_map.get("theme").cloned(),
                 llm_api_key: settings_map.get("llm_api_key").cloned(),
@@ -128,11 +141,23 @@ impl AppState {
                 llm_api_format: settings_map.get("llm_api_format").cloned(),
                 language: settings_map.get("language").cloned(),
                 font_size: settings_map.get("font_size").cloned(),
-                log_retention_days: settings_map.get("log_retention_days").and_then(|v| v.parse().ok()).unwrap_or(30),
-                log_retention_count: settings_map.get("log_retention_count").and_then(|v| v.parse().ok()).unwrap_or(1000),
-                log_auto_cleanup_interval: settings_map.get("log_auto_cleanup_interval").and_then(|v| v.parse().ok()).unwrap_or(300),
+                log_retention_days: settings_map
+                    .get("log_retention_days")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(30),
+                log_retention_count: settings_map
+                    .get("log_retention_count")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(1000),
+                log_auto_cleanup_interval: settings_map
+                    .get("log_auto_cleanup_interval")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(300),
                 wizard_completed: settings_map.get("wizard_completed").cloned(),
-                scheduled_checksum_action: settings_map.get("scheduled_checksum_action").cloned().or_else(|| Some("skip_mismatched".to_string())),
+                scheduled_checksum_action: settings_map
+                    .get("scheduled_checksum_action")
+                    .cloned()
+                    .or_else(|| Some("skip_mismatched".to_string())),
                 listen_port: settings_map.get("listen_port").and_then(|v| v.parse().ok()),
                 auto_start: settings_map.get("auto_start").map(|v| v == "true"),
                 api_quota_threshold: settings_map
@@ -160,9 +185,7 @@ impl AppState {
             let platform_token_repo: Arc<dyn PlatformTokenRepository> =
                 Arc::new(PlatformTokenRepo::new(db_conn.clone()));
             let mut registry = PlatformRegistry::new();
-            registry.register(Box::new(
-                repoharbor_core::platform::github::GitHubPlatform,
-            ));
+            registry.register(Box::new(repoharbor_core::platform::github::GitHubPlatform));
             registry.register(Box::new(
                 repoharbor_core::platform::gitlab::GitLabPlatform::new(),
             ));
@@ -177,31 +200,52 @@ impl AppState {
                 .unwrap_or_default();
             for instance in &gitlab_instances {
                 registry.register(Box::new(
-                    repoharbor_core::platform::gitlab::GitLabPlatform::with_base_url(
-                        &format!("https://{}", instance),
-                    ),
+                    repoharbor_core::platform::gitlab::GitLabPlatform::with_base_url(&format!(
+                        "https://{}",
+                        instance
+                    )),
                 ));
             }
             let platform_registry = Arc::new(registry);
             let task_manager: Arc<dyn TaskManager> = Arc::new(InMemoryTaskManager::new(
-                sync_item_repo.clone(), sync_task_repo.clone(), dock_repo.clone(),
-                git_repo.clone(), cache_dir.clone(), settings_arc.clone(),
-                preview_cache.clone(), 4, dock_migration_locks.clone(),
-                quota_tracker.clone(), platform_token_repo.clone(),
+                sync_item_repo.clone(),
+                sync_task_repo.clone(),
+                dock_repo.clone(),
+                git_repo.clone(),
+                cache_dir.clone(),
+                settings_arc.clone(),
+                preview_cache.clone(),
+                4,
+                dock_migration_locks.clone(),
+                quota_tracker.clone(),
+                platform_token_repo.clone(),
             ));
 
             return Ok(Self {
-                dock_repo, git_repo, sync_item_repo, sync_task_repo,
-                config_repo, destination_repo, settings_repo, storage_snapshot_repo,
+                dock_repo,
+                git_repo,
+                sync_item_repo,
+                sync_task_repo,
+                config_repo,
+                destination_repo,
+                settings_repo,
+                storage_snapshot_repo,
                 storage_stats_cache_repo,
-                preview_cache, settings: settings_arc, cache_dir,
+                preview_cache,
+                settings: settings_arc,
+                cache_dir,
                 data_dir: data_dir.clone(),
                 snapshot_in_progress: Arc::new(AtomicBool::new(false)),
                 last_snapshot_at: Arc::new(std::sync::Mutex::new(None)),
                 scheduler_enabled: Arc::new(RwLock::new(
-                    settings_map.get("scheduler_enabled").map(|v| v == "true").unwrap_or(true),
+                    settings_map
+                        .get("scheduler_enabled")
+                        .map(|v| v == "true")
+                        .unwrap_or(true),
                 )),
-                task_manager, dock_migration_locks, shutdown_flag,
+                task_manager,
+                dock_migration_locks,
+                shutdown_flag,
                 last_log_cleanup: Arc::new(std::sync::Mutex::new(None)),
                 quota_tracker,
                 platform_quota,
@@ -365,9 +409,7 @@ impl AppState {
         let platform_token_repo: Arc<dyn PlatformTokenRepository> =
             Arc::new(PlatformTokenRepo::new(db_conn.clone()));
         let mut registry = PlatformRegistry::new();
-        registry.register(Box::new(
-            repoharbor_core::platform::github::GitHubPlatform,
-        ));
+        registry.register(Box::new(repoharbor_core::platform::github::GitHubPlatform));
         registry.register(Box::new(
             repoharbor_core::platform::gitlab::GitLabPlatform::new(),
         ));
@@ -382,9 +424,10 @@ impl AppState {
             .unwrap_or_default();
         for instance in &gitlab_instances {
             registry.register(Box::new(
-                repoharbor_core::platform::gitlab::GitLabPlatform::with_base_url(
-                    &format!("https://{}", instance),
-                ),
+                repoharbor_core::platform::gitlab::GitLabPlatform::with_base_url(&format!(
+                    "https://{}",
+                    instance
+                )),
             ));
         }
         let platform_registry = Arc::new(registry);

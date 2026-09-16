@@ -92,10 +92,7 @@ async fn test_default_settings_inserted() {
         "pause_timeout_hours"
     );
     assert_eq!(rows[1].try_get::<String>("", "value").unwrap(), "24");
-    assert_eq!(
-        rows[2].try_get::<String>("", "key").unwrap(),
-        "theme"
-    );
+    assert_eq!(rows[2].try_get::<String>("", "key").unwrap(), "theme");
     assert_eq!(rows[2].try_get::<String>("", "value").unwrap(), "light");
 }
 

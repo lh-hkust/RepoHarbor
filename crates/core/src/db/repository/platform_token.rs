@@ -42,7 +42,9 @@ impl PlatformTokenRepository for PlatformTokenRepo {
                     token: Set(Some(token.to_string())),
                     updated_at: Set(now),
                 };
-                platform_token::Entity::insert(active).exec(&self.db).await?;
+                platform_token::Entity::insert(active)
+                    .exec(&self.db)
+                    .await?;
             }
         }
         Ok(())

@@ -32,9 +32,9 @@ pub fn parse_frequency(freq: &str) -> Option<Duration> {
         let unit = &remaining[..unit_end];
         remaining = &remaining[unit_end..];
         match unit {
-            "d" => total = total + Duration::days(value),
-            "h" => total = total + Duration::hours(value),
-            "m" => total = total + Duration::minutes(value),
+            "d" => total += Duration::days(value),
+            "h" => total += Duration::hours(value),
+            "m" => total += Duration::minutes(value),
             _ => return None,
         }
     }

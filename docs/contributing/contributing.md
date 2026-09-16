@@ -239,32 +239,17 @@ function parseSource(url: string, rootId: string): SyncItem {
 
 Before creating any commit, verify:
 
-### Rust (crates/)
+**Automated (enforced by hooks):**
 
-```bash
-cargo fmt --check          # formatting
-cargo clippy -- -D warnings  # lints (warnings are errors)
-cargo check                # compilation
-cargo test                 # tests pass
-```
+- [x] `cargo fmt --check` (pre-commit hook)
+- [x] `cargo clippy -- -D warnings` (pre-commit hook)
+- [x] Commit message format (commit-msg hook)
 
-### Frontend (frontend/)
+**Manual (run before PR):**
 
-```bash
-npm ci                    # ensure deps are current (uses lock file)
-npm run build             # TypeScript type-check + Vite build
-```
-
-### General
-
-- [ ] No secrets, API keys, or credentials in the diff
-- [ ] No `console.log` / `dbg!` / `println!` debug statements
-- [ ] No commented-out code
-- [ ] No `Cargo.lock` changes unrelated to this commit's dependency changes
-- [ ] No large binary files (>100KB) without Git LFS
-- [ ] Commit message follows conventional commit format
-- [ ] Branch name follows the naming convention
-- [ ] All code comments are in English
+- [ ] `cargo test`
+- [ ] `npm ci && npm run build` (if frontend changed)
+- [ ] Review `git diff --staged` for secrets, debug statements, commented-out code
 
 ---
 
@@ -420,9 +405,35 @@ Additional directories outside Diátaxis:
 
 1. **Place new docs in the correct quadrant** — see the table above
 2. **README is an entry point**, not a reference — keep it concise, link to docs for details
-3. **Bilingual** — user-facing docs are in Chinese; README has both English (`README.md`) and Chinese (`README.zh-CN.md`) versions, kept in sync
+3. **Bilingual** — all user-facing docs have both English (default, no suffix) and Chinese (`.zh-CN.md` suffix) versions; see [Internationalization (i18n)](#internationalization-i18n) below
 4. **No duplication** — each piece of information lives in exactly one place; link instead of repeating
 5. **Safety-critical info in README** — security and safety declarations belong in README, not buried in how-to guides
+
+### Internationalization (i18n)
+
+RepoHarbor uses **bilingual documentation** (English + Chinese):
+
+- **English** (default): files have no suffix — e.g., `getting-started.md`
+- **Chinese**: files have `.zh-CN.md` suffix — e.g., `getting-started.zh-CN.md`
+
+This follows the same pattern as the README files: `README.md` (English) and `README.zh-CN.md` (Chinese).
+
+#### Rules for documentation updates:
+
+1. When creating or updating any documentation file, update **both** language versions
+2. English version is the default (no suffix) — this is what international users see
+3. Chinese version has `.zh-CN.md` suffix — this is what Chinese-speaking users see
+4. Internal links in English docs point to English docs (no suffix)
+5. Internal links in Chinese docs point to Chinese docs (.zh-CN.md suffix)
+6. Code blocks, CLI commands, file paths, and technical content must be identical between versions
+
+### README Bilingual Sync
+
+When updating README.md (English) or README.zh-CN.md (Chinese):
+
+- Ensure both files have the same structure (same sections, same number of links)
+- English README links to English docs (no suffix)
+- Chinese README links to Chinese docs (.zh-CN.md suffix)
 
 ---
 

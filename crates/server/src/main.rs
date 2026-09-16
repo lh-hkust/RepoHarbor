@@ -8,7 +8,11 @@ use tower_http::trace::TraceLayer;
 
 fn resolve_port(cli_port: Option<u16>, settings_port: Option<u16>) -> u16 {
     cli_port
-        .or_else(|| std::env::var("REPOHARBOR_PORT").ok().and_then(|s| s.parse().ok()))
+        .or_else(|| {
+            std::env::var("REPOHARBOR_PORT")
+                .ok()
+                .and_then(|s| s.parse().ok())
+        })
         .or(settings_port)
         .filter(|&p| p > 0)
         .unwrap_or(8427)
@@ -123,7 +127,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let stats_cache_state = state.clone();
     let stats_cache_shutdown = shutdown_flag.clone();
     tokio::spawn(async move {
-        repoharbor_server::snapshot::spawn_stats_cache_task(stats_cache_state, stats_cache_shutdown).await;
+        repoharbor_server::snapshot::spawn_stats_cache_task(
+            stats_cache_state,
+            stats_cache_shutdown,
+        )
+        .await;
     });
 
     let app = routes::create_router(state.clone())

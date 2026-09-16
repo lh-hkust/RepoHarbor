@@ -36,7 +36,11 @@ async fn fetch_docks(
             let id: String = row.try_get("", "id").unwrap_or_default();
             let path_size: i64 = row.try_get("", "path_size").unwrap_or(0);
             let files_count: i64 = row.try_get("", "path_files_count").unwrap_or(0);
-            DockBaseline { id, path_size, files_count }
+            DockBaseline {
+                id,
+                path_size,
+                files_count,
+            }
         })
         .collect();
 
@@ -55,6 +59,7 @@ async fn delete_existing_snapshots(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn insert_snapshot(
     db: &sea_orm::DatabaseConnection,
     dock_id: Option<&str>,
@@ -72,7 +77,9 @@ async fn insert_snapshot(
            (dock_id, snapshot_date, dock_path_size, sync_items_size, source_size, release_size, files_count, sync_items_count, created_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))"#,
         [
-            dock_id.map(|s| Value::String(Some(s.to_string()))).unwrap_or(Value::String(None)),
+            dock_id
+                .map(|s| Value::String(Some(s.to_string())))
+                .unwrap_or(Value::String(None)),
             Value::String(Some(snapshot_date.to_string())),
             Value::BigInt(Some(dock_path_size)),
             Value::BigInt(Some(sync_items_size)),
@@ -178,8 +185,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             "Generating trend for dock: {} (path_size={})",
             dock.id, dock.path_size
         );
-        let trend =
-            generate_trend_for_entity(dock.path_size, dock.files_count, days, &mut rng);
+        let trend = generate_trend_for_entity(dock.path_size, dock.files_count, days, &mut rng);
         for day in &trend {
             let date_str = day.date.format("%Y-%m-%d").to_string();
             insert_snapshot(
@@ -201,12 +207,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let global_path_size: i64 = docks.iter().map(|d| d.path_size).sum();
     let global_files_count: i64 = docks.iter().map(|d| d.files_count).sum();
     println!("Generating global trend (dock_id=NULL)...");
-    let global_trend = generate_trend_for_entity(
-        global_path_size,
-        global_files_count,
-        days,
-        &mut rng,
-    );
+    let global_trend =
+        generate_trend_for_entity(global_path_size, global_files_count, days, &mut rng);
     for day in &global_trend {
         let date_str = day.date.format("%Y-%m-%d").to_string();
         insert_snapshot(

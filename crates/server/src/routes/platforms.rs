@@ -14,9 +14,7 @@ pub struct PlatformInfo {
     pub enabled: bool,
 }
 
-pub async fn list_platforms(
-    State(state): State<Arc<AppState>>,
-) -> Json<Vec<PlatformInfo>> {
+pub async fn list_platforms(State(state): State<Arc<AppState>>) -> Json<Vec<PlatformInfo>> {
     let platforms = state.platform_registry.list();
     let mut result = Vec::new();
     for p in platforms {
@@ -48,7 +46,10 @@ pub async fn set_platform_enabled(
     Json(req): Json<SetEnabledRequest>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     if state.platform_registry.get(&platform).is_none() {
-        return Err(ApiError::NotFound(format!("Unknown platform: {}", platform)));
+        return Err(ApiError::NotFound(format!(
+            "Unknown platform: {}",
+            platform
+        )));
     }
     let key = format!("platform_{}_enabled", platform);
     state
@@ -69,7 +70,10 @@ pub async fn get_token(
     Path(platform): Path<String>,
 ) -> Result<Json<TokenStatus>, ApiError> {
     if state.platform_registry.get(&platform).is_none() {
-        return Err(ApiError::NotFound(format!("Unknown platform: {}", platform)));
+        return Err(ApiError::NotFound(format!(
+            "Unknown platform: {}",
+            platform
+        )));
     }
     let token = state
         .platform_token_repo
@@ -92,7 +96,10 @@ pub async fn set_token(
     Json(req): Json<SetTokenRequest>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     if state.platform_registry.get(&platform).is_none() {
-        return Err(ApiError::NotFound(format!("Unknown platform: {}", platform)));
+        return Err(ApiError::NotFound(format!(
+            "Unknown platform: {}",
+            platform
+        )));
     }
     state
         .platform_token_repo
@@ -107,7 +114,10 @@ pub async fn delete_token(
     Path(platform): Path<String>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     if state.platform_registry.get(&platform).is_none() {
-        return Err(ApiError::NotFound(format!("Unknown platform: {}", platform)));
+        return Err(ApiError::NotFound(format!(
+            "Unknown platform: {}",
+            platform
+        )));
     }
     state
         .platform_token_repo
@@ -122,7 +132,10 @@ pub async fn get_quota(
     Path(platform): Path<String>,
 ) -> Result<Json<QuotaStatus>, ApiError> {
     if state.platform_registry.get(&platform).is_none() {
-        return Err(ApiError::NotFound(format!("Unknown platform: {}", platform)));
+        return Err(ApiError::NotFound(format!(
+            "Unknown platform: {}",
+            platform
+        )));
     }
     let status = state.platform_quota.status(&platform);
     if status.remaining.is_none() && status.reset_at.is_none() {

@@ -102,11 +102,7 @@ impl MigrationTrait for M20250909StorageSnapshots {
 
     async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
         manager
-            .drop_table(
-                Table::drop()
-                    .table(StorageSnapshots::Table)
-                    .to_owned(),
-            )
+            .drop_table(Table::drop().table(StorageSnapshots::Table).to_owned())
             .await
     }
 }

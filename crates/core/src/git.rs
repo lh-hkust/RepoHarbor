@@ -138,7 +138,10 @@ mod tests {
     fn inject_token_gitlab() {
         let url = "https://gitlab.com/owner/repo.git";
         let result = inject_token(url, "glpat_token", "gitlab");
-        assert_eq!(result, "https://oauth2:glpat_token@gitlab.com/owner/repo.git");
+        assert_eq!(
+            result,
+            "https://oauth2:glpat_token@gitlab.com/owner/repo.git"
+        );
     }
 
     #[test]
