@@ -70,7 +70,7 @@ export function TaskHistoryView() {
 
   return (
     <Box>
-      <Typography variant="h6">{t('taskHistory')}</Typography>
+      <Typography variant="h1">{t('taskHistory')}</Typography>
 
       <Box sx={{ display: 'flex', gap: 1, mb: 2, alignItems: 'center', flexWrap: 'wrap' }}>
         <Select size="small" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
