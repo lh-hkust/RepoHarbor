@@ -44,8 +44,10 @@ async fn setup_test_state() -> Arc<AppState> {
     let settings_repo: Arc<dyn SettingsRepository> = Arc::new(SettingsRepo::new(db_conn.clone()));
     let platform_token_repo: Arc<dyn PlatformTokenRepository> =
         Arc::new(PlatformTokenRepo::new(db_conn.clone()));
-    let storage_snapshot_repo: Arc<dyn StorageSnapshotRepository> = Arc::new(StorageSnapshotRepo::new(db_conn.clone()));
-    let storage_stats_cache_repo: Arc<dyn StorageStatsCacheRepository> = Arc::new(StorageStatsCacheRepo::new(db_conn.clone()));
+    let storage_snapshot_repo: Arc<dyn StorageSnapshotRepository> =
+        Arc::new(StorageSnapshotRepo::new(db_conn.clone()));
+    let storage_stats_cache_repo: Arc<dyn StorageStatsCacheRepository> =
+        Arc::new(StorageStatsCacheRepo::new(db_conn.clone()));
 
     let dock = dock_repo
         .create("test-dock", "C:/tmp/test", "flat")
@@ -125,7 +127,8 @@ async fn setup_test_state() -> Arc<AppState> {
             Arc::new(r)
         },
         platform_token_repo,
-    gitlab_instances: vec![],})
+        gitlab_instances: vec![],
+    })
 }
 
 async fn get_item_id(state: &Arc<AppState>) -> String {

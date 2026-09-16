@@ -1,5 +1,9 @@
+param(
+    [int]$Port = 8427
+)
+
 $ErrorActionPreference = "Continue"
-$BaseUrl = "http://localhost:8427"
+$BaseUrl = "http://localhost:$Port"
 $Results = @()
 
 function Add-Result($id, $name, $category, $status, $details) {
@@ -540,7 +544,7 @@ $passCount = ($Results | Where-Object { $_.Status -eq "PASS" } | Measure-Object)
 $failCount = ($Results | Where-Object { $_.Status -eq "FAIL" } | Measure-Object).Count
 $skipCount = ($Results | Where-Object { $_.Status -eq "SKIP" } | Measure-Object).Count
 
-$reportPath = "D:\GitRepo\l00511986\RepoMirror\.worktrees\feature-20260817-core-sync-engine\docs\sit\sit-reporter-extended-sync-api.md"
+$reportPath = Join-Path $PSScriptRoot "sit-reporter-extended-sync-api.md"
 
 $tableRows = $Results | ForEach-Object {
     $det = $_.Details -replace '\|', '\|'
@@ -562,7 +566,7 @@ $report = @"
 # SIT Report - Extended Sync API Integration Tests
 
 **Test Date:** $(Get-Date -Format "yyyy-MM-dd HH:mm:ss")
-**Server:** http://localhost:8427
+**Server:** $BaseUrl
 **Total Tests:** $($Results.Count)
 **Passed:** $passCount | **Failed:** $failCount | **Skipped:** $skipCount
 **Pass Rate:** $([math]::Round($passCount / $Results.Count * 100, 1))%
@@ -581,7 +585,7 @@ $($catSummary -join "`n")
 
 - **Existing Roots:** $rootId1 (D:\Test\RepoHarbor), $rootId2 (D:\Test\RepoMirror)
 - **Existing Item:** $existingItemId (octocat/Hello-World)
-- **API Base URL:** http://localhost:8427
+- **API Base URL:** $BaseUrl
 - **Test Runner:** PowerShell Invoke-RestMethod
 
 ## Notes

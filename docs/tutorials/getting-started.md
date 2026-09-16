@@ -1,46 +1,46 @@
-# 快速开始
+# Getting Started
 
-## 系统要求
+## System Requirements
 
-| 要求 | 详情 |
+| Requirement | Details |
 |------|------|
-| **操作系统** | Windows 10+（64 位）、Linux（x64/arm64）、或 macOS（x64/arm64） |
-| **Git** | 必须已安装并在 `PATH` 中可用 |
-| **网络** | 能访问 `github.com` |
-| **磁盘** | 应用约 20MB + 镜像仓库所需空间 |
+| **OS** | Windows 10+ (64-bit), Linux (x64/arm64), or macOS (x64/arm64) |
+| **Git** | Must be installed and available in `PATH` |
+| **Network** | Access to `github.com` |
+| **Disk** | ~20MB for the app + space for mirrored repositories |
 
-## 下载安装
+## Download & Install
 
-前往 [Releases 页面](../../releases) 下载（或运行 `scripts/build-release.ps1` / `scripts/build-release.sh` 本地构建）。
+Go to the [Releases page](../../releases) to download (or run `scripts/build-release.ps1` / `scripts/build-release.sh` to build locally).
 
 ### Windows
 
-三种制品选择：
+Three artifacts to choose from:
 
-- `repoharbor-v0.2.0-windows-x64-setup.exe` — 安装向导，含快捷方式、协议关联、开机自启动
-- `repoharbor-v0.2.0-windows-x64-portable.exe` — 单文件可执行，双击即用
-- `repoharbor-v0.2.0-windows-x64-portable.zip` — ZIP 压缩包，含启动脚本
+- `repoharbor-v0.2.0-windows-x64-setup.exe` — Installation wizard with shortcuts, protocol associations, and auto-start
+- `repoharbor-v0.2.0-windows-x64-portable.exe` — Single-file executable, just double-click to run
+- `repoharbor-v0.2.0-windows-x64-portable.zip` — ZIP archive with launch scripts
 
-**安装版：** 运行 setup.exe 按向导安装。安装器自动检测全新/升级模式，升级时复用上次路径。安装前检测 8427 端口冲突，完成后可选"立即运行"和"查看说明"。无需管理员权限。
-**便携版：** 解压 ZIP 运行 `start.bat`，或直接运行便携版 `.exe`。
+**Installer:** Run setup.exe and follow the wizard. The installer auto-detects fresh/upgrade mode and reuses the previous path on upgrade. It checks for port 8427 conflicts before installation, and offers "Run now" and "View instructions" options when done. No administrator privileges required.
+**Portable:** Extract the ZIP and run `start.bat`, or directly run the portable `.exe`.
 
 ### Linux
 
-两种制品选择：
+Two artifacts to choose from:
 
-- `repoharbor-v0.2.0-linux-x64.tar.gz` — 压缩包，含二进制、启动脚本和 .desktop 桌面文件
-- `repoharbor-v0.2.0-linux-x64-portable.zip` — ZIP 压缩包，含二进制和启动脚本
+- `repoharbor-v0.2.0-linux-x64.tar.gz` — Tarball with binary, launch scripts, and .desktop desktop file
+- `repoharbor-v0.2.0-linux-x64-portable.zip` — ZIP archive with binary and launch scripts
 
-解压后运行 `./start.sh`。
+Extract and run `./start.sh`.
 
-## 启动
+## Launch
 
-在浏览器中打开 `http://localhost:8427`。
+Open `http://localhost:8427` in your browser.
 
-## 私有仓库配置
+## Private Repository Configuration
 
-确保本机 Git 已能认证（SSH 密钥或凭据助手）。RepoHarbor 不存储任何 token。
+Ensure your local Git is already authenticated (SSH keys or credential helper). RepoHarbor does not store any tokens.
 
-## 下一步
+## Next Steps
 
-- [基本使用](basic-usage.md) — 学习创建渡口、添加仓库、同步的完整流程
+- [Basic Usage](basic-usage.md) — Learn the full workflow from creating docks to adding repositories and syncing

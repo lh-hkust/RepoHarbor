@@ -52,7 +52,10 @@ pub async fn scheduler_tick(state: &AppState) {
     if !*state.scheduler_enabled.read().unwrap() {
         return;
     }
-    if state.snapshot_in_progress.load(std::sync::atomic::Ordering::SeqCst) {
+    if state
+        .snapshot_in_progress
+        .load(std::sync::atomic::Ordering::SeqCst)
+    {
         return;
     }
     let db = &*state.sync_item_repo;
@@ -98,7 +101,9 @@ pub async fn scheduler_tick(state: &AppState) {
             .get(&item.repo_id)
             .cloned()
             .unwrap_or_else(|| "github".to_string());
-        if state.platform_quota.is_quota_low(&platform, quota_threshold)
+        if state
+            .platform_quota
+            .is_quota_low(&platform, quota_threshold)
             && consumes_platform_api(&item, &platform)
         {
             let status = state.platform_quota.status(&platform);

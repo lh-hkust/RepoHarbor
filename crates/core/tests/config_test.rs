@@ -75,5 +75,9 @@ fn test_self_hosted_gitlab_accepted() {
     "destinations":[{"rootId":"r1","folderGroup":"","destinationName":"repo","mode":"direct"}],
     "schedule":null}],"llm":{}}"#;
     let result = parse_config_json(json, &["gitlab.example.com".to_string()]);
-    assert!(result.is_ok(), "self-hosted GitLab should be accepted: {:?}", result.err());
+    assert!(
+        result.is_ok(),
+        "self-hosted GitLab should be accepted: {:?}",
+        result.err()
+    );
 }

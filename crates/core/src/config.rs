@@ -278,7 +278,8 @@ pub fn migrate_v3_to_v4(value: serde_json::Value) -> Result<Config, ConfigError>
 pub fn validate_config(config: &Config, gitlab_instances: &[String]) -> Result<(), ConfigError> {
     let mut errors = Vec::new();
     for item in &config.items {
-        if crate::platform::detection::detect_platform(&item.source_url, gitlab_instances).is_err() {
+        if crate::platform::detection::detect_platform(&item.source_url, gitlab_instances).is_err()
+        {
             errors.push(format!("Invalid sourceUrl: {}", item.source_url));
         }
         let has_tree = item.source_url.contains("/tree/");

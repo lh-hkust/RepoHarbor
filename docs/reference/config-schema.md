@@ -1,6 +1,6 @@
-# 配置 JSON Schema (v4+)
+# Configuration JSON Schema (v4+)
 
-## 完整 Schema 示例
+## Full Schema Example
 
 ```json
 {
@@ -56,43 +56,43 @@
 }
 ```
 
-## 字段说明
+## Field Descriptions
 
-| 字段 | 类型 | 说明 |
-|------|------|------|
-| `schemaVersion` | number | Schema 版本，当前为 4 |
-| `settings.defaultProxy` | string \| null | Git 操作的 HTTP 代理 |
-| `settings.cacheTtlDays` | number | 缓存保留天数 |
-| `settings.pauseTimeoutHours` | number | 暂停同步自动过期的小时数 |
-| `settings.gitPath` | string \| null | 自定义 git 路径 |
-| `settings.theme` | string | `light` 或 `dark` |
-| `settings.language` | string | `en` 或 `zh` |
+| Field | Type | Description |
+|-------|------|-------------|
+| `schemaVersion` | number | Schema version, currently 4 |
+| `settings.defaultProxy` | string \| null | HTTP proxy for Git operations |
+| `settings.cacheTtlDays` | number | Cache retention period in days |
+| `settings.pauseTimeoutHours` | number | Number of hours before a paused sync auto-expires |
+| `settings.gitPath` | string \| null | Custom git executable path |
+| `settings.theme` | string | `light` or `dark` |
+| `settings.language` | string | `en` or `zh` |
 | `settings.fontSize` | string | `small` / `medium` / `large` |
-| `docks[].id` | string | 渡口 ID |
-| `docks[].name` | string | 渡口名称 |
-| `docks[].rootPath` | string | 根路径 |
-| `docks[].namingStrategy` | string | 命名策略 |
-| `docks[].defaultProxy` | string \| null | 渡口级代理 |
-| `docks[].defaultSyncFrequency` | string \| null | 默认同步频率 |
-| `repositories[].id` | string | 仓库 ID |
+| `docks[].id` | string | Dock ID |
+| `docks[].name` | string | Dock name |
+| `docks[].rootPath` | string | Root path |
+| `docks[].namingStrategy` | string | Naming strategy |
+| `docks[].defaultProxy` | string \| null | Dock-level proxy |
+| `docks[].defaultSyncFrequency` | string \| null | Default sync frequency |
+| `repositories[].id` | string | Repository ID |
 | `repositories[].url` | string | GitHub URL |
-| `repositories[].owner` | string | 仓库 owner |
-| `repositories[].repo` | string | 仓库名 |
-| `syncItems[].repoId` | string | 关联仓库 ID |
-| `syncItems[].dockId` | string | 关联渡口 ID |
-| `syncItems[].itemType` | string | `repo` 或 `release` |
-| `syncItems[].branch` | string | 分支 |
-| `syncItems[].mirror` | boolean | 镜像模式 |
-| `syncItems[].proxy` | string \| null | 逐项代理 |
-| `syncItems[].excludePatterns` | string[] | 排除规则 |
-| `syncItems[].releaseFilter` | object \| null | 制品过滤 |
-| `syncItems[].localPathOverride` | string \| null | 本地路径覆盖 |
-| `syncItems[].syncFrequency` | string \| null | 同步频率 |
-| `llm.model` | string | LLM 模型标识 |
+| `repositories[].owner` | string | Repository owner |
+| `repositories[].repo` | string | Repository name |
+| `syncItems[].repoId` | string | Associated repository ID |
+| `syncItems[].dockId` | string | Associated dock ID |
+| `syncItems[].itemType` | string | `repo` or `release` |
+| `syncItems[].branch` | string | Branch |
+| `syncItems[].mirror` | boolean | Mirror mode |
+| `syncItems[].proxy` | string \| null | Per-item proxy |
+| `syncItems[].excludePatterns` | string[] | Exclude patterns |
+| `syncItems[].releaseFilter` | object \| null | Release artifact filter |
+| `syncItems[].localPathOverride` | string \| null | Local path override |
+| `syncItems[].syncFrequency` | string \| null | Sync frequency |
+| `llm.model` | string | LLM model identifier |
 
-## v3 → v4 迁移
+## v3 → v4 Migration
 
-v3 配置会自动迁移：
-- `rootId` / `folderGroup` / `destinationName` 通过 root_directories → docks 迁移映射到渡口
-- `llm.apiKey` 始终被丢弃
-- Release 项导出干净（无 `branch` / `source_path`）
+v3 configurations are automatically migrated:
+- `rootId` / `folderGroup` / `destinationName` are mapped to docks via the root_directories → docks migration mapping
+- `llm.apiKey` is always discarded
+- Release items are exported cleanly (no `branch` / `source_path`)

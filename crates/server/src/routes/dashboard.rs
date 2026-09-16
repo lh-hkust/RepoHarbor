@@ -1,9 +1,6 @@
 use crate::routes::error::ApiError;
 use crate::state::AppState;
-use axum::{
-    extract::State,
-    Json,
-};
+use axum::{extract::State, Json};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::Arc;

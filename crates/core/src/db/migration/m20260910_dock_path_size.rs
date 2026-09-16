@@ -22,11 +22,7 @@ impl MigrationTrait for M20260910DockPathSize {
             .alter_table(
                 Table::alter()
                     .table(Docks::Table)
-                    .add_column_if_not_exists(
-                        ColumnDef::new(Docks::PathSize)
-                            .big_integer()
-                            .null(),
-                    )
+                    .add_column_if_not_exists(ColumnDef::new(Docks::PathSize).big_integer().null())
                     .to_owned(),
             )
             .await?;
@@ -35,9 +31,7 @@ impl MigrationTrait for M20260910DockPathSize {
                 Table::alter()
                     .table(Docks::Table)
                     .add_column_if_not_exists(
-                        ColumnDef::new(Docks::PathFilesCount)
-                            .big_integer()
-                            .null(),
+                        ColumnDef::new(Docks::PathFilesCount).big_integer().null(),
                     )
                     .to_owned(),
             )

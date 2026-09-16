@@ -13,10 +13,10 @@ pub mod platforms;
 pub mod quota;
 pub mod releases;
 pub mod repositories;
-pub mod stats;
 pub mod roots;
 pub mod scheduler;
 pub mod settings;
+pub mod stats;
 pub mod sync;
 pub mod task_events;
 pub mod tasks;
@@ -60,7 +60,10 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         .route("/api/fs/system-browse", get(filesystem::system_browse))
         .route("/api/fs/system-validate", post(filesystem::system_validate))
         .route("/api/fs/system-mkdir", post(filesystem::system_mkdir))
-        .route("/api/fs/system-canonical", get(filesystem::system_canonical))
+        .route(
+            "/api/fs/system-canonical",
+            get(filesystem::system_canonical),
+        )
         .route("/api/fs/open", post(fs_open::open_folder))
         .route(
             "/api/items/:id/destinations",
@@ -139,12 +142,24 @@ pub fn create_router(state: Arc<AppState>) -> Router {
             post(items::config_preview),
         )
         .route("/api/stats/storage", get(stats::get_storage_stats))
-        .route("/api/stats/storage-analysis", get(stats::get_storage_analysis))
-        .route("/api/stats/storage-overview", get(stats::get_storage_overview))
+        .route(
+            "/api/stats/storage-analysis",
+            get(stats::get_storage_analysis),
+        )
+        .route(
+            "/api/stats/storage-overview",
+            get(stats::get_storage_overview),
+        )
         .route("/api/stats/storage-snapshot", post(stats::trigger_snapshot))
         .route("/api/stats/storage-trend", get(stats::get_storage_trend))
-        .route("/api/stats/storage-by-platform", get(stats::get_storage_by_platform))
-        .route("/api/stats/storage-top-repos", get(stats::get_storage_top_repos))
+        .route(
+            "/api/stats/storage-by-platform",
+            get(stats::get_storage_by_platform),
+        )
+        .route(
+            "/api/stats/storage-top-repos",
+            get(stats::get_storage_top_repos),
+        )
         .route("/api/scheduler/status", get(scheduler::get_status))
         .route("/api/scheduler/toggle", post(scheduler::toggle))
         .route("/api/platforms", get(platforms::list_platforms))
@@ -158,13 +173,13 @@ pub fn create_router(state: Arc<AppState>) -> Router {
                 .put(platforms::set_token)
                 .delete(platforms::delete_token),
         )
-        .route(
-            "/api/platforms/:platform/quota",
-            get(platforms::get_quota),
-        )
+        .route("/api/platforms/:platform/quota", get(platforms::get_quota))
         .route("/api/github/quota", get(quota::get_quota))
         .route("/api/disk-usage", get(disk_usage::get_disk_usage))
-        .route("/api/dashboard/summary", get(dashboard::get_dashboard_summary))
+        .route(
+            "/api/dashboard/summary",
+            get(dashboard::get_dashboard_summary),
+        )
         .fallback(crate::embed::serve_static)
         .with_state(state)
 }

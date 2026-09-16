@@ -1,66 +1,57 @@
 # AI Agent Guidelines
 
-## Commit Message Rules (MANDATORY)
+## Quick Reference
 
-Before creating any commit, you MUST follow these rules:
-
-1. **Format:** `<type>(<scope>): <subject>`
-2. **Types:** feat, fix, docs, style, refactor, perf, test, build, ci, chore, revert
-3. **Scopes:** core, server, desktop, frontend, config, sync, releases, db, api, docs, deps, ui, installer, stats, workflow
-   - If none match, OMIT the scope: `fix: <subject>`
-4. **Language:** English ONLY. No Chinese, Japanese, or other CJK characters.
-5. **Subject:** Imperative mood, lowercase first letter, max 72 chars, no trailing period
-6. **No merge commits.** Use squash merge via PR.
-7. **No "checkoff" type.** Use `chore` for task tracking.
-
-### Pre-commit checklist:
-- [ ] Run `cargo fmt --check && cargo clippy -- -D warnings`
-- [ ] Verify commit message is in English
-- [ ] Verify type and scope are from the allowed lists
-- [ ] Verify subject is imperative mood, <=72 chars
-
-### Common mistakes to avoid:
-- `fix(mui): ...` — "mui" is not a valid scope. Use `fix(frontend): ...` or `fix(ui): ...`
-- `checkoff(8.1): ...` — "checkoff" is not a valid type. Use `chore(frontend): ...`
-- `merge: ...` — "merge" is not a valid type. Use squash merge via PR instead.
-- Chinese in subject — Always write in English, even if the conversation is in Chinese.
-
-See: docs/contributing/contributing.md for full rules.
-
-## Do NOT Commit
-
-These files/directories must never be committed to git:
-- `.comet/` — Comet workflow state
-- `.superpowers/` — Superpowers SDD state
-- `.test-data/` — Test runtime logs
-- `openspec/changes/*/.comet/` — Nested comet artifacts
-- `reset_states.py` — Developer utility script
-- `*.log`, `*.log.err` — Runtime logs
-- `*.db`, `*.db-journal` — SQLite databases
-- `target/` — Rust build output
-- `node_modules/` — npm dependencies
-- `dist/` — Build output
-- `.env`, `.env.*` — Environment secrets (except `.env.example`)
-- Test report `.md` files — belong in `docs/integration-tests/`, not in test code dirs
-
-## Before Committing
-
-1. Run `git status` and verify no agent state files are staged
-2. Always stage specific files with `git add <file1> <file2>` — never `git add .`
-3. Run `git diff --staged` to review what will be committed
-4. Ensure no secrets, API keys, or credentials in the diff
-5. No `console.log` / `dbg!` / `println!` debug statements
-6. No commented-out code
-
-## Default Port
-
-The default port for RepoHarbor is **8427** (mnemonic: "HARB" on phone keypad).
-Do not use 8080 or 8090 in any new code or configuration.
-
-## Build Commands
-
+### Build Commands
 - Rust: `cargo build --release -p repoharbor-server`
 - Frontend: `cd frontend && npm ci && npm run build`
 - Tests: `cargo test`
 - Formatting: `cargo fmt`
 - Lint: `cargo clippy -- -D warnings`
+
+### Default Port
+**8427** (mnemonic: "HARB" on phone keypad). See docs/explanation/design-philosophy.md for rationale.
+
+### Do NOT Commit
+- `.comet/`, `.superpowers/`, `.test-data/` — agent/workflow state
+- `*.log`, `*.log.err` — runtime logs
+- `*.db`, `*.db-journal` — SQLite databases
+- `target/`, `node_modules/`, `dist/` — build output
+- `.env`, `.env.*` — secrets (except `.env.example`)
+- Test execution reports — see "Test Artifacts Policy" below
+
+## Commit Message Rules
+
+Format: `<type>(<scope>): <subject>`
+- Types: feat, fix, docs, style, refactor, perf, test, build, ci, chore, revert
+- Scopes: core, server, desktop, frontend, config, sync, releases, db, api, docs, deps, ui, installer, stats, workflow
+- English ONLY, imperative mood, lowercase first letter, max 72 chars, no trailing period
+- No merge commits. Use squash merge via PR.
+- See: docs/contributing/contributing.md for full rules.
+
+## i18n Policy
+
+RepoHarbor uses **bilingual documentation** (English + Chinese):
+- **English** (default): no suffix — e.g., `getting-started.md`
+- **Chinese**: `.zh-CN.md` suffix — e.g., `getting-started.zh-CN.md`
+- When updating docs, update BOTH language versions
+- README.md (English) links to English docs; README.zh-CN.md links to Chinese docs
+- See: docs/contributing/contributing.md#internationalization for details
+
+## Test Artifacts Policy
+
+| Artifact Type | Committed? | Location |
+|---------------|-----------|----------|
+| Test case definitions | Yes | `docs/integration-tests/**/sit-cases-*.md`, `e2e-test-cases.md` |
+| Test execution reports | **No** | `docs/integration-tests/**/*-report*.md`, `round*.md`, `test-report.md` |
+| Test utility scripts | Yes | `docs/internal/sit/*.ps1` |
+| Test runtime logs | **No** | `*.log`, `*.log.err`, `*.csv` |
+
+## Pre-commit Checklist
+
+1. Run `cargo fmt --check && cargo clippy -- -D warnings` (enforced by pre-commit hook)
+2. Run `cargo test` (manual — run before PR)
+3. Verify commit message is in English (enforced by commit-msg hook)
+4. Stage specific files only: `git add <file1> <file2>` — never `git add .`
+5. Check `git diff --staged` for secrets, debug statements, commented-out code
+6. No `console.log` / `dbg!` / `println!` debug statements

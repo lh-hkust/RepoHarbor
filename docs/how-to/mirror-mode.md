@@ -1,10 +1,10 @@
-# 镜像模式
+# Mirror Mode
 
-镜像模式使目标目录成为源的精确副本——源中不存在的文件会被删除。
+Mirror mode makes the target directory an exact replica of the source — files not present in the source are deleted.
 
-## 启用镜像模式
+## Enable Mirror Mode
 
-通过 API 更新同步项：
+Update the sync item via API:
 
 ```bash
 curl -X PATCH http://localhost:8427/api/sync-items/:id \
@@ -12,17 +12,17 @@ curl -X PATCH http://localhost:8427/api/sync-items/:id \
   -d '{"mirror": true}'
 ```
 
-## 安全机制
+## Safety Mechanisms
 
-- 每次同步前逐文件预览，确认后才写入
-- `.git`、`.DS_Store`、`node_modules` 永远不被同步修改
-- 删除渡口只移除配置，可选删除托管文件
-- RepoHarbor 永不删除无关的本地文件
+- File-by-file preview before each sync; writes only after confirmation
+- `.git`, `.DS_Store`, `node_modules` are never modified
+- Deleting a dock only removes configuration; managed files can optionally be deleted
+- RepoHarbor never deletes unrelated local files
 
-## 关闭镜像模式
+## Disable Mirror Mode
 
-设置 `mirror: false` 即可。关闭后本地额外文件会被保留。
+Set `mirror: false`. After disabling, extra local files are preserved.
 
-## 注意事项
+## Caveats
 
-> ⚠️ 镜像模式会删除目标中来源不存在的文件。首次启用时请仔细检查预览中的删除列表。
+> ⚠️ Mirror mode deletes files in the target that don't exist in the source. When enabling for the first time, carefully review the deletion list in the preview.

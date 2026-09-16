@@ -428,7 +428,8 @@ mod tests {
 
     #[test]
     fn test_count_files_and_size_unbounded_empty() {
-        let tmp = std::env::temp_dir().join(format!("rh_test_unbounded_empty_{}", uuid::Uuid::new_v4()));
+        let tmp =
+            std::env::temp_dir().join(format!("rh_test_unbounded_empty_{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&tmp).unwrap();
         let (count, size) = count_files_and_size_unbounded(&tmp);
         assert_eq!(count, 0);
@@ -438,7 +439,10 @@ mod tests {
 
     #[test]
     fn test_count_files_and_size_unbounded_no_truncation() {
-        let tmp = std::env::temp_dir().join(format!("rh_test_unbounded_no_trunc_{}", uuid::Uuid::new_v4()));
+        let tmp = std::env::temp_dir().join(format!(
+            "rh_test_unbounded_no_trunc_{}",
+            uuid::Uuid::new_v4()
+        ));
         std::fs::create_dir_all(&tmp).unwrap();
         for i in 0..10_001 {
             std::fs::write(tmp.join(format!("file_{}.txt", i)), "x").unwrap();
@@ -616,8 +620,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn test_is_path_descendant_prefix_mismatch() {
-        let parent =
-            std::env::temp_dir().join(format!("rh_test_prefix_{}", uuid::Uuid::new_v4()));
+        let parent = std::env::temp_dir().join(format!("rh_test_prefix_{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&parent).unwrap();
         let child = parent.join("nonexistent/sub/dir");
         assert!(is_path_descendant(&child, &parent));
@@ -627,8 +630,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn test_is_path_descendant_case_insensitive() {
-        let parent =
-            std::env::temp_dir().join(format!("rh_test_case_{}", uuid::Uuid::new_v4()));
+        let parent = std::env::temp_dir().join(format!("rh_test_case_{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&parent).unwrap();
         let parent_str = parent.to_string_lossy().to_uppercase();
         let child = std::path::Path::new(&parent_str).join("sub/dir");

@@ -10,7 +10,7 @@ RepoHarbor 是一个内存占用极低的跨平台工具，用于将 GitHub 仓�
 
 GitHub 是仓库的海洋，RepoHarbor 是你本地的港湾——用**渡口**分组管理、**验货**预览后确认、**海关查验** LLM 安全分析、**潮汐**定时调度。
 
-→ 详见 [设计理念](docs/explanation/design-philosophy.md)
+→ 详见 [设计理念](docs/explanation/design-philosophy.zh-CN.md)
 
 ## 核心功能
 
@@ -28,17 +28,17 @@ GitHub 是仓库的海洋，RepoHarbor 是你本地的港湾——用**渡口**�
 - **存储统计仪表盘** — 查看所有渡口的存储占用，包括文件数、总大小和缓存占用
 - **磁盘空间保护** — 同步操作前检查磁盘剩余空间
 
-→ 详见 [基本使用](docs/tutorials/basic-usage.md)
+→ 详见 [基本使用](docs/tutorials/basic-usage.zh-CN.md)
 
 ## 安全
 
 同步永不未经预览即开始。镜像模式可能删除来源中不存在的文件；关闭镜像模式则保留本地额外文件。`.git`、`.DS_Store`、`node_modules` 永不被同步修改。RepoHarbor 永不删除无关的本地文件。
 
-→ 详见 [镜像模式](docs/how-to/mirror-mode.md) 的安全机制
+→ 详见 [镜像模式](docs/how-to/mirror-mode.zh-CN.md) 的安全机制
 
 ## 快速开始
 
-1. 从 [Releases](../../releases) 下载（或[从源码构建](docs/contributing/build-from-source.md)）
+1. 从 [Releases](../../releases) 下载（或[从源码构建](docs/contributing/build-from-source.zh-CN.md)）
 2. 运行可执行文件
 3. 打开 `http://localhost:8427`
 
@@ -52,47 +52,47 @@ Windows 安装向导（`*-setup.exe`）提供：
 - **端口冲突检测** — 安装前检测 8427 端口是否被占用
 - **安装完成选项** — "立即运行 RepoHarbor"和"查看说明文档"复选框
 
-→ 详见 [快速开始指南](docs/tutorials/getting-started.md)
+→ 详见 [快速开始指南](docs/tutorials/getting-started.zh-CN.md)
 
 ## 技术栈
 
-Rust (Axum) + React + TypeScript — [技术架构](docs/explanation/architecture.md)
+Rust (Axum) + React + TypeScript — [技术架构](docs/explanation/architecture.zh-CN.md)
 
 ## 文档
 
 ### Tutorials（学习导向）
-- [快速开始](docs/tutorials/getting-started.md) — 安装和系统要求
-- [基本使用](docs/tutorials/basic-usage.md) — 创建渡口、添加仓库、同步
+- [快速开始](docs/tutorials/getting-started.zh-CN.md) — 安装和系统要求
+- [基本使用](docs/tutorials/basic-usage.zh-CN.md) — 创建渡口、添加仓库、同步
 
 ### How-to（任务导向）
-- [Release 同步](docs/how-to/sync-releases.md) — GitHub Releases 同步操作
-- [镜像模式](docs/how-to/mirror-mode.md) — 镜像模式配置
-- [定时调度](docs/how-to/configure-scheduler.md) — 调度器设置
-- [配置导入导出](docs/how-to/config-import-export.md) — 配置管理
-- [编辑渡口](docs/how-to/edit-dock.md) — 渡口编辑与文件迁移
-- [移动同步项](docs/how-to/move-sync-item.md) — 在渡口间移动同步项
-- [高级同步选项](docs/how-to/advanced-sync-options.md) — 排除规则、路径覆盖、代理
-- [故障排查](docs/how-to/troubleshooting.md) — 常见问题和错误参考
+- [Release 同步](docs/how-to/sync-releases.zh-CN.md) — GitHub Releases 同步操作
+- [镜像模式](docs/how-to/mirror-mode.zh-CN.md) — 镜像模式配置
+- [定时调度](docs/how-to/configure-scheduler.zh-CN.md) — 调度器设置
+- [配置导入导出](docs/how-to/config-import-export.zh-CN.md) — 配置管理
+- [编辑渡口](docs/how-to/edit-dock.zh-CN.md) — 渡口编辑与文件迁移
+- [移动同步项](docs/how-to/move-sync-item.zh-CN.md) — 在渡口间移动同步项
+- [高级同步选项](docs/how-to/advanced-sync-options.zh-CN.md) — 排除规则、路径覆盖、代理
+- [故障排查](docs/how-to/troubleshooting.zh-CN.md) — 常见问题和错误参考
 
 ### Reference（参考导向）
-- [API 参考](docs/reference/api.md) — 完整 REST API 文档
-- [配置 Schema](docs/reference/config-schema.md) — JSON 配置格式
-- [设置项](docs/reference/settings.md) — 设置表和数据位置
-- [错误分类](docs/reference/errors.md) — 错误分类和同步异常
+- [API 参考](docs/reference/api.zh-CN.md) — 完整 REST API 文档
+- [配置 Schema](docs/reference/config-schema.zh-CN.md) — JSON 配置格式
+- [设置项](docs/reference/settings.zh-CN.md) — 设置表和数据位置
+- [错误分类](docs/reference/errors.zh-CN.md) — 错误分类和同步异常
 
 ### Explanation（理解导向）
-- [技术架构](docs/explanation/architecture.md) — 技术栈和项目结构
-- [领域模型](docs/explanation/domain-model.md) — Dock/GitRepository/SyncItem/SyncTask
-- [设计理念](docs/explanation/design-philosophy.md) — 名称由来和隐喻
+- [技术架构](docs/explanation/architecture.zh-CN.md) — 技术栈和项目结构
+- [领域模型](docs/explanation/domain-model.zh-CN.md) — Dock/GitRepository/SyncItem/SyncTask
+- [设计理念](docs/explanation/design-philosophy.zh-CN.md) — 名称由来和隐喻
 
 ### Contributing（贡献者文档）
-- [从源码构建](docs/contributing/build-from-source.md) — 构建、开发、测试
-- [贡献者指南](docs/contributing/contributing.md) — Git 规范
+- [从源码构建](docs/contributing/build-from-source.zh-CN.md) — 构建、开发、测试
+- [贡献者指南](docs/contributing/contributing.zh-CN.md) — Git 规范
 
 ### Roadmap（路标）
-- [路标总览](docs/roadmap/overview.md) — 已完成功能和未来规划
-- [价值评估](docs/roadmap/value-assessment.md) — 评分体系
-- [更新日志](docs/roadmap/changelog.md) — 已完成优化项
+- [路标总览](docs/roadmap/overview.zh-CN.md) — 已完成功能和未来规划
+- [价值评估](docs/roadmap/value-assessment.zh-CN.md) — 评分体系
+- [更新日志](docs/roadmap/changelog.zh-CN.md) — 已完成优化项
 
 ## 许可证
 

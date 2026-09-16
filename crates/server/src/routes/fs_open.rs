@@ -1,10 +1,6 @@
 use crate::routes::error::ApiError;
 use crate::state::AppState;
-use axum::{
-    extract::State,
-    http::HeaderMap,
-    Json,
-};
+use axum::{extract::State, http::HeaderMap, Json};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
@@ -23,8 +19,12 @@ pub async fn open_folder(
     headers: HeaderMap,
     Json(req): Json<OpenRequest>,
 ) -> Result<Json<OpenResponse>, ApiError> {
-    let origin = headers.get("origin").ok_or_else(|| ApiError::Forbidden("Missing origin header".into()))?;
-    let origin_str = origin.to_str().map_err(|_| ApiError::Forbidden("Invalid origin header".into()))?;
+    let origin = headers
+        .get("origin")
+        .ok_or_else(|| ApiError::Forbidden("Missing origin header".into()))?;
+    let origin_str = origin
+        .to_str()
+        .map_err(|_| ApiError::Forbidden("Invalid origin header".into()))?;
     let host = origin_str
         .strip_prefix("http://")
         .or_else(|| origin_str.strip_prefix("https://"))
@@ -108,9 +108,7 @@ pub async fn open_folder(
             let parent = std::path::Path::new(&path_str)
                 .parent()
                 .unwrap_or(std::path::Path::new("/"));
-            std::process::Command::new("xdg-open")
-                .arg(parent)
-                .spawn()
+            std::process::Command::new("xdg-open").arg(parent).spawn()
         }
     })
     .await;

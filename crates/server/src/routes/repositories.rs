@@ -116,9 +116,10 @@ pub async fn delete_repository(
     let dock_db = &*state.dock_repo;
     let task_mgr = &state.task_manager;
 
-    repo_db.get(&id).await?.ok_or_else(|| {
-        ApiError::NotFound(format!("Repository {} not found", id))
-    })?;
+    repo_db
+        .get(&id)
+        .await?
+        .ok_or_else(|| ApiError::NotFound(format!("Repository {} not found", id)))?;
 
     let items = SyncItemRepository::list(
         sync_item_repo,
@@ -150,10 +151,8 @@ pub async fn delete_repository(
                 .flatten();
             if let (Some(dock), Some(repo)) = (dock, repo) {
                 let path = paths::resolve_dest_path(&dock, &repo, item);
-                if path.exists() {
-                    if std::fs::remove_dir_all(&path).is_ok() {
-                        deleted_files += 1;
-                    }
+                if path.exists() && std::fs::remove_dir_all(&path).is_ok() {
+                    deleted_files += 1;
                 }
             }
         }
@@ -197,9 +196,10 @@ pub async fn delete_preview(
     let task_repo = &*state.sync_task_repo;
     let repo_db = &*state.git_repo;
 
-    repo_db.get(&id).await?.ok_or_else(|| {
-        ApiError::NotFound(format!("Repository {} not found", id))
-    })?;
+    repo_db
+        .get(&id)
+        .await?
+        .ok_or_else(|| ApiError::NotFound(format!("Repository {} not found", id)))?;
 
     let items = SyncItemRepository::list(
         sync_item_repo,

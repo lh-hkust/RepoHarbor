@@ -6,7 +6,11 @@ use crate::db::entity::dock;
 use crate::db::entity::sync_item;
 use crate::db::entity::sync_task;
 use crate::error::DbError;
-use crate::models::{ItemFilter, ItemPatch, NewSyncItem, ReleaseFilter, StorageBreakdown, SyncItem, DockStorageBreakdown, RepoStorageBreakdown, DockRepoStorageBreakdown, PlatformStorageBreakdown, TopRepoStorageBreakdown, RepoSummary};
+use crate::models::{
+    DockRepoStorageBreakdown, DockStorageBreakdown, ItemFilter, ItemPatch, NewSyncItem,
+    PlatformStorageBreakdown, ReleaseFilter, RepoStorageBreakdown, RepoSummary, StorageBreakdown,
+    SyncItem, TopRepoStorageBreakdown,
+};
 use crate::repository::SyncItemRepository;
 use std::collections::HashMap;
 
@@ -134,7 +138,7 @@ fn entity_to_sync_item(m: sync_item::Model) -> SyncItem {
         .as_ref()
         .and_then(|s| chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M:%S").ok())
         .map(|ndt| ndt.and_utc())
-        .unwrap_or_else(|| chrono::Utc::now());
+        .unwrap_or_else(chrono::Utc::now);
     let current_state = if m.current_state.is_empty() {
         "idle".to_string()
     } else {
@@ -398,9 +402,7 @@ impl SyncItemRepository for SyncItemRepo {
     }
 
     async fn list_all(&self) -> Result<Vec<SyncItem>, DbError> {
-        let rows = sync_item::Entity::find()
-            .all(&self.db)
-            .await?;
+        let rows = sync_item::Entity::find().all(&self.db).await?;
         Ok(rows.into_iter().map(entity_to_sync_item).collect())
     }
 
@@ -464,7 +466,10 @@ impl SyncItemRepository for SyncItemRepo {
         sync_item::Entity::update_many()
             .filter(sync_item::Column::Id.eq(id))
             .col_expr(sync_item::Column::Dirty, Expr::value(false))
-            .col_expr(sync_item::Column::DirtyOldPath, Expr::value(Option::<String>::None))
+            .col_expr(
+                sync_item::Column::DirtyOldPath,
+                Expr::value(Option::<String>::None),
+            )
             .exec(&self.db)
             .await?;
         Ok(())
@@ -476,7 +481,9 @@ impl SyncItemRepository for SyncItemRepo {
             r#"SELECT dock_id, SUM(storage_size) as total FROM sync_items WHERE dock_id IS NOT NULL GROUP BY dock_id"#,
             [],
         );
-        let rows = DockSizeResult::find_by_statement(stmt).all(&self.db).await?;
+        let rows = DockSizeResult::find_by_statement(stmt)
+            .all(&self.db)
+            .await?;
         let mut map = HashMap::new();
         for row in rows {
             map.insert(row.dock_id, row.total);
@@ -490,7 +497,9 @@ impl SyncItemRepository for SyncItemRepo {
             r#"SELECT repo_id, SUM(storage_size) as total FROM sync_items WHERE repo_id IS NOT NULL GROUP BY repo_id"#,
             [],
         );
-        let rows = RepoSizeResult::find_by_statement(stmt).all(&self.db).await?;
+        let rows = RepoSizeResult::find_by_statement(stmt)
+            .all(&self.db)
+            .await?;
         let mut map = HashMap::new();
         for row in rows {
             map.insert(row.repo_id, row.total);
@@ -512,7 +521,9 @@ impl SyncItemRepository for SyncItemRepo {
                GROUP BY si.repo_id"#,
             [],
         );
-        let rows = RepoSummaryResult::find_by_statement(stmt).all(&self.db).await?;
+        let rows = RepoSummaryResult::find_by_statement(stmt)
+            .all(&self.db)
+            .await?;
 
         let status_rows = sync_item::Entity::find()
             .filter(sync_item::Column::RepoId.is_not_null())
@@ -543,8 +554,10 @@ impl SyncItemRepository for SyncItemRepo {
             .filter(sync_task::Column::Status.is_in(["running", "pending"]))
             .all(&self.db)
             .await?;
-        let active_item_ids: std::collections::HashSet<String> =
-            active_task_rows.iter().map(|t| t.sync_item_id.clone()).collect();
+        let active_item_ids: std::collections::HashSet<String> = active_task_rows
+            .iter()
+            .map(|t| t.sync_item_id.clone())
+            .collect();
 
         let mut summaries = HashMap::new();
         for row in rows {
@@ -605,7 +618,9 @@ impl SyncItemRepository for SyncItemRepo {
         let row = BreakdownResult::find_by_statement(stmt)
             .one(&self.db)
             .await?
-            .ok_or_else(|| DbError::NotFound("storage breakdown query returned no rows".to_string()))?;
+            .ok_or_else(|| {
+                DbError::NotFound("storage breakdown query returned no rows".to_string())
+            })?;
         Ok(StorageBreakdown {
             total_size: row.total_size,
             source_size: row.source_size,
@@ -845,7 +860,10 @@ impl SyncItemRepository for SyncItemRepo {
                 GROUP BY r.repo, r.owner, d.id, d.name, r.platform
                 ORDER BY storage_size DESC
                 LIMIT ?"#,
-                vec![Value::String(Some(did.to_string())), Value::Int(Some(limit as i32))],
+                vec![
+                    Value::String(Some(did.to_string())),
+                    Value::Int(Some(limit as i32)),
+                ],
             )
         } else {
             (
@@ -869,9 +887,7 @@ impl SyncItemRepository for SyncItemRepo {
             )
         };
         let stmt = Statement::from_sql_and_values(DatabaseBackend::Sqlite, sql, params);
-        let rows = TopRepoResult::find_by_statement(stmt)
-            .all(&self.db)
-            .await?;
+        let rows = TopRepoResult::find_by_statement(stmt).all(&self.db).await?;
         Ok(rows
             .into_iter()
             .map(|r| TopRepoStorageBreakdown {
@@ -1075,14 +1091,18 @@ mod tests {
             id: Set(id.to_string()),
             url: Set(repo_url.clone()),
             protocol: Set("https".to_string()),
-            platform: Set(crate::platform::detection::detect_platform(&repo_url, &[]).unwrap_or_else(|_| "unknown".to_string())),
+            platform: Set(crate::platform::detection::detect_platform(&repo_url, &[])
+                .unwrap_or_else(|_| "unknown".to_string())),
             owner: Set(owner.to_string()),
             repo: Set(repo.to_string()),
             repo_created_at: Set(None),
             repo_updated_at: Set(None),
             created_at: Set(now),
         };
-        git_repository::Entity::insert(active).exec(db).await.unwrap();
+        git_repository::Entity::insert(active)
+            .exec(db)
+            .await
+            .unwrap();
     }
 
     #[tokio::test]
@@ -1135,7 +1155,8 @@ mod tests {
             .await
             .unwrap();
 
-        let breakdowns = repo.get_storage_breakdown_by_dock(Some("dock-1"))
+        let breakdowns = repo
+            .get_storage_breakdown_by_dock(Some("dock-1"))
             .await
             .unwrap();
         assert_eq!(breakdowns.len(), 1);
@@ -1194,9 +1215,7 @@ mod tests {
             .await
             .unwrap();
 
-        let breakdowns = repo.get_storage_breakdown_by_dock_repo(None)
-            .await
-            .unwrap();
+        let breakdowns = repo.get_storage_breakdown_by_dock_repo(None).await.unwrap();
         assert_eq!(breakdowns.len(), 1);
         assert_eq!(breakdowns[0].dock_id, "dock-1");
         assert_eq!(breakdowns[0].dock_name, "Dock One");
@@ -1229,7 +1248,8 @@ mod tests {
             .await
             .unwrap();
 
-        let breakdowns = repo.get_storage_breakdown_by_dock_repo(Some("dock-1"))
+        let breakdowns = repo
+            .get_storage_breakdown_by_dock_repo(Some("dock-1"))
             .await
             .unwrap();
         assert_eq!(breakdowns.len(), 1);
@@ -1305,28 +1325,19 @@ mod tests {
 
     #[test]
     fn test_compute_aggregated_status_all_success() {
-        let statuses = vec![
-            Some("success".to_string()),
-            Some("success".to_string()),
-        ];
+        let statuses = vec![Some("success".to_string()), Some("success".to_string())];
         assert_eq!(compute_aggregated_status(&statuses), "synced");
     }
 
     #[test]
     fn test_compute_aggregated_status_any_failed() {
-        let statuses = vec![
-            Some("success".to_string()),
-            Some("failed".to_string()),
-        ];
+        let statuses = vec![Some("success".to_string()), Some("failed".to_string())];
         assert_eq!(compute_aggregated_status(&statuses), "failed");
     }
 
     #[test]
     fn test_compute_aggregated_status_mixed() {
-        let statuses = vec![
-            Some("success".to_string()),
-            Some("running".to_string()),
-        ];
+        let statuses = vec![Some("success".to_string()), Some("running".to_string())];
         assert_eq!(compute_aggregated_status(&statuses), "partial");
     }
 

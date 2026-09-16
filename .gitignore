@@ -49,11 +49,15 @@ server_stderr*.txt
 # Test data and logs
 .test-data/
 
-# Test report artifacts (keep test code, ignore generated reports)
-testing/
-integration-tests/test-results.csv
-integration-tests/*.md
-tests/**/*.md
+# Test execution reports (not committed — ephemeral)
+docs/integration-tests/**/*-report*.md
+docs/integration-tests/**/round*.md
+docs/integration-tests/**/final-test-report.md
+docs/integration-tests/**/test-report.md
+docs/internal/sit/**/*.log
+docs/internal/sit/**/*.log.err
+docs/internal/sit/**/*.csv
+docs/internal/sit/test-results.*
 
 # Developer utility scripts (local only)
 reset_states.py

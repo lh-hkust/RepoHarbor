@@ -115,7 +115,9 @@ pub async fn fetch_releases(
     quota_tracker: QuotaTracker,
 ) -> Result<Vec<GitHubRelease>, SyncError> {
     let platform = crate::platform::github::GitHubPlatform;
-    platform.fetch_releases(owner, repo, proxy, None, &quota_tracker).await
+    platform
+        .fetch_releases(owner, repo, proxy, None, &quota_tracker)
+        .await
 }
 
 fn parse_reset_at_from_headers(headers: &HeaderMap) -> Option<DateTime<Utc>> {
@@ -264,15 +266,15 @@ pub async fn download_asset_internal(
     auth_headers: Option<&reqwest::header::HeaderMap>,
 ) -> Result<(), SyncError> {
     let client = build_client(proxy)?;
-    let mut req = client
-        .get(url)
-        .header("User-Agent", "RepoHarbor");
+    let mut req = client.get(url).header("User-Agent", "RepoHarbor");
     if let Some(headers) = auth_headers {
         for (key, value) in headers.iter() {
             req = req.header(key, value);
         }
     }
-    let resp = req.send().await
+    let resp = req
+        .send()
+        .await
         .map_err(|e| SyncError::Network(format!("download failed: {}", e)))?;
     let status = resp.status();
     if status.as_u16() == 429 {
@@ -396,6 +398,7 @@ async fn update_manifest_entry(manifest: &mut ReleaseManifest, path: &str, file_
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub async fn sync_releases(
     owner: &str,
     repo: &str,
@@ -410,7 +413,9 @@ pub async fn sync_releases(
 ) -> Result<SyncResult, SyncError> {
     let platform = crate::platform::create_platform(platform_name, base_url)
         .ok_or_else(|| SyncError::Other(anyhow::anyhow!("Unknown platform: {}", platform_name)))?;
-    let releases = platform.fetch_releases(owner, repo, proxy, token, &quota_tracker).await?;
+    let releases = platform
+        .fetch_releases(owner, repo, proxy, token, &quota_tracker)
+        .await?;
     let filtered = filter_releases(releases, filter);
     let mut result = SyncResult {
         files_added: 0,
@@ -444,12 +449,7 @@ pub async fn sync_releases(
                 if need_download {
                     let temp_path = asset_path.with_extension("repoharbor_tmp");
                     if let Err(e) = platform
-                        .download_asset(
-                            &asset.download_url,
-                            &temp_path,
-                            proxy,
-                            token,
-                        )
+                        .download_asset(&asset.download_url, &temp_path, proxy, token)
                         .await
                     {
                         let _ = std::fs::remove_file(&temp_path);
@@ -511,12 +511,7 @@ pub async fn sync_releases(
             } else {
                 if need_download {
                     platform
-                        .download_asset(
-                            &asset.download_url,
-                            &asset_path,
-                            proxy,
-                            token,
-                        )
+                        .download_asset(&asset.download_url, &asset_path, proxy, token)
                         .await?;
                     if std::fs::metadata(&asset_path).map(|m| m.len()).unwrap_or(0) == asset.size {
                         result.files_added += 1;
@@ -604,6 +599,7 @@ pub fn extract_owner_repo(source_url: &str) -> Option<(String, String)> {
     parse_repo_url(url)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub async fn plan_release_sync(
     owner: &str,
     repo: &str,
@@ -617,7 +613,9 @@ pub async fn plan_release_sync(
 ) -> Result<ReleaseSyncPreview, SyncError> {
     let platform = crate::platform::create_platform(platform_name, base_url)
         .ok_or_else(|| SyncError::Other(anyhow::anyhow!("Unknown platform: {}", platform_name)))?;
-    let releases = platform.fetch_releases(owner, repo, proxy, token, &quota_tracker).await?;
+    let releases = platform
+        .fetch_releases(owner, repo, proxy, token, &quota_tracker)
+        .await?;
     let filtered = filter_releases(releases, filter);
 
     let mut expected: std::collections::HashMap<String, u64> = std::collections::HashMap::new();
@@ -732,7 +730,8 @@ mod tests {
             std::path::Path::new("/tmp/test_download"),
             None,
             None,
-        ).await;
+        )
+        .await;
         assert!(result.is_err());
     }
 }

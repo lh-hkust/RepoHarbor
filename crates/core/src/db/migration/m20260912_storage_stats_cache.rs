@@ -149,11 +149,7 @@ impl MigrationTrait for M20260912StorageStatsCache {
 
     async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
         manager
-            .drop_table(
-                Table::drop()
-                    .table(StorageStatsCache::Table)
-                    .to_owned(),
-            )
+            .drop_table(Table::drop().table(StorageStatsCache::Table).to_owned())
             .await
     }
 }

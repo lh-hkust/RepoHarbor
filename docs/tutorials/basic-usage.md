@@ -1,88 +1,88 @@
-# 基本使用
+# Basic Usage
 
-本教程带你完成从创建渡口到同步仓库的完整流程。
+This tutorial walks you through the complete workflow from creating a dock to syncing a repository.
 
-## 第 1 步：创建渡口
+## Step 1: Create a Dock
 
-在工具栏点击 **+ 渡口**。输入名称、根路径（如 `D:\mirrors`）和命名策略（默认：`{owner}/{repo}`）。
+Click **+ Dock** in the toolbar. Enter a name, root path (e.g., `D:\mirrors`), and naming strategy (default: `{owner}/{repo}`).
 
-命名策略决定渡口根路径下的子文件夹结构。
+The naming strategy determines the subfolder structure under the dock's root path.
 
-## 第 2 步：添加仓库
+## Step 2: Add a Repository
 
-在左栏选择一个渡口，然后点击 **+ 仓库**。粘贴 GitHub URL（如 `https://github.com/octocat/Hello-World`）。
+Select a dock in the left panel, then click **+ Repository**. Paste a GitHub URL (e.g., `https://github.com/octocat/Hello-World`).
 
-仓库会被解析（owner/repo）并添加到所选渡口。默认同步项会自动创建。
+The repository will be parsed (owner/repo) and added to the selected dock. A default sync item is created automatically.
 
-## 第 3 步：同步
+## Step 3: Sync
 
-在中栏选择一个仓库，在右侧面板查看其同步项。点击 **立即同步** 触发同步：
+Select a repository in the middle panel and view its sync items in the right panel. Click **Sync Now** to trigger a sync:
 
-1. RepoHarbor 获取源（git clone/pull 到缓存）。
-2. 比较源和目标文件树。
-3. 如无异常，自动执行同步。
-4. 如检测到异常（批量删除、协议变更），同步暂停并弹出通知。
+1. RepoHarbor fetches the source (git clone/pull to cache).
+2. Compares source and target file trees.
+3. If no anomalies are detected, sync proceeds automatically.
+4. If anomalies are detected (mass deletion, license type change), sync pauses and a notification appears.
 
-## 第 4 步：镜像模式（可选）
+## Step 4: Mirror Mode (Optional)
 
-通过 API 更新同步项（`PATCH /api/sync-items/:id` 设置 `mirror: true`）启用镜像模式。
+Enable mirror mode by updating the sync item via API (`PATCH /api/sync-items/:id` with `mirror: true`).
 
-镜像模式下，来源中已不存在的文件会从目标**删除**。
+In mirror mode, files that no longer exist in the source are **deleted** from the target.
 
-> ⚠️ 镜像模式会删除目标中来源不存在的文件，请谨慎使用。
+> ⚠️ Mirror mode deletes files in the target that don't exist in the source. Use with caution.
 
-## 第 5 步：GitHub Releases（可选）
+## Step 5: GitHub Releases (Optional)
 
-创建 Release 类型同步项（`POST /api/sync-items` 设置 `item_type: "release"`）下载 GitHub Release 制品。
+Create a Release-type sync item (`POST /api/sync-items` with `item_type: "release"`) to download GitHub Release assets.
 
-通过 API 配置制品过滤（`PATCH /api/sync-items/:id` 设置 `release_filter`）。
+Configure asset filtering via API (`PATCH /api/sync-items/:id` with `release_filter`).
 
-详见 [Release 同步指南](../how-to/sync-releases.md)。
+See the [Release Sync Guide](../how-to/sync-releases.md) for details.
 
-## 第 6 步：设置
+## Step 6: Settings
 
-点击工具栏的 **设置** 打开四标签页设置页：
+Click **Settings** in the toolbar to open the four-tab settings page:
 
-- **程序：** 默认代理、缓存 TTL、暂停超时、git 可执行程序路径。
-- **渡口：** 创建、编辑和删除渡口。
-- **外观：** 主题、界面语言、字体大小。
-- **高级：** LLM 配置、导入导出。
+- **General:** Default proxy, cache TTL, pause timeout, git executable path.
+- **Docks:** Create, edit, and delete docks.
+- **Appearance:** Theme, UI language, font size.
+- **Advanced:** LLM configuration, import/export.
 
-详见 [设置参考](../reference/settings.md)。
+See [Settings Reference](../reference/settings.md) for details.
 
-## UI 功能
+## UI Features
 
-### 设置向导
+### Setup Wizard
 
-首次打开 RepoHarbor 时，4 步向导自动出现：欢迎 → 选择存储路径 → 创建渡口 → 开始使用。向导仅在空数据库时触发。
+When you first open RepoHarbor, a 4-step wizard appears automatically: Welcome → Select storage path → Create dock → Get started. The wizard only triggers when the database is empty.
 
-### 拖拽仓库
+### Drag & Drop Repositories
 
-在仓库列表中，将仓库行拖拽到侧边栏的渡口上，可批量移动该仓库的所有同步项到目标渡口。详见 [移动同步项](../how-to/move-sync-item.md)。
+In the repository list, drag a repository row onto a dock in the sidebar to batch-move all sync items for that repository to the target dock. See [Move Sync Items](../how-to/move-sync-item.md) for details.
 
-### 任务历史
+### Task History
 
-同步任务面板支持：
-- 按状态、错误分类、日期范围筛选
-- 按开始时间、状态、仓库名排序
-- 分页浏览
-- 时长列（`finished_at − started_at`）
-- 错误分类徽章
+The sync task panel supports:
+- Filter by status, error category, date range
+- Sort by start time, status, repository name
+- Pagination
+- Duration column (`finished_at − started_at`)
+- Error category badges
 
-### 日志清理
+### Log Cleanup
 
-日志清理采用双策略：
-- 按保留天数（默认 30 天）自动清理
-- 按保留条数（默认 1000 条）自动清理
+Log cleanup uses a dual strategy:
+- Auto-cleanup by retention days (default: 30 days)
+- Auto-cleanup by retention count (default: 1000 entries)
 
-可通过 UI 或 API 手动触发：
+Can be triggered manually via UI or API:
 
 ```
 POST /api/logs/cleanup
 ```
 
-### 交互区域管理
+### Interactive Area Management
 
-- 抽屉背景点击关闭
-- ESC 键关闭所有弹窗和抽屉
-- 外部点击关闭弹出菜单
+- Drawer background click to close
+- ESC key closes all popups and drawers
+- Outside click closes popup menus
