@@ -258,10 +258,10 @@ function OverviewTab({
         </Button>
       </Box>
 
-      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '2fr 3fr' }, gap: 2, mb: 2 }}>
-        <Box>
-          <Card>
-            <CardContent>
+      <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, gap: 2, mb: 2, alignItems: 'stretch' }}>
+        <Box sx={{ flex: { md: 2 }, minWidth: 0 }}>
+          <Card sx={{ height: '100%' }}>
+            <CardContent sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
               <Box sx={{ position: 'relative', display: 'flex', justifyContent: 'center' }} ref={donutRef} role="img" aria-label={t('storageUsed') + ': ' + Math.round(overallUsedPercent) + '%'}>
                 {pieData.length > 0 && donutWidth > 0 && (
                   <PieChart width={donutWidth} height={160}>
@@ -309,9 +309,9 @@ function OverviewTab({
           </Card>
         </Box>
 
-        <Box>
+        <Box sx={{ flex: { md: 3 }, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
           <Typography variant="subtitle1" sx={{ mb: 1 }}>{t('storageKeyStats')}</Typography>
-          <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 1.5 }}>
+          <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 1.5, flex: 1 }}>
             <Card>
               <CardContent sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
                 <StatIcon type="dock" />
