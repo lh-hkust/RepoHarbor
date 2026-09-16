@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useCallback, type ReactNode } from 'react';
+import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from 'react';
 import type { ColorMode, FontSize } from '../theme/index';
 import { api } from '../api';
 
@@ -12,6 +12,12 @@ interface ColorModeContextValue {
 
 const ColorModeContext = createContext<ColorModeContextValue | null>(null);
 
+function normalizeFontSize(value: string | undefined | null): FontSize {
+  if (value === 'small' || value === 'base' || value === 'large') return value;
+  if (value === 'medium') return 'base';
+  return 'base';
+}
+
 export function ColorModeProvider({ children }: { children: ReactNode }) {
   const [colorMode, setColorModeState] = useState<ColorMode>(() => {
     if (typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: light)').matches) {
@@ -20,6 +26,15 @@ export function ColorModeProvider({ children }: { children: ReactNode }) {
     return 'dark';
   });
   const [fontSize, setFontSizeState] = useState<FontSize>('base');
+
+  useEffect(() => {
+    api.getSettings().then((s) => {
+      if (s.theme === 'light' || s.theme === 'dark') {
+        setColorModeState(s.theme);
+      }
+      setFontSizeState(normalizeFontSize(s.font_size));
+    }).catch(() => {});
+  }, []);
 
   const setColorMode = useCallback((mode: ColorMode) => {
     setColorModeState(mode);

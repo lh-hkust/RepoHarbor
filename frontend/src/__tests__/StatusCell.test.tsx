@@ -32,6 +32,12 @@ const __dirname = dirname(__filename);
 const componentPath = resolve(__dirname, '../components/StatusCell.tsx');
 const componentContent = readFileSync(componentPath, 'utf-8');
 
+vi.mock('../api', () => ({
+  api: {
+    getSettings: vi.fn().mockResolvedValue({}),
+  },
+}));
+
 vi.mock('../context/ConfigContext', () => ({
   useConfig: () => ({
     t: (key: string) => {

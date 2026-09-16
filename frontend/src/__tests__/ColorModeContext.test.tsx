@@ -6,7 +6,10 @@ import { renderWithTheme } from '../test-utils';
 import { api } from '../api';
 
 vi.mock('../api', () => ({
-  api: { updateSettings: vi.fn().mockResolvedValue({}) },
+  api: {
+    getSettings: vi.fn().mockResolvedValue({}),
+    updateSettings: vi.fn().mockResolvedValue({}),
+  },
 }));
 
 function createWrapper() {
