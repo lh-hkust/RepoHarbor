@@ -19,10 +19,10 @@ interface RepoTableProps {
 }
 
 const columns: { key: SortColumn; labelKey: 'repo' | 'dock' | 'syncStatus' | 'size'; width: string }[] = [
-  { key: 'name', labelKey: 'repo', width: '30%' },
-  { key: 'dock', labelKey: 'dock', width: '14%' },
+  { key: 'name', labelKey: 'repo', width: '28%' },
+  { key: 'dock', labelKey: 'dock', width: '18%' },
   { key: 'status', labelKey: 'syncStatus', width: '16%' },
-  { key: 'size', labelKey: 'size', width: '14%' },
+  { key: 'size', labelKey: 'size', width: '12%' },
 ];
 
 export function RepoTable({ repos, sortBy, sortOrder, onSort, onOpenDrawer, onAction, getHasActiveTasks, getIsPaused, onDragStart, onDragEnd }: RepoTableProps) {

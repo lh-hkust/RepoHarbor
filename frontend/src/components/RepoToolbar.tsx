@@ -15,16 +15,16 @@ interface RepoToolbarProps {
 export function RepoToolbar({ docks, selectedDock, searchQuery, onDockChange, onSearchChange, onAddRepo }: RepoToolbarProps) {
   const { t } = useConfig();
   return (
-    <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', px: 2, py: 1 }}>
+    <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'center', px: 2, py: 1.5, flexWrap: 'wrap' }}>
       <TextField
         size="small"
-        fullWidth
         placeholder={t('searchRepos')}
         value={searchQuery}
         onChange={(e) => onSearchChange(e.target.value)}
+        sx={{ flex: 1, minWidth: 200 }}
         slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> } }}
       />
-      <FormControl size="small" sx={{ minWidth: 140 }}>
+      <FormControl size="small" sx={{ minWidth: 140, flexShrink: 0 }}>
         <Select
           value={selectedDock ?? ''}
           onChange={(e) => onDockChange(e.target.value || null)}
@@ -36,7 +36,7 @@ export function RepoToolbar({ docks, selectedDock, searchQuery, onDockChange, on
           ))}
         </Select>
       </FormControl>
-      <Button size="small" variant="contained" onClick={onAddRepo} sx={{ height: 40 }}>
+      <Button size="small" variant="contained" onClick={onAddRepo} sx={{ flexShrink: 0, whiteSpace: 'nowrap' }}>
         {t('addRepo')}
       </Button>
     </Box>
