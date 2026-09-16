@@ -38,11 +38,25 @@ Thumbs.db
 .pi/
 .codegraph/
 .worktrees/
-.comet/skills/
+.comet/
 .superpowers/
+.openspec/
+
 # Server runtime logs
 server_stdout*.txt
 server_stderr*.txt
+
+# Test data and logs
+.test-data/
+
+# Test report artifacts (keep test code, ignore generated reports)
+testing/
+integration-tests/test-results.csv
+integration-tests/*.md
+tests/**/*.md
+
+# Developer utility scripts (local only)
+reset_states.py
 
 # temp
 .screenshot

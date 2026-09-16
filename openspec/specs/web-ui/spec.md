@@ -165,12 +165,12 @@ TBD - created by archiving change core-sync-engine. Update Purpose after archive
 - **WHEN** 用户运行 repomirror-server 二进制
 - **THEN** 服务器在指定端口启动
 - **AND** 前端资源从二进制内嵌入的静态文件提供
-- **AND** 浏览器访问 http://localhost:8080 显示完整 UI
+- **AND** 浏览器访问 http://localhost:8427 显示完整 UI
 
 #### Scenario: Development mode with Vite proxy
 
 - **WHEN** 开发者运行 npm run dev 启动 Vite 开发服务器
-- **THEN** 前端通过 Vite proxy 将 /api 请求转发到 localhost:8080 的 Axum 服务器
+- **THEN** 前端通过 Vite proxy 将 /api 请求转发到 localhost:8427 的 Axum 服务器
 - **AND** 支持前端热更新
 
 ### Requirement: Dock scheduler toggle switch

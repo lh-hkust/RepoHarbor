@@ -52,7 +52,11 @@ Scopes map to the project's crate/module structure:
 | `db` | — | SQLite schema, migrations, queries |
 | `api` | — | HTTP API route handlers |
 | `docs` | `docs/`, `README*.md` | Documentation |
-| `deps` | — | Dependency updates (Cargo.lock, pnpm-lock.yaml) |
+| `deps` | — | Dependency updates (Cargo.lock, package-lock.json) |
+| `ui` | `frontend/src/` | Cross-cutting UI/UX changes |
+| `installer` | `scripts/installer/` | Packaging and installer scripts |
+| `stats` | `crates/server/src/routes/stats.rs` | Statistics and dashboard routes |
+| `workflow` | `.github/`, `.githooks/` | CI/CD and development workflow |
 
 When a commit touches multiple scopes, either:
 - Split into multiple commits (preferred), or
@@ -247,8 +251,8 @@ cargo test                 # tests pass
 ### Frontend (frontend/)
 
 ```bash
-pnpm install               # ensure deps are current
-pnpm build                 # TypeScript type-check + Vite build
+npm ci                    # ensure deps are current (uses lock file)
+npm run build             # TypeScript type-check + Vite build
 ```
 
 ### General
@@ -371,15 +375,23 @@ Thumbs.db
 *.db-journal
 ```
 
-### Git Hooks (optional, recommended)
+### Git Hooks (mandatory)
 
-Set up hooks using [cargo-husky](https://crates.io/crates/cargo-husky) or manual scripts:
+Set up hooks using the shared `.githooks/` directory:
+
+```bash
+# After cloning, run once:
+sh scripts/setup-hooks.sh
+```
+
+This configures `git config core.hooksPath .githooks` and activates:
 
 - **pre-commit:** `cargo fmt --check && cargo clippy -- -D warnings`
-- **commit-msg:** validate conventional commit format with a regex:
+- **commit-msg:** validates conventional commit format with a regex:
   ```
   ^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\(.+\))?: .{1,72}
   ```
+  Also rejects CJK (non-English) characters in commit messages.
 
 ---
 

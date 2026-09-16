@@ -9,14 +9,14 @@ Docker Compose 编排能力提供 `docker-compose.yml`，实现一键启动 Repo
 
 项目根目录 SHALL 包含 `docker-compose.yml`，定义 `repoharbor` 服务：
 - 使用本地构建的镜像（`build: .`）
-- 映射端口 8080:8080
+- 映射端口 8427:8427
 - 挂载命名卷 `repoharbor-data` 到 `/data/repoharbor`
 - 设置环境变量 `REPOHARBOR_DATA_DIR=/data/repoharbor`
 
 #### Scenario: docker compose up 启动服务
 
  WHEN 运行 `docker compose up -d`
- THEN repoharbor 服务 SHALL 启动，端口 8080 可访问
+ THEN repoharbor 服务 SHALL 启动，端口 8427 可访问
 
 #### Scenario: docker compose down 保留数据
 
@@ -26,7 +26,7 @@ Docker Compose 编排能力提供 `docker-compose.yml`，实现一键启动 Repo
 ### Requirement: 环境变量可配置
 
 `docker-compose.yml` SHALL 支持通过 `.env` 文件或环境变量覆盖以下配置：
-- `REPOHARBOR_PORT`：映射端口（默认 8080）
+- `REPOHARBOR_PORT`：映射端口（默认 8427）
 - `REPOHARBOR_DATA_DIR`：数据目录（默认 /data/repoharbor）
 
 #### Scenario: 自定义端口

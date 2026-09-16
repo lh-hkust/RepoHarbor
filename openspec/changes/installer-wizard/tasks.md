@@ -4,7 +4,7 @@
 
 ## 2. Windows 安装器增强 — 端口冲突检测
 
-- [x] 2.1 在 `scripts/installer/repoharbor.iss` 的 `[Code]` 段添加 `PrepareToInstall` 函数，使用 Pascal Script 的 socket API 检测端口 8080 是否被占用，验证函数编译通过
+- [x] 2.1 在 `scripts/installer/repoharbor.iss` 的 `[Code]` 段添加 `PrepareToInstall` 函数，使用 Pascal Script 的 socket API 检测端口 8427 是否被占用，验证函数编译通过
 
 ## 3. Windows 安装器增强 — 安装完成选项
 
@@ -17,7 +17,7 @@
 
 ## 5. 启动脚本端口可配置
 
-- [x] 5.1 修改 `scripts/installer/start.bat`，去掉 `--port 8080` 参数，改为 `repoharbor-server.exe`（不传端口），验证服务正常启动并使用默认或设置中的端口
+- [x] 5.1 修改 `scripts/installer/start.bat`，去掉 `--port 8427` 参数，改为 `repoharbor-server.exe`（不传端口），验证服务正常启动并使用默认或设置中的端口
 
 ## 6. 文档更新
 

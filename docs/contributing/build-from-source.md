@@ -18,7 +18,7 @@ cd ..
 # 2. 构建服务器（通过 rust-embed 内嵌前端）
 cargo build --release -p repoharbor-server
 
-# 3. 运行服务器（默认端口 8080）
+# 3. 运行服务器（默认端口 8427）
 cargo run --release -p repoharbor-server
 
 # 或指定自定义端口：
@@ -68,7 +68,7 @@ chmod +x scripts/build-release.sh
 # 终端 1：启动 Rust API 服务器
 cargo run -p repoharbor-server
 
-# 终端 2：启动 Vite 开发服务器（API 请求代理到 :8080）
+# 终端 2：启动 Vite 开发服务器（API 请求代理到 :8427）
 cd frontend
 npm run dev
 ```

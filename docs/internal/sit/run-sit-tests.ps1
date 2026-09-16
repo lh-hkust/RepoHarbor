@@ -1,5 +1,5 @@
 $ErrorActionPreference = "Continue"
-$BaseUrl = "http://localhost:8080"
+$BaseUrl = "http://localhost:8427"
 $Results = @()
 
 function Add-Result($id, $name, $category, $status, $details) {
@@ -562,7 +562,7 @@ $report = @"
 # SIT Report - Extended Sync API Integration Tests
 
 **Test Date:** $(Get-Date -Format "yyyy-MM-dd HH:mm:ss")
-**Server:** http://localhost:8080
+**Server:** http://localhost:8427
 **Total Tests:** $($Results.Count)
 **Passed:** $passCount | **Failed:** $failCount | **Skipped:** $skipCount
 **Pass Rate:** $([math]::Round($passCount / $Results.Count * 100, 1))%
@@ -581,7 +581,7 @@ $($catSummary -join "`n")
 
 - **Existing Roots:** $rootId1 (D:\Test\RepoHarbor), $rootId2 (D:\Test\RepoMirror)
 - **Existing Item:** $existingItemId (octocat/Hello-World)
-- **API Base URL:** http://localhost:8080
+- **API Base URL:** http://localhost:8427
 - **Test Runner:** PowerShell Invoke-RestMethod
 
 ## Notes

@@ -1,6 +1,6 @@
 #!/bin/bash
 cd "$(dirname "$0")"
-PORT="${1:-8080}"
+PORT="${1:-8427}"
 echo ""
 echo "  RepoHarbor is starting..."
 echo "  Open http://localhost:$PORT in your browser."
