@@ -1,0 +1,50 @@
+#!/bin/sh
+# commit-msg hook: validates conventional commit format + English-only rule
+# See: docs/contributing/contributing.md
+set -e
+
+COMMIT_MSG_FILE="$1"
+COMMIT_MSG=$(cat "$COMMIT_MSG_FILE")
+FIRST_LINE=$(echo "$COMMIT_MSG" | head -1)
+
+ALLOWED_TYPES="feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert"
+ALLOWED_SCOPES="core|server|desktop|frontend|config|sync|releases|db|api|docs|deps|ui|installer|stats|workflow"
+PATTERN="^(${ALLOWED_TYPES})(\((${ALLOWED_SCOPES})\))?: .{1,72}$"
+
+if ! echo "$FIRST_LINE" | grep -qE "$PATTERN"; then
+    TYPE_ONLY=$(echo "$FIRST_LINE" | grep -oE "^(${ALLOWED_TYPES})")
+    if [ -n "$TYPE_ONLY" ]; then
+        SCOPE=$(echo "$FIRST_LINE" | sed -n "s/^${TYPE_ONLY}(\([^)]*\)):.*/\1/p")
+        if [ -n "$SCOPE" ]; then
+            echo "ERROR: Invalid scope '(${SCOPE})'. Allowed: core, server, desktop, frontend, config, sync, releases, db, api, docs, deps, ui, installer, stats, workflow" >&2
+            echo "If none match, omit the scope: ${TYPE_ONLY}: <subject>" >&2
+        else
+            echo "ERROR: Commit message does not match conventional commit format." >&2
+            echo "Expected: <type>(<scope>): <subject> (max 72 chars)" >&2
+        fi
+    else
+        echo "ERROR: Invalid commit type. Allowed: feat, fix, docs, style, refactor, perf, test, build, ci, chore, revert" >&2
+        echo "Expected: <type>(<scope>): <subject>" >&2
+    fi
+    echo "" >&2
+    echo "Got: $FIRST_LINE" >&2
+    echo "See: docs/contributing/contributing.md" >&2
+    exit 1
+fi
+
+if echo "$COMMIT_MSG" | grep -qP '[\x{4E00}-\x{9FFF}\x{3400}-\x{4DBF}\x{F900}-\x{FAFF}\x{3000}-\x{303F}\x{FF00}-\x{FFEF}]'; then
+    echo "ERROR: Commit message contains non-English (CJK) characters." >&2
+    echo "All commit messages must be in English per docs/contributing/contributing.md" >&2
+    echo "" >&2
+    echo "Offending line(s):" >&2
+    echo "$COMMIT_MSG" | grep -P '[\x{4E00}-\x{9FFF}\x{3400}-\x{4DBF}\x{F900}-\x{FAFF}\x{3000}-\x{303F}\x{FF00}-\x{FFEF}]' | sed 's/^/  /' >&2
+    exit 1
+fi
+
+SUBJECT=$(echo "$FIRST_LINE" | sed "s/^(${ALLOWED_TYPES})(\((${ALLOWED_SCOPES})\))?: //")
+if echo "$SUBJECT" | grep -qE '\.$'; then
+    echo "ERROR: Subject must not end with a period." >&2
+    exit 1
+fi
+
+exit 0

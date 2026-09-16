@@ -209,7 +209,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
 
   const handlePortSaveAndRestart = async () => {
     if (!settings) return;
-    const newPort = settings.listen_port || 8080;
+    const newPort = settings.listen_port || 8427;
     setSaving(true);
     try {
       await api.updateSettings({ listen_port: newPort });
@@ -659,7 +659,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
                   <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('listenPort')}</Typography>
                   <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-                    <TextField size="small" type="number" inputProps={{ min: 1, max: 65535 }} sx={{ width: '120px' }} value={settings.listen_port ?? 8080} onChange={e => setSettings({ ...settings, listen_port: Number(e.target.value) })} />
+                    <TextField size="small" type="number" inputProps={{ min: 1, max: 65535 }} sx={{ width: '120px' }} value={settings.listen_port ?? 8427} onChange={e => setSettings({ ...settings, listen_port: Number(e.target.value) })} />
                     <Button variant="contained" onClick={handlePortSaveAndRestart} disabled={saving || restartCountdown !== null}>{saving ? t('saving') : t('saveAndRestart')}</Button>
                   </Box>
                 </Box>
