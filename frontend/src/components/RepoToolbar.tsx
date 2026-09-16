@@ -24,20 +24,21 @@ export function RepoToolbar({ docks, selectedDock, searchQuery, onDockChange, on
           placeholder={t('searchRepos')}
           value={searchQuery}
           onChange={(e) => onSearchChange(e.target.value)}
+          style={{ height: '36px' }}
         />
       </div>
       <select
         value={selectedDock ?? ''}
         onChange={(e) => onDockChange(e.target.value || null)}
         className="select"
-        style={{ width: 'auto', minWidth: '140px' }}
+        style={{ width: 'auto', minWidth: '140px', height: '36px' }}
       >
         <option value="">{t('allDocks')}</option>
         {docks.map((d) => (
           <option key={d.id} value={d.id}>{d.name}</option>
         ))}
       </select>
-      <button onClick={onAddRepo} className="btn btn-primary">
+      <button onClick={onAddRepo} className="btn btn-primary" style={{ height: '36px' }}>
         {t('addRepo')}
       </button>
     </div>
