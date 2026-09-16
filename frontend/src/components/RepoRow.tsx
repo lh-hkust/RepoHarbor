@@ -33,6 +33,21 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
 
   useEffect(() => { setCachedSyncItems(null); }, [repo.id, repo.aggregated_status, repo.sync_item_count, repo.total_size]);
 
+  useEffect(() => {
+    if (!showStatusPopover && !showSizePopover) return;
+    const handler = (e: MouseEvent) => {
+      const target = e.target as Node;
+      const inStatus = statusRef.current?.contains(target);
+      const inSize = sizeRef.current?.contains(target);
+      if (!inStatus && !inSize) {
+        setShowStatusPopover(false);
+        setShowSizePopover(false);
+      }
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, [showStatusPopover, showSizePopover]);
+
   const statusInfo = statusMap[repo.aggregated_status] ?? statusMap['not_synced'];
   const platformLabel = repo.platform.charAt(0).toUpperCase() + repo.platform.slice(1);
   const dockNames = repo.dock_names ?? [];
@@ -71,11 +86,11 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
         <td className="hot-zone">
           <div className="hot-zone-content flex-col gap-1">
             <div className="flex-row gap-2">
-              <span className={"badge badge-platform " + repo.platform}>{platformLabel}</span>
-              <span className="repo-name text-sm">{repo.repo}</span>
+              <span className={"badge badge-platform " + repo.platform} style={{ opacity: 0.85 }}>{platformLabel}</span>
+              <span className="repo-name" style={{ fontSize: 'var(--font-size-base)', fontWeight: 'var(--font-weight-semibold)' }}>{repo.repo}</span>
             </div>
             <div className="flex-row gap-2">
-              <span className="text-xs text-tertiary">{repo.owner}</span>
+              <span className="text-xs text-tertiary" style={{ opacity: 0.8 }}>{repo.owner}</span>
               {repo.sync_item_count > 0 && (
                 <span className="badge badge-neutral badge-count">
                   {t('syncItemCount').replace('{count}', String(repo.sync_item_count))}
