@@ -39,6 +39,8 @@ pub struct RepositoryListItem {
     pub dock_names: Vec<String>,
     pub aggregated_status: String,
     pub has_dirty_items: bool,
+    pub has_active_tasks: bool,
+    pub all_paused: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -48,6 +50,8 @@ pub struct RepoSummary {
     pub dock_names: Vec<String>,
     pub has_dirty_items: bool,
     pub item_statuses: Vec<Option<String>>,
+    pub all_paused: bool,
+    pub has_active_tasks: bool,
 }
 
 pub fn compute_aggregated_status(statuses: &[Option<String>]) -> String {

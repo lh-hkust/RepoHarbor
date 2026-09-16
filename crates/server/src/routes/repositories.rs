@@ -68,6 +68,8 @@ pub async fn list_repositories(
                 dock_names: s.dock_names,
                 aggregated_status: models::compute_aggregated_status(&s.item_statuses),
                 has_dirty_items: s.has_dirty_items,
+                has_active_tasks: s.has_active_tasks,
+                all_paused: s.all_paused,
             }
         })
         .collect();
