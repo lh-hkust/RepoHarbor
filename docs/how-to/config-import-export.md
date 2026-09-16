@@ -3,7 +3,7 @@
 ## 导出配置
 
 ```bash
-curl http://localhost:8080/api/config/export -o config.json
+curl http://localhost:8427/api/config/export -o config.json
 ```
 
 或在设置页点击 **导出配置**。
@@ -13,7 +13,7 @@ curl http://localhost:8080/api/config/export -o config.json
 ## 导入配置
 
 ```bash
-curl -X POST http://localhost:8080/api/config/import \
+curl -X POST http://localhost:8427/api/config/import \
   -H "Content-Type: application/json" \
   -d '{"json": "..."}'
 ```

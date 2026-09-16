@@ -1,9 +1,0 @@
-{
-  "openspec_proposal": "openspec/changes/storage-dashboard-redesign/proposal.md",
-  "openspec_design": "openspec/changes/storage-dashboard-redesign/design.md",
-  "openspec_tasks": "openspec/changes/storage-dashboard-redesign/tasks.md",
-  "openspec_delta_spec": "openspec/changes/storage-dashboard-redesign/specs/storage-by-platform/spec.md",
-  "handoff_context": "openspec/changes/archive/2026-09-14-storage-dashboard-redesign/.comet/handoff/design-context.json",
-  "handoff_markdown": "openspec/changes/archive/2026-09-14-storage-dashboard-redesign/.comet/handoff/design-context.md",
-  "archive_directory": "openspec/changes/archive/2026-09-14-storage-dashboard-redesign"
-}

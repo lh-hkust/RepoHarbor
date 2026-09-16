@@ -1,9 +1,0 @@
-{
-  "openspec_proposal": "openspec/changes/runtime-settings/proposal.md",
-  "openspec_design": "openspec/changes/runtime-settings/design.md",
-  "openspec_tasks": "openspec/changes/runtime-settings/tasks.md",
-  "openspec_delta_spec": "openspec/changes/runtime-settings/specs/config-management/spec.md",
-  "handoff_context": "openspec/changes/runtime-settings/.comet/handoff/design-context.json",
-  "handoff_markdown": "openspec/changes/runtime-settings/.comet/handoff/design-context.md",
-  "archive_directory": "openspec/changes/archive/2026-08-31-runtime-settings"
-}

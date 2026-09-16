@@ -1,8 +1,0 @@
-{
-  "openspec_proposal": "openspec/changes/mui-design-system/proposal.md",
-  "openspec_design": "openspec/changes/mui-design-system/design.md",
-  "openspec_tasks": "openspec/changes/mui-design-system/tasks.md",
-  "openspec_delta_spec": "openspec/changes/mui-design-system/specs/mui-design-system/spec.md",
-  "handoff_context": "openspec/changes/mui-design-system/.comet/handoff/design-context.json",
-  "handoff_markdown": "openspec/changes/mui-design-system/.comet/handoff/design-context.md"
-}

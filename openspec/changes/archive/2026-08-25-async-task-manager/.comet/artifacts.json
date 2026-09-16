@@ -1,8 +1,0 @@
-{
-  "openspec_proposal": "openspec/changes/async-task-manager/proposal.md",
-  "openspec_design": "openspec/changes/async-task-manager/design.md",
-  "openspec_tasks": "openspec/changes/async-task-manager/tasks.md",
-  "openspec_delta_spec": "openspec/changes/async-task-manager/specs/async-task-management/spec.md",
-  "handoff_context": "openspec/changes/async-task-manager/.comet/handoff/design-context.json",
-  "handoff_markdown": "openspec/changes/async-task-manager/.comet/handoff/design-context.md"
-}

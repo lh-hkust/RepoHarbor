@@ -7,7 +7,7 @@ TBD - created by archiving change runtime-settings. Update Purpose after archive
 
 ### Requirement: 监听端口配置
 
-系统 SHALL 在设置中持久化存储监听端口 `listen_port`，默认值为 8080。用户 SHALL 能通过 UI 修改监听端口。端口修改后系统 SHALL 触发优雅重启流程使新端口生效。CLI `--port` 参数 SHALL 作为覆盖，优先级高于设置值。
+系统 SHALL 在设置中持久化存储监听端口 `listen_port`，默认值为 8427。用户 SHALL 能通过 UI 修改监听端口。端口修改后系统 SHALL 触发优雅重启流程使新端口生效。CLI `--port` 参数 SHALL 作为覆盖，优先级高于设置值。
 
 #### Scenario: 从设置读取端口
 - **WHEN** 服务启动且未提供 `--port` CLI 参数

@@ -4,7 +4,7 @@
 
 - `UsePreviousAppDir=no` — 显式禁用路径记忆
 - `PrivilegesRequired=admin` — 需要管理员权限，但数据存储在用户空间 `%APPDATA%`
-- `start.bat` 硬编码 `--port 8080`，无法利用服务器已有的 `listen_port` 设置
+- `start.bat` 硬编码 `--port 8427`，无法利用服务器已有的 `listen_port` 设置
 - 安装完成页面无"立即运行"或"查看说明"选项
 - 无安装模式自动检测，每次安装都走完整流程
 
@@ -39,7 +39,7 @@
 
 ### D2: 端口冲突检测 — Inno Setup Pascal Script
 
-**选择**: 在 `PrepareToInstall` 事件函数中使用 Pascal Script 检测端口 8080 是否被占用
+**选择**: 在 `PrepareToInstall` 事件函数中使用 Pascal Script 检测端口 8427 是否被占用
 
 **理由**: 在文件复制前检测，避免安装到一半才发现端口冲突。Pascal Script 原生支持 Windows API 调用。
 
@@ -81,5 +81,5 @@
 
 - **[端口检测误报]** → 某些防火墙可能阻止 Pascal Script 的 socket 操作。缓解：检测失败时仅警告，不阻止安装继续。
 - **[Inno Setup 版本兼容性]** → `postinstall` 和 `UsePreviousAppDir` 需要 Inno Setup 5.5+。缓解：项目已使用 Inno Setup 6，无兼容性问题。
-- **[start.bat 去掉端口后的兼容性]** → 已安装旧版本的用户升级后，`start.bat` 不再传 `--port`，但数据库中可能没有 `listen_port` 设置。缓解：`resolve_port(None, None)` 返回默认值 8080，行为与之前一致。
+- **[start.bat 去掉端口后的兼容性]** → 已安装旧版本的用户升级后，`start.bat` 不再传 `--port`，但数据库中可能没有 `listen_port` 设置。缓解：`resolve_port(None, None)` 返回默认值 8427，行为与之前一致。
 - **[per-user 安装权限变更]** → 从 admin 改为 lowest 后，已安装的 admin 版本升级可能出现权限冲突。缓解：Inno Setup 会检测到权限变化并提示用户。

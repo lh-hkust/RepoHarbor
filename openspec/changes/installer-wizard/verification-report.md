@@ -16,7 +16,7 @@
 | 文件 | 变更类型 | 说明 |
 |------|----------|------|
 | `scripts/installer/repoharbor.iss` | 新增 | Inno Setup 安装脚本（~235 行） |
-| `scripts/installer/start.bat` | 修改 | 移除 `--port 8080` 硬编码 |
+| `scripts/installer/start.bat` | 修改 | 移除 `--port 8427` 硬编码 |
 | `scripts/installer/README.txt` | 修改 | 更新端口配置说明 |
 | `README.md` | 修改 | 添加 Windows Installer 功能说明 |
 | `README.zh-CN.md` | 修改 | 添加 Windows 安装器功能说明 |
@@ -27,7 +27,7 @@
 以下验证需要实际运行 Windows 安装器，推迟到后续手动验证：
 
 - 路径记忆验证（升级安装复用上次路径）
-- 端口冲突检测验证（8080 端口占用时弹出警告）
+- 端口冲突检测验证（8427 端口占用时弹出警告）
 - postinstall 选项验证（"立即运行"和"查看说明"复选框）
 - per-user 安装验证（无需 UAC 弹窗，安装到 %LOCALAPPDATA%）
 - 端口配置说明验证（README.txt 引用 Web UI Settings）
