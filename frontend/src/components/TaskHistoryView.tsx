@@ -71,22 +71,38 @@ export function TaskHistoryView() {
     <div>
       <h2>{t('taskHistory')}</h2>
 
-      <div className="flex-row gap-2" style={{ marginBottom: 'var(--space-3)' }}>
-        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-          <option value="">{t('allStatuses')}</option>
-          <option value="success">{t('statusSuccess')}</option>
-          <option value="failed">{t('statusFailed')}</option>
-          <option value="running">{t('statusRunning')}</option>
-          <option value="pending">{t('statusPending')}</option>
-          <option value="cancelled">{t('statusCancelled')}</option>
-          <option value="interrupted">{t('statusInterrupted')}</option>
-        </select>
-        <select value={errorCategoryFilter} onChange={(e) => setErrorCategoryFilter(e.target.value)}>
-          <option value="">{t('allErrorCategories')}</option>
-          {ERROR_CATEGORIES.filter(c => c).map(c => <option key={c} value={c}>{c}</option>)}
-        </select>
-        <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
-        <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+      <div style={{ marginBottom: 'var(--space-3)', display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
+        <div className="flex-row gap-2" style={{ flexWrap: 'wrap' }}>
+          <label className="flex-row" style={{ gap: 'var(--space-1)', alignItems: 'center' }}>
+            <span className="text-sm text-secondary">{t('status')}</span>
+            <select className="select" style={{ width: 'auto' }} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+              <option value="">{t('allStatuses')}</option>
+              <option value="success">{t('statusSuccess')}</option>
+              <option value="failed">{t('statusFailed')}</option>
+              <option value="running">{t('statusRunning')}</option>
+              <option value="pending">{t('statusPending')}</option>
+              <option value="cancelled">{t('statusCancelled')}</option>
+              <option value="interrupted">{t('statusInterrupted')}</option>
+            </select>
+          </label>
+          <label className="flex-row" style={{ gap: 'var(--space-1)', alignItems: 'center' }}>
+            <span className="text-sm text-secondary">{t('errorCategory')}</span>
+            <select className="select" style={{ width: 'auto' }} value={errorCategoryFilter} onChange={(e) => setErrorCategoryFilter(e.target.value)}>
+              <option value="">{t('allErrorCategories')}</option>
+              {ERROR_CATEGORIES.filter(c => c).map(c => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </label>
+        </div>
+        <div className="flex-row" style={{ gap: 'var(--space-2)', alignItems: 'center' }}>
+          <label className="flex-row" style={{ gap: 'var(--space-1)', alignItems: 'center' }}>
+            <span className="text-sm text-secondary">{t('dateFrom')}</span>
+            <input className="input" type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} style={{ width: 'auto' }} />
+          </label>
+          <label className="flex-row" style={{ gap: 'var(--space-1)', alignItems: 'center' }}>
+            <span className="text-sm text-secondary">{t('dateTo')}</span>
+            <input className="input" type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} style={{ width: 'auto' }} />
+          </label>
+        </div>
       </div>
 
       {error && (
