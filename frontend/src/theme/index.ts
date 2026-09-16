@@ -138,7 +138,7 @@ export function createAppTheme(colorMode: ColorMode, fontSize: FontSize): Theme 
       h6: { fontSize: '0.9375rem', fontWeight: 700, letterSpacing: '-0.02em' },
       subtitle1: { fontSize: '0.9375rem', fontWeight: 600 },
       subtitle2: { fontSize: '0.8125rem', fontWeight: 600 },
-      body1: { fontSize: '0.875rem', fontWeight: 400 },
+      body1: { fontSize: '0.875rem', fontWeight: 500 },
       body2: { fontSize: '0.8125rem', fontWeight: 400 },
       caption: { fontSize: '0.6875rem', fontWeight: 400 },
       overline: {
@@ -147,7 +147,7 @@ export function createAppTheme(colorMode: ColorMode, fontSize: FontSize): Theme 
         textTransform: 'uppercase',
         letterSpacing: '0.04em',
       },
-      button: { fontSize: '0.8125rem', fontWeight: 500, textTransform: 'none' },
+      button: { fontSize: '0.75rem', fontWeight: 500, textTransform: 'none' },
     },
     components: {
       MuiCssBaseline: {
@@ -176,8 +176,14 @@ export function createAppTheme(colorMode: ColorMode, fontSize: FontSize): Theme 
           root: {
             borderRadius: 6,
             textTransform: 'none',
-            fontSize: '0.8125rem',
+            fontSize: '0.75rem',
             fontWeight: 500,
+            padding: '4px 10px',
+            minWidth: 'auto',
+            border: '1px solid transparent',
+          },
+          outlined: {
+            border: `1px solid ${isDark ? '#333338' : '#d4d4d8'}`,
           },
         },
       },
@@ -254,13 +260,14 @@ export function createAppTheme(colorMode: ColorMode, fontSize: FontSize): Theme 
       MuiTableCell: {
         styleOverrides: {
           root: {
-            fontSize: '0.8125rem',
+            fontSize: '0.875rem',
+            fontWeight: 500,
             padding: '12px',
             borderBottom: `1px solid ${isDark ? '#1a1a1d' : '#f0f0f1'}`,
           },
           head: {
             fontSize: '0.6875rem',
-            fontWeight: 500,
+            fontWeight: 400,
             textTransform: 'uppercase',
             letterSpacing: '0.04em',
             color: isDark ? '#5e5e5e' : '#9b9b9b',
