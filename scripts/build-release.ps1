@@ -10,7 +10,7 @@
 .PARAMETER Version
     Version string for artifact names. Defaults to "0.1.0".
 .PARAMETER Port
-    Default port for the launcher script. Defaults to 8080.
+    Default port for the launcher script. Defaults to 8427.
 .PARAMETER Target
     Rust compilation target (reserved for future cross-compilation).
 .PARAMETER SkipInstaller
@@ -22,7 +22,7 @@
 #>
 param(
     [string]$Version = "0.1.0",
-    [int]$Port = 8080,
+    [int]$Port = 8427,
     [string]$Target = "x86_64-pc-windows-msvc",
     [switch]$SkipInstaller
 )

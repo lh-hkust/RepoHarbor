@@ -7,7 +7,7 @@
 通过 API 创建：
 
 ```bash
-curl -X POST http://localhost:8080/api/sync-items \
+curl -X POST http://localhost:8427/api/sync-items \
   -H "Content-Type: application/json" \
   -d '{"repo_id": "...", "dock_id": "...", "item_type": "release"}'
 ```
@@ -20,7 +20,7 @@ curl -X POST http://localhost:8080/api/sync-items \
 - **版本保留：** 控制保留的版本数量
 
 ```bash
-curl -X PATCH http://localhost:8080/api/sync-items/:id \
+curl -X PATCH http://localhost:8427/api/sync-items/:id \
   -H "Content-Type: application/json" \
   -d '{"release_filter": {"platforms": ["win"], "formats": ["exe", "msi"]}}'
 ```

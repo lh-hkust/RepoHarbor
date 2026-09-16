@@ -11,7 +11,7 @@ fn resolve_port(cli_port: Option<u16>, settings_port: Option<u16>) -> u16 {
         .or_else(|| std::env::var("REPOHARBOR_PORT").ok().and_then(|s| s.parse().ok()))
         .or(settings_port)
         .filter(|&p| p > 0)
-        .unwrap_or(8080)
+        .unwrap_or(8427)
 }
 
 #[tokio::main]
@@ -202,22 +202,22 @@ mod tests {
     fn test_resolve_port_none_none() {
         let _lock = ENV_LOCK.lock().unwrap();
         std::env::remove_var("REPOHARBOR_PORT");
-        assert_eq!(resolve_port(None, None), 8080);
+        assert_eq!(resolve_port(None, None), 8427);
     }
 
     #[test]
     fn test_resolve_port_zero() {
         let _lock = ENV_LOCK.lock().unwrap();
         std::env::remove_var("REPOHARBOR_PORT");
-        assert_eq!(resolve_port(Some(0), None), 8080);
-        assert_eq!(resolve_port(None, Some(0)), 8080);
+        assert_eq!(resolve_port(Some(0), None), 8427);
+        assert_eq!(resolve_port(None, Some(0)), 8427);
     }
 
     #[test]
     fn test_resolve_port_cli_overrides_settings() {
         let _lock = ENV_LOCK.lock().unwrap();
         std::env::remove_var("REPOHARBOR_PORT");
-        assert_eq!(resolve_port(Some(9090), Some(8080)), 9090);
+        assert_eq!(resolve_port(Some(9090), Some(8427)), 9090);
     }
 
     #[test]

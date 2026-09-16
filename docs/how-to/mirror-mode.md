@@ -7,7 +7,7 @@
 通过 API 更新同步项：
 
 ```bash
-curl -X PATCH http://localhost:8080/api/sync-items/:id \
+curl -X PATCH http://localhost:8427/api/sync-items/:id \
   -H "Content-Type: application/json" \
   -d '{"mirror": true}'
 ```

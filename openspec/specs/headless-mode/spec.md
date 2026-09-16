@@ -25,7 +25,7 @@
 
 #### Scenario: headless 模式启动服务
 
- WHEN 以 headless 模式启动 `repoharbor-server --port 8080`
+ WHEN 以 headless 模式启动 `repoharbor-server --port 8427`
  THEN 服务 SHALL 在指定端口监听 HTTP 请求，不尝试创建系统托盘图标，不尝试打开浏览器
 
 #### Scenario: headless 模式优雅关闭
@@ -49,7 +49,7 @@
 
 ### Requirement: REPOHARBOR_PORT 环境变量配置监听端口
 
-服务 SHALL 支持通过 `REPOHARBOR_PORT` 环境变量指定监听端口。优先级为：CLI `--port` 参数 > `REPOHARBOR_PORT` 环境变量 > settings `listen_port` > 默认 8080。未设置环境变量时使用 CLI 参数或 settings 中的配置。
+服务 SHALL 支持通过 `REPOHARBOR_PORT` 环境变量指定监听端口。优先级为：CLI `--port` 参数 > `REPOHARBOR_PORT` 环境变量 > settings `listen_port` > 默认 8427。未设置环境变量时使用 CLI 参数或 settings 中的配置。
 
 #### Scenario: 环境变量指定端口
 
@@ -58,10 +58,10 @@
 
 #### Scenario: CLI 参数优先于环境变量
 
- WHEN 设置 `REPOHARBOR_PORT=9090` 并以 `repoharbor-server --port 8080` 启动
- THEN 服务 SHALL 在 8080 端口监听（CLI 参数优先于环境变量）
+ WHEN 设置 `REPOHARBOR_PORT=9090` 并以 `repoharbor-server --port 8427` 启动
+ THEN 服务 SHALL 在 8427 端口监听（CLI 参数优先于环境变量）
 
 #### Scenario: 环境变量优先于 settings
 
- WHEN 设置 `REPOHARBOR_PORT=9090`，settings 中 `listen_port=8080`，未提供 `--port` CLI 参数
+ WHEN 设置 `REPOHARBOR_PORT=9090`，settings 中 `listen_port=8427`，未提供 `--port` CLI 参数
  THEN 服务 SHALL 在 9090 端口监听（环境变量优先于 settings）

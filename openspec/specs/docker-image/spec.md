@@ -23,8 +23,8 @@ Docker 镜像构建能力提供多阶段 Dockerfile，将 RepoHarbor 编译为�
 
 #### Scenario: 镜像包含 repoharbor-server 二进制
 
- WHEN 在生成的镜像中运行 `repoharbor-server --port 8080`
- THEN 服务 SHALL 在容器内 8080 端口监听
+ WHEN 在生成的镜像中运行 `repoharbor-server --port 8427`
+ THEN 服务 SHALL 在容器内 8427 端口监听
 
 ### Requirement: .dockerignore 优化构建上下文
 
@@ -37,14 +37,14 @@ Docker 镜像构建能力提供多阶段 Dockerfile，将 RepoHarbor 编译为�
 
 ### Requirement: 镜像默认以 headless 模式运行
 
-Dockerfile 的 `CMD` 指令 SHALL 默认以 headless 模式启动 repoharbor-server，监听 8080 端口，数据目录设为 `/data/repoharbor`。
+Dockerfile 的 `CMD` 指令 SHALL 默认以 headless 模式启动 repoharbor-server，监听 8427 端口，数据目录设为 `/data/repoharbor`。
 
 #### Scenario: 容器默认启动
 
- WHEN 运行 `docker run -p 8080:8080 repoharbor`
- THEN 容器 SHALL 启动 repoharbor-server，监听 8080 端口，数据存储在 `/data/repoharbor/`
+ WHEN 运行 `docker run -p 8427:8427 repoharbor`
+ THEN 容器 SHALL 启动 repoharbor-server，监听 8427 端口，数据存储在 `/data/repoharbor/`
 
 #### Scenario: 容器数据持久化
 
- WHEN 运行 `docker run -p 8080:8080 -v repoharbor-data:/data/repoharbor repoharbor`，创建数据后重启容器
+ WHEN 运行 `docker run -p 8427:8427 -v repoharbor-data:/data/repoharbor repoharbor`，创建数据后重启容器
  THEN 之前创建的数据 SHALL 仍然存在

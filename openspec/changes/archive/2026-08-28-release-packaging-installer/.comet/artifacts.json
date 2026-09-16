@@ -1,9 +1,0 @@
-{
-  "openspec_proposal": "openspec/changes/release-packaging-installer/proposal.md",
-  "openspec_design": "openspec/changes/release-packaging-installer/design.md",
-  "openspec_tasks": "openspec/changes/release-packaging-installer/tasks.md",
-  "openspec_delta_spec": "openspec/changes/release-packaging-installer/specs/release-packaging/spec.md",
-  "handoff_context": "openspec/changes/release-packaging-installer/.comet/handoff/design-context.json",
-  "handoff_markdown": "openspec/changes/release-packaging-installer/.comet/handoff/design-context.md",
-  "archive_directory": "openspec/changes/archive/2026-08-28-release-packaging-installer"
-}

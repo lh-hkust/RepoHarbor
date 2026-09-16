@@ -1,6 +1,0 @@
-{
-  "id": "classic-archive:async-task-manager",
-  "stepId": "full.archive.confirm",
-  "type": "checkpoint",
-  "ref": "async-task-manager"
-}

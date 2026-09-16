@@ -8,10 +8,10 @@
 
 ```bash
 # 查看调度器状态
-curl http://localhost:8080/api/scheduler/status
+curl http://localhost:8427/api/scheduler/status
 
 # 开启/关闭
-curl -X POST http://localhost:8080/api/scheduler/toggle \
+curl -X POST http://localhost:8427/api/scheduler/toggle \
   -H "Content-Type: application/json" \
   -d '{"enabled": true}'
 ```
@@ -24,7 +24,7 @@ curl -X POST http://localhost:8080/api/scheduler/toggle \
 - 轮询周期 60 秒
 
 ```bash
-curl -X PATCH http://localhost:8080/api/sync-items/:id \
+curl -X PATCH http://localhost:8427/api/sync-items/:id \
   -H "Content-Type: application/json" \
   -d '{"sync_frequency": "1h30m"}'
 ```
@@ -34,7 +34,7 @@ curl -X PATCH http://localhost:8080/api/sync-items/:id \
 每个渡口可独立暂停所有定时同步：
 
 ```bash
-curl -X PATCH http://localhost:8080/api/docks/:id \
+curl -X PATCH http://localhost:8427/api/docks/:id \
   -H "Content-Type: application/json" \
   -d '{"scheduler_enabled": false}'
 ```

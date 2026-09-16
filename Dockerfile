@@ -1,7 +1,7 @@
 # Stage 1: Frontend build
 FROM node:20-bookworm-slim AS frontend-builder
 WORKDIR /app/frontend
-COPY frontend/package*.json ./
+COPY frontend/package*.json frontend/.npmrc ./
 RUN npm ci
 COPY frontend/ ./
 RUN npm run build
@@ -26,5 +26,5 @@ COPY --from=rust-builder /app/target/release/repoharbor-server ./
 RUN mkdir -p /data/repoharbor && chown -R repoharbor:repoharbor /data /app
 USER repoharbor
 ENV REPOHARBOR_DATA_DIR=/data/repoharbor
-EXPOSE 8080
-CMD ["./repoharbor-server", "--port", "8080"]
+EXPOSE 8427
+CMD ["./repoharbor-server", "--port", "8427"]

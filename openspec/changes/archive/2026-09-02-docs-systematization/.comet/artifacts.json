@@ -1,8 +1,0 @@
-{
-  "openspec_proposal": "openspec/changes/docs-systematization/proposal.md",
-  "openspec_design": "openspec/changes/docs-systematization/design.md",
-  "openspec_tasks": "openspec/changes/docs-systematization/tasks.md",
-  "handoff_context": "openspec/changes/archive/2026-09-02-docs-systematization/.comet/handoff/design-context.json",
-  "handoff_markdown": "openspec/changes/archive/2026-09-02-docs-systematization/.comet/handoff/design-context.md",
-  "archive_directory": "openspec/changes/archive/2026-09-02-docs-systematization"
-}

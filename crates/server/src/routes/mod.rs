@@ -7,6 +7,7 @@ pub mod error;
 pub mod filesystem;
 pub mod fs_open;
 pub mod groups;
+pub mod health;
 pub mod items;
 pub mod platforms;
 pub mod quota;
@@ -34,6 +35,7 @@ pub struct TaskSubmitResponse {
 
 pub fn create_router(state: Arc<AppState>) -> Router {
     Router::new()
+        .route("/api/health", get(health::health_check))
         .route("/api/config", get(config::get_config))
         .route("/api/config/import", post(config::import_config))
         .route("/api/config/export", get(config::export_config))
