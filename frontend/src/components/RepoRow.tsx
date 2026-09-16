@@ -41,6 +41,19 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
 
   useEffect(() => { setCachedSyncItems(null); }, [repo.id, repo.aggregated_status, repo.sync_item_count, repo.total_size]);
 
+  useEffect(() => {
+    if (!showStatusPopover && !showSizePopover) return;
+    const handler = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (statusRef.current?.contains(target)) return;
+      if (sizeRef.current?.contains(target)) return;
+      setShowStatusPopover(false);
+      setShowSizePopover(false);
+    };
+    document.addEventListener('click', handler);
+    return () => document.removeEventListener('click', handler);
+  }, [showStatusPopover, showSizePopover]);
+
   const statusInfo = statusMap[repo.aggregated_status] ?? statusMap['not_synced'];
   const platformLabel = repo.platform.charAt(0).toUpperCase() + repo.platform.slice(1);
   const dockNames = repo.dock_names ?? [];
@@ -78,13 +91,13 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
       <TableCell>
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
           <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-            <Chip label={platformLabel} size="small" variant="outlined" />
-            <Typography variant="body2">{repo.repo}</Typography>
+            <Chip label={platformLabel} size="small" sx={{ bgcolor: 'action.selected', fontWeight: 500 }} />
+            <Typography variant="body1" sx={{ fontWeight: 500 }}>{repo.repo}</Typography>
           </Box>
           <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
             <Typography variant="caption" color="text.secondary">{repo.owner}</Typography>
             {repo.sync_item_count > 0 && (
-              <Chip label={t('syncItemCount').replace('{count}', String(repo.sync_item_count))} size="small" variant="outlined" />
+              <Chip label={t('syncItemCount').replace('{count}', String(repo.sync_item_count))} size="small" color="primary" variant="outlined" />
             )}
           </Box>
         </Box>

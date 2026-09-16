@@ -17,13 +17,14 @@ export function RepoToolbar({ docks, selectedDock, searchQuery, onDockChange, on
   return (
     <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', px: 2, py: 1 }}>
       <TextField
+        size="small"
         fullWidth
         placeholder={t('searchRepos')}
         value={searchQuery}
         onChange={(e) => onSearchChange(e.target.value)}
         slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> } }}
       />
-      <FormControl sx={{ minWidth: 140 }}>
+      <FormControl size="small" sx={{ minWidth: 140 }}>
         <Select
           value={selectedDock ?? ''}
           onChange={(e) => onDockChange(e.target.value || null)}
@@ -35,7 +36,7 @@ export function RepoToolbar({ docks, selectedDock, searchQuery, onDockChange, on
           ))}
         </Select>
       </FormControl>
-      <Button variant="contained" onClick={onAddRepo}>
+      <Button size="small" variant="contained" onClick={onAddRepo} sx={{ height: 40 }}>
         {t('addRepo')}
       </Button>
     </Box>
