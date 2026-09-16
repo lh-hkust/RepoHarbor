@@ -26,6 +26,7 @@ beforeEach(() => {
 
 vi.mock('../api', () => ({
   api: {
+    getSettings: vi.fn().mockResolvedValue({}),
     listTasksFiltered: vi.fn().mockResolvedValue({ tasks: [], total: 25 }),
   },
 }));

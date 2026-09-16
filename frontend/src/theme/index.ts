@@ -50,10 +50,10 @@ const ACCENT_HOVER = '#6b78de';
 const ACCENT_TEXT_DARK = '#a4adff';
 const ACCENT_TEXT_LIGHT = '#4f5bc7';
 
-const fontSizeMap = {
-  small: 12,
-  base: 14,
-  large: 16,
+const fontSizeClamp = {
+  small: 'clamp(12px, 0.25vw + 9px, 14px)',
+  base: 'clamp(15px, 0.35vw + 10.5px, 18px)',
+  large: 'clamp(18px, 0.45vw + 12px, 22px)',
 } as const;
 
 export type ColorMode = 'light' | 'dark';
@@ -61,6 +61,7 @@ export type FontSize = 'small' | 'base' | 'large';
 
 export function createAppTheme(colorMode: ColorMode, fontSize: FontSize): Theme {
   const isDark = colorMode === 'dark';
+  const rootFontSize = fontSizeClamp[fontSize];
 
   return createTheme({
     palette: {
@@ -121,7 +122,6 @@ export function createAppTheme(colorMode: ColorMode, fontSize: FontSize): Theme 
     spacing: 4,
     shape: { borderRadius: 6 },
     typography: {
-      fontSize: fontSizeMap[fontSize],
       fontFamily:
         "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif",
       fontMono:
@@ -130,29 +130,29 @@ export function createAppTheme(colorMode: ColorMode, fontSize: FontSize): Theme 
       fontWeightRegular: 400,
       fontWeightMedium: 500,
       fontWeightBold: 700,
-      h1: { fontSize: '24px', fontWeight: 700, letterSpacing: '-0.02em' },
-      h2: { fontSize: '20px', fontWeight: 600, letterSpacing: '-0.02em' },
-      h3: { fontSize: '18px', fontWeight: 600, letterSpacing: '-0.01em' },
-      h4: { fontSize: '16px', fontWeight: 600 },
-      h5: { fontSize: '15px', fontWeight: 600 },
-      h6: { fontSize: '15px', fontWeight: 700, letterSpacing: '-0.02em' },
-      subtitle1: { fontSize: '15px', fontWeight: 600 },
-      subtitle2: { fontSize: '13px', fontWeight: 600 },
-      body1: { fontSize: '14px', fontWeight: 400 },
-      body2: { fontSize: '13px', fontWeight: 400 },
-      caption: { fontSize: '11px', fontWeight: 400 },
+      h1: { fontSize: '1.5rem', fontWeight: 700, letterSpacing: '-0.02em' },
+      h2: { fontSize: '1.25rem', fontWeight: 600, letterSpacing: '-0.02em' },
+      h3: { fontSize: '1.125rem', fontWeight: 600, letterSpacing: '-0.01em' },
+      h4: { fontSize: '1rem', fontWeight: 600 },
+      h5: { fontSize: '0.9375rem', fontWeight: 600 },
+      h6: { fontSize: '0.9375rem', fontWeight: 700, letterSpacing: '-0.02em' },
+      subtitle1: { fontSize: '0.9375rem', fontWeight: 600 },
+      subtitle2: { fontSize: '0.8125rem', fontWeight: 600 },
+      body1: { fontSize: '0.875rem', fontWeight: 400 },
+      body2: { fontSize: '0.8125rem', fontWeight: 400 },
+      caption: { fontSize: '0.6875rem', fontWeight: 400 },
       overline: {
-        fontSize: '11px',
+        fontSize: '0.6875rem',
         fontWeight: 500,
         textTransform: 'uppercase',
         letterSpacing: '0.04em',
       },
-      button: { fontSize: '13px', fontWeight: 500, textTransform: 'none' },
+      button: { fontSize: '0.8125rem', fontWeight: 500, textTransform: 'none' },
     },
     components: {
       MuiCssBaseline: {
         styleOverrides: {
-          html: { height: '100%' },
+          html: { height: '100%', fontSize: rootFontSize },
           body: {
             height: '100%',
             WebkitFontSmoothing: 'antialiased',
@@ -176,7 +176,7 @@ export function createAppTheme(colorMode: ColorMode, fontSize: FontSize): Theme 
           root: {
             borderRadius: 6,
             textTransform: 'none',
-            fontSize: '13px',
+            fontSize: '0.8125rem',
             fontWeight: 500,
           },
         },
@@ -205,7 +205,7 @@ export function createAppTheme(colorMode: ColorMode, fontSize: FontSize): Theme 
           root: {
             borderRadius: 6,
             backgroundColor: isDark ? '#0f0f10' : '#fafafa',
-            fontSize: '13px',
+            fontSize: '0.8125rem',
             '& .MuiOutlinedInput-notchedOutline': {
               borderColor: isDark ? '#232327' : '#e4e4e7',
             },
@@ -224,7 +224,7 @@ export function createAppTheme(colorMode: ColorMode, fontSize: FontSize): Theme 
         styleOverrides: {
           root: {
             borderRadius: 99,
-            fontSize: '11px',
+            fontSize: '0.6875rem',
             fontWeight: 500,
             height: 'auto',
             padding: '2px 8px',
@@ -235,7 +235,7 @@ export function createAppTheme(colorMode: ColorMode, fontSize: FontSize): Theme 
         styleOverrides: {
           root: {
             borderRadius: 6,
-            fontSize: '13px',
+            fontSize: '0.8125rem',
             fontWeight: 500,
             color: isDark ? '#9b9b9b' : '#6b6b6b',
             '&:hover': {
@@ -254,12 +254,12 @@ export function createAppTheme(colorMode: ColorMode, fontSize: FontSize): Theme 
       MuiTableCell: {
         styleOverrides: {
           root: {
-            fontSize: '13px',
+            fontSize: '0.8125rem',
             padding: '12px',
             borderBottom: `1px solid ${isDark ? '#1a1a1d' : '#f0f0f1'}`,
           },
           head: {
-            fontSize: '11px',
+            fontSize: '0.6875rem',
             fontWeight: 500,
             textTransform: 'uppercase',
             letterSpacing: '0.04em',
@@ -296,7 +296,7 @@ export function createAppTheme(colorMode: ColorMode, fontSize: FontSize): Theme 
       MuiTooltip: {
         styleOverrides: {
           tooltip: {
-            fontSize: '11px',
+            fontSize: '0.6875rem',
             borderRadius: 6,
           },
         },

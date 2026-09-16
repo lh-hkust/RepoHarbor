@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react';
 import { useParams, Navigate, useNavigate } from 'react-router-dom';
 import { Box, Typography, Select, MenuItem, TextField, Button, Switch, Tabs, Tab, Dialog, DialogContent } from '@mui/material';
 import { useConfig } from '../context/ConfigContext';
+import { useColorMode } from '../context/ColorModeContext';
+import type { FontSize } from '../theme/index';
 import { api } from '../api';
 import type { Settings, Dock, DockEditPreview, LogCleanupFilter, PlatformQuota, Platform } from '../domain';
 import { FolderPickerModal } from './FolderPickerModal';
@@ -12,6 +14,7 @@ type TabName = 'program' | 'docks' | 'appearance' | 'advanced' | 'logs';
 
 export function SettingsView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'error' }) => void }) {
   const { t, refresh, docks, setLang, schedulerStatus, refreshScheduler } = useConfig();
+  const { fontSize, setFontSize } = useColorMode();
   const navigate = useNavigate();
   const { tab } = useParams<{ tab: string }>();
   const validTabs: TabName[] = ['program', 'docks', 'appearance', 'advanced', 'logs'];
@@ -254,7 +257,8 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       setLang(value as 'en' | 'zh');
     }
     if (key === 'font_size') {
-      document.documentElement.setAttribute('data-font-size', value || 'medium');
+      document.documentElement.setAttribute('data-font-size', value || 'base');
+      setFontSize(value as FontSize);
     }
     try {
       await api.updateSettings({ [key]: value || undefined });
@@ -267,7 +271,8 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         setLang(oldValue as 'en' | 'zh');
       }
       if (key === 'font_size') {
-        document.documentElement.setAttribute('data-font-size', oldValue || 'medium');
+        document.documentElement.setAttribute('data-font-size', oldValue || 'base');
+        setFontSize(oldValue as FontSize);
       }
       onToast({ message: t('instantSaveFailed'), type: 'error' });
     }
@@ -765,9 +770,9 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               </Box>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
                 <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('fontSize')}</Typography>
-                <Select size="small" value={settings.font_size || 'medium'} onChange={e => handleInstantSave('font_size', e.target.value)}>
+                <Select size="small" value={fontSize} onChange={e => handleInstantSave('font_size', e.target.value)}>
                   <MenuItem value="small">{t('fontSizeSmall')}</MenuItem>
-                  <MenuItem value="medium">{t('fontSizeMedium')}</MenuItem>
+                  <MenuItem value="base">{t('fontSizeMedium')}</MenuItem>
                   <MenuItem value="large">{t('fontSizeLarge')}</MenuItem>
                 </Select>
               </Box>
