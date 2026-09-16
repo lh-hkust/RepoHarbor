@@ -240,12 +240,10 @@ impl ConfigRepository for ConfigRepo {
         }
 
         let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
-        let mut settings_to_upsert: Vec<(String, String)> = Vec::new();
-
-        settings_to_upsert.push((
+        let mut settings_to_upsert: Vec<(String, String)> = vec![(
             "cache_ttl_days".to_string(),
             config.settings.cache_ttl_days.to_string(),
-        ));
+        )];
         settings_to_upsert.push((
             "pause_timeout_hours".to_string(),
             config.settings.pause_timeout_hours.to_string(),

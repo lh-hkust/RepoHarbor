@@ -65,8 +65,8 @@ pub async fn browse(
             ));
         }
         let mut entries = Vec::new();
-        for entry in std::fs::read_dir(&validated_path)
-            .map_err(|e| ApiError::BadRequest(e.to_string()))?
+        for entry in
+            std::fs::read_dir(&validated_path).map_err(|e| ApiError::BadRequest(e.to_string()))?
         {
             let entry = entry.map_err(|e| ApiError::BadRequest(e.to_string()))?;
             entries.push(DirEntry {
@@ -108,7 +108,11 @@ pub async fn validate(
     })
     .await
     .map_err(|e| ApiError::Internal(format!("Validate task failed: {}", e)))?;
-    Ok(Json(ValidateResponse { exists, is_dir, is_readable }))
+    Ok(Json(ValidateResponse {
+        exists,
+        is_dir,
+        is_readable,
+    }))
 }
 
 #[derive(Deserialize)]
@@ -162,7 +166,9 @@ pub async fn canonical(
         }
         let canonical = std::fs::canonicalize(&validated_path)
             .map_err(|e| ApiError::BadRequest(e.to_string()))?;
-        let s = strip_verbatim_prefix(&canonical).to_string_lossy().to_string();
+        let s = strip_verbatim_prefix(&canonical)
+            .to_string_lossy()
+            .to_string();
         Ok(s)
     })
     .await
@@ -228,7 +234,11 @@ pub async fn system_validate(
     })
     .await
     .map_err(|e| ApiError::Internal(format!("System validate task failed: {}", e)))?;
-    Ok(Json(ValidateResponse { exists, is_dir, is_readable }))
+    Ok(Json(ValidateResponse {
+        exists,
+        is_dir,
+        is_readable,
+    }))
 }
 
 #[derive(Deserialize)]
@@ -247,7 +257,9 @@ pub async fn system_canonical(
     let path_str = tokio::task::spawn_blocking(move || {
         let path = std::path::Path::new(&path_owned);
         let canonical = std::fs::canonicalize(path).unwrap_or_else(|_| normalize_path(path));
-        strip_verbatim_prefix(&canonical).to_string_lossy().to_string()
+        strip_verbatim_prefix(&canonical)
+            .to_string_lossy()
+            .to_string()
     })
     .await
     .map_err(|e| ApiError::Internal(format!("System canonical task failed: {}", e)))?;

@@ -1,46 +1,46 @@
-# 项目路标
+# Project Roadmap
 
-## 已完成功能
+## Completed Features
 
-### 核心同步引擎（Phase 1）
+### Core Sync Engine (Phase 1)
 
-渡口/仓库/同步项/同步任务领域模型，git clone/pull，预览后确认同步，镜像模式，配置导入导出。
+Dock/repository/sync item/sync task domain model, git clone/pull, preview-then-confirm sync, mirror mode, config import/export.
 
-### 扩展同步（Phase 2）
+### Extended Sync (Phase 2)
 
-GitHub Releases 同步，Glob 排除规则，逐项代理，制品过滤（平台/格式/版本），本地路径覆盖，同步项跨渡口移动，Release 校验和保护。
+GitHub Releases sync, glob exclusion rules, per-item proxy, artifact filtering (platform/format/version), local path override, cross-dock sync item moves, release validation and protection.
 
-### 运维（Phase 3）
+### Operations (Phase 3)
 
-设置管理 UI（四标签页），同步任务历史，异常检测，多语言界面，字体大小选项，拖拽仓库到渡口，交互区域管理，同步调度器，增强任务历史，日志清理，首次引导向导，异步任务管理器。
+Settings management UI (four tabs), sync task history, anomaly detection, multi-language interface, font size options, drag-and-drop repository to dock, interaction zone management, sync scheduler, enhanced task history, log cleanup, first-run wizard, async task manager.
 
-### UX 快赢（Phase 3.1）
+### UX Quick Wins (Phase 3.1)
 
-Release OS/架构多选 UI，路径选择器，非空目录警告，命名策略校验，渡口删除级联策略。
+Release OS/architecture multi-select UI, path selector, non-empty directory warning, naming strategy validation, dock deletion cascade strategy.
 
-### 存储统计仪表盘（Phase 3.2）
+### Storage Statistics Dashboard (Phase 3.2)
 
-存储概览（磁盘使用环形图、渡口/仓库/文件统计卡片、渡口卡片含路径大小不一致警告、缓存目录卡片），仓库排名（搜索/平台筛选/排序/数量限制/分页），存储趋势（AreaChart 双系列面积图、Okabe-Ito 色盲安全调色板、异常点标记、时间范围选择、增长率计算），平台分析（BarChart 柱状图、平台表格、点击展开仓库列表），存储快照触发，暗色/亮色主题适配，中英文国际化，可访问性（role/aria-label），recharts 图表库集成，useContainerWidth 自适应宽度 hook。
+Storage overview (disk usage donut chart, dock/repository/file statistics cards, dock cards with path size mismatch warnings, cache directory cards), repository ranking (search/platform filter/sorting/quantity limit/pagination), storage trends (AreaChart dual-series area chart, Okabe-Ito colorblind-safe palette, anomaly point markers, time range selection, growth rate calculation), platform analysis (BarChart bar chart, platform table, click to expand repository list), storage snapshot trigger, dark/light theme adaptation, English/Chinese internationalization, accessibility (role/aria-label), recharts chart library integration, useContainerWidth adaptive width hook.
 
-### 仓库列表 UX 重设计（Phase 3.3）
+### Repository List UX Redesign (Phase 3.3)
 
-五列聚合表格（平台徽标、名称、所有者、同步项数、渡口名称、聚合状态、大小），悬停操作按钮（同步/停止、暂停/恢复、删除），点击热区（仓库名→抽屉、状态→弹窗、大小→弹窗），删除确认弹窗含级联影响预览，`GET /api/repositories/:id/delete-preview` 端点，`DELETE /api/repositories/:id` 级联删除（sync_items、sync_tasks、dock_repository、本地文件 `?delete_files=true`），`GET /api/repositories` 聚合字段（`sync_item_count`、`dock_names`、`aggregated_status`、`has_dirty_items`），SyncItem `paused` 字段与调度器跳过逻辑。
+Five-column aggregated table (platform badge, name, owner, sync item count, dock name, aggregated status, size), hover action buttons (sync/stop, pause/resume, delete), click hot zones (repository name → drawer, status → popup, size → popup), delete confirmation dialog with cascade impact preview, `GET /api/repositories/:id/delete-preview` endpoint, `DELETE /api/repositories/:id` cascade delete (sync_items, sync_tasks, dock_repository, local files with `?delete_files=true`), `GET /api/repositories` aggregated fields (`sync_item_count`, `dock_names`, `aggregated_status`, `has_dirty_items`), SyncItem `paused` field and scheduler skip logic.
 
-## 活跃优化项
+## Active Optimization Items
 
-| 优先级 | ID | 项目 | 状态 | 说明 |
-|--------|----|----|------|------|
-| **P2** | C2b | Release 资产命名模式匹配 — LLM 兜底 | 阻塞于 Phase 4 | 依赖 Phase 4（LLM Intelligence）完成 |
-| **P2** | SD-1 | 存储仪表盘活动流标签页 | 待提案 | 新增 Activity Tab，实时展示推送/拉取/GC 事件，复用 SSE 模式 |
-| **P2** | SD-2 | 侧边栏响应式收起与移动端适配 | 待提案 | 固定 240px 侧边栏改为响应式，窄屏自动收起 |
-| **P2** | SD-3 | 本地 Web 字体打包 | 待提案 | 打包 Inter + Geist Mono woff2 字体，保持离线可用 |
-| **P2** | SD-4 | 存储配额告警仪表盘集成 | 待提案 | 复用 QuotaTracker 基础设施，仪表盘展示各渡口配额状态 |
-| **P2** | SD-5 | 存储快照对比视图 | 待提案 | 选择两个历史快照日期，展示各渡口存储变化 |
+| Priority | ID | Item | Status | Notes |
+|----------|----|------|--------|-------|
+| **P2** | C2b | Release asset naming pattern matching — LLM fallback | Blocked by Phase 4 | Depends on Phase 4 (LLM Intelligence) completion |
+| **P2** | SD-1 | Storage dashboard activity feed tab | Pending proposal | Add Activity Tab, real-time display of push/pull/GC events, reuse SSE pattern |
+| **P2** | SD-2 | Sidebar responsive collapse and mobile adaptation | Pending proposal | Replace fixed 240px sidebar with responsive, auto-collapse on narrow screens |
+| **P2** | SD-3 | Local web font packaging | Pending proposal | Package Inter + Geist Mono woff2 fonts, maintain offline availability |
+| **P2** | SD-4 | Storage quota alert dashboard integration | Pending proposal | Reuse QuotaTracker infrastructure, display per-dock quota status on dashboard |
+| **P2** | SD-5 | Storage snapshot comparison view | Pending proposal | Select two historical snapshot dates, display per-dock storage changes |
 
-## 未来规划
+## Future Plans
 
-| 阶段 | 名称 | 关键特性 |
-|------|------|----------|
-| 4 | 智能化 | LLM 辅助安全检查（批量删除、协议变更、可疑制品） |
-| 5 | 桌面应用 | Tauri 2 封装，原生桌面体验 |
-| 6 | 浏览器扩展 | 从 GitHub 页面一键镜像 |
+| Phase | Name | Key Features |
+|-------|------|-------------|
+| 4 | Intelligence | LLM-assisted safety checks (batch deletion, protocol changes, suspicious artifacts) |
+| 5 | Desktop App | Tauri 2 wrapper, native desktop experience |
+| 6 | Browser Extension | One-click mirror from GitHub pages |

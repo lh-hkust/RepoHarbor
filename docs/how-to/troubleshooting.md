@@ -1,49 +1,49 @@
-# 常见问题与故障排查
+# Troubleshooting & FAQ
 
-## 错误分类
+## Error Categories
 
-| 分类 | HTTP 状态码 | 说明 | 排查方向 |
+| Category | HTTP Status | Description | Troubleshooting |
 |------|------------|------|---------|
-| `validation` | 400 | 输入或路径无效 | 检查请求参数和路径格式 |
-| `not_found` | 404 | 资源未找到 | 确认 ID 是否正确 |
-| `conflict` | 409 | 冲突 | 等待正在进行的同步完成 |
-| `network` | 502 | Git 网络错误 | 检查网络连接和代理设置 |
-| `auth` | 401 | 认证失败 | 检查 Git 凭据（SSH 密钥或 token） |
-| `git_error` | 502 | Git 操作失败 | 查看 `cargo run` 终端输出 |
-| `api_rate_limit` | 429 | GitHub API 限流 | 等待限制重置或使用 token |
-| `database` | 500 | 数据库错误 | 检查磁盘空间和数据库文件 |
+| `validation` | 400 | Invalid input or path | Check request parameters and path format |
+| `not_found` | 404 | Resource not found | Verify the ID is correct |
+| `conflict` | 409 | Conflict | Wait for the in-progress sync to complete |
+| `network` | 502 | Git network error | Check network connection and proxy settings |
+| `auth` | 401 | Authentication failed | Check Git credentials (SSH keys or token) |
+| `git_error` | 502 | Git operation failed | Check `cargo run` terminal output |
+| `api_rate_limit` | 429 | GitHub API rate limit | Wait for the limit to reset or use a token |
+| `database` | 500 | Database error | Check disk space and database file |
 
-## 同步异常
+## Sync Anomalies
 
-同步过程中可能检测到以下异常：
+The following anomalies may be detected during sync:
 
-| 类型 | 说明 | 处理方式 |
+| Type | Description | Action |
 |------|------|---------|
-| `MassDeletion` | 删除比例超过总文件数的 50% | 查看删除列表，确认后强制同步或跳过 |
-| `LicenseTypeChange` | LICENSE 文件类型变更 | 确认协议变更是否符合预期 |
-| `SourceUnavailable` | 源仓库不可达 | 检查网络和仓库是否存在 |
+| `MassDeletion` | Deletion ratio exceeds 50% of total files | Review the deletion list, then force sync or skip |
+| `LicenseTypeChange` | LICENSE file type changed | Confirm whether the license change is expected |
+| `SourceUnavailable` | Source repository unreachable | Check network and whether the repository exists |
 
-如果存在异常，预览任务以异常详情完成，通过 `task_completed` SSE 事件推送。用户可查看后决定是否继续执行。
+If anomalies are present, the preview task completes with anomaly details, pushed via the `task_completed` SSE event. The user can review and decide whether to proceed.
 
-## 常见问题
+## Common Issues
 
-### 同步提示 "正在同步中" (409)
+### Sync shows "Sync in progress" (409)
 
-同一同步项不能并发同步。等待当前任务完成或通过 `POST /api/tasks/:id/cancel` 取消。
+The same sync item cannot be synced concurrently. Wait for the current task to complete or cancel it via `POST /api/tasks/:id/cancel`.
 
-### 私有仓库无法同步
+### Private repositories won't sync
 
-确保本机 Git 已能认证（SSH 密钥或凭据助手）。RepoHarbor 不存储 token。
+Ensure your local Git is already authenticated (SSH keys or credential helper). RepoHarbor does not store tokens.
 
-### 调度器不工作
+### Scheduler not working
 
-1. 检查 `scheduler_enabled` 是否为 `true`
-2. 检查渡口级 `scheduler_enabled`
-3. 检查同步项的 `sync_frequency` 是否已设置
+1. Check that `scheduler_enabled` is `true`
+2. Check the dock-level `scheduler_enabled`
+3. Check that the sync item's `sync_frequency` is set
 
-### Release 资产校验和不匹配
+### Release asset checksum mismatch
 
-选择处理方式：
-- `overwrite` — 覆盖本地文件
-- `keep_existing` — 保留本地文件
-- `skip_mismatched` — 跳过不匹配的文件（默认）
+Choose how to handle:
+- `overwrite` — Overwrite the local file
+- `keep_existing` — Keep the local file
+- `skip_mismatched` — Skip mismatched files (default)

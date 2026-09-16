@@ -54,11 +54,7 @@ impl MigrationTrait for M20260913AddRepoName {
 
     async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
         manager
-            .drop_index(
-                Index::drop()
-                    .name("idx_sync_tasks_repo_name")
-                    .to_owned(),
-            )
+            .drop_index(Index::drop().name("idx_sync_tasks_repo_name").to_owned())
             .await?;
 
         manager

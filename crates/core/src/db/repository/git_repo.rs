@@ -57,7 +57,11 @@ fn entity_to_git_repo(m: git_repository::Model) -> GitRepository {
 
 #[async_trait]
 impl GitRepoRepository for GitRepoRepo {
-    async fn create(&self, url: &str, gitlab_instances: &[String]) -> Result<GitRepository, DbError> {
+    async fn create(
+        &self,
+        url: &str,
+        gitlab_instances: &[String],
+    ) -> Result<GitRepository, DbError> {
         let id = uuid::Uuid::new_v4().to_string();
         let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
         let (owner, repo, _host) = parse_url_parts(url);

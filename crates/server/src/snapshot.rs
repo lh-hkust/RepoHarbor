@@ -13,20 +13,17 @@ pub async fn collect_snapshot(state: &AppState) {
         return;
     }
 
-    let timeout_result = tokio::time::timeout(
-        Duration::from_secs(300),
-        async {
-            loop {
-                if state.task_manager.running_count().await == 0 {
-                    break;
-                }
-                if state.shutdown_flag.load(Ordering::SeqCst) {
-                    break;
-                }
-                tokio::time::sleep(Duration::from_secs(2)).await;
+    let timeout_result = tokio::time::timeout(Duration::from_secs(300), async {
+        loop {
+            if state.task_manager.running_count().await == 0 {
+                break;
             }
-        },
-    )
+            if state.shutdown_flag.load(Ordering::SeqCst) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_secs(2)).await;
+        }
+    })
     .await;
 
     if timeout_result.is_err() {
@@ -45,7 +42,10 @@ pub async fn collect_snapshot(state: &AppState) {
         }
     };
 
-    let today = chrono::Utc::now().date_naive().format("%Y-%m-%d").to_string();
+    let today = chrono::Utc::now()
+        .date_naive()
+        .format("%Y-%m-%d")
+        .to_string();
     let now_str = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
 
     let mut global_dock_path_size: i64 = 0;
@@ -61,20 +61,27 @@ pub async fn collect_snapshot(state: &AppState) {
         }
 
         let dock_path = PathBuf::from(&dock.root_path);
-        let (files_count, total_size) = tokio::task::spawn_blocking(move || {
-            paths::count_files_and_size_unbounded(&dock_path)
-        }).await.unwrap_or((0, 0));
+        let (files_count, total_size) =
+            tokio::task::spawn_blocking(move || paths::count_files_and_size_unbounded(&dock_path))
+                .await
+                .unwrap_or((0, 0));
 
-        let sync_items_count = state.sync_item_repo.count_by_dock(&dock.id).await.unwrap_or(0);
-        let breakdown = state.sync_item_repo.get_storage_breakdown(Some(&dock.id)).await.unwrap_or(
-            repoharbor_core::models::StorageBreakdown {
+        let sync_items_count = state
+            .sync_item_repo
+            .count_by_dock(&dock.id)
+            .await
+            .unwrap_or(0);
+        let breakdown = state
+            .sync_item_repo
+            .get_storage_breakdown(Some(&dock.id))
+            .await
+            .unwrap_or(repoharbor_core::models::StorageBreakdown {
                 total_size: 0,
                 source_size: 0,
                 release_size: 0,
                 source_count: 0,
                 release_count: 0,
-            },
-        );
+            });
 
         let sync_items_size = breakdown.source_size + breakdown.release_size;
 
@@ -99,7 +106,11 @@ pub async fn collect_snapshot(state: &AppState) {
         };
 
         if let Err(e) = state.storage_snapshot_repo.upsert(snapshot).await {
-            tracing::error!("snapshot: failed to upsert snapshot for dock {}: {}", dock.id, e);
+            tracing::error!(
+                "snapshot: failed to upsert snapshot for dock {}: {}",
+                dock.id,
+                e
+            );
         }
     }
 
@@ -127,7 +138,11 @@ pub async fn collect_snapshot(state: &AppState) {
     let cutoff_date = (chrono::Utc::now().date_naive() - chrono::Duration::days(90))
         .format("%Y-%m-%d")
         .to_string();
-    if let Err(e) = state.storage_snapshot_repo.delete_before_date(&cutoff_date).await {
+    if let Err(e) = state
+        .storage_snapshot_repo
+        .delete_before_date(&cutoff_date)
+        .await
+    {
         tracing::warn!("snapshot: failed to cleanup old snapshots: {}", e);
     }
 
@@ -146,8 +161,15 @@ async fn try_collect_snapshot(state: &AppState) {
     collect_snapshot(state).await;
 }
 
-pub async fn spawn_snapshot_task(state: Arc<AppState>, shutdown_flag: Arc<std::sync::atomic::AtomicBool>) {
-    let has_snapshot = state.storage_snapshot_repo.has_any_snapshot().await.unwrap_or(false);
+pub async fn spawn_snapshot_task(
+    state: Arc<AppState>,
+    shutdown_flag: Arc<std::sync::atomic::AtomicBool>,
+) {
+    let has_snapshot = state
+        .storage_snapshot_repo
+        .has_any_snapshot()
+        .await
+        .unwrap_or(false);
 
     if !has_snapshot {
         tokio::select! {
@@ -210,7 +232,9 @@ impl<'a> SnapshotGuard<'a> {
 
 impl<'a> Drop for SnapshotGuard<'a> {
     fn drop(&mut self) {
-        self.state.snapshot_in_progress.store(false, Ordering::SeqCst);
+        self.state
+            .snapshot_in_progress
+            .store(false, Ordering::SeqCst);
     }
 }
 
@@ -232,15 +256,27 @@ pub async fn collect_stats_cache(state: &AppState) {
         if state.shutdown_flag.load(Ordering::SeqCst) {
             return;
         }
-        let count = state.sync_item_repo.count_by_dock(&dock.id).await.unwrap_or(0);
+        let count = state
+            .sync_item_repo
+            .count_by_dock(&dock.id)
+            .await
+            .unwrap_or(0);
         total_sync_items += count;
-        let breakdown = state.sync_item_repo.get_storage_breakdown(Some(&dock.id)).await.unwrap_or_default();
+        let breakdown = state
+            .sync_item_repo
+            .get_storage_breakdown(Some(&dock.id))
+            .await
+            .unwrap_or_default();
         global_source_size += breakdown.source_size;
         global_release_size += breakdown.release_size;
     }
     let global_sync_items_size = global_source_size + global_release_size;
 
-    let snapshots = state.storage_snapshot_repo.query_trend(30, None).await.unwrap_or_default();
+    let snapshots = state
+        .storage_snapshot_repo
+        .query_trend(30, None)
+        .await
+        .unwrap_or_default();
     let dock_path_size = snapshots.last().map(|s| s.dock_path_size).unwrap_or(0);
 
     let cache_dir = state.cache_dir.clone();
@@ -249,13 +285,15 @@ pub async fn collect_stats_cache(state: &AppState) {
         let data_size = paths::count_files_and_size_unbounded(&data_dir).1;
         let cache = paths::count_files_and_size_unbounded(&cache_dir).1;
         (data_size.saturating_sub(cache) as i64, cache as i64)
-    }).await.unwrap_or((0, 0));
+    })
+    .await
+    .unwrap_or((0, 0));
 
     let disk_usage = {
         let data_dir = state.data_dir.clone();
-        tokio::task::spawn_blocking(move || {
-            repoharbor_core::disk_space::get_disk_usage(&data_dir)
-        }).await.unwrap_or_default()
+        tokio::task::spawn_blocking(move || repoharbor_core::disk_space::get_disk_usage(&data_dir))
+            .await
+            .unwrap_or_default()
     };
 
     let cache = StorageStatsCache {
@@ -283,21 +321,32 @@ pub async fn collect_stats_cache(state: &AppState) {
     let cutoff_90d = (chrono::Utc::now().date_naive() - chrono::Duration::days(90))
         .format("%Y-%m-%d")
         .to_string();
-    if let Err(e) = state.storage_snapshot_repo.delete_before_date(&cutoff_90d).await {
+    if let Err(e) = state
+        .storage_snapshot_repo
+        .delete_before_date(&cutoff_90d)
+        .await
+    {
         tracing::warn!("stats_cache: failed to cleanup old snapshots: {}", e);
     }
 
     let cutoff_24h = (chrono::Utc::now() - chrono::Duration::hours(24))
         .format("%Y-%m-%d %H:%M:%S")
         .to_string();
-    if let Err(e) = state.storage_stats_cache_repo.delete_before(&cutoff_24h).await {
+    if let Err(e) = state
+        .storage_stats_cache_repo
+        .delete_before(&cutoff_24h)
+        .await
+    {
         tracing::warn!("stats_cache: failed to cleanup old cache rows: {}", e);
     }
 
     tracing::info!("stats_cache: collected and cached storage stats");
 }
 
-pub async fn spawn_stats_cache_task(state: Arc<AppState>, shutdown_flag: Arc<std::sync::atomic::AtomicBool>) {
+pub async fn spawn_stats_cache_task(
+    state: Arc<AppState>,
+    shutdown_flag: Arc<std::sync::atomic::AtomicBool>,
+) {
     collect_stats_cache(&state).await;
 
     let mut interval = tokio::time::interval(Duration::from_secs(1800));

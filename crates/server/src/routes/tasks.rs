@@ -78,7 +78,7 @@ pub async fn cleanup_logs(
         status: req.status,
         source: req.source,
     };
-    if filter.status.as_ref().map_or(false, |s| s.is_empty()) {
+    if filter.status.as_ref().is_some_and(|s| s.is_empty()) {
         filter.status = None;
     }
     let has_filter = filter.dock_id.is_some()

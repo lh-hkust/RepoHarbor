@@ -41,7 +41,10 @@ pub async fn create_dock(
         })
         .await
         .unwrap_or((0, 0));
-        if let Err(e) = dock_repo.update_path_size(&dock_id, size as i64, files as i64).await {
+        if let Err(e) = dock_repo
+            .update_path_size(&dock_id, size as i64, files as i64)
+            .await
+        {
             tracing::warn!("Failed to update path_size for dock {}: {e}", dock_id);
         }
     });
@@ -379,7 +382,10 @@ pub async fn update_dock(
             })
             .await
             .unwrap_or((0, 0));
-            if let Err(e) = dock_repo.update_path_size(&dock_id, size as i64, files as i64).await {
+            if let Err(e) = dock_repo
+                .update_path_size(&dock_id, size as i64, files as i64)
+                .await
+            {
                 tracing::warn!("Failed to update path_size for dock {}: {e}", dock_id);
             }
         });
@@ -733,30 +739,29 @@ pub async fn add_repo_to_dock(
     }
 
     repo_db.add_to_dock(&dock_id, &req.repo_id).await?;
-    if req.create_default_sync_items.unwrap_or(true) {
-        if item_db
+    if req.create_default_sync_items.unwrap_or(true)
+        && item_db
             .find_by_repo_dock_type(&req.repo_id, &dock_id, "repo")
             .await?
             .is_none()
-        {
-            let _ = item_db
-                .create(NewSyncItem {
-                    repo_id: req.repo_id.clone(),
-                    dock_id: dock_id.clone(),
-                    item_type: "repo".to_string(),
-                    branch: "main".to_string(),
-                    source_path: String::new(),
-                    mirror: false,
-                    proxy: None,
-                    exclude_patterns: vec![],
-                    release_filter: None,
-                    local_path_override: None,
-                    sync_frequency: None,
-                    dirty: false,
-                    dirty_old_path: None,
-                })
-                .await;
-        }
+    {
+        let _ = item_db
+            .create(NewSyncItem {
+                repo_id: req.repo_id.clone(),
+                dock_id: dock_id.clone(),
+                item_type: "repo".to_string(),
+                branch: "main".to_string(),
+                source_path: String::new(),
+                mirror: false,
+                proxy: None,
+                exclude_patterns: vec![],
+                release_filter: None,
+                local_path_override: None,
+                sync_frequency: None,
+                dirty: false,
+                dirty_old_path: None,
+            })
+            .await;
     }
     Ok(Json(serde_json::json!({"status": "ok"})))
 }

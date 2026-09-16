@@ -45,8 +45,10 @@ async fn setup_test_state() -> Arc<AppState> {
     let settings_repo: Arc<dyn SettingsRepository> = Arc::new(SettingsRepo::new(db_conn.clone()));
     let platform_token_repo: Arc<dyn PlatformTokenRepository> =
         Arc::new(PlatformTokenRepo::new(db_conn.clone()));
-    let storage_snapshot_repo: Arc<dyn StorageSnapshotRepository> = Arc::new(StorageSnapshotRepo::new(db_conn.clone()));
-    let storage_stats_cache_repo: Arc<dyn StorageStatsCacheRepository> = Arc::new(StorageStatsCacheRepo::new(db_conn.clone()));
+    let storage_snapshot_repo: Arc<dyn StorageSnapshotRepository> =
+        Arc::new(StorageSnapshotRepo::new(db_conn.clone()));
+    let storage_stats_cache_repo: Arc<dyn StorageStatsCacheRepository> =
+        Arc::new(StorageStatsCacheRepo::new(db_conn.clone()));
 
     let cache_dir = tempfile::tempdir().unwrap().keep();
     let settings = Arc::new(RwLock::new(Settings::default()));
@@ -97,7 +99,8 @@ async fn setup_test_state() -> Arc<AppState> {
             Arc::new(r)
         },
         platform_token_repo,
-    gitlab_instances: vec![],})
+        gitlab_instances: vec![],
+    })
 }
 
 async fn setup_item_with_mirror(state: &Arc<AppState>, mirror: bool) -> (String, String) {
@@ -282,7 +285,8 @@ async fn test_dirty_mirror_cleanup_via_submit_clears_dirty_and_deletes_path() {
     std::fs::write(dest_path.join("file.txt"), "content").unwrap();
     assert!(dest_path.exists());
 
-    state.sync_item_repo
+    state
+        .sync_item_repo
         .mark_dirty(&item_id, Some(dest_path.to_string_lossy().to_string()))
         .await
         .unwrap();
@@ -294,14 +298,23 @@ async fn test_dirty_mirror_cleanup_via_submit_clears_dirty_and_deletes_path() {
     let mut rx = state.task_manager.subscribe();
     let task_id = state
         .task_manager
-        .submit(item_id.clone(), repoharbor_core::task_manager::TaskSource::Manual)
+        .submit(
+            item_id.clone(),
+            repoharbor_core::task_manager::TaskSource::Manual,
+        )
         .await
         .unwrap();
     wait_for_phase0(&mut rx, &task_id).await;
 
     let item_after = get_item(&state, &item_id).await;
-    assert_eq!(item_after.dirty, false, "dirty should be cleared after successful cleanup");
-    assert!(!dest_path.exists(), "dest path should be deleted by cleanup");
+    assert_eq!(
+        item_after.dirty, false,
+        "dirty should be cleared after successful cleanup"
+    );
+    assert!(
+        !dest_path.exists(),
+        "dest path should be deleted by cleanup"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -309,7 +322,11 @@ async fn test_dirty_non_mirror_via_submit_keeps_dirty() {
     let state = setup_test_state().await;
     let (item_id, _) = setup_item_with_mirror(&state, false).await;
 
-    state.sync_item_repo.mark_dirty(&item_id, None).await.unwrap();
+    state
+        .sync_item_repo
+        .mark_dirty(&item_id, None)
+        .await
+        .unwrap();
 
     let item = get_item(&state, &item_id).await;
     assert_eq!(item.dirty, true);
@@ -318,13 +335,19 @@ async fn test_dirty_non_mirror_via_submit_keeps_dirty() {
     let mut rx = state.task_manager.subscribe();
     let task_id = state
         .task_manager
-        .submit(item_id.clone(), repoharbor_core::task_manager::TaskSource::Manual)
+        .submit(
+            item_id.clone(),
+            repoharbor_core::task_manager::TaskSource::Manual,
+        )
         .await
         .unwrap();
     wait_for_phase0(&mut rx, &task_id).await;
 
     let item_after = get_item(&state, &item_id).await;
-    assert_eq!(item_after.dirty, true, "dirty should remain for non-mirror (KeepDirtyWarn)");
+    assert_eq!(
+        item_after.dirty, true,
+        "dirty should remain for non-mirror (KeepDirtyWarn)"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -343,14 +366,20 @@ async fn test_not_dirty_via_submit_no_cleanup() {
     let mut rx = state.task_manager.subscribe();
     let task_id = state
         .task_manager
-        .submit(item_id.clone(), repoharbor_core::task_manager::TaskSource::Manual)
+        .submit(
+            item_id.clone(),
+            repoharbor_core::task_manager::TaskSource::Manual,
+        )
         .await
         .unwrap();
     wait_for_phase0(&mut rx, &task_id).await;
 
     let item_after = get_item(&state, &item_id).await;
     assert_eq!(item_after.dirty, false, "dirty should remain false");
-    assert!(dest_path.exists(), "path should NOT be deleted when not dirty");
+    assert!(
+        dest_path.exists(),
+        "path should NOT be deleted when not dirty"
+    );
 
     std::fs::remove_dir_all(&dest_path).ok();
 }
@@ -368,7 +397,8 @@ async fn test_cleanup_failure_via_submit_dirty_remains() {
     std::fs::write(&dest_path, "not a directory").unwrap();
     assert!(dest_path.exists());
 
-    state.sync_item_repo
+    state
+        .sync_item_repo
         .mark_dirty(&item_id, Some(dest_path.to_string_lossy().to_string()))
         .await
         .unwrap();
@@ -380,14 +410,23 @@ async fn test_cleanup_failure_via_submit_dirty_remains() {
     let mut rx = state.task_manager.subscribe();
     let task_id = state
         .task_manager
-        .submit(item_id.clone(), repoharbor_core::task_manager::TaskSource::Manual)
+        .submit(
+            item_id.clone(),
+            repoharbor_core::task_manager::TaskSource::Manual,
+        )
         .await
         .unwrap();
     wait_for_phase0(&mut rx, &task_id).await;
 
     let item_after = get_item(&state, &item_id).await;
-    assert_eq!(item_after.dirty, true, "dirty should remain when cleanup fails (path is file, not dir)");
-    assert!(dest_path.exists(), "file should still exist after failed cleanup");
+    assert_eq!(
+        item_after.dirty, true,
+        "dirty should remain when cleanup fails (path is file, not dir)"
+    );
+    assert!(
+        dest_path.exists(),
+        "file should still exist after failed cleanup"
+    );
 
     std::fs::remove_file(&dest_path).ok();
 }
@@ -436,8 +475,14 @@ async fn test_complete_flow_preview_update_dirty_cleanup() {
     assert_eq!(resp.status(), StatusCode::OK);
     let item = get_item(&state, &item_id).await;
     assert_eq!(item.branch, "develop");
-    assert_eq!(item.dirty, true, "dirty should be true after dangerous field change");
-    assert_eq!(item.dirty_old_path, Some(old_path.to_string_lossy().to_string()));
+    assert_eq!(
+        item.dirty, true,
+        "dirty should be true after dangerous field change"
+    );
+    assert_eq!(
+        item.dirty_old_path,
+        Some(old_path.to_string_lossy().to_string())
+    );
 
     // Step 4: Verify NEW path is different and does NOT exist yet
     let new_path = create_dest_path(&state, &item).await;
@@ -447,14 +492,26 @@ async fn test_complete_flow_preview_update_dirty_cleanup() {
     let mut rx = state.task_manager.subscribe();
     let task_id = state
         .task_manager
-        .submit(item_id.clone(), repoharbor_core::task_manager::TaskSource::Manual)
+        .submit(
+            item_id.clone(),
+            repoharbor_core::task_manager::TaskSource::Manual,
+        )
         .await
         .unwrap();
     wait_for_phase0(&mut rx, &task_id).await;
 
     // Step 6: Verify OLD path is deleted (orphan cleanup)
     let item_after = get_item(&state, &item_id).await;
-    assert_eq!(item_after.dirty, false, "dirty should be cleared after cleanup");
-    assert!(!old_path.exists(), "OLD path should be deleted by orphan cleanup");
-    assert!(!new_path.exists(), "NEW path should NOT be pre-deleted by cleanup");
+    assert_eq!(
+        item_after.dirty, false,
+        "dirty should be cleared after cleanup"
+    );
+    assert!(
+        !old_path.exists(),
+        "OLD path should be deleted by orphan cleanup"
+    );
+    assert!(
+        !new_path.exists(),
+        "NEW path should NOT be pre-deleted by cleanup"
+    );
 }

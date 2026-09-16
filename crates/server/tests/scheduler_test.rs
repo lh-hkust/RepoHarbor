@@ -42,8 +42,10 @@ async fn setup_test_state(max_concurrent: usize, scheduler_enabled: bool) -> Arc
     let settings_repo: Arc<dyn SettingsRepository> = Arc::new(SettingsRepo::new(db_conn.clone()));
     let platform_token_repo: Arc<dyn PlatformTokenRepository> =
         Arc::new(PlatformTokenRepo::new(db_conn.clone()));
-    let storage_snapshot_repo: Arc<dyn StorageSnapshotRepository> = Arc::new(StorageSnapshotRepo::new(db_conn.clone()));
-    let storage_stats_cache_repo: Arc<dyn StorageStatsCacheRepository> = Arc::new(StorageStatsCacheRepo::new(db_conn.clone()));
+    let storage_snapshot_repo: Arc<dyn StorageSnapshotRepository> =
+        Arc::new(StorageSnapshotRepo::new(db_conn.clone()));
+    let storage_stats_cache_repo: Arc<dyn StorageStatsCacheRepository> =
+        Arc::new(StorageStatsCacheRepo::new(db_conn.clone()));
 
     let dock = dock_repo
         .create("test-dock", "C:/tmp/test", "flat")
@@ -122,7 +124,8 @@ async fn setup_test_state(max_concurrent: usize, scheduler_enabled: bool) -> Arc
             Arc::new(r)
         },
         platform_token_repo,
-    gitlab_instances: vec![],})
+        gitlab_instances: vec![],
+    })
 }
 
 #[tokio::test]
@@ -178,8 +181,10 @@ async fn test_scheduler_tick_cleanup_error_leaves_last_log_cleanup_unchanged() {
     let settings_repo: Arc<dyn SettingsRepository> = Arc::new(SettingsRepo::new(db_conn.clone()));
     let platform_token_repo: Arc<dyn PlatformTokenRepository> =
         Arc::new(PlatformTokenRepo::new(db_conn.clone()));
-    let storage_snapshot_repo: Arc<dyn StorageSnapshotRepository> = Arc::new(StorageSnapshotRepo::new(db_conn.clone()));
-    let storage_stats_cache_repo: Arc<dyn StorageStatsCacheRepository> = Arc::new(StorageStatsCacheRepo::new(db_conn.clone()));
+    let storage_snapshot_repo: Arc<dyn StorageSnapshotRepository> =
+        Arc::new(StorageSnapshotRepo::new(db_conn.clone()));
+    let storage_stats_cache_repo: Arc<dyn StorageStatsCacheRepository> =
+        Arc::new(StorageStatsCacheRepo::new(db_conn.clone()));
 
     db_conn
         .execute_unprepared("DROP TABLE sync_tasks")
@@ -234,7 +239,8 @@ async fn test_scheduler_tick_cleanup_error_leaves_last_log_cleanup_unchanged() {
             Arc::new(r)
         },
         platform_token_repo,
-    gitlab_instances: vec![],});
+        gitlab_instances: vec![],
+    });
 
     assert!(state.last_log_cleanup.lock().unwrap().is_none());
     scheduler_tick(&state).await;

@@ -1,4 +1,8 @@
-$BaseUrl = "http://localhost:8427"
+param(
+    [int]$Port = 8427
+)
+
+$BaseUrl = "http://localhost:$Port"
 $results = @()
 
 function Add-Result($name, $status, $expected, $actual, $error = "") {
@@ -191,4 +195,4 @@ $fail = ($results | Where-Object { $_.Status -eq "FAIL" }).Count
 Write-Output "PASS: $pass  FAIL: $fail  Total: $($results.Count)"
 Write-Output ""
 $results | Format-Table -AutoSize
-$results | Export-Csv -Path "D:\GitRepo\l00511986\repoharbor-dock-editing\integration-tests\test-results.csv" -NoTypeInformation
+$results | Export-Csv -Path (Join-Path $PSScriptRoot "test-results.csv") -NoTypeInformation
