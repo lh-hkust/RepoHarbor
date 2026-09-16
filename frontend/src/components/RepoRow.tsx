@@ -1,5 +1,10 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef } from 'react';
 import { TableRow, TableCell, Box, Typography, Chip, IconButton } from '@mui/material';
+import StopIcon from '@mui/icons-material/Stop';
+import SyncIcon from '@mui/icons-material/Sync';
+import PlayArrowIcon from '@mui/icons-material/PlayArrow';
+import PauseIcon from '@mui/icons-material/Pause';
+import CloseIcon from '@mui/icons-material/Close';
 import type { RepositoryListItem, SyncItem } from '../domain';
 import { useConfig } from '../context/ConfigContext';
 import { formatSize } from '../utils/format';
@@ -38,21 +43,6 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
   const [showStatusPopover, setShowStatusPopover] = useState(false);
   const [showSizePopover, setShowSizePopover] = useState(false);
   const [cachedSyncItems, setCachedSyncItems] = useState<SyncItem[] | null>(null);
-
-  useEffect(() => { setCachedSyncItems(null); }, [repo.id, repo.aggregated_status, repo.sync_item_count, repo.total_size]);
-
-  useEffect(() => {
-    if (!showStatusPopover && !showSizePopover) return;
-    const handler = (e: MouseEvent) => {
-      const target = e.target as Node;
-      if (statusRef.current?.contains(target)) return;
-      if (sizeRef.current?.contains(target)) return;
-      setShowStatusPopover(false);
-      setShowSizePopover(false);
-    };
-    document.addEventListener('click', handler);
-    return () => document.removeEventListener('click', handler);
-  }, [showStatusPopover, showSizePopover]);
 
   const statusInfo = statusMap[repo.aggregated_status] ?? statusMap['not_synced'];
   const platformLabel = repo.platform.charAt(0).toUpperCase() + repo.platform.slice(1);
@@ -158,24 +148,24 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
         <Box sx={{ display: 'flex', gap: 0.5 }}>
           {hasActiveTasks ? (
             <IconButton size="small" aria-label={t('stopAll')} onClick={(e) => { e.stopPropagation(); onAction('stop', repo); }}>
-              ■
+              <StopIcon />
             </IconButton>
           ) : (
             <IconButton size="small" aria-label={t('syncAll')} onClick={(e) => { e.stopPropagation(); onAction('sync', repo); }}>
-              ↻
+              <SyncIcon />
             </IconButton>
           )}
           {isPaused ? (
             <IconButton size="small" aria-label={t('resumeSchedule')} onClick={(e) => { e.stopPropagation(); onAction('resume', repo); }}>
-              ▶
+              <PlayArrowIcon />
             </IconButton>
           ) : (
             <IconButton size="small" aria-label={t('pauseSchedule')} onClick={(e) => { e.stopPropagation(); onAction('pause', repo); }}>
-              ⏸
+              <PauseIcon />
             </IconButton>
           )}
           <IconButton size="small" color="error" aria-label={t('deleteRepository')} onClick={(e) => { e.stopPropagation(); onAction('delete', repo); }}>
-            ✕
+            <CloseIcon />
           </IconButton>
         </Box>
       </TableCell>
