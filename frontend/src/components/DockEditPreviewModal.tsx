@@ -78,16 +78,16 @@ export function DockEditPreviewModal({ preview, dockId, patch, onDone, onClose }
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
               <Box sx={{ display: 'flex', gap: 2, justifyContent: 'space-around' }}>
                 <Box sx={{ textAlign: 'center' }}>
-                  <Typography sx={{ fontSize: '1.25rem', fontWeight: 600, color: 'success.main' }}>{s.items_moved}</Typography>
+                  <Typography variant="h3" sx={{ color: 'success.main' }}>{s.items_moved}</Typography>
                   <Typography variant="caption" color="text.secondary">{t('itemsMoved')}</Typography>
                 </Box>
                 <Box sx={{ textAlign: 'center' }}>
-                  <Typography sx={{ fontSize: '1.25rem', fontWeight: 600, color: 'text.secondary' }}>{s.items_skipped}</Typography>
+                  <Typography variant="h3" color="text.secondary">{s.items_skipped}</Typography>
                   <Typography variant="caption" color="text.secondary">{t('itemsSkipped')}</Typography>
                 </Box>
                 {s.items_failed > 0 && (
                   <Box sx={{ textAlign: 'center' }}>
-                    <Typography sx={{ fontSize: '1.25rem', fontWeight: 600, color: 'error.main' }}>{s.items_failed}</Typography>
+                    <Typography variant="h3" color="error.main">{s.items_failed}</Typography>
                     <Typography variant="caption" color="text.secondary">{t('itemsFailed')}</Typography>
                   </Box>
                 )}
