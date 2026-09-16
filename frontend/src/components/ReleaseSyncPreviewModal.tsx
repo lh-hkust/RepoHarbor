@@ -60,7 +60,7 @@ export function ReleaseSyncPreviewModal({
 
         <Box sx={{ maxHeight: 300, overflowY: 'auto', mb: 3 }}>
           <Box sx={{ mb: 3 }}>
-            <Typography variant="caption" sx={{ fontWeight: 600, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.04em', display: 'block', mb: 1 }}>
+            <Typography variant="overline" sx={{ color: 'text.secondary', display: 'block', mb: 1 }}>
               {t('filesToDownload')} ({preview.total_download_count})
             </Typography>
             {preview.to_download.length === 0 ? (
@@ -82,7 +82,7 @@ export function ReleaseSyncPreviewModal({
           </Box>
 
           <Box>
-            <Typography variant="caption" sx={{ fontWeight: 600, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.04em', display: 'block', mb: 1 }}>
+            <Typography variant="overline" sx={{ color: 'text.secondary', display: 'block', mb: 1 }}>
               {t('filesToDelete')} ({preview.total_delete_count})
             </Typography>
             {preview.to_delete.length === 0 ? (

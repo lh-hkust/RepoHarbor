@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
+import { Box } from '@mui/material';
 import { ConfigProvider, useConfig } from './context/ConfigContext';
 import { Sidebar } from './components/Sidebar';
 import { RepositoryView } from './components/RepositoryView';
@@ -22,37 +23,39 @@ function AppInner() {
   }, [shouldShowWizard, showWizard]);
 
   return (
-    <div className="app-shell">
+    <Box sx={{ display: 'flex', height: '100vh', overflow: 'hidden' }}>
       <Sidebar />
-      <main className="main-content">
-        <Routes>
-          <Route path="/" element={<RootRedirect />} />
-          <Route path="/dashboard" element={<StorageStatsView />}>
-            <Route path=":tab" element={null} />
-          </Route>
-          <Route path="/repositories" element={<RepositoryView onToast={setToast} />} />
-          <Route path="/tasks" element={<TaskHistoryView />} />
-          <Route path="/settings" element={<SettingsView onToast={setToast} />}>
-            <Route path=":tab" element={null} />
-          </Route>
-          <Route path="/storage-stats" element={<Navigate to="/dashboard" replace />}>
-            <Route path=":tab" element={null} />
-          </Route>
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </main>
+      <Box component="main" sx={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        <Box sx={{ flex: 1, overflowY: 'auto' }}>
+          <Routes>
+            <Route path="/" element={<RootRedirect />} />
+            <Route path="/dashboard" element={<StorageStatsView />}>
+              <Route path=":tab" element={null} />
+            </Route>
+            <Route path="/repositories" element={<RepositoryView onToast={setToast} />} />
+            <Route path="/tasks" element={<TaskHistoryView />} />
+            <Route path="/settings" element={<SettingsView onToast={setToast} />}>
+              <Route path=":tab" element={null} />
+            </Route>
+            <Route path="/storage-stats" element={<Navigate to="/dashboard" replace />}>
+              <Route path=":tab" element={null} />
+            </Route>
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Box>
+      </Box>
       {toast && <Toast {...toast} onDismiss={() => setToast(null)} />}
       {showWizard && shouldShowWizard && (
         <SetupWizard onComplete={async () => { setShowWizard(false); await refresh(); }} />
       )}
-    </div>
+    </Box>
   );
 }
 
 function RootRedirect() {
   const { settings, docks } = useConfig();
   if (!settings && docks.length === 0) {
-    return <div className="loading-spinner" />;
+    return <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%' }} />;
   }
   const landing = settings?.default_landing_page || 'dashboard';
   const validPages = ['dashboard', 'repositories', 'tasks', 'settings'];
