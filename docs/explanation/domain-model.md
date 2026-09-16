@@ -1,47 +1,47 @@
-# 领域模型
+# Domain Model
 
-RepoHarbor 使用基于**渡口**的领域模型（v2 重设计）。
+RepoHarbor uses a **dock**-based domain model (v2 redesign).
 
-## 核心实体
+## Core Entities
 
-### Dock（渡口）
+### Dock
 
-一个本地港湾，拥有根路径和命名策略。仓库被组织到各个渡口中。
+A local harbor with a root path and naming strategy. Repositories are organized into docks.
 
-- **根路径：** 渡口的本地存储根目录
-- **命名策略：** 决定仓库子文件夹结构（如 `{owner}/{repo}`、`{type}/{owner}/{repo}`）
+- **Root path:** The local storage root directory for the dock
+- **Naming strategy:** Determines repository subfolder structure (e.g., `{owner}/{repo}`, `{type}/{owner}/{repo}`)
 
 ### GitRepository
 
-一个解析后的 GitHub 仓库（owner/repo），可跨多个渡口共享。
+A resolved GitHub repository (owner/repo) that can be shared across multiple docks.
 
-- 通过 URL 添加，自动解析 owner/repo
-- 仓库去重，可属于多个渡口
+- Added via URL, with automatic owner/repo resolution
+- Repositories are deduplicated and can belong to multiple docks
 
 ### SyncItem
 
-同步配置，将仓库链接到渡口，包含：
+A sync configuration that links a repository to a dock, including:
 
-- **分支：** 同步的 Git 分支
-- **镜像模式：** 是否删除目标中来源不存在的文件
-- **代理：** 逐项 HTTP 代理
-- **排除规则：** Glob 模式排除
-- **制品过滤：** Release 平台/格式/版本过滤
-- **本地路径覆盖：** 自定义目标路径
-- **同步频率：** 定时调度频率
-- **暂停：** 布尔标志，控制调度器是否跳过此同步项。暂停后该项不会被自动调度，但仍可手动触发同步
+- **Branch:** The Git branch to sync
+- **Mirror mode:** Whether to delete files in the destination that no longer exist in the source
+- **Proxy:** Per-item HTTP proxy
+- **Exclude patterns:** Glob pattern exclusions
+- **Release filter:** Release platform/format/version filtering
+- **Local path override:** Custom destination path
+- **Sync frequency:** Scheduled sync frequency
+- **Paused:** Boolean flag controlling whether the scheduler skips this sync item. When paused, the item is not automatically scheduled, but can still be triggered manually
 
 ### SyncTask
 
-每次同步操作的运行记录，包含：
+A record of each sync operation run, including:
 
-- 文件数（新增/更新/删除）
-- 状态（success / failed / cancelled）
-- 故障分类
-- 开始/结束时间
-- `dock_snapshot`（渡口编辑迁移时的历史快照）
+- File counts (added/updated/deleted)
+- Status (success / failed / cancelled)
+- Failure category
+- Start/end times
+- `dock_snapshot` (historical snapshot for dock edit migrations)
 
-## 实体关系
+## Entity Relationships
 
 ```
 Dock 1───* SyncItem *───1 GitRepository
@@ -50,4 +50,4 @@ Dock 1───* SyncItem *───1 GitRepository
   └── scheduler_enabled
 ```
 
-一个渡口包含多个同步项，一个仓库可被多个渡口引用。每个同步项产生多个同步任务记录。
+A dock contains multiple sync items, and a repository can be referenced by multiple docks. Each sync item produces multiple sync task records.

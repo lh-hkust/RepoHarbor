@@ -628,7 +628,10 @@ async fn test_mark_dirty() {
     db.sync_item_repo.mark_dirty(&item.id, None).await.unwrap();
 
     let fetched = db.sync_item_repo.get(&item.id).await.unwrap().unwrap();
-    assert!(fetched.dirty, "item should have dirty=true after mark_dirty");
+    assert!(
+        fetched.dirty,
+        "item should have dirty=true after mark_dirty"
+    );
 }
 
 #[tokio::test]
@@ -638,11 +641,17 @@ async fn test_clear_dirty() {
 
     db.sync_item_repo.mark_dirty(&item.id, None).await.unwrap();
     let fetched = db.sync_item_repo.get(&item.id).await.unwrap().unwrap();
-    assert!(fetched.dirty, "item should have dirty=true after mark_dirty");
+    assert!(
+        fetched.dirty,
+        "item should have dirty=true after mark_dirty"
+    );
 
     db.sync_item_repo.clear_dirty(&item.id).await.unwrap();
     let fetched = db.sync_item_repo.get(&item.id).await.unwrap().unwrap();
-    assert!(!fetched.dirty, "item should have dirty=false after clear_dirty");
+    assert!(
+        !fetched.dirty,
+        "item should have dirty=false after clear_dirty"
+    );
 }
 
 #[tokio::test]
@@ -699,7 +708,10 @@ async fn test_non_dangerous_field_sync_frequency_no_dirty() {
     }
 
     let fetched = db.sync_item_repo.get(&item.id).await.unwrap().unwrap();
-    assert!(!fetched.dirty, "dirty should be false after updating sync_frequency");
+    assert!(
+        !fetched.dirty,
+        "dirty should be false after updating sync_frequency"
+    );
 }
 
 #[tokio::test]
@@ -739,5 +751,8 @@ async fn test_multiple_dangerous_fields_marks_dirty() {
     }
 
     let fetched = db.sync_item_repo.get(&item.id).await.unwrap().unwrap();
-    assert!(fetched.dirty, "dirty should be true after updating multiple dangerous fields");
+    assert!(
+        fetched.dirty,
+        "dirty should be true after updating multiple dangerous fields"
+    );
 }

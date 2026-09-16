@@ -1,35 +1,35 @@
-# 技术架构
+# Architecture
 
-## 技术栈
+## Tech Stack
 
-- **后端：** Rust（Axum Web 服务器，SQLite via sqlx，系统 git CLI）
-- **前端：** React 18、TypeScript、Vite
-- **架构：** 3-crate Cargo 工作空间（`core` / `server` / `desktop`）+ 共享前端
-- **内存：** 目标 15-25MB RSS
-- **平台：** Windows、Linux、macOS
+- **Backend:** Rust (Axum web server, SQLite via sqlx, system git CLI)
+- **Frontend:** React 18, TypeScript, Vite
+- **Architecture:** 3-crate Cargo workspace (`core` / `server` / `desktop`) + shared frontend
+- **Memory:** Target 15-25MB RSS
+- **Platforms:** Windows, Linux, macOS
 
-## 项目结构
+## Project Structure
 
 ```
 crates/
-  core/       同步引擎、git 操作、配置、数据库、调度、日志
-  server/     Axum HTTP 服务器、内嵌前端、API 路由
-  desktop/    Tauri 2 封装（Phase 5）
-frontend/     React 界面（server 和 desktop 共用）
-scripts/     发行包构建脚本
-docs/         文档
+  core/       Sync engine, git operations, configuration, database, scheduling, logging
+  server/     Axum HTTP server, embedded frontend, API routes
+  desktop/    Tauri 2 wrapper (Phase 5)
+frontend/     React UI (shared by server and desktop)
+scripts/     Release build scripts
+docs/         Documentation
 ```
 
-## 设计原则
+## Design Principles
 
-### 低内存优先
+### Low Memory Priority
 
-目标 15-25MB RSS。使用系统 `git` 而非内嵌 Git 库，避免额外内存开销。
+Target 15-25MB RSS. Uses the system `git` rather than an embedded Git library to avoid additional memory overhead.
 
-### 无凭据存储
+### No Credential Storage
 
-直接使用操作系统的 `git` 和已有登录状态，不保存任何账号或 token。
+Directly uses the operating system's `git` and existing login state, without storing any accounts or tokens.
 
-### 预览后确认
+### Preview Before Confirm
 
-所有同步操作遵循"预览 → 确认 → 执行"流程，防止意外数据丢失。
+All sync operations follow a "preview → confirm → execute" flow to prevent accidental data loss.

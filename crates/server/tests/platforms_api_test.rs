@@ -9,8 +9,7 @@ use repoharbor_core::platform::{github::GitHubPlatform, gitlab::GitLabPlatform, 
 use repoharbor_core::repository::{
     ConfigRepository, DestinationRepository, DockRepository, GitRepoRepository,
     PlatformTokenRepository, SettingsRepository, StorageSnapshotRepository,
-    StorageStatsCacheRepository, SyncItemRepository,
-    SyncTaskRepository,
+    StorageStatsCacheRepository, SyncItemRepository, SyncTaskRepository,
 };
 use repoharbor_server::routes;
 use repoharbor_server::state::AppState;
@@ -43,7 +42,8 @@ async fn setup_test_state() -> Result<Arc<AppState>, Box<dyn std::error::Error>>
         Arc::new(PlatformTokenRepo::new(db_conn.clone()));
     let storage_snapshot_repo: Arc<dyn StorageSnapshotRepository> =
         Arc::new(StorageSnapshotRepo::new(db_conn.clone()));
-    let storage_stats_cache_repo: Arc<dyn StorageStatsCacheRepository> = Arc::new(StorageStatsCacheRepo::new(db_conn.clone()));
+    let storage_stats_cache_repo: Arc<dyn StorageStatsCacheRepository> =
+        Arc::new(StorageStatsCacheRepo::new(db_conn.clone()));
 
     let cache_dir = tempfile::tempdir()?.keep();
     let settings = Arc::new(RwLock::new(repoharbor_core::models::Settings::default()));

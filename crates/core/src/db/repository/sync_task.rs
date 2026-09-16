@@ -349,10 +349,7 @@ impl SyncTaskRepository for SyncTaskRepo {
         Ok(total)
     }
 
-    async fn cleanup_runtime_config_snapshots(
-        &self,
-        retention_days: u32,
-    ) -> Result<u64, DbError> {
+    async fn cleanup_runtime_config_snapshots(&self, retention_days: u32) -> Result<u64, DbError> {
         let cutoff = chrono::Utc::now() - chrono::Duration::days(retention_days as i64);
         let cutoff_str = cutoff.to_rfc3339();
 

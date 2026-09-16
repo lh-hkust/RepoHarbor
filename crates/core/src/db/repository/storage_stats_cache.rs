@@ -1,9 +1,9 @@
 use async_trait::async_trait;
 use sea_orm::*;
 
-use crate::repository::StorageStatsCacheRepository;
 use crate::error::DbError;
 use crate::models::StorageStatsCache;
+use crate::repository::StorageStatsCacheRepository;
 
 #[derive(FromQueryResult)]
 struct StatsCacheRow {
@@ -93,9 +93,7 @@ impl StorageStatsCacheRepository for StorageStatsCacheRepo {
             "SELECT * FROM storage_stats_cache WHERE id = 1",
             [],
         );
-        let row = StatsCacheRow::find_by_statement(stmt)
-            .one(&self.db)
-            .await?;
+        let row = StatsCacheRow::find_by_statement(stmt).one(&self.db).await?;
         Ok(row.map(row_to_cache))
     }
 

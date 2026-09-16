@@ -169,11 +169,27 @@ fn test_prepare_source_reuse_cache() {
 
     let repo_url = repo_dir.path().to_string_lossy().to_string();
 
-    let (_source_dir1, commit1) =
-        prepare_source(&item, &repo_url, cache_dir.path(), None, false, None, "github").unwrap();
+    let (_source_dir1, commit1) = prepare_source(
+        &item,
+        &repo_url,
+        cache_dir.path(),
+        None,
+        false,
+        None,
+        "github",
+    )
+    .unwrap();
 
-    let (_source_dir2, commit2) =
-        prepare_source(&item, &repo_url, cache_dir.path(), None, true, None, "github").unwrap();
+    let (_source_dir2, commit2) = prepare_source(
+        &item,
+        &repo_url,
+        cache_dir.path(),
+        None,
+        true,
+        None,
+        "github",
+    )
+    .unwrap();
 
     assert_eq!(commit1, commit2);
     assert!(!commit1.is_empty());
@@ -213,8 +229,16 @@ fn test_prepare_source_with_token() {
 
     let repo_url = repo_dir.path().to_string_lossy().to_string();
 
-    let (_source_dir, commit) =
-        prepare_source(&item, &repo_url, cache_dir.path(), None, false, Some("test-token"), "github").unwrap();
+    let (_source_dir, commit) = prepare_source(
+        &item,
+        &repo_url,
+        cache_dir.path(),
+        None,
+        false,
+        Some("test-token"),
+        "github",
+    )
+    .unwrap();
 
     assert!(!commit.is_empty());
 }

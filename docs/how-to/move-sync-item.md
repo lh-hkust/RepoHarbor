@@ -1,34 +1,34 @@
-# 移动同步项
+# Moving Sync Items
 
-将同步项从一个渡口移动到另一个渡口，可选择是否同时迁移本地文件。
+Move sync items from one dock to another, with the option to migrate local files simultaneously.
 
-## 移动方式
+## Move Modes
 
-| 模式 | 说明 | 适用场景 |
+| Mode | Description | Use Case |
 |------|------|----------|
-| 仅移动配置 (`move_files: false`) | 只修改同步项所属渡口，本地文件不动 | 重新组织渡口结构，文件位置不重要 |
-| 移动配置和文件 (`move_files: true`) | 修改渡口归属并迁移本地文件到新渡口路径 | 文件需要跟随配置到新位置 |
+| Move config only (`move_files: false`) | Only changes the sync item's dock; local files stay in place | Reorganizing dock structure when file location doesn't matter |
+| Move config and files (`move_files: true`) | Changes dock ownership and migrates local files to the new dock path | Files need to follow the configuration to the new location |
 
-## 执行移动
+## Execute a Move
 
 ```
 POST /api/sync-items/:id/move
 Body: { "target_dock_id": "...", "move_files": true }
 ```
 
-返回 200 表示移动成功。如果目标渡口不存在，返回 404。
+Returns 200 on success. Returns 404 if the target dock doesn't exist.
 
-## 文件迁移细节
+## File Migration Details
 
-- 跨文件系统移动时自动回退为复制+删除
-- 迁移期间该同步项的同步任务返回 409 冲突
-- 迁移完成后，文件位于目标渡口的命名策略路径下
+- Cross-filesystem moves automatically fall back to copy + delete
+- During migration, sync tasks for that sync item return 409 conflict
+- After migration, files are located at the target dock's naming strategy path
 
-## 通过 UI 移动
+## Move via UI
 
-在仓库列表中，将仓库行拖拽到侧边栏的目标渡口上，可批量移动该仓库的所有同步项。拖拽操作等同于对每个同步项执行 `move_files: true` 的移动。
+In the repository list, drag a repository row onto a target dock in the sidebar to batch-move all sync items for that repository. The drag operation is equivalent to executing a move with `move_files: true` for each sync item.
 
-## 相关文档
+## Related Docs
 
-- [编辑渡口](edit-dock.md) — 修改渡口路径和命名策略
-- [高级同步选项](advanced-sync-options.md) — 排除规则、路径覆盖、代理
+- [Edit Dock](edit-dock.md) — Modify dock paths and naming strategies
+- [Advanced Sync Options](advanced-sync-options.md) — Exclude rules, path overrides, proxy

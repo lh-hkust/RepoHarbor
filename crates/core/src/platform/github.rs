@@ -45,8 +45,7 @@ impl GitPlatform for GitHubPlatform {
                 owner, repo
             )));
         }
-        if status.as_u16() == 429 || (status.as_u16() == 403 && is_rate_limited(resp.headers()))
-        {
+        if status.as_u16() == 429 || (status.as_u16() == 403 && is_rate_limited(resp.headers())) {
             self.update_from_headers(quota_tracker, resp.headers());
             let reset_at = parse_reset_at_from_headers(resp.headers());
             return Err(SyncError::ApiRateLimit { reset_at });
@@ -115,7 +114,12 @@ impl GitPlatform for GitHubPlatform {
     ) -> Result<(), SyncError> {
         let auth_headers: Option<reqwest::header::HeaderMap> = token.map(|t| {
             let mut headers = reqwest::header::HeaderMap::new();
-            headers.insert("Authorization", format!("Bearer {}", t).parse().unwrap_or_else(|_| "".parse().unwrap()));
+            headers.insert(
+                "Authorization",
+                format!("Bearer {}", t)
+                    .parse()
+                    .unwrap_or_else(|_| "".parse().unwrap()),
+            );
             headers
         });
         crate::releases::download_asset_internal(url, dest, proxy, auth_headers.as_ref()).await
@@ -175,9 +179,7 @@ fn is_rate_limited(headers: &HeaderMap) -> bool {
         .unwrap_or(false)
 }
 
-fn parse_reset_at_from_headers(
-    headers: &HeaderMap,
-) -> Option<chrono::DateTime<chrono::Utc>> {
+fn parse_reset_at_from_headers(headers: &HeaderMap) -> Option<chrono::DateTime<chrono::Utc>> {
     headers
         .get("x-ratelimit-reset")
         .and_then(|v| v.to_str().ok())
@@ -227,10 +229,7 @@ mod tests {
     #[test]
     fn test_parse_url_invalid() {
         let platform = GitHubPlatform;
-        assert_eq!(
-            platform.parse_url("https://gitlab.com/owner/repo"),
-            None
-        );
+        assert_eq!(platform.parse_url("https://gitlab.com/owner/repo"), None);
     }
 
     #[test]
@@ -238,7 +237,7 @@ mod tests {
         let platform = GitHubPlatform;
         let _ = platform.authenticate(
             reqwest::Client::new().get("https://github.com"),
-            "test-token"
+            "test-token",
         );
     }
 
@@ -247,7 +246,9 @@ mod tests {
         let platform = GitHubPlatform;
         let qt = QuotaTracker::new();
         let _ = async move {
-            platform.fetch_releases("owner", "repo", None, Some("tok"), &qt).await
+            platform
+                .fetch_releases("owner", "repo", None, Some("tok"), &qt)
+                .await
         };
     }
 }

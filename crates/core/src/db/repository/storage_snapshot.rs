@@ -120,9 +120,7 @@ impl StorageSnapshotRepository for StorageSnapshotRepo {
         };
 
         let stmt = Statement::from_sql_and_values(DatabaseBackend::Sqlite, sql, params);
-        let rows = SnapshotRow::find_by_statement(stmt)
-            .all(&self.db)
-            .await?;
+        let rows = SnapshotRow::find_by_statement(stmt).all(&self.db).await?;
         Ok(rows.into_iter().map(row_to_snapshot).collect())
     }
 
@@ -137,9 +135,7 @@ impl StorageSnapshotRepository for StorageSnapshotRepo {
     }
 
     async fn has_any_snapshot(&self) -> Result<bool, DbError> {
-        let count = storage_snapshot::Entity::find()
-            .count(&self.db)
-            .await?;
+        let count = storage_snapshot::Entity::find().count(&self.db).await?;
         Ok(count > 0)
     }
 }
@@ -222,9 +218,7 @@ mod tests {
         repo.upsert(make_snapshot(&date, Some("dock-2")))
             .await
             .unwrap();
-        repo.upsert(make_snapshot(&date, None))
-            .await
-            .unwrap();
+        repo.upsert(make_snapshot(&date, None)).await.unwrap();
 
         let trend = repo.query_trend(365, Some("dock-1")).await.unwrap();
         assert_eq!(trend.len(), 1);
@@ -273,7 +267,9 @@ mod tests {
 
         let trend = repo.query_trend(365, Some("dock-1")).await.unwrap();
         assert_eq!(trend.len(), 2);
-        assert!(trend.iter().all(|s| s.dock_id == Some("dock-1".to_string())));
+        assert!(trend
+            .iter()
+            .all(|s| s.dock_id == Some("dock-1".to_string())));
     }
 
     #[tokio::test]

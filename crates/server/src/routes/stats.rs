@@ -59,17 +59,24 @@ pub async fn get_storage_stats(
     Query(query): Query<StorageStatsQuery>,
 ) -> Result<Json<StorageStatsResponse>, ApiError> {
     if let Some(dock_id) = query.dock_id {
-        let dock = state.dock_repo.get(&dock_id).await?
+        let dock = state
+            .dock_repo
+            .get(&dock_id)
+            .await?
             .ok_or_else(|| ApiError::NotFound(format!("dock {} 不存在", dock_id)))?;
 
         let sync_items_count = state.sync_item_repo.count_by_dock(&dock_id).await?;
 
-        let items = state.sync_item_repo.list(ItemFilter {
-            dock_id: Some(dock_id.clone()),
-            ..Default::default()
-        }).await?;
+        let items = state
+            .sync_item_repo
+            .list(ItemFilter {
+                dock_id: Some(dock_id.clone()),
+                ..Default::default()
+            })
+            .await?;
 
-        let last_synced_at = items.iter()
+        let last_synced_at = items
+            .iter()
             .filter_map(|i| i.last_synced_at.as_ref())
             .max()
             .map(|dt| dt.to_rfc3339());
@@ -82,26 +89,42 @@ pub async fn get_storage_stats(
                     let dock_path = PathBuf::from(&dock.root_path);
                     let (f, s) = tokio::task::spawn_blocking(move || {
                         paths::count_files_and_size_unbounded(&dock_path)
-                    }).await.unwrap_or((0, 0));
-                    let _ = state.dock_repo.update_path_size(&dock.id, s as i64, f as i64).await;
+                    })
+                    .await
+                    .unwrap_or((0, 0));
+                    let _ = state
+                        .dock_repo
+                        .update_path_size(&dock.id, s as i64, f as i64)
+                        .await;
                     (f, s, "fallback".to_string())
                 }
             } else {
                 let dock_path = PathBuf::from(&dock.root_path);
                 let (f, s) = tokio::task::spawn_blocking(move || {
                     paths::count_files_and_size_unbounded(&dock_path)
-                }).await.unwrap_or((0, 0));
-                let _ = state.dock_repo.update_path_size(&dock.id, s as i64, f as i64).await;
+                })
+                .await
+                .unwrap_or((0, 0));
+                let _ = state
+                    .dock_repo
+                    .update_path_size(&dock.id, s as i64, f as i64)
+                    .await;
                 (f, s, "fallback".to_string())
             };
 
-        let breakdown = state.sync_item_repo.get_storage_breakdown(Some(&dock_id)).await?;
+        let breakdown = state
+            .sync_item_repo
+            .get_storage_breakdown(Some(&dock_id))
+            .await?;
 
         let dock_stats = DockStorageStats {
             dock_id: dock.id.clone(),
             dock_name: dock.name.clone(),
             sync_items_count,
-            dock_path_size: DockPathSize { files_count, total_size },
+            dock_path_size: DockPathSize {
+                files_count,
+                total_size,
+            },
             sync_items_size: SyncItemsSize {
                 total: breakdown.source_size + breakdown.release_size,
                 source_size: breakdown.source_size,
@@ -116,7 +139,10 @@ pub async fn get_storage_stats(
             total_docks: 1,
             total_repos: 0,
             total_sync_items: sync_items_count,
-            dock_path_size: DockPathSize { files_count, total_size },
+            dock_path_size: DockPathSize {
+                files_count,
+                total_size,
+            },
             sync_items_size: SyncItemsSize {
                 total: breakdown.source_size + breakdown.release_size,
                 source_size: breakdown.source_size,
@@ -131,7 +157,10 @@ pub async fn get_storage_stats(
         }));
     }
 
-    let cache = state.storage_stats_cache_repo.get_latest().await
+    let cache = state
+        .storage_stats_cache_repo
+        .get_latest()
+        .await
         .map_err(|e| ApiError::Internal(format!("failed to read stats cache: {e}")))?;
 
     let docks = state.dock_repo.list().await?;
@@ -145,12 +174,15 @@ pub async fn get_storage_stats(
         let dr = dock_repo.clone();
         tasks.spawn(async move {
             let sync_items_count = sir.count_by_dock(&dock.id).await?;
-            let items = sir.list(ItemFilter {
-                dock_id: Some(dock.id.clone()),
-                ..Default::default()
-            }).await?;
+            let items = sir
+                .list(ItemFilter {
+                    dock_id: Some(dock.id.clone()),
+                    ..Default::default()
+                })
+                .await?;
 
-            let last_synced_at = items.iter()
+            let last_synced_at = items
+                .iter()
                 .filter_map(|i| i.last_synced_at.as_ref())
                 .max()
                 .map(|dt| dt.to_rfc3339());
@@ -163,7 +195,9 @@ pub async fn get_storage_stats(
                         let dock_path = PathBuf::from(&dock.root_path);
                         let (f, s) = tokio::task::spawn_blocking(move || {
                             paths::count_files_and_size_unbounded(&dock_path)
-                        }).await.unwrap_or((0, 0));
+                        })
+                        .await
+                        .unwrap_or((0, 0));
                         if let Err(e) = dr.update_path_size(&dock.id, s as i64, f as i64).await {
                             tracing::warn!("Failed to update path_size for dock {}: {e}", dock.id);
                         }
@@ -173,7 +207,9 @@ pub async fn get_storage_stats(
                     let dock_path = PathBuf::from(&dock.root_path);
                     let (f, s) = tokio::task::spawn_blocking(move || {
                         paths::count_files_and_size_unbounded(&dock_path)
-                    }).await.unwrap_or((0, 0));
+                    })
+                    .await
+                    .unwrap_or((0, 0));
                     if let Err(e) = dr.update_path_size(&dock.id, s as i64, f as i64).await {
                         tracing::warn!("Failed to update path_size for dock {}: {e}", dock.id);
                     }
@@ -182,7 +218,14 @@ pub async fn get_storage_stats(
 
             let dock_breakdown = sir.get_storage_breakdown(Some(&dock.id)).await?;
 
-            Ok::<_, ApiError>((dock, files_count, size, sync_items_count, dock_breakdown, last_synced_at))
+            Ok::<_, ApiError>((
+                dock,
+                files_count,
+                size,
+                sync_items_count,
+                dock_breakdown,
+                last_synced_at,
+            ))
         });
     }
 
@@ -201,7 +244,10 @@ pub async fn get_storage_stats(
                     dock_id: dock.id,
                     dock_name: dock.name,
                     sync_items_count,
-                    dock_path_size: DockPathSize { files_count, total_size: size },
+                    dock_path_size: DockPathSize {
+                        files_count,
+                        total_size: size,
+                    },
                     sync_items_size: SyncItemsSize {
                         total: dock_breakdown.source_size + dock_breakdown.release_size,
                         source_size: dock_breakdown.source_size,
@@ -231,7 +277,10 @@ pub async fn get_storage_stats(
         total_docks: dock_stats_list.len(),
         total_repos: repos.len(),
         total_sync_items,
-        dock_path_size: DockPathSize { files_count: total_files, total_size },
+        dock_path_size: DockPathSize {
+            files_count: total_files,
+            total_size,
+        },
         sync_items_size: SyncItemsSize {
             total: global_breakdown.source_size + global_breakdown.release_size,
             source_size: global_breakdown.source_size,
@@ -278,13 +327,14 @@ pub async fn get_storage_overview(
     }
 
     let response = if let Some(c) = cache {
-        let snapshot_age = chrono::NaiveDateTime::parse_from_str(&c.collected_at, "%Y-%m-%d %H:%M:%S")
-            .ok()
-            .map(|dt| {
-                let now = chrono::Utc::now();
-                let dt_utc = dt.and_utc();
-                (now - dt_utc).num_seconds().max(0) as u64
-            });
+        let snapshot_age =
+            chrono::NaiveDateTime::parse_from_str(&c.collected_at, "%Y-%m-%d %H:%M:%S")
+                .ok()
+                .map(|dt| {
+                    let now = chrono::Utc::now();
+                    let dt_utc = dt.and_utc();
+                    (now - dt_utc).num_seconds().max(0) as u64
+                });
 
         StorageOverviewResponse {
             total_docks: docks.len(),
@@ -331,14 +381,19 @@ pub async fn trigger_snapshot(
         .is_ok();
 
     if !acquired {
-        return Err(ApiError::Conflict("snapshot already in progress".to_string()));
+        return Err(ApiError::Conflict(
+            "snapshot already in progress".to_string(),
+        ));
     }
 
     let snapshot_state = state.clone();
     tokio::spawn(async move {
         crate::snapshot::collect_snapshot(&snapshot_state).await;
     });
-    Ok((axum::http::StatusCode::ACCEPTED, Json(serde_json::json!({"status": "started"}))))
+    Ok((
+        axum::http::StatusCode::ACCEPTED,
+        Json(serde_json::json!({"status": "started"})),
+    ))
 }
 
 #[derive(Deserialize)]
@@ -367,14 +422,21 @@ pub async fn get_storage_trend(
 ) -> Result<Json<Vec<StorageTrendPoint>>, ApiError> {
     let days = match query.days {
         None => 30,
-        Some(s) => s.parse::<u32>().map_err(|_| ApiError::BadRequest("days must be a positive integer".to_string()))?,
+        Some(s) => s
+            .parse::<u32>()
+            .map_err(|_| ApiError::BadRequest("days must be a positive integer".to_string()))?,
     };
     if days == 0 {
-        return Err(ApiError::BadRequest("days must be greater than 0".to_string()));
+        return Err(ApiError::BadRequest(
+            "days must be greater than 0".to_string(),
+        ));
     }
     let dock_id = query.dock_id.as_deref();
 
-    let snapshots = state.storage_snapshot_repo.query_trend(days, dock_id).await?;
+    let snapshots = state
+        .storage_snapshot_repo
+        .query_trend(days, dock_id)
+        .await?;
 
     let mut points: Vec<StorageTrendPoint> = Vec::with_capacity(snapshots.len());
     let mut prev: Option<&repoharbor_core::models::StorageSnapshot> = None;
@@ -387,22 +449,27 @@ pub async fn get_storage_trend(
             Some(prev_snap) => {
                 let prev_total = prev_snap.dock_path_size + prev_snap.sync_items_size;
 
-                let prev_date = chrono::NaiveDate::parse_from_str(&prev_snap.snapshot_date, "%Y-%m-%d").ok();
-                let curr_date = chrono::NaiveDate::parse_from_str(&snap.snapshot_date, "%Y-%m-%d").ok();
+                let prev_date =
+                    chrono::NaiveDate::parse_from_str(&prev_snap.snapshot_date, "%Y-%m-%d").ok();
+                let curr_date =
+                    chrono::NaiveDate::parse_from_str(&snap.snapshot_date, "%Y-%m-%d").ok();
 
                 match (prev_date, curr_date) {
                     (Some(p), Some(c)) => {
                         let diff = c - p;
-                        if diff.num_hours() > 36 {
-                            (None, false, None)
-                        } else if prev_total == 0 {
+                        if diff.num_hours() > 36 || prev_total == 0 {
                             (None, false, None)
                         } else {
-                            let rate = ((total_size as f64 - prev_total as f64) / prev_total as f64) * 100.0;
+                            let rate = ((total_size as f64 - prev_total as f64)
+                                / prev_total as f64)
+                                * 100.0;
                             let anom = rate.abs() > 10.0;
                             let atype = if anom {
-                                if rate > 0.0 { Some("growth".to_string()) }
-                                else { Some("shrink".to_string()) }
+                                if rate > 0.0 {
+                                    Some("growth".to_string())
+                                } else {
+                                    Some("shrink".to_string())
+                                }
                             } else {
                                 None
                             };
@@ -454,7 +521,10 @@ pub async fn get_storage_by_platform(
     Query(query): Query<StorageByPlatformQuery>,
 ) -> Result<Json<Vec<StorageByPlatformItem>>, ApiError> {
     let dock_id = query.dock_id.as_deref();
-    let rows = state.sync_item_repo.get_storage_by_platform(dock_id).await?;
+    let rows = state
+        .sync_item_repo
+        .get_storage_by_platform(dock_id)
+        .await?;
 
     let items: Vec<StorageByPlatformItem> = rows
         .into_iter()
@@ -498,7 +568,9 @@ pub async fn get_storage_top_repos(
     let limit = match query.limit.as_deref() {
         None => 10,
         Some(s) => {
-            let parsed = s.parse::<u32>().map_err(|_| ApiError::BadRequest("limit must be a non-negative integer".to_string()))?;
+            let parsed = s.parse::<u32>().map_err(|_| {
+                ApiError::BadRequest("limit must be a non-negative integer".to_string())
+            })?;
             match parsed {
                 0 => 0,
                 20 => 20,
@@ -510,7 +582,10 @@ pub async fn get_storage_top_repos(
     };
 
     let dock_id = query.dock_id.as_deref();
-    let rows = state.sync_item_repo.get_storage_top_repos(dock_id, limit).await?;
+    let rows = state
+        .sync_item_repo
+        .get_storage_top_repos(dock_id, limit)
+        .await?;
 
     let items: Vec<StorageTopRepoItem> = rows
         .into_iter()
@@ -647,10 +722,7 @@ pub async fn get_storage_analysis(
             Ok(Json(serde_json::to_value(items).unwrap()))
         }
         _ => {
-            let breakdown = state
-                .sync_item_repo
-                .get_storage_breakdown(dock_id)
-                .await?;
+            let breakdown = state.sync_item_repo.get_storage_breakdown(dock_id).await?;
             let global = StorageAnalysisGlobal {
                 total_size: breakdown.total_size,
                 source_size: breakdown.source_size,

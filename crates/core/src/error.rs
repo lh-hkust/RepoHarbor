@@ -12,9 +12,7 @@ pub enum SyncError {
     #[error("git error: {0}")]
     GitError(String),
     #[error("API rate limit exceeded{}", reset_at.as_ref().map(|t| format!(", resets at {}", t.to_rfc3339())).unwrap_or_default())]
-    ApiRateLimit {
-        reset_at: Option<DateTime<Utc>>,
-    },
+    ApiRateLimit { reset_at: Option<DateTime<Utc>> },
     #[error("disk space insufficient: required {required_space} bytes, available {available_space} bytes")]
     DiskSpace {
         required_space: u64,
@@ -32,17 +30,37 @@ struct ClassifyRule {
 
 const CLASSIFY_RULES: &[ClassifyRule] = &[
     ClassifyRule {
-        matches: &["could not resolve host", "connection refused", "connection timeout", "operation timeout", "connect tunnel failed", "failed to connect", "ssl certificate"],
+        matches: &[
+            "could not resolve host",
+            "connection refused",
+            "connection timeout",
+            "operation timeout",
+            "connect tunnel failed",
+            "failed to connect",
+            "ssl certificate",
+        ],
         excludes: &["lock timeout", "acquire timeout"],
         category: SyncError::Network(String::new()),
     },
     ClassifyRule {
-        matches: &["401", "403", "authentication failed", "not authorized", "invalid username or token"],
+        matches: &[
+            "401",
+            "403",
+            "authentication failed",
+            "not authorized",
+            "invalid username or token",
+        ],
         excludes: &["rate limit", "secondary rate limit", "x-ratelimit"],
         category: SyncError::Auth(String::new()),
     },
     ClassifyRule {
-        matches: &["repository not found", "repository unavailable", "remote: repository not found", "could not find repository", "404 not found"],
+        matches: &[
+            "repository not found",
+            "repository unavailable",
+            "remote: repository not found",
+            "could not find repository",
+            "404 not found",
+        ],
         excludes: &["branch", "path", "reference"],
         category: SyncError::NotFound(String::new()),
     },
@@ -52,9 +70,17 @@ const CLASSIFY_RULES: &[ClassifyRule] = &[
         category: SyncError::ApiRateLimit { reset_at: None },
     },
     ClassifyRule {
-        matches: &["no space left on device", "disk full", "insufficient disk space", "write error: no space"],
+        matches: &[
+            "no space left on device",
+            "disk full",
+            "insufficient disk space",
+            "write error: no space",
+        ],
         excludes: &[],
-        category: SyncError::DiskSpace { required_space: 0, available_space: 0 },
+        category: SyncError::DiskSpace {
+            required_space: 0,
+            available_space: 0,
+        },
     },
 ];
 
@@ -76,9 +102,13 @@ impl SyncError {
 
         for rule in CLASSIFY_RULES {
             let matched = rule.matches.iter().any(|p| lower.contains(p));
-            if !matched { continue; }
+            if !matched {
+                continue;
+            }
             let excluded = rule.excludes.iter().any(|p| lower.contains(p));
-            if excluded { continue; }
+            if excluded {
+                continue;
+            }
             return Self::clone_with_message(&rule.category, stderr);
         }
 
@@ -94,8 +124,13 @@ impl SyncError {
             Self::Network(_) => Self::Network(msg.to_string()),
             Self::Auth(_) => Self::Auth(msg.to_string()),
             Self::NotFound(_) => Self::NotFound(msg.to_string()),
-            Self::ApiRateLimit { reset_at } => Self::ApiRateLimit { reset_at: *reset_at },
-            Self::DiskSpace { required_space, available_space } => Self::DiskSpace {
+            Self::ApiRateLimit { reset_at } => Self::ApiRateLimit {
+                reset_at: *reset_at,
+            },
+            Self::DiskSpace {
+                required_space,
+                available_space,
+            } => Self::DiskSpace {
                 required_space: *required_space,
                 available_space: *available_space,
             },
