@@ -621,7 +621,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
         {selectedRepoObj && (
           <>
             <Box onClick={handleCloseDrawer} sx={{ position: 'fixed', inset: 0, bgcolor: 'rgba(0,0,0,0.5)', zIndex: 1200 }} />
-            <Box sx={{ position: 'fixed', top: 0, right: 0, bottom: 0, width: { xs: '100%', sm: 560 }, maxWidth: '40vw', bgcolor: 'background.paper', boxShadow: 3, display: 'flex', flexDirection: 'column', zIndex: 1200 }} role="dialog" aria-modal="true" aria-label={selectedRepoObj.repo}>
+            <Box sx={{ position: 'fixed', top: 0, right: 0, bottom: 0, width: { xs: '100%', sm: 560 }, bgcolor: 'background.paper', boxShadow: 3, display: 'flex', flexDirection: 'column', zIndex: 1200 }} role="dialog" aria-modal="true" aria-label={selectedRepoObj.repo}>
               <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', p: 3, borderBottom: 1, borderColor: 'divider' }}>
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
                   <Typography variant="h4">{selectedRepoObj.repo}</Typography>
@@ -669,7 +669,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                   </Box>
                 ) : (
                   <>
-                  <Box sx={{ display: 'flex', gap: 1, px: 2, pb: 1, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <Box sx={{ display: 'flex', gap: 1, px: 3, pb: 1.5, flexWrap: 'wrap', alignItems: 'center' }}>
                     <Button
                       size="small"
                       variant="outlined"
@@ -765,7 +765,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                 )}
 
                 {selectedSyncItem && syncTasks.length > 0 && (
-                  <Box sx={{ mt: 2, px: 2 }}>
+                  <Box sx={{ mt: 2, px: 3 }}>
                     <Typography variant="overline" sx={{ color: 'text.disabled', mb: 0.5, display: 'block' }}>
                       {t('taskHistory')}
                     </Typography>

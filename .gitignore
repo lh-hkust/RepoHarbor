@@ -43,3 +43,6 @@ Thumbs.db
 # Server runtime logs
 server_stdout*.txt
 server_stderr*.txt
+
+# temp
+.screenshot
