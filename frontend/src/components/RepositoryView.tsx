@@ -621,8 +621,8 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
         {selectedRepoObj && (
           <>
             <Box onClick={handleCloseDrawer} sx={{ position: 'fixed', inset: 0, bgcolor: 'rgba(0,0,0,0.5)', zIndex: 1200 }} />
-            <Box sx={{ position: 'fixed', top: 0, right: 0, bottom: 0, width: { xs: '100%', sm: 480 }, bgcolor: 'background.paper', boxShadow: 3, display: 'flex', flexDirection: 'column', zIndex: 1200 }} role="dialog" aria-modal="true" aria-label={selectedRepoObj.repo}>
-              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', p: 2, borderBottom: 1, borderColor: 'divider' }}>
+            <Box sx={{ position: 'fixed', top: 0, right: 0, bottom: 0, width: { xs: '100%', sm: 560 }, maxWidth: '40vw', bgcolor: 'background.paper', boxShadow: 3, display: 'flex', flexDirection: 'column', zIndex: 1200 }} role="dialog" aria-modal="true" aria-label={selectedRepoObj.repo}>
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', p: 3, borderBottom: 1, borderColor: 'divider' }}>
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
                   <Typography variant="h4">{selectedRepoObj.repo}</Typography>
                   <InteractiveUrl url={selectedRepoObj.url} />
@@ -633,7 +633,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                 </Box>
               </Box>
 
-              <Box sx={{ flex: 1, overflowY: 'auto', p: 2 }}>
+              <Box sx={{ flex: 1, overflowY: 'auto', p: 3 }}>
                 <Box sx={{ mb: 2 }}>
                   <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('basicInfo')}</Typography>
                   <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
