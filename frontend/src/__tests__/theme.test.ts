@@ -22,16 +22,22 @@ describe('createAppTheme', () => {
     expect(theme.shape.borderRadius).toBe(6);
   });
 
-  it('should set fontSize based on the fontSize parameter', () => {
-    expect(createAppTheme('light', 'small').typography.fontSize).toBe(14);
-    expect(createAppTheme('light', 'base').typography.fontSize).toBe(16);
-    expect(createAppTheme('light', 'large').typography.fontSize).toBe(18);
+  it('should set root font-size based on the fontSize parameter', () => {
+    const smallTheme = createAppTheme('light', 'small');
+    const baseTheme = createAppTheme('light', 'base');
+    const largeTheme = createAppTheme('light', 'large');
+    const smallHtml = (smallTheme.components?.MuiCssBaseline?.styleOverrides as any)?.html;
+    const baseHtml = (baseTheme.components?.MuiCssBaseline?.styleOverrides as any)?.html;
+    const largeHtml = (largeTheme.components?.MuiCssBaseline?.styleOverrides as any)?.html;
+    expect(smallHtml.fontSize).toContain('clamp(12px');
+    expect(baseHtml.fontSize).toContain('clamp(15px');
+    expect(largeHtml.fontSize).toContain('clamp(18px');
   });
 
   it('should have custom palette with surface2', () => {
     const lightTheme = createAppTheme('light', 'base');
     const darkTheme = createAppTheme('dark', 'base');
-    expect((lightTheme.palette as any).custom.surface2).toBe('#f0f0f0');
-    expect((darkTheme.palette as any).custom.surface2).toBe('#2a2a2a');
+    expect((lightTheme.palette as any).custom.surface2).toBe('#f4f4f5');
+    expect((darkTheme.palette as any).custom.surface2).toBe('#161618');
   });
 });
