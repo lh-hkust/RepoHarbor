@@ -74,8 +74,8 @@ export function TaskHistoryView() {
 
       <Box sx={{ display: 'flex', gap: 2, mb: 2, alignItems: 'flex-end', flexWrap: 'wrap' }}>
         <FormControl size="small" sx={{ minWidth: 120 }}>
-          <InputLabel>状态</InputLabel>
-          <Select label="状态" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+          <InputLabel>{t('status')}</InputLabel>
+          <Select label={t('status')} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
             <MenuItem value="">{t('allStatuses')}</MenuItem>
             <MenuItem value="success">{t('statusSuccess')}</MenuItem>
             <MenuItem value="failed">{t('statusFailed')}</MenuItem>
@@ -86,15 +86,15 @@ export function TaskHistoryView() {
           </Select>
         </FormControl>
         <FormControl size="small" sx={{ minWidth: 120 }}>
-          <InputLabel>错误分类</InputLabel>
-          <Select label="错误分类" value={errorCategoryFilter} onChange={(e) => setErrorCategoryFilter(e.target.value)}>
+          <InputLabel>{t('errorCategory')}</InputLabel>
+          <Select label={t('errorCategory')} value={errorCategoryFilter} onChange={(e) => setErrorCategoryFilter(e.target.value)}>
             <MenuItem value="">{t('allErrorCategories')}</MenuItem>
             {ERROR_CATEGORIES.filter(c => c).map(c => <MenuItem key={c} value={c}>{c}</MenuItem>)}
           </Select>
         </FormControl>
         <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-end' }}>
-          <TextField type="date" size="small" label="开始时间" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
-          <TextField type="date" size="small" label="结束时间" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+          <TextField type="date" size="small" label={t('dateFrom')} value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
+          <TextField type="date" size="small" label={t('dateTo')} value={dateTo} onChange={(e) => setDateTo(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
         </Box>
       </Box>
 
