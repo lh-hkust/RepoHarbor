@@ -57,7 +57,7 @@ export function DashboardView() {
   return (
     <Box>
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 3 }}>
-        <Typography variant="h4">{t('dashboardTitle')}</Typography>
+        <Typography variant="h1">{t('dashboardTitle')}</Typography>
         <IconButton onClick={fetchData}><RefreshIcon /></IconButton>
       </Box>
 
@@ -89,7 +89,7 @@ export function DashboardView() {
       </Box>
 
       <Box sx={{ mb: 3 }}>
-        <Typography variant="h6">{t('dashboardRecentTasks')}</Typography>
+        <Typography variant="h2">{t('dashboardRecentTasks')}</Typography>
         {data.recent_tasks.length === 0 ? (
           <Typography variant="body2" color="text.secondary">{t('dashboardNoTasks')}</Typography>
         ) : (
@@ -107,12 +107,12 @@ export function DashboardView() {
 
       <Card sx={{ cursor: 'pointer', mb: 3 }} onClick={() => navigate('/storage-stats')}>
         <CardContent>
-          <Typography variant="h6">{t('dashboardStorage')}</Typography>
+          <Typography variant="h2">{t('dashboardStorage')}</Typography>
           {data.storage_summary.total_size === 0 ? (
             <Typography variant="body2" color="text.secondary">{t('dashboardNoStorage')}</Typography>
           ) : (
             <Box>
-              <Typography variant="h5">{formatSize(data.storage_summary.total_size)}</Typography>
+              <Typography variant="h3">{formatSize(data.storage_summary.total_size)}</Typography>
               {data.storage_summary.per_platform.map(p => (
                 <Box key={p.platform} sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
                   <Typography variant="caption">{p.platform}</Typography>

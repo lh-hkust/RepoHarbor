@@ -286,7 +286,7 @@ function OverviewTab({
                   </PieChart>
                 )}
                 <Box sx={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', textAlign: 'center' }}>
-                  <Typography variant="h4" color={overallUsedPercent > 90 ? 'error.main' : overallUsedPercent > 75 ? 'warning.main' : 'primary.main'}>{Math.round(overallUsedPercent)}%</Typography>
+                  <Typography variant="h3" color={overallUsedPercent > 90 ? 'error.main' : overallUsedPercent > 75 ? 'warning.main' : 'primary.main'}>{Math.round(overallUsedPercent)}%</Typography>
                   <Typography variant="caption" color="text.secondary">{t('storageUsed')}</Typography>
                 </Box>
               </Box>
@@ -317,7 +317,7 @@ function OverviewTab({
                 <StatIcon type="dock" />
                 <Box>
                   <Typography variant="caption" color="text.secondary">{t('storageTotalDocks')}</Typography>
-                  <Typography variant="h6">{stats.total_docks}</Typography>
+                  <Typography variant="h3">{stats.total_docks}</Typography>
                 </Box>
               </CardContent>
             </Card>
@@ -326,7 +326,7 @@ function OverviewTab({
                 <StatIcon type="repos" />
                 <Box>
                   <Typography variant="caption" color="text.secondary">{t('storageTotalRepos')}</Typography>
-                  <Typography variant="h6">{overview?.total_repos ?? stats.total_repos}</Typography>
+                  <Typography variant="h3">{overview?.total_repos ?? stats.total_repos}</Typography>
                 </Box>
               </CardContent>
             </Card>
@@ -335,7 +335,7 @@ function OverviewTab({
                 <StatIcon type="sync" />
                 <Box>
                   <Typography variant="caption" color="text.secondary">{t('storageTotalSyncItems')}</Typography>
-                  <Typography variant="h6">{stats.total_sync_items}</Typography>
+                  <Typography variant="h3">{stats.total_sync_items}</Typography>
                 </Box>
               </CardContent>
             </Card>
@@ -344,7 +344,7 @@ function OverviewTab({
                 <StatIcon type="size" />
                 <Box>
                   <Typography variant="caption" color="text.secondary">{t('storageTotalSize')}</Typography>
-                  <Typography variant="h6">{formatSize(stats.dock_path_size.total_size)}</Typography>
+                  <Typography variant="h3">{formatSize(stats.dock_path_size.total_size)}</Typography>
                 </Box>
               </CardContent>
             </Card>
@@ -353,7 +353,7 @@ function OverviewTab({
                 <StatIcon type="cache" />
                 <Box>
                   <Typography variant="caption" color="text.secondary">{t('storageCacheSize')}</Typography>
-                  <Typography variant="h6">{formatSize(stats.cache_size)}</Typography>
+                  <Typography variant="h3">{formatSize(stats.cache_size)}</Typography>
                 </Box>
               </CardContent>
             </Card>
@@ -362,7 +362,7 @@ function OverviewTab({
                 <StatIcon type="size" />
                 <Box>
                   <Typography variant="caption" color="text.secondary">{t('storageProgramData')}</Typography>
-                  <Typography variant="h6">{formatSize(overview?.program_data_size ?? 0)}</Typography>
+                  <Typography variant="h3">{formatSize(overview?.program_data_size ?? 0)}</Typography>
                 </Box>
               </CardContent>
             </Card>
@@ -377,7 +377,7 @@ function OverviewTab({
               <Box component="span" sx={{ width: 8, height: 8, borderRadius: '50%', display: 'inline-block', bgcolor: theme.colors[0] }} />
               <Typography variant="body2">{t('sourceSize')}</Typography>
             </Box>
-            <Typography variant="h6">{formatSize(stats.sync_items_size.source_size)}</Typography>
+            <Typography variant="h3">{formatSize(stats.sync_items_size.source_size)}</Typography>
             <Typography variant="caption" color="text.secondary">{t('storageSourceCount')}: {stats.sync_items_size.source_count}</Typography>
           </CardContent>
         </Card>
@@ -387,7 +387,7 @@ function OverviewTab({
               <Box component="span" sx={{ width: 8, height: 8, borderRadius: '50%', display: 'inline-block', bgcolor: theme.colors[1] }} />
               <Typography variant="body2">{t('releaseSize')}</Typography>
             </Box>
-            <Typography variant="h6">{formatSize(stats.sync_items_size.release_size)}</Typography>
+            <Typography variant="h3">{formatSize(stats.sync_items_size.release_size)}</Typography>
             <Typography variant="caption" color="text.secondary">{t('storageReleaseCount')}: {stats.sync_items_size.release_count}</Typography>
           </CardContent>
         </Card>
@@ -1188,7 +1188,7 @@ export function StorageStatsView() {
   return (
     <Box>
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
-        <Typography variant="h5">{t('storageStatsTitle')}</Typography>
+        <Typography variant="h1">{t('storageStatsTitle')}</Typography>
         <Button
           size="small"
           startIcon={<CameraAltIcon />}

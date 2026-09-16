@@ -1,13 +1,21 @@
-import { createTheme, alpha } from '@mui/material/styles';
+import { createTheme, alpha, type Theme } from '@mui/material/styles';
+import '@fontsource/inter/400.css';
+import '@fontsource/inter/500.css';
+import '@fontsource/inter/600.css';
+import '@fontsource/inter/700.css';
 
 declare module '@mui/material/styles' {
   interface Palette {
     custom: {
+      surface1: string;
       surface2: string;
       surface3: string;
       textTertiary: string;
       borderSubtle: string;
+      border: string;
       borderStrong: string;
+      accentSubtle: string;
+      accentText: string;
       successSubtle: string;
       dangerSubtle: string;
       warningSubtle: string;
@@ -15,11 +23,15 @@ declare module '@mui/material/styles' {
   }
   interface PaletteOptions {
     custom: {
+      surface1: string;
       surface2: string;
       surface3: string;
       textTertiary: string;
       borderSubtle: string;
+      border: string;
       borderStrong: string;
+      accentSubtle: string;
+      accentText: string;
       successSubtle: string;
       dangerSubtle: string;
       warningSubtle: string;
@@ -33,52 +45,267 @@ declare module '@mui/material/styles' {
   }
 }
 
+const ACCENT = '#5e6ad2';
+const ACCENT_HOVER = '#6b78de';
+const ACCENT_TEXT_DARK = '#a4adff';
+const ACCENT_TEXT_LIGHT = '#4f5bc7';
+
 const fontSizeMap = {
-  small: 14,
-  base: 16,
-  large: 18,
+  small: 12,
+  base: 14,
+  large: 16,
 } as const;
 
 export type ColorMode = 'light' | 'dark';
 export type FontSize = 'small' | 'base' | 'large';
 
-export function createAppTheme(colorMode: ColorMode, fontSize: FontSize) {
+export function createAppTheme(colorMode: ColorMode, fontSize: FontSize): Theme {
+  const isDark = colorMode === 'dark';
+
   return createTheme({
     palette: {
       mode: colorMode,
-      primary: { main: '#1976d2' },
+      primary: {
+        main: ACCENT,
+        dark: isDark ? ACCENT_HOVER : '#4f5bc7',
+        light: isDark ? ACCENT_TEXT_DARK : ACCENT_HOVER,
+        contrastText: '#ffffff',
+      },
       secondary: { main: '#dc004e' },
-      ...(colorMode === 'light'
+      success: { main: '#4cb782', contrastText: '#fff' },
+      error: { main: '#e5484d', contrastText: '#fff' },
+      warning: { main: '#f5a623' },
+      info: { main: ACCENT },
+      ...(isDark
         ? {
-            background: { default: '#f5f5f5', paper: '#ffffff' },
-            text: { primary: 'rgba(0, 0, 0, 0.87)', secondary: 'rgba(0, 0, 0, 0.6)' },
+            background: { default: '#08090a', paper: '#0f0f10' },
+            text: {
+              primary: '#f7f7f7',
+              secondary: '#9b9b9b',
+              disabled: '#5e5e5e',
+            },
+            divider: '#232327',
           }
         : {
-            background: { default: '#1a1a1a', paper: '#242424' },
-            text: { primary: 'rgba(255, 255, 255, 0.87)', secondary: 'rgba(255, 255, 255, 0.6)' },
+            background: { default: '#ffffff', paper: '#fafafa' },
+            text: {
+              primary: '#1a1a1a',
+              secondary: '#6b6b6b',
+              disabled: '#9b9b9b',
+            },
+            divider: '#e4e4e7',
           }),
       custom: {
-        surface2: colorMode === 'light' ? '#f0f0f0' : '#2a2a2a',
-        surface3: colorMode === 'light' ? '#e0e0e0' : '#333333',
-        textTertiary: colorMode === 'light' ? 'rgba(0, 0, 0, 0.38)' : 'rgba(255, 255, 255, 0.38)',
-        borderSubtle: colorMode === 'light' ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.08)',
-        borderStrong: colorMode === 'light' ? 'rgba(0, 0, 0, 0.2)' : 'rgba(255, 255, 255, 0.2)',
-        successSubtle: alpha(colorMode === 'light' ? '#2e7d32' : '#66bb6a', 0.12),
-        dangerSubtle: alpha(colorMode === 'light' ? '#c62828' : '#ef5350', 0.12),
-        warningSubtle: alpha(colorMode === 'light' ? '#ed6c02' : '#ff9800', 0.12),
+        surface1: isDark ? '#0f0f10' : '#fafafa',
+        surface2: isDark ? '#161618' : '#f4f4f5',
+        surface3: isDark ? '#1c1c20' : '#e8e8ea',
+        textTertiary: isDark ? '#5e5e5e' : '#9b9b9b',
+        borderSubtle: isDark ? '#1a1a1d' : '#f0f0f1',
+        border: isDark ? '#232327' : '#e4e4e7',
+        borderStrong: isDark ? '#333338' : '#d4d4d8',
+        accentSubtle: isDark
+          ? 'rgba(94, 106, 210, 0.12)'
+          : 'rgba(94, 106, 210, 0.08)',
+        accentText: isDark ? ACCENT_TEXT_DARK : ACCENT_TEXT_LIGHT,
+        successSubtle: isDark
+          ? 'rgba(76, 183, 130, 0.12)'
+          : 'rgba(76, 183, 130, 0.08)',
+        dangerSubtle: isDark
+          ? 'rgba(229, 72, 77, 0.12)'
+          : 'rgba(229, 72, 77, 0.08)',
+        warningSubtle: isDark
+          ? 'rgba(245, 166, 35, 0.12)'
+          : 'rgba(245, 166, 35, 0.08)',
       },
     },
     spacing: 4,
     shape: { borderRadius: 6 },
     typography: {
       fontSize: fontSizeMap[fontSize],
-      fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
-      fontMono: '"Cascadia Code", "Fira Code", "JetBrains Mono", Consolas, monospace',
+      fontFamily:
+        "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif",
+      fontMono:
+        "'Geist Mono', 'JetBrains Mono', 'Fira Code', Consolas, monospace",
+      fontWeightLight: 400,
+      fontWeightRegular: 400,
+      fontWeightMedium: 500,
+      fontWeightBold: 700,
+      h1: { fontSize: '24px', fontWeight: 700, letterSpacing: '-0.02em' },
+      h2: { fontSize: '20px', fontWeight: 600, letterSpacing: '-0.02em' },
+      h3: { fontSize: '18px', fontWeight: 600, letterSpacing: '-0.01em' },
+      h4: { fontSize: '16px', fontWeight: 600 },
+      h5: { fontSize: '15px', fontWeight: 600 },
+      h6: { fontSize: '15px', fontWeight: 700, letterSpacing: '-0.02em' },
+      subtitle1: { fontSize: '15px', fontWeight: 600 },
+      subtitle2: { fontSize: '13px', fontWeight: 600 },
+      body1: { fontSize: '14px', fontWeight: 400 },
+      body2: { fontSize: '13px', fontWeight: 400 },
+      caption: { fontSize: '11px', fontWeight: 400 },
+      overline: {
+        fontSize: '11px',
+        fontWeight: 500,
+        textTransform: 'uppercase',
+        letterSpacing: '0.04em',
+      },
+      button: { fontSize: '13px', fontWeight: 500, textTransform: 'none' },
     },
     components: {
-      MuiButton: { defaultProps: { disableElevation: true } },
-      MuiDialog: { defaultProps: { maxWidth: 'sm', fullWidth: true } },
-      MuiTextField: { defaultProps: { size: 'small', fullWidth: true } },
+      MuiCssBaseline: {
+        styleOverrides: {
+          html: { height: '100%' },
+          body: {
+            height: '100%',
+            WebkitFontSmoothing: 'antialiased',
+            MozOsxFontSmoothing: 'grayscale',
+          },
+          '#root': { height: '100%' },
+          '::-webkit-scrollbar': { width: '6px', height: '6px' },
+          '::-webkit-scrollbar-track': { background: 'transparent' },
+          '::-webkit-scrollbar-thumb': {
+            background: isDark ? '#333338' : '#d4d4d8',
+            borderRadius: '99px',
+          },
+          '::-webkit-scrollbar-thumb:hover': {
+            background: isDark ? '#5e5e5e' : '#9b9b9b',
+          },
+        },
+      },
+      MuiButton: {
+        defaultProps: { disableElevation: true },
+        styleOverrides: {
+          root: {
+            borderRadius: 6,
+            textTransform: 'none',
+            fontSize: '13px',
+            fontWeight: 500,
+          },
+        },
+      },
+      MuiCard: {
+        styleOverrides: {
+          root: {
+            borderRadius: 6,
+            border: `1px solid ${isDark ? '#232327' : '#e4e4e7'}`,
+            transition: 'border-color 120ms ease, background-color 120ms ease, transform 120ms ease',
+            '&:hover': {
+              backgroundColor: isDark ? '#161618' : '#f4f4f5',
+              borderColor: isDark ? '#333338' : '#d4d4d8',
+              transform: 'translateY(-1px)',
+            },
+          },
+        },
+      },
+      MuiCardContent: {
+        styleOverrides: {
+          root: { padding: '16px', '&:last-child': { paddingBottom: '16px' } },
+        },
+      },
+      MuiOutlinedInput: {
+        styleOverrides: {
+          root: {
+            borderRadius: 6,
+            backgroundColor: isDark ? '#0f0f10' : '#fafafa',
+            fontSize: '13px',
+            '& .MuiOutlinedInput-notchedOutline': {
+              borderColor: isDark ? '#232327' : '#e4e4e7',
+            },
+            '&:hover .MuiOutlinedInput-notchedOutline': {
+              borderColor: isDark ? '#333338' : '#d4d4d8',
+            },
+            '&.Mui-focused .MuiOutlinedInput-notchedOutline': {
+              borderColor: ACCENT,
+              borderWidth: 1,
+              boxShadow: `0 0 0 3px ${alpha(ACCENT, isDark ? 0.12 : 0.08)}`,
+            },
+          },
+        },
+      },
+      MuiChip: {
+        styleOverrides: {
+          root: {
+            borderRadius: 99,
+            fontSize: '11px',
+            fontWeight: 500,
+            height: 'auto',
+            padding: '2px 8px',
+          },
+        },
+      },
+      MuiListItemButton: {
+        styleOverrides: {
+          root: {
+            borderRadius: 6,
+            fontSize: '13px',
+            fontWeight: 500,
+            color: isDark ? '#9b9b9b' : '#6b6b6b',
+            '&:hover': {
+              backgroundColor: isDark ? '#161618' : '#f4f4f5',
+              color: isDark ? '#f7f7f7' : '#1a1a1a',
+            },
+            '&.active, &.Mui-selected': {
+              backgroundColor: isDark
+                ? 'rgba(94, 106, 210, 0.12)'
+                : 'rgba(94, 106, 210, 0.08)',
+              color: isDark ? ACCENT_TEXT_DARK : ACCENT_TEXT_LIGHT,
+            },
+          },
+        },
+      },
+      MuiTableCell: {
+        styleOverrides: {
+          root: {
+            fontSize: '13px',
+            padding: '12px',
+            borderBottom: `1px solid ${isDark ? '#1a1a1d' : '#f0f0f1'}`,
+          },
+          head: {
+            fontSize: '11px',
+            fontWeight: 500,
+            textTransform: 'uppercase',
+            letterSpacing: '0.04em',
+            color: isDark ? '#5e5e5e' : '#9b9b9b',
+            borderBottom: `1px solid ${isDark ? '#232327' : '#e4e4e7'}`,
+          },
+        },
+      },
+      MuiDrawer: {
+        styleOverrides: {
+          paper: {
+            backgroundColor: isDark ? '#0f0f10' : '#fafafa',
+            borderRight: `1px solid ${isDark ? '#232327' : '#e4e4e7'}`,
+          },
+        },
+      },
+      MuiPaper: {
+        styleOverrides: {
+          root: { borderRadius: 6 },
+        },
+      },
+      MuiDialog: {
+        defaultProps: { maxWidth: 'sm', fullWidth: true },
+        styleOverrides: {
+          paper: {
+            borderRadius: 6,
+            border: `1px solid ${isDark ? '#232327' : '#e4e4e7'}`,
+          },
+        },
+      },
+      MuiTextField: {
+        defaultProps: { size: 'small', fullWidth: true },
+      },
+      MuiTooltip: {
+        styleOverrides: {
+          tooltip: {
+            fontSize: '11px',
+            borderRadius: 6,
+          },
+        },
+      },
+      MuiLinearProgress: {
+        styleOverrides: {
+          root: { borderRadius: 99, height: 3 },
+        },
+      },
     },
   });
 }
