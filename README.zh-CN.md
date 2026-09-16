@@ -40,7 +40,7 @@ GitHub 是仓库的海洋，RepoHarbor 是你本地的港湾——用**渡口**�
 
 1. 从 [Releases](../../releases) 下载（或[从源码构建](docs/contributing/build-from-source.md)）
 2. 运行可执行文件
-3. 打开 `http://localhost:8080`
+3. 打开 `http://localhost:8427`
 
 ### Windows 安装器
 
@@ -49,7 +49,7 @@ Windows 安装向导（`*-setup.exe`）提供：
 - **Per-user 安装** — 无需 UAC 弹窗，安装到 `%LOCALAPPDATA%\Programs\RepoHarbor`
 - **路径记忆** — 升级安装自动复用上次安装路径
 - **安装模式自动判断** — 自动检测全新安装或升级安装
-- **端口冲突检测** — 安装前检测 8080 端口是否被占用
+- **端口冲突检测** — 安装前检测 8427 端口是否被占用
 - **安装完成选项** — "立即运行 RepoHarbor"和"查看说明文档"复选框
 
 → 详见 [快速开始指南](docs/tutorials/getting-started.md)

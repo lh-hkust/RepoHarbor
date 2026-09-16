@@ -11,7 +11,7 @@
 
 #### Scenario: 直接访问页面 URL
 
-- **WHEN** 用户在浏览器地址栏输入 `http://localhost:8080/#/tasks`
+- **WHEN** 用户在浏览器地址栏输入 `http://localhost:8427/#/tasks`
 - **THEN** 应用直接加载任务历史页
 - **AND** 侧边栏高亮任务历史导航项
 
@@ -45,7 +45,7 @@
 
 #### Scenario: 直接访问 tab URL
 
-- **WHEN** 用户在浏览器地址栏输入 `http://localhost:8080/#/storage-stats/ranking`
+- **WHEN** 用户在浏览器地址栏输入 `http://localhost:8427/#/storage-stats/ranking`
 - **THEN** 应用直接加载存储统计页的排行 tab
 
 #### Scenario: 无效 tab 路径回退
@@ -82,7 +82,7 @@
 
 #### Scenario: 访问根路径重定向到 Dashboard
 
-- **WHEN** 用户访问 `http://localhost:8080/` 或 `http://localhost:8080/#/`
+- **WHEN** 用户访问 `http://localhost:8427/` 或 `http://localhost:8427/#/`
 - **AND** 默认入口设置为 dashboard（默认值）
 - **THEN** 浏览器重定向到 `/#/dashboard`
 
@@ -112,7 +112,7 @@
 #### Scenario: 生产模式静态文件路由
 
 - **WHEN** 用户通过嵌入二进制的静态文件访问应用
-- **AND** 直接访问 `http://localhost:8080/#/tasks`
+- **AND** 直接访问 `http://localhost:8427/#/tasks`
 - **THEN** 应用正常加载任务历史页
 
 #### Scenario: 页面刷新后状态保持

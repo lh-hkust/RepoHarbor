@@ -208,9 +208,9 @@ begin
       end;
     end;
   end;
-  if not IsPortAvailable(8080) then
+  if not IsPortAvailable(8427) then
   begin
-    if MsgBox('端口 8080 已被占用。' + #13#10 + #13#10 +
+    if MsgBox('端口 8427 已被占用。' + #13#10 + #13#10 +
               '点击"是"继续安装（安装后请通过 Web UI 修改端口），' + #13#10 +
               '点击"否"取消安装。',
               mbConfirmation, MB_YESNO) = IDNO then

@@ -1,0 +1,24 @@
+#!/bin/sh
+# pre-commit hook: formatting and lint checks
+set -e
+
+echo "Running pre-commit checks..."
+
+if command -v cargo >/dev/null 2>&1; then
+    cargo fmt --check
+    if [ $? -ne 0 ]; then
+        echo "ERROR: cargo fmt --check failed. Run 'cargo fmt' to fix." >&2
+        exit 1
+    fi
+fi
+
+if command -v cargo >/dev/null 2>&1; then
+    cargo clippy -- -D warnings 2>/dev/null
+    if [ $? -ne 0 ]; then
+        echo "ERROR: cargo clippy found issues. Fix warnings before committing." >&2
+        exit 1
+    fi
+fi
+
+echo "Pre-commit checks passed."
+exit 0
