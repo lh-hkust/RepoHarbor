@@ -624,7 +624,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
             <Box sx={{ position: 'fixed', top: 0, right: 0, bottom: 0, width: { xs: '100%', sm: 480 }, bgcolor: 'background.paper', boxShadow: 3, display: 'flex', flexDirection: 'column', zIndex: 1200 }} role="dialog" aria-modal="true" aria-label={selectedRepoObj.repo}>
               <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', p: 2, borderBottom: 1, borderColor: 'divider' }}>
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-                  <Typography sx={{ fontWeight: 600 }}>{selectedRepoObj.repo}</Typography>
+                  <Typography variant="h4">{selectedRepoObj.repo}</Typography>
                   <InteractiveUrl url={selectedRepoObj.url} />
                 </Box>
                 <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
@@ -766,7 +766,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
 
                 {selectedSyncItem && syncTasks.length > 0 && (
                   <Box sx={{ mt: 2, px: 2 }}>
-                    <Typography variant="caption" sx={{ fontWeight: 600, color: 'text.disabled', textTransform: 'uppercase', letterSpacing: '0.04em', mb: 0.5, display: 'block' }}>
+                    <Typography variant="overline" sx={{ color: 'text.disabled', mb: 0.5, display: 'block' }}>
                       {t('taskHistory')}
                     </Typography>
                     {syncTasks.map(task => (

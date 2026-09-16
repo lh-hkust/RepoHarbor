@@ -498,7 +498,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   return (
     <>
       <Box sx={{ px: 3, py: 2, borderBottom: 1, borderColor: 'divider' }}>
-        <Typography variant="h6">{t('navSettings')}</Typography>
+        <Typography variant="h1">{t('navSettings')}</Typography>
       </Box>
 
       <Box sx={{ p: 3 }}>
@@ -675,7 +675,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               {docks.map(dock => (
                 <Box key={dock.id} sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 1, borderBottom: 1, borderColor: 'divider' }}>
                   <Box sx={{ flex: 1 }}>
-                    <Typography sx={{ fontWeight: 600 }}>{dock.name}</Typography>
+                    <Typography variant="h5">{dock.name}</Typography>
                     <Typography variant="body2" color="text.secondary">{dock.root_path}</Typography>
                     <Typography variant="body2" color="text.secondary">{dock.naming_strategy}</Typography>
                   </Box>
