@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Box, Typography, Select, MenuItem, TextField, Button, Alert, TableContainer, Table, TableHead, TableBody, TableRow, TableCell } from '@mui/material';
+import { Box, Typography, Select, MenuItem, TextField, Button, Alert, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, FormControl, InputLabel } from '@mui/material';
 import { api } from '../api';
 import { useConfig } from '../context/ConfigContext';
 import type { SyncTask } from '../domain';
@@ -72,22 +72,30 @@ export function TaskHistoryView() {
     <Box>
       <Typography variant="h1">{t('taskHistory')}</Typography>
 
-      <Box sx={{ display: 'flex', gap: 1, mb: 2, alignItems: 'center', flexWrap: 'wrap' }}>
-        <Select size="small" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-          <MenuItem value="">{t('allStatuses')}</MenuItem>
-          <MenuItem value="success">{t('statusSuccess')}</MenuItem>
-          <MenuItem value="failed">{t('statusFailed')}</MenuItem>
-          <MenuItem value="running">{t('statusRunning')}</MenuItem>
-          <MenuItem value="pending">{t('statusPending')}</MenuItem>
-          <MenuItem value="cancelled">{t('statusCancelled')}</MenuItem>
-          <MenuItem value="interrupted">{t('statusInterrupted')}</MenuItem>
-        </Select>
-        <Select size="small" value={errorCategoryFilter} onChange={(e) => setErrorCategoryFilter(e.target.value)}>
-          <MenuItem value="">{t('allErrorCategories')}</MenuItem>
-          {ERROR_CATEGORIES.filter(c => c).map(c => <MenuItem key={c} value={c}>{c}</MenuItem>)}
-        </Select>
-        <TextField type="date" size="small" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
-        <TextField type="date" size="small" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+      <Box sx={{ display: 'flex', gap: 2, mb: 2, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+        <FormControl size="small" sx={{ minWidth: 120 }}>
+          <InputLabel>状态</InputLabel>
+          <Select label="状态" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+            <MenuItem value="">{t('allStatuses')}</MenuItem>
+            <MenuItem value="success">{t('statusSuccess')}</MenuItem>
+            <MenuItem value="failed">{t('statusFailed')}</MenuItem>
+            <MenuItem value="running">{t('statusRunning')}</MenuItem>
+            <MenuItem value="pending">{t('statusPending')}</MenuItem>
+            <MenuItem value="cancelled">{t('statusCancelled')}</MenuItem>
+            <MenuItem value="interrupted">{t('statusInterrupted')}</MenuItem>
+          </Select>
+        </FormControl>
+        <FormControl size="small" sx={{ minWidth: 120 }}>
+          <InputLabel>错误分类</InputLabel>
+          <Select label="错误分类" value={errorCategoryFilter} onChange={(e) => setErrorCategoryFilter(e.target.value)}>
+            <MenuItem value="">{t('allErrorCategories')}</MenuItem>
+            {ERROR_CATEGORIES.filter(c => c).map(c => <MenuItem key={c} value={c}>{c}</MenuItem>)}
+          </Select>
+        </FormControl>
+        <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-end' }}>
+          <TextField type="date" size="small" label="开始时间" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
+          <TextField type="date" size="small" label="结束时间" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+        </Box>
       </Box>
 
       {error && (

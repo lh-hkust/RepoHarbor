@@ -44,7 +44,7 @@ export function SizePopover({ repoId, anchorRef, onClose, initialItems, onItemsL
       onClose={onClose}
       anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
       transformOrigin={{ vertical: 'top', horizontal: 'left' }}
-      slotProps={{ paper: { sx: { width: 320 } } }}
+      slotProps={{ paper: { onClick: (e: React.MouseEvent) => e.stopPropagation(), sx: { width: 320 } } }}
     >
       <Box sx={{ p: 1.5, borderBottom: 1, borderColor: 'divider' }}>
         <Typography variant="subtitle2">{t('sizeBreakdown')}</Typography>
