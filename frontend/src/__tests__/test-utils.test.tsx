@@ -17,6 +17,12 @@ function mockMatchMedia(prefersLight: boolean) {
   vi.stubGlobal('matchMedia', matchMediaMock);
 }
 
+vi.mock('../api', () => ({
+  api: {
+    getSettings: vi.fn().mockResolvedValue({}),
+  },
+}));
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
