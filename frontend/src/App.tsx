@@ -1,19 +1,96 @@
-import { useState, useEffect } from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
-import { Box } from '@mui/material';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
+import { Box, Dialog, DialogTitle, DialogContent, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Typography, IconButton } from '@mui/material';
+import { Close } from '@mui/icons-material';
 import { ConfigProvider, useConfig } from './context/ConfigContext';
+import { NotificationProvider } from './context/NotificationContext';
 import { Sidebar } from './components/Sidebar';
 import { RepositoryView } from './components/RepositoryView';
+import { DockCenterView } from './components/DockCenterView';
 import { TaskHistoryView } from './components/TaskHistoryView';
 import { SettingsView } from './components/SettingsView';
+import { DashboardView } from './components/DashboardView';
 import { StorageStatsView } from './components/StorageStatsView';
 import { SetupWizard } from './components/SetupWizard';
-import { Toast } from './components/Toast';
+import { ToastQueue, type ToastItem, type ToastType } from './components/Toast';
+import { useKeyboardShortcuts } from './hooks';
+
+export type ToastFn = (t: { message: string; type: ToastType; action?: { label: string; route?: string } }) => void;
+
+const SHORTCUTS: { keys: string; description: string }[] = [
+  { keys: 'g d', description: 'Go to Dashboard' },
+  { keys: 'g s', description: 'Go to Storage Stats' },
+  { keys: 'g r', description: 'Go to Repositories' },
+  { keys: 'g t', description: 'Go to Task History' },
+  { keys: 'g c', description: 'Go to Settings' },
+  { keys: '?', description: 'Show this help dialog' },
+  { keys: 'Esc', description: 'Close dialogs' },
+];
+
+function ShortcutsHelpDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  return (
+    <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
+      <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        Keyboard Shortcuts
+        <IconButton onClick={onClose} size="small"><Close /></IconButton>
+      </DialogTitle>
+      <DialogContent>
+        <TableContainer>
+          <Table size="small">
+            <TableHead>
+              <TableRow>
+                <TableCell>Shortcut</TableCell>
+                <TableCell>Description</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {SHORTCUTS.map(row => (
+                <TableRow key={row.keys}>
+                  <TableCell>
+                    <Typography component="kbd" sx={{ fontFamily: 'monospace', fontWeight: 600, bgcolor: 'custom.surface2', px: 1, borderRadius: 0.5 }}>
+                      {row.keys}
+                    </Typography>
+                  </TableCell>
+                  <TableCell>{row.description}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableContainer>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 function AppInner() {
   const { settings, docks, refresh } = useConfig();
-  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  const navigate = useNavigate();
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [showWizard, setShowWizard] = useState(false);
+  const [showShortcutsHelp, setShowShortcutsHelp] = useState(false);
+  const toastId = useRef(0);
+
+  useKeyboardShortcuts(navigate);
+
+  useEffect(() => {
+    const toggleHelp = () => setShowShortcutsHelp(prev => !prev);
+    const closeDialogs = () => setShowShortcutsHelp(false);
+    window.addEventListener('toggle-shortcuts-help', toggleHelp);
+    window.addEventListener('close-dialogs', closeDialogs);
+    return () => {
+      window.removeEventListener('toggle-shortcuts-help', toggleHelp);
+      window.removeEventListener('close-dialogs', closeDialogs);
+    };
+  }, []);
+
+  const addToast = useCallback<ToastFn>((t) => {
+    toastId.current += 1;
+    setToasts(prev => [...prev, { id: toastId.current, message: t.message, type: t.type, action: t.action }]);
+  }, []);
+
+  const dismissToast = useCallback((id: number) => {
+    setToasts(prev => prev.filter(t => t.id !== id));
+  }, []);
 
   const shouldShowWizard = !settings?.wizard_completed && docks.length === 0;
   useEffect(() => {
@@ -29,25 +106,25 @@ function AppInner() {
         <Box sx={{ flex: 1, overflowY: 'auto' }}>
           <Routes>
             <Route path="/" element={<RootRedirect />} />
-            <Route path="/dashboard" element={<StorageStatsView />}>
-              <Route path=":tab" element={null} />
-            </Route>
-            <Route path="/repositories" element={<RepositoryView onToast={setToast} />} />
+            <Route path="/dashboard" element={<DashboardView />} />
+            <Route path="/repositories" element={<RepositoryView onToast={addToast} />} />
+            <Route path="/docks/:dockId" element={<DockCenterView onToast={addToast} />} />
             <Route path="/tasks" element={<TaskHistoryView />} />
-            <Route path="/settings" element={<SettingsView onToast={setToast} />}>
+            <Route path="/settings" element={<SettingsView onToast={addToast} />}>
               <Route path=":tab" element={null} />
             </Route>
-            <Route path="/storage-stats" element={<Navigate to="/dashboard" replace />}>
+            <Route path="/storage-stats" element={<StorageStatsView />}>
               <Route path=":tab" element={null} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Box>
       </Box>
-      {toast && <Toast {...toast} onDismiss={() => setToast(null)} />}
+      <ToastQueue items={toasts} onDismiss={dismissToast} />
       {showWizard && shouldShowWizard && (
         <SetupWizard onComplete={async () => { setShowWizard(false); await refresh(); }} />
       )}
+      <ShortcutsHelpDialog open={showShortcutsHelp} onClose={() => setShowShortcutsHelp(false)} />
     </Box>
   );
 }
@@ -64,5 +141,5 @@ function RootRedirect() {
 }
 
 export default function App() {
-  return <ConfigProvider><AppInner /></ConfigProvider>;
+  return <ConfigProvider><NotificationProvider><AppInner /></NotificationProvider></ConfigProvider>;
 }

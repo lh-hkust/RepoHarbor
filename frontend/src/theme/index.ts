@@ -19,6 +19,7 @@ declare module '@mui/material/styles' {
       successSubtle: string;
       dangerSubtle: string;
       warningSubtle: string;
+      infoSubtle: string;
     };
   }
   interface PaletteOptions {
@@ -35,13 +36,20 @@ declare module '@mui/material/styles' {
       successSubtle: string;
       dangerSubtle: string;
       warningSubtle: string;
+      infoSubtle: string;
     };
   }
   interface TypographyVariants {
-    fontMono: string;
+    fontMono: { fontFamily: string };
   }
   interface TypographyVariantsOptions {
-    fontMono: string;
+    fontMono: { fontFamily: string };
+  }
+}
+
+declare module '@mui/material/Typography' {
+  interface TypographyPropsVariantOverrides {
+    fontMono: true;
   }
 }
 
@@ -117,6 +125,9 @@ export function createAppTheme(colorMode: ColorMode, fontSize: FontSize): Theme 
         warningSubtle: isDark
           ? 'rgba(245, 166, 35, 0.12)'
           : 'rgba(245, 166, 35, 0.08)',
+        infoSubtle: isDark
+          ? 'rgba(94, 106, 210, 0.12)'
+          : 'rgba(94, 106, 210, 0.08)',
       },
     },
     spacing: 4,
@@ -124,8 +135,9 @@ export function createAppTheme(colorMode: ColorMode, fontSize: FontSize): Theme 
     typography: {
       fontFamily:
         "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif",
-      fontMono:
-        "'Geist Mono', 'JetBrains Mono', 'Fira Code', Consolas, monospace",
+      fontMono: {
+        fontFamily: "'Geist Mono', 'JetBrains Mono', 'Fira Code', Consolas, monospace",
+      },
       fontWeightLight: 400,
       fontWeightRegular: 400,
       fontWeightMedium: 500,
@@ -167,6 +179,10 @@ export function createAppTheme(colorMode: ColorMode, fontSize: FontSize): Theme 
           },
           '::-webkit-scrollbar-thumb:hover': {
             background: isDark ? '#5e5e5e' : '#9b9b9b',
+          },
+          '@keyframes pulse': {
+            '0%, 100%': { opacity: 1 },
+            '50%': { opacity: 0.5 },
           },
         },
       },

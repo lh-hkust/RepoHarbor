@@ -5,6 +5,7 @@
 ### Build Commands
 - Rust: `cargo build --release -p repoharbor-server`
 - Frontend: `cd frontend && npm ci && npm run build`
+- Frontend tests: `cd frontend && npm test`
 - Tests: `cargo test`
 - Formatting: `cargo fmt`
 - Lint: `cargo clippy -- -D warnings`
@@ -14,6 +15,7 @@
 
 ### Do NOT Commit
 - `.comet/`, `.superpowers/`, `.test-data/` — agent/workflow state
+- `.claude/`, `.opencode/`, `.codex/`, `.trae/`, `.pi/`, `.openspec/`, `.worktrees/` — agent/tool state
 - `*.log`, `*.log.err` — runtime logs
 - `*.db`, `*.db-journal` — SQLite databases
 - `target/`, `node_modules/`, `dist/` — build output
@@ -24,7 +26,7 @@
 
 Format: `<type>(<scope>): <subject>`
 - Types: feat, fix, docs, style, refactor, perf, test, build, ci, chore, revert
-- Scopes: core, server, desktop, frontend, config, sync, releases, db, api, docs, deps, ui, installer, stats, workflow
+- Scopes: core, server, desktop, frontend, config, sync, releases, db, api, docs, deps, ui, installer, stats, workflow, scripts
 - English ONLY, imperative mood, lowercase first letter, max 72 chars, no trailing period
 - No merge commits. Use squash merge via PR.
 - See: docs/contributing/contributing.md for full rules.

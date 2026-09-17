@@ -1,0 +1,260 @@
+import { useState, useMemo, useCallback } from 'react';
+import { Box, Typography, Button, Checkbox, Toolbar, Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions, CircularProgress } from '@mui/material';
+import PauseIcon from '@mui/icons-material/Pause';
+import PlayArrowIcon from '@mui/icons-material/PlayArrow';
+import { useConfig } from '../context/ConfigContext';
+import { api } from '../api';
+import type { SyncItem, TaskEvent, DockListItem } from '../domain';
+import { SyncItemRow } from './SyncItemRow';
+import { EmptyState } from './shared';
+import { SIZE_RANGES } from '../utils/format';
+
+interface SyncItemListViewProps {
+  syncItems: SyncItem[];
+  selectedSyncItem: string | null;
+  taskProgress: Map<string, TaskEvent>;
+  activeTaskIds: Map<string, string>;
+  onSync: (item: SyncItem) => void;
+  onCancel: (itemId: string) => void;
+  onEdit: (item: SyncItem) => void;
+  onDelete: (itemId: string) => void;
+  onMove: (itemId: string) => void;
+  onSelect: (id: string) => void;
+  onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void;
+  showMoveMenu: string | null;
+  targetDockId: string;
+  setTargetDockId: (v: string) => void;
+  moveMode: 'item-only' | 'with-files';
+  setMoveMode: (v: 'item-only' | 'with-files') => void;
+  onToggleMoveMenu: (itemId: string) => void;
+  onMoveItem: (itemId: string) => void;
+  moveMenuRef: React.RefObject<HTMLDivElement | null>;
+  docks: DockListItem[];
+  filter?: string | null;
+  onRefresh?: () => void;
+}
+
+export function SyncItemListView({
+  syncItems,
+  selectedSyncItem,
+  taskProgress,
+  onSync,
+  onCancel,
+  onEdit,
+  onDelete,
+  onSelect,
+  onToast,
+  showMoveMenu,
+  targetDockId,
+  setTargetDockId,
+  moveMode,
+  setMoveMode,
+  onToggleMoveMenu,
+  onMoveItem,
+  moveMenuRef,
+  docks,
+  filter,
+  onRefresh,
+}: SyncItemListViewProps) {
+  const { t } = useConfig();
+  const [syncSortBy, setSyncSortBy] = useState<'size' | 'name'>('size');
+  const [syncSortOrder, setSyncSortOrder] = useState<'asc' | 'desc'>('desc');
+  const [syncSizeRangeIndex, setSyncSizeRangeIndex] = useState(0);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [batchLoading, setBatchLoading] = useState(false);
+  const [confirmDialog, setConfirmDialog] = useState<{ open: boolean; action: 'pause' | 'resume' | null }>({ open: false, action: null });
+
+  const sortedFilteredSyncItems = useMemo(() => {
+    const range = SIZE_RANGES[syncSizeRangeIndex];
+    let result = syncItems.filter(item => {
+      if (range.min !== undefined && item.storage_size < range.min) return false;
+      if (range.max !== undefined && item.storage_size >= range.max) return false;
+      return true;
+    });
+    result = [...result].sort((a, b) => {
+      let cmp: number;
+      if (syncSortBy === 'size') {
+        cmp = a.storage_size - b.storage_size;
+      } else {
+        cmp = a.branch.localeCompare(b.branch);
+      }
+      return syncSortOrder === 'asc' ? cmp : -cmp;
+    });
+    return result;
+  }, [syncItems, syncSortBy, syncSortOrder, syncSizeRangeIndex]);
+
+  const filteredItems = filter === 'failed'
+    ? sortedFilteredSyncItems.filter(item => item.last_status === 'failed')
+    : sortedFilteredSyncItems;
+
+  const toggleSelect = useCallback((id: string) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  const toggleSelectAll = useCallback(() => {
+    setSelectedIds(prev => {
+      if (prev.size === filteredItems.length) return new Set();
+      return new Set(filteredItems.map(item => item.id));
+    });
+  }, [filteredItems]);
+
+  const clearSelection = useCallback(() => setSelectedIds(new Set()), []);
+
+  const handleBatchAction = useCallback(async () => {
+    const action = confirmDialog.action;
+    if (!action) return;
+    setBatchLoading(true);
+    const ids = Array.from(selectedIds);
+    const paused = action === 'pause';
+    try {
+      await Promise.all(ids.map(id => api.updateSyncItem(id, { paused })));
+      onToast({ message: `${ids.length} item${ids.length > 1 ? 's' : ''} ${paused ? 'paused' : 'resumed'}`, type: 'success' });
+      clearSelection();
+      onRefresh?.();
+    } catch {
+      onToast({ message: `Batch ${action} failed`, type: 'error' });
+    } finally {
+      setBatchLoading(false);
+      setConfirmDialog({ open: false, action: null });
+    }
+  }, [confirmDialog.action, selectedIds, onToast, onRefresh, clearSelection]);
+
+  const allSelected = filteredItems.length > 0 && selectedIds.size === filteredItems.length;
+  const someSelected = selectedIds.size > 0 && selectedIds.size < filteredItems.length;
+
+  if (syncItems.length === 0) {
+    return (
+      <EmptyState
+        title={t('noSyncItems')}
+        description={t('noSyncItemsHint')}
+      />
+    );
+  }
+
+  return (
+    <>
+      <Box sx={{ display: 'flex', gap: 1, px: 3, pb: 1.5, flexWrap: 'wrap', alignItems: 'center' }}>
+        <Button
+          size="small"
+          variant="outlined"
+          onClick={() => setSyncSortBy(syncSortBy === 'size' ? 'name' : 'size')}
+        >
+          {syncSortBy === 'size' ? t('sortBySize') : t('sortByName')}
+        </Button>
+        <Button
+          size="small"
+          variant="outlined"
+          onClick={() => setSyncSortOrder(syncSortOrder === 'asc' ? 'desc' : 'asc')}
+        >
+          {syncSortOrder === 'asc' ? t('sortAsc') : t('sortDesc')}
+        </Button>
+        <Typography component="span" variant="caption" color="text.disabled">{t('sizeRange')}:</Typography>
+        {SIZE_RANGES.map((range, idx) => (
+          <Button
+            key={idx}
+            size="small"
+            variant={syncSizeRangeIndex === idx ? 'contained' : 'outlined'}
+            onClick={() => setSyncSizeRangeIndex(idx)}
+          >
+            {idx === 0 ? t('allSizes') : range.label}
+          </Button>
+        ))}
+      </Box>
+      {selectedIds.size > 0 && (
+        <Toolbar variant="dense" sx={{ px: 3, gap: 1, display: 'flex', alignItems: 'center' }}>
+          <Checkbox
+            size="small"
+            checked={allSelected}
+            indeterminate={someSelected}
+            onChange={toggleSelectAll}
+          />
+          <Typography variant="body2" sx={{ mr: 'auto' }}>
+            {selectedIds.size} item{selectedIds.size > 1 ? 's' : ''} selected
+          </Typography>
+          <Button
+            size="small"
+            variant="outlined"
+            startIcon={batchLoading ? <CircularProgress size={16} /> : <PauseIcon />}
+            onClick={() => setConfirmDialog({ open: true, action: 'pause' })}
+            disabled={batchLoading}
+          >
+            Pause
+          </Button>
+          <Button
+            size="small"
+            variant="outlined"
+            startIcon={batchLoading ? <CircularProgress size={16} /> : <PlayArrowIcon />}
+            onClick={() => setConfirmDialog({ open: true, action: 'resume' })}
+            disabled={batchLoading}
+          >
+            Resume
+          </Button>
+          <Button
+            size="small"
+            variant="text"
+            onClick={clearSelection}
+            disabled={batchLoading}
+          >
+            Clear
+          </Button>
+        </Toolbar>
+      )}
+      {filteredItems.map(item => (
+        <Box key={item.id} sx={{ display: 'flex', alignItems: 'flex-start', px: 3 }}>
+          <Checkbox
+            size="small"
+            checked={selectedIds.has(item.id)}
+            onChange={() => toggleSelect(item.id)}
+            sx={{ mt: 0.5 }}
+          />
+          <Box sx={{ flex: 1, minWidth: 0 }}>
+            <SyncItemRow
+              item={item}
+              isSelected={selectedSyncItem === item.id}
+              isMoveMenuOpen={showMoveMenu === item.id}
+              taskProgress={taskProgress.get(item.id)}
+              docks={docks}
+              targetDockId={targetDockId}
+              moveMode={moveMode}
+              moveMenuRef={moveMenuRef}
+              onSelect={onSelect}
+              onSync={onSync}
+              onCancel={onCancel}
+              onEdit={onEdit}
+              onToggleMoveMenu={onToggleMoveMenu}
+              onSetTargetDockId={setTargetDockId}
+              onSetMoveMode={setMoveMode}
+              onMoveItem={onMoveItem}
+              onDelete={onDelete}
+            />
+          </Box>
+        </Box>
+      ))}
+      <Dialog open={confirmDialog.open} onClose={() => !batchLoading && setConfirmDialog({ open: false, action: null })}>
+        <DialogTitle>
+          {confirmDialog.action === 'pause' ? 'Pause' : 'Resume'} {selectedIds.size} item{selectedIds.size > 1 ? 's' : ''}?
+        </DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            {confirmDialog.action === 'pause'
+              ? 'Paused items will not be synced until resumed.'
+              : 'Resumed items will be eligible for scheduled sync again.'}
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setConfirmDialog({ open: false, action: null })} disabled={batchLoading}>
+            Cancel
+          </Button>
+          <Button onClick={handleBatchAction} variant="contained" disabled={batchLoading} startIcon={batchLoading ? <CircularProgress size={16} /> : null}>
+            {confirmDialog.action === 'pause' ? 'Pause' : 'Resume'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+    </>
+  );
+}

@@ -11,6 +11,7 @@ FROM rust:1.94-bookworm AS rust-builder
 WORKDIR /app
 COPY Cargo.toml Cargo.lock ./
 COPY crates/ ./crates/
+COPY scripts/ ./scripts/
 COPY --from=frontend-builder /app/frontend/dist ./frontend/dist
 RUN cargo build --no-default-features --features headless --release --bin repoharbor-server
 
@@ -27,4 +28,4 @@ RUN mkdir -p /data/repoharbor && chown -R repoharbor:repoharbor /data /app
 USER repoharbor
 ENV REPOHARBOR_DATA_DIR=/data/repoharbor
 EXPOSE 8427
-CMD ["./repoharbor-server", "--port", "8427"]
+CMD ["./repoharbor-server"]

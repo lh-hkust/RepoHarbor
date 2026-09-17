@@ -55,7 +55,7 @@ impl QuotaTracker {
             .map(|ts| Utc.timestamp_opt(ts, 0).single().unwrap_or_default());
 
         if remaining.is_some() || limit.is_some() || reset_at.is_some() {
-            let mut state = self.state.write().unwrap();
+            let mut state = self.state.write().unwrap_or_else(|e| e.into_inner());
             if remaining.is_some() {
                 state.remaining = remaining;
             }
@@ -75,7 +75,7 @@ impl QuotaTracker {
         limit: Option<u32>,
         reset_at: Option<DateTime<Utc>>,
     ) {
-        let mut state = self.state.write().unwrap();
+        let mut state = self.state.write().unwrap_or_else(|e| e.into_inner());
         if remaining.is_some() {
             state.remaining = remaining;
         }
@@ -89,7 +89,7 @@ impl QuotaTracker {
     }
 
     pub fn status(&self) -> QuotaStatus {
-        let state = self.state.read().unwrap();
+        let state = self.state.read().unwrap_or_else(|e| e.into_inner());
         let now = Utc::now();
         let (reset_at_str, reset_in_secs) = match state.reset_at {
             Some(ra) if ra > now => (Some(ra.to_rfc3339()), Some((ra - now).num_seconds())),
@@ -109,7 +109,7 @@ impl QuotaTracker {
     }
 
     pub fn is_quota_low(&self, threshold: u32) -> bool {
-        let state = self.state.read().unwrap();
+        let state = self.state.read().unwrap_or_else(|e| e.into_inner());
         match state.remaining {
             Some(r) => r < threshold,
             None => false,
@@ -117,12 +117,12 @@ impl QuotaTracker {
     }
 
     pub fn get_reset_at(&self) -> Option<DateTime<Utc>> {
-        let state = self.state.read().unwrap();
+        let state = self.state.read().unwrap_or_else(|e| e.into_inner());
         state.reset_at
     }
 
     pub fn is_stale(&self) -> bool {
-        let state = self.state.read().unwrap();
+        let state = self.state.read().unwrap_or_else(|e| e.into_inner());
         match state.updated_at {
             None => true,
             Some(updated) => (Utc::now() - updated).num_seconds() > 300,
@@ -158,7 +158,7 @@ impl PlatformQuotaTracker {
     }
 
     pub fn get(&self, platform: &str) -> QuotaTracker {
-        let trackers = self.trackers.read().unwrap();
+        let trackers = self.trackers.read().unwrap_or_else(|e| e.into_inner());
         trackers
             .get(platform)
             .cloned()
@@ -166,7 +166,7 @@ impl PlatformQuotaTracker {
     }
 
     pub fn update_from_headers(&self, platform: &str, headers: &HeaderMap) {
-        let mut trackers = self.trackers.write().unwrap();
+        let mut trackers = self.trackers.write().unwrap_or_else(|e| e.into_inner());
         let tracker = trackers.entry(platform.to_string()).or_default();
         tracker.update_from_headers(headers);
     }
@@ -178,7 +178,7 @@ impl PlatformQuotaTracker {
         registry: &crate::platform::PlatformRegistry,
     ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         let is_stale = {
-            let trackers = self.trackers.read().unwrap();
+            let trackers = self.trackers.read().unwrap_or_else(|e| e.into_inner());
             trackers.get(platform).map(|t| t.is_stale()).unwrap_or(true)
         };
         if !is_stale {
@@ -190,7 +190,7 @@ impl PlatformQuotaTracker {
             .ok_or_else(|| format!("Platform '{}' not found in registry", platform))?;
 
         let tracker = {
-            let mut trackers = self.trackers.write().unwrap();
+            let mut trackers = self.trackers.write().unwrap_or_else(|e| e.into_inner());
             trackers.entry(platform.to_string()).or_default().clone()
         };
 
@@ -309,7 +309,7 @@ mod tests {
     fn test_is_stale_when_old_timestamp() {
         let tracker = QuotaTracker::new();
         {
-            let mut state = tracker.state.write().unwrap();
+            let mut state = tracker.state.write().unwrap_or_else(|e| e.into_inner());
             state.updated_at = Some(Utc::now() - chrono::Duration::seconds(301));
         }
         assert!(tracker.is_stale());
@@ -319,7 +319,7 @@ mod tests {
     fn test_is_stale_boundary_300_secs() {
         let tracker = QuotaTracker::new();
         {
-            let mut state = tracker.state.write().unwrap();
+            let mut state = tracker.state.write().unwrap_or_else(|e| e.into_inner());
             state.updated_at = Some(Utc::now() - chrono::Duration::seconds(300));
         }
         assert!(!tracker.is_stale());

@@ -19,7 +19,10 @@ pub struct SchedulerStatus {
 }
 
 pub async fn get_status(State(state): State<Arc<AppState>>) -> Json<SchedulerStatus> {
-    let enabled = *state.scheduler_enabled.read().unwrap();
+    let enabled = *state
+        .scheduler_enabled
+        .read()
+        .unwrap_or_else(|e| e.into_inner());
     let db = &*state.sync_item_repo;
     let items = db.list_with_frequency().await.unwrap_or_default();
     let dock_db = &*state.dock_repo;
@@ -54,7 +57,10 @@ pub async fn toggle(
     State(state): State<Arc<AppState>>,
     Json(req): Json<ToggleRequest>,
 ) -> Json<ToggleResponse> {
-    *state.scheduler_enabled.write().unwrap() = req.enabled;
+    *state
+        .scheduler_enabled
+        .write()
+        .unwrap_or_else(|e| e.into_inner()) = req.enabled;
     let db = &*state.settings_repo;
     let _ = db
         .set(

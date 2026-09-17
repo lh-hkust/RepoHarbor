@@ -1,0 +1,249 @@
+import { createContext, useContext, useState, useCallback, useEffect, useRef, type ReactNode } from 'react';
+
+export type NotificationType =
+  | 'sync_started'
+  | 'sync_completed'
+  | 'sync_failed'
+  | 'sync_partial'
+  | 'auth_failed'
+  | 'disk_warning'
+  | 'dock_created'
+  | 'dock_deleted'
+  | 'quota_exceeded'
+  | 'system_update';
+
+export type NotificationSeverity = 'success' | 'error' | 'info' | 'warning';
+
+export interface Notification {
+  id: string;
+  type: NotificationType;
+  severity: NotificationSeverity;
+  title: string;
+  message: string;
+  timestamp: string;
+  read: boolean;
+  actionLabel?: string;
+  actionRoute?: string;
+}
+
+export interface NotificationSettings {
+  showSyncEvents: boolean;
+  showDiskWarnings: boolean;
+  showAuthEvents: boolean;
+  emailDigest: boolean;
+}
+
+export type NotificationFilter = 'all' | 'unread' | 'read';
+
+interface NotificationContextValue {
+  notifications: Notification[];
+  unreadCount: number;
+  addNotification: (n: Omit<Notification, 'id' | 'timestamp' | 'read' | 'severity'>) => void;
+  createNotification: (type: NotificationType, title: string, message: string) => void;
+  dismissNotification: (id: string) => void;
+  markAsRead: (id: string) => void;
+  markAllAsRead: () => void;
+  clearAll: () => void;
+  notificationSettings: NotificationSettings;
+  updateSettings: (partial: Partial<NotificationSettings>) => void;
+  filter: NotificationFilter;
+  setFilter: (filter: NotificationFilter) => void;
+}
+
+const STORAGE_KEY = 'repoharbor:notifications';
+const SETTINGS_STORAGE_KEY = 'repoharbor:notification-settings';
+const MAX_STORED = 50;
+const DEBOUNCE_MS = 500;
+const SSE_URL = '/api/events/stream';
+
+const defaultSettings: NotificationSettings = {
+  showSyncEvents: true,
+  showDiskWarnings: true,
+  showAuthEvents: true,
+  emailDigest: false,
+};
+
+const severityMap: Record<NotificationType, NotificationSeverity> = {
+  sync_completed: 'success',
+  dock_created: 'success',
+  sync_failed: 'error',
+  auth_failed: 'error',
+  disk_warning: 'error',
+  quota_exceeded: 'error',
+  sync_started: 'info',
+  dock_deleted: 'info',
+  system_update: 'info',
+  sync_partial: 'warning',
+};
+
+const actionMap: Partial<Record<NotificationType, { label: string; route: string }>> = {
+  sync_failed: { label: 'View Details', route: '/tasks' },
+  sync_partial: { label: 'View Details', route: '/tasks' },
+  auth_failed: { label: 'Check Credentials', route: '/settings' },
+  disk_warning: { label: 'View Storage', route: '/storage' },
+  quota_exceeded: { label: 'View Storage', route: '/storage' },
+};
+
+function getSeverity(type: NotificationType): NotificationSeverity {
+  return severityMap[type];
+}
+
+function loadFromStorage(): Notification[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.slice(0, MAX_STORED);
+  } catch {
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {}
+    return [];
+  }
+}
+
+function saveToStorage(notifications: Notification[]): void {
+  try {
+    const data = JSON.stringify(notifications.slice(0, MAX_STORED));
+    localStorage.setItem(STORAGE_KEY, data);
+  } catch {}
+}
+
+function loadSettingsFromStorage(): NotificationSettings {
+  try {
+    const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
+    if (!raw) return defaultSettings;
+    const parsed = JSON.parse(raw);
+    return { ...defaultSettings, ...parsed };
+  } catch {
+    try {
+      localStorage.removeItem(SETTINGS_STORAGE_KEY);
+    } catch {}
+    return defaultSettings;
+  }
+}
+
+function saveSettingsToStorage(settings: NotificationSettings): void {
+  try {
+    localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+  } catch {}
+}
+
+const NotificationContext = createContext<NotificationContextValue | null>(null);
+
+export function NotificationProvider({ children }: { children: ReactNode }) {
+  const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [notificationSettings, setNotificationSettings] = useState<NotificationSettings>(defaultSettings);
+  const [filter, setFilter] = useState<NotificationFilter>('all');
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    const stored = loadFromStorage();
+    if (stored.length > 0) {
+      setNotifications(stored);
+    }
+    const storedSettings = loadSettingsFromStorage();
+    setNotificationSettings(storedSettings);
+  }, []);
+
+  useEffect(() => {
+    saveSettingsToStorage(notificationSettings);
+  }, [notificationSettings]);
+
+  useEffect(() => {
+    if (saveTimer.current) {
+      clearTimeout(saveTimer.current);
+    }
+    saveTimer.current = setTimeout(() => {
+      saveToStorage(notifications);
+    }, DEBOUNCE_MS);
+    return () => {
+      if (saveTimer.current) {
+        clearTimeout(saveTimer.current);
+      }
+    };
+  }, [notifications]);
+
+  const addNotification = useCallback(
+    (n: Omit<Notification, 'id' | 'timestamp' | 'read' | 'severity'>) => {
+      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const severity = getSeverity(n.type);
+      setNotifications(prev =>
+        [{ ...n, id, severity, timestamp: new Date().toISOString(), read: false }, ...prev].slice(0, MAX_STORED)
+      );
+    },
+    []
+  );
+
+  const markAsRead = useCallback((id: string) => {
+    setNotifications(prev => prev.map(n => (n.id === id ? { ...n, read: true } : n)));
+  }, []);
+
+  const markAllAsRead = useCallback(() => {
+    setNotifications(prev => prev.map(n => ({ ...n, read: true })));
+  }, []);
+
+  const clearAll = useCallback(() => setNotifications([]), []);
+
+  const dismissNotification = useCallback((id: string) => {
+    setNotifications(prev => prev.filter(n => n.id !== id));
+  }, []);
+
+  const updateSettings = useCallback((partial: Partial<NotificationSettings>) => {
+    setNotificationSettings(prev => ({ ...prev, ...partial }));
+  }, []);
+
+  const createNotification = useCallback(
+    (type: NotificationType, title: string, message: string) => {
+      const action = actionMap[type];
+      addNotification({
+        type,
+        title,
+        message,
+        actionLabel: action?.label,
+        actionRoute: action?.route,
+      });
+    },
+    [addNotification]
+  );
+
+  const unreadCount = notifications.filter(n => !n.read).length;
+
+  useEffect(() => {
+    const es = new EventSource(SSE_URL);
+    es.onmessage = (e) => {
+      try {
+        const event = JSON.parse(e.data);
+        if (event.type && event.data) {
+          const nType = event.type as NotificationType;
+          if (severityMap[nType]) {
+            createNotification(
+              nType,
+              event.data.item_name || event.data.dock_name || event.data.path || 'System',
+              event.data.error || event.data.message || event.type
+            );
+          }
+        }
+      } catch {}
+    };
+    es.onerror = () => {
+      es.close();
+    };
+    return () => {
+      es.close();
+    };
+  }, [createNotification]);
+
+  return (
+    <NotificationContext.Provider value={{ notifications, unreadCount, addNotification, createNotification, dismissNotification, markAsRead, markAllAsRead, clearAll, notificationSettings, updateSettings, filter, setFilter }}>
+      {children}
+    </NotificationContext.Provider>
+  );
+}
+
+export function useNotifications() {
+  const ctx = useContext(NotificationContext);
+  if (!ctx) throw new Error('useNotifications must be used within NotificationProvider');
+  return ctx;
+}

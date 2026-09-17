@@ -23,6 +23,8 @@ use std::sync::{Arc, RwLock};
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
+use crate::event_broadcaster::EventBroadcaster;
+
 pub struct AppState {
     pub dock_repo: Arc<dyn DockRepository>,
     pub git_repo: Arc<dyn GitRepoRepository>,
@@ -49,6 +51,7 @@ pub struct AppState {
     pub platform_registry: Arc<PlatformRegistry>,
     pub platform_token_repo: Arc<dyn PlatformTokenRepository>,
     pub gitlab_instances: Vec<String>,
+    pub event_broadcaster: EventBroadcaster,
 }
 
 async fn create_db_connection(
@@ -122,58 +125,7 @@ impl AppState {
             ) = create_repos(db_conn.clone());
 
             let settings_map = settings_repo.get_all().await?;
-            let settings = Settings {
-                default_proxy: settings_map.get("default_proxy").cloned(),
-                cache_ttl_days: settings_map
-                    .get("cache_ttl_days")
-                    .and_then(|v| v.parse().ok())
-                    .unwrap_or(7),
-                db_path: settings_map.get("db_path").cloned(),
-                pause_timeout_hours: settings_map
-                    .get("pause_timeout_hours")
-                    .and_then(|v| v.parse().ok())
-                    .unwrap_or(24),
-                git_path: settings_map.get("git_path").cloned(),
-                theme: settings_map.get("theme").cloned(),
-                llm_api_key: settings_map.get("llm_api_key").cloned(),
-                llm_model: settings_map.get("llm_model").cloned(),
-                llm_endpoint: settings_map.get("llm_endpoint").cloned(),
-                llm_api_format: settings_map.get("llm_api_format").cloned(),
-                language: settings_map.get("language").cloned(),
-                font_size: settings_map.get("font_size").cloned(),
-                log_retention_days: settings_map
-                    .get("log_retention_days")
-                    .and_then(|v| v.parse().ok())
-                    .unwrap_or(30),
-                log_retention_count: settings_map
-                    .get("log_retention_count")
-                    .and_then(|v| v.parse().ok())
-                    .unwrap_or(1000),
-                log_auto_cleanup_interval: settings_map
-                    .get("log_auto_cleanup_interval")
-                    .and_then(|v| v.parse().ok())
-                    .unwrap_or(300),
-                wizard_completed: settings_map.get("wizard_completed").cloned(),
-                scheduled_checksum_action: settings_map
-                    .get("scheduled_checksum_action")
-                    .cloned()
-                    .or_else(|| Some("skip_mismatched".to_string())),
-                listen_port: settings_map.get("listen_port").and_then(|v| v.parse().ok()),
-                auto_start: settings_map.get("auto_start").map(|v| v == "true"),
-                api_quota_threshold: settings_map
-                    .get("api_quota_threshold")
-                    .and_then(|v| v.parse().ok())
-                    .unwrap_or(5),
-                disk_space_threshold_gb: settings_map
-                    .get("disk_space_threshold_gb")
-                    .and_then(|v| v.parse().ok())
-                    .unwrap_or(1),
-                default_landing_page: settings_map.get("default_landing_page").cloned(),
-                runtime_config_retention_days: settings_map
-                    .get("runtime_config_retention_days")
-                    .and_then(|v| v.parse().ok())
-                    .unwrap_or(14),
-            };
+            let settings = Settings::from_map(&settings_map);
 
             let cache_dir = data_dir.join("cache");
             std::fs::create_dir_all(&cache_dir)?;
@@ -252,6 +204,7 @@ impl AppState {
                 platform_registry,
                 platform_token_repo,
                 gitlab_instances,
+                event_broadcaster: EventBroadcaster::new(100),
             });
         }
 
@@ -280,58 +233,7 @@ impl AppState {
         ) = create_repos(db_conn.clone());
 
         let settings_map = settings_repo.get_all().await?;
-        let settings = Settings {
-            default_proxy: settings_map.get("default_proxy").cloned(),
-            cache_ttl_days: settings_map
-                .get("cache_ttl_days")
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(7),
-            db_path: settings_map.get("db_path").cloned(),
-            pause_timeout_hours: settings_map
-                .get("pause_timeout_hours")
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(24),
-            git_path: settings_map.get("git_path").cloned(),
-            theme: settings_map.get("theme").cloned(),
-            llm_api_key: settings_map.get("llm_api_key").cloned(),
-            llm_model: settings_map.get("llm_model").cloned(),
-            llm_endpoint: settings_map.get("llm_endpoint").cloned(),
-            llm_api_format: settings_map.get("llm_api_format").cloned(),
-            language: settings_map.get("language").cloned(),
-            font_size: settings_map.get("font_size").cloned(),
-            log_retention_days: settings_map
-                .get("log_retention_days")
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(30),
-            log_retention_count: settings_map
-                .get("log_retention_count")
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(1000),
-            log_auto_cleanup_interval: settings_map
-                .get("log_auto_cleanup_interval")
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(300),
-            wizard_completed: settings_map.get("wizard_completed").cloned(),
-            scheduled_checksum_action: settings_map
-                .get("scheduled_checksum_action")
-                .cloned()
-                .or_else(|| Some("skip_mismatched".to_string())),
-            listen_port: settings_map.get("listen_port").and_then(|v| v.parse().ok()),
-            auto_start: settings_map.get("auto_start").map(|v| v == "true"),
-            api_quota_threshold: settings_map
-                .get("api_quota_threshold")
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(5),
-            disk_space_threshold_gb: settings_map
-                .get("disk_space_threshold_gb")
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(1),
-            default_landing_page: settings_map.get("default_landing_page").cloned(),
-            runtime_config_retention_days: settings_map
-                .get("runtime_config_retention_days")
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(14),
-        };
+        let settings = Settings::from_map(&settings_map);
 
         let needs_migration = match (&settings.db_path, &location.db_path) {
             (Some(s), Some(l)) => s != l,
@@ -475,6 +377,7 @@ impl AppState {
             platform_registry,
             platform_token_repo,
             gitlab_instances,
+            event_broadcaster: EventBroadcaster::new(100),
         })
     }
 }

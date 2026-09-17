@@ -4,7 +4,8 @@ import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid,
   BarChart, Bar,
 } from 'recharts';
-import { Box, Card, CardContent, Typography, Button, Chip, LinearProgress, Tabs, Tab, Select, MenuItem, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Alert } from '@mui/material';
+import { Box, Card, CardContent, Typography, Button, Chip, LinearProgress, CircularProgress, Tabs, Tab, Select, MenuItem, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Alert, Tooltip as MuiTooltip } from '@mui/material';
+import { EmptyState } from './shared';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import CameraAltIcon from '@mui/icons-material/CameraAlt';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
@@ -20,7 +21,14 @@ import type { TranslationKey } from '../i18n';
 
 type Tab = 'overview' | 'trend';
 
-const chartTooltipStyle = { background: 'rgba(0,0,0,0.8)', border: 'none', borderRadius: 4, color: '#fff' } as const;
+function getChartTooltipStyle(theme: ReturnType<typeof useChartTheme>) {
+  return {
+    background: theme.surface3,
+    border: 'none',
+    borderRadius: 4,
+    color: theme.textColor,
+  } as const;
+}
 
 function formatSize(bytes: number): string {
   if (bytes === 0) return '0 B';
@@ -111,9 +119,11 @@ function DockCard({
   return (
     <Card sx={{ cursor: onClick ? 'pointer' : 'default' }} onClick={onClick}>
       <Box sx={{ height: 4, bgcolor: `${barColor}.main`, borderRadius: '4px 4px 0 0' }} />
-      <CardContent>
+      <CardContent sx={{ p: 2 }}>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
-          <Typography variant="subtitle2">{dock.dock_name}</Typography>
+          <MuiTooltip title={t('storageRoot')}>
+            <Typography variant="subtitle2">{dock.dock_name}</Typography>
+          </MuiTooltip>
           {dock.last_synced_at && (
             <Typography variant="caption" color="text.secondary">{new Date(dock.last_synced_at).toLocaleDateString()}</Typography>
           )}
@@ -198,7 +208,7 @@ function OverviewTab({
   const { ref: chartRef, width: chartWidth } = useContainerWidth<HTMLDivElement>();
   const { ref: donutRef, width: donutWidth } = useContainerWidth<HTMLDivElement>();
 
-  if (!stats) return <Box sx={{ height: 200, animation: 'pulse 1.5s ease-in-out infinite', bgcolor: 'action.hover', borderRadius: 1 }} />;
+  if (!stats) return <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><CircularProgress /></Box>;
 
   const overallUsedPercent = diskUsage && diskUsage.total_bytes > 0
     ? (diskUsage.used_bytes / diskUsage.total_bytes) * 100
@@ -253,7 +263,7 @@ function OverviewTab({
               : `${t('storageLastSnapshot')}: ${overview.last_snapshot_at.substring(11, 19)}`}
           </Typography>
         )}
-        <Button size="small" startIcon={<RefreshIcon />} onClick={onRefresh} disabled={refreshing}>
+        <Button variant="outlined" size="small" startIcon={<RefreshIcon />} onClick={onRefresh} disabled={refreshing}>
           {t('storageRefresh')}
         </Button>
       </Box>
@@ -261,7 +271,7 @@ function OverviewTab({
       <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, gap: 2, mb: 2, alignItems: 'flex-start' }}>
         <Box sx={{ flex: { md: 2 }, minWidth: 0 }}>
           <Card>
-            <CardContent>
+            <CardContent sx={{ p: 2 }}>
               <Box sx={{ position: 'relative', display: 'flex', justifyContent: 'center' }} ref={donutRef} role="img" aria-label={t('storageUsed') + ': ' + Math.round(overallUsedPercent) + '%'}>
                 {pieData.length > 0 && donutWidth > 0 && (
                   <PieChart width={donutWidth} height={140}>
@@ -280,8 +290,8 @@ function OverviewTab({
                       <Cell fill={theme.surface3} />
                     </Pie>
                     <Tooltip
-                      formatter={(value: any) => formatSize(Number(value))}
-                      contentStyle={chartTooltipStyle}
+                      formatter={(value) => formatSize(Number(Array.isArray(value) ? value[0] : value))}
+                      contentStyle={getChartTooltipStyle(theme)}
                     />
                   </PieChart>
                 )}
@@ -309,10 +319,10 @@ function OverviewTab({
         </Box>
 
         <Box sx={{ flex: { md: 3 }, minWidth: 0 }}>
-          <Typography variant="subtitle1" sx={{ mb: 1 }}>{t('storageKeyStats')}</Typography>
+          <Typography variant="h6" sx={{ mb: 1 }}>{t('storageKeyStats')}</Typography>
           <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 1.5 }}>
             <Card>
-              <CardContent sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+              <CardContent sx={{ display: 'flex', gap: 1, alignItems: 'center', p: 2 }}>
                 <StatIcon type="dock" />
                 <Box>
                   <Typography variant="caption" color="text.secondary">{t('storageTotalDocks')}</Typography>
@@ -321,7 +331,7 @@ function OverviewTab({
               </CardContent>
             </Card>
             <Card>
-              <CardContent sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+              <CardContent sx={{ display: 'flex', gap: 1, alignItems: 'center', p: 2 }}>
                 <StatIcon type="repos" />
                 <Box>
                   <Typography variant="caption" color="text.secondary">{t('storageTotalRepos')}</Typography>
@@ -330,7 +340,7 @@ function OverviewTab({
               </CardContent>
             </Card>
             <Card>
-              <CardContent sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+              <CardContent sx={{ display: 'flex', gap: 1, alignItems: 'center', p: 2 }}>
                 <StatIcon type="sync" />
                 <Box>
                   <Typography variant="caption" color="text.secondary">{t('storageTotalSyncItems')}</Typography>
@@ -339,7 +349,7 @@ function OverviewTab({
               </CardContent>
             </Card>
             <Card>
-              <CardContent sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+              <CardContent sx={{ display: 'flex', gap: 1, alignItems: 'center', p: 2 }}>
                 <StatIcon type="size" />
                 <Box>
                   <Typography variant="caption" color="text.secondary">{t('storageTotalSize')}</Typography>
@@ -348,7 +358,7 @@ function OverviewTab({
               </CardContent>
             </Card>
             <Card>
-              <CardContent sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+              <CardContent sx={{ display: 'flex', gap: 1, alignItems: 'center', p: 2 }}>
                 <StatIcon type="cache" />
                 <Box>
                   <Typography variant="caption" color="text.secondary">{t('storageCacheSize')}</Typography>
@@ -357,7 +367,7 @@ function OverviewTab({
               </CardContent>
             </Card>
             <Card>
-              <CardContent sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+              <CardContent sx={{ display: 'flex', gap: 1, alignItems: 'center', p: 2 }}>
                 <StatIcon type="size" />
                 <Box>
                   <Typography variant="caption" color="text.secondary">{t('storageProgramData')}</Typography>
@@ -371,7 +381,7 @@ function OverviewTab({
 
       <Box sx={{ display: 'flex', gap: 2, mb: 2 }}>
         <Card sx={{ flex: 1 }}>
-          <CardContent>
+          <CardContent sx={{ p: 2 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
               <Box component="span" sx={{ width: 8, height: 8, borderRadius: '50%', display: 'inline-block', bgcolor: theme.colors[0] }} />
               <Typography variant="body2">{t('sourceSize')}</Typography>
@@ -381,7 +391,7 @@ function OverviewTab({
           </CardContent>
         </Card>
         <Card sx={{ flex: 1 }}>
-          <CardContent>
+          <CardContent sx={{ p: 2 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
               <Box component="span" sx={{ width: 8, height: 8, borderRadius: '50%', display: 'inline-block', bgcolor: theme.colors[1] }} />
               <Typography variant="body2">{t('releaseSize')}</Typography>
@@ -395,8 +405,8 @@ function OverviewTab({
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 2, mb: 2 }}>
         {diskUsage?.cache && (
           <Card>
-            <CardContent>
-              <Typography variant="subtitle1" sx={{ mb: 1 }}>{t('storageCacheDir')}</Typography>
+            <CardContent sx={{ p: 2 }}>
+              <Typography variant="h6" sx={{ mb: 1 }}>{t('storageCacheDir')}</Typography>
               {overview?.cache_dir_path && (
                 <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>📁 {overview.cache_dir_path}</Typography>
               )}
@@ -439,8 +449,8 @@ function OverviewTab({
         )}
 
         <Card>
-          <CardContent>
-            <Typography variant="subtitle1" sx={{ mb: 1 }}>{t('storageProgramData')}</Typography>
+          <CardContent sx={{ p: 2 }}>
+            <Typography variant="h6" sx={{ mb: 1 }}>{t('storageProgramData')}</Typography>
             {overview?.data_dir_path && (
               <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>📁 {overview.data_dir_path}</Typography>
             )}
@@ -484,7 +494,7 @@ function OverviewTab({
 
       {platformData.length > 0 && (
         <Box sx={{ mb: 2 }}>
-          <Typography variant="subtitle1" sx={{ mb: 1 }}>{t('storagePlatformTitle')}</Typography>
+          <Typography variant="h6" sx={{ mb: 1 }}>{t('storagePlatformTitle')}</Typography>
           <Box sx={{ width: '100%', overflow: 'hidden' }} ref={chartRef}>
             {chartWidth > 0 && (
               <BarChart width={chartWidth} height={Math.max(200, platformData.length * 50)} data={platformData} layout="vertical" margin={{ top: 10, right: 20, bottom: 10, left: 80 }}>
@@ -503,15 +513,15 @@ function OverviewTab({
                   width={80}
                 />
                 <Tooltip
-                  contentStyle={chartTooltipStyle}
-                  formatter={(value: any, name: any) => [formatSize(Number(value)), name]}
+                  contentStyle={getChartTooltipStyle(theme)}
+                  formatter={(value, name) => [formatSize(Number(Array.isArray(value) ? value[0] : value)), name ?? '']}
                 />
                 <Legend
                   wrapperStyle={{ fontSize: 12, paddingTop: 8 }}
-                  formatter={(value: string) => <span style={{ color: theme.textColor }}>{value}</span>}
+                  formatter={(value) => <span style={{ color: theme.textColor }}>{value}</span>}
                 />
-                <Bar dataKey="source_size" name={t('sourceSize')} stackId="a" fill={theme.colors[0]} radius={[0, 6, 6, 0]} onClick={(data: any) => handlePlatformClick(data.platform)} cursor="pointer" />
-                <Bar dataKey="release_size" name={t('releaseSize')} stackId="a" fill={theme.colors[1]} radius={[0, 6, 6, 0]} onClick={(data: any) => handlePlatformClick(data.platform)} cursor="pointer" />
+                <Bar dataKey="source_size" name={t('sourceSize')} stackId="a" fill={theme.colors[0]} radius={[0, 6, 6, 0]} onClick={(data) => handlePlatformClick((data as { platform?: string }).platform ?? '')} cursor="pointer" />
+                <Bar dataKey="release_size" name={t('releaseSize')} stackId="a" fill={theme.colors[1]} radius={[0, 6, 6, 0]} onClick={(data) => handlePlatformClick((data as { platform?: string }).platform ?? '')} cursor="pointer" />
               </BarChart>
             )}
           </Box>
@@ -546,11 +556,9 @@ function OverviewTab({
             <Box sx={{ mt: 2 }}>
               <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('storageTopRepos')} - {selectedPlatform}</Typography>
               {reposLoading ? (
-                <Box sx={{ height: 100, animation: 'pulse 1.5s ease-in-out infinite', bgcolor: 'action.hover', borderRadius: 1 }} />
+                <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><CircularProgress /></Box>
               ) : platformRepos.length === 0 ? (
-                <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1, py: 4 }}>
-                  <Typography variant="body2" color="text.secondary">{t('storageNoTopRepos')}</Typography>
-                </Box>
+                <EmptyState title={t('storageNoTopRepos')} />
               ) : (
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
                   {platformRepos.map((repo, i) => (
@@ -585,9 +593,9 @@ function OverviewTab({
       {topRepos.length > 0 && (
         <Box sx={{ mb: 2 }}>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
-            <Typography variant="subtitle1">{t('storageTopRepos')}</Typography>
+            <Typography variant="h6">{t('storageTopRepos')}</Typography>
             {topRepos.length > 5 && (
-              <Button size="small" onClick={() => setShowAllRepos(!showAllRepos)}>
+              <Button variant="outlined" size="small" onClick={() => setShowAllRepos(!showAllRepos)}>
                 {showAllRepos ? t('storageCollapseAll') : t('storageViewAll')}
               </Button>
             )}
@@ -628,20 +636,22 @@ function OverviewTab({
       )}
 
       {stats.docks.length === 0 ? (
-        <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1, py: 4 }}>
-          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-            <rect x="3" y="4" width="18" height="6" rx="1" />
-            <rect x="3" y="14" width="18" height="6" rx="1" />
-          </svg>
-          <Typography variant="body2" color="text.secondary">{t('storageNoDocks')}</Typography>
-          <Typography variant="caption" color="text.disabled">{t('storageNoDocksHint')}</Typography>
-        </Box>
+        <EmptyState
+          icon={
+            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3" y="4" width="18" height="6" rx="1" />
+              <rect x="3" y="14" width="18" height="6" rx="1" />
+            </svg>
+          }
+          title={t('storageNoDocks')}
+          description={t('storageNoDocksHint')}
+        />
       ) : (
         <Box>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
-            <Typography variant="subtitle1">{t('settingsDocks')}</Typography>
+            <Typography variant="h6">{t('settingsDocks')}</Typography>
             {stats.docks.length > 5 && (
-              <Button size="small" onClick={() => setShowAllDocks(!showAllDocks)}>
+              <Button variant="outlined" size="small" onClick={() => setShowAllDocks(!showAllDocks)}>
                 {showAllDocks ? t('storageCollapseAll') : t('storageExpandAll')}
               </Button>
             )}
@@ -719,7 +729,7 @@ function TrendTab({
     { label: 'storageTrendByRepo', value: 'repo' },
   ];
 
-  const renderAnomalyDot = (props: any) => {
+  const renderAnomalyDot = (props: { cx?: number; cy?: number; payload?: { anomaly?: boolean } }) => {
     const { cx, cy, payload } = props;
     if (payload?.anomaly) {
       return <circle cx={cx} cy={cy} r={5} fill={theme.danger} stroke={theme.danger} strokeWidth={2} />;
@@ -786,7 +796,7 @@ function TrendTab({
             </Select>
           )}
         </Box>
-        <Button size="small" startIcon={<RefreshIcon />} onClick={() => fetchTrend(range, (scope === 'dock' || scope === 'repo') ? selectedDockId : undefined)} disabled={refreshing}>
+        <Button variant="outlined" size="small" startIcon={<RefreshIcon />} onClick={() => fetchTrend(range, (scope === 'dock' || scope === 'repo') ? selectedDockId : undefined)} disabled={refreshing}>
           {t('storageRefresh')}
         </Button>
       </Box>
@@ -794,11 +804,9 @@ function TrendTab({
       <Box sx={{ width: '100%', overflow: 'hidden' }} ref={chartRef}>
         <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('storageTrendSizeTitle')}</Typography>
         {loading ? (
-          <Box sx={{ height: 320, animation: 'pulse 1.5s ease-in-out infinite', bgcolor: 'action.hover', borderRadius: 1 }} />
+          <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><CircularProgress /></Box>
         ) : trendData.length === 0 ? (
-          <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1, py: 4 }}>
-            <Typography variant="body2" color="text.secondary">{t('storageNoTrendData')}</Typography>
-          </Box>
+          <EmptyState title={t('storageNoTrendData')} />
         ) : chartWidth > 0 && (
           <AreaChart width={chartWidth} height={320} data={trendData} margin={{ top: 10, right: 20, bottom: 10, left: 10 }}>
             <defs>
@@ -822,12 +830,12 @@ function TrendTab({
               tickFormatter={(v: number) => formatSize(v)}
             />
             <Tooltip
-              contentStyle={chartTooltipStyle}
-              formatter={(value: any, name: any) => {
+              contentStyle={getChartTooltipStyle(theme)}
+              formatter={(value, name) => {
                 const series = sizeSeries.find(s => s.key === name);
-                return [formatSize(Number(value)), series ? series.label : name];
+                return [formatSize(Number(Array.isArray(value) ? value[0] : value)), series ? series.label : (name ?? '')];
               }}
-              labelFormatter={(label: any) => String(label)}
+              labelFormatter={(label) => String(label)}
             />
             {sizeSeries.map(s => (
               <Area
@@ -856,11 +864,9 @@ function TrendTab({
       <Box sx={{ width: '100%', overflow: 'hidden', mt: 2 }} ref={countChartRef}>
         <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('storageTrendCountTitle')}</Typography>
         {loading ? (
-          <Box sx={{ height: 280, animation: 'pulse 1.5s ease-in-out infinite', bgcolor: 'action.hover', borderRadius: 1 }} />
+          <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><CircularProgress /></Box>
         ) : trendData.length === 0 ? (
-          <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1, py: 4 }}>
-            <Typography variant="body2" color="text.secondary">{t('storageNoTrendData')}</Typography>
-          </Box>
+          <EmptyState title={t('storageNoTrendData')} />
         ) : countChartWidth > 0 && (
           <AreaChart width={countChartWidth} height={280} data={trendData} margin={{ top: 10, right: 20, bottom: 10, left: 10 }}>
             <defs>
@@ -883,12 +889,12 @@ function TrendTab({
               tick={{ fill: theme.textColor, fontSize: 12 }}
             />
             <Tooltip
-              contentStyle={chartTooltipStyle}
-              formatter={(value: any, name: any) => {
+              contentStyle={getChartTooltipStyle(theme)}
+              formatter={(value, name) => {
                 const series = countSeries.find(s => s.key === name);
-                return [Number(value).toLocaleString(), series ? series.label : name];
+                return [Number(Array.isArray(value) ? value[0] : value).toLocaleString(), series ? series.label : (name ?? '')];
               }}
-              labelFormatter={(label: any) => String(label)}
+              labelFormatter={(label) => String(label)}
             />
             {countSeries.map(s => (
               <Area
@@ -961,7 +967,7 @@ function TrendTab({
           <Box sx={{ mt: 2 }}>
             <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('storageTrendDailyDetail')}</Typography>
             <TableContainer>
-              <Table size="small">
+              <Table size="small" sx={{ '& .MuiTableCell-head': { fontWeight: 600 } }}>
                 <TableHead>
                   <TableRow>
                     <TableCell>{t('storageTrendDate')}</TableCell>
@@ -1058,20 +1064,20 @@ function DockDrillDown({
   return (
     <>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2, flexWrap: 'wrap' }}>
-        <Button size="small" startIcon={<ArrowBackIcon />} onClick={onBack}>
+        <Button variant="outlined" size="small" startIcon={<ArrowBackIcon />} onClick={onBack}>
           {t('storageBackToOverview')}
         </Button>
-        <Typography variant="subtitle1">
-          {t('storageDockRepos').replace('{name}', dockName)}
+        <Typography variant="h6">
+          <MuiTooltip title={t('storageRoot')}>
+            <span>{t('storageDockRepos').replace('{name}', dockName)}</span>
+          </MuiTooltip>
         </Typography>
       </Box>
 
       {loading ? (
-        <Box sx={{ height: 200, animation: 'pulse 1.5s ease-in-out infinite', bgcolor: 'action.hover', borderRadius: 1 }} />
+        <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><CircularProgress /></Box>
       ) : repos.length === 0 ? (
-        <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1, py: 4 }}>
-          <Typography variant="body2" color="text.secondary">{t('storageNoSyncItems')}</Typography>
-        </Box>
+        <EmptyState title={t('storageNoSyncItems')} />
       ) : (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
           {repos
@@ -1143,8 +1149,8 @@ export function StorageStatsView() {
       setOverview(o);
       setDiskUsage(d);
       setError(null);
-    } catch (e: any) {
-      setError(e.message);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : String(e));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -1181,7 +1187,7 @@ export function StorageStatsView() {
     setDrillDownDock({ id: dockId, name: dockName });
   };
 
-  if (loading) return <Box><Box sx={{ height: 300, animation: 'pulse 1.5s ease-in-out infinite', bgcolor: 'action.hover', borderRadius: 1 }} /></Box>;
+  if (loading) return <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><CircularProgress /></Box>;
   if (error) return <Box><Typography color="error">{error}</Typography></Box>;
 
   return (
@@ -1189,6 +1195,7 @@ export function StorageStatsView() {
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
         <Typography variant="h1">{t('storageStatsTitle')}</Typography>
         <Button
+          variant="contained"
           size="small"
           startIcon={<CameraAltIcon />}
           onClick={handleSnapshot}

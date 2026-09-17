@@ -13,6 +13,7 @@ pub struct Model {
     pub scheduler_enabled: bool,
     pub path_size: Option<i64>,
     pub path_files_count: Option<i64>,
+    pub group_name: Option<String>,
     pub created_at: String,
 }
 

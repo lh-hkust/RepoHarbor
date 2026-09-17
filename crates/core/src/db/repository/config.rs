@@ -86,7 +86,13 @@ impl ConfigRepository for ConfigRepo {
                 .release_filter
                 .as_ref()
                 .filter(|s| !s.is_empty())
-                .and_then(|s| serde_json::from_str(s).ok());
+                .and_then(|s| match serde_json::from_str(s) {
+                    Ok(val) => Some(val),
+                    Err(e) => {
+                        tracing::warn!(error = %e, "Failed to deserialize release_filter");
+                        None
+                    }
+                });
             config_items.push(ConfigItem {
                 source_url: repo_url.clone(),
                 repo_url,
@@ -112,11 +118,23 @@ impl ConfigRepository for ConfigRepo {
 
         let cache_ttl = settings_map
             .get("cache_ttl_days")
-            .and_then(|v| v.parse().ok())
+            .and_then(|v| match v.parse() {
+                Ok(val) => Some(val),
+                Err(e) => {
+                    tracing::warn!(error = %e, "Failed to parse cache_ttl_days setting");
+                    None
+                }
+            })
             .unwrap_or(7);
         let pause_timeout = settings_map
             .get("pause_timeout_hours")
-            .and_then(|v| v.parse().ok())
+            .and_then(|v| match v.parse() {
+                Ok(val) => Some(val),
+                Err(e) => {
+                    tracing::warn!(error = %e, "Failed to parse pause_timeout_hours setting");
+                    None
+                }
+            })
             .unwrap_or(24);
 
         Ok(Config {
@@ -219,6 +237,7 @@ impl ConfigRepository for ConfigRepo {
                 dirty_old_path: Set(None),
                 storage_size: Set(0),
                 paused: Set(false),
+                priority: Set(0),
             };
             sync_item::Entity::insert(active).exec(&self.db).await?;
 

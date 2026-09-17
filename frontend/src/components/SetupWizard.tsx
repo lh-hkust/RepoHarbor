@@ -1,8 +1,79 @@
 import { useState } from 'react';
-import { Dialog, DialogContent, Typography, Box, TextField, Button, Stepper, Step, StepLabel } from '@mui/material';
+import { Dialog, DialogContent, Typography, Box, TextField, Button, Stepper, Step, StepLabel, LinearProgress, Alert, Fade, useTheme } from '@mui/material';
+import type { StepIconProps } from '@mui/material/StepIcon';
+import CheckIcon from '@mui/icons-material/Check';
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
 import { FolderPickerModal } from './FolderPickerModal';
+import { FormField } from './shared';
+
+function WizardStepIcon(props: StepIconProps) {
+  const { active, completed, className, icon } = props;
+  const theme = useTheme();
+  const size = 24;
+
+  if (completed) {
+    return (
+      <Box
+        className={className}
+        sx={{
+          width: size,
+          height: size,
+          borderRadius: '50%',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: theme.palette.success.main,
+          color: theme.palette.success.contrastText,
+        }}
+      >
+        <CheckIcon sx={{ fontSize: 16 }} />
+      </Box>
+    );
+  }
+
+  if (active) {
+    return (
+      <Box
+        className={className}
+        sx={{
+          width: size,
+          height: size,
+          borderRadius: '50%',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: theme.palette.primary.main,
+          color: theme.palette.primary.contrastText,
+          fontSize: '0.75rem',
+          fontWeight: 700,
+        }}
+      >
+        {icon}
+      </Box>
+    );
+  }
+
+  return (
+    <Box
+      className={className}
+      sx={{
+        width: size,
+        height: size,
+        borderRadius: '50%',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: theme.palette.custom.surface3,
+        color: theme.palette.custom.textTertiary,
+        fontSize: '0.75rem',
+        fontWeight: 500,
+      }}
+    >
+      {icon}
+    </Box>
+  );
+}
 
 export function SetupWizard({ onComplete }: { onComplete: () => void }) {
   const { t } = useConfig();
@@ -13,93 +84,189 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
   const [showFolderPicker, setShowFolderPicker] = useState(false);
   const [showDockFolderPicker, setShowDockFolderPicker] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [dockNameError, setDockNameError] = useState('');
+  const [skippedSteps, setSkippedSteps] = useState<Set<number>>(new Set());
+  const [error, setError] = useState<string | null>(null);
+  const [errorDetails, setErrorDetails] = useState<string | null>(null);
+
+  const INVALID_NAME_CHARS = /[<>:"/\\|?*]/;
+
+  const handleDockNameChange = (value: string) => {
+    setDockName(value);
+    if (INVALID_NAME_CHARS.test(value)) {
+      setDockNameError(t('wizardInvalidName'));
+    } else {
+      setDockNameError('');
+    }
+  };
+
+  const handleSkip = () => {
+    setSkippedSteps(prev => new Set(prev).add(step));
+    setStep(prev => prev + 1);
+  };
 
   const handleFinish = async () => {
     setCreating(true);
+    setError(null);
+    setErrorDetails(null);
     try {
-      await api.createDock(dockName, dockPath);
+      if (!skippedSteps.has(2)) {
+        await api.createDock(dockName, dockPath);
+      }
       await api.updateSettings({ wizard_completed: 'true' });
       onComplete();
-    } catch {}
-    setCreating(false);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      setError(t('wizardErrorFailed'));
+      setErrorDetails(msg);
+    } finally {
+      setCreating(false);
+    }
   };
+
+  const handleSkipSetup = async () => {
+    setCreating(true);
+    setError(null);
+    setErrorDetails(null);
+    try {
+      await api.updateSettings({ wizard_completed: 'true' });
+      onComplete();
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      setError(t('wizardErrorFailed'));
+      setErrorDetails(msg);
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const progress = (step / 3) * 100;
 
   return (
     <>
       <Dialog open={true} onClose={() => {}} disableEscapeKeyDown maxWidth="sm" fullWidth>
-        <DialogContent>
-          <Stepper activeStep={step} sx={{ mb: 3 }}>
-            <Step><StepLabel>{t('wizardWelcome')}</StepLabel></Step>
-            <Step><StepLabel>{t('wizardStoragePath')}</StepLabel></Step>
-            <Step><StepLabel>{t('wizardCreateDock')}</StepLabel></Step>
-            <Step><StepLabel>{t('wizardGetStarted')}</StepLabel></Step>
+        <DialogContent sx={{ p: 3 }}>
+          <Stepper activeStep={step} sx={{ mb: 2, '& .MuiStepLabel-label': { fontSize: '0.75rem' } }}>
+            <Step><StepLabel StepIconComponent={WizardStepIcon}>{t('wizardStepWelcome')}</StepLabel></Step>
+            <Step><StepLabel StepIconComponent={WizardStepIcon}>{t('wizardStepStorage')}</StepLabel></Step>
+            <Step><StepLabel StepIconComponent={WizardStepIcon}>{t('wizardStepDock')}</StepLabel></Step>
+            <Step><StepLabel StepIconComponent={WizardStepIcon}>{t('wizardStepDone')}</StepLabel></Step>
           </Stepper>
+          <LinearProgress variant="determinate" value={progress} sx={{ mb: 3 }} />
 
           {step === 0 && (
-            <>
-              <Typography variant="h6">{t('wizardWelcome')}</Typography>
-              <Typography color="text.secondary" sx={{ mt: 1.5 }}>{t('wizardWelcomeDesc')}</Typography>
-              <Box sx={{ display: 'flex', gap: 1, mt: 2, justifyContent: 'flex-end' }}>
-                <Button variant="contained" onClick={() => setStep(1)}>{t('wizardNext')}</Button>
+            <Fade in={true} timeout={300}>
+              <Box>
+                <Typography variant="h6" sx={{ mb: 1 }}>{t('wizardWelcome')}</Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{t('wizardWelcomeHelp')}</Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>{t('wizardWelcomeDesc')}</Typography>
+                <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end' }}>
+                  <Button variant="text" onClick={handleSkip}>{t('wizardSkip')}</Button>
+                  <Button variant="contained" onClick={() => setStep(1)}>{t('wizardNext')}</Button>
+                </Box>
               </Box>
-            </>
+            </Fade>
           )}
 
           {step === 1 && (
-            <>
-              <Typography variant="h6">{t('wizardStoragePath')}</Typography>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1.5 }}>
-                <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+            <Fade in={true} timeout={300}>
+              <Box>
+                <Typography variant="h6" sx={{ mb: 1 }}>{t('wizardStoragePath')}</Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{t('wizardStoragePathHelp')}</Typography>
+                <Box sx={{ display: 'flex', gap: 1, mb: 2 }}>
                   <TextField size="small" value={storagePath} onChange={e => setStoragePath(e.target.value)} />
                   <Button variant="outlined" onClick={() => setShowFolderPicker(true)}>...</Button>
                 </Box>
+                <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end' }}>
+                  <Button variant="text" onClick={handleSkip}>{t('wizardSkip')}</Button>
+                  <Button variant="outlined" onClick={() => setStep(0)}>{t('wizardBack')}</Button>
+                  <Button variant="contained" onClick={() => {
+                    if (!dockPath || dockPath === 'C:\\RepoMirror\\default') {
+                      setDockPath(storagePath + '\\default');
+                    }
+                    setStep(2);
+                  }} disabled={!storagePath.trim()}>{t('wizardNext')}</Button>
+                </Box>
               </Box>
-              <Box sx={{ display: 'flex', gap: 1, mt: 2, justifyContent: 'flex-end' }}>
-                <Button variant="outlined" onClick={() => setStep(0)}>{t('wizardBack')}</Button>
-                <Button variant="contained" onClick={() => {
-                  if (!dockPath || dockPath === 'C:\\RepoMirror\\default') {
-                    setDockPath(storagePath + '\\default');
-                  }
-                  setStep(2);
-                }}>{t('wizardNext')}</Button>
-              </Box>
-            </>
+            </Fade>
           )}
 
           {step === 2 && (
-            <>
-              <Typography variant="h6">{t('wizardCreateDock')}</Typography>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1.5 }}>
-                <Typography component="label" variant="body2" sx={{ minWidth: 100, flexShrink: 0 }}>{t('wizardDockName')}</Typography>
-                <TextField size="small" value={dockName} onChange={e => setDockName(e.target.value)} />
-              </Box>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1.5 }}>
-                <Typography component="label" variant="body2" sx={{ minWidth: 100, flexShrink: 0 }}>{t('wizardDockPath')}</Typography>
-                <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-                  <TextField size="small" value={dockPath} onChange={e => setDockPath(e.target.value)} />
-                  <Button variant="outlined" onClick={() => setShowDockFolderPicker(true)}>...</Button>
+            <Fade in={true} timeout={300}>
+              <Box>
+                <Typography variant="h6" sx={{ mb: 1 }}>{t('wizardCreateDock')}</Typography>
+                <Box sx={{ mb: 2 }}>
+                  <FormField
+                    label={t('wizardDockName')}
+                    error={dockNameError || undefined}
+                    helpText={dockNameError ? undefined : t('wizardDockNameHelp')}
+                  >
+                    <TextField size="small" value={dockName} onChange={e => handleDockNameChange(e.target.value)} />
+                  </FormField>
+                </Box>
+                <Box sx={{ mb: 2 }}>
+                  <FormField
+                    label={t('wizardDockPath')}
+                    helpText={t('wizardDockPathHelp')}
+                  >
+                    <Box sx={{ display: 'flex', gap: 1 }}>
+                      <TextField size="small" value={dockPath} onChange={e => setDockPath(e.target.value)} />
+                      <Button variant="outlined" onClick={() => setShowDockFolderPicker(true)}>...</Button>
+                    </Box>
+                  </FormField>
+                </Box>
+                <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end' }}>
+                  <Button variant="text" onClick={handleSkip}>{t('wizardSkip')}</Button>
+                  <Button variant="outlined" onClick={() => setStep(1)}>{t('wizardBack')}</Button>
+                  <Button variant="contained" onClick={() => setStep(3)} disabled={!dockName || !dockPath || !!dockNameError}>{t('wizardNext')}</Button>
                 </Box>
               </Box>
-              <Box sx={{ display: 'flex', gap: 1, mt: 2, justifyContent: 'flex-end' }}>
-                <Button variant="outlined" onClick={() => setStep(1)}>{t('wizardBack')}</Button>
-                <Button variant="contained" onClick={() => setStep(3)} disabled={!dockName || !dockPath}>{t('wizardNext')}</Button>
-              </Box>
-            </>
+            </Fade>
           )}
 
           {step === 3 && (
-            <>
-              <Typography variant="h6">{t('wizardGetStarted')}</Typography>
-              <Typography color="text.secondary" sx={{ mt: 1.5 }}>
-                {dockName}: {dockPath}
-              </Typography>
-              <Box sx={{ display: 'flex', gap: 1, mt: 2, justifyContent: 'flex-end' }}>
-                <Button variant="outlined" onClick={() => setStep(2)}>{t('wizardBack')}</Button>
-                <Button variant="contained" onClick={handleFinish} disabled={creating}>
-                  {creating ? t('creating') : t('wizardGetStarted')}
-                </Button>
+            <Fade in={true} timeout={300}>
+              <Box>
+                <Typography variant="h6" sx={{ mb: 1 }}>{t('wizardGetStarted')}</Typography>
+                {skippedSteps.has(2) ? (
+                  <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                    {t('wizardSkippedBanner')}
+                  </Typography>
+                ) : (
+                  <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                    {dockName}: {dockPath}
+                  </Typography>
+                )}
+                {error && (
+                  <Alert severity="error" sx={{ mb: 2 }} action={
+                    <Button color="inherit" size="small" onClick={handleFinish} disabled={creating}>
+                      {t('wizardErrorRetry')}
+                    </Button>
+                  }>
+                    <Typography variant="subtitle2">{error}</Typography>
+                    {errorDetails && (
+                      <Typography variant="caption" component="div" sx={{ mt: 0.5, wordBreak: 'break-word' }}>
+                        {errorDetails}
+                      </Typography>
+                    )}
+                    <Typography variant="caption" component="div" sx={{ mt: 1 }}>
+                      {t('wizardErrorHelp')}
+                    </Typography>
+                    <Box sx={{ mt: 1 }}>
+                      <Button size="small" onClick={handleSkipSetup} disabled={creating}>
+                        {t('wizardErrorSkip')}
+                      </Button>
+                    </Box>
+                  </Alert>
+                )}
+                <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end' }}>
+                  <Button variant="outlined" onClick={() => setStep(2)}>{t('wizardBack')}</Button>
+                  <Button variant="contained" onClick={handleFinish} disabled={creating}>
+                    {creating ? t('creating') : t('wizardGetStarted')}
+                  </Button>
+                </Box>
               </Box>
-            </>
+            </Fade>
           )}
         </DialogContent>
       </Dialog>

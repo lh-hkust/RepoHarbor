@@ -371,7 +371,9 @@ pub fn detect_mismatches(dest_dir: &Path, manifest: &ReleaseManifest) -> Vec<Che
 fn save_manifest(dest_dir: &Path, manifest: &ReleaseManifest) {
     let manifest_path = dest_dir.join(".repoharbor-manifest.json");
     if let Ok(json) = serde_json::to_string_pretty(manifest) {
-        let _ = std::fs::write(&manifest_path, json);
+        if let Err(e) = std::fs::write(&manifest_path, json) {
+            tracing::warn!(error = %e, path = %manifest_path.display(), "Failed to write manifest");
+        }
     }
 }
 
@@ -452,7 +454,9 @@ pub async fn sync_releases(
                         .download_asset(&asset.download_url, &temp_path, proxy, token)
                         .await
                     {
-                        let _ = std::fs::remove_file(&temp_path);
+                        if let Err(rm_err) = std::fs::remove_file(&temp_path) {
+                            tracing::warn!(error = %rm_err, path = %temp_path.display(), "Failed to clean up temp file after download error");
+                        }
                         return Err(e);
                     }
                     let new_hash = compute_sha256(&temp_path).unwrap_or_default();
@@ -482,19 +486,27 @@ pub async fn sync_releases(
                                 | Some(ChecksumAction::SkipMismatched)
                         );
                     if preserve_old {
-                        let _ = std::fs::remove_file(&temp_path);
+                        if let Err(e) = std::fs::remove_file(&temp_path) {
+                            tracing::warn!(error = %e, path = %temp_path.display(), "Failed to clean up temp file");
+                        }
                     } else {
-                        let _ = std::fs::remove_file(&asset_path);
+                        if let Err(e) = std::fs::remove_file(&asset_path) {
+                            tracing::warn!(error = %e, path = %asset_path.display(), "Failed to remove old asset file before rename");
+                        }
                         if let Err(e) = std::fs::rename(&temp_path, &asset_path) {
                             if let Err(copy_err) = std::fs::copy(&temp_path, &asset_path) {
-                                let _ = std::fs::remove_file(&temp_path);
+                                if let Err(rm_err) = std::fs::remove_file(&temp_path) {
+                                    tracing::warn!(error = %rm_err, path = %temp_path.display(), "Failed to clean up temp file after copy failure");
+                                }
                                 return Err(SyncError::Other(anyhow::anyhow!(
                                     "failed to move downloaded file: rename: {}, copy: {}",
                                     e,
                                     copy_err
                                 )));
                             }
-                            let _ = std::fs::remove_file(&temp_path);
+                            if let Err(rm_err) = std::fs::remove_file(&temp_path) {
+                                tracing::warn!(error = %rm_err, path = %temp_path.display(), "Failed to clean up temp file after copy");
+                            }
                         }
                         if std::fs::metadata(&asset_path).map(|m| m.len()).unwrap_or(0)
                             == asset.size
@@ -576,13 +588,17 @@ async fn clean_old_releases(
                         .flatten();
                 if let Some(file_hash) = file_hash {
                     if file_hash == me.sha256 {
-                        let _ = std::fs::remove_file(entry.path());
+                        if let Err(e) = std::fs::remove_file(entry.path()) {
+                            tracing::warn!(error = %e, path = %entry.path().display(), "Failed to remove old release file");
+                        }
                         result.files_deleted += 1;
                     }
                 }
             }
         } else {
-            let _ = std::fs::remove_file(entry.path());
+            if let Err(e) = std::fs::remove_file(entry.path()) {
+                tracing::warn!(error = %e, path = %entry.path().display(), "Failed to remove old release file");
+            }
             result.files_deleted += 1;
         }
     }

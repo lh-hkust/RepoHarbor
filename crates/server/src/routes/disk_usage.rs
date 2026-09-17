@@ -1,7 +1,7 @@
 use crate::routes::error::ApiError;
 use crate::state::AppState;
 use axum::{
-    extract::{Query, State},
+    extract::{Path, Query, State},
     Json,
 };
 use repoharbor_core::disk_space;
@@ -123,6 +123,84 @@ pub async fn get_disk_usage(
     }))
 }
 
+#[derive(Serialize)]
+pub struct DiskSpaceCheck {
+    pub available_bytes: u64,
+    pub threshold_bytes: u64,
+    pub is_low: bool,
+    pub dock_id: Option<String>,
+    pub dock_path: Option<String>,
+}
+
+pub async fn check_disk_space(
+    State(state): State<Arc<AppState>>,
+    Path(dock_id): Path<String>,
+) -> Result<Json<DiskSpaceCheck>, ApiError> {
+    let dock = state
+        .dock_repo
+        .get(&dock_id)
+        .await?
+        .ok_or_else(|| ApiError::NotFound(format!("dock {} not found", dock_id)))?;
+
+    let dock_path = PathBuf::from(&dock.root_path);
+    let usage = tokio::task::spawn_blocking(move || disk_space::get_disk_usage(&dock_path))
+        .await
+        .unwrap_or_default();
+
+    let threshold_gb = state.settings.read().unwrap().disk_space_threshold_gb;
+    let threshold_bytes = threshold_gb * 1024 * 1024 * 1024;
+
+    Ok(Json(DiskSpaceCheck {
+        available_bytes: usage.available_bytes,
+        threshold_bytes,
+        is_low: usage.available_bytes < threshold_bytes,
+        dock_id: Some(dock.id),
+        dock_path: Some(dock.root_path),
+    }))
+}
+
+pub async fn check_global_disk_space(
+    State(state): State<Arc<AppState>>,
+) -> Result<Json<Vec<DiskSpaceCheck>>, ApiError> {
+    let docks = state.dock_repo.list().await?;
+    let threshold_gb = state.settings.read().unwrap().disk_space_threshold_gb;
+    let threshold_bytes = threshold_gb * 1024 * 1024 * 1024;
+
+    let dock_paths: Vec<(String, String, PathBuf)> = docks
+        .into_iter()
+        .map(|d| {
+            (
+                d.id.clone(),
+                d.root_path.clone(),
+                PathBuf::from(&d.root_path),
+            )
+        })
+        .collect();
+
+    let mut disk_tasks = tokio::task::JoinSet::new();
+    for (_, _, path) in &dock_paths {
+        let path = path.clone();
+        disk_tasks.spawn(async move { disk_space::get_disk_usage(&path) });
+    }
+
+    let mut results = Vec::new();
+    let mut idx = 0;
+    while let Some(res) = disk_tasks.join_next().await {
+        let usage = res.unwrap_or_default();
+        let (dock_id, dock_path, _) = &dock_paths[idx];
+        results.push(DiskSpaceCheck {
+            available_bytes: usage.available_bytes,
+            threshold_bytes,
+            is_low: usage.available_bytes < threshold_bytes,
+            dock_id: Some(dock_id.clone()),
+            dock_path: Some(dock_path.clone()),
+        });
+        idx += 1;
+    }
+
+    Ok(Json(results))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -230,5 +308,81 @@ mod tests {
         assert_eq!(v["total_bytes"], 2000);
         assert_eq!(v["used_bytes"], 800);
         assert_eq!(v["available_bytes"], 1200);
+    }
+
+    #[test]
+    fn test_disk_space_check_serialize_with_dock() {
+        let check = DiskSpaceCheck {
+            available_bytes: 5_000_000_000,
+            threshold_bytes: 1_073_741_824,
+            is_low: false,
+            dock_id: Some("dock-1".to_string()),
+            dock_path: Some("/tmp/dock1".to_string()),
+        };
+        let json = serde_json::to_string(&check).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(v["available_bytes"], 5_000_000_000i64);
+        assert_eq!(v["threshold_bytes"], 1_073_741_824);
+        assert_eq!(v["is_low"], false);
+        assert_eq!(v["dock_id"], "dock-1");
+        assert_eq!(v["dock_path"], "/tmp/dock1");
+    }
+
+    #[test]
+    fn test_disk_space_check_serialize_low_space() {
+        let check = DiskSpaceCheck {
+            available_bytes: 500_000_000,
+            threshold_bytes: 1_073_741_824,
+            is_low: true,
+            dock_id: Some("dock-2".to_string()),
+            dock_path: Some("/tmp/dock2".to_string()),
+        };
+        let json = serde_json::to_string(&check).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(v["is_low"], true);
+        assert_eq!(v["available_bytes"], 500_000_000);
+    }
+
+    #[test]
+    fn test_disk_space_check_serialize_no_dock() {
+        let check = DiskSpaceCheck {
+            available_bytes: 0,
+            threshold_bytes: 0,
+            is_low: false,
+            dock_id: None,
+            dock_path: None,
+        };
+        let json = serde_json::to_string(&check).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert!(v["dock_id"].is_null());
+        assert!(v["dock_path"].is_null());
+    }
+
+    #[test]
+    fn test_disk_space_check_list_serialize() {
+        let checks = vec![
+            DiskSpaceCheck {
+                available_bytes: 1_000,
+                threshold_bytes: 500,
+                is_low: false,
+                dock_id: Some("a".to_string()),
+                dock_path: Some("/a".to_string()),
+            },
+            DiskSpaceCheck {
+                available_bytes: 100,
+                threshold_bytes: 500,
+                is_low: true,
+                dock_id: Some("b".to_string()),
+                dock_path: Some("/b".to_string()),
+            },
+        ];
+        let json = serde_json::to_string(&checks).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert!(v.is_array());
+        assert_eq!(v.as_array().unwrap().len(), 2);
+        assert_eq!(v[0]["dock_id"], "a");
+        assert_eq!(v[0]["is_low"], false);
+        assert_eq!(v[1]["dock_id"], "b");
+        assert_eq!(v[1]["is_low"], true);
     }
 }

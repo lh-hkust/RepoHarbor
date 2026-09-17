@@ -19,6 +19,7 @@ export interface RepositoryListItem extends GitRepository {
 
 export interface ItemPatch {
   paused?: boolean;
+  priority?: number;
   branch?: string;
   source_path?: string;
   sync_frequency?: string | null;
@@ -31,6 +32,7 @@ export interface Dock {
   id: string; name: string; root_path: string; naming_strategy: string;
   default_proxy: string | null; default_sync_frequency: string | null;
   scheduler_enabled: boolean;
+  group_name?: string | null;
   created_at: string;
 }
 
@@ -39,6 +41,7 @@ export interface DockListItem {
   default_proxy: string | null; default_sync_frequency: string | null;
   scheduler_enabled: boolean; created_at: string;
   total_size: number;
+  group_name?: string | null;
 }
 
 export interface DockPatch {
@@ -46,6 +49,7 @@ export interface DockPatch {
   default_proxy?: string | null; default_sync_frequency?: string | null;
   scheduler_enabled?: boolean;
   move_files?: boolean;
+  group_name?: string | null;
 }
 
 export interface SyncTask {
@@ -111,6 +115,7 @@ export interface SyncItem {
   dirty: boolean;
   storage_size: number;
   paused: boolean;
+  priority: number;
   created_at: string; updated_at: string;
 }
 
@@ -150,18 +155,27 @@ export interface Settings {
   api_quota_threshold: number;
   disk_space_threshold_gb: number;
   default_landing_page?: string;
+  scheduler_interval_secs?: number;
 }
 export type ChangeKind = 'Add' | 'Modify' | 'Delete'
 export interface PreviewChange { path: string; kind: ChangeKind }
 export interface SyncException {
   kind: 'MassDeletion' | 'LicenseTypeChange' | 'SourceUnavailable';
-  [key: string]: any;
+  [key: string]: unknown;
 }
 export interface TaskSubmitResponse {
   task_id: string;
   status: string;
 }
 export type TaskPhase = 'clone' | 'compare' | 'download' | 'apply';
+
+export interface TaskPreview {
+  changes?: PreviewChange[];
+  total_changes?: number;
+  mass_deletion_detected?: boolean;
+  exceptions?: SyncException[];
+}
+
 export interface TaskEvent {
   type: 'phase_change' | 'task_completed';
   task_id: string;
@@ -176,7 +190,7 @@ export interface TaskEvent {
   error?: string;
   category?: string;
   preview_id?: string;
-  preview?: any;
+  preview?: TaskPreview;
   checksum_mismatches?: ChecksumMismatch[];
 }
 export interface DirEntry { name: string; is_dir: boolean }
@@ -453,6 +467,26 @@ export interface DeletePreview {
   sync_item_count: number;
   task_count: number;
   total_size: number;
+}
+
+export interface DockDeletionPreview {
+  dock_id: string;
+  dock_name: string;
+  root_path: string;
+  sync_items_count: number;
+  task_records_count: number;
+  has_running_tasks: boolean;
+  running_item_ids: string[];
+}
+
+export interface ItemDeletionPreview {
+  item_id: string;
+  item_type: string;
+  branch: string;
+  task_records_count: number;
+  has_running_task: boolean;
+  local_path?: string;
+  local_path_exists: boolean;
 }
 
 export interface DashboardSummary {

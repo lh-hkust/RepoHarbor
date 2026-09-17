@@ -72,7 +72,7 @@ echo "[2/7] Building frontend..."
 cd "$ROOT/frontend"
 if [ ! -d "node_modules" ]; then
     echo "  Installing npm dependencies..."
-    npm install --silent
+    npm ci --silent
 fi
 echo "  Building frontend (tsc + vite)..."
 npm run build

@@ -601,6 +601,7 @@ mod tests {
             scheduler_enabled: true,
             path_size: None,
             path_files_count: None,
+            group_name: None,
             created_at: "2026-01-01T00:00:00Z".into(),
         };
         let item = sync_item::Model {
@@ -628,6 +629,7 @@ mod tests {
             dirty_old_path: None,
             storage_size: 0,
             paused: false,
+            priority: 0,
         };
         let snapshot = build_runtime_config_snapshot(&dock, &item);
         assert!(snapshot.is_some());

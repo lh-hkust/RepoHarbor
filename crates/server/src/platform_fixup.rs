@@ -31,6 +31,7 @@ pub async fn fixup_platforms(state: &AppState) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::event_broadcaster::EventBroadcaster;
     use repoharbor_core::db::entity::git_repository;
     use repoharbor_core::db::migration::Migrator;
     use repoharbor_core::db::repository::{
@@ -151,6 +152,7 @@ mod tests {
             platform_registry,
             platform_token_repo,
             gitlab_instances: Vec::new(),
+            event_broadcaster: EventBroadcaster::new(100),
         };
 
         (state, db)
