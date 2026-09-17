@@ -1,0 +1,161 @@
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { renderWithTheme } from '../test-utils';
+import type { RepositoryListItem } from '../domain';
+
+function mockMatchMedia() {
+  vi.stubGlobal('matchMedia', vi.fn().mockImplementation((query: string) => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  })));
+}
+
+const mockRepos: RepositoryListItem[] = [
+  {
+    id: 'r1', url: 'https://github.com/octocat/hello-world', protocol: 'https', platform: 'github',
+    owner: 'octocat', repo: 'hello-world', repo_created_at: null, repo_updated_at: null, created_at: '',
+    total_size: 1024, sync_item_count: 2, dock_names: ['Default'],
+    aggregated_status: 'synced', has_dirty_items: false, all_paused: false, has_active_tasks: false,
+  },
+  {
+    id: 'r2', url: 'https://github.com/someone/other-repo', protocol: 'https', platform: 'github',
+    owner: 'someone', repo: 'other-repo', repo_created_at: null, repo_updated_at: null, created_at: '',
+    total_size: 2048, sync_item_count: 1, dock_names: ['Mirror'],
+    aggregated_status: 'not_synced', has_dirty_items: false, all_paused: false, has_active_tasks: false,
+  },
+];
+
+const mockDocks = [
+  { id: 'dock1', name: 'Default', root_path: '/repos/default', naming_strategy: '{owner}/{repo}/{type}', scheduler_enabled: false, created_at: '', total_size: 0, default_proxy: null, default_sync_frequency: null },
+  { id: 'dock2', name: 'Mirror', root_path: '/repos/mirror', naming_strategy: '{owner}/{repo}/{type}', scheduler_enabled: false, created_at: '', total_size: 0, default_proxy: null, default_sync_frequency: null },
+];
+
+vi.mock('../api', () => ({
+  api: {
+    getSettings: vi.fn().mockResolvedValue({}),
+    listSyncItems: vi.fn().mockResolvedValue([]),
+    preview: vi.fn().mockResolvedValue([]),
+    execute: vi.fn().mockResolvedValue({}),
+    cancelTask: vi.fn().mockResolvedValue({}),
+    deleteSyncItem: vi.fn().mockResolvedValue({}),
+    moveSyncItem: vi.fn().mockResolvedValue({}),
+    syncReleases: vi.fn().mockResolvedValue({}),
+    previewReleaseSync: vi.fn().mockResolvedValue({}),
+    subscribeTaskEvents: vi.fn().mockReturnValue({ close: vi.fn(), onmessage: null, onerror: null }),
+  },
+}));
+
+vi.mock('../context/ConfigContext', () => ({
+  useConfig: () => ({
+    t: (key: string) => key,
+    repositories: mockRepos,
+    syncItems: [],
+    syncTasks: [],
+    docks: mockDocks,
+    selectedRepo: null,
+    selectedSyncItem: null,
+    setSelectedRepo: vi.fn(),
+    setSelectedSyncItem: vi.fn(),
+    refreshRepositories: vi.fn().mockResolvedValue(undefined),
+    refreshSyncItems: vi.fn().mockResolvedValue(undefined),
+    updateSyncItemState: vi.fn(),
+  }),
+}));
+
+vi.mock('react-router-dom', () => ({
+  useSearchParams: () => [new URLSearchParams(), vi.fn()],
+}));
+
+vi.mock('../components/RepositoryModal', () => ({ RepositoryModal: () => null }));
+vi.mock('../components/AddSyncItemModal', () => ({ AddSyncItemModal: () => null }));
+vi.mock('../components/ConfirmDeleteModal', () => ({ ConfirmDeleteModal: () => null }));
+vi.mock('../components/ReleaseSyncPreviewModal', () => ({ ReleaseSyncPreviewModal: () => null }));
+vi.mock('../components/RepoDeleteModal', () => ({ RepoDeleteModal: () => null }));
+vi.mock('../components/InteractiveUrl', () => ({ InteractiveUrl: ({ url }: { url: string }) => <span>{url}</span> }));
+vi.mock('../components/InteractivePath', () => ({ InteractivePath: ({ path }: { path: string }) => <span>{path}</span> }));
+
+import { RepositoryView } from '../components/RepositoryView';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+});
+
+beforeEach(() => {
+  mockMatchMedia();
+});
+
+describe('RepositoryView', () => {
+  it('renders repository table with data', () => {
+    renderWithTheme(<RepositoryView onToast={vi.fn()} />);
+
+    expect(screen.getByText('hello-world')).toBeInTheDocument();
+    expect(screen.getByText('other-repo')).toBeInTheDocument();
+    expect(screen.getByText('octocat')).toBeInTheDocument();
+    expect(screen.getByText('someone')).toBeInTheDocument();
+  });
+
+  it('renders search input with placeholder', () => {
+    renderWithTheme(<RepositoryView onToast={vi.fn()} />);
+    expect(screen.getByPlaceholderText('searchRepos')).toBeInTheDocument();
+  });
+
+  it('renders dock selector with all docks', () => {
+    renderWithTheme(<RepositoryView onToast={vi.fn()} />);
+    expect(screen.getByText('Default')).toBeInTheDocument();
+    expect(screen.getByText('Mirror')).toBeInTheDocument();
+  });
+
+  it('renders Add Repository button', () => {
+    renderWithTheme(<RepositoryView onToast={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'addRepo' })).toBeInTheDocument();
+  });
+
+  it('search input filters repositories by repo name', async () => {
+    const user = userEvent.setup();
+    renderWithTheme(<RepositoryView onToast={vi.fn()} />);
+
+    expect(screen.getByText('hello-world')).toBeInTheDocument();
+    expect(screen.getByText('other-repo')).toBeInTheDocument();
+
+    const searchInput = screen.getByPlaceholderText('searchRepos');
+    await user.type(searchInput, 'hello');
+
+    await waitFor(() => {
+      expect(screen.getByText('hello-world')).toBeInTheDocument();
+      expect(screen.queryByText('other-repo')).not.toBeInTheDocument();
+    });
+  });
+
+  it('search input filters repositories by owner', async () => {
+    const user = userEvent.setup();
+    renderWithTheme(<RepositoryView onToast={vi.fn()} />);
+
+    const searchInput = screen.getByPlaceholderText('searchRepos');
+    await user.type(searchInput, 'octocat');
+
+    await waitFor(() => {
+      expect(screen.getByText('hello-world')).toBeInTheDocument();
+      expect(screen.queryByText('other-repo')).not.toBeInTheDocument();
+    });
+  });
+
+  it('renders empty state when no repos match search', async () => {
+    const user = userEvent.setup();
+    renderWithTheme(<RepositoryView onToast={vi.fn()} />);
+
+    const searchInput = screen.getByPlaceholderText('searchRepos');
+    await user.type(searchInput, 'nonexistent');
+
+    await waitFor(() => {
+      expect(screen.getByText('noRepos')).toBeInTheDocument();
+    });
+  });
+});
