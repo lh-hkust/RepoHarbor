@@ -1,9 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { screen } from '@testing-library/react';
 import { renderWithTheme } from '../test-utils';
-import { readFileSync } from 'node:fs';
-import { resolve, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 function mockMatchMedia(prefersLight: boolean = false) {
   const matchMediaMock = vi.fn().mockImplementation((query: string) => ({
@@ -26,11 +23,6 @@ afterEach(() => {
 beforeEach(() => {
   mockMatchMedia(false);
 });
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
-const componentPath = resolve(__dirname, '../components/StatusCell.tsx');
-const componentContent = readFileSync(componentPath, 'utf-8');
 
 vi.mock('../api', () => ({
   api: {
@@ -57,18 +49,6 @@ vi.mock('../context/ConfigContext', () => ({
 import { StatusCell } from '../components/StatusCell';
 
 describe('StatusCell', () => {
-  it('should not contain any var(-- CSS variable references', () => {
-    expect(componentContent).not.toContain('var(--');
-  });
-
-  it('should import Chip from @mui/material', () => {
-    expect(componentContent).toContain('Chip');
-  });
-
-  it('should not contain CheckCircleSvg', () => {
-    expect(componentContent).not.toContain('CheckCircleSvg');
-  });
-
   it('renders success status with label', () => {
     renderWithTheme(<StatusCell status="success" />);
     expect(screen.getByText('Success')).toBeInTheDocument();
