@@ -38,6 +38,7 @@ fn entity_to_dock(m: dock::Model) -> Dock {
         scheduler_enabled: m.scheduler_enabled,
         path_size: m.path_size,
         path_files_count: m.path_files_count,
+        group_name: m.group_name,
         created_at: parse_created_at(&m.created_at),
     }
 }
@@ -63,6 +64,7 @@ impl DockRepository for DockRepo {
             scheduler_enabled: Set(true),
             path_size: Set(None),
             path_files_count: Set(None),
+            group_name: Set(None),
             created_at: Set(now),
         };
         dock::Entity::insert(active).exec(&self.db).await?;
@@ -117,6 +119,9 @@ impl DockRepository for DockRepo {
         }
         if let Some(enabled) = patch.scheduler_enabled {
             active.scheduler_enabled = Set(enabled);
+        }
+        if let Some(group) = patch.group_name {
+            active.group_name = Set(group);
         }
 
         let updated = active.update(&self.db).await?;

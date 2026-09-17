@@ -31,7 +31,12 @@ pub async fn list_releases(
         .platform_registry
         .get(platform_name)
         .ok_or_else(|| ApiError::BadRequest(format!("Unknown platform: {}", platform_name)))?;
-    let default_proxy = state.settings.read().unwrap().default_proxy.clone();
+    let default_proxy = state
+        .settings
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .default_proxy
+        .clone();
     let proxy = default_proxy.as_deref();
     let quota_tracker = state.platform_quota.get(platform_name);
     let token = state
@@ -174,7 +179,12 @@ pub async fn classify(
         .platform_registry
         .get(platform_name)
         .ok_or_else(|| ApiError::BadRequest(format!("Unknown platform: {}", platform_name)))?;
-    let default_proxy = state.settings.read().unwrap().default_proxy.clone();
+    let default_proxy = state
+        .settings
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .default_proxy
+        .clone();
     let proxy = req.proxy.as_deref().or(default_proxy.as_deref());
     let quota_tracker = state.platform_quota.get(platform_name);
     let token = state

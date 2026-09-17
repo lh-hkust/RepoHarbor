@@ -1,6 +1,7 @@
 use crate::routes::error::ApiError;
 use crate::state::AppState;
 use axum::{extract::State, Json};
+use repoharbor_core::models::Settings;
 use repoharbor_core::paths;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -37,53 +38,30 @@ pub async fn get_settings(
     let all = state.settings_repo.get_all().await?;
     let settings = state.settings.read().unwrap();
     let resolved_db_path = paths::resolve_db_path(&settings);
+    let s = Settings::from_map(&all);
     Ok(Json(SettingsResponse {
-        default_proxy: all.get("default_proxy").cloned(),
-        cache_ttl_days: all
-            .get("cache_ttl_days")
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(7),
+        default_proxy: s.default_proxy,
+        cache_ttl_days: s.cache_ttl_days,
         db_path: Some(resolved_db_path.to_string_lossy().to_string()),
-        pause_timeout_hours: all
-            .get("pause_timeout_hours")
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(24),
-        git_path: all.get("git_path").cloned(),
-        theme: all.get("theme").cloned(),
+        pause_timeout_hours: s.pause_timeout_hours,
+        git_path: s.git_path,
+        theme: s.theme,
         llm_api_key: String::new(),
-        llm_model: all.get("llm_model").cloned(),
-        llm_endpoint: all.get("llm_endpoint").cloned(),
-        llm_api_format: all.get("llm_api_format").cloned(),
-        language: all.get("language").cloned(),
-        font_size: all.get("font_size").cloned(),
-        log_retention_days: all
-            .get("log_retention_days")
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(30),
-        log_retention_count: all
-            .get("log_retention_count")
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(1000),
-        log_auto_cleanup_interval: all
-            .get("log_auto_cleanup_interval")
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(300),
-        wizard_completed: all.get("wizard_completed").cloned(),
-        scheduled_checksum_action: all
-            .get("scheduled_checksum_action")
-            .cloned()
-            .or_else(|| Some("skip_mismatched".to_string())),
-        listen_port: all.get("listen_port").and_then(|v| v.parse().ok()),
+        llm_model: s.llm_model,
+        llm_endpoint: s.llm_endpoint,
+        llm_api_format: s.llm_api_format,
+        language: s.language,
+        font_size: s.font_size,
+        log_retention_days: s.log_retention_days,
+        log_retention_count: s.log_retention_count,
+        log_auto_cleanup_interval: s.log_auto_cleanup_interval,
+        wizard_completed: s.wizard_completed,
+        scheduled_checksum_action: s.scheduled_checksum_action,
+        listen_port: s.listen_port,
         auto_start: crate::autostart::is_autostart_enabled(),
-        api_quota_threshold: all
-            .get("api_quota_threshold")
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(5),
-        disk_space_threshold_gb: all
-            .get("disk_space_threshold_gb")
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(1),
-        default_landing_page: all.get("default_landing_page").cloned(),
+        api_quota_threshold: s.api_quota_threshold,
+        disk_space_threshold_gb: s.disk_space_threshold_gb,
+        default_landing_page: s.default_landing_page,
     }))
 }
 
@@ -135,8 +113,12 @@ pub async fn update_settings(
     if let Some(v) = body.default_proxy {
         state.settings_repo.set("default_proxy", &v).await?;
     }
-    if let Some(v) = body.git_path {
-        state.settings_repo.set("git_path", &v).await?;
+    if let Some(ref git_path) = body.git_path {
+        let path = std::path::Path::new(git_path);
+        if !path.exists() {
+            return Err(ApiError::BadRequest("git_path does not exist".to_string()));
+        }
+        state.settings_repo.set("git_path", git_path).await?;
     }
     if let Some(v) = body.db_path {
         state.settings_repo.set("db_path", &v).await?;
@@ -236,59 +218,24 @@ pub async fn update_settings(
     let all = state.settings_repo.get_all().await?;
     {
         let mut settings = state.settings.write().unwrap();
-        settings.default_proxy = all.get("default_proxy").cloned();
-        settings.cache_ttl_days = all
-            .get("cache_ttl_days")
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(7);
-        settings.db_path = all.get("db_path").cloned();
-        settings.pause_timeout_hours = all
-            .get("pause_timeout_hours")
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(24);
-        settings.git_path = all.get("git_path").cloned();
-        settings.theme = all.get("theme").cloned();
-        settings.llm_api_key = all.get("llm_api_key").cloned();
-        settings.llm_model = all.get("llm_model").cloned();
-        settings.llm_endpoint = all.get("llm_endpoint").cloned();
-        settings.llm_api_format = all.get("llm_api_format").cloned();
-        settings.language = all.get("language").cloned();
-        settings.font_size = all.get("font_size").cloned();
-        settings.log_retention_days = all
-            .get("log_retention_days")
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(30);
-        settings.log_retention_count = all
-            .get("log_retention_count")
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(1000);
-        settings.log_auto_cleanup_interval = all
-            .get("log_auto_cleanup_interval")
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(300);
-        settings.wizard_completed = all.get("wizard_completed").cloned();
-        settings.scheduled_checksum_action = all
-            .get("scheduled_checksum_action")
-            .cloned()
-            .or_else(|| Some("skip_mismatched".to_string()));
-        settings.listen_port = all.get("listen_port").and_then(|v| v.parse().ok());
-        settings.auto_start = all.get("auto_start").map(|v| v == "true");
-        settings.api_quota_threshold = all
-            .get("api_quota_threshold")
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(5);
-        settings.disk_space_threshold_gb = all
-            .get("disk_space_threshold_gb")
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(1);
-        settings.default_landing_page = all.get("default_landing_page").cloned();
+        *settings = Settings::from_map(&all);
     }
     Ok(Json(serde_json::json!({"status": "ok"})))
 }
 
 pub async fn restart_server(
     State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    let host = headers
+        .get("host")
+        .and_then(|h| h.to_str().ok())
+        .unwrap_or("");
+    if !host.starts_with("localhost") && !host.starts_with("127.0.0.1") {
+        return Err(ApiError::Forbidden(
+            "Restart is only allowed from localhost".to_string(),
+        ));
+    }
     let exe = std::env::current_exe()
         .map_err(|e| ApiError::Internal(format!("Cannot determine exe path: {}", e)))?;
     std::process::Command::new(exe)

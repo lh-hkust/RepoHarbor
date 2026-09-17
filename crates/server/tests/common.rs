@@ -12,6 +12,7 @@ use repoharbor_core::repository::{
     PlatformTokenRepository, SettingsRepository, StorageSnapshotRepository,
     StorageStatsCacheRepository, SyncItemRepository, SyncTaskRepository,
 };
+use repoharbor_server::event_broadcaster::EventBroadcaster;
 use repoharbor_server::state::AppState;
 use sea_orm::{ConnectionTrait, Database};
 use sea_orm_migration::MigratorTrait;
@@ -103,6 +104,7 @@ pub async fn setup_test_state_with_concurrency(max_concurrent: usize) -> Arc<App
         platform_registry,
         platform_token_repo,
         gitlab_instances: vec![],
+        event_broadcaster: EventBroadcaster::new(100),
     })
 }
 

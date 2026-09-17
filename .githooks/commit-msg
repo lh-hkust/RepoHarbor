@@ -8,7 +8,7 @@ COMMIT_MSG=$(cat "$COMMIT_MSG_FILE")
 FIRST_LINE=$(echo "$COMMIT_MSG" | head -1)
 
 ALLOWED_TYPES="feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert"
-ALLOWED_SCOPES="core|server|desktop|frontend|config|sync|releases|db|api|docs|deps|ui|installer|stats|workflow"
+ALLOWED_SCOPES="core|server|desktop|frontend|config|sync|releases|db|api|docs|deps|ui|installer|stats|workflow|mui"
 PATTERN="^(${ALLOWED_TYPES})(\((${ALLOWED_SCOPES})\))?: .{1,72}$"
 
 if ! echo "$FIRST_LINE" | grep -qE "$PATTERN"; then
@@ -16,7 +16,7 @@ if ! echo "$FIRST_LINE" | grep -qE "$PATTERN"; then
     if [ -n "$TYPE_ONLY" ]; then
         SCOPE=$(echo "$FIRST_LINE" | sed -n "s/^${TYPE_ONLY}(\([^)]*\)):.*/\1/p")
         if [ -n "$SCOPE" ]; then
-            echo "ERROR: Invalid scope '(${SCOPE})'. Allowed: core, server, desktop, frontend, config, sync, releases, db, api, docs, deps, ui, installer, stats, workflow" >&2
+            echo "ERROR: Invalid scope '(${SCOPE})'. Allowed: core, server, desktop, frontend, config, sync, releases, db, api, docs, deps, ui, installer, stats, workflow, mui" >&2
             echo "If none match, omit the scope: ${TYPE_ONLY}: <subject>" >&2
         else
             echo "ERROR: Commit message does not match conventional commit format." >&2

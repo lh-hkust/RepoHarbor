@@ -120,7 +120,7 @@ export function DockEditPreviewModal({ preview, dockId, patch, onDone, onClose }
       <DialogTitle>{t('editPreviewTitle')}</DialogTitle>
       <DialogContent>
         {preview.has_running_tasks && (
-          <Box sx={{ p: 1, px: 1.5, bgcolor: 'rgba(255,193,7,0.1)', borderRadius: 1, mb: 1.5, border: 1, borderColor: 'warning.main' }}>
+          <Box sx={{ p: 1, px: 1.5, bgcolor: 'custom.warningSubtle', borderRadius: 1, mb: 1.5, border: 1, borderColor: 'warning.main' }}>
             <Typography variant="body2" sx={{ color: 'warning.main' }}>⚠ {t('runningTaskWarning')}</Typography>
           </Box>
         )}
@@ -155,12 +155,12 @@ export function DockEditPreviewModal({ preview, dockId, patch, onDone, onClose }
                   <TableRow key={item.item_id}>
                     <TableCell>{item.repo_full_name}</TableCell>
                     <TableCell sx={{ maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      <Typography variant="caption" sx={{ fontFamily: 'monospace' }}>
+                      <Typography variant="fontMono" sx={{ fontSize: '0.6875rem' }}>
                         {item.old_path}
                       </Typography>
                     </TableCell>
                     <TableCell sx={{ maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      <Typography variant="caption" sx={{ fontFamily: 'monospace' }}>
+                      <Typography variant="fontMono" sx={{ fontSize: '0.6875rem' }}>
                         {item.new_path}
                       </Typography>
                     </TableCell>
@@ -225,7 +225,7 @@ export function DockEditPreviewModal({ preview, dockId, patch, onDone, onClose }
         )}
       </DialogContent>
       {submitError && (
-        <Box sx={{ p: 1, px: 1.5, mx: 2, bgcolor: 'rgba(220,53,69,0.1)', borderRadius: 1, border: 1, borderColor: 'error.main' }}>
+        <Box sx={{ p: 1, px: 1.5, mx: 2, bgcolor: 'custom.dangerSubtle', borderRadius: 1, border: 1, borderColor: 'error.main' }}>
           <Typography variant="body2" sx={{ color: 'error.main' }}>{submitError}</Typography>
         </Box>
       )}

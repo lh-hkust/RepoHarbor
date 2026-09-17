@@ -1,6 +1,5 @@
 #!/bin/sh
 # pre-commit hook: formatting and lint checks
-set -e
 
 echo "Running pre-commit checks..."
 

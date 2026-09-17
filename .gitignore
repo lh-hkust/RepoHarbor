@@ -1,13 +1,10 @@
 # Rust
 target/
-**/*.rs.bk
-src-tauri/gen/
 
 # Node.js / Frontend
 node_modules/
 dist/
-*.local
-.pnpm-store/
+
 *.log
 
 # Environment and secrets
@@ -62,5 +59,35 @@ docs/internal/sit/test-results.*
 # Developer utility scripts (local only)
 reset_states.py
 
-# temp
-.screenshot
+# Audit findings - 2026-09-17
+# Frontend dev server logs
+dev-stderr.txt
+dev-stdout.txt
+
+# Broader runtime log patterns
+*_stderr.txt
+*_stdout.txt
+*.log.err
+
+# Test execution reports
+docs/internal/test-report-*.md
+docs/internal/test-reports/
+docs/internal/sit/sit-reporter-*.md
+
+# Comet workflow state files
+**/.comet.yaml
+**/.openspec.yaml
+
+# OpenSpec verification reports
+openspec/changes/**/verification-report.md
+
+# Superpowers verification reports
+docs/superpowers/reports/
+
+# Skill definitions
+*.skill/
+
+# Ephemeral audit reports
+docs/repo-cleanup-audit.md
+
+

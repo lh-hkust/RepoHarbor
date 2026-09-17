@@ -4,7 +4,6 @@ use axum::{
     extract::{Path, State},
     Json,
 };
-use repoharbor_core::error::DbError;
 use repoharbor_core::models::RootDirectory;
 use repoharbor_core::repository::ConfigRepository;
 use serde::Deserialize;
@@ -38,18 +37,8 @@ pub async fn create_root(
         }
     };
     let db: &dyn ConfigRepository = &*state.config_repo;
-    match db.create_root_directory(&clean_path).await {
-        Ok(root) => Ok(Json(root)),
-        Err(DbError::SeaOrm(ref e))
-            if e.to_string().to_lowercase().contains("unique constraint") =>
-        {
-            Err(ApiError::Conflict(format!(
-                "Root path already exists: {}",
-                clean_path
-            )))
-        }
-        Err(e) => Err(e.into()),
-    }
+    let root = db.create_root_directory(&clean_path).await?;
+    Ok(Json(root))
 }
 
 pub async fn delete_root(

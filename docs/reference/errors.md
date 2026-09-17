@@ -6,11 +6,14 @@
 |----------|------------|-------------|
 | `validation` | 400 | Invalid input or path |
 | `not_found` | 404 | Resource not found |
+| `forbidden` | 403 | Access forbidden |
 | `conflict` | 409 | Conflict (e.g., duplicate target, sync in progress) |
-| `network` | 502 | Git network error |
 | `auth` | 401 | Authentication failed |
+| `network` | 502 | Git network error |
 | `git_error` | 502 | Git operation failed |
 | `api_rate_limit` | 429 | GitHub API rate limited |
+| `quota` | 507 | Insufficient disk space |
+| `server` | 500 | Internal server error |
 | `database` | 500 | Database error |
 
 ## Sync Exceptions

@@ -128,15 +128,37 @@ fn entity_to_sync_item(m: sync_item::Model) -> SyncItem {
     let release_filter: Option<ReleaseFilter> = m
         .release_filter
         .filter(|s| !s.is_empty())
-        .and_then(|s| serde_json::from_str(&s).ok());
+        .and_then(|s| match serde_json::from_str(&s) {
+            Ok(val) => Some(val),
+            Err(e) => {
+                tracing::warn!(error = %e, "Failed to deserialize release_filter");
+                None
+            }
+        });
     let last_synced_at = m
         .last_synced_at
-        .and_then(|s| chrono::NaiveDateTime::parse_from_str(&s, "%Y-%m-%d %H:%M:%S").ok())
+        .and_then(
+            |s| match chrono::NaiveDateTime::parse_from_str(&s, "%Y-%m-%d %H:%M:%S") {
+                Ok(val) => Some(val),
+                Err(e) => {
+                    tracing::warn!(error = %e, "Failed to parse last_synced_at");
+                    None
+                }
+            },
+        )
         .map(|ndt| ndt.and_utc());
     let updated_at = m
         .updated_at
         .as_ref()
-        .and_then(|s| chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M:%S").ok())
+        .and_then(
+            |s| match chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M:%S") {
+                Ok(val) => Some(val),
+                Err(e) => {
+                    tracing::warn!(error = %e, "Failed to parse updated_at");
+                    None
+                }
+            },
+        )
         .map(|ndt| ndt.and_utc())
         .unwrap_or_else(chrono::Utc::now);
     let current_state = if m.current_state.is_empty() {
@@ -168,6 +190,7 @@ fn entity_to_sync_item(m: sync_item::Model) -> SyncItem {
         dirty_old_path: m.dirty_old_path,
         storage_size: m.storage_size,
         paused: m.paused,
+        priority: m.priority,
     }
 }
 
@@ -207,6 +230,7 @@ impl SyncItemRepository for SyncItemRepo {
             dirty_old_path: Set(None),
             storage_size: Set(0),
             paused: Set(false),
+            priority: Set(0),
         };
         sync_item::Entity::insert(active).exec(&self.db).await?;
 
@@ -310,6 +334,9 @@ impl SyncItemRepository for SyncItemRepo {
         active.local_path_override = Set(local_path_override);
         active.sync_frequency = Set(sync_frequency);
         active.paused = Set(paused);
+        if let Some(p) = patch.priority {
+            active.priority = Set(p);
+        }
         active.updated_at = Set(Some(now));
 
         let updated = active.update(&self.db).await?;
@@ -1079,6 +1106,7 @@ mod tests {
             scheduler_enabled: Set(true),
             path_size: Set(None),
             path_files_count: Set(None),
+            group_name: Set(None),
             created_at: Set(now),
         };
         dock::Entity::insert(active).exec(db).await.unwrap();
@@ -1279,6 +1307,7 @@ mod tests {
             local_path_override: None,
             sync_frequency: None,
             paused: Some(true),
+            priority: None,
         };
         let updated = repo.update(&item.id, patch).await.unwrap();
         assert!(updated.paused);
@@ -1308,6 +1337,7 @@ mod tests {
             local_path_override: None,
             sync_frequency: None,
             paused: Some(true),
+            priority: None,
         };
         repo.update(&created2.id, patch).await.unwrap();
 

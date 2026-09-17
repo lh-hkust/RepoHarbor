@@ -2,6 +2,12 @@
 
 All endpoints are prefixed with `/api`. Responses are JSON. Errors return `{ "error": "...", "category": "..." }` with the corresponding HTTP status code.
 
+## Health
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/api/health` | Health check — returns `{ "status": "ok" }` |
+
 ## Docks
 
 | Method | Path | Description |
@@ -10,8 +16,10 @@ All endpoints are prefixed with `/api`. Responses are JSON. Errors return `{ "er
 | `POST` | `/api/docks` | Create a dock (body: `{ "name": "...", "root_path": "...", "naming_strategy": "{owner}/{repo}", "scheduler_enabled": true }`) |
 | `GET` | `/api/docks/:id` | Get dock details |
 | `PATCH` | `/api/docks/:id` | Update a dock (name, root_path, naming_strategy, default_proxy, default_sync_frequency, scheduler_enabled, move_files). Modifying root_path or naming_strategy triggers a file migration preview confirmation flow. Setting `scheduler_enabled: false` cancels any running sync tasks for that dock. |
-| `POST` | `/api/docks/:id/edit-preview` | Preview dock edit changes (body: `{ "root_path": "...", "naming_strategy": "..." }`). Returns affected items' old/new paths, file counts, sizes, and truncation flags. |
 | `DELETE` | `/api/docks/:id` | Delete a dock |
+| `GET` | `/api/docks/:id/overlaps` | Check for path overlaps with other docks |
+| `GET` | `/api/docks/:id/deletion-preview` | Preview the impact of deleting a dock |
+| `POST` | `/api/docks/:id/edit-preview` | Preview dock edit changes (body: `{ "root_path": "...", "naming_strategy": "..." }`). Returns affected items' old/new paths, file counts, sizes, and truncation flags. |
 | `POST` | `/api/docks/:id/repositories` | Add a repository to a dock (body: `{ "repo_id": "...", "create_default_sync_items": true }`) |
 | `DELETE` | `/api/docks/:id/repositories/:repo_id` | Remove a repository from a dock |
 
@@ -34,7 +42,9 @@ All endpoints are prefixed with `/api`. Responses are JSON. Errors return `{ "er
 | `GET` | `/api/sync-items/:id` | Get sync item details |
 | `PATCH` | `/api/sync-items/:id` | Update a sync item (mirror, proxy, exclude_patterns, branch, release_filter, local_path_override, sync_frequency, paused) |
 | `DELETE` | `/api/sync-items/:id` | Delete a sync item |
+| `GET` | `/api/sync-items/:id/deletion-preview` | Preview the impact of deleting a sync item |
 | `POST` | `/api/sync-items/:id/move` | Move a sync item to another dock (body: `{ "target_dock_id", "move_files": bool }`) |
+| `POST` | `/api/sync-items/:id/config-preview` | Preview configuration changes for a sync item |
 
 ## Sync Tasks
 
@@ -64,6 +74,7 @@ Sync operations are asynchronous. Preview and execute return HTTP 202 with a tas
 | `POST` | `/api/releases/sync` | Start a Release sync task (body: `{ "item_id": "...", "checksum_action": "overwrite\|keep_existing\|skip_mismatched" }`). Returns 202 with `{ task_id, status }`. |
 | `POST` | `/api/tasks/:id/cancel` | Cancel a running task. Returns 200 with `{ status: "cancel_requested" }`. Returns 404 if the task doesn't exist or has already completed. |
 | `GET` | `/api/tasks/:id/events` | SSE event stream (`text/event-stream`). Pushes `phase_change` and `task_completed` events with a 30-second heartbeat. Returns 404 if the task doesn't exist. |
+| `GET` | `/api/events/stream` | Global SSE event stream (`text/event-stream`). Pushes all task events across all tasks. |
 
 ### Task Event Types (SSE)
 
@@ -102,6 +113,7 @@ A maximum of 4 concurrent tasks. Excess tasks are queued, with status `current_s
 |--------|------|-------------|
 | `GET` | `/api/settings` | Get all settings |
 | `PUT` | `/api/settings` | Update settings |
+| `POST` | `/api/settings/restart` | Restart the server to apply new settings |
 
 ## Filesystem
 
@@ -111,6 +123,42 @@ A maximum of 4 concurrent tasks. Excess tasks are queued, with status `current_s
 | `POST` | `/api/fs/validate?path=...` | Validate a path (exists, is_dir, is_readable) |
 | `POST` | `/api/fs/mkdir` | Create a directory (body: `{ "path": "..." }`) |
 | `GET` | `/api/fs/canonical?path=...` | Get the canonical path |
+| `GET` | `/api/fs/system-browse?path=...` | Browse system directory contents (all drives/mounts) |
+| `POST` | `/api/fs/system-validate?path=...` | Validate a system path |
+| `POST` | `/api/fs/system-mkdir` | Create a system directory (body: `{ "path": "..." }`) |
+| `GET` | `/api/fs/system-canonical?path=...` | Get the canonical system path |
+| `POST` | `/api/fs/open` | Open a folder in the system file explorer (body: `{ "path": "..." }`) |
+
+## Statistics
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/api/stats/storage` | Get storage statistics |
+| `GET` | `/api/stats/storage-analysis` | Get detailed storage analysis |
+| `GET` | `/api/stats/storage-overview` | Get storage overview summary |
+| `POST` | `/api/stats/storage-snapshot` | Trigger a storage snapshot |
+| `GET` | `/api/stats/storage-trend` | Get storage trend over time |
+| `GET` | `/api/stats/storage-by-platform` | Get storage breakdown by platform |
+| `GET` | `/api/stats/storage-top-repos` | Get top repositories by storage usage |
+
+## Platforms
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/api/platforms` | List all supported platforms and their status |
+| `PUT` | `/api/platforms/:platform/enabled` | Enable/disable a platform (body: `{ "enabled": bool }`) |
+| `GET` | `/api/platforms/:platform/token` | Get the token for a platform |
+| `PUT` | `/api/platforms/:platform/token` | Set the token for a platform (body: `{ "token": "..." }`) |
+| `DELETE` | `/api/platforms/:platform/token` | Delete the token for a platform |
+| `GET` | `/api/platforms/:platform/quota` | Get API quota status for a platform |
+| `GET` | `/api/github/quota` | Get GitHub API quota status |
+
+## Disk Usage & Dashboard
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/api/disk-usage` | Get disk usage information |
+| `GET` | `/api/dashboard/summary` | Get dashboard summary (total repos, sync items, storage, recent activity) |
 
 ## Legacy API (Backward Compatibility)
 
