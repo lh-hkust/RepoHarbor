@@ -1126,6 +1126,9 @@ mod tests {
             repo_created_at: Set(None),
             repo_updated_at: Set(None),
             created_at: Set(now),
+            license: Set(None),
+            description: Set(None),
+            default_branch: Set(None),
         };
         git_repository::Entity::insert(active)
             .exec(db)

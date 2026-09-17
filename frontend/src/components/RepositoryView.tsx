@@ -5,7 +5,7 @@ import CloseIcon from '@mui/icons-material/Close';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
-import type { SyncItem, TaskEvent, ChecksumMismatch, ChecksumAction, ReleaseSyncPreview, RepositoryListItem, SyncTask } from '../domain';
+import type { SyncItem, TaskEvent, ChecksumMismatch, ChecksumAction, ReleaseSyncPreview, RepositoryListItem, RepositoryDetail, SyncTask } from '../domain';
 import { RepositoryModal } from './RepositoryModal';
 import { AddSyncItemModal } from './AddSyncItemModal';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
@@ -44,6 +44,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
   const [activeTab, setActiveTab] = useState(0);
   const [taskHistory, setTaskHistory] = useState<SyncTask[]>([]);
   const [tasksLoading, setTasksLoading] = useState(false);
+  const [repoDetail, setRepoDetail] = useState<RepositoryDetail | null>(null);
   const [scheduleFrequency, setScheduleFrequency] = useState<string>('manual');
   const [scheduleTime, setScheduleTime] = useState<string>('');
   const [scheduleDayOfWeek, setScheduleDayOfWeek] = useState<string>('1');
@@ -74,6 +75,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
     if (!selectedRepo) {
       setTaskHistory([]);
       setActiveTab(0);
+      setRepoDetail(null);
       return;
     }
     let cancelled = false;
@@ -87,6 +89,13 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
       })
       .finally(() => {
         if (!cancelled) setTasksLoading(false);
+      });
+    api.getRepository(selectedRepo)
+      .then(detail => {
+        if (!cancelled) setRepoDetail(detail);
+      })
+      .catch(() => {
+        if (!cancelled) setRepoDetail(null);
       });
     return () => { cancelled = true; };
   }, [selectedRepo]);
@@ -755,6 +764,24 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                       <Typography variant="body2" color="text.secondary">{t('syncItemsLabel')}</Typography>
                       <Typography variant="body2">{selectedRepoObj.sync_item_count}</Typography>
                     </Box>
+                    {repoDetail?.license && (
+                      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <Typography variant="body2" color="text.secondary">{t('license')}</Typography>
+                        <Chip size="small" label={repoDetail.license} variant="outlined" />
+                      </Box>
+                    )}
+                    {repoDetail?.default_branch && (
+                      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <Typography variant="body2" color="text.secondary">{t('defaultBranch')}</Typography>
+                        <Typography variant="body2">{repoDetail.default_branch}</Typography>
+                      </Box>
+                    )}
+                    {repoDetail?.description && (
+                      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+                        <Typography variant="body2" color="text.secondary">{t('description')}</Typography>
+                        <Typography variant="body2" sx={{ wordBreak: 'break-word' }}>{repoDetail.description}</Typography>
+                      </Box>
+                    )}
                     {taskHistory.length > 0 && (
                       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <Typography variant="body2" color="text.secondary">Last Sync</Typography>
