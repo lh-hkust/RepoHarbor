@@ -9,7 +9,7 @@ GETTING STARTED
 1. Use the Start Menu shortcut or Desktop shortcut to launch RepoHarbor.
    (Or run: repoharbor-server.exe)
 
-2. Open http://localhost:8080 in your browser.
+2. Open http://localhost:8427 in your browser.
 
 3. Click "Add Root" to select a local folder for mirroring.
 
@@ -30,7 +30,7 @@ DATA LOCATION
 
 PORT CONFIGURATION
 ------------------
-The default port is 8080. To change the port:
+The default port is 8427. To change the port:
 1. Open RepoHarbor in your browser.
 2. Go to Settings and modify the Listen Port.
 3. Restart RepoHarbor for the change to take effect.
