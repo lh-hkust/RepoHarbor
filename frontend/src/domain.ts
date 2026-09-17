@@ -5,6 +5,12 @@ export interface GitRepository {
   created_at: string;
 }
 
+export interface RepositoryDetail extends GitRepository {
+  license: string | null;
+  description: string | null;
+  default_branch: string | null;
+}
+
 export type AggregatedStatus = 'synced' | 'partial' | 'failed' | 'not_synced';
 
 export interface RepositoryListItem extends GitRepository {
@@ -156,6 +162,16 @@ export interface Settings {
   disk_space_threshold_gb: number;
   default_landing_page?: string;
   scheduler_interval_secs?: number;
+  custom_primary_color?: string;
+  custom_secondary_color?: string;
+  custom_background_color?: string;
+  max_concurrent_syncs?: number;
+  sync_timeout_minutes?: number;
+  max_retry_attempts?: number;
+  notif_sync_events?: boolean;
+  notif_disk_warnings?: boolean;
+  notif_auth_events?: boolean;
+  notif_email_digest?: boolean;
 }
 export type ChangeKind = 'Add' | 'Modify' | 'Delete'
 export interface PreviewChange { path: string; kind: ChangeKind }

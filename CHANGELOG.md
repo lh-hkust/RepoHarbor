@@ -9,7 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- _(nothing yet)_
+- Repository detail fields (license, description, default_branch) with database migration m20260916
+- Scheduler named-schedule format support (hourly, daily:HH:MM, weekly:D:HH:MM) alongside duration format
+- Extended settings: custom theme colors, sync performance tuning (max concurrent syncs, timeout, retry), notification preferences (sync events, disk warnings, auth events, email digest)
+- Sync item search bar and multi-filter (by status and type) in SyncItemListView
+- Notification settings synchronization to backend API with debounced save
+- Repository detail panel showing license, default branch, and description
+- SIT API test script for Sprint 3 integration testing
+
+### Changed
+
+- SettingsView loads custom colors, performance, and data lifecycle settings from API on mount
+- NotificationContext persists notification preferences to backend settings API
+- RepositoryView fetches and displays RepositoryDetail (license, description, default_branch)
+- SyncItemListView enhanced with search query, status filter, and type filter
+
+### Fixed
+
+- Sidebar useMemo hook violation causing white screen in browser (React Rules of Hooks)
+- Repository detail endpoint now returns persisted license/description/default_branch instead of None
+- SettingsView removed unsafe type casting workaround for settings update
 
 ## [0.3.0] - 2026-09-17
 

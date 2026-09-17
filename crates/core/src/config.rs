@@ -366,5 +366,15 @@ pub fn config_to_settings(config: &Config) -> Settings {
         disk_space_threshold_gb: 1,
         default_landing_page: None,
         runtime_config_retention_days: 14,
+        custom_primary_color: None,
+        custom_secondary_color: None,
+        custom_background_color: None,
+        max_concurrent_syncs: None,
+        sync_timeout_minutes: None,
+        max_retry_attempts: None,
+        notif_sync_events: Some(true),
+        notif_disk_warnings: Some(true),
+        notif_auth_events: Some(true),
+        notif_email_digest: Some(false),
     }
 }

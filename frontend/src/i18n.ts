@@ -74,6 +74,8 @@ export const translations = {
     filterByStatus: 'Filter by status',
     allStatuses: 'All statuses',
     allErrorCategories: 'All error categories',
+    searchItems: 'Search items...',
+    allTypes: 'All types',
     noTasks: 'No sync tasks yet',
     repoName: 'Repository',
     fileChanges: 'File Changes',
@@ -642,6 +644,11 @@ export const translations = {
     priorityMedium: 'Medium',
     priorityLow: 'Low',
     priorityHint: 'Higher priority items are synced first by the scheduler',
+
+    // Repository detail
+    license: 'License',
+    defaultBranch: 'Default Branch',
+    description: 'Description',
   },
 
   zh: {
@@ -717,6 +724,8 @@ export const translations = {
     filterByStatus: '按状态筛选',
     allStatuses: '全部状态',
     allErrorCategories: '全部错误类别',
+    searchItems: '搜索项目...',
+    allTypes: '全部类型',
     noTasks: '暂无同步任务',
     repoName: '仓库',
     fileChanges: '文件变更',
@@ -1285,6 +1294,11 @@ export const translations = {
     priorityMedium: '中',
     priorityLow: '低',
     priorityHint: '高优先级的同步项会被调度器优先处理',
+
+    // 仓库详情
+    license: '许可证',
+    defaultBranch: '默认分支',
+    description: '描述',
   },
 } as const;
 

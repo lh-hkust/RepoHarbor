@@ -1,5 +1,5 @@
 import { useState, useMemo, useCallback } from 'react';
-import { Box, Typography, Button, Checkbox, Toolbar, Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions, CircularProgress } from '@mui/material';
+import { Box, Typography, Button, Checkbox, Toolbar, Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions, CircularProgress, TextField, Select, MenuItem } from '@mui/material';
 import PauseIcon from '@mui/icons-material/Pause';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import { useConfig } from '../context/ConfigContext';
@@ -60,6 +60,9 @@ export function SyncItemListView({
   const [syncSortBy, setSyncSortBy] = useState<'size' | 'name'>('size');
   const [syncSortOrder, setSyncSortOrder] = useState<'asc' | 'desc'>('desc');
   const [syncSizeRangeIndex, setSyncSizeRangeIndex] = useState(0);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [typeFilter, setTypeFilter] = useState<string>('all');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [batchLoading, setBatchLoading] = useState(false);
   const [confirmDialog, setConfirmDialog] = useState<{ open: boolean; action: 'pause' | 'resume' | null }>({ open: false, action: null });
@@ -83,9 +86,27 @@ export function SyncItemListView({
     return result;
   }, [syncItems, syncSortBy, syncSortOrder, syncSizeRangeIndex]);
 
-  const filteredItems = filter === 'failed'
-    ? sortedFilteredSyncItems.filter(item => item.last_status === 'failed')
-    : sortedFilteredSyncItems;
+  const filteredItems = useMemo(() => {
+    let result = sortedFilteredSyncItems;
+    if (filter === 'failed') {
+      result = result.filter(item => item.last_status === 'failed');
+    }
+    if (searchQuery) {
+      const q = searchQuery.toLowerCase();
+      result = result.filter(item =>
+        item.branch.toLowerCase().includes(q) ||
+        item.source_path.toLowerCase().includes(q) ||
+        item.item_type.toLowerCase().includes(q)
+      );
+    }
+    if (statusFilter !== 'all') {
+      result = result.filter(item => item.last_status === statusFilter);
+    }
+    if (typeFilter !== 'all') {
+      result = result.filter(item => item.item_type === typeFilter);
+    }
+    return result;
+  }, [sortedFilteredSyncItems, filter, searchQuery, statusFilter, typeFilter]);
 
   const toggleSelect = useCallback((id: string) => {
     setSelectedIds(prev => {
@@ -164,6 +185,37 @@ export function SyncItemListView({
             {idx === 0 ? t('allSizes') : range.label}
           </Button>
         ))}
+        <TextField
+          size="small"
+          placeholder={t('searchItems')}
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          sx={{ minWidth: 180 }}
+        />
+        <Select
+          size="small"
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+          sx={{ minWidth: 120 }}
+        >
+          <MenuItem value="all">{t('allStatuses')}</MenuItem>
+          <MenuItem value="success">{t('statusSuccess')}</MenuItem>
+          <MenuItem value="failed">{t('statusFailed')}</MenuItem>
+          <MenuItem value="running">{t('statusRunning')}</MenuItem>
+          <MenuItem value="pending">{t('statusPending')}</MenuItem>
+          <MenuItem value="cancelled">{t('statusCancelled')}</MenuItem>
+          <MenuItem value="interrupted">{t('statusInterrupted')}</MenuItem>
+        </Select>
+        <Select
+          size="small"
+          value={typeFilter}
+          onChange={(e) => setTypeFilter(e.target.value)}
+          sx={{ minWidth: 120 }}
+        >
+          <MenuItem value="all">{t('allTypes')}</MenuItem>
+          <MenuItem value="source">{t('source')}</MenuItem>
+          <MenuItem value="release">{t('releases')}</MenuItem>
+        </Select>
       </Box>
       {selectedIds.size > 0 && (
         <Toolbar variant="dense" sx={{ px: 3, gap: 1, display: 'flex', alignItems: 'center' }}>
