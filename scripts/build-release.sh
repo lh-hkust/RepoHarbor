@@ -14,7 +14,7 @@ set -euo pipefail
 #   ./scripts/build-release.sh --version 0.2.0 --target x86_64-unknown-linux-gnu
 # ─────────────────────────────────────────────────────────────────────
 
-VERSION="0.1.0"
+VERSION=""
 PORT=8427
 TARGET=""
 
@@ -26,6 +26,12 @@ while [[ $# -gt 0 ]]; do
         *) echo "Unknown option: $1"; exit 1 ;;
     esac
 done
+
+# Read version from Cargo.toml if not explicitly provided
+if [[ -z "$VERSION" ]]; then
+    DEFAULT_VERSION=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "repoharbor-server") | .version')
+    VERSION="${DEFAULT_VERSION:-0.3.0}"
+fi
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PLATFORM="linux"
@@ -246,6 +252,13 @@ echo ""
 # ── 7. Done ───────────────────────────────────────────────────────────
 echo "[7/7] Build complete!"
 echo ""
+
+# Generate SHA256 checksums
+cd "$DIST_DIR"
+sha256sum * > SHA256SUMS.txt
+echo "  Generated SHA256 checksums"
+echo ""
+
 echo "  Artifacts in dist/:"
 echo "    - $(basename "$ARCHIVE") ($(du -h "$ARCHIVE" | cut -f1))"
 echo "    - $(basename "$ZIP_PATH") ($SIZE)"

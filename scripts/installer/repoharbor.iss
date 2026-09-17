@@ -8,7 +8,7 @@
 ; ─────────────────────────────────────────────────────────────────────
 
 #ifndef Version
-  #define Version "0.1.0"
+  #define Version "0.3.0"
 #endif
 
 [Setup]
@@ -51,8 +51,8 @@ Name: "{group}\Uninstall RepoHarbor"; Filename: "{uninstallexe}"
 Name: "{userdesktop}\RepoHarbor"; Filename: "{app}\start.bat"; IconFilename: "{app}\repoharbor.ico"; Tasks: desktopicon
 
 [Tasks]
-Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "附加选项:"
-Name: "autostart"; Description: "开机自启动"; GroupDescription: "附加选项:"
+Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional options:"
+Name: "autostart"; Description: "Start automatically on boot"; GroupDescription: "Additional options:"
 
 [Registry]
 ; repoharbor:// protocol association
@@ -68,9 +68,9 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 ; Initialize data directory on install
 Filename: "{cmd}"; Parameters: "/c if not exist ""%APPDATA%\repoharbor\cache"" mkdir ""%APPDATA%\repoharbor\cache"""; Flags: runhidden
 ; Postinstall: run RepoHarbor
-Filename: "{app}\start.bat"; Description: "立即运行 RepoHarbor"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\start.bat"; Description: "Launch RepoHarbor now"; Flags: postinstall nowait skipifsilent
 ; Postinstall: view README
-Filename: "{app}\README.txt"; Description: "查看说明文档"; Flags: postinstall shellexec nowait skipifsilent
+Filename: "{app}\README.txt"; Description: "View README"; Flags: postinstall shellexec nowait skipifsilent
 
 [Code]
 const
@@ -151,25 +151,25 @@ begin
   Result := True;
   if RegKeyExists(HKLM, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\RepoHarbor_is1') then
   begin
-    if MsgBox('检测到旧的管理员模式安装，是否卸载？', mbConfirmation, MB_YESNO) = IDYES then
+    if MsgBox('An old administrator-mode installation was detected. Uninstall it?', mbConfirmation, MB_YESNO) = IDYES then
     begin
       if not Exec(ExpandConstant('{cmd}'), '/c taskkill /F /IM repoharbor-server.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
       begin
-        // 进程可能未运行，继续安装
+        // Process may not be running, continue installation
       end;
       if RegQueryStringValue(HKLM, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\RepoHarbor_is1', 'UninstallString', UninstallString) then
       begin
         UninstallString := RemoveQuotes(UninstallString);
         if not Exec(UninstallString, '/SILENT /NORESTART', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
         begin
-          MsgBox('卸载旧版本失败，请手动卸载后再运行安装程序。', mbError, MB_OK);
+          MsgBox('Failed to uninstall the old version. Please uninstall manually and run the installer again.', mbError, MB_OK);
         end;
       end;
     end
     else
     begin
-      MsgBox('将继续安装。旧版本仍保留在系统中，' +
-             '建议稍后通过"添加/删除程序"手动卸载。', mbInformation, MB_OK);
+      MsgBox('Installation will continue. The old version remains in the system.' +
+             ' It is recommended to uninstall it later via "Add/Remove Programs".', mbInformation, MB_OK);
     end;
   end;
 end;
@@ -184,38 +184,38 @@ begin
   OutputTempFile := ExpandConstant('{tmp}\tasklist_output.txt');
   if not Exec('cmd', '/c tasklist /fi "imagename eq repoharbor-server.exe" > "' + OutputTempFile + '"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
   begin
-    // tasklist 执行失败，继续检查端口
+    // tasklist failed, continue checking port
   end;
   if FileExists(OutputTempFile) then
   begin
     if not LoadStringFromFile(OutputTempFile, OutputText) then
     begin
-      // 读取文件失败，继续安装流程
+      // Failed to read file, continue installation
     end;
     if Pos('repoharbor-server.exe', OutputText) > 0 then
     begin
-      if MsgBox('检测到 repoharbor-server.exe 正在运行，是否终止？', mbConfirmation, MB_YESNO) = IDYES then
+      if MsgBox('repoharbor-server.exe is running. Terminate it?', mbConfirmation, MB_YESNO) = IDYES then
       begin
         if not Exec('taskkill', '/f /im repoharbor-server.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
         begin
-          // taskkill 失败，继续安装流程
+          // taskkill failed, continue installation
         end;
       end
       else
       begin
-        Result := 'repoharbor-server.exe 正在运行，请先关闭后重试。';
+        Result := 'repoharbor-server.exe is running. Please close it and try again.';
         Exit;
       end;
     end;
   end;
   if not IsPortAvailable(8427) then
   begin
-    if MsgBox('端口 8427 已被占用。' + #13#10 + #13#10 +
-              '点击"是"继续安装（安装后请通过 Web UI 修改端口），' + #13#10 +
-              '点击"否"取消安装。',
+    if MsgBox('Port 8427 is already in use.' + #13#10 + #13#10 +
+              'Click "Yes" to continue installation (change the port later via Web UI),' + #13#10 +
+              'click "No" to cancel installation.',
               mbConfirmation, MB_YESNO) = IDNO then
     begin
-      Result := '用户取消安装。';
+      Result := 'Installation cancelled by user.';
       Exit;
     end;
   end;
@@ -230,7 +230,7 @@ procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usPostUninstall then
   begin
-    if MsgBox('是否删除用户数据（数据库和缓存）？', mbConfirmation, MB_YESNO) = IDYES then
+    if MsgBox('Delete user data (database and cache)?', mbConfirmation, MB_YESNO) = IDYES then
     begin
       DelTree(ExpandConstant('{userappdata}\repoharbor'), True, True, True);
     end;
