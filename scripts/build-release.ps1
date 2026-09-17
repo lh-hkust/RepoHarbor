@@ -8,27 +8,38 @@
     2. Portable ZIP (binary + start.bat + README.txt)
     3. Setup exe (Inno Setup installer, if ISCC.exe is available)
 .PARAMETER Version
-    Version string for artifact names. Defaults to "0.1.0".
+    Version string for artifact names. Defaults to version from Cargo.toml.
 .PARAMETER Port
     Default port for the launcher script. Defaults to 8427.
 .PARAMETER Target
     Rust compilation target (reserved for future cross-compilation).
 .PARAMETER SkipInstaller
     Skip Inno Setup compilation even if ISCC.exe is available.
+.PARAMETER SkipBuild
+    Skip frontend and cargo build steps (use when builds were done separately).
 .EXAMPLE
     .\scripts\build-release.ps1
     .\scripts\build-release.ps1 -Version "0.2.0" -Port 3000
     .\scripts\build-release.ps1 -Version "0.2.0" -SkipInstaller
+    .\scripts\build-release.ps1 -SkipBuild
 #>
 param(
-    [string]$Version = "0.1.0",
+    [string]$Version,
     [int]$Port = 8427,
     [string]$Target = "x86_64-pc-windows-msvc",
-    [switch]$SkipInstaller
+    [switch]$SkipInstaller,
+    [switch]$SkipBuild
 )
 
 $ErrorActionPreference = "Stop"
 $root = Resolve-Path "$PSScriptRoot/.."
+
+# Read version from Cargo.toml if not explicitly provided
+if (-not $Version) {
+    $defaultVersion = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages | Where-Object { $_.name -eq "repoharbor-server" } | Select-Object -ExpandProperty version
+    if (-not $defaultVersion) { $defaultVersion = "0.3.0" }
+    [string]$Version = $defaultVersion
+}
 
 Write-Host ""
 Write-Host "==========================================" -ForegroundColor Cyan
@@ -58,13 +69,40 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
 # Detect ISCC.exe
 $isccPath = $null
 if (-not $SkipInstaller) {
+    # a) Check if ISCC.exe is on PATH
     $isccCmd = Get-Command ISCC.exe -ErrorAction SilentlyContinue
     if ($isccCmd) {
         $isccPath = $isccCmd.Source
-    } elseif (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe") {
-        $isccPath = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
-    } elseif (Test-Path "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") {
-        $isccPath = "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
+    }
+
+    # b) Check registry for any Inno Setup version (5, 6, 7, etc.)
+    if (-not $isccPath) {
+        $innoKeys = Get-ChildItem "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall" -ErrorAction SilentlyContinue | Where-Object { $_.Name -match "Inno Setup" }
+        foreach ($key in $innoKeys) {
+            $installPath = (Get-ItemProperty -Path $key.PSPath -ErrorAction SilentlyContinue).InstallLocation
+            if ($installPath) {
+                $candidate = Join-Path $installPath "ISCC.exe"
+                if (Test-Path $candidate) {
+                    $isccPath = $candidate
+                    break
+                }
+            }
+        }
+    }
+
+    # c) Check common paths with wildcard for any version
+    if (-not $isccPath) {
+        $innoPaths = @(
+            "C:\Program Files (x86)\Inno Setup *\ISCC.exe",
+            "$env:LOCALAPPDATA\Programs\Inno Setup *\ISCC.exe"
+        )
+        foreach ($pattern in $innoPaths) {
+            $found = Get-Item $pattern -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
+            if ($found) {
+                $isccPath = $found.FullName
+                break
+            }
+        }
     }
 }
 
@@ -79,38 +117,48 @@ if ($isccPath) {
 Write-Host ""
 
 # ── 2. Build frontend ───────────────────────────────────────────────
-Write-Host "[2/8] Building frontend..." -ForegroundColor Yellow
+if ($SkipBuild) {
+    Write-Host "[2/8] Skipping frontend build (-SkipBuild)" -ForegroundColor DarkYellow
+} else {
+    Write-Host "[2/8] Building frontend..." -ForegroundColor Yellow
 
-Push-Location "$root/frontend"
-try {
-    if (-not (Test-Path "node_modules")) {
-        Write-Host "  Installing npm dependencies..."
-        npm install --silent
-        if ($LASTEXITCODE -ne 0) { throw "npm install failed" }
+    Push-Location "$root/frontend"
+    try {
+        if (-not (Test-Path "node_modules")) {
+            Write-Host "  Installing npm dependencies..."
+            npm install --silent
+            if ($LASTEXITCODE -ne 0) { throw "npm install failed" }
+        }
+        Write-Host "  Building frontend (tsc + vite)..."
+        npm run build
+        if ($LASTEXITCODE -ne 0) { throw "npm run build failed" }
+        Write-Host "  Frontend built to frontend/dist/" -ForegroundColor Green
+    } finally {
+        Pop-Location
     }
-    Write-Host "  Building frontend (tsc + vite)..."
-    npm run build
-    if ($LASTEXITCODE -ne 0) { throw "npm run build failed" }
-    Write-Host "  Frontend built to frontend/dist/" -ForegroundColor Green
-} finally {
-    Pop-Location
 }
 Write-Host ""
 
 # ── 3. Build server ──────────────────────────────────────────────────
-Write-Host "[3/8] Building Rust server (release)..." -ForegroundColor Yellow
-
-Push-Location $root
-try {
-    cargo build --release -p repoharbor-server
-    if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
+if ($SkipBuild) {
+    Write-Host "[3/8] Skipping Rust server build (-SkipBuild)" -ForegroundColor DarkYellow
     $binary = "$root/target/release/repoharbor-server.exe"
-    if (-not (Test-Path $binary)) { throw "Binary not found: $binary" }
-    $size = [math]::Round((Get-Item $binary).Length / 1MB, 1)
-    Write-Host "  Server binary: $size MB" -ForegroundColor Green
-} finally {
-    Pop-Location
+    if (-not (Test-Path $binary)) { throw "Binary not found: $binary (build it first or remove -SkipBuild)" }
+} else {
+    Write-Host "[3/8] Building Rust server (release)..." -ForegroundColor Yellow
+
+    Push-Location $root
+    try {
+        cargo build --release -p repoharbor-server
+        if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
+        $binary = "$root/target/release/repoharbor-server.exe"
+        if (-not (Test-Path $binary)) { throw "Binary not found: $binary" }
+    } finally {
+        Pop-Location
+    }
 }
+$size = [math]::Round((Get-Item $binary).Length / 1MB, 1)
+Write-Host "  Server binary: $size MB" -ForegroundColor Green
 Write-Host ""
 
 # ── 4. Prepare dist directory ───────────────────────────────────────
@@ -232,6 +280,17 @@ Write-Host ""
 # ── 8. Done ───────────────────────────────────────────────────────────
 Write-Host "[8/8] Build complete!" -ForegroundColor Green
 Write-Host ""
+
+# Generate SHA256 checksums
+$checksumsFile = Join-Path $distDir "SHA256SUMS.txt"
+if (Test-Path $checksumsFile) { Remove-Item $checksumsFile -Force }
+Get-ChildItem $distDir -File | ForEach-Object {
+    $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash
+    "$hash  $($_.Name)" | Add-Content $checksumsFile
+}
+Write-Host "  Generated SHA256 checksums: $checksumsFile" -ForegroundColor Green
+Write-Host ""
+
 Write-Host "  Artifacts in dist/:" -ForegroundColor White
 Write-Host "    - $portableExeName ($portableExeSize MB)" -ForegroundColor White
 Write-Host "    - $pkgName.zip ($zipSize MB)" -ForegroundColor White

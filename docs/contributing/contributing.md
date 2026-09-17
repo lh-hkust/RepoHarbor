@@ -181,6 +181,18 @@ RepoHarbor uses **trunk-based development** (simplified GitHub Flow):
 - Delete the feature branch after merge
 - Never rebase or force-push to `main`
 
+### Release Process
+
+Releases are managed via Git tags and CI automation. See [RELEASING.md](../../RELEASING.md) for the full guide.
+
+**Key rules:**
+
+1. **Versions are managed centrally** in the workspace `Cargo.toml` under `[workspace.package]` — all crates inherit via `version.workspace = true`
+2. **Coding agents should NOT bump versions** when implementing features — version bumps are a release-time activity performed by the release manager
+3. **Git tags** (`vX.Y.Z`) trigger the CI release pipeline (`.github/workflows/build-release.yml`) which builds Windows + Linux artifacts, generates SHA256 checksums, and creates a GitHub Release
+4. **CHANGELOG.md must be updated** when releasing — move entries from `[Unreleased]` to a new `[X.Y.Z] - YYYY-MM-DD` section following the [Keep a Changelog](https://keepachangelog.com/) format
+5. **Semantic Versioning** is followed — `0.x.x` for initial development, `1.0.0+` for first stable release
+
 ---
 
 ## 3. Code Comment Convention
