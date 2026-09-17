@@ -2,6 +2,10 @@
 members = ["crates/core", "crates/server", "crates/desktop", "scripts"]
 resolver = "2"
 
+[workspace.package]
+version = "0.3.0"
+edition = "2021"
+
 [workspace.dependencies]
 tokio = { version = "1", features = ["full"] }
 serde = { version = "1", features = ["derive"] }

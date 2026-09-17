@@ -117,6 +117,6 @@ describe('req() core function (via api methods)', () => {
     const { api } = await import('../api');
     await api.getSettings();
     const callArgs = vi.mocked(fetch).mock.calls[0];
-    expect(callArgs[1].headers['Content-Type']).toBe('application/json');
+    expect((callArgs[1]!.headers as Record<string, string>)['Content-Type']).toBe('application/json');
   });
 });
