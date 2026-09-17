@@ -663,6 +663,7 @@ mod tests {
             scheduler_enabled: true,
             path_size: None,
             path_files_count: None,
+            group_name: None,
             created_at: chrono::Utc::now(),
         }
     }
@@ -706,6 +707,7 @@ mod tests {
             dirty_old_path: None,
             storage_size: 0,
             paused: false,
+            priority: 0,
         }
     }
 

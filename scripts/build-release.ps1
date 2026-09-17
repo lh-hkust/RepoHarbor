@@ -128,7 +128,7 @@ if ($SkipBuild) {
     try {
         if (-not (Test-Path "node_modules")) {
             Write-Host "  Installing npm dependencies..."
-            npm install --silent
+            npm ci --silent
             if ($LASTEXITCODE -ne 0) { throw "npm install failed" }
         }
         Write-Host "  Building frontend (tsc + vite)..."

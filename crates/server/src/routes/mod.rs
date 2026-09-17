@@ -4,6 +4,7 @@ pub mod destinations;
 pub mod disk_usage;
 pub mod docks;
 pub mod error;
+pub mod events;
 pub mod filesystem;
 pub mod fs_open;
 pub mod groups;
@@ -92,6 +93,7 @@ pub fn create_router(state: Arc<AppState>) -> Router {
                 .patch(docks::update_dock)
                 .delete(docks::delete_dock),
         )
+        .route("/api/docks/:id/overlaps", get(docks::get_dock_overlaps))
         .route(
             "/api/docks/:id/deletion-preview",
             get(docks::dock_deletion_preview),
@@ -120,6 +122,7 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         .route("/api/sync-tasks", get(tasks::list_tasks))
         .route("/api/tasks/:id/cancel", post(task_events::cancel_task))
         .route("/api/tasks/:id/events", get(task_events::task_events))
+        .route("/api/events/stream", get(events::event_stream))
         .route("/api/logs/cleanup", post(tasks::cleanup_logs))
         .route("/api/logs/stats", get(tasks::logs_stats))
         .route(
@@ -176,6 +179,11 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         .route("/api/platforms/:platform/quota", get(platforms::get_quota))
         .route("/api/github/quota", get(quota::get_quota))
         .route("/api/disk-usage", get(disk_usage::get_disk_usage))
+        .route(
+            "/api/docks/:id/disk-space",
+            get(disk_usage::check_disk_space),
+        )
+        .route("/api/disk-space", get(disk_usage::check_global_disk_space))
         .route(
             "/api/dashboard/summary",
             get(dashboard::get_dashboard_summary),

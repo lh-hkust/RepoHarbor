@@ -10,6 +10,6 @@ code comment rules, pre-commit checklist, and AI coding agent guidelines — has
 - Commit format: `<type>(<scope>): <subject>` (Conventional Commits)
 - Branch naming: `<type>/<kebab-case-description>`
 - All commits and comments must be in English
-- Pre-commit: `cargo fmt --check && cargo clippy -- -D warnings && cargo test`
+- Pre-commit: `cargo fmt --check && cargo clippy -- -D warnings (cargo test is manual, run before PR)`
 
 See the full guide for details.

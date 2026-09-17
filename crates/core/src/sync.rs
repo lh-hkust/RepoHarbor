@@ -101,8 +101,20 @@ fn files_equal(a: &Path, b: &Path) -> bool {
                     let mut buf_a = [0u8; 65536];
                     let mut buf_b = [0u8; 65536];
                     loop {
-                        let na = fa.read(&mut buf_a).unwrap_or(0);
-                        let nb = fb.read(&mut buf_b).unwrap_or(0);
+                        let na = match fa.read(&mut buf_a) {
+                            Ok(n) => n,
+                            Err(e) => {
+                                tracing::warn!(error = %e, "Failed to read file for comparison");
+                                return false;
+                            }
+                        };
+                        let nb = match fb.read(&mut buf_b) {
+                            Ok(n) => n,
+                            Err(e) => {
+                                tracing::warn!(error = %e, "Failed to read file for comparison");
+                                return false;
+                            }
+                        };
                         if na == 0 && nb == 0 {
                             return true;
                         }

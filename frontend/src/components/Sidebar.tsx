@@ -1,24 +1,51 @@
-import { NavLink, useLocation } from 'react-router-dom';
+import { NavLink } from 'react-router-dom';
 import { useConfig } from '../context/ConfigContext';
 import { useColorMode } from '../context/ColorModeContext';
 import { api } from '../api';
-import { Drawer, List, ListItem, ListItemButton, ListItemIcon, ListItemText, IconButton, Tooltip, Box, Typography } from '@mui/material';
-import SvgIcon from '@mui/material/SvgIcon';
-import { useState } from 'react';
+import { Drawer, List, ListItem, ListItemButton, ListItemIcon, ListItemText, IconButton, Tooltip, Box, Typography, Badge, Collapse, useMediaQuery, useTheme } from '@mui/material';
+import DashboardOutlined from '@mui/icons-material/DashboardOutlined';
+import StorageOutlined from '@mui/icons-material/StorageOutlined';
+import FolderOutlined from '@mui/icons-material/FolderOutlined';
+import SyncOutlined from '@mui/icons-material/SyncOutlined';
+import SettingsOutlined from '@mui/icons-material/SettingsOutlined';
+import NotificationsOutlined from '@mui/icons-material/NotificationsOutlined';
+import Menu from '@mui/icons-material/Menu';
+import ChevronLeft from '@mui/icons-material/ChevronLeft';
+import ChevronRight from '@mui/icons-material/ChevronRight';
+import ExpandLess from '@mui/icons-material/ExpandLess';
+import ExpandMore from '@mui/icons-material/ExpandMore';
+import { useState, useMemo } from 'react';
+import type { DockListItem } from '../domain';
+import { useNotifications } from '../context/NotificationContext';
+import { NotificationDrawer } from './NotificationDrawer';
+
+const DRAWER_WIDTH = 240;
+const COLLAPSED_WIDTH = 64;
 
 export function Sidebar() {
+  const theme = useTheme();
   const { t, lang, setLang, docks, refresh, schedulerStatus, refreshScheduler } = useConfig();
   const { toggleColorMode, colorMode } = useColorMode();
-  const location = useLocation();
-  const isReposRoute = location.pathname.startsWith('/repositories');
+  const { unreadCount } = useNotifications();
   const [dragOverDockId, setDragOverDockId] = useState<string | null>(null);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
+
+  const isSmallScreen = useMediaQuery(theme.breakpoints.down('md'));
+  const isMediumScreen = useMediaQuery(theme.breakpoints.down('lg'));
+  const isMediumOnly = isMediumScreen && !isSmallScreen;
+  const isCollapsed = isMediumOnly && !expanded;
 
   const handleToggleScheduler = async () => {
     if (!schedulerStatus) return;
     try {
       await api.toggleScheduler(!schedulerStatus.enabled);
       await refreshScheduler();
-    } catch {}
+    } catch (err) {
+      if (import.meta.env.DEV) console.error('Failed to toggle scheduler:', err);
+    }
   };
 
   const handleDragOver = (e: React.DragEvent) => {
@@ -46,100 +73,159 @@ export function Sidebar() {
         }
       }
       await refresh();
-    } catch {
-      // ignore
+    } catch (err) {
+      if (import.meta.env.DEV) console.error('Failed to move sync items:', err);
     }
   };
 
-  return (
-    <Drawer
-      variant="permanent"
-      sx={{
-        width: 240,
-        flexShrink: 0,
-        '& .MuiDrawer-paper': {
-          width: 240,
-          boxSizing: 'border-box',
-          display: 'flex',
-          flexDirection: 'column',
-        },
-      }}
-    >
-      <Box sx={{ px: 2, py: 2, display: 'flex', flexDirection: 'column', gap: 0 }}>
-        <Typography variant="h6" sx={{ letterSpacing: '-0.02em' }}>{t('appName')}</Typography>
-        <Typography variant="caption" sx={{ color: 'text.disabled' }}>{t('appTagline')}</Typography>
+  const handleNavClick = () => {
+    if (isSmallScreen) setMobileOpen(false);
+  };
+
+  const drawerWidth = isCollapsed ? COLLAPSED_WIDTH : DRAWER_WIDTH;
+
+  const navItems = [
+    { icon: <DashboardOutlined fontSize="small" />, label: t('navDashboard'), to: '/dashboard' },
+    { icon: <StorageOutlined fontSize="small" />, label: t('navStorageStats'), to: '/storage-stats' },
+    { icon: <FolderOutlined fontSize="small" />, label: t('navRepositories'), to: '/repositories' },
+    { icon: <SyncOutlined fontSize="small" />, label: t('navTasks'), to: '/tasks' },
+    { icon: <SettingsOutlined fontSize="small" />, label: t('navSettings'), to: '/settings' },
+  ];
+
+  const renderNavItem = (item: { icon: React.ReactNode; label: string; to: string }) => (
+    <ListItem disablePadding>
+      {isCollapsed ? (
+        <Tooltip title={item.label} placement="right">
+          <ListItemButton component={NavLink} to={item.to} onClick={handleNavClick}>
+            <ListItemIcon sx={{ minWidth: 32 }}>{item.icon}</ListItemIcon>
+          </ListItemButton>
+        </Tooltip>
+      ) : (
+        <ListItemButton component={NavLink} to={item.to} onClick={handleNavClick}>
+          <ListItemIcon sx={{ minWidth: 32 }}>{item.icon}</ListItemIcon>
+          <ListItemText primary={item.label} />
+        </ListItemButton>
+      )}
+    </ListItem>
+  );
+
+  const sidebarContent = (
+    <>
+      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: isCollapsed ? 'center' : 'space-between', px: isCollapsed ? 1 : 2, py: 2 }}>
+        {!isCollapsed && (
+          <Box sx={{ display: 'flex', flexDirection: 'column' }}>
+            <Typography variant="h6" sx={{ letterSpacing: '-0.02em' }}>{t('appName')}</Typography>
+            <Typography variant="caption" sx={{ color: 'text.disabled' }}>{t('appTagline')}</Typography>
+          </Box>
+        )}
+        {isMediumOnly && (
+          <IconButton onClick={() => setExpanded(!expanded)} size="small">
+            {expanded ? <ChevronLeft /> : <ChevronRight />}
+          </IconButton>
+        )}
       </Box>
 
       <List sx={{ flex: 1, px: 1, display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-        <ListItem disablePadding>
-          <ListItemButton component={NavLink} to="/dashboard">
-            <ListItemIcon sx={{ minWidth: 32 }}>
-              <SvgIcon fontSize="small" viewBox="0 0 16 16">
-                <path d="M1 3.5A1.5 1.5 0 012.5 2h11A1.5 1.5 0 0115 3.5v9a1.5 1.5 0 01-1.5 1.5h-11A1.5 1.5 0 011 12.5v-9zm1.5 0v9h11v-9h-11zM3 5h3v3H3V5zm0 4h3v3H3V9zm4 0h6v3H7V9zm0-4h6v3H7V5z" />
-              </SvgIcon>
-            </ListItemIcon>
-            <ListItemText primary={t('navDashboard')} />
-          </ListItemButton>
-        </ListItem>
-        <ListItem disablePadding>
-          <ListItemButton component={NavLink} to="/repositories">
-            <ListItemIcon sx={{ minWidth: 32 }}>
-              <SvgIcon fontSize="small" viewBox="0 0 16 16">
-                <path d="M2 2.5A2.5 2.5 0 014.5 0h7A2.5 2.5 0 0114 2.5v11.25a.75.75 0 01-1.05.68L8 12.5l-4.95 1.93A.75.75 0 012 13.75V2.5z" />
-              </SvgIcon>
-            </ListItemIcon>
-            <ListItemText primary={t('navRepositories')} />
-          </ListItemButton>
-        </ListItem>
-        <ListItem disablePadding>
-          <ListItemButton component={NavLink} to="/tasks">
-            <ListItemIcon sx={{ minWidth: 32 }}>
-              <SvgIcon fontSize="small" viewBox="0 0 16 16">
-                <path d="M1.5 8a6.5 6.5 0 1113 0 6.5 6.5 0 01-13 0zM8 3a5 5 0 100 10A5 5 0 008 3z" />
-                <path d="M7.25 1.5h1.5v3h-1.5v-3zM7.25 11.5h1.5v3h-1.5v-3zM1.5 7.25h3v1.5h-3v-1.5zM11.5 7.25h3v1.5h-3v-1.5z" />
-              </SvgIcon>
-            </ListItemIcon>
-            <ListItemText primary={t('navTasks')} />
-          </ListItemButton>
-        </ListItem>
-        <ListItem disablePadding>
-          <ListItemButton component={NavLink} to="/settings">
-            <ListItemIcon sx={{ minWidth: 32 }}>
-              <SvgIcon fontSize="small" viewBox="0 0 16 16">
-                <path d="M8 4.754a3.246 3.246 0 100 6.492 3.246 3.246 0 000-6.492zM5.754 8a2.246 2.246 0 114.492 0 2.246 2.246 0 01-4.492 0z" />
-                <path d="M9.796 1.343c-.527-1.79-3.065-1.79-3.592 0l-.094.319a.873.873 0 01-1.255.52l-.292-.16c-1.64-.892-3.43.902-2.54 2.541l.159.292a.873.873 0 01-.52 1.255l-.319.094c-1.79.527-1.79 3.065 0 3.592l.319.094a.873.873 0 01.52 1.255l-.16.292c-.892 1.64.902 3.43 2.541 2.54l.292-.159a.873.873 0 011.255.52l.094.319c.527 1.79 3.065 1.79 3.592 0l.094-.319a.873.873 0 011.255-.52l.292.16c1.64.892 3.43-.902 2.54-2.541l-.159-.292a.873.873 0 01.52-1.255l.319-.094c1.79-.527 1.79-3.065 0-3.592l-.319-.094a.873.873 0 01-.52-1.255l.16-.292c.892-1.64-.902-3.43-2.541-2.54l-.292.159a.873.873 0 01-1.255-.52l-.094-.319z" />
-              </SvgIcon>
-            </ListItemIcon>
-            <ListItemText primary={t('navSettings')} />
-          </ListItemButton>
-        </ListItem>
+        {navItems.map(renderNavItem)}
 
-        {isReposRoute && docks.length > 0 && (
+        {docks.length > 0 && (
           <Box sx={{ mt: 2 }}>
-            <Typography variant="overline" sx={{ color: 'text.disabled', px: 1 }}>{t('docksSection')}</Typography>
+            {!isCollapsed && <Typography variant="overline" sx={{ color: 'text.disabled', px: 1 }}>{t('docksSection')}</Typography>}
             <List sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-              {docks.map(d => (
-                <ListItem
-                  key={d.id}
-                  disablePadding
-                  draggable
-                  onDragOver={handleDragOver}
-                  onDragEnter={() => handleDragEnter(d.id)}
-                  onDragLeave={handleDragLeave}
-                  onDrop={(e) => handleDrop(e, d.id)}
-                  sx={{
-                    borderRadius: 1,
-                    ...(dragOverDockId === d.id && {
-                      bgcolor: 'custom.accentSubtle',
-                      color: 'custom.accentText',
-                      border: '1px dashed',
-                      borderColor: 'primary.main',
-                    }),
-                  }}
-                >
-                  <ListItemButton>{d.name}</ListItemButton>
-                </ListItem>
-              ))}
+              {isCollapsed ? (
+                docks.map(d => (
+                  <ListItem
+                    key={d.id}
+                    disablePadding
+                    draggable
+                    onDragOver={handleDragOver}
+                    onDragEnter={() => handleDragEnter(d.id)}
+                    onDragLeave={handleDragLeave}
+                    onDrop={(e) => handleDrop(e, d.id)}
+                    sx={{
+                      borderRadius: 1,
+                      ...(dragOverDockId === d.id && {
+                        bgcolor: 'custom.accentSubtle',
+                        color: 'custom.accentText',
+                        border: '1px dashed',
+                        borderColor: 'primary.main',
+                      }),
+                    }}
+                  >
+                    <Tooltip title={d.name} placement="right">
+                      <ListItemButton component={NavLink} to={`/docks/${d.id}`} onClick={handleNavClick}>
+                        <ListItemIcon sx={{ minWidth: 32 }}>
+                          <StorageOutlined fontSize="small" />
+                        </ListItemIcon>
+                      </ListItemButton>
+                    </Tooltip>
+                  </ListItem>
+                ))
+              ) : (
+                (() => {
+                  const grouped = useMemo(() => {
+                    const map = new Map<string, DockListItem[]>();
+                    for (const d of docks) {
+                      const key = d.group_name || '__ungrouped__';
+                      if (!map.has(key)) map.set(key, []);
+                      map.get(key)!.push(d);
+                    }
+                    return Array.from(map.entries());
+                  }, [docks]);
+
+                  return grouped.map(([groupKey, groupDocks]) => {
+                    const isUngrouped = groupKey === '__ungrouped__';
+                    const groupName = isUngrouped ? t('dockGroupUngrouped') : groupKey;
+                    const isCollapsedGroup = collapsedGroups.has(groupKey);
+                    const toggleCollapse = () => {
+                      setCollapsedGroups(prev => {
+                        const next = new Set(prev);
+                        if (next.has(groupKey)) next.delete(groupKey);
+                        else next.add(groupKey);
+                        return next;
+                      });
+                    };
+
+                    return (
+                      <Box key={groupKey}>
+                        <ListItemButton onClick={toggleCollapse} sx={{ borderRadius: 1, py: 0.5, minHeight: 32 }}>
+                          {isCollapsedGroup ? <ExpandMore fontSize="small" /> : <ExpandLess fontSize="small" />}
+                          <Typography variant="caption" sx={{ fontWeight: 600, ml: 0.5, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{groupName}</Typography>
+                          <Badge badgeContent={groupDocks.length} color="default" sx={{ '& .MuiBadge-badge': { fontSize: '0.625rem', height: 16, minWidth: 16 } }} />
+                        </ListItemButton>
+                        <Collapse in={!isCollapsedGroup}>
+                          <List sx={{ pl: 1 }}>
+                            {groupDocks.map(d => (
+                              <ListItem
+                                key={d.id}
+                                disablePadding
+                                draggable
+                                onDragOver={handleDragOver}
+                                onDragEnter={() => handleDragEnter(d.id)}
+                                onDragLeave={handleDragLeave}
+                                onDrop={(e) => handleDrop(e, d.id)}
+                                sx={{
+                                  borderRadius: 1,
+                                  ...(dragOverDockId === d.id && {
+                                    bgcolor: 'custom.accentSubtle',
+                                    color: 'custom.accentText',
+                                    border: '1px dashed',
+                                    borderColor: 'primary.main',
+                                  }),
+                                }}
+                              >
+                                <ListItemButton component={NavLink} to={`/docks/${d.id}`} onClick={handleNavClick} sx={{ pl: 2 }}>
+                                  <ListItemText primary={d.name} primaryTypographyProps={{ variant: 'body2', noWrap: true }} />
+                                </ListItemButton>
+                              </ListItem>
+                            ))}
+                          </List>
+                        </Collapse>
+                      </Box>
+                    );
+                  });
+                })()
+              )}
             </List>
           </Box>
         )}
@@ -148,7 +234,7 @@ export function Sidebar() {
       <Box sx={{ px: 1, py: 1, mt: 'auto', borderTop: 1, borderColor: 'custom.borderSubtle' }}>
         {schedulerStatus && (
           <ListItem disablePadding>
-            <ListItemButton onClick={handleToggleScheduler} sx={{ gap: 1, borderRadius: 1 }}>
+            <ListItemButton onClick={handleToggleScheduler} sx={{ gap: 1, borderRadius: 1, ...(isCollapsed && { justifyContent: 'center' }) }}>
               <Box
                 sx={{
                   width: 8,
@@ -158,13 +244,22 @@ export function Sidebar() {
                   bgcolor: schedulerStatus.enabled ? 'success.main' : 'text.disabled',
                 }}
               />
-              <Typography variant="caption">
-                {t('schedulerItemsScheduled').replace('{count}', String(schedulerStatus.items_with_schedule))}
-              </Typography>
+              {!isCollapsed && (
+                <Typography variant="caption">
+                  {t('schedulerItemsScheduled').replace('{count}', String(schedulerStatus.items_with_schedule))}
+                </Typography>
+              )}
             </ListItemButton>
           </ListItem>
         )}
-        <Box sx={{ display: 'flex', gap: 0.5, mt: 1, px: 0.5 }}>
+        <Box sx={{ display: 'flex', flexDirection: isCollapsed ? 'column' : 'row', gap: 0.5, mt: 1, px: 0.5, alignItems: 'center' }}>
+          <IconButton size="small" onClick={() => setNotifOpen(true)}>
+            <Tooltip title={t('notifications')}>
+              <Badge badgeContent={unreadCount > 0 ? unreadCount : 0} color="error" overlap="rectangular">
+                <NotificationsOutlined fontSize="small" />
+              </Badge>
+            </Tooltip>
+          </IconButton>
           <IconButton size="small" onClick={() => setLang(lang === 'en' ? 'zh' : 'en')}>
             <Tooltip title={lang === 'en' ? t('switchToChinese') : t('switchToEnglish')}>
               <Typography variant="caption">{lang === 'en' ? '中' : 'EN'}</Typography>
@@ -177,6 +272,50 @@ export function Sidebar() {
           </IconButton>
         </Box>
       </Box>
-    </Drawer>
+    </>
+  );
+
+  if (isSmallScreen) {
+    return (
+      <>
+        <IconButton
+          onClick={() => setMobileOpen(true)}
+          sx={{ position: 'fixed', top: 8, left: 8, zIndex: theme.zIndex.drawer + 1, bgcolor: 'background.paper' }}
+        >
+          <Menu />
+        </IconButton>
+        <Drawer
+          variant="temporary"
+          open={mobileOpen}
+          onClose={() => setMobileOpen(false)}
+          ModalProps={{ keepMounted: true }}
+          sx={{ '& .MuiDrawer-paper': { width: DRAWER_WIDTH, boxSizing: 'border-box', display: 'flex', flexDirection: 'column' } }}
+        >
+          {sidebarContent}
+        </Drawer>
+        <NotificationDrawer open={notifOpen} onClose={() => setNotifOpen(false)} />
+      </>
+    );
+  }
+
+  return (
+    <>
+      <Drawer
+        variant="permanent"
+        sx={{
+          width: drawerWidth,
+          flexShrink: 0,
+          '& .MuiDrawer-paper': {
+            width: drawerWidth,
+            boxSizing: 'border-box',
+            display: 'flex',
+            flexDirection: 'column',
+          },
+        }}
+      >
+        {sidebarContent}
+      </Drawer>
+      <NotificationDrawer open={notifOpen} onClose={() => setNotifOpen(false)} />
+    </>
   );
 }

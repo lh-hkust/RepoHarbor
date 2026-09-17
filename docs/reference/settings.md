@@ -6,17 +6,27 @@
 |---------|---------|-------------|
 | `default_proxy` | none | HTTP proxy for Git operations (e.g., `http://127.0.0.1:7890`) |
 | `cache_ttl_days` | 7 | Cache retention period in days |
+| `db_path` | none | Custom SQLite database path |
 | `pause_timeout_hours` | 24 | Number of hours before a paused sync auto-expires |
 | `git_path` | none | Custom git executable path (uses `PATH` if not set) |
 | `theme` | system | `light` or `dark` |
 | `language` | en | Interface language: `en` (English) or `zh` (Chinese) |
 | `font_size` | medium | Font size: `small` / `medium` / `large` |
-| `scheduler_enabled` | true | Whether the sync scheduler is enabled |
 | `log_retention_days` | 30 | Automatically delete sync task records older than this many days |
 | `log_retention_count` | 1000 | Maximum number of sync task records to retain |
+| `log_auto_cleanup_interval` | 300 | Auto-cleanup interval in seconds |
+| `wizard_completed` | none | Setup wizard completion timestamp |
+| `scheduled_checksum_action` | skip_mismatched | Default checksum mismatch handling strategy for scheduled Release syncs: `overwrite`, `keep_existing`, or `skip_mismatched` |
 | `llm_api_key` | none | API key for LLM security checks (never exported) |
 | `llm_model` | none | LLM model identifier |
-| `scheduled_checksum_action` | skip_mismatched | Default checksum mismatch handling strategy for scheduled Release syncs: `overwrite`, `keep_existing`, or `skip_mismatched` |
+| `llm_endpoint` | none | LLM API endpoint URL |
+| `llm_api_format` | none | LLM API format (e.g., `openai`) |
+| `listen_port` | 8427 | Server listen port |
+| `auto_start` | false | Auto-start on system boot |
+| `api_quota_threshold` | 5 | API quota warning threshold |
+| `disk_space_threshold_gb` | 1 | Disk space warning threshold in GB |
+| `default_landing_page` | none | Default landing page after login |
+| `runtime_config_retention_days` | 14 | Runtime config retention period in days |
 
 ## Data Locations
 
@@ -32,3 +42,4 @@
 |--------|------|-------------|
 | `GET` | `/api/settings` | Get all settings |
 | `PUT` | `/api/settings` | Update settings |
+| `POST` | `/api/settings/restart` | Restart the server (applies new settings) |

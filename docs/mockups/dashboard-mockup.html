@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<!-- saved from url=(0061)file:///D:/GitRepo/l00511986/RepoMirror/dashboard-mockup.html -->
+<html lang="zh-CN"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>存储仪表盘布局 Mockup v3 — RepoHarbor</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --surface-1: #161b22;
+    --surface-2: #21262d;
+    --surface-3: #30363d;
+    --border: #30363d;
+    --text: #e6edf3;
+    --text-muted: #7d8590;
+    --accent: #2f81f7;
+    --success: #3fb950;
+    --warning: #d29922;
+    --danger: #f85149;
+    --purple: #a371f7;
+    --radius-sm: 6px;
+    --radius-lg: 12px;
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 16px;
+    --space-4: 24px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, 'Segoe UI', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.6;
+    padding: var(--space-4);
+    max-width: 1400px;
+    margin: 0 auto;
+  }
+  h1 { font-size: 1.5rem; margin-bottom: var(--space-3); }
+  h4 { font-size: 0.85rem; margin: var(--space-2) 0 var(--space-1); color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  p { margin-bottom: var(--space-2); color: var(--text-muted); }
+  .section { background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-4); margin-bottom: var(--space-3); }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: var(--space-3); }
+  .compact-stat { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--space-2); text-align: center; }
+  .compact-stat .label { font-size: 0.7rem; color: var(--text-muted); }
+  .compact-stat .value { font-size: 1rem; font-weight: 600; }
+  .stat-group-label { font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: var(--space-1); padding-left: var(--space-1); border-left: 2px solid var(--border); }
+  .stat-group-label.count { border-left-color: var(--accent); }
+  .stat-group-label.size { border-left-color: var(--warning); }
+  .donut { width: 120px; height: 120px; border-radius: 50%; border: 10px solid var(--accent); position: relative; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+  .donut span { font-size: 1.5rem; font-weight: 700; color: var(--accent); }
+  .table-row { display: flex; align-items: center; padding: var(--space-1) 0; border-bottom: 1px solid var(--border); font-size: 0.85rem; }
+  .table-row:last-child { border-bottom: none; }
+  .table-row .rank { width: 30px; color: var(--text-muted); font-weight: 600; }
+  .table-row .name { flex: 1; }
+  .table-row .size { color: var(--accent); font-weight: 500; }
+  .tab-bar { display: flex; gap: var(--space-1); margin-bottom: var(--space-3); border-bottom: 2px solid var(--border); }
+  .tab { padding: var(--space-2) var(--space-3); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -2px; font-size: 0.9rem; color: var(--text-muted); background: none; border-left: none; border-right: none; border-top: none; }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+  .dock-card { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--space-3); display: flex; gap: var(--space-2); }
+  .dock-card .accent-bar { width: 3px; border-radius: 2px; background: var(--accent); flex-shrink: 0; }
+  .dock-card .body { flex: 1; }
+  .dock-card .name { font-weight: 600; margin-bottom: 2px; }
+  .dock-card .path { font-size: 0.75rem; color: var(--text-muted); margin-bottom: var(--space-1); font-family: monospace; }
+  .dock-card .stats { display: flex; gap: var(--space-3); font-size: 0.8rem; color: var(--text-muted); flex-wrap: wrap; }
+  .bar { height: 24px; border-radius: var(--radius-sm); background: var(--surface-3); overflow: hidden; display: flex; }
+  .bar-stack-1 { background: var(--accent); }
+  .bar-stack-2 { background: var(--success); }
+  .thermometer { width: 100%; height: 20px; background: var(--surface-3); border-radius: var(--radius-sm); overflow: hidden; }
+  .thermometer-fill { height: 100%; border-radius: var(--radius-sm); }
+  .path-text { font-size: 0.75rem; color: var(--text-muted); font-family: monospace; }
+  .expand-link { font-size: 0.75rem; color: var(--accent); cursor: pointer; text-decoration: underline; }
+  .badge-mock { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 0.7rem; background: rgba(210, 153, 34, 0.15); color: var(--warning); }
+  .trend-chart { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm); height: 180px; display: flex; align-items: center; justify-content: center; color: var(--text-muted); font-size: 0.85rem; }
+  .trend-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin-top: var(--space-2); }
+  .trend-table th { text-align: left; padding: var(--space-1) var(--space-2); background: var(--surface-2); color: var(--text-muted); border-bottom: 1px solid var(--border); }
+  .trend-table td { padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--border); }
+  .trend-table .anomaly { color: var(--danger); font-weight: 600; }
+  .mockup-frame { border: 2px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-3); margin: var(--space-3) 0; }
+  .scope-selector { display: flex; align-items: center; gap: var(--space-2); }
+  .scope-selector label { font-size: 0.8rem; color: var(--text-muted); }
+  .scope-selector select { background: var(--surface-2); border: 1px solid var(--border); color: var(--text); border-radius: var(--radius-sm); padding: 4px 8px; font-size: 0.85rem; }
+  .legend-item { font-size: 0.8rem; display: inline-flex; align-items: center; gap: 4px; }
+  .legend-dot { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+</style>
+</head>
+<body>
+
+<h1>存储仪表盘布局 Mockup v4</h1>
+<p>根据反馈更新：磁盘概览/关键统计宽度不对称、统计分组隐式无标签、平台分布统一圆角</p>
+
+<div class="mockup-frame">
+  <!-- Tab Bar -->
+  <div class="tab-bar" id="tabBar">
+    <button class="tab" onclick="switchTab(&#39;overview&#39;)">📊 总览</button>
+    <button class="tab active" onclick="switchTab(&#39;trend&#39;)">📈 趋势</button>
+  </div>
+
+  <!-- ===== 总览 Tab ===== -->
+  <div class="tab-content" id="tab-overview">
+
+    <!-- Section 1: 磁盘概览 + 紧凑统计（宽度不对称） -->
+    <div style="display: grid; grid-template-columns: 2fr 3fr; gap: var(--space-3); margin-bottom: var(--space-3);">
+      <div class="section" style="margin: 0; display: flex; align-items: center; gap: var(--space-3);">
+        <div class="donut"><span>42%</span></div>
+        <div style="flex: 1;">
+          <h4>磁盘概览</h4>
+          <div class="table-row"><span style="flex:1; color: var(--text-muted);">已用</span><span class="size">428 GB</span></div>
+          <div class="table-row"><span style="flex:1; color: var(--text-muted);">可用</span><span class="size">572 GB</span></div>
+          <div class="table-row"><span style="flex:1; color: var(--text-muted);">总量</span><span class="size">1.0 TB</span></div>
+        </div>
+      </div>
+      <div class="section" style="margin: 0;">
+        <h4>关键统计</h4>
+        <!-- 计数组（隐式分组，无标签，靠上排列区分） -->
+        <div class="grid-3" style="gap: var(--space-1); margin-bottom: var(--space-2);">
+          <div class="compact-stat"><div class="label">渡口</div><div class="value">3</div></div>
+          <div class="compact-stat"><div class="label">仓库</div><div class="value">47</div></div>
+          <div class="compact-stat"><div class="label">同步项</div><div class="value">52</div></div>
+        </div>
+        <!-- 计量组（隐式分组，无标签，靠下排列区分） -->
+        <div class="grid-3" style="gap: var(--space-1);">
+          <div class="compact-stat"><div class="label">总大小</div><div class="value">385 GB</div></div>
+          <div class="compact-stat"><div class="label">缓存</div><div class="value">12 GB</div></div>
+          <div class="compact-stat"><div class="label">程序数据</div><div class="value">373 GB</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Section 2: 缓存目录 + 程序数据（合并一行两列，显示路径） -->
+    <div class="grid-2" style="margin-bottom: var(--space-3);">
+      <div class="section" style="margin: 0;">
+        <h4>缓存目录</h4>
+        <div class="path-text" style="margin-bottom: var(--space-2);">📁 D:\GitRepo\.cache</div>
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-2);">
+          <span style="color: var(--text-muted); font-size: 0.85rem;">12.3 GB / 1.0 TB（同分区）</span>
+          <span style="color: var(--accent); font-weight: 600;">1.2%</span>
+        </div>
+        <div class="thermometer"><div class="thermometer-fill" style="width: 1.2%; background: var(--accent);"></div></div>
+      </div>
+      <div class="section" style="margin: 0;">
+        <h4>程序数据</h4>
+        <div class="path-text" style="margin-bottom: var(--space-2);">📁 D:\GitRepo</div>
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-2);">
+          <span style="color: var(--text-muted); font-size: 0.85rem;">373 GB / 1.0 TB（同分区）</span>
+          <span style="color: var(--warning); font-weight: 600;">37%</span>
+        </div>
+        <div class="thermometer"><div class="thermometer-fill" style="width: 37%; background: var(--warning);"></div></div>
+      </div>
+    </div>
+
+    <!-- Section 3: 平台分布堆叠柱状图 -->
+    <div class="section" style="margin-bottom: var(--space-3);">
+      <h4>平台分布（源码 / 制品）</h4>
+      <div style="display: flex; gap: var(--space-3); margin-bottom: var(--space-2);">
+        <span class="legend-item"><span class="legend-dot" style="background:var(--accent);"></span>源码</span>
+        <span class="legend-item"><span class="legend-dot" style="background:var(--success);"></span>制品</span>
+      </div>
+      <div style="padding: 0 var(--space-2);">
+        <div style="margin-bottom: var(--space-2);">
+          <div style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 2px;">GitHub — 195 GB</div>
+          <div class="bar" style="height: 28px;"><div class="bar-stack-1" style="width: 45%;"></div><div class="bar-stack-2" style="width: 30%;"></div></div>
+        </div>
+        <div style="margin-bottom: var(--space-2);">
+          <div style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 2px;">Gitee — 78 GB</div>
+          <div class="bar" style="height: 28px;"><div class="bar-stack-1" style="width: 15%;"></div><div class="bar-stack-2" style="width: 10%;"></div></div>
+        </div>
+        <div style="margin-bottom: var(--space-2);">
+          <div style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 2px;">GitLab — 62 GB</div>
+          <div class="bar" style="height: 28px;"><div class="bar-stack-1" style="width: 8%;"></div><div class="bar-stack-2" style="width: 12%;"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Section 4: Top-5 仓库排行 -->
+    <div class="section" style="margin-bottom: var(--space-3);">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-2);">
+        <h4 style="margin: 0;">Top 5 仓库</h4>
+        <span class="expand-link" onclick="alert(&#39;展开完整排行列表&#39;)">查看全部 →</span>
+      </div>
+      <div class="table-row"><span class="rank">1</span><span class="name">linux/kernel</span><span style="color: var(--text-muted); font-size: 0.8rem;">GitHub · main-dock</span><span class="size">42.3 GB</span></div>
+      <div class="table-row"><span class="rank">2</span><span class="name">tensorflow/tensorflow</span><span style="color: var(--text-muted); font-size: 0.8rem;">GitHub · main-dock</span><span class="size">28.7 GB</span></div>
+      <div class="table-row"><span class="rank">3</span><span class="name">pytorch/pytorch</span><span style="color: var(--text-muted); font-size: 0.8rem;">GitHub · release-dock</span><span class="size">22.1 GB</span></div>
+      <div class="table-row"><span class="rank">4</span><span class="name">opencv/opencv</span><span style="color: var(--text-muted); font-size: 0.8rem;">GitHub · main-dock</span><span class="size">15.4 GB</span></div>
+      <div class="table-row"><span class="rank">5</span><span class="name">flutter/flutter</span><span style="color: var(--text-muted); font-size: 0.8rem;">GitHub · test-dock</span><span class="size">12.9 GB</span></div>
+    </div>
+
+    <!-- Section 5: 渡口列表（后移，Top-N + 展开全部，显示路径） -->
+    <div class="section" style="margin-bottom: 0;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-2);">
+        <h4 style="margin: 0;">渡口列表（按路径大小排序）</h4>
+        <span class="expand-link" onclick="toggleDocks()">展开全部 (3) →</span>
+      </div>
+      <div id="dockList">
+        <div class="dock-card" style="margin-bottom: var(--space-2);">
+          <div class="accent-bar"></div>
+          <div class="body">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <span class="name">main-dock</span>
+              <span style="color: var(--accent); font-weight: 600;">185 GB</span>
+            </div>
+            <div class="path">📁 D:\GitRepo\main-dock</div>
+            <div class="stats">
+              <span>同步项: 24</span>
+              <span>源码: 120 GB</span>
+              <span>制品: 65 GB</span>
+              <span>文件: 12K</span>
+            </div>
+          </div>
+        </div>
+        <div class="dock-card" style="margin-bottom: var(--space-2);">
+          <div class="accent-bar" style="background: var(--success);"></div>
+          <div class="body">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <span class="name">release-dock</span>
+              <span style="color: var(--accent); font-weight: 600;">142 GB</span>
+            </div>
+            <div class="path">📁 D:\GitRepo\release-dock</div>
+            <div class="stats">
+              <span>同步项: 18</span>
+              <span>源码: 45 GB</span>
+              <span>制品: 97 GB</span>
+              <span>文件: 6K</span>
+            </div>
+          </div>
+        </div>
+        <div class="dock-card">
+          <div class="accent-bar" style="background: var(--warning);"></div>
+          <div class="body">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <span class="name">test-dock</span>
+              <span style="color: var(--accent); font-weight: 600;">58 GB</span>
+            </div>
+            <div class="path">📁 D:\GitRepo\test-dock</div>
+            <div class="stats">
+              <span>同步项: 10</span>
+              <span>源码: 30 GB</span>
+              <span>制品: 28 GB</span>
+              <span>文件: 3K</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ===== 趋势 Tab ===== -->
+  <div class="tab-content active" id="tab-trend">
+    <div class="section">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-3);">
+        <h4 style="margin: 0;">存储趋势</h4>
+        <span class="badge-mock">模拟数据</span>
+      </div>
+
+      <!-- 范围选择器 + 时间范围 -->
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-3);">
+        <div class="scope-selector">
+          <label>范围：</label>
+          <select id="scopeSelect" onchange="updateScope()">
+            <option value="global">全局</option>
+            <option value="dock">按渡口</option>
+            <option value="repo">按仓库</option>
+          </select>
+          <select id="entitySelect" style="display:none;" onchange="updateEntity()">
+            <option>main-dock</option>
+            <option>release-dock</option>
+            <option>test-dock</option>
+          </select>
+        </div>
+        <div style="display: flex; gap: var(--space-1);">
+          <button class="range-btn" data-range="7" style="background: var(--surface-2); border: 1px solid var(--border); color: var(--text-muted); border-radius: var(--radius-sm); padding: 4px 12px; font-size: 0.8rem; cursor: pointer;">7天</button>
+          <button class="range-btn active" data-range="30" style="background: var(--accent); border: 1px solid var(--accent); color: white; border-radius: var(--radius-sm); padding: 4px 12px; font-size: 0.8rem; cursor: pointer;">30天</button>
+          <button class="range-btn" data-range="90" style="background: var(--surface-2); border: 1px solid var(--border); color: var(--text-muted); border-radius: var(--radius-sm); padding: 4px 12px; font-size: 0.8rem; cursor: pointer;">90天</button>
+          <button class="range-btn" data-range="all" style="background: var(--surface-2); border: 1px solid var(--border); color: var(--text-muted); border-radius: var(--radius-sm); padding: 4px 12px; font-size: 0.8rem; cursor: pointer;">全部</button>
+        </div>
+      </div>
+
+      <!-- 面积图 1: 存储大小趋势（多系列） -->
+      <h4>存储大小趋势</h4>
+      <div style="display: flex; gap: var(--space-3); margin-bottom: var(--space-2);">
+        <span class="legend-item"><span class="legend-dot" style="background:var(--accent);"></span>路径总占用</span>
+        <span class="legend-item"><span class="legend-dot" style="background:var(--success);"></span>源码占用</span>
+        <span class="legend-item"><span class="legend-dot" style="background:var(--warning);"></span>制品占用</span>
+      </div>
+      <div class="trend-chart" style="margin-bottom: var(--space-3);">
+        📈 多系列面积图：路径总占用 / 源码 / 制品（30天）<br>
+        <span style="font-size: 0.75rem;">路径：365→385 GB (+20 GB) | 源码：220→235 GB | 制品：130→140 GB</span>
+      </div>
+
+      <!-- 面积图 2: 数量趋势（多系列） -->
+      <h4>数量趋势</h4>
+      <div style="display: flex; gap: var(--space-3); margin-bottom: var(--space-2);">
+        <span class="legend-item"><span class="legend-dot" style="background:var(--purple);"></span>文件总数</span>
+        <span class="legend-item"><span class="legend-dot" style="background:var(--accent);"></span>同步项数</span>
+      </div>
+      <div class="trend-chart" style="margin-bottom: var(--space-3);">
+        📈 多系列面积图：文件数 / 同步项数（30天）<br>
+        <span style="font-size: 0.75rem;">文件：19.8K→21.0K (+1.2K) | 同步项：48→52 (+4)</span>
+      </div>
+
+      <!-- 增长率摘要 -->
+      <h4>增长率摘要</h4>
+      <div class="grid-3" style="margin-bottom: var(--space-3);">
+        <div class="compact-stat">
+          <div class="label">30天增长（大小）</div>
+          <div class="value" style="color: var(--success);">+20 GB</div>
+        </div>
+        <div class="compact-stat">
+          <div class="label">日均增长</div>
+          <div class="value" style="color: var(--success);">+0.67 GB</div>
+        </div>
+        <div class="compact-stat">
+          <div class="label">异常天数</div>
+          <div class="value" style="color: var(--danger);">2</div>
+        </div>
+      </div>
+
+      <!-- 每日明细表 -->
+      <h4>每日明细</h4>
+      <table class="trend-table">
+        <thead>
+          <tr>
+            <th>日期</th>
+            <th>路径占用</th>
+            <th>增长绝对值</th>
+            <th>增长率</th>
+            <th>文件数</th>
+            <th>文件增长</th>
+            <th>状态</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>09-10</td><td>385 GB</td><td style="color: var(--success);">+2.0 GB</td><td style="color: var(--success);">+0.52%</td><td>21.0K</td><td style="color: var(--success);">+120</td><td>正常</td></tr>
+          <tr><td>09-09</td><td>383 GB</td><td style="color: var(--success);">+1.2 GB</td><td style="color: var(--success);">+0.31%</td><td>20.9K</td><td style="color: var(--success);">+80</td><td>正常</td></tr>
+          <tr><td>09-08</td><td>382 GB</td><td style="color: var(--danger);">+42 GB</td><td style="color: var(--danger);">+12.3%</td><td>20.8K</td><td style="color: var(--danger);">+2.1K</td><td class="anomaly">⚠ 异常增长</td></tr>
+          <tr><td>09-07</td><td>340 GB</td><td style="color: var(--success);">+1.5 GB</td><td style="color: var(--success);">+0.45%</td><td>18.7K</td><td style="color: var(--success);">+95</td><td>正常</td></tr>
+          <tr><td>09-06</td><td>338 GB</td><td style="color: var(--text-muted);">-0.4 GB</td><td style="color: var(--text-muted);">-0.12%</td><td>18.6K</td><td style="color: var(--text-muted);">-15</td><td>正常</td></tr>
+          <tr><td>09-05</td><td>339 GB</td><td style="color: var(--danger);">-61 GB</td><td style="color: var(--danger);">-15.2%</td><td>18.6K</td><td style="color: var(--danger);">-1.8K</td><td class="anomaly">⚠ 异常缩减</td></tr>
+          <tr><td>09-04</td><td>400 GB</td><td style="color: var(--success);">+2.7 GB</td><td style="color: var(--success);">+0.67%</td><td>20.4K</td><td style="color: var(--success);">+110</td><td>正常</td></tr>
+          <tr><td>...</td><td>...</td><td>...</td><td>...</td><td>...</td><td>...</td><td>...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+
+<script>
+function switchTab(tabName) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+  event.target.classList.add('active');
+  document.getElementById('tab-' + tabName).classList.add('active');
+}
+
+function toggleDocks() {
+  var link = event.target;
+  if (link.textContent.includes('展开全部')) {
+    link.textContent = '收起 ←';
+  } else {
+    link.textContent = '展开全部 (3) →';
+  }
+}
+
+function updateScope() {
+  var scope = document.getElementById('scopeSelect').value;
+  var entitySelect = document.getElementById('entitySelect');
+  if (scope === 'global') {
+    entitySelect.style.display = 'none';
+  } else {
+    entitySelect.style.display = '';
+    if (scope === 'dock') {
+      entitySelect.innerHTML = '<option>main-dock</option><option>release-dock</option><option>test-dock</option>';
+    } else if (scope === 'repo') {
+      entitySelect.innerHTML = '<option>linux/kernel</option><option>tensorflow/tensorflow</option><option>pytorch/pytorch</option>';
+    }
+  }
+}
+
+function updateEntity() {
+  // In real app, this would reload trend data
+}
+
+// Range button handling
+document.querySelectorAll('.range-btn').forEach(btn => {
+  btn.addEventListener('click', function() {
+    document.querySelectorAll('.range-btn').forEach(b => {
+      b.style.background = 'var(--surface-2)';
+      b.style.borderColor = 'var(--border)';
+      b.style.color = 'var(--text-muted)';
+    });
+    this.style.background = 'var(--accent)';
+    this.style.borderColor = 'var(--accent)';
+    this.style.color = 'white';
+  });
+});
+</script>
+
+
+
+</body></html>

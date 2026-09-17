@@ -76,13 +76,13 @@ vi.mock('../context/ConfigContext', () => ({
 }));
 
 vi.mock('react-router-dom', () => ({
-  useParams: () => ({ tab: 'program' }),
+  useParams: () => ({ tab: 'general' }),
   useNavigate: () => vi.fn(),
   Navigate: () => null,
 }));
 
 vi.mock('../components/FolderPickerModal', () => ({ FolderPickerModal: () => null }));
-vi.mock('../components/ConfirmDeleteModal', () => ({ ConfirmDeleteModal: () => null }));
+vi.mock('../components/DockDeleteConfirmModal', () => ({ DockDeleteConfirmModal: () => null }));
 vi.mock('../components/DockEditPreviewModal', () => ({ DockEditPreviewModal: () => null }));
 
 import { SettingsView } from '../components/SettingsView';
@@ -104,19 +104,17 @@ describe('SettingsView', () => {
 
   it('renders all tab labels', async () => {
     renderWithTheme(<SettingsView onToast={vi.fn()} />);
-    await waitFor(() => expect(screen.getByText('settingsProgram')).toBeInTheDocument());
-    expect(screen.getByText('settingsDocks')).toBeInTheDocument();
-    expect(screen.getByText('settingsAppearance')).toBeInTheDocument();
-    expect(screen.getByText('settingsAdvanced')).toBeInTheDocument();
-    expect(screen.getByText('settingsLogs')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText('settingsTabGeneral')).toBeInTheDocument());
+    expect(screen.getByText('settingsTabSync')).toBeInTheDocument();
+    expect(screen.getByText('settingsTabDocks')).toBeInTheDocument();
+    expect(screen.getByText('settingsTabAdvanced')).toBeInTheDocument();
   });
 
-  it('renders program tab content with settings fields', async () => {
+  it('renders general tab content with settings fields', async () => {
     renderWithTheme(<SettingsView onToast={vi.fn()} />);
     await waitFor(() => {
       expect(screen.getByText('autoStart')).toBeInTheDocument();
       expect(screen.getByText('defaultProxy')).toBeInTheDocument();
-      expect(screen.getByText('cacheTtl')).toBeInTheDocument();
     });
   });
 

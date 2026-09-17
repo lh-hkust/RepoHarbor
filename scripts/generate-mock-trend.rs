@@ -161,27 +161,27 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = Args::parse();
     let mut rng = StdRng::seed_from_u64(args.seed);
 
-    println!("Connecting to database: {}", args.db);
+    eprintln!("Connecting to database: {}", args.db);
     let db = Database::connect(&args.db).await?;
 
-    println!("Fetching docks...");
+    eprintln!("Fetching docks...");
     let docks = fetch_docks(&db).await?;
 
     if docks.is_empty() {
-        println!("No docks found in database. Nothing to generate.");
+        eprintln!("No docks found in database. Nothing to generate.");
         return Ok(());
     }
 
-    println!("Found {} dock(s).", docks.len());
+    eprintln!("Found {} dock(s).", docks.len());
 
-    println!("Clearing existing snapshots...");
+    eprintln!("Clearing existing snapshots...");
     delete_existing_snapshots(&db).await?;
 
     let days = 30;
     let mut total_inserted = 0usize;
 
     for dock in &docks {
-        println!(
+        eprintln!(
             "Generating trend for dock: {} (path_size={})",
             dock.id, dock.path_size
         );
@@ -206,7 +206,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let global_path_size: i64 = docks.iter().map(|d| d.path_size).sum();
     let global_files_count: i64 = docks.iter().map(|d| d.files_count).sum();
-    println!("Generating global trend (dock_id=NULL)...");
+    eprintln!("Generating global trend (dock_id=NULL)...");
     let global_trend =
         generate_trend_for_entity(global_path_size, global_files_count, days, &mut rng);
     for day in &global_trend {
@@ -226,7 +226,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         total_inserted += 1;
     }
 
-    println!(
+    eprintln!(
         "Done! Inserted {} snapshot records ({} docks + 1 global, {} days each).",
         total_inserted,
         docks.len(),

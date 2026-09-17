@@ -49,7 +49,11 @@ pub async fn cleanup_orphaned_tasks(state: &AppState) {
 }
 
 pub async fn scheduler_tick(state: &AppState) {
-    if !*state.scheduler_enabled.read().unwrap() {
+    if !*state
+        .scheduler_enabled
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+    {
         return;
     }
     if state
@@ -59,7 +63,7 @@ pub async fn scheduler_tick(state: &AppState) {
         return;
     }
     let db = &*state.sync_item_repo;
-    let items = match db.list_with_frequency().await {
+    let mut items = match db.list_with_frequency().await {
         Ok(items) => items,
         Err(e) => {
             tracing::error!("scheduler: failed to list items: {}", e);
@@ -71,7 +75,7 @@ pub async fn scheduler_tick(state: &AppState) {
     let available = state.task_manager.available_permits();
 
     let quota_threshold = {
-        let settings = state.settings.read().unwrap();
+        let settings = state.settings.read().unwrap_or_else(|e| e.into_inner());
         settings.api_quota_threshold
     };
 
@@ -87,6 +91,7 @@ pub async fn scheduler_tick(state: &AppState) {
         .map(|r| (r.id.clone(), r.platform.clone()))
         .collect();
 
+    items.sort_by(|a, b| b.priority.cmp(&a.priority));
     for item in items {
         if submitted >= available {
             break;
@@ -143,11 +148,14 @@ pub async fn scheduler_tick(state: &AppState) {
     }
 
     let interval = {
-        let settings = state.settings.read().unwrap();
+        let settings = state.settings.read().unwrap_or_else(|e| e.into_inner());
         settings.log_auto_cleanup_interval
     };
     let should_cleanup = {
-        let last = state.last_log_cleanup.lock().unwrap();
+        let last = state
+            .last_log_cleanup
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         match *last {
             None => true,
             Some(t) => t.elapsed().as_secs() >= interval as u64,
@@ -155,7 +163,7 @@ pub async fn scheduler_tick(state: &AppState) {
     };
     if should_cleanup {
         let (rt_days, log_days, log_count) = {
-            let settings = state.settings.read().unwrap();
+            let settings = state.settings.read().unwrap_or_else(|e| e.into_inner());
             (
                 settings.runtime_config_retention_days,
                 settings.log_retention_days,
@@ -175,7 +183,10 @@ pub async fn scheduler_tick(state: &AppState) {
                 if deleted > 0 {
                     tracing::info!("auto log cleanup: deleted {} tasks", deleted);
                 }
-                *state.last_log_cleanup.lock().unwrap() = Some(std::time::Instant::now());
+                *state
+                    .last_log_cleanup
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner()) = Some(std::time::Instant::now());
             }
             Err(e) => {
                 tracing::error!("auto log cleanup: DB error, will retry next tick: {}", e);
@@ -214,6 +225,7 @@ mod tests {
             dirty_old_path: None,
             storage_size: 0,
             paused: false,
+            priority: 0,
         }
     }
 

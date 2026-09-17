@@ -1,57 +1,88 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useParams, Navigate, useNavigate } from 'react-router-dom';
-import { Box, Typography, Select, MenuItem, TextField, Button, Switch, Tabs, Tab, Dialog, DialogContent } from '@mui/material';
+import { Box, Typography, Select, MenuItem, TextField, Button, Switch, Tabs, Tab, Dialog, DialogContent, Tooltip, Alert, IconButton, CircularProgress } from '@mui/material';
+import type { ReactNode } from 'react';
+import CheckCircleIcon from '@mui/icons-material/CheckCircle';
+import ErrorIcon from '@mui/icons-material/Error';
 import { useConfig } from '../context/ConfigContext';
 import { useColorMode } from '../context/ColorModeContext';
 import type { FontSize } from '../theme/index';
 import { api } from '../api';
 import type { Settings, Dock, DockEditPreview, LogCleanupFilter, PlatformQuota, Platform } from '../domain';
 import { FolderPickerModal } from './FolderPickerModal';
-import { ConfirmDeleteModal } from './ConfirmDeleteModal';
+import { DockDeleteConfirmModal } from './DockDeleteConfirmModal';
 import { DockEditPreviewModal } from './DockEditPreviewModal';
+import { PageHeader } from './shared/PageHeader';
+import { FormField } from './shared/FormField';
+import { detectPathOverlaps } from '../utils/pathOverlap';
 
-type TabName = 'program' | 'docks' | 'appearance' | 'advanced' | 'logs';
+type TabName = 'general' | 'sync' | 'docks' | 'advanced';
 
-export function SettingsView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'error' }) => void }) {
+function TabPanel({ children, value, index }: { children: ReactNode; value: string; index: string }) {
+  const hidden = value !== index;
+  return (
+    <div role="tabpanel" hidden={hidden} id={`tabpanel-${index}`} aria-labelledby={`tab-${index}`}>
+      {!hidden && children}
+    </div>
+  );
+}
+
+export function SettingsView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void }) {
   const { t, refresh, docks, setLang, schedulerStatus, refreshScheduler } = useConfig();
   const { fontSize, setFontSize } = useColorMode();
   const navigate = useNavigate();
   const { tab } = useParams<{ tab: string }>();
-  const validTabs: TabName[] = ['program', 'docks', 'appearance', 'advanced', 'logs'];
-  const currentTab: TabName = validTabs.includes(tab as TabName) ? (tab as TabName) : 'program';
+  const validTabs: TabName[] = ['general', 'sync', 'docks', 'advanced'];
+  const oldTabMap: Record<string, TabName> = { program: 'sync', appearance: 'general', logs: 'advanced' };
+  const currentTab: TabName = validTabs.includes(tab as TabName) ? (tab as TabName) : (oldTabMap[tab || ''] || 'general');
   const [settings, setSettings] = useState<Settings | null>(null);
   const [saving, setSaving] = useState(false);
   const [showFolderPicker, setShowFolderPicker] = useState(false);
   const [restartCountdown, setRestartCountdown] = useState<number | null>(null);
   const [showDataPathPicker, setShowDataPathPicker] = useState(false);
 
-  // Log management filter state
   const [logFilter, setLogFilter] = useState<LogCleanupFilter>({});
   const [logStatusFilter, setLogStatusFilter] = useState<string[]>([]);
   const [logPreviewResult, setLogPreviewResult] = useState<number | null>(null);
   const [logCleaningUp, setLogCleaningUp] = useState(false);
 
-  // Platform quota state
   const [platforms, setPlatforms] = useState<Platform[]>([]);
   const [platformQuotas, setPlatformQuotas] = useState<Record<string, PlatformQuota | null>>({});
   const [quotaLoading, setQuotaLoading] = useState(false);
   const [countdowns, setCountdowns] = useState<Record<string, number | null>>({});
   const [tokenInputs, setTokenInputs] = useState<Record<string, string>>({});
   const [tokenStatuses, setTokenStatuses] = useState<Record<string, boolean>>({});
+  const [tokenValidating, setTokenValidating] = useState<Record<string, boolean>>({});
+  const [tokenValidationMessage, setTokenValidationMessage] = useState<Record<string, string>>({});
 
-  // Dock form
   const [dockName, setDockName] = useState('');
   const [dockPath, setDockPath] = useState('');
   const [dockStrategy, setDockStrategy] = useState('{owner}/{repo}/{type}');
+  const [dockGroupName, setDockGroupName] = useState('');
   const [editingDockId, setEditingDockId] = useState<string | null>(null);
   const [pathStatus, setPathStatus] = useState<'idle' | 'validating' | 'valid' | 'invalid' | 'drive_not_exist' | 'non_empty'>('idle');
   const [namingWarnings, setNamingWarnings] = useState<string[]>([]);
+  const [confirmNonEmpty, setConfirmNonEmpty] = useState<string | null>(null);
+  const [schedulerInterval, setSchedulerInterval] = useState<number>(60);
+
+  const [customColors, setCustomColors] = useState({ primary: '#1976d2', secondary: '#dc004e', background: '#ffffff' });
+  const [dataLifecycle, setDataLifecycle] = useState({ autoCleanupInterval: 'never', maxTaskRecords: 10000, maxLogAgeDays: 30 });
+  const [performanceSettings, setPerformanceSettings] = useState({ maxConcurrentSyncs: 2, syncTimeoutMinutes: 10, maxRetryAttempts: 3 });
+  const [cleanupLoading, setCleanupLoading] = useState(false);
 
   const KNOWN_VARS = ['owner', 'repo', 'branch', 'type', 'host'];
+
+  const pathOverlaps = useMemo(() => detectPathOverlaps(docks), [docks]);
 
   useEffect(() => {
     api.getSettings().then(setSettings).catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (schedulerStatus?.check_interval_secs) {
+      setSchedulerInterval(schedulerStatus.check_interval_secs);
+    }
+  }, [schedulerStatus]);
 
   const platformDisplayName = (p: string) => {
     const map: Record<string, string> = { github: 'GitHub', gitlab: 'GitLab' };
@@ -181,7 +212,6 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         clearInterval(interval);
         window.location.href = url;
       } catch {
-        // Still down, keep polling
       }
     }, 1000);
   };
@@ -245,33 +275,33 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     setSaving(false);
   };
 
-  const handleInstantSave = async (key: string, value: any) => {
+  const handleInstantSave = async (key: keyof Settings, value: string | number | boolean | null) => {
     if (!settings) return;
-    const oldValue = (settings as any)[key];
+    const oldValue = settings[key];
     const updated = { ...settings, [key]: value };
     setSettings(updated);
     if (key === 'theme') {
-      document.documentElement.setAttribute('data-theme', value || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+      document.documentElement.setAttribute('data-theme', String(value || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')));
     }
     if (key === 'language') {
       setLang(value as 'en' | 'zh');
     }
     if (key === 'font_size') {
-      document.documentElement.setAttribute('data-font-size', value || 'base');
+      document.documentElement.setAttribute('data-font-size', String(value || 'base'));
       setFontSize(value as FontSize);
     }
     try {
-      await api.updateSettings({ [key]: value || undefined });
+      await api.updateSettings({ [key]: value || undefined } as Partial<Settings>);
     } catch {
       setSettings({ ...settings, [key]: oldValue });
       if (key === 'theme') {
-        document.documentElement.setAttribute('data-theme', oldValue || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+        document.documentElement.setAttribute('data-theme', String(oldValue || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')));
       }
       if (key === 'language') {
         setLang(oldValue as 'en' | 'zh');
       }
       if (key === 'font_size') {
-        document.documentElement.setAttribute('data-font-size', oldValue || 'base');
+        document.documentElement.setAttribute('data-font-size', String(oldValue || 'base'));
         setFontSize(oldValue as FontSize);
       }
       onToast({ message: t('instantSaveFailed'), type: 'error' });
@@ -280,6 +310,10 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
 
   const handleProgramSave = async () => {
     if (!settings) return;
+    if (schedulerInterval < 60) {
+      onToast({ message: t('syncIntervalWarning'), type: 'warning' });
+      return;
+    }
     setSaving(true);
     try {
       await api.updateSettings({
@@ -289,6 +323,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         git_path: settings.git_path || undefined,
         scheduled_checksum_action: settings.scheduled_checksum_action || undefined,
         disk_space_threshold_gb: settings.disk_space_threshold_gb,
+        scheduler_interval_secs: schedulerInterval,
       });
       await refresh();
       onToast({ message: t('settingsSaved'), type: 'success' });
@@ -362,6 +397,69 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     setSaving(false);
   };
 
+  const handleThemeColorSave = async () => {
+    setSaving(true);
+    try {
+      await api.updateSettings({
+        custom_primary_color: customColors.primary,
+        custom_secondary_color: customColors.secondary,
+        custom_background_color: customColors.background,
+      } as Partial<Settings>);
+      onToast({ message: t('settingsSaved'), type: 'success' });
+    } catch (e) {
+      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+    }
+    setSaving(false);
+  };
+
+  const handleThemeColorReset = () => {
+    setCustomColors({ primary: '#1976d2', secondary: '#dc004e', background: '#ffffff' });
+  };
+
+  const handleRunCleanupNow = async () => {
+    setCleanupLoading(true);
+    try {
+      const res = await api.cleanupLogs();
+      onToast({ message: t('logCleanedUp').replace('{count}', String(res.deleted ?? 0)), type: 'success' });
+    } catch (e) {
+      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+    }
+    setCleanupLoading(false);
+  };
+
+  const handleDataLifecycleSave = async () => {
+    if (!settings) return;
+    setSaving(true);
+    try {
+      await api.updateSettings({
+        log_auto_cleanup_interval: dataLifecycle.autoCleanupInterval === 'never' ? 0 :
+          dataLifecycle.autoCleanupInterval === 'daily' ? 86400 :
+          dataLifecycle.autoCleanupInterval === 'weekly' ? 604800 : 2592000,
+        log_retention_count: dataLifecycle.maxTaskRecords,
+        log_retention_days: dataLifecycle.maxLogAgeDays,
+      });
+      onToast({ message: t('settingsSaved'), type: 'success' });
+    } catch (e) {
+      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+    }
+    setSaving(false);
+  };
+
+  const handlePerformanceSave = async () => {
+    setSaving(true);
+    try {
+      await api.updateSettings({
+        max_concurrent_syncs: performanceSettings.maxConcurrentSyncs,
+        sync_timeout_minutes: performanceSettings.syncTimeoutMinutes,
+        max_retry_attempts: performanceSettings.maxRetryAttempts,
+      } as Partial<Settings>);
+      onToast({ message: t('settingsSaved'), type: 'success' });
+    } catch (e) {
+      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+    }
+    setSaving(false);
+  };
+
   const handleExport = async () => {
     try {
       const config = await api.exportConfig();
@@ -392,6 +490,16 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     }
   };
 
+  const doCreateDock = async () => {
+    try {
+      await api.createDock(dockName, dockPath, dockStrategy);
+      await refresh();
+      onToast({ message: t('settingsSaved'), type: 'success' });
+    } catch (e) {
+      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+    }
+  };
+
   const handleCreateDock = async () => {
     if (editingDockId) {
       const existingDock = docks.find(d => d.id === editingDockId);
@@ -411,27 +519,25 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         }
       }
       try {
-        await api.updateDock(editingDockId, { name: dockName, root_path: dockPath, naming_strategy: dockStrategy });
+        await api.updateDock(editingDockId, { name: dockName, root_path: dockPath, naming_strategy: dockStrategy, group_name: dockGroupName || null });
         await refresh();
-        setDockName(''); setDockPath(''); setDockStrategy('{owner}/{repo}/{type}'); setEditingDockId(null);
+        setDockName(''); setDockPath(''); setDockStrategy('{owner}/{repo}/{type}'); setDockGroupName(''); setEditingDockId(null);
         onToast({ message: t('settingsSaved'), type: 'success' });
       } catch (e) {
         onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
       }
     } else {
-      try {
-        await api.createDock(dockName, dockPath, dockStrategy);
-        await refresh();
-        onToast({ message: t('settingsSaved'), type: 'success' });
-      } catch (e) {
-        onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      if (pathStatus === 'non_empty') {
+        setConfirmNonEmpty(dockPath);
+        return;
       }
+      await doCreateDock();
     }
   };
 
   const handleEditPreviewDone = () => {
     setEditPreview(null);
-    setDockName(''); setDockPath(''); setDockStrategy('{owner}/{repo}/{type}'); setEditingDockId(null);
+    setDockName(''); setDockPath(''); setDockStrategy('{owner}/{repo}/{type}'); setDockGroupName(''); setEditingDockId(null);
     refresh();
     onToast({ message: t('settingsSaved'), type: 'success' });
   };
@@ -441,6 +547,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     setDockName(dock.name);
     setDockPath(dock.root_path);
     setDockStrategy(dock.naming_strategy);
+    setDockGroupName(dock.group_name || '');
   };
 
   const [deleteDockId, setDeleteDockId] = useState<string | null>(null);
@@ -485,6 +592,33 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     }
   };
 
+  const validateToken = async (platform: string) => {
+    const token = tokenInputs[platform];
+    if (token && token.trim()) {
+      try {
+        await api.setPlatformToken(platform, token);
+        setTokenInputs(prev => ({ ...prev, [platform]: '' }));
+        setTokenStatuses(prev => ({ ...prev, [platform]: true }));
+      } catch {
+        setTokenValidationMessage(prev => ({ ...prev, [platform]: t('tokenInvalid') }));
+        return;
+      }
+    }
+    setTokenValidating(prev => ({ ...prev, [platform]: true }));
+    setTokenValidationMessage(prev => ({ ...prev, [platform]: '' }));
+    try {
+      await api.getPlatformQuota(platform);
+      setTokenValidationMessage(prev => ({ ...prev, [platform]: t('tokenValid') }));
+      setTokenStatuses(prev => ({ ...prev, [platform]: true }));
+      fetchPlatformsAndQuotas();
+    } catch {
+      setTokenValidationMessage(prev => ({ ...prev, [platform]: t('tokenInvalid') }));
+      setTokenStatuses(prev => ({ ...prev, [platform]: false }));
+    } finally {
+      setTokenValidating(prev => ({ ...prev, [platform]: false }));
+    }
+  };
+
   const handleTogglePlatform = async (platform: string, enabled: boolean) => {
     try {
       await api.setPlatformEnabled(platform, enabled);
@@ -494,193 +628,232 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     }
   };
 
-  if (tab && !validTabs.includes(tab as TabName)) {
-    return <Navigate to="/settings/program" replace />;
+  if (tab && !validTabs.includes(tab as TabName) && !(tab in oldTabMap)) {
+    return <Navigate to="/settings/general" replace />;
+  }
+  if (tab && tab in oldTabMap) {
+    return <Navigate to={`/settings/${oldTabMap[tab]}`} replace />;
   }
 
   if (!settings) return <Box sx={{ p: 3 }}><Typography>{t('loading')}</Typography></Box>;
 
   return (
     <>
-      <Box sx={{ px: 3, py: 2, borderBottom: 1, borderColor: 'divider' }}>
-        <Typography variant="h1">{t('navSettings')}</Typography>
+      <Box sx={{ px: 3, pt: 2 }}>
+        <PageHeader title={t('navSettings')} />
+      </Box>
+
+      <Box sx={{ px: 3, borderBottom: 1, borderColor: 'divider' }}>
+        <Tabs value={currentTab} onChange={(_, v: string) => navigate(`/settings/${v}`)}>
+          <Tab value="general" label={t('settingsTabGeneral')} />
+          <Tab value="sync" label={t('settingsTabSync')} />
+          <Tab value="docks" label={t('settingsTabDocks')} />
+          <Tab value="advanced" label={t('settingsTabAdvanced')} />
+        </Tabs>
       </Box>
 
       <Box sx={{ p: 3 }}>
-        <Tabs value={currentTab} onChange={(_, v: string) => navigate(`/settings/${v}`)}>
-          <Tab value="program" label={t('settingsProgram')} />
-          <Tab value="docks" label={t('settingsDocks')} />
-          <Tab value="appearance" label={t('settingsAppearance')} />
-          <Tab value="advanced" label={t('settingsAdvanced')} />
-          <Tab value="logs" label={t('settingsLogs')} />
-        </Tabs>
-
-        <Box sx={{ mt: 2 }}>
-          {currentTab === 'program' && (
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-              <Box>
-                <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('tierInstant')}</Typography>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('autoStart')}</Typography>
-                  <Switch checked={settings.auto_start} onChange={handleAutoStartToggle} />
-                </Box>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('settingsDefaultLandingPage')}</Typography>
-                  <Select size="small" value={settings.default_landing_page || 'dashboard'} onChange={e => handleInstantSave('default_landing_page', e.target.value)}>
-                    <MenuItem value="dashboard">{t('navDashboard')}</MenuItem>
-                    <MenuItem value="repositories">{t('navRepositories')}</MenuItem>
-                    <MenuItem value="tasks">{t('navTasks')}</MenuItem>
-                    <MenuItem value="settings">{t('navSettings')}</MenuItem>
-                  </Select>
-                </Box>
+        <TabPanel value={currentTab} index="general">
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600 }}>
+            <FormField label={t('theme')}>
+              <Select size="small" value={settings.theme || ''} onChange={e => handleInstantSave('theme', e.target.value || null)}>
+                <MenuItem value="">{t('themeSystem')}</MenuItem>
+                <MenuItem value="light">{t('themeLight')}</MenuItem>
+                <MenuItem value="dark">{t('themeDark')}</MenuItem>
+                <MenuItem value="custom">Custom</MenuItem>
+              </Select>
+            </FormField>
+            <FormField label={t('language')}>
+              <Select size="small" value={settings.language || 'en'} onChange={e => handleInstantSave('language', e.target.value)}>
+                <MenuItem value="en">{t('english')}</MenuItem>
+                <MenuItem value="zh">{t('chinese')}</MenuItem>
+              </Select>
+            </FormField>
+            <FormField label={t('fontSize')}>
+              <Select size="small" value={fontSize} onChange={e => handleInstantSave('font_size', e.target.value)}>
+                <MenuItem value="small">{t('fontSizeSmall')}</MenuItem>
+                <MenuItem value="base">{t('fontSizeMedium')}</MenuItem>
+                <MenuItem value="large">{t('fontSizeLarge')}</MenuItem>
+              </Select>
+            </FormField>
+            <FormField label={t('settingsDefaultLandingPage')}>
+              <Select size="small" value={settings.default_landing_page || 'dashboard'} onChange={e => handleInstantSave('default_landing_page', e.target.value)}>
+                <MenuItem value="dashboard">{t('navDashboard')}</MenuItem>
+                <MenuItem value="repositories">{t('navRepositories')}</MenuItem>
+                <MenuItem value="tasks">{t('navTasks')}</MenuItem>
+                <MenuItem value="settings">{t('navSettings')}</MenuItem>
+              </Select>
+            </FormField>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <Switch checked={settings.auto_start} onChange={handleAutoStartToggle} />
+              <Typography variant="body2">{t('autoStart')}</Typography>
+            </Box>
+            <FormField label={t('defaultProxy')} helpText="http://127.0.0.1:7890">
+              <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                <TextField size="small" placeholder="http://127.0.0.1:7890" value={settings.default_proxy || ''} onChange={e => setSettings({ ...settings, default_proxy: e.target.value })} />
+                <Button size="small" variant="contained" onClick={() => handleInstantSave('default_proxy', settings.default_proxy || null)}>{t('save')}</Button>
               </Box>
+            </FormField>
+          </Box>
+        </TabPanel>
 
-              <Box sx={{ borderTop: 1, borderColor: 'divider', pt: 2 }}>
-                <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('apiQuota')}</Typography>
-                {platforms.length > 0 ? (
-                  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-                    {platforms.map(p => {
-                      const q = platformQuotas[p.platform];
-                      const cd = countdowns[p.platform];
-                      return (
-                        <Box key={p.platform} sx={{ display: 'flex', flexDirection: 'column', gap: 1, p: 1, bgcolor: 'action.hover', borderRadius: 1 }}>
-                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                            <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0, fontWeight: 600 }}>{platformDisplayName(p.platform)}</Typography>
-                            <Switch checked={p.enabled} onChange={e => handleTogglePlatform(p.platform, e.target.checked)} />
-                            <Typography variant="caption" color="text.secondary">{p.enabled ? t('platformEnabled') : t('platformDisabled')}</Typography>
-                          </Box>
-                          {q && q.remaining != null && q.limit != null ? (
-                            <>
-                              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                                <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('quotaRemaining')}</Typography>
-                                <Typography sx={{
-                                  fontWeight: 600,
-                                  color: q.remaining <= Math.max(5, Math.floor(q.limit * 0.1))
-                                    ? 'error.main'
-                                    : q.remaining <= Math.max(10, Math.floor(q.limit * 0.2))
-                                      ? 'warning.main'
-                                      : 'success.main',
-                                }}>
-                                  {q.remaining}/{q.limit}
-                                </Typography>
-                              </Box>
-                              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                                <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('quotaResetIn')}</Typography>
-                                <Typography component="span" variant="caption" sx={{ fontFamily: 'monospace' }}>
-                                  {cd != null && cd > 0
-                                    ? `${Math.floor(cd / 60)}m ${cd % 60}s`
-                                    : '—'}
-                                </Typography>
-                              </Box>
-                              {q.remaining <= Math.max(5, Math.floor(q.limit * 0.1)) && (
-                                <Typography variant="caption" color="error.main">{t('quotaLowWarning')}</Typography>
-                              )}
-                            </>
-                          ) : (
-                            <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-                              <Typography variant="caption" color="text.secondary">{t('quotaUnknown')}</Typography>
-                            </Box>
-                          )}
-                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                            <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('platformToken')}</Typography>
-                            <TextField
-                              size="small"
-                              type="password"
-                              placeholder={tokenStatuses[p.platform] ? '••••••••' : t('platformTokenHint').replace('{platform}', platformDisplayName(p.platform))}
-                              value={tokenInputs[p.platform] || ''}
-                              onChange={e => setTokenInputs({ ...tokenInputs, [p.platform]: e.target.value })}
-                            />
-                            <Button size="small" variant="contained" onClick={() => handleSaveToken(p.platform)} disabled={!tokenInputs[p.platform]}>{t('save')}</Button>
-                            {tokenStatuses[p.platform] && (
-                              <Button size="small" variant="contained" color="error" onClick={() => handleDeleteToken(p.platform)}>{t('delete')}</Button>
-                            )}
-                          </Box>
+        <TabPanel value={currentTab} index="sync">
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 800 }}>
+            <Box>
+              <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('apiQuota')}</Typography>
+              {platforms.length > 0 ? (
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+                  {platforms.map(p => {
+                    const q = platformQuotas[p.platform];
+                    const cd = countdowns[p.platform];
+                    return (
+                      <Box key={p.platform} sx={{ display: 'flex', flexDirection: 'column', gap: 1, p: 1, bgcolor: 'action.hover', borderRadius: 1 }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                          <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0, fontWeight: 600 }}>{platformDisplayName(p.platform)}</Typography>
+                          <Switch checked={p.enabled} onChange={e => handleTogglePlatform(p.platform, e.target.checked)} />
+                          <Typography variant="caption" color="text.secondary">{p.enabled ? t('platformEnabled') : t('platformDisabled')}</Typography>
                         </Box>
-                      );
-                    })}
-                    <Button size="small" onClick={fetchPlatformsAndQuotas} disabled={quotaLoading}>{quotaLoading ? t('loading') : t('refresh')}</Button>
-                  </Box>
-                ) : (
-                  <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-                    <Typography variant="caption" color="text.secondary">{t('quotaUnknown')}</Typography>
-                    <Button size="small" onClick={fetchPlatformsAndQuotas} disabled={quotaLoading}>{quotaLoading ? t('loading') : t('refresh')}</Button>
-                  </Box>
-                )}
-              </Box>
+                        {q && q.remaining != null && q.limit != null ? (
+                          <>
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                              <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('quotaRemaining')}</Typography>
+                              <Typography sx={{
+                                fontWeight: 600,
+                                color: q.remaining <= Math.max(5, Math.floor(q.limit * 0.1))
+                                  ? 'error.main'
+                                  : q.remaining <= Math.max(10, Math.floor(q.limit * 0.2))
+                                    ? 'warning.main'
+                                    : 'success.main',
+                              }}>
+                                {q.remaining}/{q.limit}
+                              </Typography>
+                            </Box>
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                              <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('quotaResetIn')}</Typography>
+                              <Typography component="span" variant="fontMono" sx={{ fontSize: '0.6875rem' }}>
+                                {cd != null && cd > 0
+                                  ? `${Math.floor(cd / 60)}m ${cd % 60}s`
+                                  : '—'}
+                              </Typography>
+                            </Box>
+                            {q.remaining <= Math.max(5, Math.floor(q.limit * 0.1)) && (
+                              <Typography variant="caption" color="error.main">{t('quotaLowWarning')}</Typography>
+                            )}
+                          </>
+                        ) : (
+                          <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                            <Typography variant="caption" color="text.secondary">{t('quotaUnknown')}</Typography>
+                          </Box>
+                        )}
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                          <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('platformToken')}</Typography>
+                          <TextField
+                            size="small"
+                            type="password"
+                            placeholder={tokenStatuses[p.platform] ? '••••••••' : t('platformTokenHint').replace('{platform}', platformDisplayName(p.platform))}
+                            value={tokenInputs[p.platform] || ''}
+                            onChange={e => setTokenInputs({ ...tokenInputs, [p.platform]: e.target.value })}
+                          />
+                          <Button size="small" variant="contained" onClick={() => handleSaveToken(p.platform)} disabled={!tokenInputs[p.platform]}>{t('save')}</Button>
+                          {tokenStatuses[p.platform] && (
+                            <Button size="small" variant="contained" color="error" onClick={() => handleDeleteToken(p.platform)}>{t('delete')}</Button>
+                          )}
+                          <IconButton
+                            size="small"
+                            onClick={() => validateToken(p.platform)}
+                            disabled={!!tokenValidating[p.platform]}
+                            title={t('validateToken')}
+                          >
+                            {tokenValidating[p.platform] ? (
+                              <CircularProgress size={18} />
+                            ) : tokenValidationMessage[p.platform] ? (
+                              tokenStatuses[p.platform] ? (
+                                <CheckCircleIcon color="success" fontSize="small" />
+                              ) : (
+                                <ErrorIcon color="error" fontSize="small" />
+                              )
+                            ) : (
+                              <Typography variant="caption">{t('validateToken')}</Typography>
+                            )}
+                          </IconButton>
+                        </Box>
+                        {tokenValidationMessage[p.platform] && (
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 1 }}>
+                            <Typography variant="caption" color={tokenStatuses[p.platform] ? 'success.main' : 'error.main'}>
+                              {tokenValidationMessage[p.platform]}
+                            </Typography>
+                          </Box>
+                        )}
+                      </Box>
+                    );
+                  })}
+                  <Button size="small" onClick={fetchPlatformsAndQuotas} disabled={quotaLoading}>{quotaLoading ? t('loading') : t('refresh')}</Button>
+                </Box>
+              ) : (
+                <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                  <Typography variant="caption" color="text.secondary">{t('quotaUnknown')}</Typography>
+                  <Button size="small" onClick={fetchPlatformsAndQuotas} disabled={quotaLoading}>{quotaLoading ? t('loading') : t('refresh')}</Button>
+                </Box>
+              )}
+            </Box>
 
-              <Box sx={{ borderTop: 1, borderColor: 'divider', pt: 2 }}>
-                <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('tierSaveRequired')}</Typography>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('defaultProxy')}</Typography>
-                  <TextField size="small" placeholder="http://127.0.0.1:7890" value={settings.default_proxy || ''} onChange={e => setSettings({ ...settings, default_proxy: e.target.value })} />
-                </Box>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('cacheTtl')}</Typography>
+            <Box sx={{ borderTop: 1, borderColor: 'divider', pt: 2 }}>
+              <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('tierSaveRequired')}</Typography>
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600 }}>
+                <FormField label={t('schedulerInterval')} helpText={t('schedulerIntervalHint')}>
+                  <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                    <TextField
+                      size="small"
+                      type="number"
+                      inputProps={{ min: 60 }}
+                      sx={{ width: '120px' }}
+                      value={schedulerInterval}
+                      onChange={e => setSchedulerInterval(Number(e.target.value))}
+                      onBlur={() => {
+                        if (schedulerInterval < 60) {
+                          onToast({ message: t('syncIntervalWarning'), type: 'warning' });
+                          setSchedulerInterval(60);
+                        }
+                      }}
+                    />
+                  </Box>
+                </FormField>
+                <FormField label={t('cacheTtl')}>
                   <TextField size="small" type="number" value={settings.cache_ttl_days} onChange={e => setSettings({ ...settings, cache_ttl_days: Number(e.target.value) })} />
-                </Box>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('pauseTimeout')}</Typography>
+                </FormField>
+                <FormField label={t('pauseTimeout')}>
                   <TextField size="small" type="number" value={settings.pause_timeout_hours} onChange={e => setSettings({ ...settings, pause_timeout_hours: Number(e.target.value) })} />
-                </Box>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('gitPath')}</Typography>
+                </FormField>
+                <FormField label={t('gitPath')} helpText="(use PATH)">
                   <TextField size="small" placeholder="(use PATH)" value={settings.git_path || ''} onChange={e => setSettings({ ...settings, git_path: e.target.value })} />
-                </Box>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('schedulerRunning')}</Typography>
-                  <Switch checked={schedulerStatus?.enabled ?? false} onChange={async () => {
-                    if (schedulerStatus) {
-                      await api.toggleScheduler(!schedulerStatus.enabled);
-                      await refreshScheduler();
-                    }
-                  }} />
-                </Box>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('scheduledChecksumAction')}</Typography>
+                </FormField>
+                <FormField label={t('scheduledChecksumAction')} helpText={t('scheduledChecksumActionHint')}>
                   <Select size="small" value={settings.scheduled_checksum_action || 'skip_mismatched'} onChange={e => setSettings({ ...settings, scheduled_checksum_action: e.target.value })}>
                     <MenuItem value="skip_mismatched">{t('skipMismatched')}</MenuItem>
                     <MenuItem value="overwrite">{t('overwriteFiles')}</MenuItem>
                     <MenuItem value="keep_existing">{t('keepExisting')}</MenuItem>
                   </Select>
-                  <Typography variant="caption" color="text.secondary">{t('scheduledChecksumActionHint')}</Typography>
-                </Box>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('diskSpaceThreshold')}</Typography>
+                </FormField>
+                <FormField label={t('diskSpaceThreshold')} helpText={t('diskSpaceThresholdHint')}>
                   <TextField size="small" type="number" inputProps={{ min: 1 }} value={settings.disk_space_threshold_gb ?? 1} onChange={e => setSettings({ ...settings, disk_space_threshold_gb: Number(e.target.value) })} />
-                  <Typography variant="caption" color="text.secondary">{t('diskSpaceThresholdHint')}</Typography>
-                </Box>
-                <Box sx={{ display: 'flex', gap: 1, mt: 2 }}>
+                </FormField>
+                <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
                   <Button variant="contained" onClick={handleProgramSave} disabled={saving}>{saving ? t('saving') : t('save')}</Button>
                 </Box>
               </Box>
-
-              <Box sx={{ borderTop: 1, borderColor: 'divider', pt: 2 }}>
-                <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('tierRestartRequired')}</Typography>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('listenPort')}</Typography>
-                  <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-                    <TextField size="small" type="number" inputProps={{ min: 1, max: 65535 }} sx={{ width: '120px' }} value={settings.listen_port ?? 8427} onChange={e => setSettings({ ...settings, listen_port: Number(e.target.value) })} />
-                    <Button variant="contained" onClick={handlePortSaveAndRestart} disabled={saving || restartCountdown !== null}>{saving ? t('saving') : t('saveAndRestart')}</Button>
-                  </Box>
-                </Box>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('dataPath')}</Typography>
-                  <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-                    <TextField size="small" value={settings.db_path || ''} onChange={e => setSettings({ ...settings, db_path: e.target.value })} placeholder="(default)" />
-                    <Button variant="outlined" onClick={() => setShowDataPathPicker(true)}>{t('browse')}</Button>
-                    <Button variant="contained" onClick={handleDataPathSaveAndRestart} disabled={saving || restartCountdown !== null}>{saving ? t('saving') : t('saveAndRestart')}</Button>
-                  </Box>
-                </Box>
-              </Box>
             </Box>
-          )}
+          </Box>
+        </TabPanel>
 
-          {currentTab === 'docks' && (
-            <Box>
-              {docks.map(dock => (
-                <Box key={dock.id} sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 1, borderBottom: 1, borderColor: 'divider' }}>
+        <TabPanel value={currentTab} index="docks">
+          <Box>
+            {docks.map(dock => (
+              <Box key={dock.id} sx={{ display: 'flex', flexDirection: 'column', gap: 1, py: 1, borderBottom: 1, borderColor: 'divider' }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                   <Box sx={{ flex: 1 }}>
-                    <Typography variant="h5">{dock.name}</Typography>
+                    <Tooltip title={t('storageRoot')}>
+                      <Typography variant="h5">{dock.name}</Typography>
+                    </Tooltip>
                     <Typography variant="body2" color="text.secondary">{dock.root_path}</Typography>
                     <Typography variant="body2" color="text.secondary">{dock.naming_strategy}</Typography>
                   </Box>
@@ -697,24 +870,32 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                     <Button size="small" variant="contained" color="error" onClick={() => setDeleteDockId(dock.id)}>{t('delete')}</Button>
                   </Box>
                 </Box>
-              ))}
-              {docks.length === 0 && (
-                <Box sx={{ py: 4, textAlign: 'center' }}>
-                  <Typography>{t('noDocks')}</Typography>
-                  <Typography variant="body2" color="text.secondary">{t('noDocksHint')}</Typography>
-                </Box>
-              )}
+                {pathOverlaps.get(dock.id)?.map(overlap => (
+                  <Alert key={overlap.dockId} severity="warning" sx={{ py: 0.5 }}>
+                    {t('pathOverlapDetail')
+                      .replace('{otherDock}', overlap.dockName)
+                      .replace('{otherPath}', overlap.dockPath)
+                      .replace('{relation}', overlap.relation === 'parent' ? t('pathOverlapRelationParent') : t('pathOverlapRelationChild'))}
+                  </Alert>
+                ))}
+              </Box>
+            ))}
+            {docks.length === 0 && (
+              <Box sx={{ py: 4, textAlign: 'center' }}>
+                <Typography>{t('noDocks')}</Typography>
+                <Typography variant="body2" color="text.secondary">{t('noDocksHint')}</Typography>
+              </Box>
+            )}
 
-              <Box sx={{ mt: 3, pt: 2, borderTop: 1, borderColor: 'divider' }}>
-                <Typography variant="subtitle2" sx={{ mb: 2 }}>
-                  {editingDockId ? t('editDock') : t('addDock')}
-                </Typography>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('dockName')}</Typography>
+            <Box sx={{ mt: 3, pt: 2, borderTop: 1, borderColor: 'divider' }}>
+              <Typography variant="subtitle2" sx={{ mb: 2 }}>
+                {editingDockId ? t('editDock') : t('addDock')}
+              </Typography>
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600 }}>
+                <FormField label={t('dockName')}>
                   <TextField size="small" value={dockName} onChange={e => setDockName(e.target.value)} />
-                </Box>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('rootPath')}</Typography>
+                </FormField>
+                <FormField label={t('rootPath')}>
                   <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
                     <TextField size="small" value={dockPath} onChange={e => setDockPath(e.target.value)} />
                     <Button variant="outlined" onClick={() => setShowFolderPicker(true)}>...</Button>
@@ -724,126 +905,119 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   {pathStatus === 'invalid' && <Typography variant="caption" color="error.main">{t('pathInvalid')}</Typography>}
                   {pathStatus === 'drive_not_exist' && <Typography variant="caption" color="error.main">{t('pathDriveNotExist')}</Typography>}
                   {pathStatus === 'non_empty' && <Typography variant="caption" color="warning.main">{t('directoryNotEmpty')}</Typography>}
-                </Box>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('namingStrategy')}</Typography>
-                  <TextField size="small" value={dockStrategy} onChange={e => setDockStrategy(e.target.value)} placeholder="{owner}/{repo}/{type}" />
-                  <Typography variant="caption" color="text.secondary">{t('namingStrategyHint')}</Typography>
-                  {namingWarnings.length > 0 && namingWarnings.map(v => {
-                    if (v === 'separator') return <Typography key={v} variant="caption" color="warning.main">{t('namingStrategySeparator')}</Typography>;
-                    if (v === 'too_long') return <Typography key={v} variant="caption" color="error.main">{t('namingStrategyTooLong')}</Typography>;
-                    return <Typography key={v} variant="caption" color="warning.main">{t('namingStrategyUnknownVar').replace('{var}', `{${v}}`)}</Typography>;
-                  })}
-                  {namingPreview && (
-                    <Box sx={{ mt: 0.25 }}>
-                      <Typography variant="caption" sx={{ opacity: 0.7 }}>{t('namingStrategyPreview')}: </Typography>
-                      <Box component="code" sx={{ bgcolor: 'action.hover', px: 0.5, py: 0.25, borderRadius: 0.5, fontSize: '0.875rem' }}>{namingPreview}</Box>
-                    </Box>
-                  )}
-                </Box>
-                <Box sx={{ display: 'flex', gap: 1, mt: 2 }}>
-                  {editingDockId && <Button variant="outlined" onClick={() => { setEditingDockId(null); setDockName(''); setDockPath(''); setDockStrategy('{owner}/{repo}/{type}'); }}>{t('cancel')}</Button>}
+                </FormField>
+                <FormField label={t('namingStrategy')} helpText={t('namingStrategyHint')}>
+                  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+                    <TextField size="small" value={dockStrategy} onChange={e => setDockStrategy(e.target.value)} placeholder="{owner}/{repo}/{type}" />
+                    {namingWarnings.length > 0 && namingWarnings.map(v => {
+                      if (v === 'separator') return <Typography key={v} variant="caption" color="warning.main">{t('namingStrategySeparator')}</Typography>;
+                      if (v === 'too_long') return <Typography key={v} variant="caption" color="error.main">{t('namingStrategyTooLong')}</Typography>;
+                      return <Typography key={v} variant="caption" color="warning.main">{t('namingStrategyUnknownVar').replace('{var}', `{${v}}`)}</Typography>;
+                    })}
+                    {namingPreview && (
+                      <Box sx={{ mt: 0.25 }}>
+                        <Typography variant="caption" sx={{ opacity: 0.7 }}>{t('namingStrategyPreview')}: </Typography>
+                        <Box component="code" sx={{ bgcolor: 'action.hover', px: 0.5, py: 0.25, borderRadius: 0.5, fontSize: '0.875rem' }}>{namingPreview}</Box>
+                      </Box>
+                    )}
+                  </Box>
+                </FormField>
+                <FormField label={t('dockGroupName')} helpText={t('dockGroupNameHint')}>
+                  <TextField size="small" value={dockGroupName} onChange={e => setDockGroupName(e.target.value)} />
+                </FormField>
+                <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
+                  {editingDockId && <Button variant="outlined" onClick={() => { setEditingDockId(null); setDockName(''); setDockPath(''); setDockStrategy('{owner}/{repo}/{type}'); setDockGroupName(''); }}>{t('cancel')}</Button>}
                   <Button variant="contained" onClick={handleCreateDock} disabled={!dockName || !dockPath || previewLoading}>
                     {previewLoading ? t('loading') : editingDockId ? (dockPath !== docks.find(d => d.id === editingDockId)?.root_path || dockStrategy !== docks.find(d => d.id === editingDockId)?.naming_strategy ? t('previewChanges') : t('save')) : t('create')}
                   </Button>
                 </Box>
               </Box>
             </Box>
-          )}
+          </Box>
+        </TabPanel>
 
-          {currentTab === 'appearance' && (
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('theme')}</Typography>
-                <Select size="small" value={settings.theme || ''} onChange={e => handleInstantSave('theme', e.target.value || null)}>
-                  <MenuItem value="">{t('themeSystem')}</MenuItem>
-                  <MenuItem value="light">{t('themeLight')}</MenuItem>
-                  <MenuItem value="dark">{t('themeDark')}</MenuItem>
-                </Select>
-              </Box>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('language')}</Typography>
-                <Select size="small" value={settings.language || 'en'} onChange={e => handleInstantSave('language', e.target.value)}>
-                  <MenuItem value="en">{t('english')}</MenuItem>
-                  <MenuItem value="zh">{t('chinese')}</MenuItem>
-                </Select>
-              </Box>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('fontSize')}</Typography>
-                <Select size="small" value={fontSize} onChange={e => handleInstantSave('font_size', e.target.value)}>
-                  <MenuItem value="small">{t('fontSizeSmall')}</MenuItem>
-                  <MenuItem value="base">{t('fontSizeMedium')}</MenuItem>
-                  <MenuItem value="large">{t('fontSizeLarge')}</MenuItem>
-                </Select>
+        <TabPanel value={currentTab} index="advanced">
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 800 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <Switch checked={schedulerStatus?.enabled ?? false} onChange={async () => {
+                if (schedulerStatus) {
+                  await api.toggleScheduler(!schedulerStatus.enabled);
+                  await refreshScheduler();
+                }
+              }} />
+              <Typography variant="body2">{t('schedulerRunning')}</Typography>
+            </Box>
+
+            <Box sx={{ borderTop: 1, borderColor: 'divider', pt: 2 }}>
+              <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('tierRestartRequired')}</Typography>
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600 }}>
+                <FormField label={t('listenPort')}>
+                  <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                    <TextField size="small" type="number" inputProps={{ min: 1, max: 65535 }} sx={{ width: '120px' }} value={settings.listen_port ?? 8427} onChange={e => setSettings({ ...settings, listen_port: Number(e.target.value) })} />
+                    <Button variant="contained" onClick={handlePortSaveAndRestart} disabled={saving || restartCountdown !== null}>{saving ? t('saving') : t('saveAndRestart')}</Button>
+                  </Box>
+                </FormField>
+                <FormField label={t('dataPath')}>
+                  <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                    <TextField size="small" value={settings.db_path || ''} onChange={e => setSettings({ ...settings, db_path: e.target.value })} placeholder="(default)" />
+                    <Button variant="outlined" onClick={() => setShowDataPathPicker(true)}>{t('browse')}</Button>
+                    <Button variant="contained" onClick={handleDataPathSaveAndRestart} disabled={saving || restartCountdown !== null}>{saving ? t('saving') : t('saveAndRestart')}</Button>
+                  </Box>
+                </FormField>
               </Box>
             </Box>
-          )}
 
-          {currentTab === 'advanced' && (
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-              <Box>
-                <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('llmSettings')}</Typography>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('llmApiFormat')}</Typography>
+            <Box sx={{ borderTop: 1, borderColor: 'divider', pt: 2 }}>
+              <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('llmSettings')}</Typography>
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600 }}>
+                <FormField label={t('llmApiFormat')} helpText="OpenAI / Anthropic">
                   <Select size="small" value={settings.llm_api_format || ''} onChange={e => setSettings({ ...settings, llm_api_format: e.target.value || null })}>
                     <MenuItem value="">—</MenuItem>
                     <MenuItem value="openai">OpenAI</MenuItem>
                     <MenuItem value="anthropic">Anthropic</MenuItem>
                   </Select>
-                  <Typography variant="caption" color="text.secondary">OpenAI / Anthropic</Typography>
-                </Box>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('llmEndpoint')}</Typography>
+                </FormField>
+                <FormField label={t('llmEndpoint')} helpText="API request URL">
                   <TextField size="small" placeholder="https://api.openai.com/v1" value={settings.llm_endpoint || ''} onChange={e => setSettings({ ...settings, llm_endpoint: e.target.value })} />
-                  <Typography variant="caption" color="text.secondary">API request URL</Typography>
-                </Box>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('llmModel')}</Typography>
+                </FormField>
+                <FormField label={t('llmModel')}>
                   <TextField size="small" placeholder="gpt-4o" value={settings.llm_model || ''} onChange={e => setSettings({ ...settings, llm_model: e.target.value })} />
-                </Box>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('llmApiKey')}</Typography>
+                </FormField>
+                <FormField label={t('llmApiKey')} helpText="Used for AI-assisted exception analysis">
                   <TextField size="small" type="password" placeholder="(optional)" value={settings.llm_api_key || ''} onChange={e => setSettings({ ...settings, llm_api_key: e.target.value })} />
-                  <Typography variant="caption" color="text.secondary">Used for AI-assisted exception analysis</Typography>
-                </Box>
+                </FormField>
               </Box>
+            </Box>
 
-              <Box sx={{ borderTop: 1, borderColor: 'divider', pt: 2 }}>
-                <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('configManagement')}</Typography>
-                <Box sx={{ display: 'flex', gap: 1 }}>
-                  <Button variant="outlined" onClick={handleExport}>{t('exportConfig')}</Button>
-                  <input type="file" accept=".json" onChange={handleImport} id="import-config-input" style={{ display: 'none' }} />
-                  <Button variant="outlined" onClick={() => document.getElementById('import-config-input')?.click()}>{t('importConfig')}</Button>
-                </Box>
+            <Box sx={{ borderTop: 1, borderColor: 'divider', pt: 2 }}>
+              <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('configManagement')}</Typography>
+              <Box sx={{ display: 'flex', gap: 1 }}>
+                <Button variant="outlined" onClick={handleExport}>{t('exportConfig')}</Button>
+                <input type="file" accept=".json" onChange={handleImport} id="import-config-input" style={{ display: 'none' }} />
+                <Button variant="outlined" onClick={() => document.getElementById('import-config-input')?.click()}>{t('importConfig')}</Button>
               </Box>
-
               <Box sx={{ display: 'flex', gap: 1, mt: 2 }}>
                 <Button variant="contained" onClick={handleAdvancedSave} disabled={saving}>{saving ? t('saving') : t('save')}</Button>
               </Box>
             </Box>
-          )}
 
-          {currentTab === 'logs' && (
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-              <Box>
-                <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('logPreviewCleanup')}</Typography>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('dock')}</Typography>
+            <Box sx={{ borderTop: 1, borderColor: 'divider', pt: 2 }}>
+              <Typography variant="subtitle2" sx={{ mb: 2, color: 'error.main' }}>{t('dangerousZone')}</Typography>
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600 }}>
+                <Typography variant="subtitle2" sx={{ color: 'text.secondary' }}>{t('logPreviewCleanup')}</Typography>
+                <FormField label={t('dock')}>
                   <Select size="small" value={logFilter.dock_id || ''} onChange={e => setLogFilter({ ...logFilter, dock_id: e.target.value || undefined })}>
                     <MenuItem value="">{t('logAllDocks')}</MenuItem>
                     {docks.map(d => <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>)}
                   </Select>
-                </Box>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('dateFrom')}</Typography>
+                </FormField>
+                <FormField label={t('dateFrom')}>
                   <TextField size="small" type="date" value={logFilter.start_date || ''} onChange={e => setLogFilter({ ...logFilter, start_date: e.target.value || undefined })} />
-                </Box>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('dateTo')}</Typography>
+                </FormField>
+                <FormField label={t('dateTo')}>
                   <TextField size="small" type="date" value={logFilter.end_date || ''} onChange={e => setLogFilter({ ...logFilter, end_date: e.target.value || undefined })} />
-                </Box>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('status')}</Typography>
+                </FormField>
+                <FormField label={t('status')}>
                   <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
                     {['success', 'failed', 'cancelled', 'interrupted'].map(s => (
                       <Box key={s} sx={{ display: 'flex', gap: 0.25, alignItems: 'center' }}>
@@ -855,17 +1029,16 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                       </Box>
                     ))}
                   </Box>
-                </Box>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('logSource')}</Typography>
+                </FormField>
+                <FormField label={t('logSource')}>
                   <Select size="small" value={logFilter.source || ''} onChange={e => setLogFilter({ ...logFilter, source: e.target.value || undefined })}>
                     <MenuItem value="">{t('logAllSources')}</MenuItem>
                     <MenuItem value="manual">{t('logSourceManual')}</MenuItem>
                     <MenuItem value="scheduler">{t('logSourceScheduler')}</MenuItem>
                   </Select>
-                </Box>
-                <Box sx={{ display: 'flex', gap: 1, mt: 2 }}>
-                  <Button variant="outlined" disabled={logCleaningUp} onClick={handlePreviewCleanup}>{logCleaningUp ? t('loading') : t('logPreviewCleanup')}</Button>
+                </FormField>
+                <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
+                  <Button variant="outlined" color="error" disabled={logCleaningUp} onClick={handlePreviewCleanup}>{logCleaningUp ? t('loading') : t('logPreviewCleanup')}</Button>
                   <Button variant="contained" color="error" disabled={logCleaningUp || !logPreviewResult} onClick={handleConfirmCleanup}>{t('logConfirmCleanup')}</Button>
                 </Box>
                 {logPreviewResult !== null && (
@@ -874,28 +1047,104 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   </Typography>
                 )}
               </Box>
+            </Box>
 
-              <Box sx={{ borderTop: 1, borderColor: 'divider', pt: 2 }}>
-                <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('tierSaveRequired')}</Typography>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('logAutoCleanupInterval')}</Typography>
+            <Box sx={{ borderTop: 1, borderColor: 'divider', pt: 2 }}>
+              <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('tierSaveRequired')}</Typography>
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600 }}>
+                <FormField label={t('logAutoCleanupInterval')}>
                   <TextField size="small" type="number" inputProps={{ min: 60 }} value={settings.log_auto_cleanup_interval ?? 300} onChange={e => setSettings({ ...settings, log_auto_cleanup_interval: Number(e.target.value) })} />
-                </Box>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('logRetentionDays')}</Typography>
+                </FormField>
+                <FormField label={t('logRetentionDays')}>
                   <TextField size="small" type="number" value={settings.log_retention_days ?? 30} onChange={e => setSettings({ ...settings, log_retention_days: Number(e.target.value) })} />
-                </Box>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                  <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('logRetentionCount')}</Typography>
+                </FormField>
+                <FormField label={t('logRetentionCount')}>
                   <TextField size="small" type="number" value={settings.log_retention_count ?? 1000} onChange={e => setSettings({ ...settings, log_retention_count: Number(e.target.value) })} />
-                </Box>
-                <Box sx={{ display: 'flex', gap: 1, mt: 2 }}>
+                </FormField>
+                <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
                   <Button variant="contained" onClick={handleLogSettingsSave} disabled={saving}>{saving ? t('saving') : t('save')}</Button>
                 </Box>
               </Box>
             </Box>
-          )}
-        </Box>
+
+            <Box sx={{ mb: 3 }}>
+              <Typography variant="h6" sx={{ mb: 2 }}>Theme Editor</Typography>
+              {settings.theme === 'custom' ? (
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600 }}>
+                  <FormField label="Primary Color">
+                    <TextField type="color" size="small" value={customColors.primary} onChange={e => setCustomColors({ ...customColors, primary: e.target.value })} />
+                  </FormField>
+                  <FormField label="Secondary Color">
+                    <TextField type="color" size="small" value={customColors.secondary} onChange={e => setCustomColors({ ...customColors, secondary: e.target.value })} />
+                  </FormField>
+                  <FormField label="Background Color">
+                    <TextField type="color" size="small" value={customColors.background} onChange={e => setCustomColors({ ...customColors, background: e.target.value })} />
+                  </FormField>
+                  <Box sx={{ display: 'flex', gap: 1 }}>
+                    <Button variant="contained" onClick={handleThemeColorSave} disabled={saving}>{saving ? t('saving') : t('save')}</Button>
+                    <Button variant="outlined" onClick={handleThemeColorReset}>Reset to Default</Button>
+                  </Box>
+                </Box>
+              ) : (
+                <Typography variant="body2" color="text.secondary">Select "Custom" theme in General settings to enable the theme editor.</Typography>
+              )}
+            </Box>
+
+            <Box sx={{ mb: 3 }}>
+              <Typography variant="h6" sx={{ mb: 2 }}>Data Lifecycle</Typography>
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600 }}>
+                <FormField label="Auto-cleanup interval">
+                  <Select size="small" value={dataLifecycle.autoCleanupInterval} onChange={e => setDataLifecycle({ ...dataLifecycle, autoCleanupInterval: e.target.value })}>
+                    <MenuItem value="never">Never</MenuItem>
+                    <MenuItem value="daily">Daily</MenuItem>
+                    <MenuItem value="weekly">Weekly</MenuItem>
+                    <MenuItem value="monthly">Monthly</MenuItem>
+                  </Select>
+                </FormField>
+                <FormField label="Max task records to keep">
+                  <TextField size="small" type="number" value={dataLifecycle.maxTaskRecords} onChange={e => setDataLifecycle({ ...dataLifecycle, maxTaskRecords: Number(e.target.value) })} />
+                </FormField>
+                <FormField label="Max log age (days)">
+                  <TextField size="small" type="number" value={dataLifecycle.maxLogAgeDays} onChange={e => setDataLifecycle({ ...dataLifecycle, maxLogAgeDays: Number(e.target.value) })} />
+                </FormField>
+                <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                  <Button variant="outlined" size="small" onClick={handleRunCleanupNow} disabled={cleanupLoading}>
+                    {cleanupLoading ? <CircularProgress size={20} /> : 'Run Cleanup Now'}
+                  </Button>
+                  <Button variant="contained" size="small" onClick={handleDataLifecycleSave} disabled={saving}>{saving ? t('saving') : t('save')}</Button>
+                </Box>
+              </Box>
+            </Box>
+
+            <Box sx={{ mb: 3 }}>
+              <Typography variant="h6" sx={{ mb: 2 }}>Performance Tuning</Typography>
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600 }}>
+                <FormField label="Max concurrent syncs">
+                  <Select size="small" value={performanceSettings.maxConcurrentSyncs} onChange={e => setPerformanceSettings({ ...performanceSettings, maxConcurrentSyncs: Number(e.target.value) })}>
+                    <MenuItem value={1}>1</MenuItem>
+                    <MenuItem value={2}>2</MenuItem>
+                    <MenuItem value={4}>4</MenuItem>
+                    <MenuItem value={8}>8</MenuItem>
+                  </Select>
+                </FormField>
+                <FormField label="Sync timeout (minutes)">
+                  <Select size="small" value={performanceSettings.syncTimeoutMinutes} onChange={e => setPerformanceSettings({ ...performanceSettings, syncTimeoutMinutes: Number(e.target.value) })}>
+                    <MenuItem value={5}>5</MenuItem>
+                    <MenuItem value={10}>10</MenuItem>
+                    <MenuItem value={30}>30</MenuItem>
+                    <MenuItem value={60}>60</MenuItem>
+                  </Select>
+                </FormField>
+                <FormField label="Max retry attempts">
+                  <TextField size="small" type="number" value={performanceSettings.maxRetryAttempts} onChange={e => setPerformanceSettings({ ...performanceSettings, maxRetryAttempts: Number(e.target.value) })} />
+                </FormField>
+                <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
+                  <Button variant="contained" onClick={handlePerformanceSave} disabled={saving}>{saving ? t('saving') : t('save')}</Button>
+                </Box>
+              </Box>
+            </Box>
+          </Box>
+        </TabPanel>
       </Box>
 
       <Dialog open={restartCountdown !== null} maxWidth="xs" fullWidth>
@@ -924,9 +1173,8 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       )}
 
       {deleteDockId && (
-        <ConfirmDeleteModal
-          type="dock"
-          id={deleteDockId}
+        <DockDeleteConfirmModal
+          dockId={deleteDockId}
           onConfirm={handleDeleteDock}
           onClose={() => setDeleteDockId(null)}
         />
@@ -941,6 +1189,21 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
           onClose={() => setEditPreview(null)}
         />
       )}
+
+      <Dialog open={confirmNonEmpty !== null} onClose={() => setConfirmNonEmpty(null)} maxWidth="xs" fullWidth>
+        <DialogContent>
+          <Typography variant="body1" sx={{ mb: 2 }}>
+            {t('nonEmptyConfirmMessage').replace('{path}', confirmNonEmpty || '')}
+          </Typography>
+          <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end' }}>
+            <Button onClick={() => setConfirmNonEmpty(null)}>{t('cancel')}</Button>
+            <Button variant="contained" onClick={async () => {
+              setConfirmNonEmpty(null);
+              await doCreateDock();
+            }}>{t('confirm')}</Button>
+          </Box>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

@@ -1,10 +1,11 @@
-import { useState, useMemo, useEffect, useRef } from 'react';
+import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Box, Typography, Button, IconButton, Chip, Select, MenuItem, Dialog, DialogTitle, DialogContent, TableContainer, Table, TableHead, TableBody, TableRow, TableCell } from '@mui/material';
+import { Box, Typography, Button, IconButton, Chip, Dialog, DialogTitle, DialogContent, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Drawer, Tabs, Tab, CircularProgress, FormControl, InputLabel, Select, MenuItem, TextField, Divider } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
+import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
-import type { SyncItem, TaskEvent, ChecksumMismatch, ChecksumAction, ReleaseSyncPreview, RepositoryListItem } from '../domain';
+import type { SyncItem, TaskEvent, ChecksumMismatch, ChecksumAction, ReleaseSyncPreview, RepositoryListItem, SyncTask } from '../domain';
 import { RepositoryModal } from './RepositoryModal';
 import { AddSyncItemModal } from './AddSyncItemModal';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
@@ -12,12 +13,13 @@ import { ReleaseSyncPreviewModal } from './ReleaseSyncPreviewModal';
 import { RepoToolbar } from './RepoToolbar';
 import { RepoTable } from './RepoTable';
 import { RepoDeleteModal } from './RepoDeleteModal';
+import { SyncItemListView } from './SyncItemListView';
+import { EmptyState } from './shared';
 import { InteractiveUrl } from './InteractiveUrl';
-import { InteractivePath } from './InteractivePath';
-import { formatSize, SIZE_RANGES } from '../utils/format';
+import { formatSize } from '../utils/format';
 
-export function RepositoryView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'error' }) => void }) {
-  const { t, repositories, syncItems, syncTasks, selectedRepo, setSelectedRepo, selectedSyncItem, setSelectedSyncItem, refreshSyncItems, refreshRepositories, updateSyncItemState, docks } = useConfig();
+export function RepositoryView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void }) {
+  const { t, repositories, syncItems, selectedRepo, setSelectedRepo, selectedSyncItem, setSelectedSyncItem, refreshSyncItems, refreshRepositories, updateSyncItemState, docks } = useConfig();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDock, setSelectedDock] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState<'name' | 'dock' | 'status' | 'size'>('size');
@@ -38,10 +40,14 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
   const [releasePreview, setReleasePreview] = useState<ReleaseSyncPreview | null>(null);
   const [releasePreviewId, setReleasePreviewId] = useState<string | null>(null);
   const [releasePreviewItemId, setReleasePreviewItemId] = useState<string | null>(null);
-  const [syncSortBy, setSyncSortBy] = useState<'size' | 'name'>('size');
-  const [syncSortOrder, setSyncSortOrder] = useState<'asc' | 'desc'>('desc');
-  const [syncSizeRangeIndex, setSyncSizeRangeIndex] = useState(0);
   const [deleteItemId, setDeleteItemId] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState(0);
+  const [taskHistory, setTaskHistory] = useState<SyncTask[]>([]);
+  const [tasksLoading, setTasksLoading] = useState(false);
+  const [scheduleFrequency, setScheduleFrequency] = useState<string>('manual');
+  const [scheduleTime, setScheduleTime] = useState<string>('');
+  const [scheduleDayOfWeek, setScheduleDayOfWeek] = useState<string>('1');
+  const [scheduleSaving, setScheduleSaving] = useState(false);
 
   const [searchParams] = useSearchParams();
   const filter = searchParams.get('filter');
@@ -59,22 +65,65 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
   }, [showMoveMenu]);
 
   useEffect(() => {
-    if (!selectedRepo) return;
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setSelectedRepo(null);
-        setSelectedSyncItem(null);
-      }
-    };
-    document.addEventListener('keydown', handler);
-    return () => document.removeEventListener('keydown', handler);
-  }, [selectedRepo, setSelectedRepo, setSelectedSyncItem]);
-
-  useEffect(() => {
     return () => {
       eventSourceRefs.current.forEach(es => es.close());
     };
   }, []);
+
+  useEffect(() => {
+    if (!selectedRepo) {
+      setTaskHistory([]);
+      setActiveTab(0);
+      return;
+    }
+    let cancelled = false;
+    setTasksLoading(true);
+    api.listTasksFiltered({ repo_id: selectedRepo, limit: 20 })
+      .then(res => {
+        if (!cancelled) setTaskHistory(res.tasks);
+      })
+      .catch(() => {
+        if (!cancelled) setTaskHistory([]);
+      })
+      .finally(() => {
+        if (!cancelled) setTasksLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [selectedRepo]);
+
+  useEffect(() => {
+    if (!selectedRepo || syncItems.length === 0) {
+      setScheduleFrequency('manual');
+      setScheduleTime('');
+      setScheduleDayOfWeek('1');
+      return;
+    }
+    const firstItem = syncItems[0];
+    const freq = firstItem?.sync_frequency;
+    if (!freq || freq === 'manual') {
+      setScheduleFrequency('manual');
+      setScheduleTime('');
+      setScheduleDayOfWeek('1');
+    } else if (freq === 'hourly') {
+      setScheduleFrequency('hourly');
+      setScheduleTime('');
+      setScheduleDayOfWeek('1');
+    } else if (freq.startsWith('daily')) {
+      const parts = freq.split(':');
+      setScheduleFrequency('daily');
+      setScheduleTime(parts[1] || '');
+      setScheduleDayOfWeek('1');
+    } else if (freq.startsWith('weekly')) {
+      const parts = freq.split(':');
+      setScheduleFrequency('weekly');
+      setScheduleDayOfWeek(parts[1] || '1');
+      setScheduleTime(parts[2] || '');
+    } else {
+      setScheduleFrequency('manual');
+      setScheduleTime('');
+      setScheduleDayOfWeek('1');
+    }
+  }, [selectedRepo, syncItems]);
 
   const filteredRepos = useMemo(() => {
     let result = repositories;
@@ -276,30 +325,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
 
   const selectedRepoObj = repositories.find(r => r.id === selectedRepo);
 
-  const sortedFilteredSyncItems = useMemo(() => {
-    const range = SIZE_RANGES[syncSizeRangeIndex];
-    let result = syncItems.filter(item => {
-      if (range.min !== undefined && item.storage_size < range.min) return false;
-      if (range.max !== undefined && item.storage_size >= range.max) return false;
-      return true;
-    });
-    result = [...result].sort((a, b) => {
-      let cmp: number;
-      if (syncSortBy === 'size') {
-        cmp = a.storage_size - b.storage_size;
-      } else {
-        cmp = a.branch.localeCompare(b.branch);
-      }
-      return syncSortOrder === 'asc' ? cmp : -cmp;
-    });
-    return result;
-  }, [syncItems, syncSortBy, syncSortOrder, syncSizeRangeIndex]);
-
-  const filteredItems = filter === 'failed'
-    ? sortedFilteredSyncItems.filter(item => item.last_status === 'failed')
-    : sortedFilteredSyncItems;
-
-  const handleSync = async (item: SyncItem) => {
+  const handleSync = useCallback(async (item: SyncItem) => {
     const refreshAll = async () => {
       if (selectedRepo) await refreshSyncItems(selectedRepo);
       
@@ -403,9 +429,9 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
       }
       await refreshAll();
     }
-  };
+  }, [selectedRepo, refreshSyncItems, updateSyncItemState, onToast, t]);
 
-  const handleCancel = async (itemId: string) => {
+  const handleCancel = useCallback(async (itemId: string) => {
     const taskId = activeTaskIds.get(itemId);
     if (!taskId) return;
     try {
@@ -422,22 +448,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
     } catch (e) {
       onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
     }
-  };
-
-  const getStateBadge = (item: SyncItem) => {
-    switch (item.current_state) {
-      case 'queued': return <Chip size="small" color="warning" label={t('statusPending')} />;
-      case 'syncing': {
-        const progress = taskProgress.get(item.id);
-        if (progress?.type === 'phase_change') {
-          return <Chip size="small" color="info" label={`${progress.phase} ${progress.current}/${progress.total}`} />;
-        }
-        return <Chip size="small" color="info" label={t('syncing')} />;
-      }
-      case 'error': return <Chip size="small" color="error" label={t('statusFailed')} />;
-      default: return null;
-    }
-  };
+  }, [activeTaskIds, selectedRepo, refreshSyncItems, updateSyncItemState, onToast, t]);
 
   const handleDeleteSyncItem = async (deleteFiles: boolean) => {
     if (!deleteItemId) return;
@@ -453,7 +464,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
     }
   };
 
-  const handleMoveItem = async (itemId: string) => {
+  const handleMoveItem = useCallback(async (itemId: string) => {
     if (!targetDockId) return;
     try {
       await api.moveSyncItem(itemId, targetDockId, moveMode === 'with-files');
@@ -465,12 +476,38 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
     } catch (e) {
       onToast({ message: `${t('moveFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
     }
-  };
+  }, [targetDockId, moveMode, selectedRepo, refreshSyncItems, onToast, t]);
 
   const handleCloseDrawer = () => {
     setSelectedRepo(null);
     setSelectedSyncItem(null);
   };
+
+  const handleSelectSyncItem = useCallback((id: string) => {
+    setSelectedSyncItem(id);
+  }, [setSelectedSyncItem]);
+
+  const handleEditSyncItem = useCallback((item: SyncItem) => {
+    setEditSyncItem(item);
+  }, []);
+
+  const handleDeleteSyncItemClick = useCallback((itemId: string) => {
+    setDeleteItemId(itemId);
+  }, []);
+
+  const handleToggleMoveMenu = useCallback((itemId: string) => {
+    setShowMoveMenu(prev => prev === itemId ? null : itemId);
+    setTargetDockId('');
+    setMoveMode('item-only');
+  }, []);
+
+  const handleCopyUrl = useCallback((url: string) => {
+    navigator.clipboard.writeText(url).then(() => {
+      onToast({ message: 'Copied to clipboard', type: 'success' });
+    }).catch(() => {
+      onToast({ message: 'Failed to copy', type: 'error' });
+    });
+  }, [onToast]);
 
   const handleChecksumAction = async (action: ChecksumAction) => {
     if (!pendingMismatchItemId) return;
@@ -573,6 +610,30 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
     
   };
 
+  const handleSaveSchedule = async () => {
+    if (!selectedRepo || syncItems.length === 0) return;
+    let freqValue: string | null = null;
+    if (scheduleFrequency === 'manual') {
+      freqValue = null;
+    } else if (scheduleFrequency === 'hourly') {
+      freqValue = 'hourly';
+    } else if (scheduleFrequency === 'daily') {
+      freqValue = scheduleTime ? `daily:${scheduleTime}` : 'daily';
+    } else if (scheduleFrequency === 'weekly') {
+      freqValue = scheduleDayOfWeek && scheduleTime ? `weekly:${scheduleDayOfWeek}:${scheduleTime}` : 'weekly';
+    }
+    setScheduleSaving(true);
+    try {
+      await Promise.all(syncItems.map(item => api.updateSyncItem(item.id, { sync_frequency: freqValue })));
+      if (selectedRepo) await refreshSyncItems(selectedRepo);
+      onToast({ message: 'Schedule saved successfully', type: 'success' });
+    } catch (e) {
+      onToast({ message: `Failed to save schedule: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+    } finally {
+      setScheduleSaving(false);
+    }
+  };
+
   const handleDragStart = (e: React.DragEvent, repoId: string) => {
     e.dataTransfer.setData('text/repo-id', repoId);
     e.dataTransfer.effectAllowed = 'move';
@@ -618,14 +679,30 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
           onDragEnd={handleDragEnd}
         />
 
-        {selectedRepoObj && (
-          <>
-            <Box onClick={handleCloseDrawer} sx={{ position: 'fixed', inset: 0, bgcolor: 'rgba(0,0,0,0.5)', zIndex: 1200 }} />
-            <Box sx={{ position: 'fixed', top: 0, right: 0, bottom: 0, width: { xs: '100%', sm: 560 }, bgcolor: 'background.paper', boxShadow: 3, display: 'flex', flexDirection: 'column', zIndex: 1200 }} role="dialog" aria-modal="true" aria-label={selectedRepoObj.repo}>
+        <Drawer
+          open={!!selectedRepoObj}
+          onClose={handleCloseDrawer}
+          anchor="right"
+          slotProps={{ paper: { 'aria-label': selectedRepoObj?.repo } }}
+          sx={{
+            '& .MuiDrawer-paper': {
+              width: { xs: '100%', sm: 560 },
+              display: 'flex',
+              flexDirection: 'column',
+            },
+          }}
+        >
+          {selectedRepoObj && (
+            <>
               <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', p: 3, borderBottom: 1, borderColor: 'divider' }}>
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
                   <Typography variant="h4">{selectedRepoObj.repo}</Typography>
-                  <InteractiveUrl url={selectedRepoObj.url} />
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                    <InteractiveUrl url={selectedRepoObj.url} />
+                    <IconButton size="small" onClick={() => handleCopyUrl(selectedRepoObj.url)} aria-label="Copy URL">
+                      <ContentCopyIcon fontSize="small" />
+                    </IconButton>
+                  </Box>
                 </Box>
                 <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
                   <Button size="small" variant="outlined" onClick={() => setShowAddSyncItem(true)}>+ {t('addSyncItem')}</Button>
@@ -633,10 +710,27 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                 </Box>
               </Box>
 
+              <Box sx={{ borderBottom: 1, borderColor: 'divider', px: 3 }}>
+                <Tabs value={activeTab} onChange={(_, v: number) => setActiveTab(v)}>
+                  <Tab label="Overview" />
+                  <Tab label={t('syncItemsLabel')} />
+                  <Tab label="Tasks" />
+                  <Tab label="Storage" />
+                </Tabs>
+              </Box>
+
               <Box sx={{ flex: 1, overflowY: 'auto', p: 3 }}>
-                <Box sx={{ mb: 2 }}>
-                  <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('basicInfo')}</Typography>
-                  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+                {activeTab === 0 && (
+                  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <Typography variant="body2" color="text.secondary">URL</Typography>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                        <InteractiveUrl url={selectedRepoObj.url} />
+                        <IconButton size="small" onClick={() => handleCopyUrl(selectedRepoObj.url)} aria-label="Copy URL">
+                          <ContentCopyIcon fontSize="small" />
+                        </IconButton>
+                      </Box>
+                    </Box>
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <Typography variant="body2" color="text.secondary">{t('platform')}</Typography>
                       <Chip size="small" label={selectedRepoObj.platform} variant="outlined" />
@@ -646,145 +740,214 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                       <Typography variant="body2">{selectedRepoObj.owner}</Typography>
                     </Box>
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <Typography variant="body2" color="text.secondary">{t('syncItemsLabel')}</Typography>
-                      <Typography variant="body2">{syncItems.length}</Typography>
+                      <Typography variant="body2" color="text.secondary">{t('docks')}</Typography>
+                      <Typography variant="body2">{selectedRepoObj.dock_names?.join(', ') || '—'}</Typography>
+                    </Box>
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <Typography variant="body2" color="text.secondary">Status</Typography>
+                      <Chip size="small" label={selectedRepoObj.aggregated_status} variant="outlined" />
                     </Box>
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <Typography variant="body2" color="text.secondary">{t('totalSize')}</Typography>
                       <Typography variant="body2">{formatSize(selectedRepoObj.total_size)}</Typography>
                     </Box>
-                    {selectedRepoObj.dock_names && selectedRepoObj.dock_names.length > 0 && (
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <Typography variant="body2" color="text.secondary">{t('syncItemsLabel')}</Typography>
+                      <Typography variant="body2">{selectedRepoObj.sync_item_count}</Typography>
+                    </Box>
+                    {taskHistory.length > 0 && (
                       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <Typography variant="body2" color="text.secondary">{t('docks')}</Typography>
-                        <Typography variant="body2">{selectedRepoObj.dock_names.join(', ')}</Typography>
+                        <Typography variant="body2" color="text.secondary">Last Sync</Typography>
+                        <Typography variant="body2">{new Date(taskHistory[0].started_at).toLocaleString()}</Typography>
+                      </Box>
+                    )}
+                    <Divider sx={{ my: 1 }} />
+                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                      <Typography variant="subtitle2">Schedule</Typography>
+                      <FormControl size="small" fullWidth>
+                        <InputLabel>Frequency</InputLabel>
+                        <Select
+                          value={scheduleFrequency}
+                          label="Frequency"
+                          onChange={(e) => setScheduleFrequency(e.target.value as string)}
+                        >
+                          <MenuItem value="manual">Manual</MenuItem>
+                          <MenuItem value="hourly">Hourly</MenuItem>
+                          <MenuItem value="daily">Daily</MenuItem>
+                          <MenuItem value="weekly">Weekly</MenuItem>
+                        </Select>
+                      </FormControl>
+                      {(scheduleFrequency === 'daily' || scheduleFrequency === 'weekly') && (
+                        <TextField
+                          size="small"
+                          label="Preferred Time (HH:MM)"
+                          value={scheduleTime}
+                          onChange={(e) => setScheduleTime(e.target.value)}
+                          placeholder="09:00"
+                        />
+                      )}
+                      {scheduleFrequency === 'weekly' && (
+                        <FormControl size="small" fullWidth>
+                          <InputLabel>Day of Week</InputLabel>
+                          <Select
+                            value={scheduleDayOfWeek}
+                            label="Day of Week"
+                            onChange={(e) => setScheduleDayOfWeek(e.target.value as string)}
+                          >
+                            <MenuItem value="1">Monday</MenuItem>
+                            <MenuItem value="2">Tuesday</MenuItem>
+                            <MenuItem value="3">Wednesday</MenuItem>
+                            <MenuItem value="4">Thursday</MenuItem>
+                            <MenuItem value="5">Friday</MenuItem>
+                            <MenuItem value="6">Saturday</MenuItem>
+                            <MenuItem value="7">Sunday</MenuItem>
+                          </Select>
+                        </FormControl>
+                      )}
+                      <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
+                        <Button
+                          variant="contained"
+                          size="small"
+                          onClick={handleSaveSchedule}
+                          disabled={scheduleSaving}
+                        >
+                          {scheduleSaving ? <CircularProgress size={20} /> : 'Save Schedule'}
+                        </Button>
+                      </Box>
+                      {(() => {
+                        const firstItem = syncItems[0];
+                        const freq = firstItem?.sync_frequency;
+                        const lastSynced = firstItem?.last_synced_at;
+                        if (!freq || freq === 'manual') {
+                          return (
+                            <Typography variant="body2" color="text.secondary">
+                              Current schedule: Manual (no auto-sync)
+                            </Typography>
+                          );
+                        }
+                        const scheduleLabel = freq === 'hourly'
+                          ? 'Every hour'
+                          : freq.startsWith('daily')
+                            ? `Daily at ${freq.split(':')[1] || '—'}`
+                            : freq.startsWith('weekly')
+                              ? `Weekly on ${['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][parseInt(freq.split(':')[1] || '1', 10)] || 'Mon'} at ${freq.split(':')[2] || '—'}`
+                              : freq;
+                        return (
+                          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+                            <Typography variant="body2" color="text.secondary">
+                              Current schedule: {scheduleLabel}
+                            </Typography>
+                            {lastSynced && (
+                              <Typography variant="body2" color="text.secondary">
+                                Last synced: {new Date(lastSynced).toLocaleString()}
+                              </Typography>
+                            )}
+                          </Box>
+                        );
+                      })()}
+                    </Box>
+                  </Box>
+                )}
+
+                {activeTab === 1 && (
+                  <SyncItemListView
+                    syncItems={syncItems}
+                    selectedSyncItem={selectedSyncItem}
+                    taskProgress={taskProgress}
+                    activeTaskIds={activeTaskIds}
+                    onSync={handleSync}
+                    onCancel={handleCancel}
+                    onEdit={handleEditSyncItem}
+                    onDelete={handleDeleteSyncItemClick}
+                    onMove={handleMoveItem}
+                    onSelect={handleSelectSyncItem}
+                    onToast={onToast}
+                    showMoveMenu={showMoveMenu}
+                    targetDockId={targetDockId}
+                    setTargetDockId={setTargetDockId}
+                    moveMode={moveMode}
+                    setMoveMode={setMoveMode}
+                    onToggleMoveMenu={handleToggleMoveMenu}
+                    onMoveItem={handleMoveItem}
+                    moveMenuRef={moveMenuRef}
+                    docks={docks}
+                    filter={filter}
+                  />
+                )}
+
+                {activeTab === 2 && (
+                  tasksLoading ? (
+                    <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
+                      <CircularProgress />
+                    </Box>
+                  ) : taskHistory.length === 0 ? (
+                    <EmptyState title={t('noTasks')} description="No recent task history for this repository" />
+                  ) : (
+                    <TableContainer>
+                      <Table size="small">
+                        <TableHead>
+                          <TableRow>
+                            <TableCell>Status</TableCell>
+                            <TableCell>Date</TableCell>
+                            <TableCell>Duration</TableCell>
+                          </TableRow>
+                        </TableHead>
+                        <TableBody>
+                          {taskHistory.map(task => {
+                            const duration = task.finished_at
+                              ? Math.round((new Date(task.finished_at).getTime() - new Date(task.started_at).getTime()) / 1000)
+                              : null;
+                            return (
+                              <TableRow key={task.id}>
+                                <TableCell>
+                                  <Chip size="small" label={task.status} variant="outlined" />
+                                </TableCell>
+                                <TableCell>{new Date(task.started_at).toLocaleString()}</TableCell>
+                                <TableCell>
+                                  {duration !== null ? `${duration}s` : '—'}
+                                </TableCell>
+                              </TableRow>
+                            );
+                          })}
+                        </TableBody>
+                      </Table>
+                    </TableContainer>
+                  )
+                )}
+
+                {activeTab === 3 && (
+                  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <Typography variant="body2" color="text.secondary">{t('totalSize')}</Typography>
+                      <Typography variant="body2">{formatSize(selectedRepoObj.total_size)}</Typography>
+                    </Box>
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <Typography variant="body2" color="text.secondary">{t('syncItemsLabel')}</Typography>
+                      <Typography variant="body2">{selectedRepoObj.sync_item_count}</Typography>
+                    </Box>
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <Typography variant="body2" color="text.secondary">{t('docks')}</Typography>
+                      <Typography variant="body2">{selectedRepoObj.dock_names?.join(', ') || '—'}</Typography>
+                    </Box>
+                    {selectedRepoObj.dock_names && selectedRepoObj.dock_names.length > 0 && (
+                      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, mt: 1 }}>
+                        {selectedRepoObj.dock_names.map(name => {
+                          const dock = docks.find(d => d.name === name);
+                          return (
+                            <Box key={name} sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                              <Typography variant="body2" color="text.secondary">{name}</Typography>
+                              <Typography variant="body2">{dock ? formatSize(dock.total_size) : '—'}</Typography>
+                            </Box>
+                          );
+                        })}
                       </Box>
                     )}
                   </Box>
-                </Box>
-
-                {syncItems.length === 0 ? (
-                  <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1, py: 4 }}>
-                    <Typography variant="body1">{t('noSyncItems')}</Typography>
-                    <Typography variant="body2" color="text.secondary">{t('noSyncItemsHint')}</Typography>
-                  </Box>
-                ) : (
-                  <>
-                  <Box sx={{ display: 'flex', gap: 1, px: 3, pb: 1.5, flexWrap: 'wrap', alignItems: 'center' }}>
-                    <Button
-                      size="small"
-                      variant="outlined"
-                      onClick={() => setSyncSortBy(syncSortBy === 'size' ? 'name' : 'size')}
-                    >
-                      {syncSortBy === 'size' ? t('sortBySize') : t('sortByName')}
-                    </Button>
-                    <Button
-                      size="small"
-                      variant="outlined"
-                      onClick={() => setSyncSortOrder(syncSortOrder === 'asc' ? 'desc' : 'asc')}
-                    >
-                      {syncSortOrder === 'asc' ? t('sortAsc') : t('sortDesc')}
-                    </Button>
-                    <Typography component="span" variant="caption" color="text.disabled">{t('sizeRange')}:</Typography>
-                    {SIZE_RANGES.map((range, idx) => (
-                      <Button
-                        key={idx}
-                        size="small"
-                        variant={syncSizeRangeIndex === idx ? 'contained' : 'outlined'}
-                        onClick={() => setSyncSizeRangeIndex(idx)}
-                      >
-                        {idx === 0 ? t('allSizes') : range.label}
-                      </Button>
-                    ))}
-                  </Box>
-                  {filteredItems.map(item => (
-                    <Box key={item.id} sx={{ p: 1.5, borderRadius: 1, border: 1, borderColor: 'divider', cursor: 'pointer', '&:hover': { bgcolor: 'action.hover' }, ...(selectedSyncItem === item.id ? { bgcolor: 'action.selected' } : {}) }} onClick={() => setSelectedSyncItem(item.id)}>
-                      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
-                        <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-                          <Chip size="small" color={item.item_type === 'release' ? 'warning' : 'primary'} label={item.item_type === 'release' ? t('releases') : t('source')} />
-                          {item.item_type === 'source' && <Typography component="span" variant="body2" sx={{ fontFamily: 'monospace' }}>{item.branch}</Typography>}
-                        </Box>
-                        <Box sx={{ display: 'flex', gap: 0.5 }}>
-                          <Button size="small" variant="contained" disabled={item.current_state === 'syncing' || item.current_state === 'queued'} onClick={e => { e.stopPropagation(); handleSync(item); }}>
-                            {item.current_state === 'syncing' || item.current_state === 'queued' ? t('syncing') : t('syncNow')}
-                          </Button>
-                          {(item.current_state === 'syncing' || item.current_state === 'queued') && (
-                            <Button size="small" onClick={e => { e.stopPropagation(); handleCancel(item.id); }}>
-                              {t('cancel')}
-                            </Button>
-                          )}
-                          <Button size="small" variant="outlined" onClick={e => { e.stopPropagation(); setEditSyncItem(item); }}>
-                            {t('edit')}
-                          </Button>
-                          <Button size="small" variant="outlined" onClick={e => { e.stopPropagation(); setShowMoveMenu(showMoveMenu === item.id ? null : item.id); setTargetDockId(''); setMoveMode('item-only'); }}>
-                            {t('moveToDock')}
-                          </Button>
-                          <Button size="small" variant="contained" color="error" onClick={e => { e.stopPropagation(); setDeleteItemId(item.id); }}>
-                            {t('delete')}
-                          </Button>
-                        </Box>
-                      </Box>
-                      <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
-                        <Box component="span" sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>
-                          <Box component="span" sx={{ width: 8, height: 8, borderRadius: '50%', display: 'inline-block', bgcolor: item.last_status === 'success' ? 'success.main' : item.last_status === 'failed' ? 'error.main' : 'text.disabled' }} />
-                          <Typography component="span" variant="body2">{item.last_status || t('notSynced')}</Typography>
-                        </Box>
-                        {getStateBadge(item)}
-                        <Typography component="span" variant="body2">{formatSize(item.storage_size)}</Typography>
-                        {item.source_path && <InteractivePath path={item.source_path} />}
-                        {item.local_path_override && <InteractivePath path={item.local_path_override} />}
-                        {item.last_synced_at && <Typography component="span" variant="body2">{t('lastSynced')}: {new Date(item.last_synced_at).toLocaleString()}</Typography>}
-                        {item.mirror && <Chip size="small" label={t('mirror')} />}
-                        {item.dirty && <Chip size="small" color="warning" label={t('dirtyBadge')} />}
-                      </Box>
-                      {showMoveMenu === item.id && (
-                        <Box sx={{ mt: 1, p: 1.5, borderRadius: 1, bgcolor: 'background.default', border: 1, borderColor: 'divider' }} ref={moveMenuRef} onClick={e => e.stopPropagation()}>
-                          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, mb: 1 }}>
-                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                              <input type="radio" name={`move-mode-${item.id}`} checked={moveMode === 'item-only'} onChange={() => setMoveMode('item-only')} />
-                              <Typography variant="body2">{t('moveItemOnly')}</Typography>
-                            </Box>
-                            <Typography variant="caption" color="text.secondary">{t('moveItemOnlyHint')}</Typography>
-                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                              <input type="radio" name={`move-mode-${item.id}`} checked={moveMode === 'with-files'} onChange={() => setMoveMode('with-files')} />
-                              <Typography variant="body2">{t('moveWithFiles')}</Typography>
-                            </Box>
-                            <Typography variant="caption" color="text.secondary">{t('moveWithFilesHint')}</Typography>
-                          </Box>
-                          <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-                            <Select size="small" value={targetDockId} onChange={e => setTargetDockId(e.target.value)}>
-                              <MenuItem value="">{t('selectTargetDock')}</MenuItem>
-                              {docks.filter(d => d.id !== item.dock_id).map(d => <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>)}
-                            </Select>
-                            <Button size="small" variant="contained" disabled={!targetDockId} onClick={() => handleMoveItem(item.id)}>{t('move')}</Button>
-                          </Box>
-                        </Box>
-                      )}
-                    </Box>
-                  ))}
-                  </>
-                )}
-
-                {selectedSyncItem && syncTasks.length > 0 && (
-                  <Box sx={{ mt: 2, px: 3 }}>
-                    <Typography variant="overline" sx={{ color: 'text.disabled', mb: 0.5, display: 'block' }}>
-                      {t('taskHistory')}
-                    </Typography>
-                    {syncTasks.map(task => (
-                      <Box key={task.id} sx={{ display: 'flex', gap: 1, alignItems: 'center', py: 1 }}>
-                        <Box component="span" sx={{ width: 8, height: 8, borderRadius: '50%', display: 'inline-block', bgcolor: task.status === 'success' ? 'success.main' : task.status === 'failed' ? 'error.main' : 'text.disabled' }} />
-                        <Typography component="span" variant="caption" color="text.disabled">{new Date(task.started_at).toLocaleString()}</Typography>
-                        {task.files_added > 0 && <Typography component="span" variant="caption" color="success.main">+{task.files_added}</Typography>}
-                        {task.files_modified > 0 && <Typography component="span" variant="caption" color="warning.main">~{task.files_modified}</Typography>}
-                        {task.files_deleted > 0 && <Typography component="span" variant="caption" color="error.main">-{task.files_deleted}</Typography>}
-                        {task.error_message && <Typography component="span" variant="caption" color="text.disabled" sx={{ maxWidth: '200px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{task.error_message}</Typography>}
-                      </Box>
-                    ))}
-                  </Box>
                 )}
               </Box>
-            </Box>
-          </>
-        )}
+            </>
+          )}
+        </Drawer>
       </Box>
 
       {showRepoModal && <RepositoryModal onClose={() => setShowRepoModal(false)} onToast={onToast} />}
@@ -855,8 +1018,8 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                   {checksumMismatches.map((m) => (
                     <TableRow key={m.path}>
                       <TableCell sx={{ wordBreak: 'break-all' }}>{m.path}</TableCell>
-                      <TableCell sx={{ fontFamily: 'monospace', fontSize: '0.75rem' }}>{m.old_checksum}</TableCell>
-                      <TableCell sx={{ fontFamily: 'monospace', fontSize: '0.75rem' }}>{m.new_checksum}</TableCell>
+                      <TableCell><Typography variant="fontMono" sx={{ fontSize: '0.75rem' }}>{m.old_checksum}</Typography></TableCell>
+                      <TableCell><Typography variant="fontMono" sx={{ fontSize: '0.75rem' }}>{m.new_checksum}</Typography></TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
