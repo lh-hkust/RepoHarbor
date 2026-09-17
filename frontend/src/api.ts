@@ -7,10 +7,10 @@ import type {
   PlatformQuota, Platform,
   StorageStats, StorageAnalysisResponse,
   StorageOverview, StorageTrendPoint, StorageByPlatformItem, StorageTopRepoItem,
-  DockListItem, RepositoryListItem, ItemPatch,
+  DockListItem,   RepositoryListItem, ItemPatch,
   DiskUsageResponse, DeletePreview,
   DockDeletionPreview, ItemDeletionPreview,
-  DashboardSummary,
+  DashboardSummary, RepositoryDetail,
 } from './domain';
 
 const BASE = '/api';
@@ -81,7 +81,7 @@ export const api = {
   },
   createRepository: (url: string) =>
     req<GitRepository>('/repositories', { method: 'POST', body: JSON.stringify({ url }) }),
-  getRepository: (id: string) => req<GitRepository>(`/repositories/${id}`),
+  getRepository: (id: string) => req<RepositoryDetail>(`/repositories/${id}`),
   deleteRepository: (id: string, deleteFiles?: boolean) =>
     req<{ status: string }>(`/repositories/${id}?${deleteFiles ? 'delete_files=true' : ''}`, { method: 'DELETE' }),
   getDeletePreview: (repoId: string) =>

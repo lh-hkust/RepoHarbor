@@ -680,6 +680,9 @@ mod tests {
             repo_created_at: None,
             repo_updated_at: None,
             created_at: chrono::Utc::now(),
+            license: None,
+            description: None,
+            default_branch: None,
         }
     }
 

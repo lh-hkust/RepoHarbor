@@ -73,6 +73,7 @@ dev-stdout.txt
 docs/internal/test-report-*.md
 docs/internal/test-reports/
 docs/internal/sit/sit-reporter-*.md
+docs/internal/sit/sit-report-*.md
 
 # Comet workflow state files
 **/.comet.yaml
@@ -85,6 +86,7 @@ openspec/changes/**/verification-report.md
 docs/superpowers/reports/
 
 # Skill definitions
+*.skill
 *.skill/
 
 # Ephemeral audit reports

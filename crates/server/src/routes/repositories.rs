@@ -117,10 +117,10 @@ pub async fn get_repository(
         .await?
         .ok_or_else(|| ApiError::NotFound(format!("Repository {} not found", id)))?;
     Ok(Json(RepositoryDetail {
+        license: repo.license.clone(),
+        description: repo.description.clone(),
+        default_branch: repo.default_branch.clone(),
         repository: repo,
-        license: None,
-        description: None,
-        default_branch: None,
     }))
 }
 
