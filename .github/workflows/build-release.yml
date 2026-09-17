@@ -5,11 +5,6 @@ on:
     tags:
       - 'v*'
   workflow_dispatch:
-    inputs:
-      version:
-        description: 'Version string (e.g. 0.2.0)'
-        required: true
-        default: '0.2.0'
 
 env:
   CARGO_TERM_COLOR: always
@@ -21,7 +16,6 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
 
@@ -48,6 +42,12 @@ jobs:
           path: frontend/node_modules
           key: ${{ runner.os }}-npm-test-${{ hashFiles('frontend/package-lock.json') }}
 
+      - name: Check formatting
+        run: cargo fmt --check
+
+      - name: Lint
+        run: cargo clippy -- -D warnings
+
       - name: Run Rust tests
         run: cargo test
 
@@ -62,6 +62,7 @@ jobs:
           npm test
 
   build-windows:
+    needs: test
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -98,30 +99,24 @@ jobs:
 
       - name: Determine version
         id: version
+        shell: bash
         run: |
-          if ($env:GITHUB_REF -like 'refs/tags/v*') {
-            $ver = $env:GITHUB_REF -replace 'refs/tags/v',''
-          } elseif ($env:INPUT_VERSION) {
-            $ver = $env:INPUT_VERSION
-          } else {
-            $ver = '0.2.0'
-          }
-          echo "version=$ver" >> $env:GITHUB_OUTPUT
-        env:
-          INPUT_VERSION: ${{ github.event.inputs.version }}
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF#refs/tags/v}"
+          else
+            VERSION=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "repoharbor-server") | .version')
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
-      - name: Build frontend
-        run: |
-          cd frontend
-          npm ci
-          npm run build
-
-      - name: Build server (release)
-        run: cargo build --release -p repoharbor-server
-
-      - name: Build all artifacts
-        run: .\scripts\build-release.ps1 -Version ${{ steps.version.outputs.version }}
+      - name: Build Windows artifacts
+        run: .\scripts\build-release.ps1 -Version "${{ steps.version.outputs.version }}"
         shell: pwsh
+
+      - name: Generate SHA256 checksums
+        shell: bash
+        run: |
+          cd dist
+          sha256sum * > SHA256SUMS.txt
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
@@ -131,6 +126,7 @@ jobs:
           if-no-files-found: error
 
   build-linux:
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -162,29 +158,25 @@ jobs:
 
       - name: Determine version
         id: version
+        shell: bash
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            ver="${GITHUB_REF#refs/tags/v}"
-          elif [[ -n "${{ github.event.inputs.version }}" ]]; then
-            ver="${{ github.event.inputs.version }}"
+            VERSION="${GITHUB_REF#refs/tags/v}"
           else
-            ver="0.2.0"
+            VERSION=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "repoharbor-server") | .version')
           fi
-          echo "version=$ver" >> $GITHUB_OUTPUT
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
-      - name: Build frontend
-        run: |
-          cd frontend
-          npm ci
-          npm run build
-
-      - name: Build server (release)
-        run: cargo build --release -p repoharbor-server
-
-      - name: Build all artifacts
+      - name: Build Linux artifacts
         run: |
           chmod +x scripts/build-release.sh
           ./scripts/build-release.sh --version ${{ steps.version.outputs.version }}
+
+      - name: Generate SHA256 checksums
+        shell: bash
+        run: |
+          cd dist
+          sha256sum * > SHA256SUMS.txt
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4

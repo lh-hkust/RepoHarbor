@@ -1,3 +1,3 @@
 @echo off
 cd /d "%~dp0"
-start "" powershell -WindowStyle Hidden -Command ".\repoharbor-server.exe"
+start "RepoHarbor" cmd /c "repoharbor-server.exe"
