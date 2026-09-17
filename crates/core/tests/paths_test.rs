@@ -29,6 +29,9 @@ fn make_repo() -> GitRepository {
         repo_created_at: None,
         repo_updated_at: None,
         created_at: Utc::now(),
+        license: None,
+        description: None,
+        default_branch: None,
     }
 }
 

@@ -21,6 +21,9 @@ pub struct GitRepository {
     pub repo_created_at: Option<DateTime<Utc>>,
     pub repo_updated_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
+    pub license: Option<String>,
+    pub description: Option<String>,
+    pub default_branch: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -294,6 +297,16 @@ pub struct Settings {
     pub default_landing_page: Option<String>,
     #[serde(default = "default_runtime_config_retention_days")]
     pub runtime_config_retention_days: u32,
+    pub custom_primary_color: Option<String>,
+    pub custom_secondary_color: Option<String>,
+    pub custom_background_color: Option<String>,
+    pub max_concurrent_syncs: Option<i64>,
+    pub sync_timeout_minutes: Option<i64>,
+    pub max_retry_attempts: Option<i64>,
+    pub notif_sync_events: Option<bool>,
+    pub notif_disk_warnings: Option<bool>,
+    pub notif_auth_events: Option<bool>,
+    pub notif_email_digest: Option<bool>,
 }
 
 fn default_log_retention_days() -> u32 {
@@ -368,6 +381,28 @@ impl Settings {
                 .get("runtime_config_retention_days")
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(14),
+            custom_primary_color: map.get("custom_primary_color").cloned(),
+            custom_secondary_color: map.get("custom_secondary_color").cloned(),
+            custom_background_color: map.get("custom_background_color").cloned(),
+            max_concurrent_syncs: map.get("max_concurrent_syncs").and_then(|v| v.parse().ok()),
+            sync_timeout_minutes: map.get("sync_timeout_minutes").and_then(|v| v.parse().ok()),
+            max_retry_attempts: map.get("max_retry_attempts").and_then(|v| v.parse().ok()),
+            notif_sync_events: map
+                .get("notif_sync_events")
+                .map(|v| v == "true")
+                .or(Some(true)),
+            notif_disk_warnings: map
+                .get("notif_disk_warnings")
+                .map(|v| v == "true")
+                .or(Some(true)),
+            notif_auth_events: map
+                .get("notif_auth_events")
+                .map(|v| v == "true")
+                .or(Some(true)),
+            notif_email_digest: map
+                .get("notif_email_digest")
+                .map(|v| v == "true")
+                .or(Some(false)),
         }
     }
 }
@@ -398,6 +433,16 @@ impl Default for Settings {
             disk_space_threshold_gb: 1,
             default_landing_page: None,
             runtime_config_retention_days: 14,
+            custom_primary_color: None,
+            custom_secondary_color: None,
+            custom_background_color: None,
+            max_concurrent_syncs: None,
+            sync_timeout_minutes: None,
+            max_retry_attempts: None,
+            notif_sync_events: Some(true),
+            notif_disk_warnings: Some(true),
+            notif_auth_events: Some(true),
+            notif_email_digest: Some(false),
         }
     }
 }

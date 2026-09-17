@@ -75,7 +75,34 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   const pathOverlaps = useMemo(() => detectPathOverlaps(docks), [docks]);
 
   useEffect(() => {
-    api.getSettings().then(setSettings).catch(() => {});
+    api.getSettings().then(s => {
+      setSettings(s);
+      if (s.custom_primary_color || s.custom_secondary_color || s.custom_background_color) {
+        setCustomColors({
+          primary: s.custom_primary_color || '#1976d2',
+          secondary: s.custom_secondary_color || '#dc004e',
+          background: s.custom_background_color || '#ffffff',
+        });
+      }
+      if (s.max_concurrent_syncs || s.sync_timeout_minutes || s.max_retry_attempts) {
+        setPerformanceSettings({
+          maxConcurrentSyncs: s.max_concurrent_syncs ?? 2,
+          syncTimeoutMinutes: s.sync_timeout_minutes ?? 10,
+          maxRetryAttempts: s.max_retry_attempts ?? 3,
+        });
+      }
+      if (s.log_auto_cleanup_interval !== undefined || s.log_retention_count !== undefined || s.log_retention_days !== undefined) {
+        const interval = s.log_auto_cleanup_interval;
+        const intervalStr = interval === 0 ? 'never' :
+          interval <= 86400 ? 'daily' :
+          interval <= 604800 ? 'weekly' : 'monthly';
+        setDataLifecycle({
+          autoCleanupInterval: intervalStr,
+          maxTaskRecords: s.log_retention_count ?? 10000,
+          maxLogAgeDays: s.log_retention_days ?? 30,
+        });
+      }
+    }).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -404,7 +431,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         custom_primary_color: customColors.primary,
         custom_secondary_color: customColors.secondary,
         custom_background_color: customColors.background,
-      } as Partial<Settings>);
+      });
       onToast({ message: t('settingsSaved'), type: 'success' });
     } catch (e) {
       onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
@@ -452,7 +479,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         max_concurrent_syncs: performanceSettings.maxConcurrentSyncs,
         sync_timeout_minutes: performanceSettings.syncTimeoutMinutes,
         max_retry_attempts: performanceSettings.maxRetryAttempts,
-      } as Partial<Settings>);
+      });
       onToast({ message: t('settingsSaved'), type: 'success' });
     } catch (e) {
       onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
