@@ -19,8 +19,8 @@
     Skip frontend and cargo build steps (use when builds were done separately).
 .EXAMPLE
     .\scripts\build-release.ps1
-    .\scripts\build-release.ps1 -Version "0.2.0" -Port 3000
-    .\scripts\build-release.ps1 -Version "0.2.0" -SkipInstaller
+    .\scripts\build-release.ps1 -Version "0.3.0" -Port 3000
+    .\scripts\build-release.ps1 -Version "0.3.0" -SkipInstaller
     .\scripts\build-release.ps1 -SkipBuild
 #>
 param(
@@ -36,7 +36,9 @@ $root = Resolve-Path "$PSScriptRoot/.."
 
 # Read version from Cargo.toml if not explicitly provided
 if (-not $Version) {
-    $defaultVersion = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages | Where-Object { $_.name -eq "repoharbor-server" } | Select-Object -ExpandProperty version
+    try {
+        $defaultVersion = (cargo metadata --no-deps --format-version 1 2>$null | ConvertFrom-Json).packages | Where-Object { $_.name -eq "repoharbor-server" } | Select-Object -ExpandProperty version
+    } catch { $defaultVersion = $null }
     if (-not $defaultVersion) { $defaultVersion = "0.3.0" }
     [string]$Version = $defaultVersion
 }

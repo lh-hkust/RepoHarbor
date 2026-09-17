@@ -17,9 +17,9 @@
 
 三种制品选择：
 
-- `repoharbor-v0.2.0-windows-x64-setup.exe` — 安装向导，含快捷方式、协议关联、开机自启动
-- `repoharbor-v0.2.0-windows-x64-portable.exe` — 单文件可执行，双击即用
-- `repoharbor-v0.2.0-windows-x64-portable.zip` — ZIP 压缩包，含启动脚本
+- `repoharbor-v0.3.0-windows-x64-setup.exe` — 安装向导，含快捷方式、协议关联、开机自启动
+- `repoharbor-v0.3.0-windows-x64-portable.exe` — 单文件可执行，双击即用
+- `repoharbor-v0.3.0-windows-x64-portable.zip` — ZIP 压缩包，含启动脚本
 
 **安装版：** 运行 setup.exe 按向导安装。安装器自动检测全新/升级模式，升级时复用上次路径。安装前检测 8427 端口冲突，完成后可选"立即运行"和"查看说明"。无需管理员权限。
 **便携版：** 解压 ZIP 运行 `start.bat`，或直接运行便携版 `.exe`。
@@ -28,8 +28,8 @@
 
 两种制品选择：
 
-- `repoharbor-v0.2.0-linux-x64.tar.gz` — 压缩包，含二进制、启动脚本和 .desktop 桌面文件
-- `repoharbor-v0.2.0-linux-x64-portable.zip` — ZIP 压缩包，含二进制和启动脚本
+- `repoharbor-v0.3.0-linux-x64.tar.gz` — 压缩包，含二进制、启动脚本和 .desktop 桌面文件
+- `repoharbor-v0.3.0-linux-x64-portable.zip` — ZIP 压缩包，含二进制和启动脚本
 
 解压后运行 `./start.sh`。
 
