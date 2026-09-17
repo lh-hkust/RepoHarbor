@@ -38,6 +38,16 @@ export function Sidebar() {
   const isMediumOnly = isMediumScreen && !isSmallScreen;
   const isCollapsed = isMediumOnly && !expanded;
 
+  const groupedDocks = useMemo(() => {
+    const map = new Map<string, DockListItem[]>();
+    for (const d of docks) {
+      const key = d.group_name || '__ungrouped__';
+      if (!map.has(key)) map.set(key, []);
+      map.get(key)!.push(d);
+    }
+    return Array.from(map.entries());
+  }, [docks]);
+
   const handleToggleScheduler = async () => {
     if (!schedulerStatus) return;
     try {
@@ -162,18 +172,7 @@ export function Sidebar() {
                   </ListItem>
                 ))
               ) : (
-                (() => {
-                  const grouped = useMemo(() => {
-                    const map = new Map<string, DockListItem[]>();
-                    for (const d of docks) {
-                      const key = d.group_name || '__ungrouped__';
-                      if (!map.has(key)) map.set(key, []);
-                      map.get(key)!.push(d);
-                    }
-                    return Array.from(map.entries());
-                  }, [docks]);
-
-                  return grouped.map(([groupKey, groupDocks]) => {
+                groupedDocks.map(([groupKey, groupDocks]) => {
                     const isUngrouped = groupKey === '__ungrouped__';
                     const groupName = isUngrouped ? t('dockGroupUngrouped') : groupKey;
                     const isCollapsedGroup = collapsedGroups.has(groupKey);
@@ -223,8 +222,7 @@ export function Sidebar() {
                         </Collapse>
                       </Box>
                     );
-                  });
-                })()
+                  })
               )}
             </List>
           </Box>

@@ -13,6 +13,9 @@ pub struct Model {
     pub repo_created_at: Option<String>,
     pub repo_updated_at: Option<String>,
     pub created_at: String,
+    pub license: Option<String>,
+    pub description: Option<String>,
+    pub default_branch: Option<String>,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

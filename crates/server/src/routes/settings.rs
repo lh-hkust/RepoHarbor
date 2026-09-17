@@ -30,6 +30,16 @@ pub struct SettingsResponse {
     pub api_quota_threshold: u32,
     pub disk_space_threshold_gb: u64,
     pub default_landing_page: Option<String>,
+    pub custom_primary_color: Option<String>,
+    pub custom_secondary_color: Option<String>,
+    pub custom_background_color: Option<String>,
+    pub max_concurrent_syncs: Option<i64>,
+    pub sync_timeout_minutes: Option<i64>,
+    pub max_retry_attempts: Option<i64>,
+    pub notif_sync_events: Option<bool>,
+    pub notif_disk_warnings: Option<bool>,
+    pub notif_auth_events: Option<bool>,
+    pub notif_email_digest: Option<bool>,
 }
 
 pub async fn get_settings(
@@ -62,6 +72,16 @@ pub async fn get_settings(
         api_quota_threshold: s.api_quota_threshold,
         disk_space_threshold_gb: s.disk_space_threshold_gb,
         default_landing_page: s.default_landing_page,
+        custom_primary_color: s.custom_primary_color,
+        custom_secondary_color: s.custom_secondary_color,
+        custom_background_color: s.custom_background_color,
+        max_concurrent_syncs: s.max_concurrent_syncs,
+        sync_timeout_minutes: s.sync_timeout_minutes,
+        max_retry_attempts: s.max_retry_attempts,
+        notif_sync_events: s.notif_sync_events,
+        notif_disk_warnings: s.notif_disk_warnings,
+        notif_auth_events: s.notif_auth_events,
+        notif_email_digest: s.notif_email_digest,
     }))
 }
 
@@ -89,6 +109,16 @@ pub struct UpdateSettingsBody {
     pub api_quota_threshold: Option<u32>,
     pub disk_space_threshold_gb: Option<u64>,
     pub default_landing_page: Option<String>,
+    pub custom_primary_color: Option<String>,
+    pub custom_secondary_color: Option<String>,
+    pub custom_background_color: Option<String>,
+    pub max_concurrent_syncs: Option<i64>,
+    pub sync_timeout_minutes: Option<i64>,
+    pub max_retry_attempts: Option<i64>,
+    pub notif_sync_events: Option<bool>,
+    pub notif_disk_warnings: Option<bool>,
+    pub notif_auth_events: Option<bool>,
+    pub notif_email_digest: Option<bool>,
 }
 
 pub async fn update_settings(
@@ -214,6 +244,63 @@ pub async fn update_settings(
             ));
         }
         state.settings_repo.set("default_landing_page", &v).await?;
+    }
+    if let Some(v) = body.custom_primary_color {
+        state.settings_repo.set("custom_primary_color", &v).await?;
+    }
+    if let Some(v) = body.custom_secondary_color {
+        state
+            .settings_repo
+            .set("custom_secondary_color", &v)
+            .await?;
+    }
+    if let Some(v) = body.custom_background_color {
+        state
+            .settings_repo
+            .set("custom_background_color", &v)
+            .await?;
+    }
+    if let Some(v) = body.max_concurrent_syncs {
+        state
+            .settings_repo
+            .set("max_concurrent_syncs", &v.to_string())
+            .await?;
+    }
+    if let Some(v) = body.sync_timeout_minutes {
+        state
+            .settings_repo
+            .set("sync_timeout_minutes", &v.to_string())
+            .await?;
+    }
+    if let Some(v) = body.max_retry_attempts {
+        state
+            .settings_repo
+            .set("max_retry_attempts", &v.to_string())
+            .await?;
+    }
+    if let Some(v) = body.notif_sync_events {
+        state
+            .settings_repo
+            .set("notif_sync_events", &v.to_string())
+            .await?;
+    }
+    if let Some(v) = body.notif_disk_warnings {
+        state
+            .settings_repo
+            .set("notif_disk_warnings", &v.to_string())
+            .await?;
+    }
+    if let Some(v) = body.notif_auth_events {
+        state
+            .settings_repo
+            .set("notif_auth_events", &v.to_string())
+            .await?;
+    }
+    if let Some(v) = body.notif_email_digest {
+        state
+            .settings_repo
+            .set("notif_email_digest", &v.to_string())
+            .await?;
     }
     let all = state.settings_repo.get_all().await?;
     {

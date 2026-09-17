@@ -225,3 +225,114 @@ fn test_future_last_synced_does_not_sync() {
         "last_synced in the future means now - last < duration, should not sync"
     );
 }
+
+// --- Named-schedule format tests ---
+
+#[test]
+fn test_hourly_never_synced() {
+    let item = make_item(Some("hourly"), None);
+    let now = Utc::now();
+    assert!(should_sync_now(&item, now));
+}
+
+#[test]
+fn test_hourly_within_window() {
+    let now = Utc::now();
+    let last_synced = now - Duration::minutes(30);
+    let item = make_item(Some("hourly"), Some(last_synced));
+    assert!(!should_sync_now(&item, now));
+}
+
+#[test]
+fn test_hourly_beyond_window() {
+    let now = Utc::now();
+    let last_synced = now - Duration::hours(2);
+    let item = make_item(Some("hourly"), Some(last_synced));
+    assert!(should_sync_now(&item, now));
+}
+
+#[test]
+fn test_hourly_at_boundary() {
+    let now = Utc::now();
+    let last_synced = now - Duration::hours(1);
+    let item = make_item(Some("hourly"), Some(last_synced));
+    assert!(should_sync_now(&item, now));
+}
+
+#[test]
+fn test_daily_with_time_never_synced() {
+    let item = make_item(Some("daily:14:00"), None);
+    let now = Utc::now();
+    assert!(should_sync_now(&item, now));
+}
+
+#[test]
+fn test_daily_with_time_within_window() {
+    let now = Utc::now();
+    let last_synced = now - Duration::hours(12);
+    let item = make_item(Some("daily:14:00"), Some(last_synced));
+    assert!(!should_sync_now(&item, now));
+}
+
+#[test]
+fn test_daily_with_time_beyond_window() {
+    let now = Utc::now();
+    let last_synced = now - Duration::hours(25);
+    let item = make_item(Some("daily:14:00"), Some(last_synced));
+    assert!(should_sync_now(&item, now));
+}
+
+#[test]
+fn test_daily_bare_within_window() {
+    let now = Utc::now();
+    let last_synced = now - Duration::hours(12);
+    let item = make_item(Some("daily"), Some(last_synced));
+    assert!(!should_sync_now(&item, now));
+}
+
+#[test]
+fn test_daily_bare_beyond_window() {
+    let now = Utc::now();
+    let last_synced = now - Duration::hours(25);
+    let item = make_item(Some("daily"), Some(last_synced));
+    assert!(should_sync_now(&item, now));
+}
+
+#[test]
+fn test_weekly_with_day_and_time_never_synced() {
+    let item = make_item(Some("weekly:1:14:00"), None);
+    let now = Utc::now();
+    assert!(should_sync_now(&item, now));
+}
+
+#[test]
+fn test_weekly_with_day_and_time_within_window() {
+    let now = Utc::now();
+    let last_synced = now - Duration::days(3);
+    let item = make_item(Some("weekly:1:14:00"), Some(last_synced));
+    assert!(!should_sync_now(&item, now));
+}
+
+#[test]
+fn test_weekly_with_day_and_time_beyond_window() {
+    let now = Utc::now();
+    let last_synced = now - Duration::days(8);
+    let item = make_item(Some("weekly:1:14:00"), Some(last_synced));
+    assert!(should_sync_now(&item, now));
+}
+
+#[test]
+fn test_weekly_bare_within_window() {
+    let now = Utc::now();
+    let last_synced = now - Duration::days(3);
+    let item = make_item(Some("weekly"), Some(last_synced));
+    assert!(!should_sync_now(&item, now));
+}
+
+#[test]
+fn test_weekly_bare_beyond_window() {
+    let now = Utc::now();
+    let last_synced = now - Duration::days(8);
+    let item = make_item(Some("weekly"), Some(last_synced));
+    assert!(should_sync_now(&item, now));
+}

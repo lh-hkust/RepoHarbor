@@ -52,6 +52,9 @@ fn entity_to_git_repo(m: git_repository::Model) -> GitRepository {
         repo_created_at: m.repo_created_at.as_deref().map(parse_created_at),
         repo_updated_at: m.repo_updated_at.as_deref().map(parse_created_at),
         created_at: parse_created_at(&m.created_at),
+        license: m.license,
+        description: m.description,
+        default_branch: m.default_branch,
     }
 }
 
@@ -78,6 +81,9 @@ impl GitRepoRepository for GitRepoRepo {
             repo_created_at: Set(None),
             repo_updated_at: Set(None),
             created_at: Set(now),
+            license: Set(None),
+            description: Set(None),
+            default_branch: Set(None),
         };
         git_repository::Entity::insert(active)
             .exec(&self.db)

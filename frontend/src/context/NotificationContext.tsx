@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, useCallback, useEffect, useRef, type ReactNode } from 'react';
+import { api } from '../api';
 
 export type NotificationType =
   | 'sync_started'
@@ -137,6 +138,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   const [notificationSettings, setNotificationSettings] = useState<NotificationSettings>(defaultSettings);
   const [filter, setFilter] = useState<NotificationFilter>('all');
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const settingsSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     const stored = loadFromStorage();
@@ -145,10 +147,34 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     }
     const storedSettings = loadSettingsFromStorage();
     setNotificationSettings(storedSettings);
+    api.getSettings().then(s => {
+      setNotificationSettings({
+        showSyncEvents: s.notif_sync_events ?? storedSettings.showSyncEvents,
+        showDiskWarnings: s.notif_disk_warnings ?? storedSettings.showDiskWarnings,
+        showAuthEvents: s.notif_auth_events ?? storedSettings.showAuthEvents,
+        emailDigest: s.notif_email_digest ?? storedSettings.emailDigest,
+      });
+    }).catch(() => {});
   }, []);
 
   useEffect(() => {
     saveSettingsToStorage(notificationSettings);
+    if (settingsSaveTimer.current) {
+      clearTimeout(settingsSaveTimer.current);
+    }
+    settingsSaveTimer.current = setTimeout(() => {
+      api.updateSettings({
+        notif_sync_events: notificationSettings.showSyncEvents,
+        notif_disk_warnings: notificationSettings.showDiskWarnings,
+        notif_auth_events: notificationSettings.showAuthEvents,
+        notif_email_digest: notificationSettings.emailDigest,
+      }).catch(() => {});
+    }, DEBOUNCE_MS);
+    return () => {
+      if (settingsSaveTimer.current) {
+        clearTimeout(settingsSaveTimer.current);
+      }
+    };
   }, [notificationSettings]);
 
   useEffect(() => {

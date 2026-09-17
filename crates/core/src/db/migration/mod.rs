@@ -12,6 +12,7 @@ pub mod m20260912_storage_stats_cache;
 pub mod m20260913_add_repo_name;
 pub mod m20260914_dock_group;
 pub mod m20260915_sync_item_priority;
+pub mod m20260916_repo_detail;
 
 pub use m20250902_initial::M20250902Initial;
 pub use m20250904_dirty::M20250904Dirty;
@@ -25,6 +26,7 @@ pub use m20260912_storage_stats_cache::M20260912StorageStatsCache;
 pub use m20260913_add_repo_name::M20260913AddRepoName;
 pub use m20260914_dock_group::M20260914DockGroup;
 pub use m20260915_sync_item_priority::M20260915SyncItemPriority;
+pub use m20260916_repo_detail::M20260916RepoDetail;
 
 use sea_orm_migration::prelude::*;
 
@@ -45,6 +47,7 @@ impl MigratorTrait for Migrator {
             Box::new(M20260913AddRepoName),
             Box::new(M20260914DockGroup),
             Box::new(M20260915SyncItemPriority),
+            Box::new(M20260916RepoDetail),
         ]
     }
 }
