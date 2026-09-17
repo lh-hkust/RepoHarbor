@@ -100,7 +100,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Sync item modify/delete guidance with move_files parameter
 - Naming strategy validation with path separator normalization
 
-## [0.1.0] - 2026-07-15
+## [0.1.0] - 2026-08-14
 
 ### Added
 
@@ -116,7 +116,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Repository design document and Git conventions guide
 - OpenSpec change workflow for core sync engine
 
-[Unreleased]: https://github.com/l00511986/RepoHarbor/compare/v0.3.0...HEAD
-[0.3.0]: https://github.com/l00511986/RepoHarbor/releases/tag/v0.3.0
-[0.2.0]: https://github.com/l00511986/RepoHarbor/releases/tag/v0.2.0
-[0.1.0]: https://github.com/l00511986/RepoHarbor/releases/tag/v0.1.0
+[Unreleased]: https://codehub-dg-g.huawei.com/l00511986/RepoHarbor/compare/v0.3.0...HEAD
+[0.3.0]: https://codehub-dg-g.huawei.com/l00511986/RepoHarbor/compare/v0.2.0...v0.3.0
+[0.2.0]: https://codehub-dg-g.huawei.com/l00511986/RepoHarbor/compare/v0.1.0...v0.2.0
+[0.1.0]: https://codehub-dg-g.huawei.com/l00511986/RepoHarbor/releases/tag/v0.1.0
