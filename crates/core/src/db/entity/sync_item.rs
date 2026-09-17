@@ -28,6 +28,7 @@ pub struct Model {
     pub dirty_old_path: Option<String>,
     pub storage_size: i64,
     pub paused: bool,
+    pub priority: i32,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

@@ -2,17 +2,29 @@ import type {
   Dock, GitRepository, SyncItem, SyncTask, Settings,
   TaskSubmitResponse, TaskEvent, DirEntry, ValidateResponse,
   Release, SchedulerStatus, TaskListResponse, LogsStats,
-  ChecksumAction, DockEditPreview, DockUpdateResponse,
+  ChecksumAction, DockEditPreview, DockUpdateResponse, DockPatch,
   ClassifyResponse, ConfigPreviewResult, LogCleanupFilter,
   PlatformQuota, Platform,
   StorageStats, StorageAnalysisResponse,
   StorageOverview, StorageTrendPoint, StorageByPlatformItem, StorageTopRepoItem,
   DockListItem, RepositoryListItem, ItemPatch,
   DiskUsageResponse, DeletePreview,
+  DockDeletionPreview, ItemDeletionPreview,
   DashboardSummary,
 } from './domain';
 
 const BASE = '/api';
+
+export class ApiRequestError extends Error {
+  constructor(
+    message: string,
+    public readonly errorCategory?: string,
+    public readonly status?: number,
+  ) {
+    super(message);
+    this.name = 'ApiRequestError';
+  }
+}
 
 async function req<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
@@ -20,8 +32,14 @@ async function req<T>(path: string, options?: RequestInit): Promise<T> {
     ...options,
   });
   if (!res.ok) {
-    const err = await res.json().catch(() => ({ error: res.statusText, category: 'unknown' }));
-    throw new Error(err.error || res.statusText);
+    const err = await res
+      .json()
+      .catch(() => ({ error: res.statusText, error_category: undefined }));
+    throw new ApiRequestError(
+      err.error || res.statusText,
+      err.error_category,
+      res.status,
+    );
   }
   return res.json();
 }
@@ -40,13 +58,15 @@ export const api = {
   createDock: (name: string, root_path: string, naming_strategy?: string) =>
     req<Dock>('/docks', { method: 'POST', body: JSON.stringify({ name, root_path, naming_strategy }) }),
   getDock: (id: string) => req<Dock>(`/docks/${id}`),
-  updateDock: (id: string, patch: any) => req<DockUpdateResponse>(`/docks/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  updateDock: (id: string, patch: DockPatch) => req<DockUpdateResponse>(`/docks/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   dockEditPreview: (id: string, root_path?: string, naming_strategy?: string) =>
     req<DockEditPreview>(`/docks/${id}/edit-preview`, { method: 'POST', body: JSON.stringify({ root_path, naming_strategy }) }),
   deleteDock: (id: string, deleteFiles?: boolean) =>
     req(`/docks/${id}?${deleteFiles ? 'delete_files=true' : ''}`, { method: 'DELETE' }),
   dockDeletionPreview: (id: string) =>
-    req<any>(`/docks/${id}/deletion-preview`),
+    req<DockDeletionPreview>(`/docks/${id}/deletion-preview`),
+  getDockOverlaps: (id: string) =>
+    req<{ dock_id: string; dock_name: string; dock_path: string; relation: string }[]>(`/docks/${id}/overlaps`),
 
   // Repositories
   listRepositories: (dockId?: string, params?: { sort_by?: string; sort_order?: string; size_min?: number; size_max?: number }) => {
@@ -93,10 +113,10 @@ export const api = {
   deleteSyncItem: (id: string, deleteFiles?: boolean) =>
     req(`/sync-items/${id}?${deleteFiles ? 'delete_files=true' : ''}`, { method: 'DELETE' }),
   itemDeletionPreview: (id: string) =>
-    req<any>(`/sync-items/${id}/deletion-preview`),
+    req<ItemDeletionPreview>(`/sync-items/${id}/deletion-preview`),
   moveSyncItem: (id: string, target_dock_id: string, move_files: boolean) =>
     req(`/sync-items/${id}/move`, { method: 'POST', body: JSON.stringify({ target_dock_id, move_files }) }),
-  configPreviewSyncItem: (id: string, patch: Record<string, any>) =>
+  configPreviewSyncItem: (id: string, patch: Record<string, unknown>) =>
     req<ConfigPreviewResult>(`/sync-items/${id}/config-preview`, { method: 'POST', body: JSON.stringify(patch) }),
 
   // Sync Tasks
@@ -145,7 +165,9 @@ export const api = {
       try {
         const event = JSON.parse(e.data) as TaskEvent;
         onEvent(event);
-      } catch {}
+      } catch (err) {
+        if (import.meta.env.DEV) console.error('Failed to parse task event:', err);
+      }
     };
     if (onError) es.onerror = onError;
     return es;
@@ -159,7 +181,7 @@ export const api = {
 
   // Settings (unchanged)
   getSettings: () => req<Settings>('/settings'),
-  updateSettings: (settings: any) => req('/settings', { method: 'PUT', body: JSON.stringify(settings) }),
+  updateSettings: (settings: Partial<Settings>) => req('/settings', { method: 'PUT', body: JSON.stringify(settings) }),
   restartServer: () => req<{ status: string }>('/settings/restart', { method: 'POST' }),
 
   // Platform management
@@ -224,8 +246,14 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
     });
     if (!res.ok) {
-      const err = await res.json().catch(() => ({ error: res.statusText }));
-      throw new Error(err.error || res.statusText);
+      const err = await res
+        .json()
+        .catch(() => ({ error: res.statusText, error_category: undefined }));
+      throw new ApiRequestError(
+        err.error || res.statusText,
+        err.error_category,
+        res.status,
+      );
     }
   },
 
@@ -236,9 +264,9 @@ export const api = {
   },
 
   // Config (unchanged)
-  getConfig: () => req<any>('/config'),
+  getConfig: () => req<Record<string, unknown>>('/config'),
   importConfig: (json: string) => req('/config/import', { method: 'POST', body: JSON.stringify({ json }) }),
-  exportConfig: () => req<any>('/config/export'),
+  exportConfig: () => req<Record<string, unknown>>('/config/export'),
 
   getDashboardSummary: () => req<DashboardSummary>('/dashboard/summary'),
 };

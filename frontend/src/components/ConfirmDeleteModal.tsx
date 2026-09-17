@@ -6,20 +6,9 @@ import DialogActions from '@mui/material/DialogActions';
 import { Alert, Button, Typography, Box, FormControlLabel, Checkbox } from '@mui/material';
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
+import type { DockDeletionPreview, ItemDeletionPreview } from '../domain';
 
-interface Preview {
-  sync_items_count?: number;
-  task_records_count?: number;
-  has_running_tasks?: boolean;
-  has_running_task?: boolean;
-  running_item_ids?: string[];
-  root_path?: string;
-  local_path?: string;
-  local_path_exists?: boolean;
-  item_type?: string;
-  branch?: string;
-  dock_name?: string;
-}
+type Preview = DockDeletionPreview | ItemDeletionPreview;
 
 export function ConfirmDeleteModal({
   type,
@@ -44,8 +33,8 @@ export function ConfirmDeleteModal({
           ? await api.dockDeletionPreview(id)
           : await api.itemDeletionPreview(id);
         setPreview(data);
-        if (type === 'dock' && data.root_path) setDeleteFiles(true);
-        if (type === 'item' && data.local_path_exists) setDeleteFiles(true);
+        if (type === 'dock' && 'root_path' in data && data.root_path) setDeleteFiles(true);
+        if (type === 'item' && 'local_path_exists' in data && data.local_path_exists) setDeleteFiles(true);
       } catch {
         setPreview(null);
       } finally {
@@ -55,11 +44,20 @@ export function ConfirmDeleteModal({
     fetch();
   }, [id, type]);
 
-  const hasRunning = type === 'dock' ? preview?.has_running_tasks : preview?.has_running_task;
-  const taskCount = preview?.task_records_count ?? 0;
-  const itemCount = preview?.sync_items_count ?? 0;
-  const localPath = type === 'dock' ? preview?.root_path : preview?.local_path;
-  const localPathExists = type === 'dock' ? true : preview?.local_path_exists;
+  const hasRunning = type === 'dock'
+    ? (preview && 'has_running_tasks' in preview ? preview.has_running_tasks : false)
+    : (preview && 'has_running_task' in preview ? preview.has_running_task : false);
+  const taskCount = preview && 'task_records_count' in preview ? preview.task_records_count : 0;
+  const itemCount = preview && 'sync_items_count' in preview ? preview.sync_items_count : 0;
+  const localPath = type === 'dock'
+    ? (preview && 'root_path' in preview ? preview.root_path : undefined)
+    : (preview && 'local_path' in preview ? preview.local_path : undefined);
+  const localPathExists = type === 'dock'
+    ? true
+    : (preview && 'local_path_exists' in preview ? preview.local_path_exists : false);
+
+  const dockPreview = preview as DockDeletionPreview | null;
+  const itemPreview = preview as ItemDeletionPreview | null;
 
   return (
     <Dialog open={true} onClose={onClose} maxWidth="xs" fullWidth>
@@ -82,16 +80,16 @@ export function ConfirmDeleteModal({
           <>
             {type === 'dock' && (
               <Box sx={{ mb: 3 }}>
-                <Typography variant="body2" sx={{ fontWeight: 600 }}>{preview?.dock_name}</Typography>
-                <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{preview?.root_path}</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 600 }}>{dockPreview?.dock_name}</Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{dockPreview?.root_path}</Typography>
               </Box>
             )}
 
             {type === 'item' && (
               <Box sx={{ mb: 3 }}>
-                <Typography variant="body2" sx={{ fontWeight: 600 }}>{preview?.item_type} / {preview?.branch}</Typography>
-                {preview?.local_path && (
-                  <Typography variant="body2" color="text.secondary" sx={{ mt: 1, wordBreak: 'break-all' }}>{preview.local_path}</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 600 }}>{itemPreview?.item_type} / {itemPreview?.branch}</Typography>
+                {itemPreview?.local_path && (
+                  <Typography variant="body2" color="text.secondary" sx={{ mt: 1, wordBreak: 'break-all' }}>{itemPreview.local_path}</Typography>
                 )}
               </Box>
             )}

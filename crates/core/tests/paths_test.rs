@@ -13,6 +13,7 @@ fn make_dock() -> Dock {
         scheduler_enabled: true,
         path_size: None,
         path_files_count: None,
+        group_name: None,
         created_at: Utc::now(),
     }
 }
@@ -55,6 +56,7 @@ fn make_item(item_type: &str) -> SyncItem {
         dirty_old_path: None,
         storage_size: 0,
         paused: false,
+        priority: 0,
     }
 }
 

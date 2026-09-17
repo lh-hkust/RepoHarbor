@@ -6,16 +6,19 @@
 |------|------------|------|---------|
 | `validation` | 400 | Invalid input or path | Check request parameters and path format |
 | `not_found` | 404 | Resource not found | Verify the ID is correct |
+| `forbidden` | 403 | Access forbidden | Check user permissions |
 | `conflict` | 409 | Conflict | Wait for the in-progress sync to complete |
-| `network` | 502 | Git network error | Check network connection and proxy settings |
 | `auth` | 401 | Authentication failed | Check Git credentials (SSH keys or token) |
+| `network` | 502 | Git network error | Check network connection and proxy settings |
 | `git_error` | 502 | Git operation failed | Check `cargo run` terminal output |
 | `api_rate_limit` | 429 | GitHub API rate limit | Wait for the limit to reset or use a token |
+| `quota` | 507 | Insufficient disk space | Free up disk space and retry |
+| `server` | 500 | Internal server error | Check server logs for details |
 | `database` | 500 | Database error | Check disk space and database file |
 
-## Sync Anomalies
+## Sync Exceptions
 
-The following anomalies may be detected during sync:
+The following exceptions may be detected during sync:
 
 | Type | Description | Action |
 |------|------|---------|
@@ -23,7 +26,7 @@ The following anomalies may be detected during sync:
 | `LicenseTypeChange` | LICENSE file type changed | Confirm whether the license change is expected |
 | `SourceUnavailable` | Source repository unreachable | Check network and whether the repository exists |
 
-If anomalies are present, the preview task completes with anomaly details, pushed via the `task_completed` SSE event. The user can review and decide whether to proceed.
+If exceptions are present, the preview task completes with exception details, pushed via the `task_completed` SSE event. The user can review and decide whether to proceed.
 
 ## Common Issues
 

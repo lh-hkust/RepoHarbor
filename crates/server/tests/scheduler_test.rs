@@ -13,6 +13,7 @@ use repoharbor_core::repository::{
     StorageStatsCacheRepository, SyncItemRepository, SyncTaskRepository,
 };
 use repoharbor_core::task_manager::{InMemoryTaskManager, TaskManager};
+use repoharbor_server::event_broadcaster::EventBroadcaster;
 use repoharbor_server::scheduler_loop::scheduler_tick;
 use repoharbor_server::state::AppState;
 use sea_orm::{ConnectionTrait, Database};
@@ -179,6 +180,7 @@ async fn test_scheduler_tick_cleanup_error_leaves_last_log_cleanup_unchanged() {
         },
         platform_token_repo,
         gitlab_instances: vec![],
+        event_broadcaster: EventBroadcaster::new(100),
     });
 
     assert!(state.last_log_cleanup.lock().unwrap().is_none());

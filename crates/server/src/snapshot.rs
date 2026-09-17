@@ -146,7 +146,10 @@ pub async fn collect_snapshot(state: &AppState) {
         tracing::warn!("snapshot: failed to cleanup old snapshots: {}", e);
     }
 
-    *state.last_snapshot_at.lock().unwrap() = Some(std::time::Instant::now());
+    *state
+        .last_snapshot_at
+        .lock()
+        .unwrap_or_else(|e| e.into_inner()) = Some(std::time::Instant::now());
 }
 
 async fn try_collect_snapshot(state: &AppState) {

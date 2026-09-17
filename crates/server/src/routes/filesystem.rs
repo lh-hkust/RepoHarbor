@@ -41,6 +41,42 @@ async fn validate_path(
     Ok(validated_path)
 }
 
+async fn validate_system_path(state: &AppState, raw_path: &str) -> Result<(), ApiError> {
+    if raw_path.is_empty() {
+        return Err(ApiError::BadRequest("Path cannot be empty".into()));
+    }
+    let path = std::path::Path::new(raw_path);
+    if !path.is_absolute() {
+        return Err(ApiError::BadRequest("Path must be absolute".into()));
+    }
+
+    let roots = state
+        .config_repo
+        .list_root_directories()
+        .await
+        .map_err(|e| ApiError::Internal(format!("Failed to list root directories: {}", e)))?;
+    let docks = state
+        .dock_repo
+        .list()
+        .await
+        .map_err(|e| ApiError::Internal(format!("Failed to list docks: {}", e)))?;
+
+    let is_allowed = roots
+        .iter()
+        .any(|r| is_path_descendant(path, std::path::Path::new(&r.path)))
+        || docks
+            .iter()
+            .any(|d| is_path_descendant(path, std::path::Path::new(&d.root_path)));
+
+    if !is_allowed {
+        return Err(ApiError::Forbidden(
+            "Path is outside allowed root directories".into(),
+        ));
+    }
+
+    Ok(())
+}
+
 #[derive(Deserialize)]
 pub struct BrowseQuery {
     pub path: String,
@@ -182,8 +218,10 @@ pub struct SystemBrowseQuery {
 }
 
 pub async fn system_browse(
+    State(state): State<Arc<AppState>>,
     Query(q): Query<SystemBrowseQuery>,
 ) -> Result<Json<Vec<DirEntry>>, ApiError> {
+    validate_system_path(&state, &q.path).await?;
     let path = std::path::Path::new(&q.path);
     if !path.is_absolute() {
         return Err(ApiError::BadRequest("Path must be absolute".into()));
@@ -218,8 +256,10 @@ pub struct SystemValidateBody {
 }
 
 pub async fn system_validate(
+    State(state): State<Arc<AppState>>,
     Json(body): Json<SystemValidateBody>,
 ) -> Result<Json<ValidateResponse>, ApiError> {
+    validate_system_path(&state, &body.path).await?;
     let path = std::path::Path::new(&body.path);
     if !path.is_absolute() {
         return Err(ApiError::BadRequest("Path must be absolute".into()));
@@ -247,8 +287,10 @@ pub struct SystemCanonicalQuery {
 }
 
 pub async fn system_canonical(
+    State(state): State<Arc<AppState>>,
     Query(q): Query<SystemCanonicalQuery>,
 ) -> Result<Json<CanonicalResponse>, ApiError> {
+    validate_system_path(&state, &q.path).await?;
     let path = std::path::Path::new(&q.path);
     if !path.is_absolute() {
         return Err(ApiError::BadRequest("Path must be absolute".into()));
@@ -272,8 +314,10 @@ pub struct SystemMkdirBody {
 }
 
 pub async fn system_mkdir(
+    State(state): State<Arc<AppState>>,
     Json(body): Json<SystemMkdirBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    validate_system_path(&state, &body.path).await?;
     let path = std::path::Path::new(&body.path);
     if !path.is_absolute() {
         return Err(ApiError::BadRequest("Path must be absolute".into()));

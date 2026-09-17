@@ -2,6 +2,7 @@ use crate::routes::error::ApiError;
 use crate::state::AppState;
 use axum::{
     extract::{Path, Query, State},
+    http::HeaderMap,
     Json,
 };
 use repoharbor_core::models::{self, *};
@@ -9,7 +10,7 @@ use repoharbor_core::paths;
 use repoharbor_core::repository::{
     DockRepository, GitRepoRepository, SyncItemRepository, SyncTaskRepository,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 #[derive(Deserialize)]
@@ -17,6 +18,17 @@ pub struct CreateRepoRequest {
     pub url: String,
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct RepositoryDetail {
+    #[serde(flatten)]
+    pub repository: GitRepository,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub license: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub default_branch: Option<String>,
+}
 #[derive(Deserialize)]
 pub struct ListRepoQuery {
     pub dock_id: Option<String>,
@@ -98,18 +110,38 @@ pub async fn list_repositories(
 pub async fn get_repository(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
-) -> Result<Json<GitRepository>, ApiError> {
+) -> Result<Json<RepositoryDetail>, ApiError> {
     let db = &*state.git_repo;
-    Ok(Json(db.get(&id).await?.ok_or_else(|| {
-        ApiError::NotFound(format!("Repository {} not found", id))
-    })?))
+    let repo = db
+        .get(&id)
+        .await?
+        .ok_or_else(|| ApiError::NotFound(format!("Repository {} not found", id)))?;
+    Ok(Json(RepositoryDetail {
+        repository: repo,
+        license: None,
+        description: None,
+        default_branch: None,
+    }))
 }
 
 pub async fn delete_repository(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
     Query(q): Query<DeleteRepoQuery>,
+    headers: HeaderMap,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    if q.delete_files.unwrap_or(false) {
+        let confirmed = headers
+            .get("X-Confirm-Delete")
+            .and_then(|v| v.to_str().ok())
+            .map(|v| v == "true")
+            .unwrap_or(false);
+        if !confirmed {
+            return Err(ApiError::Forbidden(
+                "Confirmation header required for destructive operations".into(),
+            ));
+        }
+    }
     let sync_item_repo = &*state.sync_item_repo;
     let task_repo = &*state.sync_task_repo;
     let repo_db = &*state.git_repo;
