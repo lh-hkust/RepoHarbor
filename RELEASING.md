@@ -8,6 +8,7 @@ This document describes how to cut a release of RepoHarbor.
 - Node.js 20+ and npm
 - Inno Setup 6 (Windows builds only)
 - Git
+- `jq` (used by CI for version extraction)
 
 ## Release Process
 
@@ -22,9 +23,12 @@ Determine the new version number based on [Semantic Versioning](https://semver.o
 The version is managed centrally in the workspace `Cargo.toml` under `[workspace.package]`. All crates inherit from it via `version.workspace = true`.
 
 ```bash
-# Update version in workspace Cargo.toml [workspace.package] section
-# Then propagate to all crates:
-cargo set-version --workspace 0.3.0
+# Edit the version in the root Cargo.toml:
+# [workspace.package]
+# version = "0.3.0"  ← change this line
+
+# Then regenerate Cargo.lock:
+cargo build --release
 
 # Update frontend version to match:
 # Edit frontend/package.json "version" field
@@ -62,12 +66,13 @@ Pushing a tag `vX.Y.Z` triggers the `Build Release Artifacts` workflow (`.github
    - Installs Inno Setup via Chocolatey
    - Runs `scripts/build-release.ps1 -Version X.Y.Z`
    - Produces portable ZIP + Inno Setup installer EXE
+   - Generates SHA256SUMS.txt for its artifacts
 3. **Build Linux** (ubuntu-latest):
    - Runs `scripts/build-release.sh --version X.Y.Z`
    - Produces tar.gz + zip archives
+   - Generates SHA256SUMS.txt for its artifacts
 4. **Release** (ubuntu-latest, only on tag push):
-   - Downloads all artifacts
-   - Generates SHA256 checksums (`SHA256SUMS.txt`)
+   - Downloads all artifacts (including SHA256SUMS.txt from each build job)
    - Creates a GitHub Release with auto-generated release notes
 
 ### 6. Verify Release

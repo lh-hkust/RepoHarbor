@@ -11,6 +11,8 @@ env:
 
 jobs:
   test:
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -63,6 +65,8 @@ jobs:
 
   build-windows:
     needs: test
+    permissions:
+      contents: read
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -95,7 +99,6 @@ jobs:
       - name: Install Inno Setup
         run: |
           choco install innosetup -y --no-progress
-          echo "C:\Program Files (x86)\Inno Setup 6" >> $env:GITHUB_PATH
 
       - name: Determine version
         id: version
@@ -112,12 +115,6 @@ jobs:
         run: .\scripts\build-release.ps1 -Version "${{ steps.version.outputs.version }}"
         shell: pwsh
 
-      - name: Generate SHA256 checksums
-        shell: bash
-        run: |
-          cd dist
-          sha256sum * > SHA256SUMS.txt
-
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -127,6 +124,8 @@ jobs:
 
   build-linux:
     needs: test
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -172,12 +171,6 @@ jobs:
           chmod +x scripts/build-release.sh
           ./scripts/build-release.sh --version ${{ steps.version.outputs.version }}
 
-      - name: Generate SHA256 checksums
-        shell: bash
-        run: |
-          cd dist
-          sha256sum * > SHA256SUMS.txt
-
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -191,6 +184,7 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     permissions:
       contents: write
+      pull-requests: write
     steps:
       - uses: actions/download-artifact@v4
         with:
