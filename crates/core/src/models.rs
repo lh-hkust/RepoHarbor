@@ -80,6 +80,7 @@ pub struct Dock {
     pub scheduler_enabled: bool,
     pub path_size: Option<i64>,
     pub path_files_count: Option<i64>,
+    pub group_name: Option<String>,
     pub created_at: DateTime<Utc>,
 }
 
@@ -94,6 +95,7 @@ pub struct DockListItem {
     pub scheduler_enabled: bool,
     pub created_at: DateTime<Utc>,
     pub total_size: i64,
+    pub group_name: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -107,6 +109,8 @@ pub struct DockPatch {
     pub default_sync_frequency: Option<Option<String>>,
     pub scheduler_enabled: Option<bool>,
     pub move_files: Option<bool>,
+    #[serde(default, with = "double_option")]
+    pub group_name: Option<Option<String>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -239,6 +243,7 @@ pub struct SyncItem {
     pub dirty_old_path: Option<String>,
     pub storage_size: i64,
     pub paused: bool,
+    pub priority: i32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -308,6 +313,63 @@ fn default_disk_space_threshold_gb() -> u64 {
 }
 fn default_runtime_config_retention_days() -> u32 {
     14
+}
+
+impl Settings {
+    pub fn from_map(map: &std::collections::HashMap<String, String>) -> Self {
+        Settings {
+            default_proxy: map.get("default_proxy").cloned(),
+            cache_ttl_days: map
+                .get("cache_ttl_days")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(7),
+            db_path: map.get("db_path").cloned(),
+            pause_timeout_hours: map
+                .get("pause_timeout_hours")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(24),
+            git_path: map.get("git_path").cloned(),
+            theme: map.get("theme").cloned(),
+            llm_api_key: map.get("llm_api_key").cloned(),
+            llm_model: map.get("llm_model").cloned(),
+            llm_endpoint: map.get("llm_endpoint").cloned(),
+            llm_api_format: map.get("llm_api_format").cloned(),
+            language: map.get("language").cloned(),
+            font_size: map.get("font_size").cloned(),
+            log_retention_days: map
+                .get("log_retention_days")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(30),
+            log_retention_count: map
+                .get("log_retention_count")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(1000),
+            log_auto_cleanup_interval: map
+                .get("log_auto_cleanup_interval")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(300),
+            wizard_completed: map.get("wizard_completed").cloned(),
+            scheduled_checksum_action: map
+                .get("scheduled_checksum_action")
+                .cloned()
+                .or_else(|| Some("skip_mismatched".to_string())),
+            listen_port: map.get("listen_port").and_then(|v| v.parse().ok()),
+            auto_start: map.get("auto_start").map(|v| v == "true"),
+            api_quota_threshold: map
+                .get("api_quota_threshold")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(5),
+            disk_space_threshold_gb: map
+                .get("disk_space_threshold_gb")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(1),
+            default_landing_page: map.get("default_landing_page").cloned(),
+            runtime_config_retention_days: map
+                .get("runtime_config_retention_days")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(14),
+        }
+    }
 }
 
 impl Default for Settings {
@@ -530,6 +592,7 @@ pub struct ItemPatch {
     pub local_path_override: Option<Option<String>>,
     pub sync_frequency: Option<String>,
     pub paused: Option<bool>,
+    pub priority: Option<i32>,
 }
 
 impl ItemPatch {

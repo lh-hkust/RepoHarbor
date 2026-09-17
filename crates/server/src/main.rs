@@ -3,7 +3,7 @@ use repoharbor_server::{routes, state::AppState};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
-use tower_http::cors::CorsLayer;
+use tower_http::cors::{AllowOrigin, CorsLayer};
 use tower_http::trace::TraceLayer;
 
 fn resolve_port(cli_port: Option<u16>, settings_port: Option<u16>) -> u16 {
@@ -134,10 +134,28 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .await;
     });
 
+    let cors = CorsLayer::new()
+        .allow_methods([
+            axum::http::Method::GET,
+            axum::http::Method::POST,
+            axum::http::Method::PUT,
+            axum::http::Method::DELETE,
+            axum::http::Method::PATCH,
+        ])
+        .allow_headers(tower_http::cors::Any)
+        .allow_origin(AllowOrigin::predicate(|origin, _| {
+            if let Ok(s) = origin.to_str() {
+                s.starts_with("http://localhost") || s.starts_with("http://127.0.0.1")
+            } else {
+                false
+            }
+        }));
+
     let app = routes::create_router(state.clone())
-        .layer(CorsLayer::permissive())
+        .layer(cors)
         .layer(TraceLayer::new_for_http());
-    let addr = format!("0.0.0.0:{}", port);
+    let bind_addr = std::env::var("REPOHARBOR_BIND").unwrap_or_else(|_| "127.0.0.1".to_string());
+    let addr = format!("{}:{}", bind_addr, port);
     tracing::info!("listening on {}", addr);
     let listener = {
         let mut last_err: Option<std::io::Error> = None;

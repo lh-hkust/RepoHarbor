@@ -2,6 +2,7 @@ use crate::routes::error::ApiError;
 use crate::state::AppState;
 use axum::{
     extract::{Path, Query, State},
+    http::HeaderMap,
     Json,
 };
 use repoharbor_core::models::*;
@@ -32,23 +33,6 @@ pub async fn create_dock(
         .unwrap_or_else(|| "{owner}/{repo}/{type}".to_string());
     let dock = db.create(&req.name, &req.root_path, &naming).await?;
 
-    let dock_id = dock.id.clone();
-    let root_path = dock.root_path.clone();
-    let dock_repo = state.dock_repo.clone();
-    tokio::spawn(async move {
-        let (files, size) = tokio::task::spawn_blocking(move || {
-            paths::count_files_and_size_unbounded(std::path::Path::new(&root_path))
-        })
-        .await
-        .unwrap_or((0, 0));
-        if let Err(e) = dock_repo
-            .update_path_size(&dock_id, size as i64, files as i64)
-            .await
-        {
-            tracing::warn!("Failed to update path_size for dock {}: {e}", dock_id);
-        }
-    });
-
     let needs_patch = req.default_proxy.is_some()
         || req.default_sync_frequency.is_some()
         || req.scheduler_enabled.is_some();
@@ -61,6 +45,7 @@ pub async fn create_dock(
             default_sync_frequency: req.default_sync_frequency.map(Some),
             scheduler_enabled: req.scheduler_enabled,
             move_files: None,
+            group_name: None,
         };
         return Ok(Json(db.update(&dock.id, patch).await?));
     }
@@ -96,6 +81,7 @@ pub async fn list_docks(
                 scheduler_enabled: dock.scheduler_enabled,
                 created_at: dock.created_at,
                 total_size,
+                group_name: dock.group_name,
             }
         })
         .collect();
@@ -190,8 +176,8 @@ pub async fn update_dock(
         for d in &all_docks {
             if d.id != id && d.root_path == new_root_path {
                 return Err(ApiError::Conflict(format!(
-                    "root_path '{}' is already used by another dock",
-                    new_root_path
+                    "Root path '{}' is already used by dock '{}'",
+                    new_root_path, d.name
                 )));
             }
         }
@@ -373,22 +359,11 @@ pub async fn update_dock(
     drop(lock_guard);
 
     if root_path_changed {
-        let dock_id = id.clone();
-        let new_path = new_root_path.clone();
-        let dock_repo = state.dock_repo.clone();
-        tokio::spawn(async move {
-            let (files, size) = tokio::task::spawn_blocking(move || {
-                paths::count_files_and_size_unbounded(std::path::Path::new(&new_path))
-            })
-            .await
-            .unwrap_or((0, 0));
-            if let Err(e) = dock_repo
-                .update_path_size(&dock_id, size as i64, files as i64)
-                .await
-            {
-                tracing::warn!("Failed to update path_size for dock {}: {e}", dock_id);
-            }
-        });
+        let sizes = state.sync_item_repo.get_dock_sizes().await?;
+        let total_size = *sizes.get(&id).unwrap_or(&0);
+        if let Err(e) = state.dock_repo.update_path_size(&id, total_size, 0).await {
+            tracing::warn!("Failed to update path_size for dock {}: {e}", id);
+        }
     }
 
     let items_failed = migration_errors.len();
@@ -553,7 +528,20 @@ pub async fn delete_dock(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
     Query(q): Query<DeleteDockQuery>,
+    headers: HeaderMap,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    if q.delete_files.unwrap_or(false) {
+        let confirmed = headers
+            .get("X-Confirm-Delete")
+            .and_then(|v| v.to_str().ok())
+            .map(|v| v == "true")
+            .unwrap_or(false);
+        if !confirmed {
+            return Err(ApiError::Forbidden(
+                "Confirmation header required for destructive operations".into(),
+            ));
+        }
+    }
     let dock_repo = &*state.dock_repo;
     let item_repo = &*state.sync_item_repo;
     let task_repo = &*state.sync_task_repo;
@@ -596,9 +584,33 @@ pub async fn delete_dock(
     DockRepository::delete(dock_repo, &id).await?;
 
     if q.delete_files.unwrap_or(false) {
+        let git_repo = &*state.git_repo;
+        let all_repos = GitRepoRepository::list(git_repo).await?;
+        let repo_map: std::collections::HashMap<String, GitRepository> =
+            all_repos.into_iter().map(|r| (r.id.clone(), r)).collect();
+
+        for item in &items {
+            if item.local_path_override.is_some() {
+                continue;
+            }
+            let repo = match repo_map.get(&item.repo_id) {
+                Some(r) => r,
+                None => continue,
+            };
+            let item_path = paths::resolve_dest_path(&dock, repo, item);
+            if item_path.exists() {
+                let _ = std::fs::remove_dir_all(&item_path);
+            }
+        }
+
         let root = std::path::Path::new(&dock.root_path);
         if root.exists() {
-            let _ = std::fs::remove_dir_all(root);
+            let is_empty = std::fs::read_dir(root)
+                .map(|mut it| it.next().is_none())
+                .unwrap_or(false);
+            if is_empty {
+                let _ = std::fs::remove_dir_all(root);
+            }
         }
     }
 
@@ -723,6 +735,7 @@ pub async fn add_repo_to_dock(
             dirty_old_path: None,
             storage_size: 0,
             paused: false,
+            priority: 0,
         });
     }
 
@@ -764,6 +777,54 @@ pub async fn add_repo_to_dock(
             .await;
     }
     Ok(Json(serde_json::json!({"status": "ok"})))
+}
+
+#[derive(Serialize)]
+pub struct DockOverlap {
+    pub dock_id: String,
+    pub dock_name: String,
+    pub dock_path: String,
+    pub relation: String,
+}
+
+pub async fn get_dock_overlaps(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> Result<Json<Vec<DockOverlap>>, ApiError> {
+    let dock_repo = &*state.dock_repo;
+    let dock = dock_repo
+        .get(&id)
+        .await?
+        .ok_or_else(|| ApiError::NotFound(format!("Dock {} not found", id)))?;
+
+    let all_docks = dock_repo.list().await?;
+    let dock_path = std::path::Path::new(&dock.root_path);
+
+    let mut overlaps = Vec::new();
+    for other in &all_docks {
+        if other.id == id {
+            continue;
+        }
+        let other_path = std::path::Path::new(&other.root_path);
+
+        if paths::is_path_descendant(dock_path, other_path) {
+            overlaps.push(DockOverlap {
+                dock_id: other.id.clone(),
+                dock_name: other.name.clone(),
+                dock_path: other.root_path.clone(),
+                relation: "parent".to_string(),
+            });
+        } else if paths::is_path_descendant(other_path, dock_path) {
+            overlaps.push(DockOverlap {
+                dock_id: other.id.clone(),
+                dock_name: other.name.clone(),
+                dock_path: other.root_path.clone(),
+                relation: "child".to_string(),
+            });
+        }
+    }
+
+    Ok(Json(overlaps))
 }
 
 pub async fn remove_repo_from_dock(

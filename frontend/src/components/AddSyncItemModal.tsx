@@ -60,6 +60,7 @@ export function AddSyncItemModal({
   const [excludePatterns, setExcludePatterns] = useState(editItem?.release_filter?.exclude_patterns.join('\n') || '');
   const [checksumProtection, setChecksumProtection] = useState(editItem?.release_filter?.checksum_protection ?? false);
   const [architectures, setArchitectures] = useState(editItem?.release_filter?.architectures?.join(', ') || '');
+  const [priority, setPriority] = useState(editItem?.priority ?? 0);
   const [classifyLoading, setClassifyLoading] = useState(false);
   const [classifyResult, setClassifyResult] = useState<ClassifyResponse | null>(null);
   const [classifyError, setClassifyError] = useState<string | null>(null);
@@ -103,6 +104,7 @@ export function AddSyncItemModal({
           if (subdirectory !== (editItem.source_path || '')) patch.source_path = subdirectory;
         }
         if (syncFrequency !== (editItem.sync_frequency || '')) patch.sync_frequency = syncFrequency || null;
+        if (priority !== (editItem.priority ?? 0)) patch.priority = priority;
         if (itemType === 'release') {
           const filter: ReleaseFilter = {
             platforms: platforms.split(',').map(s => s.trim()).filter(Boolean),
@@ -135,6 +137,9 @@ export function AddSyncItemModal({
         );
         if (syncFrequency) {
           await api.updateSyncItem(item.id, { sync_frequency: syncFrequency });
+        }
+        if (priority !== 0) {
+          await api.updateSyncItem(item.id, { priority });
         }
         if (itemType === 'release') {
           const filter: ReleaseFilter = {
@@ -363,6 +368,19 @@ export function AddSyncItemModal({
             <Typography variant="body2" sx={{ fontWeight: 500, mb: 0.5, display: 'block' }}>{t('syncFrequency')}</Typography>
             <TextField fullWidth placeholder={t('syncFrequencyPlaceholder')} value={syncFrequency} onChange={e => setSyncFrequency(e.target.value)} />
             <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>{t('syncFrequencyHint')}</Typography>
+          </Box>
+
+          <Box sx={{ mb: 2 }}>
+            <Typography variant="body2" sx={{ fontWeight: 500, mb: 0.5, display: 'block' }}>{t('priority')}</Typography>
+            <FormControl fullWidth>
+              <Select value={priority} onChange={e => setPriority(Number(e.target.value))}>
+                <MenuItem value={0}>{t('priorityNormal')}</MenuItem>
+                <MenuItem value={1}>{t('priorityHigh')}</MenuItem>
+                <MenuItem value={2}>{t('priorityMedium')}</MenuItem>
+                <MenuItem value={3}>{t('priorityLow')}</MenuItem>
+              </Select>
+            </FormControl>
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>{t('priorityHint')}</Typography>
           </Box>
         </DialogContent>
         <DialogActions>

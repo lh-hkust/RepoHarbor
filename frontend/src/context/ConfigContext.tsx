@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { createContext, useContext, useState, useEffect, useMemo, ReactNode } from 'react';
 import { api } from '../api';
 import type { DockListItem, RepositoryListItem, SyncItem, SyncTask, Settings, SchedulerStatus } from '../domain';
 import type { Lang, TranslationKey } from '../i18n';
@@ -122,24 +122,31 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
     }
   }, [settings?.font_size, setFontSize]);
 
+  const value = useMemo(() => ({
+    docks, repositories, syncItems, syncTasks, settings, schedulerStatus,
+    selectedRepo, selectedSyncItem,
+    setSelectedRepo: (id: string | null) => {
+      setSelectedRepo(id);
+      setSelectedSyncItem(null);
+      setSyncTasks([]);
+      if (id) refreshSyncItems(id);
+    },
+    setSelectedSyncItem: (id: string | null) => {
+      setSelectedSyncItem(id);
+      if (id) refreshSyncTasks(id);
+    },
+    refresh, refreshRepositories, refreshSyncItems, refreshSyncTasks, refreshScheduler,
+    updateSyncItemState,
+    lang, setLang, t,
+  }), [
+    docks, repositories, syncItems, syncTasks, settings, schedulerStatus,
+    selectedRepo, selectedSyncItem, lang, t,
+    refresh, refreshRepositories, refreshSyncItems, refreshSyncTasks,
+    refreshScheduler, updateSyncItemState, setLang,
+  ]);
+
   return (
-    <ConfigContext.Provider value={{
-      docks, repositories, syncItems, syncTasks, settings, schedulerStatus,
-      selectedRepo, selectedSyncItem,
-      setSelectedRepo: (id) => {
-        setSelectedRepo(id);
-        setSelectedSyncItem(null);
-        setSyncTasks([]);
-        if (id) refreshSyncItems(id);
-      },
-      setSelectedSyncItem: (id) => {
-        setSelectedSyncItem(id);
-        if (id) refreshSyncTasks(id);
-      },
-      refresh, refreshRepositories, refreshSyncItems, refreshSyncTasks, refreshScheduler,
-      updateSyncItemState,
-      lang, setLang, t,
-    }}>
+    <ConfigContext.Provider value={value}>
       {children}
     </ConfigContext.Provider>
   );

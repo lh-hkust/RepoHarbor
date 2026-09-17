@@ -267,110 +267,11 @@ Before creating any commit, verify:
 
 ## 5. AI Coding Agent Guidelines
 
-This section provides additional rules for AI coding agents (e.g., CodeAgent, Claude Code, Codex).
-
-### When to Commit
-
-- Commit after each logical unit of work is complete and passes checks
-- One commit per feature, fix, or refactor — don't bundle unrelated changes
-- Do NOT commit work-in-progress that doesn't compile or pass tests
-- Do NOT commit unless explicitly asked by the user
-
-### What to Commit
-
-- Stage specific files with `git add <file1> <file2>` — never `git add .` blindly
-- Always check `git status` and `git diff --staged` before committing
-- Exclude generated files: `target/`, `node_modules/`, `dist/`, `.env`
-- Exclude lock file changes that are unrelated to the current task
-
-### Commit Message Generation
-
-When writing commit messages:
-
-1. Determine the **type** from the change category (feat, fix, docs, etc.)
-2. Determine the **scope** from the affected path (core, server, frontend, etc.)
-3. Write the **subject** in imperative mood, lowercase, max 72 chars
-4. Write the **body** only if the "why" is not obvious from the subject
-5. Add `BREAKING CHANGE:` footer only if the change breaks backward compatibility
-6. Add issue references (`Closes #N`) only if issues exist
-
-### Branch Creation
-
-When creating a branch:
-
-1. Determine the type prefix from the change category
-2. Write a short kebab-case description (max 50 chars total)
-3. Create from `main`: `git checkout main && git pull && git checkout -b <branch>`
-4. Push with `-u`: `git push -u origin <branch>`
-
-### What NOT to Do
-
-- **Never** amend a commit that has been pushed to remote
-- **Never** force-push to `main`
-- **Never** rebase `main`
-- **Never** commit secrets, tokens, or credentials
-- **Never** use `--no-verify` to skip hooks unless explicitly asked
-- **Never** use `git add .` or `git add -A` — stage files explicitly
-- **Never** mix unrelated changes in a single commit
-- **Never** use merge commits — use squash merge via PR
-- **Never** write commit messages or code comments in languages other than English
-
-### PR Creation
-
-When creating a PR:
-
-1. PR title must follow conventional commit format (it becomes the squash commit message)
-2. PR body must include:
-   - **Summary:** 1-3 bullet points describing what changed
-   - **Testing:** how to verify the changes
-3. Request review if the change is non-trivial
-4. Address review feedback with new commits, not amendments
-
-### Conflict Resolution
-
-When resolving merge conflicts:
-
-1. Pull latest `main`: `git fetch origin && git rebase origin/main`
-2. Resolve conflicts manually, preserving both sides' intent
-3. Run pre-commit checks after resolution
-4. `git rebase --continue` to finish
-5. Force-push the feature branch (allowed for feature branches, never for `main`)
+See [AGENTS.md](../../AGENTS.md) for the full AI Agent guidelines.
 
 ---
 
 ## 6. Git Configuration
-
-### .gitignore (essential entries)
-
-```gitignore
-# Rust
-target/
-**/*.rs.bk
-
-# Node.js / Frontend
-node_modules/
-dist/
-*.local
-
-# Environment
-.env
-.env.*
-!.env.example
-
-# IDE
-.idea/
-.vscode/
-*.swp
-*.swo
-
-# OS
-.DS_Store
-Thumbs.db
-
-# Database
-*.db
-*.db-journal
-```
 
 ### Git Hooks (mandatory)
 
@@ -389,6 +290,8 @@ This configures `git config core.hooksPath .githooks` and activates:
   ^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\(.+\))?: .{1,72}
   ```
   Also rejects CJK (non-English) characters in commit messages.
+
+See [.gitignore](../../.gitignore) for the complete list of ignored files.
 
 ---
 
@@ -446,39 +349,3 @@ When updating README.md (English) or README.zh-CN.md (Chinese):
 - Ensure both files have the same structure (same sections, same number of links)
 - English README links to English docs (no suffix)
 - Chinese README links to Chinese docs (.zh-CN.md suffix)
-
----
-
-## 8. Quick Reference
-
-### Commit Message Template
-
-```
-<type>(<scope>): <imperative subject, lowercase, max 72 chars>
-
-<body explaining why, wrapped at 100 chars>
-
-<footer: BREAKING CHANGE: or Closes #N>
-```
-
-### Branch Name Template
-
-```
-<type>/<kebab-case-description-max-50-chars>
-```
-
-### Decision Tree: Which Type?
-
-```
-Is it a new feature?                    → feat
-Is it a bug fix?                        → fix
-Is it only documentation?               → docs
-Is it only formatting/whitespace?       → style
-Is it code restructuring (no new feat)? → refactor
-Is it a performance improvement?        → perf
-Is it adding/fixing tests?              → test
-Is it build/deps/config?                → build
-Is it CI pipeline?                      → ci
-Is it routine maintenance?             → chore
-Is it reverting a commit?               → revert
-```

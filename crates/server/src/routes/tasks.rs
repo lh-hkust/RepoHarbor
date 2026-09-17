@@ -107,7 +107,7 @@ pub async fn cleanup_logs(
         Ok(Json(serde_json::json!({ "deleted": deleted })))
     } else {
         let (retention_days, retention_count) = {
-            let settings = state.settings.read().unwrap();
+            let settings = state.settings.read().unwrap_or_else(|e| e.into_inner());
             (settings.log_retention_days, settings.log_retention_count)
         };
         let deleted = db

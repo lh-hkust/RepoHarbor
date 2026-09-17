@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Box, Typography, Select, MenuItem, TextField, Button, Alert, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, FormControl, InputLabel } from '@mui/material';
+import { Box, Typography, Select, MenuItem, TextField, Button, Alert, CircularProgress, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, FormControl, InputLabel } from '@mui/material';
+import DownloadIcon from '@mui/icons-material/Download';
+import { EmptyState } from './shared';
 import { api } from '../api';
 import { useConfig } from '../context/ConfigContext';
 import type { SyncTask } from '../domain';
@@ -11,6 +13,66 @@ import { SortableHeader } from './SortableHeader';
 import { ConfigSnapshotCell } from './ConfigSnapshotCell';
 
 const ERROR_CATEGORIES = ['', 'network', 'auth', 'not_found', 'git_error', 'api_rate_limit', 'disk_space', 'unknown'] as const;
+
+function escapeCsvValue(value: string): string {
+  if (value.includes(',') || value.includes('"') || value.includes('\n')) {
+    return `"${value.replace(/"/g, '""')}"`;
+  }
+  return value;
+}
+
+function getExportTimestamp(): string {
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
+}
+
+function exportToCsv(tasks: SyncTask[], filename: string) {
+  const headers = [
+    'Task ID', 'Status', 'Dock Name', 'Repo URL', 'Item Type', 'Branch',
+    'Started At', 'Finished At', 'Duration (seconds)', 'Error Message', 'Error Category',
+  ];
+  const rows = tasks.map((task) => {
+    let itemType = '';
+    let branch = '';
+    if (task.runtime_config_snapshot) {
+      try {
+        const snapshot = JSON.parse(task.runtime_config_snapshot);
+        itemType = snapshot.item_type ?? '';
+        branch = snapshot.branch ?? '';
+      } catch {
+      }
+    }
+    let duration = '';
+    if (task.finished_at) {
+      const diff = (new Date(task.finished_at).getTime() - new Date(task.started_at).getTime()) / 1000;
+      if (!isNaN(diff)) duration = String(diff);
+    }
+    return [
+      task.id,
+      task.status,
+      task.dock_id ?? '',
+      task.repo_name ?? '',
+      itemType,
+      branch,
+      task.started_at,
+      task.finished_at ?? '',
+      duration,
+      task.error_message ?? '',
+      task.error_category ?? '',
+    ].map(escapeCsvValue).join(',');
+  });
+  const csv = [headers.join(','), ...rows].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
 
 export function TaskHistoryView() {
   const { t } = useConfig();
@@ -70,9 +132,20 @@ export function TaskHistoryView() {
 
   return (
     <Box>
-      <Typography variant="h1">{t('taskHistory')}</Typography>
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
+        <Typography variant="h1">{t('taskHistory')}</Typography>
+        <Button
+          variant="outlined"
+          size="small"
+          startIcon={<DownloadIcon />}
+          disabled={tasks.length === 0}
+          onClick={() => exportToCsv(tasks, `sync-tasks-${getExportTimestamp()}.csv`)}
+        >
+          Export CSV
+        </Button>
+      </Box>
 
-      <Box sx={{ display: 'flex', gap: 2, mb: 2, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+      <Box sx={{ display: 'flex', gap: 1, mb: 2, alignItems: 'flex-end', flexWrap: 'wrap' }}>
         <FormControl size="small" sx={{ minWidth: 120 }}>
           <InputLabel>{t('status')}</InputLabel>
           <Select label={t('status')} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
@@ -101,19 +174,17 @@ export function TaskHistoryView() {
       {error && (
         <Alert severity="error">
           {error}
-          <Button size="small" onClick={() => loadTasks(0)}>{t('retry')}</Button>
+          <Button variant="contained" size="small" onClick={() => loadTasks(0)}>{t('retry')}</Button>
         </Alert>
       )}
 
       {loading ? (
-        <Box sx={{ height: 200, animation: 'pulse 1.5s ease-in-out infinite', bgcolor: 'action.hover', borderRadius: 1 }} />
+        <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><CircularProgress /></Box>
       ) : tasks.length === 0 ? (
-        <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1, py: 4 }}>
-          <Typography>{t('noTasks')}</Typography>
-        </Box>
+        <EmptyState title={t('noTasks')} />
       ) : (
-        <TableContainer>
-          <Table>
+        <TableContainer sx={{ border: 1, borderColor: 'divider', borderRadius: 1 }}>
+          <Table size="small" sx={{ '& .MuiTableCell-head': { fontWeight: 600 } }}>
             <TableHead>
               <TableRow>
                 <SortableHeader label={t('status')} field="status" currentSort={sortBy} sortDir={sortDir} onSort={handleSort} />
@@ -143,14 +214,14 @@ export function TaskHistoryView() {
       )}
 
       {total > limit && (
-        <Box sx={{ display: 'flex', gap: 1, mt: 2, alignItems: 'center' }}>
-          <Button size="small" disabled={offset === 0} onClick={() => loadTasks(offset - limit)}>
+        <Box sx={{ display: 'flex', gap: 1, mt: 2, alignItems: 'center', justifyContent: 'center' }}>
+          <Button variant="outlined" size="small" disabled={offset === 0} onClick={() => loadTasks(offset - limit)}>
             {t('prevPage')}
           </Button>
           <Typography variant="caption" color="text.secondary">
             {t('pageInfo').replace('{current}', String(currentPage)).replace('{total}', String(totalPages))}
           </Typography>
-          <Button size="small" disabled={offset + limit >= total} onClick={() => loadTasks(offset + limit)}>
+          <Button variant="outlined" size="small" disabled={offset + limit >= total} onClick={() => loadTasks(offset + limit)}>
             {t('nextPage')}
           </Button>
         </Box>

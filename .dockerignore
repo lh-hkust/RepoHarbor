@@ -8,5 +8,3 @@ dist/
 openspec/
 docs/
 *.md
-!frontend/package.json
-!frontend/package-lock.json

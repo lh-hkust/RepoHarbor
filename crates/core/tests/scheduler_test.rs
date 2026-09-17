@@ -27,6 +27,7 @@ fn make_item(sync_frequency: Option<&str>, last_synced_at: Option<DateTime<Utc>>
         dirty_old_path: None,
         storage_size: 0,
         paused: false,
+        priority: 0,
     }
 }
 

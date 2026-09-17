@@ -107,11 +107,11 @@ export function ReleaseSyncPreviewModal({
         <Box sx={{ p: 1.5, bgcolor: 'custom.surface2', borderRadius: 1, mb: 3 }}>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }}>
             <Typography variant="body2" color="text.secondary">{t('totalDownloadSize')}</Typography>
-            <Typography variant="body2" sx={{ fontFamily: 'monospace' }}>{formatSize(preview.total_download_size)}</Typography>
+            <Typography variant="fontMono" sx={{ fontSize: '0.8125rem' }}>{formatSize(preview.total_download_size)}</Typography>
           </Box>
           <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
             <Typography variant="body2" color="text.secondary">{t('totalDeleteSize')}</Typography>
-            <Typography variant="body2" sx={{ fontFamily: 'monospace' }}>{formatSize(preview.total_delete_size)}</Typography>
+            <Typography variant="fontMono" sx={{ fontSize: '0.8125rem' }}>{formatSize(preview.total_delete_size)}</Typography>
           </Box>
         </Box>
 

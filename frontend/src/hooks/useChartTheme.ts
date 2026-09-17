@@ -24,6 +24,6 @@ export function useChartTheme(): ChartTheme {
     textColor: theme.palette.text.primary,
     danger: theme.palette.error.main,
     warning: theme.palette.warning.main,
-    surface3: (theme.palette as any).custom?.surface3 ?? theme.palette.background.paper,
+    surface3: (theme.palette as { custom?: { surface3?: string } }).custom?.surface3 ?? theme.palette.background.paper,
   }), [isDark, theme]);
 }

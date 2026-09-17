@@ -309,6 +309,7 @@ fn apply_patch(item: &SyncItem, patch: &ItemPatch) -> SyncItem {
     if let Some(ref proxy) = patch.proxy {
         patched.proxy = Some(proxy.clone());
     }
+    patched.priority = patch.priority.unwrap_or(item.priority);
     patched
 }
 
@@ -423,6 +424,7 @@ mod tests {
             created_at: Utc::now(),
             path_size: None,
             path_files_count: None,
+            group_name: None,
         }
     }
 
@@ -468,6 +470,7 @@ mod tests {
             dirty_old_path: None,
             storage_size: 0,
             paused: false,
+            priority: 0,
         }
     }
 
