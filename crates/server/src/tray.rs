@@ -176,6 +176,10 @@ pub fn spawn_tray_thread(
 
         loop {
             while unsafe { PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_REMOVE) } != 0 {
+                if msg.message == WM_ENDSESSION && msg.wParam != 0 {
+                    let _ = action_tx.try_send(TrayAction::Quit);
+                    continue;
+                }
                 unsafe {
                     TranslateMessage(&msg);
                     DispatchMessageW(&msg);
