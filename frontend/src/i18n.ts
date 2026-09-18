@@ -16,6 +16,7 @@ export const translations = {
     appShortcutTasks: 'Go to Tasks',
     appShortcutSettings: 'Go to Settings',
     appShortcutHelp: 'Show shortcuts help',
+    appShortcutCloseDialogs: 'Close dialogs',
 
     // Nav
     navDashboard: 'Dashboard',
@@ -116,6 +117,9 @@ export const translations = {
     llmModel: 'LLM Model',
     llmEndpoint: 'API Endpoint',
     llmApiFormat: 'API Format',
+    llmApiFormatHelp: 'OpenAI / Anthropic',
+    llmEndpointHelp: 'API request URL',
+    llmApiKeyHelp: 'Used for AI-assisted exception analysis',
     llmSettings: 'LLM Configuration',
     configManagement: 'Config Management',
     scheduledChecksumAction: 'Scheduled Checksum Action',
@@ -862,6 +866,7 @@ export const translations = {
     appShortcutTasks: '前往任务',
     appShortcutSettings: '前往设置',
     appShortcutHelp: '显示快捷键帮助',
+    appShortcutCloseDialogs: '关闭对话框',
 
     // Nav
     navDashboard: '概览',
@@ -962,6 +967,9 @@ export const translations = {
     llmModel: 'LLM 模型',
     llmEndpoint: 'API 地址',
     llmApiFormat: 'API 格式',
+    llmApiFormatHelp: 'OpenAI / Anthropic',
+    llmEndpointHelp: 'API 请求地址',
+    llmApiKeyHelp: '用于 AI 辅助异常分析',
     llmSettings: 'LLM 配置',
     configManagement: '配置管理',
     scheduledChecksumAction: '定时校验和策略',
