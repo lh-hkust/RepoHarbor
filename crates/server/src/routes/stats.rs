@@ -679,7 +679,9 @@ pub async fn get_storage_analysis(
                     release_count: r.release_count,
                 })
                 .collect();
-            Ok(Json(serde_json::to_value(items).unwrap()))
+            Ok(Json(
+                serde_json::to_value(items).unwrap_or(serde_json::Value::Null),
+            ))
         }
         Some("repository") => {
             let rows = state
@@ -699,7 +701,9 @@ pub async fn get_storage_analysis(
                     release_count: r.release_count,
                 })
                 .collect();
-            Ok(Json(serde_json::to_value(items).unwrap()))
+            Ok(Json(
+                serde_json::to_value(items).unwrap_or(serde_json::Value::Null),
+            ))
         }
         Some("dock_repository") => {
             let rows = state
@@ -719,7 +723,9 @@ pub async fn get_storage_analysis(
                     release_size: r.release_size,
                 })
                 .collect();
-            Ok(Json(serde_json::to_value(items).unwrap()))
+            Ok(Json(
+                serde_json::to_value(items).unwrap_or(serde_json::Value::Null),
+            ))
         }
         _ => {
             let breakdown = state.sync_item_repo.get_storage_breakdown(dock_id).await?;
@@ -730,7 +736,9 @@ pub async fn get_storage_analysis(
                 source_count: breakdown.source_count,
                 release_count: breakdown.release_count,
             };
-            Ok(Json(serde_json::to_value(global).unwrap()))
+            Ok(Json(
+                serde_json::to_value(global).unwrap_or(serde_json::Value::Null),
+            ))
         }
     }
 }

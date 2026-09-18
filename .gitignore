@@ -39,9 +39,7 @@ Thumbs.db
 .superpowers/
 .openspec/
 
-# Server runtime logs
-server_stdout*.txt
-server_stderr*.txt
+# Server runtime logs (covered by broader patterns below)
 
 # Test data and logs
 .test-data/
@@ -85,9 +83,9 @@ openspec/changes/**/verification-report.md
 # Superpowers verification reports
 docs/superpowers/reports/
 
-# Skill definitions
-*.skill
-*.skill/
+# Skill definitions (local agent artifacts, repo root only)
+/*.skill
+/*.skill/
 
 # Ephemeral audit reports
 docs/repo-cleanup-audit.md

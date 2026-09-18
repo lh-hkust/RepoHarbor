@@ -104,16 +104,16 @@ export function NotificationDrawer({ open, onClose }: { open: boolean; onClose: 
         onChange={(_, value) => setFilter(value)}
         sx={{ px: 1 }}
       >
-        <Tab label="All" value="all" />
+        <Tab label={t('all')} value="all" />
         <Tab
           label={
             <Badge badgeContent={unreadCount} color="primary" sx={{ '& .MuiBadge-badge': { right: -8, top: 4 } }}>
-              <span>Unread</span>
+              <span>{t('unread')}</span>
             </Badge>
           }
           value="unread"
         />
-        <Tab label="Read" value="read" />
+        <Tab label={t('read')} value="read" />
       </Tabs>
       <Divider />
       {filteredNotifications.length > 0 && (
@@ -130,8 +130,8 @@ export function NotificationDrawer({ open, onClose }: { open: boolean; onClose: 
         <Box sx={{ flex: 1, display: 'flex', alignItems: 'center' }}>
           <EmptyState
             icon={<NotificationsNoneIcon sx={{ fontSize: 48, color: 'text.disabled' }} />}
-            title={filter === 'unread' ? 'No unread notifications' : filter === 'read' ? 'No read notifications' : t('noNotifications')}
-            description="You're all caught up!"
+            title={filter === 'unread' ? t('noUnreadNotifications') : filter === 'read' ? t('noReadNotifications') : t('noNotifications')}
+            description={t('allCaughtUp')}
           />
         </Box>
       ) : (
@@ -200,7 +200,7 @@ export function NotificationDrawer({ open, onClose }: { open: boolean; onClose: 
         <Paper sx={{ p: 2 }} variant="outlined" square>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
             <SettingsIcon fontSize="small" color="action" />
-            <Typography variant="subtitle2">Notification Settings</Typography>
+            <Typography variant="subtitle2">{t('notificationSettings')}</Typography>
           </Box>
           <FormControlLabel
             control={
@@ -210,7 +210,7 @@ export function NotificationDrawer({ open, onClose }: { open: boolean; onClose: 
                 onChange={(_, checked) => updateSettings({ showSyncEvents: checked })}
               />
             }
-            label="Sync events"
+            label={t('syncEvents')}
           />
           <FormControlLabel
             control={
@@ -220,7 +220,7 @@ export function NotificationDrawer({ open, onClose }: { open: boolean; onClose: 
                 onChange={(_, checked) => updateSettings({ showDiskWarnings: checked })}
               />
             }
-            label="Disk warnings"
+            label={t('diskWarnings')}
           />
           <FormControlLabel
             control={
@@ -230,7 +230,7 @@ export function NotificationDrawer({ open, onClose }: { open: boolean; onClose: 
                 onChange={(_, checked) => updateSettings({ showAuthEvents: checked })}
               />
             }
-            label="Auth events"
+            label={t('authEvents')}
           />
           <FormControlLabel
             control={
@@ -240,7 +240,7 @@ export function NotificationDrawer({ open, onClose }: { open: boolean; onClose: 
                 onChange={(_, checked) => updateSettings({ emailDigest: checked })}
               />
             }
-            label="Email digest"
+            label={t('emailDigest')}
           />
         </Paper>
       </Collapse>

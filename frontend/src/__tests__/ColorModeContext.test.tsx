@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import type { ReactNode } from 'react';
+import { waitFor } from '@testing-library/react';
 import { ColorModeProvider, useColorMode } from '../context/ColorModeContext';
 import { renderWithTheme } from '../test-utils';
 import { api } from '../api';
@@ -114,29 +115,29 @@ describe('ColorModeContext', () => {
     spy.mockRestore();
   });
 
-  it('should call api.updateSettings when toggleColorMode is invoked', () => {
+  it('should call api.updateSettings when toggleColorMode is invoked', async () => {
     mockMatchMedia(false);
     function TestComponent() {
       const { toggleColorMode } = useColorMode();
       return <button onClick={toggleColorMode}>toggle</button>;
     }
     const { getByText } = renderWithTheme(<TestComponent />);
-    act(() => {
+    await act(async () => {
       getByText('toggle').click();
     });
-    expect(api.updateSettings).toHaveBeenCalledWith({ theme: 'light' });
+    await waitFor(() => expect(api.updateSettings).toHaveBeenCalledWith({ theme: 'light' }));
   });
 
-  it('should call api.updateSettings with font_size when setFontSize is invoked', () => {
+  it('should call api.updateSettings with font_size when setFontSize is invoked', async () => {
     vi.mocked(api.updateSettings).mockClear();
     function TestComponent() {
       const { setFontSize } = useColorMode();
       return <button onClick={() => setFontSize('large')}>set-font-size</button>;
     }
     const { getByText } = renderWithTheme(<TestComponent />);
-    act(() => {
+    await act(async () => {
       getByText('set-font-size').click();
     });
-    expect(api.updateSettings).toHaveBeenCalledWith({ font_size: 'large' });
+    await waitFor(() => expect(api.updateSettings).toHaveBeenCalledWith({ font_size: 'large' }));
   });
 });

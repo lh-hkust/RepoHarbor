@@ -1,5 +1,6 @@
 import { Box, Typography, Chip, Button, Paper, CircularProgress } from '@mui/material';
 import { EmptyState, StatusDot } from './shared';
+import { useConfig } from '../context/ConfigContext';
 
 export interface Anomaly {
   item_id: string;
@@ -42,6 +43,7 @@ function getChipColor(category: string): 'error' | 'warning' | 'default' {
 }
 
 export function AnomalyDetailPanel({ anomalies, loading, onRetry }: AnomalyDetailPanelProps) {
+  const { t } = useConfig();
   if (loading) {
     return (
       <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
@@ -51,7 +53,7 @@ export function AnomalyDetailPanel({ anomalies, loading, onRetry }: AnomalyDetai
   }
 
   if (anomalies.length === 0) {
-    return <EmptyState title="No anomalies detected" />;
+    return <EmptyState title={t('noAnomaliesDetected')} />;
   }
 
   const categoryGroups = anomalies.reduce<Record<string, number>>((acc, a) => {
@@ -63,7 +65,7 @@ export function AnomalyDetailPanel({ anomalies, loading, onRetry }: AnomalyDetai
     <Box>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2, flexWrap: 'wrap' }}>
         <Typography variant="h6">
-          {anomalies.length} {anomalies.length === 1 ? 'anomaly' : 'anomalies'}
+          {anomalies.length} {anomalies.length === 1 ? t('anomalySingular') : t('anomalyPlural')}
         </Typography>
         {Object.entries(categoryGroups).map(([cat, count]) => (
           <Chip
@@ -100,14 +102,14 @@ export function AnomalyDetailPanel({ anomalies, loading, onRetry }: AnomalyDetai
 
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
             <Typography variant="caption" color="text.secondary">
-              Failed {formatRelativeTime(anomaly.failed_at)}
+              {t('failedAt')} {formatRelativeTime(anomaly.failed_at)}
             </Typography>
             <Typography variant="caption" color="text.secondary">
-              Retries: {anomaly.retry_count}
+              {t('retriesLabel')} {anomaly.retry_count}
             </Typography>
             {anomaly.last_retry_at && (
               <Typography variant="caption" color="text.secondary">
-                Last retry {formatRelativeTime(anomaly.last_retry_at)}
+                {t('lastRetryLabel')} {formatRelativeTime(anomaly.last_retry_at)}
               </Typography>
             )}
             {onRetry && (
@@ -117,7 +119,7 @@ export function AnomalyDetailPanel({ anomalies, loading, onRetry }: AnomalyDetai
                 onClick={() => onRetry(anomaly.item_id)}
                 sx={{ ml: 'auto' }}
               >
-                Retry
+                {t('retryButton')}
               </Button>
             )}
           </Box>

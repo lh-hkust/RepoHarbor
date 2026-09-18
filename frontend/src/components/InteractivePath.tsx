@@ -7,7 +7,8 @@ export function InteractivePath({ path, exists = true }: { path: string; exists?
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(path);
-    } catch {
+    } catch (e) {
+      console.error('clipboard write failed:', e);
     }
   };
 
@@ -25,7 +26,8 @@ export function InteractivePath({ path, exists = true }: { path: string; exists?
       if (res.status === 404) alert(t('pathNotExist'));
       else if (res.status === 403) alert(t('pathNotAllowed'));
       else if (!res.ok) alert(t('openFolderFailed'));
-    } catch {
+    } catch (e) {
+      console.error('open folder failed:', e);
       alert(t('openFolderFailed'));
     }
   };

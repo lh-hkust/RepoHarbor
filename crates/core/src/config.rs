@@ -376,5 +376,6 @@ pub fn config_to_settings(config: &Config) -> Settings {
         notif_disk_warnings: Some(true),
         notif_auth_events: Some(true),
         notif_email_digest: Some(false),
+        scheduler_interval_secs: None,
     }
 }

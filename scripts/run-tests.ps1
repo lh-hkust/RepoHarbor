@@ -3,6 +3,10 @@ param(
 )
 
 $BaseUrl = "http://localhost:$Port"
+$TestRoot = Join-Path $env:TEMP "rh-test-dock"
+$TestRootNew = "$TestRoot-new"
+$TestRootNew2 = "$TestRoot-new2"
+$TestRootNew3 = "$TestRoot-new3"
 $results = @()
 
 function Add-Result($name, $status, $expected, $actual, $error = "") {
@@ -18,7 +22,7 @@ function Add-Result($name, $status, $expected, $actual, $error = "") {
 
 # ========== Test 1: Create a dock ==========
 Write-Output "`n=== Test 1: Create a dock ==="
-$raw = curl.exe -s -X POST "$BaseUrl/api/docks" -H "Content-Type: application/json" -d '{"name":"Test Dock","root_path":"C:/tmp/rh-test-dock","naming_strategy":"{owner}/{repo}/{type}"}'
+$raw = curl.exe -s -X POST "$BaseUrl/api/docks" -H "Content-Type: application/json" -d "{`"name`":`"Test Dock`",`"root_path`":`"$($TestRoot -replace '\\','/')`",`"naming_strategy`":`"{owner}/{repo}/{type}`"}"
 Write-Output "  Response: $raw"
 $resp = $raw | ConvertFrom-Json
 $dockId = $resp.id
@@ -47,7 +51,7 @@ if (($raw2 | ConvertFrom-Json).status -eq "ok") {
 
 # ========== Test 3: Edit preview - change root_path ==========
 Write-Output "`n=== Test 3: Edit preview - change root_path ==="
-$raw = curl.exe -s -X POST "$BaseUrl/api/docks/$dockId/edit-preview" -H "Content-Type: application/json" -d '{"root_path":"C:/tmp/rh-test-dock-new"}'
+$raw = curl.exe -s -X POST "$BaseUrl/api/docks/$dockId/edit-preview" -H "Content-Type: application/json" -d "{`"root_path`":`"$($TestRootNew -replace '\\','/')`"}"
 Write-Output "  Response: $raw"
 $resp = $raw | ConvertFrom-Json
 if ($resp.root_path_changed -eq $true -and $resp.old_root_path -and $resp.new_root_path -and $resp.affected_items) {
@@ -73,7 +77,7 @@ if ($resp.naming_strategy_changed -eq $true) {
 
 # ========== Test 5: Edit preview - no dangerous changes ==========
 Write-Output "`n=== Test 5: Edit preview - no dangerous changes ==="
-$raw = curl.exe -s -X POST "$BaseUrl/api/docks/$dockId/edit-preview" -H "Content-Type: application/json" -d '{"root_path":"C:/tmp/rh-test-dock"}'
+$raw = curl.exe -s -X POST "$BaseUrl/api/docks/$dockId/edit-preview" -H "Content-Type: application/json" -d "{`"root_path`":`"$($TestRoot -replace '\\','/')`"}"
 Write-Output "  Response: $raw"
 $resp = $raw | ConvertFrom-Json
 if ($resp.root_path_changed -eq $false) {
@@ -86,15 +90,15 @@ if ($resp.root_path_changed -eq $false) {
 
 # ========== Test 6: Update dock with move_files=true ==========
 Write-Output "`n=== Test 6: Update dock with move_files=true ==="
-$oldItemPath = "C:/tmp/rh-test-dock/octocat/Hello-World/source"
+$oldItemPath = "$($TestRoot -replace '\\','/')/octocat/Hello-World/source"
 New-Item -ItemType Directory -Force -Path $oldItemPath | Out-Null
 Set-Content -Path "$oldItemPath/test-file.txt" -Value "test content!"
-Remove-Item -Recurse -Force "C:/tmp/rh-test-dock-new/octocat" -ErrorAction SilentlyContinue
-$raw = curl.exe -s -X PATCH "$BaseUrl/api/docks/$dockId" -H "Content-Type: application/json" -d '{"root_path":"C:/tmp/rh-test-dock-new","move_files":true}'
+Remove-Item -Recurse -Force "$($TestRootNew -replace '\\','/')/octocat" -ErrorAction SilentlyContinue
+$raw = curl.exe -s -X PATCH "$BaseUrl/api/docks/$dockId" -H "Content-Type: application/json" -d "{`"root_path`":`"$($TestRootNew -replace '\\','/')`",`"move_files`":true}"
 Write-Output "  Response: $raw"
 $resp = $raw | ConvertFrom-Json
-$fileMoved = Test-Path "C:/tmp/rh-test-dock-new/octocat/Hello-World/source/test-file.txt"
-$fileOldGone = -not (Test-Path "C:/tmp/rh-test-dock/octocat/Hello-World/source/test-file.txt")
+$fileMoved = Test-Path "$($TestRootNew -replace '\\','/')/octocat/Hello-World/source/test-file.txt"
+$fileOldGone = -not (Test-Path "$($TestRoot -replace '\\','/')/octocat/Hello-World/source/test-file.txt")
 if ($resp.migration_summary -and $resp.dock -and $fileMoved -and $fileOldGone) {
     $ms = $resp.migration_summary
     Write-Output "  PASS - Files moved. items_moved=$($ms.items_moved), items_skipped=$($ms.items_skipped), items_failed=$($ms.items_failed)"
@@ -106,13 +110,13 @@ if ($resp.migration_summary -and $resp.dock -and $fileMoved -and $fileOldGone) {
 
 # ========== Test 7: Update dock with move_files=false ==========
 Write-Output "`n=== Test 7: Update dock with move_files=false ==="
-$currentPath = "C:/tmp/rh-test-dock-new/octocat/Hello-World/source"
+$currentPath = "$($TestRootNew -replace '\\','/')/octocat/Hello-World/source"
 if (-not (Test-Path $currentPath)) {
     New-Item -ItemType Directory -Force -Path $currentPath | Out-Null
     Set-Content -Path "$currentPath/test-file.txt" -Value "test content for move_files=false"
 }
-Remove-Item -Recurse -Force "C:/tmp/rh-test-dock/octocat" -ErrorAction SilentlyContinue
-$raw = curl.exe -s -X PATCH "$BaseUrl/api/docks/$dockId" -H "Content-Type: application/json" -d '{"root_path":"C:/tmp/rh-test-dock","move_files":false}'
+Remove-Item -Recurse -Force "$($TestRoot -replace '\\','/')/octocat" -ErrorAction SilentlyContinue
+$raw = curl.exe -s -X PATCH "$BaseUrl/api/docks/$dockId" -H "Content-Type: application/json" -d "{`"root_path`":`"$($TestRoot -replace '\\','/')`",`"move_files`":false}"
 Write-Output "  Response: $raw"
 $resp = $raw | ConvertFrom-Json
 if ($resp.migration_summary -and $resp.migration_summary.items_moved -eq 0 -and $resp.migration_summary.items_skipped -gt 0) {
@@ -140,7 +144,7 @@ if ($resp.migration_summary -eq $null -and $resp.dock.name -eq "Renamed Dock") {
 
 # ========== Test 9: Path overlap detection ==========
 Write-Output "`n=== Test 9: Path overlap detection ==="
-$raw = curl.exe -s -X PATCH "$BaseUrl/api/docks/$dockId" -H "Content-Type: application/json" -d '{"root_path":"C:/tmp/rh-test-dock/octocat/Hello-World/source","move_files":true}'
+$raw = curl.exe -s -X PATCH "$BaseUrl/api/docks/$dockId" -H "Content-Type: application/json" -d "{`"root_path`":`"$($TestRoot -replace '\\','/')/octocat/Hello-World/source`",`"move_files`":true}"
 Write-Output "  Response: $raw"
 if ($raw -match "overlap") {
     Write-Output "  PASS - Got overlap error"
@@ -152,10 +156,10 @@ if ($raw -match "overlap") {
 
 # ========== Test 10: new_path already exists ==========
 Write-Output "`n=== Test 10: new_path already exists ==="
-$targetPath = "C:/tmp/rh-test-dock-new2/octocat/Hello-World/source"
+$targetPath = "$($TestRootNew2 -replace '\\','/')/octocat/Hello-World/source"
 New-Item -ItemType Directory -Force -Path $targetPath | Out-Null
 Set-Content -Path "$targetPath/blocker.txt" -Value "blocking file"
-$raw = curl.exe -s -X PATCH "$BaseUrl/api/docks/$dockId" -H "Content-Type: application/json" -d '{"root_path":"C:/tmp/rh-test-dock-new2","move_files":true}'
+$raw = curl.exe -s -X PATCH "$BaseUrl/api/docks/$dockId" -H "Content-Type: application/json" -d "{`"root_path`":`"$($TestRootNew2 -replace '\\','/')`",`"move_files`":true}"
 Write-Output "  Response: $raw"
 if ($raw -match "already exists") {
     Write-Output "  PASS - Got 'already exists' error"
@@ -167,7 +171,7 @@ if ($raw -match "already exists") {
 
 # ========== Test 11: Migration lock (simulated) ==========
 Write-Output "`n=== Test 11: Migration lock (simulated) ==="
-$raw = curl.exe -s -X POST "$BaseUrl/api/docks/$dockId/edit-preview" -H "Content-Type: application/json" -d '{"root_path":"C:/tmp/rh-test-dock-new3"}'
+$raw = curl.exe -s -X POST "$BaseUrl/api/docks/$dockId/edit-preview" -H "Content-Type: application/json" -d "{`"root_path`":`"$($TestRootNew3 -replace '\\','/')`"}"
 Write-Output "  Response: $raw"
 $resp = $raw | ConvertFrom-Json
 if ($resp.PSObject.Properties.Name -contains "has_running_tasks" -and $resp.PSObject.Properties.Name -contains "running_item_ids") {
@@ -182,10 +186,10 @@ if ($resp.PSObject.Properties.Name -contains "has_running_tasks" -and $resp.PSOb
 Write-Output "`n=== Cleanup ==="
 $raw = curl.exe -s -X DELETE "$BaseUrl/api/docks/$dockId`?delete_files=true"
 Write-Output "  Dock deleted: $raw"
-Remove-Item -Recurse -Force "C:\tmp\rh-test-dock" -ErrorAction SilentlyContinue
-Remove-Item -Recurse -Force "C:\tmp\rh-test-dock-new" -ErrorAction SilentlyContinue
-Remove-Item -Recurse -Force "C:\tmp\rh-test-dock-new2" -ErrorAction SilentlyContinue
-Remove-Item -Recurse -Force "C:\tmp\rh-test-dock-new3" -ErrorAction SilentlyContinue
+Remove-Item -Recurse -Force $TestRoot -ErrorAction SilentlyContinue
+Remove-Item -Recurse -Force $TestRootNew -ErrorAction SilentlyContinue
+Remove-Item -Recurse -Force $TestRootNew2 -ErrorAction SilentlyContinue
+Remove-Item -Recurse -Force $TestRootNew3 -ErrorAction SilentlyContinue
 Write-Output "  Test directories cleaned"
 
 # ========== Summary ==========

@@ -40,7 +40,8 @@ function exportToCsv(tasks: SyncTask[], filename: string) {
         const snapshot = JSON.parse(task.runtime_config_snapshot);
         itemType = snapshot.item_type ?? '';
         branch = snapshot.branch ?? '';
-      } catch {
+      } catch (e) {
+        console.error('config snapshot parse failed:', e);
       }
     }
     let duration = '';
@@ -141,7 +142,7 @@ export function TaskHistoryView() {
           disabled={tasks.length === 0}
           onClick={() => exportToCsv(tasks, `sync-tasks-${getExportTimestamp()}.csv`)}
         >
-          Export CSV
+          {t('taskExportCsv')}
         </Button>
       </Box>
 

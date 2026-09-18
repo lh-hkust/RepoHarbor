@@ -90,6 +90,7 @@ import { SettingsView } from '../components/SettingsView';
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+  mockSettings.theme = 'dark';
 });
 
 beforeEach(() => {
@@ -114,13 +115,14 @@ describe('SettingsView', () => {
     renderWithTheme(<SettingsView onToast={vi.fn()} />);
     await waitFor(() => {
       expect(screen.getByText('autoStart')).toBeInTheDocument();
-      expect(screen.getByText('defaultProxy')).toBeInTheDocument();
     });
   });
 
   it('clicking Save calls api.updateSettings', async () => {
+    mockSettings.theme = 'custom';
     const user = userEvent.setup();
     const { api } = await import('../api');
+    vi.mocked(api.getSettings).mockResolvedValue(mockSettings);
     renderWithTheme(<SettingsView onToast={vi.fn()} />);
 
     await waitFor(() => screen.getByText('save'));

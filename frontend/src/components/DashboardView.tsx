@@ -1,13 +1,15 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Box, Card, CardActionArea, CardContent, Typography, Button, IconButton, LinearProgress, List, ListItem, ListItemAvatar, ListItemText, Avatar, Alert, CircularProgress, Skeleton } from '@mui/material';
+import { Box, Card, CardActionArea, CardContent, Typography, Button, IconButton, LinearProgress, List, ListItem, Avatar, Alert, CircularProgress, Skeleton } from '@mui/material';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import ErrorIcon from '@mui/icons-material/Error';
-import SyncIcon from '@mui/icons-material/Sync';
+import WarningIcon from '@mui/icons-material/Warning';
+import PowerSettingsNewIcon from '@mui/icons-material/PowerSettingsNew';
+import { PieChart, Pie, Cell, ResponsiveContainer } from 'recharts';
 import { api } from '../api';
 import { useConfig } from '../context/ConfigContext';
-import type { DashboardSummary, SyncTask } from '../domain';
+import type { DashboardSummary } from '../domain';
 import { formatSize } from '../utils/format';
 import { EmptyState } from './shared/EmptyState';
 import { StatusDot } from './shared/StatusDot';
@@ -34,36 +36,40 @@ const taskStatusMap: Record<string, StatusDotStatus> = {
   pending: 'pending',
 };
 
+type HealthLevel = 'good' | 'warning' | 'critical';
+
+function getHealthLevel(hasFailedTasks: boolean, schedulerRunning: boolean): HealthLevel {
+  if (!schedulerRunning && hasFailedTasks) return 'critical';
+  if (hasFailedTasks || !schedulerRunning) return 'warning';
+  return 'good';
+}
+
 export function DashboardView() {
-  const { t, settings, docks } = useConfig();
+  const { t, settings, docks, schedulerStatus, refreshScheduler } = useConfig();
   const navigate = useNavigate();
   const [data, setData] = useState<DashboardSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [bannerDismissed, setBannerDismissed] = useState(false);
-  const [activities, setActivities] = useState<SyncTask[]>([]);
-  const [activityLoading, setActivityLoading] = useState(true);
+  const [togglingScheduler, setTogglingScheduler] = useState(false);
   const inFlight = useRef(false);
 
   const fetchData = useCallback(async () => {
     if (inFlight.current) return;
     inFlight.current = true;
     try {
-      const [summary, taskList] = await Promise.all([
-        api.getDashboardSummary(),
-        api.listTasksFiltered({ limit: 10 }),
-      ]);
+      const summary = await api.getDashboardSummary();
       setData(summary);
-      setActivities(taskList.tasks);
+      await refreshScheduler();
       setError(false);
-    } catch {
+    } catch (e) {
+      console.error('Failed to fetch dashboard data:', e);
       setError(true);
     } finally {
       setLoading(false);
-      setActivityLoading(false);
       inFlight.current = false;
     }
-  }, []);
+  }, [refreshScheduler]);
 
   useEffect(() => {
     fetchData();
@@ -79,6 +85,20 @@ export function DashboardView() {
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [fetchData]);
+
+  const handleToggleScheduler = useCallback(async () => {
+    const currentEnabled = schedulerStatus?.enabled ?? false;
+    setTogglingScheduler(true);
+    try {
+      await api.toggleScheduler(!currentEnabled);
+      await fetchData();
+      refreshScheduler();
+    } catch (e) {
+      console.error('Scheduler toggle failed:', e);
+    } finally {
+      setTogglingScheduler(false);
+    }
+  }, [schedulerStatus, fetchData, refreshScheduler]);
 
   if (loading) return (
     <Box>
@@ -115,6 +135,10 @@ export function DashboardView() {
 
   if (!data) return null;
 
+  const schedulerRunning = schedulerStatus?.enabled ?? false;
+  const hasFailedTasks = data.status_counts.failed > 0;
+  const healthLevel = getHealthLevel(hasFailedTasks, schedulerRunning);
+
   const statCards = [
     { label: t('dashboardFailed'), value: data.status_counts.failed, color: 'error.main' as const, path: '/repositories?filter=failed' },
     { label: t('dashboardTotal'), value: data.status_counts.total, color: undefined, path: '/repositories' },
@@ -122,8 +146,20 @@ export function DashboardView() {
     { label: t('dashboardInProgress'), value: data.status_counts.in_progress, color: undefined, path: '/tasks' },
   ];
 
+  const healthConfig: Record<HealthLevel, { icon: typeof CheckCircleIcon; color: string; bg: string; label: string; path: string }> = {
+    good: { icon: CheckCircleIcon, color: 'success.main', bg: 'success.light', label: t('dashboardHealthGood'), path: '/tasks' },
+    warning: { icon: WarningIcon, color: 'warning.main', bg: 'warning.light', label: t('dashboardHealthWarning'), path: hasFailedTasks ? '/tasks?filter=failed' : '/settings' },
+    critical: { icon: ErrorIcon, color: 'error.main', bg: 'error.light', label: t('dashboardHealthCritical'), path: '/tasks?filter=failed' },
+  };
+  const HealthIcon = healthConfig[healthLevel].icon;
+
+  const storageData = data.storage_summary.total_size > 0
+    ? [{ name: 'Used', value: data.storage_summary.total_size }, { name: 'Free', value: Math.max(0, 1) }]
+    : [];
+  const STORAGE_COLORS = ['#1976d2', '#e0e0e0'];
+
   return (
-    <Box>
+    <Box sx={{ maxWidth: 1200, mx: 'auto' }}>
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 3 }}>
         <Typography variant="h1">{t('dashboardTitle')}</Typography>
         <IconButton size="small" aria-label="refresh" onClick={fetchData}><RefreshIcon /></IconButton>
@@ -136,88 +172,55 @@ export function DashboardView() {
         </Alert>
       )}
 
-      <Box sx={{ display: 'flex', gap: 2, mb: 3, flexWrap: 'wrap' }}>
-        {statCards.map(card => (
-          <Card key={card.label} sx={{ minWidth: 120, '&:hover': { boxShadow: 3 } }}>
-            <CardActionArea onClick={() => navigate(card.path)}>
-              <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
-                <Typography variant="h3" color={card.color}>{card.value}</Typography>
-                <Typography variant="body2" color="text.secondary">{card.label}</Typography>
-              </CardContent>
-            </CardActionArea>
-          </Card>
-        ))}
+      <Box sx={{ display: 'flex', gap: 2, mb: 3, flexWrap: { xs: 'wrap', md: 'nowrap' } }}>
+        <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', flex: { xs: '1 1 100%', md: '1 1 auto' } }}>
+          {statCards.map(card => (
+            <Card key={card.label} sx={{ minWidth: 120, flex: '1 1 120px', '&:hover': { boxShadow: 3 } }}>
+              <CardActionArea onClick={() => navigate(card.path)}>
+                <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
+                  <Typography variant="h3" color={card.color}>{card.value}</Typography>
+                  <Typography variant="body2" color="text.secondary">{card.label}</Typography>
+                </CardContent>
+              </CardActionArea>
+            </Card>
+          ))}
+        </Box>
+        <Card sx={{ flex: { xs: '1 1 100%', md: '0 0 280px' }, '&:hover': { boxShadow: 3 } }}>
+          <CardActionArea onClick={() => navigate(healthConfig[healthLevel].path)} sx={{ height: '100%' }}>
+            <CardContent sx={{ p: 2, '&:last-child': { pb: 2 }, display: 'flex', alignItems: 'center', gap: 1.5, height: '100%' }}>
+              <Avatar sx={{ bgcolor: healthConfig[healthLevel].bg, color: healthConfig[healthLevel].color }}>
+                <HealthIcon />
+              </Avatar>
+              <Box>
+                <Typography variant="subtitle1">{t('dashboardSystemHealth')}</Typography>
+                <Typography variant="body2" color={healthConfig[healthLevel].color}>{healthConfig[healthLevel].label}</Typography>
+              </Box>
+            </CardContent>
+          </CardActionArea>
+        </Card>
       </Box>
 
       <Box sx={{ mb: 3 }}>
-        <Typography variant="h2">{t('dashboardRecentTasks')}</Typography>
+        <Typography variant="h2" sx={{ mb: 1 }}>{t('dashboardRecentTasks')}</Typography>
         {data.recent_tasks.length === 0 ? (
           <EmptyState title={t('dashboardNoTasks')} />
         ) : (
           <List>
-            {data.recent_tasks.map(task => (
-              <ListItem key={task.task_id} onClick={() => navigate(`/tasks?task_id=${task.task_id}`)} sx={{ cursor: 'pointer', py: 0.5, px: 0 }}>
-                <StatusDot status={taskStatusMap[task.status] ?? 'idle'} size="small" />
-                <Typography variant="body2" sx={{ ml: 1 }}>{task.repo_name}</Typography>
-                <Typography variant="caption" color="text.secondary" sx={{ ml: 1 }}>{task.status}</Typography>
-                <Typography variant="caption" color="text.secondary" sx={{ ml: 1 }}>{task.executed_at}</Typography>
-              </ListItem>
-            ))}
+            {data.recent_tasks.map(task => {
+              const dockName = docks.find(d => d.id === task.task_id?.split('-')[0])?.name;
+              return (
+                <ListItem key={task.task_id} onClick={() => navigate(`/tasks?task_id=${task.task_id}`)} sx={{ cursor: 'pointer', py: 0.5, px: 0, alignItems: 'center', gap: 1 }}>
+                  <StatusDot status={taskStatusMap[task.status] ?? 'idle'} size="small" />
+                  <Typography variant="body2" sx={{ flex: '0 1 auto' }}>{task.repo_name}</Typography>
+                  <Typography variant="caption" color="text.secondary">{task.status}</Typography>
+                  {dockName && <Typography variant="caption" color="text.secondary">· {dockName}</Typography>}
+                  {task.executed_at && (
+                    <Typography variant="caption" color="text.secondary">· {formatRelativeTime(task.executed_at)}</Typography>
+                  )}
+                </ListItem>
+              );
+            })}
           </List>
-        )}
-      </Box>
-
-      <Box sx={{ mb: 3 }}>
-        <Typography variant="h6" sx={{ mb: 1 }}>Recent Activity</Typography>
-        {activityLoading ? (
-          <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}>
-            <CircularProgress />
-          </Box>
-        ) : activities.length === 0 ? (
-          <EmptyState title="No recent activity" />
-        ) : (
-          <Box sx={{ maxHeight: 400, overflow: 'auto' }}>
-            <List>
-              {activities.map(task => {
-                const dockName = docks.find(d => d.id === task.dock_id)?.name;
-                const primary = task.repo_name
-                  ? `${task.repo_name} - ${task.source}`
-                  : `Task ${task.id}`;
-                const timestamp = task.started_at || task.created_at;
-                const secondary = [
-                  dockName,
-                  timestamp ? formatRelativeTime(timestamp) : null,
-                ].filter(Boolean).join(' · ');
-
-                let icon;
-                let iconColor: string;
-                if (task.status === 'success') {
-                  icon = <CheckCircleIcon />;
-                  iconColor = 'success.main';
-                } else if (task.status === 'failed') {
-                  icon = <ErrorIcon />;
-                  iconColor = 'error.main';
-                } else {
-                  icon = <SyncIcon />;
-                  iconColor = 'primary.main';
-                }
-
-                return (
-                  <ListItem key={task.id} alignItems="flex-start" sx={{ px: 0 }}>
-                    <ListItemAvatar>
-                      <Avatar sx={{ bgcolor: 'background.paper', color: iconColor }}>
-                        {icon}
-                      </Avatar>
-                    </ListItemAvatar>
-                    <ListItemText
-                      primary={primary}
-                      secondary={secondary}
-                    />
-                  </ListItem>
-                );
-              })}
-            </List>
-          </Box>
         )}
       </Box>
 
@@ -228,15 +231,30 @@ export function DashboardView() {
             {data.storage_summary.total_size === 0 ? (
               <EmptyState title={t('dashboardNoStorage')} />
             ) : (
-              <Box>
-                <Typography variant="h3">{formatSize(data.storage_summary.total_size)}</Typography>
-                {data.storage_summary.per_platform.map(p => (
-                  <Box key={p.platform} sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                    <Typography variant="caption">{p.platform}</Typography>
-                    <LinearProgress variant="determinate" value={p.percentage} sx={{ flex: 1 }} />
-                    <Typography variant="caption">{p.percentage.toFixed(1)}%</Typography>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mt: 1 }}>
+                {storageData.length > 0 && (
+                  <Box sx={{ width: 80, height: 80, flexShrink: 0 }}>
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie data={storageData} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={28} outerRadius={38} paddingAngle={0}>
+                          {storageData.map((_, idx) => (
+                            <Cell key={idx} fill={STORAGE_COLORS[idx % STORAGE_COLORS.length]} />
+                          ))}
+                        </Pie>
+                      </PieChart>
+                    </ResponsiveContainer>
                   </Box>
-                ))}
+                )}
+                <Box sx={{ flex: 1 }}>
+                  <Typography variant="h3">{formatSize(data.storage_summary.total_size)}</Typography>
+                  {data.storage_summary.per_platform.map(p => (
+                    <Box key={p.platform} sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
+                      <Typography variant="caption" sx={{ width: 60 }}>{p.platform}</Typography>
+                      <LinearProgress variant="determinate" value={p.percentage} sx={{ flex: 1 }} />
+                      <Typography variant="caption">{p.percentage.toFixed(1)}%</Typography>
+                    </Box>
+                  ))}
+                </Box>
               </Box>
             )}
           </CardContent>
@@ -244,9 +262,22 @@ export function DashboardView() {
       </Card>
 
       <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-        <Button variant="contained" size="small" onClick={() => navigate('/repositories')}>{t('dashboardAddSync')}</Button>
-        <Button variant="outlined" size="small" onClick={() => navigate('/tasks')}>{t('dashboardSyncAll')}</Button>
-        <Button variant="outlined" size="small" onClick={() => navigate('/tasks')}>{t('dashboardViewTasks')}</Button>
+        <Button variant="contained" size="small" onClick={() => navigate('/repositories')}>{t('dashboardGoToRepositories')}</Button>
+        <Button variant="outlined" size="small" onClick={() => navigate('/tasks')}>{t('dashboardGoToTasks')}</Button>
+        <Button
+          variant="outlined"
+          size="small"
+          onClick={handleToggleScheduler}
+          disabled={togglingScheduler}
+          startIcon={togglingScheduler ? <CircularProgress size={16} /> : <PowerSettingsNewIcon />}
+        >
+          {schedulerRunning ? t('dashboardSchedulerRunning') : t('dashboardSchedulerStopped')}
+        </Button>
+        {hasFailedTasks && (
+          <Button variant="outlined" size="small" color="error" onClick={() => navigate('/tasks?filter=failed')}>
+            {t('dashboardRetryFailed')}
+          </Button>
+        )}
       </Box>
     </Box>
   );

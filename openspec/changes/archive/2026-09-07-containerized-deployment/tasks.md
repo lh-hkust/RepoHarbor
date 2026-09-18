@@ -1,3 +1,5 @@
+> **Note:** This archived spec references port 8080, which has since been changed to 8427.
+
 ## 1. Cargo.toml Headless Feature 配置
 
 - [x] 1.1 在 `crates/server/Cargo.toml` 新增 `[features]` 段，定义 `headless` feature，将 `tray-icon`、`webbrowser`、`image`、`windows-sys` 改为 `optional = true`，并设置 `default = ["tray-icon", "webbrowser", "image", "windows-sys"]`。验证：`cargo check` 默认编译通过

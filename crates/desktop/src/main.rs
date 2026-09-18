@@ -1,3 +1,3 @@
 fn main() {
-    println!("repoharbor-desktop placeholder — Phase 5");
+    // Desktop crate is a placeholder for Phase 5
 }
