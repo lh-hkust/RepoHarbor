@@ -787,6 +787,12 @@ impl InMemoryTaskManagerRef {
             .disk_space_threshold_gb
             * 1_073_741_824;
 
+        let token = self
+            .platform_token_repo
+            .get_token(&repo.platform)
+            .await
+            .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("token fetch: {}", e)))?;
+
         if repo.platform == "github" {
             let cache_dir_clone = self.cache_dir.clone();
             let cache_usage = tokio::task::spawn_blocking(move || {
@@ -795,18 +801,27 @@ impl InMemoryTaskManagerRef {
             .await
             .unwrap_or_default();
 
-            match crate::releases::fetch_repo_size(
-                &repo.owner,
-                &repo.repo,
-                proxy,
-                self.quota_tracker.clone(),
-            )
-            .await
+            let platform =
+                crate::platform::create_platform(&repo.platform, None).ok_or_else(|| {
+                    crate::error::SyncError::Other(anyhow::anyhow!(
+                        "Unknown platform: {}",
+                        repo.platform
+                    ))
+                })?;
+            match platform
+                .fetch_repo_info(
+                    &repo.owner,
+                    &repo.repo,
+                    proxy,
+                    token.as_deref(),
+                    &self.quota_tracker,
+                )
+                .await
             {
-                Ok(estimated_size) => {
+                Ok(repo_info) => {
                     crate::disk_space::check_disk_space(
                         cache_usage.available_bytes,
-                        estimated_size,
+                        repo_info.size,
                         threshold,
                     )?;
                 }
@@ -840,11 +855,6 @@ impl InMemoryTaskManagerRef {
             .await
             .values()
             .any(|c| c.item_id == item_id);
-        let token = self
-            .platform_token_repo
-            .get_token(&repo.platform)
-            .await
-            .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("token fetch: {}", e)))?;
         let token_clone = token.clone();
         let platform_clone = repo.platform.clone();
         let (source_dir, commit) = tokio::task::spawn_blocking(move || {
