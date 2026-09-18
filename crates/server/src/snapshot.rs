@@ -182,12 +182,10 @@ pub async fn spawn_snapshot_task(
         try_collect_snapshot(&state).await;
     } else {
         let now = chrono::Utc::now();
-        let next_midnight = now
-            .date_naive()
-            .succ_opt()
-            .unwrap_or(now.date_naive())
+        let next_date = now.date_naive().succ_opt().unwrap_or(now.date_naive());
+        let next_midnight = next_date
             .and_hms_opt(0, 0, 0)
-            .unwrap()
+            .expect("midnight (00:00:00) is always a valid time")
             .and_utc();
         let duration_until_midnight = next_midnight - now;
 

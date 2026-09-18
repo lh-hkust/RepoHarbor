@@ -134,11 +134,12 @@ export function SyncItemListView({
     const paused = action === 'pause';
     try {
       await Promise.all(ids.map(id => api.updateSyncItem(id, { paused })));
-      onToast({ message: `${ids.length} item${ids.length > 1 ? 's' : ''} ${paused ? 'paused' : 'resumed'}`, type: 'success' });
+      onToast({ message: `${ids.length} ${paused ? t('syncItemBatchPaused') : t('syncItemBatchResumed')}`, type: 'success' });
       clearSelection();
       onRefresh?.();
-    } catch {
-      onToast({ message: `Batch ${action} failed`, type: 'error' });
+    } catch (e) {
+      console.error('batch action failed:', e);
+      onToast({ message: t('syncItemBatchFailed'), type: 'error' });
     } finally {
       setBatchLoading(false);
       setConfirmDialog({ open: false, action: null });
@@ -226,7 +227,7 @@ export function SyncItemListView({
             onChange={toggleSelectAll}
           />
           <Typography variant="body2" sx={{ mr: 'auto' }}>
-            {selectedIds.size} item{selectedIds.size > 1 ? 's' : ''} selected
+            {selectedIds.size} {t('syncItemSelected')}
           </Typography>
           <Button
             size="small"
@@ -235,7 +236,7 @@ export function SyncItemListView({
             onClick={() => setConfirmDialog({ open: true, action: 'pause' })}
             disabled={batchLoading}
           >
-            Pause
+            {t('syncItemPause')}
           </Button>
           <Button
             size="small"
@@ -244,7 +245,7 @@ export function SyncItemListView({
             onClick={() => setConfirmDialog({ open: true, action: 'resume' })}
             disabled={batchLoading}
           >
-            Resume
+            {t('syncItemResume')}
           </Button>
           <Button
             size="small"
@@ -252,7 +253,7 @@ export function SyncItemListView({
             onClick={clearSelection}
             disabled={batchLoading}
           >
-            Clear
+            {t('syncItemClear')}
           </Button>
         </Toolbar>
       )}
@@ -289,21 +290,21 @@ export function SyncItemListView({
       ))}
       <Dialog open={confirmDialog.open} onClose={() => !batchLoading && setConfirmDialog({ open: false, action: null })}>
         <DialogTitle>
-          {confirmDialog.action === 'pause' ? 'Pause' : 'Resume'} {selectedIds.size} item{selectedIds.size > 1 ? 's' : ''}?
+          {t('syncItemBatchConfirmTitle')}
         </DialogTitle>
         <DialogContent>
           <DialogContentText>
             {confirmDialog.action === 'pause'
-              ? 'Paused items will not be synced until resumed.'
-              : 'Resumed items will be eligible for scheduled sync again.'}
+              ? t('syncItemBatchConfirmPaused')
+              : t('syncItemBatchConfirmResumed')}
           </DialogContentText>
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setConfirmDialog({ open: false, action: null })} disabled={batchLoading}>
-            Cancel
+            {t('syncItemCancel')}
           </Button>
           <Button onClick={handleBatchAction} variant="contained" disabled={batchLoading} startIcon={batchLoading ? <CircularProgress size={16} /> : null}>
-            {confirmDialog.action === 'pause' ? 'Pause' : 'Resume'}
+            {confirmDialog.action === 'pause' ? t('syncItemPause') : t('syncItemResume')}
           </Button>
         </DialogActions>
       </Dialog>

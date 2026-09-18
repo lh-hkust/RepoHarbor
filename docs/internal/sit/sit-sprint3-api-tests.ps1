@@ -1,5 +1,6 @@
+param([int]$Port = 8427)
 $ErrorActionPreference = "Continue"
-$BaseUrl = "http://localhost:8427"
+$BaseUrl = "http://localhost:$Port"
 $Results = @()
 $TestNum = 0
 

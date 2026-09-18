@@ -235,7 +235,10 @@ pub async fn update_dock(
     }
 
     {
-        let mut locks = state.dock_migration_locks.lock().unwrap();
+        let mut locks = state
+            .dock_migration_locks
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         locks.insert(id.clone());
     }
     let lock_guard = MigrationLockGuard {

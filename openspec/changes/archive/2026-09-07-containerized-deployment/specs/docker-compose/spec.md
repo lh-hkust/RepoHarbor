@@ -1,3 +1,5 @@
+> **Note:** This archived spec references port 8080, which has since been changed to 8427.
+
 ## Purpose
 
 Docker Compose 编排能力提供 `docker-compose.yml`，实现一键启动 RepoHarbor 服务，含数据卷、端口映射和环境变量配置。

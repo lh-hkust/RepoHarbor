@@ -95,7 +95,7 @@ beforeEach(() => {
 describe('TaskHistoryView', () => {
   it('renders task history title', async () => {
     renderWithTheme(<TaskHistoryView />);
-    expect(screen.getByText('Task History')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText('Task History')).toBeInTheDocument());
   });
 
   it('renders task data in table', async () => {
@@ -110,12 +110,12 @@ describe('TaskHistoryView', () => {
 
   it('renders status filter dropdown', async () => {
     renderWithTheme(<TaskHistoryView />);
-    expect(screen.getAllByRole('combobox').length).toBeGreaterThanOrEqual(1);
+    await waitFor(() => expect(screen.getAllByRole('combobox').length).toBeGreaterThanOrEqual(1));
   });
 
   it('renders error category filter dropdown', async () => {
     renderWithTheme(<TaskHistoryView />);
-    expect(screen.getAllByRole('combobox').length).toBeGreaterThanOrEqual(2);
+    await waitFor(() => expect(screen.getAllByRole('combobox').length).toBeGreaterThanOrEqual(2));
   });
 
   it('renders pagination controls when total > limit', async () => {
@@ -168,8 +168,8 @@ describe('TaskHistoryView', () => {
     await waitFor(() => expect(screen.getByText('Error')).toBeInTheDocument());
   });
 
-  it('shows loading state initially', () => {
+  it('shows loading state initially', async () => {
     renderWithTheme(<TaskHistoryView />);
-    expect(screen.getByText('Task History')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText('Task History')).toBeInTheDocument());
   });
 });

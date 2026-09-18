@@ -35,7 +35,8 @@ export function ConfirmDeleteModal({
         setPreview(data);
         if (type === 'dock' && 'root_path' in data && data.root_path) setDeleteFiles(true);
         if (type === 'item' && 'local_path_exists' in data && data.local_path_exists) setDeleteFiles(true);
-      } catch {
+      } catch (e) {
+        console.error('deletion preview fetch failed:', e);
         setPreview(null);
       } finally {
         setLoading(false);

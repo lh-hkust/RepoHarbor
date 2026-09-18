@@ -38,7 +38,8 @@ export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: stri
     try {
       const res = await api.systemCanonical(p);
       return res.path;
-    } catch {
+    } catch (e) {
+      console.error('path canonicalization failed:', e);
       return normalizePath(p);
     }
   };
@@ -49,7 +50,8 @@ export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: stri
     try {
       await api.systemBrowse(root);
       return true;
-    } catch {
+    } catch (e) {
+      console.error('drive existence check failed:', e);
       return false;
     }
   };
@@ -63,7 +65,8 @@ export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: stri
       setPath(canonical);
       setNotExist(false);
       setDriveNotExist(false);
-    } catch {
+    } catch (e) {
+      console.error('directory load failed:', e);
       const driveOk = await checkDriveExists(p);
       setNotExist(driveOk);
       setDriveNotExist(!driveOk);
@@ -93,7 +96,8 @@ export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: stri
       const canonical = await canonicalizePath(normalized);
       onSelect(canonical);
       onClose();
-    } catch {
+    } catch (e) {
+      console.error('folder select failed:', e);
       const driveOk = await checkDriveExists(path);
       setNotExist(driveOk);
       setDriveNotExist(!driveOk);

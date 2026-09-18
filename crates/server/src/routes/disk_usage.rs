@@ -147,7 +147,11 @@ pub async fn check_disk_space(
         .await
         .unwrap_or_default();
 
-    let threshold_gb = state.settings.read().unwrap().disk_space_threshold_gb;
+    let threshold_gb = state
+        .settings
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .disk_space_threshold_gb;
     let threshold_bytes = threshold_gb * 1024 * 1024 * 1024;
 
     Ok(Json(DiskSpaceCheck {
@@ -163,7 +167,11 @@ pub async fn check_global_disk_space(
     State(state): State<Arc<AppState>>,
 ) -> Result<Json<Vec<DiskSpaceCheck>>, ApiError> {
     let docks = state.dock_repo.list().await?;
-    let threshold_gb = state.settings.read().unwrap().disk_space_threshold_gb;
+    let threshold_gb = state
+        .settings
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .disk_space_threshold_gb;
     let threshold_bytes = threshold_gb * 1024 * 1024 * 1024;
 
     let dock_paths: Vec<(String, String, PathBuf)> = docks

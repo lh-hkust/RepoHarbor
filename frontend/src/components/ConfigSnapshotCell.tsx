@@ -24,7 +24,8 @@ export function ConfigSnapshotCell({ snapshot }: ConfigSnapshotCellProps) {
         {parts.join(' / ')}
       </Typography>
     );
-  } catch {
+  } catch (e) {
+    console.error('config snapshot parse failed:', e);
     return <Typography variant="caption" color="text.secondary">—</Typography>;
   }
 }
