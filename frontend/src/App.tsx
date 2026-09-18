@@ -26,7 +26,7 @@ function ShortcutsHelpDialog({ open, onClose }: { open: boolean; onClose: () => 
     { keys: 'g t', description: t('appShortcutTasks') },
     { keys: 'g c', description: t('appShortcutSettings') },
     { keys: '?', description: t('appShortcutHelp') },
-    { keys: 'Esc', description: 'Close dialogs' },
+    { keys: 'Esc', description: t('appShortcutCloseDialogs') },
   ];
   return (
     <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
