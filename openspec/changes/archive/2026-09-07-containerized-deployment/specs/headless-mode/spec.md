@@ -1,3 +1,5 @@
+> **Note:** This archived spec references port 8080, which has since been changed to 8427.
+
 ## Purpose
 
 无头运行模式使 RepoHarbor 服务端能在无 GUI 环境（Linux 服务器、Docker 容器）中运行，通过条件编译去除 tray-icon、webbrowser 等桌面专有依赖。

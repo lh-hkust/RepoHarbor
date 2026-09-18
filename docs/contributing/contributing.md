@@ -54,9 +54,11 @@ Scopes map to the project's crate/module structure:
 | `docs` | `docs/`, `README*.md` | Documentation |
 | `deps` | — | Dependency updates (Cargo.lock, package-lock.json) |
 | `ui` | `frontend/src/` | Cross-cutting UI/UX changes |
+| `mui` | `frontend/src/` | Material UI component changes |
 | `installer` | `scripts/installer/` | Packaging and installer scripts |
 | `stats` | `crates/server/src/routes/stats.rs` | Statistics and dashboard routes |
 | `workflow` | `.github/`, `.githooks/` | CI/CD and development workflow |
+| `scripts` | `scripts/` | Utility and helper scripts |
 
 When a commit touches multiple scopes, either:
 - Split into multiple commits (preferred), or

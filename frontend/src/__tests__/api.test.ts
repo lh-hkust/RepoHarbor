@@ -13,7 +13,7 @@ describe('req() core function (via api methods)', () => {
     vi.mocked(fetch).mockResolvedValue({
       ok: true,
       json: () => Promise.resolve({ default_proxy: 'http://proxy', cache_ttl_days: 7 }),
-    } as any);
+    } as unknown as Response);
 
     const { api } = await import('../api');
     const result = await api.getSettings();
@@ -25,7 +25,7 @@ describe('req() core function (via api methods)', () => {
       ok: false,
       statusText: 'Internal Server Error',
       json: () => Promise.resolve({ error: 'Database locked' }),
-    } as any);
+    } as unknown as Response);
 
     const { api } = await import('../api');
     await expect(api.getSettings()).rejects.toThrow('Database locked');
@@ -36,7 +36,7 @@ describe('req() core function (via api methods)', () => {
       ok: false,
       statusText: 'Not Found',
       json: () => Promise.resolve({}),
-    } as any);
+    } as unknown as Response);
 
     const { api } = await import('../api');
     await expect(api.getSettings()).rejects.toThrow('Not Found');
@@ -47,7 +47,7 @@ describe('req() core function (via api methods)', () => {
       ok: false,
       statusText: 'Bad Gateway',
       json: () => Promise.reject(new Error('parse error')),
-    } as any);
+    } as unknown as Response);
 
     const { api } = await import('../api');
     await expect(api.getSettings()).rejects.toThrow('Bad Gateway');
@@ -64,7 +64,7 @@ describe('req() core function (via api methods)', () => {
     vi.mocked(fetch).mockResolvedValue({
       ok: true,
       json: () => Promise.resolve({}),
-    } as any);
+    } as unknown as Response);
 
     const { api } = await import('../api');
     await api.getSettings();
@@ -78,7 +78,7 @@ describe('req() core function (via api methods)', () => {
     vi.mocked(fetch).mockResolvedValue({
       ok: true,
       json: () => Promise.resolve({ id: 'dock-1' }),
-    } as any);
+    } as unknown as Response);
 
     const { api } = await import('../api');
     await api.createDock('MyDock', '/path/to/dock');
@@ -95,7 +95,7 @@ describe('req() core function (via api methods)', () => {
     vi.mocked(fetch).mockResolvedValue({
       ok: true,
       json: () => Promise.resolve({}),
-    } as any);
+    } as unknown as Response);
 
     const { api } = await import('../api');
     await api.updateSettings({ theme: 'dark' });
@@ -112,7 +112,7 @@ describe('req() core function (via api methods)', () => {
     vi.mocked(fetch).mockResolvedValue({
       ok: true,
       json: () => Promise.resolve({}),
-    } as any);
+    } as unknown as Response);
 
     const { api } = await import('../api');
     await api.getSettings();

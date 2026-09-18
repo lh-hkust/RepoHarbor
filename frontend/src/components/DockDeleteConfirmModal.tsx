@@ -40,7 +40,8 @@ export function DockDeleteConfirmModal({
         setPreview(previewData);
         setOverlaps(overlapData);
         if (previewData.root_path) setDeleteFiles(true);
-      } catch {
+      } catch (e) {
+        console.error('dock deletion preview fetch failed:', e);
         setPreview(null);
         setOverlaps([]);
       } finally {

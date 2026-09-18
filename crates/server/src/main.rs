@@ -35,7 +35,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let shutdown_flag = Arc::new(AtomicBool::new(false));
     let state = Arc::new(AppState::new(shutdown_flag.clone()).await?);
-    let port = resolve_port(cli_port, state.settings.read().unwrap().listen_port);
+    let port = resolve_port(
+        cli_port,
+        state
+            .settings
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .listen_port,
+    );
 
     repoharbor_server::scheduler_loop::cleanup_orphaned_tasks(&state).await;
     repoharbor_server::platform_fixup::fixup_platforms(&state).await;

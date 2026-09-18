@@ -26,18 +26,18 @@ describe('createAppTheme', () => {
     const smallTheme = createAppTheme('light', 'small');
     const baseTheme = createAppTheme('light', 'base');
     const largeTheme = createAppTheme('light', 'large');
-    const smallHtml = (smallTheme.components?.MuiCssBaseline?.styleOverrides as any)?.html;
-    const baseHtml = (baseTheme.components?.MuiCssBaseline?.styleOverrides as any)?.html;
-    const largeHtml = (largeTheme.components?.MuiCssBaseline?.styleOverrides as any)?.html;
-    expect(smallHtml.fontSize).toContain('clamp(12px');
-    expect(baseHtml.fontSize).toContain('clamp(15px');
-    expect(largeHtml.fontSize).toContain('clamp(18px');
+    const smallHtml = (smallTheme.components?.MuiCssBaseline?.styleOverrides as Record<string, unknown> | undefined)?.html as { fontSize: string } | undefined;
+    const baseHtml = (baseTheme.components?.MuiCssBaseline?.styleOverrides as Record<string, unknown> | undefined)?.html as { fontSize: string } | undefined;
+    const largeHtml = (largeTheme.components?.MuiCssBaseline?.styleOverrides as Record<string, unknown> | undefined)?.html as { fontSize: string } | undefined;
+    expect(smallHtml?.fontSize).toContain('clamp(12px');
+    expect(baseHtml?.fontSize).toContain('clamp(15px');
+    expect(largeHtml?.fontSize).toContain('clamp(18px');
   });
 
   it('should have custom palette with surface2', () => {
     const lightTheme = createAppTheme('light', 'base');
     const darkTheme = createAppTheme('dark', 'base');
-    expect((lightTheme.palette as any).custom.surface2).toBe('#f4f4f5');
-    expect((darkTheme.palette as any).custom.surface2).toBe('#161618');
+    expect(lightTheme.palette.custom.surface2).toBe('#f4f4f5');
+    expect(darkTheme.palette.custom.surface2).toBe('#161618');
   });
 });

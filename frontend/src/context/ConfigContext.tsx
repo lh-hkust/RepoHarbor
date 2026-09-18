@@ -98,7 +98,7 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
   const setLang = (l: Lang) => {
     setLangState(l);
     localStorage.setItem('lang', l);
-    api.updateSettings({ language: l }).catch(() => {});
+    api.updateSettings({ language: l }).catch((e) => { console.error('language update failed:', e); });
   };
 
   useEffect(() => {

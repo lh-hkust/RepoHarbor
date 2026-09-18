@@ -120,7 +120,7 @@ fn resolve_port(cli_port: Option<u16>, settings_port: Option<u16>) -> u16 {
         .or_else(|| std::env::var("REPOHARBOR_PORT").ok().and_then(|s| s.parse().ok()))
         .or(settings_port)
         .filter(|&p| p > 0)
-        .unwrap_or(8080)
+        .unwrap_or(8427)
 }
 ```
 
@@ -139,14 +139,14 @@ fn test_resolve_port_env_var() {
 #[test]
 fn test_resolve_port_cli_over_env() {
     std::env::set_var("REPOHARBOR_PORT", "9090");
-    assert_eq!(resolve_port(Some(8080), None), 8080);
+    assert_eq!(resolve_port(Some(8427), None), 8427);
     std::env::remove_var("REPOHARBOR_PORT");
 }
 
 #[test]
 fn test_resolve_port_env_over_settings() {
     std::env::set_var("REPOHARBOR_PORT", "9090");
-    assert_eq!(resolve_port(None, Some(8080)), 9090);
+    assert_eq!(resolve_port(None, Some(8427)), 9090);
     std::env::remove_var("REPOHARBOR_PORT");
 }
 ```
@@ -525,8 +525,8 @@ COPY --from=rust-builder /app/target/release/repoharbor-server ./
 RUN mkdir -p /data/repoharbor && chown -R repoharbor:repoharbor /data /app
 USER repoharbor
 ENV REPOHARBOR_DATA_DIR=/data/repoharbor
-EXPOSE 8080
-CMD ["./repoharbor-server", "--port", "8080"]
+EXPOSE 8427
+CMD ["./repoharbor-server", "--port", "8427"]
 ```
 
 - [x] **Step 3: 提交**
@@ -555,13 +555,13 @@ services:
   repoharbor:
     build: .
     ports:
-      - "${REPOHARBOR_PORT:-8080}:8080"
+      - "${REPOHARBOR_PORT:-8427}:8427"
     environment:
       - REPOHARBOR_DATA_DIR=${REPOHARBOR_DATA_DIR:-/data/repoharbor}
     volumes:
       - repoharbor-data:${REPOHARBOR_DATA_DIR:-/data/repoharbor}
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8080/api/docks"]
+      test: ["CMD", "curl", "-f", "http://localhost:8427/api/docks"]
       interval: 30s
       timeout: 5s
       retries: 3

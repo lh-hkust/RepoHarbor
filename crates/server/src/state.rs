@@ -57,7 +57,7 @@ pub struct AppState {
 async fn create_db_connection(
     db_file: &std::path::Path,
 ) -> Result<DatabaseConnection, Box<dyn std::error::Error>> {
-    let db_url = format!("sqlite://{}?mode=rwc", db_file.to_str().unwrap());
+    let db_url = format!("sqlite://{}?mode=rwc", db_file.to_string_lossy());
     let db_conn = Database::connect(&db_url).await?;
     db_conn
         .execute_unprepared("PRAGMA journal_mode=WAL")

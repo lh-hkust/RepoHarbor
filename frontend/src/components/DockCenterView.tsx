@@ -203,7 +203,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
             }
           });
           if (tasksToCancel.length === 0) {
-            onToast({ message: 'No active tasks', type: 'error' });
+            onToast({ message: t('noActiveTasks'), type: 'error' });
             return;
           }
           await Promise.all(tasksToCancel.map(({ itemId, taskId }) =>
@@ -457,8 +457,8 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
   if (!dockId || !dock) {
     return (
       <Box sx={{ p: 3 }}>
-        <Typography variant="h6">Dock not found</Typography>
-        <Button onClick={() => navigate('/repositories')}>Back to repositories</Button>
+        <Typography variant="h6">{t('dockNotFound')}</Typography>
+        <Button onClick={() => navigate('/repositories')}>{t('backToRepositories')}</Button>
       </Box>
     );
   }

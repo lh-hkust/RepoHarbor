@@ -528,7 +528,7 @@ mod tests {
         let dst = tmp.join("dst");
         std::fs::create_dir_all(&src).unwrap();
         std::fs::write(src.join("repoharbor.db"), "dbdata").unwrap();
-        write_location_file_to(&src, Some("old_path"));
+        let _ = write_location_file_to(&src, Some("old_path"));
         migrate_data(&src, &dst).unwrap();
         assert!(dst.join("repoharbor.db").exists());
         assert!(!dst.join("repoharbor-location.json").exists());
