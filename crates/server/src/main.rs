@@ -37,6 +37,18 @@ fn bind_available_port(start: u16) -> Option<(tokio::net::TcpListener, u16)> {
     })
 }
 
+async fn cleanup_tasks(state: &AppState, wait_for_running: bool) {
+    if wait_for_running {
+        let task_mgr = state.task_manager.clone();
+        let _ = tokio::time::timeout(Duration::from_secs(30), async {
+            while task_mgr.running_count().await > 0 {
+                tokio::time::sleep(Duration::from_millis(500)).await;
+            }
+        })
+        .await;
+    }
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     std::panic::set_hook(Box::new(|panic_info| {
@@ -57,6 +69,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .and_then(|s| s.parse().ok());
 
     let shutdown_flag = Arc::new(AtomicBool::new(false));
+    let is_paused = Arc::new(AtomicBool::new(false));
     let state = Arc::new(AppState::new(shutdown_flag.clone()).await?);
     let port = resolve_port(
         cli_port,
@@ -184,64 +197,71 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }));
 
-    let app = routes::create_router(state.clone())
-        .layer(cors)
-        .layer(TraceLayer::new_for_http());
-
-    let (listener, bound_port) = match bind_available_port(port) {
-        Some(result) => result,
-        None => {
-            tracing::error!("No available port found starting from {}", port);
-            #[cfg(not(feature = "headless"))]
-            {
-                let _ = tray_cmd_tx
-                    .send(TrayCommand::UpdateStatus(tray::ServiceStatus::Error))
-                    .await;
-            }
-            while !shutdown_flag.load(Ordering::SeqCst) {
+    loop {
+        if is_paused.load(Ordering::SeqCst) && !shutdown_flag.load(Ordering::SeqCst) {
+            while is_paused.load(Ordering::SeqCst) && !shutdown_flag.load(Ordering::SeqCst) {
                 tokio::time::sleep(Duration::from_millis(100)).await;
             }
-            return Ok(());
+            if shutdown_flag.load(Ordering::SeqCst) {
+                break;
+            }
+            continue;
         }
-    };
-    actual_port.store(bound_port, Ordering::SeqCst);
-    tracing::info!("Server listening on port {}", bound_port);
 
-    #[cfg(not(feature = "headless"))]
-    {
-        let url = format!("http://localhost:{}", bound_port);
-        let _ = webbrowser::open(&url);
-    }
+        let (listener, bound_port) = match bind_available_port(port) {
+            Some(result) => result,
+            None => {
+                #[cfg(not(feature = "headless"))]
+                {
+                    let _ = tray_cmd_tx
+                        .send(TrayCommand::UpdateStatus(tray::ServiceStatus::Error))
+                        .await;
+                }
+                while !shutdown_flag.load(Ordering::SeqCst) {
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                }
+                break;
+            }
+        };
+        actual_port.store(bound_port, Ordering::SeqCst);
+        tracing::info!("Server listening on port {}", bound_port);
 
-    #[cfg(not(feature = "headless"))]
-    {
-        axum::serve(listener, app)
-            .with_graceful_shutdown(tray::shutdown_signal(shutdown_flag.clone()))
-            .await?;
-    }
-
-    #[cfg(feature = "headless")]
-    {
-        let shutdown_flag_headless = shutdown_flag.clone();
-        axum::serve(listener, app)
-            .with_graceful_shutdown(async move {
-                let _ = tokio::signal::ctrl_c().await;
-                shutdown_flag_headless.store(true, Ordering::SeqCst);
-            })
-            .await?;
-    }
-
-    let task_mgr = state.task_manager.clone();
-    let _ = tokio::time::timeout(Duration::from_secs(30), async {
-        while task_mgr.running_count().await > 0 {
-            tokio::time::sleep(Duration::from_millis(500)).await;
+        #[cfg(not(feature = "headless"))]
+        {
+            let url = format!("http://localhost:{}", bound_port);
+            let _ = webbrowser::open(&url);
         }
-    })
-    .await;
+
+        let app = routes::create_router(state.clone())
+            .layer(cors.clone())
+            .layer(TraceLayer::new_for_http());
+        let pause_flag = is_paused.clone();
+        let shutdown = shutdown_flag.clone();
+
+        let serve_fut = axum::serve(listener, app).with_graceful_shutdown(async move {
+            loop {
+                if shutdown.load(Ordering::SeqCst) || pause_flag.load(Ordering::SeqCst) {
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+        });
+
+        let _ = serve_fut.await;
+
+        let wait_for_tasks = shutdown_flag.load(Ordering::SeqCst);
+        cleanup_tasks(&state, wait_for_tasks).await;
+
+        if shutdown_flag.load(Ordering::SeqCst) {
+            break;
+        }
+    }
 
     #[cfg(not(feature = "headless"))]
-    let _ = tray_cmd_tx.send(TrayCommand::Shutdown).await;
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    {
+        let _ = tray_cmd_tx.send(TrayCommand::Shutdown).await;
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
 
     Ok(())
 }
