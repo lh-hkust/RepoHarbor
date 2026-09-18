@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Notification settings synchronization to backend API with debounced save
 - Repository detail panel showing license, default branch, and description
 - SIT API test script for Sprint 3 integration testing
+- Dashboard system health indicator (good/warning/critical) with color-coded status
+- Dashboard donut chart for storage usage visualization (recharts)
+- Dashboard scheduler toggle and conditional retry-failed button
+- Sidebar keyboard shortcut help button and drag-to-dock hint
+- 94 new i18n translation keys across Dashboard, Repository, SyncItem, TaskHistory, Settings, and App
 
 ### Changed
 
@@ -23,12 +28,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - NotificationContext persists notification preferences to backend settings API
 - RepositoryView fetches and displays RepositoryDetail (license, description, default_branch)
 - SyncItemListView enhanced with search query, status filter, and type filter
+- DashboardView redesigned: merged duplicate recent activity lists, fixed misleading navigation buttons, added health indicator and donut chart, capped max width for ultra-wide screens
+- SettingsView re-tabbed from unbalanced 3 tabs to balanced 4 tabs (General, Sync, Advanced, About) with Theme Editor moved to General and Performance Tuning moved to Sync
+- RepositoryView merged Storage tab into Overview tab (4→3 tabs)
+- Unified loading/error/empty states across SettingsView and StorageStatsView using CircularProgress, Alert+Retry, and EmptyState components
+- Replaced 24+ hardcoded English strings with i18n t() calls in RepositoryView, SyncItemListView, TaskHistoryView, App.tsx, and SettingsView
 
 ### Fixed
 
 - Sidebar useMemo hook violation causing white screen in browser (React Rules of Hooks)
 - Repository detail endpoint now returns persisted license/description/default_branch instead of None
 - SettingsView removed unsafe type casting workaround for settings update
+- Scheduler interval (scheduler_interval_secs) now persisted to settings API instead of being silently dropped
+- Data Lifecycle "Never" option (0 seconds) no longer rejected by backend validation
+- Merged dual log settings UI (retention period + data lifecycle) into single dropdown
+- Settings fields can now be cleared (empty string) instead of being ignored by `value || undefined` pattern
+- Custom theme colors now applied via CSS variable injection on save
+- Settings import now updates all derived UI states (theme colors, performance, etc.) via extracted applySettings() function
+- Theme color reset now persists default colors to backend and updates UI state
+- Round 2 audit: removed unwrap() calls, added catch-all error handling, fixed hardcoded ports and paths
 
 ## [0.3.0] - 2026-09-17
 
