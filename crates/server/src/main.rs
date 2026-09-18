@@ -91,7 +91,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .to_path_buf();
 
     #[cfg(not(feature = "headless"))]
-    let (tray_cmd_tx, mut tray_action_rx) = match tray::spawn_tray_thread(&icon_dir) {
+    let (tray_cmd_tx, mut tray_action_rx) = match tray::spawn_tray_thread(&icon_dir, port) {
         Ok(result) => result,
         Err(e) => {
             tracing::warn!("Failed to spawn tray icon: {}. Running without tray.", e);
