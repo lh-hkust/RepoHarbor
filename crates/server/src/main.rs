@@ -3,7 +3,10 @@
     windows_subsystem = "windows"
 )]
 
+#[cfg(not(feature = "headless"))]
 use repoharbor_server::tray::{self, TrayAction, TrayCommand};
+#[cfg(feature = "headless")]
+use repoharbor_server::tray::{TrayAction, TrayCommand};
 use repoharbor_server::{routes, state::AppState};
 use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::Arc;
@@ -49,6 +52,7 @@ async fn cleanup_tasks(state: &AppState, wait_for_running: bool) {
     }
 }
 
+#[cfg(not(feature = "headless"))]
 async fn wait_for_quit(flag: &Arc<AtomicBool>) {
     while !flag.load(Ordering::SeqCst) {
         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -67,7 +71,7 @@ async fn wait_for_unix_signal(shutdown_flag: Arc<AtomicBool>) {
     shutdown_flag.store(true, Ordering::SeqCst);
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(all(target_os = "windows", not(feature = "headless")))]
 fn check_single_instance() -> bool {
     use windows_sys::Win32::System::Threading::CreateMutexW;
     use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
@@ -90,7 +94,7 @@ fn check_single_instance() -> bool {
     true
 }
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(all(not(target_os = "windows"), not(feature = "headless")))]
 fn check_single_instance() -> bool { true }
 
 #[tokio::main]
@@ -124,6 +128,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .listen_port,
     );
 
+    #[cfg(not(feature = "headless"))]
     if !check_single_instance() {
         tracing::info!("Another instance is already running, opening browser and exiting");
         let _ = webbrowser::open(&format!("http://localhost:{}", port));
@@ -153,7 +158,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
 
     #[cfg(feature = "headless")]
-    let (tray_cmd_tx, mut tray_action_rx) = {
+    let (tray_cmd_tx, _tray_action_rx) = {
         let (cmd_tx, _) = tokio::sync::mpsc::channel::<TrayCommand>(1);
         let (_, action_rx) = tokio::sync::mpsc::channel::<TrayAction>(1);
         (cmd_tx, action_rx)
@@ -262,6 +267,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let sched_state = state.clone();
     let sched_shutdown = shutdown_flag.clone();
     let sched_is_paused = is_paused.clone();
+    #[allow(unused_variables)]
     let sched_tray_tx = tray_cmd_tx.clone();
     tokio::spawn(async move {
         let mut last_tick = std::time::Instant::now()
