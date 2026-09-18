@@ -55,6 +55,32 @@ async fn wait_for_quit(flag: &Arc<AtomicBool>) {
     }
 }
 
+#[cfg(target_os = "windows")]
+fn check_single_instance() -> bool {
+    use windows_sys::Win32::System::Threading::CreateMutexW;
+    use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
+
+    fn wide_str(s: &str) -> Vec<u16> {
+        s.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    let name = wide_str("Global\\RepoHarbor-SingleInstance");
+    unsafe {
+        let handle = CreateMutexW(std::ptr::null(), 1, name.as_ptr());
+        if handle.is_null() {
+            tracing::error!("CreateMutexW returned null, skipping single-instance check");
+            return true;
+        }
+        if GetLastError() == ERROR_ALREADY_EXISTS {
+            return false;
+        }
+    }
+    true
+}
+
+#[cfg(not(target_os = "windows"))]
+fn check_single_instance() -> bool { true }
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     std::panic::set_hook(Box::new(|panic_info| {
@@ -85,6 +111,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .unwrap_or_else(|e| e.into_inner())
             .listen_port,
     );
+
+    if !check_single_instance() {
+        tracing::info!("Another instance is already running, opening browser and exiting");
+        let _ = webbrowser::open(&format!("http://localhost:{}", port));
+        return Ok(());
+    }
+
     let actual_port = Arc::new(AtomicU16::new(port));
 
     repoharbor_server::scheduler_loop::cleanup_orphaned_tasks(&state).await;
