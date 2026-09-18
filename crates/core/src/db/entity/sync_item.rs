@@ -29,6 +29,8 @@ pub struct Model {
     pub storage_size: i64,
     pub paused: bool,
     pub priority: i32,
+    pub last_commit_date: Option<String>,
+    pub latest_release_date: Option<String>,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

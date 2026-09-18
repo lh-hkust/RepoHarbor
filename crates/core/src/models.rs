@@ -247,6 +247,8 @@ pub struct SyncItem {
     pub storage_size: i64,
     pub paused: bool,
     pub priority: i32,
+    pub last_commit_date: Option<DateTime<Utc>>,
+    pub latest_release_date: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
