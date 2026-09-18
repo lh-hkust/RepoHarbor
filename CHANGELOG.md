@@ -21,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Dashboard scheduler toggle and conditional retry-failed button
 - Sidebar keyboard shortcut help button and drag-to-dock hint
 - 94 new i18n translation keys across Dashboard, Repository, SyncItem, TaskHistory, Settings, and App
+- 4 additional i18n keys (llmEndpointHelp, llmApiKeyHelp, llmApiFormatHelp, appShortcutCloseDialogs) for remaining hardcoded strings
+- Sprint 4 API integration test report (93 tests, 97.8% pass rate)
+- Sprint 4 browser integration test report (30 tests, 80% pass rate)
 
 ### Changed
 
@@ -33,6 +36,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - RepositoryView merged Storage tab into Overview tab (4→3 tabs)
 - Unified loading/error/empty states across SettingsView and StorageStatsView using CircularProgress, Alert+Retry, and EmptyState components
 - Replaced 24+ hardcoded English strings with i18n t() calls in RepositoryView, SyncItemListView, TaskHistoryView, App.tsx, and SettingsView
+- Dashboard recent tasks deduplicated by repo_name (shows only most recent task per repo)
+- Theme Editor color pickers now always visible in General tab (disabled when theme is not Custom)
 
 ### Fixed
 
@@ -47,6 +52,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Settings import now updates all derived UI states (theme colors, performance, etc.) via extracted applySettings() function
 - Theme color reset now persists default colors to backend and updates UI state
 - Round 2 audit: removed unwrap() calls, added catch-all error handling, fixed hardcoded ports and paths
+- Dashboard recent tasks no longer shows duplicate repo entries (deduplicated by repo_name)
+- Theme Editor color pickers visible regardless of selected theme (previously hidden unless theme=custom)
+- LLM settings helpText strings (API request URL, AI-assisted exception analysis) now translated
+- Keyboard shortcuts dialog "Close dialogs" now translated
 
 ## [0.3.0] - 2026-09-17
 
