@@ -5,7 +5,7 @@
 
 use repoharbor_server::tray::{self, TrayAction, TrayCommand};
 use repoharbor_server::{routes, state::AppState};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tower_http::cors::{AllowOrigin, CorsLayer};
@@ -21,6 +21,20 @@ fn resolve_port(cli_port: Option<u16>, settings_port: Option<u16>) -> u16 {
         .or(settings_port)
         .filter(|&p| p > 0)
         .unwrap_or(8427)
+}
+
+fn bind_available_port(start: u16) -> Option<(tokio::net::TcpListener, u16)> {
+    (start..=65535).take(100).find_map(|p| {
+        let socket =
+            socket2::Socket::new(socket2::Domain::IPV4, socket2::Type::STREAM, None).ok()?;
+        socket.set_reuse_address(true).ok()?;
+        socket.set_nonblocking(true).ok()?;
+        let addr: std::net::SocketAddr = format!("127.0.0.1:{}", p).parse().ok()?;
+        socket.bind(&addr.into()).ok()?;
+        socket.listen(1024).ok()?;
+        let tokio_listener = tokio::net::TcpListener::from_std(socket.into()).ok()?;
+        Some((tokio_listener, p))
+    })
 }
 
 #[tokio::main]
@@ -52,6 +66,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .unwrap_or_else(|e| e.into_inner())
             .listen_port,
     );
+    let actual_port = Arc::new(AtomicU16::new(port));
 
     repoharbor_server::scheduler_loop::cleanup_orphaned_tasks(&state).await;
     repoharbor_server::platform_fixup::fixup_platforms(&state).await;
@@ -83,11 +98,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(not(feature = "headless"))]
     {
         let shutdown_clone = shutdown_flag.clone();
+        let tray_port = actual_port.clone();
         tokio::spawn(async move {
             while let Some(action) = tray_action_rx.recv().await {
                 match action {
                     TrayAction::OpenBrowser => {
-                        let url = format!("http://localhost:{}", port);
+                        let p = tray_port.load(Ordering::SeqCst);
+                        let url = format!("http://localhost:{}", p);
                         let _ = webbrowser::open(&url);
                     }
                     TrayAction::Stop => {
@@ -170,33 +187,29 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let app = routes::create_router(state.clone())
         .layer(cors)
         .layer(TraceLayer::new_for_http());
-    let bind_addr = std::env::var("REPOHARBOR_BIND").unwrap_or_else(|_| "127.0.0.1".to_string());
-    let addr = format!("{}:{}", bind_addr, port);
-    tracing::info!("listening on {}", addr);
-    let listener = {
-        let mut last_err: Option<std::io::Error> = None;
-        let mut listener: Option<tokio::net::TcpListener> = None;
-        for attempt in 0..3 {
-            match tokio::net::TcpListener::bind(&addr).await {
-                Ok(l) => {
-                    listener = Some(l);
-                    break;
-                }
-                Err(e) => {
-                    tracing::warn!("Attempt {} to bind {} — {}", attempt + 1, addr, e);
-                    last_err = Some(e);
-                    if attempt < 2 {
-                        tokio::time::sleep(Duration::from_secs(1)).await;
-                    }
-                }
+
+    let (listener, bound_port) = match bind_available_port(port) {
+        Some(result) => result,
+        None => {
+            tracing::error!("No available port found starting from {}", port);
+            #[cfg(not(feature = "headless"))]
+            {
+                let _ = tray_cmd_tx
+                    .send(TrayCommand::UpdateStatus(tray::ServiceStatus::Error))
+                    .await;
             }
+            while !shutdown_flag.load(Ordering::SeqCst) {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            return Ok(());
         }
-        listener.ok_or_else(|| Box::new(last_err.unwrap()) as Box<dyn std::error::Error>)?
     };
+    actual_port.store(bound_port, Ordering::SeqCst);
+    tracing::info!("Server listening on port {}", bound_port);
 
     #[cfg(not(feature = "headless"))]
     {
-        let url = format!("http://localhost:{}", port);
+        let url = format!("http://localhost:{}", bound_port);
         let _ = webbrowser::open(&url);
     }
 
@@ -284,5 +297,23 @@ mod tests {
         assert_eq!(resolve_port(Some(8080), None), 8080);
         assert_eq!(resolve_port(None, Some(8080)), 9090);
         std::env::remove_var("REPOHARBOR_PORT");
+    }
+
+    #[tokio::test]
+    async fn test_bind_available_port_success() {
+        let result = bind_available_port(8427);
+        assert!(result.is_some());
+        let (_, port) = result.unwrap();
+        assert!(port >= 8427);
+    }
+
+    #[tokio::test]
+    async fn test_bind_available_port_all_occupied() {
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let result = bind_available_port(port);
+        assert!(result.is_some());
+        let (_, bound_port) = result.unwrap();
+        assert_ne!(bound_port, port);
     }
 }
