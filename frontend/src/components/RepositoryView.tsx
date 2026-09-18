@@ -695,7 +695,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
           slotProps={{ paper: { 'aria-label': selectedRepoObj?.repo } }}
           sx={{
             '& .MuiDrawer-paper': {
-              width: { xs: '100%', sm: 560 },
+              width: { xs: '100%', sm: 560, md: 600, lg: 640 },
               display: 'flex',
               flexDirection: 'column',
             },
@@ -703,7 +703,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
         >
           {selectedRepoObj && (
             <>
-              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', p: 3, borderBottom: 1, borderColor: 'divider' }}>
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', p: 4, borderBottom: 1, borderColor: 'divider' }}>
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
                   <Typography variant="h4">{selectedRepoObj.repo}</Typography>
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
@@ -719,7 +719,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                 </Box>
               </Box>
 
-              <Box sx={{ borderBottom: 1, borderColor: 'divider', px: 3 }}>
+              <Box sx={{ borderBottom: 1, borderColor: 'divider', px: 4 }}>
                 <Tabs value={activeTab} onChange={(_, v: number) => setActiveTab(v)}>
                   <Tab label={t('repoTabOverview')} />
                   <Tab label={t('repoTabSyncItems')} />
@@ -727,7 +727,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                 </Tabs>
               </Box>
 
-              <Box sx={{ flex: 1, overflowY: 'auto', p: 3 }}>
+              <Box sx={{ flex: 1, overflowY: 'auto', p: 4 }}>
                 {activeTab === 0 && (
                   <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
