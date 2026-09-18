@@ -54,11 +54,11 @@ fn resolve_port(cli_port: Option<u16>, settings_port: Option<u16>) -> u16 {
         .or_else(|| std::env::var("REPOHARBOR_PORT").ok().and_then(|s| s.parse().ok()))
         .or(settings_port)
         .filter(|&p| p > 0)
-        .unwrap_or(8080)
+        .unwrap_or(8427)
 }
 ```
 
-优先级：CLI `--port` > `REPOHARBOR_PORT` 环境变量 > settings `listen_port` > 默认 8080。
+优先级：CLI `--port` > `REPOHARBOR_PORT` 环境变量 > settings `listen_port` > 默认 8427。
 
 ### 2.2 REPOHARBOR_DATA_DIR
 
@@ -119,8 +119,8 @@ COPY --from=rust-builder /app/target/release/repoharbor-server ./
 RUN mkdir -p /data/repoharbor && chown -R repoharbor:repoharbor /data /app
 USER repoharbor
 ENV REPOHARBOR_DATA_DIR=/data/repoharbor
-EXPOSE 8080
-CMD ["./repoharbor-server", "--port", "8080"]
+EXPOSE 8427
+CMD ["./repoharbor-server", "--port", "8427"]
 ```
 
 ### 3.2 关键设计点
@@ -128,7 +128,7 @@ CMD ["./repoharbor-server", "--port", "8080"]
 - **Rust 版本**: `rust:1.94-bookworm` 匹配 `rust-toolchain.toml` 的 `channel = "1.94.0"`
 - **前端先于 Rust**: `rust-embed` 的 `#[folder = "../../frontend/dist/"]` 在编译时嵌入文件，因此 `COPY --from=frontend-builder` 必须在 `cargo build` 之前
 - **非 root 用户**: 创建 `repoharbor` 用户 (UID 1000)，`chown` 数据目录，`USER repoharbor` 切换
-- **CMD**: 显式指定 `--port 8080`，容器内端口固定，宿主机通过 docker-compose 端口映射
+- **CMD**: 显式指定 `--port 8427`，容器内端口固定，宿主机通过 docker-compose 端口映射
 - **BuildKit 缓存**: 可通过 `--mount=type=cache` 缓存 `~/.cargo/registry` 和 `target/`，但首次构建仍需 5-10 分钟
 
 ### 3.3 .dockerignore
@@ -155,13 +155,13 @@ services:
   repoharbor:
     build: .
     ports:
-      - "${REPOHARBOR_PORT:-8080}:8080"
+      - "${REPOHARBOR_PORT:-8427}:8427"
     environment:
       - REPOHARBOR_DATA_DIR=/data/repoharbor
     volumes:
       - repoharbor-data:/data/repoharbor
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8080/api/docks"]
+      test: ["CMD", "curl", "-f", "http://localhost:8427/api/docks"]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -174,9 +174,9 @@ volumes:
 
 ### 4.1 设计点
 
-- **端口映射**: `${REPOHARBOR_PORT:-8080}:8080` 支持环境变量覆盖宿主机端口
+- **端口映射**: `${REPOHARBOR_PORT:-8427}:8427` 支持环境变量覆盖宿主机端口
 - **数据目录**: 容器内固定 `/data/repoharbor`，通过命名卷持久化
-- **健康检查**: `curl -f http://localhost:8080/api/docks`，`start_period: 10s` 给启动留时间
+- **健康检查**: `curl -f http://localhost:8427/api/docks`，`start_period: 10s` 给启动留时间
 - **restart**: `unless-stopped` 确保服务异常时自动重启
 
 ## 5. 测试策略
@@ -205,7 +205,7 @@ volumes:
 ### 5.4 Docker 测试
 
 - `docker build -t repoharbor .` — 镜像构建成功
-- `docker run -p 8080:8080 repoharbor` — 容器启动，`curl` 返回 200
+- `docker run -p 8427:8427 repoharbor` — 容器启动，`curl` 返回 200
 - `docker run --entrypoint git repoharbor --version` — git 可用
 - `docker compose up -d` + `docker compose ps` — healthy 状态
 

@@ -15,6 +15,7 @@ import {
 } from '@mui/material';
 import { EmptyState, StatusDot } from './shared';
 import { api } from '../api';
+import { useConfig } from '../context/ConfigContext';
 import type { SyncTask } from '../domain';
 
 type SyncTaskStatus = SyncTask['status'];
@@ -63,6 +64,7 @@ interface BatchSyncSummaryProps {
 }
 
 export function BatchSyncSummary({ batchId, taskIds, onRetry }: BatchSyncSummaryProps) {
+  const { t } = useConfig();
   const [tasks, setTasks] = useState<SyncTask[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -105,9 +107,9 @@ export function BatchSyncSummary({ batchId, taskIds, onRetry }: BatchSyncSummary
     overall === 'running' ? 'warning' : 'default';
 
   const overallLabel =
-    overall === 'success' ? 'All Success' :
-    overall === 'failed' ? 'Has Failures' :
-    overall === 'running' ? 'In Progress' : 'No Data';
+    overall === 'success' ? t('allSuccess') :
+    overall === 'failed' ? t('hasFailures') :
+    overall === 'running' ? t('inProgressLabel') : t('noData');
 
   if (loading) {
     return (
@@ -122,41 +124,41 @@ export function BatchSyncSummary({ batchId, taskIds, onRetry }: BatchSyncSummary
       <Box sx={{ py: 2 }}>
         <Typography color="error">{error}</Typography>
         <Button variant="outlined" size="small" sx={{ mt: 1 }} onClick={loadTasks}>
-          Retry
+          {t('retryButton')}
         </Button>
       </Box>
     );
   }
 
   if (tasks.length === 0) {
-    return <EmptyState title="No batch sync data" description="No tasks found for this batch." />;
+    return <EmptyState title={t('noBatchSyncData')} description={t('noBatchSyncDataHint')} />;
   }
 
   return (
     <Box>
       <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap', mb: 2 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-          <Typography variant="body2" color="text.secondary">Total:</Typography>
+          <Typography variant="body2" color="text.secondary">{t('totalLabel')}</Typography>
           <Typography variant="body2" fontWeight={600}>{tasks.length}</Typography>
         </Box>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
           <StatusDot status="synced" size="small" />
-          <Typography variant="body2" color="text.secondary">Success:</Typography>
+          <Typography variant="body2" color="text.secondary">{t('successLabel')}</Typography>
           <Typography variant="body2" fontWeight={600}>{successCount}</Typography>
         </Box>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
           <StatusDot status="error" size="small" />
-          <Typography variant="body2" color="text.secondary">Failed:</Typography>
+          <Typography variant="body2" color="text.secondary">{t('failedLabel')}</Typography>
           <Typography variant="body2" fontWeight={600}>{failureCount}</Typography>
         </Box>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-          <Typography variant="body2" color="text.secondary">Duration:</Typography>
+          <Typography variant="body2" color="text.secondary">{t('durationLabel')}</Typography>
           <Typography variant="body2" fontWeight={600}>{formatDuration(totalDuration)}</Typography>
         </Box>
         <Chip size="small" color={overallColor} label={overallLabel} />
         {hasFailures && onRetry && (
           <Button variant="outlined" size="small" onClick={onRetry}>
-            Retry Failed
+            {t('retryFailed')}
           </Button>
         )}
       </Box>
@@ -165,10 +167,10 @@ export function BatchSyncSummary({ batchId, taskIds, onRetry }: BatchSyncSummary
         <Table size="small" sx={{ '& .MuiTableCell-head': { fontWeight: 600 } }}>
           <TableHead>
             <TableRow>
-              <TableCell>Item</TableCell>
-              <TableCell>Status</TableCell>
-              <TableCell>Duration</TableCell>
-              <TableCell>Error</TableCell>
+              <TableCell>{t('itemHeader')}</TableCell>
+              <TableCell>{t('status')}</TableCell>
+              <TableCell>{t('duration')}</TableCell>
+              <TableCell>{t('error')}</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>

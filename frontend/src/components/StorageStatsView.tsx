@@ -241,7 +241,8 @@ function OverviewTab({
     try {
       const data = await api.getStorageTopRepos(100);
       setPlatformRepos(data.filter((r: StorageTopRepoItem) => r.platform === platform));
-    } catch {
+    } catch (e) {
+      console.error('storage platform repos fetch failed:', e);
       setPlatformRepos([]);
     } finally {
       setReposLoading(false);
@@ -699,7 +700,8 @@ function TrendTab({
     try {
       const data = await api.getStorageTrend(days, dockId);
       setTrendData(data);
-    } catch {
+    } catch (e) {
+      console.error('storage trend fetch failed:', e);
       setTrendData([]);
     } finally {
       setLoading(false);
@@ -1052,7 +1054,8 @@ function DockDrillDown({
         } else {
           setRepos([]);
         }
-      } catch {
+      } catch (e) {
+        console.error('storage dock drill-down fetch failed:', e);
         setRepos([]);
       } finally {
         setLoading(false);
@@ -1159,16 +1162,17 @@ export function StorageStatsView() {
 
   useEffect(() => {
     fetchOverviewData();
-    api.getStorageTrend(30).then(setPrefetchedTrend).catch(() => {});
-    api.getStorageByPlatform().then(setPrefetchedPlatform).catch(() => {});
-    api.getStorageTopRepos(20).then(setPrefetchedTopRepos).catch(() => {});
+    api.getStorageTrend(30).then(setPrefetchedTrend).catch((e) => { console.error('storage trend prefetch failed:', e); });
+    api.getStorageByPlatform().then(setPrefetchedPlatform).catch((e) => { console.error('storage platform prefetch failed:', e); });
+    api.getStorageTopRepos(20).then(setPrefetchedTopRepos).catch((e) => { console.error('storage top repos prefetch failed:', e); });
   }, [fetchOverviewData]);
 
   const handleSnapshot = async () => {
     setSnapshotting(true);
     try {
       await api.triggerStorageSnapshot();
-    } catch {
+    } catch (e) {
+      console.error('storage snapshot failed:', e);
     } finally {
       setSnapshotting(false);
     }
@@ -1178,7 +1182,8 @@ export function StorageStatsView() {
     setRefreshing(true);
     try {
       await api.triggerStorageSnapshot();
-    } catch {
+    } catch (e) {
+      console.error('storage refresh snapshot failed:', e);
     }
     await fetchOverviewData();
   };
@@ -1188,7 +1193,14 @@ export function StorageStatsView() {
   };
 
   if (loading) return <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><CircularProgress /></Box>;
-  if (error) return <Box><Typography color="error">{error}</Typography></Box>;
+  if (error) return (
+    <Box>
+      <Alert severity="error" sx={{ mb: 2 }}
+        action={<Button color="inherit" variant="outlined" size="small" onClick={fetchOverviewData}>{t('retry')}</Button>}>
+        {error}
+      </Alert>
+    </Box>
+  );
 
   return (
     <Box>

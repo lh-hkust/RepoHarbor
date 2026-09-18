@@ -17,21 +17,21 @@ import { useKeyboardShortcuts } from './hooks';
 
 export type ToastFn = (t: { message: string; type: ToastType; action?: { label: string; route?: string } }) => void;
 
-const SHORTCUTS: { keys: string; description: string }[] = [
-  { keys: 'g d', description: 'Go to Dashboard' },
-  { keys: 'g s', description: 'Go to Storage Stats' },
-  { keys: 'g r', description: 'Go to Repositories' },
-  { keys: 'g t', description: 'Go to Task History' },
-  { keys: 'g c', description: 'Go to Settings' },
-  { keys: '?', description: 'Show this help dialog' },
-  { keys: 'Esc', description: 'Close dialogs' },
-];
-
 function ShortcutsHelpDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { t } = useConfig();
+  const shortcuts: { keys: string; description: string }[] = [
+    { keys: 'g d', description: t('appShortcutDashboard') },
+    { keys: 'g s', description: t('appShortcutStorage') },
+    { keys: 'g r', description: t('appShortcutRepositories') },
+    { keys: 'g t', description: t('appShortcutTasks') },
+    { keys: 'g c', description: t('appShortcutSettings') },
+    { keys: '?', description: t('appShortcutHelp') },
+    { keys: 'Esc', description: 'Close dialogs' },
+  ];
   return (
     <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
       <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        Keyboard Shortcuts
+        {t('appKeyboardShortcuts')}
         <IconButton onClick={onClose} size="small"><Close /></IconButton>
       </DialogTitle>
       <DialogContent>
@@ -39,12 +39,12 @@ function ShortcutsHelpDialog({ open, onClose }: { open: boolean; onClose: () => 
           <Table size="small">
             <TableHead>
               <TableRow>
-                <TableCell>Shortcut</TableCell>
-                <TableCell>Description</TableCell>
+                <TableCell>{t('appShortcut')}</TableCell>
+                <TableCell>{t('appShortcutDescription')}</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
-              {SHORTCUTS.map(row => (
+              {shortcuts.map(row => (
                 <TableRow key={row.keys}>
                   <TableCell>
                     <Typography component="kbd" sx={{ fontFamily: 'monospace', fontWeight: 600, bgcolor: 'custom.surface2', px: 1, borderRadius: 0.5 }}>

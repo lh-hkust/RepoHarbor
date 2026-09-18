@@ -307,6 +307,7 @@ pub struct Settings {
     pub notif_disk_warnings: Option<bool>,
     pub notif_auth_events: Option<bool>,
     pub notif_email_digest: Option<bool>,
+    pub scheduler_interval_secs: Option<u32>,
 }
 
 fn default_log_retention_days() -> u32 {
@@ -403,6 +404,9 @@ impl Settings {
                 .get("notif_email_digest")
                 .map(|v| v == "true")
                 .or(Some(false)),
+            scheduler_interval_secs: map
+                .get("scheduler_interval_secs")
+                .and_then(|v| v.parse().ok()),
         }
     }
 }
@@ -443,6 +447,7 @@ impl Default for Settings {
             notif_disk_warnings: Some(true),
             notif_auth_events: Some(true),
             notif_email_digest: Some(false),
+            scheduler_interval_secs: None,
         }
     }
 }

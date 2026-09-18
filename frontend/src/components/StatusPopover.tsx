@@ -41,7 +41,8 @@ export function StatusPopover({ repoId, anchorRef, onClose, initialItems, onItem
     if (!iso) return t('notSynced');
     try {
       return new Date(iso).toLocaleString();
-    } catch {
+    } catch (e) {
+      console.error('date format failed:', e);
       return iso;
     }
   };
