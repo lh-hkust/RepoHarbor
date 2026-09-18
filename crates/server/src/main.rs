@@ -327,8 +327,24 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         #[cfg(not(feature = "headless"))]
         {
-            let url = format!("http://localhost:{}", bound_port);
-            let _ = webbrowser::open(&url);
+            let wizard_completed = state
+                .settings
+                .read()
+                .unwrap_or_else(|e| e.into_inner())
+                .wizard_completed
+                .clone();
+            if wizard_completed.is_none() {
+                let url = format!("http://localhost:{}/wizard", bound_port);
+                let _ = webbrowser::open(&url);
+                #[cfg(target_os = "windows")]
+                {
+                    let _ = notify_rust::Notification::new()
+                        .summary("RepoHarbor")
+                        .body("RepoHarbor 已启动并最小化到系统托盘。点击任务栏右下角的 ^ 图标找到 RepoHarbor。")
+                        .app_id("com.repoharbor.RepoHarbor")
+                        .show();
+                }
+            }
         }
 
         let app = routes::create_router(state.clone())
