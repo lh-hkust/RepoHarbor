@@ -168,9 +168,28 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         let _ = webbrowser::open(&url);
                     }
                     TrayAction::Restart => {
-                        shutdown_clone.store(true, Ordering::SeqCst);
-                        if let Ok(exe) = std::env::current_exe() {
-                            let _ = std::process::Command::new(exe).spawn();
+                        cleanup_tasks(&tray_state, true).await;
+                        let exe = match std::env::current_exe() {
+                            Ok(exe) => exe,
+                            Err(e) => {
+                                tracing::error!("Failed to get current exe path: {}", e);
+                                let _ = tray_cmd_tx_clone
+                                    .send(TrayCommand::UpdateStatus(tray::ServiceStatus::Error))
+                                    .await;
+                                shutdown_clone.store(true, Ordering::SeqCst);
+                                continue;
+                            }
+                        };
+                        match std::process::Command::new(exe).spawn() {
+                            Ok(_child) => {
+                                shutdown_clone.store(true, Ordering::SeqCst);
+                            }
+                            Err(e) => {
+                                tracing::error!("Failed to spawn new process: {}", e);
+                                let _ = tray_cmd_tx_clone
+                                    .send(TrayCommand::UpdateStatus(tray::ServiceStatus::Error))
+                                    .await;
+                            }
                         }
                     }
                     TrayAction::Quit => {
