@@ -3,27 +3,39 @@ use std::path::{Path, PathBuf};
 #[derive(Debug)]
 pub enum TrayCommand {
     UpdateStatus(ServiceStatus),
+    UpdateTooltip(String),
+    UpdatePort(u16),
     Shutdown,
 }
 
 #[derive(Debug)]
 pub enum TrayAction {
     OpenBrowser,
+    OpenDesktop,
+    Pause,
+    Resume,
+    Settings,
     Restart,
-    Stop,
+    Quit,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ServiceStatus {
     Idle,
     Syncing,
+    Pausing,
+    Paused,
+    Resuming,
     Error,
 }
 
 pub fn status_to_icon_path(status: ServiceStatus, icon_dir: &Path) -> PathBuf {
     let filename = match status {
         ServiceStatus::Idle => "repoharbor.ico",
-        ServiceStatus::Syncing => "repoharbor-syncing.ico",
+        ServiceStatus::Syncing | ServiceStatus::Pausing | ServiceStatus::Resuming => {
+            "repoharbor-syncing.ico"
+        }
+        ServiceStatus::Paused => "repoharbor-paused.ico",
         ServiceStatus::Error => "repoharbor-error.ico",
     };
     icon_dir.join(filename)
@@ -113,7 +125,7 @@ pub fn spawn_tray_thread(
                 } else if event.id == restart_id {
                     let _ = action_tx.blocking_send(TrayAction::Restart);
                 } else if event.id == stop_id {
-                    let _ = action_tx.blocking_send(TrayAction::Stop);
+                    let _ = action_tx.blocking_send(TrayAction::Quit);
                 }
             }
 
@@ -125,6 +137,10 @@ pub fn spawn_tray_thread(
                             let _ = tray.set_icon(Some(icon));
                         }
                     }
+                    TrayCommand::UpdateTooltip(text) => {
+                        let _ = tray.set_tooltip(Some(&text));
+                    }
+                    TrayCommand::UpdatePort(_) => {}
                     TrayCommand::Shutdown => break,
                 }
             }
@@ -173,6 +189,27 @@ mod tests {
         let dir = PathBuf::from("C:\\app");
         let path = status_to_icon_path(ServiceStatus::Error, &dir);
         assert_eq!(path, PathBuf::from("C:\\app\\repoharbor-error.ico"));
+    }
+
+    #[test]
+    fn test_status_to_icon_path_pausing() {
+        let dir = PathBuf::from("C:\\app");
+        let path = status_to_icon_path(ServiceStatus::Pausing, &dir);
+        assert_eq!(path, PathBuf::from("C:\\app\\repoharbor-syncing.ico"));
+    }
+
+    #[test]
+    fn test_status_to_icon_path_paused() {
+        let dir = PathBuf::from("C:\\app");
+        let path = status_to_icon_path(ServiceStatus::Paused, &dir);
+        assert_eq!(path, PathBuf::from("C:\\app\\repoharbor-paused.ico"));
+    }
+
+    #[test]
+    fn test_status_to_icon_path_resuming() {
+        let dir = PathBuf::from("C:\\app");
+        let path = status_to_icon_path(ServiceStatus::Resuming, &dir);
+        assert_eq!(path, PathBuf::from("C:\\app\\repoharbor-syncing.ico"));
     }
 
     #[tokio::test]
