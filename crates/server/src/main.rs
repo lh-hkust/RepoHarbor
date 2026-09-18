@@ -69,8 +69,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .and_then(|s| s.parse().ok());
 
     let shutdown_flag = Arc::new(AtomicBool::new(false));
-    let is_paused = Arc::new(AtomicBool::new(false));
     let state = Arc::new(AppState::new(shutdown_flag.clone()).await?);
+    let is_paused = state.is_paused.clone();
     let port = resolve_port(
         cli_port,
         state
