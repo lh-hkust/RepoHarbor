@@ -1602,17 +1602,23 @@ impl InMemoryTaskManagerRef {
         )
         .await?;
 
+        let _release_date = result.latest_release_date;
+
         let _ = self.progress_tx.send(TaskEvent::PhaseChange {
             task_id: task_id.to_string(),
             phase: "download".to_string(),
-            current: (result.files_added + result.files_modified + result.files_deleted) as u64,
-            total: (result.files_added + result.files_modified + result.files_deleted) as u64,
+            current: (result.sync_result.files_added
+                + result.sync_result.files_modified
+                + result.sync_result.files_deleted) as u64,
+            total: (result.sync_result.files_added
+                + result.sync_result.files_modified
+                + result.sync_result.files_deleted) as u64,
         });
 
         if let Err(e) = item_db.update_status(item_id, "success", None, None).await {
             tracing::warn!(error = %e, item_id = %item_id, "Failed to update item status to success after release");
         }
-        Ok(result)
+        Ok(result.sync_result)
     }
 }
 

@@ -359,6 +359,12 @@ async fn update_manifest_entry(manifest: &mut ReleaseManifest, path: &str, file_
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReleaseSyncResult {
+    pub sync_result: SyncResult,
+    pub latest_release_date: Option<chrono::DateTime<chrono::Utc>>,
+}
+
 #[allow(clippy::too_many_arguments)]
 pub async fn sync_releases(
     owner: &str,
@@ -371,7 +377,7 @@ pub async fn sync_releases(
     platform_name: &str,
     base_url: Option<&str>,
     token: Option<&str>,
-) -> Result<SyncResult, SyncError> {
+) -> Result<ReleaseSyncResult, SyncError> {
     let platform = crate::platform::create_platform(platform_name, base_url)
         .ok_or_else(|| SyncError::Other(anyhow::anyhow!("Unknown platform: {}", platform_name)))?;
     let releases = platform
@@ -510,7 +516,12 @@ pub async fn sync_releases(
         save_manifest(dest_dir, &manifest);
     }
 
-    Ok(result)
+    let latest_release_date = filtered.iter().filter_map(|(r, _)| r.published_at).max();
+
+    Ok(ReleaseSyncResult {
+        sync_result: result,
+        latest_release_date,
+    })
 }
 
 async fn clean_old_releases(
