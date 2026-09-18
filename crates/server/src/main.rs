@@ -1,3 +1,8 @@
+#![cfg_attr(
+    all(target_os = "windows", not(debug_assertions)),
+    windows_subsystem = "windows"
+)]
+
 use repoharbor_server::tray::{self, TrayAction, TrayCommand};
 use repoharbor_server::{routes, state::AppState};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -20,6 +25,10 @@ fn resolve_port(cli_port: Option<u16>, settings_port: Option<u16>) -> u16 {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    std::panic::set_hook(Box::new(|panic_info| {
+        tracing::error!("PANIC: {}", panic_info);
+    }));
+
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::from_default_env()
