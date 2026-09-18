@@ -22,5 +22,6 @@ export function formatRelativeTime(
   if (diffMin < 60) return t('minutesAgo').replace('{n}', String(diffMin));
   if (diffHour < 24) return t('hoursAgo').replace('{n}', String(diffHour));
   if (diffDay < 7) return t('daysAgo').replace('{n}', String(diffDay));
-  return t('weeksAgo').replace('{n}', String(diffWeek));
+  if (diffWeek < 4) return t('weeksAgo').replace('{n}', String(diffWeek));
+  return new Date(date).toLocaleDateString();
 }
