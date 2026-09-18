@@ -11,6 +11,7 @@ import type {
   DiskUsageResponse, DeletePreview,
   DockDeletionPreview, ItemDeletionPreview,
   DashboardSummary, RepositoryDetail,
+  BranchInfo,
 } from './domain';
 
 const BASE = '/api';
@@ -86,6 +87,8 @@ export const api = {
     req<{ status: string }>(`/repositories/${id}?${deleteFiles ? 'delete_files=true' : ''}`, { method: 'DELETE' }),
   getDeletePreview: (repoId: string) =>
     req<DeletePreview>(`/repositories/${repoId}/delete-preview`),
+  listBranches: (repoId: string) =>
+    req<BranchInfo>(`/repositories/${repoId}/branches`),
 
   // Dock-Repository association
   addRepoToDock: (dockId: string, repoId: string, createDefaultSyncItems?: boolean) =>

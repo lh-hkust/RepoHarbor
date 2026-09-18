@@ -26,6 +26,10 @@ Storage overview (disk usage donut chart, dock/repository/file statistics cards,
 
 Five-column aggregated table (platform badge, name, owner, sync item count, dock name, aggregated status, size), hover action buttons (sync/stop, pause/resume, delete), click hot zones (repository name → drawer, status → popup, size → popup), delete confirmation dialog with cascade impact preview, `GET /api/repositories/:id/delete-preview` endpoint, `DELETE /api/repositories/:id` cascade delete (sync_items, sync_tasks, dock_repository, local files with `?delete_files=true`), `GET /api/repositories` aggregated fields (`sync_item_count`, `dock_names`, `aggregated_status`, `has_dirty_items`), SyncItem `paused` field and scheduler skip logic.
 
+### Sync Item Management Experience (Phase 3.4)
+
+Branch dropdown with Autocomplete freeSolo in AddSyncItemModal (fetches branches via `GET /api/repositories/:id/branches`, supports manual entry when fetch fails), collapsible filter toolbar in SyncItemListView (toggle button with `aria-expanded`/`aria-controls`, search always visible when >10 items), relative time display in SyncItemRow (formatRelativeTime with minute/hour/day/week degradation chain + Tooltip with absolute date), responsive RepositoryView drawer (breakpoint-based width: xs 100%, sm 560, md 600, lg 640), removed auto-select first repo on page load (ConfigContext), `last_commit_date` and `latest_release_date` fields on SyncItem (sourced from repo `pushed_at`), `list_branches` endpoint with error logging, 9 new i18n keys (EN + ZH).
+
 ## Active Optimization Items
 
 | Priority | ID | Item | Status | Notes |

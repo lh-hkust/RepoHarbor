@@ -166,6 +166,8 @@ fn test_prepare_source_reuse_cache() {
         storage_size: 0,
         paused: false,
         priority: 0,
+        last_commit_date: None,
+        latest_release_date: None,
     };
 
     let repo_url = repo_dir.path().to_string_lossy().to_string();
@@ -227,6 +229,8 @@ fn test_prepare_source_with_token() {
         storage_size: 0,
         paused: false,
         priority: 0,
+        last_commit_date: None,
+        latest_release_date: None,
     };
 
     let repo_url = repo_dir.path().to_string_lossy().to_string();
