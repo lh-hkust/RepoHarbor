@@ -852,6 +852,17 @@ export const translations = {
     diskWarnings: 'Disk warnings',
     authEvents: 'Auth events',
     emailDigest: 'Email digest',
+
+    // Relative time
+    justNow: 'Just now',
+    minutesAgo: '{n} minutes ago',
+    hoursAgo: '{n} hours ago',
+    daysAgo: '{n} days ago',
+    weeksAgo: '{n} weeks ago',
+    hideFilters: 'Hide Filters',
+    showFilters: 'Show Filters',
+    lastCommit: 'Last Commit',
+    latestRelease: 'Latest Release',
   },
 
   zh: {
@@ -1705,6 +1716,17 @@ export const translations = {
     diskWarnings: '磁盘警告',
     authEvents: '认证事件',
     emailDigest: '邮件摘要',
+
+    // 相对时间
+    justNow: '刚刚',
+    minutesAgo: '{n} 分钟前',
+    hoursAgo: '{n} 小时前',
+    daysAgo: '{n} 天前',
+    weeksAgo: '{n} 周前',
+    hideFilters: '收起筛选',
+    showFilters: '展开筛选',
+    lastCommit: '最新提交',
+    latestRelease: '最新发布',
   },
 } as const;
 
