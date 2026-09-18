@@ -517,6 +517,24 @@ impl SyncItemRepository for SyncItemRepo {
         Ok(())
     }
 
+    async fn update_commit_date(&self, id: &str, date: &str) -> Result<(), DbError> {
+        sync_item::Entity::update_many()
+            .col_expr(sync_item::Column::LastCommitDate, Expr::value(date))
+            .filter(sync_item::Column::Id.eq(id))
+            .exec(&self.db)
+            .await?;
+        Ok(())
+    }
+
+    async fn update_release_date(&self, id: &str, date: &str) -> Result<(), DbError> {
+        sync_item::Entity::update_many()
+            .col_expr(sync_item::Column::LatestReleaseDate, Expr::value(date))
+            .filter(sync_item::Column::Id.eq(id))
+            .exec(&self.db)
+            .await?;
+        Ok(())
+    }
+
     async fn get_dock_sizes(&self) -> Result<HashMap<String, i64>, DbError> {
         let stmt = Statement::from_sql_and_values(
             DatabaseBackend::Sqlite,
