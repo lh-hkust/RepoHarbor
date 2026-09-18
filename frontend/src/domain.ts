@@ -123,6 +123,15 @@ export interface SyncItem {
   paused: boolean;
   priority: number;
   created_at: string; updated_at: string;
+  last_commit_date?: string | null;
+  latest_release_date?: string | null;
+}
+
+export interface BranchInfo {
+  branches: string[];
+  default_branch: string | null;
+  truncated: boolean;
+  error: boolean;
 }
 
 // Keep RootDirectory and FolderGroup for backward compatibility

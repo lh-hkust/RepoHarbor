@@ -5,6 +5,7 @@ import DialogContent from '@mui/material/DialogContent';
 import DialogActions from '@mui/material/DialogActions';
 import {
   Alert,
+  Autocomplete,
   Box,
   Button,
   Checkbox,
@@ -23,7 +24,7 @@ import {
 } from '@mui/material';
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
-import type { Dock, ReleaseFilter, SyncItem, ClassifyResponse, ConfigPreviewResult } from '../domain';
+import type { Dock, ReleaseFilter, SyncItem, ClassifyResponse, ConfigPreviewResult, BranchInfo } from '../domain';
 
 export function AddSyncItemModal({
   repoId,
@@ -68,6 +69,11 @@ export function AddSyncItemModal({
   const [previewResult, setPreviewResult] = useState<ConfigPreviewResult | null>(null);
   const [previewPatch, setPreviewPatch] = useState<Record<string, any> | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [branches, setBranches] = useState<string[]>([]);
+  const [defaultBranch, setDefaultBranch] = useState<string | null>(null);
+  const [truncated, setTruncated] = useState(false);
+  const [branchLoading, setBranchLoading] = useState(false);
+  const [branchError, setBranchError] = useState(false);
 
   const platformList = platforms.split(',').map(s => s.trim()).filter(Boolean);
 
@@ -88,6 +94,29 @@ export function AddSyncItemModal({
       setDockId(defaultDockId || docks[0].id);
     }
   }, [docks, defaultDockId]);
+
+  useEffect(() => {
+    if (!repoId) return;
+    let cancelled = false;
+    setBranchLoading(true);
+    setBranchError(false);
+    api.listBranches(repoId)
+      .then((result: BranchInfo) => {
+        if (cancelled) return;
+        setBranches(result.branches);
+        setDefaultBranch(result.default_branch);
+        setTruncated(result.truncated);
+        setBranchError(result.error);
+        if (result.default_branch && !editItem?.branch) {
+          setBranch(result.default_branch);
+        } else if (result.branches.length > 0 && !editItem?.branch) {
+          setBranch(result.branches[0]);
+        }
+      })
+      .catch(() => { if (!cancelled) setBranchError(true); })
+      .finally(() => { if (!cancelled) setBranchLoading(false); });
+    return () => { cancelled = true; };
+  }, [repoId, editItem?.branch]);
 
   const handleSubmit = async () => {
     if (!dockId) {
@@ -242,8 +271,26 @@ export function AddSyncItemModal({
 
           {itemType === 'repo' && (
             <Box sx={{ mb: 2 }}>
-              <Typography variant="body2" sx={{ fontWeight: 500, mb: 0.5, display: 'block' }}>{t('branch')}</Typography>
-              <TextField fullWidth placeholder="main" value={branch} onChange={e => setBranch(e.target.value)} />
+              <Autocomplete
+                freeSolo
+                autoSelect
+                aria-label={t('branch')}
+                options={branches}
+                value={branch}
+                onChange={(_, v) => setBranch(v || '')}
+                loading={branchLoading}
+                renderInput={(params) => (
+                  <TextField
+                    {...params}
+                    label={t('branch')}
+                    placeholder={defaultBranch || 'main'}
+                    helperText={
+                      branchError ? t('branchListUnavailable') :
+                      truncated ? t('branchListTruncated') : undefined
+                    }
+                  />
+                )}
+              />
             </Box>
           )}
 

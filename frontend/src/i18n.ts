@@ -35,6 +35,8 @@ export const translations = {
     syncNow: 'Sync Now',
     syncing: 'Syncing...',
     branch: 'Branch',
+    branchListUnavailable: 'Branch list unavailable',
+    branchListTruncated: 'Showing first 100 branches',
     mirror: 'Mirror',
     status: 'Status',
     lastSynced: 'Last Synced',
@@ -88,6 +90,7 @@ export const translations = {
     allErrorCategories: 'All error categories',
     searchItems: 'Search items...',
     allTypes: 'All types',
+    filters: 'Filters',
     noTasks: 'No sync tasks yet',
     repoName: 'Repository',
     fileChanges: 'File Changes',
@@ -849,6 +852,17 @@ export const translations = {
     diskWarnings: 'Disk warnings',
     authEvents: 'Auth events',
     emailDigest: 'Email digest',
+
+    // Relative time
+    justNow: 'Just now',
+    minutesAgo: '{n} minutes ago',
+    hoursAgo: '{n} hours ago',
+    daysAgo: '{n} days ago',
+    weeksAgo: '{n} weeks ago',
+    hideFilters: 'Hide Filters',
+    showFilters: 'Show Filters',
+    lastCommit: 'Last Commit',
+    latestRelease: 'Latest Release',
   },
 
   zh: {
@@ -885,6 +899,8 @@ export const translations = {
     syncNow: '立即同步',
     syncing: '同步中...',
     branch: '分支',
+    branchListUnavailable: '分支列表不可用',
+    branchListTruncated: '仅显示前 100 个分支',
     mirror: '镜像',
     status: '状态',
     lastSynced: '上次同步',
@@ -938,6 +954,7 @@ export const translations = {
     allErrorCategories: '全部错误类别',
     searchItems: '搜索项目...',
     allTypes: '全部类型',
+    filters: '筛选',
     noTasks: '暂无同步任务',
     repoName: '仓库',
     fileChanges: '文件变更',
@@ -1699,6 +1716,17 @@ export const translations = {
     diskWarnings: '磁盘警告',
     authEvents: '认证事件',
     emailDigest: '邮件摘要',
+
+    // 相对时间
+    justNow: '刚刚',
+    minutesAgo: '{n} 分钟前',
+    hoursAgo: '{n} 小时前',
+    daysAgo: '{n} 天前',
+    weeksAgo: '{n} 周前',
+    hideFilters: '收起筛选',
+    showFilters: '展开筛选',
+    lastCommit: '最新提交',
+    latestRelease: '最新发布',
   },
 } as const;
 

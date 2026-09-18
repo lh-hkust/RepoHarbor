@@ -77,6 +77,8 @@ pub trait SyncItemRepository: Send + Sync {
     async fn update_current_state(&self, id: &str, state: &str) -> Result<(), DbError>;
     async fn mark_dirty(&self, id: &str, old_path: Option<String>) -> Result<(), DbError>;
     async fn clear_dirty(&self, id: &str) -> Result<(), DbError>;
+    async fn update_commit_date(&self, id: &str, date: &str) -> Result<(), DbError>;
+    async fn update_release_date(&self, id: &str, date: &str) -> Result<(), DbError>;
     async fn get_dock_sizes(&self) -> Result<HashMap<String, i64>, DbError>;
     async fn get_repo_sizes(&self) -> Result<HashMap<String, i64>, DbError>;
     async fn get_repo_summaries(&self) -> Result<HashMap<String, RepoSummary>, DbError>;
