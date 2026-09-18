@@ -12,6 +12,7 @@ pub struct Release {
     pub tag_name: String,
     pub name: Option<String>,
     pub assets: Vec<ReleaseAsset>,
+    pub published_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
