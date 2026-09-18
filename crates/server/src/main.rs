@@ -120,14 +120,28 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         let url = format!("http://localhost:{}", p);
                         let _ = webbrowser::open(&url);
                     }
-                    TrayAction::Stop => {
-                        shutdown_clone.store(true, Ordering::SeqCst);
+                    TrayAction::OpenDesktop => {
+                        // TODO: wire in Task 11
+                    }
+                    TrayAction::Pause => {
+                        // TODO: wire in Task 7
+                    }
+                    TrayAction::Resume => {
+                        // TODO: wire in Task 7
+                    }
+                    TrayAction::Settings => {
+                        let p = tray_port.load(Ordering::SeqCst);
+                        let url = format!("http://localhost:{}/settings", p);
+                        let _ = webbrowser::open(&url);
                     }
                     TrayAction::Restart => {
                         shutdown_clone.store(true, Ordering::SeqCst);
                         if let Ok(exe) = std::env::current_exe() {
                             let _ = std::process::Command::new(exe).spawn();
                         }
+                    }
+                    TrayAction::Quit => {
+                        shutdown_clone.store(true, Ordering::SeqCst);
                     }
                 }
             }
