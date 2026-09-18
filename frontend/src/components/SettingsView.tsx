@@ -732,23 +732,22 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 <MenuItem value="custom">{t('customTheme')}</MenuItem>
               </Select>
             </FormField>
-            {settings.theme === 'custom' && (
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600, pl: 2, borderLeft: 1, borderColor: 'divider' }}>
-                <FormField label={t('settingsPrimaryColor')}>
-                  <TextField type="color" size="small" value={customColors.primary} onChange={e => setCustomColors({ ...customColors, primary: e.target.value })} />
-                </FormField>
-                <FormField label={t('settingsSecondaryColor')}>
-                  <TextField type="color" size="small" value={customColors.secondary} onChange={e => setCustomColors({ ...customColors, secondary: e.target.value })} />
-                </FormField>
-                <FormField label={t('settingsBackgroundColor')}>
-                  <TextField type="color" size="small" value={customColors.background} onChange={e => setCustomColors({ ...customColors, background: e.target.value })} />
-                </FormField>
-                <Box sx={{ display: 'flex', gap: 1 }}>
-                  <Button variant="contained" onClick={handleThemeColorSave} disabled={saving}>{saving ? t('saving') : t('save')}</Button>
-                  <Button variant="outlined" onClick={handleThemeColorReset}>{t('settingsResetToDefault')}</Button>
-                </Box>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600, pl: 2, borderLeft: 1, borderColor: 'divider', opacity: settings.theme === 'custom' ? 1 : 0.5 }}>
+              <Typography variant="caption" color="text.secondary">{t('settingsThemeEditor')}</Typography>
+              <FormField label={t('settingsPrimaryColor')}>
+                <TextField type="color" size="small" value={customColors.primary} onChange={e => setCustomColors({ ...customColors, primary: e.target.value })} disabled={settings.theme !== 'custom'} />
+              </FormField>
+              <FormField label={t('settingsSecondaryColor')}>
+                <TextField type="color" size="small" value={customColors.secondary} onChange={e => setCustomColors({ ...customColors, secondary: e.target.value })} disabled={settings.theme !== 'custom'} />
+              </FormField>
+              <FormField label={t('settingsBackgroundColor')}>
+                <TextField type="color" size="small" value={customColors.background} onChange={e => setCustomColors({ ...customColors, background: e.target.value })} disabled={settings.theme !== 'custom'} />
+              </FormField>
+              <Box sx={{ display: 'flex', gap: 1 }}>
+                <Button variant="contained" onClick={handleThemeColorSave} disabled={saving || settings.theme !== 'custom'}>{saving ? t('saving') : t('save')}</Button>
+                <Button variant="outlined" onClick={handleThemeColorReset} disabled={settings.theme !== 'custom'}>{t('settingsResetToDefault')}</Button>
               </Box>
-            )}
+            </Box>
             <FormField label={t('language')}>
               <Select size="small" value={settings.language || 'en'} onChange={e => handleInstantSave('language', e.target.value)}>
                 <MenuItem value="en">{t('english')}</MenuItem>
@@ -1102,20 +1101,20 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             <Box sx={{ borderTop: 1, borderColor: 'divider', pt: 2 }}>
               <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('llmSettings')}</Typography>
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600 }}>
-                <FormField label={t('llmApiFormat')} helpText="OpenAI / Anthropic">
+                <FormField label={t('llmApiFormat')} helpText={t('llmApiFormatHelp')}>
                   <Select size="small" value={settings.llm_api_format || ''} onChange={e => setSettings({ ...settings, llm_api_format: e.target.value || null })}>
                     <MenuItem value="">—</MenuItem>
                     <MenuItem value="openai">OpenAI</MenuItem>
                     <MenuItem value="anthropic">Anthropic</MenuItem>
                   </Select>
                 </FormField>
-                <FormField label={t('llmEndpoint')} helpText="API request URL">
+                <FormField label={t('llmEndpoint')} helpText={t('llmEndpointHelp')}>
                   <TextField size="small" placeholder="https://api.openai.com/v1" value={settings.llm_endpoint || ''} onChange={e => setSettings({ ...settings, llm_endpoint: e.target.value })} />
                 </FormField>
                 <FormField label={t('llmModel')}>
                   <TextField size="small" placeholder="gpt-4o" value={settings.llm_model || ''} onChange={e => setSettings({ ...settings, llm_model: e.target.value })} />
                 </FormField>
-                <FormField label={t('llmApiKey')} helpText="Used for AI-assisted exception analysis">
+                <FormField label={t('llmApiKey')} helpText={t('llmApiKeyHelp')}>
                   <TextField size="small" type="password" placeholder="(optional)" value={settings.llm_api_key || ''} onChange={e => setSettings({ ...settings, llm_api_key: e.target.value })} />
                 </FormField>
               </Box>

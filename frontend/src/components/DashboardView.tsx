@@ -206,7 +206,12 @@ export function DashboardView() {
           <EmptyState title={t('dashboardNoTasks')} />
         ) : (
           <List>
-            {data.recent_tasks.map(task => {
+            {data.recent_tasks
+              .filter((task, idx, arr) => {
+                const firstIdx = arr.findIndex(t => t.repo_name === task.repo_name);
+                return idx === firstIdx;
+              })
+              .map(task => {
               const dockName = docks.find(d => d.id === task.task_id?.split('-')[0])?.name;
               return (
                 <ListItem key={task.task_id} onClick={() => navigate(`/tasks?task_id=${task.task_id}`)} sx={{ cursor: 'pointer', py: 0.5, px: 0, alignItems: 'center', gap: 1 }}>
