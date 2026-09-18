@@ -55,6 +55,18 @@ async fn wait_for_quit(flag: &Arc<AtomicBool>) {
     }
 }
 
+#[cfg(all(unix, feature = "headless"))]
+async fn wait_for_unix_signal(shutdown_flag: Arc<AtomicBool>) {
+    use tokio::signal::unix::{signal, SignalKind};
+    let mut term = signal(SignalKind::terminate()).expect("SIGTERM handler");
+    let mut int = signal(SignalKind::interrupt()).expect("SIGINT handler");
+    tokio::select! {
+        _ = term.recv() => { tracing::info!("Received SIGTERM"); }
+        _ = int.recv() => { tracing::info!("Received SIGINT"); }
+    }
+    shutdown_flag.store(true, Ordering::SeqCst);
+}
+
 #[cfg(target_os = "windows")]
 fn check_single_instance() -> bool {
     use windows_sys::Win32::System::Threading::CreateMutexW;
@@ -233,11 +245,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
 
-    let shutdown_clone2 = shutdown_flag.clone();
-    tokio::spawn(async move {
-        let _ = tokio::signal::ctrl_c().await;
-        shutdown_clone2.store(true, Ordering::SeqCst);
-    });
+    #[cfg(all(unix, feature = "headless"))]
+    {
+        let shutdown_clone = shutdown_flag.clone();
+        tokio::spawn(async move { wait_for_unix_signal(shutdown_clone).await; });
+    }
+    #[cfg(not(all(unix, feature = "headless")))]
+    {
+        let shutdown_clone = shutdown_flag.clone();
+        tokio::spawn(async move {
+            let _ = tokio::signal::ctrl_c().await;
+            shutdown_clone.store(true, Ordering::SeqCst);
+        });
+    }
 
     let sched_state = state.clone();
     let sched_shutdown = shutdown_flag.clone();
