@@ -1,9 +1,10 @@
 import { memo } from 'react';
-import { Box, Typography, Button, Chip, Select, MenuItem } from '@mui/material';
+import { Box, Typography, Button, Chip, Select, MenuItem, Tooltip } from '@mui/material';
 import type { SyncItem, TaskEvent, DockListItem } from '../domain';
 import { useConfig } from '../context/ConfigContext';
 import { InteractivePath } from './InteractivePath';
 import { formatSize } from '../utils/format';
+import { formatRelativeTime } from '../utils/relativeTime';
 
 interface SyncItemRowProps {
   item: SyncItem;
@@ -100,6 +101,16 @@ function SyncItemRowImpl({
         {item.source_path && <InteractivePath path={item.source_path} />}
         {item.local_path_override && <InteractivePath path={item.local_path_override} />}
         {item.last_synced_at && <Typography component="span" variant="body2">{t('lastSynced')}: {new Date(item.last_synced_at).toLocaleString()}</Typography>}
+        {item.last_commit_date && item.item_type === 'source' && (
+          <Tooltip arrow title={new Date(item.last_commit_date).toLocaleString()}>
+            <Typography component="span" variant="body2">{t('lastCommit')}: {formatRelativeTime(item.last_commit_date, t)}</Typography>
+          </Tooltip>
+        )}
+        {item.latest_release_date && item.item_type === 'release' && (
+          <Tooltip arrow title={new Date(item.latest_release_date).toLocaleString()}>
+            <Typography component="span" variant="body2">{t('latestRelease')}: {formatRelativeTime(item.latest_release_date, t)}</Typography>
+          </Tooltip>
+        )}
         {item.mirror && <Chip size="small" label={t('mirror')} />}
         {item.dirty && <Chip size="small" color="warning" label={t('dirtyBadge')} />}
       </Box>
