@@ -195,7 +195,7 @@ pub fn filter_releases(
                 tag_name,
                 name,
                 assets,
-                published_at: _,
+                published_at,
             } = release;
             let filtered_assets: Vec<GitHubAsset> = assets
                 .into_iter()
@@ -210,7 +210,7 @@ pub fn filter_releases(
                     tag_name,
                     name,
                     assets: Vec::new(),
-                    published_at: None,
+                    published_at,
                 },
                 filtered_assets,
             )
