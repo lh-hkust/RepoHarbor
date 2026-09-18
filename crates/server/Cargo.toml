@@ -27,6 +27,7 @@ sea-orm-migration = { workspace = true }
 cron = { workspace = true }
 async-stream = "0.3"
 tokio-stream = "0.1"
+socket2 = "0.5"
 tray-icon = { version = "0.24", optional = true }
 webbrowser = { version = "1", optional = true }
 image = { version = "0.25.5", default-features = false, features = ["ico", "png", "bmp"], optional = true }
