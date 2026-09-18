@@ -1,4 +1,5 @@
 use crate::error::DbError;
+use crate::git::GitCommand;
 use crate::models::*;
 use crate::quota::QuotaTracker;
 use crate::repository::{
@@ -787,6 +788,13 @@ impl InMemoryTaskManagerRef {
             .disk_space_threshold_gb
             * 1_073_741_824;
 
+        let token = self
+            .platform_token_repo
+            .get_token(&repo.platform)
+            .await
+            .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("token fetch: {}", e)))?;
+
+        let mut last_activity_at: Option<String> = None;
         if repo.platform == "github" {
             let cache_dir_clone = self.cache_dir.clone();
             let cache_usage = tokio::task::spawn_blocking(move || {
@@ -795,18 +803,28 @@ impl InMemoryTaskManagerRef {
             .await
             .unwrap_or_default();
 
-            match crate::releases::fetch_repo_size(
-                &repo.owner,
-                &repo.repo,
-                proxy,
-                self.quota_tracker.clone(),
-            )
-            .await
+            let platform =
+                crate::platform::create_platform(&repo.platform, None).ok_or_else(|| {
+                    crate::error::SyncError::Other(anyhow::anyhow!(
+                        "Unknown platform: {}",
+                        repo.platform
+                    ))
+                })?;
+            match platform
+                .fetch_repo_info(
+                    &repo.owner,
+                    &repo.repo,
+                    proxy,
+                    token.as_deref(),
+                    &self.quota_tracker,
+                )
+                .await
             {
-                Ok(estimated_size) => {
+                Ok(repo_info) => {
+                    last_activity_at = repo_info.last_activity_at.clone();
                     crate::disk_space::check_disk_space(
                         cache_usage.available_bytes,
-                        estimated_size,
+                        repo_info.size,
                         threshold,
                     )?;
                 }
@@ -840,11 +858,6 @@ impl InMemoryTaskManagerRef {
             .await
             .values()
             .any(|c| c.item_id == item_id);
-        let token = self
-            .platform_token_repo
-            .get_token(&repo.platform)
-            .await
-            .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("token fetch: {}", e)))?;
         let token_clone = token.clone();
         let platform_clone = repo.platform.clone();
         let (source_dir, commit) = tokio::task::spawn_blocking(move || {
@@ -940,6 +953,21 @@ impl InMemoryTaskManagerRef {
             .await
         {
             tracing::warn!(error = %e, item_id = %item_id, "Failed to update item status to success after sync");
+        }
+        let commit_date = last_activity_at.or_else(|| {
+            let git = GitCommand::new(None);
+            match git.log_commit_date(&source_dir) {
+                Ok(date) => Some(date),
+                Err(e) => {
+                    tracing::warn!(error = %e, item_id = %item_id, "git log commit date failed");
+                    None
+                }
+            }
+        });
+        if let Some(date) = &commit_date {
+            if let Err(e) = item_db.update_commit_date(item_id, date).await {
+                tracing::warn!(error = %e, item_id = %item_id, "Failed to update commit_date");
+            }
         }
         if let Err(e) = self
             .dock_repo
@@ -1592,17 +1620,29 @@ impl InMemoryTaskManagerRef {
         )
         .await?;
 
+        let release_date = result.latest_release_date;
+
         let _ = self.progress_tx.send(TaskEvent::PhaseChange {
             task_id: task_id.to_string(),
             phase: "download".to_string(),
-            current: (result.files_added + result.files_modified + result.files_deleted) as u64,
-            total: (result.files_added + result.files_modified + result.files_deleted) as u64,
+            current: (result.sync_result.files_added
+                + result.sync_result.files_modified
+                + result.sync_result.files_deleted) as u64,
+            total: (result.sync_result.files_added
+                + result.sync_result.files_modified
+                + result.sync_result.files_deleted) as u64,
         });
 
         if let Err(e) = item_db.update_status(item_id, "success", None, None).await {
             tracing::warn!(error = %e, item_id = %item_id, "Failed to update item status to success after release");
         }
-        Ok(result)
+        if let Some(date) = &release_date {
+            let date_str = date.to_rfc3339();
+            if let Err(e) = item_db.update_release_date(item_id, &date_str).await {
+                tracing::warn!(error = %e, item_id = %item_id, "Failed to update release_date");
+            }
+        }
+        Ok(result.sync_result)
     }
 }
 

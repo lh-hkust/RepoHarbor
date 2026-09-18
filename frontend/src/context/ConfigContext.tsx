@@ -64,10 +64,6 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
   const refreshRepositories = async () => {
     const repos = await api.listRepositories();
     setRepositories(repos);
-    if (repos.length > 0 && !selectedRepo) {
-      setSelectedRepo(repos[0].id);
-      await refreshSyncItems(repos[0].id);
-    }
   };
 
   const refreshSyncItems = async (repoId?: string) => {

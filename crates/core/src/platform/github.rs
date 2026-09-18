@@ -1,5 +1,5 @@
 use crate::error::SyncError;
-use crate::platform::{GitPlatform, Release, ReleaseAsset};
+use crate::platform::{BranchInfo, GitPlatform, Release, ReleaseAsset, RepoInfo};
 use crate::quota::QuotaTracker;
 use reqwest::header::HeaderMap;
 use std::path::Path;
@@ -76,6 +76,140 @@ impl GitPlatform for GitHubPlatform {
         Ok(github_releases.into_iter().map(|r| r.into()).collect())
     }
 
+    async fn fetch_repo_info(
+        &self,
+        owner: &str,
+        repo: &str,
+        proxy: Option<&str>,
+        token: Option<&str>,
+        quota_tracker: &QuotaTracker,
+    ) -> Result<RepoInfo, SyncError> {
+        let client = build_client(proxy)?;
+        let url = format!("https://api.github.com/repos/{}/{}", owner, repo);
+        let builder = client
+            .get(&url)
+            .header("User-Agent", "RepoHarbor")
+            .header("Accept", "application/vnd.github+json");
+        let builder = if let Some(t) = token {
+            self.authenticate(builder, t)
+        } else {
+            builder
+        };
+        let resp = builder
+            .send()
+            .await
+            .map_err(|e| SyncError::Network(format!("GitHub API request failed: {}", e)))?;
+        let status = resp.status();
+        if status.as_u16() == 404 {
+            return Err(SyncError::NotFound(format!(
+                "Repository {}/{} not found",
+                owner, repo
+            )));
+        }
+        if status.as_u16() == 429 || (status.as_u16() == 403 && is_rate_limited(resp.headers())) {
+            self.update_from_headers(quota_tracker, resp.headers());
+            let reset_at = parse_reset_at_from_headers(resp.headers());
+            return Err(SyncError::ApiRateLimit { reset_at });
+        }
+        if status.as_u16() == 403 {
+            return Err(SyncError::Auth(format!(
+                "GitHub API 403: {}/{}",
+                owner, repo
+            )));
+        }
+        if status.is_server_error() {
+            return Err(SyncError::Network(format!(
+                "GitHub API server error: {}",
+                status
+            )));
+        }
+        if !status.is_success() {
+            return Err(SyncError::Other(anyhow::anyhow!(
+                "GitHub API error: {}",
+                status
+            )));
+        }
+        self.update_from_headers(quota_tracker, resp.headers());
+        let info: crate::releases::GitHubRepoInfo = resp
+            .json()
+            .await
+            .map_err(|e| SyncError::Other(anyhow::anyhow!("Failed to parse repo info: {}", e)))?;
+        Ok(RepoInfo {
+            size: info.size * 1024,
+            last_activity_at: info.pushed_at,
+            default_branch: info.default_branch,
+        })
+    }
+
+    async fn fetch_branches(
+        &self,
+        owner: &str,
+        repo: &str,
+        proxy: Option<&str>,
+        token: Option<&str>,
+        quota_tracker: &QuotaTracker,
+    ) -> Result<BranchInfo, SyncError> {
+        let client = build_client(proxy)?;
+        let url = format!(
+            "https://api.github.com/repos/{}/{}/branches?per_page=100",
+            owner, repo
+        );
+        let builder = client
+            .get(&url)
+            .header("User-Agent", "RepoHarbor")
+            .header("Accept", "application/vnd.github+json");
+        let builder = if let Some(t) = token {
+            self.authenticate(builder, t)
+        } else {
+            builder
+        };
+        let resp = builder
+            .send()
+            .await
+            .map_err(|e| SyncError::Network(format!("GitHub API request failed: {}", e)))?;
+        let status = resp.status();
+        if status.as_u16() == 404 {
+            return Err(SyncError::NotFound(format!(
+                "Repository {}/{} not found",
+                owner, repo
+            )));
+        }
+        if status.as_u16() == 429 || (status.as_u16() == 403 && is_rate_limited(resp.headers())) {
+            self.update_from_headers(quota_tracker, resp.headers());
+            let reset_at = parse_reset_at_from_headers(resp.headers());
+            return Err(SyncError::ApiRateLimit { reset_at });
+        }
+        if status.as_u16() == 403 {
+            return Err(SyncError::Auth(format!(
+                "GitHub API 403: {}/{}",
+                owner, repo
+            )));
+        }
+        if status.is_server_error() {
+            return Err(SyncError::Network(format!(
+                "GitHub API server error: {}",
+                status
+            )));
+        }
+        if !status.is_success() {
+            return Err(SyncError::Other(anyhow::anyhow!(
+                "GitHub API error: {}",
+                status
+            )));
+        }
+        self.update_from_headers(quota_tracker, resp.headers());
+        let branches_raw: Vec<GitHubBranchRaw> = resp
+            .json()
+            .await
+            .map_err(|e| SyncError::Other(anyhow::anyhow!("Failed to parse branches: {}", e)))?;
+        let truncated = branches_raw.len() >= 100;
+        Ok(BranchInfo {
+            branches: branches_raw.into_iter().map(|b| b.name).collect(),
+            default_branch: None,
+            truncated,
+        })
+    }
+
     async fn fetch_rate_limit(
         &self,
         client: &reqwest::Client,
@@ -142,6 +276,8 @@ struct GitHubReleaseRaw {
     tag_name: String,
     name: Option<String>,
     assets: Vec<GitHubAssetRaw>,
+    #[serde(default)]
+    published_at: Option<String>,
 }
 
 #[derive(serde::Deserialize)]
@@ -151,12 +287,23 @@ struct GitHubAssetRaw {
     size: u64,
 }
 
+#[derive(serde::Deserialize)]
+struct GitHubBranchRaw {
+    name: String,
+}
+
 impl From<GitHubReleaseRaw> for Release {
     fn from(r: GitHubReleaseRaw) -> Self {
+        let published_at = r
+            .published_at
+            .as_deref()
+            .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+            .map(|dt| dt.with_timezone(&chrono::Utc));
         Release {
             tag_name: r.tag_name,
             name: r.name,
             assets: r.assets.into_iter().map(|a| a.into()).collect(),
+            published_at,
         }
     }
 }

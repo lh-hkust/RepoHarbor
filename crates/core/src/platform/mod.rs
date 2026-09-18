@@ -12,6 +12,7 @@ pub struct Release {
     pub tag_name: String,
     pub name: Option<String>,
     pub assets: Vec<ReleaseAsset>,
+    pub published_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -19,6 +20,20 @@ pub struct ReleaseAsset {
     pub name: String,
     pub download_url: String,
     pub size: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RepoInfo {
+    pub size: u64,
+    pub last_activity_at: Option<String>,
+    pub default_branch: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BranchInfo {
+    pub branches: Vec<String>,
+    pub default_branch: Option<String>,
+    pub truncated: bool,
 }
 
 #[async_trait::async_trait]
@@ -32,6 +47,30 @@ pub trait GitPlatform: Send + Sync {
         token: Option<&str>,
         quota_tracker: &QuotaTracker,
     ) -> Result<Vec<Release>, SyncError>;
+    async fn fetch_repo_info(
+        &self,
+        _owner: &str,
+        _repo: &str,
+        _proxy: Option<&str>,
+        _token: Option<&str>,
+        _quota_tracker: &QuotaTracker,
+    ) -> Result<RepoInfo, SyncError> {
+        Err(SyncError::Other(anyhow::anyhow!(
+            "fetch_repo_info not implemented"
+        )))
+    }
+    async fn fetch_branches(
+        &self,
+        _owner: &str,
+        _repo: &str,
+        _proxy: Option<&str>,
+        _token: Option<&str>,
+        _quota_tracker: &QuotaTracker,
+    ) -> Result<BranchInfo, SyncError> {
+        Err(SyncError::Other(anyhow::anyhow!(
+            "fetch_branches not implemented"
+        )))
+    }
     async fn fetch_rate_limit(
         &self,
         client: &reqwest::Client,

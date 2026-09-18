@@ -32,13 +32,14 @@
 | `GET` | `/api/repositories/:id` | 获取仓库详情 |
 | `GET` | `/api/repositories/:id/delete-preview` | 预览删除仓库的影响。返回将被级联删除的 sync_items、sync_tasks、dock_repository 关联，以及本地文件列表 |
 | `DELETE` | `/api/repositories/:id` | 删除仓库。级联删除关联的 sync_items、sync_tasks、dock_repository 记录和仓库本身。可选 `?delete_files=true` 同时删除本地同步文件 |
+| `GET` | `/api/repositories/:id/branches` | 列出仓库分支。返回 `{ "branches": ["master", ...], "default_branch": null, "truncated": false, "error": false }`。`default_branch` 可能为 null（当 git 库无法确定时）。`truncated` 为 true 时表示分支数超过 100。`error` 为 true 时表示分支列表获取失败（请查看服务器日志）。 |
 
 ## 同步项
 
 | 方法 | 路径 | 说明 |
 |--------|------|-------------|
-| `POST` | `/api/sync-items` | 创建同步项（请求体：`{ "repo_id", "dock_id", "item_type", "branch", "source_path" }`） |
-| `GET` | `/api/sync-items` | 列出同步项（查询：`?dock_id=&repo_id=&status=`） |
+| `POST` | `/api/sync-items` | 创建同步项（请求体：`{ "repo_id", "dock_id", "item_type", "branch", "source_path" }`）。当 `branch` 省略或为空时，自动使用仓库默认分支作为 fallback。 |
+| `GET` | `/api/sync-items` | 列出同步项（查询：`?dock_id=&repo_id=&status=`）。响应包含 `last_commit_date`（仓库级 `pushed_at`，不可用时为 null）和 `latest_release_date`（不可用时为 null）。 |
 | `GET` | `/api/sync-items/:id` | 获取同步项详情 |
 | `PATCH` | `/api/sync-items/:id` | 更新同步项（mirror, proxy, exclude_patterns, branch, release_filter, local_path_override, sync_frequency, paused） |
 | `DELETE` | `/api/sync-items/:id` | 删除同步项 |
