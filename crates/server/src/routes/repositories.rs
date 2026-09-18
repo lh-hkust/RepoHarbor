@@ -220,6 +220,68 @@ pub struct DeleteRepoQuery {
     pub delete_files: Option<bool>,
 }
 
+pub async fn list_branches(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> Json<serde_json::Value> {
+    let repo_db = &*state.git_repo;
+
+    let repo = match repo_db.get(&id).await {
+        Ok(Some(r)) => r,
+        _ => {
+            return Json(serde_json::json!({
+                "branches": [],
+                "default_branch": null,
+                "truncated": false,
+                "error": true
+            }));
+        }
+    };
+
+    let platform = match state.platform_registry.get(&repo.platform) {
+        Some(p) => p,
+        None => {
+            return Json(serde_json::json!({
+                "branches": [],
+                "default_branch": null,
+                "truncated": false,
+                "error": true
+            }));
+        }
+    };
+
+    let token = state
+        .platform_token_repo
+        .get_token(&repo.platform)
+        .await
+        .ok()
+        .flatten();
+
+    match platform
+        .fetch_branches(
+            &repo.owner,
+            &repo.repo,
+            None,
+            token.as_deref(),
+            &state.quota_tracker,
+        )
+        .await
+    {
+        Ok(info) => Json(serde_json::json!({
+            "branches": info.branches,
+            "default_branch": info.default_branch,
+            "truncated": info.truncated,
+            "error": false
+        })),
+        Err(_) => Json(serde_json::json!({
+            "branches": [],
+            "default_branch": null,
+            "truncated": false,
+            "error": true
+        })),
+    }
+}
+
 pub async fn delete_preview(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
