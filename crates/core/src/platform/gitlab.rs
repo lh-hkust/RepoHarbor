@@ -196,6 +196,7 @@ impl From<GitLabReleaseRaw> for Release {
                     size: l.size.unwrap_or(0),
                 })
                 .collect(),
+            published_at: None,
         }
     }
 }
