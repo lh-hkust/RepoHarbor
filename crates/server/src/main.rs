@@ -261,40 +261,52 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let sched_state = state.clone();
     let sched_shutdown = shutdown_flag.clone();
+    let sched_is_paused = is_paused.clone();
     let sched_tray_tx = tray_cmd_tx.clone();
     tokio::spawn(async move {
-        let mut interval = tokio::time::interval(Duration::from_secs(60));
+        let mut last_tick = std::time::Instant::now()
+            .checked_sub(Duration::from_secs(60))
+            .unwrap_or_else(std::time::Instant::now);
         loop {
-            interval.tick().await;
+            tokio::time::sleep(Duration::from_secs(1)).await;
             if sched_shutdown.load(Ordering::SeqCst) {
                 break;
             }
-            repoharbor_server::scheduler_loop::scheduler_tick(&sched_state).await;
-            #[cfg(not(feature = "headless"))]
-            {
-                let running = sched_state.task_manager.running_count().await;
-                let status = if running > 0 {
-                    tray::ServiceStatus::Syncing
-                } else {
-                    tray::ServiceStatus::Idle
-                };
-                let _ = sched_tray_tx.send(TrayCommand::UpdateStatus(status)).await;
+            if sched_is_paused.load(Ordering::SeqCst) {
+                continue;
+            }
+            if last_tick.elapsed() >= Duration::from_secs(60) {
+                repoharbor_server::scheduler_loop::scheduler_tick(&sched_state).await;
+                #[cfg(not(feature = "headless"))]
+                {
+                    let running = sched_state.task_manager.running_count().await;
+                    let status = if running > 0 {
+                        tray::ServiceStatus::Syncing
+                    } else {
+                        tray::ServiceStatus::Idle
+                    };
+                    let _ = sched_tray_tx.send(TrayCommand::UpdateStatus(status)).await;
+                }
+                last_tick = std::time::Instant::now();
             }
         }
     });
 
     let snapshot_state = state.clone();
     let snapshot_shutdown = shutdown_flag.clone();
+    let snapshot_is_paused = is_paused.clone();
     tokio::spawn(async move {
-        repoharbor_server::snapshot::spawn_snapshot_task(snapshot_state, snapshot_shutdown).await;
+        repoharbor_server::snapshot::spawn_snapshot_task(snapshot_state, snapshot_shutdown, snapshot_is_paused).await;
     });
 
     let stats_cache_state = state.clone();
     let stats_cache_shutdown = shutdown_flag.clone();
+    let stats_cache_is_paused = is_paused.clone();
     tokio::spawn(async move {
         repoharbor_server::snapshot::spawn_stats_cache_task(
             stats_cache_state,
             stats_cache_shutdown,
+            stats_cache_is_paused,
         )
         .await;
     });
