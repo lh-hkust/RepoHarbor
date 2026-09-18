@@ -60,6 +60,8 @@ fn make_item(item_type: &str) -> SyncItem {
         storage_size: 0,
         paused: false,
         priority: 0,
+        last_commit_date: None,
+        latest_release_date: None,
     }
 }
 
