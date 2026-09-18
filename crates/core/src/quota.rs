@@ -276,6 +276,7 @@ mod tests {
     }
 
     #[tokio::test]
+    #[allow(deprecated)]
     async fn test_refresh_if_stale_skips_when_fresh() {
         let tracker = QuotaTracker::new();
         let ts = future_timestamp();

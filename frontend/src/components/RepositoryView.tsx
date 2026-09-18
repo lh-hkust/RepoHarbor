@@ -283,7 +283,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
           });
 
           if (tasksToCancel.length === 0) {
-            onToast({ message: 'No active tasks', type: 'error' });
+            onToast({ message: t('noActiveTasks'), type: 'error' });
             return;
           }
 
@@ -466,7 +466,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
       setDeleteItemId(null);
       if (selectedRepo) await refreshSyncItems(selectedRepo);
       
-      onToast({ message: t('syncCompleted'), type: 'success' });
+      onToast({ message: t('repoDeleteItemSuccess'), type: 'success' });
     } catch (e) {
       onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
       setDeleteItemId(null);
@@ -512,9 +512,9 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
 
   const handleCopyUrl = useCallback((url: string) => {
     navigator.clipboard.writeText(url).then(() => {
-      onToast({ message: 'Copied to clipboard', type: 'success' });
+      onToast({ message: t('copiedToClipboard'), type: 'success' });
     }).catch(() => {
-      onToast({ message: 'Failed to copy', type: 'error' });
+      onToast({ message: t('copyFailed'), type: 'error' });
     });
   }, [onToast]);
 
@@ -635,9 +635,9 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
     try {
       await Promise.all(syncItems.map(item => api.updateSyncItem(item.id, { sync_frequency: freqValue })));
       if (selectedRepo) await refreshSyncItems(selectedRepo);
-      onToast({ message: 'Schedule saved successfully', type: 'success' });
+      onToast({ message: t('scheduleSaved'), type: 'success' });
     } catch (e) {
-      onToast({ message: `Failed to save schedule: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      onToast({ message: `${t('scheduleSaveFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
     } finally {
       setScheduleSaving(false);
     }
@@ -721,10 +721,9 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
 
               <Box sx={{ borderBottom: 1, borderColor: 'divider', px: 3 }}>
                 <Tabs value={activeTab} onChange={(_, v: number) => setActiveTab(v)}>
-                  <Tab label="Overview" />
-                  <Tab label={t('syncItemsLabel')} />
-                  <Tab label="Tasks" />
-                  <Tab label="Storage" />
+                  <Tab label={t('repoTabOverview')} />
+                  <Tab label={t('repoTabSyncItems')} />
+                  <Tab label={t('repoTabTasks')} />
                 </Tabs>
               </Box>
 
@@ -732,7 +731,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                 {activeTab === 0 && (
                   <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <Typography variant="body2" color="text.secondary">URL</Typography>
+                      <Typography variant="body2" color="text.secondary">{t('repoFieldUrl')}</Typography>
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                         <InteractiveUrl url={selectedRepoObj.url} />
                         <IconButton size="small" onClick={() => handleCopyUrl(selectedRepoObj.url)} aria-label="Copy URL">
@@ -745,15 +744,28 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                       <Chip size="small" label={selectedRepoObj.platform} variant="outlined" />
                     </Box>
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <Typography variant="body2" color="text.secondary">Owner</Typography>
+                      <Typography variant="body2" color="text.secondary">{t('owner')}</Typography>
                       <Typography variant="body2">{selectedRepoObj.owner}</Typography>
                     </Box>
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <Typography variant="body2" color="text.secondary">{t('docks')}</Typography>
                       <Typography variant="body2">{selectedRepoObj.dock_names?.join(', ') || '—'}</Typography>
                     </Box>
+                    {selectedRepoObj.dock_names && selectedRepoObj.dock_names.length > 0 && (
+                      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, mt: 1 }}>
+                        {selectedRepoObj.dock_names.map(name => {
+                          const dock = docks.find(d => d.name === name);
+                          return (
+                            <Box key={name} sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                              <Typography variant="body2" color="text.secondary">{name}</Typography>
+                              <Typography variant="body2">{dock ? formatSize(dock.total_size) : '—'}</Typography>
+                            </Box>
+                          );
+                        })}
+                      </Box>
+                    )}
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <Typography variant="body2" color="text.secondary">Status</Typography>
+                      <Typography variant="body2" color="text.secondary">{t('status')}</Typography>
                       <Chip size="small" label={selectedRepoObj.aggregated_status} variant="outlined" />
                     </Box>
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -784,30 +796,30 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                     )}
                     {taskHistory.length > 0 && (
                       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <Typography variant="body2" color="text.secondary">Last Sync</Typography>
+                        <Typography variant="body2" color="text.secondary">{t('lastSync')}</Typography>
                         <Typography variant="body2">{new Date(taskHistory[0].started_at).toLocaleString()}</Typography>
                       </Box>
                     )}
                     <Divider sx={{ my: 1 }} />
                     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                      <Typography variant="subtitle2">Schedule</Typography>
+                      <Typography variant="subtitle2">{t('schedule')}</Typography>
                       <FormControl size="small" fullWidth>
-                        <InputLabel>Frequency</InputLabel>
+                        <InputLabel>{t('frequency')}</InputLabel>
                         <Select
                           value={scheduleFrequency}
-                          label="Frequency"
+                          label={t('frequency')}
                           onChange={(e) => setScheduleFrequency(e.target.value as string)}
                         >
-                          <MenuItem value="manual">Manual</MenuItem>
-                          <MenuItem value="hourly">Hourly</MenuItem>
-                          <MenuItem value="daily">Daily</MenuItem>
-                          <MenuItem value="weekly">Weekly</MenuItem>
+                          <MenuItem value="manual">{t('manual')}</MenuItem>
+                          <MenuItem value="hourly">{t('hourly')}</MenuItem>
+                          <MenuItem value="daily">{t('daily')}</MenuItem>
+                          <MenuItem value="weekly">{t('weekly')}</MenuItem>
                         </Select>
                       </FormControl>
                       {(scheduleFrequency === 'daily' || scheduleFrequency === 'weekly') && (
                         <TextField
                           size="small"
-                          label="Preferred Time (HH:MM)"
+                          label={t('preferredTime')}
                           value={scheduleTime}
                           onChange={(e) => setScheduleTime(e.target.value)}
                           placeholder="09:00"
@@ -815,19 +827,19 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                       )}
                       {scheduleFrequency === 'weekly' && (
                         <FormControl size="small" fullWidth>
-                          <InputLabel>Day of Week</InputLabel>
+                          <InputLabel>{t('dayOfWeek')}</InputLabel>
                           <Select
                             value={scheduleDayOfWeek}
-                            label="Day of Week"
+                            label={t('dayOfWeek')}
                             onChange={(e) => setScheduleDayOfWeek(e.target.value as string)}
                           >
-                            <MenuItem value="1">Monday</MenuItem>
-                            <MenuItem value="2">Tuesday</MenuItem>
-                            <MenuItem value="3">Wednesday</MenuItem>
-                            <MenuItem value="4">Thursday</MenuItem>
-                            <MenuItem value="5">Friday</MenuItem>
-                            <MenuItem value="6">Saturday</MenuItem>
-                            <MenuItem value="7">Sunday</MenuItem>
+                            <MenuItem value="1">{t('monday')}</MenuItem>
+                            <MenuItem value="2">{t('tuesday')}</MenuItem>
+                            <MenuItem value="3">{t('wednesday')}</MenuItem>
+                            <MenuItem value="4">{t('thursday')}</MenuItem>
+                            <MenuItem value="5">{t('friday')}</MenuItem>
+                            <MenuItem value="6">{t('saturday')}</MenuItem>
+                            <MenuItem value="7">{t('sunday')}</MenuItem>
                           </Select>
                         </FormControl>
                       )}
@@ -838,7 +850,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                           onClick={handleSaveSchedule}
                           disabled={scheduleSaving}
                         >
-                          {scheduleSaving ? <CircularProgress size={20} /> : 'Save Schedule'}
+                          {scheduleSaving ? <CircularProgress size={20} /> : t('saveSchedule')}
                         </Button>
                       </Box>
                       {(() => {
@@ -848,7 +860,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                         if (!freq || freq === 'manual') {
                           return (
                             <Typography variant="body2" color="text.secondary">
-                              Current schedule: Manual (no auto-sync)
+                              {t('currentScheduleManual')}
                             </Typography>
                           );
                         }
@@ -862,11 +874,11 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                         return (
                           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
                             <Typography variant="body2" color="text.secondary">
-                              Current schedule: {scheduleLabel}
+                              {t('currentSchedule')} {scheduleLabel}
                             </Typography>
                             {lastSynced && (
                               <Typography variant="body2" color="text.secondary">
-                                Last synced: {new Date(lastSynced).toLocaleString()}
+                                {t('lastSyncedLabel')} {new Date(lastSynced).toLocaleString()}
                               </Typography>
                             )}
                           </Box>
@@ -908,15 +920,15 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                       <CircularProgress />
                     </Box>
                   ) : taskHistory.length === 0 ? (
-                    <EmptyState title={t('noTasks')} description="No recent task history for this repository" />
+                    <EmptyState title={t('noTasks')} description={t('noRecentTaskHistory')} />
                   ) : (
                     <TableContainer>
                       <Table size="small">
                         <TableHead>
                           <TableRow>
-                            <TableCell>Status</TableCell>
-                            <TableCell>Date</TableCell>
-                            <TableCell>Duration</TableCell>
+                            <TableCell>{t('status')}</TableCell>
+                            <TableCell>{t('date')}</TableCell>
+                            <TableCell>{t('duration')}</TableCell>
                           </TableRow>
                         </TableHead>
                         <TableBody>
@@ -940,36 +952,6 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                       </Table>
                     </TableContainer>
                   )
-                )}
-
-                {activeTab === 3 && (
-                  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <Typography variant="body2" color="text.secondary">{t('totalSize')}</Typography>
-                      <Typography variant="body2">{formatSize(selectedRepoObj.total_size)}</Typography>
-                    </Box>
-                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <Typography variant="body2" color="text.secondary">{t('syncItemsLabel')}</Typography>
-                      <Typography variant="body2">{selectedRepoObj.sync_item_count}</Typography>
-                    </Box>
-                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <Typography variant="body2" color="text.secondary">{t('docks')}</Typography>
-                      <Typography variant="body2">{selectedRepoObj.dock_names?.join(', ') || '—'}</Typography>
-                    </Box>
-                    {selectedRepoObj.dock_names && selectedRepoObj.dock_names.length > 0 && (
-                      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, mt: 1 }}>
-                        {selectedRepoObj.dock_names.map(name => {
-                          const dock = docks.find(d => d.name === name);
-                          return (
-                            <Box key={name} sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                              <Typography variant="body2" color="text.secondary">{name}</Typography>
-                              <Typography variant="body2">{dock ? formatSize(dock.total_size) : '—'}</Typography>
-                            </Box>
-                          );
-                        })}
-                      </Box>
-                    )}
-                  </Box>
                 )}
               </Box>
             </>
@@ -1023,7 +1005,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
           onDeleted={async () => {
             setDeleteRepo(null);
             await refreshRepositories();
-            onToast({ message: 'Deleted', type: 'success' });
+            onToast({ message: t('repoDeleted'), type: 'success' });
           }}
         />
       )}

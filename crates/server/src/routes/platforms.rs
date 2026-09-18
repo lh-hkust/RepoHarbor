@@ -155,8 +155,6 @@ pub async fn get_quota(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     #[test]
     fn test_platform_enabled_key_format_github() {
         let key = format!("platform_{}_enabled", "github");

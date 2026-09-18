@@ -40,13 +40,14 @@ pub struct SettingsResponse {
     pub notif_disk_warnings: Option<bool>,
     pub notif_auth_events: Option<bool>,
     pub notif_email_digest: Option<bool>,
+    pub scheduler_interval_secs: Option<u32>,
 }
 
 pub async fn get_settings(
     State(state): State<Arc<AppState>>,
 ) -> Result<Json<SettingsResponse>, ApiError> {
     let all = state.settings_repo.get_all().await?;
-    let settings = state.settings.read().unwrap();
+    let settings = state.settings.read().unwrap_or_else(|e| e.into_inner());
     let resolved_db_path = paths::resolve_db_path(&settings);
     let s = Settings::from_map(&all);
     Ok(Json(SettingsResponse {
@@ -82,6 +83,7 @@ pub async fn get_settings(
         notif_disk_warnings: s.notif_disk_warnings,
         notif_auth_events: s.notif_auth_events,
         notif_email_digest: s.notif_email_digest,
+        scheduler_interval_secs: s.scheduler_interval_secs,
     }))
 }
 
@@ -119,6 +121,7 @@ pub struct UpdateSettingsBody {
     pub notif_disk_warnings: Option<bool>,
     pub notif_auth_events: Option<bool>,
     pub notif_email_digest: Option<bool>,
+    pub scheduler_interval_secs: Option<u32>,
 }
 
 pub async fn update_settings(
@@ -184,9 +187,9 @@ pub async fn update_settings(
             .await?;
     }
     if let Some(v) = body.log_auto_cleanup_interval {
-        if v < 60 {
+        if v != 0 && v < 60 {
             return Err(ApiError::BadRequest(
-                "log_auto_cleanup_interval must be at least 60 seconds".to_string(),
+                "log_auto_cleanup_interval must be 0 (disabled) or at least 60 seconds".to_string(),
             ));
         }
         state
@@ -300,6 +303,12 @@ pub async fn update_settings(
         state
             .settings_repo
             .set("notif_email_digest", &v.to_string())
+            .await?;
+    }
+    if let Some(v) = body.scheduler_interval_secs {
+        state
+            .settings_repo
+            .set("scheduler_interval_secs", &v.to_string())
             .await?;
     }
     let all = state.settings_repo.get_all().await?;

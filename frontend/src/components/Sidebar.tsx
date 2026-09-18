@@ -9,6 +9,7 @@ import FolderOutlined from '@mui/icons-material/FolderOutlined';
 import SyncOutlined from '@mui/icons-material/SyncOutlined';
 import SettingsOutlined from '@mui/icons-material/SettingsOutlined';
 import NotificationsOutlined from '@mui/icons-material/NotificationsOutlined';
+import KeyboardOutlined from '@mui/icons-material/KeyboardOutlined';
 import Menu from '@mui/icons-material/Menu';
 import ChevronLeft from '@mui/icons-material/ChevronLeft';
 import ChevronRight from '@mui/icons-material/ChevronRight';
@@ -28,6 +29,7 @@ export function Sidebar() {
   const { toggleColorMode, colorMode } = useColorMode();
   const { unreadCount } = useNotifications();
   const [dragOverDockId, setDragOverDockId] = useState<string | null>(null);
+  const [dockAreaDragOver, setDockAreaDragOver] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -138,9 +140,33 @@ export function Sidebar() {
       <List sx={{ flex: 1, px: 1, display: 'flex', flexDirection: 'column', gap: 0.5 }}>
         {navItems.map(renderNavItem)}
 
-        {docks.length > 0 && (
-          <Box sx={{ mt: 2 }}>
-            {!isCollapsed && <Typography variant="overline" sx={{ color: 'text.disabled', px: 1 }}>{t('docksSection')}</Typography>}
+        <Box
+          sx={{ mt: 2 }}
+          onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setDockAreaDragOver(true); }}
+          onDragEnter={(e) => { e.preventDefault(); e.stopPropagation(); setDockAreaDragOver(true); }}
+          onDragLeave={(e) => { e.preventDefault(); e.stopPropagation(); setDockAreaDragOver(false); }}
+          onDrop={(e) => { e.preventDefault(); e.stopPropagation(); setDockAreaDragOver(false); }}
+        >
+          {!isCollapsed && <Typography variant="overline" sx={{ color: 'text.disabled', px: 1 }}>{t('docksSection')}</Typography>}
+          {docks.length === 0 ? (
+            <Box
+              sx={{
+                mx: 1,
+                my: 1,
+                p: 1.5,
+                borderRadius: 1,
+                border: '1px dashed',
+                borderColor: dockAreaDragOver ? 'primary.main' : 'divider',
+                textAlign: 'center',
+                opacity: dockAreaDragOver ? 0.8 : 0.5,
+                transition: 'all 0.2s',
+              }}
+            >
+              <Typography variant="caption" color="text.secondary">
+                {dockAreaDragOver ? t('dragRepoToDock') : t('noDocksHint')}
+              </Typography>
+            </Box>
+          ) : (
             <List sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
               {isCollapsed ? (
                 docks.map(d => (
@@ -225,8 +251,8 @@ export function Sidebar() {
                   })
               )}
             </List>
-          </Box>
-        )}
+          )}
+        </Box>
       </List>
 
       <Box sx={{ px: 1, py: 1, mt: 'auto', borderTop: 1, borderColor: 'custom.borderSubtle' }}>
@@ -256,6 +282,11 @@ export function Sidebar() {
               <Badge badgeContent={unreadCount > 0 ? unreadCount : 0} color="error" overlap="rectangular">
                 <NotificationsOutlined fontSize="small" />
               </Badge>
+            </Tooltip>
+          </IconButton>
+          <IconButton size="small" onClick={() => window.dispatchEvent(new Event('toggle-shortcuts-help'))}>
+            <Tooltip title={t('appShortcutHelp')}>
+              <KeyboardOutlined fontSize="small" />
             </Tooltip>
           </IconButton>
           <IconButton size="small" onClick={() => setLang(lang === 'en' ? 'zh' : 'en')}>

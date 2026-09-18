@@ -108,6 +108,7 @@ mod tests {
             notif_disk_warnings: Some(true),
             notif_auth_events: Some(true),
             notif_email_digest: Some(false),
+            scheduler_interval_secs: None,
         };
 
         let settings_arc = Arc::new(RwLock::new(settings));
