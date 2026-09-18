@@ -102,14 +102,22 @@ function SyncItemRowImpl({
         {item.local_path_override && <InteractivePath path={item.local_path_override} />}
         {item.last_synced_at && <Typography component="span" variant="body2">{t('lastSynced')}: {new Date(item.last_synced_at).toLocaleString()}</Typography>}
         {item.item_type === 'source' && (
-          <Tooltip arrow title={item.last_commit_date ? new Date(item.last_commit_date).toLocaleString() : ''}>
-            <Typography component="span" variant="body2">{t('lastCommit')}: {formatRelativeTime(item.last_commit_date, t) ?? '—'}</Typography>
-          </Tooltip>
+          item.last_commit_date ? (
+            <Tooltip arrow title={new Date(item.last_commit_date).toLocaleString()}>
+              <Typography component="span" variant="body2">{t('lastCommit')}: {formatRelativeTime(item.last_commit_date, t)}</Typography>
+            </Tooltip>
+          ) : (
+            <Typography component="span" variant="body2">{t('lastCommit')}: —</Typography>
+          )
         )}
         {item.item_type === 'release' && (
-          <Tooltip arrow title={item.latest_release_date ? new Date(item.latest_release_date).toLocaleString() : ''}>
-            <Typography component="span" variant="body2">{t('latestRelease')}: {formatRelativeTime(item.latest_release_date, t) ?? '—'}</Typography>
-          </Tooltip>
+          item.latest_release_date ? (
+            <Tooltip arrow title={new Date(item.latest_release_date).toLocaleString()}>
+              <Typography component="span" variant="body2">{t('latestRelease')}: {formatRelativeTime(item.latest_release_date, t)}</Typography>
+            </Tooltip>
+          ) : (
+            <Typography component="span" variant="body2">{t('latestRelease')}: —</Typography>
+          )
         )}
         {item.mirror && <Chip size="small" label={t('mirror')} />}
         {item.dirty && <Chip size="small" color="warning" label={t('dirtyBadge')} />}

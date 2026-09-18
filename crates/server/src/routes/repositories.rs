@@ -273,12 +273,15 @@ pub async fn list_branches(
             "truncated": info.truncated,
             "error": false
         })),
-        Err(_) => Json(serde_json::json!({
-            "branches": [],
-            "default_branch": null,
-            "truncated": false,
-            "error": true
-        })),
+        Err(e) => {
+            tracing::warn!("Failed to fetch branches for repo {}: {}", id, e);
+            Json(serde_json::json!({
+                "branches": [],
+                "default_branch": null,
+                "truncated": false,
+                "error": true
+            }))
+        }
     }
 }
 
