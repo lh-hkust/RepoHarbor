@@ -49,6 +49,12 @@ async fn cleanup_tasks(state: &AppState, wait_for_running: bool) {
     }
 }
 
+async fn wait_for_quit(flag: &Arc<AtomicBool>) {
+    while !flag.load(Ordering::SeqCst) {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     std::panic::set_hook(Box::new(|panic_info| {
@@ -112,6 +118,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         let shutdown_clone = shutdown_flag.clone();
         let tray_port = actual_port.clone();
+        let tray_state = state.clone();
+        let tray_cmd_tx_clone = tray_cmd_tx.clone();
         tokio::spawn(async move {
             while let Some(action) = tray_action_rx.recv().await {
                 match action {
@@ -124,10 +132,35 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         // TODO: wire in Task 11
                     }
                     TrayAction::Pause => {
-                        // TODO: wire in Task 7
+                        if tray_state.is_paused.load(Ordering::SeqCst) {
+                            continue;
+                        }
+                        if shutdown_clone.load(Ordering::SeqCst) {
+                            continue;
+                        }
+                        let _ = tray_cmd_tx_clone
+                            .send(TrayCommand::UpdateStatus(tray::ServiceStatus::Pausing))
+                            .await;
+                        tray_state.event_broadcaster.broadcast_service_pausing();
+                        tokio::select! {
+                            _ = tokio::time::sleep(Duration::from_secs(2)) => {}
+                            _ = wait_for_quit(&shutdown_clone) => {
+                                continue;
+                            }
+                        }
+                        tray_state.is_paused.store(true, Ordering::SeqCst);
                     }
                     TrayAction::Resume => {
-                        // TODO: wire in Task 7
+                        if shutdown_clone.load(Ordering::SeqCst) {
+                            continue;
+                        }
+                        if !tray_state.is_paused.load(Ordering::SeqCst) {
+                            continue;
+                        }
+                        let _ = tray_cmd_tx_clone
+                            .send(TrayCommand::UpdateStatus(tray::ServiceStatus::Resuming))
+                            .await;
+                        tray_state.is_paused.store(false, Ordering::SeqCst);
                     }
                     TrayAction::Settings => {
                         let p = tray_port.load(Ordering::SeqCst);
