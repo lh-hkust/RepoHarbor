@@ -695,7 +695,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
           slotProps={{ paper: { 'aria-label': selectedRepoObj?.repo } }}
           sx={{
             '& .MuiDrawer-paper': {
-              width: { xs: '100%', sm: 560, md: 600, lg: 640 },
+              width: { xs: '100%', sm: 680, md: 760, lg: 820 },
               display: 'flex',
               flexDirection: 'column',
             },
