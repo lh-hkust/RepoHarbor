@@ -118,4 +118,13 @@ impl EventBroadcaster {
         };
         let _ = self.sender.send(event);
     }
+
+    pub fn broadcast_service_pausing(&self) {
+        let event = SystemEvent {
+            event_type: "service_pausing".to_string(),
+            data: json!({"message": "Service is pausing for maintenance"}),
+            timestamp: chrono::Utc::now().to_rfc3339(),
+        };
+        let _ = self.sender.send(event);
+    }
 }
