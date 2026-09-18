@@ -104,6 +104,23 @@ impl GitCommand {
         }
         Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
     }
+
+    pub fn log_commit_date(&self, repo_path: &Path) -> Result<String, SyncError> {
+        let mut cmd = self.base_command(Some(repo_path));
+        cmd.args(["log", "-1", "--format=%cI"]);
+        let output = cmd
+            .output()
+            .map_err(|e| SyncError::Other(anyhow::anyhow!("git log failed: {}", e)))?;
+        if !output.status.success() {
+            return Err(SyncError::Other(anyhow::anyhow!(
+                "git log exit code: {}",
+                output.status.code().unwrap_or(-1)
+            )));
+        }
+        String::from_utf8(output.stdout)
+            .map(|s| s.trim().to_string())
+            .map_err(|e| SyncError::Other(anyhow::anyhow!("invalid utf8: {}", e)))
+    }
 }
 
 fn inject_token(url: &str, token: &str, platform: &str) -> String {
