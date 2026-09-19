@@ -49,6 +49,7 @@ vi.mock('../api', () => ({
     syncReleases: vi.fn().mockResolvedValue({}),
     previewReleaseSync: vi.fn().mockResolvedValue({}),
     subscribeTaskEvents: vi.fn().mockReturnValue({ close: vi.fn(), onmessage: null, onerror: null }),
+    getTaskStatus: vi.fn().mockResolvedValue({ state: 'running', phase: 'clone', current: 0, total: 0 }),
   },
 }));
 
@@ -66,6 +67,13 @@ vi.mock('../context/ConfigContext', () => ({
     refreshRepositories: vi.fn().mockResolvedValue(undefined),
     refreshSyncItems: vi.fn().mockResolvedValue(undefined),
     updateSyncItemState: vi.fn(),
+  }),
+}));
+
+vi.mock('../context/NotificationContext', () => ({
+  useNotifications: () => ({
+    registerActiveTask: vi.fn(),
+    unregisterActiveTask: vi.fn(),
   }),
 }));
 
