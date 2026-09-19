@@ -49,6 +49,8 @@ interface NotificationContextValue {
   updateSettings: (partial: Partial<NotificationSettings>) => void;
   filter: NotificationFilter;
   setFilter: (filter: NotificationFilter) => void;
+  registerActiveTask: (itemId: string, taskId: string) => void;
+  unregisterActiveTask: (itemId: string) => void;
 }
 
 const STORAGE_KEY = 'repoharbor:notifications';
@@ -56,6 +58,9 @@ const SETTINGS_STORAGE_KEY = 'repoharbor:notification-settings';
 const MAX_STORED = 50;
 const DEBOUNCE_MS = 500;
 const SSE_URL = '/api/events/stream';
+const ACTIVE_TASKS_KEY = 'repoharbor:active-task-ids';
+const REST_POLL_INTERVAL_MS = 3000;
+const TERMINAL_STATES = ['success', 'failed', 'cancelled', 'interrupted'];
 
 const defaultSettings: NotificationSettings = {
   showSyncEvents: true,
@@ -149,6 +154,8 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   const [filter, setFilter] = useState<NotificationFilter>('all');
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const settingsSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const activeTaskIds = useRef<Map<string, string>>(new Map());
+  const pollTimers = useRef<Map<string, ReturnType<typeof setInterval>>>(new Map());
 
   useEffect(() => {
     const stored = loadFromStorage();
@@ -165,6 +172,36 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         emailDigest: s.notif_email_digest ?? storedSettings.emailDigest,
       });
     }).catch((e) => { console.error('notification settings fetch failed:', e); });
+  }, []);
+
+  useEffect(() => {
+    try {
+      const stored = sessionStorage.getItem(ACTIVE_TASKS_KEY);
+      if (stored) {
+        const taskIds = JSON.parse(stored) as string[];
+        for (const taskId of taskIds) {
+          const timer = setInterval(async () => {
+            try {
+              const status = await api.getTaskStatus(taskId);
+              if (TERMINAL_STATES.includes(status.state)) {
+                clearInterval(timer);
+              }
+            } catch {
+              clearInterval(timer);
+            }
+          }, REST_POLL_INTERVAL_MS);
+          pollTimers.current.set(`restored-${taskId}`, timer);
+        }
+        sessionStorage.removeItem(ACTIVE_TASKS_KEY);
+      }
+    } catch {
+      // graceful degradation
+    }
+
+    return () => {
+      pollTimers.current.forEach(timer => clearInterval(timer));
+      pollTimers.current.clear();
+    };
   }, []);
 
   useEffect(() => {
@@ -230,6 +267,34 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     setNotificationSettings(prev => ({ ...prev, ...partial }));
   }, []);
 
+  const persistActiveTasks = useCallback(() => {
+    try {
+      const ids = [...activeTaskIds.current.values()];
+      if (ids.length > 0) {
+        sessionStorage.setItem(ACTIVE_TASKS_KEY, JSON.stringify(ids));
+      } else {
+        sessionStorage.removeItem(ACTIVE_TASKS_KEY);
+      }
+    } catch {
+      // graceful degradation
+    }
+  }, []);
+
+  const registerActiveTask = useCallback((itemId: string, taskId: string) => {
+    activeTaskIds.current.set(itemId, taskId);
+    persistActiveTasks();
+  }, [persistActiveTasks]);
+
+  const unregisterActiveTask = useCallback((itemId: string) => {
+    activeTaskIds.current.delete(itemId);
+    const timer = pollTimers.current.get(itemId);
+    if (timer) {
+      clearInterval(timer);
+      pollTimers.current.delete(itemId);
+    }
+    persistActiveTasks();
+  }, [persistActiveTasks]);
+
   const createNotification = useCallback(
     (type: NotificationType, title: string, message: string) => {
       const action = actionMap[type];
@@ -274,7 +339,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   }, [createNotification]);
 
   return (
-    <NotificationContext.Provider value={{ notifications, unreadCount, addNotification, createNotification, dismissNotification, markAsRead, markAllAsRead, clearAll, notificationSettings, updateSettings, filter, setFilter }}>
+    <NotificationContext.Provider value={{ notifications, unreadCount, addNotification, createNotification, dismissNotification, markAsRead, markAllAsRead, clearAll, notificationSettings, updateSettings, filter, setFilter, registerActiveTask, unregisterActiveTask }}>
       {children}
     </NotificationContext.Provider>
   );
