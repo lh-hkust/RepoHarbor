@@ -66,7 +66,7 @@ base-ref: 3a0b8041868240e0cfb4a86b5d0346acd5e5bcd3
 **Interfaces:**
 - Produces: `MockEventSource` class with `onopen`, `onmessage`, `onerror` properties, `addEventListener(type, handler)`, `close()`, and test control methods `mockOpen()`, `mockMessage(data)`, `mockError()`, `mockNamedEvent(type, data)`
 
-- [x] **Step 1: Write failing test for MockEventSource**
+- [x] **Step 1: Write failing test for MockEventSource** (tasks.md: 0.1)
 
 ```typescript
 // frontend/src/__tests__/MockEventSource.test.ts
@@ -105,12 +105,12 @@ describe('MockEventSource', () => {
 });
 ```
 
-- [x] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails** (tasks.md: 0.1)
 
 Run: `cd frontend && npx vitest run src/__tests__/MockEventSource.test.ts`
 Expected: FAIL — module not found
 
-- [x] **Step 3: Implement MockEventSource**
+- [x] **Step 3: Implement MockEventSource** (tasks.md: 0.1)
 
 ```typescript
 // frontend/src/__mocks__/MockEventSource.ts
@@ -162,19 +162,19 @@ export class MockEventSource {
 }
 ```
 
-- [x] **Step 4: Add getTaskStatus to api mock**
+- [x] **Step 4: Add getTaskStatus to api mock** (tasks.md: 0.1)
 
 ```typescript
 // In frontend/src/__mocks__/api.ts — add to the mock object
 getTaskStatus: vi.fn().mockResolvedValue({ state: 'running', phase: 'clone', current: 0, total: 0 }),
 ```
 
-- [x] **Step 5: Run tests to verify they pass**
+- [x] **Step 5: Run tests to verify they pass** (tasks.md: 0.1)
 
 Run: `cd frontend && npx vitest run src/__tests__/MockEventSource.test.ts`
 Expected: PASS
 
-- [x] **Step 6: Commit**
+- [x] **Step 6: Commit** (tasks.md: 0.1)
 
 ```bash
 git add frontend/src/__mocks__/MockEventSource.ts frontend/src/__mocks__/api.ts frontend/src/__tests__/MockEventSource.test.ts
@@ -191,7 +191,7 @@ git commit -m "test(frontend): add mockeventsource test utility"
 **Interfaces:**
 - Produces: `setupFakeTimers()` and `teardownFakeTimers()` helpers
 
-- [x] **Step 1: Create timer helpers**
+- [x] **Step 1: Create timer helpers** (tasks.md: 0.2)
 
 ```typescript
 // frontend/src/__tests__/helpers/timerHelpers.ts
@@ -211,7 +211,7 @@ export async function advanceTimersByMs(ms: number) {
 }
 ```
 
-- [x] **Step 2: Commit**
+- [x] **Step 2: Commit** (tasks.md: 0.2)
 
 ```bash
 git add frontend/src/__tests__/helpers/timerHelpers.ts
@@ -231,7 +231,7 @@ git commit -m "test(frontend): add fake timer helpers"
 - Events: `'message' | 'open' | 'error' | 'reconnecting' | 'lost' | 'service_pausing'`
 - Constructor: `new ReconnectingEventSource(url: string, options?: ReconnectingEventSourceOptions)`
 
-- [x] **Step 1: Write failing test for basic reconnection**
+- [x] **Step 1: Write failing test for basic reconnection** (tasks.md: 1.1)
 
 ```typescript
 // frontend/src/__tests__/reconnectingEventSource.test.ts
@@ -301,12 +301,12 @@ describe('ReconnectingEventSource', () => {
 });
 ```
 
-- [x] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails** (tasks.md: 1.1)
 
 Run: `cd frontend && npx vitest run src/__tests__/reconnectingEventSource.test.ts`
 Expected: FAIL — module not found
 
-- [x] **Step 3: Implement ReconnectingEventSource**
+- [x] **Step 3: Implement ReconnectingEventSource** (tasks.md: 1.1)
 
 ```typescript
 // frontend/src/utils/reconnectingEventSource.ts
@@ -450,12 +450,12 @@ export class ReconnectingEventSource {
 }
 ```
 
-- [x] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass** (tasks.md: 1.1)
 
 Run: `cd frontend && npx vitest run src/__tests__/reconnectingEventSource.test.ts`
 Expected: PASS
 
-- [x] **Step 5: Commit**
+- [x] **Step 5: Commit** (tasks.md: 1.1)
 
 ```bash
 git add frontend/src/utils/reconnectingEventSource.ts frontend/src/__tests__/reconnectingEventSource.test.ts
@@ -474,7 +474,7 @@ git commit -m "feat(frontend): add reconnectingeventsource class"
 - Consumes: `ReconnectingEventSource` from Task 1.1
 - Produces: `useSseReconnect(url, onMessage)` → `{ connectionState: 'connected' | 'reconnecting' | 'lost' }`
 
-- [x] **Step 1: Write failing test**
+- [x] **Step 1: Write failing test** (tasks.md: 1.2)
 
 ```typescript
 // frontend/src/__tests__/useSseReconnect.test.ts
@@ -531,12 +531,12 @@ describe('useSseReconnect', () => {
 });
 ```
 
-- [x] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails** (tasks.md: 1.2)
 
 Run: `cd frontend && npx vitest run src/__tests__/useSseReconnect.test.ts`
 Expected: FAIL — module not found
 
-- [x] **Step 3: Implement useSseReconnect**
+- [x] **Step 3: Implement useSseReconnect** (tasks.md: 1.2)
 
 ```typescript
 // frontend/src/hooks/useSseReconnect.ts
@@ -591,12 +591,12 @@ export function useSseReconnect(
 }
 ```
 
-- [x] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass** (tasks.md: 1.2)
 
 Run: `cd frontend && npx vitest run src/__tests__/useSseReconnect.test.ts`
 Expected: PASS
 
-- [x] **Step 5: Commit**
+- [x] **Step 5: Commit** (tasks.md: 1.2)
 
 ```bash
 git add frontend/src/hooks/useSseReconnect.ts frontend/src/__tests__/useSseReconnect.test.ts
@@ -615,14 +615,14 @@ git commit -m "feat(frontend): add usssereconnect hook"
 **Interfaces:**
 - Produces: `SyncTaskRepository::get_by_id(&self, task_id: &str) -> Result<Option<SyncTask>, DbError>`
 
-- [x] **Step 1: Add method to trait**
+- [x] **Step 1: Add method to trait** (tasks.md: 2.0)
 
 ```rust
 // In crates/core/src/repository.rs — add to SyncTaskRepository trait:
 async fn get_by_id(&self, task_id: &str) -> Result<Option<SyncTask>, DbError>;
 ```
 
-- [x] **Step 2: Implement in sync_task.rs**
+- [x] **Step 2: Implement in sync_task.rs** (tasks.md: 2.0)
 
 ```rust
 // In crates/core/src/db/repository/sync_task.rs
@@ -637,17 +637,17 @@ async fn get_by_id(&self, task_id: &str) -> Result<Option<SyncTask>, DbError> {
 }
 ```
 
-- [x] **Step 3: Run cargo build to verify compilation**
+- [x] **Step 3: Run cargo build to verify compilation** (tasks.md: 2.0)
 
 Run: `cargo build -p repoharbor-core`
 Expected: PASS
 
-- [x] **Step 4: Run cargo test**
+- [x] **Step 4: Run cargo test** (tasks.md: 2.0)
 
 Run: `cargo test -p repoharbor-core`
 Expected: PASS
 
-- [x] **Step 5: Commit**
+- [x] **Step 5: Commit** (tasks.md: 2.0)
 
 ```bash
 git add crates/core/src/repository.rs crates/core/src/db/repository/sync_task.rs
@@ -661,11 +661,11 @@ git commit -m "feat(db): add get_by_id to synctaskrepository"
 **Files:**
 - Modify: `crates/server/src/routes/health.rs`
 
-- [x] **Step 1: Read current health.rs to understand existing code**
+- [x] **Step 1: Read current health.rs to understand existing code** (tasks.md: 2.1)
 
 Run: Read `crates/server/src/routes/health.rs`
 
-- [x] **Step 2: Add is_paused check**
+- [x] **Step 2: Add is_paused check** (tasks.md: 2.1)
 
 ```rust
 // In health.rs check_health function, add at the top:
@@ -679,12 +679,12 @@ async fn check_health(State(state): State<AppState>) -> Response {
 }
 ```
 
-- [x] **Step 3: Run cargo build**
+- [x] **Step 3: Run cargo build** (tasks.md: 2.1)
 
 Run: `cargo build -p repoharbor-server`
 Expected: PASS
 
-- [x] **Step 4: Commit**
+- [x] **Step 4: Commit** (tasks.md: 2.1)
 
 ```bash
 git add crates/server/src/routes/health.rs
@@ -699,7 +699,7 @@ git commit -m "feat(server): add is_paused check to health endpoint"
 - Modify: `crates/server/src/routes/task_events.rs` — Add handler
 - Modify: `crates/server/src/routes/mod.rs` — Register route
 
-- [x] **Step 1: Add handler in task_events.rs**
+- [x] **Step 1: Add handler in task_events.rs** (tasks.md: 2.2)
 
 ```rust
 use serde::Serialize;
@@ -754,19 +754,19 @@ pub async fn get_task_status(
 }
 ```
 
-- [x] **Step 2: Register route in mod.rs**
+- [x] **Step 2: Register route in mod.rs** (tasks.md: 2.2)
 
 ```rust
 // In crates/server/src/routes/mod.rs, add to the router:
 .route("/api/tasks/:id/status", get(task_events::get_task_status))
 ```
 
-- [x] **Step 3: Run cargo build**
+- [x] **Step 3: Run cargo build** (tasks.md: 2.2)
 
 Run: `cargo build -p repoharbor-server`
 Expected: PASS
 
-- [x] **Step 4: Commit**
+- [x] **Step 4: Commit** (tasks.md: 2.2)
 
 ```bash
 git add crates/server/src/routes/task_events.rs crates/server/src/routes/mod.rs
@@ -781,7 +781,7 @@ git commit -m "feat(server): add get task status endpoint"
 - Modify: `frontend/src/api.ts` — Add `getTaskStatus` method
 - Modify: `frontend/src/domain.ts` — Add `TaskStatusResponse` type
 
-- [x] **Step 1: Add type to domain.ts**
+- [x] **Step 1: Add type to domain.ts** (tasks.md: 2.3)
 
 ```typescript
 // In frontend/src/domain.ts, add:
@@ -793,7 +793,7 @@ export interface TaskStatusResponse {
 }
 ```
 
-- [x] **Step 2: Add method to api.ts**
+- [x] **Step 2: Add method to api.ts** (tasks.md: 2.3)
 
 ```typescript
 // In frontend/src/api.ts, add to the api object:
@@ -804,12 +804,12 @@ async getTaskStatus(taskId: string): Promise<TaskStatusResponse> {
 }
 ```
 
-- [x] **Step 3: Run frontend build**
+- [x] **Step 3: Run frontend build** (tasks.md: 2.3)
 
 Run: `cd frontend && npm run build`
 Expected: PASS
 
-- [x] **Step 4: Commit**
+- [x] **Step 4: Commit** (tasks.md: 2.3)
 
 ```bash
 git add frontend/src/api.ts frontend/src/domain.ts
@@ -824,7 +824,7 @@ git commit -m "feat(frontend): add gettaskstatus api method"
 - Modify: `frontend/src/utils/reconnectingEventSource.ts`
 - Test: `frontend/src/__tests__/reconnectingEventSource.test.ts` — Add port scanning tests
 
-- [x] **Step 1: Write failing test for port scanning**
+- [x] **Step 1: Write failing test for port scanning** (tasks.md: 3.1)
 
 ```typescript
 // Add to reconnectingEventSource.test.ts:
@@ -869,12 +869,12 @@ it('rejects port with 200 but wrong body', async () => {
 });
 ```
 
-- [x] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails** (tasks.md: 3.1)
 
 Run: `cd frontend && npx vitest run src/__tests__/reconnectingEventSource.test.ts`
 Expected: FAIL
 
-- [x] **Step 3: Add port scanning to ReconnectingEventSource**
+- [x] **Step 3: Add port scanning to ReconnectingEventSource** (tasks.md: 3.1)
 
 Add the following methods to the `ReconnectingEventSource` class:
 
@@ -939,12 +939,12 @@ private scheduleReconnect(): void {
 }
 ```
 
-- [x] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass** (tasks.md: 3.1)
 
 Run: `cd frontend && npx vitest run src/__tests__/reconnectingEventSource.test.ts`
 Expected: PASS
 
-- [x] **Step 5: Commit**
+- [x] **Step 5: Commit** (tasks.md: 3.1)
 
 ```bash
 git add frontend/src/utils/reconnectingEventSource.ts frontend/src/__tests__/reconnectingEventSource.test.ts
@@ -958,7 +958,7 @@ git commit -m "feat(frontend): add port scanning to reconnectingeventsource"
 **Files:**
 - Modify: `frontend/src/context/NotificationContext.tsx` — Collect active task IDs, persist to sessionStorage, restore on load
 
-- [x] **Step 1: Add active task ID collection to NotificationContext**
+- [x] **Step 1: Add active task ID collection to NotificationContext** (tasks.md: 3.2)
 
 In `NotificationContext.tsx`, add:
 ```typescript
@@ -1006,12 +1006,12 @@ useEffect(() => {
 }, []);
 ```
 
-- [x] **Step 2: Run frontend build**
+- [x] **Step 2: Run frontend build** (tasks.md: 3.2)
 
 Run: `cd frontend && npm run build`
 Expected: PASS
 
-- [x] **Step 3: Commit**
+- [x] **Step 3: Commit** (tasks.md: 3.2)
 
 ```bash
 git add frontend/src/context/NotificationContext.tsx
@@ -1025,7 +1025,7 @@ git commit -m "feat(frontend): add sessionstorage persistence for active tasks"
 **Files:**
 - Modify: `frontend/src/context/NotificationContext.tsx`
 
-- [x] **Step 1: Replace EventSource with useSseReconnect**
+- [x] **Step 1: Replace EventSource with useSseReconnect** (tasks.md: 4.1)
 
 In `NotificationContext.tsx`:
 - Remove `new EventSource(SSE_URL)` and replace with `useSseReconnect(SSE_URL, handleMessage)`
@@ -1033,12 +1033,12 @@ In `NotificationContext.tsx`:
 - Expose `connectionState` in context value
 - Handle `service_pausing` event: enter reconnecting state, don't increment counter
 
-- [x] **Step 2: Run frontend build**
+- [x] **Step 2: Run frontend build** (tasks.md: 4.1)
 
 Run: `cd frontend && npm run build`
 Expected: PASS
 
-- [x] **Step 3: Commit**
+- [x] **Step 3: Commit** (tasks.md: 4.1)
 
 ```bash
 git add frontend/src/context/NotificationContext.tsx
@@ -1053,7 +1053,7 @@ git commit -m "feat(frontend): integrate usssereconnect into notificationcontext
 - Create: `frontend/src/components/ConnectionBanner.tsx`
 - Test: `frontend/src/__tests__/ConnectionBanner.test.tsx`
 
-- [x] **Step 1: Write failing test**
+- [x] **Step 1: Write failing test** (tasks.md: 4.2)
 
 ```typescript
 // frontend/src/__tests__/ConnectionBanner.test.tsx
@@ -1087,12 +1087,12 @@ describe('ConnectionBanner', () => {
 });
 ```
 
-- [x] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails** (tasks.md: 4.2)
 
 Run: `cd frontend && npx vitest run src/__tests__/ConnectionBanner.test.tsx`
 Expected: FAIL
 
-- [x] **Step 3: Implement ConnectionBanner**
+- [x] **Step 3: Implement ConnectionBanner** (tasks.md: 4.2)
 
 ```tsx
 // frontend/src/components/ConnectionBanner.tsx
@@ -1145,12 +1145,12 @@ export function ConnectionBanner({ state, onRetry }: Props) {
 }
 ```
 
-- [x] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass** (tasks.md: 4.2)
 
 Run: `cd frontend && npx vitest run src/__tests__/ConnectionBanner.test.tsx`
 Expected: PASS
 
-- [x] **Step 5: Commit**
+- [x] **Step 5: Commit** (tasks.md: 4.2)
 
 ```bash
 git add frontend/src/components/ConnectionBanner.tsx frontend/src/__tests__/ConnectionBanner.test.tsx
@@ -1164,16 +1164,16 @@ git commit -m "feat(frontend): add connectionbanner component"
 **Files:**
 - Modify: `frontend/src/App.tsx`
 
-- [x] **Step 1: Add ConnectionBanner to App component**
+- [x] **Step 1: Add ConnectionBanner to App component** (tasks.md: 4.3)
 
 In `App.tsx`, add `<ConnectionBanner />` as a sibling to existing components, consuming `connectionState` from `NotificationContext`.
 
-- [x] **Step 2: Run frontend build**
+- [x] **Step 2: Run frontend build** (tasks.md: 4.3)
 
 Run: `cd frontend && npm run build`
 Expected: PASS
 
-- [x] **Step 3: Commit**
+- [x] **Step 3: Commit** (tasks.md: 4.3)
 
 ```bash
 git add frontend/src/App.tsx
@@ -1187,7 +1187,7 @@ git commit -m "feat(frontend): mount connectionbanner in app"
 **Files:**
 - Modify: `frontend/src/components/RepositoryView.tsx`
 
-- [x] **Step 1: Add REST polling fallback**
+- [x] **Step 1: Add REST polling fallback** (tasks.md: 5.1)
 
 In `RepositoryView.tsx`, modify the SSE error handler to start REST polling instead of just closing:
 
@@ -1226,12 +1226,12 @@ es.onerror = () => {
 
 Also add cleanup on unmount and register/unregister active tasks with NotificationContext.
 
-- [x] **Step 2: Run frontend build**
+- [x] **Step 2: Run frontend build** (tasks.md: 5.1)
 
 Run: `cd frontend && npm run build`
 Expected: PASS
 
-- [x] **Step 3: Commit**
+- [x] **Step 3: Commit** (tasks.md: 5.1)
 
 ```bash
 git add frontend/src/components/RepositoryView.tsx
@@ -1245,16 +1245,16 @@ git commit -m "feat(frontend): add rest polling fallback to repositoryview"
 **Files:**
 - Modify: `frontend/src/components/DockCenterView.tsx`
 
-- [x] **Step 1: Apply same changes as Task 5.1 to DockCenterView**
+- [x] **Step 1: Apply same changes as Task 5.1 to DockCenterView** (tasks.md: 5.2)
 
 Same pattern: SSE error → REST polling, register/unregister active tasks.
 
-- [x] **Step 2: Run frontend build**
+- [x] **Step 2: Run frontend build** (tasks.md: 5.2)
 
 Run: `cd frontend && npm run build`
 Expected: PASS
 
-- [x] **Step 3: Commit**
+- [x] **Step 3: Commit** (tasks.md: 5.2)
 
 ```bash
 git add frontend/src/components/DockCenterView.tsx
@@ -1269,7 +1269,7 @@ git commit -m "feat(frontend): add rest polling fallback to dockcenterview"
 - Modify: `frontend/src/__tests__/reconnectingEventSource.test.ts` — Add edge case tests
 - Create: `frontend/src/__tests__/sseIntegration.test.ts` — Integration-level tests
 
-- [x] **Step 1: Add edge case tests**
+- [x] **Step 1: Add edge case tests** (tasks.md: 6.1)
 
 Tests for:
 - Port scan finds paused server (503 + "paused") → redirect
@@ -1280,12 +1280,12 @@ Tests for:
 - service_pausing uses fixed 10s interval
 - Rapid pause→resume 5s cooldown
 
-- [x] **Step 2: Run all tests**
+- [x] **Step 2: Run all tests** (tasks.md: 6.1)
 
 Run: `cd frontend && npm test`
 Expected: PASS
 
-- [x] **Step 3: Commit**
+- [x] **Step 3: Commit** (tasks.md: 6.1)
 
 ```bash
 git add frontend/src/__tests__/
@@ -1299,7 +1299,7 @@ git commit -m "test(frontend): add comprehensive sse reconnection tests"
 **Files:**
 - Create: `docs/integration-tests/sse-reconnect/sit-cases-sse-reconnect.md`
 
-- [x] **Step 1: Write manual test case definitions**
+- [x] **Step 1: Write manual test case definitions** (tasks.md: 6.2)
 
 Test cases for:
 1. 暂停→恢复后重连（固定 10s 间隔 + 5s 冷却）
@@ -1309,7 +1309,7 @@ Test cases for:
 5. service_pausing 命名事件接收
 6. 端口扫描找到暂停服务器→重定向+显示暂停状态
 
-- [x] **Step 2: Commit**
+- [x] **Step 2: Commit** (tasks.md: 6.2)
 
 ```bash
 git add docs/integration-tests/sse-reconnect/sit-cases-sse-reconnect.md
