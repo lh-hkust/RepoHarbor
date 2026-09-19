@@ -18,7 +18,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
   const { dockId } = useParams<{ dockId: string }>();
   const navigate = useNavigate();
   const { t, docks, repositories, refreshRepositories, updateSyncItemState } = useConfig();
-  const { registerActiveTask, unregisterActiveTask } = useNotifications();
+  const { registerActiveTask, unregisterActiveTask, acquirePollSlot, releasePollSlot } = useNotifications();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'name' | 'dock' | 'status' | 'size'>('size');
@@ -63,6 +63,8 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
     const existing = pollIntervalRef.current.get(itemId);
     if (existing) clearInterval(existing);
 
+    if (!acquirePollSlot()) return;
+
     let pollCount = 0;
     const MAX_POLLS = 100;
     const TERMINAL_STATES = ['success', 'failed', 'cancelled', 'interrupted'];
@@ -72,6 +74,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
       if (pollCount >= MAX_POLLS) {
         clearInterval(interval);
         pollIntervalRef.current.delete(itemId);
+        releasePollSlot();
         setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
         setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
         unregisterActiveTask(itemId);
@@ -83,6 +86,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
         if (TERMINAL_STATES.includes(status.state)) {
           clearInterval(interval);
           pollIntervalRef.current.delete(itemId);
+          releasePollSlot();
           setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
           setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
           unregisterActiveTask(itemId);
@@ -98,6 +102,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
         if (e.message?.includes('404') || e.status === 404) {
           clearInterval(interval);
           pollIntervalRef.current.delete(itemId);
+          releasePollSlot();
           setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
           setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
           unregisterActiveTask(itemId);

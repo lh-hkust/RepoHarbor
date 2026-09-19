@@ -21,7 +21,7 @@ import { formatSize } from '../utils/format';
 
 export function RepositoryView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void }) {
   const { t, repositories, syncItems, selectedRepo, setSelectedRepo, selectedSyncItem, setSelectedSyncItem, refreshSyncItems, refreshRepositories, updateSyncItemState, docks } = useConfig();
-  const { registerActiveTask, unregisterActiveTask } = useNotifications();
+  const { registerActiveTask, unregisterActiveTask, acquirePollSlot, releasePollSlot } = useNotifications();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDock, setSelectedDock] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState<'name' | 'dock' | 'status' | 'size'>('size');
@@ -79,6 +79,8 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
     const existing = pollIntervalRef.current.get(itemId);
     if (existing) clearInterval(existing);
 
+    if (!acquirePollSlot()) return;
+
     let pollCount = 0;
     const MAX_POLLS = 100;
     const TERMINAL_STATES = ['success', 'failed', 'cancelled', 'interrupted'];
@@ -88,6 +90,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
       if (pollCount >= MAX_POLLS) {
         clearInterval(interval);
         pollIntervalRef.current.delete(itemId);
+        releasePollSlot();
         setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
         setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
         unregisterActiveTask(itemId);
@@ -99,6 +102,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
         if (TERMINAL_STATES.includes(status.state)) {
           clearInterval(interval);
           pollIntervalRef.current.delete(itemId);
+          releasePollSlot();
           setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
           setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
           unregisterActiveTask(itemId);
@@ -114,6 +118,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
         if (e.message?.includes('404') || e.status === 404) {
           clearInterval(interval);
           pollIntervalRef.current.delete(itemId);
+          releasePollSlot();
           setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
           setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
           unregisterActiveTask(itemId);
