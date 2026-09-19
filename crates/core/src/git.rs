@@ -1,6 +1,6 @@
 use crate::error::SyncError;
 use std::path::Path;
-use std::process::Command;
+use tokio::process::Command;
 
 pub struct GitCommand {
     git_path: String,
@@ -16,13 +16,14 @@ impl GitCommand {
     fn base_command(&self, dir: Option<&Path>) -> Command {
         let mut cmd = Command::new(&self.git_path);
         cmd.env("GIT_TERMINAL_PROMPT", "0");
+        cmd.kill_on_drop(true);
         if let Some(d) = dir {
             cmd.current_dir(d);
         }
         cmd
     }
 
-    pub fn clone_shallow(
+    pub async fn clone_shallow(
         &self,
         url: &str,
         branch: &str,
@@ -46,6 +47,7 @@ impl GitCommand {
         }
         let output = cmd
             .output()
+            .await
             .map_err(|e| SyncError::Other(anyhow::anyhow!("git failed: {}", e)))?;
         if !output.status.success() {
             let stderr = redact_credentials(&String::from_utf8_lossy(&output.stderr));
@@ -54,14 +56,15 @@ impl GitCommand {
                 output.status.code().unwrap_or(-1),
             ));
         }
-        self.rev_parse_head(dest)
+        self.rev_parse_head(dest).await
     }
 
-    pub fn sparse_checkout_set(&self, repo_dir: &Path, path: &str) -> Result<(), SyncError> {
+    pub async fn sparse_checkout_set(&self, repo_dir: &Path, path: &str) -> Result<(), SyncError> {
         let mut cmd = self.base_command(Some(repo_dir));
         cmd.args(["sparse-checkout", "set", "--no-cone", path]);
         let output = cmd
             .output()
+            .await
             .map_err(|e| SyncError::Other(anyhow::anyhow!("git failed: {}", e)))?;
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
@@ -73,11 +76,12 @@ impl GitCommand {
         Ok(())
     }
 
-    pub fn sparse_checkout_disable(&self, repo_dir: &Path) -> Result<(), SyncError> {
+    pub async fn sparse_checkout_disable(&self, repo_dir: &Path) -> Result<(), SyncError> {
         let mut cmd = self.base_command(Some(repo_dir));
         cmd.args(["sparse-checkout", "disable"]);
         let output = cmd
             .output()
+            .await
             .map_err(|e| SyncError::Other(anyhow::anyhow!("git failed: {}", e)))?;
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
@@ -89,11 +93,12 @@ impl GitCommand {
         Ok(())
     }
 
-    pub fn rev_parse_head(&self, repo_dir: &Path) -> Result<String, SyncError> {
+    pub async fn rev_parse_head(&self, repo_dir: &Path) -> Result<String, SyncError> {
         let mut cmd = self.base_command(Some(repo_dir));
         cmd.args(["rev-parse", "HEAD"]);
         let output = cmd
             .output()
+            .await
             .map_err(|e| SyncError::Other(anyhow::anyhow!("git failed: {}", e)))?;
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);

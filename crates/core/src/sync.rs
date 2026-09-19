@@ -8,50 +8,60 @@ use walkdir::WalkDir;
 
 const HARDCODED_EXCLUSIONS: &[&str] = &["node_modules", ".DS_Store"];
 
-pub fn prepare_source(
-    item: &SyncItem,
-    repo_url: &str,
-    cache_dir: &Path,
-    proxy: Option<&str>,
-    reuse_cache: bool,
-    token: Option<&str>,
-    platform: &str,
+pub struct PrepareSourceParams<'a> {
+    pub item: &'a SyncItem,
+    pub repo_url: &'a str,
+    pub cache_dir: &'a Path,
+    pub proxy: Option<&'a str>,
+    pub reuse_cache: bool,
+    pub token: Option<&'a str>,
+    pub platform: &'a str,
+    pub git_path: Option<&'a str>,
+}
+
+pub async fn prepare_source(
+    params: &PrepareSourceParams<'_>,
 ) -> Result<(PathBuf, String), SyncError> {
-    let item_cache_dir = cache_dir.join(&item.id);
-    if reuse_cache && item_cache_dir.exists() {
-        let git = GitCommand::new(None);
-        let commit = git.rev_parse_head(&item_cache_dir)?;
-        let source_dir = if item.source_path.is_empty() {
+    let item_cache_dir = params.cache_dir.join(&params.item.id);
+    if params.reuse_cache && item_cache_dir.exists() {
+        let git = GitCommand::new(params.git_path);
+        let commit = git.rev_parse_head(&item_cache_dir).await?;
+        let source_dir = if params.item.source_path.is_empty() {
             item_cache_dir
         } else {
-            item_cache_dir.join(&item.source_path)
+            item_cache_dir.join(&params.item.source_path)
         };
         return Ok((source_dir, commit));
     }
     if item_cache_dir.exists() {
-        std::fs::remove_dir_all(&item_cache_dir)
+        tokio::fs::remove_dir_all(&item_cache_dir)
+            .await
             .map_err(|e| SyncError::Other(anyhow::anyhow!("cache dir cleanup: {}", e)))?;
     }
-    std::fs::create_dir_all(&item_cache_dir)
+    tokio::fs::create_dir_all(&item_cache_dir)
+        .await
         .map_err(|e| SyncError::Other(anyhow::anyhow!("create cache dir: {}", e)))?;
-    let git = GitCommand::new(None);
-    let commit = git.clone_shallow(
-        repo_url,
-        &item.branch,
-        &item_cache_dir,
-        proxy,
-        token,
-        platform,
-    )?;
-    if item.source_path.is_empty() {
-        git.sparse_checkout_disable(&item_cache_dir)?;
+    let git = GitCommand::new(params.git_path);
+    let commit = git
+        .clone_shallow(
+            params.repo_url,
+            &params.item.branch,
+            &item_cache_dir,
+            params.proxy,
+            params.token,
+            params.platform,
+        )
+        .await?;
+    if params.item.source_path.is_empty() {
+        git.sparse_checkout_disable(&item_cache_dir).await?;
     } else {
-        git.sparse_checkout_set(&item_cache_dir, &item.source_path)?;
+        git.sparse_checkout_set(&item_cache_dir, &params.item.source_path)
+            .await?;
     }
-    let source_dir = if item.source_path.is_empty() {
+    let source_dir = if params.item.source_path.is_empty() {
         item_cache_dir
     } else {
-        item_cache_dir.join(&item.source_path)
+        item_cache_dir.join(&params.item.source_path)
     };
     Ok((source_dir, commit))
 }
