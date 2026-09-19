@@ -16,6 +16,7 @@ pub mod releases;
 pub mod repositories;
 pub mod roots;
 pub mod scheduler;
+pub mod server;
 pub mod settings;
 pub mod stats;
 pub mod sync;
@@ -192,6 +193,7 @@ pub fn create_router(state: Arc<AppState>) -> Router {
             "/api/dashboard/summary",
             get(dashboard::get_dashboard_summary),
         )
+        .nest("/api/server", server::router())
         .fallback(crate::embed::serve_static)
         .with_state(state)
 }
