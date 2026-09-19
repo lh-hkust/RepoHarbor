@@ -40,6 +40,7 @@ impl IntoResponse for ApiError {
                     SyncError::Network(_) | SyncError::GitError(_) => StatusCode::BAD_GATEWAY,
                     SyncError::ApiRateLimit { .. } => StatusCode::TOO_MANY_REQUESTS,
                     SyncError::DiskSpace { .. } => StatusCode::INSUFFICIENT_STORAGE,
+                    SyncError::Timeout { .. } => StatusCode::GATEWAY_TIMEOUT,
                     SyncError::Other(_) => StatusCode::INTERNAL_SERVER_ERROR,
                 };
                 let category = match &e {
@@ -49,6 +50,7 @@ impl IntoResponse for ApiError {
                     SyncError::GitError(_) => "server",
                     SyncError::ApiRateLimit { .. } => "rate_limit",
                     SyncError::DiskSpace { .. } => "quota",
+                    SyncError::Timeout { .. } => "timeout",
                     SyncError::Other(_) => "server",
                 };
                 let error = match &e {

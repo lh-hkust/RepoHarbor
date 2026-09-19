@@ -23,7 +23,7 @@ pub async fn prepare_source(
     params: &PrepareSourceParams<'_>,
 ) -> Result<(PathBuf, String), SyncError> {
     let item_cache_dir = params.cache_dir.join(&params.item.id);
-    if params.reuse_cache && item_cache_dir.exists() {
+    if params.reuse_cache && tokio::fs::metadata(&item_cache_dir).await.is_ok() {
         let git = GitCommand::new(params.git_path);
         let commit = git.rev_parse_head(&item_cache_dir).await?;
         let source_dir = if params.item.source_path.is_empty() {
@@ -33,7 +33,7 @@ pub async fn prepare_source(
         };
         return Ok((source_dir, commit));
     }
-    if item_cache_dir.exists() {
+    if tokio::fs::metadata(&item_cache_dir).await.is_ok() {
         tokio::fs::remove_dir_all(&item_cache_dir)
             .await
             .map_err(|e| SyncError::Other(anyhow::anyhow!("cache dir cleanup: {}", e)))?;
