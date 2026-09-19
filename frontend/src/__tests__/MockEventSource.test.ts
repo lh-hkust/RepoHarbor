@@ -1,3 +1,4 @@
+import { describe, it, expect, vi } from 'vitest';
 import { MockEventSource } from '../__mocks__/MockEventSource';
 
 describe('MockEventSource', () => {
