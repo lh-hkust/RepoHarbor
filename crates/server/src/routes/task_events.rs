@@ -63,7 +63,7 @@ pub async fn task_events(
             match serde_json::to_string(&event) {
                 Ok(json) => yield Ok(Event::default().data(&json)),
                 Err(e) => {
-                    tracing::error!("SSE: failed to serialize event: {}", e);
+                    tracing::error!(task_id = %task_id, error = %e, "sse: failed to serialize event");
                 }
             }
             return;
@@ -80,7 +80,7 @@ pub async fn task_events(
                                 match serde_json::to_string(&event) {
                                     Ok(json) => yield Ok(Event::default().data(&json)),
                                     Err(e) => {
-                                        tracing::error!("SSE: failed to serialize event: {}", e);
+                                        tracing::error!(task_id = %task_id, error = %e, "sse: failed to serialize event");
                                         continue;
                                     }
                                 }
@@ -90,7 +90,7 @@ pub async fn task_events(
                             }
                         }
                         Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => {
-                            tracing::warn!("SSE: receiver lagged by {} messages", n);
+                            tracing::warn!(task_id = %task_id, lagged = n, "sse: receiver lagged");
                             continue;
                         }
                         Err(tokio::sync::broadcast::error::RecvError::Closed) => {

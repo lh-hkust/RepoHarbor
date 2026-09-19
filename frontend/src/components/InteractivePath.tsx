@@ -1,5 +1,6 @@
 import { useConfig } from '../context/ConfigContext';
 import { Button, Tooltip } from '@mui/material';
+import { logger } from '../utils/logger';
 
 export function InteractivePath({ path, exists = true }: { path: string; exists?: boolean }) {
   const { t } = useConfig();
@@ -8,7 +9,7 @@ export function InteractivePath({ path, exists = true }: { path: string; exists?
     try {
       await navigator.clipboard.writeText(path);
     } catch (e) {
-      console.error('clipboard write failed:', e);
+      logger.warn('interactive path: clipboard write failed:', e);
     }
   };
 
@@ -27,7 +28,7 @@ export function InteractivePath({ path, exists = true }: { path: string; exists?
       else if (res.status === 403) alert(t('pathNotAllowed'));
       else if (!res.ok) alert(t('openFolderFailed'));
     } catch (e) {
-      console.error('open folder failed:', e);
+      logger.warn('interactive path: open folder failed:', e);
       alert(t('openFolderFailed'));
     }
   };

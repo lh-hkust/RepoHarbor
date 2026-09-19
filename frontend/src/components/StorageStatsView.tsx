@@ -18,6 +18,7 @@ import type {
   StorageAnalysisDockRepoItem, SyncItem,
 } from '../domain';
 import type { TranslationKey } from '../i18n';
+import { logger } from '../utils/logger';
 
 type Tab = 'overview' | 'trend';
 
@@ -242,7 +243,7 @@ function OverviewTab({
       const data = await api.getStorageTopRepos(100);
       setPlatformRepos(data.filter((r: StorageTopRepoItem) => r.platform === platform));
     } catch (e) {
-      console.error('storage platform repos fetch failed:', e);
+      logger.error('storage stats: platform repos fetch failed:', e);
       setPlatformRepos([]);
     } finally {
       setReposLoading(false);
@@ -701,7 +702,7 @@ function TrendTab({
       const data = await api.getStorageTrend(days, dockId);
       setTrendData(data);
     } catch (e) {
-      console.error('storage trend fetch failed:', e);
+      logger.error('storage stats: trend fetch failed:', e);
       setTrendData([]);
     } finally {
       setLoading(false);
@@ -1055,7 +1056,7 @@ function DockDrillDown({
           setRepos([]);
         }
       } catch (e) {
-        console.error('storage dock drill-down fetch failed:', e);
+        logger.error('storage stats: dock drill-down fetch failed:', e);
         setRepos([]);
       } finally {
         setLoading(false);
@@ -1145,8 +1146,8 @@ export function StorageStatsView() {
     try {
       const [s, o, d] = await Promise.all([
         api.getStorageStats(),
-        api.getStorageOverview().catch(() => null),
-        api.getDiskUsage().catch(() => null),
+        api.getStorageOverview().catch((e: unknown) => { logger.warn('storage stats: overview fetch failed:', e); return null; }),
+        api.getDiskUsage().catch((e: unknown) => { logger.warn('storage stats: disk usage fetch failed:', e); return null; }),
       ]);
       setStats(s);
       setOverview(o);
@@ -1162,9 +1163,9 @@ export function StorageStatsView() {
 
   useEffect(() => {
     fetchOverviewData();
-    api.getStorageTrend(30).then(setPrefetchedTrend).catch((e) => { console.error('storage trend prefetch failed:', e); });
-    api.getStorageByPlatform().then(setPrefetchedPlatform).catch((e) => { console.error('storage platform prefetch failed:', e); });
-    api.getStorageTopRepos(20).then(setPrefetchedTopRepos).catch((e) => { console.error('storage top repos prefetch failed:', e); });
+    api.getStorageTrend(30).then(setPrefetchedTrend).catch((e) => { logger.error('storage stats: trend prefetch failed:', e); });
+    api.getStorageByPlatform().then(setPrefetchedPlatform).catch((e) => { logger.error('storage stats: platform prefetch failed:', e); });
+    api.getStorageTopRepos(20).then(setPrefetchedTopRepos).catch((e) => { logger.error('storage stats: top repos prefetch failed:', e); });
   }, [fetchOverviewData]);
 
   const handleSnapshot = async () => {
@@ -1172,7 +1173,7 @@ export function StorageStatsView() {
     try {
       await api.triggerStorageSnapshot();
     } catch (e) {
-      console.error('storage snapshot failed:', e);
+      logger.error('storage stats: snapshot failed:', e);
     } finally {
       setSnapshotting(false);
     }
@@ -1183,7 +1184,7 @@ export function StorageStatsView() {
     try {
       await api.triggerStorageSnapshot();
     } catch (e) {
-      console.error('storage refresh snapshot failed:', e);
+      logger.error('storage stats: refresh snapshot failed:', e);
     }
     await fetchOverviewData();
   };

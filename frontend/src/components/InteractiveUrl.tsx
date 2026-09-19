@@ -1,5 +1,6 @@
 import { Link, Tooltip } from '@mui/material';
 import { useConfig } from '../context/ConfigContext';
+import { logger } from '../utils/logger';
 
 export function InteractiveUrl({ url }: { url: string }) {
   const { t } = useConfig();
@@ -19,7 +20,7 @@ export function InteractiveUrl({ url }: { url: string }) {
     const isModifier = e.metaKey || (!navigator.userAgent.includes('Mac') && e.ctrlKey);
     if (isModifier) {
       e.preventDefault();
-      navigator.clipboard.writeText(url).catch(() => {});
+      navigator.clipboard.writeText(url).catch((e) => logger.warn('interactive url: clipboard write failed:', e));
     }
   };
 
@@ -30,7 +31,7 @@ export function InteractiveUrl({ url }: { url: string }) {
       if (!win) alert(t('popupBlocked'));
     } else if (e.key === 'Enter' && e.shiftKey) {
       e.preventDefault();
-      navigator.clipboard.writeText(url).catch(() => {});
+      navigator.clipboard.writeText(url).catch((e) => logger.warn('interactive url: clipboard write failed:', e));
     }
   };
 
