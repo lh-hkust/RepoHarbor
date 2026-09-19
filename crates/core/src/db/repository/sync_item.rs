@@ -469,11 +469,14 @@ impl SyncItemRepository for SyncItemRepo {
         hours: u32,
         now: chrono::DateTime<chrono::Utc>,
     ) -> Result<Vec<SyncItem>, DbError> {
+        if hours == 0 {
+            return Ok(Vec::new());
+        }
         let cutoff = now - chrono::Duration::hours(hours as i64);
         let cutoff_str = cutoff.format("%Y-%m-%d %H:%M:%S").to_string();
         let rows = sync_item::Entity::find()
             .filter(sync_item::Column::Paused.eq(true))
-            .filter(sync_item::Column::UpdatedAt.lte(cutoff_str))
+            .filter(sync_item::Column::UpdatedAt.lt(cutoff_str))
             .all(&self.db)
             .await?;
         Ok(rows.into_iter().map(entity_to_sync_item).collect())
