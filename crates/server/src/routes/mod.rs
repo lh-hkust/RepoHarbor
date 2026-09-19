@@ -127,6 +127,7 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         .route("/api/sync-tasks", get(tasks::list_tasks))
         .route("/api/tasks/:id/cancel", post(task_events::cancel_task))
         .route("/api/tasks/:id/events", get(task_events::task_events))
+        .route("/api/tasks/:id/status", get(task_events::get_task_status))
         .route("/api/events/stream", get(events::event_stream))
         .route("/api/logs/cleanup", post(tasks::cleanup_logs))
         .route("/api/logs/stats", get(tasks::logs_stats))
