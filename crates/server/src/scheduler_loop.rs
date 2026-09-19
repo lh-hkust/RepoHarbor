@@ -2,6 +2,7 @@ use crate::state::AppState;
 use repoharbor_core::models::{ItemPatch, SyncItem};
 use repoharbor_core::task_manager::TaskSource;
 
+/// Check if a sync item's operation consumes platform API quota.
 fn consumes_platform_api(item: &SyncItem, _platform: &str) -> bool {
     match item.item_type.as_str() {
         "release" => true,
@@ -9,6 +10,7 @@ fn consumes_platform_api(item: &SyncItem, _platform: &str) -> bool {
     }
 }
 
+/// Check if a paused item should be auto-resumed based on its age.
 fn should_auto_resume(item: &SyncItem, cutoff: chrono::DateTime<chrono::Utc>) -> bool {
     item.paused && item.updated_at < cutoff
 }

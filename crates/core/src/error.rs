@@ -18,6 +18,8 @@ pub enum SyncError {
         required_space: u64,
         available_space: u64,
     },
+    #[error("sync timeout after {minutes} minutes")]
+    Timeout { minutes: u64 },
     #[error(transparent)]
     Other(#[from] anyhow::Error),
 }
@@ -93,6 +95,7 @@ impl SyncError {
             Self::GitError(_) => "git_error",
             Self::ApiRateLimit { .. } => "api_rate_limit",
             Self::DiskSpace { .. } => "disk_space",
+            Self::Timeout { .. } => "timeout",
             Self::Other(_) => "unknown",
         }
     }
@@ -135,6 +138,7 @@ impl SyncError {
                 available_space: *available_space,
             },
             Self::GitError(_) => Self::GitError(msg.to_string()),
+            Self::Timeout { minutes } => Self::Timeout { minutes: *minutes },
             Self::Other(_) => Self::Other(anyhow::anyhow!("{}", msg)),
         }
     }
@@ -200,6 +204,12 @@ mod tests {
             available_space: 500,
         };
         assert_eq!(err.category(), "disk_space");
+    }
+
+    #[test]
+    fn test_timeout_category() {
+        let err = SyncError::Timeout { minutes: 30 };
+        assert_eq!(err.category(), "timeout");
     }
 
     #[test]
