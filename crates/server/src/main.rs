@@ -364,6 +364,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         tracing::info!("Server listening on port {}", bound_port);
 
         #[cfg(not(feature = "headless"))]
+        let _ = tray_cmd_tx.send(TrayCommand::UpdatePort(bound_port)).await;
+
+        #[cfg(not(feature = "headless"))]
         {
             let wizard_completed = state
                 .settings
@@ -401,6 +404,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
 
         let _ = serve_fut.await;
+
+        if !shutdown_flag.load(Ordering::SeqCst) && is_paused.load(Ordering::SeqCst) {
+            #[cfg(not(feature = "headless"))]
+            {
+                let _ = tray_cmd_tx
+                    .send(TrayCommand::UpdateStatus(tray::ServiceStatus::Paused))
+                    .await;
+            }
+        }
 
         let wait_for_tasks = shutdown_flag.load(Ordering::SeqCst);
         cleanup_tasks(&state, wait_for_tasks).await;
