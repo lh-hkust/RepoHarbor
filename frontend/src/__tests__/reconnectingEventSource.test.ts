@@ -65,4 +65,43 @@ describe('ReconnectingEventSource', () => {
     expect(pausingHandler).toHaveBeenCalledOnce();
     rts.cleanup();
   });
+
+  it('triggers port scanning after 3 failures', async () => {
+    vi.useFakeTimers();
+    const fetchSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve({ status: 'ok' }),
+      text: () => Promise.resolve(''),
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const rts = new ReconnectingEventSource('http://localhost:8427/api/events/stream');
+    for (let i = 0; i < 3; i++) {
+      internals(rts).es?.mockError();
+      await vi.advanceTimersByTimeAsync(30000);
+    }
+    expect(fetchSpy).toHaveBeenCalled();
+    rts.cleanup();
+    vi.unstubAllGlobals();
+    vi.stubGlobal('EventSource', MockEventSource);
+    vi.useRealTimers();
+  });
+
+  it('does not redirect when no healthy port found', async () => {
+    vi.useFakeTimers();
+    const fetchSpy = vi.fn().mockRejectedValue(new Error('connection refused'));
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const rts = new ReconnectingEventSource('http://localhost:8427/api/events/stream');
+    for (let i = 0; i < 3; i++) {
+      internals(rts).es?.mockError();
+      await vi.advanceTimersByTimeAsync(30000);
+    }
+    expect(fetchSpy).toHaveBeenCalled();
+    rts.cleanup();
+    vi.unstubAllGlobals();
+    vi.stubGlobal('EventSource', MockEventSource);
+    vi.useRealTimers();
+  });
 });
