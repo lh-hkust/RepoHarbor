@@ -1,0 +1,18 @@
+{
+  "kind": "builder-handoff",
+  "summary": "Fixed 3 UI/UX issues from design review: (1) Padding inconsistency — wrapped SyncItemListView in Box with mx: -3 to cancel container padding, so only SyncItemListView's internal px: 4 applies, matching RepositoryView's drawer pattern. (2) Missing onRefresh in RepositoryView's SyncItemListView — added onRefresh prop so batch pause/resume actions refresh the list. (3) View type missing sync-items — added 'sync-items' to the View union type in ConfigContext.tsx.",
+  "addressed_acceptance_ids": ["A1", "A2", "A3", "A4", "A5", "A6"],
+  "checks": [
+    {
+      "name": "frontend-build",
+      "result": "passed",
+      "note": "tsc + vite build succeeded with zero errors, 12259 modules transformed"
+    },
+    {
+      "name": "frontend-tests",
+      "result": "passed",
+      "note": "vitest run: 12 test files, 80 tests passed, 0 failed"
+    }
+  ],
+  "known_limits": []
+}
