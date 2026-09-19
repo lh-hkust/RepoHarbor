@@ -38,6 +38,8 @@ Thumbs.db
 .comet/
 .superpowers/
 .openspec/
+.agents/
+.worktree/
 
 # Server runtime logs (covered by broader patterns below)
 
@@ -90,4 +92,14 @@ docs/superpowers/reports/
 # Ephemeral audit reports
 docs/repo-cleanup-audit.md
 
+# Agent-specific config files (not for version control)
+CLAUDE.md
 
+# Temporary mockups
+dashboard-mockup.html
+
+# >>> Comet managed project state >>>
+!/.comet/
+/.comet/*
+!/.comet/config.yaml
+# <<< Comet managed project state <<<
