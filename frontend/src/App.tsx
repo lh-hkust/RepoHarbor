@@ -15,6 +15,8 @@ import { StorageStatsView } from './components/StorageStatsView';
 import { SetupWizard } from './components/SetupWizard';
 import { ToastQueue, type ToastItem, type ToastType } from './components/Toast';
 import { useKeyboardShortcuts } from './hooks';
+import { ConnectionBanner } from './components/ConnectionBanner';
+import { useNotifications } from './context/NotificationContext';
 
 export type ToastFn = (t: { message: string; type: ToastType; action?: { label: string; route?: string } }) => void;
 
@@ -74,6 +76,8 @@ function AppInner() {
 
   useKeyboardShortcuts(navigate);
 
+  const { connectionState } = useNotifications();
+
   useEffect(() => {
     const toggleHelp = () => setShowShortcutsHelp(prev => !prev);
     const closeDialogs = () => setShowShortcutsHelp(false);
@@ -103,6 +107,7 @@ function AppInner() {
 
   return (
     <Box sx={{ display: 'flex', height: '100vh', overflow: 'hidden' }}>
+      <ConnectionBanner state={connectionState} onRetry={() => window.location.reload()} />
       <Sidebar />
       <Box component="main" sx={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         <Box sx={{ flex: 1, overflowY: 'auto' }}>
