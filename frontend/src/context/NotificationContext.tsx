@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useCallback, useEffect, useRef, type ReactNode } from 'react';
 import { api } from '../api';
+import { useSseReconnect, type ConnectionState } from '../hooks/useSseReconnect';
 
 export type NotificationType =
   | 'sync_started'
@@ -51,6 +52,7 @@ interface NotificationContextValue {
   setFilter: (filter: NotificationFilter) => void;
   registerActiveTask: (itemId: string, taskId: string) => void;
   unregisterActiveTask: (itemId: string) => void;
+  connectionState: ConnectionState;
 }
 
 const STORAGE_KEY = 'repoharbor:notifications';
@@ -311,35 +313,33 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
 
   const unreadCount = notifications.filter(n => !n.read).length;
 
-  useEffect(() => {
-    const es = new EventSource(SSE_URL);
-    es.onmessage = (e) => {
-      try {
-        const event = JSON.parse(e.data);
-        if (event.type && event.data) {
-          const nType = event.type as NotificationType;
-          if (severityMap[nType]) {
-            createNotification(
-              nType,
-              event.data.item_name || event.data.dock_name || event.data.path || 'System',
-              event.data.error || event.data.message || event.type
-            );
-          }
+  const handleSseMessage = useCallback((data: unknown) => {
+    try {
+      const event = data as { type: string; data: any };
+      if (event.type && event.data) {
+        const nType = event.type as NotificationType;
+        if (severityMap[nType]) {
+          createNotification(
+            nType,
+            event.data.item_name || event.data.dock_name || event.data.path || 'System',
+            event.data.error || event.data.message || event.type
+          );
         }
-      } catch (e) {
-        console.error('SSE message parse failed:', e);
       }
-    };
-    es.onerror = () => {
-      es.close();
-    };
-    return () => {
-      es.close();
-    };
+    } catch (e) {
+      console.error('SSE message parse failed:', e);
+    }
   }, [createNotification]);
 
+  const { connectionState } = useSseReconnect(SSE_URL, handleSseMessage);
+
   return (
-    <NotificationContext.Provider value={{ notifications, unreadCount, addNotification, createNotification, dismissNotification, markAsRead, markAllAsRead, clearAll, notificationSettings, updateSettings, filter, setFilter, registerActiveTask, unregisterActiveTask }}>
+    <NotificationContext.Provider value={{
+      notifications, unreadCount, addNotification, createNotification,
+      dismissNotification, markAsRead, markAllAsRead, clearAll,
+      notificationSettings, updateSettings, filter, setFilter,
+      registerActiveTask, unregisterActiveTask, connectionState
+    }}>
       {children}
     </NotificationContext.Provider>
   );
