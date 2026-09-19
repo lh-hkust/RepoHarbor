@@ -1,6 +1,14 @@
+#![cfg_attr(
+    all(target_os = "windows", not(debug_assertions)),
+    windows_subsystem = "windows"
+)]
+
+#[cfg(not(feature = "headless"))]
 use repoharbor_server::tray::{self, TrayAction, TrayCommand};
+#[cfg(feature = "headless")]
+use repoharbor_server::tray::{TrayAction, TrayCommand};
 use repoharbor_server::{routes, state::AppState};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tower_http::cors::{AllowOrigin, CorsLayer};
@@ -18,8 +26,83 @@ fn resolve_port(cli_port: Option<u16>, settings_port: Option<u16>) -> u16 {
         .unwrap_or(8427)
 }
 
+fn bind_available_port(start: u16) -> Option<(tokio::net::TcpListener, u16)> {
+    (start..=65535).take(100).find_map(|p| {
+        let socket =
+            socket2::Socket::new(socket2::Domain::IPV4, socket2::Type::STREAM, None).ok()?;
+        socket.set_reuse_address(true).ok()?;
+        socket.set_nonblocking(true).ok()?;
+        let addr: std::net::SocketAddr = format!("127.0.0.1:{}", p).parse().ok()?;
+        socket.bind(&addr.into()).ok()?;
+        socket.listen(1024).ok()?;
+        let tokio_listener = tokio::net::TcpListener::from_std(socket.into()).ok()?;
+        Some((tokio_listener, p))
+    })
+}
+
+async fn cleanup_tasks(state: &AppState, wait_for_running: bool) {
+    if wait_for_running {
+        let task_mgr = state.task_manager.clone();
+        let _ = tokio::time::timeout(Duration::from_secs(30), async {
+            while task_mgr.running_count().await > 0 {
+                tokio::time::sleep(Duration::from_millis(500)).await;
+            }
+        })
+        .await;
+    }
+}
+
+#[cfg(not(feature = "headless"))]
+async fn wait_for_quit(flag: &Arc<AtomicBool>) {
+    while !flag.load(Ordering::SeqCst) {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
+#[cfg(all(unix, feature = "headless"))]
+async fn wait_for_unix_signal(shutdown_flag: Arc<AtomicBool>) {
+    use tokio::signal::unix::{signal, SignalKind};
+    let mut term = signal(SignalKind::terminate()).expect("SIGTERM handler");
+    let mut int = signal(SignalKind::interrupt()).expect("SIGINT handler");
+    tokio::select! {
+        _ = term.recv() => { tracing::info!("Received SIGTERM"); }
+        _ = int.recv() => { tracing::info!("Received SIGINT"); }
+    }
+    shutdown_flag.store(true, Ordering::SeqCst);
+}
+
+#[cfg(all(target_os = "windows", not(feature = "headless")))]
+fn check_single_instance() -> bool {
+    use windows_sys::Win32::System::Threading::CreateMutexW;
+    use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
+
+    fn wide_str(s: &str) -> Vec<u16> {
+        s.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    let name = wide_str("Global\\RepoHarbor-SingleInstance");
+    unsafe {
+        let handle = CreateMutexW(std::ptr::null(), 1, name.as_ptr());
+        if handle.is_null() {
+            tracing::error!("CreateMutexW returned null, skipping single-instance check");
+            return true;
+        }
+        if GetLastError() == ERROR_ALREADY_EXISTS {
+            return false;
+        }
+    }
+    true
+}
+
+#[cfg(all(not(target_os = "windows"), not(feature = "headless")))]
+fn check_single_instance() -> bool { true }
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    std::panic::set_hook(Box::new(|panic_info| {
+        tracing::error!("PANIC: {}", panic_info);
+    }));
+
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::from_default_env()
@@ -35,6 +118,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let shutdown_flag = Arc::new(AtomicBool::new(false));
     let state = Arc::new(AppState::new(shutdown_flag.clone()).await?);
+    let is_paused = state.is_paused.clone();
     let port = resolve_port(
         cli_port,
         state
@@ -43,6 +127,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .unwrap_or_else(|e| e.into_inner())
             .listen_port,
     );
+
+    #[cfg(not(feature = "headless"))]
+    if !check_single_instance() {
+        tracing::info!("Another instance is already running, opening browser and exiting");
+        let _ = webbrowser::open(&format!("http://localhost:{}", port));
+        return Ok(());
+    }
+
+    let actual_port = Arc::new(AtomicU16::new(port));
 
     repoharbor_server::scheduler_loop::cleanup_orphaned_tasks(&state).await;
     repoharbor_server::platform_fixup::fixup_platforms(&state).await;
@@ -54,7 +147,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .to_path_buf();
 
     #[cfg(not(feature = "headless"))]
-    let (tray_cmd_tx, mut tray_action_rx) = match tray::spawn_tray_thread(&icon_dir) {
+    let (tray_cmd_tx, mut tray_action_rx) = match tray::spawn_tray_thread(&icon_dir, port) {
         Ok(result) => result,
         Err(e) => {
             tracing::warn!("Failed to spawn tray icon: {}. Running without tray.", e);
@@ -65,7 +158,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
 
     #[cfg(feature = "headless")]
-    let (tray_cmd_tx, mut tray_action_rx) = {
+    let (tray_cmd_tx, _tray_action_rx) = {
         let (cmd_tx, _) = tokio::sync::mpsc::channel::<TrayCommand>(1);
         let (_, action_rx) = tokio::sync::mpsc::channel::<TrayAction>(1);
         (cmd_tx, action_rx)
@@ -74,69 +167,152 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(not(feature = "headless"))]
     {
         let shutdown_clone = shutdown_flag.clone();
+        let tray_port = actual_port.clone();
+        let tray_state = state.clone();
+        let tray_cmd_tx_clone = tray_cmd_tx.clone();
         tokio::spawn(async move {
             while let Some(action) = tray_action_rx.recv().await {
                 match action {
                     TrayAction::OpenBrowser => {
-                        let url = format!("http://localhost:{}", port);
+                        let p = tray_port.load(Ordering::SeqCst);
+                        let url = format!("http://localhost:{}", p);
                         let _ = webbrowser::open(&url);
                     }
-                    TrayAction::Stop => {
-                        shutdown_clone.store(true, Ordering::SeqCst);
+                    TrayAction::OpenDesktop => {
+                        // TODO: wire in Task 11
+                    }
+                    TrayAction::Pause => {
+                        if tray_state.is_paused.load(Ordering::SeqCst) {
+                            continue;
+                        }
+                        if shutdown_clone.load(Ordering::SeqCst) {
+                            continue;
+                        }
+                        let _ = tray_cmd_tx_clone
+                            .send(TrayCommand::UpdateStatus(tray::ServiceStatus::Pausing))
+                            .await;
+                        tray_state.event_broadcaster.broadcast_service_pausing();
+                        tokio::select! {
+                            _ = tokio::time::sleep(Duration::from_secs(2)) => {}
+                            _ = wait_for_quit(&shutdown_clone) => {
+                                continue;
+                            }
+                        }
+                        tray_state.is_paused.store(true, Ordering::SeqCst);
+                    }
+                    TrayAction::Resume => {
+                        if shutdown_clone.load(Ordering::SeqCst) {
+                            continue;
+                        }
+                        if !tray_state.is_paused.load(Ordering::SeqCst) {
+                            continue;
+                        }
+                        let _ = tray_cmd_tx_clone
+                            .send(TrayCommand::UpdateStatus(tray::ServiceStatus::Resuming))
+                            .await;
+                        tray_state.is_paused.store(false, Ordering::SeqCst);
+                    }
+                    TrayAction::Settings => {
+                        let p = tray_port.load(Ordering::SeqCst);
+                        let url = format!("http://localhost:{}/#/settings", p);
+                        let _ = webbrowser::open(&url);
                     }
                     TrayAction::Restart => {
-                        shutdown_clone.store(true, Ordering::SeqCst);
-                        if let Ok(exe) = std::env::current_exe() {
-                            let _ = std::process::Command::new(exe).spawn();
+                        cleanup_tasks(&tray_state, true).await;
+                        let exe = match std::env::current_exe() {
+                            Ok(exe) => exe,
+                            Err(e) => {
+                                tracing::error!("Failed to get current exe path: {}", e);
+                                let _ = tray_cmd_tx_clone
+                                    .send(TrayCommand::UpdateStatus(tray::ServiceStatus::Error))
+                                    .await;
+                                shutdown_clone.store(true, Ordering::SeqCst);
+                                continue;
+                            }
+                        };
+                        match std::process::Command::new(exe).spawn() {
+                            Ok(_child) => {
+                                shutdown_clone.store(true, Ordering::SeqCst);
+                            }
+                            Err(e) => {
+                                tracing::error!("Failed to spawn new process: {}", e);
+                                let _ = tray_cmd_tx_clone
+                                    .send(TrayCommand::UpdateStatus(tray::ServiceStatus::Error))
+                                    .await;
+                            }
                         }
+                    }
+                    TrayAction::Quit => {
+                        shutdown_clone.store(true, Ordering::SeqCst);
                     }
                 }
             }
         });
     }
 
-    let shutdown_clone2 = shutdown_flag.clone();
-    tokio::spawn(async move {
-        let _ = tokio::signal::ctrl_c().await;
-        shutdown_clone2.store(true, Ordering::SeqCst);
-    });
+    #[cfg(all(unix, feature = "headless"))]
+    {
+        let shutdown_clone = shutdown_flag.clone();
+        tokio::spawn(async move { wait_for_unix_signal(shutdown_clone).await; });
+    }
+    #[cfg(not(all(unix, feature = "headless")))]
+    {
+        let shutdown_clone = shutdown_flag.clone();
+        tokio::spawn(async move {
+            let _ = tokio::signal::ctrl_c().await;
+            shutdown_clone.store(true, Ordering::SeqCst);
+        });
+    }
 
     let sched_state = state.clone();
     let sched_shutdown = shutdown_flag.clone();
+    let sched_is_paused = is_paused.clone();
+    #[allow(unused_variables)]
     let sched_tray_tx = tray_cmd_tx.clone();
     tokio::spawn(async move {
-        let mut interval = tokio::time::interval(Duration::from_secs(60));
+        let mut last_tick = std::time::Instant::now()
+            .checked_sub(Duration::from_secs(60))
+            .unwrap_or_else(std::time::Instant::now);
         loop {
-            interval.tick().await;
+            tokio::time::sleep(Duration::from_secs(1)).await;
             if sched_shutdown.load(Ordering::SeqCst) {
                 break;
             }
-            repoharbor_server::scheduler_loop::scheduler_tick(&sched_state).await;
-            #[cfg(not(feature = "headless"))]
-            {
-                let running = sched_state.task_manager.running_count().await;
-                let status = if running > 0 {
-                    tray::ServiceStatus::Syncing
-                } else {
-                    tray::ServiceStatus::Idle
-                };
-                let _ = sched_tray_tx.send(TrayCommand::UpdateStatus(status)).await;
+            if sched_is_paused.load(Ordering::SeqCst) {
+                continue;
+            }
+            if last_tick.elapsed() >= Duration::from_secs(60) {
+                repoharbor_server::scheduler_loop::scheduler_tick(&sched_state).await;
+                #[cfg(not(feature = "headless"))]
+                {
+                    let running = sched_state.task_manager.running_count().await;
+                    let status = if running > 0 {
+                        tray::ServiceStatus::Syncing
+                    } else {
+                        tray::ServiceStatus::Idle
+                    };
+                    let _ = sched_tray_tx.send(TrayCommand::UpdateStatus(status)).await;
+                }
+                last_tick = std::time::Instant::now();
             }
         }
     });
 
     let snapshot_state = state.clone();
     let snapshot_shutdown = shutdown_flag.clone();
+    let snapshot_is_paused = is_paused.clone();
     tokio::spawn(async move {
-        repoharbor_server::snapshot::spawn_snapshot_task(snapshot_state, snapshot_shutdown).await;
+        repoharbor_server::snapshot::spawn_snapshot_task(snapshot_state, snapshot_shutdown, snapshot_is_paused).await;
     });
 
     let stats_cache_state = state.clone();
     let stats_cache_shutdown = shutdown_flag.clone();
+    let stats_cache_is_paused = is_paused.clone();
     tokio::spawn(async move {
         repoharbor_server::snapshot::spawn_stats_cache_task(
             stats_cache_state,
             stats_cache_shutdown,
+            stats_cache_is_paused,
         )
         .await;
     });
@@ -158,68 +334,99 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }));
 
-    let app = routes::create_router(state.clone())
-        .layer(cors)
-        .layer(TraceLayer::new_for_http());
-    let bind_addr = std::env::var("REPOHARBOR_BIND").unwrap_or_else(|_| "127.0.0.1".to_string());
-    let addr = format!("{}:{}", bind_addr, port);
-    tracing::info!("listening on {}", addr);
-    let listener = {
-        let mut last_err: Option<std::io::Error> = None;
-        let mut listener: Option<tokio::net::TcpListener> = None;
-        for attempt in 0..3 {
-            match tokio::net::TcpListener::bind(&addr).await {
-                Ok(l) => {
-                    listener = Some(l);
-                    break;
+    loop {
+        if is_paused.load(Ordering::SeqCst) && !shutdown_flag.load(Ordering::SeqCst) {
+            while is_paused.load(Ordering::SeqCst) && !shutdown_flag.load(Ordering::SeqCst) {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            if shutdown_flag.load(Ordering::SeqCst) {
+                break;
+            }
+            continue;
+        }
+
+        let (listener, bound_port) = match bind_available_port(port) {
+            Some(result) => result,
+            None => {
+                #[cfg(not(feature = "headless"))]
+                {
+                    let _ = tray_cmd_tx
+                        .send(TrayCommand::UpdateStatus(tray::ServiceStatus::Error))
+                        .await;
                 }
-                Err(e) => {
-                    tracing::warn!("Attempt {} to bind {} — {}", attempt + 1, addr, e);
-                    last_err = Some(e);
-                    if attempt < 2 {
-                        tokio::time::sleep(Duration::from_secs(1)).await;
-                    }
+                while !shutdown_flag.load(Ordering::SeqCst) {
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                }
+                break;
+            }
+        };
+        actual_port.store(bound_port, Ordering::SeqCst);
+        tracing::info!("Server listening on port {}", bound_port);
+
+        #[cfg(not(feature = "headless"))]
+        let _ = tray_cmd_tx.send(TrayCommand::UpdatePort(bound_port)).await;
+
+        #[cfg(not(feature = "headless"))]
+        {
+            let wizard_completed = state
+                .settings
+                .read()
+                .unwrap_or_else(|e| e.into_inner())
+                .wizard_completed
+                .clone();
+            if wizard_completed.is_none() {
+                let url = format!("http://localhost:{}/wizard", bound_port);
+                let _ = webbrowser::open(&url);
+                #[cfg(target_os = "windows")]
+                {
+                    let _ = notify_rust::Notification::new()
+                        .summary("RepoHarbor")
+                        .body("RepoHarbor 已启动并最小化到系统托盘。点击任务栏右下角的 ^ 图标找到 RepoHarbor。")
+                        .app_id("com.repoharbor.RepoHarbor")
+                        .show();
                 }
             }
         }
-        listener.ok_or_else(|| Box::new(last_err.unwrap()) as Box<dyn std::error::Error>)?
-    };
 
-    #[cfg(not(feature = "headless"))]
-    {
-        let url = format!("http://localhost:{}", port);
-        let _ = webbrowser::open(&url);
-    }
+        let app = routes::create_router(state.clone())
+            .layer(cors.clone())
+            .layer(TraceLayer::new_for_http());
+        let pause_flag = is_paused.clone();
+        let shutdown = shutdown_flag.clone();
 
-    #[cfg(not(feature = "headless"))]
-    {
-        axum::serve(listener, app)
-            .with_graceful_shutdown(tray::shutdown_signal(shutdown_flag.clone()))
-            .await?;
-    }
+        let serve_fut = axum::serve(listener, app).with_graceful_shutdown(async move {
+            loop {
+                if shutdown.load(Ordering::SeqCst) || pause_flag.load(Ordering::SeqCst) {
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+        });
 
-    #[cfg(feature = "headless")]
-    {
-        let shutdown_flag_headless = shutdown_flag.clone();
-        axum::serve(listener, app)
-            .with_graceful_shutdown(async move {
-                let _ = tokio::signal::ctrl_c().await;
-                shutdown_flag_headless.store(true, Ordering::SeqCst);
-            })
-            .await?;
-    }
+        let _ = serve_fut.await;
 
-    let task_mgr = state.task_manager.clone();
-    let _ = tokio::time::timeout(Duration::from_secs(30), async {
-        while task_mgr.running_count().await > 0 {
-            tokio::time::sleep(Duration::from_millis(500)).await;
+        if !shutdown_flag.load(Ordering::SeqCst) && is_paused.load(Ordering::SeqCst) {
+            #[cfg(not(feature = "headless"))]
+            {
+                let _ = tray_cmd_tx
+                    .send(TrayCommand::UpdateStatus(tray::ServiceStatus::Paused))
+                    .await;
+            }
         }
-    })
-    .await;
+
+        let wait_for_tasks = shutdown_flag.load(Ordering::SeqCst);
+        cleanup_tasks(&state, wait_for_tasks).await;
+
+        if shutdown_flag.load(Ordering::SeqCst) {
+            break;
+        }
+    }
 
     #[cfg(not(feature = "headless"))]
-    let _ = tray_cmd_tx.send(TrayCommand::Shutdown).await;
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    {
+        let _ = tray_cmd_tx.send(TrayCommand::Shutdown).await;
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
 
     Ok(())
 }
@@ -275,5 +482,23 @@ mod tests {
         assert_eq!(resolve_port(Some(8080), None), 8080);
         assert_eq!(resolve_port(None, Some(8080)), 9090);
         std::env::remove_var("REPOHARBOR_PORT");
+    }
+
+    #[tokio::test]
+    async fn test_bind_available_port_success() {
+        let result = bind_available_port(8427);
+        assert!(result.is_some());
+        let (_, port) = result.unwrap();
+        assert!(port >= 8427);
+    }
+
+    #[tokio::test]
+    async fn test_bind_available_port_all_occupied() {
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let result = bind_available_port(port);
+        assert!(result.is_some());
+        let (_, bound_port) = result.unwrap();
+        assert_ne!(bound_port, port);
     }
 }
