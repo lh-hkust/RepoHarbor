@@ -214,7 +214,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                     TrayAction::Settings => {
                         let p = tray_port.load(Ordering::SeqCst);
-                        let url = format!("http://localhost:{}/settings", p);
+                        let url = format!("http://localhost:{}/#/settings", p);
                         let _ = webbrowser::open(&url);
                     }
                     TrayAction::Restart => {
