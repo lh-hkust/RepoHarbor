@@ -13,14 +13,16 @@ use tokio::sync::broadcast;
 use tokio::sync::{Mutex, Semaphore};
 use tokio_util::sync::CancellationToken;
 
-fn resolve_max_retries(settings: &Settings) -> u32 {
+/// Resolve max retry attempts from settings, defaulting to 3.
+pub fn resolve_max_retries(settings: &Settings) -> u32 {
     match settings.max_retry_attempts {
         Some(v) if v > 0 => v as u32,
         _ => 3,
     }
 }
 
-fn resolve_disk_threshold_gb(settings: &Settings) -> u64 {
+/// Resolve disk space threshold in GB from settings, defaulting to 1.
+pub fn resolve_disk_threshold_gb(settings: &Settings) -> u64 {
     let val = settings.disk_space_threshold_gb;
     if val == 0 {
         1
@@ -29,34 +31,43 @@ fn resolve_disk_threshold_gb(settings: &Settings) -> u64 {
     }
 }
 
-fn is_cache_expired(cache_age_days: u32, ttl_days: u32) -> bool {
+/// Check if a cache entry has expired based on its creation time and TTL.
+/// When `ttl_days` is 0, cache never expires.
+pub fn is_cache_expired(paused_at: DateTime<Utc>, ttl_days: u64, now: DateTime<Utc>) -> bool {
     if ttl_days == 0 {
         return false;
     }
-    cache_age_days >= ttl_days
+    let age_days = (now - paused_at).num_days().max(0) as u64;
+    age_days >= ttl_days
 }
 
-fn resolve_sync_timeout(settings: &Settings) -> Option<std::time::Duration> {
+/// Resolve sync timeout duration from settings, returning None when disabled.
+pub fn resolve_sync_timeout(settings: &Settings) -> Option<std::time::Duration> {
     match settings.sync_timeout_minutes {
         Some(v) if v > 0 => Some(std::time::Duration::from_secs(v as u64 * 60)),
         _ => None,
     }
 }
 
+/// Check if a sync error is transient and should be retried.
 pub fn is_retryable_error(e: &crate::error::SyncError) -> bool {
     matches!(
         e,
-        crate::error::SyncError::Network(_) | crate::error::SyncError::ApiRateLimit { .. }
+        crate::error::SyncError::Network(_)
+            | crate::error::SyncError::ApiRateLimit { .. }
+            | crate::error::SyncError::Timeout { .. }
     )
 }
 
+/// Calculate exponential backoff duration: 2^attempt seconds, saturating on overflow.
 pub fn backoff_duration(attempt: u32) -> std::time::Duration {
     if attempt == 0 {
         return std::time::Duration::ZERO;
     }
-    std::time::Duration::from_secs(2u64.pow(attempt))
+    std::time::Duration::from_secs(2u64.saturating_pow(attempt))
 }
 
+/// Check if an error should be retried, given the current attempt and max retries.
 pub fn should_retry(e: &crate::error::SyncError, attempt: u32, max_retries: u32) -> bool {
     is_retryable_error(e) && attempt < max_retries
 }
@@ -749,6 +760,53 @@ impl InMemoryTaskManagerRef {
         self.running.lock().await.remove(&task_id);
     }
 
+    async fn prepare_source_with_timeout(
+        &self,
+        item: &SyncItem,
+        repo: &GitRepository,
+        proxy: Option<&str>,
+        reuse_cache: bool,
+    ) -> Result<(PathBuf, String), crate::error::SyncError> {
+        let cache_dir = self.cache_dir.clone();
+        let item_clone = item.clone();
+        let repo_url = repo.url.clone();
+        let proxy_clone = proxy.map(|s| s.to_string());
+        let token = self
+            .platform_token_repo
+            .get_token(&repo.platform)
+            .await
+            .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("token fetch: {}", e)))?;
+        let token_clone = token.clone();
+        let platform_clone = repo.platform.clone();
+        let git_path = {
+            let settings = self.settings.read().unwrap_or_else(|e| e.into_inner());
+            settings.git_path.clone()
+        };
+        let sync_timeout = {
+            let settings = self.settings.read().unwrap_or_else(|e| e.into_inner());
+            resolve_sync_timeout(&settings)
+        };
+        let params = crate::sync::PrepareSourceParams {
+            item: &item_clone,
+            repo_url: &repo_url,
+            cache_dir: &cache_dir,
+            proxy: proxy_clone.as_deref(),
+            reuse_cache,
+            token: token_clone.as_deref(),
+            platform: &platform_clone,
+            git_path: git_path.as_deref(),
+        };
+        let prepare_fut = crate::sync::prepare_source(&params);
+        match sync_timeout {
+            Some(dur) => tokio::time::timeout(dur, prepare_fut).await.map_err(|_| {
+                crate::error::SyncError::Timeout {
+                    minutes: dur.as_secs() / 60,
+                }
+            })?,
+            None => prepare_fut.await,
+        }
+    }
+
     async fn execute_sync_phases(
         &self,
         task_id: &str,
@@ -831,7 +889,8 @@ impl InMemoryTaskManagerRef {
         let threshold = {
             let settings = self.settings.read().unwrap_or_else(|e| e.into_inner());
             resolve_disk_threshold_gb(&settings)
-        } * 1_073_741_824;
+        }
+        .saturating_mul(1_073_741_824);
 
         if repo.platform == "github" {
             let cache_dir_clone = self.cache_dir.clone();
@@ -873,28 +932,30 @@ impl InMemoryTaskManagerRef {
         let item_cache_dir = self.cache_dir.join(&item.id);
         if item_cache_dir.exists() {
             let cache_dir_for_check = item_cache_dir.clone();
-            let cache_age_days = tokio::task::spawn_blocking(move || {
+            let cache_expired = tokio::task::spawn_blocking(move || {
                 match std::fs::metadata(&cache_dir_for_check) {
-                    Ok(meta) => {
-                        if let Ok(modified) = meta.modified() {
-                            let age = std::time::SystemTime::now()
-                                .duration_since(modified)
-                                .unwrap_or_default();
-                            (age.as_secs() / 86400) as u32
-                        } else {
-                            0
+                    Ok(meta) => match meta.modified() {
+                        Ok(modified) => {
+                            let paused_at = modified
+                                .duration_since(std::time::UNIX_EPOCH)
+                                .ok()
+                                .and_then(|d| {
+                                    chrono::DateTime::from_timestamp(d.as_secs() as i64, 0)
+                                })
+                                .unwrap_or_else(chrono::Utc::now);
+                            is_cache_expired(paused_at, cache_ttl_days as u64, chrono::Utc::now())
                         }
-                    }
-                    Err(_) => 0,
+                        Err(_) => true,
+                    },
+                    Err(_) => true,
                 }
             })
             .await
-            .unwrap_or(0);
+            .unwrap_or(true);
 
-            if is_cache_expired(cache_age_days, cache_ttl_days) {
+            if cache_expired {
                 tracing::info!(
                     item_id = %item.id,
-                    age_days = cache_age_days,
                     ttl_days = cache_ttl_days,
                     "cache expired, cleaning up"
                 );
@@ -916,51 +977,15 @@ impl InMemoryTaskManagerRef {
             return Err(crate::error::SyncError::Other(anyhow::anyhow!("cancelled")));
         }
 
-        let cache_dir = self.cache_dir.clone();
-        let item_clone = item.clone();
-        let repo_url = repo.url.clone();
-        let proxy_clone = proxy.map(|s| s.to_string());
         let reuse = self
             .preview_cache
             .lock()
             .await
             .values()
             .any(|c| c.item_id == item_id);
-        let token = self
-            .platform_token_repo
-            .get_token(&repo.platform)
-            .await
-            .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("token fetch: {}", e)))?;
-        let token_clone = token.clone();
-        let platform_clone = repo.platform.clone();
-        let git_path = {
-            let settings = self.settings.read().unwrap_or_else(|e| e.into_inner());
-            settings.git_path.clone()
-        };
-        let sync_timeout = {
-            let settings = self.settings.read().unwrap_or_else(|e| e.into_inner());
-            resolve_sync_timeout(&settings)
-        };
-        let params = crate::sync::PrepareSourceParams {
-            item: &item_clone,
-            repo_url: &repo_url,
-            cache_dir: &cache_dir,
-            proxy: proxy_clone.as_deref(),
-            reuse_cache: reuse,
-            token: token_clone.as_deref(),
-            platform: &platform_clone,
-            git_path: git_path.as_deref(),
-        };
-        let prepare_fut = crate::sync::prepare_source(&params);
-        let (source_dir, commit) = match sync_timeout {
-            Some(dur) => tokio::time::timeout(dur, prepare_fut).await.map_err(|_| {
-                crate::error::SyncError::Other(anyhow::anyhow!(
-                    "sync timeout after {} minutes",
-                    dur.as_secs() / 60
-                ))
-            })??,
-            None => prepare_fut.await?,
-        };
+        let (source_dir, commit) = self
+            .prepare_source_with_timeout(&item, &repo, proxy, reuse)
+            .await?;
 
         let _ = self.progress_tx.send(TaskEvent::PhaseChange {
             task_id: task_id.to_string(),
@@ -1189,45 +1214,9 @@ impl InMemoryTaskManagerRef {
             return Err(crate::error::SyncError::Other(anyhow::anyhow!("cancelled")));
         }
 
-        let cache_dir = self.cache_dir.clone();
-        let item_clone = item.clone();
-        let repo_url = repo.url.clone();
-        let proxy_clone = proxy.map(|s| s.to_string());
-        let token = self
-            .platform_token_repo
-            .get_token(&repo.platform)
-            .await
-            .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("token fetch: {}", e)))?;
-        let token_clone = token.clone();
-        let platform_clone = repo.platform.clone();
-        let git_path = {
-            let settings = self.settings.read().unwrap_or_else(|e| e.into_inner());
-            settings.git_path.clone()
-        };
-        let sync_timeout = {
-            let settings = self.settings.read().unwrap_or_else(|e| e.into_inner());
-            resolve_sync_timeout(&settings)
-        };
-        let params = crate::sync::PrepareSourceParams {
-            item: &item_clone,
-            repo_url: &repo_url,
-            cache_dir: &cache_dir,
-            proxy: proxy_clone.as_deref(),
-            reuse_cache: false,
-            token: token_clone.as_deref(),
-            platform: &platform_clone,
-            git_path: git_path.as_deref(),
-        };
-        let prepare_fut = crate::sync::prepare_source(&params);
-        let (source_dir, commit) = match sync_timeout {
-            Some(dur) => tokio::time::timeout(dur, prepare_fut).await.map_err(|_| {
-                crate::error::SyncError::Other(anyhow::anyhow!(
-                    "sync timeout after {} minutes",
-                    dur.as_secs() / 60
-                ))
-            })??,
-            None => prepare_fut.await?,
-        };
+        let (source_dir, commit) = self
+            .prepare_source_with_timeout(&item, &repo, proxy, false)
+            .await?;
 
         let _ = self.progress_tx.send(TaskEvent::PhaseChange {
             task_id: task_id.to_string(),
@@ -2030,22 +2019,30 @@ mod tests {
 
     #[test]
     fn test_is_cache_expired_within_ttl() {
-        assert!(!is_cache_expired(3, 7));
+        let now = Utc::now();
+        let paused_at = now - chrono::Duration::days(3);
+        assert!(!is_cache_expired(paused_at, 7, now));
     }
 
     #[test]
     fn test_is_cache_expired_at_ttl() {
-        assert!(is_cache_expired(7, 7));
+        let now = Utc::now();
+        let paused_at = now - chrono::Duration::days(7);
+        assert!(is_cache_expired(paused_at, 7, now));
     }
 
     #[test]
     fn test_is_cache_expired_past_ttl() {
-        assert!(is_cache_expired(10, 7));
+        let now = Utc::now();
+        let paused_at = now - chrono::Duration::days(10);
+        assert!(is_cache_expired(paused_at, 7, now));
     }
 
     #[test]
     fn test_is_cache_expired_zero_ttl_never_expires() {
-        assert!(!is_cache_expired(365, 0));
+        let now = Utc::now();
+        let paused_at = now - chrono::Duration::days(365);
+        assert!(!is_cache_expired(paused_at, 0, now));
     }
 
     #[test]
@@ -2115,6 +2112,12 @@ mod tests {
     }
 
     #[test]
+    fn test_is_retryable_error_timeout_is_retryable() {
+        let e = crate::error::SyncError::Timeout { minutes: 30 };
+        assert!(is_retryable_error(&e));
+    }
+
+    #[test]
     fn test_backoff_duration_zero_returns_zero() {
         assert_eq!(backoff_duration(0), std::time::Duration::ZERO);
     }
@@ -2137,6 +2140,12 @@ mod tests {
     #[test]
     fn test_backoff_duration_four_returns_16s() {
         assert_eq!(backoff_duration(4), std::time::Duration::from_secs(16));
+    }
+
+    #[test]
+    fn test_backoff_duration_large_attempt_no_overflow() {
+        let dur = backoff_duration(64);
+        assert!(dur.as_secs() > 0);
     }
 
     #[test]

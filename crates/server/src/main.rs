@@ -37,7 +37,8 @@ fn bind_available_port(start: u16) -> Option<(tokio::net::TcpListener, u16)> {
     })
 }
 
-fn resolve_tick_secs(settings: &repoharbor_core::models::Settings) -> u64 {
+/// Resolve scheduler tick interval in seconds from settings, defaulting to 60.
+pub fn resolve_tick_secs(settings: &repoharbor_core::models::Settings) -> u64 {
     match settings.scheduler_interval_secs {
         Some(v) if v > 0 => v as u64,
         _ => 60,
