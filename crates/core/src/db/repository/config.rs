@@ -89,7 +89,11 @@ impl ConfigRepository for ConfigRepo {
                 .and_then(|s| match serde_json::from_str(s) {
                     Ok(val) => Some(val),
                     Err(e) => {
-                        tracing::warn!(error = %e, "Failed to deserialize release_filter");
+                        tracing::warn!(
+                            error = %e,
+                            raw_value = %s,
+                            "db: failed to deserialize release_filter"
+                        );
                         None
                     }
                 });
@@ -121,7 +125,11 @@ impl ConfigRepository for ConfigRepo {
             .and_then(|v| match v.parse() {
                 Ok(val) => Some(val),
                 Err(e) => {
-                    tracing::warn!(error = %e, "Failed to parse cache_ttl_days setting");
+                    tracing::warn!(
+                        error = %e,
+                        raw_value = %v,
+                        "db: failed to parse cache_ttl_days setting"
+                    );
                     None
                 }
             })
@@ -131,7 +139,11 @@ impl ConfigRepository for ConfigRepo {
             .and_then(|v| match v.parse() {
                 Ok(val) => Some(val),
                 Err(e) => {
-                    tracing::warn!(error = %e, "Failed to parse pause_timeout_hours setting");
+                    tracing::warn!(
+                        error = %e,
+                        raw_value = %v,
+                        "db: failed to parse pause_timeout_hours setting"
+                    );
                     None
                 }
             })

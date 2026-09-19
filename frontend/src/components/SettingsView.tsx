@@ -16,6 +16,7 @@ import { PageHeader } from './shared/PageHeader';
 import { FormField } from './shared/FormField';
 import { EmptyState } from './shared/EmptyState';
 import { detectPathOverlaps } from '../utils/pathOverlap';
+import { logger } from '../utils/logger';
 
 type TabName = 'general' | 'sync' | 'docks' | 'advanced';
 
@@ -106,7 +107,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       applySettings(s);
       setSettingsError(false);
     }).catch((e) => {
-      console.error('Failed to load settings:', e);
+      logger.error('settings: failed to load settings:', e);
       setSettingsError(true);
     });
   }, []);
@@ -132,7 +133,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         try {
           quotas[p.platform] = await api.getPlatformQuota(p.platform);
         } catch (e) {
-          console.error('Failed to fetch platform quota:', e);
+          logger.error('settings: failed to fetch platform quota:', e);
           quotas[p.platform] = null;
         }
       }
@@ -143,13 +144,13 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
           const res = await api.getPlatformToken(p.platform);
           statuses[p.platform] = res.configured;
         } catch (e) {
-          console.error('Failed to fetch platform token status:', e);
+          logger.error('settings: failed to fetch platform token status:', e);
           statuses[p.platform] = false;
         }
       }
       setTokenStatuses(statuses);
     } catch (e) {
-      console.error('Failed to fetch platforms and quotas:', e);
+      logger.error('settings: failed to fetch platforms and quotas:', e);
       setPlatforms([]);
     }
     setQuotaLoading(false);
@@ -248,7 +249,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         clearInterval(interval);
         window.location.href = url;
       } catch (e) {
-        console.error('Restart poll attempt failed:', e);
+        logger.warn('settings: restart poll attempt failed:', e);
       }
     }, 1000);
   };
@@ -263,7 +264,8 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
           api.restartServer().then(() => {
             const url = newPort ? `http://localhost:${newPort}` : window.location.origin;
             pollForRestart(url);
-          }).catch(() => {
+          }).catch((e: unknown) => {
+            logger.warn('settings: restart request failed, polling for reconnect:', e);
             const url = newPort ? `http://localhost:${newPort}` : window.location.origin;
             pollForRestart(url);
           });
@@ -335,7 +337,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     try {
       await api.updateSettings({ [key]: value } as Partial<Settings>);
     } catch (e) {
-      console.error('Instant save failed:', e);
+      logger.error('settings: instant save failed:', e);
       setSettings({ ...settings, [key]: oldValue });
       if (key === 'theme') {
         if (oldValue === 'custom') {
@@ -658,7 +660,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         setTokenInputs(prev => ({ ...prev, [platform]: '' }));
         setTokenStatuses(prev => ({ ...prev, [platform]: true }));
       } catch (e) {
-        console.error('Token save during validation failed:', e);
+        logger.error('settings: token save during validation failed:', e);
         setTokenValidationMessage(prev => ({ ...prev, [platform]: t('tokenInvalid') }));
         return;
       }
@@ -671,7 +673,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       setTokenStatuses(prev => ({ ...prev, [platform]: true }));
       fetchPlatformsAndQuotas();
     } catch (e) {
-      console.error('Token validation failed:', e);
+      logger.error('settings: token validation failed:', e);
       setTokenValidationMessage(prev => ({ ...prev, [platform]: t('tokenInvalid') }));
       setTokenStatuses(prev => ({ ...prev, [platform]: false }));
     } finally {

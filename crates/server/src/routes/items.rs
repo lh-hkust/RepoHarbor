@@ -142,7 +142,7 @@ pub async fn update_item(
     let mut updated = db.update(&id, patch).await?;
     if has_dangerous {
         if let Err(e) = db.mark_dirty(&id, old_path).await {
-            tracing::error!(item_id = %id, error = %e, "failed to mark dirty after update");
+            tracing::error!(item_id = %id, error = %e, "items: failed to mark dirty after update");
         }
         updated.dirty = true;
     }
@@ -189,7 +189,9 @@ pub async fn delete_item(
         if let Some(ref path) = local_path {
             let p = std::path::Path::new(path);
             if p.exists() {
-                let _ = std::fs::remove_dir_all(p);
+                if let Err(e) = std::fs::remove_dir_all(p) {
+                    tracing::warn!(item_id = %id, error = %e, "items: failed to delete files");
+                }
             }
         }
     }
@@ -300,7 +302,7 @@ pub async fn move_item(
                 })?;
             }
             if let Err(e) = std::fs::rename(&old_path, &new_path) {
-                tracing::warn!(error = %e, ?old_path, ?new_path, "rename failed, falling back to copy+delete");
+                tracing::warn!(error = %e, old_path = %old_path.display(), new_path = %new_path.display(), "items: rename failed, falling back to copy+delete");
                 if std::fs::copy(&old_path, &new_path).is_ok() {
                     let _ = std::fs::remove_dir_all(&old_path);
                 } else {

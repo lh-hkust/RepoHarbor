@@ -20,6 +20,7 @@ import { useState, useMemo } from 'react';
 import type { DockListItem } from '../domain';
 import { useNotifications } from '../context/NotificationContext';
 import { NotificationDrawer } from './NotificationDrawer';
+import { logger } from '../utils/logger';
 
 const DRAWER_WIDTH = 240;
 const COLLAPSED_WIDTH = 64;
@@ -57,7 +58,7 @@ export function Sidebar() {
       await api.toggleScheduler(!schedulerStatus.enabled);
       await refreshScheduler();
     } catch (err) {
-      if (import.meta.env.DEV) console.error('Failed to toggle scheduler:', err);
+      logger.error('sidebar: failed to toggle scheduler:', err);
     }
   };
 
@@ -87,7 +88,7 @@ export function Sidebar() {
       }
       await refresh();
     } catch (err) {
-      if (import.meta.env.DEV) console.error('Failed to move sync items:', err);
+      logger.error('sidebar: failed to move sync items:', err);
     }
   };
 
