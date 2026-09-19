@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ReconnectingEventSource } from '../utils/reconnectingEventSource';
 
-export type ConnectionState = 'connected' | 'reconnecting' | 'lost';
+export type ConnectionState = 'connected' | 'reconnecting' | 'lost' | 'paused';
 
 export interface UseSseReconnectResult {
   connectionState: ConnectionState;
@@ -21,11 +21,23 @@ export function useSseReconnect(
   connectionStateRef.current = connectionState;
 
   useEffect(() => {
+    const hasReceivedMessage = { current: false };
+
     const attachListeners = (r: ReconnectingEventSource) => {
-      r.on('open', () => setConnectionState('connected'));
-      r.on('reconnecting', () => setConnectionState('reconnecting'));
+      r.on('open', () => { /* connected set on first message, not open */ });
+      r.on('reconnecting', () => {
+        hasReceivedMessage.current = false;
+        setConnectionState('reconnecting');
+      });
       r.on('lost', () => setConnectionState('lost'));
-      r.on('message', (data) => onMessageRef.current(data));
+      r.on('paused', () => setConnectionState('paused'));
+      r.on('message', (data) => {
+        if (!hasReceivedMessage.current) {
+          hasReceivedMessage.current = true;
+          setConnectionState('connected');
+        }
+        onMessageRef.current(data);
+      });
     };
 
     const rts = new ReconnectingEventSource(url, { eventTypes });
@@ -34,10 +46,7 @@ export function useSseReconnect(
 
     const handleVisibility = () => {
       if (document.visibilityState === 'visible' && connectionStateRef.current === 'reconnecting') {
-        rtsRef.current?.cleanup();
-        const newRts = new ReconnectingEventSource(url, { eventTypes });
-        rtsRef.current = newRts;
-        attachListeners(newRts);
+        rtsRef.current?.reconnectNow();
       }
     };
     document.addEventListener('visibilitychange', handleVisibility);
