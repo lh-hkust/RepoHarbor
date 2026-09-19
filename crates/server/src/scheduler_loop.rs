@@ -1,5 +1,5 @@
 use crate::state::AppState;
-use repoharbor_core::models::SyncItem;
+use repoharbor_core::models::{ItemPatch, SyncItem};
 use repoharbor_core::task_manager::TaskSource;
 
 fn consumes_platform_api(item: &SyncItem, _platform: &str) -> bool {
@@ -7,6 +7,10 @@ fn consumes_platform_api(item: &SyncItem, _platform: &str) -> bool {
         "release" => true,
         _ => item.last_synced_at.is_none(),
     }
+}
+
+fn should_auto_resume(item: &SyncItem, cutoff: chrono::DateTime<chrono::Utc>) -> bool {
+    item.paused && item.updated_at < cutoff
 }
 
 pub async fn cleanup_orphaned_tasks(state: &AppState) {
@@ -147,6 +151,43 @@ pub async fn scheduler_tick(state: &AppState) {
         }
     }
 
+    let pause_hours = {
+        let settings = state.settings.read().unwrap_or_else(|e| e.into_inner());
+        settings.pause_timeout_hours
+    };
+    if pause_hours > 0 {
+        let now = chrono::Utc::now();
+        let cutoff = now - chrono::Duration::hours(pause_hours as i64);
+        match db.find_paused_before(pause_hours, now).await {
+            Ok(paused_items) => {
+                for item in &paused_items {
+                    if should_auto_resume(item, cutoff) {
+                        let patch = ItemPatch {
+                            paused: Some(false),
+                            ..Default::default()
+                        };
+                        if let Err(e) = db.update(&item.id, patch).await {
+                            tracing::error!(
+                                "scheduler: failed to auto-resume item {}: {}",
+                                item.id,
+                                e
+                            );
+                        } else {
+                            tracing::info!(
+                                "scheduler: auto-resumed paused item {} (paused since {})",
+                                item.id,
+                                item.updated_at.format("%Y-%m-%d %H:%M:%S")
+                            );
+                        }
+                    }
+                }
+            }
+            Err(e) => {
+                tracing::error!("scheduler: failed to find paused items: {}", e);
+            }
+        }
+    }
+
     let interval = {
         let settings = state.settings.read().unwrap_or_else(|e| e.into_inner());
         settings.log_auto_cleanup_interval
@@ -281,5 +322,42 @@ mod tests {
     fn test_settings_api_quota_threshold_default() {
         let settings = repoharbor_core::models::Settings::default();
         assert_eq!(settings.api_quota_threshold, 5);
+    }
+
+    #[test]
+    fn test_should_auto_resume_paused_old_item() {
+        let mut item = make_item("git", None);
+        item.paused = true;
+        item.updated_at = Utc::now() - chrono::Duration::hours(25);
+        let cutoff = Utc::now() - chrono::Duration::hours(24);
+        assert!(should_auto_resume(&item, cutoff));
+    }
+
+    #[test]
+    fn test_should_auto_resume_not_paused() {
+        let mut item = make_item("git", None);
+        item.paused = false;
+        item.updated_at = Utc::now() - chrono::Duration::hours(25);
+        let cutoff = Utc::now() - chrono::Duration::hours(24);
+        assert!(!should_auto_resume(&item, cutoff));
+    }
+
+    #[test]
+    fn test_should_auto_resume_paused_recent_item() {
+        let mut item = make_item("git", None);
+        item.paused = true;
+        item.updated_at = Utc::now() - chrono::Duration::hours(1);
+        let cutoff = Utc::now() - chrono::Duration::hours(24);
+        assert!(!should_auto_resume(&item, cutoff));
+    }
+
+    #[test]
+    fn test_should_auto_resume_paused_exactly_at_cutoff() {
+        let now = Utc::now();
+        let mut item = make_item("git", None);
+        item.paused = true;
+        item.updated_at = now - chrono::Duration::hours(24);
+        let cutoff = now - chrono::Duration::hours(24);
+        assert!(!should_auto_resume(&item, cutoff));
     }
 }
