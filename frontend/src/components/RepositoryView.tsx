@@ -1,11 +1,11 @@
-import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Box, Typography, Button, IconButton, Chip, Dialog, DialogTitle, DialogContent, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Drawer, Tabs, Tab, CircularProgress, FormControl, InputLabel, Select, MenuItem, TextField, Divider } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
-import type { SyncItem, TaskEvent, ChecksumMismatch, ChecksumAction, ReleaseSyncPreview, RepositoryListItem, RepositoryDetail, SyncTask } from '../domain';
+import type { RepositoryListItem, RepositoryDetail, SyncTask } from '../domain';
 import { RepositoryModal } from './RepositoryModal';
 import { AddSyncItemModal } from './AddSyncItemModal';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
@@ -17,9 +17,10 @@ import { SyncItemListView } from './SyncItemListView';
 import { EmptyState } from './shared';
 import { InteractiveUrl } from './InteractiveUrl';
 import { formatSize } from '../utils/format';
+import { useSyncItemOperations } from '../hooks/useSyncItemOperations';
 
 export function RepositoryView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void }) {
-  const { t, repositories, syncItems, selectedRepo, setSelectedRepo, selectedSyncItem, setSelectedSyncItem, refreshSyncItems, refreshRepositories, updateSyncItemState, docks } = useConfig();
+  const { t, repositories, syncItems, selectedRepo, setSelectedRepo, selectedSyncItem, setSelectedSyncItem, refreshSyncItems, refreshAllSyncItems, refreshRepositories, updateSyncItemState, docks } = useConfig();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDock, setSelectedDock] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState<'name' | 'dock' | 'status' | 'size'>('size');
@@ -27,20 +28,6 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
   const [deleteRepo, setDeleteRepo] = useState<RepositoryListItem | null>(null);
   const [showRepoModal, setShowRepoModal] = useState(false);
   const [showAddSyncItem, setShowAddSyncItem] = useState(false);
-  const [editSyncItem, setEditSyncItem] = useState<SyncItem | null>(null);
-  const [taskProgress, setTaskProgress] = useState<Map<string, TaskEvent>>(new Map());
-  const [activeTaskIds, setActiveTaskIds] = useState<Map<string, string>>(new Map());
-  const eventSourceRefs = useRef<Map<string, EventSource>>(new Map());
-  const [showMoveMenu, setShowMoveMenu] = useState<string | null>(null);
-  const [targetDockId, setTargetDockId] = useState('');
-  const [moveMode, setMoveMode] = useState<'item-only' | 'with-files'>('item-only');
-  const moveMenuRef = useRef<HTMLDivElement | null>(null);
-  const [checksumMismatches, setChecksumMismatches] = useState<ChecksumMismatch[] | null>(null);
-  const [pendingMismatchItemId, setPendingMismatchItemId] = useState<string | null>(null);
-  const [releasePreview, setReleasePreview] = useState<ReleaseSyncPreview | null>(null);
-  const [releasePreviewId, setReleasePreviewId] = useState<string | null>(null);
-  const [releasePreviewItemId, setReleasePreviewItemId] = useState<string | null>(null);
-  const [deleteItemId, setDeleteItemId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState(0);
   const [taskHistory, setTaskHistory] = useState<SyncTask[]>([]);
   const [tasksLoading, setTasksLoading] = useState(false);
@@ -53,23 +40,18 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
   const [searchParams] = useSearchParams();
   const filter = searchParams.get('filter');
 
-  useEffect(() => {
-    if (!showMoveMenu) return;
-    const handler = (e: MouseEvent) => {
-      if (moveMenuRef.current && !moveMenuRef.current.contains(e.target as Node)) {
-        setShowMoveMenu(null);
-        setTargetDockId('');
-      }
-    };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, [showMoveMenu]);
+  const refreshFn = useCallback(async () => {
+    if (selectedRepo) await refreshSyncItems(selectedRepo);
+    await refreshAllSyncItems();
+  }, [selectedRepo, refreshSyncItems, refreshAllSyncItems]);
 
-  useEffect(() => {
-    return () => {
-      eventSourceRefs.current.forEach(es => es.close());
-    };
-  }, []);
+  const ops = useSyncItemOperations({
+    refreshFn,
+    onToast,
+    updateSyncItemState,
+    t,
+    docks,
+  });
 
   useEffect(() => {
     if (!selectedRepo) {
@@ -201,26 +183,26 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
           results.forEach((result, idx) => {
             const item = sourceItems[idx];
             updateSyncItemState(item.id, 'syncing');
-            eventSourceRefs.current.get(item.id)?.close();
-            setActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, result.task_id); return m; });
+            ops.eventSourceRefs.current.get(item.id)?.close();
+            ops.setActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, result.task_id); return m; });
 
             const es = api.subscribeTaskEvents(result.task_id, (event) => {
               if (event.type === 'phase_change') {
-                setTaskProgress(prev => { const m = new Map(prev); m.set(item.id, event); return m; });
+                ops.setTaskProgress(prev => { const m = new Map(prev); m.set(item.id, event); return m; });
               } else if (event.type === 'task_completed') {
-                eventSourceRefs.current.get(item.id)?.close();
-                eventSourceRefs.current.delete(item.id);
-                setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; });
-                setTaskProgress(prev => { const m = new Map(prev); m.delete(item.id); return m; });
+                ops.eventSourceRefs.current.get(item.id)?.close();
+                ops.eventSourceRefs.current.delete(item.id);
+                ops.setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; });
+                ops.setTaskProgress(prev => { const m = new Map(prev); m.delete(item.id); return m; });
 
                 if (event.preview_id) {
                   api.execute(event.preview_id).then(execResult => {
-                    setActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, execResult.task_id); return m; });
+                    ops.setActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, execResult.task_id); return m; });
                     const execEs = api.subscribeTaskEvents(execResult.task_id, (execEvent) => {
                       if (execEvent.type === 'task_completed') {
-                        eventSourceRefs.current.get(item.id)?.close();
-                        eventSourceRefs.current.delete(item.id);
-                        setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; });
+                        ops.eventSourceRefs.current.get(item.id)?.close();
+                        ops.eventSourceRefs.current.delete(item.id);
+                        ops.setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; });
                         refreshRepositories();
                         if (selectedRepo) refreshSyncItems(selectedRepo);
 
@@ -231,14 +213,14 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                         }
                       }
                     }, () => {
-                      if (!eventSourceRefs.current.has(item.id)) return;
-                      eventSourceRefs.current.get(item.id)?.close();
-                      eventSourceRefs.current.delete(item.id);
-                      setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; });
+                      if (!ops.eventSourceRefs.current.has(item.id)) return;
+                      ops.eventSourceRefs.current.get(item.id)?.close();
+                      ops.eventSourceRefs.current.delete(item.id);
+                      ops.setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; });
                       updateSyncItemState(item.id, 'idle');
                       onToast({ message: t('syncFailed'), type: 'error' });
                     });
-                    eventSourceRefs.current.set(item.id, execEs);
+                    ops.eventSourceRefs.current.set(item.id, execEs);
                   }).catch(() => {
                     onToast({ message: t('syncFailed'), type: 'error' });
                   });
@@ -254,14 +236,14 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                 }
               }
             }, () => {
-              if (!eventSourceRefs.current.has(item.id)) return;
-              eventSourceRefs.current.get(item.id)?.close();
-              eventSourceRefs.current.delete(item.id);
-              setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; });
+              if (!ops.eventSourceRefs.current.has(item.id)) return;
+              ops.eventSourceRefs.current.get(item.id)?.close();
+              ops.eventSourceRefs.current.delete(item.id);
+              ops.setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; });
               updateSyncItemState(item.id, 'idle');
               onToast({ message: t('syncFailed'), type: 'error' });
             });
-            eventSourceRefs.current.set(item.id, es);
+            ops.eventSourceRefs.current.set(item.id, es);
           });
 
           onToast({ message: t('syncing'), type: 'success' });
@@ -276,7 +258,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
           const repoItemIds = new Set(items.map(i => i.id));
 
           const tasksToCancel: { itemId: string; taskId: string }[] = [];
-          activeTaskIds.forEach((taskId, itemId) => {
+          ops.activeTaskIds.forEach((taskId, itemId) => {
             if (repoItemIds.has(itemId)) {
               tasksToCancel.push({ itemId, taskId });
             }
@@ -289,10 +271,10 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
 
           await Promise.all(tasksToCancel.map(({ itemId, taskId }) =>
             api.cancelTask(taskId).then(() => {
-              eventSourceRefs.current.get(itemId)?.close();
-              eventSourceRefs.current.delete(itemId);
-              setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
-              setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+              ops.eventSourceRefs.current.get(itemId)?.close();
+              ops.eventSourceRefs.current.delete(itemId);
+              ops.setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+              ops.setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
               updateSyncItemState(itemId, 'idle');
             })
           ));
@@ -334,159 +316,6 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
 
   const selectedRepoObj = repositories.find(r => r.id === selectedRepo);
 
-  const handleSync = useCallback(async (item: SyncItem) => {
-    const refreshAll = async () => {
-      if (selectedRepo) await refreshSyncItems(selectedRepo);
-      
-    };
-
-    const subscribeToTask = (taskId: string, onCompleted: (event: TaskEvent) => void) => {
-      const es = api.subscribeTaskEvents(taskId, (event) => {
-        if (event.type === 'phase_change') {
-          setTaskProgress(prev => { const m = new Map(prev); m.set(item.id, event); return m; });
-        } else if (event.type === 'task_completed') {
-          eventSourceRefs.current.get(item.id)?.close();
-          eventSourceRefs.current.delete(item.id);
-          setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; });
-          setTaskProgress(prev => { const m = new Map(prev); m.delete(item.id); return m; });
-          onCompleted(event);
-        }
-      }, () => {
-        if (!eventSourceRefs.current.has(item.id)) return;
-        eventSourceRefs.current.get(item.id)?.close();
-        eventSourceRefs.current.delete(item.id);
-        setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; });
-        setTaskProgress(prev => { const m = new Map(prev); m.delete(item.id); return m; });
-        updateSyncItemState(item.id, 'idle');
-        onToast({ message: t('syncFailed'), type: 'error' });
-        refreshAll();
-      });
-      eventSourceRefs.current.set(item.id, es);
-    };
-
-    try {
-      if (item.item_type === 'release') {
-        const result = await api.previewReleaseSync(item.id);
-        updateSyncItemState(item.id, 'syncing');
-        setActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, result.task_id); return m; });
-        subscribeToTask(result.task_id, async (event) => {
-          if (event.error) {
-            onToast({ message: `${t('syncFailed')}: ${event.error}`, type: 'error' });
-            await refreshAll();
-            return;
-          }
-          const preview = event.preview as ReleaseSyncPreview | undefined;
-          if (preview && event.preview_id) {
-            setReleasePreview(preview);
-            setReleasePreviewId(event.preview_id);
-            setReleasePreviewItemId(item.id);
-          } else {
-            await refreshAll();
-            onToast({ message: t('syncCompleted'), type: 'success' });
-          }
-        });
-      } else {
-        const results = await api.preview([item.id]);
-        const taskId = results[0]?.task_id;
-        if (!taskId) {
-          onToast({ message: t('syncFailed'), type: 'error' });
-          return;
-        }
-        updateSyncItemState(item.id, 'syncing');
-        setActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, taskId); return m; });
-        subscribeToTask(taskId, async (event) => {
-          if (event.error) {
-            onToast({ message: `${t('syncFailed')}: ${event.error}`, type: 'error' });
-            await refreshAll();
-            return;
-          }
-          const preview = event.preview;
-          const exceptions = preview?.exceptions;
-          if (exceptions && Array.isArray(exceptions) && exceptions.length > 0) {
-            onToast({ message: t('syncPaused'), type: 'error' });
-            await refreshAll();
-            return;
-          }
-          if (event.preview_id) {
-            try {
-              const execResult = await api.execute(event.preview_id);
-              setActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, execResult.task_id); return m; });
-              subscribeToTask(execResult.task_id, async (execEvent) => {
-                await refreshAll();
-                if (execEvent.error) {
-                  onToast({ message: `${t('syncFailed')}: ${execEvent.error}`, type: 'error' });
-                } else {
-                  onToast({ message: t('syncCompleted'), type: 'success' });
-                }
-              });
-            } catch (e) {
-              onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
-              await refreshAll();
-            }
-          } else {
-            await refreshAll();
-            onToast({ message: t('syncCompleted'), type: 'success' });
-          }
-        });
-      }
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      if (msg.includes('正在同步中') || msg.includes('already running')) {
-        onToast({ message: t('syncInProgress'), type: 'error' });
-      } else {
-        onToast({ message: `${t('syncFailed')}: ${msg}`, type: 'error' });
-      }
-      await refreshAll();
-    }
-  }, [selectedRepo, refreshSyncItems, updateSyncItemState, onToast, t]);
-
-  const handleCancel = useCallback(async (itemId: string) => {
-    const taskId = activeTaskIds.get(itemId);
-    if (!taskId) return;
-    try {
-      await api.cancelTask(taskId);
-      eventSourceRefs.current.get(itemId)?.close();
-      eventSourceRefs.current.delete(itemId);
-      setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
-      setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
-      updateSyncItemState(itemId, 'idle');
-      if (selectedRepo) {
-        await refreshSyncItems(selectedRepo);
-      }
-      
-    } catch (e) {
-      onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
-    }
-  }, [activeTaskIds, selectedRepo, refreshSyncItems, updateSyncItemState, onToast, t]);
-
-  const handleDeleteSyncItem = async (deleteFiles: boolean) => {
-    if (!deleteItemId) return;
-    try {
-      await api.deleteSyncItem(deleteItemId, deleteFiles);
-      setDeleteItemId(null);
-      if (selectedRepo) await refreshSyncItems(selectedRepo);
-      
-      onToast({ message: t('repoDeleteItemSuccess'), type: 'success' });
-    } catch (e) {
-      onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
-      setDeleteItemId(null);
-    }
-  };
-
-  const handleMoveItem = useCallback(async (itemId: string) => {
-    if (!targetDockId) return;
-    try {
-      await api.moveSyncItem(itemId, targetDockId, moveMode === 'with-files');
-      if (selectedRepo) await refreshSyncItems(selectedRepo);
-      
-      onToast({ message: t('moveSuccess'), type: 'success' });
-      setShowMoveMenu(null);
-      setTargetDockId('');
-    } catch (e) {
-      onToast({ message: `${t('moveFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
-    }
-  }, [targetDockId, moveMode, selectedRepo, refreshSyncItems, onToast, t]);
-
   const handleCloseDrawer = () => {
     setSelectedRepo(null);
     setSelectedSyncItem(null);
@@ -496,128 +325,13 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
     setSelectedSyncItem(id);
   }, [setSelectedSyncItem]);
 
-  const handleEditSyncItem = useCallback((item: SyncItem) => {
-    setEditSyncItem(item);
-  }, []);
-
-  const handleDeleteSyncItemClick = useCallback((itemId: string) => {
-    setDeleteItemId(itemId);
-  }, []);
-
-  const handleToggleMoveMenu = useCallback((itemId: string) => {
-    setShowMoveMenu(prev => prev === itemId ? null : itemId);
-    setTargetDockId('');
-    setMoveMode('item-only');
-  }, []);
-
   const handleCopyUrl = useCallback((url: string) => {
     navigator.clipboard.writeText(url).then(() => {
       onToast({ message: t('copiedToClipboard'), type: 'success' });
     }).catch(() => {
       onToast({ message: t('copyFailed'), type: 'error' });
     });
-  }, [onToast]);
-
-  const handleChecksumAction = async (action: ChecksumAction) => {
-    if (!pendingMismatchItemId) return;
-    const itemId = pendingMismatchItemId;
-    setChecksumMismatches(null);
-    setPendingMismatchItemId(null);
-    try {
-      const result = await api.syncReleases(itemId, action);
-      updateSyncItemState(itemId, 'syncing');
-      setActiveTaskIds(prev => { const m = new Map(prev); m.set(itemId, result.task_id); return m; });
-      const refreshAll = async () => {
-        if (selectedRepo) await refreshSyncItems(selectedRepo);
-        
-      };
-      const es = api.subscribeTaskEvents(result.task_id, (event) => {
-        if (event.type === 'phase_change') {
-          setTaskProgress(prev => { const m = new Map(prev); m.set(itemId, event); return m; });
-        } else if (event.type === 'task_completed') {
-          eventSourceRefs.current.get(itemId)?.close();
-          eventSourceRefs.current.delete(itemId);
-          setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
-          setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
-          refreshAll();
-          if (event.error) {
-            onToast({ message: `${t('syncFailed')}: ${event.error}`, type: 'error' });
-          } else {
-            onToast({ message: t('syncCompleted'), type: 'success' });
-          }
-        }
-      }, () => {
-        if (!eventSourceRefs.current.has(itemId)) return;
-        eventSourceRefs.current.get(itemId)?.close();
-        eventSourceRefs.current.delete(itemId);
-        setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
-        setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
-        onToast({ message: t('syncFailed'), type: 'error' });
-        refreshAll();
-      });
-      eventSourceRefs.current.set(itemId, es);
-    } catch (e) {
-      onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
-    }
-  };
-
-  const handleReleasePreviewConfirm = async (previewId: string) => {
-    const itemId = releasePreviewItemId;
-    setReleasePreview(null);
-    setReleasePreviewId(null);
-    setReleasePreviewItemId(null);
-    if (!itemId) return;
-    try {
-      const result = await api.syncReleases(itemId, undefined, previewId);
-      updateSyncItemState(itemId, 'syncing');
-      setActiveTaskIds(prev => { const m = new Map(prev); m.set(itemId, result.task_id); return m; });
-      const refreshAll = async () => {
-        if (selectedRepo) await refreshSyncItems(selectedRepo);
-        
-      };
-      const es = api.subscribeTaskEvents(result.task_id, (event) => {
-        if (event.type === 'phase_change') {
-          setTaskProgress(prev => { const m = new Map(prev); m.set(itemId, event); return m; });
-        } else if (event.type === 'task_completed') {
-          eventSourceRefs.current.get(itemId)?.close();
-          eventSourceRefs.current.delete(itemId);
-          setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
-          setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
-          refreshAll();
-          if (event.checksum_mismatches && event.checksum_mismatches.length > 0) {
-            setChecksumMismatches(event.checksum_mismatches);
-            setPendingMismatchItemId(itemId);
-            return;
-          }
-          if (event.error) {
-            onToast({ message: `${t('syncFailed')}: ${event.error}`, type: 'error' });
-          } else {
-            onToast({ message: t('syncCompleted'), type: 'success' });
-          }
-        }
-      }, () => {
-        if (!eventSourceRefs.current.has(itemId)) return;
-        eventSourceRefs.current.get(itemId)?.close();
-        eventSourceRefs.current.delete(itemId);
-        setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
-        setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
-        onToast({ message: t('syncFailed'), type: 'error' });
-        refreshAll();
-      });
-      eventSourceRefs.current.set(itemId, es);
-    } catch (e) {
-      onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
-      await refreshSyncItems(selectedRepo || '');
-      
-    }
-  };
-
-  const handleReleasePreviewCancel = () => {
-    setReleasePreview(null);
-    setReleasePreviewId(null);
-    if (selectedRepo) refreshSyncItems(selectedRepo);
-    
-  };
+  }, [onToast, t]);
 
   const handleSaveSchedule = async () => {
     if (!selectedRepo || syncItems.length === 0) return;
@@ -892,25 +606,26 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                   <SyncItemListView
                     syncItems={syncItems}
                     selectedSyncItem={selectedSyncItem}
-                    taskProgress={taskProgress}
-                    activeTaskIds={activeTaskIds}
-                    onSync={handleSync}
-                    onCancel={handleCancel}
-                    onEdit={handleEditSyncItem}
-                    onDelete={handleDeleteSyncItemClick}
-                    onMove={handleMoveItem}
+                    taskProgress={ops.taskProgress}
+                    activeTaskIds={ops.activeTaskIds}
+                    onSync={ops.handleSync}
+                    onCancel={ops.handleCancel}
+                    onEdit={ops.handleEditSyncItem}
+                    onDelete={ops.handleDeleteSyncItemClick}
+                    onMove={ops.handleMoveItem}
                     onSelect={handleSelectSyncItem}
                     onToast={onToast}
-                    showMoveMenu={showMoveMenu}
-                    targetDockId={targetDockId}
-                    setTargetDockId={setTargetDockId}
-                    moveMode={moveMode}
-                    setMoveMode={setMoveMode}
-                    onToggleMoveMenu={handleToggleMoveMenu}
-                    onMoveItem={handleMoveItem}
-                    moveMenuRef={moveMenuRef}
+                    showMoveMenu={ops.showMoveMenu}
+                    targetDockId={ops.targetDockId}
+                    setTargetDockId={ops.setTargetDockId}
+                    moveMode={ops.moveMode}
+                    setMoveMode={ops.setMoveMode}
+                    onToggleMoveMenu={ops.handleToggleMoveMenu}
+                    onMoveItem={ops.handleMoveItem}
+                    moveMenuRef={ops.moveMenuRef}
                     docks={docks}
                     filter={filter}
+                    onRefresh={selectedRepo ? () => refreshSyncItems(selectedRepo) : undefined}
                   />
                 )}
 
@@ -971,31 +686,33 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
           onToast={onToast}
           onCreated={async () => {
             if (selectedRepo) await refreshSyncItems(selectedRepo);
-            
+            await refreshAllSyncItems();
           }}
         />
       )}
-      {editSyncItem && (
+      {ops.editSyncItem && (() => {
+        const editItem = ops.editSyncItem;
+        return (
         <AddSyncItemModal
-          repoId={editSyncItem.repo_id}
-          owner={repositories.find(r => r.id === editSyncItem.repo_id)?.owner || ''}
-          repo={repositories.find(r => r.id === editSyncItem.repo_id)?.repo || ''}
+          repoId={editItem.repo_id}
+          owner={repositories.find(r => r.id === editItem.repo_id)?.owner || ''}
+          repo={repositories.find(r => r.id === editItem.repo_id)?.repo || ''}
           docks={docks}
-          editItem={editSyncItem}
-          onClose={() => setEditSyncItem(null)}
+          editItem={editItem}
+          onClose={() => ops.setEditSyncItem(null)}
           onToast={onToast}
           onCreated={async () => {
             if (selectedRepo) await refreshSyncItems(selectedRepo);
-            
+            await refreshAllSyncItems();
           }}
         />
-      )}
-      {deleteItemId && (
+      );})()}
+      {ops.deleteItemId && (
         <ConfirmDeleteModal
           type="item"
-          id={deleteItemId}
-          onConfirm={handleDeleteSyncItem}
-          onClose={() => setDeleteItemId(null)}
+          id={ops.deleteItemId}
+          onConfirm={ops.handleDeleteSyncItem}
+          onClose={() => ops.setDeleteItemId(null)}
         />
       )}
       {deleteRepo && (
@@ -1009,8 +726,8 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
           }}
         />
       )}
-      {checksumMismatches && (
-        <Dialog open={!!checksumMismatches} onClose={() => { setChecksumMismatches(null); setPendingMismatchItemId(null); }} maxWidth="sm" fullWidth>
+      {ops.checksumMismatches && (
+        <Dialog open={!!ops.checksumMismatches} onClose={() => { ops.setChecksumMismatches(null); ops.setPendingMismatchItemId(null); }} maxWidth="sm" fullWidth>
           <DialogTitle>{t('checksumMismatch')}</DialogTitle>
           <DialogContent>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{t('checksumMismatchWarning')}</Typography>
@@ -1024,7 +741,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {checksumMismatches.map((m) => (
+                  {ops.checksumMismatches.map((m) => (
                     <TableRow key={m.path}>
                       <TableCell sx={{ wordBreak: 'break-all' }}>{m.path}</TableCell>
                       <TableCell><Typography variant="fontMono" sx={{ fontSize: '0.75rem' }}>{m.old_checksum}</Typography></TableCell>
@@ -1035,28 +752,28 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
               </Table>
             </TableContainer>
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, mb: 2 }}>
-              <Button variant="contained" onClick={() => handleChecksumAction('overwrite')}>
+              <Button variant="contained" onClick={() => ops.handleChecksumAction('overwrite')}>
                 {t('overwriteFiles')} — <Typography component="span" variant="caption" color="text.secondary">{t('overwriteFilesHint')}</Typography>
               </Button>
-              <Button variant="outlined" onClick={() => handleChecksumAction('keep_existing')}>
+              <Button variant="outlined" onClick={() => ops.handleChecksumAction('keep_existing')}>
                 {t('keepExisting')} — <Typography component="span" variant="caption" color="text.secondary">{t('keepExistingHint')}</Typography>
               </Button>
-              <Button variant="outlined" onClick={() => handleChecksumAction('skip_mismatched')}>
+              <Button variant="outlined" onClick={() => ops.handleChecksumAction('skip_mismatched')}>
                 {t('skipMismatched')} — <Typography component="span" variant="caption" color="text.secondary">{t('skipMismatchedHint')}</Typography>
               </Button>
             </Box>
             <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
-              <Button onClick={() => { setChecksumMismatches(null); setPendingMismatchItemId(null); }}>{t('cancel')}</Button>
+              <Button onClick={() => { ops.setChecksumMismatches(null); ops.setPendingMismatchItemId(null); }}>{t('cancel')}</Button>
             </Box>
           </DialogContent>
         </Dialog>
       )}
-      {releasePreview && releasePreviewId && (
+      {ops.releasePreview && ops.releasePreviewId && (
         <ReleaseSyncPreviewModal
-          preview={releasePreview}
-          previewId={releasePreviewId}
-          onConfirm={handleReleasePreviewConfirm}
-          onCancel={handleReleasePreviewCancel}
+          preview={ops.releasePreview}
+          previewId={ops.releasePreviewId}
+          onConfirm={ops.handleReleasePreviewConfirm}
+          onCancel={ops.handleReleasePreviewCancel}
         />
       )}
     </>

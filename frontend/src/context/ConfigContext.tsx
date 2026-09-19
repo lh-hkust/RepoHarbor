@@ -1,16 +1,19 @@
-import { createContext, useContext, useState, useEffect, useMemo, ReactNode } from 'react';
+import { createContext, useContext, useState, useEffect, useMemo, useCallback, ReactNode } from 'react';
 import { api } from '../api';
 import type { DockListItem, RepositoryListItem, SyncItem, SyncTask, Settings, SchedulerStatus } from '../domain';
 import type { Lang, TranslationKey } from '../i18n';
 import { getTranslator } from '../i18n';
 import { useColorMode } from './ColorModeContext';
 
-export type View = 'dashboard' | 'repositories' | 'tasks' | 'settings';
+export type View = 'dashboard' | 'repositories' | 'sync-items' | 'tasks' | 'settings';
 
 interface ConfigState {
   docks: DockListItem[];
   repositories: RepositoryListItem[];
   syncItems: SyncItem[];
+  allSyncItems: SyncItem[];
+  allSyncItemsLoading: boolean;
+  allSyncItemsError: string | null;
   syncTasks: SyncTask[];
   settings: Settings | null;
   schedulerStatus: SchedulerStatus | null;
@@ -24,6 +27,7 @@ interface ConfigState {
   refresh: () => Promise<void>;
   refreshRepositories: () => Promise<void>;
   refreshSyncItems: (repoId?: string) => Promise<void>;
+  refreshAllSyncItems: () => Promise<void>;
   refreshSyncTasks: (itemId: string) => Promise<void>;
   refreshScheduler: () => Promise<void>;
   updateSyncItemState: (itemId: string, currentState: string) => void;
@@ -39,6 +43,9 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
   const [docks, setDocks] = useState<DockListItem[]>([]);
   const [repositories, setRepositories] = useState<RepositoryListItem[]>([]);
   const [syncItems, setSyncItems] = useState<SyncItem[]>([]);
+  const [allSyncItems, setAllSyncItems] = useState<SyncItem[]>([]);
+  const [allSyncItemsLoading, setAllSyncItemsLoading] = useState(false);
+  const [allSyncItemsError, setAllSyncItemsError] = useState<string | null>(null);
   const [syncTasks, setSyncTasks] = useState<SyncTask[]>([]);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [schedulerStatus, setSchedulerStatus] = useState<SchedulerStatus | null>(null);
@@ -48,9 +55,23 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
 
   const { setColorMode, setFontSize } = useColorMode();
 
-  const t = getTranslator(lang);
+  const t = useMemo(() => getTranslator(lang), [lang]);
 
-  const refresh = async () => {
+  const refreshRepositories = useCallback(async () => {
+    const repos = await api.listRepositories();
+    setRepositories(repos);
+  }, []);
+
+  const refreshScheduler = useCallback(async () => {
+    try {
+      const status = await api.getSchedulerStatus();
+      setSchedulerStatus(status);
+    } catch {
+      setSchedulerStatus(null);
+    }
+  }, []);
+
+  const refresh = useCallback(async () => {
     const [d, s] = await Promise.all([api.listDocks(), api.getSettings()]);
     setDocks(d);
     setSettings(s);
@@ -59,43 +80,43 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
       localStorage.setItem('lang', s.language);
     }
     await Promise.all([refreshRepositories(), refreshScheduler()]);
-  };
+  }, [refreshRepositories, refreshScheduler]);
 
-  const refreshRepositories = async () => {
-    const repos = await api.listRepositories();
-    setRepositories(repos);
-  };
-
-  const refreshSyncItems = async (repoId?: string) => {
+  const refreshSyncItems = useCallback(async (repoId?: string) => {
     const rId = repoId || selectedRepo || undefined;
     if (!rId) { setSyncItems([]); return; }
     const items = await api.listSyncItems({ repo_id: rId });
     setSyncItems(items);
-  };
+  }, [selectedRepo]);
 
-  const refreshSyncTasks = async (itemId: string) => {
+  const refreshAllSyncItems = useCallback(async () => {
+    setAllSyncItemsLoading(true);
+    setAllSyncItemsError(null);
+    try {
+      const items = await api.listSyncItems();
+      setAllSyncItems(items);
+    } catch (e) {
+      setAllSyncItemsError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setAllSyncItemsLoading(false);
+    }
+  }, []);
+
+  const refreshSyncTasks = useCallback(async (itemId: string) => {
     const tasks = await api.listSyncTasks(itemId);
     setSyncTasks(tasks);
-  };
+  }, []);
 
-  const refreshScheduler = async () => {
-    try {
-      const status = await api.getSchedulerStatus();
-      setSchedulerStatus(status);
-    } catch {
-      setSchedulerStatus(null);
-    }
-  };
-
-  const updateSyncItemState = (itemId: string, currentState: string) => {
+  const updateSyncItemState = useCallback((itemId: string, currentState: string) => {
     setSyncItems(prev => prev.map(si => si.id === itemId ? { ...si, current_state: currentState } : si));
-  };
+    setAllSyncItems(prev => prev.map(si => si.id === itemId ? { ...si, current_state: currentState } : si));
+  }, []);
 
-  const setLang = (l: Lang) => {
+  const setLang = useCallback((l: Lang) => {
     setLangState(l);
     localStorage.setItem('lang', l);
     api.updateSettings({ language: l }).catch((e) => { console.error('language update failed:', e); });
-  };
+  }, []);
 
   useEffect(() => {
     const saved = localStorage.getItem('lang') as Lang | null;
@@ -119,7 +140,7 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
   }, [settings?.font_size, setFontSize]);
 
   const value = useMemo(() => ({
-    docks, repositories, syncItems, syncTasks, settings, schedulerStatus,
+    docks, repositories, syncItems, allSyncItems, allSyncItemsLoading, allSyncItemsError, syncTasks, settings, schedulerStatus,
     selectedRepo, selectedSyncItem,
     setSelectedRepo: (id: string | null) => {
       setSelectedRepo(id);
@@ -131,13 +152,13 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
       setSelectedSyncItem(id);
       if (id) refreshSyncTasks(id);
     },
-    refresh, refreshRepositories, refreshSyncItems, refreshSyncTasks, refreshScheduler,
+    refresh, refreshRepositories, refreshSyncItems, refreshAllSyncItems, refreshSyncTasks, refreshScheduler,
     updateSyncItemState,
     lang, setLang, t,
   }), [
-    docks, repositories, syncItems, syncTasks, settings, schedulerStatus,
+    docks, repositories, syncItems, allSyncItems, allSyncItemsLoading, allSyncItemsError, syncTasks, settings, schedulerStatus,
     selectedRepo, selectedSyncItem, lang, t,
-    refresh, refreshRepositories, refreshSyncItems, refreshSyncTasks,
+    refresh, refreshRepositories, refreshSyncItems, refreshAllSyncItems, refreshSyncTasks,
     refreshScheduler, updateSyncItemState, setLang,
   ]);
 

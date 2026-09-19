@@ -7,6 +7,7 @@ const NAVIGATION_SHORTCUTS: Record<string, string> = {
   d: '/dashboard',
   s: '/storage-stats',
   r: '/repositories',
+  i: '/sync-items',
   t: '/tasks',
   c: '/settings',
 };
