@@ -8,7 +8,7 @@ const PORT_SCAN_THRESHOLD = 3;
 const DEFAULT_PORTS = Array.from({ length: 100 }, (_, i) => 8427 + i);
 
 export type ReconnectingEventType =
-  | 'message' | 'open' | 'error' | 'reconnecting' | 'lost' | 'service_pausing';
+  | 'message' | 'open' | 'error' | 'reconnecting' | 'lost' | 'service_pausing' | 'paused';
 
 type Handler = (data?: any) => void;
 
@@ -66,6 +66,7 @@ export class ReconnectingEventSource {
       if (this.stableTimer) clearTimeout(this.stableTimer);
       this.stableTimer = setTimeout(() => {
         this.attemptCount = 0;
+        this.portScanTriggered = false;
       }, STABLE_RESET_MS);
     };
 
@@ -153,6 +154,15 @@ export class ReconnectingEventSource {
     }, delay);
   }
 
+  reconnectNow(): void {
+    if (this.cleaned) return;
+    if (this.isServicePausing) return;
+    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+    this.attemptCount++;
+    this.emit('reconnecting', { attempt: this.attemptCount });
+    this.connect();
+  }
+
   private async scanPorts(): Promise<void> {
     const urlObj = new URL(this.url, window.location.origin);
     const currentPort = parseInt(urlObj.port || (window.location.port || '80'));
@@ -163,32 +173,38 @@ export class ReconnectingEventSource {
         try {
           const controller = new AbortController();
           const timeout = setTimeout(() => controller.abort(), 1000);
-          const res = await fetch(`http://localhost:${port}/api/health`, {
-            signal: controller.signal,
-          });
-          clearTimeout(timeout);
-          if (!res.ok) {
-            if (res.status === 503) {
-              const body = await res.text();
-              if (body === 'paused') return null;
+          try {
+            const res = await fetch(`http://localhost:${port}/api/health`, {
+              signal: controller.signal,
+            });
+            if (!res.ok) {
+              if (res.status === 503) {
+                const body = await res.text();
+                if (body === 'paused') return { port, paused: true };
+              }
+              return null;
             }
+            const json = await res.json();
+            if (json.status === 'ok') return { port, paused: false };
             return null;
+          } finally {
+            clearTimeout(timeout);
           }
-          const json = await res.json();
-          if (json.status === 'ok') return port;
-          return null;
         } catch {
           return null;
         }
       })
     );
 
-    const foundPort = results.find((r): r is number => r !== null);
-    if (foundPort) {
-      urlObj.port = String(foundPort);
+    const found = results.find((r): r is { port: number; paused: boolean } => r !== null);
+    if (found) {
+      urlObj.port = String(found.port);
       urlObj.pathname = '/';
       urlObj.search = '';
       urlObj.hash = '';
+      if (found.paused) {
+        this.emit('paused', found.port);
+      }
       window.location.href = urlObj.toString();
     }
   }
