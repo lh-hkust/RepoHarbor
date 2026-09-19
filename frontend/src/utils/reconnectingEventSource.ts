@@ -57,6 +57,7 @@ export class ReconnectingEventSource {
 
     this.es.onopen = () => {
       this.emit('open');
+      if (this.stableTimer) clearTimeout(this.stableTimer);
       this.stableTimer = setTimeout(() => {
         this.attemptCount = 0;
       }, STABLE_RESET_MS);
@@ -94,6 +95,7 @@ export class ReconnectingEventSource {
     this.lastPauseTime = Date.now();
     this.es?.close();
     this.emit('reconnecting');
+    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     this.reconnectTimer = setTimeout(() => {
       this.isServicePausing = false;
       this.connect();
@@ -105,6 +107,8 @@ export class ReconnectingEventSource {
 
     const now = Date.now();
     if (now - this.lastPauseTime < PAUSE_COOLDOWN_MS) return;
+
+    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
 
     this.attemptCount++;
     this.emit('reconnecting', { attempt: this.attemptCount });
