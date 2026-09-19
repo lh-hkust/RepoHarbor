@@ -17,12 +17,14 @@ export const translations = {
     appShortcutSettings: 'Go to Settings',
     appShortcutHelp: 'Show shortcuts help',
     appShortcutCloseDialogs: 'Close dialogs',
+    appShortcutSyncItems: 'Go to Sync Items',
 
     // Nav
     navDashboard: 'Dashboard',
     navRepositories: 'Repositories',
     navTasks: 'Sync Tasks',
     navSettings: 'Settings',
+    navSyncItems: 'Sync Items',
 
     // Repository view
     searchRepos: 'Search repositories...',
@@ -91,6 +93,7 @@ export const translations = {
     searchItems: 'Search items...',
     allTypes: 'All types',
     filters: 'Filters',
+    moreFilters: 'More Filters',
     noTasks: 'No sync tasks yet',
     repoName: 'Repository',
     fileChanges: 'File Changes',
@@ -863,6 +866,14 @@ export const translations = {
     showFilters: 'Show Filters',
     lastCommit: 'Last Commit',
     latestRelease: 'Latest Release',
+
+    // Sync Item Management View
+    syncItemManagementTitle: 'Sync Item Management',
+    filterByRepo: 'Filter by repository',
+    filterByDock: 'Filter by dock',
+    allRepositories: 'All repositories',
+    syncItemsEmptyHint: 'No sync items yet. Add some from a repository drawer.',
+    allSyncItemsLoadError: 'Failed to load sync items',
   },
 
   zh: {
@@ -881,12 +892,14 @@ export const translations = {
     appShortcutSettings: '前往设置',
     appShortcutHelp: '显示快捷键帮助',
     appShortcutCloseDialogs: '关闭对话框',
+    appShortcutSyncItems: '跳转到同步项',
 
     // Nav
     navDashboard: '概览',
     navRepositories: '仓库',
     navTasks: '同步任务',
     navSettings: '设置',
+    navSyncItems: '同步项',
 
     // Repository view
     searchRepos: '搜索仓库...',
@@ -955,6 +968,7 @@ export const translations = {
     searchItems: '搜索项目...',
     allTypes: '全部类型',
     filters: '筛选',
+    moreFilters: '更多筛选',
     noTasks: '暂无同步任务',
     repoName: '仓库',
     fileChanges: '文件变更',
@@ -1727,6 +1741,14 @@ export const translations = {
     showFilters: '展开筛选',
     lastCommit: '最新提交',
     latestRelease: '最新发布',
+
+    // 同步项管理视图
+    syncItemManagementTitle: '同步项管理',
+    filterByRepo: '按仓库筛选',
+    filterByDock: '按渡口筛选',
+    allRepositories: '所有仓库',
+    syncItemsEmptyHint: '暂无同步项，请在仓库抽屉中添加。',
+    allSyncItemsLoadError: '加载同步项失败',
   },
 } as const;
 
