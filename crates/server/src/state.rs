@@ -25,7 +25,8 @@ use uuid::Uuid;
 
 use crate::event_broadcaster::EventBroadcaster;
 
-fn resolve_max_concurrent(settings: &Settings) -> usize {
+/// Resolve max concurrent syncs from settings, defaulting to 4.
+pub fn resolve_max_concurrent(settings: &Settings) -> usize {
     match settings.max_concurrent_syncs {
         Some(v) if v > 0 => v as usize,
         _ => 4,
