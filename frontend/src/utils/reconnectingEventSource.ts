@@ -16,6 +16,7 @@ interface ReconnectingEventSourceOptions {
   maxAttempts?: number;
   backoffIntervals?: number[];
   jitterRatio?: number;
+  eventTypes?: string[];
 }
 
 export class ReconnectingEventSource {
@@ -32,12 +33,14 @@ export class ReconnectingEventSource {
   private maxAttempts: number;
   private backoffIntervals: number[];
   private jitterRatio: number;
+  private eventTypes: string[];
 
   constructor(url: string, options?: ReconnectingEventSourceOptions) {
     this.url = url;
     this.maxAttempts = options?.maxAttempts ?? MAX_ATTEMPTS;
     this.backoffIntervals = options?.backoffIntervals ?? BACKOFF_INTERVALS;
     this.jitterRatio = options?.jitterRatio ?? JITTER_RATIO;
+    this.eventTypes = options?.eventTypes ?? [];
     this.connect();
   }
 
@@ -84,6 +87,19 @@ export class ReconnectingEventSource {
         this.handleServicePausing(me.data);
       }
     });
+
+    for (const type of this.eventTypes) {
+      if (type === 'service_pausing') continue;
+      this.es.addEventListener(type, (e: Event) => {
+        const me = e as MessageEvent;
+        try {
+          const data = JSON.parse(me.data);
+          this.emit('message', data);
+        } catch {
+          this.emit('message', me.data);
+        }
+      });
+    }
 
     this.es.onerror = () => {
       this.es?.close();
@@ -138,8 +154,8 @@ export class ReconnectingEventSource {
   }
 
   private async scanPorts(): Promise<void> {
-    const urlObj = new URL(this.url);
-    const currentPort = parseInt(urlObj.port || '80');
+    const urlObj = new URL(this.url, window.location.origin);
+    const currentPort = parseInt(urlObj.port || (window.location.port || '80'));
     const candidatePorts = DEFAULT_PORTS.filter(p => p !== currentPort);
 
     const results = await Promise.all(
