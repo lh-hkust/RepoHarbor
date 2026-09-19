@@ -19,6 +19,16 @@ struct UnhealthyResponse {
 }
 
 pub async fn health_check(State(state): State<Arc<AppState>>) -> Response {
+    if state.shutdown_flag.load(std::sync::atomic::Ordering::SeqCst) {
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(UnhealthyResponse {
+                status: "shutting down",
+                error: "server is shutting down",
+            }),
+        )
+            .into_response();
+    }
     match state.settings_repo.get_all().await {
         Ok(_) => (
             StatusCode::OK,

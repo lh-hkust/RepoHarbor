@@ -3,7 +3,7 @@ cd /d "%~dp0"
 echo.
 echo  RepoHarbor is starting...
 echo  Open http://localhost:8427 in your browser.
-echo  Press Ctrl+C to stop the server.
+echo  Close this window will NOT stop the service.
+echo  Use the tray icon to quit.
 echo.
-repoharbor-server.exe
-pause
+start "" repoharbor-server.exe

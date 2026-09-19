@@ -1,0 +1,18 @@
+{
+  "kind": "builder-handoff",
+  "summary": "Implemented sync-item-sidebar-entry change: added sidebar navigation entry for Sync Items with g i keyboard shortcut, created SyncItemManagementView with repository filter and loading/error/empty states, extracted useSyncItemOperations Hook (~360 lines) from RepositoryView to share sync item operations logic across both views, updated ConfigContext with allSyncItems dual-data-source and cross-view refresh protocol, added i18n keys for en and zh-CN, updated ShortcutsHelpDialog and RootRedirect. RepositoryView refactored from 1064 to 781 lines using the shared Hook.",
+  "addressed_acceptance_ids": ["A1", "A2", "A3", "A4", "A5", "A6"],
+  "checks": [
+    {
+      "name": "frontend-build",
+      "result": "passed",
+      "note": "tsc + vite build succeeded with zero errors, 12259 modules transformed"
+    },
+    {
+      "name": "frontend-tests",
+      "result": "passed",
+      "note": "vitest run: 12 test files, 80 tests passed, 0 failed"
+    }
+  ],
+  "known_limits": []
+}

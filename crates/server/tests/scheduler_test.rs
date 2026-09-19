@@ -169,6 +169,7 @@ async fn test_scheduler_tick_cleanup_error_leaves_last_log_cleanup_unchanged() {
         task_manager,
         dock_migration_locks,
         shutdown_flag: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        is_paused: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         last_log_cleanup: Arc::new(std::sync::Mutex::new(None)),
         quota_tracker: repoharbor_core::quota::QuotaTracker::new(),
         platform_quota: repoharbor_core::quota::PlatformQuotaTracker::new(),
