@@ -874,6 +874,14 @@ export const translations = {
     allRepositories: 'All repositories',
     syncItemsEmptyHint: 'No sync items yet. Add some from a repository drawer.',
     allSyncItemsLoadError: 'Failed to load sync items',
+
+    // SSE reconnection
+    reconnecting: 'Reconnecting...',
+    serviceUnavailable: 'Service unavailable. Please check if the service is running.',
+    servicePaused: 'Service is paused. Waiting for resume...',
+    retryNow: 'Retry Now',
+    taskStatusTimeout: 'Task status query timed out. The service may have stopped.',
+    taskInterrupted: 'Task was interrupted. The service may have restarted.',
   },
 
   zh: {
@@ -1749,6 +1757,14 @@ export const translations = {
     allRepositories: '所有仓库',
     syncItemsEmptyHint: '暂无同步项，请在仓库抽屉中添加。',
     allSyncItemsLoadError: '加载同步项失败',
+
+    // SSE 重连
+    reconnecting: '正在重新连接...',
+    serviceUnavailable: '服务不可用，请检查服务是否运行',
+    servicePaused: '服务暂停中，等待恢复...',
+    retryNow: '立即重试',
+    taskStatusTimeout: '任务状态获取超时，服务可能已停止',
+    taskInterrupted: '任务被中断，服务可能已重启',
   },
 } as const;
 
