@@ -27,5 +27,6 @@ COPY --from=rust-builder /app/target/release/repoharbor-server ./
 RUN mkdir -p /data/repoharbor && chown -R repoharbor:repoharbor /data /app
 USER repoharbor
 ENV REPOHARBOR_DATA_DIR=/data/repoharbor
+ENV RUST_LOG=repoharbor_server=info,tower_http=info
 EXPOSE 8427
 CMD ["./repoharbor-server"]

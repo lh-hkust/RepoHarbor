@@ -16,6 +16,7 @@ import {
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
 import type { DirEntry } from '../domain';
+import { logger } from '../utils/logger';
 
 export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: string) => void; onClose: () => void }) {
   const { t } = useConfig();
@@ -39,7 +40,7 @@ export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: stri
       const res = await api.systemCanonical(p);
       return res.path;
     } catch (e) {
-      console.error('path canonicalization failed:', e);
+      logger.warn('folder picker: path canonicalization failed:', e);
       return normalizePath(p);
     }
   };
@@ -51,7 +52,7 @@ export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: stri
       await api.systemBrowse(root);
       return true;
     } catch (e) {
-      console.error('drive existence check failed:', e);
+      logger.warn('folder picker: drive existence check failed:', e);
       return false;
     }
   };
@@ -66,7 +67,7 @@ export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: stri
       setNotExist(false);
       setDriveNotExist(false);
     } catch (e) {
-      console.error('directory load failed:', e);
+      logger.warn('folder picker: directory load failed:', e);
       const driveOk = await checkDriveExists(p);
       setNotExist(driveOk);
       setDriveNotExist(!driveOk);
@@ -97,7 +98,7 @@ export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: stri
       onSelect(canonical);
       onClose();
     } catch (e) {
-      console.error('folder select failed:', e);
+      logger.warn('folder picker: folder select failed:', e);
       const driveOk = await checkDriveExists(path);
       setNotExist(driveOk);
       setDriveNotExist(!driveOk);

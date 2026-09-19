@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect, useMemo, useCallback, ReactNode } from 'react';
 import { api } from '../api';
+import { logger } from '../utils/logger';
 import type { DockListItem, RepositoryListItem, SyncItem, SyncTask, Settings, SchedulerStatus } from '../domain';
 import type { Lang, TranslationKey } from '../i18n';
 import { getTranslator } from '../i18n';
@@ -115,7 +116,7 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
   const setLang = useCallback((l: Lang) => {
     setLangState(l);
     localStorage.setItem('lang', l);
-    api.updateSettings({ language: l }).catch((e) => { console.error('language update failed:', e); });
+    api.updateSettings({ language: l }).catch((e) => { logger.warn('config: language update failed:', e); });
   }, []);
 
   useEffect(() => {

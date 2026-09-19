@@ -159,7 +159,7 @@ pub async fn update_dock(
             for item in &items {
                 if let Some(task_id) = task_mgr.get_running_task_id_for_item(&item.id).await {
                     if let Err(e) = task_mgr.cancel(&task_id).await {
-                        tracing::warn!(task_id, error = %e, "failed to cancel running task when disabling dock scheduler");
+                        tracing::warn!(task_id = %task_id, dock_id = %id, error = %e, "docks: failed to cancel running task");
                     }
                 }
             }
@@ -322,11 +322,11 @@ pub async fn update_dock(
                 match std::fs::rename(&target.old_path, &target.new_path) {
                     Ok(()) => moved += 1,
                     Err(e) => {
-                        tracing::warn!(error = %e, ?target.old_path, ?target.new_path, "rename failed, trying copy_dir_recursive");
+                        tracing::warn!(error = %e, old_path = %target.old_path.display(), new_path = %target.new_path.display(), "docks: rename failed, trying copy_dir_recursive");
                         match paths::copy_dir_recursive(&target.old_path, &target.new_path) {
                             Ok(()) => {
                                 if let Err(e2) = std::fs::remove_dir_all(&target.old_path) {
-                                    tracing::warn!(error = %e2, ?target.old_path, "failed to remove source after copy");
+                                    tracing::warn!(error = %e2, old_path = %target.old_path.display(), "docks: failed to remove source after copy");
                                 }
                                 moved += 1;
                             }
@@ -365,7 +365,7 @@ pub async fn update_dock(
         let sizes = state.sync_item_repo.get_dock_sizes().await?;
         let total_size = *sizes.get(&id).unwrap_or(&0);
         if let Err(e) = state.dock_repo.update_path_size(&id, total_size, 0).await {
-            tracing::warn!("Failed to update path_size for dock {}: {e}", id);
+            tracing::warn!(dock_id = %id, error = %e, "docks: failed to update path_size");
         }
     }
 
@@ -602,7 +602,9 @@ pub async fn delete_dock(
             };
             let item_path = paths::resolve_dest_path(&dock, repo, item);
             if item_path.exists() {
-                let _ = std::fs::remove_dir_all(&item_path);
+                if let Err(e) = std::fs::remove_dir_all(&item_path) {
+                    tracing::warn!(dock_id = %id, item_id = %item.id, error = %e, "docks: failed to delete item files");
+                }
             }
         }
 
@@ -612,7 +614,9 @@ pub async fn delete_dock(
                 .map(|mut it| it.next().is_none())
                 .unwrap_or(false);
             if is_empty {
-                let _ = std::fs::remove_dir_all(root);
+                if let Err(e) = std::fs::remove_dir_all(root) {
+                    tracing::warn!(dock_id = %id, error = %e, "docks: failed to delete empty root");
+                }
             }
         }
     }
