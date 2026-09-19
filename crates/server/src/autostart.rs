@@ -5,7 +5,7 @@ pub fn enable_autostart(exe_path: &str) -> Result<(), Box<dyn std::error::Error>
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
     let run = hkcu.open_subkey_with_flags(
         r"Software\Microsoft\Windows\CurrentVersion\Run",
-        KEY_SET_VALUE,
+        KEY_SET_VALUE | KEY_QUERY_VALUE,
     )?;
     run.set_value("RepoHarbor", &exe_path)?;
     Ok(())
@@ -18,9 +18,11 @@ pub fn disable_autostart() -> Result<(), Box<dyn std::error::Error>> {
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
     let run = hkcu.open_subkey_with_flags(
         r"Software\Microsoft\Windows\CurrentVersion\Run",
-        KEY_SET_VALUE,
+        KEY_SET_VALUE | KEY_QUERY_VALUE,
     )?;
-    let _ = run.delete_value("RepoHarbor");
+    if run.get_value::<String, _>("RepoHarbor").is_ok() {
+        run.delete_value("RepoHarbor")?;
+    }
     Ok(())
 }
 

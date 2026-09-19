@@ -37,6 +37,13 @@ fn bind_available_port(start: u16) -> Option<(tokio::net::TcpListener, u16)> {
     })
 }
 
+fn resolve_tick_secs(settings: &repoharbor_core::models::Settings) -> u64 {
+    match settings.scheduler_interval_secs {
+        Some(v) if v > 0 => v as u64,
+        _ => 60,
+    }
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     std::panic::set_hook(Box::new(|panic_info| {
@@ -130,8 +137,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let sched_state = state.clone();
     let sched_shutdown = shutdown_flag.clone();
     let sched_tray_tx = tray_cmd_tx.clone();
+    let tick_secs = {
+        let settings = sched_state
+            .settings
+            .read()
+            .unwrap_or_else(|e| e.into_inner());
+        resolve_tick_secs(&settings)
+    };
     tokio::spawn(async move {
-        let mut interval = tokio::time::interval(Duration::from_secs(60));
+        let mut interval = tokio::time::interval(Duration::from_secs(tick_secs));
         loop {
             interval.tick().await;
             if sched_shutdown.load(Ordering::SeqCst) {
@@ -315,5 +329,36 @@ mod tests {
         assert!(result.is_some());
         let (_, bound_port) = result.unwrap();
         assert_ne!(bound_port, port);
+    }
+
+    #[test]
+    fn test_resolve_tick_secs_none_falls_back_60() {
+        let settings =
+            repoharbor_core::models::Settings::from_map(&std::collections::HashMap::new());
+        assert_eq!(resolve_tick_secs(&settings), 60);
+    }
+
+    #[test]
+    fn test_resolve_tick_secs_zero_falls_back_60() {
+        let mut map = std::collections::HashMap::new();
+        map.insert("scheduler_interval_secs".to_string(), "0".to_string());
+        let settings = repoharbor_core::models::Settings::from_map(&map);
+        assert_eq!(resolve_tick_secs(&settings), 60);
+    }
+
+    #[test]
+    fn test_resolve_tick_secs_30_returns_30() {
+        let mut map = std::collections::HashMap::new();
+        map.insert("scheduler_interval_secs".to_string(), "30".to_string());
+        let settings = repoharbor_core::models::Settings::from_map(&map);
+        assert_eq!(resolve_tick_secs(&settings), 30);
+    }
+
+    #[test]
+    fn test_resolve_tick_secs_120_returns_120() {
+        let mut map = std::collections::HashMap::new();
+        map.insert("scheduler_interval_secs".to_string(), "120".to_string());
+        let settings = repoharbor_core::models::Settings::from_map(&map);
+        assert_eq!(resolve_tick_secs(&settings), 120);
     }
 }
