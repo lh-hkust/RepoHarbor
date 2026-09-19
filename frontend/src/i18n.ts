@@ -863,6 +863,13 @@ export const translations = {
     showFilters: 'Show Filters',
     lastCommit: 'Last Commit',
     latestRelease: 'Latest Release',
+
+    // SSE reconnection
+    reconnecting: 'Reconnecting...',
+    serviceUnavailable: 'Service unavailable. Please check if the service is running.',
+    retryNow: 'Retry Now',
+    taskStatusTimeout: 'Task status query timed out. The service may have stopped.',
+    taskInterrupted: 'Task was interrupted. The service may have restarted.',
   },
 
   zh: {
@@ -1727,6 +1734,13 @@ export const translations = {
     showFilters: '展开筛选',
     lastCommit: '最新提交',
     latestRelease: '最新发布',
+
+    // SSE 重连
+    reconnecting: '正在重新连接...',
+    serviceUnavailable: '服务不可用，请检查服务是否运行',
+    retryNow: '立即重试',
+    taskStatusTimeout: '任务状态获取超时，服务可能已停止',
+    taskInterrupted: '任务被中断，服务可能已重启',
   },
 } as const;
 
