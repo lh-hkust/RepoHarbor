@@ -1,9 +1,10 @@
-import { useState, useMemo, useEffect, useCallback } from 'react';
+import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Box, Typography, Button, IconButton, Chip, Dialog, DialogTitle, DialogContent, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Drawer, Tabs, Tab, CircularProgress, FormControl, InputLabel, Select, MenuItem, TextField, Divider } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import { useConfig } from '../context/ConfigContext';
+import { useNotifications } from '../context/NotificationContext';
 import { api } from '../api';
 import type { RepositoryListItem, RepositoryDetail, SyncTask } from '../domain';
 import { RepositoryModal } from './RepositoryModal';
@@ -21,6 +22,8 @@ import { useSyncItemOperations } from '../hooks/useSyncItemOperations';
 
 export function RepositoryView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void }) {
   const { t, repositories, syncItems, selectedRepo, setSelectedRepo, selectedSyncItem, setSelectedSyncItem, refreshSyncItems, refreshAllSyncItems, refreshRepositories, updateSyncItemState, docks } = useConfig();
+  const { registerActiveTask, unregisterActiveTask, acquirePollSlot, releasePollSlot } = useNotifications();
+  const pollIntervalRef = useRef<Map<string, ReturnType<typeof setInterval>>>(new Map());
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDock, setSelectedDock] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState<'name' | 'dock' | 'status' | 'size'>('size');
@@ -51,7 +54,69 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
     updateSyncItemState,
     t,
     docks,
+    registerActiveTask,
+    unregisterActiveTask,
   });
+
+  const startRestPolling = (itemId: string, taskId: string) => {
+    const existing = pollIntervalRef.current.get(itemId);
+    if (existing) clearInterval(existing);
+
+    if (!acquirePollSlot()) return;
+
+    let pollCount = 0;
+    const MAX_POLLS = 100;
+    const TERMINAL_STATES = ['success', 'failed', 'cancelled', 'interrupted'];
+
+    const interval = setInterval(async () => {
+      pollCount++;
+      if (pollCount >= MAX_POLLS) {
+        clearInterval(interval);
+        pollIntervalRef.current.delete(itemId);
+        releasePollSlot();
+        ops.setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+        ops.setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+        unregisterActiveTask(itemId);
+        onToast({ message: t('taskStatusTimeout'), type: 'error' });
+        return;
+      }
+      try {
+        const status = await api.getTaskStatus(taskId);
+        if (TERMINAL_STATES.includes(status.state)) {
+          clearInterval(interval);
+          pollIntervalRef.current.delete(itemId);
+          releasePollSlot();
+          ops.setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+          ops.setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+          unregisterActiveTask(itemId);
+          if (selectedRepo) refreshSyncItems(selectedRepo);
+          refreshRepositories();
+          if (status.state === 'success') {
+            onToast({ message: t('syncCompleted'), type: 'success' });
+          } else {
+            onToast({ message: `${t('syncFailed')}: ${status.state}`, type: 'error' });
+          }
+        }
+      } catch (e: any) {
+        if (e.message?.includes('404') || e.status === 404) {
+          clearInterval(interval);
+          pollIntervalRef.current.delete(itemId);
+          releasePollSlot();
+          ops.setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+          ops.setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+          unregisterActiveTask(itemId);
+          onToast({ message: t('taskInterrupted'), type: 'error' });
+        }
+      }
+    }, 3000);
+    pollIntervalRef.current.set(itemId, interval);
+  };
+
+  useEffect(() => {
+    return () => {
+      pollIntervalRef.current.forEach(interval => clearInterval(interval));
+    };
+  }, []);
 
   useEffect(() => {
     if (!selectedRepo) {
@@ -185,6 +250,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
             updateSyncItemState(item.id, 'syncing');
             ops.eventSourceRefs.current.get(item.id)?.close();
             ops.setActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, result.task_id); return m; });
+            registerActiveTask(item.id, result.task_id);
 
             const es = api.subscribeTaskEvents(result.task_id, (event) => {
               if (event.type === 'phase_change') {
@@ -193,16 +259,19 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                 ops.eventSourceRefs.current.get(item.id)?.close();
                 ops.eventSourceRefs.current.delete(item.id);
                 ops.setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; });
+                unregisterActiveTask(item.id);
                 ops.setTaskProgress(prev => { const m = new Map(prev); m.delete(item.id); return m; });
 
                 if (event.preview_id) {
                   api.execute(event.preview_id).then(execResult => {
                     ops.setActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, execResult.task_id); return m; });
+                    registerActiveTask(item.id, execResult.task_id);
                     const execEs = api.subscribeTaskEvents(execResult.task_id, (execEvent) => {
                       if (execEvent.type === 'task_completed') {
                         ops.eventSourceRefs.current.get(item.id)?.close();
                         ops.eventSourceRefs.current.delete(item.id);
                         ops.setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; });
+                        unregisterActiveTask(item.id);
                         refreshRepositories();
                         if (selectedRepo) refreshSyncItems(selectedRepo);
 
@@ -216,9 +285,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                       if (!ops.eventSourceRefs.current.has(item.id)) return;
                       ops.eventSourceRefs.current.get(item.id)?.close();
                       ops.eventSourceRefs.current.delete(item.id);
-                      ops.setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; });
-                      updateSyncItemState(item.id, 'idle');
-                      onToast({ message: t('syncFailed'), type: 'error' });
+                      startRestPolling(item.id, execResult.task_id);
                     });
                     ops.eventSourceRefs.current.set(item.id, execEs);
                   }).catch(() => {
@@ -239,9 +306,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
               if (!ops.eventSourceRefs.current.has(item.id)) return;
               ops.eventSourceRefs.current.get(item.id)?.close();
               ops.eventSourceRefs.current.delete(item.id);
-              ops.setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; });
-              updateSyncItemState(item.id, 'idle');
-              onToast({ message: t('syncFailed'), type: 'error' });
+              startRestPolling(item.id, result.task_id);
             });
             ops.eventSourceRefs.current.set(item.id, es);
           });
@@ -274,6 +339,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
               ops.eventSourceRefs.current.get(itemId)?.close();
               ops.eventSourceRefs.current.delete(itemId);
               ops.setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+              unregisterActiveTask(itemId);
               ops.setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
               updateSyncItemState(itemId, 'idle');
             })

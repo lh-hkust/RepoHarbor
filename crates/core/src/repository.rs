@@ -150,6 +150,7 @@ pub trait SyncTaskRepository: Send + Sync {
     async fn count_by_item(&self, item_id: &str) -> Result<i64, DbError>;
     async fn count_by_dock(&self, dock_id: &str) -> Result<i64, DbError>;
     async fn list_recent(&self, limit: u64) -> Result<Vec<SyncTask>, DbError>;
+    async fn get_by_id(&self, task_id: &str) -> Result<Option<SyncTask>, DbError>;
 }
 
 #[async_trait]

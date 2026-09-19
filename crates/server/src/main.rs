@@ -73,8 +73,8 @@ async fn wait_for_unix_signal(shutdown_flag: Arc<AtomicBool>) {
 
 #[cfg(all(target_os = "windows", not(feature = "headless")))]
 fn check_single_instance() -> bool {
-    use windows_sys::Win32::System::Threading::CreateMutexW;
     use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
+    use windows_sys::Win32::System::Threading::CreateMutexW;
 
     fn wide_str(s: &str) -> Vec<u16> {
         s.encode_utf16().chain(std::iter::once(0)).collect()
@@ -95,7 +95,9 @@ fn check_single_instance() -> bool {
 }
 
 #[cfg(all(not(target_os = "windows"), not(feature = "headless")))]
-fn check_single_instance() -> bool { true }
+fn check_single_instance() -> bool {
+    true
+}
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -253,7 +255,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(all(unix, feature = "headless"))]
     {
         let shutdown_clone = shutdown_flag.clone();
-        tokio::spawn(async move { wait_for_unix_signal(shutdown_clone).await; });
+        tokio::spawn(async move {
+            wait_for_unix_signal(shutdown_clone).await;
+        });
     }
     #[cfg(not(all(unix, feature = "headless")))]
     {
@@ -302,7 +306,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let snapshot_shutdown = shutdown_flag.clone();
     let snapshot_is_paused = is_paused.clone();
     tokio::spawn(async move {
-        repoharbor_server::snapshot::spawn_snapshot_task(snapshot_state, snapshot_shutdown, snapshot_is_paused).await;
+        repoharbor_server::snapshot::spawn_snapshot_task(
+            snapshot_state,
+            snapshot_shutdown,
+            snapshot_is_paused,
+        )
+        .await;
     });
 
     let stats_cache_state = state.clone();
