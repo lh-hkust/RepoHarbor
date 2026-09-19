@@ -3,27 +3,39 @@ use std::path::{Path, PathBuf};
 #[derive(Debug)]
 pub enum TrayCommand {
     UpdateStatus(ServiceStatus),
+    UpdateTooltip(String),
+    UpdatePort(u16),
     Shutdown,
 }
 
 #[derive(Debug)]
 pub enum TrayAction {
     OpenBrowser,
+    OpenDesktop,
+    Pause,
+    Resume,
+    Settings,
     Restart,
-    Stop,
+    Quit,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ServiceStatus {
     Idle,
     Syncing,
+    Pausing,
+    Paused,
+    Resuming,
     Error,
 }
 
 pub fn status_to_icon_path(status: ServiceStatus, icon_dir: &Path) -> PathBuf {
     let filename = match status {
         ServiceStatus::Idle => "repoharbor.ico",
-        ServiceStatus::Syncing => "repoharbor-syncing.ico",
+        ServiceStatus::Syncing | ServiceStatus::Pausing | ServiceStatus::Resuming => {
+            "repoharbor-syncing.ico"
+        }
+        ServiceStatus::Paused => "repoharbor-paused.ico",
         ServiceStatus::Error => "repoharbor-error.ico",
     };
     icon_dir.join(filename)
@@ -53,16 +65,54 @@ use std::time::Duration;
 #[cfg(not(feature = "headless"))]
 use tokio::sync::mpsc;
 #[cfg(not(feature = "headless"))]
-use tray_icon::menu::{Menu, MenuEvent, MenuItem};
+use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 #[cfg(not(feature = "headless"))]
 use tray_icon::TrayIconBuilder;
 #[cfg(not(feature = "headless"))]
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 #[cfg(not(feature = "headless"))]
+fn status_to_tooltip(status: ServiceStatus, port: u16) -> String {
+    let status_text = match status {
+        ServiceStatus::Idle => "运行中",
+        ServiceStatus::Syncing => "同步中",
+        ServiceStatus::Pausing => "暂停中",
+        ServiceStatus::Paused => "已暂停",
+        ServiceStatus::Resuming => "恢复中",
+        ServiceStatus::Error => "错误",
+    };
+    format!("RepoHarbor — {} — localhost:{}", status_text, port)
+}
+
+#[cfg(not(feature = "headless"))]
+fn status_to_status_line(status: ServiceStatus, port: u16) -> String {
+    let status_text = match status {
+        ServiceStatus::Idle => "运行中",
+        ServiceStatus::Syncing => "同步中",
+        ServiceStatus::Pausing => "暂停中",
+        ServiceStatus::Paused => "已暂停",
+        ServiceStatus::Resuming => "恢复中",
+        ServiceStatus::Error => "错误",
+    };
+    format!("状态: {} — localhost:{}", status_text, port)
+}
+
+#[cfg(not(feature = "headless"))]
+fn status_to_pause_resume_text(status: ServiceStatus) -> (&'static str, bool) {
+    match status {
+        ServiceStatus::Paused => ("恢复服务", true),
+        ServiceStatus::Idle | ServiceStatus::Syncing => ("暂停服务", true),
+        ServiceStatus::Pausing => ("暂停中...", false),
+        ServiceStatus::Resuming => ("恢复中...", false),
+        ServiceStatus::Error => ("暂停服务", false),
+    }
+}
+
+#[cfg(not(feature = "headless"))]
 #[cfg(target_os = "windows")]
 pub fn spawn_tray_thread(
     icon_dir: &Path,
+    initial_port: u16,
 ) -> Result<(mpsc::Sender<TrayCommand>, mpsc::Receiver<TrayAction>), Box<dyn std::error::Error>> {
     let (cmd_tx, mut cmd_rx) = mpsc::channel::<TrayCommand>(8);
     let (action_tx, action_rx) = mpsc::channel::<TrayAction>(8);
@@ -72,20 +122,42 @@ pub fn spawn_tray_thread(
 
     std::thread::spawn(move || {
         let menu = Menu::new();
+
+        let status_item = MenuItem::new(
+            status_to_status_line(ServiceStatus::Idle, initial_port),
+            false,
+            None,
+        );
         let open_item = MenuItem::new("打开 RepoHarbor", true, None);
+        let open_desktop_item = MenuItem::new("打开桌面版", false, None);
+        let pause_resume_item = MenuItem::new("暂停服务", true, None);
+        let settings_item = MenuItem::new("运行时参数设置", true, None);
         let restart_item = MenuItem::new("重启服务", true, None);
-        let stop_item = MenuItem::new("停止服务", true, None);
+        let quit_item = MenuItem::new("退出程序", true, None);
+
+        let _ = menu.append(&status_item);
+        let _ = menu.append(&PredefinedMenuItem::separator());
         let _ = menu.append(&open_item);
+        let _ = menu.append(&open_desktop_item);
+        let _ = menu.append(&PredefinedMenuItem::separator());
+        let _ = menu.append(&pause_resume_item);
+        let _ = menu.append(&PredefinedMenuItem::separator());
+        let _ = menu.append(&settings_item);
+        let _ = menu.append(&PredefinedMenuItem::separator());
         let _ = menu.append(&restart_item);
-        let _ = menu.append(&stop_item);
+        let _ = menu.append(&quit_item);
 
         let open_id = open_item.id().clone();
+        let open_desktop_id = open_desktop_item.id().clone();
+        let pause_resume_id = pause_resume_item.id().clone();
+        let settings_id = settings_item.id().clone();
         let restart_id = restart_item.id().clone();
-        let stop_id = stop_item.id().clone();
+        let quit_id = quit_item.id().clone();
 
+        let initial_tooltip = status_to_tooltip(ServiceStatus::Idle, initial_port);
         let tray = match TrayIconBuilder::new()
             .with_menu(Box::new(menu))
-            .with_tooltip("RepoHarbor")
+            .with_tooltip(&initial_tooltip)
             .with_icon(idle_icon)
             .build()
         {
@@ -96,11 +168,18 @@ pub fn spawn_tray_thread(
             }
         };
 
+        let mut current_status = ServiceStatus::Idle;
+        let mut current_port = initial_port;
+
         let mut msg: MSG = unsafe { std::mem::zeroed() };
         let event_receiver = MenuEvent::receiver();
 
         loop {
             while unsafe { PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_REMOVE) } != 0 {
+                if msg.message == WM_ENDSESSION && msg.wParam != 0 {
+                    let _ = action_tx.try_send(TrayAction::Quit);
+                    continue;
+                }
                 unsafe {
                     TranslateMessage(&msg);
                     DispatchMessageW(&msg);
@@ -109,11 +188,22 @@ pub fn spawn_tray_thread(
 
             if let Ok(event) = event_receiver.try_recv() {
                 if event.id == open_id {
-                    let _ = action_tx.blocking_send(TrayAction::OpenBrowser);
+                    let _ = action_tx.try_send(TrayAction::OpenBrowser);
+                } else if event.id == open_desktop_id {
+                    let _ = action_tx.try_send(TrayAction::OpenDesktop);
+                } else if event.id == pause_resume_id {
+                    let action = if current_status == ServiceStatus::Paused {
+                        TrayAction::Resume
+                    } else {
+                        TrayAction::Pause
+                    };
+                    let _ = action_tx.try_send(action);
+                } else if event.id == settings_id {
+                    let _ = action_tx.try_send(TrayAction::Settings);
                 } else if event.id == restart_id {
-                    let _ = action_tx.blocking_send(TrayAction::Restart);
-                } else if event.id == stop_id {
-                    let _ = action_tx.blocking_send(TrayAction::Stop);
+                    let _ = action_tx.try_send(TrayAction::Restart);
+                } else if event.id == quit_id {
+                    let _ = action_tx.try_send(TrayAction::Quit);
                 }
             }
 
@@ -124,6 +214,27 @@ pub fn spawn_tray_thread(
                         if let Ok(icon) = load_icon(&icon_path) {
                             let _ = tray.set_icon(Some(icon));
                         }
+
+                        let (pause_text, pause_enabled) = status_to_pause_resume_text(status);
+                        pause_resume_item.set_text(pause_text);
+                        pause_resume_item.set_enabled(pause_enabled);
+
+                        let settings_enabled =
+                            !matches!(status, ServiceStatus::Pausing | ServiceStatus::Paused);
+                        settings_item.set_enabled(settings_enabled);
+
+                        status_item.set_text(status_to_status_line(status, current_port));
+                        let _ = tray.set_tooltip(Some(&status_to_tooltip(status, current_port)));
+
+                        current_status = status;
+                    }
+                    TrayCommand::UpdateTooltip(text) => {
+                        let _ = tray.set_tooltip(Some(&text));
+                    }
+                    TrayCommand::UpdatePort(port) => {
+                        current_port = port;
+                        status_item.set_text(status_to_status_line(current_status, port));
+                        let _ = tray.set_tooltip(Some(&status_to_tooltip(current_status, port)));
                     }
                     TrayCommand::Shutdown => break,
                 }
@@ -140,6 +251,7 @@ pub fn spawn_tray_thread(
 #[cfg(not(target_os = "windows"))]
 pub fn spawn_tray_thread(
     _icon_dir: &Path,
+    _initial_port: u16,
 ) -> Result<(mpsc::Sender<TrayCommand>, mpsc::Receiver<TrayAction>), Box<dyn std::error::Error>> {
     let (cmd_tx, _) = mpsc::channel::<TrayCommand>(1);
     let (_, action_rx) = mpsc::channel::<TrayAction>(1);
@@ -173,6 +285,27 @@ mod tests {
         let dir = PathBuf::from("C:\\app");
         let path = status_to_icon_path(ServiceStatus::Error, &dir);
         assert_eq!(path, PathBuf::from("C:\\app\\repoharbor-error.ico"));
+    }
+
+    #[test]
+    fn test_status_to_icon_path_pausing() {
+        let dir = PathBuf::from("C:\\app");
+        let path = status_to_icon_path(ServiceStatus::Pausing, &dir);
+        assert_eq!(path, PathBuf::from("C:\\app\\repoharbor-syncing.ico"));
+    }
+
+    #[test]
+    fn test_status_to_icon_path_paused() {
+        let dir = PathBuf::from("C:\\app");
+        let path = status_to_icon_path(ServiceStatus::Paused, &dir);
+        assert_eq!(path, PathBuf::from("C:\\app\\repoharbor-paused.ico"));
+    }
+
+    #[test]
+    fn test_status_to_icon_path_resuming() {
+        let dir = PathBuf::from("C:\\app");
+        let path = status_to_icon_path(ServiceStatus::Resuming, &dir);
+        assert_eq!(path, PathBuf::from("C:\\app\\repoharbor-syncing.ico"));
     }
 
     #[tokio::test]
