@@ -2,6 +2,7 @@
 change: background-silent-tray
 design-doc: docs/superpowers/specs/2026-09-18-background-silent-tray-design.md
 base-ref: dc40984a8c2db269d95daf979a162c3bebc59c5a
+archived-with: 2026-09-19-background-silent-tray
 ---
 
 # 后台静默运行与系统托盘增强 — 实施计划
