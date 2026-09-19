@@ -80,15 +80,16 @@
 
 ### Modified Capabilities
 
-- `runtime-settings`: 全面增强 — 死设置接线修补、GET 脱敏（settings-dead-ux）、PUT 保护（settings-dead-ux）、后端校验、加载状态、术语统一、主题/语言闪烁修复、重启流程、设置搜索、凭据加密
+- `runtime-settings`: 全面增强 — 死设置接线修补、GET 脱敏（settings-dead-ux）、PUT 保护（settings-dead-ux）、后端校验、加载状态、术语统一、主题/语言闪烁修复、重启流程、设置搜索、凭据加密、平台限制置灰
 
 ## Impact
 
-- **前端**：`SettingsView.tsx`（置灰 + Chip + 加载状态 + 搜索 + 校验；当前单全局 `saving` boolean 需拆分为各操作独立 loading）、`ConfigContext.tsx`（同步初始化）、`ColorModeContext.tsx`（合并到 ConfigContext）、`Sidebar.tsx`（三态语言）、`i18n.ts`（术语统一 + 新键）
-- **后端**：`crates/server/src/settings.rs`（脱敏 + 校验 + 空字段保护）、`crates/server/src/scheduler_loop.rs`（缓存清理 + 超时）、`crates/server/src/config.rs`（配置读取）、`crates/server/src/autostart.rs`（自启动平台检测）、`crates/core/src/sync.rs`（git_path + 超时包裹）、`crates/server/src/state.rs`（max_concurrent）、`crates/core/src/task_manager.rs`（重试逻辑扩展到 sync worker + 磁盘检查移出 GitHub 块）
+- **前端**：`SettingsView.tsx`（置灰 + Chip + 加载状态 + 搜索 + 校验；当前单全局 `saving` boolean 需拆分为各操作独立 loading）、`ConfigContext.tsx`（同步初始化）、`ColorModeContext.tsx`（合并到 ConfigContext）、`Sidebar.tsx`（Context 合并适配）、`i18n.ts`（术语统一 + 新键）
+  > SettingsView.tsx 在全部4个批次中均被修改。本批次负责：置灰 + Chip + 加载状态 + 搜索 + 校验区域。
+- **后端**：`crates/server/src/routes/settings.rs`（脱敏 + 校验 + 空字段保护）、`crates/server/src/scheduler_loop.rs`（缓存清理 + 超时）、`crates/core/src/config.rs`（配置读取 + from_map 校验）、`crates/server/src/routes/config.rs`（导出排除凭据）、`crates/server/src/autostart.rs`（自启动平台检测）、`crates/core/src/sync.rs`（git_path + 超时包裹）、`crates/server/src/state.rs`（max_concurrent）、`crates/core/src/task_manager.rs`（重试逻辑扩展到 sync worker + 磁盘检查移出 GitHub 块）、`crates/core/src/models.rs`（Settings struct + from_map 错误处理）
 - **新增**：`crates/core/src/utils.rs`（redact_credentials 公共函数，由 settings-dead-ux 创建）、密钥库抽象模块
-- **依赖**：`Cargo.toml` 添加 `keyring` crate（若 F8 不推迟）
-- **测试**：后端 settings API 测试、前端 SettingsView 测试、utils 单元测试
+- **依赖**：`Cargo.toml`（workspace）和 `crates/server/Cargo.toml` 添加 `keyring` crate（若 F8 不推迟）
+- **测试**：后端 settings API 测试（脱敏、空字段保护、数值范围校验）、前端 SettingsView 测试（置灰、加载状态、搜索）、utils 单元测试（redact_credentials 正则）、keyring 加密/解密 + Linux fallback 测试
 
 ## Dependencies
 
@@ -111,4 +112,4 @@
 
 ~17 人天（可5-6人并行，约6-7天完成）
 
-> 原估 ~22 人天已调整：移除8项已完成接线工作（-3天）、移除 SEC-004 重复计算（-0.5天）、增加2项修补工作（+1天）、增加 keyring 依赖和 Linux fallback 复杂度（+1.5天）
+> 原估 ~22 人天已调整：移除8项已完成接线工作（-3天）、移除 SEC-004 重复计算（-0.5天）、移除 settings-dead-ux 独立子变更工时（-4天，由子变更单独计算）、增加2项修补工作（+1天）、增加 keyring 依赖和 Linux fallback 复杂度（+1.5天）→ 22 - 3 - 0.5 - 4 + 1 + 1.5 = 17
