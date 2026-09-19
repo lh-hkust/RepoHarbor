@@ -519,3 +519,10 @@ export interface DashboardSummary {
   recent_tasks: { task_id: string; status: string; repo_name: string; executed_at: string }[];
   storage_summary: { total_size: number; per_platform: { platform: string; size: number; percentage: number }[] };
 }
+
+export interface TaskStatusResponse {
+  state: string;
+  phase: string | null;
+  current: number | null;
+  total: number | null;
+}
