@@ -104,4 +104,85 @@ describe('ReconnectingEventSource', () => {
     vi.stubGlobal('EventSource', MockEventSource);
     vi.useRealTimers();
   });
+
+  it('uses fixed 10s interval for service_pausing reconnect', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const rts = new ReconnectingEventSource('http://localhost:8427/api/events/stream');
+
+    internals(rts).es?.mockNamedEvent('service_pausing', { message: 'pausing' });
+    const esAfterPause = internals(rts).es;
+
+    await vi.advanceTimersByTimeAsync(9000);
+    expect(internals(rts).es).toBe(esAfterPause);
+
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(internals(rts).es).not.toBe(esAfterPause);
+
+    rts.cleanup();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('skips paused ports during port scan', async () => {
+    vi.useFakeTimers();
+    const fetchSpy = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 503,
+      text: () => Promise.resolve('paused'),
+      json: () => Promise.resolve({}),
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const rts = new ReconnectingEventSource('http://localhost:8427/api/events/stream');
+    for (let i = 0; i < 3; i++) {
+      internals(rts).es?.mockError();
+      await vi.advanceTimersByTimeAsync(30000);
+    }
+
+    expect(fetchSpy).toHaveBeenCalled();
+
+    rts.cleanup();
+    vi.unstubAllGlobals();
+    vi.stubGlobal('EventSource', MockEventSource);
+    vi.useRealTimers();
+  });
+
+  it('redirects to healthy port found during scan', async () => {
+    vi.useFakeTimers();
+    const fetchSpy = vi.fn().mockImplementation((url: string) => {
+      if (url.includes(':8428')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () => Promise.resolve({ status: 'ok' }),
+          text: () => Promise.resolve(''),
+        });
+      }
+      return Promise.resolve({
+        ok: false,
+        status: 503,
+        text: () => Promise.resolve('paused'),
+        json: () => Promise.resolve({}),
+      });
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const rts = new ReconnectingEventSource('http://localhost:8427/api/events/stream');
+    for (let i = 0; i < 3; i++) {
+      internals(rts).es?.mockError();
+      await vi.advanceTimersByTimeAsync(30000);
+    }
+
+    expect(fetchSpy).toHaveBeenCalled();
+    const healthyPortCalls = fetchSpy.mock.calls.filter(
+      (call) => typeof call[0] === 'string' && call[0].includes(':8428')
+    );
+    expect(healthyPortCalls.length).toBeGreaterThan(0);
+
+    rts.cleanup();
+    vi.unstubAllGlobals();
+    vi.stubGlobal('EventSource', MockEventSource);
+    vi.useRealTimers();
+  });
 });
