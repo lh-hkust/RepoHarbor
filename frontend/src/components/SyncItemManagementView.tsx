@@ -3,6 +3,7 @@ import { Box, Typography, Autocomplete, TextField, CircularProgress, Alert, Butt
 import PauseIcon from '@mui/icons-material/Pause';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import { useConfig } from '../context/ConfigContext';
+import { useNotifications } from '../context/NotificationContext';
 import { useSyncItemOperations } from '../hooks/useSyncItemOperations';
 import { api } from '../api';
 import { SyncItemTableRow } from './SyncItemTableRow';
@@ -15,6 +16,7 @@ import type { RepositoryListItem, DockListItem } from '../domain';
 
 export function SyncItemManagementView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void }) {
   const { t, allSyncItems, allSyncItemsLoading, allSyncItemsError, refreshAllSyncItems, repositories, docks, updateSyncItemState, selectedRepo, refreshSyncItems } = useConfig();
+  const { registerActiveTask, unregisterActiveTask } = useNotifications();
 
   const [filterRepoId, setFilterRepoId] = useState<string | null>(null);
   const [filterDockId, setFilterDockId] = useState<string | null>(null);
@@ -46,6 +48,8 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
     updateSyncItemState,
     t,
     docks,
+    registerActiveTask,
+    unregisterActiveTask,
   });
 
   const repoMap = useMemo(() => {
