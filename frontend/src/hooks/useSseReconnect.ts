@@ -10,7 +10,8 @@ export interface UseSseReconnectResult {
 
 export function useSseReconnect(
   url: string,
-  onMessage: (data: unknown) => void
+  onMessage: (data: unknown) => void,
+  eventTypes?: string[]
 ): UseSseReconnectResult {
   const [connectionState, setConnectionState] = useState<ConnectionState>('reconnecting');
   const onMessageRef = useRef(onMessage);
@@ -27,14 +28,14 @@ export function useSseReconnect(
       r.on('message', (data) => onMessageRef.current(data));
     };
 
-    const rts = new ReconnectingEventSource(url);
+    const rts = new ReconnectingEventSource(url, { eventTypes });
     rtsRef.current = rts;
     attachListeners(rts);
 
     const handleVisibility = () => {
       if (document.visibilityState === 'visible' && connectionStateRef.current === 'reconnecting') {
         rtsRef.current?.cleanup();
-        const newRts = new ReconnectingEventSource(url);
+        const newRts = new ReconnectingEventSource(url, { eventTypes });
         rtsRef.current = newRts;
         attachListeners(newRts);
       }
@@ -45,7 +46,7 @@ export function useSseReconnect(
       rtsRef.current?.cleanup();
       document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [url]);
+  }, [url, eventTypes]);
 
   return {
     connectionState,
