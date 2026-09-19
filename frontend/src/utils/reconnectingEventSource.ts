@@ -186,6 +186,9 @@ export class ReconnectingEventSource {
     const foundPort = results.find((r): r is number => r !== null);
     if (foundPort) {
       urlObj.port = String(foundPort);
+      urlObj.pathname = '/';
+      urlObj.search = '';
+      urlObj.hash = '';
       window.location.href = urlObj.toString();
     }
   }
