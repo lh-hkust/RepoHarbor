@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, useCallback, useEffect, useRef, type ReactNode } from 'react';
 import { api } from '../api';
 import { useSseReconnect, type ConnectionState } from '../hooks/useSseReconnect';
+import { logger } from '../utils/logger';
 
 export type NotificationType =
   | 'sync_started'
@@ -114,11 +115,11 @@ function loadFromStorage(): Notification[] {
     if (!Array.isArray(parsed)) return [];
     return parsed.slice(0, MAX_STORED);
   } catch (e) {
-    console.error('notification load from storage failed:', e);
+    logger.warn('notification: load from storage failed:', e);
     try {
       localStorage.removeItem(STORAGE_KEY);
     } catch (e2) {
-      console.error('notification storage cleanup failed:', e2);
+      logger.warn('notification: storage cleanup failed:', e2);
     }
     return [];
   }
@@ -129,7 +130,7 @@ function saveToStorage(notifications: Notification[]): void {
     const data = JSON.stringify(notifications.slice(0, MAX_STORED));
     localStorage.setItem(STORAGE_KEY, data);
   } catch (e) {
-    console.error('notification save to storage failed:', e);
+    logger.warn('notification: save to storage failed:', e);
   }
 }
 
@@ -140,11 +141,11 @@ function loadSettingsFromStorage(): NotificationSettings {
     const parsed = JSON.parse(raw);
     return { ...defaultSettings, ...parsed };
   } catch (e) {
-    console.error('notification settings load from storage failed:', e);
+    logger.warn('notification: settings load from storage failed:', e);
     try {
       localStorage.removeItem(SETTINGS_STORAGE_KEY);
     } catch (e2) {
-      console.error('notification settings storage cleanup failed:', e2);
+      logger.warn('notification: settings storage cleanup failed:', e2);
     }
     return defaultSettings;
   }
@@ -154,7 +155,7 @@ function saveSettingsToStorage(settings: NotificationSettings): void {
   try {
     localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
   } catch (e) {
-    console.error('notification settings save to storage failed:', e);
+    logger.warn('notification: settings save to storage failed:', e);
   }
 }
 
@@ -184,7 +185,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         showAuthEvents: s.notif_auth_events ?? storedSettings.showAuthEvents,
         emailDigest: s.notif_email_digest ?? storedSettings.emailDigest,
       });
-    }).catch((e) => { console.error('notification settings fetch failed:', e); });
+    }).catch((e) => { logger.warn('notification: settings fetch failed:', e); });
   }, []);
 
   useEffect(() => {
@@ -245,7 +246,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         notif_disk_warnings: notificationSettings.showDiskWarnings,
         notif_auth_events: notificationSettings.showAuthEvents,
         notif_email_digest: notificationSettings.emailDigest,
-      }).catch((e) => { console.error('notification settings update failed:', e); });
+      }).catch((e) => { logger.warn('notification: settings update failed:', e); });
     }, DEBOUNCE_MS);
     return () => {
       if (settingsSaveTimer.current) {
@@ -373,7 +374,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         }
       }
     } catch (e) {
-      console.error('SSE message parse failed:', e);
+      logger.error('notification: sse message parse failed:', e);
     }
   }, [createNotification]);
 

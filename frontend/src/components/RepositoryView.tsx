@@ -19,6 +19,7 @@ import { EmptyState } from './shared';
 import { InteractiveUrl } from './InteractiveUrl';
 import { formatSize } from '../utils/format';
 import { useSyncItemOperations } from '../hooks/useSyncItemOperations';
+import { logger } from '../utils/logger';
 
 export function RepositoryView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void }) {
   const { t, repositories, syncItems, selectedRepo, setSelectedRepo, selectedSyncItem, setSelectedSyncItem, refreshSyncItems, refreshAllSyncItems, refreshRepositories, updateSyncItemState, docks } = useConfig();
@@ -131,8 +132,11 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
       .then(res => {
         if (!cancelled) setTaskHistory(res.tasks);
       })
-      .catch(() => {
-        if (!cancelled) setTaskHistory([]);
+      .catch((e: unknown) => {
+        if (!cancelled) {
+          logger.error('repository: task history fetch failed:', e);
+          setTaskHistory([]);
+        }
       })
       .finally(() => {
         if (!cancelled) setTasksLoading(false);
@@ -141,8 +145,11 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
       .then(detail => {
         if (!cancelled) setRepoDetail(detail);
       })
-      .catch(() => {
-        if (!cancelled) setRepoDetail(null);
+      .catch((e: unknown) => {
+        if (!cancelled) {
+          logger.error('repository: repo detail fetch failed:', e);
+          setRepoDetail(null);
+        }
       });
     return () => { cancelled = true; };
   }, [selectedRepo]);

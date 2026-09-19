@@ -7,6 +7,7 @@ import DialogActions from '@mui/material/DialogActions';
 import { Box, Typography, Button, Chip } from '@mui/material';
 import InfoIcon from '@mui/icons-material/Info';
 import { useConfig } from '../context/ConfigContext';
+import { logger } from '../utils/logger';
 
 interface ErrorCellProps {
   message: string | null;
@@ -47,7 +48,7 @@ export function ErrorCell({ message, category }: ErrorCellProps) {
             </Box>
           </DialogContent>
           <DialogActions>
-            <Button size="small" onClick={() => navigator.clipboard.writeText(message).catch(() => {})}>
+            <Button size="small" onClick={() => navigator.clipboard.writeText(message).catch((e) => logger.warn('error cell: clipboard write failed:', e))}>
               {t('copy')}
             </Button>
             <Button size="small" onClick={() => setOpen(false)}>

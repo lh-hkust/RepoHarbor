@@ -27,7 +27,7 @@ pub fn read_location_file_from(dir: &Path) -> LocationFile {
     let path = dir.join("repoharbor-location.json");
     match std::fs::read_to_string(&path) {
         Ok(content) => serde_json::from_str(&content).unwrap_or_else(|e| {
-            tracing::warn!("Failed to parse location file: {}. Using default path.", e);
+            tracing::warn!(error = %e, "paths: failed to parse location file, using default path");
             LocationFile { db_path: None }
         }),
         Err(_) => LocationFile { db_path: None },
@@ -185,7 +185,7 @@ pub fn copy_dir_recursive(src: &Path, dst: &Path) -> std::io::Result<()> {
                 .map(|m| m.is_dir())
                 .unwrap_or(false)
             {
-                tracing::warn!(?src_path, "skipping symlinked directory during copy");
+                tracing::warn!(src_path = %src_path.display(), "paths: skipping symlinked directory during copy");
                 continue;
             }
             std::fs::copy(&src_path, &dst_path)?;

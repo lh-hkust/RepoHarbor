@@ -7,6 +7,7 @@ import { Alert, Button, Typography, Box, FormControlLabel, Checkbox, CircularPro
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
 import type { DockDeletionPreview } from '../domain';
+import { logger } from '../utils/logger';
 
 interface DockOverlap {
   dock_id: string;
@@ -41,7 +42,7 @@ export function DockDeleteConfirmModal({
         setOverlaps(overlapData);
         if (previewData.root_path) setDeleteFiles(true);
       } catch (e) {
-        console.error('dock deletion preview fetch failed:', e);
+        logger.warn('dock delete modal: preview fetch failed:', e);
         setPreview(null);
         setOverlaps([]);
       } finally {
