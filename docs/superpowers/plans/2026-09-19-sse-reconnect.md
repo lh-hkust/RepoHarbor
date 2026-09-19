@@ -66,7 +66,7 @@ base-ref: 3a0b8041868240e0cfb4a86b5d0346acd5e5bcd3
 **Interfaces:**
 - Produces: `MockEventSource` class with `onopen`, `onmessage`, `onerror` properties, `addEventListener(type, handler)`, `close()`, and test control methods `mockOpen()`, `mockMessage(data)`, `mockError()`, `mockNamedEvent(type, data)`
 
-- [x] **Step 1: Write failing test for MockEventSource** (tasks.md: 0.1)
+- [x] **Step 1: Write failing test for MockEventSource** <!-- comet-task:751501e1-7f8e-4325-ac1b-0116e7ba9004 -->
 
 ```typescript
 // frontend/src/__tests__/MockEventSource.test.ts
@@ -105,12 +105,12 @@ describe('MockEventSource', () => {
 });
 ```
 
-- [x] **Step 2: Run test to verify it fails** (tasks.md: 0.1)
+- [x] **Step 2: Run test to verify it fails** <!-- comet-task:751501e1-7f8e-4325-ac1b-0116e7ba9004 -->
 
 Run: `cd frontend && npx vitest run src/__tests__/MockEventSource.test.ts`
 Expected: FAIL — module not found
 
-- [x] **Step 3: Implement MockEventSource** (tasks.md: 0.1)
+- [x] **Step 3: Implement MockEventSource** <!-- comet-task:751501e1-7f8e-4325-ac1b-0116e7ba9004 -->
 
 ```typescript
 // frontend/src/__mocks__/MockEventSource.ts
@@ -162,19 +162,19 @@ export class MockEventSource {
 }
 ```
 
-- [x] **Step 4: Add getTaskStatus to api mock** (tasks.md: 0.1)
+- [x] **Step 4: Add getTaskStatus to api mock** <!-- comet-task:751501e1-7f8e-4325-ac1b-0116e7ba9004 -->
 
 ```typescript
 // In frontend/src/__mocks__/api.ts — add to the mock object
 getTaskStatus: vi.fn().mockResolvedValue({ state: 'running', phase: 'clone', current: 0, total: 0 }),
 ```
 
-- [x] **Step 5: Run tests to verify they pass** (tasks.md: 0.1)
+- [x] **Step 5: Run tests to verify they pass** <!-- comet-task:751501e1-7f8e-4325-ac1b-0116e7ba9004 -->
 
 Run: `cd frontend && npx vitest run src/__tests__/MockEventSource.test.ts`
 Expected: PASS
 
-- [x] **Step 6: Commit** (tasks.md: 0.1)
+- [x] **Step 6: Commit** <!-- comet-task:751501e1-7f8e-4325-ac1b-0116e7ba9004 -->
 
 ```bash
 git add frontend/src/__mocks__/MockEventSource.ts frontend/src/__mocks__/api.ts frontend/src/__tests__/MockEventSource.test.ts
@@ -191,7 +191,7 @@ git commit -m "test(frontend): add mockeventsource test utility"
 **Interfaces:**
 - Produces: `setupFakeTimers()` and `teardownFakeTimers()` helpers
 
-- [x] **Step 1: Create timer helpers** (tasks.md: 0.2)
+- [x] **Step 1: Create timer helpers** <!-- comet-task:541ad3a6-7f83-45d2-864c-1c26ae73d83a -->
 
 ```typescript
 // frontend/src/__tests__/helpers/timerHelpers.ts
@@ -211,7 +211,7 @@ export async function advanceTimersByMs(ms: number) {
 }
 ```
 
-- [x] **Step 2: Commit** (tasks.md: 0.2)
+- [x] **Step 2: Commit** <!-- comet-task:541ad3a6-7f83-45d2-864c-1c26ae73d83a -->
 
 ```bash
 git add frontend/src/__tests__/helpers/timerHelpers.ts
@@ -231,7 +231,7 @@ git commit -m "test(frontend): add fake timer helpers"
 - Events: `'message' | 'open' | 'error' | 'reconnecting' | 'lost' | 'service_pausing'`
 - Constructor: `new ReconnectingEventSource(url: string, options?: ReconnectingEventSourceOptions)`
 
-- [x] **Step 1: Write failing test for basic reconnection** (tasks.md: 1.1)
+- [x] **Step 1: Write failing test for basic reconnection** <!-- comet-task:65c63964-1b6d-4d44-9e70-72484ba6faa1 -->
 
 ```typescript
 // frontend/src/__tests__/reconnectingEventSource.test.ts
@@ -301,12 +301,12 @@ describe('ReconnectingEventSource', () => {
 });
 ```
 
-- [x] **Step 2: Run test to verify it fails** (tasks.md: 1.1)
+- [x] **Step 2: Run test to verify it fails** <!-- comet-task:65c63964-1b6d-4d44-9e70-72484ba6faa1 -->
 
 Run: `cd frontend && npx vitest run src/__tests__/reconnectingEventSource.test.ts`
 Expected: FAIL — module not found
 
-- [x] **Step 3: Implement ReconnectingEventSource** (tasks.md: 1.1)
+- [x] **Step 3: Implement ReconnectingEventSource** <!-- comet-task:65c63964-1b6d-4d44-9e70-72484ba6faa1 -->
 
 ```typescript
 // frontend/src/utils/reconnectingEventSource.ts
@@ -450,12 +450,12 @@ export class ReconnectingEventSource {
 }
 ```
 
-- [x] **Step 4: Run tests to verify they pass** (tasks.md: 1.1)
+- [x] **Step 4: Run tests to verify they pass** <!-- comet-task:65c63964-1b6d-4d44-9e70-72484ba6faa1 -->
 
 Run: `cd frontend && npx vitest run src/__tests__/reconnectingEventSource.test.ts`
 Expected: PASS
 
-- [x] **Step 5: Commit** (tasks.md: 1.1)
+- [x] **Step 5: Commit** <!-- comet-task:65c63964-1b6d-4d44-9e70-72484ba6faa1 -->
 
 ```bash
 git add frontend/src/utils/reconnectingEventSource.ts frontend/src/__tests__/reconnectingEventSource.test.ts
@@ -474,7 +474,7 @@ git commit -m "feat(frontend): add reconnectingeventsource class"
 - Consumes: `ReconnectingEventSource` from Task 1.1
 - Produces: `useSseReconnect(url, onMessage)` → `{ connectionState: 'connected' | 'reconnecting' | 'lost' }`
 
-- [x] **Step 1: Write failing test** (tasks.md: 1.2)
+- [x] **Step 1: Write failing test** <!-- comet-task:38d24bd9-eb9e-477e-964e-9ac6d49b6e38 -->
 
 ```typescript
 // frontend/src/__tests__/useSseReconnect.test.ts
@@ -531,12 +531,12 @@ describe('useSseReconnect', () => {
 });
 ```
 
-- [x] **Step 2: Run test to verify it fails** (tasks.md: 1.2)
+- [x] **Step 2: Run test to verify it fails** <!-- comet-task:38d24bd9-eb9e-477e-964e-9ac6d49b6e38 -->
 
 Run: `cd frontend && npx vitest run src/__tests__/useSseReconnect.test.ts`
 Expected: FAIL — module not found
 
-- [x] **Step 3: Implement useSseReconnect** (tasks.md: 1.2)
+- [x] **Step 3: Implement useSseReconnect** <!-- comet-task:38d24bd9-eb9e-477e-964e-9ac6d49b6e38 -->
 
 ```typescript
 // frontend/src/hooks/useSseReconnect.ts
@@ -591,12 +591,12 @@ export function useSseReconnect(
 }
 ```
 
-- [x] **Step 4: Run tests to verify they pass** (tasks.md: 1.2)
+- [x] **Step 4: Run tests to verify they pass** <!-- comet-task:38d24bd9-eb9e-477e-964e-9ac6d49b6e38 -->
 
 Run: `cd frontend && npx vitest run src/__tests__/useSseReconnect.test.ts`
 Expected: PASS
 
-- [x] **Step 5: Commit** (tasks.md: 1.2)
+- [x] **Step 5: Commit** <!-- comet-task:38d24bd9-eb9e-477e-964e-9ac6d49b6e38 -->
 
 ```bash
 git add frontend/src/hooks/useSseReconnect.ts frontend/src/__tests__/useSseReconnect.test.ts
@@ -615,14 +615,14 @@ git commit -m "feat(frontend): add usssereconnect hook"
 **Interfaces:**
 - Produces: `SyncTaskRepository::get_by_id(&self, task_id: &str) -> Result<Option<SyncTask>, DbError>`
 
-- [x] **Step 1: Add method to trait** (tasks.md: 2.0)
+- [x] **Step 1: Add method to trait** <!-- comet-task:a08fb0e5-906b-4181-9bbf-eeec2f90dddf -->
 
 ```rust
 // In crates/core/src/repository.rs — add to SyncTaskRepository trait:
 async fn get_by_id(&self, task_id: &str) -> Result<Option<SyncTask>, DbError>;
 ```
 
-- [x] **Step 2: Implement in sync_task.rs** (tasks.md: 2.0)
+- [x] **Step 2: Implement in sync_task.rs** <!-- comet-task:a08fb0e5-906b-4181-9bbf-eeec2f90dddf -->
 
 ```rust
 // In crates/core/src/db/repository/sync_task.rs
@@ -637,17 +637,17 @@ async fn get_by_id(&self, task_id: &str) -> Result<Option<SyncTask>, DbError> {
 }
 ```
 
-- [x] **Step 3: Run cargo build to verify compilation** (tasks.md: 2.0)
+- [x] **Step 3: Run cargo build to verify compilation** <!-- comet-task:a08fb0e5-906b-4181-9bbf-eeec2f90dddf -->
 
 Run: `cargo build -p repoharbor-core`
 Expected: PASS
 
-- [x] **Step 4: Run cargo test** (tasks.md: 2.0)
+- [x] **Step 4: Run cargo test** <!-- comet-task:a08fb0e5-906b-4181-9bbf-eeec2f90dddf -->
 
 Run: `cargo test -p repoharbor-core`
 Expected: PASS
 
-- [x] **Step 5: Commit** (tasks.md: 2.0)
+- [x] **Step 5: Commit** <!-- comet-task:a08fb0e5-906b-4181-9bbf-eeec2f90dddf -->
 
 ```bash
 git add crates/core/src/repository.rs crates/core/src/db/repository/sync_task.rs
@@ -661,11 +661,11 @@ git commit -m "feat(db): add get_by_id to synctaskrepository"
 **Files:**
 - Modify: `crates/server/src/routes/health.rs`
 
-- [x] **Step 1: Read current health.rs to understand existing code** (tasks.md: 2.1)
+- [x] **Step 1: Read current health.rs to understand existing code** <!-- comet-task:f2346e4c-8466-46e6-be93-11fbffc9dae2 -->
 
 Run: Read `crates/server/src/routes/health.rs`
 
-- [x] **Step 2: Add is_paused check** (tasks.md: 2.1)
+- [x] **Step 2: Add is_paused check** <!-- comet-task:f2346e4c-8466-46e6-be93-11fbffc9dae2 -->
 
 ```rust
 // In health.rs check_health function, add at the top:
@@ -679,12 +679,12 @@ async fn check_health(State(state): State<AppState>) -> Response {
 }
 ```
 
-- [x] **Step 3: Run cargo build** (tasks.md: 2.1)
+- [x] **Step 3: Run cargo build** <!-- comet-task:f2346e4c-8466-46e6-be93-11fbffc9dae2 -->
 
 Run: `cargo build -p repoharbor-server`
 Expected: PASS
 
-- [x] **Step 4: Commit** (tasks.md: 2.1)
+- [x] **Step 4: Commit** <!-- comet-task:f2346e4c-8466-46e6-be93-11fbffc9dae2 -->
 
 ```bash
 git add crates/server/src/routes/health.rs
@@ -699,7 +699,7 @@ git commit -m "feat(server): add is_paused check to health endpoint"
 - Modify: `crates/server/src/routes/task_events.rs` — Add handler
 - Modify: `crates/server/src/routes/mod.rs` — Register route
 
-- [x] **Step 1: Add handler in task_events.rs** (tasks.md: 2.2)
+- [x] **Step 1: Add handler in task_events.rs** <!-- comet-task:78aefc91-b4b8-4d4b-8e08-895093da70d8 -->
 
 ```rust
 use serde::Serialize;
@@ -754,19 +754,19 @@ pub async fn get_task_status(
 }
 ```
 
-- [x] **Step 2: Register route in mod.rs** (tasks.md: 2.2)
+- [x] **Step 2: Register route in mod.rs** <!-- comet-task:78aefc91-b4b8-4d4b-8e08-895093da70d8 -->
 
 ```rust
 // In crates/server/src/routes/mod.rs, add to the router:
 .route("/api/tasks/:id/status", get(task_events::get_task_status))
 ```
 
-- [x] **Step 3: Run cargo build** (tasks.md: 2.2)
+- [x] **Step 3: Run cargo build** <!-- comet-task:78aefc91-b4b8-4d4b-8e08-895093da70d8 -->
 
 Run: `cargo build -p repoharbor-server`
 Expected: PASS
 
-- [x] **Step 4: Commit** (tasks.md: 2.2)
+- [x] **Step 4: Commit** <!-- comet-task:78aefc91-b4b8-4d4b-8e08-895093da70d8 -->
 
 ```bash
 git add crates/server/src/routes/task_events.rs crates/server/src/routes/mod.rs
@@ -781,7 +781,7 @@ git commit -m "feat(server): add get task status endpoint"
 - Modify: `frontend/src/api.ts` — Add `getTaskStatus` method
 - Modify: `frontend/src/domain.ts` — Add `TaskStatusResponse` type
 
-- [x] **Step 1: Add type to domain.ts** (tasks.md: 2.3)
+- [x] **Step 1: Add type to domain.ts** <!-- comet-task:c2bc3507-5826-4366-95df-01a62d316f5b -->
 
 ```typescript
 // In frontend/src/domain.ts, add:
@@ -793,7 +793,7 @@ export interface TaskStatusResponse {
 }
 ```
 
-- [x] **Step 2: Add method to api.ts** (tasks.md: 2.3)
+- [x] **Step 2: Add method to api.ts** <!-- comet-task:c2bc3507-5826-4366-95df-01a62d316f5b -->
 
 ```typescript
 // In frontend/src/api.ts, add to the api object:
@@ -804,12 +804,12 @@ async getTaskStatus(taskId: string): Promise<TaskStatusResponse> {
 }
 ```
 
-- [x] **Step 3: Run frontend build** (tasks.md: 2.3)
+- [x] **Step 3: Run frontend build** <!-- comet-task:c2bc3507-5826-4366-95df-01a62d316f5b -->
 
 Run: `cd frontend && npm run build`
 Expected: PASS
 
-- [x] **Step 4: Commit** (tasks.md: 2.3)
+- [x] **Step 4: Commit** <!-- comet-task:c2bc3507-5826-4366-95df-01a62d316f5b -->
 
 ```bash
 git add frontend/src/api.ts frontend/src/domain.ts
@@ -824,7 +824,7 @@ git commit -m "feat(frontend): add gettaskstatus api method"
 - Modify: `frontend/src/utils/reconnectingEventSource.ts`
 - Test: `frontend/src/__tests__/reconnectingEventSource.test.ts` — Add port scanning tests
 
-- [x] **Step 1: Write failing test for port scanning** (tasks.md: 3.1)
+- [x] **Step 1: Write failing test for port scanning** <!-- comet-task:158dd7ad-4cdf-45e3-b9d7-3f79b0fd9bd2 -->
 
 ```typescript
 // Add to reconnectingEventSource.test.ts:
@@ -869,12 +869,12 @@ it('rejects port with 200 but wrong body', async () => {
 });
 ```
 
-- [x] **Step 2: Run test to verify it fails** (tasks.md: 3.1)
+- [x] **Step 2: Run test to verify it fails** <!-- comet-task:158dd7ad-4cdf-45e3-b9d7-3f79b0fd9bd2 -->
 
 Run: `cd frontend && npx vitest run src/__tests__/reconnectingEventSource.test.ts`
 Expected: FAIL
 
-- [x] **Step 3: Add port scanning to ReconnectingEventSource** (tasks.md: 3.1)
+- [x] **Step 3: Add port scanning to ReconnectingEventSource** <!-- comet-task:158dd7ad-4cdf-45e3-b9d7-3f79b0fd9bd2 -->
 
 Add the following methods to the `ReconnectingEventSource` class:
 
@@ -939,12 +939,12 @@ private scheduleReconnect(): void {
 }
 ```
 
-- [x] **Step 4: Run tests to verify they pass** (tasks.md: 3.1)
+- [x] **Step 4: Run tests to verify they pass** <!-- comet-task:158dd7ad-4cdf-45e3-b9d7-3f79b0fd9bd2 -->
 
 Run: `cd frontend && npx vitest run src/__tests__/reconnectingEventSource.test.ts`
 Expected: PASS
 
-- [x] **Step 5: Commit** (tasks.md: 3.1)
+- [x] **Step 5: Commit** <!-- comet-task:158dd7ad-4cdf-45e3-b9d7-3f79b0fd9bd2 -->
 
 ```bash
 git add frontend/src/utils/reconnectingEventSource.ts frontend/src/__tests__/reconnectingEventSource.test.ts
@@ -958,7 +958,7 @@ git commit -m "feat(frontend): add port scanning to reconnectingeventsource"
 **Files:**
 - Modify: `frontend/src/context/NotificationContext.tsx` — Collect active task IDs, persist to sessionStorage, restore on load
 
-- [x] **Step 1: Add active task ID collection to NotificationContext** (tasks.md: 3.2)
+- [x] **Step 1: Add active task ID collection to NotificationContext** <!-- comet-task:8ab82d41-1c04-445d-80f0-f257bcb4e37f -->
 
 In `NotificationContext.tsx`, add:
 ```typescript
@@ -1006,12 +1006,12 @@ useEffect(() => {
 }, []);
 ```
 
-- [x] **Step 2: Run frontend build** (tasks.md: 3.2)
+- [x] **Step 2: Run frontend build** <!-- comet-task:8ab82d41-1c04-445d-80f0-f257bcb4e37f -->
 
 Run: `cd frontend && npm run build`
 Expected: PASS
 
-- [x] **Step 3: Commit** (tasks.md: 3.2)
+- [x] **Step 3: Commit** <!-- comet-task:8ab82d41-1c04-445d-80f0-f257bcb4e37f -->
 
 ```bash
 git add frontend/src/context/NotificationContext.tsx
@@ -1025,7 +1025,7 @@ git commit -m "feat(frontend): add sessionstorage persistence for active tasks"
 **Files:**
 - Modify: `frontend/src/context/NotificationContext.tsx`
 
-- [x] **Step 1: Replace EventSource with useSseReconnect** (tasks.md: 4.1)
+- [x] **Step 1: Replace EventSource with useSseReconnect** <!-- comet-task:dc840ea5-7918-421d-b872-9ed3c3092ad5 -->
 
 In `NotificationContext.tsx`:
 - Remove `new EventSource(SSE_URL)` and replace with `useSseReconnect(SSE_URL, handleMessage)`
@@ -1033,12 +1033,12 @@ In `NotificationContext.tsx`:
 - Expose `connectionState` in context value
 - Handle `service_pausing` event: enter reconnecting state, don't increment counter
 
-- [x] **Step 2: Run frontend build** (tasks.md: 4.1)
+- [x] **Step 2: Run frontend build** <!-- comet-task:dc840ea5-7918-421d-b872-9ed3c3092ad5 -->
 
 Run: `cd frontend && npm run build`
 Expected: PASS
 
-- [x] **Step 3: Commit** (tasks.md: 4.1)
+- [x] **Step 3: Commit** <!-- comet-task:dc840ea5-7918-421d-b872-9ed3c3092ad5 -->
 
 ```bash
 git add frontend/src/context/NotificationContext.tsx
@@ -1053,7 +1053,7 @@ git commit -m "feat(frontend): integrate usssereconnect into notificationcontext
 - Create: `frontend/src/components/ConnectionBanner.tsx`
 - Test: `frontend/src/__tests__/ConnectionBanner.test.tsx`
 
-- [x] **Step 1: Write failing test** (tasks.md: 4.2)
+- [x] **Step 1: Write failing test** <!-- comet-task:2d21bccc-5d25-4910-aa55-e35ba6f110b2 -->
 
 ```typescript
 // frontend/src/__tests__/ConnectionBanner.test.tsx
@@ -1087,12 +1087,12 @@ describe('ConnectionBanner', () => {
 });
 ```
 
-- [x] **Step 2: Run test to verify it fails** (tasks.md: 4.2)
+- [x] **Step 2: Run test to verify it fails** <!-- comet-task:2d21bccc-5d25-4910-aa55-e35ba6f110b2 -->
 
 Run: `cd frontend && npx vitest run src/__tests__/ConnectionBanner.test.tsx`
 Expected: FAIL
 
-- [x] **Step 3: Implement ConnectionBanner** (tasks.md: 4.2)
+- [x] **Step 3: Implement ConnectionBanner** <!-- comet-task:2d21bccc-5d25-4910-aa55-e35ba6f110b2 -->
 
 ```tsx
 // frontend/src/components/ConnectionBanner.tsx
@@ -1145,12 +1145,12 @@ export function ConnectionBanner({ state, onRetry }: Props) {
 }
 ```
 
-- [x] **Step 4: Run tests to verify they pass** (tasks.md: 4.2)
+- [x] **Step 4: Run tests to verify they pass** <!-- comet-task:2d21bccc-5d25-4910-aa55-e35ba6f110b2 -->
 
 Run: `cd frontend && npx vitest run src/__tests__/ConnectionBanner.test.tsx`
 Expected: PASS
 
-- [x] **Step 5: Commit** (tasks.md: 4.2)
+- [x] **Step 5: Commit** <!-- comet-task:2d21bccc-5d25-4910-aa55-e35ba6f110b2 -->
 
 ```bash
 git add frontend/src/components/ConnectionBanner.tsx frontend/src/__tests__/ConnectionBanner.test.tsx
@@ -1164,16 +1164,16 @@ git commit -m "feat(frontend): add connectionbanner component"
 **Files:**
 - Modify: `frontend/src/App.tsx`
 
-- [x] **Step 1: Add ConnectionBanner to App component** (tasks.md: 4.3)
+- [x] **Step 1: Add ConnectionBanner to App component** <!-- comet-task:1f6de628-7fbc-45d4-b2dc-0b17803c3146 -->
 
 In `App.tsx`, add `<ConnectionBanner />` as a sibling to existing components, consuming `connectionState` from `NotificationContext`.
 
-- [x] **Step 2: Run frontend build** (tasks.md: 4.3)
+- [x] **Step 2: Run frontend build** <!-- comet-task:1f6de628-7fbc-45d4-b2dc-0b17803c3146 -->
 
 Run: `cd frontend && npm run build`
 Expected: PASS
 
-- [x] **Step 3: Commit** (tasks.md: 4.3)
+- [x] **Step 3: Commit** <!-- comet-task:1f6de628-7fbc-45d4-b2dc-0b17803c3146 -->
 
 ```bash
 git add frontend/src/App.tsx
@@ -1187,7 +1187,7 @@ git commit -m "feat(frontend): mount connectionbanner in app"
 **Files:**
 - Modify: `frontend/src/components/RepositoryView.tsx`
 
-- [x] **Step 1: Add REST polling fallback** (tasks.md: 5.1)
+- [x] **Step 1: Add REST polling fallback** <!-- comet-task:c1a1bc93-cc8d-4908-aecd-296501e7a47d -->
 
 In `RepositoryView.tsx`, modify the SSE error handler to start REST polling instead of just closing:
 
@@ -1226,12 +1226,12 @@ es.onerror = () => {
 
 Also add cleanup on unmount and register/unregister active tasks with NotificationContext.
 
-- [x] **Step 2: Run frontend build** (tasks.md: 5.1)
+- [x] **Step 2: Run frontend build** <!-- comet-task:c1a1bc93-cc8d-4908-aecd-296501e7a47d -->
 
 Run: `cd frontend && npm run build`
 Expected: PASS
 
-- [x] **Step 3: Commit** (tasks.md: 5.1)
+- [x] **Step 3: Commit** <!-- comet-task:c1a1bc93-cc8d-4908-aecd-296501e7a47d -->
 
 ```bash
 git add frontend/src/components/RepositoryView.tsx
@@ -1245,16 +1245,16 @@ git commit -m "feat(frontend): add rest polling fallback to repositoryview"
 **Files:**
 - Modify: `frontend/src/components/DockCenterView.tsx`
 
-- [x] **Step 1: Apply same changes as Task 5.1 to DockCenterView** (tasks.md: 5.2)
+- [x] **Step 1: Apply same changes as Task 5.1 to DockCenterView** <!-- comet-task:fb241d97-07d3-4b7d-bd33-5072f1d2a5a2 -->
 
 Same pattern: SSE error → REST polling, register/unregister active tasks.
 
-- [x] **Step 2: Run frontend build** (tasks.md: 5.2)
+- [x] **Step 2: Run frontend build** <!-- comet-task:fb241d97-07d3-4b7d-bd33-5072f1d2a5a2 -->
 
 Run: `cd frontend && npm run build`
 Expected: PASS
 
-- [x] **Step 3: Commit** (tasks.md: 5.2)
+- [x] **Step 3: Commit** <!-- comet-task:fb241d97-07d3-4b7d-bd33-5072f1d2a5a2 -->
 
 ```bash
 git add frontend/src/components/DockCenterView.tsx
@@ -1269,7 +1269,7 @@ git commit -m "feat(frontend): add rest polling fallback to dockcenterview"
 - Modify: `frontend/src/__tests__/reconnectingEventSource.test.ts` — Add edge case tests
 - Create: `frontend/src/__tests__/sseIntegration.test.ts` — Integration-level tests
 
-- [x] **Step 1: Add edge case tests** (tasks.md: 6.1)
+- [x] **Step 1: Add edge case tests** <!-- comet-task:4795f8fc-94f3-4192-86e4-a8bb53872b95 -->
 
 Tests for:
 - Port scan finds paused server (503 + "paused") → redirect
@@ -1280,12 +1280,12 @@ Tests for:
 - service_pausing uses fixed 10s interval
 - Rapid pause→resume 5s cooldown
 
-- [x] **Step 2: Run all tests** (tasks.md: 6.1)
+- [x] **Step 2: Run all tests** <!-- comet-task:4795f8fc-94f3-4192-86e4-a8bb53872b95 -->
 
 Run: `cd frontend && npm test`
 Expected: PASS
 
-- [x] **Step 3: Commit** (tasks.md: 6.1)
+- [x] **Step 3: Commit** <!-- comet-task:4795f8fc-94f3-4192-86e4-a8bb53872b95 -->
 
 ```bash
 git add frontend/src/__tests__/
@@ -1299,7 +1299,7 @@ git commit -m "test(frontend): add comprehensive sse reconnection tests"
 **Files:**
 - Create: `docs/integration-tests/sse-reconnect/sit-cases-sse-reconnect.md`
 
-- [x] **Step 1: Write manual test case definitions** (tasks.md: 6.2)
+- [x] **Step 1: Write manual test case definitions** <!-- comet-task:10d0815e-1f02-4529-80f2-c65b6ba21c94 -->
 
 Test cases for:
 1. 暂停→恢复后重连（固定 10s 间隔 + 5s 冷却）
@@ -1309,7 +1309,7 @@ Test cases for:
 5. service_pausing 命名事件接收
 6. 端口扫描找到暂停服务器→重定向+显示暂停状态
 
-- [x] **Step 2: Commit** (tasks.md: 6.2)
+- [x] **Step 2: Commit** <!-- comet-task:10d0815e-1f02-4529-80f2-c65b6ba21c94 -->
 
 ```bash
 git add docs/integration-tests/sse-reconnect/sit-cases-sse-reconnect.md
@@ -1321,19 +1321,19 @@ git commit -m "docs(test): add sse reconnect manual test cases"
 ## Self-Review
 
 ### Spec Coverage Check
-- [x] D1 (ReconnectingEventSource + Hook) → Tasks 1.1, 1.2
-- [x] D2 (Port scanning) → Task 3.1
-- [x] D3 (Health is_paused) → Task 2.1
-- [x] D4 (Task status endpoint) → Tasks 2.0, 2.2, 2.3
-- [x] D5 (REST polling) → Tasks 5.1, 5.2
-- [x] D6 (ConnectionBanner) → Tasks 4.2, 4.3
-- [x] D7 (service_pausing) → Task 4.1
-- [x] D8 (visibilitychange) → Task 1.2
-- [x] D9 (sessionStorage) → Task 3.2
-- [x] Test infrastructure → Tasks 0.1, 0.2
-- [x] Backend tests → Tasks 2.4, 2.5 (inline in 2.1, 2.2)
-- [x] Component tests → Task 4.4 (inline in 4.2)
-- [x] Comprehensive tests → Tasks 6.1, 6.2
+- D1 (ReconnectingEventSource + Hook) → Tasks 1.1, 1.2
+- D2 (Port scanning) → Task 3.1
+- D3 (Health is_paused) → Task 2.1
+- D4 (Task status endpoint) → Tasks 2.0, 2.2, 2.3
+- D5 (REST polling) → Tasks 5.1, 5.2
+- D6 (ConnectionBanner) → Tasks 4.2, 4.3
+- D7 (service_pausing) → Task 4.1
+- D8 (visibilitychange) → Task 1.2
+- D9 (sessionStorage) → Task 3.2
+- Test infrastructure → Tasks 0.1, 0.2
+- Backend tests → Tasks 2.4, 2.5 (inline in 2.1, 2.2)
+- Component tests → Task 4.4 (inline in 4.2)
+- Comprehensive tests → Tasks 6.1, 6.2
 
 ### Placeholder Scan
 - No TBD, TODO, or "implement later" found
