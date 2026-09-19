@@ -52,10 +52,21 @@ pub fn is_autostart_enabled() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::{Mutex, OnceLock};
+
+    static AUTOSTART_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+
+    fn lock() -> std::sync::MutexGuard<'static, ()> {
+        AUTOSTART_LOCK
+            .get_or_init(|| Mutex::new(()))
+            .lock()
+            .unwrap()
+    }
 
     #[test]
     #[cfg(target_os = "windows")]
     fn test_autostart_roundtrip() {
+        let _g = lock();
         let exe = std::env::current_exe().unwrap();
         let exe_path = exe.to_string_lossy().to_string();
 
@@ -72,6 +83,7 @@ mod tests {
     #[test]
     #[cfg(target_os = "windows")]
     fn test_autostart_idempotent() {
+        let _g = lock();
         let exe = std::env::current_exe().unwrap();
         let exe_path = exe.to_string_lossy().to_string();
 
