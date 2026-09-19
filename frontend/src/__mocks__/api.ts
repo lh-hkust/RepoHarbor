@@ -87,6 +87,8 @@ export function createMockApi() {
     exportConfig: vi.fn().mockResolvedValue({}),
 
     getDashboardSummary: vi.fn().mockResolvedValue({}),
+
+    getTaskStatus: vi.fn().mockResolvedValue({ state: 'running', phase: 'clone', current: 0, total: 0 }),
   };
 }
 
