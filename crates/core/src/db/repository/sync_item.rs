@@ -464,6 +464,21 @@ impl SyncItemRepository for SyncItemRepo {
         Ok(rows.into_iter().map(entity_to_sync_item).collect())
     }
 
+    async fn find_paused_before(
+        &self,
+        hours: u32,
+        now: chrono::DateTime<chrono::Utc>,
+    ) -> Result<Vec<SyncItem>, DbError> {
+        let cutoff = now - chrono::Duration::hours(hours as i64);
+        let cutoff_str = cutoff.format("%Y-%m-%d %H:%M:%S").to_string();
+        let rows = sync_item::Entity::find()
+            .filter(sync_item::Column::Paused.eq(true))
+            .filter(sync_item::Column::UpdatedAt.lte(cutoff_str))
+            .all(&self.db)
+            .await?;
+        Ok(rows.into_iter().map(entity_to_sync_item).collect())
+    }
+
     async fn update_current_state(&self, id: &str, state: &str) -> Result<(), DbError> {
         let existing = sync_item::Entity::find()
             .filter(sync_item::Column::Id.eq(id))

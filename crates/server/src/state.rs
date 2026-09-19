@@ -25,6 +25,13 @@ use uuid::Uuid;
 
 use crate::event_broadcaster::EventBroadcaster;
 
+fn resolve_max_concurrent(settings: &Settings) -> usize {
+    match settings.max_concurrent_syncs {
+        Some(v) if v > 0 => v as usize,
+        _ => 4,
+    }
+}
+
 pub struct AppState {
     pub dock_repo: Arc<dyn DockRepository>,
     pub git_repo: Arc<dyn GitRepoRepository>,
@@ -167,7 +174,7 @@ impl AppState {
                 cache_dir.clone(),
                 settings_arc.clone(),
                 preview_cache.clone(),
-                4,
+                resolve_max_concurrent(&settings_arc.read().unwrap_or_else(|e| e.into_inner())),
                 dock_migration_locks.clone(),
                 quota_tracker.clone(),
                 platform_token_repo.clone(),
@@ -341,7 +348,7 @@ impl AppState {
             cache_dir.clone(),
             settings_arc.clone(),
             preview_cache.clone(),
-            4,
+            resolve_max_concurrent(&settings_arc.read().unwrap_or_else(|e| e.into_inner())),
             dock_migration_locks.clone(),
             quota_tracker.clone(),
             platform_token_repo.clone(),
@@ -379,5 +386,32 @@ impl AppState {
             gitlab_instances,
             event_broadcaster: EventBroadcaster::new(100),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_resolve_max_concurrent_none_falls_back_4() {
+        let settings = Settings::from_map(&HashMap::new());
+        assert_eq!(resolve_max_concurrent(&settings), 4);
+    }
+
+    #[test]
+    fn test_resolve_max_concurrent_zero_falls_back_4() {
+        let mut map = HashMap::new();
+        map.insert("max_concurrent_syncs".to_string(), "0".to_string());
+        let settings = Settings::from_map(&map);
+        assert_eq!(resolve_max_concurrent(&settings), 4);
+    }
+
+    #[test]
+    fn test_resolve_max_concurrent_8_returns_8() {
+        let mut map = HashMap::new();
+        map.insert("max_concurrent_syncs".to_string(), "8".to_string());
+        let settings = Settings::from_map(&map);
+        assert_eq!(resolve_max_concurrent(&settings), 8);
     }
 }

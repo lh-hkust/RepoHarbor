@@ -135,8 +135,8 @@ fn test_files_equal_different_size() {
     assert!(matches!(changes[0].kind, ChangeKind::Modify));
 }
 
-#[test]
-fn test_prepare_source_reuse_cache() {
+#[tokio::test]
+async fn test_prepare_source_reuse_cache() {
     let repo_dir = create_test_git_repo();
     commit_file(repo_dir.path(), "file1.txt", "hello");
 
@@ -170,34 +170,38 @@ fn test_prepare_source_reuse_cache() {
 
     let repo_url = repo_dir.path().to_string_lossy().to_string();
 
-    let (_source_dir1, commit1) = prepare_source(
-        &item,
-        &repo_url,
-        cache_dir.path(),
-        None,
-        false,
-        None,
-        "github",
-    )
+    let (_source_dir1, commit1) = prepare_source(&PrepareSourceParams {
+        item: &item,
+        repo_url: &repo_url,
+        cache_dir: cache_dir.path(),
+        proxy: None,
+        reuse_cache: false,
+        token: None,
+        platform: "github",
+        git_path: None,
+    })
+    .await
     .unwrap();
 
-    let (_source_dir2, commit2) = prepare_source(
-        &item,
-        &repo_url,
-        cache_dir.path(),
-        None,
-        true,
-        None,
-        "github",
-    )
+    let (_source_dir2, commit2) = prepare_source(&PrepareSourceParams {
+        item: &item,
+        repo_url: &repo_url,
+        cache_dir: cache_dir.path(),
+        proxy: None,
+        reuse_cache: true,
+        token: None,
+        platform: "github",
+        git_path: None,
+    })
+    .await
     .unwrap();
 
     assert_eq!(commit1, commit2);
     assert!(!commit1.is_empty());
 }
 
-#[test]
-fn test_prepare_source_with_token() {
+#[tokio::test]
+async fn test_prepare_source_with_token() {
     let repo_dir = create_test_git_repo();
     commit_file(repo_dir.path(), "file1.txt", "hello");
 
@@ -231,15 +235,17 @@ fn test_prepare_source_with_token() {
 
     let repo_url = repo_dir.path().to_string_lossy().to_string();
 
-    let (_source_dir, commit) = prepare_source(
-        &item,
-        &repo_url,
-        cache_dir.path(),
-        None,
-        false,
-        Some("test-token"),
-        "github",
-    )
+    let (_source_dir, commit) = prepare_source(&PrepareSourceParams {
+        item: &item,
+        repo_url: &repo_url,
+        cache_dir: cache_dir.path(),
+        proxy: None,
+        reuse_cache: false,
+        token: Some("test-token"),
+        platform: "github",
+        git_path: None,
+    })
+    .await
     .unwrap();
 
     assert!(!commit.is_empty());
