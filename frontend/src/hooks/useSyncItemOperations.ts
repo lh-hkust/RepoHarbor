@@ -9,6 +9,8 @@ interface UseSyncItemOperationsParams {
   updateSyncItemState: (itemId: string, currentState: string) => void;
   t: (key: TranslationKey) => string;
   docks: DockListItem[];
+  registerActiveTask: (itemId: string, taskId: string) => void;
+  unregisterActiveTask: (itemId: string) => void;
 }
 
 export function useSyncItemOperations({
@@ -16,6 +18,8 @@ export function useSyncItemOperations({
   onToast,
   updateSyncItemState,
   t,
+  registerActiveTask,
+  unregisterActiveTask,
 }: UseSyncItemOperationsParams) {
   const [taskProgress, setTaskProgress] = useState<Map<string, TaskEvent>>(new Map());
   const [activeTaskIds, setActiveTaskIds] = useState<Map<string, string>>(new Map());
@@ -68,16 +72,16 @@ export function useSyncItemOperations({
         } else if (event.type === 'task_completed') {
           eventSourceRefs.current.get(item.id)?.close();
           eventSourceRefs.current.delete(item.id);
-          setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; });
-          setTaskProgress(prev => { const m = new Map(prev); m.delete(item.id); return m; });
+          setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; }); unregisterActiveTask(item.id);
+          setTaskProgress(prev => { const m = new Map(prev); m.delete(item.id); return m; }); unregisterActiveTask(item.id);
           onCompleted(event);
         }
       }, () => {
         if (!eventSourceRefs.current.has(item.id)) return;
         eventSourceRefs.current.get(item.id)?.close();
         eventSourceRefs.current.delete(item.id);
-        setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; });
-        setTaskProgress(prev => { const m = new Map(prev); m.delete(item.id); return m; });
+        setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; }); unregisterActiveTask(item.id);
+        setTaskProgress(prev => { const m = new Map(prev); m.delete(item.id); return m; }); unregisterActiveTask(item.id);
         updateSyncItemState(item.id, 'idle');
         onToast({ message: t('syncFailed'), type: 'error' });
         refreshAll();
@@ -89,7 +93,7 @@ export function useSyncItemOperations({
       if (item.item_type === 'release') {
         const result = await api.previewReleaseSync(item.id);
         updateSyncItemState(item.id, 'syncing');
-        setActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, result.task_id); return m; });
+        setActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, result.task_id); return m; }); registerActiveTask(item.id, result.task_id);
         subscribeToTask(result.task_id, async (event) => {
           if (event.error) {
             onToast({ message: `${t('syncFailed')}: ${event.error}`, type: 'error' });
@@ -114,7 +118,7 @@ export function useSyncItemOperations({
           return;
         }
         updateSyncItemState(item.id, 'syncing');
-        setActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, taskId); return m; });
+        setActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, taskId); return m; }); registerActiveTask(item.id, taskId);
         subscribeToTask(taskId, async (event) => {
           if (event.error) {
             onToast({ message: `${t('syncFailed')}: ${event.error}`, type: 'error' });
@@ -131,7 +135,7 @@ export function useSyncItemOperations({
           if (event.preview_id) {
             try {
               const execResult = await api.execute(event.preview_id);
-              setActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, execResult.task_id); return m; });
+              setActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, execResult.task_id); return m; }); registerActiveTask(item.id, execResult.task_id);
               subscribeToTask(execResult.task_id, async (execEvent) => {
                 await refreshAll();
                 if (execEvent.error) {
@@ -168,8 +172,8 @@ export function useSyncItemOperations({
       await api.cancelTask(taskId);
       eventSourceRefs.current.get(itemId)?.close();
       eventSourceRefs.current.delete(itemId);
-      setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
-      setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+      setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; }); unregisterActiveTask(itemId);
+      setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; }); unregisterActiveTask(itemId);
       updateSyncItemState(itemId, 'idle');
       await refreshFn();
     } catch (e) {
@@ -233,7 +237,7 @@ export function useSyncItemOperations({
     try {
       const result = await api.syncReleases(itemId, action);
       updateSyncItemState(itemId, 'syncing');
-      setActiveTaskIds(prev => { const m = new Map(prev); m.set(itemId, result.task_id); return m; });
+      setActiveTaskIds(prev => { const m = new Map(prev); m.set(itemId, result.task_id); return m; }); registerActiveTask(itemId, result.task_id);
       const refreshAll = async () => {
         await refreshFn();
       };
@@ -243,8 +247,8 @@ export function useSyncItemOperations({
         } else if (event.type === 'task_completed') {
           eventSourceRefs.current.get(itemId)?.close();
           eventSourceRefs.current.delete(itemId);
-          setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
-          setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+          setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; }); unregisterActiveTask(itemId);
+          setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; }); unregisterActiveTask(itemId);
           refreshAll();
           if (event.error) {
             onToast({ message: `${t('syncFailed')}: ${event.error}`, type: 'error' });
@@ -256,8 +260,8 @@ export function useSyncItemOperations({
         if (!eventSourceRefs.current.has(itemId)) return;
         eventSourceRefs.current.get(itemId)?.close();
         eventSourceRefs.current.delete(itemId);
-        setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
-        setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+        setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; }); unregisterActiveTask(itemId);
+        setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; }); unregisterActiveTask(itemId);
         onToast({ message: t('syncFailed'), type: 'error' });
         refreshAll();
       });
@@ -276,7 +280,7 @@ export function useSyncItemOperations({
     try {
       const result = await api.syncReleases(itemId, undefined, previewId);
       updateSyncItemState(itemId, 'syncing');
-      setActiveTaskIds(prev => { const m = new Map(prev); m.set(itemId, result.task_id); return m; });
+      setActiveTaskIds(prev => { const m = new Map(prev); m.set(itemId, result.task_id); return m; }); registerActiveTask(itemId, result.task_id);
       const refreshAll = async () => {
         await refreshFn();
       };
@@ -286,8 +290,8 @@ export function useSyncItemOperations({
         } else if (event.type === 'task_completed') {
           eventSourceRefs.current.get(itemId)?.close();
           eventSourceRefs.current.delete(itemId);
-          setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
-          setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+          setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; }); unregisterActiveTask(itemId);
+          setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; }); unregisterActiveTask(itemId);
           refreshAll();
           if (event.checksum_mismatches && event.checksum_mismatches.length > 0) {
             setChecksumMismatches(event.checksum_mismatches);
@@ -304,8 +308,8 @@ export function useSyncItemOperations({
         if (!eventSourceRefs.current.has(itemId)) return;
         eventSourceRefs.current.get(itemId)?.close();
         eventSourceRefs.current.delete(itemId);
-        setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
-        setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+        setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; }); unregisterActiveTask(itemId);
+        setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; }); unregisterActiveTask(itemId);
         onToast({ message: t('syncFailed'), type: 'error' });
         refreshAll();
       });
