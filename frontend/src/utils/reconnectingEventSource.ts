@@ -4,6 +4,8 @@ const JITTER_RATIO = 0.2;
 const STABLE_RESET_MS = 5000;
 const SERVICE_PAUSING_INTERVAL = 10000;
 const PAUSE_COOLDOWN_MS = 5000;
+const PORT_SCAN_THRESHOLD = 3;
+const DEFAULT_PORTS = Array.from({ length: 100 }, (_, i) => 8427 + i);
 
 export type ReconnectingEventType =
   | 'message' | 'open' | 'error' | 'reconnecting' | 'lost' | 'service_pausing';
@@ -26,6 +28,7 @@ export class ReconnectingEventSource {
   private cleaned = false;
   private isServicePausing = false;
   private lastPauseTime = 0;
+  private portScanTriggered = false;
   private maxAttempts: number;
   private backoffIntervals: number[];
   private jitterRatio: number;
@@ -113,6 +116,12 @@ export class ReconnectingEventSource {
     this.attemptCount++;
     this.emit('reconnecting', { attempt: this.attemptCount });
 
+    // Port scanning: trigger once after threshold failures
+    if (this.attemptCount >= PORT_SCAN_THRESHOLD && !this.portScanTriggered) {
+      this.portScanTriggered = true;
+      this.scanPorts();
+    }
+
     if (this.attemptCount >= this.maxAttempts) {
       this.emit('lost');
       return;
@@ -126,6 +135,43 @@ export class ReconnectingEventSource {
     this.reconnectTimer = setTimeout(() => {
       this.connect();
     }, delay);
+  }
+
+  private async scanPorts(): Promise<void> {
+    const urlObj = new URL(this.url);
+    const currentPort = parseInt(urlObj.port || '80');
+    const candidatePorts = DEFAULT_PORTS.filter(p => p !== currentPort);
+
+    const results = await Promise.all(
+      candidatePorts.map(async (port) => {
+        try {
+          const controller = new AbortController();
+          const timeout = setTimeout(() => controller.abort(), 1000);
+          const res = await fetch(`http://localhost:${port}/api/health`, {
+            signal: controller.signal,
+          });
+          clearTimeout(timeout);
+          if (!res.ok) {
+            if (res.status === 503) {
+              const body = await res.text();
+              if (body === 'paused') return null;
+            }
+            return null;
+          }
+          const json = await res.json();
+          if (json.status === 'ok') return port;
+          return null;
+        } catch {
+          return null;
+        }
+      })
+    );
+
+    const foundPort = results.find((r): r is number => r !== null);
+    if (foundPort) {
+      urlObj.port = String(foundPort);
+      window.location.href = urlObj.toString();
+    }
   }
 
   cleanup(): void {
