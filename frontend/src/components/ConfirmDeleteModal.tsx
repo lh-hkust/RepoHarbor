@@ -7,6 +7,7 @@ import { Alert, Button, Typography, Box, FormControlLabel, Checkbox } from '@mui
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
 import type { DockDeletionPreview, ItemDeletionPreview } from '../domain';
+import { logger } from '../utils/logger';
 
 type Preview = DockDeletionPreview | ItemDeletionPreview;
 
@@ -36,7 +37,7 @@ export function ConfirmDeleteModal({
         if (type === 'dock' && 'root_path' in data && data.root_path) setDeleteFiles(true);
         if (type === 'item' && 'local_path_exists' in data && data.local_path_exists) setDeleteFiles(true);
       } catch (e) {
-        console.error('deletion preview fetch failed:', e);
+        logger.warn('confirm delete modal: preview fetch failed:', e);
         setPreview(null);
       } finally {
         setLoading(false);

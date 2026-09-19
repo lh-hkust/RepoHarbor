@@ -11,6 +11,7 @@ import { FileChangesCell } from './FileChangesCell';
 import { ErrorCell } from './ErrorCell';
 import { SortableHeader } from './SortableHeader';
 import { ConfigSnapshotCell } from './ConfigSnapshotCell';
+import { logger } from '../utils/logger';
 
 const ERROR_CATEGORIES = ['', 'network', 'auth', 'not_found', 'git_error', 'api_rate_limit', 'disk_space', 'unknown'] as const;
 
@@ -41,7 +42,7 @@ function exportToCsv(tasks: SyncTask[], filename: string) {
         itemType = snapshot.item_type ?? '';
         branch = snapshot.branch ?? '';
       } catch (e) {
-        console.error('config snapshot parse failed:', e);
+        logger.error('task history: config snapshot parse failed:', e);
       }
     }
     let duration = '';

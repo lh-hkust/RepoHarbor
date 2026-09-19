@@ -23,6 +23,16 @@
 - `.env`, `.env.*` — secrets (except `.env.example`)
 - Test execution reports — see "Test Artifacts Policy" below
 
+### Logging Standard
+- **Structured fields always**: `tracing::warn!(error = %e, task_id = %task_id, "message")` — never `"msg: {}", e`
+- **Lowercase past-tense + module prefix**: `"scheduler: failed to list items"`
+- **Levels**: `error!` (unrecoverable) > `warn!` (recovered) > `info!` (lifecycle only) > `debug!` (diagnostics) > `trace!` (I/O detail)
+- **Entity IDs required**: every error/warn in task context must include `task_id`/`item_id` as structured fields
+- **No secrets**: run URLs through `redact_credentials()` before logging; panic handler must filter
+- **tokio::spawn**: must handle panics — log `error!` with IDs, mark DB status failed
+- **Frontend**: use `logger` utility (`frontend/src/utils/logger.ts`), not raw `console.*`
+- See: docs/contributing/logging-standard.md for full spec
+
 ## Commit Message Rules
 
 Format: `<type>(<scope>): <subject>`

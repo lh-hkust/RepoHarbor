@@ -1,6 +1,7 @@
 import { Typography } from '@mui/material';
 import { useConfig } from '../context/ConfigContext';
 import type { RuntimeConfigSnapshot } from '../domain';
+import { logger } from '../utils/logger';
 
 interface ConfigSnapshotCellProps {
   snapshot: string | null;
@@ -25,7 +26,7 @@ export function ConfigSnapshotCell({ snapshot }: ConfigSnapshotCellProps) {
       </Typography>
     );
   } catch (e) {
-    console.error('config snapshot parse failed:', e);
+    logger.warn('config snapshot cell: parse failed:', e);
     return <Typography variant="caption" color="text.secondary">—</Typography>;
   }
 }
