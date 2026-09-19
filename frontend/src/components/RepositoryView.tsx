@@ -76,6 +76,9 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
   }, []);
 
   const startRestPolling = (itemId: string, taskId: string) => {
+    const existing = pollIntervalRef.current.get(itemId);
+    if (existing) clearInterval(existing);
+
     let pollCount = 0;
     const MAX_POLLS = 100;
     const TERMINAL_STATES = ['success', 'failed', 'cancelled', 'interrupted'];
@@ -88,7 +91,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
         setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
         setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
         unregisterActiveTask(itemId);
-        onToast({ message: '任务状态获取超时，服务可能已停止', type: 'error' });
+        onToast({ message: t('taskStatusTimeout'), type: 'error' });
         return;
       }
       try {
@@ -114,7 +117,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
           setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
           setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
           unregisterActiveTask(itemId);
-          onToast({ message: '任务被中断，服务可能已重启', type: 'error' });
+          onToast({ message: t('taskInterrupted'), type: 'error' });
         }
       }
     }, 3000);
