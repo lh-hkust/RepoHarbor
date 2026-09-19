@@ -20,7 +20,26 @@ export function ConnectionBanner({ state, onRetry }: Props) {
     }
   }, [state]);
 
+  useEffect(() => {
+    if (state !== 'lost') return;
+    const interval = setInterval(() => {
+      onRetry();
+    }, 60000);
+    return () => clearInterval(interval);
+  }, [state, onRetry]);
+
   if (state === 'connected') return null;
+
+  if (state === 'paused') {
+    return (
+      <Alert
+        severity="info"
+        sx={{ position: 'fixed', top: 0, left: 0, right: 0, zIndex: 1300 }}
+      >
+        {t('servicePaused')}
+      </Alert>
+    );
+  }
 
   if (state === 'reconnecting') {
     return (

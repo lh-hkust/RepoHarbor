@@ -52,6 +52,8 @@ interface NotificationContextValue {
   setFilter: (filter: NotificationFilter) => void;
   registerActiveTask: (itemId: string, taskId: string) => void;
   unregisterActiveTask: (itemId: string) => void;
+  acquirePollSlot: () => boolean;
+  releasePollSlot: () => void;
   connectionState: ConnectionState;
 }
 
@@ -69,6 +71,8 @@ const SSE_EVENT_TYPES: string[] = [
   'auth_failed', 'disk_warning', 'dock_created', 'dock_deleted',
   'quota_exceeded', 'system_update', 'service_pausing',
 ];
+
+const MAX_CONCURRENT_POLLS = 4;
 
 const defaultSettings: NotificationSettings = {
   showSyncEvents: true,
@@ -164,6 +168,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   const settingsSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeTaskIds = useRef<Map<string, string>>(new Map());
   const pollTimers = useRef<Map<string, ReturnType<typeof setInterval>>>(new Map());
+  const pollSlotCount = useRef(0);
 
   useEffect(() => {
     const stored = loadFromStorage();
@@ -186,7 +191,12 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     try {
       const stored = sessionStorage.getItem(ACTIVE_TASKS_KEY);
       if (stored) {
-        const taskIds = JSON.parse(stored) as string[];
+        const parsed = JSON.parse(stored);
+        if (!Array.isArray(parsed)) {
+          sessionStorage.removeItem(ACTIVE_TASKS_KEY);
+          return;
+        }
+        const taskIds = parsed.filter((id: unknown): id is string => typeof id === 'string');
         for (const taskId of taskIds) {
           const timer = setInterval(async () => {
             try {
@@ -323,6 +333,16 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     persistActiveTasks();
   }, [persistActiveTasks]);
 
+  const acquirePollSlot = useCallback(() => {
+    if (pollSlotCount.current >= MAX_CONCURRENT_POLLS) return false;
+    pollSlotCount.current++;
+    return true;
+  }, []);
+
+  const releasePollSlot = useCallback(() => {
+    if (pollSlotCount.current > 0) pollSlotCount.current--;
+  }, []);
+
   const createNotification = useCallback(
     (type: NotificationType, title: string, message: string) => {
       const action = actionMap[type];
@@ -364,7 +384,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       notifications, unreadCount, addNotification, createNotification,
       dismissNotification, markAsRead, markAllAsRead, clearAll,
       notificationSettings, updateSettings, filter, setFilter,
-      registerActiveTask, unregisterActiveTask, connectionState
+      registerActiveTask, unregisterActiveTask, acquirePollSlot, releasePollSlot, connectionState
     }}>
       {children}
     </NotificationContext.Provider>
