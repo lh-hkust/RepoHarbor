@@ -10,6 +10,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 use tower_http::trace::TraceLayer;
+use tracing_subscriber::prelude::*;
 
 fn resolve_port(cli_port: Option<u16>, settings_port: Option<u16>) -> u16 {
     cli_port
@@ -51,12 +52,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         tracing::error!("PANIC: {}", panic_info);
     }));
 
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::from_default_env()
-                .add_directive("repoharbor_server=debug".parse()?)
-                .add_directive("tower_http=debug".parse()?),
-        )
+    let default_filter =
+        tracing_subscriber::EnvFilter::new("repoharbor_server=debug,tower_http=debug,info");
+    let (filter_layer, filter_handle) = tracing_subscriber::reload::Layer::new(default_filter);
+    tracing_subscriber::registry()
+        .with(filter_layer)
+        .with(tracing_subscriber::fmt::layer())
         .init();
 
     let cli_port: Option<u16> = std::env::args()
@@ -65,7 +66,24 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .and_then(|s| s.parse().ok());
 
     let shutdown_flag = Arc::new(AtomicBool::new(false));
-    let state = Arc::new(AppState::new(shutdown_flag.clone()).await?);
+    let state = Arc::new(AppState::new(shutdown_flag.clone(), filter_handle).await?);
+
+    if let Some(ref level) = state
+        .settings
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .log_level
+    {
+        let new_filter = tracing_subscriber::EnvFilter::new(format!(
+            "repoharbor_server=debug,tower_http=debug,{}",
+            level
+        ));
+        if let Some(ref handle) = state.log_filter_handle {
+            if let Err(e) = handle.reload(new_filter) {
+                tracing::warn!("Failed to apply saved log level '{}': {}", level, e);
+            }
+        }
+    }
     let port = resolve_port(
         cli_port,
         state
