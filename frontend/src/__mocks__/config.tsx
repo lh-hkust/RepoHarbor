@@ -3,6 +3,9 @@ import type { ReactNode } from 'react';
 import { vi } from 'vitest';
 import type { DockListItem, RepositoryListItem, SyncItem, SyncTask, Settings, SchedulerStatus } from '../domain';
 import type { Lang, TranslationKey } from '../i18n';
+import type { ColorMode, FontSize } from '../theme/index';
+import { ConfigContext } from '../context/ConfigContext';
+import type { ConfigState } from '../context/ConfigContext';
 
 export interface MockConfigData {
   docks: DockListItem[];
@@ -14,6 +17,8 @@ export interface MockConfigData {
   selectedRepo: string | null;
   selectedSyncItem: string | null;
   lang: Lang;
+  colorMode: ColorMode;
+  fontSize: FontSize;
 }
 
 export function createMockConfig(overrides?: Partial<MockConfigData>): MockConfigData {
@@ -27,6 +32,8 @@ export function createMockConfig(overrides?: Partial<MockConfigData>): MockConfi
     selectedRepo: null,
     selectedSyncItem: null,
     lang: 'en',
+    colorMode: 'dark',
+    fontSize: 'base',
     ...overrides,
   };
 }
@@ -56,7 +63,7 @@ export function MockConfigProvider({ children, config }: MockConfigProviderProps
 
   const t = vi.fn((key: TranslationKey) => key) as (key: TranslationKey) => string;
 
-  const value: MockConfigContextValue = {
+  const value: ConfigState = {
     ...data,
     setSelectedRepo: vi.fn(),
     setSelectedSyncItem: vi.fn(),
@@ -68,12 +75,19 @@ export function MockConfigProvider({ children, config }: MockConfigProviderProps
     updateSyncItemState: vi.fn(),
     setLang: vi.fn(),
     t,
+    resolvedLang: data.lang === 'zh' ? 'zh' : 'en',
+    setColorMode: vi.fn(),
+    setFontSize: vi.fn(),
+    toggleColorMode: vi.fn(),
+    customColors: null,
+    setCustomColors: vi.fn(),
+    clearCustomColors: vi.fn(),
   };
 
   return (
-    <MockConfigContext.Provider value={value}>
+    <ConfigContext.Provider value={value}>
       {children}
-    </MockConfigContext.Provider>
+    </ConfigContext.Provider>
   );
 }
 

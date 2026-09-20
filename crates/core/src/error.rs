@@ -163,6 +163,10 @@ pub enum SyncException {
         category: String,
         message: String,
     },
+    SettingsParse {
+        field: String,
+        message: String,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

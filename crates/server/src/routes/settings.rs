@@ -1,10 +1,18 @@
 use crate::routes::error::ApiError;
 use crate::state::AppState;
 use axum::{extract::State, Json};
+use repoharbor_core::keyring;
 use repoharbor_core::models::Settings;
-use repoharbor_core::paths;
+use repoharbor_core::utils::redact_credentials;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
+
+fn deserialize_nullable_string<'de, D>(deserializer: D) -> Result<Option<Option<String>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Ok(Some(Option::deserialize(deserializer)?))
+}
 
 #[derive(Serialize)]
 pub struct SettingsResponse {
@@ -47,13 +55,14 @@ pub async fn get_settings(
     State(state): State<Arc<AppState>>,
 ) -> Result<Json<SettingsResponse>, ApiError> {
     let all = state.settings_repo.get_all().await?;
-    let settings = state.settings.read().unwrap_or_else(|e| e.into_inner());
-    let resolved_db_path = paths::resolve_db_path(&settings);
-    let s = Settings::from_map(&all);
+    let s = Settings::from_map(&all).unwrap_or_else(|e| {
+        tracing::warn!("Failed to parse settings from map: {:?}", e);
+        Settings::default()
+    });
     Ok(Json(SettingsResponse {
-        default_proxy: s.default_proxy,
+        default_proxy: s.default_proxy.map(|p| redact_credentials(&p)),
         cache_ttl_days: s.cache_ttl_days,
-        db_path: Some(resolved_db_path.to_string_lossy().to_string()),
+        db_path: s.db_path,
         pause_timeout_hours: s.pause_timeout_hours,
         git_path: s.git_path,
         theme: s.theme,
@@ -94,7 +103,8 @@ pub struct UpdateSettingsBody {
     pub theme: Option<String>,
     pub default_proxy: Option<String>,
     pub git_path: Option<String>,
-    pub db_path: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_nullable_string")]
+    pub db_path: Option<Option<String>>,
     pub llm_api_key: Option<String>,
     pub llm_model: Option<String>,
     pub llm_endpoint: Option<String>,
@@ -128,6 +138,76 @@ pub async fn update_settings(
     State(state): State<Arc<AppState>>,
     Json(body): Json<UpdateSettingsBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    if let Some(v) = body.scheduler_interval_secs {
+        if !(1..=86400).contains(&v) {
+            return Err(ApiError::BadRequest(
+                "scheduler_interval_secs must be between 1 and 86400".to_string(),
+            ));
+        }
+    }
+    if let Some(v) = body.cache_ttl_days {
+        if v > 365 {
+            return Err(ApiError::BadRequest(
+                "cache_ttl_days must be between 0 and 365".to_string(),
+            ));
+        }
+    }
+    if let Some(v) = body.max_concurrent_syncs {
+        if !(1..=100).contains(&v) {
+            return Err(ApiError::BadRequest(
+                "max_concurrent_syncs must be between 1 and 100".to_string(),
+            ));
+        }
+    }
+    if let Some(v) = body.disk_space_threshold_gb {
+        if v > 10000 {
+            return Err(ApiError::BadRequest(
+                "disk_space_threshold_gb must be between 0 and 10000".to_string(),
+            ));
+        }
+    }
+    if let Some(v) = body.pause_timeout_hours {
+        if v > 720 {
+            return Err(ApiError::BadRequest(
+                "pause_timeout_hours must be between 0 and 720".to_string(),
+            ));
+        }
+    }
+    if let Some(v) = body.sync_timeout_minutes {
+        if !(1..=1440).contains(&v) {
+            return Err(ApiError::BadRequest(
+                "sync_timeout_minutes must be between 1 and 1440".to_string(),
+            ));
+        }
+    }
+    if let Some(v) = body.max_retry_attempts {
+        if !(0..=100).contains(&v) {
+            return Err(ApiError::BadRequest(
+                "max_retry_attempts must be between 0 and 100".to_string(),
+            ));
+        }
+    }
+    if let Some(v) = body.log_auto_cleanup_interval {
+        if v != 0 && v < 60 {
+            return Err(ApiError::BadRequest(
+                "log_auto_cleanup_interval must be 0 (disabled) or at least 60 seconds".to_string(),
+            ));
+        }
+    }
+    if let Some(ref v) = body.default_landing_page {
+        let valid_pages = ["dashboard", "repositories", "tasks", "settings"];
+        if !valid_pages.contains(&v.as_str()) {
+            return Err(ApiError::BadRequest(
+                "Invalid default_landing_page value".into(),
+            ));
+        }
+    }
+    if let Some(ref git_path) = body.git_path {
+        let path = std::path::Path::new(git_path);
+        if !path.exists() {
+            return Err(ApiError::BadRequest("git_path does not exist".to_string()));
+        }
+    }
     if let Some(v) = body.cache_ttl_days {
         state
             .settings_repo
@@ -144,20 +224,44 @@ pub async fn update_settings(
         state.settings_repo.set("theme", &v).await?;
     }
     if let Some(v) = body.default_proxy {
-        state.settings_repo.set("default_proxy", &v).await?;
+        if !v.is_empty() && !v.contains("***@") {
+            if let Some(credential) = extract_proxy_credential(&v) {
+                if let Err(e) = keyring::store_credential("proxy_credential", &credential) {
+                    tracing::warn!(
+                        "Failed to store proxy credential in keyring: {}, falling back to database",
+                        e
+                    );
+                }
+                let sanitized = redact_credentials(&v);
+                state.settings_repo.set("default_proxy", &sanitized).await?;
+            } else {
+                let _ = keyring::delete_credential("proxy_credential");
+                state.settings_repo.set("default_proxy", &v).await?;
+            }
+        }
     }
     if let Some(ref git_path) = body.git_path {
-        let path = std::path::Path::new(git_path);
-        if !path.exists() {
-            return Err(ApiError::BadRequest("git_path does not exist".to_string()));
-        }
         state.settings_repo.set("git_path", git_path).await?;
     }
-    if let Some(v) = body.db_path {
-        state.settings_repo.set("db_path", &v).await?;
+    match body.db_path {
+        Some(Some(v)) => {
+            state.settings_repo.set("db_path", &v).await?;
+        }
+        Some(None) => {
+            state.settings_repo.delete("db_path").await?;
+        }
+        None => {}
     }
     if let Some(v) = body.llm_api_key {
-        state.settings_repo.set("llm_api_key", &v).await?;
+        if !v.is_empty() {
+            if let Err(e) = keyring::store_credential("llm_api_key", &v) {
+                tracing::warn!(
+                    "Failed to store llm_api_key in keyring: {}, falling back to database",
+                    e
+                );
+                state.settings_repo.set("llm_api_key", &v).await?;
+            }
+        }
     }
     if let Some(v) = body.llm_model {
         state.settings_repo.set("llm_model", &v).await?;
@@ -187,11 +291,6 @@ pub async fn update_settings(
             .await?;
     }
     if let Some(v) = body.log_auto_cleanup_interval {
-        if v != 0 && v < 60 {
-            return Err(ApiError::BadRequest(
-                "log_auto_cleanup_interval must be 0 (disabled) or at least 60 seconds".to_string(),
-            ));
-        }
         state
             .settings_repo
             .set("log_auto_cleanup_interval", &v.to_string())
@@ -240,12 +339,6 @@ pub async fn update_settings(
             .await?;
     }
     if let Some(v) = body.default_landing_page {
-        let valid_pages = ["dashboard", "repositories", "tasks", "settings"];
-        if !valid_pages.contains(&v.as_str()) {
-            return Err(ApiError::BadRequest(
-                "Invalid default_landing_page value".into(),
-            ));
-        }
         state.settings_repo.set("default_landing_page", &v).await?;
     }
     if let Some(v) = body.custom_primary_color {
@@ -314,7 +407,10 @@ pub async fn update_settings(
     let all = state.settings_repo.get_all().await?;
     {
         let mut settings = state.settings.write().unwrap();
-        *settings = Settings::from_map(&all);
+        *settings = Settings::from_map(&all).unwrap_or_else(|e| {
+            tracing::warn!("Failed to parse settings from map: {:?}", e);
+            Settings::default()
+        });
     }
     Ok(Json(serde_json::json!({"status": "ok"})))
 }
@@ -341,4 +437,14 @@ pub async fn restart_server(
         .shutdown_flag
         .store(true, std::sync::atomic::Ordering::SeqCst);
     Ok(Json(serde_json::json!({"status": "restarting"})))
+}
+
+fn extract_proxy_credential(proxy_url: &str) -> Option<String> {
+    let after_scheme = proxy_url.split("://").nth(1)?;
+    let at_pos = after_scheme.find('@')?;
+    let credentials = &after_scheme[..at_pos];
+    if credentials.is_empty() {
+        return None;
+    }
+    Some(credentials.to_string())
 }

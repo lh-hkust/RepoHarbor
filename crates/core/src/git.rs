@@ -50,7 +50,7 @@ impl GitCommand {
             .await
             .map_err(|e| SyncError::Other(anyhow::anyhow!("git failed: {}", e)))?;
         if !output.status.success() {
-            let stderr = redact_credentials(&String::from_utf8_lossy(&output.stderr));
+            let stderr = crate::utils::redact_credentials(&String::from_utf8_lossy(&output.stderr));
             return Err(SyncError::from_git_stderr(
                 &stderr,
                 output.status.code().unwrap_or(-1),
@@ -67,7 +67,7 @@ impl GitCommand {
             .await
             .map_err(|e| SyncError::Other(anyhow::anyhow!("git failed: {}", e)))?;
         if !output.status.success() {
-            let stderr = String::from_utf8_lossy(&output.stderr);
+            let stderr = crate::utils::redact_credentials(&String::from_utf8_lossy(&output.stderr));
             return Err(SyncError::from_git_stderr(
                 &stderr,
                 output.status.code().unwrap_or(-1),
@@ -84,7 +84,7 @@ impl GitCommand {
             .await
             .map_err(|e| SyncError::Other(anyhow::anyhow!("git failed: {}", e)))?;
         if !output.status.success() {
-            let stderr = String::from_utf8_lossy(&output.stderr);
+            let stderr = crate::utils::redact_credentials(&String::from_utf8_lossy(&output.stderr));
             return Err(SyncError::from_git_stderr(
                 &stderr,
                 output.status.code().unwrap_or(-1),
@@ -101,7 +101,7 @@ impl GitCommand {
             .await
             .map_err(|e| SyncError::Other(anyhow::anyhow!("git failed: {}", e)))?;
         if !output.status.success() {
-            let stderr = String::from_utf8_lossy(&output.stderr);
+            let stderr = crate::utils::redact_credentials(&String::from_utf8_lossy(&output.stderr));
             return Err(SyncError::from_git_stderr(
                 &stderr,
                 output.status.code().unwrap_or(-1),
@@ -123,14 +123,10 @@ fn inject_token(url: &str, token: &str, platform: &str) -> String {
     }
 }
 
-fn redact_credentials(s: &str) -> String {
-    let re = regex::Regex::new(r"https://[^@\s]+@").unwrap();
-    re.replace_all(s, "https://***@").to_string()
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{inject_token, redact_credentials};
+    use super::inject_token;
+    use crate::utils::redact_credentials;
 
     #[test]
     fn inject_token_github() {

@@ -1,6 +1,6 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useParams, Navigate, useNavigate } from 'react-router-dom';
-import { Box, Typography, Select, MenuItem, TextField, Button, Switch, Tabs, Tab, Dialog, DialogContent, Tooltip, Alert, IconButton, CircularProgress } from '@mui/material';
+import { Box, Typography, Select, MenuItem, TextField, Button, Switch, Tabs, Tab, Dialog, DialogContent, Tooltip, Alert, IconButton, CircularProgress, Chip } from '@mui/material';
 import type { ReactNode } from 'react';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import ErrorIcon from '@mui/icons-material/Error';
@@ -36,6 +36,30 @@ function isLightColor(hex: string): boolean {
   return luminance > 0.5;
 }
 
+const SETTING_SYNONYMS: Record<string, string[]> = {
+  'scheduler_interval': ['interval', '间隔', '调度', 'scheduler'],
+  'cache_ttl_days': ['cache', '缓存', 'ttl'],
+  'max_concurrent_syncs': ['concurrent', '并发', 'sync'],
+  'disk_space_threshold': ['disk', '磁盘', '空间', 'space'],
+  'pause_timeout_hours': ['pause', '暂停', 'timeout', '超时'],
+  'sync_timeout_minutes': ['sync timeout', '同步超时'],
+  'max_retry_attempts': ['retry', '重试', 'attempts'],
+  'default_proxy': ['proxy', '代理'],
+  'git_path': ['git', 'git路径'],
+  'listen_port': ['port', '端口'],
+  'db_path': ['database', '数据库', '路径', 'path'],
+  'theme': ['theme', '主题', '外观'],
+  'language': ['language', '语言'],
+  'font_size': ['font', '字体', '大小'],
+  'llm_api_key': ['api key', '密钥', 'llm'],
+  'llm_endpoint': ['endpoint', '端点', 'llm'],
+  'llm_model': ['model', '模型', 'llm'],
+  'llm_api_format': ['format', '格式', 'llm'],
+  'auto_start': ['auto start', '自启动', '开机'],
+  'log_retention_days': ['log retention', '日志保留'],
+  'log_retention_count': ['log count', '日志数量'],
+};
+
 export function SettingsView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void }) {
   const { t, refresh, docks, setLang, schedulerStatus, refreshScheduler } = useConfig();
   const { fontSize, setFontSize, setColorMode: setCtxColorMode, setCustomColors: setCtxCustomColors, clearCustomColors: clearCtxCustomColors } = useColorMode();
@@ -46,7 +70,16 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   const currentTab: TabName = validTabs.includes(tab as TabName) ? (tab as TabName) : (oldTabMap[tab || ''] || 'general');
   const [settings, setSettings] = useState<Settings | null>(null);
   const [settingsError, setSettingsError] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [savingSync, setSavingSync] = useState(false);
+  const [savingPort, setSavingPort] = useState(false);
+  const [savingDataPath, setSavingDataPath] = useState(false);
+  const [savingLLM, setSavingLLM] = useState(false);
+  const [savingPerformance, setSavingPerformance] = useState(false);
+  const [savingTheme, setSavingTheme] = useState(false);
+  const [savingLog, setSavingLog] = useState(false);
+  const [restartStatus, setRestartStatus] = useState<null | 'counting' | 'polling' | 'success' | 'timeout'>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [highlightedSetting, setHighlightedSetting] = useState<string | null>(null);
   const [showFolderPicker, setShowFolderPicker] = useState(false);
   const [restartCountdown, setRestartCountdown] = useState<number | null>(null);
   const [showDataPathPicker, setShowDataPathPicker] = useState(false);
@@ -79,9 +112,76 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   const [performanceSettings, setPerformanceSettings] = useState({ maxConcurrentSyncs: 2, syncTimeoutMinutes: 10, maxRetryAttempts: 3 });
   const [cleanupLoading, setCleanupLoading] = useState(false);
 
+  const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const restartTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+      if (restartTimerRef.current) clearInterval(restartTimerRef.current);
+    };
+  }, []);
+
   const KNOWN_VARS = ['owner', 'repo', 'branch', 'type', 'host'];
 
   const pathOverlaps = useMemo(() => detectPathOverlaps(docks), [docks]);
+
+  const isLinuxServer = typeof window !== 'undefined' &&
+    navigator.userAgent.toLowerCase().includes('linux') &&
+    !(window as unknown as { __TAURI__?: unknown }).__TAURI__;
+
+  const searchResults = useMemo(() => {
+    if (!searchQuery.trim()) return [];
+    const q = searchQuery.toLowerCase();
+    const results: { key: string; label: string; tab: TabName; elementId: string }[] = [];
+    const settingMap: { key: string; label: string; tab: TabName; elementId: string }[] = [
+      { key: 'theme', label: t('theme'), tab: 'general', elementId: 'setting-theme' },
+      { key: 'language', label: t('language'), tab: 'general', elementId: 'setting-language' },
+      { key: 'font_size', label: t('fontSize'), tab: 'general', elementId: 'setting-font-size' },
+      { key: 'auto_start', label: t('autoStart'), tab: 'general', elementId: 'setting-auto-start' },
+      { key: 'scheduler_interval', label: t('schedulerInterval'), tab: 'sync', elementId: 'setting-scheduler-interval' },
+      { key: 'cache_ttl_days', label: t('cacheTtl'), tab: 'sync', elementId: 'setting-scheduler-interval' },
+      { key: 'pause_timeout_hours', label: t('pauseTimeout'), tab: 'sync', elementId: 'setting-scheduler-interval' },
+      { key: 'git_path', label: t('gitPath'), tab: 'sync', elementId: 'setting-scheduler-interval' },
+      { key: 'default_proxy', label: t('defaultProxy'), tab: 'sync', elementId: 'setting-scheduler-interval' },
+      { key: 'disk_space_threshold', label: t('diskSpaceThreshold'), tab: 'sync', elementId: 'setting-scheduler-interval' },
+      { key: 'max_concurrent_syncs', label: t('settingsMaxConcurrentSyncs'), tab: 'sync', elementId: 'setting-performance' },
+      { key: 'sync_timeout_minutes', label: t('settingsSyncTimeoutMinutes'), tab: 'sync', elementId: 'setting-performance' },
+      { key: 'max_retry_attempts', label: t('settingsMaxRetryAttempts'), tab: 'sync', elementId: 'setting-performance' },
+      { key: 'listen_port', label: t('listenPort'), tab: 'advanced', elementId: 'setting-listen-port' },
+      { key: 'db_path', label: t('dataPath'), tab: 'advanced', elementId: 'setting-db-path' },
+      { key: 'llm_api_format', label: t('llmApiFormat'), tab: 'advanced', elementId: 'setting-llm' },
+      { key: 'llm_endpoint', label: t('llmEndpoint'), tab: 'advanced', elementId: 'setting-llm' },
+      { key: 'llm_model', label: t('llmModel'), tab: 'advanced', elementId: 'setting-llm' },
+      { key: 'llm_api_key', label: t('llmApiKey'), tab: 'advanced', elementId: 'setting-llm' },
+      { key: 'log_retention_days', label: t('settingsMaxLogAge'), tab: 'advanced', elementId: 'setting-log-retention' },
+      { key: 'log_retention_count', label: t('settingsMaxTaskRecords'), tab: 'advanced', elementId: 'setting-log-retention' },
+    ];
+    for (const s of settingMap) {
+      if (s.key.toLowerCase().includes(q) || s.label.toLowerCase().includes(q)) {
+        results.push(s);
+        continue;
+      }
+      const synonyms = SETTING_SYNONYMS[s.key];
+      if (synonyms && synonyms.some(syn => syn.toLowerCase().includes(q))) {
+        results.push(s);
+      }
+    }
+    return results;
+  }, [searchQuery, t]);
+
+  const handleSearchClick = (tab: TabName, elementId: string) => {
+    navigate(`/settings/${tab}`);
+    setSearchQuery('');
+    setTimeout(() => {
+      const el = document.getElementById(elementId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        setHighlightedSetting(elementId);
+        setTimeout(() => setHighlightedSetting(null), 3000);
+      }
+    }, 100);
+  };
 
   const applySettings = (s: Settings) => {
     setSettings(s);
@@ -235,18 +335,26 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
 
   const pollForRestart = (url: string) => {
     let attempts = 0;
-    const interval = setInterval(async () => {
+    setRestartStatus('polling');
+    pollIntervalRef.current = setInterval(async () => {
       attempts++;
       if (attempts > 30) {
-        clearInterval(interval);
+        clearInterval(pollIntervalRef.current!);
+        pollIntervalRef.current = null;
         setRestartCountdown(null);
-        onToast({ message: t('reconnectFailed'), type: 'error' });
+        setRestartStatus('timeout');
+        onToast({ message: t('restartTimeout'), type: 'error' });
         return;
       }
       try {
-        await fetch(`${url}/api/settings`);
-        clearInterval(interval);
-        window.location.href = url;
+        const res = await fetch(`${url}/api/settings`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        clearInterval(pollIntervalRef.current!);
+        pollIntervalRef.current = null;
+        setRestartCountdown(null);
+        setRestartStatus('success');
+        onToast({ message: t('restartSuccess'), type: 'success' });
+        setTimeout(() => { window.location.href = url; }, 500);
       } catch (e) {
         console.error('Restart poll attempt failed:', e);
       }
@@ -254,12 +362,14 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   };
 
   const startRestartFlow = async (newPort?: number) => {
+    setRestartStatus('counting');
     setRestartCountdown(5);
-    const timer = setInterval(() => {
+    restartTimerRef.current = setInterval(() => {
       setRestartCountdown(prev => {
         if (prev === null) return null;
         if (prev <= 1) {
-          clearInterval(timer);
+          clearInterval(restartTimerRef.current!);
+          restartTimerRef.current = null;
           api.restartServer().then(() => {
             const url = newPort ? `http://localhost:${newPort}` : window.location.origin;
             pollForRestart(url);
@@ -277,14 +387,14 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   const handlePortSaveAndRestart = async () => {
     if (!settings) return;
     const newPort = settings.listen_port || 8427;
-    setSaving(true);
+    setSavingPort(true);
     try {
       await api.updateSettings({ listen_port: newPort });
       await startRestartFlow(newPort);
     } catch (e) {
       onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
     }
-    setSaving(false);
+    setSavingPort(false);
   };
 
   const handleAutoStartToggle = async () => {
@@ -302,14 +412,14 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
 
   const handleDataPathSaveAndRestart = async () => {
     if (!settings) return;
-    setSaving(true);
+    setSavingDataPath(true);
     try {
       await api.updateSettings({ db_path: settings.db_path });
       await startRestartFlow();
     } catch (e) {
       onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
     }
-    setSaving(false);
+    setSavingDataPath(false);
   };
 
   const handleInstantSave = async (key: keyof Settings, value: string | number | boolean | null) => {
@@ -362,7 +472,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       onToast({ message: t('syncIntervalWarning'), type: 'warning' });
       return;
     }
-    setSaving(true);
+    setSavingSync(true);
     try {
       await api.updateSettings({
         default_proxy: settings.default_proxy,
@@ -378,7 +488,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     } catch (e) {
       onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
     }
-    setSaving(false);
+    setSavingSync(false);
   };
 
   const buildLogFilter = (): LogCleanupFilter => ({
@@ -412,7 +522,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
 
   const handleLogSettingsSave = async () => {
     if (!settings) return;
-    setSaving(true);
+    setSavingLog(true);
     try {
       await api.updateSettings({
         log_auto_cleanup_interval: settings.log_auto_cleanup_interval,
@@ -424,12 +534,12 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     } catch (e) {
       onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
     }
-    setSaving(false);
+    setSavingLog(false);
   };
 
   const handleAdvancedSave = async () => {
     if (!settings) return;
-    setSaving(true);
+    setSavingLLM(true);
     try {
       await api.updateSettings({
         llm_api_format: settings.llm_api_format,
@@ -442,12 +552,12 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     } catch (e) {
       onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
     }
-    setSaving(false);
+    setSavingLLM(false);
   };
 
   const handleThemeColorSave = async () => {
     if (!settings) return;
-    setSaving(true);
+    setSavingTheme(true);
     try {
       await api.updateSettings({
         custom_primary_color: customColors.primary,
@@ -465,7 +575,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     } catch (e) {
       onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
     }
-    setSaving(false);
+    setSavingTheme(false);
   };
 
   const handleThemeColorReset = async () => {
@@ -504,7 +614,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   };
 
   const handlePerformanceSave = async () => {
-    setSaving(true);
+    setSavingPerformance(true);
     try {
       await api.updateSettings({
         max_concurrent_syncs: performanceSettings.maxConcurrentSyncs,
@@ -515,7 +625,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     } catch (e) {
       onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
     }
-    setSaving(false);
+    setSavingPerformance(false);
   };
 
   const handleExport = async () => {
@@ -712,6 +822,34 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         <PageHeader title={t('navSettings')} />
       </Box>
 
+      <Box sx={{ px: 3, pb: 1 }}>
+        <TextField
+          size="small"
+          placeholder={t('searchSettings')}
+          value={searchQuery}
+          onChange={e => setSearchQuery(e.target.value)}
+          sx={{ width: '100%', maxWidth: 400 }}
+        />
+        {searchQuery.trim() && searchResults.length > 0 && (
+          <Box sx={{ mt: 1, p: 1, bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: 1, maxWidth: 400 }}>
+            {searchResults.map(r => (
+              <Box
+                key={r.key}
+                onClick={() => handleSearchClick(r.tab, r.elementId)}
+                sx={{ py: 0.5, px: 1, cursor: 'pointer', borderRadius: 0.5, '&:hover': { bgcolor: 'action.hover' } }}
+              >
+                <Typography variant="body2">{r.label}</Typography>
+              </Box>
+            ))}
+          </Box>
+        )}
+        {searchQuery.trim() && searchResults.length === 0 && (
+          <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: 'block' }}>
+            {t('noResultsFound')}
+          </Typography>
+        )}
+      </Box>
+
       <Box sx={{ px: 3, borderBottom: 1, borderColor: 'divider' }}>
         <Tabs value={currentTab} onChange={(_, v: string) => navigate(`/settings/${v}`)}>
           <Tab value="general" label={t('settingsTabGeneral')} />
@@ -724,6 +862,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       <Box sx={{ p: 3 }}>
         <TabPanel value={currentTab} index="general">
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600 }}>
+            <Box id="setting-theme" sx={highlightedSetting === 'setting-theme' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}}>
             <FormField label={t('theme')}>
               <Select size="small" value={settings.theme || ''} onChange={e => handleInstantSave('theme', e.target.value || null)}>
                 <MenuItem value="">{t('themeSystem')}</MenuItem>
@@ -732,6 +871,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 <MenuItem value="custom">{t('customTheme')}</MenuItem>
               </Select>
             </FormField>
+          </Box>
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600, pl: 2, borderLeft: 1, borderColor: 'divider', opacity: settings.theme === 'custom' ? 1 : 0.5 }}>
               <Typography variant="caption" color="text.secondary">{t('settingsThemeEditor')}</Typography>
               <FormField label={t('settingsPrimaryColor')}>
@@ -744,16 +884,19 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 <TextField type="color" size="small" value={customColors.background} onChange={e => setCustomColors({ ...customColors, background: e.target.value })} disabled={settings.theme !== 'custom'} />
               </FormField>
               <Box sx={{ display: 'flex', gap: 1 }}>
-                <Button variant="contained" onClick={handleThemeColorSave} disabled={saving || settings.theme !== 'custom'}>{saving ? t('saving') : t('save')}</Button>
+                <Button variant="contained" onClick={handleThemeColorSave} disabled={savingTheme || settings.theme !== 'custom'}>{savingTheme ? t('saving') : t('save')}</Button>
                 <Button variant="outlined" onClick={handleThemeColorReset} disabled={settings.theme !== 'custom'}>{t('settingsResetToDefault')}</Button>
               </Box>
             </Box>
+            <Box id="setting-language" sx={highlightedSetting === 'setting-language' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}}>
             <FormField label={t('language')}>
               <Select size="small" value={settings.language || 'en'} onChange={e => handleInstantSave('language', e.target.value)}>
                 <MenuItem value="en">{t('english')}</MenuItem>
                 <MenuItem value="zh">{t('chinese')}</MenuItem>
               </Select>
             </FormField>
+          </Box>
+          <Box id="setting-font-size" sx={highlightedSetting === 'setting-font-size' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}}>
             <FormField label={t('fontSize')}>
               <Select size="small" value={fontSize} onChange={e => handleInstantSave('font_size', e.target.value)}>
                 <MenuItem value="small">{t('fontSizeSmall')}</MenuItem>
@@ -761,6 +904,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 <MenuItem value="large">{t('fontSizeLarge')}</MenuItem>
               </Select>
             </FormField>
+          </Box>
             <FormField label={t('settingsDefaultLandingPage')}>
               <Select size="small" value={settings.default_landing_page || 'dashboard'} onChange={e => handleInstantSave('default_landing_page', e.target.value)}>
                 <MenuItem value="dashboard">{t('navDashboard')}</MenuItem>
@@ -769,29 +913,38 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 <MenuItem value="settings">{t('navSettings')}</MenuItem>
               </Select>
             </FormField>
+            <Box id="setting-auto-start" sx={highlightedSetting === 'setting-auto-start' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-              <Switch checked={settings.auto_start} onChange={handleAutoStartToggle} />
+              <Switch checked={settings.auto_start} onChange={handleAutoStartToggle} disabled={isLinuxServer} />
               <Typography variant="body2">{t('autoStart')}</Typography>
+              {isLinuxServer && (
+                <Typography variant="caption" color="text.secondary">{t('platformNotSupported')}</Typography>
+              )}
             </Box>
+          </Box>
           </Box>
           <Box sx={{ mt: 3, pt: 2, borderTop: 1, borderColor: 'divider' }}>
             <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('settingsNotifications')}</Typography>
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, maxWidth: 600 }}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                <Switch checked={settings.notif_sync_events ?? false} onChange={e => handleInstantSave('notif_sync_events', e.target.checked)} />
+                <Switch checked={settings.notif_sync_events ?? false} onChange={e => handleInstantSave('notif_sync_events', e.target.checked)} disabled />
                 <Typography variant="body2">{t('settingsNotifSyncEvents')}</Typography>
+                <Tooltip title={t('inDevelopmentTooltip')}><Chip color="info" label={t('inDevelopment')} size="small" /></Tooltip>
               </Box>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                <Switch checked={settings.notif_disk_warnings ?? false} onChange={e => handleInstantSave('notif_disk_warnings', e.target.checked)} />
+                <Switch checked={settings.notif_disk_warnings ?? false} onChange={e => handleInstantSave('notif_disk_warnings', e.target.checked)} disabled />
                 <Typography variant="body2">{t('settingsNotifDiskWarnings')}</Typography>
+                <Tooltip title={t('inDevelopmentTooltip')}><Chip color="info" label={t('inDevelopment')} size="small" /></Tooltip>
               </Box>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                <Switch checked={settings.notif_auth_events ?? false} onChange={e => handleInstantSave('notif_auth_events', e.target.checked)} />
+                <Switch checked={settings.notif_auth_events ?? false} onChange={e => handleInstantSave('notif_auth_events', e.target.checked)} disabled />
                 <Typography variant="body2">{t('settingsNotifAuthEvents')}</Typography>
+                <Tooltip title={t('inDevelopmentTooltip')}><Chip color="info" label={t('inDevelopment')} size="small" /></Tooltip>
               </Box>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                <Switch checked={settings.notif_email_digest ?? false} onChange={e => handleInstantSave('notif_email_digest', e.target.checked)} />
+                <Switch checked={settings.notif_email_digest ?? false} onChange={e => handleInstantSave('notif_email_digest', e.target.checked)} disabled />
                 <Typography variant="body2">{t('settingsNotifEmailDigest')}</Typography>
+                <Tooltip title={t('plannedTooltip')}><Chip color="warning" label={t('planned')} size="small" /></Tooltip>
               </Box>
             </Box>
           </Box>
@@ -900,6 +1053,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             <Box sx={{ borderTop: 1, borderColor: 'divider', pt: 2 }}>
               <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('tierSaveRequired')}</Typography>
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600 }}>
+                <Box id="setting-scheduler-interval" sx={highlightedSetting === 'setting-scheduler-interval' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}}>
                 <FormField label={t('schedulerInterval')} helpText={t('schedulerIntervalHint')}>
                   <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
                     <TextField
@@ -918,14 +1072,15 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                     />
                   </Box>
                 </FormField>
+              </Box>
                 <FormField label={t('cacheTtl')}>
                   <TextField size="small" type="number" value={settings.cache_ttl_days} onChange={e => setSettings({ ...settings, cache_ttl_days: Number(e.target.value) })} />
                 </FormField>
                 <FormField label={t('pauseTimeout')}>
                   <TextField size="small" type="number" value={settings.pause_timeout_hours} onChange={e => setSettings({ ...settings, pause_timeout_hours: Number(e.target.value) })} />
                 </FormField>
-                <FormField label={t('gitPath')} helpText="(use PATH)">
-                  <TextField size="small" placeholder="(use PATH)" value={settings.git_path || ''} onChange={e => setSettings({ ...settings, git_path: e.target.value })} />
+                <FormField label={t('gitPath')} helpText={t('gitPathHint')}>
+                  <TextField size="small" placeholder={t('gitPathHint')} value={settings.git_path || ''} onChange={e => setSettings({ ...settings, git_path: e.target.value })} />
                 </FormField>
                 <FormField label={t('defaultProxy')} helpText="http://127.0.0.1:7890">
                   <TextField size="small" placeholder="http://127.0.0.1:7890" value={settings.default_proxy || ''} onChange={e => setSettings({ ...settings, default_proxy: e.target.value })} />
@@ -941,12 +1096,12 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   <TextField size="small" type="number" inputProps={{ min: 1 }} value={settings.disk_space_threshold_gb ?? 1} onChange={e => setSettings({ ...settings, disk_space_threshold_gb: Number(e.target.value) })} />
                 </FormField>
                 <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
-                  <Button variant="contained" onClick={handleProgramSave} disabled={saving}>{saving ? t('saving') : t('save')}</Button>
+                  <Button variant="contained" onClick={handleProgramSave} disabled={savingSync}>{savingSync ? t('saving') : t('save')}</Button>
                 </Box>
               </Box>
             </Box>
 
-            <Box sx={{ borderTop: 1, borderColor: 'divider', pt: 2 }}>
+            <Box id="setting-performance" sx={{ borderTop: 1, borderColor: 'divider', pt: 2, ...(highlightedSetting === 'setting-performance' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}) }}>
               <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('settingsPerformanceTuning')}</Typography>
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600 }}>
                 <FormField label={t('settingsMaxConcurrentSyncs')}>
@@ -969,7 +1124,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   <TextField size="small" type="number" value={performanceSettings.maxRetryAttempts} onChange={e => setPerformanceSettings({ ...performanceSettings, maxRetryAttempts: Number(e.target.value) })} />
                 </FormField>
                 <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
-                  <Button variant="contained" onClick={handlePerformanceSave} disabled={saving}>{saving ? t('saving') : t('save')}</Button>
+                  <Button variant="contained" onClick={handlePerformanceSave} disabled={savingPerformance}>{savingPerformance ? t('saving') : t('save')}</Button>
                 </Box>
               </Box>
             </Box>
@@ -1082,40 +1237,47 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             <Box sx={{ borderTop: 1, borderColor: 'divider', pt: 2 }}>
               <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('tierRestartRequired')}</Typography>
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600 }}>
+                <Box id="setting-listen-port" sx={highlightedSetting === 'setting-listen-port' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}}>
                 <FormField label={t('listenPort')}>
                   <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
                     <TextField size="small" type="number" inputProps={{ min: 1, max: 65535 }} sx={{ width: '120px' }} value={settings.listen_port ?? 8427} onChange={e => setSettings({ ...settings, listen_port: Number(e.target.value) })} />
-                    <Button variant="contained" onClick={handlePortSaveAndRestart} disabled={saving || restartCountdown !== null}>{saving ? t('saving') : t('saveAndRestart')}</Button>
-                  </Box>
-                </FormField>
-                <FormField label={t('dataPath')}>
-                  <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-                    <TextField size="small" value={settings.db_path || ''} onChange={e => setSettings({ ...settings, db_path: e.target.value })} placeholder="(default)" />
-                    <Button variant="outlined" onClick={() => setShowDataPathPicker(true)}>{t('browse')}</Button>
-                    <Button variant="contained" onClick={handleDataPathSaveAndRestart} disabled={saving || restartCountdown !== null}>{saving ? t('saving') : t('saveAndRestart')}</Button>
+                    <Button variant="contained" onClick={handlePortSaveAndRestart} disabled={savingPort || restartCountdown !== null}>{savingPort ? t('saving') : t('saveAndRestart')}</Button>
                   </Box>
                 </FormField>
               </Box>
+                <Box id="setting-db-path" sx={highlightedSetting === 'setting-db-path' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}}>
+                <FormField label={t('dataPath')}>
+                  <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                    <TextField size="small" value={settings.db_path || ''} onChange={e => setSettings({ ...settings, db_path: e.target.value })} placeholder={t('dataPathPlaceholder')} />
+                    <Button variant="outlined" onClick={() => setShowDataPathPicker(true)}>{t('browse')}</Button>
+                    <Button variant="contained" onClick={handleDataPathSaveAndRestart} disabled={savingDataPath || restartCountdown !== null}>{savingDataPath ? t('saving') : t('saveAndRestart')}</Button>
+                  </Box>
+                </FormField>
+              </Box>
+              </Box>
             </Box>
 
-            <Box sx={{ borderTop: 1, borderColor: 'divider', pt: 2 }}>
-              <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('llmSettings')}</Typography>
+            <Box id="setting-llm" sx={{ borderTop: 1, borderColor: 'divider', pt: 2, opacity: 0.5, ...(highlightedSetting === 'setting-llm' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}) }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
+                <Typography variant="subtitle2" sx={{ color: 'text.secondary' }}>{t('llmSettings')}</Typography>
+                <Tooltip title={t('plannedTooltip')}><Chip color="warning" label={t('planned')} size="small" /></Tooltip>
+              </Box>
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600 }}>
                 <FormField label={t('llmApiFormat')} helpText={t('llmApiFormatHelp')}>
-                  <Select size="small" value={settings.llm_api_format || ''} onChange={e => setSettings({ ...settings, llm_api_format: e.target.value || null })}>
+                  <Select size="small" value={settings.llm_api_format || ''} onChange={e => setSettings({ ...settings, llm_api_format: e.target.value || null })} disabled>
                     <MenuItem value="">—</MenuItem>
                     <MenuItem value="openai">OpenAI</MenuItem>
                     <MenuItem value="anthropic">Anthropic</MenuItem>
                   </Select>
                 </FormField>
                 <FormField label={t('llmEndpoint')} helpText={t('llmEndpointHelp')}>
-                  <TextField size="small" placeholder="https://api.openai.com/v1" value={settings.llm_endpoint || ''} onChange={e => setSettings({ ...settings, llm_endpoint: e.target.value })} />
+                  <TextField size="small" placeholder="https://api.openai.com/v1" value={settings.llm_endpoint || ''} onChange={e => setSettings({ ...settings, llm_endpoint: e.target.value })} disabled />
                 </FormField>
                 <FormField label={t('llmModel')}>
-                  <TextField size="small" placeholder="gpt-4o" value={settings.llm_model || ''} onChange={e => setSettings({ ...settings, llm_model: e.target.value })} />
+                  <TextField size="small" placeholder="gpt-4o" value={settings.llm_model || ''} onChange={e => setSettings({ ...settings, llm_model: e.target.value })} disabled />
                 </FormField>
                 <FormField label={t('llmApiKey')} helpText={t('llmApiKeyHelp')}>
-                  <TextField size="small" type="password" placeholder="(optional)" value={settings.llm_api_key || ''} onChange={e => setSettings({ ...settings, llm_api_key: e.target.value })} />
+                  <TextField size="small" type="password" placeholder={t('llmApiKeyPlaceholder')} value={settings.llm_api_key || ''} onChange={e => setSettings({ ...settings, llm_api_key: e.target.value })} disabled />
                 </FormField>
               </Box>
             </Box>
@@ -1128,7 +1290,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 <Button variant="outlined" onClick={() => document.getElementById('import-config-input')?.click()}>{t('importConfig')}</Button>
               </Box>
               <Box sx={{ display: 'flex', gap: 1, mt: 2 }}>
-                <Button variant="contained" onClick={handleAdvancedSave} disabled={saving}>{saving ? t('saving') : t('save')}</Button>
+                <Button variant="contained" onClick={handleAdvancedSave} disabled>{savingLLM ? t('saving') : t('save')}</Button>
               </Box>
             </Box>
 
@@ -1180,7 +1342,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               </Box>
             </Box>
 
-            <Box sx={{ borderTop: 1, borderColor: 'divider', pt: 2 }}>
+            <Box id="setting-log-retention" sx={{ borderTop: 1, borderColor: 'divider', pt: 2, ...(highlightedSetting === 'setting-log-retention' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}) }}>
               <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('tierSaveRequired')}</Typography>
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600 }}>
                 <FormField label={t('settingsAutoCleanupInterval')}>
@@ -1207,7 +1369,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   <TextField size="small" type="number" value={settings.log_retention_count ?? 1000} onChange={e => setSettings({ ...settings, log_retention_count: Number(e.target.value) })} />
                 </FormField>
                 <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', mt: 1 }}>
-                  <Button variant="contained" onClick={handleLogSettingsSave} disabled={saving}>{saving ? t('saving') : t('save')}</Button>
+                  <Button variant="contained" onClick={handleLogSettingsSave} disabled={savingLog}>{savingLog ? t('saving') : t('save')}</Button>
                   <Button variant="outlined" size="small" onClick={handleRunCleanupNow} disabled={cleanupLoading}>
                     {cleanupLoading ? <CircularProgress size={20} /> : t('settingsRunCleanupNow')}
                   </Button>
@@ -1218,14 +1380,44 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         </TabPanel>
       </Box>
 
-      <Dialog open={restartCountdown !== null} maxWidth="xs" fullWidth>
+      <Dialog open={restartStatus !== null} maxWidth="xs" fullWidth>
         <DialogContent sx={{ textAlign: 'center' }}>
-          <Typography variant="h6" sx={{ mb: 1 }}>
-            {t('restartingIn').replace('{seconds}', String(restartCountdown))}
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
-            {t('reconnectHint')}
-          </Typography>
+          {restartStatus === 'counting' && (
+            <>
+              <Typography variant="h6" sx={{ mb: 1 }}>
+                {t('restartingIn').replace('{seconds}', String(restartCountdown))}
+              </Typography>
+              <Typography variant="body2" color="text.secondary">
+                {t('reconnectHint')}
+              </Typography>
+            </>
+          )}
+          {restartStatus === 'polling' && (
+            <>
+              <CircularProgress sx={{ mb: 1 }} />
+              <Typography variant="body2" color="text.secondary">
+                {t('reconnectHint')}
+              </Typography>
+            </>
+          )}
+          {restartStatus === 'success' && (
+            <>
+              <CheckCircleIcon color="success" sx={{ fontSize: 40, mb: 1 }} />
+              <Typography variant="h6">{t('restartSuccess')}</Typography>
+            </>
+          )}
+          {restartStatus === 'timeout' && (
+            <>
+              <ErrorIcon color="error" sx={{ fontSize: 40, mb: 1 }} />
+              <Typography variant="h6" color="error.main" sx={{ mb: 1 }}>{t('restartTimeout')}</Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                {t('reconnectFailed')}
+              </Typography>
+              <Button variant="outlined" size="small" onClick={() => { setRestartStatus(null); window.location.reload(); }}>
+                {t('retry')}
+              </Button>
+            </>
+          )}
         </DialogContent>
       </Dialog>
 

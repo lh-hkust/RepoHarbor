@@ -26,3 +26,4 @@ futures-util = "0.3"
 sea-orm = { workspace = true }
 sea-orm-migration = { workspace = true }
 fs2 = { workspace = true }
+keyring = { workspace = true }
