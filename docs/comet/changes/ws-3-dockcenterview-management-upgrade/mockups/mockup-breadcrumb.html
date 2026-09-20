@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>A12 - Breadcrumb Format</title>
+<style>
+  :root {
+    --primary: #5e6ad2;
+    --primary-text: #4f5bc7;
+    --bg: #ffffff;
+    --paper: #fafafa;
+    --surface2: #f4f4f5;
+    --border: #e4e4e7;
+    --text-primary: #1a1a1a;
+    --text-secondary: #6b6b6b;
+    --text-disabled: #9b9b9b;
+    --radius: 6px;
+    --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: var(--font); background: var(--bg); color: var(--text-primary); padding: 24px; }
+  h1 { font-size: 1.5rem; font-weight: 700; margin-bottom: 8px; }
+  h2 { font-size: 1.125rem; font-weight: 600; margin-bottom: 12px; color: var(--text-secondary); }
+  .section { margin-bottom: 24px; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--paper); }
+  .label { font-size: 0.8125rem; font-weight: 600; margin-bottom: 8px; }
+
+  /* Breadcrumb styles */
+  .breadcrumb { display: flex; align-items: center; gap: 8px; font-size: 0.8125rem; }
+  .crumb { color: var(--text-secondary); text-decoration: none; cursor: pointer; padding: 2px 4px; border-radius: 4px; transition: background 120ms; }
+  .crumb:hover { background: var(--surface2); color: var(--text-primary); }
+  .crumb.current { color: var(--text-primary); font-weight: 600; cursor: default; }
+  .crumb.current:hover { background: transparent; }
+  .sep { color: var(--text-disabled); font-size: 0.75rem; user-select: none; }
+
+  /* Variant A: Slash separator */
+  .sep-slash { color: var(--text-disabled); }
+
+  /* Variant B: Chevron separator */
+  .sep-chevron { color: var(--text-disabled); display: inline-flex; align-items: center; }
+
+  /* Page header layout */
+  .page-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+  .page-header-left { display: flex; flex-direction: column; gap: 4px; }
+  .page-title { font-size: 0.9375rem; font-weight: 600; }
+  .page-subtitle { font-size: 0.8125rem; color: var(--text-secondary); font-family: 'Geist Mono', monospace; }
+  .page-actions { display: flex; gap: 8px; align-items: center; }
+  .btn-back { background: transparent; border: 1px solid var(--border); border-radius: var(--radius); padding: 4px 8px; cursor: pointer; font-size: 0.75rem; font-family: var(--font); color: var(--text-secondary); }
+  .btn-back:hover { background: var(--surface2); }
+  .btn-add { background: var(--primary); color: #fff; border: none; padding: 4px 10px; border-radius: var(--radius); font-size: 0.75rem; font-weight: 500; cursor: pointer; font-family: var(--font); }
+  .btn-add:hover { background: #6b78de; }
+
+  .recommendation { font-size: 0.8125rem; color: var(--text-secondary); margin-top: 8px; line-height: 1.5; padding: 8px 12px; background: rgba(94, 106, 210, 0.08); border-radius: var(--radius); border-left: 3px solid var(--primary); }
+  .variant-label { font-size: 0.6875rem; font-weight: 500; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-disabled); margin-bottom: 6px; }
+</style>
+</head>
+<body>
+
+<h1>A12 — Breadcrumb Format</h1>
+<h2>Assessment: Use chevron ">" separator, current page as plain text (not link)</h2>
+
+<div class="section">
+  <div class="label">Placement: Above the page header (top of DockCenterView)</div>
+
+  <div class="variant-label">Variant A — Slash Separator (Not Recommended)</div>
+  <div class="breadcrumb" style="margin-bottom: 16px">
+    <a class="crumb" href="#">渡口</a>
+    <span class="sep sep-slash">/</span>
+    <a class="crumb" href="#">生产环境</a>
+    <span class="sep sep-slash">/</span>
+    <span class="crumb current">main-repo</span>
+  </div>
+
+  <div class="variant-label">Variant B — Chevron Separator (Recommended)</div>
+  <div class="breadcrumb" style="margin-bottom: 16px">
+    <a class="crumb" href="#">渡口</a>
+    <span class="sep-chevron">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M6 4l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </span>
+    <a class="crumb" href="#">生产环境</a>
+    <span class="sep-chevron">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M6 4l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </span>
+    <span class="crumb current">main-repo</span>
+  </div>
+
+  <div style="margin-top: 20px; border-top: 1px solid var(--border); padding-top: 16px;">
+    <div class="variant-label">Full Layout Context (Breadcrumb + Page Header)</div>
+    <div class="breadcrumb" style="margin-bottom: 12px">
+      <a class="crumb" href="#">渡口</a>
+      <span class="sep-chevron">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M6 4l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </span>
+      <a class="crumb" href="#">生产环境</a>
+      <span class="sep-chevron">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M6 4l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </span>
+      <span class="crumb current">main-repo</span>
+    </div>
+    <div class="page-header">
+      <div class="page-header-left">
+        <div class="page-title">main-repo</div>
+        <div class="page-subtitle">/data/docks/main-repo</div>
+      </div>
+      <div class="page-actions">
+        <button class="btn-back">← 返回</button>
+        <button class="btn-add">+ 添加同步项</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="recommendation">
+  <strong>Recommendation:</strong> Use MUI <code>Breadcrumbs</code> with <code>separator="›"</code> (chevron-right).
+  The current page (渡口名) should be <code>Typography</code> with <code>color="text.primary"</code> — NOT a link.
+  Parent crumbs ("渡口", "[分组]") should be <code>Link</code> components.
+  Place the breadcrumb ABOVE the <code>PageHeader</code>, inside the same padding container (<code>Box sx={{ p: 2, pb: 0 }}</code>).
+  This creates a natural top-to-bottom hierarchy: Breadcrumb → Title → Info Bar → Content.
+</div>
+
+</body>
+</html>
