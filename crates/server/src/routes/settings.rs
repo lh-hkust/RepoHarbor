@@ -49,6 +49,12 @@ pub struct SettingsResponse {
     pub notif_auth_events: Option<bool>,
     pub notif_email_digest: Option<bool>,
     pub scheduler_interval_secs: Option<u32>,
+    pub log_level: Option<String>,
+    pub log_file_path: Option<String>,
+    pub log_rotation_size_mb: Option<u32>,
+    pub log_rotation_count: Option<u32>,
+    pub webhook_configured: bool,
+    pub webhook_payload_template: Option<String>,
 }
 
 pub async fn get_settings(
@@ -93,6 +99,12 @@ pub async fn get_settings(
         notif_auth_events: s.notif_auth_events,
         notif_email_digest: s.notif_email_digest,
         scheduler_interval_secs: s.scheduler_interval_secs,
+        log_level: s.log_level,
+        log_file_path: s.log_file_path,
+        log_rotation_size_mb: s.log_rotation_size_mb,
+        log_rotation_count: s.log_rotation_count,
+        webhook_configured: s.webhook_url.is_some(),
+        webhook_payload_template: s.webhook_payload_template,
     }))
 }
 
@@ -132,6 +144,14 @@ pub struct UpdateSettingsBody {
     pub notif_auth_events: Option<bool>,
     pub notif_email_digest: Option<bool>,
     pub scheduler_interval_secs: Option<u32>,
+    pub log_level: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_nullable_string")]
+    pub log_file_path: Option<Option<String>>,
+    pub log_rotation_size_mb: Option<u32>,
+    pub log_rotation_count: Option<u32>,
+    #[serde(default, deserialize_with = "deserialize_nullable_string")]
+    pub webhook_url: Option<Option<String>>,
+    pub webhook_payload_template: Option<String>,
 }
 
 pub async fn update_settings(
@@ -404,6 +424,45 @@ pub async fn update_settings(
             .set("scheduler_interval_secs", &v.to_string())
             .await?;
     }
+    if let Some(v) = body.log_level {
+        state.settings_repo.set("log_level", &v).await?;
+    }
+    match body.log_file_path {
+        Some(Some(v)) => {
+            state.settings_repo.set("log_file_path", &v).await?;
+        }
+        Some(None) => {
+            state.settings_repo.delete("log_file_path").await?;
+        }
+        None => {}
+    }
+    if let Some(v) = body.log_rotation_size_mb {
+        state
+            .settings_repo
+            .set("log_rotation_size_mb", &v.to_string())
+            .await?;
+    }
+    if let Some(v) = body.log_rotation_count {
+        state
+            .settings_repo
+            .set("log_rotation_count", &v.to_string())
+            .await?;
+    }
+    match body.webhook_url {
+        Some(Some(v)) => {
+            state.settings_repo.set("webhook_url", &v).await?;
+        }
+        Some(None) => {
+            state.settings_repo.delete("webhook_url").await?;
+        }
+        None => {}
+    }
+    if let Some(v) = body.webhook_payload_template {
+        state
+            .settings_repo
+            .set("webhook_payload_template", &v)
+            .await?;
+    }
     let all = state.settings_repo.get_all().await?;
     {
         let mut settings = state.settings.write().unwrap();
@@ -480,4 +539,90 @@ pub async fn factory_reset(
         "backup_file": backup_name,
         "backup_path": backup_path.to_string_lossy().to_string()
     })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn default_response_fields() -> SettingsResponse {
+        SettingsResponse {
+            default_proxy: None,
+            cache_ttl_days: 7,
+            db_path: None,
+            pause_timeout_hours: 24,
+            git_path: None,
+            theme: None,
+            llm_api_key: String::new(),
+            llm_model: None,
+            llm_endpoint: None,
+            llm_api_format: None,
+            language: None,
+            font_size: None,
+            log_retention_days: 30,
+            log_retention_count: 1000,
+            log_auto_cleanup_interval: 300,
+            wizard_completed: None,
+            scheduled_checksum_action: None,
+            listen_port: None,
+            auto_start: false,
+            api_quota_threshold: 5,
+            disk_space_threshold_gb: 1,
+            default_landing_page: None,
+            custom_primary_color: None,
+            custom_secondary_color: None,
+            custom_background_color: None,
+            max_concurrent_syncs: None,
+            sync_timeout_minutes: None,
+            max_retry_attempts: None,
+            notif_sync_events: None,
+            notif_disk_warnings: None,
+            notif_auth_events: None,
+            notif_email_digest: None,
+            scheduler_interval_secs: None,
+            log_level: None,
+            log_file_path: None,
+            log_rotation_size_mb: None,
+            log_rotation_count: None,
+            webhook_configured: false,
+            webhook_payload_template: None,
+        }
+    }
+
+    #[test]
+    fn test_settings_response_includes_new_fields() {
+        let resp = default_response_fields();
+        let json = serde_json::to_string(&resp).unwrap();
+        assert!(json.contains("log_level"));
+        assert!(json.contains("log_file_path"));
+        assert!(json.contains("log_rotation_size_mb"));
+        assert!(json.contains("log_rotation_count"));
+        assert!(json.contains("webhook_configured"));
+        assert!(json.contains("webhook_payload_template"));
+    }
+
+    #[test]
+    fn test_webhook_configured_false_when_no_url() {
+        let s = Settings::default();
+        assert!(!s.webhook_url.is_some());
+        let resp = SettingsResponse {
+            webhook_configured: s.webhook_url.is_some(),
+            ..default_response_fields()
+        };
+        assert!(!resp.webhook_configured);
+    }
+
+    #[test]
+    fn test_webhook_configured_true_when_url_present() {
+        let s = Settings {
+            webhook_url: Some("https://example.com/hook".to_string()),
+            ..Settings::default()
+        };
+        assert!(s.webhook_url.is_some());
+        let resp = SettingsResponse {
+            webhook_configured: s.webhook_url.is_some(),
+            ..default_response_fields()
+        };
+        assert!(resp.webhook_configured);
+    }
 }

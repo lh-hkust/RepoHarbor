@@ -109,6 +109,12 @@ mod tests {
             notif_auth_events: Some(true),
             notif_email_digest: Some(false),
             scheduler_interval_secs: None,
+            log_level: None,
+            log_file_path: None,
+            log_rotation_size_mb: None,
+            log_rotation_count: None,
+            webhook_url: None,
+            webhook_payload_template: None,
         };
 
         let settings_arc = Arc::new(RwLock::new(settings));
