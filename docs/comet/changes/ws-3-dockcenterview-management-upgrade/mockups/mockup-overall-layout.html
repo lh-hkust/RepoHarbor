@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Overall DockCenterView Layout</title>
+<style>
+  :root {
+    --primary: #5e6ad2;
+    --primary-subtle: rgba(94, 106, 210, 0.08);
+    --primary-text: #4f5bc7;
+    --bg: #ffffff;
+    --paper: #fafafa;
+    --surface2: #f4f4f5;
+    --surface3: #e8e8ea;
+    --border: #e4e4e7;
+    --border-subtle: #f0f0f1;
+    --text-primary: #1a1a1a;
+    --text-secondary: #6b6b6b;
+    --text-disabled: #9b9b9b;
+    --success: #4cb782;
+    --success-subtle: rgba(76, 183, 130, 0.08);
+    --error: #e5484d;
+    --error-subtle: rgba(229, 72, 77, 0.08);
+    --warning: #f5a623;
+    --warning-subtle: rgba(245, 166, 35, 0.08);
+    --info: #5e6ad2;
+    --info-subtle: rgba(94, 106, 210, 0.08);
+    --radius: 6px;
+    --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    --font-mono: 'Geist Mono', 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: var(--font); background: var(--bg); color: var(--text-primary); padding: 0; height: 100vh; display: flex; flex-direction: column; }
+
+  /* Sidebar (simplified) */
+  .sidebar { width: 48px; background: var(--paper); border-right: 1px solid var(--border); display: flex; flex-direction: column; align-items: center; padding: 8px 0; gap: 4px; }
+  .sidebar-item { width: 32px; height: 32px; border-radius: var(--radius); display: flex; align-items: center; justify-content: center; color: var(--text-secondary); cursor: pointer; }
+  .sidebar-item:hover { background: var(--surface2); color: var(--text-primary); }
+  .sidebar-item.active { background: var(--primary-subtle); color: var(--primary); }
+
+  .main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+  .content { flex: 1; overflow-y: auto; }
+
+  /* DockCenterView layout */
+  .dcv-container { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
+
+  /* Header section */
+  .header-section { padding: 16px 16px 0; }
+
+  /* Breadcrumb */
+  .breadcrumb { display: flex; align-items: center; gap: 6px; font-size: 0.8125rem; margin-bottom: 12px; }
+  .crumb { color: var(--text-secondary); text-decoration: none; cursor: pointer; padding: 2px 4px; border-radius: 4px; }
+  .crumb:hover { background: var(--surface2); color: var(--text-primary); }
+  .crumb.current { color: var(--text-primary); font-weight: 600; cursor: default; }
+  .crumb.current:hover { background: transparent; }
+  .sep { color: var(--text-disabled); display: inline-flex; align-items: center; }
+
+  /* Page header */
+  .page-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .page-header-left { display: flex; flex-direction: column; gap: 2px; }
+  .page-title { font-size: 0.9375rem; font-weight: 600; }
+  .page-subtitle { font-size: 0.8125rem; color: var(--text-secondary); font-family: var(--font-mono); }
+  .page-actions { display: flex; gap: 8px; align-items: center; }
+  .btn-back { background: transparent; border: 1px solid var(--border); border-radius: var(--radius); padding: 4px 8px; cursor: pointer; font-size: 0.75rem; font-family: var(--font); color: var(--text-secondary); display: inline-flex; align-items: center; gap: 4px; }
+  .btn-back:hover { background: var(--surface2); }
+  .btn-stop { background: transparent; border: 1px solid var(--error); color: var(--error); border-radius: var(--radius); padding: 4px 10px; font-size: 0.75rem; font-weight: 500; cursor: pointer; font-family: var(--font); display: inline-flex; align-items: center; gap: 4px; }
+  .btn-stop:hover { background: var(--error-subtle); }
+  .btn-stop:disabled { opacity: 0.4; cursor: not-allowed; border-color: var(--text-disabled); color: var(--text-disabled); }
+  .btn-add { background: var(--primary); color: #fff; border: none; padding: 4px 10px; border-radius: var(--radius); font-size: 0.75rem; font-weight: 500; cursor: pointer; font-family: var(--font); }
+  .btn-add:hover { background: #6b78de; }
+
+  /* Info bar */
+  .info-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 0; border-bottom: 1px solid var(--border-subtle); padding-bottom: 12px; margin-bottom: 0; }
+  .info-chip {
+    display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 99px;
+    font-size: 0.6875rem; font-weight: 500; background: var(--surface2); border: 1px solid transparent;
+  }
+  .info-chip-label { color: var(--text-secondary); font-weight: 400; }
+  .info-chip-value { font-weight: 600; }
+  .storage-chip {
+    display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; border-radius: var(--radius);
+    font-size: 0.6875rem; font-weight: 500; background: var(--surface2); border: 1px solid var(--border-subtle);
+  }
+  .storage-chip.folder { border-left: 3px solid var(--primary); }
+  .storage-chip.sync { border-left: 3px solid var(--success); }
+  .storage-chip-label { color: var(--text-secondary); font-weight: 400; }
+  .storage-chip-value { font-weight: 600; font-family: var(--font-mono); font-size: 0.75rem; }
+  .scheduler-chip {
+    display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 99px;
+    font-size: 0.6875rem; font-weight: 500; background: var(--success-subtle); border: 1px solid rgba(76, 183, 130, 0.2); color: #2d7a5a;
+  }
+  .scheduler-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--success); display: inline-block; }
+
+  /* Batch toolbar (shown when items selected) */
+  .batch-toolbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 8px 12px; background: var(--primary-subtle); border: 1px solid rgba(94, 106, 210, 0.2);
+    border-radius: var(--radius); margin: 8px 0;
+  }
+  .batch-info { font-size: 0.8125rem; font-weight: 600; color: var(--primary-text); }
+  .batch-actions { display: flex; gap: 4px; }
+  .batch-btn { padding: 4px 8px; border-radius: var(--radius); font-size: 0.75rem; font-weight: 500; border: 1px solid var(--border); background: var(--bg); cursor: pointer; font-family: var(--font); color: var(--text-primary); }
+  .batch-btn:hover { background: var(--surface2); }
+  .batch-btn.danger { color: var(--error); border-color: rgba(229, 72, 77, 0.3); }
+  .batch-btn.danger:hover { background: var(--error-subtle); }
+
+  /* Search bar */
+  .search-bar { display: flex; gap: 8px; align-items: center; padding: 12px 16px; }
+  .search-input {
+    flex: 1; min-width: 200px; padding: 6px 10px 6px 32px; border: 1px solid var(--border);
+    border-radius: var(--radius); font-size: 0.8125rem; font-family: var(--font); background: var(--paper);
+    background-image: url("data:image/svg+xml,%3Csvg width='14' height='14' viewBox='0 0 16 16' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Ccircle cx='7' cy='7' r='5' stroke='%239b9b9b' stroke-width='1.5'/%3E%3Cpath d='M11 11l3 3' stroke='%239b9b9b' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: 10px center;
+  }
+
+  /* Content area */
+  .content-area { flex: 1; overflow-y: auto; padding: 0 16px 16px; }
+
+  /* Section labels */
+  .section-label { font-size: 0.6875rem; font-weight: 500; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-disabled); margin-bottom: 8px; display: block; }
+  .section-label .count { color: var(--text-secondary); }
+
+  /* Repo table */
+  .repo-table { width: 100%; border-collapse: collapse; margin-bottom: 24px; }
+  .repo-table th { text-align: left; padding: 12px; font-size: 0.6875rem; font-weight: 400; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-disabled); border-bottom: 1px solid var(--border); }
+  .repo-table th .sort-arrow { display: inline-block; margin-left: 2px; }
+  .repo-table td { padding: 12px; border-bottom: 1px solid var(--border-subtle); font-size: 0.875rem; }
+  .repo-row { cursor: pointer; transition: background 120ms; }
+  .repo-row:hover td { background: var(--surface2); }
+  .repo-checkbox { width: 32px; }
+  .checkbox { width: 16px; height: 16px; border: 1.5px solid var(--border); border-radius: 3px; cursor: pointer; display: inline-block; vertical-align: middle; }
+  .checkbox.checked { background: var(--primary); border-color: var(--primary); position: relative; }
+  .checkbox.checked::after { content: '✓'; color: #fff; font-size: 10px; position: absolute; top: -1px; left: 2px; }
+
+  /* Sync item row */
+  .sync-row { border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; margin-bottom: 8px; background: var(--bg); transition: background 120ms; }
+  .sync-row:hover { background: var(--surface2); }
+  .sync-row.selected { background: var(--primary-subtle); border-color: rgba(94, 106, 210, 0.2); }
+
+  /* Sync controls */
+  .sync-controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 0; }
+  .sync-btn { padding: 4px 10px; border-radius: var(--radius); font-size: 0.75rem; font-weight: 500; border: 1px solid var(--border); background: var(--bg); cursor: pointer; font-family: var(--font); color: var(--text-primary); }
+  .sync-btn:hover { background: var(--surface2); }
+  .sync-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+
+  /* Last refresh */
+  .last-refresh { font-size: 0.6875rem; color: var(--text-disabled); margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
+  .refresh-btn { background: transparent; border: none; color: var(--text-secondary); cursor: pointer; padding: 2px; border-radius: 4px; display: inline-flex; align-items: center; }
+  .refresh-btn:hover { background: var(--surface2); color: var(--text-primary); }
+</style>
+</head>
+<body>
+
+<div style="display: flex; height: 100%;">
+  <!-- Sidebar -->
+  <div class="sidebar">
+    <div class="sidebar-item">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+    </div>
+    <div class="sidebar-item active">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>
+    </div>
+    <div class="sidebar-item">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 11-14 0"/></svg>
+    </div>
+    <div class="sidebar-item">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 8v4l3 3M21 12a9 9 0 11-18 0"/></svg>
+    </div>
+    <div class="sidebar-item">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 008 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H2a2 2 0 010-4h.09A1.65 1.65 0 003.6 8a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33H8a1.65 1.65 0 001-1.51V2a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V8a1.65 1.65 0 001.51 1H22a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+    </div>
+  </div>
+
+  <!-- Main content -->
+  <div class="main">
+    <div class="content">
+      <div class="dcv-container">
+
+        <!-- Header section: Breadcrumb + PageHeader + InfoBar -->
+        <div class="header-section">
+          <!-- Breadcrumb -->
+          <div class="breadcrumb">
+            <a class="crumb">渡口</a>
+            <span class="sep"><svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M6 4l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            <a class="crumb">生产环境</a>
+            <span class="sep"><svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M6 4l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            <span class="crumb current">main-repo</span>
+          </div>
+
+          <!-- Page header -->
+          <div class="page-header">
+            <div class="page-header-left">
+              <div class="page-title">main-repo</div>
+              <div class="page-subtitle">/data/docks/main-repo</div>
+            </div>
+            <div class="page-actions">
+              <button class="btn-back">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                返回
+              </button>
+              <button class="btn-stop">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>
+                停止全部
+              </button>
+              <button class="btn-add">+ 添加同步项</button>
+            </div>
+          </div>
+
+          <!-- Info bar -->
+          <div class="info-bar">
+            <span class="info-chip">
+              <span class="info-chip-label">策略</span>
+              <span class="info-chip-value">mirror</span>
+            </span>
+            <span class="storage-chip folder">
+              <span class="storage-chip-label">文件夹</span>
+              <span class="storage-chip-value">2.5 GB</span>
+            </span>
+            <span class="storage-chip sync">
+              <span class="storage-chip-label">同步内容</span>
+              <span class="storage-chip-value">8.3 GB</span>
+            </span>
+            <span class="info-chip">
+              <span class="info-chip-label">同步项</span>
+              <span class="info-chip-value">15</span>
+            </span>
+            <span class="scheduler-chip">
+              <span class="scheduler-dot"></span>
+              <span style="font-weight:400">调度器</span>
+              <span style="font-weight:600">运行中</span>
+            </span>
+            <span class="last-refresh">
+              最后刷新: 3分钟前
+              <button class="refresh-btn" title="刷新">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 11-3-6.7L21 8M21 3v5h-5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+            </span>
+          </div>
+        </div>
+
+        <!-- Batch toolbar (shown when items selected) -->
+        <div style="padding: 0 16px;">
+          <div class="batch-toolbar">
+            <span class="batch-info">已选 2 个仓库</span>
+            <div class="batch-actions">
+              <button class="batch-btn">同步</button>
+              <button class="batch-btn">暂停</button>
+              <button class="batch-btn">恢复</button>
+              <button class="batch-btn">移除</button>
+              <button class="batch-btn danger">删除</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Search bar -->
+        <div class="search-bar">
+          <input type="text" class="search-input" placeholder="搜索仓库..." style="flex:1">
+        </div>
+
+        <!-- Content area -->
+        <div class="content-area">
+          <!-- Repositories section -->
+          <span class="section-label">仓库 <span class="count">(3)</span></span>
+          <table class="repo-table">
+            <thead>
+              <tr>
+                <th class="repo-checkbox"><span class="checkbox"></span></th>
+                <th style="width:28%">
+                  仓库
+                  <span class="sort-arrow">↕</span>
+                </th>
+                <th style="width:18%">渡口</th>
+                <th style="width:16%">状态</th>
+                <th style="width:12%">大小 ↕</th>
+                <th style="width:26%">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="repo-row">
+                <td class="repo-checkbox"><span class="checkbox checked"></span></td>
+                <td>
+                  <div style="display:flex;flex-direction:column;gap:2px">
+                    <div style="display:flex;gap:8px;align-items:center">
+                      <span style="padding:2px 8px;border-radius:99px;font-size:0.6875rem;font-weight:500;background:var(--primary-subtle);color:var(--primary)">GitHub</span>
+                      <span style="font-weight:500">repo-alpha</span>
+                    </div>
+                    <span style="font-size:0.6875rem;color:var(--text-secondary)">octocat</span>
+                  </div>
+                </td>
+                <td><span style="font-size:0.8125rem">main-repo</span></td>
+                <td>
+                  <div style="display:flex;gap:4px;align-items:center">
+                    <span style="width:8px;height:8px;border-radius:50%;background:var(--success);display:inline-block"></span>
+                    <span style="font-size:0.6875rem">已同步</span>
+                  </div>
+                </td>
+                <td><span style="font-size:0.8125rem">1.2 GB</span></td>
+                <td>
+                  <div style="display:flex;gap:4px">
+                    <button style="padding:4px;border-radius:var(--radius);background:transparent;border:none;cursor:pointer;color:var(--text-secondary);display:inline-flex"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 11-3-6.7L21 8M21 3v5h-5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                    <button style="padding:4px;border-radius:var(--radius);background:transparent;border:none;cursor:pointer;color:var(--text-secondary);display:inline-flex"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></button>
+                    <button style="padding:4px;border-radius:var(--radius);background:transparent;border:none;cursor:pointer;color:var(--error);display:inline-flex" title="删除仓库 (影响 3 个同步项)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 7h14M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                  </div>
+                </td>
+              </tr>
+              <tr class="repo-row">
+                <td class="repo-checkbox"><span class="checkbox checked"></span></td>
+                <td>
+                  <div style="display:flex;flex-direction:column;gap:2px">
+                    <div style="display:flex;gap:8px;align-items:center">
+                      <span style="padding:2px 8px;border-radius:99px;font-size:0.6875rem;font-weight:500;background:var(--primary-subtle);color:var(--primary)">GitLab</span>
+                      <span style="font-weight:500">service-backend</span>
+                    </div>
+                    <span style="font-size:0.6875rem;color:var(--text-secondary)">team</span>
+                  </div>
+                </td>
+                <td><span style="font-size:0.8125rem">main-repo</span></td>
+                <td>
+                  <div style="display:flex;gap:4px;align-items:center">
+                    <span style="width:8px;height:8px;border-radius:50%;background:var(--warning);display:inline-block"></span>
+                    <span style="font-size:0.6875rem">部分同步</span>
+                  </div>
+                </td>
+                <td><span style="font-size:0.8125rem">3.8 GB</span></td>
+                <td>
+                  <div style="display:flex;gap:4px">
+                    <button style="padding:4px;border-radius:var(--radius);background:transparent;border:none;cursor:pointer;color:var(--text-secondary);display:inline-flex"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 11-3-6.7L21 8M21 3v5h-5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                    <button style="padding:4px;border-radius:var(--radius);background:transparent;border:none;cursor:pointer;color:var(--text-secondary);display:inline-flex"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></button>
+                    <button style="padding:4px;border-radius:var(--radius);background:transparent;border:none;cursor:pointer;color:var(--error);display:inline-flex"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 7h14M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                  </div>
+                </td>
+              </tr>
+              <tr class="repo-row">
+                <td class="repo-checkbox"><span class="checkbox"></span></td>
+                <td>
+                  <div style="display:flex;flex-direction:column;gap:2px">
+                    <div style="display:flex;gap:8px;align-items:center">
+                      <span style="padding:2px 8px;border-radius:99px;font-size:0.6875rem;font-weight:500;background:var(--primary-subtle);color:var(--primary)">GitHub</span>
+                      <span style="font-weight:500">docs-site</span>
+                    </div>
+                    <span style="font-size:0.6875rem;color:var(--text-secondary)">docs</span>
+                  </div>
+                </td>
+                <td><span style="font-size:0.8125rem">main-repo</span></td>
+                <td>
+                  <div style="display:flex;gap:4px;align-items:center">
+                    <span style="width:8px;height:8px;border-radius:50%;background:var(--text-disabled);display:inline-block"></span>
+                    <span style="font-size:0.6875rem">未同步</span>
+                  </div>
+                </td>
+                <td><span style="font-size:0.8125rem;color:var(--text-disabled)">0 B</span></td>
+                <td>
+                  <div style="display:flex;gap:4px">
+                    <button style="padding:4px;border-radius:var(--radius);background:transparent;border:none;cursor:pointer;color:var(--text-secondary);display:inline-flex"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 11-3-6.7L21 8M21 3v5h-5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                    <button style="padding:4px;border-radius:var(--radius);background:transparent;border:none;cursor:pointer;color:var(--text-secondary);display:inline-flex"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></button>
+                    <button style="padding:4px;border-radius:var(--radius);background:transparent;border:none;cursor:pointer;color:var(--error);display:inline-flex"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 7h14M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+
+          <!-- Sync items section -->
+          <span class="section-label" style="margin-top:24px">同步项 <span class="count">(2)</span></span>
+
+          <!-- Sync controls -->
+          <div class="sync-controls">
+            <button class="sync-btn active">按大小</button>
+            <button class="sync-btn">按名称</button>
+            <button class="sync-btn">降序</button>
+            <span style="font-size:0.6875rem;color:var(--text-disabled)">大小范围:</span>
+            <button class="sync-btn active">全部</button>
+            <button class="sync-btn">&lt; 1GB</button>
+            <button class="sync-btn">1-10GB</button>
+            <button class="sync-btn">&gt; 10GB</button>
+          </div>
+
+          <!-- Sync item rows -->
+          <div class="sync-row">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+              <div style="display:flex;gap:8px;align-items:center">
+                <span class="checkbox"></span>
+                <span style="padding:2px 8px;border-radius:99px;font-size:0.6875rem;font-weight:500;background:var(--primary-subtle);color:var(--primary)">source</span>
+                <span style="font-family:var(--font-mono);font-size:0.8125rem">main</span>
+              </div>
+              <div style="display:flex;gap:4px">
+                <button style="padding:4px 10px;border-radius:var(--radius);font-size:0.75rem;font-weight:500;background:var(--primary);color:#fff;border:none;cursor:pointer;font-family:var(--font)">立即同步</button>
+                <button style="padding:4px 10px;border-radius:var(--radius);font-size:0.75rem;font-weight:500;background:transparent;border:1px solid var(--border);color:var(--text-primary);cursor:pointer;font-family:var(--font)">编辑</button>
+                <button style="padding:4px 10px;border-radius:var(--radius);font-size:0.75rem;font-weight:500;background:transparent;border:1px solid var(--border);color:var(--text-primary);cursor:pointer;font-family:var(--font)">移动</button>
+                <button style="padding:4px 10px;border-radius:var(--radius);font-size:0.75rem;font-weight:500;background:var(--error);color:#fff;border:none;cursor:pointer;font-family:var(--font)">删除</button>
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <span style="width:8px;height:8px;border-radius:50%;background:var(--success);display:inline-block"></span>
+              <span style="font-size:0.8125rem">success</span>
+              <span style="padding:2px 8px;border-radius:99px;font-size:0.6875rem;font-weight:500;background:var(--success-subtle);color:#2d7a5a;border:1px solid rgba(76,183,130,0.2)">
+                <svg width="10" height="10" viewBox="0 0 16 16" fill="none" style="vertical-align:-1px"><path d="M3 8l3 3 7-7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                完成
+              </span>
+              <span style="font-size:0.8125rem;color:var(--text-secondary)">1.2 GB</span>
+              <span style="font-size:0.8125rem;color:var(--text-secondary);font-family:var(--font-mono)">/data/docks/main-repo/repo-a</span>
+              <span style="font-size:0.8125rem;color:var(--text-secondary)">上次同步: 3分钟前</span>
+            </div>
+          </div>
+
+          <div class="sync-row">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+              <div style="display:flex;gap:8px;align-items:center">
+                <span class="checkbox"></span>
+                <span style="padding:2px 8px;border-radius:99px;font-size:0.6875rem;font-weight:500;background:rgba(245,166,35,0.08);color:#8a6d1a">release</span>
+                <span style="font-family:var(--font-mono);font-size:0.8125rem">v2.1.0</span>
+              </div>
+              <div style="display:flex;gap:4px">
+                <button style="padding:4px 10px;border-radius:var(--radius);font-size:0.75rem;font-weight:500;background:var(--primary);color:#fff;border:none;cursor:pointer;font-family:var(--font);opacity:0.5;cursor:not-allowed">同步中</button>
+                <button style="padding:4px 10px;border-radius:var(--radius);font-size:0.75rem;font-weight:500;background:transparent;border:1px solid var(--border);color:var(--text-primary);cursor:pointer;font-family:var(--font)">取消</button>
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <span style="width:8px;height:8px;border-radius:50%;background:var(--text-disabled);display:inline-block"></span>
+              <span style="padding:2px 8px;border-radius:99px;font-size:0.6875rem;font-weight:500;background:var(--info-subtle);color:var(--info);border:1px solid rgba(94,106,210,0.2);display:inline-flex;align-items:center;gap:4px">
+                <svg width="10" height="10" viewBox="0 0 16 16" fill="none" style="animation:spin 0.8s linear infinite"><circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2 2"/></svg>
+                预览中
+              </span>
+              <span style="font-size:0.8125rem;color:var(--text-secondary)">3.8 GB</span>
+              <span style="font-size:0.8125rem;color:var(--text-secondary);font-family:var(--font-mono)">/data/docks/main-repo/repo-b</span>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+@keyframes spin { to { transform: rotate(360deg); } }
+</style>
+
+</body>
+</html>

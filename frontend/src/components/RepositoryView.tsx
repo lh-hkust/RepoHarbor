@@ -473,6 +473,11 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
           getIsPaused={getIsPaused}
           onDragStart={handleRowDragStart}
           onDragEnd={handleDragEnd}
+          selectedRepoIds={[]}
+          onSelectRepo={() => {}}
+          onSelectAllRepos={() => {}}
+          sizeRangeFilter="all"
+          onSizeRangeChange={() => {}}
         />
 
         <Drawer
