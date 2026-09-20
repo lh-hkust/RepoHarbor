@@ -147,17 +147,28 @@ pub async fn check_disk_space(
         .await
         .unwrap_or_default();
 
-    let threshold_gb = state
-        .settings
-        .read()
-        .unwrap_or_else(|e| e.into_inner())
-        .disk_space_threshold_gb;
+    let (threshold_gb, notif_disk_warnings) = {
+        let settings = state.settings.read().unwrap_or_else(|e| e.into_inner());
+        (
+            settings.disk_space_threshold_gb,
+            settings.notif_disk_warnings,
+        )
+    };
     let threshold_bytes = threshold_gb * 1024 * 1024 * 1024;
+    let is_low = usage.available_bytes < threshold_bytes;
+
+    if is_low && notif_disk_warnings != Some(false) {
+        state.event_broadcaster.broadcast_disk_warning(
+            &dock.root_path,
+            usage.available_bytes / (1024 * 1024),
+            threshold_bytes / (1024 * 1024),
+        );
+    }
 
     Ok(Json(DiskSpaceCheck {
         available_bytes: usage.available_bytes,
         threshold_bytes,
-        is_low: usage.available_bytes < threshold_bytes,
+        is_low,
         dock_id: Some(dock.id),
         dock_path: Some(dock.root_path),
     }))
@@ -167,11 +178,13 @@ pub async fn check_global_disk_space(
     State(state): State<Arc<AppState>>,
 ) -> Result<Json<Vec<DiskSpaceCheck>>, ApiError> {
     let docks = state.dock_repo.list().await?;
-    let threshold_gb = state
-        .settings
-        .read()
-        .unwrap_or_else(|e| e.into_inner())
-        .disk_space_threshold_gb;
+    let (threshold_gb, notif_disk_warnings) = {
+        let settings = state.settings.read().unwrap_or_else(|e| e.into_inner());
+        (
+            settings.disk_space_threshold_gb,
+            settings.notif_disk_warnings,
+        )
+    };
     let threshold_bytes = threshold_gb * 1024 * 1024 * 1024;
 
     let dock_paths: Vec<(String, String, PathBuf)> = docks
@@ -196,10 +209,18 @@ pub async fn check_global_disk_space(
     while let Some(res) = disk_tasks.join_next().await {
         let usage = res.unwrap_or_default();
         let (dock_id, dock_path, _) = &dock_paths[idx];
+        let is_low = usage.available_bytes < threshold_bytes;
+        if is_low && notif_disk_warnings != Some(false) {
+            state.event_broadcaster.broadcast_disk_warning(
+                dock_path,
+                usage.available_bytes / (1024 * 1024),
+                threshold_bytes / (1024 * 1024),
+            );
+        }
         results.push(DiskSpaceCheck {
             available_bytes: usage.available_bytes,
             threshold_bytes,
-            is_low: usage.available_bytes < threshold_bytes,
+            is_low,
             dock_id: Some(dock_id.clone()),
             dock_path: Some(dock_path.clone()),
         });
