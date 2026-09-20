@@ -14,6 +14,8 @@ export type NotificationType =
   | 'dock_created'
   | 'dock_deleted'
   | 'quota_exceeded'
+  | 'release_found'
+  | 'release_updated'
   | 'system_update';
 
 export type NotificationSeverity = 'success' | 'error' | 'info' | 'warning';
@@ -70,6 +72,8 @@ const defaultSettings: NotificationSettings = {
 const severityMap: Record<NotificationType, NotificationSeverity> = {
   sync_completed: 'success',
   dock_created: 'success',
+  release_found: 'info',
+  release_updated: 'info',
   sync_failed: 'error',
   auth_failed: 'error',
   disk_warning: 'error',
@@ -263,27 +267,32 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const es = new EventSource(SSE_URL);
-    es.onmessage = (e) => {
+    const handleEvent = (e: MessageEvent) => {
       try {
-        const event = JSON.parse(e.data);
-        if (event.type && event.data) {
-          const nType = event.type as NotificationType;
-          if (severityMap[nType]) {
-            createNotification(
-              nType,
-              event.data.item_name || event.data.dock_name || event.data.path || 'System',
-              event.data.error || event.data.message || event.type
-            );
-          }
+        const data = JSON.parse(e.data);
+        const nType = e.type as NotificationType;
+        if (severityMap[nType]) {
+          createNotification(
+            nType,
+            data.item_name || data.dock_name || data.path || data.repository || 'System',
+            data.error || data.message || nType
+          );
         }
-      } catch (e) {
-        console.error('SSE message parse failed:', e);
+      } catch (err) {
+        console.error('SSE message parse failed:', err);
       }
     };
+    const eventTypes: NotificationType[] = [
+      'sync_started', 'sync_completed', 'sync_failed', 'sync_partial',
+      'auth_failed', 'disk_warning', 'dock_created', 'dock_deleted',
+      'quota_exceeded', 'release_found', 'release_updated', 'system_update',
+    ];
+    eventTypes.forEach(type => es.addEventListener(type, handleEvent));
     es.onerror = () => {
-      es.close();
+      // EventSource auto-reconnects; do not close
     };
     return () => {
+      eventTypes.forEach(type => es.removeEventListener(type, handleEvent));
       es.close();
     };
   }, [createNotification]);

@@ -61,10 +61,12 @@ fn test_multiple_direct() {
 }
 
 #[test]
-fn test_api_key_not_serialized() {
-    let c = parse_config_json(valid_v4(), &[]).unwrap();
-    let json = serde_json::to_string(&c).unwrap();
-    assert!(!json.contains("apiKey"));
+fn test_api_key_serialized_when_present() {
+    let json = r#"{"schemaVersion":4,"settings":{},"rootDirectories":[],"folderGroups":[],"items":[],"llm":{"apiKey":"sk-test123","model":"gpt-4"}}"#;
+    let c = parse_config_json(json, &[]).unwrap();
+    let out = serde_json::to_string(&c).unwrap();
+    assert!(out.contains("apiKey"));
+    assert!(out.contains("sk-test123"));
 }
 
 #[test]
