@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>A4 - Progress Chip States</title>
+<style>
+  :root {
+    --primary: #5e6ad2;
+    --primary-subtle: rgba(94, 106, 210, 0.08);
+    --bg: #ffffff;
+    --paper: #fafafa;
+    --surface2: #f4f4f5;
+    --border: #e4e4e7;
+    --text-primary: #1a1a1a;
+    --text-secondary: #6b6b6b;
+    --text-disabled: #9b9b9b;
+    --success: #4cb782;
+    --success-subtle: rgba(76, 183, 130, 0.08);
+    --error: #e5484d;
+    --error-subtle: rgba(229, 72, 77, 0.08);
+    --warning: #f5a623;
+    --warning-subtle: rgba(245, 166, 35, 0.08);
+    --info: #5e6ad2;
+    --info-subtle: rgba(94, 106, 210, 0.08);
+    --radius: 6px;
+    --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: var(--font); background: var(--bg); color: var(--text-primary); padding: 24px; }
+  h1 { font-size: 1.5rem; font-weight: 700; margin-bottom: 8px; }
+  h2 { font-size: 1.125rem; font-weight: 600; margin-bottom: 12px; color: var(--text-secondary); }
+  .section { margin-bottom: 24px; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--paper); }
+  .label { font-size: 0.8125rem; font-weight: 600; margin-bottom: 12px; }
+  .variant-label { font-size: 0.6875rem; font-weight: 500; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-disabled); margin-bottom: 8px; }
+
+  /* Chip base */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 99px;
+    font-size: 0.6875rem;
+    font-weight: 500;
+    font-family: var(--font);
+    height: auto;
+  }
+
+  /* Preview state — info/blue */
+  .chip-preview {
+    background: var(--info-subtle);
+    color: var(--info);
+    border: 1px solid rgba(94, 106, 210, 0.2);
+  }
+
+  /* Syncing state — info/blue with spinner */
+  .chip-syncing {
+    background: var(--info-subtle);
+    color: var(--info);
+    border: 1px solid rgba(94, 106, 210, 0.2);
+  }
+
+  /* Done state — success/green */
+  .chip-done {
+    background: var(--success-subtle);
+    color: #2d7a5a;
+    border: 1px solid rgba(76, 183, 130, 0.2);
+  }
+
+  /* Failed state — error/red */
+  .chip-failed {
+    background: var(--error-subtle);
+    color: #b03840;
+    border: 1px solid rgba(229, 72, 77, 0.2);
+  }
+
+  /* Spinner */
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .spinner-sm {
+    width: 10px;
+    height: 10px;
+    border: 1.5px solid currentColor;
+    border-top-color: transparent;
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    opacity: 0.7;
+  }
+
+  /* Icons */
+  .icon { display: inline-flex; align-items: center; justify-content: center; }
+  .check-icon svg { stroke: currentColor; }
+  .alert-icon svg { stroke: currentColor; }
+
+  /* Row context */
+  .sync-row {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px;
+    margin-bottom: 8px;
+    background: var(--bg);
+  }
+  .row-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .row-left { display: flex; gap: 8px; align-items: center; }
+  .row-right { display: flex; gap: 4px; }
+  .row-bottom { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+  .type-chip {
+    padding: 2px 8px;
+    border-radius: 99px;
+    font-size: 0.6875rem;
+    font-weight: 500;
+    background: var(--primary-subtle);
+    color: var(--primary);
+  }
+  .branch-text { font-family: 'Geist Mono', monospace; font-size: 0.8125rem; }
+  .status-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  .btn {
+    padding: 4px 10px;
+    border-radius: var(--radius);
+    font-size: 0.75rem;
+    font-weight: 500;
+    border: none;
+    cursor: pointer;
+    font-family: var(--font);
+  }
+  .btn-contained { background: var(--primary); color: #fff; }
+  .btn-outlined { background: transparent; border: 1px solid var(--border); color: var(--text-primary); }
+  .btn-error { background: var(--error); color: #fff; }
+  .size-text { font-size: 0.8125rem; color: var(--text-secondary); }
+
+  .recommendation { font-size: 0.8125rem; color: var(--text-secondary); margin-top: 8px; line-height: 1.5; padding: 8px 12px; background: rgba(94, 106, 210, 0.08); border-radius: var(--radius); border-left: 3px solid var(--primary); }
+
+  .state-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+  .state-item { text-align: center; }
+  .state-label { font-size: 0.6875rem; color: var(--text-disabled); margin-top: 4px; text-transform: uppercase; letter-spacing: 0.04em; }
+</style>
+</head>
+<body>
+
+<h1>A4 — Progress Chip States</h1>
+<h2>Assessment: 4 states with semantic colors, icons for done/failed, spinner for syncing</h2>
+
+<div class="section">
+  <div class="label">All 4 Progress States</div>
+  <div class="state-grid">
+    <div class="state-item">
+      <span class="chip chip-preview">
+        <span class="icon">
+          <svg width="10" height="10" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2 2"/></svg>
+        </span>
+        预览中
+      </span>
+      <div class="state-label">preview</div>
+    </div>
+    <div class="state-item">
+      <span class="chip chip-syncing">
+        <span class="spinner-sm"></span>
+        同步中
+      </span>
+      <div class="state-label">execute</div>
+    </div>
+    <div class="state-item">
+      <span class="chip chip-done">
+        <span class="icon check-icon">
+          <svg width="10" height="10" viewBox="0 0 16 16" fill="none"><path d="M3 8l3 3 7-7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+        完成
+      </span>
+      <div class="state-label">success</div>
+    </div>
+    <div class="state-item">
+      <span class="chip chip-failed">
+        <span class="icon alert-icon">
+          <svg width="10" height="10" viewBox="0 0 16 16" fill="none"><path d="M8 3v6M8 12v.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.5"/></svg>
+        </span>
+        失败
+      </span>
+      <div class="state-label">failed</div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <div class="label">Progress Chips in SyncItemRow Context</div>
+
+  <div class="variant-label">Preview Phase (预览中)</div>
+  <div class="sync-row">
+    <div class="row-top">
+      <div class="row-left">
+        <span class="type-chip">source</span>
+        <span class="branch-text">main</span>
+      </div>
+      <div class="row-right">
+        <button class="btn btn-contained" style="opacity:0.5;cursor:not-allowed">同步中</button>
+        <button class="btn btn-outlined">取消</button>
+      </div>
+    </div>
+    <div class="row-bottom">
+      <span class="status-dot" style="background: var(--text-disabled)"></span>
+      <span class="chip chip-preview">
+        <svg width="10" height="10" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2 2"/></svg>
+        预览中
+      </span>
+      <span class="size-text">1.2 GB</span>
+    </div>
+  </div>
+
+  <div class="variant-label">Execute Phase (同步中)</div>
+  <div class="sync-row">
+    <div class="row-top">
+      <div class="row-left">
+        <span class="type-chip">source</span>
+        <span class="branch-text">main</span>
+      </div>
+      <div class="row-right">
+        <button class="btn btn-contained" style="opacity:0.5;cursor:not-allowed">同步中</button>
+        <button class="btn btn-outlined">取消</button>
+      </div>
+    </div>
+    <div class="row-bottom">
+      <span class="status-dot" style="background: var(--text-disabled)"></span>
+      <span class="chip chip-syncing">
+        <span class="spinner-sm"></span>
+        同步中 3/5
+      </span>
+      <span class="size-text">1.2 GB</span>
+    </div>
+  </div>
+
+  <div class="variant-label">Completed (完成)</div>
+  <div class="sync-row">
+    <div class="row-top">
+      <div class="row-left">
+        <span class="type-chip">source</span>
+        <span class="branch-text">main</span>
+      </div>
+      <div class="row-right">
+        <button class="btn btn-contained">立即同步</button>
+        <button class="btn btn-outlined">编辑</button>
+        <button class="btn btn-outlined">移动</button>
+        <button class="btn btn-error">删除</button>
+      </div>
+    </div>
+    <div class="row-bottom">
+      <span class="status-dot" style="background: var(--success)"></span>
+      <span class="chip chip-done">
+        <svg width="10" height="10" viewBox="0 0 16 16" fill="none"><path d="M3 8l3 3 7-7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        完成
+      </span>
+      <span class="size-text">1.2 GB</span>
+      <span style="font-size:0.8125rem;color:var(--text-secondary)">上次同步: 3分钟前</span>
+    </div>
+  </div>
+
+  <div class="variant-label">Failed (失败)</div>
+  <div class="sync-row" style="border-color: rgba(229, 72, 77, 0.2)">
+    <div class="row-top">
+      <div class="row-left">
+        <span class="type-chip">source</span>
+        <span class="branch-text">main</span>
+      </div>
+      <div class="row-right">
+        <button class="btn btn-contained">立即同步</button>
+        <button class="btn btn-outlined">编辑</button>
+        <button class="btn btn-outlined">移动</button>
+        <button class="btn btn-error">删除</button>
+      </div>
+    </div>
+    <div class="row-bottom">
+      <span class="status-dot" style="background: var(--error)"></span>
+      <span class="chip chip-failed">
+        <svg width="10" height="10" viewBox="0 0 16 16" fill="none"><path d="M8 3v6M8 12v.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.5"/></svg>
+        失败
+      </span>
+      <span class="size-text">1.2 GB</span>
+      <span style="font-size:0.8125rem;color:var(--error)">路径冲突 — 目标路径 /repoA 已被占用</span>
+    </div>
+  </div>
+</div>
+
+<div class="recommendation">
+  <strong>Recommendation:</strong> Use MUI <code>Chip</code> with <code>size="small"</code>:
+  <ul style="margin:4px 0 0 16px;line-height:1.8">
+    <li><strong>预览中 (preview):</strong> <code>color="info"</code>, dashed circle icon, no spinner</li>
+    <li><strong>同步中 (execute):</strong> <code>color="info"</code>, inline spinner (10px), show progress "3/5"</li>
+    <li><strong>完成 (success):</strong> <code>color="success"</code>, <code>CheckCircle</code> icon</li>
+    <li><strong>失败 (failed):</strong> <code>color="error"</code>, <code>ErrorOutline</code> icon, optionally show error text inline</li>
+  </ul>
+  Use subtle background (<code>rgba</code> tint) rather than solid color fills — this matches the existing theme's
+  <code>custom.infoSubtle</code> / <code>custom.successSubtle</code> / <code>custom.dangerSubtle</code> palette.
+  The chip should NOT use <code>variant="filled"</code> (too heavy); use a custom <code>sx</code> with subtle background + colored border.
+</div>
+
+</body>
+</html>
