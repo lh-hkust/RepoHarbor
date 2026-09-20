@@ -1,60 +1,83 @@
-import { Link, Tooltip } from '@mui/material';
+import { Box, IconButton, Tooltip, Typography } from '@mui/material';
+import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import { useConfig } from '../context/ConfigContext';
+import { useNotifications } from '../context/NotificationContext';
 import { logger } from '../utils/logger';
 
 export function InteractiveUrl({ url }: { url: string }) {
   const { t } = useConfig();
+  const { createNotification } = useNotifications();
   const isSafeUrl = /^https?:\/\//i.test(url);
-  const safeHref = isSafeUrl ? url : '#';
 
-  const handleClick = (e: React.MouseEvent) => {
-    e.preventDefault();
+  const notify = (message: string) => {
+    createNotification('system_update', t('urlAriaLabel'), message);
+  };
+
+  const copyUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      notify(t('copiedToClipboard'));
+    } catch (e) {
+      logger.warn('interactive url: clipboard write failed:', e);
+      notify(t('copyFailed'));
+    }
+  };
+
+  const openUrl = () => {
     if (!isSafeUrl) return;
     const win = window.open(url, '_blank', 'noopener,noreferrer');
     if (!win) {
-      alert(t('popupBlocked'));
+      notify(t('popupBlocked'));
     }
   };
 
-  const handleCtrlClick = (e: React.MouseEvent) => {
-    const isModifier = e.metaKey || (!navigator.userAgent.includes('Mac') && e.ctrlKey);
-    if (isModifier) {
-      e.preventDefault();
-      navigator.clipboard.writeText(url).catch((e) => logger.warn('interactive url: clipboard write failed:', e));
-    }
+  const handleOpen = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    e.preventDefault();
+    openUrl();
+  };
+
+  const handleCopy = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    e.preventDefault();
+    copyUrl();
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      const win = window.open(url, '_blank', 'noopener,noreferrer');
-      if (!win) alert(t('popupBlocked'));
-    } else if (e.key === 'Enter' && e.shiftKey) {
-      e.preventDefault();
-      navigator.clipboard.writeText(url).catch((e) => logger.warn('interactive url: clipboard write failed:', e));
+      openUrl();
     }
   };
 
   return (
-    <Tooltip title={t('urlTooltip')}>
-      <Link
-        href={safeHref}
-        target="_blank"
-        rel="noopener noreferrer"
-        onClick={(e) => {
-          if (e.metaKey || (!navigator.userAgent.includes('Mac') && e.ctrlKey)) {
-            handleCtrlClick(e);
-          } else {
-            handleClick(e);
-          }
-        }}
-        onKeyDown={handleKeyDown}
-        tabIndex={0}
-        role="link"
-        aria-label={t('urlAriaLabel')}
-      >
-        {url}
-      </Link>
+    <Tooltip title={t('urlOpenTooltip')}>
+      <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.25 }}>
+        <Typography
+          component="span"
+          role="link"
+          tabIndex={0}
+          aria-label={t('urlAriaLabel')}
+          onClick={handleOpen}
+          onKeyDown={handleKeyDown}
+          sx={{
+            cursor: 'pointer',
+            color: 'primary.main',
+            '&:hover': { textDecoration: 'underline' },
+            '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', borderRadius: 0.5 },
+          }}
+        >
+          {url}
+        </Typography>
+        <IconButton
+          size="small"
+          onClick={handleCopy}
+          aria-label={t('copiedToClipboard')}
+          sx={{ p: 0.25 }}
+        >
+          <ContentCopyIcon fontSize="small" />
+        </IconButton>
+      </Box>
     </Tooltip>
   );
 }
