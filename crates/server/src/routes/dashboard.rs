@@ -11,6 +11,7 @@ pub struct RecentTask {
     pub task_id: String,
     pub status: String,
     pub repo_name: String,
+    pub dock_id: Option<String>,
     pub executed_at: String,
 }
 
@@ -72,6 +73,7 @@ pub async fn get_dashboard_summary(
                 task_id: t.id.clone(),
                 status: t.status.clone(),
                 repo_name,
+                dock_id: t.dock_id.clone(),
                 executed_at: t.started_at.to_rfc3339(),
             }
         })
