@@ -40,6 +40,7 @@ fn entity_to_dock(m: dock::Model) -> Dock {
         path_files_count: m.path_files_count,
         group_name: m.group_name,
         created_at: parse_created_at(&m.created_at),
+        migration_state: Some(m.migration_state),
     }
 }
 
@@ -66,6 +67,7 @@ impl DockRepository for DockRepo {
             path_files_count: Set(None),
             group_name: Set(None),
             created_at: Set(now),
+            migration_state: Set("idle".to_string()),
         };
         dock::Entity::insert(active).exec(&self.db).await?;
 
@@ -123,6 +125,9 @@ impl DockRepository for DockRepo {
         if let Some(group) = patch.group_name {
             active.group_name = Set(group);
         }
+        if let Some(state) = patch.migration_state {
+            active.migration_state = Set(state);
+        }
 
         let updated = active.update(&self.db).await?;
         Ok(entity_to_dock(updated))
@@ -145,6 +150,15 @@ impl DockRepository for DockRepo {
         dock::Entity::update_many()
             .col_expr(dock::Column::PathSize, Expr::value(path_size))
             .col_expr(dock::Column::PathFilesCount, Expr::value(path_files_count))
+            .filter(dock::Column::Id.eq(id))
+            .exec(&self.db)
+            .await?;
+        Ok(())
+    }
+
+    async fn update_migration_state(&self, id: &str, state: &str) -> Result<(), DbError> {
+        dock::Entity::update_many()
+            .col_expr(dock::Column::MigrationState, Expr::value(state))
             .filter(dock::Column::Id.eq(id))
             .exec(&self.db)
             .await?;

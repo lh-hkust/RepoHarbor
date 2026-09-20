@@ -14,6 +14,8 @@ pub mod m20260914_dock_group;
 pub mod m20260915_sync_item_priority;
 pub mod m20260916_repo_detail;
 pub mod m20260918_sync_item_dates;
+pub mod m20260920_add_migration_state;
+pub mod m20260920_drop_unique_root_path;
 
 pub use m20250902_initial::M20250902Initial;
 pub use m20250904_dirty::M20250904Dirty;
@@ -29,6 +31,8 @@ pub use m20260914_dock_group::M20260914DockGroup;
 pub use m20260915_sync_item_priority::M20260915SyncItemPriority;
 pub use m20260916_repo_detail::M20260916RepoDetail;
 pub use m20260918_sync_item_dates::M20260918SyncItemDates;
+pub use m20260920_add_migration_state::M20260920AddMigrationState;
+pub use m20260920_drop_unique_root_path::M20260920DropUniqueRootPath;
 
 use sea_orm_migration::prelude::*;
 
@@ -51,6 +55,8 @@ impl MigratorTrait for Migrator {
             Box::new(M20260915SyncItemPriority),
             Box::new(M20260916RepoDetail),
             Box::new(M20260918SyncItemDates),
+            Box::new(M20260920DropUniqueRootPath),
+            Box::new(M20260920AddMigrationState),
         ]
     }
 }
