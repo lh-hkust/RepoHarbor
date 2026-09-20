@@ -1,6 +1,6 @@
 # Outcome
 
-修复 RepoHarbor 看板概览页（DashboardView.tsx）的全部 23 个审计发现，使页面数据真实、交互有反馈、布局合理、视觉一致，并利用已有后端基础设施（SSE、磁盘使用 API、趋势 API）实现实时刷新和降级展示。
+修复 RepoHarbor 看板概览页（DashboardView.tsx）的全部 23 个审计发现，使页面数据真实、交互有反馈、布局合理、视觉一致，并利用已有后端基础设施（SSE、磁盘使用 API、趋势 API）以及 Track 1 新增的后端聚合字段（sync_success_rate、days_until_full、归一化 growth_rate、avg_sync_duration_secs、sync_frequency）实现实时刷新和直接展示。
 
 # Scope
 
@@ -35,9 +35,9 @@
 | 2-18 平台标签截断 | phase-plan §2-18 | complete | covered | spec §18 | A18 | minWidth + ellipsis |
 | 2-19 键盘不可访问 | phase-plan §2-19 | complete | covered | spec §19 | A19 | button prop |
 | 2-20 SSE 实时集成 | phase-plan §2-20 | complete | covered | spec §20 | A20 | 复用 NotificationContext |
-| 2-21 趋势 sparkline | phase-plan §2-21 | complete | covered | spec §21 | A21 | api.getStorageTrend(7) 降级 |
-| 2-22 同步成功率 | phase-plan §2-22 | complete | covered | spec §22 | A22 | success/total*100 降级 |
-| 2-23 预计满盘天数 | phase-plan §2-23 | complete | covered | spec §23 | A23 | 趋势+磁盘 降级计算 |
+| 2-21 趋势 sparkline | phase-plan §2-21 | complete | covered | spec §21 | A21 | api.getStorageTrend(7) + 后端归一化 growth_rate |
+| 2-22 同步成功率 | phase-plan §2-22 | complete | covered | spec §22 | A22 | 后端 DashboardSummary.sync_success_rate |
+| 2-23 预计满盘天数 | phase-plan §2-23 | complete | covered | spec §23 | A23 | 后端 StorageOverviewResponse.days_until_full |
 
 补充来源（背景参考，不产生验收 ID）：
 
@@ -66,7 +66,6 @@
 
 # Non-goals
 
-- 后端实现 Track 1 的 1A-11（增长率归一化）、1B-1（同步成功率聚合）、1B-2（预计满盘天数）— 这些是 Track 1 范围
 - 存储统计页修复（Track 3）
 - 共享前端层（Track 4）
 - 架构准备（Track 5）
@@ -95,9 +94,9 @@
 - A18: 平台标签使用 minWidth 60 + maxWidth 120 + ellipsis + Tooltip
 - A19: 任务列表项支持键盘 Tab 导航和 Enter 激活
 - A20: 收到 SSE sync_completed/sync_failed 事件时自动刷新概览数据
-- A21: 存储摘要卡显示 7 天趋势 sparkline 和增长量
-- A22: 存储摘要卡显示同步成功率（success/total*100，total=0 时显示"—"）
-- A23: 存储摘要卡显示预计满盘天数（<30 天警告色），数据不可计算时隐藏
+- A21: 存储摘要卡显示 7 天趋势 sparkline 和增长量（使用后端归一化后的 growth_rate）
+- A22: 存储摘要卡显示同步成功率（来自后端 `DashboardSummary.sync_success_rate` 字段，total=0 时显示"—"）
+- A23: 存储摘要卡显示预计满盘天数（来自后端 `StorageOverviewResponse.days_until_full` 字段，<30 天警告色），值为 null 时隐藏
 
 # Constraints and invariants
 
@@ -116,9 +115,9 @@
 1. **后端仅加 dock_id**: 数据已存在于 `SyncTask.dock_id`（models.rs:123），只需在 dashboard.rs 映射中添加
 2. **磁盘数据并行调用**: 使用已有 `GET /api/disk-usage` 端点，避免 DashboardSummary 数据冗余和缓存滞后
 3. **SSE 复用 NotificationContext**: 已有 `/api/events/stream` + `EventBroadcaster`，通过 `onSyncEvent` 回调接收事件
-4. **2-22 降级方案**: 即时成功率 `success/total*100`，1B-1 实现后切换为后端聚合值
-5. **2-23 降级方案**: 从 `api.getStorageTrend(30)` + `api.getDiskUsage()` 自行计算
-6. **2-21 降级方案**: 从 `api.getStorageTrend(7)` 获取趋势数据，显示绝对增长量
+4. **2-22 直接使用后端字段**: Track 1 已实现 `DashboardSummary.sync_success_rate`，前端直接读取，无需自行计算
+5. **2-23 直接使用后端字段**: Track 1 已实现 `StorageOverviewResponse.days_until_full`，前端直接读取，无需自行计算
+6. **2-21 使用后端归一化值**: Track 1 已将 growth_rate 归一化为日均值（1A-11），前端使用 `api.getStorageTrend(7)` 获取趋势数据绘制 sparkline，growth_rate 直接取后端值
 7. **饼图改 Donut**: 对齐 mockup 视觉语言（120px donut + 中心百分比）
 8. **布局调整**: 健康卡前置 + 存储摘要上移 + 渐进式展开
 9. **全量 23 项**: 用户确认覆盖全部 23 个工作项
