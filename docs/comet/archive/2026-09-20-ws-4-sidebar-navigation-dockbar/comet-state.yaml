@@ -2,8 +2,8 @@ schema: comet.native.v4
 name: ws-4-sidebar-navigation-dockbar
 language: zh-CN
 phase: archive
-status: active
-state_version: 15
+status: done
+state_version: 18
 brief: brief.md
 shape_confirmation_hash: 40079f76ff8383979317d85ec731dabcf0f88532026752831f38bd0a6f934c88
 spec_changes:
@@ -16,7 +16,7 @@ workspace:
   target_branch: feat/dock-management
   finish: merge
 loop:
-  stage: archive-ready
+  stage: done
   goal_cycle: 2
   iteration: 2
   attempt: 1
@@ -25,7 +25,7 @@ loop:
   no_progress_count: 0
   execution_failure_count: 0
   previous_unresolved_ids: []
-  next_action: archive
+  next_action: null
 acceptance:
   - id: A1
     source: brief.md
@@ -1403,5 +1403,5 @@ history_overflow:
     recovery: 0
 verification_result: pass
 verification_report: verification.md
-archived: false
+archived: true
 created_at: 2026-09-20T08:26:09.790Z
