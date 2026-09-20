@@ -417,17 +417,7 @@ pub async fn update_settings(
 
 pub async fn restart_server(
     State(state): State<Arc<AppState>>,
-    headers: axum::http::HeaderMap,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let host = headers
-        .get("host")
-        .and_then(|h| h.to_str().ok())
-        .unwrap_or("");
-    if !host.starts_with("localhost") && !host.starts_with("127.0.0.1") {
-        return Err(ApiError::Forbidden(
-            "Restart is only allowed from localhost".to_string(),
-        ));
-    }
     let exe = std::env::current_exe()
         .map_err(|e| ApiError::Internal(format!("Cannot determine exe path: {}", e)))?;
     std::process::Command::new(exe)
@@ -447,4 +437,47 @@ fn extract_proxy_credential(proxy_url: &str) -> Option<String> {
         return None;
     }
     Some(credentials.to_string())
+}
+
+pub async fn factory_reset(
+    State(state): State<Arc<AppState>>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let running = state.task_manager.running_count().await;
+    if running > 0 {
+        return Err(ApiError::Conflict(format!(
+            "Cannot reset while {} tasks are running",
+            running
+        )));
+    }
+
+    let timestamp = chrono::Utc::now().format("%Y%m%dT%H%M%S").to_string();
+    let backup_name = format!("factory-reset-backup-{}.json", timestamp);
+    let backup_path = state.data_dir.join(&backup_name);
+    let config = state.config_repo.export_config().await?;
+    let backup_json = serde_json::to_string_pretty(&config)
+        .map_err(|e| ApiError::Internal(format!("Failed to serialize backup: {}", e)))?;
+    std::fs::write(&backup_path, backup_json)
+        .map_err(|e| ApiError::Internal(format!("Failed to write backup: {}", e)))?;
+
+    state.settings_repo.factory_reset().await?;
+
+    if state.cache_dir.exists() {
+        std::fs::remove_dir_all(&state.cache_dir).ok();
+        std::fs::create_dir_all(&state.cache_dir).ok();
+    }
+
+    let exe = std::env::current_exe()
+        .map_err(|e| ApiError::Internal(format!("Cannot determine exe path: {}", e)))?;
+    std::process::Command::new(exe)
+        .spawn()
+        .map_err(|e| ApiError::Internal(format!("Failed to spawn new process: {}", e)))?;
+    state
+        .shutdown_flag
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+
+    Ok(Json(serde_json::json!({
+        "status": "resetting",
+        "backup_file": backup_name,
+        "backup_path": backup_path.to_string_lossy().to_string()
+    })))
 }

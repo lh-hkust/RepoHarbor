@@ -48,6 +48,12 @@ pub async fn list_releases(
         .fetch_releases(&q.owner, &q.repo, proxy, token.as_deref(), &quota_tracker)
         .await
         .map_err(ApiError::from)?;
+    let repo_full = format!("{}/{}", q.owner, q.repo);
+    for release in &releases {
+        state
+            .event_broadcaster
+            .broadcast_release_found(&repo_full, &release.tag_name);
+    }
     Ok(Json(releases))
 }
 
@@ -133,6 +139,9 @@ pub async fn sync_releases(
             TaskError::NotFound(m) => ApiError::NotFound(m),
             _ => ApiError::BadRequest(e.to_string()),
         })?;
+    state
+        .event_broadcaster
+        .broadcast_release_updated(&item.repo_id, "latest", "sync");
     Ok((
         StatusCode::ACCEPTED,
         Json(TaskSubmitResponse {

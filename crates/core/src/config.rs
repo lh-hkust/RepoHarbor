@@ -2,7 +2,6 @@ use crate::models::{ReleaseFilter, Settings};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Config {
     #[serde(rename = "schemaVersion")]
     pub schema_version: u32,
@@ -13,6 +12,12 @@ pub struct Config {
     pub folder_groups: Vec<ConfigFolderGroup>,
     pub items: Vec<ConfigItem>,
     pub llm: ConfigLlm,
+    #[serde(
+        rename = "exportedAt",
+        skip_serializing_if = "Option::is_none",
+        default
+    )]
+    pub exported_at: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -46,6 +51,44 @@ pub struct ConfigSettings {
     pub listen_port: Option<u16>,
     #[serde(rename = "autoStart")]
     pub auto_start: Option<bool>,
+    #[serde(rename = "scheduledChecksumAction")]
+    pub scheduled_checksum_action: Option<String>,
+    #[serde(rename = "apiQuotaThreshold", default = "default_api_quota_threshold")]
+    pub api_quota_threshold: u32,
+    #[serde(
+        rename = "diskSpaceThresholdGb",
+        default = "default_disk_space_threshold_gb"
+    )]
+    pub disk_space_threshold_gb: u64,
+    #[serde(rename = "defaultLandingPage")]
+    pub default_landing_page: Option<String>,
+    #[serde(
+        rename = "runtimeConfigRetentionDays",
+        default = "default_runtime_config_retention_days"
+    )]
+    pub runtime_config_retention_days: u32,
+    #[serde(rename = "customPrimaryColor")]
+    pub custom_primary_color: Option<String>,
+    #[serde(rename = "customSecondaryColor")]
+    pub custom_secondary_color: Option<String>,
+    #[serde(rename = "customBackgroundColor")]
+    pub custom_background_color: Option<String>,
+    #[serde(rename = "maxConcurrentSyncs")]
+    pub max_concurrent_syncs: Option<i64>,
+    #[serde(rename = "syncTimeoutMinutes")]
+    pub sync_timeout_minutes: Option<i64>,
+    #[serde(rename = "maxRetryAttempts")]
+    pub max_retry_attempts: Option<i64>,
+    #[serde(rename = "notifSyncEvents")]
+    pub notif_sync_events: Option<bool>,
+    #[serde(rename = "notifDiskWarnings")]
+    pub notif_disk_warnings: Option<bool>,
+    #[serde(rename = "notifAuthEvents")]
+    pub notif_auth_events: Option<bool>,
+    #[serde(rename = "notifEmailDigest")]
+    pub notif_email_digest: Option<bool>,
+    #[serde(rename = "schedulerIntervalSecs")]
+    pub scheduler_interval_secs: Option<u32>,
 }
 fn default_cache_ttl() -> u32 {
     7
@@ -61,6 +104,15 @@ fn default_log_retention_count() -> u32 {
 }
 fn default_log_auto_cleanup_interval() -> u32 {
     300
+}
+fn default_api_quota_threshold() -> u32 {
+    5
+}
+fn default_disk_space_threshold_gb() -> u64 {
+    1
+}
+fn default_runtime_config_retention_days() -> u32 {
+    14
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -117,7 +169,7 @@ pub struct ConfigSchedule {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct ConfigLlm {
-    #[serde(rename = "apiKey", skip_serializing)]
+    #[serde(rename = "apiKey")]
     pub api_key: Option<String>,
     pub model: Option<String>,
     pub endpoint: Option<String>,
@@ -272,6 +324,7 @@ pub fn migrate_v3_to_v4(value: serde_json::Value) -> Result<Config, ConfigError>
         folder_groups,
         items: v4_items,
         llm,
+        exported_at: None,
     })
 }
 
@@ -334,6 +387,39 @@ pub fn validate_config(config: &Config, gitlab_instances: &[String]) -> Result<(
             errors.push(format!("Folder group path has . or .. : {}", fg.path));
         }
     }
+    if let Some(ref git_path) = config.settings.git_path {
+        if !git_path.is_empty() && !std::path::Path::new(git_path).exists() {
+            errors.push(format!("gitPath does not exist: {}", git_path));
+        }
+    }
+    if let Some(port) = config.settings.listen_port {
+        if port < 1024 {
+            errors.push(format!(
+                "listenPort must be between 1024 and 65535, got: {}",
+                port
+            ));
+        }
+    }
+    if config.settings.log_auto_cleanup_interval != 0
+        && config.settings.log_auto_cleanup_interval < 60
+    {
+        errors.push(format!(
+            "logAutoCleanupInterval must be >= 60 or == 0, got: {}",
+            config.settings.log_auto_cleanup_interval
+        ));
+    }
+    if let Some(ref proxy) = config.settings.default_proxy {
+        if !proxy.is_empty()
+            && !proxy.starts_with("http://")
+            && !proxy.starts_with("https://")
+            && !proxy.starts_with("socks5://")
+        {
+            errors.push(format!(
+                "defaultProxy must start with http://, https://, or socks5://, got: {}",
+                proxy
+            ));
+        }
+    }
     if errors.is_empty() {
         Ok(())
     } else {
@@ -359,23 +445,27 @@ pub fn config_to_settings(config: &Config) -> Settings {
         log_retention_count: config.settings.log_retention_count,
         log_auto_cleanup_interval: config.settings.log_auto_cleanup_interval,
         wizard_completed: config.settings.wizard_completed.clone(),
-        scheduled_checksum_action: Some("skip_mismatched".to_string()),
+        scheduled_checksum_action: config
+            .settings
+            .scheduled_checksum_action
+            .clone()
+            .or_else(|| Some("skip_mismatched".to_string())),
         listen_port: config.settings.listen_port,
         auto_start: config.settings.auto_start,
-        api_quota_threshold: 5,
-        disk_space_threshold_gb: 1,
-        default_landing_page: None,
-        runtime_config_retention_days: 14,
-        custom_primary_color: None,
-        custom_secondary_color: None,
-        custom_background_color: None,
-        max_concurrent_syncs: None,
-        sync_timeout_minutes: None,
-        max_retry_attempts: None,
-        notif_sync_events: Some(true),
-        notif_disk_warnings: Some(true),
-        notif_auth_events: Some(true),
-        notif_email_digest: Some(false),
-        scheduler_interval_secs: None,
+        api_quota_threshold: config.settings.api_quota_threshold,
+        disk_space_threshold_gb: config.settings.disk_space_threshold_gb,
+        default_landing_page: config.settings.default_landing_page.clone(),
+        runtime_config_retention_days: config.settings.runtime_config_retention_days,
+        custom_primary_color: config.settings.custom_primary_color.clone(),
+        custom_secondary_color: config.settings.custom_secondary_color.clone(),
+        custom_background_color: config.settings.custom_background_color.clone(),
+        max_concurrent_syncs: config.settings.max_concurrent_syncs,
+        sync_timeout_minutes: config.settings.sync_timeout_minutes,
+        max_retry_attempts: config.settings.max_retry_attempts,
+        notif_sync_events: config.settings.notif_sync_events,
+        notif_disk_warnings: config.settings.notif_disk_warnings,
+        notif_auth_events: config.settings.notif_auth_events,
+        notif_email_digest: config.settings.notif_email_digest,
+        scheduler_interval_secs: config.settings.scheduler_interval_secs,
     }
 }

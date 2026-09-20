@@ -40,6 +40,7 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         .route("/api/config", get(config::get_config))
         .route("/api/config/import", post(config::import_config))
         .route("/api/config/export", get(config::export_config))
+        .route("/api/config/preview", post(config::preview_config))
         .route(
             "/api/roots",
             get(roots::list_roots).post(roots::create_root),
@@ -53,7 +54,18 @@ pub fn create_router(state: Arc<AppState>) -> Router {
             "/api/settings",
             get(settings::get_settings).put(settings::update_settings),
         )
-        .route("/api/settings/restart", post(settings::restart_server))
+        .route(
+            "/api/settings/restart",
+            post(settings::restart_server).layer(axum::middleware::from_fn(
+                crate::middleware::require_localhost::require_localhost,
+            )),
+        )
+        .route(
+            "/api/settings/factory-reset",
+            post(settings::factory_reset).layer(axum::middleware::from_fn(
+                crate::middleware::require_localhost::require_localhost,
+            )),
+        )
         .route("/api/fs/browse", get(filesystem::browse))
         .route("/api/fs/validate", post(filesystem::validate))
         .route("/api/fs/mkdir", post(filesystem::mkdir))
