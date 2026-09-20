@@ -1318,6 +1318,14 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             <Box sx={{ borderTop: 1, borderColor: 'divider', pt: 2 }}>
               <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('logLevel')}</Typography>
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600 }}>
+                <FormField label={t('logLevel')}>
+                  <Select size="small" value={settings.log_level || 'info'} onChange={e => setSettings({ ...settings, log_level: e.target.value })}>
+                    <MenuItem value="debug">Debug</MenuItem>
+                    <MenuItem value="info">Info</MenuItem>
+                    <MenuItem value="warn">Warn</MenuItem>
+                    <MenuItem value="error">Error</MenuItem>
+                  </Select>
+                </FormField>
                 <FormField label={t('logFilePath')}>
                   <TextField size="small" placeholder="" value="" disabled />
                 </FormField>
