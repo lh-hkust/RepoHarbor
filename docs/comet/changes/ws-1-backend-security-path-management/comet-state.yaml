@@ -1,0 +1,339 @@
+schema: comet.native.v4
+name: ws-1-backend-security-path-management
+language: zh-CN
+phase: archive
+status: active
+state_version: 7
+brief: brief.md
+shape_confirmation_hash: a9e728b71c4acbcb2d873ea7b012a447e033183a80727bd7ec1064d1e789523a
+spec_changes:
+  - capability: backend-security
+    operation: create
+    source: specs/backend-security/spec.md
+workspace:
+  isolation: worktree
+  change_branch: comet/ws-1-backend-security-path-management
+  target_branch: main
+  finish: null
+loop:
+  stage: archive-ready
+  goal_cycle: 1
+  iteration: 1
+  attempt: 1
+  retry_epoch: 0
+  failed_iteration_count: 0
+  no_progress_count: 0
+  execution_failure_count: 0
+  previous_unresolved_ids: []
+  next_action: archive
+acceptance:
+  - id: A1
+    source: specs/backend-security/spec.md
+    text: 创建渡口时路径遍历攻击被阻止 当用户通过 API 提交 `POST /docks` 且 `root_path` 包含 `..` 路径段时 则返回
+      400 BadRequest，错误消息说明路径不允许包含 `..` 段。
+    result: passed
+    reason:
+      text: validate_root_path in docks.rs checks Component::ParentDir and returns 400
+        BadRequest
+      truncated: false
+  - id: A2
+    source: specs/backend-security/spec.md
+    text: 创建渡口时路径遍历规范化 当用户通过 API 提交 `POST /docks` 且 `root_path` 为 `C:\data\.\repos`
+      时 则路径被规范化为 `C:\data\repos` 后存储。
+    result: passed
+    reason:
+      text: std::fs::canonicalize called and canonicalized path stored in DB
+      truncated: false
+  - id: A3
+    source: specs/backend-security/spec.md
+    text: 创建渡口时相对路径被拒绝 当用户通过 API 提交 `POST /docks` 且 `root_path` 为相对路径（如
+      `repos/data`）时 则返回 400 BadRequest，错误消息说明路径必须为绝对路径。
+    result: passed
+    reason:
+      text: Path::is_absolute() check returns 400 for relative paths
+      truncated: false
+  - id: A4
+    source: specs/backend-security/spec.md
+    text: 创建渡口时文件系统根路径被拒绝 当用户通过 API 提交 `POST /docks` 且 `root_path` 为 `/` 或 `C:\` 时
+      则返回 400 BadRequest，错误消息说明路径不能为文件系统根。
+    result: passed
+    reason:
+      text: canonical.parent().is_none() check rejects filesystem root
+      truncated: false
+  - id: A5
+    source: specs/backend-security/spec.md
+    text: 创建渡口时符号链接路径被拒绝 当用户通过 API 提交 `POST /docks` 且 `root_path` 本身是一个符号链接时 则返回 400
+      BadRequest，错误消息说明路径不能为符号链接。
+    result: passed
+    reason:
+      text: std::fs::symlink_metadata check rejects symlink root_path
+      truncated: false
+  - id: A6
+    source: specs/backend-security/spec.md
+    text: 创建渡口时路径不存在返回错误 当用户通过 API 提交 `POST /docks` 且 `root_path` 指向不存在的路径时 则返回 400
+      BadRequest，错误消息说明路径不存在。
+    result: passed
+    reason:
+      text: path.exists() check returns 400 for non-existent paths
+      truncated: false
+  - id: A7
+    source: specs/backend-security/spec.md
+    text: 创建渡口时路径不是目录返回错误 当用户通过 API 提交 `POST /docks` 且 `root_path` 指向文件而非目录时 则返回 400
+      BadRequest，错误消息说明路径不是目录。
+    result: passed
+    reason:
+      text: path.is_dir() check returns 400 when path is a file
+      truncated: false
+  - id: A8
+    source: specs/backend-security/spec.md
+    text: "创建渡口时重复 root_path 返回友好警告 当用户通过 API 提交 `POST /docks` 且 `root_path`
+      已被其他渡口使用时 则返回 201 Created，响应体包含 `warnings: [\"Root path is already used by
+      dock 'X'\"]`。"
+    result: passed
+    reason:
+      text: CreateDockResponse with serde(flatten) includes warnings field for
+        duplicate root_path
+      truncated: false
+  - id: A9
+    source: specs/backend-security/spec.md
+    text: 编辑渡口时原子化迁移 当用户通过 API 提交 `PATCH /docks/:id` 更改 root_path 且选择移动文件时 如果部分
+      items 文件迁移失败，则所有已迁移的文件回滚到原位置，dock 的 root_path 不更新，返回 500 错误。
+    result: passed
+    reason:
+      text: 4-phase atomic migration in update_dock with rollback on failure,
+        migration_state tracking
+      truncated: false
+  - id: A10
+    source: specs/backend-security/spec.md
+    text: 编辑渡口时不再阻止重复 root_path 当用户通过 API 提交 `PATCH /docks/:id` 且新 root_path
+      与其他渡口相同时 则不再返回 Conflict 错误，允许更新（路径重叠在 sync item 级别检测）。
+    result: passed
+    reason:
+      text: test_duplicate_root_path_allowed confirms 200 OK instead of 409 for
+        duplicate root_path
+      truncated: false
+  - id: A11
+    source: specs/backend-security/spec.md
+    text: UNIQUE 索引被删除 当迁移执行后，`docks` 表的 `idx_docks_root_path` 不再是 UNIQUE 索引，而是普通索引。
+    result: passed
+    reason:
+      text: m20260920_drop_unique_root_path migration drops UNIQUE constraint, creates
+        non-unique index
+      truncated: false
+  - id: A12
+    source: specs/backend-security/spec.md
+    text: 跨渡口路径冲突检测 当两个渡口共享相同 root_path，且 `add_repo_to_dock` 为渡口 A 添加的仓库解析出的路径与渡口 B
+      中已有 item 的路径冲突时 则返回 409 Conflict 错误，消息说明冲突的渡口和路径。
+    result: passed
+    reason:
+      text: detect_path_conflicts accepts &[Dock], add_repo_to_dock loads all docks
+        for cross-dock detection
+      truncated: false
+  - id: A13
+    source: specs/backend-security/spec.md
+    text: add_repo_to_dock 返回路径冲突信息 当用户通过 API 提交 `POST /docks/:id/repos` 且新仓库的默认
+      sync item 路径与其它渡口冲突时 则返回 409 Conflict，消息包含冲突的渡口名称和路径。
+    result: passed
+    reason:
+      text: add_repo_to_dock returns 409 Conflict with dock name and path on
+        cross-dock conflict
+      truncated: false
+  - id: A14
+    source: specs/backend-security/spec.md
+    text: dock_edit_preview 检查跨渡口冲突 当用户通过 API 提交 `GET /docks/:id/edit-preview`
+      且编辑后某些 items 的新路径与其他渡口中 items 的路径冲突时 则预览结果包含 `cross_dock_conflicts`
+      字段列出冲突详情。
+    result: passed
+    reason:
+      text: dock_edit_preview includes cross_dock_conflicts field, loads all docks and
+        items for conflict detection
+      truncated: false
+  - id: A15
+    source: specs/backend-security/spec.md
+    text: move_item 目标路径已存在返回错误 当用户通过 API 提交 `POST /items/:id/move` 且
+      `move_files=true` 且目标路径已存在时 则返回 409 Conflict 错误，消息说明目标路径已存在。
+    result: passed
+    reason:
+      text: move_item checks new_path.exists() and returns 409 Conflict
+      truncated: false
+  - id: A16
+    source: specs/backend-security/spec.md
+    text: scheduler_interval 小于 60 被拒绝 当用户通过 API 提交设置更新且 `scheduler_interval_secs <
+      60` 时 则返回 400 BadRequest，错误消息说明最小值为 60 秒。
+    result: passed
+    reason:
+      text: settings.rs validates scheduler_interval_secs with
+        !(60..=86400).contains(&v)
+      truncated: false
+  - id: A17
+    source: specs/backend-security/spec.md
+    text: max_retry_attempts 超出范围被拒绝 当用户通过 API 提交设置更新且 `max_retry_attempts` 为负数或超过
+      100 时 则返回 400 BadRequest，错误消息说明允许范围为 0-100。
+    result: passed
+    reason:
+      text: settings.rs validates max_retry_attempts with !(0..=100).contains(&v)
+      truncated: false
+  - id: A18
+    source: specs/backend-security/spec.md
+    text: 无效 sync_frequency 值被拒绝 当用户通过 API 提交 `POST /items` 且 `sync_frequency`
+      为无效值（如 `not-a-frequency`）时 则返回 400 BadRequest，错误消息说明 sync_frequency 格式无效。
+    result: passed
+    reason:
+      text: items.rs validates sync_frequency via scheduler::parse_frequency() in
+        create_item and update_item
+      truncated: false
+  - id: A19
+    source: specs/backend-security/spec.md
+    text: 端口不可用时返回错误 当用户通过 API 提交设置更新且 `listen_port` 指向已被占用的端口时 则返回 400
+      BadRequest，错误消息说明端口已被占用。
+    result: passed
+    reason:
+      text: settings.rs checks port availability via TcpListener::bind
+      truncated: false
+  - id: A20
+    source: specs/backend-security/spec.md
+    text: 配置导入返回预览而非直接应用 当用户通过 API 提交 `POST /config/import` 时 则返回
+      ConfigPreviewResult（包含新增、删除、修改的 docks/items/settings 摘要），不修改数据库。
+    result: passed
+    reason:
+      text: POST /config/import returns ConfigPreviewResult without modifying DB;
+        DefaultBodyLimit::max(10MB)
+      truncated: false
+  - id: A21
+    source: specs/backend-security/spec.md
+    text: '配置导入应用端点 当用户通过 API 提交 `POST /config/import/apply` 且附带之前预览的配置 JSON 时
+      则配置被应用到数据库，返回 `{"status": "ok"}`。'
+    result: passed
+    reason:
+      text: POST /config/import/apply endpoint applies config in transaction via
+        import_config_in_transaction
+      truncated: false
+builder_handoff:
+  candidate_id: baf59a54-9dbe-412b-8f81-e163adb0a1f7
+  identity_provider: skill-coordinated
+  builder_execution_ref: skill-coordinated:builder:efd30ed1-fa12-493b-a5c4-e1343ab0e556
+  iteration: 1
+  summary:
+    text: "Implemented all 15 spec sections (§1-§15) covering 21 acceptance
+      criteria. Key changes: 9-step path validation in create_dock, atomic
+      4-phase migration with migration_state recovery in update_dock,
+      GLOBAL_MIGRATION_LOCK, cross-dock path conflict detection in
+      add_repo_to_dock/dock_edit_preview/move_item, settings validation
+      (scheduler_interval 60-86400, max_retry 0-100, port availability),
+      sync_frequency validation via parse_frequency(), config import preview +
+      transactional apply endpoint, two DB migrations (drop UNIQUE root_path
+      index + add migration_state column)."
+    truncated: false
+  addressed_acceptance_ids:
+    - A1
+    - A2
+    - A3
+    - A4
+    - A5
+    - A6
+    - A7
+    - A8
+    - A9
+    - A10
+    - A11
+    - A12
+    - A13
+    - A14
+    - A15
+    - A16
+    - A17
+    - A18
+    - A19
+    - A20
+    - A21
+  checks:
+    - name:
+        text: compile
+        truncated: false
+      result: passed
+      note:
+        text: cargo build --release -p repoharbor-server passed (0 errors, 0 warnings)
+        truncated: false
+    - name:
+        text: clippy
+        truncated: false
+      result: passed
+      note:
+        text: cargo clippy -- -D warnings passed (0 warnings)
+        truncated: false
+    - name:
+        text: fmt
+        truncated: false
+      result: passed
+      note:
+        text: cargo fmt --check passed
+        truncated: false
+    - name:
+        text: test
+        truncated: false
+      result: passed
+      note:
+        text: "cargo test: all 519 tests passed (214 core + 77 server unit + 228
+          integration), 0 failed"
+        truncated: false
+  checks_truncated: false
+  known_limits:
+    - text: scheduler_interval_secs setting is validated but not wired into the
+        scheduler loop (hardcoded 60s); explicitly out of scope per spec
+        Non-goals
+      truncated: false
+    - text: Frontend changes are not included in this change
+      truncated: false
+  known_limits_truncated: false
+  review: null
+  submitted_at: 2026-09-20T05:36:10.860Z
+blockers: []
+verification:
+  candidate_id: baf59a54-9dbe-412b-8f81-e163adb0a1f7
+  identity_provider: skill-coordinated
+  verifier_execution_ref: skill-coordinated:verifier:951cf136-4287-49ff-903b-cfc47395805a
+  iteration: 1
+  attempt: 1
+  assurance: skill-coordinated
+  verdict: pass
+  checks: []
+  summary:
+    text: All 21 acceptance criteria verified as passed. Implementation covers path
+      traversal prevention (9-step validation), atomic migration with rollback
+      and migration_state recovery, cross-dock path conflict detection in
+      add_repo_to_dock/dock_edit_preview/move_item, settings validation,
+      sync_frequency validation, and config import preview/apply. All 519 tests
+      pass, clippy clean, fmt clean.
+    truncated: false
+  risks: []
+  risks_truncated: false
+  completed_at: 2026-09-20T05:42:42.483Z
+history:
+  - goal_cycle: 1
+    iteration: 1
+    attempt: 1
+    outcome: pass
+    unresolved_ids: []
+    summary:
+      text: All 21 acceptance criteria verified as passed. Implementation covers path
+        traversal prevention (9-step validation), atomic migration with rollback
+        and migration_state recovery, cross-dock path conflict detection in
+        add_repo_to_dock/dock_edit_preview/move_item, settings validation,
+        sync_frequency validation, and config import preview/apply. All 519
+        tests pass, clippy clean, fmt clean.
+      truncated: false
+    completed_at: 2026-09-20T05:42:42.483Z
+history_overflow:
+  dropped_entries: 0
+  first_dropped_at: null
+  last_dropped_at: null
+  outcome_counts:
+    pass: 0
+    fail: 0
+    blocked: 0
+    execution-error: 0
+    recovery: 0
+verification_result: pass
+verification_report: verification.md
+archived: false
+created_at: 2026-09-20T02:32:01.265Z
