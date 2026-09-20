@@ -113,7 +113,7 @@ function AppInner() {
         <Box sx={{ flex: 1, overflowY: 'auto' }}>
           <Routes>
             <Route path="/" element={<RootRedirect />} />
-            <Route path="/dashboard" element={<DashboardView />} />
+            <Route path="/dashboard" element={<DashboardView onToast={addToast} />} />
             <Route path="/repositories" element={<RepositoryView onToast={addToast} />} />
             <Route path="/sync-items" element={<SyncItemManagementView onToast={addToast} />} />
             <Route path="/docks/:dockId" element={<DockCenterView onToast={addToast} />} />
