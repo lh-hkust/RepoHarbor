@@ -170,6 +170,7 @@ mod tests {
             platform_token_repo,
             gitlab_instances: Vec::new(),
             event_broadcaster: EventBroadcaster::new(100),
+            log_filter_handle: None,
         };
 
         (state, db)

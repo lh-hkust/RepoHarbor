@@ -1,3 +1,4 @@
+use crate::event_broadcaster::SystemEvent;
 use crate::routes::error::ApiError;
 use crate::state::AppState;
 use axum::{extract::State, Json};
@@ -446,8 +447,8 @@ pub async fn update_settings(
             .set("scheduler_interval_secs", &v.to_string())
             .await?;
     }
-    if let Some(v) = body.log_level {
-        state.settings_repo.set("log_level", &v).await?;
+    if let Some(ref v) = body.log_level {
+        state.settings_repo.set("log_level", v).await?;
     }
     match body.log_file_path {
         Some(Some(v)) => {
@@ -491,6 +492,30 @@ pub async fn update_settings(
         *settings = Settings::from_map(&all).unwrap_or_else(|e| {
             tracing::warn!("Failed to parse settings from map: {:?}", e);
             Settings::default()
+        });
+    }
+    if let Some(ref level) = body.log_level {
+        let new_filter = tracing_subscriber::EnvFilter::try_new(format!(
+            "repoharbor_server=debug,tower_http=debug,{}",
+            level
+        ))
+        .unwrap_or_else(|_| {
+            tracing::warn!("Invalid log_level '{}', falling back to info", level);
+            tracing_subscriber::EnvFilter::new("repoharbor_server=debug,tower_http=debug,info")
+        });
+        if let Some(ref handle) = state.log_filter_handle {
+            handle.reload(new_filter).map_err(|e| {
+                tracing::error!("Failed to reload log filter: {}", e);
+                ApiError::Internal(format!("Failed to reload log level: {}", e))
+            })?;
+        }
+        state.event_broadcaster.broadcast(SystemEvent {
+            event_type: "settings_changed".to_string(),
+            data: serde_json::json!({
+                "field": "log_level",
+                "new_value": level,
+            }),
+            timestamp: chrono::Utc::now().to_rfc3339(),
         });
     }
     Ok(Json(serde_json::json!({"status": "ok"})))
@@ -646,5 +671,20 @@ mod tests {
             ..default_response_fields()
         };
         assert!(resp.webhook_configured);
+    }
+
+    #[test]
+    fn test_log_level_fallback() {
+        let valid_filter =
+            tracing_subscriber::EnvFilter::new("repoharbor_server=debug,tower_http=debug,info");
+        assert!(valid_filter.max_level_hint().is_some());
+
+        let fallback_filter = tracing_subscriber::EnvFilter::try_new(
+            "repoharbor_server=debug,tower_http=debug,INVALID_LEVEL",
+        )
+        .unwrap_or_else(|_| {
+            tracing_subscriber::EnvFilter::new("repoharbor_server=debug,tower_http=debug,info")
+        });
+        assert!(fallback_filter.max_level_hint().is_some());
     }
 }

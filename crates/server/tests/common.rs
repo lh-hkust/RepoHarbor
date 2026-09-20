@@ -105,6 +105,7 @@ pub async fn setup_test_state_with_concurrency(max_concurrent: usize) -> Arc<App
         platform_token_repo,
         gitlab_instances: vec![],
         event_broadcaster: EventBroadcaster::new(100),
+        log_filter_handle: None,
     })
 }
 
