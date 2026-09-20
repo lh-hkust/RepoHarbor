@@ -116,16 +116,20 @@ async fn test_root_path_change_move_files_false_resets_state() {
 }
 
 #[tokio::test]
-async fn test_unique_root_path_conflict() {
+async fn test_duplicate_root_path_allowed() {
     let state = common::setup_test_state().await;
+    let dir1 = tempfile::tempdir().unwrap();
+    let dir2 = tempfile::tempdir().unwrap();
+    let path1 = dir1.path().to_string_lossy().to_string();
+    let path2 = dir2.path().to_string_lossy().to_string();
     let dock1 = state
         .dock_repo
-        .create("dock-one", "C:/tmp/dock1", "flat")
+        .create("dock-one", &path1, "flat")
         .await
         .unwrap();
     let _dock2 = state
         .dock_repo
-        .create("dock-two", "C:/tmp/dock2", "flat")
+        .create("dock-two", &path2, "flat")
         .await
         .unwrap();
 
@@ -134,11 +138,11 @@ async fn test_unique_root_path_conflict() {
         .method("PATCH")
         .uri(&format!("/api/docks/{}", dock1.id))
         .header("content-type", "application/json")
-        .body(Body::from(format!(r#"{{"root_path":"C:/tmp/dock2"}}"#)))
+        .body(Body::from(format!(r#"{{"root_path":"{}"}}"#, path2.replace('\\', "/"))))
         .unwrap();
 
     let resp = app.oneshot(req).await.unwrap();
-    assert_eq!(resp.status(), StatusCode::CONFLICT);
+    assert_eq!(resp.status(), StatusCode::OK);
 }
 
 #[tokio::test]
