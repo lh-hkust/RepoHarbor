@@ -699,12 +699,17 @@ impl InMemoryTaskManagerRef {
         item_id: String,
         cancel_token: CancellationToken,
     ) {
-        let _permit = self.semaphore.acquire().await;
         self.set_running_status(&task_id, &item_id).await;
 
         let started_at = self.get_started_at(&task_id).await;
+        let max_retries = {
+            let settings = self.settings.read().unwrap_or_else(|e| e.into_inner());
+            resolve_max_retries(&settings)
+        };
         let result = self
-            .execute_sync_phases(&task_id, &item_id, &cancel_token)
+            .with_backoff_retry(&task_id, &cancel_token, max_retries, || {
+                self.execute_sync_phases(&task_id, &item_id, &cancel_token)
+            })
             .await;
         let is_cancelled = cancel_token.is_cancelled();
         let finished_at = chrono::Utc::now();
@@ -839,7 +844,15 @@ impl InMemoryTaskManagerRef {
             .read()
             .unwrap_or_else(|e| e.into_inner())
             .default_proxy
-            .clone();
+            .clone()
+            .map(|p| {
+                if p.contains("***@") {
+                    if let Ok(Some(cred)) = crate::keyring::get_credential("proxy_credential") {
+                        return crate::utils::reinject_credential(&p, &cred);
+                    }
+                }
+                p
+            });
         let proxy = item.proxy.as_deref().or(default_proxy.as_deref());
 
         // Phase 0: Dirty cleanup
@@ -892,35 +905,33 @@ impl InMemoryTaskManagerRef {
         }
         .saturating_mul(1_073_741_824);
 
-        if repo.platform == "github" {
-            let cache_dir_clone = self.cache_dir.clone();
-            let cache_usage = tokio::task::spawn_blocking(move || {
-                crate::disk_space::get_disk_usage(&cache_dir_clone)
-            })
-            .await
-            .unwrap_or_default();
+        let cache_dir_clone = self.cache_dir.clone();
+        let cache_usage = tokio::task::spawn_blocking(move || {
+            crate::disk_space::get_disk_usage(&cache_dir_clone)
+        })
+        .await
+        .unwrap_or_default();
 
-            match crate::releases::fetch_repo_size(
-                &repo.owner,
-                &repo.repo,
-                proxy,
-                self.quota_tracker.clone(),
-            )
-            .await
-            {
-                Ok(estimated_size) => {
-                    crate::disk_space::check_disk_space(
-                        cache_usage.available_bytes,
-                        estimated_size,
-                        threshold,
-                    )?;
-                }
-                Err(crate::error::SyncError::ApiRateLimit { .. }) => {
-                    tracing::warn!(item_id = %item.id, "GitHub API rate limited, skipping clone disk space check");
-                }
-                Err(e) => {
-                    tracing::warn!(item_id = %item.id, error = %e, "Failed to fetch repo size, skipping clone disk space check");
-                }
+        match crate::releases::fetch_repo_size(
+            &repo.owner,
+            &repo.repo,
+            proxy,
+            self.quota_tracker.clone(),
+        )
+        .await
+        {
+            Ok(estimated_size) => {
+                crate::disk_space::check_disk_space(
+                    cache_usage.available_bytes,
+                    estimated_size,
+                    threshold,
+                )?;
+            }
+            Err(crate::error::SyncError::ApiRateLimit { .. }) => {
+                tracing::warn!(item_id = %item.id, "API rate limited, skipping clone disk space check");
+            }
+            Err(e) => {
+                tracing::warn!(item_id = %item.id, error = %e, "Failed to fetch repo size, skipping clone disk space check");
             }
         }
 
@@ -1201,7 +1212,15 @@ impl InMemoryTaskManagerRef {
             .read()
             .unwrap_or_else(|e| e.into_inner())
             .default_proxy
-            .clone();
+            .clone()
+            .map(|p| {
+                if p.contains("***@") {
+                    if let Ok(Some(cred)) = crate::keyring::get_credential("proxy_credential") {
+                        return crate::utils::reinject_credential(&p, &cred);
+                    }
+                }
+                p
+            });
         let proxy = item.proxy.as_deref().or(default_proxy.as_deref());
 
         let _ = self.progress_tx.send(TaskEvent::PhaseChange {
@@ -1483,7 +1502,15 @@ impl InMemoryTaskManagerRef {
             .read()
             .unwrap_or_else(|e| e.into_inner())
             .default_proxy
-            .clone();
+            .clone()
+            .map(|p| {
+                if p.contains("***@") {
+                    if let Ok(Some(cred)) = crate::keyring::get_credential("proxy_credential") {
+                        return crate::utils::reinject_credential(&p, &cred);
+                    }
+                }
+                p
+            });
         let proxy = item.proxy.as_deref().or(default_proxy.as_deref());
 
         let _ = self.progress_tx.send(TaskEvent::PhaseChange {
@@ -1668,7 +1695,15 @@ impl InMemoryTaskManagerRef {
             .read()
             .unwrap_or_else(|e| e.into_inner())
             .default_proxy
-            .clone();
+            .clone()
+            .map(|p| {
+                if p.contains("***@") {
+                    if let Ok(Some(cred)) = crate::keyring::get_credential("proxy_credential") {
+                        return crate::utils::reinject_credential(&p, &cred);
+                    }
+                }
+                p
+            });
         let proxy = item.proxy.as_deref().or(default_proxy.as_deref());
 
         let effective_action = {
@@ -1981,7 +2016,7 @@ mod tests {
 
     #[test]
     fn test_resolve_max_retries_none_falls_back_3() {
-        let settings = Settings::from_map(&HashMap::new());
+        let settings = Settings::from_map(&HashMap::new()).unwrap_or_default();
         assert_eq!(resolve_max_retries(&settings), 3);
     }
 
@@ -1989,7 +2024,7 @@ mod tests {
     fn test_resolve_max_retries_zero_falls_back_3() {
         let mut map = HashMap::new();
         map.insert("max_retry_attempts".to_string(), "0".to_string());
-        let settings = Settings::from_map(&map);
+        let settings = Settings::from_map(&map).unwrap_or_default();
         assert_eq!(resolve_max_retries(&settings), 3);
     }
 
@@ -1997,7 +2032,7 @@ mod tests {
     fn test_resolve_max_retries_5_returns_5() {
         let mut map = HashMap::new();
         map.insert("max_retry_attempts".to_string(), "5".to_string());
-        let settings = Settings::from_map(&map);
+        let settings = Settings::from_map(&map).unwrap_or_default();
         assert_eq!(resolve_max_retries(&settings), 5);
     }
 
@@ -2005,7 +2040,7 @@ mod tests {
     fn test_resolve_disk_threshold_zero_falls_back_1() {
         let mut map = HashMap::new();
         map.insert("disk_space_threshold_gb".to_string(), "0".to_string());
-        let settings = Settings::from_map(&map);
+        let settings = Settings::from_map(&map).unwrap_or_default();
         assert_eq!(resolve_disk_threshold_gb(&settings), 1);
     }
 
@@ -2013,7 +2048,7 @@ mod tests {
     fn test_resolve_disk_threshold_5_returns_5() {
         let mut map = HashMap::new();
         map.insert("disk_space_threshold_gb".to_string(), "5".to_string());
-        let settings = Settings::from_map(&map);
+        let settings = Settings::from_map(&map).unwrap_or_default();
         assert_eq!(resolve_disk_threshold_gb(&settings), 5);
     }
 
@@ -2047,7 +2082,7 @@ mod tests {
 
     #[test]
     fn test_resolve_sync_timeout_none_returns_none() {
-        let settings = Settings::from_map(&HashMap::new());
+        let settings = Settings::from_map(&HashMap::new()).unwrap_or_default();
         assert_eq!(resolve_sync_timeout(&settings), None);
     }
 
@@ -2055,7 +2090,7 @@ mod tests {
     fn test_resolve_sync_timeout_zero_returns_none() {
         let mut map = HashMap::new();
         map.insert("sync_timeout_minutes".to_string(), "0".to_string());
-        let settings = Settings::from_map(&map);
+        let settings = Settings::from_map(&map).unwrap_or_default();
         assert_eq!(resolve_sync_timeout(&settings), None);
     }
 
@@ -2063,7 +2098,7 @@ mod tests {
     fn test_resolve_sync_timeout_30_returns_30_minutes() {
         let mut map = HashMap::new();
         map.insert("sync_timeout_minutes".to_string(), "30".to_string());
-        let settings = Settings::from_map(&map);
+        let settings = Settings::from_map(&map).unwrap_or_default();
         assert_eq!(
             resolve_sync_timeout(&settings),
             Some(std::time::Duration::from_secs(30 * 60))
@@ -2074,7 +2109,7 @@ mod tests {
     fn test_resolve_sync_timeout_120_returns_2_hours() {
         let mut map = HashMap::new();
         map.insert("sync_timeout_minutes".to_string(), "120".to_string());
-        let settings = Settings::from_map(&map);
+        let settings = Settings::from_map(&map).unwrap_or_default();
         assert_eq!(
             resolve_sync_timeout(&settings),
             Some(std::time::Duration::from_secs(120 * 60))

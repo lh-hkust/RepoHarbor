@@ -24,6 +24,7 @@ tracing-subscriber = { workspace = true }
 reqwest = { workspace = true }
 sea-orm = { workspace = true }
 sea-orm-migration = { workspace = true }
+keyring = { workspace = true }
 cron = { workspace = true }
 async-stream = "0.3"
 tokio-stream = "0.1"

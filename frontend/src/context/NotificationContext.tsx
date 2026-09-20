@@ -1,5 +1,8 @@
-import { createContext, useContext, useState, useCallback, useEffect, useRef, type ReactNode } from 'react';
+import { createContext, useContext, useState, useCallback, useEffect, useRef } from 'react';
+import type { ReactNode } from 'react';
 import { api } from '../api';
+import { getTranslator } from '../i18n';
+import type { Lang, TranslationKey } from '../i18n';
 
 export type NotificationType =
   | 'sync_started'
@@ -77,12 +80,23 @@ const severityMap: Record<NotificationType, NotificationSeverity> = {
   sync_partial: 'warning',
 };
 
-const actionMap: Partial<Record<NotificationType, { label: string; route: string }>> = {
-  sync_failed: { label: 'View Details', route: '/tasks' },
-  sync_partial: { label: 'View Details', route: '/tasks' },
-  auth_failed: { label: 'Check Credentials', route: '/settings' },
-  disk_warning: { label: 'View Storage', route: '/storage' },
-  quota_exceeded: { label: 'View Storage', route: '/storage' },
+function detectLang(): Lang {
+  try {
+    const saved = localStorage.getItem('lang');
+    if (saved === 'zh') return 'zh';
+    if (saved === 'auto') {
+      return (navigator.language || 'en').toLowerCase().startsWith('zh') ? 'zh' : 'en';
+    }
+  } catch { /* ignore */ }
+  return 'en';
+}
+
+const actionMap: Partial<Record<NotificationType, { labelKey: TranslationKey; route: string }>> = {
+  sync_failed: { labelKey: 'notifActionViewDetails', route: '/tasks' },
+  sync_partial: { labelKey: 'notifActionViewDetails', route: '/tasks' },
+  auth_failed: { labelKey: 'notifActionCheckCredentials', route: '/settings' },
+  disk_warning: { labelKey: 'notifActionViewStorage', route: '/storage' },
+  quota_exceeded: { labelKey: 'notifActionViewStorage', route: '/storage' },
 };
 
 function getSeverity(type: NotificationType): NotificationSeverity {
@@ -233,11 +247,12 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   const createNotification = useCallback(
     (type: NotificationType, title: string, message: string) => {
       const action = actionMap[type];
+      const t = getTranslator(detectLang());
       addNotification({
         type,
         title,
         message,
-        actionLabel: action?.label,
+        actionLabel: action ? t(action.labelKey) : undefined,
         actionRoute: action?.route,
       });
     },

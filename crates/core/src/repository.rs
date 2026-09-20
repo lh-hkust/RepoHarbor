@@ -159,6 +159,7 @@ pub trait SyncTaskRepository: Send + Sync {
 pub trait SettingsRepository: Send + Sync {
     async fn get(&self, key: &str) -> Result<Option<String>, DbError>;
     async fn set(&self, key: &str, value: &str) -> Result<(), DbError>;
+    async fn delete(&self, key: &str) -> Result<(), DbError>;
     async fn get_all(&self) -> Result<HashMap<String, String>, DbError>;
 }
 
