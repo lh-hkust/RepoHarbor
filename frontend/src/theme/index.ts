@@ -1,4 +1,5 @@
-import { createTheme, alpha, type Theme } from '@mui/material/styles';
+import { createTheme, alpha } from '@mui/material/styles';
+import type { Theme } from '@mui/material/styles';
 import '@fontsource/inter/400.css';
 import '@fontsource/inter/500.css';
 import '@fontsource/inter/600.css';

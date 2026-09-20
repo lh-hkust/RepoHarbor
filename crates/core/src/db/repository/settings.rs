@@ -51,6 +51,14 @@ impl SettingsRepository for SettingsRepo {
         Ok(())
     }
 
+    async fn delete(&self, key: &str) -> Result<(), DbError> {
+        setting::Entity::delete_many()
+            .filter(setting::Column::Key.eq(key))
+            .exec(&self.db)
+            .await?;
+        Ok(())
+    }
+
     async fn get_all(&self) -> Result<HashMap<String, String>, DbError> {
         let rows = setting::Entity::find().all(&self.db).await?;
         Ok(rows.into_iter().map(|m| (m.key, m.value)).collect())

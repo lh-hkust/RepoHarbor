@@ -1,11 +1,12 @@
-import { useMemo, type ReactNode } from 'react';
+import { useMemo } from 'react';
+import type { ReactNode } from 'react';
 import { ThemeProvider } from '@mui/material/styles';
 import { CssBaseline } from '@mui/material';
-import { ColorModeProvider, useColorMode } from '../context/ColorModeContext';
+import { useConfig } from '../context/ConfigContext';
 import { createAppTheme } from '../theme/index';
 
 function ThemedApp({ children }: { children: ReactNode }) {
-  const { colorMode, fontSize } = useColorMode();
+  const { colorMode, fontSize } = useConfig();
   const theme = useMemo(
     () => createAppTheme(colorMode, fontSize),
     [colorMode, fontSize]
@@ -21,10 +22,8 @@ function ThemedApp({ children }: { children: ReactNode }) {
 
 export function AppThemeProvider({ children }: { children: ReactNode }) {
   return (
-    <ColorModeProvider>
-      <ThemedApp>
-        {children}
-      </ThemedApp>
-    </ColorModeProvider>
+    <ThemedApp>
+      {children}
+    </ThemedApp>
   );
 }

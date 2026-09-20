@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { Box, Dialog, DialogTitle, DialogContent, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Typography, IconButton } from '@mui/material';
 import { Close } from '@mui/icons-material';
-import { ConfigProvider, useConfig } from './context/ConfigContext';
+import { useConfig } from './context/ConfigContext';
 import { NotificationProvider } from './context/NotificationContext';
 import { Sidebar } from './components/Sidebar';
 import { RepositoryView } from './components/RepositoryView';
@@ -12,7 +12,8 @@ import { SettingsView } from './components/SettingsView';
 import { DashboardView } from './components/DashboardView';
 import { StorageStatsView } from './components/StorageStatsView';
 import { SetupWizard } from './components/SetupWizard';
-import { ToastQueue, type ToastItem, type ToastType } from './components/Toast';
+import { ToastQueue } from './components/Toast';
+import type { ToastItem, ToastType } from './components/Toast';
 import { useKeyboardShortcuts } from './hooks';
 
 export type ToastFn = (t: { message: string; type: ToastType; action?: { label: string; route?: string } }) => void;
@@ -141,5 +142,5 @@ function RootRedirect() {
 }
 
 export default function App() {
-  return <ConfigProvider><NotificationProvider><AppInner /></NotificationProvider></ConfigProvider>;
+  return <NotificationProvider><AppInner /></NotificationProvider>;
 }

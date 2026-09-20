@@ -330,64 +330,85 @@ fn default_runtime_config_retention_days() -> u32 {
 }
 
 impl Settings {
-    pub fn from_map(map: &std::collections::HashMap<String, String>) -> Self {
-        Settings {
-            default_proxy: map.get("default_proxy").cloned(),
-            cache_ttl_days: map
-                .get("cache_ttl_days")
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(7),
-            db_path: map.get("db_path").cloned(),
-            pause_timeout_hours: map
-                .get("pause_timeout_hours")
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(24),
-            git_path: map.get("git_path").cloned(),
-            theme: map.get("theme").cloned(),
-            llm_api_key: map.get("llm_api_key").cloned(),
-            llm_model: map.get("llm_model").cloned(),
-            llm_endpoint: map.get("llm_endpoint").cloned(),
-            llm_api_format: map.get("llm_api_format").cloned(),
-            language: map.get("language").cloned(),
-            font_size: map.get("font_size").cloned(),
-            log_retention_days: map
-                .get("log_retention_days")
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(30),
-            log_retention_count: map
-                .get("log_retention_count")
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(1000),
-            log_auto_cleanup_interval: map
-                .get("log_auto_cleanup_interval")
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(300),
-            wizard_completed: map.get("wizard_completed").cloned(),
-            scheduled_checksum_action: map
-                .get("scheduled_checksum_action")
-                .cloned()
+    pub fn from_map(
+        map: &std::collections::HashMap<String, String>,
+    ) -> Result<Self, SyncException> {
+        let parse =
+            |key: &str| -> Result<Option<String>, SyncException> { Ok(map.get(key).cloned()) };
+        let parse_u32 = |key: &str, default: u32| -> Result<u32, SyncException> {
+            match map.get(key) {
+                Some(v) => v.parse::<u32>().map_err(|e| SyncException::SettingsParse {
+                    field: key.to_string(),
+                    message: e.to_string(),
+                }),
+                None => Ok(default),
+            }
+        };
+        let parse_u64 = |key: &str, default: u64| -> Result<u64, SyncException> {
+            match map.get(key) {
+                Some(v) => v.parse::<u64>().map_err(|e| SyncException::SettingsParse {
+                    field: key.to_string(),
+                    message: e.to_string(),
+                }),
+                None => Ok(default),
+            }
+        };
+        let parse_i64 = |key: &str| -> Result<Option<i64>, SyncException> {
+            match map.get(key) {
+                Some(v) => v
+                    .parse::<i64>()
+                    .map(Some)
+                    .map_err(|e| SyncException::SettingsParse {
+                        field: key.to_string(),
+                        message: e.to_string(),
+                    }),
+                None => Ok(None),
+            }
+        };
+        let parse_u16 = |key: &str| -> Result<Option<u16>, SyncException> {
+            match map.get(key) {
+                Some(v) => v
+                    .parse::<u16>()
+                    .map(Some)
+                    .map_err(|e| SyncException::SettingsParse {
+                        field: key.to_string(),
+                        message: e.to_string(),
+                    }),
+                None => Ok(None),
+            }
+        };
+
+        Ok(Settings {
+            default_proxy: parse("default_proxy")?,
+            cache_ttl_days: parse_u32("cache_ttl_days", 7)?,
+            db_path: parse("db_path")?,
+            pause_timeout_hours: parse_u32("pause_timeout_hours", 24)?,
+            git_path: parse("git_path")?,
+            theme: parse("theme")?,
+            llm_api_key: parse("llm_api_key")?,
+            llm_model: parse("llm_model")?,
+            llm_endpoint: parse("llm_endpoint")?,
+            llm_api_format: parse("llm_api_format")?,
+            language: parse("language")?,
+            font_size: parse("font_size")?,
+            log_retention_days: parse_u32("log_retention_days", 30)?,
+            log_retention_count: parse_u32("log_retention_count", 1000)?,
+            log_auto_cleanup_interval: parse_u32("log_auto_cleanup_interval", 300)?,
+            wizard_completed: parse("wizard_completed")?,
+            scheduled_checksum_action: parse("scheduled_checksum_action")?
                 .or_else(|| Some("skip_mismatched".to_string())),
-            listen_port: map.get("listen_port").and_then(|v| v.parse().ok()),
+            listen_port: parse_u16("listen_port")?,
             auto_start: map.get("auto_start").map(|v| v == "true"),
-            api_quota_threshold: map
-                .get("api_quota_threshold")
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(5),
-            disk_space_threshold_gb: map
-                .get("disk_space_threshold_gb")
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(1),
-            default_landing_page: map.get("default_landing_page").cloned(),
-            runtime_config_retention_days: map
-                .get("runtime_config_retention_days")
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(14),
-            custom_primary_color: map.get("custom_primary_color").cloned(),
-            custom_secondary_color: map.get("custom_secondary_color").cloned(),
-            custom_background_color: map.get("custom_background_color").cloned(),
-            max_concurrent_syncs: map.get("max_concurrent_syncs").and_then(|v| v.parse().ok()),
-            sync_timeout_minutes: map.get("sync_timeout_minutes").and_then(|v| v.parse().ok()),
-            max_retry_attempts: map.get("max_retry_attempts").and_then(|v| v.parse().ok()),
+            api_quota_threshold: parse_u32("api_quota_threshold", 5)?,
+            disk_space_threshold_gb: parse_u64("disk_space_threshold_gb", 1)?,
+            default_landing_page: parse("default_landing_page")?,
+            runtime_config_retention_days: parse_u32("runtime_config_retention_days", 14)?,
+            custom_primary_color: parse("custom_primary_color")?,
+            custom_secondary_color: parse("custom_secondary_color")?,
+            custom_background_color: parse("custom_background_color")?,
+            max_concurrent_syncs: parse_i64("max_concurrent_syncs")?,
+            sync_timeout_minutes: parse_i64("sync_timeout_minutes")?,
+            max_retry_attempts: parse_i64("max_retry_attempts")?,
             notif_sync_events: map
                 .get("notif_sync_events")
                 .map(|v| v == "true")
@@ -404,10 +425,18 @@ impl Settings {
                 .get("notif_email_digest")
                 .map(|v| v == "true")
                 .or(Some(false)),
-            scheduler_interval_secs: map
-                .get("scheduler_interval_secs")
-                .and_then(|v| v.parse().ok()),
-        }
+            scheduler_interval_secs: match map.get("scheduler_interval_secs") {
+                Some(v) => {
+                    v.parse::<u32>()
+                        .map(Some)
+                        .map_err(|e| SyncException::SettingsParse {
+                            field: "scheduler_interval_secs".to_string(),
+                            message: e.to_string(),
+                        })?
+                }
+                None => None,
+            },
+        })
     }
 }
 
