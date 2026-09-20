@@ -758,6 +758,27 @@ impl MigrationTrait for M20250902Initial {
             )
             .await?;
 
+        manager
+            .get_connection()
+            .execute_unprepared(
+                "INSERT OR IGNORE INTO settings (key, value) VALUES ('log_level', 'info')",
+            )
+            .await?;
+
+        manager
+            .get_connection()
+            .execute_unprepared(
+                "INSERT OR IGNORE INTO settings (key, value) VALUES ('log_rotation_size_mb', '10')",
+            )
+            .await?;
+
+        manager
+            .get_connection()
+            .execute_unprepared(
+                "INSERT OR IGNORE INTO settings (key, value) VALUES ('log_rotation_count', '5')",
+            )
+            .await?;
+
         Ok(())
     }
 
