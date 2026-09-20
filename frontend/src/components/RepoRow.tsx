@@ -1,10 +1,10 @@
 import { useState, useRef } from 'react';
-import { TableRow, TableCell, Box, Typography, Chip, IconButton } from '@mui/material';
+import { TableRow, TableCell, Box, Typography, Chip, IconButton, Checkbox } from '@mui/material';
 import StopIcon from '@mui/icons-material/Stop';
 import SyncIcon from '@mui/icons-material/Sync';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import PauseIcon from '@mui/icons-material/Pause';
-import CloseIcon from '@mui/icons-material/Close';
+import DeleteOutline from '@mui/icons-material/DeleteOutline';
 import type { RepositoryListItem, SyncItem } from '../domain';
 import { useConfig } from '../context/ConfigContext';
 import { formatSize } from '../utils/format';
@@ -17,6 +17,8 @@ interface RepoRowProps {
   onAction: (action: 'sync' | 'stop' | 'pause' | 'resume' | 'delete', repo: RepositoryListItem) => void;
   hasActiveTasks: boolean;
   isPaused: boolean;
+  isSelected?: boolean;
+  onSelectRepo?: (repoId: string) => void;
   draggable?: boolean;
   onDragStart?: (e: React.DragEvent<HTMLTableRowElement>) => void;
   onDragEnd?: (e: React.DragEvent<HTMLTableRowElement>) => void;
@@ -36,7 +38,7 @@ const statusColorMap: Record<string, string> = {
   never: 'text.disabled',
 };
 
-export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused, draggable, onDragStart, onDragEnd }: RepoRowProps) {
+export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused, isSelected, onSelectRepo, draggable, onDragStart, onDragEnd }: RepoRowProps) {
   const { t } = useConfig();
   const statusRef = useRef<HTMLTableCellElement>(null);
   const sizeRef = useRef<HTMLTableCellElement>(null);
@@ -76,8 +78,15 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
       onDragEnd={onDragEnd}
       onClick={() => onOpenDrawer(repo.id)}
       onKeyDown={(e) => handleKeyDown(e, () => onOpenDrawer(repo.id))}
-      sx={{ cursor: 'pointer' }}
+      sx={{ cursor: 'pointer', '&:hover': { backgroundColor: 'action.hover' } }}
     >
+      <TableCell padding="checkbox">
+        <Checkbox
+          checked={!!isSelected}
+          onClick={(e) => { e.stopPropagation(); onSelectRepo?.(repo.id); }}
+          aria-label={t('selectItem')}
+        />
+      </TableCell>
       <TableCell>
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
           <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
@@ -165,7 +174,7 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
             </IconButton>
           )}
           <IconButton size="small" color="error" aria-label={t('deleteRepository')} onClick={(e) => { e.stopPropagation(); onAction('delete', repo); }}>
-            <CloseIcon />
+            <DeleteOutline />
           </IconButton>
         </Box>
       </TableCell>
