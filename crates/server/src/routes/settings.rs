@@ -214,6 +214,28 @@ pub async fn update_settings(
             ));
         }
     }
+    if let Some(v) = body.log_rotation_size_mb {
+        if !(1..=1024).contains(&v) {
+            return Err(ApiError::BadRequest(
+                "log_rotation_size_mb must be between 1 and 1024".to_string(),
+            ));
+        }
+    }
+    if let Some(v) = body.log_rotation_count {
+        if !(1..=100).contains(&v) {
+            return Err(ApiError::BadRequest(
+                "log_rotation_count must be between 1 and 100".to_string(),
+            ));
+        }
+    }
+    if let Some(ref v) = body.log_level {
+        let valid_levels = ["trace", "debug", "info", "warn", "error"];
+        if !valid_levels.contains(&v.as_str()) {
+            return Err(ApiError::BadRequest(
+                "log_level must be one of: trace, debug, info, warn, error".to_string(),
+            ));
+        }
+    }
     if let Some(ref v) = body.default_landing_page {
         let valid_pages = ["dashboard", "repositories", "tasks", "settings"];
         if !valid_pages.contains(&v.as_str()) {
