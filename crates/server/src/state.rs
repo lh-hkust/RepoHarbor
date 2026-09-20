@@ -64,6 +64,7 @@ pub struct AppState {
     pub gitlab_instances: Vec<String>,
     pub event_broadcaster: EventBroadcaster,
     pub log_filter_handle: Option<LogFilterHandle>,
+    pub db_conn: sea_orm::DatabaseConnection,
 }
 
 async fn create_db_connection(
@@ -224,6 +225,7 @@ impl AppState {
                 gitlab_instances,
                 event_broadcaster: EventBroadcaster::new(100),
                 log_filter_handle: Some(log_filter_handle),
+                db_conn: db_conn.clone(),
             });
         }
 
@@ -398,6 +400,7 @@ impl AppState {
             gitlab_instances,
             event_broadcaster: EventBroadcaster::new(100),
             log_filter_handle: Some(log_filter_handle),
+            db_conn: db_conn.clone(),
         })
     }
 }

@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { api } from '../api';
 import { getTranslator } from '../i18n';
 import type { Lang, TranslationKey } from '../i18n';
+import type { NotificationItem } from '../domain';
 
 export type NotificationType =
   | 'sync_started'
@@ -56,11 +57,10 @@ interface NotificationContextValue {
   setFilter: (filter: NotificationFilter) => void;
 }
 
-const STORAGE_KEY = 'repoharbor:notifications';
 const SETTINGS_STORAGE_KEY = 'repoharbor:notification-settings';
-const MAX_STORED = 50;
 const DEBOUNCE_MS = 500;
 const SSE_URL = '/api/events/stream';
+const LOAD_LIMIT = 50;
 
 const defaultSettings: NotificationSettings = {
   showSyncEvents: true,
@@ -107,46 +107,13 @@ function getSeverity(type: NotificationType): NotificationSeverity {
   return severityMap[type];
 }
 
-function loadFromStorage(): Notification[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.slice(0, MAX_STORED);
-  } catch (e) {
-    console.error('notification load from storage failed:', e);
-    try {
-      localStorage.removeItem(STORAGE_KEY);
-    } catch (e2) {
-      console.error('notification storage cleanup failed:', e2);
-    }
-    return [];
-  }
-}
-
-function saveToStorage(notifications: Notification[]): void {
-  try {
-    const data = JSON.stringify(notifications.slice(0, MAX_STORED));
-    localStorage.setItem(STORAGE_KEY, data);
-  } catch (e) {
-    console.error('notification save to storage failed:', e);
-  }
-}
-
 function loadSettingsFromStorage(): NotificationSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
     if (!raw) return defaultSettings;
     const parsed = JSON.parse(raw);
     return { ...defaultSettings, ...parsed };
-  } catch (e) {
-    console.error('notification settings load from storage failed:', e);
-    try {
-      localStorage.removeItem(SETTINGS_STORAGE_KEY);
-    } catch (e2) {
-      console.error('notification settings storage cleanup failed:', e2);
-    }
+  } catch {
     return defaultSettings;
   }
 }
@@ -154,9 +121,23 @@ function loadSettingsFromStorage(): NotificationSettings {
 function saveSettingsToStorage(settings: NotificationSettings): void {
   try {
     localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
-  } catch (e) {
-    console.error('notification settings save to storage failed:', e);
+  } catch {
+    /* ignore */
   }
+}
+
+function mapApiItem(item: NotificationItem): Notification {
+  return {
+    id: item.id,
+    type: item.event_type as NotificationType,
+    severity: item.severity as NotificationSeverity,
+    title: item.title,
+    message: item.message,
+    timestamp: item.timestamp,
+    read: item.read,
+    actionLabel: item.action_label ?? undefined,
+    actionRoute: item.action_route ?? undefined,
+  };
 }
 
 const NotificationContext = createContext<NotificationContextValue | null>(null);
@@ -165,14 +146,18 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [notificationSettings, setNotificationSettings] = useState<NotificationSettings>(defaultSettings);
   const [filter, setFilter] = useState<NotificationFilter>('all');
-  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const seenIds = useRef<Set<string>>(new Set());
   const settingsSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    const stored = loadFromStorage();
-    if (stored.length > 0) {
-      setNotifications(stored);
-    }
+    api.listNotifications({ limit: LOAD_LIMIT })
+      .then(items => {
+        const mapped = items.map(mapApiItem);
+        mapped.forEach(n => seenIds.current.add(n.id));
+        setNotifications(mapped);
+      })
+      .catch(e => { console.error('notification list fetch failed:', e); });
+
     const storedSettings = loadSettingsFromStorage();
     setNotificationSettings(storedSettings);
     api.getSettings().then(s => {
@@ -205,26 +190,12 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     };
   }, [notificationSettings]);
 
-  useEffect(() => {
-    if (saveTimer.current) {
-      clearTimeout(saveTimer.current);
-    }
-    saveTimer.current = setTimeout(() => {
-      saveToStorage(notifications);
-    }, DEBOUNCE_MS);
-    return () => {
-      if (saveTimer.current) {
-        clearTimeout(saveTimer.current);
-      }
-    };
-  }, [notifications]);
-
   const addNotification = useCallback(
     (n: Omit<Notification, 'id' | 'timestamp' | 'read' | 'severity'>) => {
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       const severity = getSeverity(n.type);
       setNotifications(prev =>
-        [{ ...n, id, severity, timestamp: new Date().toISOString(), read: false }, ...prev].slice(0, MAX_STORED)
+        [{ ...n, id, severity, timestamp: new Date().toISOString(), read: false }, ...prev]
       );
     },
     []
@@ -232,16 +203,22 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
 
   const markAsRead = useCallback((id: string) => {
     setNotifications(prev => prev.map(n => (n.id === id ? { ...n, read: true } : n)));
+    api.markNotificationRead(id).catch(e => { console.error('notification mark read failed:', e); });
   }, []);
 
   const markAllAsRead = useCallback(() => {
     setNotifications(prev => prev.map(n => ({ ...n, read: true })));
+    api.markAllNotificationsRead().catch(e => { console.error('notification mark all read failed:', e); });
   }, []);
 
-  const clearAll = useCallback(() => setNotifications([]), []);
+  const clearAll = useCallback(() => {
+    setNotifications([]);
+    api.deleteAllNotifications().catch(e => { console.error('notification delete all failed:', e); });
+  }, []);
 
   const dismissNotification = useCallback((id: string) => {
     setNotifications(prev => prev.filter(n => n.id !== id));
+    api.deleteNotification(id).catch(e => { console.error('notification delete failed:', e); });
   }, []);
 
   const updateSettings = useCallback((partial: Partial<NotificationSettings>) => {
@@ -270,12 +247,28 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     const handleEvent = (e: MessageEvent) => {
       try {
         const data = JSON.parse(e.data);
+        const eventId = data.id ?? data.event_id ?? `${e.type}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        if (seenIds.current.has(eventId)) {
+          return;
+        }
+        seenIds.current.add(eventId);
         const nType = e.type as NotificationType;
         if (severityMap[nType]) {
-          createNotification(
-            nType,
-            data.item_name || data.dock_name || data.path || data.repository || 'System',
-            data.error || data.message || nType
+          const action = actionMap[nType];
+          const t = getTranslator(detectLang());
+          const severity = getSeverity(nType);
+          setNotifications(prev =>
+            [{
+              id: eventId,
+              type: nType,
+              severity,
+              title: data.item_name || data.dock_name || data.path || data.repository || 'System',
+              message: data.error || data.message || nType,
+              timestamp: new Date().toISOString(),
+              read: false,
+              actionLabel: action ? t(action.labelKey) : undefined,
+              actionRoute: action?.route,
+            }, ...prev]
           );
         }
       } catch (err) {
@@ -295,7 +288,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       eventTypes.forEach(type => es.removeEventListener(type, handleEvent));
       es.close();
     };
-  }, [createNotification]);
+  }, []);
 
   return (
     <NotificationContext.Provider value={{ notifications, unreadCount, addNotification, createNotification, dismissNotification, markAsRead, markAllAsRead, clearAll, notificationSettings, updateSettings, filter, setFilter }}>

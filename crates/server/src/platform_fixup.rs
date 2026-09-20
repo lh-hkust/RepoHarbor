@@ -171,6 +171,7 @@ mod tests {
             gitlab_instances: Vec::new(),
             event_broadcaster: EventBroadcaster::new(100),
             log_filter_handle: None,
+            db_conn: sea_orm::Database::connect("sqlite::memory:").await.unwrap(),
         };
 
         (state, db)

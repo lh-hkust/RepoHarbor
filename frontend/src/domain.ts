@@ -517,3 +517,15 @@ export interface DashboardSummary {
   recent_tasks: { task_id: string; status: string; repo_name: string; executed_at: string }[];
   storage_summary: { total_size: number; per_platform: { platform: string; size: number; percentage: number }[] };
 }
+
+export interface NotificationItem {
+  id: string;
+  event_type: string;
+  severity: string;
+  title: string;
+  message: string;
+  timestamp: string;
+  read: boolean;
+  action_label: string | null;
+  action_route: string | null;
+}
