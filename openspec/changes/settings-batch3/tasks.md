@@ -54,8 +54,8 @@
 
 ## 7. 集成测试与验证
 
-- [ ] 7.1 验证标签页重构后 `cd frontend && npm run build` 和 `cd frontend && npm test` 全部通过 <!-- comet-task:3cdaadbc-565d-4fa6-ab5f-ef4d9e88114a -->
+- [x] 7.1 验证标签页重构后 `cd frontend && npm run build` 和 `cd frontend && npm test` 全部通过 <!-- comet-task:3cdaadbc-565d-4fa6-ab5f-ef4d9e88114a -->
 - [ ] 7.2 验证日志级别切换：修改 `log_level` 为 `debug` 后，后续日志输出包含 debug 级别信息，无需重启服务；修改为 `error` 后 debug/info 日志不再输出 <!-- comet-task:4e4f068e-b376-434e-a2bb-d1a8906f362f -->
 - [ ] 7.3 验证 Webhook 推送端到端：配置 webhook_url 后触发同步任务完成事件，确认目标 URL 收到 HTTP POST 请求且 payload 格式正确；配置无效 URL 和私有 IP URL 时确认被拒绝 <!-- comet-task:2f9b3449-53b7-4df7-aa70-ad98dbade28e -->
 - [ ] 7.4 验证通知历史端到端：触发事件后通知出现在抽屉中，服务重启后通知历史从 DB 恢复，标记已读、标记全部已读、删除单条、清除全部功能正常，空状态显示正确 <!-- comet-task:24452901-78c9-4376-bee7-ea9133f52772 -->
-- [ ] 7.5 运行 `cargo fmt --check && cargo clippy -- -D warnings && cargo test`，验证全部通过无警告 <!-- comet-task:d6d6d0e7-350a-4d48-abb5-8b62a427495d -->
+- [x] 7.5 运行 `cargo fmt --check && cargo clippy -- -D warnings && cargo test`，验证全部通过无警告 <!-- comet-task:d6d6d0e7-350a-4d48-abb5-8b62a427495d -->
