@@ -176,6 +176,9 @@ export interface Settings {
   log_file_path?: string | null;
   log_rotation_size_mb?: number;
   log_rotation_count?: number;
+  webhook_configured?: boolean;
+  webhook_url?: string | null;
+  webhook_payload_template?: string | null;
 }
 export type ChangeKind = 'Add' | 'Modify' | 'Delete'
 export interface PreviewChange { path: string; kind: ChangeKind }
