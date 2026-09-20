@@ -10,6 +10,7 @@ const NAVIGATION_SHORTCUTS: Record<string, string> = {
   i: '/sync-items',
   t: '/tasks',
   c: '/settings',
+  k: '/docks',
 };
 
 function isTypingInInput(target: EventTarget | null): boolean {

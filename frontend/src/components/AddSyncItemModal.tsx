@@ -25,6 +25,7 @@ import {
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
 import type { Dock, ReleaseFilter, SyncItem, ClassifyResponse, ConfigPreviewResult, BranchInfo } from '../domain';
+import { FormField } from './shared/FormField';
 
 export function AddSyncItemModal({
   repoId,
@@ -256,17 +257,18 @@ export function AddSyncItemModal({
 
   return (
     <>
-      <Dialog open={true} onClose={onClose} maxWidth="sm" fullWidth>
+      <Dialog open={true} onClose={onClose} maxWidth="md" fullWidth>
         <DialogTitle>{isEdit ? t('editSyncItemTitle') : t('addSyncItemTitle')}</DialogTitle>
         <DialogContent>
           <Box sx={{ mb: 2 }}>
-            <Typography variant="body2" sx={{ fontWeight: 500, mb: 0.5, display: 'block' }}>{t('type')}</Typography>
-            <FormControl fullWidth>
-              <Select value={itemType} onChange={e => setItemType(e.target.value)} disabled={isEdit}>
-                <MenuItem value="repo">{t('source')}</MenuItem>
-                <MenuItem value="release">{t('releases')}</MenuItem>
-              </Select>
-            </FormControl>
+            <FormField label={t('type')}>
+              <FormControl fullWidth>
+                <Select value={itemType} onChange={e => setItemType(e.target.value)} disabled={isEdit}>
+                  <MenuItem value="repo">{t('source')}</MenuItem>
+                  <MenuItem value="release">{t('releases')}</MenuItem>
+                </Select>
+              </FormControl>
+            </FormField>
           </Box>
 
           {itemType === 'repo' && (
@@ -296,18 +298,18 @@ export function AddSyncItemModal({
 
           {itemType === 'repo' && (
             <Box sx={{ mb: 2 }}>
-              <Typography variant="body2" sx={{ fontWeight: 500, mb: 0.5, display: 'block' }}>{t('subdirectory')}</Typography>
-              <TextField fullWidth placeholder="src/" value={subdirectory} onChange={e => setSubdirectory(e.target.value)} />
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>{t('subdirectoryHint')}</Typography>
+              <FormField label={t('subdirectory')} helpText={t('subdirectoryHint')}>
+                <TextField fullWidth placeholder="src/" value={subdirectory} onChange={e => setSubdirectory(e.target.value)} />
+              </FormField>
             </Box>
           )}
 
           {itemType === 'release' && (
             <>
               <Box sx={{ mb: 2 }}>
-                <Typography variant="body2" sx={{ fontWeight: 500, mb: 0.5, display: 'block' }}>{t('releaseKeepVersions')}</Typography>
-                <TextField fullWidth type="number" slotProps={{ htmlInput: { min: 0 } }} value={keepVersions} onChange={e => setKeepVersions(Number(e.target.value))} />
-                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>{t('releaseKeepVersionsHint')}</Typography>
+                <FormField label={t('releaseKeepVersions')} helpText={t('releaseKeepVersionsHint')}>
+                  <TextField fullWidth type="number" slotProps={{ htmlInput: { min: 0 } }} value={keepVersions} onChange={e => setKeepVersions(Number(e.target.value))} />
+                </FormField>
               </Box>
               <Box sx={{ mb: 2 }}>
                 <Button variant="outlined" onClick={handleAutoDetect} disabled={classifyLoading} fullWidth>
@@ -317,8 +319,8 @@ export function AddSyncItemModal({
               </Box>
               {showClassifyResults && (
                 <Box sx={{ mb: 2 }}>
-                  <Typography variant="body2" sx={{ fontWeight: 500, mb: 0.5, display: 'block' }}>{t('autoDetectResults')}</Typography>
-                  <Box sx={{ maxHeight: 200, overflowY: 'auto', border: 1, borderColor: 'divider', borderRadius: 1, p: 1 }}>
+                  <FormField label={t('autoDetectResults')}>
+                    <Box sx={{ maxHeight: 200, overflowY: 'auto', border: 1, borderColor: 'divider', borderRadius: 1, p: 1 }}>
                     {classifyLoading && <Typography variant="body2">{t('autoDetecting')}</Typography>}
                     {classifyError && <Typography variant="body2" sx={{ color: 'error.main' }}>{t('autoDetectError')}: {classifyError}</Typography>}
                     {classifyResult && classifyResult.assets.length === 0 && <Typography variant="body2">{t('autoDetectNoResults')}</Typography>}
@@ -345,48 +347,49 @@ export function AddSyncItemModal({
                       </TableContainer>
                     )}
                   </Box>
+                  </FormField>
                 </Box>
               )}
               <Box sx={{ mb: 2 }}>
-                <Typography variant="body2" sx={{ fontWeight: 500, mb: 0.5, display: 'block' }}>{t('releaseOs')}</Typography>
-                <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
-                  {(['win', 'linux', 'macos'] as const).map(os => (
-                    <FormControlLabel
-                      key={os}
-                      control={<Checkbox checked={platformList.includes(os)} onChange={e => toggleOs(os, e.target.checked)} size="small" />}
-                      label={os === 'win' ? 'Windows' : os === 'linux' ? 'Linux' : 'macOS'}
-                    />
-                  ))}
-                </Box>
-                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>{t('releaseOsHint')}</Typography>
+                <FormField label={t('releaseOs')} helpText={t('releaseOsHint')}>
+                  <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
+                    {(['win', 'linux', 'macos'] as const).map(os => (
+                      <FormControlLabel
+                        key={os}
+                        control={<Checkbox checked={platformList.includes(os)} onChange={e => toggleOs(os, e.target.checked)} size="small" />}
+                        label={os === 'win' ? 'Windows' : os === 'linux' ? 'Linux' : 'macOS'}
+                      />
+                    ))}
+                  </Box>
+                </FormField>
               </Box>
               <Box sx={{ mb: 2 }}>
-                <Typography variant="body2" sx={{ fontWeight: 500, mb: 0.5, display: 'block' }}>{t('releaseArchitecture')}</Typography>
-                <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
-                  {(['x64', 'arm64', 'x86'] as const).map(arch => (
-                    <FormControlLabel
-                      key={arch}
-                      control={<Checkbox checked={archList.includes(arch)} onChange={e => toggleArch(arch, e.target.checked)} size="small" />}
-                      label={arch === 'x64' ? 'x64 / AMD64' : arch === 'arm64' ? 'ARM64 / Apple Silicon' : 'x86 / i386'}
-                    />
-                  ))}
-                </Box>
-                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>{t('releaseArchitectureHint')}</Typography>
+                <FormField label={t('releaseArchitecture')} helpText={t('releaseArchitectureHint')}>
+                  <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
+                    {(['x64', 'arm64', 'x86'] as const).map(arch => (
+                      <FormControlLabel
+                        key={arch}
+                        control={<Checkbox checked={archList.includes(arch)} onChange={e => toggleArch(arch, e.target.checked)} size="small" />}
+                        label={arch === 'x64' ? 'x64 / AMD64' : arch === 'arm64' ? 'ARM64 / Apple Silicon' : 'x86 / i386'}
+                      />
+                    ))}
+                  </Box>
+                </FormField>
               </Box>
               <Box sx={{ mb: 2 }}>
-                <Typography variant="body2" sx={{ fontWeight: 500, mb: 0.5, display: 'block' }}>{t('releaseFormats')}</Typography>
-                <TextField fullWidth placeholder="exe, msi, dmg, zip" value={formats} onChange={e => setFormats(e.target.value)} />
-                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>{t('releaseFormatsHint')}</Typography>
+                <FormField label={t('releaseFormats')} helpText={t('releaseFormatsHint')}>
+                  <TextField fullWidth placeholder="exe, msi, dmg, zip" value={formats} onChange={e => setFormats(e.target.value)} />
+                </FormField>
               </Box>
               <Box sx={{ mb: 2 }}>
-                <Typography variant="body2" sx={{ fontWeight: 500, mb: 0.5, display: 'block' }}>{t('releaseIncludePatterns')}</Typography>
-                <TextField fullWidth multiline rows={2} placeholder=".*windows.*" value={includePatterns} onChange={e => setIncludePatterns(e.target.value)} />
-                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>{t('releaseIncludePatternsHint')}</Typography>
+                <FormField label={t('releaseIncludePatterns')} helpText={t('releaseIncludePatternsHint')}>
+                  <TextField fullWidth multiline rows={2} placeholder=".*windows.*" value={includePatterns} onChange={e => setIncludePatterns(e.target.value)} />
+                </FormField>
               </Box>
               <Box sx={{ mb: 2 }}>
-                <Typography variant="body2" sx={{ fontWeight: 500, mb: 0.5, display: 'block' }}>{t('releaseExcludePatterns')}</Typography>
-                <TextField fullWidth multiline rows={2} placeholder=".*-debug.*" value={excludePatterns} onChange={e => setExcludePatterns(e.target.value)} />
-                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>{t('releaseExcludePatternsHint')}</Typography>
+                <FormField label={t('releaseExcludePatterns')} helpText={t('releaseExcludePatternsHint')}>
+                  <TextField fullWidth multiline rows={2} placeholder=".*-debug.*" value={excludePatterns} onChange={e => setExcludePatterns(e.target.value)} />
+                </FormField>
               </Box>
               <Box sx={{ mb: 2 }}>
                 <FormControlLabel
@@ -400,34 +403,33 @@ export function AddSyncItemModal({
 
           {showDockSelector && (
             <Box sx={{ mb: 2 }}>
-              <Typography variant="body2" sx={{ fontWeight: 500, mb: 0.5, display: 'block' }}>
-                {t('selectDock')} <Typography component="span" variant="caption" color="text.secondary">{t('selectDockHint')}</Typography>
-              </Typography>
-              <FormControl fullWidth>
-                <Select value={dockId} onChange={e => setDockId(e.target.value)}>
-                  {docks.map(d => <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>)}
-                </Select>
-              </FormControl>
+              <FormField label={t('selectDock')} helpText={t('selectDockHint')}>
+                <FormControl fullWidth>
+                  <Select value={dockId} onChange={e => setDockId(e.target.value)}>
+                    {docks.map(d => <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>)}
+                  </Select>
+                </FormControl>
+              </FormField>
             </Box>
           )}
 
           <Box sx={{ mb: 2 }}>
-            <Typography variant="body2" sx={{ fontWeight: 500, mb: 0.5, display: 'block' }}>{t('syncFrequency')}</Typography>
-            <TextField fullWidth placeholder={t('syncFrequencyPlaceholder')} value={syncFrequency} onChange={e => setSyncFrequency(e.target.value)} />
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>{t('syncFrequencyHint')}</Typography>
+            <FormField label={t('syncFrequency')} helpText={t('syncFrequencyHint')}>
+              <TextField fullWidth placeholder={t('syncFrequencyPlaceholder')} value={syncFrequency} onChange={e => setSyncFrequency(e.target.value)} />
+            </FormField>
           </Box>
 
           <Box sx={{ mb: 2 }}>
-            <Typography variant="body2" sx={{ fontWeight: 500, mb: 0.5, display: 'block' }}>{t('priority')}</Typography>
-            <FormControl fullWidth>
-              <Select value={priority} onChange={e => setPriority(Number(e.target.value))}>
-                <MenuItem value={0}>{t('priorityNormal')}</MenuItem>
-                <MenuItem value={1}>{t('priorityHigh')}</MenuItem>
-                <MenuItem value={2}>{t('priorityMedium')}</MenuItem>
-                <MenuItem value={3}>{t('priorityLow')}</MenuItem>
-              </Select>
-            </FormControl>
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>{t('priorityHint')}</Typography>
+            <FormField label={t('priority')} helpText={t('priorityHint')}>
+              <FormControl fullWidth>
+                <Select value={priority} onChange={e => setPriority(Number(e.target.value))}>
+                  <MenuItem value={0}>{t('priorityNormal')}</MenuItem>
+                  <MenuItem value={1}>{t('priorityHigh')}</MenuItem>
+                  <MenuItem value={2}>{t('priorityMedium')}</MenuItem>
+                  <MenuItem value={3}>{t('priorityLow')}</MenuItem>
+                </Select>
+              </FormControl>
+            </FormField>
           </Box>
         </DialogContent>
         <DialogActions>
@@ -436,39 +438,45 @@ export function AddSyncItemModal({
         </DialogActions>
       </Dialog>
 
-      <Dialog open={!!previewResult} onClose={handlePreviewCancel} maxWidth="xs" fullWidth>
+      <Dialog open={!!previewResult} onClose={handlePreviewCancel} maxWidth="sm" fullWidth>
         <DialogTitle>{t('configPreviewTitle')}</DialogTitle>
         <DialogContent>
           <Box sx={{ mb: 2 }}>
-            <Typography variant="body2" sx={{ fontWeight: 500, mb: 0.5, display: 'block' }}>{t('configPreviewChangeType')}</Typography>
-            <Typography variant="body2" sx={{ fontWeight: 600 }}>
-              {previewResult?.change_type === 'path_change' ? t('configPreviewPathChange')
-                : previewResult?.change_type === 'structure_change' ? t('configPreviewStructureChange')
-                : t('configPreviewNoImpact')}
-            </Typography>
+            <FormField label={t('configPreviewChangeType')}>
+              <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                {previewResult?.change_type === 'path_change' ? t('configPreviewPathChange')
+                  : previewResult?.change_type === 'structure_change' ? t('configPreviewStructureChange')
+                  : t('configPreviewNoImpact')}
+              </Typography>
+            </FormField>
           </Box>
 
           {previewResult && previewResult.dangerous_fields_changed.length > 0 && (
             <Box sx={{ mb: 2 }}>
-              <Typography variant="body2" sx={{ fontWeight: 500, mb: 0.5, display: 'block' }}>{t('configPreviewDangerousFields')}</Typography>
-              <Box sx={{ p: 1, bgcolor: 'custom.surface2', borderRadius: 1 }}>
-                <Box component="ul" sx={{ m: 0, pl: 2 }}>
-                  {previewResult.dangerous_fields_changed.map((f, i) => (
-                    <Box component="li" key={i} sx={{ mb: 0.5 }}>
-                      <Typography variant="body2">{f}</Typography>
-                    </Box>
-                  ))}
+              <FormField label={t('configPreviewDangerousFields')}>
+                <Box sx={{ p: 1, bgcolor: 'custom.surface2', borderRadius: 1 }}>
+                  <Box component="ul" sx={{ m: 0, pl: 2 }}>
+                    {previewResult.dangerous_fields_changed.map((f, i) => (
+                      <Box component="li" key={i} sx={{ mb: 0.5 }}>
+                        <Typography variant="body2">{f}</Typography>
+                      </Box>
+                    ))}
+                  </Box>
                 </Box>
-              </Box>
+              </FormField>
             </Box>
           )}
 
           {previewResult?.path_changed && (
             <Box sx={{ mb: 2 }}>
-              <Typography variant="body2" sx={{ fontWeight: 500, mb: 0.5, display: 'block' }}>{t('configPreviewOldPath')}</Typography>
-              <Typography variant="body2" sx={{ wordBreak: 'break-all' }}>{previewResult.old_path || '—'}</Typography>
-              <Typography variant="body2" sx={{ fontWeight: 500, mb: 0.5, mt: 1, display: 'block' }}>{t('configPreviewNewPath')}</Typography>
-              <Typography variant="body2" sx={{ wordBreak: 'break-all' }}>{previewResult.new_path || '—'}</Typography>
+              <FormField label={t('configPreviewOldPath')}>
+                <Typography variant="body2" sx={{ wordBreak: 'break-all' }}>{previewResult.old_path || '—'}</Typography>
+              </FormField>
+              <Box sx={{ mt: 1 }}>
+                <FormField label={t('configPreviewNewPath')}>
+                  <Typography variant="body2" sx={{ wordBreak: 'break-all' }}>{previewResult.new_path || '—'}</Typography>
+                </FormField>
+              </Box>
             </Box>
           )}
 
