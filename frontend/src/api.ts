@@ -11,6 +11,7 @@ import type {
   DiskUsageResponse, DeletePreview,
   DockDeletionPreview, ItemDeletionPreview,
   DashboardSummary, RepositoryDetail,
+  NotificationItem,
 } from './domain';
 
 const BASE = '/api';
@@ -271,4 +272,18 @@ export const api = {
   factoryReset: () => req<{ status: string; backup_file: string; backup_path: string }>('/settings/factory-reset', { method: 'POST' }),
 
   getDashboardSummary: () => req<DashboardSummary>('/dashboard/summary'),
+
+  // Notifications
+  listNotifications: (params?: { limit?: number; offset?: number; unread?: boolean }) => {
+    const qs = new URLSearchParams();
+    if (params?.limit != null) qs.set('limit', String(params.limit));
+    if (params?.offset != null) qs.set('offset', String(params.offset));
+    if (params?.unread) qs.set('unread', 'true');
+    const q = qs.toString();
+    return req<NotificationItem[]>(`/notifications${q ? '?' + q : ''}`);
+  },
+  markNotificationRead: (id: string) => req(`/notifications/${encodeURIComponent(id)}/read`, { method: 'POST' }),
+  markAllNotificationsRead: () => req('/notifications/read-all', { method: 'POST' }),
+  deleteNotification: (id: string) => req(`/notifications/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  deleteAllNotifications: () => req('/notifications', { method: 'DELETE' }),
 };
