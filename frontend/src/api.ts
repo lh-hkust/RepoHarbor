@@ -263,10 +263,12 @@ export const api = {
     return req<DiskUsageResponse>(`/disk-usage${qs}`);
   },
 
-  // Config (unchanged)
+  // Config
   getConfig: () => req<Record<string, unknown>>('/config'),
+  previewConfig: (json: string) => req<Record<string, unknown>>('/config/preview', { method: 'POST', body: JSON.stringify({ json }) }),
   importConfig: (json: string) => req('/config/import', { method: 'POST', body: JSON.stringify({ json }) }),
   exportConfig: () => req<Record<string, unknown>>('/config/export'),
+  factoryReset: () => req<{ status: string; backup_file: string; backup_path: string }>('/settings/factory-reset', { method: 'POST' }),
 
   getDashboardSummary: () => req<DashboardSummary>('/dashboard/summary'),
 };
