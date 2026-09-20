@@ -172,6 +172,7 @@ export interface Settings {
   notif_disk_warnings?: boolean;
   notif_auth_events?: boolean;
   notif_email_digest?: boolean;
+  log_level?: string;
 }
 export type ChangeKind = 'Add' | 'Modify' | 'Delete'
 export interface PreviewChange { path: string; kind: ChangeKind }
