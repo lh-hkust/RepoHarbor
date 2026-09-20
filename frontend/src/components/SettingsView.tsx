@@ -122,6 +122,14 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     };
   }, []);
 
+  const [importPreview, setImportPreview] = useState<{ diff: Record<string, unknown>; json: string } | null>(null);
+  const [importPreviewLoading, setImportPreviewLoading] = useState(false);
+  const [factoryResetOpen, setFactoryResetOpen] = useState(false);
+  const [factoryResetStep, setFactoryResetStep] = useState(0);
+  const [factoryResetInput, setFactoryResetInput] = useState('');
+  const [factoryResetLoading, setFactoryResetLoading] = useState(false);
+  const [factoryResetBackup, setFactoryResetBackup] = useState<string | null>(null);
+
   const KNOWN_VARS = ['owner', 'repo', 'branch', 'type', 'host'];
 
   const pathOverlaps = useMemo(() => detectPathOverlaps(docks), [docks]);
@@ -648,7 +656,20 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     if (!file) return;
     try {
       const text = await file.text();
-      await api.importConfig(text);
+      setImportPreviewLoading(true);
+      const diff = await api.previewConfig(text);
+      setImportPreview({ diff, json: text });
+    } catch (err) {
+      onToast({ message: `${err instanceof Error ? err.message : String(err)}`, type: 'error' });
+    }
+    setImportPreviewLoading(false);
+    e.target.value = '';
+  };
+
+  const handleConfirmImport = async () => {
+    if (!importPreview) return;
+    try {
+      await api.importConfig(importPreview.json);
       await refresh();
       const updated = await api.getSettings();
       applySettings(updated);
@@ -656,6 +677,43 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     } catch (err) {
       onToast({ message: `${err instanceof Error ? err.message : String(err)}`, type: 'error' });
     }
+    setImportPreview(null);
+  };
+
+  const handleFactoryReset = async () => {
+    setFactoryResetLoading(true);
+    try {
+      const res = await api.factoryReset();
+      setFactoryResetBackup(res.backup_path);
+      onToast({ message: `${t('factoryResetBackup')}: ${res.backup_path}`, type: 'success' });
+      setFactoryResetOpen(false);
+      setFactoryResetStep(0);
+      setFactoryResetInput('');
+      setRestartCountdown(5);
+      const timer = setInterval(() => {
+        setRestartCountdown(prev => {
+          if (prev === null) return null;
+          if (prev <= 1) {
+            clearInterval(timer);
+            const url = window.location.origin;
+            const pollInterval = setInterval(async () => {
+              try {
+                await fetch(`${url}/api/settings`);
+                clearInterval(pollInterval);
+                window.location.href = url;
+              } catch {
+                // Still restarting
+              }
+            }, 1000);
+            return 0;
+          }
+          return prev - 1;
+        });
+      }, 1000);
+    } catch (err) {
+      onToast({ message: `${err instanceof Error ? err.message : String(err)}`, type: 'error' });
+    }
+    setFactoryResetLoading(false);
   };
 
   const doCreateDock = async () => {
@@ -1287,7 +1345,9 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               <Box sx={{ display: 'flex', gap: 1 }}>
                 <Button variant="outlined" onClick={handleExport}>{t('exportConfig')}</Button>
                 <input type="file" accept=".json" onChange={handleImport} id="import-config-input" style={{ display: 'none' }} />
-                <Button variant="outlined" onClick={() => document.getElementById('import-config-input')?.click()}>{t('importConfig')}</Button>
+                <Button variant="outlined" onClick={() => document.getElementById('import-config-input')?.click()} disabled={importPreviewLoading}>
+                  {importPreviewLoading ? <CircularProgress size={20} /> : t('importConfig')}
+                </Button>
               </Box>
               <Box sx={{ display: 'flex', gap: 1, mt: 2 }}>
                 <Button variant="contained" onClick={handleAdvancedSave} disabled>{savingLLM ? t('saving') : t('save')}</Button>
@@ -1372,6 +1432,19 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   <Button variant="contained" onClick={handleLogSettingsSave} disabled={savingLog}>{savingLog ? t('saving') : t('save')}</Button>
                   <Button variant="outlined" size="small" onClick={handleRunCleanupNow} disabled={cleanupLoading}>
                     {cleanupLoading ? <CircularProgress size={20} /> : t('settingsRunCleanupNow')}
+                  </Button>
+                </Box>
+              </Box>
+            </Box>
+
+            <Box sx={{ borderTop: 1, borderColor: 'divider', pt: 2 }}>
+              <Typography variant="subtitle2" sx={{ mb: 2, color: 'error.main' }}>{t('factoryReset')}</Typography>
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600 }}>
+                <Typography variant="body2" color="text.secondary">{t('factoryResetWarning')}</Typography>
+                <Typography variant="caption" color="text.secondary">{t('factoryResetBackup')}</Typography>
+                <Box>
+                  <Button variant="contained" color="error" onClick={() => { setFactoryResetOpen(true); setFactoryResetStep(0); setFactoryResetInput(''); }}>
+                    {t('factoryReset')}
                   </Button>
                 </Box>
               </Box>
@@ -1465,6 +1538,64 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               await doCreateDock();
             }}>{t('confirm')}</Button>
           </Box>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={importPreview !== null} onClose={() => setImportPreview(null)} maxWidth="md" fullWidth>
+        <DialogContent>
+          <Typography variant="h6" sx={{ mb: 2 }}>{t('importPreviewTitle')}</Typography>
+          {importPreview && Object.keys(importPreview.diff).length === 0 ? (
+            <Typography variant="body2" color="text.secondary">{t('importPreviewNoChanges')}</Typography>
+          ) : (
+            <>
+              <Typography variant="body2" sx={{ mb: 1 }}>
+                {Object.keys(importPreview?.diff || {}).length} {t('importPreviewChanges')}
+              </Typography>
+              <Box component="pre" sx={{ maxHeight: 400, overflow: 'auto', p: 1, bgcolor: 'action.hover', borderRadius: 1, fontSize: '0.75rem' }}>
+                {JSON.stringify(importPreview?.diff, null, 2)}
+              </Box>
+            </>
+          )}
+          <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end', mt: 2 }}>
+            <Button onClick={() => setImportPreview(null)}>{t('importPreviewCancel')}</Button>
+            <Button variant="contained" onClick={handleConfirmImport} disabled={importPreview !== null && Object.keys(importPreview.diff).length === 0}>
+              {t('importPreviewConfirm')}
+            </Button>
+          </Box>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={factoryResetOpen} onClose={() => { if (!factoryResetLoading) { setFactoryResetOpen(false); setFactoryResetStep(0); setFactoryResetInput(''); } }} maxWidth="sm" fullWidth>
+        <DialogContent>
+          <Typography variant="h6" sx={{ mb: 2, color: 'error.main' }}>{t('factoryResetTitle')}</Typography>
+          {factoryResetStep === 0 ? (
+            <>
+              <Typography variant="body2" sx={{ mb: 2 }}>{t('factoryResetWarning')}</Typography>
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 2 }}>{t('factoryResetBackup')}</Typography>
+              <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end' }}>
+                <Button onClick={() => { setFactoryResetOpen(false); setFactoryResetStep(0); }}>{t('cancel')}</Button>
+                <Button variant="contained" color="error" onClick={() => setFactoryResetStep(1)}>{t('confirm')}</Button>
+              </Box>
+            </>
+          ) : (
+            <>
+              <Typography variant="body2" sx={{ mb: 2 }}>{t('factoryResetTypeReset')}</Typography>
+              <TextField
+                size="small"
+                fullWidth
+                value={factoryResetInput}
+                onChange={e => setFactoryResetInput(e.target.value)}
+                placeholder="RESET"
+                sx={{ mb: 2 }}
+              />
+              <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end' }}>
+                <Button onClick={() => { setFactoryResetOpen(false); setFactoryResetStep(0); setFactoryResetInput(''); }}>{t('cancel')}</Button>
+                <Button variant="contained" color="error" onClick={handleFactoryReset} disabled={factoryResetInput.toUpperCase() !== 'RESET' || factoryResetLoading}>
+                  {factoryResetLoading ? t('factoryResetRunning') : t('factoryReset')}
+                </Button>
+              </Box>
+            </>
+          )}
         </DialogContent>
       </Dialog>
     </>

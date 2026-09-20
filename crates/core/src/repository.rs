@@ -161,6 +161,7 @@ pub trait SettingsRepository: Send + Sync {
     async fn set(&self, key: &str, value: &str) -> Result<(), DbError>;
     async fn delete(&self, key: &str) -> Result<(), DbError>;
     async fn get_all(&self) -> Result<HashMap<String, String>, DbError>;
+    async fn factory_reset(&self) -> Result<(), DbError>;
 }
 
 #[async_trait]

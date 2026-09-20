@@ -1,6 +1,8 @@
 pub mod autostart;
 pub mod embed;
+pub mod event_bridge;
 pub mod event_broadcaster;
+pub mod middleware;
 pub mod platform_fixup;
 pub mod routes;
 pub mod scheduler_loop;

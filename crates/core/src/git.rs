@@ -2,6 +2,8 @@ use crate::error::SyncError;
 use std::path::Path;
 use tokio::process::Command;
 
+pub use crate::utils::redact_credentials;
+
 pub struct GitCommand {
     git_path: String,
 }
