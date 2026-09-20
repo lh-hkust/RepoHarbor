@@ -56,6 +56,7 @@ interface NotificationContextValue {
   acquirePollSlot: () => boolean;
   releasePollSlot: () => void;
   connectionState: ConnectionState;
+  pollingFailed: boolean;
 }
 
 const STORAGE_KEY = 'repoharbor:notifications';
@@ -167,6 +168,8 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   const [filter, setFilter] = useState<NotificationFilter>('all');
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const settingsSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [pollingFailed, setPollingFailed] = useState(false);
+  const lastPollFailTime = useRef<number>(0);
   const activeTaskIds = useRef<Map<string, string>>(new Map());
   const pollTimers = useRef<Map<string, ReturnType<typeof setInterval>>>(new Map());
   const pollSlotCount = useRef(0);
@@ -212,6 +215,11 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
                 persistActiveTasks();
               }
             } catch {
+              const now = Date.now();
+              if (now - lastPollFailTime.current >= 60000) {
+                lastPollFailTime.current = now;
+                setPollingFailed(true);
+              }
               clearInterval(timer);
               pollTimers.current.delete(taskId);
               const entry = [...activeTaskIds.current.entries()].find(([, id]) => id === taskId);
@@ -364,6 +372,12 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     try {
       const event = data as { type: string; data: any };
       if (event.type && event.data) {
+        if (pollingFailed) {
+          setPollingFailed(false);
+          window.dispatchEvent(new CustomEvent('repoharbor-toast', {
+            detail: { message: 'Task monitoring recovered', type: 'success' },
+          }));
+        }
         const nType = event.type as NotificationType;
         if (severityMap[nType]) {
           createNotification(
@@ -376,7 +390,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     } catch (e) {
       logger.error('notification: sse message parse failed:', e);
     }
-  }, [createNotification]);
+  }, [createNotification, pollingFailed]);
 
   const { connectionState } = useSseReconnect(SSE_URL, handleSseMessage, SSE_EVENT_TYPES);
 
@@ -385,7 +399,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       notifications, unreadCount, addNotification, createNotification,
       dismissNotification, markAsRead, markAllAsRead, clearAll,
       notificationSettings, updateSettings, filter, setFilter,
-      registerActiveTask, unregisterActiveTask, acquirePollSlot, releasePollSlot, connectionState
+      registerActiveTask, unregisterActiveTask, acquirePollSlot, releasePollSlot, connectionState, pollingFailed
     }}>
       {children}
     </NotificationContext.Provider>

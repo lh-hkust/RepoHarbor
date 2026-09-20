@@ -14,8 +14,7 @@ interface RepoTableProps {
   onAction: (action: 'sync' | 'stop' | 'pause' | 'resume' | 'delete', repo: RepositoryListItem) => void;
   getHasActiveTasks: (repoId: string) => boolean;
   getIsPaused: (repoId: string) => boolean;
-  onDragStart?: (repoId: string) => (e: React.DragEvent<HTMLTableRowElement>) => void;
-  onDragEnd?: () => void;
+  draggable?: boolean;
 }
 
 const columns: { key: SortColumn; labelKey: 'repo' | 'dock' | 'syncStatus' | 'size'; width: string }[] = [
@@ -25,7 +24,7 @@ const columns: { key: SortColumn; labelKey: 'repo' | 'dock' | 'syncStatus' | 'si
   { key: 'size', labelKey: 'size', width: '12%' },
 ];
 
-export function RepoTable({ repos, sortBy, sortOrder, onSort, onOpenDrawer, onAction, getHasActiveTasks, getIsPaused, onDragStart, onDragEnd }: RepoTableProps) {
+export function RepoTable({ repos, sortBy, sortOrder, onSort, onOpenDrawer, onAction, getHasActiveTasks, getIsPaused, draggable }: RepoTableProps) {
   const { t } = useConfig();
 
   return (
@@ -66,9 +65,7 @@ export function RepoTable({ repos, sortBy, sortOrder, onSort, onOpenDrawer, onAc
                 onAction={onAction}
                 hasActiveTasks={getHasActiveTasks(repo.id)}
                 isPaused={getIsPaused(repo.id)}
-                draggable={!!onDragStart}
-                onDragStart={onDragStart?.(repo.id)}
-                onDragEnd={onDragEnd}
+                draggable={draggable}
               />
             ))
           )}

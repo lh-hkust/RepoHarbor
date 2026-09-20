@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { Box, Typography, Button, TextField, InputAdornment, IconButton } from '@mui/material';
 import SearchIcon from '@mui/icons-material/Search';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
+import AddOutlined from '@mui/icons-material/AddOutlined';
 import { useConfig } from '../context/ConfigContext';
 import { useNotifications } from '../context/NotificationContext';
 import { api } from '../api';
@@ -539,8 +540,8 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
               <IconButton onClick={() => navigate('/repositories')} aria-label={t('close')}>
                 <ArrowBackIcon />
               </IconButton>
-              <Button size="small" variant="contained" onClick={() => setShowAddSyncItem(true)}>
-                + {t('addSyncItem')}
+              <Button size="small" variant="contained" startIcon={<AddOutlined />} onClick={() => setShowAddSyncItem(true)}>
+                {t('addSyncItem')}
               </Button>
             </Box>
           }
