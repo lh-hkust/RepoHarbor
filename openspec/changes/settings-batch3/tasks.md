@@ -30,13 +30,13 @@
 
 ## 5. Webhook 推送模块（F6 / D4）
 
-- [ ] 5.1 创建 `crates/server/src/webhook.rs` 模块，实现 `WebhookDispatcher` 结构体（持有 `reqwest::Client` 和 `Arc<RwLock<Settings>>` 引用），在 `crates/server/src/lib.rs` 中注册 `pub mod webhook;`，验证 `cargo build -p repoharbor-server` 编译通过 <!-- comet-task:74db7b29-9e55-493d-9524-c7fdbe5078e1 -->
-- [ ] 5.2 实现 `WebhookDispatcher::dispatch` 方法：通过 `tokio::spawn` 异步发送 HTTP POST（Content-Type: application/json），payload 默认 JSON 格式 `{ "event_type": "...", "timestamp": "...", "data": {...} }`，如 `webhook_payload_template` 已配置则使用模板字符串替换，验证 `cargo test -p repoharbor-server webhook::tests::test_payload_serialization` 通过 <!-- comet-task:82a0ee87-ff91-4c55-8844-b63935dc747f -->
-- [ ] 5.3 实现重试策略：最多 3 次指数退避（1s, 2s, 4s），单次请求超时 10 秒，所有重试耗尽后记录失败日志（URL query string 脱敏），验证 `cargo test -p repoharbor-server webhook::tests::test_retry_exponential_backoff` 和 `webhook::tests::test_request_timeout` 通过 <!-- comet-task:b5aeea03-f23a-4b70-9f5c-b40bf6644f85 -->
-- [ ] 5.4 实现 `WebhookDispatcher::start` 方法：通过 `EventBroadcaster::subscribe()` 获取 `broadcast::Receiver`，在独立 `tokio::spawn` 任务中循环接收事件并异步推送，验证推送不阻塞 EventBroadcaster 发送方（测试：spawn 100 个 broadcast 调用，每个 send 耗时 < 1ms） <!-- comet-task:ace39c29-7064-4840-b4d8-5371949822f9 -->
-- [ ] 5.5 实现 `webhook_url` 安全存储：使用 Batch1 已实现的 keyring 机制存储可能含 auth token 的 URL，GET /api/settings 仅返回 `webhook_configured: bool`，验证响应中不包含完整 URL <!-- comet-task:616b31fe-7030-4438-a026-93bcfc11d697 -->
-- [ ] 5.6 实现 webhook URL 验证：仅允许 `http://` 或 `https://` 协议，拒绝私有 IP 地址段（10.x、172.16-31.x、192.168.x、127.x、169.254.x）和 `localhost`，验证 `cargo test -p repoharbor-server webhook::tests::test_ssrf_rejection` 通过 <!-- comet-task:10e8dedf-57d6-46c3-832a-e2c9d14d22b7 -->
-- [ ] 5.7 在 `SettingsView.tsx` 的 `advanced` 标签页中添加 Webhook URL 配置输入框和 payload 模板文本域，验证 URL 输入框渲染正确、保存后 GET 返回 `webhook_configured: true`、模板输入框可编辑 <!-- comet-task:67fe2775-b6a4-4f90-9b1c-5748d7392838 -->
+- [x] 5.1 创建 `crates/server/src/webhook.rs` 模块，实现 `WebhookDispatcher` 结构体（持有 `reqwest::Client` 和 `Arc<RwLock<Settings>>` 引用），在 `crates/server/src/lib.rs` 中注册 `pub mod webhook;`，验证 `cargo build -p repoharbor-server` 编译通过 <!-- comet-task:74db7b29-9e55-493d-9524-c7fdbe5078e1 -->
+- [x] 5.2 实现 `WebhookDispatcher::dispatch` 方法：通过 `tokio::spawn` 异步发送 HTTP POST（Content-Type: application/json），payload 默认 JSON 格式 `{ "event_type": "...", "timestamp": "...", "data": {...} }`，如 `webhook_payload_template` 已配置则使用模板字符串替换，验证 `cargo test -p repoharbor-server webhook::tests::test_payload_serialization` 通过 <!-- comet-task:82a0ee87-ff91-4c55-8844-b63935dc747f -->
+- [x] 5.3 实现重试策略：最多 3 次指数退避（1s, 2s, 4s），单次请求超时 10 秒，所有重试耗尽后记录失败日志（URL query string 脱敏），验证 `cargo test -p repoharbor-server webhook::tests::test_retry_exponential_backoff` 和 `webhook::tests::test_request_timeout` 通过 <!-- comet-task:b5aeea03-f23a-4b70-9f5c-b40bf6644f85 -->
+- [x] 5.4 实现 `WebhookDispatcher::start` 方法：通过 `EventBroadcaster::subscribe()` 获取 `broadcast::Receiver`，在独立 `tokio::spawn` 任务中循环接收事件并异步推送，验证推送不阻塞 EventBroadcaster 发送方（测试：spawn 100 个 broadcast 调用，每个 send 耗时 < 1ms） <!-- comet-task:ace39c29-7064-4840-b4d8-5371949822f9 -->
+- [x] 5.5 实现 `webhook_url` 安全存储：使用 Batch1 已实现的 keyring 机制存储可能含 auth token 的 URL，GET /api/settings 仅返回 `webhook_configured: bool`，验证响应中不包含完整 URL <!-- comet-task:616b31fe-7030-4438-a026-93bcfc11d697 -->
+- [x] 5.6 实现 webhook URL 验证：仅允许 `http://` 或 `https://` 协议，拒绝私有 IP 地址段（10.x、172.16-31.x、192.168.x、127.x、169.254.x）和 `localhost`，验证 `cargo test -p repoharbor-server webhook::tests::test_ssrf_rejection` 通过 <!-- comet-task:10e8dedf-57d6-46c3-832a-e2c9d14d22b7 -->
+- [x] 5.7 在 `SettingsView.tsx` 的 `advanced` 标签页中添加 Webhook URL 配置输入框和 payload 模板文本域，验证 URL 输入框渲染正确、保存后 GET 返回 `webhook_configured: true`、模板输入框可编辑 <!-- comet-task:67fe2775-b6a4-4f90-9b1c-5748d7392838 -->
 
 ## 6. 通知历史持久化（U03 / D5）
 
