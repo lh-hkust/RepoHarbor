@@ -25,25 +25,25 @@ export function ConfirmDeleteModal({
   const { t } = useConfig();
   const [preview, setPreview] = useState<Preview | null>(null);
   const [loading, setLoading] = useState(true);
+  const [previewError, setPreviewError] = useState(false);
   const [deleteFiles, setDeleteFiles] = useState(false);
 
   useEffect(() => {
-    const fetch = async () => {
+    const loadPreview = async () => {
       try {
         const data = type === 'dock'
           ? await api.dockDeletionPreview(id)
           : await api.itemDeletionPreview(id);
         setPreview(data);
-        if (type === 'dock' && 'root_path' in data && data.root_path) setDeleteFiles(true);
-        if (type === 'item' && 'local_path_exists' in data && data.local_path_exists) setDeleteFiles(true);
       } catch (e) {
         logger.warn('confirm delete modal: preview fetch failed:', e);
         setPreview(null);
+        setPreviewError(true);
       } finally {
         setLoading(false);
       }
     };
-    fetch();
+    loadPreview();
   }, [id, type]);
 
   const hasRunning = type === 'dock'
@@ -72,7 +72,13 @@ export function ConfirmDeleteModal({
           <Typography variant="body2" color="text.secondary">{t('loading')}</Typography>
         )}
 
-        {!loading && hasRunning && (
+        {!loading && previewError && (
+          <Alert severity="error" sx={{ mb: 3 }}>
+            {t('previewFetchFailed')}
+          </Alert>
+        )}
+
+        {!loading && !previewError && hasRunning && (
           <Alert severity="error" sx={{ mb: 3 }}>
             {t('cannotDeleteRunning')}
           </Alert>
@@ -89,7 +95,7 @@ export function ConfirmDeleteModal({
 
             {type === 'item' && (
               <Box sx={{ mb: 3 }}>
-                <Typography variant="body2" sx={{ fontWeight: 600 }}>{itemPreview?.item_type} / {itemPreview?.branch}</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 600 }}>{itemPreview?.item_type === 'repo' ? t('source') : itemPreview?.item_type === 'release' ? t('releases') : itemPreview?.item_type} / {itemPreview?.branch}</Typography>
                 {itemPreview?.local_path && (
                   <Typography variant="body2" color="text.secondary" sx={{ mt: 1, wordBreak: 'break-all' }}>{itemPreview.local_path}</Typography>
                 )}
@@ -116,22 +122,26 @@ export function ConfirmDeleteModal({
             </Box>
 
             {localPath && localPathExists && (
-              <FormControlLabel
-                control={<Checkbox checked={deleteFiles} onChange={e => setDeleteFiles(e.target.checked)} size="small" />}
-                label={t('alsoDeleteFiles')}
-                sx={{ mb: 3 }}
-              />
+              <Box sx={{ mb: 3 }}>
+                <FormControlLabel
+                  control={<Checkbox checked={deleteFiles} onChange={e => setDeleteFiles(e.target.checked)} size="small" />}
+                  label={t('alsoDeleteFiles')}
+                />
+                <Typography variant="body2" color="text.secondary" sx={{ ml: 4, fontSize: '0.75rem' }}>
+                  {t('deleteFilesWarning')}
+                </Typography>
+              </Box>
             )}
           </>
         )}
       </DialogContent>
 
       <DialogActions>
-        {!loading && hasRunning && (
+        {!loading && (hasRunning || previewError) && (
           <Button onClick={onClose}>{t('close')}</Button>
         )}
 
-        {!loading && !hasRunning && (
+        {!loading && !hasRunning && !previewError && (
           <>
             <Button onClick={onClose}>{t('cancel')}</Button>
             <Button
