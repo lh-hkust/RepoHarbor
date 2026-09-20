@@ -66,6 +66,7 @@ impl DockRepository for DockRepo {
             path_size: Set(None),
             path_files_count: Set(None),
             group_name: Set(None),
+            migration_state: Set("idle".to_string()),
             created_at: Set(now),
             migration_state: Set("idle".to_string()),
         };

@@ -610,6 +610,7 @@ mod tests {
             path_size: None,
             path_files_count: None,
             group_name: None,
+            migration_state: "idle".into(),
             created_at: "2026-01-01T00:00:00Z".into(),
             migration_state: "idle".into(),
         };
