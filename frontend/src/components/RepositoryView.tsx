@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Box, Typography, Button, IconButton, Chip, Dialog, DialogTitle, DialogContent, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Drawer, Tabs, Tab, CircularProgress, FormControl, InputLabel, Select, MenuItem, TextField, Divider } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
+import AddOutlined from '@mui/icons-material/AddOutlined';
 import { useConfig } from '../context/ConfigContext';
 import { useNotifications } from '../context/NotificationContext';
 import { api } from '../api';
@@ -430,13 +431,6 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
     }
   };
 
-  const handleDragStart = (e: React.DragEvent, repoId: string) => {
-    e.dataTransfer.setData('text/repo-id', repoId);
-    e.dataTransfer.effectAllowed = 'move';
-  };
-
-  const handleDragEnd = () => {};
-
   const getHasActiveTasks = (repoId: string) => {
     const repo = repositories.find(r => r.id === repoId);
     return repo?.has_active_tasks ?? false;
@@ -445,10 +439,6 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
   const getIsPaused = (repoId: string) => {
     const repo = repositories.find(r => r.id === repoId);
     return repo?.all_paused ?? false;
-  };
-
-  const handleRowDragStart = (repoId: string) => (e: React.DragEvent<HTMLTableRowElement>) => {
-    handleDragStart(e, repoId);
   };
 
   return (
@@ -471,13 +461,12 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
           onAction={handleAction}
           getHasActiveTasks={getHasActiveTasks}
           getIsPaused={getIsPaused}
-          onDragStart={handleRowDragStart}
-          onDragEnd={handleDragEnd}
-          selectedRepoIds={[]}
+selectedRepoIds={[]}
           onSelectRepo={() => {}}
           onSelectAllRepos={() => {}}
           sizeRangeFilter="all"
           onSizeRangeChange={() => {}}
+          draggable
         />
 
         <Drawer
@@ -506,7 +495,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                   </Box>
                 </Box>
                 <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-                  <Button size="small" variant="outlined" onClick={() => setShowAddSyncItem(true)}>+ {t('addSyncItem')}</Button>
+                  <Button size="small" variant="outlined" startIcon={<AddOutlined />} onClick={() => setShowAddSyncItem(true)}>{t('addSyncItem')}</Button>
                   <IconButton size="small" onClick={handleCloseDrawer} aria-label={t('close')}><CloseIcon /></IconButton>
                 </Box>
               </Box>
@@ -673,6 +662,22 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                                 {t('lastSyncedLabel')} {new Date(lastSynced).toLocaleString()}
                               </Typography>
                             )}
+                            {lastSynced && freq && freq !== 'manual' && (() => {
+                              const last = new Date(lastSynced);
+                              const next = new Date(last);
+                              if (freq === 'hourly') {
+                                next.setHours(next.getHours() + 1);
+                              } else if (freq.startsWith('daily')) {
+                                next.setDate(next.getDate() + 1);
+                              } else if (freq.startsWith('weekly')) {
+                                next.setDate(next.getDate() + 7);
+                              }
+                              return (
+                                <Typography variant="body2" color="text.secondary">
+                                  {t('nextRun')} {next.toLocaleString()}
+                                </Typography>
+                              );
+                            })()}
                           </Box>
                         );
                       })()}

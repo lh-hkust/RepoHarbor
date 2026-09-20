@@ -5,6 +5,7 @@ import SearchIcon from '@mui/icons-material/Search';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import StopIcon from '@mui/icons-material/Stop';
+import AddOutlined from '@mui/icons-material/AddOutlined';
 import { useConfig } from '../context/ConfigContext';
 import { useNotifications } from '../context/NotificationContext';
 import { api } from '../api';
@@ -757,7 +758,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
               <IconButton onClick={() => navigate(-1)} aria-label={t('close')}>
                 <ArrowBackIcon />
               </IconButton>
-              <IconButton onClick={() => refreshDockSyncItems()} aria-label={t('refreshNow')}>
+<IconButton onClick={() => refreshDockSyncItems()} aria-label={t('refreshNow')}>
                 <RefreshIcon />
               </IconButton>
               {lastRefresh && (
@@ -771,8 +772,8 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
               <Button size="small" variant="outlined" onClick={() => setShowBatchAddRepos(true)}>
                 {t('batchAddRepos')}
               </Button>
-              <Button size="small" variant="contained" onClick={() => setShowAddSyncItem(true)}>
-                + {t('addSyncItem')}
+              <Button size="small" variant="contained" startIcon={<AddOutlined />} onClick={() => setShowAddSyncItem(true)}>
+                {t('addSyncItem')}
               </Button>
             </Box>
           }

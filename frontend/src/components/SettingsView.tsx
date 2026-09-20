@@ -40,11 +40,11 @@ function isLightColor(hex: string): boolean {
 }
 
 export function SettingsView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void }) {
-  const { t, refresh, docks, setLang, schedulerStatus, refreshScheduler } = useConfig();
+  const { t, refresh, docks, setLang, schedulerStatus, refreshScheduler, useDockBar, setUseDockBar } = useConfig();
   const { fontSize, setFontSize, setColorMode: setCtxColorMode, setCustomColors: setCtxCustomColors, clearCustomColors: clearCtxCustomColors } = useColorMode();
   const navigate = useNavigate();
   const { tab } = useParams<{ tab: string }>();
-  const validTabs: TabName[] = ['general', 'sync', 'docks', 'advanced'];
+  const validTabs: TabName[] = ['general', 'docks', 'sync', 'advanced'];
   const oldTabMap: Record<string, TabName> = { program: 'sync', appearance: 'general', logs: 'advanced' };
   const currentTab: TabName = validTabs.includes(tab as TabName) ? (tab as TabName) : (oldTabMap[tab || ''] || 'general');
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -722,13 +722,13 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
           }
         }}>
           <Tab value="general" label={t('settingsTabGeneral')} />
-          <Tab value="sync" label={t('settingsTabSync')} />
           <Tab value="docks" label={t('settingsTabDocks')} />
+          <Tab value="sync" label={t('settingsTabSync')} />
           <Tab value="advanced" label={t('settingsTabAdvanced')} />
         </Tabs>
       </Box>
 
-      <Box sx={{ p: 3 }}>
+      <Box sx={{ p: 3, maxWidth: 900, mx: 'auto' }}>
         <TabPanel value={currentTab} index="general">
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600 }}>
             <FormField label={t('theme')}>
@@ -767,6 +767,18 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 <MenuItem value="base">{t('fontSizeMedium')}</MenuItem>
                 <MenuItem value="large">{t('fontSizeLarge')}</MenuItem>
               </Select>
+            </FormField>
+            <FormField label={t('useDockBar')}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Switch
+                  checked={useDockBar}
+                  onChange={(_, checked) => setUseDockBar(checked)}
+                  size="small"
+                />
+                <Typography variant="caption" color="text.secondary">
+                  {useDockBar ? t('useDockBar') : t('useSidebar')}
+                </Typography>
+              </Box>
             </FormField>
             <FormField label={t('settingsDefaultLandingPage')}>
               <Select size="small" value={settings.default_landing_page || 'dashboard'} onChange={e => handleInstantSave('default_landing_page', e.target.value)}>
@@ -1089,10 +1101,21 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         <TabPanel value={currentTab} index="advanced">
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 800 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-              <Switch checked={schedulerStatus?.enabled ?? false} onChange={async () => {
-                if (schedulerStatus) {
-                  await api.toggleScheduler(!schedulerStatus.enabled);
+              <Switch checked={schedulerStatus?.enabled ?? false} onChange={async (e) => {
+                if (!schedulerStatus) return;
+                const nextEnabled = e.target.checked;
+                try {
+                  await api.toggleScheduler(nextEnabled);
                   await refreshScheduler();
+                  window.dispatchEvent(new CustomEvent('repoharbor-toast', {
+                    detail: { message: nextEnabled ? t('schedulerEnabledToast') : t('schedulerDisabledToast'), type: 'success' },
+                  }));
+                } catch (err) {
+                  logger.error('settings: failed to toggle scheduler:', err);
+                  await refreshScheduler();
+                  window.dispatchEvent(new CustomEvent('repoharbor-toast', {
+                    detail: { message: t('schedulerToggleFailed'), type: 'error' },
+                  }));
                 }
               }} />
               <Typography variant="body2">{t('schedulerRunning')}</Typography>
@@ -1237,7 +1260,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         </TabPanel>
       </Box>
 
-      <Dialog open={restartCountdown !== null} maxWidth="xs" fullWidth>
+      <Dialog open={restartCountdown !== null} maxWidth="sm" fullWidth>
         <DialogContent sx={{ textAlign: 'center' }}>
           <Typography variant="h6" sx={{ mb: 1 }}>
             {t('restartingIn').replace('{seconds}', String(restartCountdown))}
@@ -1280,7 +1303,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         />
       )}
 
-      <Dialog open={confirmNonEmpty !== null} onClose={() => setConfirmNonEmpty(null)} maxWidth="xs" fullWidth>
+      <Dialog open={confirmNonEmpty !== null} onClose={() => setConfirmNonEmpty(null)} maxWidth="sm" fullWidth>
         <DialogContent>
           <Typography variant="body1" sx={{ mb: 2 }}>
             {t('nonEmptyConfirmMessage').replace('{path}', confirmNonEmpty || '')}
@@ -1295,7 +1318,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         </DialogContent>
       </Dialog>
 
-      <Dialog open={pendingTab !== null} onClose={() => setPendingTab(null)} maxWidth="xs" fullWidth>
+      <Dialog open={pendingTab !== null} onClose={() => setPendingTab(null)} maxWidth="sm" fullWidth>
         <DialogTitle>{t('unsavedChangesTitle')}</DialogTitle>
         <DialogContent>
           <Typography variant="body2">{t('unsavedChangesMessage')}</Typography>
