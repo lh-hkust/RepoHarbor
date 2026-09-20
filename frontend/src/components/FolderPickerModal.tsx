@@ -12,7 +12,14 @@ import {
   ListItem,
   ListItemButton,
   ListItemText,
+  Breadcrumbs,
+  Link,
+  IconButton,
+  Select,
+  MenuItem,
+  FormControl,
 } from '@mui/material';
+import ArrowUpwardOutlined from '@mui/icons-material/ArrowUpwardOutlined';
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
 import type { DirEntry } from '../domain';
@@ -26,9 +33,11 @@ export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: stri
   const [driveNotExist, setDriveNotExist] = useState(false);
   const [creating, setCreating] = useState(false);
 
+  const isWindows = typeof navigator !== 'undefined' && navigator.platform.toLowerCase().includes('win');
+
   const normalizePath = (p: string): string => {
-    const isWindows = /^[A-Za-z]:[\\/]/.test(p);
-    if (isWindows) {
+    const isWin = /^[A-Za-z]:[\\/]/.test(p);
+    if (isWin) {
       const normalized = p.replace(/\//g, '\\');
       return normalized.charAt(0).toUpperCase() + normalized.slice(1);
     }
@@ -77,6 +86,51 @@ export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: stri
 
   useEffect(() => { loadDir(path); }, []);
 
+  const getPathSegments = (p: string): { label: string; path: string }[] => {
+    const isWin = /^[A-Za-z]:[\\/]/.test(p);
+    if (isWin) {
+      const normalized = p.replace(/\//g, '\\').replace(/\\+$/, '');
+      const parts = normalized.split('\\').filter(s => s.length > 0);
+      const segments: { label: string; path: string }[] = [];
+      let current = '';
+      for (let i = 0; i < parts.length; i++) {
+        if (i === 0) {
+          current = parts[i] + '\\';
+        } else {
+          current = current + '\\' + parts[i];
+        }
+        segments.push({ label: parts[i], path: current });
+      }
+      return segments;
+    } else {
+      const normalized = p.replace(/\/+$/, '');
+      const parts = normalized.split('/').filter(s => s.length > 0);
+      const segments: { label: string; path: string }[] = [{ label: '/', path: '/' }];
+      let current = '';
+      for (const part of parts) {
+        current = current + '/' + part;
+        segments.push({ label: part, path: current });
+      }
+      return segments;
+    }
+  };
+
+  const getParentPath = (p: string): string | null => {
+    const isWin = /^[A-Za-z]:[\\/]/.test(p);
+    if (isWin) {
+      const normalized = p.replace(/\//g, '\\').replace(/\\+$/, '');
+      const lastSlash = normalized.lastIndexOf('\\');
+      if (lastSlash <= 2) return null;
+      return normalized.substring(0, lastSlash);
+    } else {
+      const normalized = p.replace(/\/+$/, '');
+      if (normalized === '' || normalized === '/') return null;
+      const lastSlash = normalized.lastIndexOf('/');
+      if (lastSlash === 0) return '/';
+      return normalized.substring(0, lastSlash);
+    }
+  };
+
   const handleCreate = async () => {
     setCreating(true);
     try {
@@ -85,7 +139,9 @@ export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: stri
       setDriveNotExist(false);
       setCreating(false);
     } catch (e) {
-      alert(`${e instanceof Error ? e.message : String(e)}`);
+      window.dispatchEvent(new CustomEvent('repoharbor-toast', {
+        detail: { message: e instanceof Error ? e.message : String(e), type: 'error' }
+      }));
       setCreating(false);
     }
   };
@@ -106,10 +162,52 @@ export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: stri
     }
   };
 
+  const segments = getPathSegments(path);
+  const parentPath = getParentPath(path);
+  const driveLetters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+  const currentDrive = /^[A-Za-z]:/.test(path) ? path.charAt(0).toUpperCase() : 'C';
+
   return (
-    <Dialog open={true} onClose={onClose} maxWidth="sm" fullWidth>
+    <Dialog open={true} onClose={onClose} maxWidth="md" fullWidth>
       <DialogTitle>{t('selectFolder')}</DialogTitle>
       <DialogContent>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+          {isWindows && (
+            <FormControl size="small" sx={{ minWidth: 70 }}>
+              <Select
+                value={currentDrive}
+                onChange={e => { const letter = e.target.value as string; loadDir(letter + ':\\'); }}
+                aria-label={t('selectDrive')}
+              >
+                {driveLetters.map(letter => (
+                  <MenuItem key={letter} value={letter}>{letter}:</MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+          )}
+          <IconButton
+            size="small"
+            disabled={parentPath === null}
+            onClick={() => { if (parentPath) loadDir(parentPath); }}
+            title={t('parentDirectory')}
+          >
+            <ArrowUpwardOutlined />
+          </IconButton>
+          <Breadcrumbs sx={{ flex: 1, overflow: 'hidden' }}>
+            {segments.map((seg, i) => (
+              <Link
+                key={i}
+                component="button"
+                type="button"
+                underline="hover"
+                onClick={() => loadDir(seg.path)}
+                sx={{ whiteSpace: 'nowrap' }}
+              >
+                {seg.label}
+              </Link>
+            ))}
+          </Breadcrumbs>
+        </Box>
         <TextField
           fullWidth
           value={path}

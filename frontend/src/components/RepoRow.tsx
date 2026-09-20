@@ -1,4 +1,5 @@
 import { useState, useRef } from 'react';
+import { useDraggable } from '@dnd-kit/core';
 import { TableRow, TableCell, Box, Typography, Chip, IconButton, Checkbox } from '@mui/material';
 import StopIcon from '@mui/icons-material/Stop';
 import SyncIcon from '@mui/icons-material/Sync';
@@ -20,8 +21,6 @@ interface RepoRowProps {
   isSelected?: boolean;
   onSelectRepo?: (repoId: string) => void;
   draggable?: boolean;
-  onDragStart?: (e: React.DragEvent<HTMLTableRowElement>) => void;
-  onDragEnd?: (e: React.DragEvent<HTMLTableRowElement>) => void;
 }
 
 const statusMap: Record<string, { dot: string; key: 'statusSynced' | 'statusPartial' | 'statusFailed' | 'statusNotSynced' }> = {
@@ -38,8 +37,13 @@ const statusColorMap: Record<string, string> = {
   never: 'text.disabled',
 };
 
-export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused, isSelected, onSelectRepo, draggable, onDragStart, onDragEnd }: RepoRowProps) {
+export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused, isSelected, onSelectRepo, draggable }: RepoRowProps) {
   const { t } = useConfig();
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+    id: `repo-${repo.id}`,
+    data: { type: 'repo' as const, repoId: repo.id, repoName: repo.repo, platform: repo.platform },
+    disabled: !draggable,
+  });
   const statusRef = useRef<HTMLTableCellElement>(null);
   const sizeRef = useRef<HTMLTableCellElement>(null);
   const [showStatusPopover, setShowStatusPopover] = useState(false);
@@ -72,13 +76,12 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
 
   return (
     <TableRow
-      tabIndex={0}
-      draggable={draggable}
-      onDragStart={onDragStart}
-      onDragEnd={onDragEnd}
+      ref={setNodeRef}
+      {...(draggable ? listeners : {})}
+      {...(draggable ? attributes : {})}
       onClick={() => onOpenDrawer(repo.id)}
       onKeyDown={(e) => handleKeyDown(e, () => onOpenDrawer(repo.id))}
-      sx={{ cursor: 'pointer', '&:hover': { backgroundColor: 'action.hover' } }}
+sx={{ cursor: 'pointer', '&:hover': { backgroundColor: 'action.hover' }, ...(isDragging && { opacity: 0.5 }) }}
     >
       <TableCell padding="checkbox">
         <Checkbox
@@ -105,7 +108,7 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
         {dockNames.length > 0 ? (
           <Typography variant="body2">{dockNames.join(', ')}</Typography>
         ) : (
-          <Typography variant="caption" color="text.secondary">—</Typography>
+          <Typography variant="caption" color="text.secondary">�?/Typography>
         )}
       </TableCell>
       <TableCell

@@ -15,13 +15,12 @@ interface RepoTableProps {
   onAction: (action: 'sync' | 'stop' | 'pause' | 'resume' | 'delete', repo: RepositoryListItem) => void;
   getHasActiveTasks: (repoId: string) => boolean;
   getIsPaused: (repoId: string) => boolean;
-  onDragStart?: (repoId: string) => (e: React.DragEvent<HTMLTableRowElement>) => void;
-  onDragEnd?: () => void;
-  selectedRepoIds: string[];
+selectedRepoIds: string[];
   onSelectRepo: (repoId: string) => void;
   onSelectAllRepos: () => void;
   sizeRangeFilter: SizeRangeFilter;
   onSizeRangeChange: (filter: SizeRangeFilter) => void;
+  draggable?: boolean;
 }
 
 const columns: { key: SortColumn; labelKey: 'repo' | 'dock' | 'syncStatus' | 'size'; width: string }[] = [
@@ -31,7 +30,7 @@ const columns: { key: SortColumn; labelKey: 'repo' | 'dock' | 'syncStatus' | 'si
   { key: 'size', labelKey: 'size', width: '12%' },
 ];
 
-export function RepoTable({ repos, sortBy, sortOrder, onSort, onOpenDrawer, onAction, getHasActiveTasks, getIsPaused, onDragStart, onDragEnd, selectedRepoIds, onSelectRepo, onSelectAllRepos, sizeRangeFilter, onSizeRangeChange }: RepoTableProps) {
+export function RepoTable({ repos, sortBy, sortOrder, onSort, onOpenDrawer, onAction, getHasActiveTasks, getIsPaused, selectedRepoIds, onSelectRepo, onSelectAllRepos, sizeRangeFilter, onSizeRangeChange, draggable }: RepoTableProps) {
   const { t } = useConfig();
   const allSelected = repos.length > 0 && selectedRepoIds.length === repos.length;
   const someSelected = selectedRepoIds.length > 0 && selectedRepoIds.length < repos.length;
@@ -77,7 +76,7 @@ export function RepoTable({ repos, sortBy, sortOrder, onSort, onOpenDrawer, onAc
               ))}
               <TableCell sx={{ width: '26%' }}>{t('actions')}</TableCell>
             </TableRow>
-          </TableHead>
+</TableHead>
           <TableBody>
             {repos.length === 0 ? (
               <TableRow>
@@ -99,9 +98,7 @@ export function RepoTable({ repos, sortBy, sortOrder, onSort, onOpenDrawer, onAc
                   isPaused={getIsPaused(repo.id)}
                   isSelected={selectedRepoIds.includes(repo.id)}
                   onSelectRepo={onSelectRepo}
-                  draggable={!!onDragStart}
-                  onDragStart={onDragStart?.(repo.id)}
-                  onDragEnd={onDragEnd}
+                  draggable={draggable}
                 />
               ))
             )}
