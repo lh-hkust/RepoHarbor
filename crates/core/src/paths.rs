@@ -198,43 +198,71 @@ pub fn copy_dir_recursive(src: &Path, dst: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-pub fn count_files_and_size(path: &Path) -> (u64, u64, bool) {
+pub fn count_files_and_size(path: &Path) -> (u64, u64, bool, u64) {
     let mut file_count: u64 = 0;
     let mut total_size: u64 = 0;
     let mut truncated = false;
-    fn walk(dir: &Path, file_count: &mut u64, total_size: &mut u64, truncated: &mut bool) {
+    let mut error_count: u64 = 0;
+    fn walk(
+        dir: &Path,
+        file_count: &mut u64,
+        total_size: &mut u64,
+        truncated: &mut bool,
+        error_count: &mut u64,
+    ) {
         if *file_count >= 10_000 {
             *truncated = true;
             return;
         }
-        if let Ok(entries) = std::fs::read_dir(dir) {
-            for entry in entries.flatten() {
-                if *file_count >= 10_000 {
-                    *truncated = true;
-                    return;
-                }
-                let entry_path = entry.path();
-                if let Ok(meta) = std::fs::symlink_metadata(&entry_path) {
-                    if meta.file_type().is_symlink() {
-                        continue;
+        match std::fs::read_dir(dir) {
+            Ok(entries) => {
+                for entry in entries.flatten() {
+                    if *file_count >= 10_000 {
+                        *truncated = true;
+                        return;
                     }
-                    if meta.is_dir() {
-                        walk(&entry_path, file_count, total_size, truncated);
-                    } else {
-                        *file_count += 1;
-                        if let Ok(file_meta) = entry.metadata() {
-                            *total_size += file_meta.len();
+                    let entry_path = entry.path();
+                    match std::fs::symlink_metadata(&entry_path) {
+                        Ok(meta) => {
+                            if meta.file_type().is_symlink() {
+                                continue;
+                            }
+                            if meta.is_dir() {
+                                walk(&entry_path, file_count, total_size, truncated, error_count);
+                            } else {
+                                *file_count += 1;
+                                if let Ok(file_meta) = entry.metadata() {
+                                    *total_size += file_meta.len();
+                                } else {
+                                    *error_count += 1;
+                                    tracing::warn!(path = ?entry_path, "metadata error for file");
+                                }
+                            }
+                        }
+                        Err(e) => {
+                            *error_count += 1;
+                            tracing::warn!(path = ?entry_path, error = %e, "symlink_metadata error");
                         }
                     }
                 }
             }
+            Err(e) => {
+                *error_count += 1;
+                tracing::warn!(path = ?dir, error = %e, "read_dir error");
+            }
         }
     }
-    walk(path, &mut file_count, &mut total_size, &mut truncated);
+    walk(
+        path,
+        &mut file_count,
+        &mut total_size,
+        &mut truncated,
+        &mut error_count,
+    );
     if truncated {
-        (file_count, 0, true)
+        (file_count, 0, true, error_count)
     } else {
-        (file_count, total_size, false)
+        (file_count, total_size, false, error_count)
     }
 }
 
@@ -272,22 +300,33 @@ fn normalize_for_comparison(path: &Path) -> PathBuf {
     path.to_path_buf()
 }
 
-pub fn count_files_and_size_unbounded(path: &Path) -> (u64, u64) {
+pub fn count_files_and_size_unbounded(path: &Path) -> (u64, u64, u64) {
     let mut file_count: u64 = 0;
     let mut total_size: u64 = 0;
-    for entry in walkdir::WalkDir::new(path)
-        .into_iter()
-        .filter_map(|e| e.ok())
-        .filter(|e| !e.file_type().is_symlink())
-    {
-        if entry.file_type().is_file() {
-            file_count += 1;
-            if let Ok(meta) = entry.metadata() {
-                total_size += meta.len();
+    let mut error_count: u64 = 0;
+    for entry in walkdir::WalkDir::new(path).into_iter() {
+        match entry {
+            Ok(e) => {
+                if !e.file_type().is_symlink() && e.file_type().is_file() {
+                    file_count += 1;
+                    match e.metadata() {
+                        Ok(meta) => {
+                            total_size += meta.len();
+                        }
+                        Err(meta_err) => {
+                            error_count += 1;
+                            tracing::warn!(path = ?e.path(), error = %meta_err, "walkdir metadata error");
+                        }
+                    }
+                }
+            }
+            Err(e) => {
+                error_count += 1;
+                tracing::warn!(path = ?e.path(), error = %e, "walkdir error");
             }
         }
     }
-    (file_count, total_size)
+    (file_count, total_size, error_count)
 }
 
 pub fn is_path_descendant(child: &Path, parent: &Path) -> bool {
@@ -341,7 +380,7 @@ mod tests {
         std::fs::create_dir_all(tmp.join("subdir")).unwrap();
         std::fs::write(tmp.join("a.txt"), "aaaa").unwrap();
         std::fs::write(tmp.join("subdir/b.txt"), "bb").unwrap();
-        let (count, size, truncated) = count_files_and_size(&tmp);
+        let (count, size, truncated, _errors) = count_files_and_size(&tmp);
         assert_eq!(count, 2);
         assert_eq!(size, 6);
         assert!(!truncated);
@@ -352,7 +391,7 @@ mod tests {
     fn test_count_files_and_size_empty() {
         let tmp = std::env::temp_dir().join(format!("rh_test_empty_{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&tmp).unwrap();
-        let (count, size, truncated) = count_files_and_size(&tmp);
+        let (count, size, truncated, _errors) = count_files_and_size(&tmp);
         assert_eq!(count, 0);
         assert_eq!(size, 0);
         assert!(!truncated);
@@ -407,7 +446,7 @@ mod tests {
         for i in 0..10_001 {
             std::fs::write(tmp.join(format!("file_{}.txt", i)), "x").unwrap();
         }
-        let (count, size, truncated) = count_files_and_size(&tmp);
+        let (count, size, truncated, _errors) = count_files_and_size(&tmp);
         assert!(truncated);
         assert_eq!(count, 10_000);
         assert_eq!(size, 0);
@@ -420,7 +459,7 @@ mod tests {
         std::fs::create_dir_all(tmp.join("subdir")).unwrap();
         std::fs::write(tmp.join("a.txt"), "aaaa").unwrap();
         std::fs::write(tmp.join("subdir/b.txt"), "bb").unwrap();
-        let (count, size) = count_files_and_size_unbounded(&tmp);
+        let (count, size, _errors) = count_files_and_size_unbounded(&tmp);
         assert_eq!(count, 2);
         assert_eq!(size, 6);
         std::fs::remove_dir_all(&tmp).ok();
@@ -431,7 +470,7 @@ mod tests {
         let tmp =
             std::env::temp_dir().join(format!("rh_test_unbounded_empty_{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&tmp).unwrap();
-        let (count, size) = count_files_and_size_unbounded(&tmp);
+        let (count, size, _errors) = count_files_and_size_unbounded(&tmp);
         assert_eq!(count, 0);
         assert_eq!(size, 0);
         std::fs::remove_dir_all(&tmp).ok();
@@ -447,7 +486,7 @@ mod tests {
         for i in 0..10_001 {
             std::fs::write(tmp.join(format!("file_{}.txt", i)), "x").unwrap();
         }
-        let (count, size) = count_files_and_size_unbounded(&tmp);
+        let (count, size, _errors) = count_files_and_size_unbounded(&tmp);
         assert_eq!(count, 10_001);
         assert!(size > 0);
         std::fs::remove_dir_all(&tmp).ok();
@@ -456,7 +495,7 @@ mod tests {
     #[test]
     fn test_count_files_and_size_unbounded_nonexistent() {
         let path = std::path::Path::new("/tmp/rh_nonexistent_unbounded_test");
-        let (count, size) = count_files_and_size_unbounded(path);
+        let (count, size, _errors) = count_files_and_size_unbounded(path);
         assert_eq!(count, 0);
         assert_eq!(size, 0);
     }

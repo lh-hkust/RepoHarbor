@@ -627,11 +627,11 @@ impl InMemoryTaskManagerRef {
         let dock = dock_db.get(&item.dock_id).await.ok().flatten()?;
         let repo = repo_db.get(&item.repo_id).await.ok().flatten()?;
         let dest = crate::paths::resolve_dest_path(&dock, &repo, &item);
-        let (_, size) = tokio::task::spawn_blocking(move || {
+        let (_, size, _) = tokio::task::spawn_blocking(move || {
             crate::paths::count_files_and_size_unbounded(&dest)
         })
         .await
-        .unwrap_or((0, 0));
+        .unwrap_or((0, 0, 0));
         Some(size as i64)
     }
 
@@ -942,11 +942,11 @@ impl InMemoryTaskManagerRef {
         });
 
         let scan_dir = dest_dir.clone();
-        let (files, size) = tokio::task::spawn_blocking(move || {
+        let (files, size, _) = tokio::task::spawn_blocking(move || {
             crate::paths::count_files_and_size_unbounded(&scan_dir)
         })
         .await
-        .unwrap_or((0, 0));
+        .unwrap_or((0, 0, 0));
 
         if let Err(e) = item_db
             .update_status(item_id, "success", Some(&commit), Some(size as i64))
