@@ -3,6 +3,19 @@ import { render } from '@testing-library/react';
 import { useTheme } from '@mui/material/styles';
 import { AppThemeProvider } from '../components/AppThemeProvider';
 import { useColorMode } from '../context/ColorModeContext';
+import { ConfigProvider } from '../context/ConfigContext';
+
+vi.mock('../api', () => ({
+  api: {
+    getSettings: vi.fn().mockResolvedValue({}),
+    updateSettings: vi.fn().mockResolvedValue({}),
+    listDocks: vi.fn().mockResolvedValue([]),
+    listRepositories: vi.fn().mockResolvedValue([]),
+    listSyncItems: vi.fn().mockResolvedValue([]),
+    listSyncTasks: vi.fn().mockResolvedValue([]),
+    getSchedulerStatus: vi.fn().mockResolvedValue(null),
+  },
+}));
 
 function mockMatchMedia(prefersLight: boolean) {
   const matchMediaMock = vi.fn().mockImplementation((query: string) => ({
@@ -22,6 +35,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   document.documentElement.removeAttribute('data-theme');
   document.documentElement.removeAttribute('data-font-size');
+  try { localStorage.clear(); } catch { /* ignore */ }
 });
 
 beforeEach(() => {
@@ -43,27 +57,33 @@ function TestChild() {
 describe('AppThemeProvider', () => {
   it('renders children', () => {
     const { getByTestId } = render(
-      <AppThemeProvider>
-        <div data-testid="child">Hello</div>
-      </AppThemeProvider>
+      <ConfigProvider>
+        <AppThemeProvider>
+          <div data-testid="child">Hello</div>
+        </AppThemeProvider>
+      </ConfigProvider>
     );
     expect(getByTestId('child')).toBeDefined();
   });
 
   it('provides useColorMode to children', () => {
     const { getByTestId } = render(
-      <AppThemeProvider>
-        <TestChild />
-      </AppThemeProvider>
+      <ConfigProvider>
+        <AppThemeProvider>
+          <TestChild />
+        </AppThemeProvider>
+      </ConfigProvider>
     );
     expect(getByTestId('color-mode').textContent).toBe('dark');
   });
 
   it('provides a valid MUI theme with palette.mode dark by default in jsdom', () => {
     const { getByTestId } = render(
-      <AppThemeProvider>
-        <TestChild />
-      </AppThemeProvider>
+      <ConfigProvider>
+        <AppThemeProvider>
+          <TestChild />
+        </AppThemeProvider>
+      </ConfigProvider>
     );
     expect(getByTestId('palette-mode').textContent).toBe('dark');
   });
@@ -71,9 +91,11 @@ describe('AppThemeProvider', () => {
   it('provides a valid MUI theme with palette.mode light when prefers-color-scheme is light', () => {
     mockMatchMedia(true);
     const { getByTestId } = render(
-      <AppThemeProvider>
-        <TestChild />
-      </AppThemeProvider>
+      <ConfigProvider>
+        <AppThemeProvider>
+          <TestChild />
+        </AppThemeProvider>
+      </ConfigProvider>
     );
     expect(getByTestId('palette-mode').textContent).toBe('light');
   });

@@ -1,8 +1,9 @@
-import { render, type RenderOptions } from '@testing-library/react';
+import { render } from '@testing-library/react';
+import type { RenderOptions } from '@testing-library/react';
 import { ThemeProvider } from '@mui/material/styles';
 import { createAppTheme } from './theme/index';
-import { ColorModeProvider } from './context/ColorModeContext';
-import { MockConfigProvider, type MockConfigData } from './__mocks__/config';
+import { MockConfigProvider } from './__mocks__/config';
+import type { MockConfigData } from './__mocks__/config';
 import type { MockApi } from './__mocks__/api';
 import type { ReactElement } from 'react';
 
@@ -14,9 +15,7 @@ export function renderWithTheme(
 ) {
   return render(ui, {
     wrapper: ({ children }) => (
-      <ThemeProvider theme={theme}>
-        <ColorModeProvider>{children}</ColorModeProvider>
-      </ThemeProvider>
+      <ThemeProvider theme={theme}>{children}</ThemeProvider>
     ),
     ...options,
   });
@@ -30,11 +29,9 @@ export function renderWithProviders(
   return render(ui, {
     wrapper: ({ children }) => (
       <ThemeProvider theme={theme}>
-        <ColorModeProvider>
-          <MockConfigProvider config={config}>
-            {children}
-          </MockConfigProvider>
-        </ColorModeProvider>
+        <MockConfigProvider config={config}>
+          {children}
+        </MockConfigProvider>
       </ThemeProvider>
     ),
     ...renderOptions,

@@ -1,21 +1,29 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { renderHook, act } from '@testing-library/react';
+import { renderHook, act, render, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { waitFor } from '@testing-library/react';
-import { ColorModeProvider, useColorMode } from '../context/ColorModeContext';
-import { renderWithTheme } from '../test-utils';
+import { ThemeProvider } from '@mui/material/styles';
+import { createAppTheme } from '../theme/index';
+import { ConfigProvider } from '../context/ConfigContext';
+import { useColorMode } from '../context/ColorModeContext';
 import { api } from '../api';
+
+const testTheme = createAppTheme('dark', 'base');
 
 vi.mock('../api', () => ({
   api: {
     getSettings: vi.fn().mockResolvedValue({}),
     updateSettings: vi.fn().mockResolvedValue({}),
+    listDocks: vi.fn().mockResolvedValue([]),
+    listRepositories: vi.fn().mockResolvedValue([]),
+    listSyncItems: vi.fn().mockResolvedValue([]),
+    listSyncTasks: vi.fn().mockResolvedValue([]),
+    getSchedulerStatus: vi.fn().mockResolvedValue(null),
   },
 }));
 
 function createWrapper() {
   return ({ children }: { children: ReactNode }) => (
-    <ColorModeProvider>{children}</ColorModeProvider>
+    <ConfigProvider>{children}</ConfigProvider>
   );
 }
 
@@ -37,10 +45,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
   document.documentElement.removeAttribute('data-theme');
   document.documentElement.removeAttribute('data-font-size');
+  try { localStorage.clear(); } catch { /* ignore */ }
 });
 
 beforeEach(() => {
   mockMatchMedia(false);
+  vi.mocked(api.getSettings).mockResolvedValue({} as any);
+  vi.mocked(api.updateSettings).mockClear();
 });
 
 describe('ColorModeContext', () => {
@@ -107,11 +118,11 @@ describe('ColorModeContext', () => {
     expect(result.current.fontSize).toBe('large');
   });
 
-  it('should throw error when useColorMode is used outside ColorModeProvider', () => {
+  it('should throw error when useColorMode is used outside ConfigProvider', () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
     expect(() => {
       renderHook(() => useColorMode());
-    }).toThrow('useColorMode must be used within ColorModeProvider');
+    }).toThrow('useConfig must be used within ConfigProvider');
     spy.mockRestore();
   });
 
@@ -121,7 +132,13 @@ describe('ColorModeContext', () => {
       const { toggleColorMode } = useColorMode();
       return <button onClick={toggleColorMode}>toggle</button>;
     }
-    const { getByText } = renderWithTheme(<TestComponent />);
+    const { getByText } = render(
+      <ThemeProvider theme={testTheme}>
+        <ConfigProvider>
+          <TestComponent />
+        </ConfigProvider>
+      </ThemeProvider>
+    );
     await act(async () => {
       getByText('toggle').click();
     });
@@ -134,7 +151,13 @@ describe('ColorModeContext', () => {
       const { setFontSize } = useColorMode();
       return <button onClick={() => setFontSize('large')}>set-font-size</button>;
     }
-    const { getByText } = renderWithTheme(<TestComponent />);
+    const { getByText } = render(
+      <ThemeProvider theme={testTheme}>
+        <ConfigProvider>
+          <TestComponent />
+        </ConfigProvider>
+      </ThemeProvider>
+    );
     await act(async () => {
       getByText('set-font-size').click();
     });
