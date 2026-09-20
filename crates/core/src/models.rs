@@ -308,6 +308,12 @@ pub struct Settings {
     pub notif_auth_events: Option<bool>,
     pub notif_email_digest: Option<bool>,
     pub scheduler_interval_secs: Option<u32>,
+    pub log_level: Option<String>,
+    pub log_file_path: Option<String>,
+    pub log_rotation_size_mb: Option<u32>,
+    pub log_rotation_count: Option<u32>,
+    pub webhook_url: Option<String>,
+    pub webhook_payload_template: Option<String>,
 }
 
 fn default_log_retention_days() -> u32 {
@@ -377,6 +383,18 @@ impl Settings {
                 None => Ok(None),
             }
         };
+        let parse_u32_opt = |key: &str| -> Result<Option<u32>, SyncException> {
+            match map.get(key) {
+                Some(v) => v
+                    .parse::<u32>()
+                    .map(Some)
+                    .map_err(|e| SyncException::SettingsParse {
+                        field: key.to_string(),
+                        message: e.to_string(),
+                    }),
+                None => Ok(None),
+            }
+        };
 
         Ok(Settings {
             default_proxy: parse("default_proxy")?,
@@ -436,6 +454,12 @@ impl Settings {
                 }
                 None => None,
             },
+            log_level: parse("log_level")?,
+            log_file_path: parse("log_file_path")?,
+            log_rotation_size_mb: parse_u32_opt("log_rotation_size_mb")?,
+            log_rotation_count: parse_u32_opt("log_rotation_count")?,
+            webhook_url: parse("webhook_url")?,
+            webhook_payload_template: parse("webhook_payload_template")?,
         })
     }
 }
@@ -477,6 +501,12 @@ impl Default for Settings {
             notif_auth_events: Some(true),
             notif_email_digest: Some(false),
             scheduler_interval_secs: None,
+            log_level: None,
+            log_file_path: None,
+            log_rotation_size_mb: None,
+            log_rotation_count: None,
+            webhook_url: None,
+            webhook_payload_template: None,
         }
     }
 }
@@ -560,6 +590,52 @@ mod settings_tests {
     fn test_settings_default_runtime_config_retention_days() {
         let s = Settings::default();
         assert_eq!(s.runtime_config_retention_days, 14);
+    }
+
+    #[test]
+    fn test_from_map_parses_new_settings_fields() {
+        let mut map = std::collections::HashMap::new();
+        map.insert("log_level".to_string(), "debug".to_string());
+        map.insert(
+            "log_file_path".to_string(),
+            "/var/log/repoharbor.log".to_string(),
+        );
+        map.insert("log_rotation_size_mb".to_string(), "20".to_string());
+        map.insert("log_rotation_count".to_string(), "10".to_string());
+        map.insert(
+            "webhook_url".to_string(),
+            "https://example.com/webhook".to_string(),
+        );
+        map.insert(
+            "webhook_payload_template".to_string(),
+            "{\"text\":\"{{event}}\"}".to_string(),
+        );
+
+        let s = Settings::from_map(&map).unwrap();
+        assert_eq!(s.log_level.as_deref(), Some("debug"));
+        assert_eq!(s.log_file_path.as_deref(), Some("/var/log/repoharbor.log"));
+        assert_eq!(s.log_rotation_size_mb, Some(20));
+        assert_eq!(s.log_rotation_count, Some(10));
+        assert_eq!(
+            s.webhook_url.as_deref(),
+            Some("https://example.com/webhook")
+        );
+        assert_eq!(
+            s.webhook_payload_template.as_deref(),
+            Some("{\"text\":\"{{event}}\"}")
+        );
+    }
+
+    #[test]
+    fn test_from_map_new_fields_absent_returns_none() {
+        let map = std::collections::HashMap::new();
+        let s = Settings::from_map(&map).unwrap();
+        assert_eq!(s.log_level, None);
+        assert_eq!(s.log_file_path, None);
+        assert_eq!(s.log_rotation_size_mb, None);
+        assert_eq!(s.log_rotation_count, None);
+        assert_eq!(s.webhook_url, None);
+        assert_eq!(s.webhook_payload_template, None);
     }
 }
 
