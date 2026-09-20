@@ -55,6 +55,7 @@ interface NotificationContextValue {
   acquirePollSlot: () => boolean;
   releasePollSlot: () => void;
   connectionState: ConnectionState;
+  onSyncEvent: (callback: (eventType: string) => void) => () => void;
 }
 
 const STORAGE_KEY = 'repoharbor:notifications';
@@ -169,6 +170,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   const activeTaskIds = useRef<Map<string, string>>(new Map());
   const pollTimers = useRef<Map<string, ReturnType<typeof setInterval>>>(new Map());
   const pollSlotCount = useRef(0);
+  const syncEventCallbacks = useRef<Set<(eventType: string) => void>>(new Set());
 
   useEffect(() => {
     const stored = loadFromStorage();
@@ -371,11 +373,19 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
             event.data.error || event.data.message || event.type
           );
         }
+        if (event.type === 'sync_completed' || event.type === 'sync_failed' || event.type === 'sync_partial') {
+          syncEventCallbacks.current.forEach(cb => cb(event.type));
+        }
       }
     } catch (e) {
       console.error('SSE message parse failed:', e);
     }
   }, [createNotification]);
+
+  const onSyncEvent = useCallback((callback: (eventType: string) => void) => {
+    syncEventCallbacks.current.add(callback);
+    return () => { syncEventCallbacks.current.delete(callback); };
+  }, []);
 
   const { connectionState } = useSseReconnect(SSE_URL, handleSseMessage, SSE_EVENT_TYPES);
 
@@ -384,7 +394,8 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       notifications, unreadCount, addNotification, createNotification,
       dismissNotification, markAsRead, markAllAsRead, clearAll,
       notificationSettings, updateSettings, filter, setFilter,
-      registerActiveTask, unregisterActiveTask, acquirePollSlot, releasePollSlot, connectionState
+      registerActiveTask, unregisterActiveTask, acquirePollSlot, releasePollSlot, connectionState,
+      onSyncEvent
     }}>
       {children}
     </NotificationContext.Provider>
