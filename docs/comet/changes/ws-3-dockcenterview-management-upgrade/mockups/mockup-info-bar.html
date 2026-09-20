@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>A13 - Compact Info Bar</title>
+<style>
+  :root {
+    --primary: #5e6ad2;
+    --primary-subtle: rgba(94, 106, 210, 0.08);
+    --bg: #ffffff;
+    --paper: #fafafa;
+    --surface2: #f4f4f5;
+    --surface3: #e8e8ea;
+    --border: #e4e4e7;
+    --border-subtle: #f0f0f1;
+    --text-primary: #1a1a1a;
+    --text-secondary: #6b6b6b;
+    --text-disabled: #9b9b9b;
+    --success: #4cb782;
+    --success-subtle: rgba(76, 183, 130, 0.08);
+    --error: #e5484d;
+    --warning: #f5a623;
+    --radius: 6px;
+    --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    --font-mono: 'Geist Mono', 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: var(--font); background: var(--bg); color: var(--text-primary); padding: 24px; }
+  h1 { font-size: 1.5rem; font-weight: 700; margin-bottom: 8px; }
+  h2 { font-size: 1.125rem; font-weight: 600; margin-bottom: 12px; color: var(--text-secondary); }
+  .section { margin-bottom: 24px; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--paper); }
+  .label { font-size: 0.8125rem; font-weight: 600; margin-bottom: 8px; }
+
+  /* Info bar */
+  .info-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 8px 0;
+  }
+
+  /* Chip styles */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: auto;
+    padding: 2px 8px;
+    border-radius: 99px;
+    font-size: 0.6875rem;
+    font-weight: 500;
+    font-family: var(--font);
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text-primary);
+  }
+  .chip-icon { display: inline-flex; align-items: center; justify-content: center; }
+  .chip-label { color: var(--text-secondary); font-weight: 400; }
+  .chip-value { font-weight: 600; }
+
+  /* Chip variants */
+  .chip-outlined { background: transparent; border-color: var(--border); }
+  .chip-filled { background: var(--surface2); border-color: transparent; }
+  .chip-success { background: var(--success-subtle); border-color: rgba(76, 183, 130, 0.2); color: #2d7a5a; }
+  .chip-success .chip-dot { background: var(--success); }
+  .chip-neutral { background: var(--surface2); border-color: transparent; color: var(--text-secondary); }
+  .chip-neutral .chip-dot { background: var(--text-disabled); }
+
+  /* Dot indicator */
+  .chip-dot {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+  }
+
+  /* Separator */
+  .sep { color: var(--text-disabled); margin: 0 2px; }
+
+  /* Storage stats variant */
+  .storage-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 10px;
+    border-radius: var(--radius);
+    font-size: 0.6875rem;
+    font-weight: 500;
+    background: var(--surface2);
+    border: 1px solid var(--border-subtle);
+  }
+  .storage-label { color: var(--text-secondary); font-weight: 400; }
+  .storage-value { font-weight: 600; font-family: var(--font-mono); font-size: 0.75rem; }
+
+  .recommendation { font-size: 0.8125rem; color: var(--text-secondary); margin-top: 8px; line-height: 1.5; padding: 8px 12px; background: rgba(94, 106, 210, 0.08); border-radius: var(--radius); border-left: 3px solid var(--primary); }
+  .variant-label { font-size: 0.6875rem; font-weight: 500; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-disabled); margin-bottom: 6px; }
+</style>
+</head>
+<body>
+
+<h1>A13 — Compact Info Bar</h1>
+<h2>Assessment: 4 Chips in a horizontal row with flexWrap, scheduler status uses color</h2>
+
+<div class="section">
+  <div class="label">Recommended Layout: 4 Chips, horizontal row with flexWrap</div>
+  <div class="variant-label">Wide Screen (all chips in one row)</div>
+  <div class="info-bar">
+    <!-- Naming strategy -->
+    <span class="chip chip-filled">
+      <span class="chip-icon">
+        <svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M3 3v10M3 3h5a2 2 0 012 2v0a2 2 0 01-2 2H3M3 7h5a2 2 0 012 2v0a2 2 0 01-2 2H3" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+      </span>
+      <span class="chip-label">策略</span>
+      <span class="chip-value">mirror</span>
+    </span>
+
+    <!-- Folder size -->
+    <span class="storage-chip">
+      <span class="chip-icon">
+        <svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M2 4.5C2 3.67 2.67 3 3.5 3h3l1.5 1.5h4.5c.83 0 1.5.67 1.5 1.5v5c0 .83-.67 1.5-1.5 1.5h-9A1.5 1.5 0 012 11V4.5z" stroke="currentColor" stroke-width="1.2"/></svg>
+      </span>
+      <span class="storage-label">文件夹</span>
+      <span class="storage-value">2.5 GB</span>
+    </span>
+
+    <!-- Sync content size -->
+    <span class="storage-chip">
+      <span class="chip-icon">
+        <svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M8 2v12M2 8h12" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.2"/></svg>
+      </span>
+      <span class="storage-label">同步内容</span>
+      <span class="storage-value">8.3 GB</span>
+    </span>
+
+    <!-- Sync item count -->
+    <span class="chip chip-filled">
+      <span class="chip-icon">
+        <svg width="12" height="12" viewBox="0 0 16 16" fill="none"><rect x="2" y="3" width="12" height="10" rx="1" stroke="currentColor" stroke-width="1.2"/><path d="M5 7h6M5 10h4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+      </span>
+      <span class="chip-label">同步项</span>
+      <span class="chip-value">15</span>
+    </span>
+
+    <!-- Scheduler status — running -->
+    <span class="chip chip-success">
+      <span class="chip-dot"></span>
+      <span class="chip-label">调度器</span>
+      <span class="chip-value">运行中</span>
+    </span>
+  </div>
+</div>
+
+<div class="section">
+  <div class="variant-label">Scheduler Stopped State</div>
+  <div class="info-bar">
+    <span class="chip chip-filled">
+      <span class="chip-icon">
+        <svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M3 3v10M3 3h5a2 2 0 012 2v0a2 2 0 01-2 2H3M3 7h5a2 2 0 012 2v0a2 2 0 01-2 2H3" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+      </span>
+      <span class="chip-label">策略</span>
+      <span class="chip-value">mirror</span>
+    </span>
+    <span class="storage-chip">
+      <span class="chip-icon">
+        <svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M2 4.5C2 3.67 2.67 3 3.5 3h3l1.5 1.5h4.5c.83 0 1.5.67 1.5 1.5v5c0 .83-.67 1.5-1.5 1.5h-9A1.5 1.5 0 012 11V4.5z" stroke="currentColor" stroke-width="1.2"/></svg>
+      </span>
+      <span class="storage-label">文件夹</span>
+      <span class="storage-value">2.5 GB</span>
+    </span>
+    <span class="storage-chip">
+      <span class="chip-icon">
+        <svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M8 2v12M2 8h12" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.2"/></svg>
+      </span>
+      <span class="storage-label">同步内容</span>
+      <span class="storage-value">8.3 GB</span>
+    </span>
+    <span class="chip chip-filled">
+      <span class="chip-icon">
+        <svg width="12" height="12" viewBox="0 0 16 16" fill="none"><rect x="2" y="3" width="12" height="10" rx="1" stroke="currentColor" stroke-width="1.2"/><path d="M5 7h6M5 10h4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+      </span>
+      <span class="chip-label">同步项</span>
+      <span class="chip-value">15</span>
+    </span>
+    <!-- Scheduler stopped -->
+    <span class="chip chip-neutral">
+      <span class="chip-dot"></span>
+      <span class="chip-label">调度器</span>
+      <span class="chip-value">已停止</span>
+    </span>
+  </div>
+</div>
+
+<div class="section">
+  <div class="variant-label">Narrow Screen (chips wrap to second line)</div>
+  <div class="info-bar" style="max-width: 400px">
+    <span class="chip chip-filled">
+      <span class="chip-label">策略</span>
+      <span class="chip-value">mirror</span>
+    </span>
+    <span class="storage-chip">
+      <span class="storage-label">文件夹</span>
+      <span class="storage-value">2.5 GB</span>
+    </span>
+    <span class="storage-chip">
+      <span class="storage-label">同步内容</span>
+      <span class="storage-value">8.3 GB</span>
+    </span>
+    <span class="chip chip-filled">
+      <span class="chip-label">同步项</span>
+      <span class="chip-value">15</span>
+    </span>
+    <span class="chip chip-success">
+      <span class="chip-dot"></span>
+      <span class="chip-label">调度器</span>
+      <span class="chip-value">运行中</span>
+    </span>
+  </div>
+</div>
+
+<div class="recommendation">
+  <strong>Recommendation:</strong> Use MUI <code>Stack</code> with <code>direction="row"</code> and <code>flexWrap="wrap"</code>.
+  Each info item is a <code>Chip</code> with <code>size="small"</code> and <code>variant="outlined"</code>.
+  Scheduler status uses <code>color="success"</code> (green) when running, <code>color="default"</code> (gray) when stopped.
+  Add a small dot indicator (6px circle) inside the scheduler chip for visual emphasis.
+  Icons: strategy → <code>AccountTree</code>, folder → <code>Folder</code>, sync content → <code>CloudSync</code>,
+  count → <code>Inventory2</code>, scheduler → <code>Schedule</code> or dot indicator.
+  Keep storage stats as separate chips (not combined) to distinguish folder size vs sync content size (A14).
+</div>
+
+</body>
+</html>
