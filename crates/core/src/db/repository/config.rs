@@ -1,25 +1,40 @@
 use async_trait::async_trait;
 use sea_orm::*;
 use std::collections::HashMap;
+use tokio::sync::Mutex;
 
 use crate::config::{
     Config, ConfigDestination, ConfigFolderGroup, ConfigItem, ConfigLlm, ConfigRootDirectory,
     ConfigSettings,
 };
 use crate::db::entity::{
-    destination, folder_group, git_repository, root_directory, setting, sync_item,
+    destination, dock_repository, folder_group, git_repository, root_directory, run_log, schedule,
+    setting, sync_item,
 };
 use crate::error::DbError;
 use crate::models::{FolderGroup, RootDirectory};
 use crate::repository::ConfigRepository;
+use crate::utils::redact_credentials;
 
 pub struct ConfigRepo {
     db: DatabaseConnection,
+    _import_lock: Mutex<()>,
 }
 
 impl ConfigRepo {
     pub fn new(db: DatabaseConnection) -> Self {
-        Self { db }
+        Self {
+            db,
+            _import_lock: Mutex::new(()),
+        }
+    }
+}
+
+fn mask_api_key(key: &str) -> String {
+    if key.len() <= 4 {
+        "***".to_string()
+    } else {
+        format!("{}***", &key[..4])
     }
 }
 
@@ -137,10 +152,16 @@ impl ConfigRepository for ConfigRepo {
             })
             .unwrap_or(24);
 
+        let default_proxy_raw = settings_map.get("default_proxy").cloned();
+        let default_proxy_masked = default_proxy_raw.as_ref().map(|p| redact_credentials(p));
+
+        let raw_api_key = settings_map.get("llm_api_key").cloned();
+        let masked_api_key = raw_api_key.as_deref().map(mask_api_key);
+
         Ok(Config {
             schema_version: 4,
             settings: ConfigSettings {
-                default_proxy: settings_map.get("default_proxy").cloned(),
+                default_proxy: default_proxy_masked,
                 cache_ttl_days: cache_ttl,
                 db_path: settings_map.get("db_path").cloned(),
                 pause_timeout_hours: pause_timeout,
@@ -163,182 +184,76 @@ impl ConfigRepository for ConfigRepo {
                 wizard_completed: settings_map.get("wizard_completed").cloned(),
                 listen_port: settings_map.get("listen_port").and_then(|v| v.parse().ok()),
                 auto_start: settings_map.get("auto_start").map(|v| v == "true"),
+                scheduled_checksum_action: settings_map.get("scheduled_checksum_action").cloned(),
+                api_quota_threshold: settings_map
+                    .get("api_quota_threshold")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(5),
+                disk_space_threshold_gb: settings_map
+                    .get("disk_space_threshold_gb")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(1),
+                default_landing_page: settings_map.get("default_landing_page").cloned(),
+                runtime_config_retention_days: settings_map
+                    .get("runtime_config_retention_days")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(14),
+                custom_primary_color: settings_map.get("custom_primary_color").cloned(),
+                custom_secondary_color: settings_map.get("custom_secondary_color").cloned(),
+                custom_background_color: settings_map.get("custom_background_color").cloned(),
+                max_concurrent_syncs: settings_map
+                    .get("max_concurrent_syncs")
+                    .and_then(|v| v.parse().ok()),
+                sync_timeout_minutes: settings_map
+                    .get("sync_timeout_minutes")
+                    .and_then(|v| v.parse().ok()),
+                max_retry_attempts: settings_map
+                    .get("max_retry_attempts")
+                    .and_then(|v| v.parse().ok()),
+                notif_sync_events: settings_map.get("notif_sync_events").map(|v| v == "true"),
+                notif_disk_warnings: settings_map.get("notif_disk_warnings").map(|v| v == "true"),
+                notif_auth_events: settings_map.get("notif_auth_events").map(|v| v == "true"),
+                notif_email_digest: settings_map.get("notif_email_digest").map(|v| v == "true"),
+                scheduler_interval_secs: settings_map
+                    .get("scheduler_interval_secs")
+                    .and_then(|v| v.parse().ok()),
             },
             root_directories: root_dirs,
             folder_groups,
             items: config_items,
             llm: ConfigLlm {
-                api_key: settings_map.get("llm_api_key").cloned(),
+                api_key: masked_api_key,
                 model: settings_map.get("llm_model").cloned(),
                 endpoint: settings_map.get("llm_endpoint").cloned(),
                 api_format: settings_map.get("llm_api_format").cloned(),
             },
+            exported_at: Some(chrono::Utc::now().to_rfc3339()),
         })
     }
 
     async fn import_config(&self, config: &Config) -> Result<(), DbError> {
-        sync_item::Entity::delete_many().exec(&self.db).await?;
-        folder_group::Entity::delete_many().exec(&self.db).await?;
-        root_directory::Entity::delete_many().exec(&self.db).await?;
+        let _lock = self._import_lock.lock().await;
 
-        for root in &config.root_directories {
-            let active = root_directory::ActiveModel {
-                id: Set(root.id.clone()),
-                path: Set(root.path.clone()),
-                created_at: Set(chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string()),
-            };
-            root_directory::Entity::insert(active)
-                .exec(&self.db)
-                .await?;
-        }
+        self.db
+            .execute_unprepared("BEGIN")
+            .await
+            .map_err(DbError::SeaOrm)?;
 
-        for fg in &config.folder_groups {
-            let id = uuid::Uuid::new_v4().to_string();
-            let active = folder_group::ActiveModel {
-                id: Set(id),
-                root_id: Set(fg.root_id.clone()),
-                path: Set(fg.path.clone()),
-                created_at: Set(chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string()),
-            };
-            folder_group::Entity::insert(active).exec(&self.db).await?;
-        }
+        let result = self.import_config_inner(config).await;
 
-        for item in &config.items {
-            let id = uuid::Uuid::new_v4().to_string();
-            let excludes = serde_json::to_string(&item.exclude_patterns).unwrap_or_default();
-            let release_filter = item
-                .release_filter
-                .as_ref()
-                .map(|f| serde_json::to_string(f).unwrap_or_default());
-            let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
-
-            let active = sync_item::ActiveModel {
-                id: Set(id.clone()),
-                source_url: Set(item.source_url.clone()),
-                repo_url: Set(item.repo_url.clone()),
-                branch: Set(item.branch.clone()),
-                source_path: Set(item.source_path.clone()),
-                item_type: Set(item.item_type.clone()),
-                mirror: Set(item.mirror),
-                proxy: Set(item.proxy.clone()),
-                exclude_patterns: Set(excludes),
-                release_filter: Set(release_filter),
-                last_status: Set(None),
-                last_synced_at: Set(None),
-                last_commit: Set(None),
-                dock_id: Set(None),
-                repo_id: Set(None),
-                local_path_override: Set(None),
-                sync_frequency: Set(None),
-                updated_at: Set(None),
-                current_state: Set("idle".to_string()),
-                created_at: Set(now),
-                dirty: Set(false),
-                dirty_old_path: Set(None),
-                storage_size: Set(0),
-                paused: Set(false),
-                priority: Set(0),
-            };
-            sync_item::Entity::insert(active).exec(&self.db).await?;
-
-            for dest in &item.destinations {
-                let dest_id = uuid::Uuid::new_v4().to_string();
-                let dest_active = destination::ActiveModel {
-                    id: Set(dest_id),
-                    item_id: Set(id.clone()),
-                    root_id: Set(dest.root_id.clone()),
-                    folder_group: Set(dest.folder_group.clone()),
-                    destination_name: Set(dest.destination_name.clone()),
-                    mode: Set(dest.mode.clone()),
-                    created_at: Set(chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string()),
-                };
-                destination::Entity::insert(dest_active)
-                    .exec(&self.db)
-                    .await?;
+        match result {
+            Ok(()) => {
+                self.db
+                    .execute_unprepared("COMMIT")
+                    .await
+                    .map_err(DbError::SeaOrm)?;
+                Ok(())
+            }
+            Err(e) => {
+                let _ = self.db.execute_unprepared("ROLLBACK").await;
+                Err(e)
             }
         }
-
-        let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
-        let mut settings_to_upsert: Vec<(String, String)> = vec![(
-            "cache_ttl_days".to_string(),
-            config.settings.cache_ttl_days.to_string(),
-        )];
-        settings_to_upsert.push((
-            "pause_timeout_hours".to_string(),
-            config.settings.pause_timeout_hours.to_string(),
-        ));
-        settings_to_upsert.push((
-            "log_retention_days".to_string(),
-            config.settings.log_retention_days.to_string(),
-        ));
-        settings_to_upsert.push((
-            "log_retention_count".to_string(),
-            config.settings.log_retention_count.to_string(),
-        ));
-        settings_to_upsert.push((
-            "log_auto_cleanup_interval".to_string(),
-            config.settings.log_auto_cleanup_interval.to_string(),
-        ));
-
-        if let Some(ref v) = config.settings.theme {
-            settings_to_upsert.push(("theme".to_string(), v.clone()));
-        }
-        if let Some(ref v) = config.settings.default_proxy {
-            settings_to_upsert.push(("default_proxy".to_string(), v.clone()));
-        }
-        if let Some(ref v) = config.settings.db_path {
-            settings_to_upsert.push(("db_path".to_string(), v.clone()));
-        }
-        if let Some(ref v) = config.settings.git_path {
-            settings_to_upsert.push(("git_path".to_string(), v.clone()));
-        }
-        if let Some(ref v) = config.settings.language {
-            settings_to_upsert.push(("language".to_string(), v.clone()));
-        }
-        if let Some(ref v) = config.settings.font_size {
-            settings_to_upsert.push(("font_size".to_string(), v.clone()));
-        }
-        if let Some(ref v) = config.settings.wizard_completed {
-            settings_to_upsert.push(("wizard_completed".to_string(), v.clone()));
-        }
-        if let Some(v) = config.settings.listen_port {
-            settings_to_upsert.push(("listen_port".to_string(), v.to_string()));
-        }
-        if let Some(v) = config.settings.auto_start {
-            settings_to_upsert.push(("auto_start".to_string(), v.to_string()));
-        }
-        if let Some(ref v) = config.llm.api_key {
-            settings_to_upsert.push(("llm_api_key".to_string(), v.clone()));
-        }
-        if let Some(ref v) = config.llm.model {
-            settings_to_upsert.push(("llm_model".to_string(), v.clone()));
-        }
-        if let Some(ref v) = config.llm.endpoint {
-            settings_to_upsert.push(("llm_endpoint".to_string(), v.clone()));
-        }
-        if let Some(ref v) = config.llm.api_format {
-            settings_to_upsert.push(("llm_api_format".to_string(), v.clone()));
-        }
-
-        let keys: Vec<String> = settings_to_upsert.iter().map(|(k, _)| k.clone()).collect();
-        setting::Entity::delete_many()
-            .filter(setting::Column::Key.is_in(keys))
-            .exec(&self.db)
-            .await?;
-
-        let active_models: Vec<setting::ActiveModel> = settings_to_upsert
-            .into_iter()
-            .map(|(k, v)| setting::ActiveModel {
-                key: Set(k),
-                value: Set(v),
-                updated_at: Set(now.clone()),
-            })
-            .collect();
-        setting::Entity::insert_many(active_models)
-            .exec(&self.db)
-            .await?;
-
-        Ok(())
     }
 
     async fn create_root_directory(&self, path: &str) -> Result<RootDirectory, DbError> {
@@ -424,5 +339,229 @@ impl ConfigRepository for ConfigRepo {
                 path: m.path,
             })
             .collect())
+    }
+}
+
+impl ConfigRepo {
+    async fn import_config_inner(&self, config: &Config) -> Result<(), DbError> {
+        destination::Entity::delete_many().exec(&self.db).await?;
+        schedule::Entity::delete_many().exec(&self.db).await?;
+        run_log::Entity::delete_many().exec(&self.db).await?;
+        dock_repository::Entity::delete_many()
+            .exec(&self.db)
+            .await?;
+        sync_item::Entity::delete_many().exec(&self.db).await?;
+        folder_group::Entity::delete_many().exec(&self.db).await?;
+        root_directory::Entity::delete_many().exec(&self.db).await?;
+        git_repository::Entity::delete_many().exec(&self.db).await?;
+
+        for root in &config.root_directories {
+            let active = root_directory::ActiveModel {
+                id: Set(root.id.clone()),
+                path: Set(root.path.clone()),
+                created_at: Set(chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string()),
+            };
+            root_directory::Entity::insert(active)
+                .exec(&self.db)
+                .await?;
+        }
+
+        for fg in &config.folder_groups {
+            let id = uuid::Uuid::new_v4().to_string();
+            let active = folder_group::ActiveModel {
+                id: Set(id),
+                root_id: Set(fg.root_id.clone()),
+                path: Set(fg.path.clone()),
+                created_at: Set(chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string()),
+            };
+            folder_group::Entity::insert(active).exec(&self.db).await?;
+        }
+
+        for item in &config.items {
+            let id = uuid::Uuid::new_v4().to_string();
+            let excludes = serde_json::to_string(&item.exclude_patterns).unwrap_or_default();
+            let release_filter = item
+                .release_filter
+                .as_ref()
+                .map(|f| serde_json::to_string(f).unwrap_or_default());
+            let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
+
+            let active = sync_item::ActiveModel {
+                id: Set(id.clone()),
+                source_url: Set(item.source_url.clone()),
+                repo_url: Set(item.repo_url.clone()),
+                branch: Set(item.branch.clone()),
+                source_path: Set(item.source_path.clone()),
+                item_type: Set(item.item_type.clone()),
+                mirror: Set(item.mirror),
+                proxy: Set(item.proxy.clone()),
+                exclude_patterns: Set(excludes),
+                release_filter: Set(release_filter),
+                last_status: Set(None),
+                last_synced_at: Set(None),
+                last_commit: Set(None),
+                dock_id: Set(None),
+                repo_id: Set(None),
+                local_path_override: Set(None),
+                sync_frequency: Set(None),
+                updated_at: Set(None),
+                current_state: Set("idle".to_string()),
+                created_at: Set(now),
+                dirty: Set(false),
+                dirty_old_path: Set(None),
+                storage_size: Set(0),
+                paused: Set(false),
+                priority: Set(0),
+            };
+            sync_item::Entity::insert(active).exec(&self.db).await?;
+
+            for dest in &item.destinations {
+                let dest_id = uuid::Uuid::new_v4().to_string();
+                let dest_active = destination::ActiveModel {
+                    id: Set(dest_id),
+                    item_id: Set(id.clone()),
+                    root_id: Set(dest.root_id.clone()),
+                    folder_group: Set(dest.folder_group.clone()),
+                    destination_name: Set(dest.destination_name.clone()),
+                    mode: Set(dest.mode.clone()),
+                    created_at: Set(chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string()),
+                };
+                destination::Entity::insert(dest_active)
+                    .exec(&self.db)
+                    .await?;
+            }
+        }
+
+        let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
+        let mut settings_to_upsert: Vec<(String, String)> = vec![
+            (
+                "cache_ttl_days".to_string(),
+                config.settings.cache_ttl_days.to_string(),
+            ),
+            (
+                "pause_timeout_hours".to_string(),
+                config.settings.pause_timeout_hours.to_string(),
+            ),
+            (
+                "log_retention_days".to_string(),
+                config.settings.log_retention_days.to_string(),
+            ),
+            (
+                "log_retention_count".to_string(),
+                config.settings.log_retention_count.to_string(),
+            ),
+            (
+                "log_auto_cleanup_interval".to_string(),
+                config.settings.log_auto_cleanup_interval.to_string(),
+            ),
+            (
+                "api_quota_threshold".to_string(),
+                config.settings.api_quota_threshold.to_string(),
+            ),
+            (
+                "disk_space_threshold_gb".to_string(),
+                config.settings.disk_space_threshold_gb.to_string(),
+            ),
+            (
+                "runtime_config_retention_days".to_string(),
+                config.settings.runtime_config_retention_days.to_string(),
+            ),
+        ];
+
+        if let Some(ref v) = config.settings.theme {
+            settings_to_upsert.push(("theme".to_string(), v.clone()));
+        }
+        if let Some(ref v) = config.settings.default_proxy {
+            settings_to_upsert.push(("default_proxy".to_string(), v.clone()));
+        }
+        if let Some(ref v) = config.settings.db_path {
+            settings_to_upsert.push(("db_path".to_string(), v.clone()));
+        }
+        if let Some(ref v) = config.settings.git_path {
+            settings_to_upsert.push(("git_path".to_string(), v.clone()));
+        }
+        if let Some(ref v) = config.settings.language {
+            settings_to_upsert.push(("language".to_string(), v.clone()));
+        }
+        if let Some(ref v) = config.settings.font_size {
+            settings_to_upsert.push(("font_size".to_string(), v.clone()));
+        }
+        if let Some(ref v) = config.settings.wizard_completed {
+            settings_to_upsert.push(("wizard_completed".to_string(), v.clone()));
+        }
+        if let Some(v) = config.settings.listen_port {
+            settings_to_upsert.push(("listen_port".to_string(), v.to_string()));
+        }
+        if let Some(v) = config.settings.auto_start {
+            settings_to_upsert.push(("auto_start".to_string(), v.to_string()));
+        }
+        if let Some(ref v) = config.settings.scheduled_checksum_action {
+            settings_to_upsert.push(("scheduled_checksum_action".to_string(), v.clone()));
+        }
+        if let Some(ref v) = config.settings.default_landing_page {
+            settings_to_upsert.push(("default_landing_page".to_string(), v.clone()));
+        }
+        if let Some(ref v) = config.settings.custom_primary_color {
+            settings_to_upsert.push(("custom_primary_color".to_string(), v.clone()));
+        }
+        if let Some(ref v) = config.settings.custom_secondary_color {
+            settings_to_upsert.push(("custom_secondary_color".to_string(), v.clone()));
+        }
+        if let Some(ref v) = config.settings.custom_background_color {
+            settings_to_upsert.push(("custom_background_color".to_string(), v.clone()));
+        }
+        if let Some(v) = config.settings.max_concurrent_syncs {
+            settings_to_upsert.push(("max_concurrent_syncs".to_string(), v.to_string()));
+        }
+        if let Some(v) = config.settings.sync_timeout_minutes {
+            settings_to_upsert.push(("sync_timeout_minutes".to_string(), v.to_string()));
+        }
+        if let Some(v) = config.settings.max_retry_attempts {
+            settings_to_upsert.push(("max_retry_attempts".to_string(), v.to_string()));
+        }
+        if let Some(v) = config.settings.notif_sync_events {
+            settings_to_upsert.push(("notif_sync_events".to_string(), v.to_string()));
+        }
+        if let Some(v) = config.settings.notif_disk_warnings {
+            settings_to_upsert.push(("notif_disk_warnings".to_string(), v.to_string()));
+        }
+        if let Some(v) = config.settings.notif_auth_events {
+            settings_to_upsert.push(("notif_auth_events".to_string(), v.to_string()));
+        }
+        if let Some(v) = config.settings.notif_email_digest {
+            settings_to_upsert.push(("notif_email_digest".to_string(), v.to_string()));
+        }
+        if let Some(v) = config.settings.scheduler_interval_secs {
+            settings_to_upsert.push(("scheduler_interval_secs".to_string(), v.to_string()));
+        }
+        if let Some(ref v) = config.llm.model {
+            settings_to_upsert.push(("llm_model".to_string(), v.clone()));
+        }
+        if let Some(ref v) = config.llm.endpoint {
+            settings_to_upsert.push(("llm_endpoint".to_string(), v.clone()));
+        }
+        if let Some(ref v) = config.llm.api_format {
+            settings_to_upsert.push(("llm_api_format".to_string(), v.clone()));
+        }
+
+        let keys: Vec<String> = settings_to_upsert.iter().map(|(k, _)| k.clone()).collect();
+        setting::Entity::delete_many()
+            .filter(setting::Column::Key.is_in(keys))
+            .exec(&self.db)
+            .await?;
+
+        let active_models: Vec<setting::ActiveModel> = settings_to_upsert
+            .into_iter()
+            .map(|(k, v)| setting::ActiveModel {
+                key: Set(k),
+                value: Set(v),
+                updated_at: Set(now.clone()),
+            })
+            .collect();
+        setting::Entity::insert_many(active_models)
+            .exec(&self.db)
+            .await?;
+
+        Ok(())
     }
 }
