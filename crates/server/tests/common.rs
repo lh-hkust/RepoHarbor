@@ -106,6 +106,7 @@ pub async fn setup_test_state_with_concurrency(max_concurrent: usize) -> Arc<App
         gitlab_instances: vec![],
         event_broadcaster: EventBroadcaster::new(100),
         log_filter_handle: None,
+        db_conn: sea_orm::Database::connect("sqlite::memory:").await.unwrap(),
     })
 }
 

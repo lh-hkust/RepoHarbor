@@ -182,6 +182,7 @@ async fn test_scheduler_tick_cleanup_error_leaves_last_log_cleanup_unchanged() {
         gitlab_instances: vec![],
         event_broadcaster: EventBroadcaster::new(100),
         log_filter_handle: None,
+        db_conn: sea_orm::Database::connect("sqlite::memory:").await.unwrap(),
     });
 
     assert!(state.last_log_cleanup.lock().unwrap().is_none());
