@@ -60,7 +60,7 @@ export function DockDeleteConfirmModal({
   const overlapCount = overlaps.length;
 
   return (
-    <Dialog open={true} onClose={onClose} maxWidth="xs" fullWidth>
+    <Dialog open={true} onClose={onClose} maxWidth="sm" fullWidth>
       <DialogTitle>{t('dockDeleteConfirmTitle')}</DialogTitle>
 
       <DialogContent>
