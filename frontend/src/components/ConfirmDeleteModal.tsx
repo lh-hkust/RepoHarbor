@@ -3,7 +3,7 @@ import Dialog from '@mui/material/Dialog';
 import DialogTitle from '@mui/material/DialogTitle';
 import DialogContent from '@mui/material/DialogContent';
 import DialogActions from '@mui/material/DialogActions';
-import { Alert, Button, Typography, Box, FormControlLabel, Checkbox } from '@mui/material';
+import { Alert, Button, Typography, Box, FormControlLabel, Checkbox, CircularProgress } from '@mui/material';
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
 import type { DockDeletionPreview, ItemDeletionPreview } from '../domain';
@@ -62,14 +62,16 @@ export function ConfirmDeleteModal({
   const itemPreview = preview as ItemDeletionPreview | null;
 
   return (
-    <Dialog open={true} onClose={onClose} maxWidth="xs" fullWidth>
+    <Dialog open={true} onClose={onClose} maxWidth="sm" fullWidth>
       <DialogTitle>
         {type === 'dock' ? t('deleteDock') : t('deleteSyncItem')}
       </DialogTitle>
 
       <DialogContent>
         {loading && (
-          <Typography variant="body2" color="text.secondary">{t('loading')}</Typography>
+          <Box sx={{ display: 'flex', justifyContent: 'center', py: 2 }}>
+            <CircularProgress size={24} />
+          </Box>
         )}
 
         {!loading && previewError && (

@@ -1,0 +1,23 @@
+{
+  "kind": "dispatch-verifier",
+  "checks": [
+    {
+      "id": "frontend-build",
+      "name": "frontend-build",
+      "executable": "npm",
+      "argv": ["run", "build"],
+      "cwdRef": "frontend",
+      "timeoutMs": 120000,
+      "repeatable": true
+    },
+    {
+      "id": "frontend-tests",
+      "name": "frontend-tests",
+      "executable": "npm",
+      "argv": ["test"],
+      "cwdRef": "frontend",
+      "timeoutMs": 120000,
+      "repeatable": true
+    }
+  ]
+}
