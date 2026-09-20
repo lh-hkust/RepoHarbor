@@ -1,11 +1,11 @@
 schema: comet.native.v4
 name: dashboard-overview-fix
 language: zh-CN
-phase: shape
-status: await-user
-state_version: 2
+phase: build
+status: active
+state_version: 5
 brief: brief.md
-shape_confirmation_hash: 6bef3f90e8b9d17674d354ec6a42d99375174f79f17d7496ddda2ea9fe199ffc
+shape_confirmation_hash: 9db364be786ea50f7303d121c964b920df57e0808e2ff9982329f8a64f5b15f5
 spec_changes:
   - capability: dashboard-overview-fix
     operation: create
@@ -16,16 +16,16 @@ workspace:
   target_branch: main
   finish: null
 loop:
-  stage: await-user
-  goal_cycle: 1
-  iteration: 0
+  stage: building
+  goal_cycle: 2
+  iteration: 1
   attempt: 0
   retry_epoch: 0
   failed_iteration_count: 0
   no_progress_count: 0
   execution_failure_count: 0
   previous_unresolved_ids: []
-  next_action: confirm-shape
+  next_action: submit-builder-candidate
 acceptance:
   - id: A1
     source: brief.md
@@ -130,23 +130,34 @@ acceptance:
     reason: null
   - id: A21
     source: brief.md
-    text: "A21: 存储摘要卡显示 7 天趋势 sparkline 和增长量"
+    text: "A21: 存储摘要卡显示 7 天趋势 sparkline 和增长量（使用后端归一化后的 growth_rate）"
     result: pending
     reason: null
   - id: A22
     source: brief.md
-    text: 'A22: 存储摘要卡显示同步成功率（success/total*100，total=0 时显示"—"）'
+    text: 'A22: 存储摘要卡显示同步成功率（来自后端 `DashboardSummary.sync_success_rate` 字段，total=0
+      时显示"—"）'
     result: pending
     reason: null
   - id: A23
     source: brief.md
-    text: "A23: 存储摘要卡显示预计满盘天数（<30 天警告色），数据不可计算时隐藏"
+    text: "A23: 存储摘要卡显示预计满盘天数（来自后端 `StorageOverviewResponse.days_until_full` 字段，<30
+      天警告色），值为 null 时隐藏"
     result: pending
     reason: null
 builder_handoff: null
 blockers: []
 verification: null
-history: []
+history:
+  - goal_cycle: 1
+    iteration: 0
+    attempt: 0
+    outcome: recovery
+    unresolved_ids: []
+    summary:
+      text: Native confirmed acceptance criteria changed
+      truncated: false
+    completed_at: 2026-09-20T07:38:13.677Z
 history_overflow:
   dropped_entries: 0
   first_dropped_at: null

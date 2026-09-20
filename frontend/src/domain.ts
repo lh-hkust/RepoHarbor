@@ -388,6 +388,7 @@ export interface StorageOverview {
   cache_dir_path: string;
   last_snapshot_at: string | null;
   snapshot_age_seconds: number | null;
+  days_until_full: number | null;
 }
 
 export interface StorageTrendPoint {
@@ -516,8 +517,11 @@ export interface ItemDeletionPreview {
 
 export interface DashboardSummary {
   status_counts: { total: number; success: number; failed: number; in_progress: number };
-  recent_tasks: { task_id: string; status: string; repo_name: string; executed_at: string }[];
+  recent_tasks: { task_id: string; status: string; repo_name: string; dock_id: string | null; executed_at: string }[];
   storage_summary: { total_size: number; per_platform: { platform: string; size: number; percentage: number }[] };
+  sync_success_rate: number;
+  avg_sync_duration_secs: number | null;
+  sync_frequency: number | null;
 }
 
 export interface TaskStatusResponse {
