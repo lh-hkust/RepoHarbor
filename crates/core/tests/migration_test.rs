@@ -63,8 +63,8 @@ async fn test_migration_idempotent() {
         .unwrap();
     let count: i64 = rows[0].try_get("", "cnt").unwrap();
     assert_eq!(
-        count, 3,
-        "settings should still have 3 rows after idempotent migration, not duplicated"
+        count, 6,
+        "settings should still have 6 rows after idempotent migration, not duplicated"
     );
 }
 
@@ -81,7 +81,7 @@ async fn test_default_settings_inserted() {
         .await
         .unwrap();
 
-    assert_eq!(rows.len(), 3, "3 default settings should be inserted");
+    assert_eq!(rows.len(), 6, "6 default settings should be inserted");
     assert_eq!(
         rows[0].try_get::<String>("", "key").unwrap(),
         "cache_ttl_days"
@@ -89,11 +89,26 @@ async fn test_default_settings_inserted() {
     assert_eq!(rows[0].try_get::<String>("", "value").unwrap(), "7");
     assert_eq!(
         rows[1].try_get::<String>("", "key").unwrap(),
+        "log_level"
+    );
+    assert_eq!(rows[1].try_get::<String>("", "value").unwrap(), "info");
+    assert_eq!(
+        rows[2].try_get::<String>("", "key").unwrap(),
+        "log_rotation_count"
+    );
+    assert_eq!(rows[2].try_get::<String>("", "value").unwrap(), "5");
+    assert_eq!(
+        rows[3].try_get::<String>("", "key").unwrap(),
+        "log_rotation_size_mb"
+    );
+    assert_eq!(rows[3].try_get::<String>("", "value").unwrap(), "10");
+    assert_eq!(
+        rows[4].try_get::<String>("", "key").unwrap(),
         "pause_timeout_hours"
     );
-    assert_eq!(rows[1].try_get::<String>("", "value").unwrap(), "24");
-    assert_eq!(rows[2].try_get::<String>("", "key").unwrap(), "theme");
-    assert_eq!(rows[2].try_get::<String>("", "value").unwrap(), "light");
+    assert_eq!(rows[4].try_get::<String>("", "value").unwrap(), "24");
+    assert_eq!(rows[5].try_get::<String>("", "key").unwrap(), "theme");
+    assert_eq!(rows[5].try_get::<String>("", "value").unwrap(), "light");
 }
 
 #[tokio::test]
