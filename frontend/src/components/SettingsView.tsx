@@ -128,7 +128,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   const [factoryResetStep, setFactoryResetStep] = useState(0);
   const [factoryResetInput, setFactoryResetInput] = useState('');
   const [factoryResetLoading, setFactoryResetLoading] = useState(false);
-  const [factoryResetBackup, setFactoryResetBackup] = useState<string | null>(null);
+  const [, setFactoryResetBackup] = useState<string | null>(null);
 
   const KNOWN_VARS = ['owner', 'repo', 'branch', 'type', 'host'];
 
@@ -911,7 +911,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       <Box sx={{ px: 3, borderBottom: 1, borderColor: 'divider' }}>
         <Tabs value={currentTab} onChange={(_, v: string) => navigate(`/settings/${v}`)}>
           <Tab value="general" label={t('settingsTabGeneral')} />
-          <Tab value="sync" label={t('settingsTabSync')} />
+          <Tab value="sync" label={t('settingsSync')} />
           <Tab value="docks" label={t('settingsTabDocks')} />
           <Tab value="advanced" label={t('settingsTabAdvanced')} />
         </Tabs>
@@ -980,31 +980,6 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               )}
             </Box>
           </Box>
-          </Box>
-          <Box sx={{ mt: 3, pt: 2, borderTop: 1, borderColor: 'divider' }}>
-            <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('settingsNotifications')}</Typography>
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, maxWidth: 600 }}>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                <Switch checked={settings.notif_sync_events ?? false} onChange={e => handleInstantSave('notif_sync_events', e.target.checked)} disabled />
-                <Typography variant="body2">{t('settingsNotifSyncEvents')}</Typography>
-                <Tooltip title={t('inDevelopmentTooltip')}><Chip color="info" label={t('inDevelopment')} size="small" /></Tooltip>
-              </Box>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                <Switch checked={settings.notif_disk_warnings ?? false} onChange={e => handleInstantSave('notif_disk_warnings', e.target.checked)} disabled />
-                <Typography variant="body2">{t('settingsNotifDiskWarnings')}</Typography>
-                <Tooltip title={t('inDevelopmentTooltip')}><Chip color="info" label={t('inDevelopment')} size="small" /></Tooltip>
-              </Box>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                <Switch checked={settings.notif_auth_events ?? false} onChange={e => handleInstantSave('notif_auth_events', e.target.checked)} disabled />
-                <Typography variant="body2">{t('settingsNotifAuthEvents')}</Typography>
-                <Tooltip title={t('inDevelopmentTooltip')}><Chip color="info" label={t('inDevelopment')} size="small" /></Tooltip>
-              </Box>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                <Switch checked={settings.notif_email_digest ?? false} onChange={e => handleInstantSave('notif_email_digest', e.target.checked)} disabled />
-                <Typography variant="body2">{t('settingsNotifEmailDigest')}</Typography>
-                <Tooltip title={t('plannedTooltip')}><Chip color="warning" label={t('planned')} size="small" /></Tooltip>
-              </Box>
-            </Box>
           </Box>
         </TabPanel>
 
@@ -1336,6 +1311,33 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 </FormField>
                 <FormField label={t('llmApiKey')} helpText={t('llmApiKeyHelp')}>
                   <TextField size="small" type="password" placeholder={t('llmApiKeyPlaceholder')} value={settings.llm_api_key || ''} onChange={e => setSettings({ ...settings, llm_api_key: e.target.value })} disabled />
+                </FormField>
+              </Box>
+            </Box>
+
+            <Box sx={{ borderTop: 1, borderColor: 'divider', pt: 2 }}>
+              <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('logLevel')}</Typography>
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600 }}>
+                <FormField label={t('logFilePath')}>
+                  <TextField size="small" placeholder="" value="" disabled />
+                </FormField>
+                <FormField label={t('logRotationSize')}>
+                  <TextField size="small" type="number" placeholder="" value="" disabled />
+                </FormField>
+                <FormField label={t('logRotationCount')}>
+                  <TextField size="small" type="number" placeholder="" value="" disabled />
+                </FormField>
+              </Box>
+            </Box>
+
+            <Box sx={{ borderTop: 1, borderColor: 'divider', pt: 2 }}>
+              <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('webhookUrl')}</Typography>
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600 }}>
+                <FormField label={t('webhookConfigured')}>
+                  <TextField size="small" placeholder="" value="" disabled />
+                </FormField>
+                <FormField label={t('webhookPayloadTemplate')}>
+                  <TextField size="small" placeholder="" value="" disabled />
                 </FormField>
               </Box>
             </Box>
