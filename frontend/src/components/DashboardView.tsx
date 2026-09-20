@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Box, Card, CardActionArea, CardContent, Typography, Button, IconButton, LinearProgress, List, ListItemButton, ListItem, Avatar, Alert, CircularProgress, Skeleton, Tooltip } from '@mui/material';
+import { Box, Card, CardActionArea, CardContent, Typography, Button, IconButton, LinearProgress, List, ListItemButton, ListItem, Avatar, Alert, CircularProgress, Skeleton, Tooltip, useTheme } from '@mui/material';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import ErrorIcon from '@mui/icons-material/Error';
@@ -16,6 +16,7 @@ import { useNotifications } from '../context/NotificationContext';
 import type { DashboardSummary, DiskUsageResponse, StorageOverview, StorageTrendPoint } from '../domain';
 import type { TranslationKey } from '../i18n';
 import { formatSize } from '../utils/format';
+import { logger } from '../utils/logger';
 import { EmptyState } from './shared/EmptyState';
 import { StatusDot } from './shared/StatusDot';
 import type { StatusDotStatus } from './shared/StatusDot';
@@ -39,6 +40,8 @@ const taskStatusMap: Record<string, StatusDotStatus> = {
   failed: 'error',
   running: 'syncing',
   pending: 'pending',
+  cancelled: 'idle',
+  interrupted: 'error',
 };
 
 type HealthLevel = 'good' | 'warning' | 'critical';
@@ -59,12 +62,11 @@ function getHealthTooltipParts(schedulerRunning: boolean, diskUsagePercent: numb
   return parts;
 }
 
-const STORAGE_COLORS = ['primary.main', 'grey.200'] as const;
-
 export function DashboardView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void }) {
   const { t, settings, docks, schedulerStatus, refreshScheduler } = useConfig();
   const { onSyncEvent } = useNotifications();
   const navigate = useNavigate();
+  const theme = useTheme();
   const [data, setData] = useState<DashboardSummary | null>(null);
   const [diskData, setDiskData] = useState<DiskUsageResponse | null>(null);
   const [storageOverview, setStorageOverview] = useState<StorageOverview | null>(null);
@@ -72,7 +74,8 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(false);
-  const [bannerDismissed, setBannerDismissed] = useState(false);
+  const [wizardBannerDismissed, setWizardBannerDismissed] = useState(false);
+  const [healthBannerDismissed, setHealthBannerDismissed] = useState(false);
   const [showRefreshBanner, setShowRefreshBanner] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
   const [, forceTick] = useState(0);
@@ -80,7 +83,10 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
   const inFlight = useRef(false);
 
   const fetchData = useCallback(async () => {
-    if (inFlight.current) return;
+    if (inFlight.current) {
+      setRefreshing(true);
+      return;
+    }
     inFlight.current = true;
     setRefreshing(true);
     try {
@@ -98,7 +104,7 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
       setError(false);
       setLastUpdated(new Date().toISOString());
     } catch (e) {
-      console.error('Failed to fetch dashboard data:', e);
+      logger.error('Failed to fetch dashboard data:', e);
       setError(true);
     } finally {
       setLoading(false);
@@ -144,7 +150,7 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
       await fetchData();
       refreshScheduler();
     } catch (e) {
-      console.error('Scheduler toggle failed:', e);
+      logger.error('Scheduler toggle failed:', e);
       onToast({ message: t('dashboardSchedulerToggleFailed'), type: 'error' });
     } finally {
       setTogglingScheduler(false);
@@ -188,7 +194,7 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
 
   const schedulerRunning = schedulerStatus?.enabled ?? false;
   const hasFailedTasks = data.status_counts.failed > 0;
-  const diskUsagePercent = diskData ? (diskData.used_bytes / diskData.total_bytes) * 100 : null;
+  const diskUsagePercent = diskData && diskData.total_bytes > 0 ? (diskData.used_bytes / diskData.total_bytes) * 100 : null;
   const healthLevel = getHealthLevel(hasFailedTasks, schedulerRunning, diskUsagePercent);
   const isEmpty = data.status_counts.total === 0;
 
@@ -229,6 +235,7 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
   const trendGrowth = trend.length >= 2
     ? trend[trend.length - 1].total_dock_path_size - trend[0].total_dock_path_size
     : 0;
+  const storageColors = [theme.palette.primary.main, theme.palette.grey[200] ?? '#eeeeee'];
   const sparklineData = trend.map((p, i) => ({ x: i, y: p.total_dock_path_size }));
 
   const recentTasks = data.recent_tasks;
@@ -257,18 +264,18 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
       )}
 
       {/* Wizard skipped banner */}
-      {settings?.wizard_completed === 'true' && docks.length === 0 && !bannerDismissed && (
-        <Alert severity="info" sx={{ mb: 3 }} onClose={() => setBannerDismissed(true)}
+      {settings?.wizard_completed === 'true' && docks.length === 0 && !wizardBannerDismissed && (
+        <Alert severity="info" sx={{ mb: 3 }} onClose={() => setWizardBannerDismissed(true)}
           action={<Button color="inherit" variant="outlined" size="small" onClick={() => navigate('/settings/docks')}>{t('settingsDocks')}</Button>}>
           {t('wizardSkippedBanner')}
         </Alert>
       )}
 
       {/* Health banner if warning/critical (2-7) */}
-      {healthLevel !== 'good' && (
+      {healthLevel !== 'good' && !healthBannerDismissed && (
         <Alert severity={healthLevel === 'critical' ? 'error' : 'warning'} sx={{ mb: 3 }}
           icon={<HealthIcon />}
-          onClose={() => setBannerDismissed(true)}
+          onClose={() => setHealthBannerDismissed(true)}
           action={<Button color="inherit" variant="outlined" size="small" onClick={() => navigate(healthConfig[healthLevel].path)}>{t('dashboardViewDetails')}</Button>}>
           {healthConfig[healthLevel].label}
         </Alert>
@@ -337,7 +344,7 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
                           <PieChart>
                             <Pie data={donutData} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={40} outerRadius={55} paddingAngle={2}>
                               {donutData.map((_, idx) => (
-                                <Cell key={idx} fill={STORAGE_COLORS[idx % STORAGE_COLORS.length]} />
+                                <Cell key={idx} fill={storageColors[idx % storageColors.length]} />
                               ))}
                             </Pie>
                           </PieChart>
@@ -359,7 +366,7 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
                           <Box sx={{ width: 100, height: 30 }}>
                             <ResponsiveContainer width="100%" height="100%">
                               <LineChart data={sparklineData}>
-                                <Line type="monotone" dataKey="y" stroke={trendGrowth >= 0 ? 'success.main' : 'error.main'} strokeWidth={1.5} dot={false} />
+                                <Line type="monotone" dataKey="y" stroke={trendGrowth >= 0 ? theme.palette.success.main : theme.palette.error.main} strokeWidth={1.5} dot={false} />
                               </LineChart>
                             </ResponsiveContainer>
                           </Box>
