@@ -10,6 +10,7 @@ pub mod fs_open;
 pub mod groups;
 pub mod health;
 pub mod items;
+pub mod notifications;
 pub mod platforms;
 pub mod quota;
 pub mod releases;
@@ -199,6 +200,22 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         .route(
             "/api/dashboard/summary",
             get(dashboard::get_dashboard_summary),
+        )
+        .route(
+            "/api/notifications",
+            get(notifications::list_notifications).delete(notifications::delete_all_notifications),
+        )
+        .route(
+            "/api/notifications/:id/read",
+            post(notifications::mark_as_read),
+        )
+        .route(
+            "/api/notifications/read-all",
+            post(notifications::mark_all_as_read),
+        )
+        .route(
+            "/api/notifications/:id",
+            delete(notifications::delete_notification),
         )
         .fallback(crate::embed::serve_static)
         .with_state(state)

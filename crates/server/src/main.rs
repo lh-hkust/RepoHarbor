@@ -101,6 +101,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         repoharbor_server::webhook::WebhookDispatcher::new(state.settings.clone());
     webhook_dispatcher.start(&state.event_broadcaster);
 
+    repoharbor_server::notification_persistence::NotificationPersistenceService::start(
+        &state.event_broadcaster,
+        state.db_conn.clone(),
+    );
+
     #[cfg(not(feature = "headless"))]
     let icon_dir = std::env::current_exe()?
         .parent()

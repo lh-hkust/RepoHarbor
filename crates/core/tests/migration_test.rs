@@ -29,6 +29,7 @@ async fn test_migration_creates_all_tables() {
         "destinations",
         "folder_groups",
         "git_repositories",
+        "notifications",
         "platform_tokens",
         "root_directories",
         "run_logs",
@@ -43,7 +44,7 @@ async fn test_migration_creates_all_tables() {
 
     assert_eq!(
         tables, expected,
-        "all 14 tables should exist after migration"
+        "all 15 tables should exist after migration"
     );
 }
 
