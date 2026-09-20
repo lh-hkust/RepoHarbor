@@ -911,6 +911,70 @@ export const translations = {
     dockSamePathInfo: 'Docks {a} and {b} share the same path',
     dockNamingStrategyCompare: 'Naming strategy comparison',
     dockSamePathHint: 'Docks sharing the same path can use different naming strategies to avoid path conflicts',
+    parentDirectory: 'Up one level',
+    selectDrive: 'Drive',
+
+    // A29 & A31: Connection banner + polling failure
+    reconnectingCollapsed: 'Reconnecting...',
+    pollingFailedBanner: 'Task status polling failed',
+    pollingRecovered: 'Task monitoring recovered',
+
+    // WS-4 §1: Concept clarity
+    dockConceptExplainer: 'A dock is a container for sync repositories',
+    noDocksEmptyTitle: 'No docks yet',
+    noDocksEmptyDesc: 'Create a dock to start syncing repositories',
+
+    // WS-4 §2: Scheduler UX
+    scheduler: 'Scheduler',
+    confirmDisableScheduler: 'Disable Scheduler?',
+    confirmDisableSchedulerMsg: '{count} running task(s) will be paused.',
+    schedulerEnabledToast: 'Scheduler enabled',
+    schedulerDisabledToast: 'Scheduler disabled',
+    schedulerToggleFailed: 'Failed to toggle scheduler',
+
+    // WS-4 §3: Drag and drop
+    undo: 'Undo',
+    movedItemsToast: 'Moved {count} item(s) to {dockName}',
+    moveFailedToast: 'Failed to move items',
+    dragDockHint: 'Drag docks to reorder',
+    skipConflicts: 'Skip conflicts',
+    overwriteConflicts: 'Overwrite',
+    conflictDetected: 'Path conflict detected',
+
+    // WS-4 §5: Keyboard
+    appShortcutDocks: 'Go to Docks',
+    nextRun: 'Next run',
+
+    // WS-4 §6: Navigation
+    navDocks: 'Docks',
+    searchDocks: 'Search docks...',
+    toggleSchedulerMenu: 'Toggle Scheduler',
+    renameGroup: 'Rename',
+    groupNameInput: 'Group name',
+    moveUp: 'Move Up',
+    moveDown: 'Move Down',
+    renameGroupTitle: 'Rename Group',
+    renameGroupConfirm: 'Rename',
+    renameGroupCancel: 'Cancel',
+    groupOrderSaved: 'Group order saved',
+    pathConflictMoveTitle: 'Path Conflict',
+    pathConflictMoveMessage: 'A path conflict was detected when moving this item. Choose whether to also move local files.',
+    moveWithFilesOption: 'Move item + local files',
+    conflictMoveConfirm: 'Move',
+    conflictMoveCancel: 'Cancel',
+
+    // WS-4 §7-§8: DockBar
+    useDockBar: 'Use DockBar',
+    useSidebar: 'Use Sidebar dock list',
+    tryDockBar: 'Try DockBar?',
+    tryDockBarHint: 'A faster way to switch docks',
+    tryDockBarAction: 'Try',
+    later: 'Later',
+    dockBarSearch: 'Search docks',
+
+    // WS-4 misc
+    dockStorageSize: 'Storage Size',
+    deleteFailed: 'Delete failed',
   },
 
   zh: {
@@ -1823,6 +1887,70 @@ export const translations = {
     dockSamePathInfo: '渡口 {a} 和 {b} 使用相同的路径',
     dockNamingStrategyCompare: '命名策略对比',
     dockSamePathHint: '相同路径的渡口可以使用不同命名策略来避免路径冲突',
+    parentDirectory: '上一级',
+    selectDrive: '驱动器',
+
+    // A29 & A31: Connection banner + polling failure
+    reconnectingCollapsed: '重连中...',
+    pollingFailedBanner: '任务状态轮询失败',
+    pollingRecovered: '任务监控已恢复',
+
+    // WS-4 §1: 概念清晰化
+    dockConceptExplainer: '渡口是同步仓库的容器',
+    noDocksEmptyTitle: '暂无渡口',
+    noDocksEmptyDesc: '创建渡口以开始同步仓库',
+
+    // WS-4 §2: 调度器 UX
+    scheduler: '调度器',
+    confirmDisableScheduler: '禁用调度器？',
+    confirmDisableSchedulerMsg: '{count} 个运行中任务将被暂停。',
+    schedulerEnabledToast: '调度器已启用',
+    schedulerDisabledToast: '调度器已禁用',
+    schedulerToggleFailed: '切换调度器失败',
+
+    // WS-4 §3: 拖放交互
+    undo: '撤销',
+    movedItemsToast: '已移动 {count} 个项到 {dockName}',
+    moveFailedToast: '移动项失败',
+    dragDockHint: '拖拽渡口可重新排序',
+    skipConflicts: '跳过冲突项',
+    overwriteConflicts: '覆盖',
+    conflictDetected: '检测到路径冲突',
+
+    // WS-4 §5: 键盘
+    appShortcutDocks: '前往渡口列表',
+    nextRun: '下次运行',
+
+    // WS-4 §6: 导航架构
+    navDocks: '渡口',
+    searchDocks: '搜索渡口...',
+    toggleSchedulerMenu: '切换调度器',
+    renameGroup: '重命名',
+    groupNameInput: '分组名称',
+    moveUp: '上移',
+    moveDown: '下移',
+    renameGroupTitle: '重命名分组',
+    renameGroupConfirm: '重命名',
+    renameGroupCancel: '取消',
+    groupOrderSaved: '分组顺序已保存',
+    pathConflictMoveTitle: '路径冲突',
+    pathConflictMoveMessage: '移动此项时检测到路径冲突。请选择是否同时移动本地文件。',
+    moveWithFilesOption: '移动同步项 + 本地文件',
+    conflictMoveConfirm: '移动',
+    conflictMoveCancel: '取消',
+
+    // WS-4 §7-§8: 渡口栏
+    useDockBar: '使用渡口栏',
+    useSidebar: '使用侧边栏渡口列表',
+    tryDockBar: '试试渡口栏？',
+    tryDockBarHint: '更快捷的渡口切换方式',
+    tryDockBarAction: '试试',
+    later: '以后再说',
+    dockBarSearch: '搜索渡口',
+
+    // WS-4 杂项
+    dockStorageSize: '存储大小',
+    deleteFailed: '删除失败',
   },
 } as const;
 
