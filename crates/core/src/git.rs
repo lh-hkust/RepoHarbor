@@ -2,6 +2,8 @@ use crate::error::SyncError;
 use std::path::Path;
 use tokio::process::Command;
 
+pub use crate::utils::redact_credentials;
+
 pub struct GitCommand {
     git_path: String,
 }
@@ -121,11 +123,6 @@ fn inject_token(url: &str, token: &str, platform: &str) -> String {
     } else {
         url.replacen("https://", &format!("https://{}@", token), 1)
     }
-}
-
-fn redact_credentials(s: &str) -> String {
-    let re = regex::Regex::new(r"https://[^@\s]+@").unwrap();
-    re.replace_all(s, "https://***@").to_string()
 }
 
 #[cfg(test)]

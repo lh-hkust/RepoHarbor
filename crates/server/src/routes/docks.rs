@@ -32,6 +32,9 @@ pub async fn create_dock(
         .naming_strategy
         .unwrap_or_else(|| "{owner}/{repo}/{type}".to_string());
     let dock = db.create(&req.name, &req.root_path, &naming).await?;
+    state
+        .event_broadcaster
+        .broadcast_dock_created(&dock.id, &dock.name);
 
     let needs_patch = req.default_proxy.is_some()
         || req.default_sync_frequency.is_some()
@@ -585,6 +588,9 @@ pub async fn delete_dock(
         .unwrap_or(0);
     dock_repo.remove_all_repos(&id).await?;
     DockRepository::delete(dock_repo, &id).await?;
+    state
+        .event_broadcaster
+        .broadcast_dock_deleted(&dock.id, &dock.name);
 
     if q.delete_files.unwrap_or(false) {
         let git_repo = &*state.git_repo;

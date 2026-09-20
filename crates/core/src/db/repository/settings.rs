@@ -55,4 +55,41 @@ impl SettingsRepository for SettingsRepo {
         let rows = setting::Entity::find().all(&self.db).await?;
         Ok(rows.into_iter().map(|m| (m.key, m.value)).collect())
     }
+
+    async fn factory_reset(&self) -> Result<(), DbError> {
+        use sea_orm::ConnectionTrait;
+        use sea_orm::TransactionTrait;
+
+        let txn = self.db.begin().await?;
+
+        let tables = [
+            "sync_tasks",
+            "run_logs",
+            "schedules",
+            "destinations",
+            "dock_repositories",
+            "sync_items",
+            "folder_groups",
+            "root_directories",
+            "docks",
+            "git_repositories",
+            "storage_snapshots",
+            "storage_stats_cache",
+            "platform_tokens",
+            "settings",
+        ];
+
+        for table in &tables {
+            txn.execute_unprepared(&format!("DELETE FROM {}", table))
+                .await?;
+        }
+
+        txn.execute_unprepared(
+            "INSERT INTO storage_stats_cache (id) VALUES (1) ON CONFLICT DO NOTHING",
+        )
+        .await?;
+
+        txn.commit().await?;
+        Ok(())
+    }
 }
