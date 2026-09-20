@@ -85,22 +85,22 @@ Scenario: 概览页通过 `NotificationContext` 的现有 SSE 连接接收实时
 
 ## 21. Trend Sparkline (2-21)
 
-Scenario: 存储摘要卡显示 7 天趋势 sparkline（100x30px mini LineChart），数据来自 `api.getStorageTrend(7)`。Sparkline 旁标注增长量：`formatSize(trend[last].total_dock_path_size - trend[0].total_dock_path_size)` + "(7d)"。正增长用 `success.main` 色，负增长用 `error.main` 色。如果趋势数据不可用，隐藏 sparkline。注意：`growth_rate` 归一化（1A-11）未实现，使用绝对增长量作为降级方案。
+Scenario: 存储摘要卡显示 7 天趋势 sparkline（100x30px mini LineChart），数据来自 `api.getStorageTrend(7)`。Sparkline 旁标注增长量：`formatSize(trend[last].total_dock_path_size - trend[0].total_dock_path_size)` + "(7d)"。正增长用 `success.main` 色，负增长用 `error.main` 色。如果趋势数据不可用，隐藏 sparkline。后端 `growth_rate` 已归一化为日均值（Track 1 1A-11），前端可直接使用。
 
 ## 22. Sync Success Rate (2-22)
 
-Scenario: 存储摘要卡或状态卡区域显示同步成功率：`data.status_counts.success / data.status_counts.total * 100`（保留 1 位小数）。当 `total === 0` 时显示"—"。标签为"同步成功率" / "Sync Success Rate"。这是即时快照比率（非历史聚合），作为 1B-1 未实现时的降级方案。
+Scenario: 存储摘要卡或状态卡区域显示同步成功率，直接读取后端 `DashboardSummary.sync_success_rate` 字段（Track 1 1B-1 已实现，基于 7 天窗口聚合）。保留 1 位小数。当 `total === 0` 时显示"—"。标签为"同步成功率" / "Sync Success Rate"。
 
 ## 23. Days Until Full (2-23)
 
-Scenario: 存储摘要卡显示预计满盘天数。计算方式：从 `api.getStorageTrend(30)` 获取 30 天趋势，计算日均增长 = `(trend[last].total_dock_path_size - trend[0].total_dock_path_size) / 30`，然后 `days_until_full = diskUsage.available_bytes / dailyAvg`。显示格式："预计 45 天后磁盘满" / "Est. 45 days until full"。颜色：`<30` 天 → error 色 + WarningIcon；`30-90` 天 → warning 色；`>90` 天 → text.secondary。当日均增长 ≤ 0 或数据不可用时，隐藏此项。
+Scenario: 存储摘要卡显示预计满盘天数，直接读取后端 `StorageOverviewResponse.days_until_full` 字段（Track 1 1B-2 已实现，基于 7 天趋势计算，上限 36500 天）。显示格式："预计 45 天后磁盘满" / "Est. 45 days until full"。颜色：`<30` 天 → error 色 + WarningIcon；`30-90` 天 → warning 色；`>90` 天 → text.secondary。当 `days_until_full` 为 `null` 时隐藏此项。
 
 ## Data Flow
 
 `fetchData()` 并行执行三个 API 调用：
-1. `api.getDashboardSummary()` → status_counts, recent_tasks (with dock_id), storage_summary
+1. `api.getDashboardSummary()` → status_counts, recent_tasks (with dock_id), storage_summary, sync_success_rate, avg_sync_duration_secs, sync_frequency
 2. `api.getDiskUsage()` → total_bytes, used_bytes, available_bytes (real-time disk data)
-3. `api.getStorageTrend(7)` → trend points for sparkline and days calculation
+3. `api.getStorageOverview()` → days_until_full, growth_rate (normalized), storage_trend (for sparkline)
 
 使用 `Promise.all()` 并行调用。SSE 事件（通过 NotificationContext）触发 `fetchData()` 刷新。
 
@@ -138,5 +138,12 @@ Scenario: 存储摘要卡显示预计满盘天数。计算方式：从 `api.getS
 `crates/server/src/routes/dashboard.rs`:
 - `RecentTask` struct 添加 `dock_id: Option<String>` 字段
 - 映射逻辑添加 `dock_id: t.dock_id.clone()`（数据已存在于 `SyncTask` 模型）
+
+Track 1 已提供的后端字段（无需 Track 2 修改）：
+- `DashboardSummary.sync_success_rate: f64` — 7 天窗口同步成功率（1B-1）
+- `DashboardSummary.avg_sync_duration_secs: Option<f64>` — 平均同步耗时（1B-3）
+- `DashboardSummary.sync_frequency: Option<f64>` — 同步频率（1B-3）
+- `StorageOverviewResponse.days_until_full: Option<u64>` — 预计满盘天数（1B-2）
+- `StorageOverviewResponse.growth_rate` — 归一化日增长率（1A-11）
 
 无其他后端变更。所有数据通过现有 API 端点获取。
