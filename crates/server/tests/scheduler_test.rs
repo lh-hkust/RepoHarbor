@@ -181,6 +181,7 @@ async fn test_scheduler_tick_cleanup_error_leaves_last_log_cleanup_unchanged() {
         platform_token_repo,
         gitlab_instances: vec![],
         event_broadcaster: EventBroadcaster::new(100),
+        log_filter_handle: None,
     });
 
     assert!(state.last_log_cleanup.lock().unwrap().is_none());

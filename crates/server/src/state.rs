@@ -25,6 +25,9 @@ use uuid::Uuid;
 
 use crate::event_broadcaster::EventBroadcaster;
 
+pub type LogFilterHandle =
+    tracing_subscriber::reload::Handle<tracing_subscriber::EnvFilter, tracing_subscriber::Registry>;
+
 /// Resolve max concurrent syncs from settings, defaulting to 4.
 pub fn resolve_max_concurrent(settings: &Settings) -> usize {
     match settings.max_concurrent_syncs {
@@ -60,6 +63,7 @@ pub struct AppState {
     pub platform_token_repo: Arc<dyn PlatformTokenRepository>,
     pub gitlab_instances: Vec<String>,
     pub event_broadcaster: EventBroadcaster,
+    pub log_filter_handle: Option<LogFilterHandle>,
 }
 
 async fn create_db_connection(
@@ -117,7 +121,10 @@ fn create_repos(
 }
 
 impl AppState {
-    pub async fn new(shutdown_flag: Arc<AtomicBool>) -> Result<Self, Box<dyn std::error::Error>> {
+    pub async fn new(
+        shutdown_flag: Arc<AtomicBool>,
+        log_filter_handle: LogFilterHandle,
+    ) -> Result<Self, Box<dyn std::error::Error>> {
         if let Ok(data_dir) = std::env::var("REPOHARBOR_DATA_DIR") {
             let data_dir = PathBuf::from(&data_dir);
             std::fs::create_dir_all(&data_dir)?;
@@ -216,6 +223,7 @@ impl AppState {
                 platform_token_repo,
                 gitlab_instances,
                 event_broadcaster: EventBroadcaster::new(100),
+                log_filter_handle: Some(log_filter_handle),
             });
         }
 
@@ -389,6 +397,7 @@ impl AppState {
             platform_token_repo,
             gitlab_instances,
             event_broadcaster: EventBroadcaster::new(100),
+            log_filter_handle: Some(log_filter_handle),
         })
     }
 }

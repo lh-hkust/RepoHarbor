@@ -87,10 +87,7 @@ async fn test_default_settings_inserted() {
         "cache_ttl_days"
     );
     assert_eq!(rows[0].try_get::<String>("", "value").unwrap(), "7");
-    assert_eq!(
-        rows[1].try_get::<String>("", "key").unwrap(),
-        "log_level"
-    );
+    assert_eq!(rows[1].try_get::<String>("", "key").unwrap(), "log_level");
     assert_eq!(rows[1].try_get::<String>("", "value").unwrap(), "info");
     assert_eq!(
         rows[2].try_get::<String>("", "key").unwrap(),
