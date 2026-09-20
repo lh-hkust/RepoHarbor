@@ -150,6 +150,7 @@ async fn test_scheduler_tick_cleanup_error_leaves_last_log_cleanup_unchanged() {
     ));
 
     let state = Arc::new(AppState {
+        db: db_conn,
         dock_repo,
         git_repo,
         sync_item_repo,

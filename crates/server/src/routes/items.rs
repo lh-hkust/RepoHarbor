@@ -9,6 +9,7 @@ use repoharbor_core::paths;
 use repoharbor_core::repository::{
     DockRepository, GitRepoRepository, SyncItemRepository, SyncTaskRepository,
 };
+use repoharbor_core::scheduler;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
@@ -60,6 +61,13 @@ pub async fn create_item(
         }
     };
     let source_path = req.source_path.unwrap_or_default();
+    if let Some(ref freq) = req.sync_frequency {
+        if !freq.is_empty() && scheduler::parse_frequency(freq).is_none() {
+            return Err(ApiError::BadRequest(format!(
+                "Invalid sync_frequency value: {freq}"
+            )));
+        }
+    }
     let item = db
         .create(NewSyncItem {
             repo_id: req.repo_id,
@@ -139,6 +147,14 @@ pub async fn update_item(
         None
     };
 
+    if let Some(ref freq) = patch.sync_frequency {
+        if !freq.is_empty() && scheduler::parse_frequency(freq).is_none() {
+            return Err(ApiError::BadRequest(format!(
+                "Invalid sync_frequency value: {freq}"
+            )));
+        }
+    }
+
     let mut updated = db.update(&id, patch).await?;
     if has_dangerous {
         if let Err(e) = db.mark_dirty(&id, old_path).await {
@@ -186,9 +202,22 @@ pub async fn delete_item(
     SyncItemRepository::delete(item_repo, &id).await?;
 
     if q.delete_files.unwrap_or(false) {
-        if let Some(ref path) = local_path {
-            let p = std::path::Path::new(path);
+        if let Some(ref path_str) = local_path {
+            let p = std::path::Path::new(path_str);
             if p.exists() {
+                let dock = DockRepository::get(dock_repo, &item.dock_id)
+                    .await?
+                    .ok_or_else(|| ApiError::NotFound("Dock not found".into()))?;
+                let dock_root = std::path::Path::new(&dock.root_path);
+                let canonical_p = std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+                let canonical_root =
+                    std::fs::canonicalize(dock_root).unwrap_or_else(|_| dock_root.to_path_buf());
+                if !paths::is_path_descendant(&canonical_p, &canonical_root) {
+                    tracing::warn!(item_id = %id, path = %canonical_p.display(), dock_root = %canonical_root.display(), "items: refusing to delete path outside dock root");
+                    return Err(ApiError::Forbidden(
+                        "Cannot delete files outside dock root path".into(),
+                    ));
+                }
                 if let Err(e) = std::fs::remove_dir_all(p) {
                     tracing::warn!(item_id = %id, error = %e, "items: failed to delete files");
                 }
@@ -274,6 +303,7 @@ pub async fn move_item(
     let item_repo = &*state.sync_item_repo;
     let dock_repo = &*state.dock_repo;
     let git_repo = &*state.git_repo;
+    let task_mgr = &state.task_manager;
     let item = SyncItemRepository::get(item_repo, &id)
         .await?
         .ok_or_else(|| ApiError::NotFound(format!("Item {} not found", id)))?;
@@ -287,34 +317,87 @@ pub async fn move_item(
         .await?
         .ok_or_else(|| ApiError::NotFound("Repository not found".into()))?;
 
-    if body.move_files {
-        let old_path = paths::resolve_dest_path(&old_dock, &repo, &item);
-        let new_item = SyncItem {
-            dock_id: body.target_dock_id.clone(),
-            ..item.clone()
-        };
-        let new_path = paths::resolve_dest_path(&new_dock, &repo, &new_item);
+    if task_mgr.is_item_running(&id).await {
+        return Err(ApiError::Conflict(
+            "Cannot move item while sync is running".to_string(),
+        ));
+    }
 
-        if old_path != new_path && old_path.exists() {
-            if let Some(parent) = new_path.parent() {
-                std::fs::create_dir_all(parent).map_err(|e| {
-                    ApiError::BadRequest(format!("Failed to create target directory: {e}"))
-                })?;
-            }
-            if let Err(e) = std::fs::rename(&old_path, &new_path) {
-                tracing::warn!(error = %e, old_path = %old_path.display(), new_path = %new_path.display(), "items: rename failed, falling back to copy+delete");
-                if std::fs::copy(&old_path, &new_path).is_ok() {
-                    let _ = std::fs::remove_dir_all(&old_path);
-                } else {
-                    return Err(ApiError::BadRequest(format!("Failed to move files: {e}")));
+    let old_path = paths::resolve_dest_path(&old_dock, &repo, &item);
+    let new_item = SyncItem {
+        dock_id: body.target_dock_id.clone(),
+        ..item.clone()
+    };
+    let new_path = paths::resolve_dest_path(&new_dock, &repo, &new_item);
+
+    if new_path.exists() {
+        return Err(ApiError::Conflict(format!(
+            "Target path already exists: {}",
+            new_path.display()
+        )));
+    }
+
+    let all_docks = DockRepository::list(dock_repo).await?;
+    let all_items = SyncItemRepository::list(
+        item_repo,
+        ItemFilter {
+            ..Default::default()
+        },
+    )
+    .await?;
+    let all_repos = GitRepoRepository::list(git_repo).await?;
+    let simulated_items: Vec<SyncItem> = all_items
+        .iter()
+        .map(|i| {
+            if i.id == item.id {
+                SyncItem {
+                    dock_id: body.target_dock_id.clone(),
+                    ..i.clone()
                 }
+            } else {
+                i.clone()
             }
-        }
+        })
+        .collect();
+    let conflicts = paths::detect_path_conflicts(&all_docks, &all_repos, &simulated_items);
+    if let Some(c) = conflicts.iter().find(|c| c.item_id == item.id) {
+        return Err(ApiError::Conflict(format!(
+            "Cross-dock path conflict: {} ({}) conflicts with dock {}",
+            c.resolved_path,
+            c.platform,
+            c.dock_id.as_deref().unwrap_or("?")
+        )));
     }
 
     item_repo
         .move_item(&id, &body.target_dock_id, body.move_files)
         .await?;
+
+    if body.move_files && old_path != new_path && old_path.exists() {
+        if let Some(parent) = new_path.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| {
+                ApiError::BadRequest(format!("Failed to create target directory: {e}"))
+            })?;
+        }
+        if let Err(e) = std::fs::rename(&old_path, &new_path) {
+            tracing::warn!(error = %e, old_path = %old_path.display(), new_path = %new_path.display(), "items: rename failed, falling back to copy+delete");
+            if paths::copy_dir_recursive(&old_path, &new_path).is_ok() {
+                let _ = std::fs::remove_dir_all(&old_path);
+            } else {
+                tracing::error!(item_id = %id, error = %e, "items: failed to move files after DB update");
+            }
+        }
+    }
+
+    if body.move_files {
+        if let Err(e) = item_repo
+            .mark_dirty(&id, Some(old_path.to_string_lossy().to_string()))
+            .await
+        {
+            tracing::error!(item_id = %id, error = %e, "items: failed to mark dirty after move");
+        }
+    }
+
     Ok(Json(serde_json::json!({"status": "ok"})))
 }
 
@@ -457,6 +540,7 @@ mod tests {
             path_size: None,
             path_files_count: None,
             group_name: None,
+            migration_state: None,
         }
     }
 

@@ -138,6 +138,7 @@ mod tests {
         ));
 
         let state = AppState {
+            db: db.clone(),
             dock_repo,
             git_repo,
             sync_item_repo,

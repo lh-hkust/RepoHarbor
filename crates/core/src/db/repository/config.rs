@@ -21,6 +21,169 @@ impl ConfigRepo {
     pub fn new(db: DatabaseConnection) -> Self {
         Self { db }
     }
+
+    async fn do_import<C: ConnectionTrait>(conn: &C, config: &Config) -> Result<(), DbError> {
+        sync_item::Entity::delete_many().exec(conn).await?;
+        folder_group::Entity::delete_many().exec(conn).await?;
+        root_directory::Entity::delete_many().exec(conn).await?;
+
+        for root in &config.root_directories {
+            let active = root_directory::ActiveModel {
+                id: Set(root.id.clone()),
+                path: Set(root.path.clone()),
+                created_at: Set(chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string()),
+            };
+            root_directory::Entity::insert(active).exec(conn).await?;
+        }
+
+        for fg in &config.folder_groups {
+            let id = uuid::Uuid::new_v4().to_string();
+            let active = folder_group::ActiveModel {
+                id: Set(id),
+                root_id: Set(fg.root_id.clone()),
+                path: Set(fg.path.clone()),
+                created_at: Set(chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string()),
+            };
+            folder_group::Entity::insert(active).exec(conn).await?;
+        }
+
+        for item in &config.items {
+            let id = uuid::Uuid::new_v4().to_string();
+            let excludes = serde_json::to_string(&item.exclude_patterns).unwrap_or_default();
+            let release_filter = item
+                .release_filter
+                .as_ref()
+                .map(|f| serde_json::to_string(f).unwrap_or_default());
+            let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
+
+            let active = sync_item::ActiveModel {
+                id: Set(id.clone()),
+                source_url: Set(item.source_url.clone()),
+                repo_url: Set(item.repo_url.clone()),
+                branch: Set(item.branch.clone()),
+                source_path: Set(item.source_path.clone()),
+                item_type: Set(item.item_type.clone()),
+                mirror: Set(item.mirror),
+                proxy: Set(item.proxy.clone()),
+                exclude_patterns: Set(excludes),
+                release_filter: Set(release_filter),
+                last_status: Set(None),
+                last_synced_at: Set(None),
+                last_commit: Set(None),
+                dock_id: Set(None),
+                repo_id: Set(None),
+                local_path_override: Set(None),
+                sync_frequency: Set(None),
+                updated_at: Set(None),
+                current_state: Set("idle".to_string()),
+                created_at: Set(now),
+                dirty: Set(false),
+                dirty_old_path: Set(None),
+                storage_size: Set(0),
+                paused: Set(false),
+                priority: Set(0),
+                last_commit_date: Set(None),
+                latest_release_date: Set(None),
+            };
+            sync_item::Entity::insert(active).exec(conn).await?;
+
+            for dest in &item.destinations {
+                let dest_id = uuid::Uuid::new_v4().to_string();
+                let dest_active = destination::ActiveModel {
+                    id: Set(dest_id),
+                    item_id: Set(id.clone()),
+                    root_id: Set(dest.root_id.clone()),
+                    folder_group: Set(dest.folder_group.clone()),
+                    destination_name: Set(dest.destination_name.clone()),
+                    mode: Set(dest.mode.clone()),
+                    created_at: Set(chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string()),
+                };
+                destination::Entity::insert(dest_active).exec(conn).await?;
+            }
+        }
+
+        let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
+        let mut settings_to_upsert: Vec<(String, String)> = vec![(
+            "cache_ttl_days".to_string(),
+            config.settings.cache_ttl_days.to_string(),
+        )];
+        settings_to_upsert.push((
+            "pause_timeout_hours".to_string(),
+            config.settings.pause_timeout_hours.to_string(),
+        ));
+        settings_to_upsert.push((
+            "log_retention_days".to_string(),
+            config.settings.log_retention_days.to_string(),
+        ));
+        settings_to_upsert.push((
+            "log_retention_count".to_string(),
+            config.settings.log_retention_count.to_string(),
+        ));
+        settings_to_upsert.push((
+            "log_auto_cleanup_interval".to_string(),
+            config.settings.log_auto_cleanup_interval.to_string(),
+        ));
+
+        if let Some(ref v) = config.settings.theme {
+            settings_to_upsert.push(("theme".to_string(), v.clone()));
+        }
+        if let Some(ref v) = config.settings.default_proxy {
+            settings_to_upsert.push(("default_proxy".to_string(), v.clone()));
+        }
+        if let Some(ref v) = config.settings.db_path {
+            settings_to_upsert.push(("db_path".to_string(), v.clone()));
+        }
+        if let Some(ref v) = config.settings.git_path {
+            settings_to_upsert.push(("git_path".to_string(), v.clone()));
+        }
+        if let Some(ref v) = config.settings.language {
+            settings_to_upsert.push(("language".to_string(), v.clone()));
+        }
+        if let Some(ref v) = config.settings.font_size {
+            settings_to_upsert.push(("font_size".to_string(), v.clone()));
+        }
+        if let Some(ref v) = config.settings.wizard_completed {
+            settings_to_upsert.push(("wizard_completed".to_string(), v.clone()));
+        }
+        if let Some(v) = config.settings.listen_port {
+            settings_to_upsert.push(("listen_port".to_string(), v.to_string()));
+        }
+        if let Some(v) = config.settings.auto_start {
+            settings_to_upsert.push(("auto_start".to_string(), v.to_string()));
+        }
+        if let Some(ref v) = config.llm.api_key {
+            settings_to_upsert.push(("llm_api_key".to_string(), v.clone()));
+        }
+        if let Some(ref v) = config.llm.model {
+            settings_to_upsert.push(("llm_model".to_string(), v.clone()));
+        }
+        if let Some(ref v) = config.llm.endpoint {
+            settings_to_upsert.push(("llm_endpoint".to_string(), v.clone()));
+        }
+        if let Some(ref v) = config.llm.api_format {
+            settings_to_upsert.push(("llm_api_format".to_string(), v.clone()));
+        }
+
+        let keys: Vec<String> = settings_to_upsert.iter().map(|(k, _)| k.clone()).collect();
+        setting::Entity::delete_many()
+            .filter(setting::Column::Key.is_in(keys))
+            .exec(conn)
+            .await?;
+
+        let active_models: Vec<setting::ActiveModel> = settings_to_upsert
+            .into_iter()
+            .map(|(k, v)| setting::ActiveModel {
+                key: Set(k),
+                value: Set(v),
+                updated_at: Set(now.clone()),
+            })
+            .collect();
+        setting::Entity::insert_many(active_models)
+            .exec(conn)
+            .await?;
+
+        Ok(())
+    }
 }
 
 #[async_trait]
@@ -189,170 +352,15 @@ impl ConfigRepository for ConfigRepo {
     }
 
     async fn import_config(&self, config: &Config) -> Result<(), DbError> {
-        sync_item::Entity::delete_many().exec(&self.db).await?;
-        folder_group::Entity::delete_many().exec(&self.db).await?;
-        root_directory::Entity::delete_many().exec(&self.db).await?;
+        Self::do_import(&self.db, config).await
+    }
 
-        for root in &config.root_directories {
-            let active = root_directory::ActiveModel {
-                id: Set(root.id.clone()),
-                path: Set(root.path.clone()),
-                created_at: Set(chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string()),
-            };
-            root_directory::Entity::insert(active)
-                .exec(&self.db)
-                .await?;
-        }
-
-        for fg in &config.folder_groups {
-            let id = uuid::Uuid::new_v4().to_string();
-            let active = folder_group::ActiveModel {
-                id: Set(id),
-                root_id: Set(fg.root_id.clone()),
-                path: Set(fg.path.clone()),
-                created_at: Set(chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string()),
-            };
-            folder_group::Entity::insert(active).exec(&self.db).await?;
-        }
-
-        for item in &config.items {
-            let id = uuid::Uuid::new_v4().to_string();
-            let excludes = serde_json::to_string(&item.exclude_patterns).unwrap_or_default();
-            let release_filter = item
-                .release_filter
-                .as_ref()
-                .map(|f| serde_json::to_string(f).unwrap_or_default());
-            let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
-
-            let active = sync_item::ActiveModel {
-                id: Set(id.clone()),
-                source_url: Set(item.source_url.clone()),
-                repo_url: Set(item.repo_url.clone()),
-                branch: Set(item.branch.clone()),
-                source_path: Set(item.source_path.clone()),
-                item_type: Set(item.item_type.clone()),
-                mirror: Set(item.mirror),
-                proxy: Set(item.proxy.clone()),
-                exclude_patterns: Set(excludes),
-                release_filter: Set(release_filter),
-                last_status: Set(None),
-                last_synced_at: Set(None),
-                last_commit: Set(None),
-                dock_id: Set(None),
-                repo_id: Set(None),
-                local_path_override: Set(None),
-                sync_frequency: Set(None),
-                updated_at: Set(None),
-                current_state: Set("idle".to_string()),
-                created_at: Set(now),
-                dirty: Set(false),
-                dirty_old_path: Set(None),
-                storage_size: Set(0),
-                paused: Set(false),
-                priority: Set(0),
-                last_commit_date: Set(None),
-                latest_release_date: Set(None),
-            };
-            sync_item::Entity::insert(active).exec(&self.db).await?;
-
-            for dest in &item.destinations {
-                let dest_id = uuid::Uuid::new_v4().to_string();
-                let dest_active = destination::ActiveModel {
-                    id: Set(dest_id),
-                    item_id: Set(id.clone()),
-                    root_id: Set(dest.root_id.clone()),
-                    folder_group: Set(dest.folder_group.clone()),
-                    destination_name: Set(dest.destination_name.clone()),
-                    mode: Set(dest.mode.clone()),
-                    created_at: Set(chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string()),
-                };
-                destination::Entity::insert(dest_active)
-                    .exec(&self.db)
-                    .await?;
-            }
-        }
-
-        let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
-        let mut settings_to_upsert: Vec<(String, String)> = vec![(
-            "cache_ttl_days".to_string(),
-            config.settings.cache_ttl_days.to_string(),
-        )];
-        settings_to_upsert.push((
-            "pause_timeout_hours".to_string(),
-            config.settings.pause_timeout_hours.to_string(),
-        ));
-        settings_to_upsert.push((
-            "log_retention_days".to_string(),
-            config.settings.log_retention_days.to_string(),
-        ));
-        settings_to_upsert.push((
-            "log_retention_count".to_string(),
-            config.settings.log_retention_count.to_string(),
-        ));
-        settings_to_upsert.push((
-            "log_auto_cleanup_interval".to_string(),
-            config.settings.log_auto_cleanup_interval.to_string(),
-        ));
-
-        if let Some(ref v) = config.settings.theme {
-            settings_to_upsert.push(("theme".to_string(), v.clone()));
-        }
-        if let Some(ref v) = config.settings.default_proxy {
-            settings_to_upsert.push(("default_proxy".to_string(), v.clone()));
-        }
-        if let Some(ref v) = config.settings.db_path {
-            settings_to_upsert.push(("db_path".to_string(), v.clone()));
-        }
-        if let Some(ref v) = config.settings.git_path {
-            settings_to_upsert.push(("git_path".to_string(), v.clone()));
-        }
-        if let Some(ref v) = config.settings.language {
-            settings_to_upsert.push(("language".to_string(), v.clone()));
-        }
-        if let Some(ref v) = config.settings.font_size {
-            settings_to_upsert.push(("font_size".to_string(), v.clone()));
-        }
-        if let Some(ref v) = config.settings.wizard_completed {
-            settings_to_upsert.push(("wizard_completed".to_string(), v.clone()));
-        }
-        if let Some(v) = config.settings.listen_port {
-            settings_to_upsert.push(("listen_port".to_string(), v.to_string()));
-        }
-        if let Some(v) = config.settings.auto_start {
-            settings_to_upsert.push(("auto_start".to_string(), v.to_string()));
-        }
-        if let Some(ref v) = config.llm.api_key {
-            settings_to_upsert.push(("llm_api_key".to_string(), v.clone()));
-        }
-        if let Some(ref v) = config.llm.model {
-            settings_to_upsert.push(("llm_model".to_string(), v.clone()));
-        }
-        if let Some(ref v) = config.llm.endpoint {
-            settings_to_upsert.push(("llm_endpoint".to_string(), v.clone()));
-        }
-        if let Some(ref v) = config.llm.api_format {
-            settings_to_upsert.push(("llm_api_format".to_string(), v.clone()));
-        }
-
-        let keys: Vec<String> = settings_to_upsert.iter().map(|(k, _)| k.clone()).collect();
-        setting::Entity::delete_many()
-            .filter(setting::Column::Key.is_in(keys))
-            .exec(&self.db)
-            .await?;
-
-        let active_models: Vec<setting::ActiveModel> = settings_to_upsert
-            .into_iter()
-            .map(|(k, v)| setting::ActiveModel {
-                key: Set(k),
-                value: Set(v),
-                updated_at: Set(now.clone()),
-            })
-            .collect();
-        setting::Entity::insert_many(active_models)
-            .exec(&self.db)
-            .await?;
-
-        Ok(())
+    async fn import_config_in_transaction(
+        &self,
+        config: &Config,
+        txn: &sea_orm::DatabaseTransaction,
+    ) -> Result<(), DbError> {
+        Self::do_import(txn, config).await
     }
 
     async fn create_root_directory(&self, path: &str) -> Result<RootDirectory, DbError> {
