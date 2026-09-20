@@ -59,12 +59,12 @@ impl StorageStatsCacheRepository for StorageStatsCacheRepo {
     async fn upsert(&self, cache: StorageStatsCache) -> Result<(), DbError> {
         let stmt = Statement::from_sql_and_values(
             DatabaseBackend::Sqlite,
-            r#"UPDATE storage_stats_cache SET
-            cache_size = ?, program_data_size = ?, source_size = ?, release_size = ?,
-            sync_items_size = ?, dock_path_size = ?, total_docks = ?, total_repos = ?,
-            total_sync_items = ?, disk_total_bytes = ?, disk_used_bytes = ?,
-            disk_available_bytes = ?, data_dir_path = ?, cache_dir_path = ?, collected_at = ?
-            WHERE id = 1"#,
+            r#"INSERT OR REPLACE INTO storage_stats_cache
+            (id, cache_size, program_data_size, source_size, release_size,
+            sync_items_size, dock_path_size, total_docks, total_repos,
+            total_sync_items, disk_total_bytes, disk_used_bytes,
+            disk_available_bytes, data_dir_path, cache_dir_path, collected_at)
+            VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"#,
             [
                 Value::BigInt(Some(cache.cache_size)),
                 Value::BigInt(Some(cache.program_data_size)),
