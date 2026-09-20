@@ -377,5 +377,6 @@ pub fn config_to_settings(config: &Config) -> Settings {
         notif_auth_events: Some(true),
         notif_email_digest: Some(false),
         scheduler_interval_secs: None,
+        anomaly_threshold_percent: 10.0,
     }
 }

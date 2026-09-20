@@ -1,0 +1,149 @@
+schema: comet.native.v4
+name: dashboard-backend-pipeline
+language: en
+phase: shape
+status: await-user
+state_version: 12
+brief: brief.md
+shape_confirmation_hash: 0d7e23e6e49320b58f499d32bb8b6af7d0d3926c911cc7ad2991706bdf57b7a5
+spec_changes:
+  - capability: dashboard-backend-pipeline
+    operation: create
+    source: specs/dashboard-backend-pipeline/spec.md
+workspace:
+  isolation: worktree
+  change_branch: comet/dashboard-backend-pipeline
+  target_branch: main
+  finish: null
+loop:
+  stage: await-user
+  goal_cycle: 2
+  iteration: 0
+  attempt: 0
+  retry_epoch: 0
+  failed_iteration_count: 0
+  no_progress_count: 0
+  execution_failure_count: 0
+  previous_unresolved_ids: []
+  next_action: confirm-shape
+acceptance:
+  - id: A1
+    source: specs/dashboard-backend-pipeline/spec.md
+    text: "Trend API returns correct total_size When the trend API is called with
+      `GET /api/storage/trend?days=30`: - Each
+      `StorageTrendPoint.total_dock_path_size` equals the on-disk scan of dock
+      root directories for that date - `total_sync_items_size` is reported
+      separately - `total_size` (used for growth_rate calculation) =
+      `dock_path_size` only - `growth_rate` is normalized by days between
+      snapshots (up to 7-day gaps) - `anomaly` and `anomaly_type` use the
+      configured threshold"
+    result: pending
+    reason: null
+  - id: A2
+    source: specs/dashboard-backend-pipeline/spec.md
+    text: "Dashboard summary uses SQL counts When the dashboard summary API is
+      called with `GET /api/dashboard/summary`: - Status counts come from single
+      aggregate SQL with CASE WHEN - No `list_all()` call is made -
+      `item_id_to_repo_id` mapping built via batch WHERE IN query - Response
+      includes `sync_success_rate`, `avg_sync_duration_secs`, `sync_frequency`"
+    result: pending
+    reason: null
+  - id: A3
+    source: specs/dashboard-backend-pipeline/spec.md
+    text: 'Fresh install cache works When the `storage_stats_cache` row with id=1 is
+      missing: - `collect_stats_cache` calls `upsert()` with INSERT OR REPLACE -
+      `get_latest()` returns the cached data (not `None`) -
+      `get_storage_overview()` returns `data_source: "snapshot"` with real
+      values'
+    result: pending
+    reason: null
+  - id: A4
+    source: specs/dashboard-backend-pipeline/spec.md
+    text: "Startup snapshot compensation When the server starts and today's global
+      snapshot is missing: - After 30-second delay, re-computes today's date -
+      Calls `has_snapshot_for_date(today)` - If false, collects a snapshot
+      immediately - Trend data has no gap for today"
+    result: pending
+    reason: null
+  - id: A5
+    source: specs/dashboard-backend-pipeline/spec.md
+    text: "Walkdir errors are tracked When `count_files_and_size_unbounded`
+      encounters permission-denied directories: - Error count is incremented -
+      Warning is logged with path and error message - File count and size
+      reflect only accessible files - Caller receives `(file_count, total_size,
+      error_count)`"
+    result: pending
+    reason: null
+  - id: A6
+    source: specs/dashboard-backend-pipeline/spec.md
+    text: "Storage size refresh during snapshot During daily snapshot collection: -
+      Each sync_item's destination path is scanned - Orphan items (Dock/Repo
+      deleted) are skipped - `storage_size` column is updated with fresh on-disk
+      size - Total refresh time is logged"
+    result: pending
+    reason: null
+  - id: A7
+    source: specs/dashboard-backend-pipeline/spec.md
+    text: "Days until full calculation When storage overview is called: - Queries
+      last 7 days of trend data - If >=2 data points: computes daily_avg_growth
+      = (last - first) / days - If avg_growth > 0 and available > 0: returns
+      min(available / avg_growth, 36500) - Otherwise: returns None"
+    result: pending
+    reason: null
+builder_handoff: null
+blockers: []
+verification: null
+history:
+  - goal_cycle: 1
+    iteration: 1
+    attempt: 1
+    outcome: fail
+    unresolved_ids:
+      - A5
+    summary:
+      text: "6 of 7 acceptance criteria passed. A5 failed: walkdir error logging
+        missing in count_files_and_size_unbounded and count_files_and_size.
+        Error count is incremented but no tracing::warn! call with path and
+        error message. Two additional risks found: sync_frequency denominator
+        deviation and collect_stats_cache fallback value."
+      truncated: false
+    completed_at: 2026-09-20T04:29:59.872Z
+  - goal_cycle: 1
+    iteration: 2
+    attempt: 1
+    outcome: pass
+    unresolved_ids: []
+    summary:
+      text: All 7 acceptance criteria passed. A5 previously failed (missing walkdir
+        error logging) is now fixed with tracing::warn! calls in both
+        count_files_and_size_unbounded and count_files_and_size. All other 6
+        criteria continue to pass from iteration 1.
+      truncated: false
+    completed_at: 2026-09-20T04:41:28.069Z
+  - goal_cycle: 1
+    iteration: 2
+    attempt: 1
+    outcome: recovery
+    unresolved_ids: []
+    summary:
+      text: "Implementation incomplete: 1A-11 (growth rate normalization), 1B-1
+        (sync_success_rate), 1B-2 (days_until_full), 1B-3
+        (avg_sync_duration/sync_frequency) were in the brief but not
+        implemented. Need to revert to Shape to re-confirm requirements, then
+        implement in Build."
+      truncated: false
+    completed_at: 2026-09-20T06:52:55.536Z
+history_overflow:
+  dropped_entries: 0
+  first_dropped_at: null
+  last_dropped_at: null
+  outcome_counts:
+    pass: 0
+    fail: 0
+    blocked: 0
+    execution-error: 0
+    recovery: 0
+verification_result: pending
+verification_report: null
+archived: false
+created_at: 2026-09-20T02:41:39.799Z

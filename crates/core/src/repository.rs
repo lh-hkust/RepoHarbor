@@ -72,7 +72,14 @@ pub trait SyncItemRepository: Send + Sync {
         commit: Option<&str>,
         storage_size: Option<i64>,
     ) -> Result<(), DbError>;
+    async fn update_storage_size(&self, id: &str, size: i64) -> Result<(), DbError>;
     async fn list_all(&self) -> Result<Vec<SyncItem>, DbError>;
+    async fn count_by_status(&self) -> Result<StatusCounts, DbError>;
+    async fn sum_storage_size(&self) -> Result<i64, DbError>;
+    async fn get_repo_id_map_for_items(
+        &self,
+        ids: &[String],
+    ) -> Result<HashMap<String, String>, DbError>;
     async fn list_with_frequency(&self) -> Result<Vec<SyncItem>, DbError>;
     async fn update_current_state(&self, id: &str, state: &str) -> Result<(), DbError>;
     async fn mark_dirty(&self, id: &str, old_path: Option<String>) -> Result<(), DbError>;
@@ -151,6 +158,9 @@ pub trait SyncTaskRepository: Send + Sync {
     async fn count_by_dock(&self, dock_id: &str) -> Result<i64, DbError>;
     async fn list_recent(&self, limit: u64) -> Result<Vec<SyncTask>, DbError>;
     async fn get_by_id(&self, task_id: &str) -> Result<Option<SyncTask>, DbError>;
+    async fn avg_duration_since(&self, days: u32) -> Result<Option<f64>, DbError>;
+    async fn count_tasks_since(&self, days: u32) -> Result<i64, DbError>;
+    async fn days_since_first_task(&self) -> Result<Option<i64>, DbError>;
 }
 
 #[async_trait]
@@ -200,6 +210,7 @@ pub trait StorageSnapshotRepository: Send + Sync {
     ) -> Result<Vec<StorageSnapshot>, DbError>;
     async fn delete_before_date(&self, date: &str) -> Result<u64, DbError>;
     async fn has_any_snapshot(&self) -> Result<bool, DbError>;
+    async fn has_snapshot_for_date(&self, date: &str) -> Result<bool, DbError>;
 }
 
 #[async_trait]
