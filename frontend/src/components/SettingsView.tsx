@@ -1327,13 +1327,13 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   </Select>
                 </FormField>
                 <FormField label={t('logFilePath')}>
-                  <TextField size="small" placeholder="" value="" disabled />
+                  <TextField size="small" placeholder="/var/log/repoharbor" value={settings.log_file_path || ''} onChange={e => setSettings({ ...settings, log_file_path: e.target.value })} />
                 </FormField>
                 <FormField label={t('logRotationSize')}>
-                  <TextField size="small" type="number" placeholder="" value="" disabled />
+                  <TextField size="small" type="number" inputProps={{ min: 1, max: 1024 }} value={settings.log_rotation_size_mb ?? 10} onChange={e => setSettings({ ...settings, log_rotation_size_mb: Number(e.target.value) })} />
                 </FormField>
                 <FormField label={t('logRotationCount')}>
-                  <TextField size="small" type="number" placeholder="" value="" disabled />
+                  <TextField size="small" type="number" inputProps={{ min: 1, max: 100 }} value={settings.log_rotation_count ?? 5} onChange={e => setSettings({ ...settings, log_rotation_count: Number(e.target.value) })} />
                 </FormField>
               </Box>
             </Box>
