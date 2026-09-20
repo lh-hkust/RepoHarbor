@@ -554,7 +554,13 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         llm_endpoint: settings.llm_endpoint,
         llm_model: settings.llm_model,
         llm_api_key: settings.llm_api_key,
-      });
+        log_level: settings.log_level,
+        log_file_path: settings.log_file_path,
+        log_rotation_size_mb: settings.log_rotation_size_mb,
+        log_rotation_count: settings.log_rotation_count,
+        webhook_url: settings.webhook_url,
+        webhook_payload_template: settings.webhook_payload_template,
+      } as any);
       await refresh();
       onToast({ message: t('settingsSaved'), type: 'success' });
     } catch (e) {
@@ -1342,10 +1348,10 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('webhookUrl')}</Typography>
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600 }}>
                 <FormField label={t('webhookConfigured')}>
-                  <TextField size="small" placeholder="" value="" disabled />
+                  <TextField size="small" placeholder={settings.webhook_configured ? 'https://••••••••' : 'https://example.com/webhook'} value={settings.webhook_url || ''} onChange={e => setSettings({ ...settings, webhook_url: e.target.value })} />
                 </FormField>
                 <FormField label={t('webhookPayloadTemplate')}>
-                  <TextField size="small" placeholder="" value="" disabled />
+                  <TextField size="small" placeholder='{"event_type":"{event_type}","timestamp":"{timestamp}","data":{data}}' value={settings.webhook_payload_template || ''} onChange={e => setSettings({ ...settings, webhook_payload_template: e.target.value })} />
                 </FormField>
               </Box>
             </Box>
@@ -1360,7 +1366,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 </Button>
               </Box>
               <Box sx={{ display: 'flex', gap: 1, mt: 2 }}>
-                <Button variant="contained" onClick={handleAdvancedSave} disabled>{savingLLM ? t('saving') : t('save')}</Button>
+                <Button variant="contained" onClick={handleAdvancedSave} disabled={savingLLM}>{savingLLM ? t('saving') : t('save')}</Button>
               </Box>
             </Box>
 
