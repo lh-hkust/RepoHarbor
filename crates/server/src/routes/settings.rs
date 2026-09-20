@@ -473,9 +473,20 @@ pub async fn update_settings(
     }
     match body.webhook_url {
         Some(Some(v)) => {
-            state.settings_repo.set("webhook_url", &v).await?;
+            crate::webhook::validate_webhook_url(&v)
+                .map_err(|e| ApiError::BadRequest(format!("Invalid webhook URL: {}", e)))?;
+            if let Err(e) = keyring::store_credential("webhook_url", &v) {
+                tracing::warn!(
+                    "Failed to store webhook_url in keyring: {}, falling back to database",
+                    e
+                );
+                state.settings_repo.set("webhook_url", &v).await?;
+            } else {
+                state.settings_repo.set("webhook_url", &v).await?;
+            }
         }
         Some(None) => {
+            let _ = keyring::delete_credential("webhook_url");
             state.settings_repo.delete("webhook_url").await?;
         }
         None => {}

@@ -97,6 +97,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     repoharbor_server::scheduler_loop::cleanup_orphaned_tasks(&state).await;
     repoharbor_server::platform_fixup::fixup_platforms(&state).await;
 
+    let webhook_dispatcher =
+        repoharbor_server::webhook::WebhookDispatcher::new(state.settings.clone());
+    webhook_dispatcher.start(&state.event_broadcaster);
+
     #[cfg(not(feature = "headless"))]
     let icon_dir = std::env::current_exe()?
         .parent()
