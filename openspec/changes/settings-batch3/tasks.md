@@ -24,9 +24,9 @@
 
 ## 4. 日志文件路径与轮转配置（D3）
 
-- [ ] 4.1 在 `SettingsView.tsx` 的 `advanced` 标签页中添加 `log_file_path` 文本输入框、`log_rotation_size_mb` 数字输入框和 `log_rotation_count` 数字输入框，验证三个输入框渲染正确且值在保存后持久化 <!-- comet-task:97578bb1-855d-4feb-87cb-4c5e56dd8273 -->
-- [ ] 4.2 在 `settings.rs` 中实现 `log_file_path`、`log_rotation_size_mb`、`log_rotation_count` 的持久化存储与读取，验证 PUT /api/settings 保存后 GET /api/settings 返回正确值 <!-- comet-task:8a5b01c9-cc7b-4da9-80f0-c67e9f18c7db -->
-- [ ] 4.3 确保本批次仅提供 UI 和 API 入口，不实现 tracing-appender 底层集成（由 `file-logging` 变更负责），验证 Cargo.toml 中 tracing-appender 依赖不由本批次添加 <!-- comet-task:e17c0d58-9a2f-434e-a0b7-04e3293fabbe -->
+- [x] 4.1 在 `SettingsView.tsx` 的 `advanced` 标签页中添加 `log_file_path` 文本输入框、`log_rotation_size_mb` 数字输入框和 `log_rotation_count` 数字输入框，验证三个输入框渲染正确且值在保存后持久化 <!-- comet-task:97578bb1-855d-4feb-87cb-4c5e56dd8273 -->
+- [x] 4.2 在 `settings.rs` 中实现 `log_file_path`、`log_rotation_size_mb`、`log_rotation_count` 的持久化存储与读取，验证 PUT /api/settings 保存后 GET /api/settings 返回正确值 <!-- comet-task:8a5b01c9-cc7b-4da9-80f0-c67e9f18c7db -->
+- [x] 4.3 确保本批次仅提供 UI 和 API 入口，不实现 tracing-appender 底层集成（由 `file-logging` 变更负责），验证 Cargo.toml 中 tracing-appender 依赖不由本批次添加 <!-- comet-task:e17c0d58-9a2f-434e-a0b7-04e3293fabbe -->
 
 ## 5. Webhook 推送模块（F6 / D4）
 
