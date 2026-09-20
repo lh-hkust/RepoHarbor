@@ -1,0 +1,163 @@
+schema: comet.native.v4
+name: dashboard-overview-fix
+language: zh-CN
+phase: shape
+status: await-user
+state_version: 2
+brief: brief.md
+shape_confirmation_hash: 6bef3f90e8b9d17674d354ec6a42d99375174f79f17d7496ddda2ea9fe199ffc
+spec_changes:
+  - capability: dashboard-overview-fix
+    operation: create
+    source: specs/dashboard-overview-fix/spec.md
+workspace:
+  isolation: worktree
+  change_branch: comet/dashboard-overview-fix
+  target_branch: main
+  finish: null
+loop:
+  stage: await-user
+  goal_cycle: 1
+  iteration: 0
+  attempt: 0
+  retry_epoch: 0
+  failed_iteration_count: 0
+  no_progress_count: 0
+  execution_failure_count: 0
+  previous_unresolved_ids: []
+  next_action: confirm-shape
+acceptance:
+  - id: A1
+    source: brief.md
+    text: "A1: Donut 图显示真实磁盘使用（来自 `api.getDiskUsage()`），中心显示百分比，有 Tooltip
+      和图例，颜色使用主题色"
+    result: pending
+    reason: null
+  - id: A2
+    source: brief.md
+    text: "A2: 刷新按钮点击时显示 `CircularProgress` 并禁用，完成后恢复"
+    result: pending
+    reason: null
+  - id: A3
+    source: brief.md
+    text: 'A3: 刷新按钮旁显示"上次更新: X 秒前"时间戳，每 15 秒自动更新显示'
+    result: pending
+    reason: null
+  - id: A4
+    source: brief.md
+    text: 'A4: 从后台标签页切回时，页面顶部短暂显示"正在刷新…"横幅'
+    result: pending
+    reason: null
+  - id: A5
+    source: brief.md
+    text: "A5: 调度器开关失败时显示错误 Toast，开关状态回滚到原始位置"
+    result: pending
+    reason: null
+  - id: A6
+    source: brief.md
+    text: 'A6: "重试失败"按钮文本改为"查看失败任务"（或等效的导航语义）'
+    result: pending
+    reason: null
+  - id: A7
+    source: brief.md
+    text: "A7: 健康状态 good 时为同行卡片；warning/critical 时为全宽 Alert 横幅，置于状态卡行上方"
+    result: pending
+    reason: null
+  - id: A8
+    source: brief.md
+    text: "A8: 存储摘要出现在最近任务之前"
+    result: pending
+    reason: null
+  - id: A9
+    source: brief.md
+    text: "A9: DashboardView 接收并使用 `onToast` 回调，App.tsx 传入 `addToast`"
+    result: pending
+    reason: null
+  - id: A10
+    source: brief.md
+    text: "A10: 健康评估纳入磁盘占用（>90% critical, >75% warning），Tooltip 列出所有贡献因素"
+    result: pending
+    reason: null
+  - id: A11
+    source: brief.md
+    text: 'A11: 最近任务默认显示 5 条，底部有"查看全部"链接'
+    result: pending
+    reason: null
+  - id: A12
+    source: brief.md
+    text: "A12: 最近任务列表移除去重逻辑，显示全部返回的任务"
+    result: pending
+    reason: null
+  - id: A13
+    source: brief.md
+    text: 'A13: 状态卡标签包含名词（如"失败同步数"而非"失败"）'
+    result: pending
+    reason: null
+  - id: A14
+    source: brief.md
+    text: 'A14: 任务状态字符串通过 i18n 映射显示（如"成功"而非"success"）'
+    result: pending
+    reason: null
+  - id: A15
+    source: brief.md
+    text: "A15: 全新安装（total=0）时显示空状态组件（图标 + 描述 + 引导按钮）"
+    result: pending
+    reason: null
+  - id: A16
+    source: brief.md
+    text: "A16: 最近任务列表项之间有分割线"
+    result: pending
+    reason: null
+  - id: A17
+    source: brief.md
+    text: "A17: 状态卡每张都有对应图标（ErrorIcon/CheckCircleIcon 等）"
+    result: pending
+    reason: null
+  - id: A18
+    source: brief.md
+    text: "A18: 平台标签使用 minWidth 60 + maxWidth 120 + ellipsis + Tooltip"
+    result: pending
+    reason: null
+  - id: A19
+    source: brief.md
+    text: "A19: 任务列表项支持键盘 Tab 导航和 Enter 激活"
+    result: pending
+    reason: null
+  - id: A20
+    source: brief.md
+    text: "A20: 收到 SSE sync_completed/sync_failed 事件时自动刷新概览数据"
+    result: pending
+    reason: null
+  - id: A21
+    source: brief.md
+    text: "A21: 存储摘要卡显示 7 天趋势 sparkline 和增长量"
+    result: pending
+    reason: null
+  - id: A22
+    source: brief.md
+    text: 'A22: 存储摘要卡显示同步成功率（success/total*100，total=0 时显示"—"）'
+    result: pending
+    reason: null
+  - id: A23
+    source: brief.md
+    text: "A23: 存储摘要卡显示预计满盘天数（<30 天警告色），数据不可计算时隐藏"
+    result: pending
+    reason: null
+builder_handoff: null
+blockers: []
+verification: null
+history: []
+history_overflow:
+  dropped_entries: 0
+  first_dropped_at: null
+  last_dropped_at: null
+  outcome_counts:
+    pass: 0
+    fail: 0
+    blocked: 0
+    execution-error: 0
+    recovery: 0
+verification_result: pending
+verification_report: null
+archived: false
+created_at: 2026-09-20T06:34:02.733Z
