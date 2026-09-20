@@ -106,7 +106,7 @@ describe('SettingsView', () => {
   it('renders all tab labels', async () => {
     renderWithTheme(<SettingsView onToast={vi.fn()} />);
     await waitFor(() => expect(screen.getByText('settingsTabGeneral')).toBeInTheDocument());
-    expect(screen.getByText('settingsTabSync')).toBeInTheDocument();
+    expect(screen.getByText('settingsSync')).toBeInTheDocument();
     expect(screen.getByText('settingsTabDocks')).toBeInTheDocument();
     expect(screen.getByText('settingsTabAdvanced')).toBeInTheDocument();
   });
