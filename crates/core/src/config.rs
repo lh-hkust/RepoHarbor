@@ -467,5 +467,11 @@ pub fn config_to_settings(config: &Config) -> Settings {
         notif_auth_events: config.settings.notif_auth_events,
         notif_email_digest: config.settings.notif_email_digest,
         scheduler_interval_secs: config.settings.scheduler_interval_secs,
+        log_level: None,
+        log_file_path: None,
+        log_rotation_size_mb: None,
+        log_rotation_count: None,
+        webhook_url: None,
+        webhook_payload_template: None,
     }
 }
