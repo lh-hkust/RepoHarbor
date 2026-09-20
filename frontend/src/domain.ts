@@ -173,6 +173,9 @@ export interface Settings {
   notif_auth_events?: boolean;
   notif_email_digest?: boolean;
   log_level?: string;
+  log_file_path?: string | null;
+  log_rotation_size_mb?: number;
+  log_rotation_count?: number;
 }
 export type ChangeKind = 'Add' | 'Modify' | 'Delete'
 export interface PreviewChange { path: string; kind: ChangeKind }
