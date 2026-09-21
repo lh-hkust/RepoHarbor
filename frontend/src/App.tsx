@@ -1,10 +1,13 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
-import { Box, Dialog, DialogTitle, DialogContent, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Typography, IconButton } from '@mui/material';
+import { DndContext, DragOverlay, PointerSensor, useSensor, useSensors, closestCenter } from '@dnd-kit/core';
+import type { DragStartEvent, DragEndEvent } from '@dnd-kit/core';
+import { Box, Dialog, DialogTitle, DialogContent, DialogActions, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Typography, IconButton, Snackbar, Alert, Button, useMediaQuery, useTheme, Chip, RadioGroup, Radio, FormControlLabel } from '@mui/material';
 import { Close } from '@mui/icons-material';
 import { useConfig } from './context/ConfigContext';
 import { NotificationProvider } from './context/NotificationContext';
 import { Sidebar } from './components/Sidebar';
+import { DockBar } from './components/DockBar';
 import { RepositoryView } from './components/RepositoryView';
 import { SyncItemManagementView } from './components/SyncItemManagementView';
 import { DockCenterView } from './components/DockCenterView';
@@ -12,14 +15,28 @@ import { TaskHistoryView } from './components/TaskHistoryView';
 import { SettingsView } from './components/SettingsView';
 import { DashboardView } from './components/DashboardView';
 import { StorageStatsView } from './components/StorageStatsView';
+import { DockListView } from './components/DockListView';
 import { SetupWizard } from './components/SetupWizard';
 import { ToastQueue } from './components/Toast';
 import type { ToastItem, ToastType } from './components/Toast';
 import { useKeyboardShortcuts } from './hooks';
 import { ConnectionBanner } from './components/ConnectionBanner';
 import { useNotifications } from './context/NotificationContext';
+import { api, ApiRequestError } from './api';
+import { logger } from './utils/logger';
+import { formatSize } from './utils/format';
 
 export type ToastFn = (t: { message: string; type: ToastType; action?: { label: string; route?: string } }) => void;
+
+type ActiveDragData = {
+  type: 'repo' | 'dock';
+  repoId?: string;
+  repoName?: string;
+  platform?: string;
+  dockId?: string;
+  dockName?: string;
+  dockSize?: number;
+} | null;
 
 function ShortcutsHelpDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useConfig();
@@ -30,6 +47,7 @@ function ShortcutsHelpDialog({ open, onClose }: { open: boolean; onClose: () => 
     { keys: 'g i', description: t('appShortcutSyncItems') },
     { keys: 'g t', description: t('appShortcutTasks') },
     { keys: 'g c', description: t('appShortcutSettings') },
+    { keys: 'g k', description: t('appShortcutDocks') },
     { keys: '?', description: t('appShortcutHelp') },
     { keys: 'Esc', description: t('appShortcutCloseDialogs') },
   ];
@@ -52,7 +70,7 @@ function ShortcutsHelpDialog({ open, onClose }: { open: boolean; onClose: () => 
               {shortcuts.map(row => (
                 <TableRow key={row.keys}>
                   <TableCell>
-                    <Typography component="kbd" sx={{ fontFamily: 'monospace', fontWeight: 600, bgcolor: 'custom.surface2', px: 1, borderRadius: 0.5 }}>
+                    <Typography component="kbd" sx={(theme) => ({ ...theme.typography.fontMono, fontWeight: 600, bgcolor: 'custom.surface2', px: 1, borderRadius: 0.5 })}>
                       {row.keys}
                     </Typography>
                   </TableCell>
@@ -68,16 +86,91 @@ function ShortcutsHelpDialog({ open, onClose }: { open: boolean; onClose: () => 
 }
 
 function AppInner() {
-  const { settings, docks, refresh } = useConfig();
+  const theme = useTheme();
+  const { settings, docks, refresh, t, useDockBar, setUseDockBar, dockBarPromptShown, setDockBarPromptShown } = useConfig();
   const navigate = useNavigate();
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [showWizard, setShowWizard] = useState(false);
   const [showShortcutsHelp, setShowShortcutsHelp] = useState(false);
+  const [activeDragItem, setActiveDragItem] = useState<ActiveDragData>(null);
+  const [conflictMoveData, setConflictMoveData] = useState<{ itemId: string; dockId: string; dockName: string } | null>(null);
+  const [conflictMoveMode, setConflictMoveMode] = useState<'item-only' | 'with-files' | 'skip' | 'overwrite'>('item-only');
   const toastId = useRef(0);
+  const isLargeScreen = useMediaQuery(theme.breakpoints.up('lg'));
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
+  );
 
   useKeyboardShortcuts(navigate);
 
-  const { connectionState } = useNotifications();
+  const { connectionState, pollingFailed } = useNotifications();
+
+  const showDockBarPrompt = isLargeScreen && !useDockBar && !dockBarPromptShown && docks.length > 0;
+
+  const handleDragStart = useCallback((event: DragStartEvent) => {
+    setActiveDragItem(event.active.data.current as ActiveDragData);
+  }, []);
+
+  const handleDragEnd = useCallback(async (event: DragEndEvent) => {
+    setActiveDragItem(null);
+    const { active, over } = event;
+    if (!over) return;
+    const activeData = active.data.current as ActiveDragData;
+    const overData = over.data.current as ActiveDragData;
+    if (activeData?.type === 'repo' && overData?.type === 'dock') {
+      const repoId = activeData.repoId!;
+      const dockId = overData.dockId!;
+      const dockName = docks.find(d => d.id === dockId)?.name ?? dockId;
+      try {
+        const allItems = await api.listSyncItems({ repo_id: repoId });
+        const itemsToMove = allItems.filter(item => item.dock_id !== dockId);
+        for (const item of itemsToMove) {
+          await api.moveSyncItem(item.id, dockId, false);
+        }
+        await refresh();
+        window.dispatchEvent(new CustomEvent('repoharbor-toast', {
+          detail: { message: t('movedItemsToast').replace('{count}', String(itemsToMove.length)).replace('{dockName}', dockName), type: 'success' },
+        }));
+      } catch (err) {
+        if (err instanceof ApiRequestError && err.errorCategory === 'conflict') {
+          const allItems = await api.listSyncItems({ repo_id: repoId }).catch(() => []);
+          const conflictItem = allItems.find(item => item.dock_id !== dockId);
+          if (conflictItem) {
+            setConflictMoveData({ itemId: conflictItem.id, dockId, dockName });
+            setConflictMoveMode('item-only');
+            return;
+          }
+        }
+        logger.error('dnd: failed to move sync items:', err);
+        window.dispatchEvent(new CustomEvent('repoharbor-toast', {
+          detail: { message: t('moveFailedToast'), type: 'error' },
+        }));
+      }
+    }
+  }, [docks, refresh, t]);
+
+  const handleConfirmConflictMove = useCallback(async () => {
+    if (!conflictMoveData) return;
+    if (conflictMoveMode === 'skip') {
+      setConflictMoveData(null);
+      return;
+    }
+    try {
+      const moveFiles = conflictMoveMode === 'with-files' || conflictMoveMode === 'overwrite';
+      await api.moveSyncItem(conflictMoveData.itemId, conflictMoveData.dockId, moveFiles);
+      await refresh();
+      window.dispatchEvent(new CustomEvent('repoharbor-toast', {
+        detail: { message: t('movedItemsToast').replace('{count}', '1').replace('{dockName}', conflictMoveData.dockName), type: 'success' },
+      }));
+    } catch (err) {
+      logger.error('dnd: failed to move sync item after conflict:', err);
+      window.dispatchEvent(new CustomEvent('repoharbor-toast', {
+        detail: { message: t('moveFailedToast'), type: 'error' },
+      }));
+    }
+    setConflictMoveData(null);
+  }, [conflictMoveData, conflictMoveMode, refresh, t]);
 
   useEffect(() => {
     const toggleHelp = () => setShowShortcutsHelp(prev => !prev);
@@ -99,6 +192,16 @@ function AppInner() {
     setToasts(prev => prev.filter(t => t.id !== id));
   }, []);
 
+  useEffect(() => {
+    const handleToast = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      const message = detail.i18n ? t(detail.message) : detail.message;
+      addToast({ message, type: detail.type });
+    };
+    window.addEventListener('repoharbor-toast', handleToast);
+    return () => window.removeEventListener('repoharbor-toast', handleToast);
+  }, [addToast, t]);
+
   const shouldShowWizard = !settings?.wizard_completed && docks.length === 0;
   useEffect(() => {
     if (shouldShowWizard && !showWizard) {
@@ -107,34 +210,129 @@ function AppInner() {
   }, [shouldShowWizard, showWizard]);
 
   return (
-    <Box sx={{ display: 'flex', height: '100vh', overflow: 'hidden' }}>
-      <ConnectionBanner state={connectionState} onRetry={() => window.location.reload()} />
-      <Sidebar />
-      <Box component="main" sx={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-        <Box sx={{ flex: 1, overflowY: 'auto' }}>
-          <Routes>
-            <Route path="/" element={<RootRedirect />} />
-            <Route path="/dashboard" element={<DashboardView />} />
-            <Route path="/repositories" element={<RepositoryView onToast={addToast} />} />
-            <Route path="/sync-items" element={<SyncItemManagementView onToast={addToast} />} />
-            <Route path="/docks/:dockId" element={<DockCenterView onToast={addToast} />} />
-            <Route path="/tasks" element={<TaskHistoryView />} />
-            <Route path="/settings" element={<SettingsView onToast={addToast} />}>
-              <Route path=":tab" element={null} />
-            </Route>
-            <Route path="/storage-stats" element={<StorageStatsView />}>
-              <Route path=":tab" element={null} />
-            </Route>
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
+    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
+      <Box sx={{ display: 'flex', height: '100vh', overflow: 'hidden' }}>
+        <ConnectionBanner state={connectionState} onRetry={() => window.location.reload()} />
+        <Sidebar hideDockList={useDockBar} />
+        <Box component="main" sx={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', ...(useDockBar && { pb: '72px' }) }}>
+          {pollingFailed && (
+            <Alert severity="warning" sx={{ borderRadius: 0 }}>
+              {t('pollingFailedBanner')}
+            </Alert>
+          )}
+          <Box sx={{ flex: 1, overflowY: 'auto' }}>
+            <Routes>
+              <Route path="/" element={<RootRedirect />} />
+              <Route path="/dashboard" element={<DashboardView />} />
+              <Route path="/repositories" element={<RepositoryView onToast={addToast} />} />
+              <Route path="/sync-items" element={<SyncItemManagementView onToast={addToast} />} />
+              <Route path="/docks" element={<DockListView />} />
+              <Route path="/docks/:dockId" element={<DockCenterView onToast={addToast} />} />
+              <Route path="/tasks" element={<TaskHistoryView />} />
+              <Route path="/settings" element={<SettingsView onToast={addToast} />}>
+                <Route path=":tab" element={null} />
+              </Route>
+              <Route path="/storage-stats" element={<StorageStatsView />}>
+                <Route path=":tab" element={null} />
+              </Route>
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </Box>
         </Box>
+        {useDockBar && (
+          <DockBar docks={docks} t={t} />
+        )}
+        <DragOverlay>
+          {activeDragItem?.type === 'repo' && (
+            <Box sx={{ p: 1.5, borderRadius: 1, bgcolor: 'background.paper', boxShadow: 3, display: 'flex', alignItems: 'center', gap: 1, maxWidth: 300 }}>
+              <Chip label={activeDragItem.platform} size="small" sx={{ bgcolor: 'action.selected', fontWeight: 500 }} />
+              <Typography variant="body2" sx={{ fontWeight: 500 }}>{activeDragItem.repoName}</Typography>
+            </Box>
+          )}
+          {activeDragItem?.type === 'dock' && (
+            <Box sx={{ p: 1.5, borderRadius: 1, bgcolor: 'background.paper', boxShadow: 3, display: 'flex', alignItems: 'center', gap: 1, maxWidth: 300 }}>
+              <Box sx={{ width: 32, height: 32, borderRadius: '30%', bgcolor: 'primary.main', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.75rem', fontWeight: 600 }}>
+                {activeDragItem.dockName?.charAt(0).toUpperCase()}
+              </Box>
+              <Box sx={{ display: 'flex', flexDirection: 'column' }}>
+                <Typography variant="body2" sx={{ fontWeight: 500 }}>{activeDragItem.dockName}</Typography>
+                {activeDragItem.dockSize !== undefined && (
+                  <Typography variant="caption" color="text.secondary">{formatSize(activeDragItem.dockSize)}</Typography>
+                )}
+              </Box>
+            </Box>
+          )}
+        </DragOverlay>
+        <Snackbar
+          open={showDockBarPrompt}
+          anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+          sx={{ bottom: useDockBar ? 72 : 24 }}
+        >
+          <Alert
+            severity="info"
+            action={
+              <>
+                <Button color="inherit" size="small" onClick={() => { setUseDockBar(true); setDockBarPromptShown(true); }}>
+                  {t('tryDockBarAction')}
+                </Button>
+                <Button color="inherit" size="small" onClick={() => setDockBarPromptShown(true)}>
+                  {t('later')}
+                </Button>
+              </>
+            }
+          >
+            {t('tryDockBarHint')}
+          </Alert>
+        </Snackbar>
+        <ToastQueue items={toasts} onDismiss={dismissToast} />
+        {showWizard && shouldShowWizard && (
+          <SetupWizard onComplete={async () => { setShowWizard(false); await refresh(); }} />
+        )}
+        <Dialog
+          open={Boolean(conflictMoveData)}
+          onClose={() => setConflictMoveData(null)}
+          maxWidth="xs"
+          fullWidth
+        >
+          <DialogTitle>{t('pathConflictMoveTitle')}</DialogTitle>
+          <DialogContent>
+            <Typography variant="body2" sx={{ mb: 2 }}>
+              {t('pathConflictMoveMessage')}
+            </Typography>
+            <RadioGroup
+              value={conflictMoveMode}
+              onChange={(e) => setConflictMoveMode(e.target.value as 'item-only' | 'with-files' | 'skip' | 'overwrite')}
+            >
+              <FormControlLabel
+                value="item-only"
+                control={<Radio size="small" />}
+                label={t('moveItemOnly')}
+              />
+              <FormControlLabel
+                value="with-files"
+                control={<Radio size="small" />}
+                label={t('moveWithFilesOption')}
+              />
+              <FormControlLabel
+                value="skip"
+                control={<Radio size="small" />}
+                label={t('skipConflicts')}
+              />
+              <FormControlLabel
+                value="overwrite"
+                control={<Radio size="small" />}
+                label={t('overwriteConflicts')}
+              />
+            </RadioGroup>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setConflictMoveData(null)}>{t('conflictMoveCancel')}</Button>
+            <Button variant="contained" onClick={handleConfirmConflictMove}>{t('conflictMoveConfirm')}</Button>
+          </DialogActions>
+        </Dialog>
+        <ShortcutsHelpDialog open={showShortcutsHelp} onClose={() => setShowShortcutsHelp(false)} />
       </Box>
-      <ToastQueue items={toasts} onDismiss={dismissToast} />
-      {showWizard && shouldShowWizard && (
-        <SetupWizard onComplete={async () => { setShowWizard(false); await refresh(); }} />
-      )}
-      <ShortcutsHelpDialog open={showShortcutsHelp} onClose={() => setShowShortcutsHelp(false)} />
-    </Box>
+    </DndContext>
   );
 }
 
@@ -144,7 +342,7 @@ function RootRedirect() {
     return <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%' }} />;
   }
   const landing = settings?.default_landing_page || 'dashboard';
-  const validPages = ['dashboard', 'repositories', 'sync-items', 'tasks', 'settings'];
+  const validPages = ['dashboard', 'repositories', 'sync-items', 'tasks', 'settings', 'docks'];
   const target = validPages.includes(landing) ? landing : 'dashboard';
   return <Navigate to={`/${target}`} replace />;
 }

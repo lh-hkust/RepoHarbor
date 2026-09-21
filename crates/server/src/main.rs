@@ -74,8 +74,8 @@ async fn wait_for_unix_signal(shutdown_flag: Arc<AtomicBool>) {
     let mut term = signal(SignalKind::terminate()).expect("SIGTERM handler");
     let mut int = signal(SignalKind::interrupt()).expect("SIGINT handler");
     tokio::select! {
-        _ = term.recv() => { tracing::info!("Received SIGTERM"); }
-        _ = int.recv() => { tracing::info!("Received SIGINT"); }
+        _ = term.recv() => { tracing::info!("received SIGTERM"); }
+        _ = int.recv() => { tracing::info!("received SIGINT"); }
     }
     shutdown_flag.store(true, Ordering::SeqCst);
 }
@@ -93,7 +93,7 @@ fn check_single_instance() -> bool {
     unsafe {
         let handle = CreateMutexW(std::ptr::null(), 1, name.as_ptr());
         if handle.is_null() {
-            tracing::error!("CreateMutexW returned null, skipping single-instance check");
+            tracing::error!("server: CreateMutexW returned null, skipping single-instance check");
             return true;
         }
         if GetLastError() == ERROR_ALREADY_EXISTS {
@@ -111,7 +111,8 @@ fn check_single_instance() -> bool {
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     std::panic::set_hook(Box::new(|panic_info| {
-        tracing::error!("PANIC: {}", panic_info);
+        let backtrace = std::backtrace::Backtrace::force_capture();
+        tracing::error!(panic = %panic_info, backtrace = %backtrace, "panic: handler invoked");
     }));
 
     let default_filter =
@@ -121,6 +122,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with(filter_layer)
         .with(tracing_subscriber::fmt::layer())
         .init();
+
+    tracing::info!("RepoHarbor v{} starting", env!("CARGO_PKG_VERSION"));
 
     let cli_port: Option<u16> = std::env::args()
         .position(|a| a == "--port")
@@ -187,7 +190,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (tray_cmd_tx, mut tray_action_rx) = match tray::spawn_tray_thread(&icon_dir, port) {
         Ok(result) => result,
         Err(e) => {
-            tracing::warn!("Failed to spawn tray icon: {}. Running without tray.", e);
+            tracing::warn!(error = %e, "server: failed to spawn tray icon, running without tray");
             let (cmd_tx, _) = tokio::sync::mpsc::channel::<TrayCommand>(1);
             let (_, action_rx) = tokio::sync::mpsc::channel::<TrayAction>(1);
             (cmd_tx, action_rx)
@@ -259,7 +262,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         let exe = match std::env::current_exe() {
                             Ok(exe) => exe,
                             Err(e) => {
-                                tracing::error!("Failed to get current exe path: {}", e);
+                                tracing::error!(error = %e, "server: failed to get current exe path");
                                 let _ = tray_cmd_tx_clone
                                     .send(TrayCommand::UpdateStatus(tray::ServiceStatus::Error))
                                     .await;
@@ -267,12 +270,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 continue;
                             }
                         };
-                        match std::process::Command::new(exe).spawn() {
+                        match std::process::Command::new(&exe).spawn() {
                             Ok(_child) => {
                                 shutdown_clone.store(true, Ordering::SeqCst);
                             }
                             Err(e) => {
-                                tracing::error!("Failed to spawn new process: {}", e);
+                                tracing::error!(exe = %exe.display(), error = %e, "server: failed to spawn new process");
                                 let _ = tray_cmd_tx_clone
                                     .send(TrayCommand::UpdateStatus(tray::ServiceStatus::Error))
                                     .await;
@@ -422,7 +425,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         };
         actual_port.store(bound_port, Ordering::SeqCst);
-        tracing::info!("Server listening on port {}", bound_port);
+        tracing::info!(port = bound_port, "server: listening");
 
         #[cfg(not(feature = "headless"))]
         let _ = tray_cmd_tx.send(TrayCommand::UpdatePort(bound_port)).await;
@@ -464,7 +467,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         });
 
-        let _ = serve_fut.await;
+        if let Err(e) = serve_fut.await {
+            tracing::error!(error = %e, "server: axum serve error");
+        }
 
         if !shutdown_flag.load(Ordering::SeqCst) && is_paused.load(Ordering::SeqCst) {
             #[cfg(not(feature = "headless"))]
@@ -488,6 +493,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let _ = tray_cmd_tx.send(TrayCommand::Shutdown).await;
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
+
+    tracing::info!("server: shutdown complete");
 
     Ok(())
 }

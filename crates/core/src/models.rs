@@ -85,6 +85,7 @@ pub struct Dock {
     pub path_files_count: Option<i64>,
     pub group_name: Option<String>,
     pub created_at: DateTime<Utc>,
+    pub migration_state: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -114,6 +115,7 @@ pub struct DockPatch {
     pub move_files: Option<bool>,
     #[serde(default, with = "double_option")]
     pub group_name: Option<Option<String>>,
+    pub migration_state: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -913,6 +915,7 @@ pub struct DockEditPreview {
     pub total_size_to_move: u64,
     pub has_running_tasks: bool,
     pub running_item_ids: Vec<String>,
+    pub cross_dock_conflicts: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

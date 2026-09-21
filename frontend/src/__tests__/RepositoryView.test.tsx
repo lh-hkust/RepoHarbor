@@ -67,6 +67,19 @@ vi.mock('../context/ConfigContext', () => ({
     refreshRepositories: vi.fn().mockResolvedValue(undefined),
     refreshSyncItems: vi.fn().mockResolvedValue(undefined),
     updateSyncItemState: vi.fn(),
+    colorMode: 'dark',
+    setColorMode: vi.fn(),
+    toggleColorMode: vi.fn(),
+    fontSize: 'base',
+    setFontSize: vi.fn(),
+    customColors: null,
+    setCustomColors: vi.fn(),
+    clearCustomColors: vi.fn(),
+    useDockBar: false,
+    setUseDockBar: vi.fn(),
+    dockBarPromptShown: false,
+    setDockBarPromptShown: vi.fn(),
+    resolvedLang: 'en',
   }),
 }));
 
@@ -79,6 +92,7 @@ vi.mock('../context/NotificationContext', () => ({
 
 vi.mock('react-router-dom', () => ({
   useSearchParams: () => [new URLSearchParams(), vi.fn()],
+  useParams: () => ({}),
 }));
 
 vi.mock('../components/RepositoryModal', () => ({ RepositoryModal: () => null }));
