@@ -181,7 +181,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         let _ = webbrowser::open(&url);
                     }
                     TrayAction::OpenDesktop => {
-                        // TODO: wire in Task 11
+                        tracing::warn!(
+                            action = "open_desktop",
+                            "desktop: open desktop action not yet implemented"
+                        );
                     }
                     TrayAction::Pause => {
                         if tray_state.is_paused.load(Ordering::SeqCst) {
@@ -271,7 +274,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let sched_state = state.clone();
     let sched_shutdown = shutdown_flag.clone();
     let sched_is_paused = is_paused.clone();
-    #[allow(unused_variables)]
+    #[cfg(not(feature = "headless"))]
     let sched_tray_tx = tray_cmd_tx.clone();
     tokio::spawn(async move {
         let mut last_tick = std::time::Instant::now()
