@@ -6,6 +6,7 @@ import { useConfig } from './context/ConfigContext';
 import { NotificationProvider } from './context/NotificationContext';
 import { Sidebar } from './components/Sidebar';
 import { RepositoryView } from './components/RepositoryView';
+import { SyncItemManagementView } from './components/SyncItemManagementView';
 import { DockCenterView } from './components/DockCenterView';
 import { TaskHistoryView } from './components/TaskHistoryView';
 import { SettingsView } from './components/SettingsView';
@@ -15,6 +16,8 @@ import { SetupWizard } from './components/SetupWizard';
 import { ToastQueue } from './components/Toast';
 import type { ToastItem, ToastType } from './components/Toast';
 import { useKeyboardShortcuts } from './hooks';
+import { ConnectionBanner } from './components/ConnectionBanner';
+import { useNotifications } from './context/NotificationContext';
 
 export type ToastFn = (t: { message: string; type: ToastType; action?: { label: string; route?: string } }) => void;
 
@@ -24,6 +27,7 @@ function ShortcutsHelpDialog({ open, onClose }: { open: boolean; onClose: () => 
     { keys: 'g d', description: t('appShortcutDashboard') },
     { keys: 'g s', description: t('appShortcutStorage') },
     { keys: 'g r', description: t('appShortcutRepositories') },
+    { keys: 'g i', description: t('appShortcutSyncItems') },
     { keys: 'g t', description: t('appShortcutTasks') },
     { keys: 'g c', description: t('appShortcutSettings') },
     { keys: '?', description: t('appShortcutHelp') },
@@ -73,6 +77,8 @@ function AppInner() {
 
   useKeyboardShortcuts(navigate);
 
+  const { connectionState } = useNotifications();
+
   useEffect(() => {
     const toggleHelp = () => setShowShortcutsHelp(prev => !prev);
     const closeDialogs = () => setShowShortcutsHelp(false);
@@ -102,6 +108,7 @@ function AppInner() {
 
   return (
     <Box sx={{ display: 'flex', height: '100vh', overflow: 'hidden' }}>
+      <ConnectionBanner state={connectionState} onRetry={() => window.location.reload()} />
       <Sidebar />
       <Box component="main" sx={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         <Box sx={{ flex: 1, overflowY: 'auto' }}>
@@ -109,6 +116,7 @@ function AppInner() {
             <Route path="/" element={<RootRedirect />} />
             <Route path="/dashboard" element={<DashboardView />} />
             <Route path="/repositories" element={<RepositoryView onToast={addToast} />} />
+            <Route path="/sync-items" element={<SyncItemManagementView onToast={addToast} />} />
             <Route path="/docks/:dockId" element={<DockCenterView onToast={addToast} />} />
             <Route path="/tasks" element={<TaskHistoryView />} />
             <Route path="/settings" element={<SettingsView onToast={addToast} />}>
@@ -136,7 +144,7 @@ function RootRedirect() {
     return <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%' }} />;
   }
   const landing = settings?.default_landing_page || 'dashboard';
-  const validPages = ['dashboard', 'repositories', 'tasks', 'settings'];
+  const validPages = ['dashboard', 'repositories', 'sync-items', 'tasks', 'settings'];
   const target = validPages.includes(landing) ? landing : 'dashboard';
   return <Navigate to={`/${target}`} replace />;
 }

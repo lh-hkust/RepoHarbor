@@ -42,6 +42,7 @@ Source: "..\..\target\release\repoharbor-server.exe"; DestDir: "{app}"; Flags: i
 Source: "repoharbor.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "repoharbor-syncing.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "repoharbor-error.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "repoharbor-paused.ico"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "start.bat"; DestDir: "{app}"; Flags: ignoreversion
 Source: "README.txt"; DestDir: "{app}"; Flags: ignoreversion
 
@@ -63,6 +64,9 @@ Root: HKCU; Subkey: "Software\Classes\repoharbor\shell\open\command"; ValueType:
 
 ; Autostart (optional, via Tasks)
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "RepoHarbor"; ValueData: "{app}\start.bat"; Tasks: autostart; Flags: uninsdeletevalue
+
+; AUMID registration for toast notifications
+Root: HKCU; Subkey: "Software\Classes\AppUserModelId\com.repoharbor.RepoHarbor"; ValueType: string; ValueName: "DisplayName"; ValueData: "RepoHarbor"; Flags: uninsdeletekey
 
 [Run]
 ; Initialize data directory on install
@@ -211,7 +215,8 @@ begin
   if not IsPortAvailable(8427) then
   begin
     if MsgBox('Port 8427 is already in use.' + #13#10 + #13#10 +
-              'Click "Yes" to continue installation (change the port later via Web UI),' + #13#10 +
+              'The server will automatically find an available port on startup.' + #13#10 +
+              'Click "Yes" to continue installation, or' + #13#10 +
               'click "No" to cancel installation.',
               mbConfirmation, MB_YESNO) = IDNO then
     begin
