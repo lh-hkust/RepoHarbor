@@ -415,6 +415,7 @@ export interface StorageByPlatformItem {
 }
 
 export interface StorageTopRepoItem {
+  repo_id: string;
   repo_name: string;
   repo_owner: string;
   dock_id: string;

@@ -92,6 +92,7 @@ struct PlatformBreakdownResult {
 
 #[derive(FromQueryResult)]
 struct TopRepoResult {
+    repo_id: String,
     repo_name: String,
     repo_owner: String,
     dock_id: String,
@@ -990,6 +991,7 @@ impl SyncItemRepository for SyncItemRepo {
         let (sql, params): (&str, Vec<Value>) = if let Some(did) = dock_id {
             (
                 r#"SELECT
+                    r.id as repo_id,
                     r.repo as repo_name,
                     r.owner as repo_owner,
                     d.id as dock_id,
@@ -1003,7 +1005,7 @@ impl SyncItemRepository for SyncItemRepo {
                 JOIN git_repositories r ON si.repo_id = r.id
                 JOIN docks d ON si.dock_id = d.id
                 WHERE si.dock_id = ?
-                GROUP BY r.repo, r.owner, d.id, d.name, r.platform
+                GROUP BY r.id, r.repo, r.owner, d.id, d.name, r.platform
                 ORDER BY storage_size DESC
                 LIMIT ?"#,
                 vec![
@@ -1014,6 +1016,7 @@ impl SyncItemRepository for SyncItemRepo {
         } else {
             (
                 r#"SELECT
+                    r.id as repo_id,
                     r.repo as repo_name,
                     r.owner as repo_owner,
                     d.id as dock_id,
@@ -1026,7 +1029,7 @@ impl SyncItemRepository for SyncItemRepo {
                 FROM sync_items si
                 JOIN git_repositories r ON si.repo_id = r.id
                 JOIN docks d ON si.dock_id = d.id
-                GROUP BY r.repo, r.owner, d.id, d.name, r.platform
+                GROUP BY r.id, r.repo, r.owner, d.id, d.name, r.platform
                 ORDER BY storage_size DESC
                 LIMIT ?"#,
                 vec![Value::Int(Some(limit as i32))],
@@ -1037,6 +1040,7 @@ impl SyncItemRepository for SyncItemRepo {
         Ok(rows
             .into_iter()
             .map(|r| TopRepoStorageBreakdown {
+                repo_id: r.repo_id,
                 repo_name: r.repo_name,
                 repo_owner: r.repo_owner,
                 dock_id: r.dock_id,
