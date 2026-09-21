@@ -412,6 +412,8 @@ impl ConfigRepo {
                 storage_size: Set(0),
                 paused: Set(false),
                 priority: Set(0),
+                last_commit_date: Set(None),
+                latest_release_date: Set(None),
             };
             sync_item::Entity::insert(active).exec(&self.db).await?;
 

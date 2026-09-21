@@ -111,6 +111,25 @@ impl GitCommand {
         }
         Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
     }
+
+    pub fn log_commit_date(&self, repo_path: &Path) -> Result<String, SyncError> {
+        let mut cmd = std::process::Command::new(&self.git_path);
+        cmd.env("GIT_TERMINAL_PROMPT", "0");
+        cmd.current_dir(repo_path);
+        cmd.args(["log", "-1", "--format=%cI"]);
+        let output = cmd
+            .output()
+            .map_err(|e| SyncError::Other(anyhow::anyhow!("git log failed: {}", e)))?;
+        if !output.status.success() {
+            return Err(SyncError::Other(anyhow::anyhow!(
+                "git log exit code: {}",
+                output.status.code().unwrap_or(-1)
+            )));
+        }
+        String::from_utf8(output.stdout)
+            .map(|s| s.trim().to_string())
+            .map_err(|e| SyncError::Other(anyhow::anyhow!("invalid utf8: {}", e)))
+    }
 }
 
 fn inject_token(url: &str, token: &str, platform: &str) -> String {

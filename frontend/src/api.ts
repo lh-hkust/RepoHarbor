@@ -12,6 +12,7 @@ import type {
   DockDeletionPreview, ItemDeletionPreview,
   DashboardSummary, RepositoryDetail,
   NotificationItem,
+  BranchInfo, TaskStatusResponse,
 } from './domain';
 
 const BASE = '/api';
@@ -87,6 +88,8 @@ export const api = {
     req<{ status: string }>(`/repositories/${id}?${deleteFiles ? 'delete_files=true' : ''}`, { method: 'DELETE' }),
   getDeletePreview: (repoId: string) =>
     req<DeletePreview>(`/repositories/${repoId}/delete-preview`),
+  listBranches: (repoId: string) =>
+    req<BranchInfo>(`/repositories/${repoId}/branches`),
 
   // Dock-Repository association
   addRepoToDock: (dockId: string, repoId: string, createDefaultSyncItems?: boolean) =>
@@ -154,6 +157,7 @@ export const api = {
     req<TaskSubmitResponse>('/sync/execute', { method: 'POST', body: JSON.stringify({ preview_id: previewId }) }),
   cancelTask: (taskId: string) =>
     req<{ status: string }>(`/tasks/${taskId}/cancel`, { method: 'POST' }),
+  getTaskStatus: (taskId: string) => req<TaskStatusResponse>(`/tasks/${taskId}/status`),
   syncReleases: (itemId: string, checksumAction?: ChecksumAction, previewId?: string) =>
     req<TaskSubmitResponse>('/releases/sync', { method: 'POST', body: JSON.stringify({ item_id: itemId, checksum_action: checksumAction || undefined, preview_id: previewId || undefined }) }),
   previewReleaseSync: (itemId: string) =>

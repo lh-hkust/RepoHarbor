@@ -17,69 +17,26 @@ pub type GitHubRelease = Release;
 pub type GitHubAsset = ReleaseAsset;
 
 #[derive(Deserialize)]
-struct GitHubRepoInfo {
-    size: u64,
+pub struct GitHubRepoInfo {
+    pub size: u64,
+    #[serde(default)]
+    pub pushed_at: Option<String>,
+    #[serde(default)]
+    pub default_branch: Option<String>,
 }
 
+#[deprecated(note = "use GitPlatform::fetch_repo_info instead")]
 pub async fn fetch_repo_size(
     owner: &str,
     repo: &str,
     proxy: Option<&str>,
     quota_tracker: QuotaTracker,
 ) -> Result<u64, SyncError> {
-    let client = build_client(proxy)?;
-    let url = format!("https://api.github.com/repos/{}/{}", owner, repo);
-    let resp = client
-        .get(&url)
-        .header("User-Agent", "RepoHarbor")
-        .header("Accept", "application/vnd.github+json")
-        .send()
-        .await
-        .map_err(|e| SyncError::Network(format!("GitHub API request failed: {}", e)))?;
-
-    let status = resp.status();
-    if status.as_u16() == 404 {
-        return Err(SyncError::NotFound(format!(
-            "Repository {}/{} not found",
-            owner, repo
-        )));
-    }
-    if status.as_u16() == 429 {
-        quota_tracker.update_from_headers(resp.headers());
-        let reset_at = parse_reset_at_from_headers(resp.headers());
-        return Err(SyncError::ApiRateLimit { reset_at });
-    }
-    if status.as_u16() == 403 {
-        quota_tracker.update_from_headers(resp.headers());
-        let remaining = resp
-            .headers()
-            .get("x-ratelimit-remaining")
-            .and_then(|v| v.to_str().ok())
-            .unwrap_or("0");
-        if remaining == "0" {
-            let reset_at = parse_reset_at_from_headers(resp.headers());
-            return Err(SyncError::ApiRateLimit { reset_at });
-        }
-        return Err(SyncError::Auth(format!("GitHub API 403: {}", owner)));
-    }
-    if status.is_server_error() {
-        return Err(SyncError::Network(format!(
-            "GitHub API server error: {}",
-            status
-        )));
-    }
-    if !status.is_success() {
-        return Err(SyncError::Other(anyhow::anyhow!(
-            "GitHub API error: {}",
-            status
-        )));
-    }
-    quota_tracker.update_from_headers(resp.headers());
-    let info: GitHubRepoInfo = resp
-        .json()
-        .await
-        .map_err(|e| SyncError::Other(anyhow::anyhow!("Failed to parse repo info: {}", e)))?;
-    Ok(info.size * 1024)
+    let platform = crate::platform::github::GitHubPlatform;
+    let info = platform
+        .fetch_repo_info(owner, repo, proxy, None, &quota_tracker)
+        .await?;
+    Ok(info.size)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -238,6 +195,7 @@ pub fn filter_releases(
                 tag_name,
                 name,
                 assets,
+                published_at,
             } = release;
             let filtered_assets: Vec<GitHubAsset> = assets
                 .into_iter()
@@ -252,6 +210,7 @@ pub fn filter_releases(
                     tag_name,
                     name,
                     assets: Vec::new(),
+                    published_at,
                 },
                 filtered_assets,
             )
@@ -400,6 +359,12 @@ async fn update_manifest_entry(manifest: &mut ReleaseManifest, path: &str, file_
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReleaseSyncResult {
+    pub sync_result: SyncResult,
+    pub latest_release_date: Option<chrono::DateTime<chrono::Utc>>,
+}
+
 #[allow(clippy::too_many_arguments)]
 pub async fn sync_releases(
     owner: &str,
@@ -412,7 +377,7 @@ pub async fn sync_releases(
     platform_name: &str,
     base_url: Option<&str>,
     token: Option<&str>,
-) -> Result<SyncResult, SyncError> {
+) -> Result<ReleaseSyncResult, SyncError> {
     let platform = crate::platform::create_platform(platform_name, base_url)
         .ok_or_else(|| SyncError::Other(anyhow::anyhow!("Unknown platform: {}", platform_name)))?;
     let releases = platform
@@ -551,7 +516,12 @@ pub async fn sync_releases(
         save_manifest(dest_dir, &manifest);
     }
 
-    Ok(result)
+    let latest_release_date = filtered.iter().filter_map(|(r, _)| r.published_at).max();
+
+    Ok(ReleaseSyncResult {
+        sync_result: result,
+        latest_release_date,
+    })
 }
 
 async fn clean_old_releases(

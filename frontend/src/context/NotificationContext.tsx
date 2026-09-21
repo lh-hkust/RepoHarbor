@@ -4,6 +4,8 @@ import { api } from '../api';
 import { getTranslator } from '../i18n';
 import type { Lang, TranslationKey } from '../i18n';
 import type { NotificationItem } from '../domain';
+import { useSseReconnect } from '../hooks/useSseReconnect';
+import type { ConnectionState } from '../hooks/useSseReconnect';
 
 export type NotificationType =
   | 'sync_started'
@@ -55,12 +57,28 @@ interface NotificationContextValue {
   updateSettings: (partial: Partial<NotificationSettings>) => void;
   filter: NotificationFilter;
   setFilter: (filter: NotificationFilter) => void;
+  registerActiveTask: (itemId: string, taskId: string) => void;
+  unregisterActiveTask: (itemId: string) => void;
+  acquirePollSlot: () => boolean;
+  releasePollSlot: () => void;
+  connectionState: ConnectionState;
 }
 
 const SETTINGS_STORAGE_KEY = 'repoharbor:notification-settings';
 const DEBOUNCE_MS = 500;
 const SSE_URL = '/api/events/stream';
 const LOAD_LIMIT = 50;
+const ACTIVE_TASKS_KEY = 'repoharbor:active-task-ids';
+const REST_POLL_INTERVAL_MS = 3000;
+const TERMINAL_STATES = ['success', 'failed', 'cancelled', 'interrupted'];
+
+const SSE_EVENT_TYPES: string[] = [
+  'sync_started', 'sync_completed', 'sync_failed', 'sync_partial',
+  'auth_failed', 'disk_warning', 'dock_created', 'dock_deleted',
+  'quota_exceeded', 'release_found', 'release_updated', 'system_update', 'service_pausing',
+];
+
+const MAX_CONCURRENT_POLLS = 4;
 
 const defaultSettings: NotificationSettings = {
   showSyncEvents: true,
@@ -148,6 +166,9 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   const [filter, setFilter] = useState<NotificationFilter>('all');
   const seenIds = useRef<Set<string>>(new Set());
   const settingsSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const activeTaskIds = useRef<Map<string, string>>(new Map());
+  const pollTimers = useRef<Map<string, ReturnType<typeof setInterval>>>(new Map());
+  const pollSlotCount = useRef(0);
 
   useEffect(() => {
     api.listNotifications({ limit: LOAD_LIMIT })
@@ -168,6 +189,53 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         emailDigest: s.notif_email_digest ?? storedSettings.emailDigest,
       });
     }).catch((e) => { console.error('notification settings fetch failed:', e); });
+  }, []);
+
+  useEffect(() => {
+    try {
+      const stored = sessionStorage.getItem(ACTIVE_TASKS_KEY);
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (!Array.isArray(parsed)) {
+          sessionStorage.removeItem(ACTIVE_TASKS_KEY);
+          return;
+        }
+        const taskIds = parsed.filter((id: unknown): id is string => typeof id === 'string');
+        for (const taskId of taskIds) {
+          const timer = setInterval(async () => {
+            try {
+              const status = await api.getTaskStatus(taskId);
+              if (TERMINAL_STATES.includes(status.state)) {
+                clearInterval(timer);
+                pollTimers.current.delete(taskId);
+                const entry = [...activeTaskIds.current.entries()].find(([, id]) => id === taskId);
+                if (entry) {
+                  activeTaskIds.current.delete(entry[0]);
+                }
+                persistActiveTasks();
+              }
+            } catch {
+              clearInterval(timer);
+              pollTimers.current.delete(taskId);
+              const entry = [...activeTaskIds.current.entries()].find(([, id]) => id === taskId);
+              if (entry) {
+                activeTaskIds.current.delete(entry[0]);
+              }
+              persistActiveTasks();
+            }
+          }, REST_POLL_INTERVAL_MS);
+          pollTimers.current.set(taskId, timer);
+        }
+        sessionStorage.removeItem(ACTIVE_TASKS_KEY);
+      }
+    } catch {
+      // graceful degradation
+    }
+
+    return () => {
+      pollTimers.current.forEach(timer => clearInterval(timer));
+      pollTimers.current.clear();
+    };
   }, []);
 
   useEffect(() => {
@@ -225,6 +293,52 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     setNotificationSettings(prev => ({ ...prev, ...partial }));
   }, []);
 
+  const persistActiveTasks = useCallback(() => {
+    try {
+      const ids = [...activeTaskIds.current.values()];
+      if (ids.length > 0) {
+        sessionStorage.setItem(ACTIVE_TASKS_KEY, JSON.stringify(ids));
+      } else {
+        sessionStorage.removeItem(ACTIVE_TASKS_KEY);
+      }
+    } catch {
+      // graceful degradation
+    }
+  }, []);
+
+  const registerActiveTask = useCallback((itemId: string, taskId: string) => {
+    activeTaskIds.current.set(itemId, taskId);
+    persistActiveTasks();
+  }, [persistActiveTasks]);
+
+  const unregisterActiveTask = useCallback((itemId: string) => {
+    const taskId = activeTaskIds.current.get(itemId);
+    activeTaskIds.current.delete(itemId);
+    const timer = pollTimers.current.get(itemId);
+    if (timer) {
+      clearInterval(timer);
+      pollTimers.current.delete(itemId);
+    }
+    if (taskId) {
+      const restoredTimer = pollTimers.current.get(taskId);
+      if (restoredTimer) {
+        clearInterval(restoredTimer);
+        pollTimers.current.delete(taskId);
+      }
+    }
+    persistActiveTasks();
+  }, [persistActiveTasks]);
+
+  const acquirePollSlot = useCallback(() => {
+    if (pollSlotCount.current >= MAX_CONCURRENT_POLLS) return false;
+    pollSlotCount.current++;
+    return true;
+  }, []);
+
+  const releasePollSlot = useCallback(() => {
+    if (pollSlotCount.current > 0) pollSlotCount.current--;
+  }, []);
+
   const createNotification = useCallback(
     (type: NotificationType, title: string, message: string) => {
       const action = actionMap[type];
@@ -242,18 +356,17 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
 
   const unreadCount = notifications.filter(n => !n.read).length;
 
-  useEffect(() => {
-    const es = new EventSource(SSE_URL);
-    const handleEvent = (e: MessageEvent) => {
-      try {
-        const data = JSON.parse(e.data);
-        const eventId = data.id ?? data.event_id ?? `${e.type}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-        if (seenIds.current.has(eventId)) {
-          return;
-        }
-        seenIds.current.add(eventId);
-        const nType = e.type as NotificationType;
+  const handleSseMessage = useCallback((data: unknown) => {
+    try {
+      const event = data as { type: string; data: any };
+      if (event.type && event.data) {
+        const nType = event.type as NotificationType;
         if (severityMap[nType]) {
+          const eventId = event.data.id ?? event.data.event_id ?? `${event.type}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+          if (seenIds.current.has(eventId)) {
+            return;
+          }
+          seenIds.current.add(eventId);
           const action = actionMap[nType];
           const t = getTranslator(detectLang());
           const severity = getSeverity(nType);
@@ -262,8 +375,8 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
               id: eventId,
               type: nType,
               severity,
-              title: data.item_name || data.dock_name || data.path || data.repository || 'System',
-              message: data.error || data.message || nType,
+              title: event.data.item_name || event.data.dock_name || event.data.path || event.data.repository || 'System',
+              message: event.data.error || event.data.message || nType,
               timestamp: new Date().toISOString(),
               read: false,
               actionLabel: action ? t(action.labelKey) : undefined,
@@ -271,27 +384,21 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
             }, ...prev]
           );
         }
-      } catch (err) {
-        console.error('SSE message parse failed:', err);
       }
-    };
-    const eventTypes: NotificationType[] = [
-      'sync_started', 'sync_completed', 'sync_failed', 'sync_partial',
-      'auth_failed', 'disk_warning', 'dock_created', 'dock_deleted',
-      'quota_exceeded', 'release_found', 'release_updated', 'system_update',
-    ];
-    eventTypes.forEach(type => es.addEventListener(type, handleEvent));
-    es.onerror = () => {
-      // EventSource auto-reconnects; do not close
-    };
-    return () => {
-      eventTypes.forEach(type => es.removeEventListener(type, handleEvent));
-      es.close();
-    };
+    } catch (e) {
+      console.error('SSE message parse failed:', e);
+    }
   }, []);
 
+  const { connectionState } = useSseReconnect(SSE_URL, handleSseMessage, SSE_EVENT_TYPES);
+
   return (
-    <NotificationContext.Provider value={{ notifications, unreadCount, addNotification, createNotification, dismissNotification, markAsRead, markAllAsRead, clearAll, notificationSettings, updateSettings, filter, setFilter }}>
+    <NotificationContext.Provider value={{
+      notifications, unreadCount, addNotification, createNotification,
+      dismissNotification, markAsRead, markAllAsRead, clearAll,
+      notificationSettings, updateSettings, filter, setFilter,
+      registerActiveTask, unregisterActiveTask, acquirePollSlot, releasePollSlot, connectionState
+    }}>
       {children}
     </NotificationContext.Provider>
   );

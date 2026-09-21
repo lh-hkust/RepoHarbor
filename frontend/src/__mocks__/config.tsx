@@ -16,6 +16,9 @@ export interface MockConfigData {
   schedulerStatus: SchedulerStatus | null;
   selectedRepo: string | null;
   selectedSyncItem: string | null;
+  allSyncItems: SyncItem[];
+  allSyncItemsLoading: boolean;
+  allSyncItemsError: string | null;
   lang: Lang;
   colorMode: ColorMode;
   fontSize: FontSize;
@@ -31,6 +34,9 @@ export function createMockConfig(overrides?: Partial<MockConfigData>): MockConfi
     schedulerStatus: null,
     selectedRepo: null,
     selectedSyncItem: null,
+    allSyncItems: [],
+    allSyncItemsLoading: false,
+    allSyncItemsError: null,
     lang: 'en',
     colorMode: 'dark',
     fontSize: 'base',
@@ -44,6 +50,7 @@ interface MockConfigContextValue extends MockConfigData {
   refresh: () => Promise<void>;
   refreshRepositories: () => Promise<void>;
   refreshSyncItems: (repoId?: string) => Promise<void>;
+  refreshAllSyncItems: () => Promise<void>;
   refreshSyncTasks: (itemId: string) => Promise<void>;
   refreshScheduler: () => Promise<void>;
   updateSyncItemState: (itemId: string, currentState: string) => void;
@@ -70,6 +77,7 @@ export function MockConfigProvider({ children, config }: MockConfigProviderProps
     refresh: vi.fn().mockResolvedValue(undefined),
     refreshRepositories: vi.fn().mockResolvedValue(undefined),
     refreshSyncItems: vi.fn().mockResolvedValue(undefined),
+    refreshAllSyncItems: vi.fn().mockResolvedValue(undefined),
     refreshSyncTasks: vi.fn().mockResolvedValue(undefined),
     refreshScheduler: vi.fn().mockResolvedValue(undefined),
     updateSyncItemState: vi.fn(),

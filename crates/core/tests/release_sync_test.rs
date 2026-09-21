@@ -7,6 +7,7 @@ fn make_release(tag: &str, assets: Vec<ReleaseAsset>) -> Release {
         tag_name: tag.to_string(),
         name: Some(tag.to_string()),
         assets,
+        published_at: None,
     }
 }
 
