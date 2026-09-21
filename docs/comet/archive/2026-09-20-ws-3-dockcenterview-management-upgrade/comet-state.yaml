@@ -1,9 +1,9 @@
 schema: comet.native.v4
 name: ws-3-dockcenterview-management-upgrade
 language: zh-CN
-phase: verify
-status: await-user
-state_version: 8
+phase: archive
+status: done
+state_version: 11
 brief: brief.md
 shape_confirmation_hash: 45dcbe2a694f7befbb6e0d6961c8e77d91532f8c28170d78fcfd146e8c1990d0
 spec_changes:
@@ -14,9 +14,9 @@ workspace:
   isolation: worktree
   change_branch: comet/ws-3-dockcenterview-management-upgrade
   target_branch: feat/dock-management
-  finish: null
+  finish: keep
 loop:
-  stage: await-user
+  stage: done
   goal_cycle: 2
   iteration: 1
   attempt: 1
@@ -25,7 +25,7 @@ loop:
   no_progress_count: 0
   execution_failure_count: 0
   previous_unresolved_ids: []
-  next_action: confirm-skill-coordinated-pass
+  next_action: null
 acceptance:
   - id: A1
     source: brief.md
@@ -675,14 +675,7 @@ builder_handoff:
   known_limits_truncated: false
   review: null
   submitted_at: 2026-09-20T09:36:31.070Z
-blockers:
-  - owner: user
-    reason:
-      text: The generic Skill bridge cannot prove an independent Verifier execution;
-        user confirmation is required before Archive.
-      truncated: false
-    acceptance_ids: []
-    resolution_action: await-user
+blockers: []
 verification:
   candidate_id: c0f00fa7-31a0-492c-ab6e-7e76a83049d4
   identity_provider: skill-coordinated
@@ -778,5 +771,5 @@ history_overflow:
     recovery: 0
 verification_result: pass
 verification_report: verification.md
-archived: false
+archived: true
 created_at: 2026-09-20T07:50:11.857Z
