@@ -14,16 +14,19 @@
 **8427** (mnemonic: "HARB" on phone keypad). See docs/explanation/design-philosophy.md for rationale.
 
 ### Do NOT Commit
-- `.comet/`, `.superpowers/`, `.test-data/` — agent/workflow state
-- `.claude/`, `.opencode/`, `.codex/`, `.trae/`, `.pi/`, `.openspec/`, `.worktrees/`, `.codegraph/` — agent/tool state
+- `.comet/` (except `.comet/config.yaml` — shared project config), `.superpowers/`, `.test-data/` — agent/workflow state
+- `.claude/`, `.opencode/`, `.codex/`, `.trae/`, `.pi/`, `.openspec/`, `.worktrees/`, `.worktree/`, `.codegraph/`, `.agents/` — agent/tool state
 - `*.skill`, `*.skill/` — skill definitions
 - `*.log`, `*.log.err` — runtime logs
+- `*_stderr.txt`, `*_stdout.txt` — runtime logs
+- `CLAUDE.md` — agent config
 - `*.db`, `*.db-journal` — SQLite databases
 - `target/`, `node_modules/`, `dist/` — build output
 - `.env`, `.env.*` — secrets (except `.env.example`)
 - Test execution reports — see "Test Artifacts Policy" below
 
 ### Logging Standard
+**Quick reference** (see docs/contributing/logging-standard.md for full spec):
 - **Structured fields always**: `tracing::warn!(error = %e, task_id = %task_id, "message")` — never `"msg: {}", e`
 - **Lowercase past-tense + module prefix**: `"scheduler: failed to list items"`
 - **Levels**: `error!` (unrecoverable) > `warn!` (recovered) > `info!` (lifecycle only) > `debug!` (diagnostics) > `trace!` (I/O detail)
@@ -59,16 +62,18 @@ RepoHarbor uses **bilingual documentation** (English + Chinese):
 | Test execution reports | **No** | `docs/integration-tests/**/*-report*.md`, `round*.md`, `test-report.md` |
 | Test utility scripts | Yes | `docs/internal/sit/*.ps1` |
 | Test runtime logs | **No** | `*.log`, `*.log.err`, `*.csv` |
-| Internal test reports | **No** | `docs/internal/test-report-*.md`, `docs/internal/test-reports/`, `docs/internal/sit/sit-reporter-*.md` |
+| Internal test reports | **No** | `docs/internal/test-report-*.md`, `docs/internal/test-reports/`, `docs/internal/sit/**/*report*.md` |
 
 ## Pre-commit Checklist
 
 1. Run `cargo fmt --check && cargo clippy -- -D warnings` (enforced by pre-commit hook)
 2. Run `cargo test` (manual — run before PR)
-3. Run `cd frontend && npm run build` (manual — if frontend changed)
-4. Verify commit message is in English (enforced by commit-msg hook)
+3. Run `cd frontend && npm ci && npm run build` (manual — if frontend changed)
+4. Verify commit message is in English — rejects CJK characters (enforced by commit-msg hook)
 5. Stage specific files only: `git add <file1> <file2>` — never `git add .`
 6. Check `git diff --staged` for secrets, debug statements, commented-out code, `console.log` / `dbg!` / `println!`
+
+See: docs/contributing/contributing.md#pre-commit-checklist for the canonical version.
 
 <comet-ambient-resume>
 <!-- Managed by Comet. Edits inside this block may be replaced by comet init/update. -->

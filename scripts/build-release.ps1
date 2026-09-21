@@ -17,16 +17,21 @@
     Skip Inno Setup compilation even if ISCC.exe is available.
 .PARAMETER SkipBuild
     Skip frontend and cargo build steps (use when builds were done separately).
+.PARAMETER IsccPath
+    Explicit path to ISCC.exe (Inno Setup Compiler). If not provided, the script
+    will try to detect it via PATH, registry, and common install paths.
 .EXAMPLE
     .\scripts\build-release.ps1
     .\scripts\build-release.ps1 -Version "0.5.0" -Port 3000
     .\scripts\build-release.ps1 -Version "0.5.0" -SkipInstaller
     .\scripts\build-release.ps1 -SkipBuild
+    .\scripts\build-release.ps1 -IsccPath "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
 #>
 param(
     [string]$Version,
     [int]$Port = 8427,
     [string]$Target = "x86_64-pc-windows-msvc",
+    [string]$IsccPath,
     [switch]$SkipInstaller,
     [switch]$SkipBuild
 )
@@ -69,40 +74,41 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
 }
 
 # Detect ISCC.exe
-$isccPath = $null
 if (-not $SkipInstaller) {
-    # a) Check if ISCC.exe is on PATH
-    $isccCmd = Get-Command ISCC.exe -ErrorAction SilentlyContinue
-    if ($isccCmd) {
-        $isccPath = $isccCmd.Source
-    }
+    if (-not $IsccPath) {
+        # a) Check if ISCC.exe is on PATH
+        $isccCmd = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+        if ($isccCmd) {
+            $IsccPath = $isccCmd.Source
+        }
 
-    # b) Check registry for any Inno Setup version (5, 6, 7, etc.)
-    if (-not $isccPath) {
-        $innoKeys = Get-ChildItem "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall" -ErrorAction SilentlyContinue | Where-Object { $_.Name -match "Inno Setup" }
-        foreach ($key in $innoKeys) {
-            $installPath = (Get-ItemProperty -Path $key.PSPath -ErrorAction SilentlyContinue).InstallLocation
-            if ($installPath) {
-                $candidate = Join-Path $installPath "ISCC.exe"
-                if (Test-Path $candidate) {
-                    $isccPath = $candidate
-                    break
+        # b) Check registry for any Inno Setup version (5, 6, 7, etc.)
+        if (-not $IsccPath) {
+            $innoKeys = Get-ChildItem "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall" -ErrorAction SilentlyContinue | Where-Object { $_.Name -match "Inno Setup" }
+            foreach ($key in $innoKeys) {
+                $installPath = (Get-ItemProperty -Path $key.PSPath -ErrorAction SilentlyContinue).InstallLocation
+                if ($installPath) {
+                    $candidate = Join-Path $installPath "ISCC.exe"
+                    if (Test-Path $candidate) {
+                        $IsccPath = $candidate
+                        break
+                    }
                 }
             }
         }
-    }
 
-    # c) Check common paths with wildcard for any version
-    if (-not $isccPath) {
-        $innoPaths = @(
-            "C:\Program Files (x86)\Inno Setup *\ISCC.exe",
-            "$env:LOCALAPPDATA\Programs\Inno Setup *\ISCC.exe"
-        )
-        foreach ($pattern in $innoPaths) {
-            $found = Get-Item $pattern -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
-            if ($found) {
-                $isccPath = $found.FullName
-                break
+        # c) Check common paths with wildcard for any version
+        if (-not $IsccPath) {
+            $innoPaths = @(
+                "C:\Program Files (x86)\Inno Setup *\ISCC.exe",
+                "$env:LOCALAPPDATA\Programs\Inno Setup *\ISCC.exe"
+            )
+            foreach ($pattern in $innoPaths) {
+                $found = Get-Item $pattern -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
+                if ($found) {
+                    $IsccPath = $found.FullName
+                    break
+                }
             }
         }
     }
