@@ -1,9 +1,9 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useId } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   PieChart, Pie, Cell, Tooltip, Legend,
   AreaChart, Area, XAxis, YAxis, CartesianGrid,
-  BarChart, Bar,
+  BarChart, Bar, ResponsiveContainer,
 } from 'recharts';
 import { Box, Card, CardContent, Typography, Button, Chip, LinearProgress, CircularProgress, Tabs, Tab, Select, MenuItem, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Alert, Tooltip as MuiTooltip, Breadcrumbs } from '@mui/material';
 import { EmptyState } from './shared';
@@ -11,12 +11,20 @@ import RefreshIcon from '@mui/icons-material/Refresh';
 import CameraAltIcon from '@mui/icons-material/CameraAlt';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import WarningIcon from '@mui/icons-material/Warning';
+import InsertDriveFileOutlined from '@mui/icons-material/InsertDriveFileOutlined';
+import DnsOutlined from '@mui/icons-material/DnsOutlined';
+import DescriptionOutlined from '@mui/icons-material/DescriptionOutlined';
+import StorageOutlined from '@mui/icons-material/StorageOutlined';
+import CachedOutlined from '@mui/icons-material/CachedOutlined';
+import SourceOutlined from '@mui/icons-material/SourceOutlined';
+import SyncOutlined from '@mui/icons-material/SyncOutlined';
 import NavigateNextIcon from '@mui/icons-material/NavigateNext';
+import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import { api } from '../api';
 import { ApiRequestError } from '../api';
 import { useConfig } from '../context/ConfigContext';
 import { useChartTheme } from '../hooks/useChartTheme';
-import { formatSize } from '../utils/format';
+import { formatSize, platformDisplayName } from '../utils/format';
 import type {
   StorageStats, DockStorageStats, DiskUsageResponse, DockDiskUsage,
   StorageOverview, StorageTrendPoint, StorageByPlatformItem, StorageTopRepoItem,
@@ -54,46 +62,12 @@ function useContainerWidth<T extends HTMLElement>() {
 
 function StatIcon({ type }: { type: 'dock' | 'files' | 'size' | 'cache' | 'repos' | 'sync' }) {
   const icons: Record<string, JSX.Element> = {
-    dock: (
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <rect x="3" y="4" width="18" height="6" rx="1" />
-        <rect x="3" y="14" width="18" height="6" rx="1" />
-        <line x1="7" y1="7" x2="7" y2="7" />
-        <line x1="7" y1="17" x2="7" y2="7" />
-      </svg>
-    ),
-    files: (
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-        <polyline points="14 2 14 8 20 8" />
-        <line x1="8" y1="13" x2="16" y2="13" />
-        <line x1="8" y1="17" x2="14" y2="17" />
-      </svg>
-    ),
-    size: (
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <ellipse cx="12" cy="5" rx="9" ry="3" />
-        <path d="M3 5v14c0 1.66 4.03 3 9 3s9-1.34 9-3V5" />
-        <path d="M3 12c0 1.66 4.03 3 9 3s9-1.34 9-3" />
-      </svg>
-    ),
-    cache: (
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
-      </svg>
-    ),
-    repos: (
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.45 5.45 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.45 5.45 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22" />
-      </svg>
-    ),
-    sync: (
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <polyline points="23 4 23 10 17 10" />
-        <polyline points="1 20 1 14 7 14" />
-        <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
-      </svg>
-    ),
+    dock: <DnsOutlined />,
+    files: <DescriptionOutlined />,
+    size: <StorageOutlined />,
+    cache: <CachedOutlined />,
+    repos: <SourceOutlined />,
+    sync: <SyncOutlined />,
   };
   return <Box sx={{ color: 'text.secondary' }}>{icons[type]}</Box>;
 }
@@ -113,8 +87,8 @@ function DockCard({
   const barColor = usedPercent > 90 ? 'error' : usedPercent > 75 ? 'warning' : 'primary';
 
   return (
-    <Card sx={{ cursor: onClick ? 'pointer' : 'default' }} onClick={onClick}>
-      <Box sx={{ height: 4, bgcolor: `${barColor}.main`, borderRadius: '4px 4px 0 0' }} />
+    <Card sx={{ cursor: onClick ? 'pointer' : 'default', '&:hover': { transform: 'translateY(-1px)' } }} onClick={onClick}>
+      <Box sx={{ height: 6, bgcolor: `${barColor}.main`, borderRadius: '6px 6px 0 0' }} />
       <CardContent sx={{ p: 2 }}>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
           <MuiTooltip title={t('storageRoot')}>
@@ -137,26 +111,26 @@ function DockCard({
             <Typography variant="body2">{dock.dock_path_size.files_count.toLocaleString()}</Typography>
           </Box>
           <Box>
-            <Typography variant="caption" color="text.secondary">{t('storageDockPathSize')}</Typography>
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>{t('storageDockPathSize')}<MuiTooltip title={t('storageDockPathSizeHint')}><InfoOutlinedIcon sx={{ fontSize: 12, color: 'text.disabled' }} /></MuiTooltip></Typography>
             <Typography variant="body2">
               {formatSize(dock.dock_path_size.total_size)}
               {dock.dock_path_size.total_size !== dock.sync_items_size.total && (
-                <Typography component="span" color="warning.main" sx={{ ml: 0.5 }} title={t('storageSizeDiffHint')}>⚠</Typography>
+                <Box component="span" title={t('storageSizeDiffHint')} sx={{ ml: 0.5, display: 'inline-flex', verticalAlign: 'middle' }}><WarningIcon sx={{ fontSize: 'small', color: 'warning.main' }} /></Box>
               )}
             </Typography>
           </Box>
         </Box>
         <Box sx={{ display: 'flex', gap: 2, mb: 1 }}>
           <Box>
-            <Typography variant="caption" color="text.secondary">{t('sourceSize')}</Typography>
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>{t('sourceSize')}<MuiTooltip title={t('sourceSizeHint')}><InfoOutlinedIcon sx={{ fontSize: 12, color: 'text.disabled' }} /></MuiTooltip></Typography>
             <Typography variant="body2">{formatSize(dock.sync_items_size.source_size)}</Typography>
           </Box>
           <Box>
-            <Typography variant="caption" color="text.secondary">{t('releaseSize')}</Typography>
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>{t('releaseSize')}<MuiTooltip title={t('releaseSizeHint')}><InfoOutlinedIcon sx={{ fontSize: 12, color: 'text.disabled' }} /></MuiTooltip></Typography>
             <Typography variant="body2">{formatSize(dock.sync_items_size.release_size)}</Typography>
           </Box>
           <Box>
-            <Typography variant="caption" color="text.secondary">{t('storageSyncItemsSize')}</Typography>
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>{t('storageSyncItemsSize')}<MuiTooltip title={t('storageSyncItemsSizeHint')}><InfoOutlinedIcon sx={{ fontSize: 12, color: 'text.disabled' }} /></MuiTooltip></Typography>
             <Typography variant="body2">{formatSize(dock.sync_items_size.total)}</Typography>
           </Box>
         </Box>
@@ -255,6 +229,7 @@ function OverviewTab({
   const docksToShow = showAllDocks ? stats.docks : stats.docks.slice(0, 5);
 
   const cacheBarColor = cacheUsedPercent > 90 ? 'error' : cacheUsedPercent > 75 ? 'warning' : 'primary';
+  const programDataBarColor = programDataPercent > 90 ? 'error' : programDataPercent > 75 ? 'warning' : 'primary';
 
   return (
     <>
@@ -367,7 +342,7 @@ function OverviewTab({
               <CardContent sx={{ display: 'flex', gap: 1, alignItems: 'center', p: 2 }}>
                 <StatIcon type="cache" />
                 <Box>
-                  <Typography variant="caption" color="text.secondary">{t('storageCacheSize')}</Typography>
+                  <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>{t('storageCacheSize')}<MuiTooltip title={t('storageCacheHint')}><InfoOutlinedIcon sx={{ fontSize: 12, color: 'text.disabled' }} /></MuiTooltip></Typography>
                   <Typography variant="h4">{formatSize(stats.cache_size)}</Typography>
                 </Box>
               </CardContent>
@@ -376,7 +351,7 @@ function OverviewTab({
               <CardContent sx={{ display: 'flex', gap: 1, alignItems: 'center', p: 2 }}>
                 <StatIcon type="size" />
                 <Box>
-                  <Typography variant="caption" color="text.secondary">{t('storageProgramData')}</Typography>
+                  <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>{t('storageProgramData')}<MuiTooltip title={t('storageProgramDataHint')}><InfoOutlinedIcon sx={{ fontSize: 12, color: 'text.disabled' }} /></MuiTooltip></Typography>
                   <Typography variant="h4">{formatSize(overview?.program_data_size ?? 0)}</Typography>
                 </Box>
               </CardContent>
@@ -386,21 +361,21 @@ function OverviewTab({
       </Box>
 
       <Box sx={{ display: 'flex', gap: 2, mb: 2 }}>
-        <Card sx={{ flex: 1 }}>
+        <Card sx={{ flex: 1, borderLeft: `3px solid ${theme.colors[0]}` }}>
           <CardContent sx={{ p: 2 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
               <Box component="span" sx={{ width: 8, height: 8, borderRadius: '50%', display: 'inline-block', bgcolor: theme.colors[0] }} />
-              <Typography variant="body2">{t('sourceSize')}</Typography>
+              <Typography variant="body2" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>{t('sourceSize')}<MuiTooltip title={t('sourceSizeHint')}><InfoOutlinedIcon sx={{ fontSize: 12, color: 'text.disabled' }} /></MuiTooltip></Typography>
             </Box>
             <Typography variant="h4">{formatSize(stats.sync_items_size.source_size)}</Typography>
             <Typography variant="caption" color="text.secondary">{t('storageSourceCount')}: {stats.sync_items_size.source_count}</Typography>
           </CardContent>
         </Card>
-        <Card sx={{ flex: 1 }}>
+        <Card sx={{ flex: 1, borderLeft: `3px solid ${theme.colors[1]}` }}>
           <CardContent sx={{ p: 2 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
               <Box component="span" sx={{ width: 8, height: 8, borderRadius: '50%', display: 'inline-block', bgcolor: theme.colors[1] }} />
-              <Typography variant="body2">{t('releaseSize')}</Typography>
+              <Typography variant="body2" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>{t('releaseSize')}<MuiTooltip title={t('releaseSizeHint')}><InfoOutlinedIcon sx={{ fontSize: 12, color: 'text.disabled' }} /></MuiTooltip></Typography>
             </Box>
             <Typography variant="h4">{formatSize(stats.sync_items_size.release_size)}</Typography>
             <Typography variant="caption" color="text.secondary">{t('storageReleaseCount')}: {stats.sync_items_size.release_count}</Typography>
@@ -413,13 +388,19 @@ function OverviewTab({
           <Card>
             <CardContent sx={{ p: 2 }}>
               <Typography variant="h6" sx={{ mb: 1 }}>{t('storageCacheDir')}</Typography>
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', mb: 1 }}>
+                {t('storageCacheAutoClean')}
+                <MuiTooltip title={t('storageCacheHint')}>
+                  <InfoOutlinedIcon fontSize="small" sx={{ ml: 0.5, color: 'text.disabled' }} />
+                </MuiTooltip>
+              </Typography>
               {overview?.cache_dir_path && (
-                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>📁 {overview.cache_dir_path}</Typography>
+                <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 1 }}><InsertDriveFileOutlined sx={{ fontSize: 'small' }} /> {overview.cache_dir_path}</Typography>
               )}
               <Box sx={{ display: 'flex', gap: 2 }}>
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
                   <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <Typography variant="caption" color="text.secondary">{t('storageCacheSize')}</Typography>
+                    <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>{t('storageCacheSize')}<MuiTooltip title={t('storageCacheHint')}><InfoOutlinedIcon sx={{ fontSize: 12, color: 'text.disabled' }} /></MuiTooltip></Typography>
                     <Typography variant="body2">{formatSize(stats.cache_size)}</Typography>
                   </Box>
                   <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
@@ -456,9 +437,9 @@ function OverviewTab({
 
         <Card>
           <CardContent sx={{ p: 2 }}>
-            <Typography variant="h6" sx={{ mb: 1 }}>{t('storageProgramData')}</Typography>
+            <Typography variant="h6" sx={{ mb: 1, display: 'flex', alignItems: 'center', gap: 0.5 }}>{t('storageProgramData')}<MuiTooltip title={t('storageProgramDataHint')}><InfoOutlinedIcon sx={{ fontSize: 14, color: 'text.disabled' }} /></MuiTooltip></Typography>
             {overview?.data_dir_path && (
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>📁 {overview.data_dir_path}</Typography>
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 1 }}><InsertDriveFileOutlined sx={{ fontSize: 'small' }} /> {overview.data_dir_path}</Typography>
             )}
             <Box sx={{ display: 'flex', gap: 2 }}>
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
@@ -487,11 +468,11 @@ function OverviewTab({
                 )}
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }}>
                   <Typography variant="caption" color="text.secondary">{t('storageDiskUsage')}</Typography>
-                  <Typography variant="caption" color="primary.main">
+                  <Typography variant="caption" color={`${programDataBarColor}.main`}>
                     {Math.round(programDataPercent)}%
                   </Typography>
                 </Box>
-                <LinearProgress variant="determinate" value={programDataPercent} color="primary" sx={{ height: 8, borderRadius: 4 }} />
+                <LinearProgress variant="determinate" value={programDataPercent} color={programDataBarColor} sx={{ height: 8, borderRadius: 4, animation: programDataPercent > 90 ? 'pulse 2s ease-in-out infinite' : 'none' }} />
               </Box>
             </Box>
           </CardContent>
@@ -554,7 +535,7 @@ function OverviewTab({
               >
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                   <Box component="span" sx={{ width: 8, height: 8, borderRadius: '50%', display: 'inline-block', bgcolor: theme.colors[i % theme.colors.length] }} />
-                  <Typography variant="body2">{item.platform}</Typography>
+                  <Typography variant="body2">{platformDisplayName(item.platform)}</Typography>
                 </Box>
                 <Typography variant="body2">{formatSize(item.total_size)}</Typography>
                 <Typography variant="body2">{formatSize(item.source_size)}</Typography>
@@ -579,7 +560,7 @@ function OverviewTab({
                       <Box sx={{ flex: 1 }}>
                         <Typography variant="body2">{repo.repo_owner}/{repo.repo_name}</Typography>
                         <Box sx={{ display: 'flex', gap: 1 }}>
-                          <Typography variant="caption" color="text.secondary">{repo.platform}</Typography>
+                          <Typography variant="caption" color="text.secondary">{platformDisplayName(repo.platform)}</Typography>
                           <Typography variant="caption" color="text.secondary">{repo.dock_name}</Typography>
                         </Box>
                       </Box>
@@ -625,7 +606,7 @@ function OverviewTab({
                 <Box sx={{ flex: 1 }}>
                   <Typography variant="body2">{repo.repo_owner}/{repo.repo_name}</Typography>
                   <Box sx={{ display: 'flex', gap: 1 }}>
-                    <Typography variant="caption" color="text.secondary">{repo.platform}</Typography>
+                    <Typography variant="caption" color="text.secondary">{platformDisplayName(repo.platform)}</Typography>
                     <Typography variant="caption" color="text.secondary">{repo.dock_name}</Typography>
                   </Box>
                 </Box>
@@ -655,12 +636,7 @@ function OverviewTab({
 
       {stats.docks.length === 0 ? (
         <EmptyState
-          icon={
-            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="3" y="4" width="18" height="6" rx="1" />
-              <rect x="3" y="14" width="18" height="6" rx="1" />
-            </svg>
-          }
+          icon={<DnsOutlined sx={{ fontSize: 48 }} />}
           title={t('storageNoDocks')}
           description={t('storageNoDocksHint')}
         />
@@ -711,8 +687,7 @@ function TrendTab({
   const [scope, setScope] = useState<TrendScope>('global');
   const [selectedDockId, setSelectedDockId] = useState<string | undefined>(undefined);
   const skipFirstFetch = useRef(!!(initialData && initialData.length > 0));
-  const { ref: chartRef, width: chartWidth } = useContainerWidth<HTMLDivElement>();
-  const { ref: countChartRef, width: countChartWidth } = useContainerWidth<HTMLDivElement>();
+  const uid = useId().replace(/:/g, '_');
 
   const fetchTrend = useCallback(async (days?: number, dockId?: string) => {
     setRefreshing(true);
@@ -759,14 +734,14 @@ function TrendTab({
   };
 
   const sizeSeries = [
-    { key: 'total_dock_path_size', label: t('storageDockPathSize'), color: theme.colors[0], gradientId: 'colorDockPath' },
-    { key: 'total_source_size', label: t('sourceSize'), color: theme.colors[1], gradientId: 'colorSource' },
-    { key: 'total_release_size', label: t('releaseSize'), color: theme.colors[2] ?? theme.colors[1], gradientId: 'colorRelease' },
+    { key: 'total_dock_path_size', label: t('storageDockPathSize'), color: theme.colors[0], gradientId: `${uid}-colorDockPath` },
+    { key: 'total_source_size', label: t('sourceSize'), color: theme.colors[1], gradientId: `${uid}-colorSource` },
+    { key: 'total_release_size', label: t('releaseSize'), color: theme.colors[2] ?? theme.colors[1], gradientId: `${uid}-colorRelease` },
   ];
 
   const countSeries = [
-    { key: 'total_files_count', label: t('storageFiles'), color: theme.colors[0], gradientId: 'colorFilesCount' },
-    { key: 'total_sync_items_count', label: t('storageSyncItemsCount'), color: theme.colors[1], gradientId: 'colorSyncItemsCount' },
+    { key: 'total_files_count', label: t('storageFiles'), color: theme.colors[0], gradientId: `${uid}-colorFilesCount` },
+    { key: 'total_sync_items_count', label: t('storageSyncItemsCount'), color: theme.colors[1], gradientId: `${uid}-colorSyncItemsCount` },
   ];
 
   return (
@@ -828,55 +803,60 @@ function TrendTab({
         </Alert>
       )}
 
-      <Box sx={{ width: '100%', overflow: 'hidden' }} ref={chartRef}>
+      <Box sx={{ width: '100%', overflow: 'hidden' }}>
         <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('storageTrendSizeTitle')}</Typography>
         {loading ? (
           <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><CircularProgress /></Box>
-        ) : trendData.length === 0 ? (
-          <EmptyState title={t('storageNoTrendData')} />
-        ) : chartWidth > 0 && (
-          <AreaChart width={chartWidth} height={320} data={trendData} margin={{ top: 10, right: 20, bottom: 10, left: 10 }}>
-            <defs>
-              {sizeSeries.map(s => (
-                <linearGradient key={s.gradientId} id={s.gradientId} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor={s.color} stopOpacity={0.8} />
-                  <stop offset="95%" stopColor={s.color} stopOpacity={0.1} />
-                </linearGradient>
-              ))}
-            </defs>
-            <CartesianGrid strokeDasharray="3 3" stroke={theme.gridColor} />
-            <XAxis
-              dataKey="date"
-              stroke={theme.axisColor}
-              tick={{ fill: theme.textColor, fontSize: 12 }}
-              tickFormatter={(v: string) => v.slice(5)}
-            />
-            <YAxis
-              stroke={theme.axisColor}
-              tick={{ fill: theme.textColor, fontSize: 12 }}
-              tickFormatter={(v: number) => formatSize(v)}
-            />
-            <Tooltip
-              contentStyle={getChartTooltipStyle(theme)}
-              formatter={(value, name) => {
-                const series = sizeSeries.find(s => s.key === name);
-                return [formatSize(Number(Array.isArray(value) ? value[0] : value)), series ? series.label : (name ?? '')];
-              }}
-              labelFormatter={(label) => String(label)}
-            />
-            {sizeSeries.map(s => (
-              <Area
-                key={s.key}
-                type="monotone"
-                dataKey={s.key}
-                stroke={s.color}
-                fill={`url(#${s.gradientId})`}
-                strokeWidth={2}
-                name={s.key}
-                dot={renderAnomalyDot}
+        ) : trendData.length < 2 ? (
+          <Box sx={{ height: 320, display: 'flex', alignItems: 'center', justifyContent: 'center', border: `1px dashed ${theme.axisColor}`, borderRadius: 1 }}>
+            <Typography variant="body2" color="text.secondary">{t('needMoreData')}</Typography>
+          </Box>
+        ) : (
+          <ResponsiveContainer width="100%" height={320}>
+            <AreaChart data={trendData} margin={{ top: 10, right: 20, bottom: 10, left: 10 }}>
+              <defs>
+                {sizeSeries.map(s => (
+                  <linearGradient key={s.gradientId} id={s.gradientId} x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor={s.color} stopOpacity={0.8} />
+                    <stop offset="95%" stopColor={s.color} stopOpacity={0.1} />
+                  </linearGradient>
+                ))}
+              </defs>
+              <CartesianGrid strokeDasharray="3 3" stroke={theme.gridColor} />
+              <XAxis
+                dataKey="date"
+                stroke={theme.axisColor}
+                tick={{ fill: theme.textColor, fontSize: 12 }}
+                tickFormatter={(v: string) => v.slice(5)}
               />
-            ))}
-          </AreaChart>
+              <YAxis
+                stroke={theme.axisColor}
+                tick={{ fill: theme.textColor, fontSize: 12 }}
+                tickFormatter={(v: number) => formatSize(v)}
+              />
+              <Tooltip
+                contentStyle={getChartTooltipStyle(theme)}
+                formatter={(value, name) => {
+                  const series = sizeSeries.find(s => s.key === name);
+                  return [formatSize(Number(Array.isArray(value) ? value[0] : value)), series ? series.label : (name ?? '')];
+                }}
+                labelFormatter={(label) => String(label)}
+              />
+              {sizeSeries.map((s, idx) => (
+                <Area
+                  key={s.key}
+                  type="monotone"
+                  dataKey={s.key}
+                  stroke={s.color}
+                  fill={`url(#${s.gradientId})`}
+                  strokeWidth={2}
+                  strokeDasharray={theme.getDashPattern(idx)}
+                  name={s.key}
+                  dot={renderAnomalyDot}
+                />
+              ))}
+            </AreaChart>
+          </ResponsiveContainer>
         )}
         <Box sx={{ display: 'flex', gap: 2, mt: 1, flexWrap: 'wrap' }}>
           {sizeSeries.map(s => (
@@ -888,54 +868,59 @@ function TrendTab({
         </Box>
       </Box>
 
-      <Box sx={{ width: '100%', overflow: 'hidden', mt: 2 }} ref={countChartRef}>
+      <Box sx={{ width: '100%', overflow: 'hidden', mt: 2 }}>
         <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('storageTrendCountTitle')}</Typography>
         {loading ? (
           <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><CircularProgress /></Box>
-        ) : trendData.length === 0 ? (
-          <EmptyState title={t('storageNoTrendData')} />
-        ) : countChartWidth > 0 && (
-          <AreaChart width={countChartWidth} height={280} data={trendData} margin={{ top: 10, right: 20, bottom: 10, left: 10 }}>
-            <defs>
-              {countSeries.map(s => (
-                <linearGradient key={s.gradientId} id={s.gradientId} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor={s.color} stopOpacity={0.8} />
-                  <stop offset="95%" stopColor={s.color} stopOpacity={0.1} />
-                </linearGradient>
-              ))}
-            </defs>
-            <CartesianGrid strokeDasharray="3 3" stroke={theme.gridColor} />
-            <XAxis
-              dataKey="date"
-              stroke={theme.axisColor}
-              tick={{ fill: theme.textColor, fontSize: 12 }}
-              tickFormatter={(v: string) => v.slice(5)}
-            />
-            <YAxis
-              stroke={theme.axisColor}
-              tick={{ fill: theme.textColor, fontSize: 12 }}
-            />
-            <Tooltip
-              contentStyle={getChartTooltipStyle(theme)}
-              formatter={(value, name) => {
-                const series = countSeries.find(s => s.key === name);
-                return [Number(Array.isArray(value) ? value[0] : value).toLocaleString(), series ? series.label : (name ?? '')];
-              }}
-              labelFormatter={(label) => String(label)}
-            />
-            {countSeries.map(s => (
-              <Area
-                key={s.key}
-                type="monotone"
-                dataKey={s.key}
-                stroke={s.color}
-                fill={`url(#${s.gradientId})`}
-                strokeWidth={2}
-                name={s.key}
-                dot={renderAnomalyDot}
+        ) : trendData.length < 2 ? (
+          <Box sx={{ height: 280, display: 'flex', alignItems: 'center', justifyContent: 'center', border: `1px dashed ${theme.axisColor}`, borderRadius: 1 }}>
+            <Typography variant="body2" color="text.secondary">{t('needMoreData')}</Typography>
+          </Box>
+        ) : (
+          <ResponsiveContainer width="100%" height={280}>
+            <AreaChart data={trendData} margin={{ top: 10, right: 20, bottom: 10, left: 10 }}>
+              <defs>
+                {countSeries.map(s => (
+                  <linearGradient key={s.gradientId} id={s.gradientId} x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor={s.color} stopOpacity={0.8} />
+                    <stop offset="95%" stopColor={s.color} stopOpacity={0.1} />
+                  </linearGradient>
+                ))}
+              </defs>
+              <CartesianGrid strokeDasharray="3 3" stroke={theme.gridColor} />
+              <XAxis
+                dataKey="date"
+                stroke={theme.axisColor}
+                tick={{ fill: theme.textColor, fontSize: 12 }}
+                tickFormatter={(v: string) => v.slice(5)}
               />
-            ))}
-          </AreaChart>
+              <YAxis
+                stroke={theme.axisColor}
+                tick={{ fill: theme.textColor, fontSize: 12 }}
+              />
+              <Tooltip
+                contentStyle={getChartTooltipStyle(theme)}
+                formatter={(value, name) => {
+                  const series = countSeries.find(s => s.key === name);
+                  return [Number(Array.isArray(value) ? value[0] : value).toLocaleString(), series ? series.label : (name ?? '')];
+                }}
+                labelFormatter={(label) => String(label)}
+              />
+              {countSeries.map((s, idx) => (
+                <Area
+                  key={s.key}
+                  type="monotone"
+                  dataKey={s.key}
+                  stroke={s.color}
+                  fill={`url(#${s.gradientId})`}
+                  strokeWidth={2}
+                  strokeDasharray={theme.getDashPattern(idx)}
+                  name={s.key}
+                  dot={renderAnomalyDot}
+                />
+              ))}
+            </AreaChart>
+          </ResponsiveContainer>
         )}
         <Box sx={{ display: 'flex', gap: 2, mt: 1, flexWrap: 'wrap' }}>
           {countSeries.map(s => (

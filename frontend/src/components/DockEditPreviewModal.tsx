@@ -20,6 +20,9 @@ import {
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
 import type { DockEditPreview, DockUpdateResponse } from '../domain';
+import { formatSize } from '../utils/format';
+import WarningIcon from '@mui/icons-material/Warning';
+import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 
 interface Props {
   preview: DockEditPreview;
@@ -34,16 +37,6 @@ export function DockEditPreviewModal({ preview, dockId, patch, onDone, onClose }
   const [moveFiles, setMoveFiles] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<DockUpdateResponse | null>(null);
-
-  const formatSize = (bytes: number) => {
-    if (bytes === 0) return '—';
-    const kb = bytes / 1024;
-    if (kb < 1024) return `${kb.toFixed(1)} KB`;
-    const mb = kb / 1024;
-    if (mb < 1024) return `${mb.toFixed(1)} MB`;
-    return `${(mb / 1024).toFixed(1)} GB`;
-  };
-
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const handleConfirm = async () => {
@@ -97,7 +90,7 @@ export function DockEditPreviewModal({ preview, dockId, patch, onDone, onClose }
                   {s.errors.map((err, i) => (
                     <Box key={i} sx={{ p: 1, borderBottom: 1, borderColor: 'divider' }}>
                       <Typography variant="body2" sx={{ fontWeight: 500 }}>{err.repo_full_name}</Typography>
-                      <Typography variant="caption" color="text.secondary">{err.old_path} → {err.new_path}</Typography>
+                      <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>{err.old_path} <ArrowForwardIcon fontSize="small" /> {err.new_path}</Typography>
                       <Typography variant="caption" sx={{ color: 'error.main', display: 'block' }}>{err.error}</Typography>
                     </Box>
                   ))}
@@ -121,19 +114,19 @@ export function DockEditPreviewModal({ preview, dockId, patch, onDone, onClose }
       <DialogContent>
         {preview.has_running_tasks && (
           <Box sx={{ p: 1, px: 1.5, bgcolor: 'custom.warningSubtle', borderRadius: 1, mb: 1.5, border: 1, borderColor: 'warning.main' }}>
-            <Typography variant="body2" sx={{ color: 'warning.main' }}>⚠ {t('runningTaskWarning')}</Typography>
+            <Typography variant="body2" sx={{ color: 'warning.main', display: 'flex', alignItems: 'center', gap: 0.5 }}><WarningIcon fontSize="small" /> {t('runningTaskWarning')}</Typography>
           </Box>
         )}
 
         <Box sx={{ mb: 1.5 }}>
           {preview.root_path_changed && (
-            <Typography variant="body2" sx={{ mb: 0.5 }}>
-              <strong>{t('rootPath')}:</strong> <code>{preview.old_root_path}</code> → <code>{preview.new_root_path}</code>
+            <Typography variant="body2" sx={{ mb: 0.5, display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
+              <strong>{t('rootPath')}:</strong> <code>{preview.old_root_path}</code> <ArrowForwardIcon fontSize="small" /> <code>{preview.new_root_path}</code>
             </Typography>
           )}
           {preview.naming_strategy_changed && (
-            <Typography variant="body2" sx={{ mb: 0.5 }}>
-              <strong>{t('namingStrategy')}:</strong> <code>{preview.old_naming_strategy}</code> → <code>{preview.new_naming_strategy}</code>
+            <Typography variant="body2" sx={{ mb: 0.5, display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
+              <strong>{t('namingStrategy')}:</strong> <code>{preview.old_naming_strategy}</code> <ArrowForwardIcon fontSize="small" /> <code>{preview.new_naming_strategy}</code>
             </Typography>
           )}
         </Box>
