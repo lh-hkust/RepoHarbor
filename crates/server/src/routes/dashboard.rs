@@ -1,23 +1,17 @@
 use crate::routes::error::ApiError;
 use crate::state::AppState;
 use axum::{extract::State, Json};
+use repoharbor_core::models::StatusCounts;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::Arc;
-
-#[derive(Serialize)]
-pub struct StatusCounts {
-    pub total: usize,
-    pub success: usize,
-    pub failed: usize,
-    pub in_progress: usize,
-}
 
 #[derive(Serialize)]
 pub struct RecentTask {
     pub task_id: String,
     pub status: String,
     pub repo_name: String,
+    pub dock_id: Option<String>,
     pub executed_at: String,
 }
 
@@ -39,42 +33,33 @@ pub struct DashboardSummary {
     pub status_counts: StatusCounts,
     pub recent_tasks: Vec<RecentTask>,
     pub storage_summary: StorageSummary,
+    pub sync_success_rate: f64,
+    pub avg_sync_duration_secs: Option<f64>,
+    pub sync_frequency: Option<f64>,
 }
 
 pub async fn get_dashboard_summary(
     State(state): State<Arc<AppState>>,
 ) -> Result<Json<DashboardSummary>, ApiError> {
-    let items = state.sync_item_repo.list_all().await?;
+    let status_counts = state.sync_item_repo.count_by_status().await?;
+    let total_size = state.sync_item_repo.sum_storage_size().await?;
 
-    let total = items.len();
-    let success = items
+    let recent_tasks_raw = state.sync_task_repo.list_recent(10).await?;
+    let item_ids: Vec<String> = recent_tasks_raw
         .iter()
-        .filter(|i| i.last_status.as_deref() == Some("success"))
-        .count();
-    let failed = items
-        .iter()
-        .filter(|i| i.last_status.as_deref() == Some("failed"))
-        .count();
-    let in_progress = items
-        .iter()
-        .filter(|i| i.current_state == "syncing" || i.current_state == "queued")
-        .count();
-
-    let total_size: i64 = items.iter().map(|i| i.storage_size).sum();
-
-    let item_id_to_repo_id: HashMap<String, String> = items
-        .iter()
-        .filter(|i| !i.repo_id.is_empty())
-        .map(|i| (i.id.clone(), i.repo_id.clone()))
+        .map(|t| t.sync_item_id.clone())
         .collect();
+    let item_id_to_repo_id = state
+        .sync_item_repo
+        .get_repo_id_map_for_items(&item_ids)
+        .await
+        .unwrap_or_default();
 
     let git_repos = state.git_repo.list().await?;
     let repo_id_to_name: HashMap<String, String> = git_repos
         .iter()
         .map(|r| (r.id.clone(), format!("{}/{}", r.owner, r.repo)))
         .collect();
-
-    let recent_tasks_raw = state.sync_task_repo.list_recent(10).await?;
 
     let recent_tasks: Vec<RecentTask> = recent_tasks_raw
         .iter()
@@ -88,6 +73,7 @@ pub async fn get_dashboard_summary(
                 task_id: t.id.clone(),
                 status: t.status.clone(),
                 repo_name,
+                dock_id: t.dock_id.clone(),
                 executed_at: t.started_at.to_rfc3339(),
             }
         })
@@ -111,17 +97,39 @@ pub async fn get_dashboard_summary(
         })
         .collect();
 
+    let sync_success_rate = if status_counts.total > 0 {
+        (status_counts.success as f64 / status_counts.total as f64) * 100.0
+    } else {
+        0.0
+    };
+
+    let avg_sync_duration_secs = state
+        .sync_task_repo
+        .avg_duration_since(7)
+        .await
+        .unwrap_or(None);
+    let task_count = state.sync_task_repo.count_tasks_since(7).await.unwrap_or(0);
+    let sync_frequency = if task_count > 0 {
+        let days = state
+            .sync_task_repo
+            .days_since_first_task()
+            .await
+            .unwrap_or(None)
+            .unwrap_or(7);
+        let denominator = days.clamp(1, 7) as f64;
+        Some(task_count as f64 / denominator)
+    } else {
+        None
+    };
     Ok(Json(DashboardSummary {
-        status_counts: StatusCounts {
-            total,
-            success,
-            failed,
-            in_progress,
-        },
+        status_counts,
         recent_tasks,
         storage_summary: StorageSummary {
             total_size,
             per_platform,
         },
+        sync_success_rate,
+        avg_sync_duration_secs,
+        sync_frequency,
     }))
 }

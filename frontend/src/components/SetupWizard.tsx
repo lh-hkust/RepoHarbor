@@ -6,6 +6,8 @@ import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
 import { FolderPickerModal } from './FolderPickerModal';
 import { FormField } from './shared';
+import { generateNamingPreview } from '../utils/namingPreview';
+import { usePathValidation } from '../hooks/usePathValidation';
 
 function WizardStepIcon(props: StepIconProps) {
   const { active, completed, className, icon } = props;
@@ -88,6 +90,9 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
   const [skippedSteps, setSkippedSteps] = useState<Set<number>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [errorDetails, setErrorDetails] = useState<string | null>(null);
+  const [namingStrategy, setNamingStrategy] = useState('{owner}/{repo}/{type}');
+
+  const { status: pathStatus, validating: pathValidating } = usePathValidation(dockPath);
 
   const INVALID_NAME_CHARS = /[<>:"/\\|?*]/;
 
@@ -111,7 +116,7 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
     setErrorDetails(null);
     try {
       if (!skippedSteps.has(2)) {
-        await api.createDock(dockName, dockPath);
+        await api.createDock(dockName, dockPath, namingStrategy);
       }
       await api.updateSettings({ wizard_completed: 'true' });
       onComplete();
@@ -195,6 +200,23 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
             <Fade in={true} timeout={300}>
               <Box>
                 <Typography variant="h6" sx={{ mb: 1 }}>{t('wizardCreateDock')}</Typography>
+                <Alert severity="info" sx={{ mb: 2 }}>{t('wizardDockIllustration')}</Alert>
+                <Box sx={{ mb: 2 }}>
+                  <FormField
+                    label={t('wizardNamingStrategy')}
+                    helpText={t('wizardNamingStrategyHelp')}
+                  >
+                    <TextField
+                      size="small"
+                      value={namingStrategy}
+                      onChange={e => setNamingStrategy(e.target.value)}
+                      placeholder="{owner}/{repo}/{type}"
+                    />
+                  </FormField>
+                  <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: 'block' }}>
+                    {t('wizardNamingPreview')}: <code>{generateNamingPreview(namingStrategy)}</code>
+                  </Typography>
+                </Box>
                 <Box sx={{ mb: 2 }}>
                   <FormField
                     label={t('wizardDockName')}
@@ -214,11 +236,36 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
                       <Button variant="outlined" onClick={() => setShowDockFolderPicker(true)}>...</Button>
                     </Box>
                   </FormField>
+                  {pathValidating && (
+                    <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: 'block' }}>
+                      {t('wizardPathValidating')}
+                    </Typography>
+                  )}
+                  {pathStatus === 'valid' && (
+                    <Typography variant="caption" color="success.main" sx={{ mt: 0.5, display: 'block' }}>
+                      {t('wizardPathValid')}
+                    </Typography>
+                  )}
+                  {pathStatus === 'invalid' && (
+                    <Typography variant="caption" color="error.main" sx={{ mt: 0.5, display: 'block' }}>
+                      {t('wizardPathInvalid')}
+                    </Typography>
+                  )}
+                  {pathStatus === 'drive_not_exist' && (
+                    <Typography variant="caption" color="error.main" sx={{ mt: 0.5, display: 'block' }}>
+                      {t('wizardPathDriveNotExist')}
+                    </Typography>
+                  )}
+                  {pathStatus === 'non_empty' && (
+                    <Typography variant="caption" color="warning.main" sx={{ mt: 0.5, display: 'block' }}>
+                      {t('wizardPathNonEmpty')}
+                    </Typography>
+                  )}
                 </Box>
                 <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end' }}>
                   <Button variant="text" onClick={handleSkip}>{t('wizardSkip')}</Button>
                   <Button variant="outlined" onClick={() => setStep(1)}>{t('wizardBack')}</Button>
-                  <Button variant="contained" onClick={() => setStep(3)} disabled={!dockName || !dockPath || !!dockNameError}>{t('wizardNext')}</Button>
+                  <Button variant="contained" onClick={() => setStep(3)} disabled={!dockName || !dockPath || !!dockNameError || pathStatus === 'invalid' || pathStatus === 'drive_not_exist' || pathStatus === 'validating' || pathStatus === 'idle'}>{t('wizardNext')}</Button>
                 </Box>
               </Box>
             </Fade>

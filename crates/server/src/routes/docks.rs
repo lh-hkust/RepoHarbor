@@ -11,7 +11,12 @@ use repoharbor_core::repository::{
     DockRepository, GitRepoRepository, SyncItemRepository, SyncTaskRepository,
 };
 use serde::{Deserialize, Serialize};
+use std::path::{Component, PathBuf};
 use std::sync::Arc;
+use std::sync::LazyLock;
+use tokio::sync::Mutex;
+
+static GLOBAL_MIGRATION_LOCK: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
 
 #[derive(Deserialize)]
 pub struct CreateDockRequest {
@@ -23,15 +28,114 @@ pub struct CreateDockRequest {
     pub scheduler_enabled: Option<bool>,
 }
 
+#[derive(Serialize)]
+pub struct CreateDockResponse {
+    #[serde(flatten)]
+    pub dock: Dock,
+    #[serde(default)]
+    pub warnings: Vec<String>,
+}
+
+fn validate_root_path(root_path: &str) -> Result<PathBuf, ApiError> {
+    if root_path.contains('\0') {
+        return Err(ApiError::BadRequest(
+            "Root path must not contain null bytes".into(),
+        ));
+    }
+    if !std::path::Path::new(root_path).is_absolute() {
+        return Err(ApiError::BadRequest("Root path must be absolute".into()));
+    }
+    for component in std::path::Path::new(root_path).components() {
+        if matches!(component, Component::ParentDir) {
+            return Err(ApiError::BadRequest(
+                "Root path must not contain '..' path components".into(),
+            ));
+        }
+    }
+    let metadata = std::fs::metadata(root_path)
+        .map_err(|_| ApiError::BadRequest(format!("Root path does not exist: {}", root_path)))?;
+    if !metadata.is_dir() {
+        return Err(ApiError::BadRequest(format!(
+            "Root path is not a directory: {}",
+            root_path
+        )));
+    }
+    let canonical = std::fs::canonicalize(root_path)
+        .map_err(|_| ApiError::BadRequest(format!("Root path does not exist: {}", root_path)))?;
+    if canonical.parent().is_none() {
+        return Err(ApiError::BadRequest(
+            "Root path must not be filesystem root".into(),
+        ));
+    }
+    let symlink_meta = std::fs::symlink_metadata(root_path)
+        .map_err(|_| ApiError::BadRequest(format!("Root path does not exist: {}", root_path)))?;
+    if symlink_meta.file_type().is_symlink() {
+        return Err(ApiError::BadRequest(
+            "Root path must not be a symlink".into(),
+        ));
+    }
+    Ok(paths::strip_verbatim_prefix(&canonical))
+}
+
+fn validate_naming_strategy(naming: &str) -> Result<(), ApiError> {
+    let test_path = naming
+        .replace("{owner}", "testowner")
+        .replace("{repo}", "testrepo")
+        .replace("{branch}", "testbranch")
+        .replace("{type}", "source")
+        .replace("{host}", "testhost");
+    for component in std::path::Path::new(&test_path).components() {
+        if matches!(component, Component::ParentDir) {
+            return Err(ApiError::BadRequest(
+                "Naming strategy must not produce '..' path components".into(),
+            ));
+        }
+    }
+    Ok(())
+}
+
 pub async fn create_dock(
     State(state): State<Arc<AppState>>,
     Json(req): Json<CreateDockRequest>,
-) -> Result<Json<Dock>, ApiError> {
+) -> Result<Json<CreateDockResponse>, ApiError> {
     let db = &*state.dock_repo;
+
+    let canonical_path = validate_root_path(&req.root_path)?;
+    let canonical_str = canonical_path.to_string_lossy().to_string();
+
     let naming = req
         .naming_strategy
         .unwrap_or_else(|| "{owner}/{repo}/{type}".to_string());
-    let dock = db.create(&req.name, &req.root_path, &naming).await?;
+
+    let mut warnings: Vec<String> = Vec::new();
+
+    let all_docks = db.list().await?;
+    for d in &all_docks {
+        let existing_canonical = std::fs::canonicalize(&d.root_path)
+            .map(|p| paths::strip_verbatim_prefix(&p))
+            .unwrap_or_else(|_| PathBuf::from(&d.root_path));
+        if existing_canonical == canonical_path {
+            warnings.push(format!(
+                "Root path '{}' is already used by dock '{}'",
+                canonical_str, d.name
+            ));
+            break;
+        }
+        if paths::is_path_descendant(&canonical_path, &existing_canonical) {
+            warnings.push(format!(
+                "Root path '{}' is a subdirectory of dock '{}' path '{}'",
+                canonical_str, d.name, d.root_path
+            ));
+        }
+        if paths::is_path_descendant(&existing_canonical, &canonical_path) {
+            warnings.push(format!(
+                "Root path '{}' is a parent directory of dock '{}' path '{}'",
+                canonical_str, d.name, d.root_path
+            ));
+        }
+    }
+
+    let dock = db.create(&req.name, &canonical_str, &naming).await?;
 
     let needs_patch = req.default_proxy.is_some()
         || req.default_sync_frequency.is_some()
@@ -46,10 +150,15 @@ pub async fn create_dock(
             scheduler_enabled: req.scheduler_enabled,
             move_files: None,
             group_name: None,
+            migration_state: None,
         };
-        return Ok(Json(db.update(&dock.id, patch).await?));
+        let updated = db.update(&dock.id, patch).await?;
+        return Ok(Json(CreateDockResponse {
+            dock: updated,
+            warnings,
+        }));
     }
-    Ok(Json(dock))
+    Ok(Json(CreateDockResponse { dock, warnings }))
 }
 
 #[derive(Deserialize)]
@@ -131,6 +240,19 @@ pub async fn update_dock(
         .await?
         .ok_or_else(|| ApiError::NotFound(format!("Dock {} not found", id)))?;
 
+    if let Some(state_str) = existing.migration_state.as_deref() {
+        if state_str == "migration_failed" {
+            return Err(ApiError::Conflict(
+                "Dock is in migration_failed state, manual intervention required".into(),
+            ));
+        }
+        if state_str == "migrating" {
+            return Err(ApiError::Conflict(
+                "Dock is currently migrating, please wait".into(),
+            ));
+        }
+    }
+
     let new_root_path = patch
         .root_path
         .clone()
@@ -139,6 +261,13 @@ pub async fn update_dock(
         .naming_strategy
         .clone()
         .unwrap_or_else(|| existing.naming_strategy.clone());
+
+    if new_root_path != existing.root_path {
+        let _validated = validate_root_path(&new_root_path)?;
+    }
+    if new_naming_strategy != existing.naming_strategy {
+        validate_naming_strategy(&new_naming_strategy)?;
+    }
     let root_path_changed = new_root_path != existing.root_path;
     let naming_strategy_changed = new_naming_strategy != existing.naming_strategy;
     let dangerous_changed = root_path_changed || naming_strategy_changed;
@@ -171,18 +300,6 @@ pub async fn update_dock(
         }));
     }
 
-    if root_path_changed {
-        let all_docks = DockRepository::list(dock_repo).await?;
-        for d in &all_docks {
-            if d.id != id && d.root_path == new_root_path {
-                return Err(ApiError::Conflict(format!(
-                    "Root path '{}' is already used by dock '{}'",
-                    new_root_path, d.name
-                )));
-            }
-        }
-    }
-
     let items = SyncItemRepository::list(
         item_repo,
         ItemFilter {
@@ -204,17 +321,26 @@ pub async fn update_dock(
     let repo_map: std::collections::HashMap<String, GitRepository> =
         all_repos.into_iter().map(|r| (r.id.clone(), r)).collect();
 
+    #[derive(Clone)]
+    struct MigrationTarget {
+        item_id: String,
+        repo_full_name: String,
+        old_path: std::path::PathBuf,
+        new_path: std::path::PathBuf,
+    }
+
+    let mut migration_targets: Vec<MigrationTarget> = Vec::new();
     for item in &items {
         if item.local_path_override.is_some() {
             continue;
         }
-        let repo = repo_map
-            .get(&item.repo_id)
-            .ok_or_else(|| ApiError::NotFound(format!("Repository {} not found", item.repo_id)))?;
+        let repo = match repo_map.get(&item.repo_id) {
+            Some(r) => r,
+            None => continue,
+        };
         let old_path = paths::resolve_dest_path(&existing, repo, item);
         let new_path = paths::resolve_dest_path(&new_dock, repo, item);
-
-        if old_path == new_path {
+        if old_path == new_path || !old_path.exists() {
             continue;
         }
         if new_path.exists() {
@@ -232,6 +358,12 @@ pub async fn update_dock(
                 new_path.display()
             )));
         }
+        migration_targets.push(MigrationTarget {
+            item_id: item.id.clone(),
+            repo_full_name: format!("{}/{}", repo.owner, repo.repo),
+            old_path,
+            new_path,
+        });
     }
 
     {
@@ -239,6 +371,11 @@ pub async fn update_dock(
             .dock_migration_locks
             .lock()
             .unwrap_or_else(|e| e.into_inner());
+        if locks.contains(&id) {
+            return Err(ApiError::Conflict(
+                "Dock is already being migrated by another request".into(),
+            ));
+        }
         locks.insert(id.clone());
     }
     let lock_guard = MigrationLockGuard {
@@ -264,37 +401,37 @@ pub async fn update_dock(
     let move_files = patch.move_files.unwrap_or(false);
     let mut migration_errors: Vec<MigrationError> = Vec::new();
     let mut items_moved: usize = 0;
-    let mut items_skipped: usize = 0;
 
-    struct MigrationTarget {
-        item_id: String,
-        repo_full_name: String,
-        old_path: std::path::PathBuf,
-        new_path: std::path::PathBuf,
-    }
-
-    let mut migration_targets: Vec<MigrationTarget> = Vec::new();
-    for item in &items {
-        if item.local_path_override.is_some() {
-            items_skipped += 1;
-            continue;
+    if move_files && !migration_targets.is_empty() {
+        let mut total_migration_size: u64 = 0;
+        let mut has_cross_volume = false;
+        for target in &migration_targets {
+            let old_avail = repoharbor_core::disk_space::get_disk_usage(&target.old_path);
+            let new_avail = repoharbor_core::disk_space::get_disk_usage(&target.new_path);
+            if old_avail.available_bytes != new_avail.available_bytes {
+                has_cross_volume = true;
+            }
+            if let Ok(meta) = std::fs::metadata(&target.old_path) {
+                if meta.is_dir() {
+                    let (_, size, _) = paths::count_files_and_size(&target.old_path);
+                    total_migration_size = total_migration_size.saturating_add(size);
+                } else {
+                    total_migration_size = total_migration_size.saturating_add(meta.len());
+                }
+            }
         }
-        let repo = match repo_map.get(&item.repo_id) {
-            Some(r) => r,
-            None => continue,
-        };
-        let old_path = paths::resolve_dest_path(&existing, repo, item);
-        let new_path = paths::resolve_dest_path(&new_dock, repo, item);
-        if old_path == new_path || !old_path.exists() {
-            items_skipped += 1;
-            continue;
+        if has_cross_volume {
+            let target_avail =
+                repoharbor_core::disk_space::get_disk_usage(&migration_targets[0].new_path);
+            if target_avail.available_bytes < total_migration_size.saturating_mul(2) {
+                drop(lock_guard);
+                return Err(ApiError::BadRequest(format!(
+                    "Insufficient disk space for cross-volume migration: available {} bytes, needed {} bytes",
+                    target_avail.available_bytes,
+                    total_migration_size.saturating_mul(2)
+                )));
+            }
         }
-        migration_targets.push(MigrationTarget {
-            item_id: item.id.clone(),
-            repo_full_name: format!("{}/{}", repo.owner, repo.repo),
-            old_path,
-            new_path,
-        });
     }
 
     let migration_item_ids: Vec<String> = migration_targets
@@ -302,11 +439,23 @@ pub async fn update_dock(
         .map(|t| t.item_id.clone())
         .collect();
 
+    let mut items_skipped = items.len().saturating_sub(migration_targets.len());
+
     if move_files && !migration_targets.is_empty() {
+        let _global_lock = GLOBAL_MIGRATION_LOCK.lock().await;
+
+        dock_repo.update_migration_state(&id, "migrating").await?;
+
+        let migration_targets_clone = migration_targets.clone();
+        let dock_id_for_log = id.clone();
+
         let migration_results = tokio::task::spawn_blocking(move || {
-            let mut moved = 0;
+            let mut moved: usize = 0;
             let mut errors: Vec<MigrationError> = Vec::new();
-            for target in &migration_targets {
+            let mut completed: Vec<(String, String, PathBuf, PathBuf, MigrationMethod)> =
+                Vec::new();
+
+            for target in &migration_targets_clone {
                 if let Some(parent) = target.new_path.parent() {
                     if let Err(e) = std::fs::create_dir_all(parent) {
                         errors.push(MigrationError {
@@ -319,8 +468,19 @@ pub async fn update_dock(
                         continue;
                     }
                 }
-                match std::fs::rename(&target.old_path, &target.new_path) {
-                    Ok(()) => moved += 1,
+
+                let rename_result = rename_with_retry(&target.old_path, &target.new_path);
+                match rename_result {
+                    Ok(()) => {
+                        completed.push((
+                            target.item_id.clone(),
+                            target.repo_full_name.clone(),
+                            target.old_path.clone(),
+                            target.new_path.clone(),
+                            MigrationMethod::Rename,
+                        ));
+                        moved += 1;
+                    }
                     Err(e) => {
                         tracing::warn!(error = %e, old_path = %target.old_path.display(), new_path = %target.new_path.display(), "docks: rename failed, trying copy_dir_recursive");
                         match paths::copy_dir_recursive(&target.old_path, &target.new_path) {
@@ -328,6 +488,13 @@ pub async fn update_dock(
                                 if let Err(e2) = std::fs::remove_dir_all(&target.old_path) {
                                     tracing::warn!(error = %e2, old_path = %target.old_path.display(), "docks: failed to remove source after copy");
                                 }
+                                completed.push((
+                                    target.item_id.clone(),
+                                    target.repo_full_name.clone(),
+                                    target.old_path.clone(),
+                                    target.new_path.clone(),
+                                    MigrationMethod::CopyDelete,
+                                ));
                                 moved += 1;
                             }
                             Err(copy_err) => {
@@ -336,22 +503,137 @@ pub async fn update_dock(
                                     repo_full_name: target.repo_full_name.clone(),
                                     old_path: target.old_path.display().to_string(),
                                     new_path: target.new_path.display().to_string(),
-                                    error: format!("rename failed: {}; copy fallback failed: {}", e, copy_err),
+                                    error: format!(
+                                        "rename failed: {}; copy fallback failed: {}",
+                                        e, copy_err
+                                    ),
                                 });
                             }
                         }
                     }
                 }
             }
-            (moved, errors)
-        }).await.map_err(|e| ApiError::Internal(format!("migration task panicked: {}", e)))?;
-        items_moved = migration_results.0;
-        migration_errors = migration_results.1;
+
+            if !errors.is_empty() && !completed.is_empty() {
+                tracing::warn!(dock_id = %dock_id_for_log, completed = completed.len(), errors = errors.len(), "docks: migration had errors, rolling back completed moves");
+                for (item_id, _repo_full_name, old_path, new_path, method) in
+                    completed.iter().rev()
+                {
+                    let rollback_result = match method {
+                        MigrationMethod::Rename => std::fs::rename(new_path, old_path),
+                        MigrationMethod::CopyDelete => {
+                            match paths::copy_dir_recursive(new_path, old_path) {
+                                Ok(()) => std::fs::remove_dir_all(new_path),
+                                Err(e) => Err(e),
+                            }
+                        }
+                    };
+                    if let Err(e) = rollback_result {
+                        tracing::error!(dock_id = %dock_id_for_log, item_id = %item_id, error = %e, "docks: rollback failed, marking migration_failed");
+                        return MigrationTaskResult {
+                            moved: 0,
+                            errors,
+                            rollback_failed: true,
+                            completed,
+                        };
+                    }
+                }
+            }
+
+            MigrationTaskResult {
+                moved,
+                errors,
+                rollback_failed: false,
+                completed,
+            }
+        })
+        .await
+        .map_err(|e| ApiError::Internal(format!("migration task panicked: {}", e)))?;
+
+        items_moved = migration_results.moved;
+        migration_errors = migration_results.errors;
+        tracing::info!(dock_id = %id, completed = migration_results.completed.len(), "docks: migration task completed");
+
+        if migration_results.rollback_failed {
+            if let Err(e) = dock_repo
+                .update_migration_state(&id, "migration_failed")
+                .await
+            {
+                tracing::error!(dock_id = %id, error = %e, "docks: failed to set migration_failed state");
+            }
+            drop(lock_guard);
+            return Err(ApiError::Internal(
+                "Migration rollback failed, dock marked as migration_failed".into(),
+            ));
+        }
+
+        if !migration_errors.is_empty() {
+            if let Err(e) = dock_repo
+                .update_migration_state(&id, "migration_failed")
+                .await
+            {
+                tracing::error!(dock_id = %id, error = %e, "docks: failed to set migration_failed state");
+            }
+            let mut fail_patch = patch.clone();
+            fail_patch.migration_state = Some("migration_failed".to_string());
+            fail_patch.root_path = None;
+            fail_patch.naming_strategy = None;
+            DockRepository::update(dock_repo, &id, fail_patch).await?;
+            drop(lock_guard);
+            let summary = MigrationSummary {
+                items_moved: 0,
+                items_skipped,
+                items_failed: migration_errors.len(),
+                errors: migration_errors,
+            };
+            return Ok(Json(DockUpdateResponse {
+                dock: existing,
+                migration_summary: Some(summary),
+            }));
+        } else {
+            dock_repo.update_migration_state(&id, "idle").await?;
+        }
     } else {
         items_skipped += migration_targets.len();
     }
 
-    let updated_dock = DockRepository::update(dock_repo, &id, patch).await?;
+    let mut commit_patch = patch.clone();
+    commit_patch.migration_state = Some("idle".to_string());
+    let updated_dock = match DockRepository::update(dock_repo, &id, commit_patch).await {
+        Ok(d) => d,
+        Err(e) => {
+            tracing::error!(dock_id = %id, error = %e, "docks: DB update failed after migration, rolling back file moves");
+            if move_files && !migration_targets.is_empty() {
+                let rollback_targets = migration_targets.clone();
+                let dock_id_for_log = id.clone();
+                let _ = tokio::task::spawn_blocking(move || {
+                    for target in rollback_targets.iter().rev() {
+                        let new_path = &target.new_path;
+                        let old_path = &target.old_path;
+                        if new_path.exists() {
+                            let rename_result = std::fs::rename(new_path, old_path);
+                            if rename_result.is_err() {
+                                let _ = paths::copy_dir_recursive(new_path, old_path)
+                                    .and_then(|_| std::fs::remove_dir_all(new_path));
+                            }
+                        }
+                    }
+                    let _ = dock_id_for_log;
+                })
+                .await;
+            }
+            if let Err(state_err) = dock_repo
+                .update_migration_state(&id, "migration_failed")
+                .await
+            {
+                tracing::error!(dock_id = %id, error = %state_err, "docks: failed to set migration_failed state after DB rollback");
+            }
+            drop(lock_guard);
+            return Err(ApiError::Internal(format!(
+                "DB update failed after file migration, files rolled back: {e}"
+            )));
+        }
+    };
 
     if !move_files {
         for item_id in &migration_item_ids {
@@ -383,6 +665,38 @@ pub async fn update_dock(
     }))
 }
 
+#[derive(Clone, Copy)]
+enum MigrationMethod {
+    Rename,
+    CopyDelete,
+}
+
+struct MigrationTaskResult {
+    moved: usize,
+    errors: Vec<MigrationError>,
+    rollback_failed: bool,
+    completed: Vec<(String, String, PathBuf, PathBuf, MigrationMethod)>,
+}
+
+fn rename_with_retry(
+    old_path: &std::path::Path,
+    new_path: &std::path::Path,
+) -> std::io::Result<()> {
+    let mut delay = std::time::Duration::from_millis(100);
+    for attempt in 0..3u32 {
+        match std::fs::rename(old_path, new_path) {
+            Ok(()) => return Ok(()),
+            Err(e) if attempt < 2 && matches!(e.kind(), std::io::ErrorKind::PermissionDenied) => {
+                tracing::warn!(error = %e, attempt = attempt + 1, "docks: rename failed (file locked), retrying");
+                std::thread::sleep(delay);
+                delay *= 2;
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    Err(std::io::Error::other("rename: exhausted retries"))
+}
+
 struct MigrationLockGuard {
     state: Arc<AppState>,
     dock_id: String,
@@ -397,7 +711,7 @@ impl Drop for MigrationLockGuard {
 }
 
 #[derive(Deserialize)]
-pub struct EditPreviewRequest {
+pub struct EditPreviewQuery {
     pub root_path: Option<String>,
     pub naming_strategy: Option<String>,
 }
@@ -405,7 +719,7 @@ pub struct EditPreviewRequest {
 pub async fn dock_edit_preview(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
-    Json(req): Json<EditPreviewRequest>,
+    Query(req): Query<EditPreviewQuery>,
 ) -> Result<Json<DockEditPreview>, ApiError> {
     let dock_repo = &*state.dock_repo;
     let item_repo = &*state.sync_item_repo;
@@ -453,6 +767,46 @@ pub async fn dock_edit_preview(
     let mut total_size_to_move: u64 = 0;
 
     let all_repos = GitRepoRepository::list(git_repo).await?;
+
+    let mut cross_dock_conflicts: Vec<String> = Vec::new();
+    if root_path_changed || naming_strategy_changed {
+        let all_docks = DockRepository::list(dock_repo).await?;
+        let modified_docks: Vec<Dock> = all_docks
+            .iter()
+            .map(|d| {
+                if d.id == dock.id {
+                    Dock {
+                        root_path: new_root_path.clone(),
+                        naming_strategy: new_naming_strategy.clone(),
+                        ..d.clone()
+                    }
+                } else {
+                    d.clone()
+                }
+            })
+            .collect();
+
+        let all_items = SyncItemRepository::list(
+            item_repo,
+            ItemFilter {
+                ..Default::default()
+            },
+        )
+        .await?;
+
+        let conflicts = paths::detect_path_conflicts(&modified_docks, &all_repos, &all_items);
+        for c in &conflicts {
+            if c.dock_id.as_deref() != Some(&dock.id) {
+                cross_dock_conflicts.push(format!(
+                    "{} ({}) – dock {}",
+                    c.resolved_path,
+                    c.platform,
+                    c.dock_id.as_deref().unwrap_or("?")
+                ));
+            }
+        }
+    }
+
     let repo_map: std::collections::HashMap<String, GitRepository> =
         all_repos.into_iter().map(|r| (r.id.clone(), r)).collect();
 
@@ -519,6 +873,7 @@ pub async fn dock_edit_preview(
         total_size_to_move,
         has_running_tasks: !running_item_ids.is_empty(),
         running_item_ids,
+        cross_dock_conflicts,
     }))
 }
 
@@ -553,6 +908,15 @@ pub async fn delete_dock(
     let dock = DockRepository::get(dock_repo, &id)
         .await?
         .ok_or_else(|| ApiError::NotFound(format!("Dock {} not found", id)))?;
+
+    if let Some(state_str) = dock.migration_state.as_deref() {
+        if state_str == "migrating" || state_str == "migration_failed" {
+            return Err(ApiError::Conflict(format!(
+                "Dock is in {} state, cannot delete",
+                state_str
+            )));
+        }
+    }
 
     let items = SyncItemRepository::list(
         item_repo,
@@ -701,6 +1065,15 @@ pub async fn add_repo_to_dock(
     let dock = DockRepository::get(dock_db, &dock_id)
         .await?
         .ok_or_else(|| ApiError::NotFound(format!("Dock {} not found", dock_id)))?;
+
+    if let Some(state_str) = dock.migration_state.as_deref() {
+        if state_str == "migration_failed" {
+            return Err(ApiError::Conflict(
+                "Dock is in migration_failed state, manual intervention required".into(),
+            ));
+        }
+    }
+
     let new_repo = repo_db
         .get(&req.repo_id)
         .await?
@@ -748,7 +1121,8 @@ pub async fn add_repo_to_dock(
         });
     }
 
-    let conflicts = paths::detect_path_conflicts(&dock, &all_repos, &all_items);
+    let all_docks = DockRepository::list(dock_db).await?;
+    let conflicts = paths::detect_path_conflicts(&all_docks, &all_repos, &all_items);
     if !conflicts.is_empty() {
         return Err(ApiError::Conflict(format!(
             "Path conflict detected: {}",

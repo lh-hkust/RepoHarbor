@@ -41,6 +41,7 @@ pub struct SettingsResponse {
     pub notif_auth_events: Option<bool>,
     pub notif_email_digest: Option<bool>,
     pub scheduler_interval_secs: Option<u32>,
+    pub anomaly_threshold_percent: f64,
 }
 
 pub async fn get_settings(
@@ -84,6 +85,7 @@ pub async fn get_settings(
         notif_auth_events: s.notif_auth_events,
         notif_email_digest: s.notif_email_digest,
         scheduler_interval_secs: s.scheduler_interval_secs,
+        anomaly_threshold_percent: s.anomaly_threshold_percent,
     }))
 }
 
@@ -122,12 +124,40 @@ pub struct UpdateSettingsBody {
     pub notif_auth_events: Option<bool>,
     pub notif_email_digest: Option<bool>,
     pub scheduler_interval_secs: Option<u32>,
+    pub anomaly_threshold_percent: Option<f64>,
 }
 
 pub async fn update_settings(
     State(state): State<Arc<AppState>>,
     Json(body): Json<UpdateSettingsBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    if let Some(v) = body.scheduler_interval_secs {
+        if !(60..=86400).contains(&v) {
+            return Err(ApiError::BadRequest(
+                "Scheduler interval must be between 60 and 86400 seconds".to_string(),
+            ));
+        }
+    }
+    if let Some(v) = body.max_retry_attempts {
+        if !(0..=100).contains(&v) {
+            return Err(ApiError::BadRequest(
+                "Max retry attempts must be between 0 and 100".to_string(),
+            ));
+        }
+    }
+    if let Some(port) = body.listen_port {
+        let current = state
+            .settings
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .listen_port;
+        if current != Some(port) && std::net::TcpListener::bind(("127.0.0.1", port)).is_err() {
+            return Err(ApiError::BadRequest(format!(
+                "Port {} is already in use",
+                port
+            )));
+        }
+    }
     if let Some(v) = body.cache_ttl_days {
         state
             .settings_repo
@@ -311,9 +341,25 @@ pub async fn update_settings(
             .set("scheduler_interval_secs", &v.to_string())
             .await?;
     }
+    if let Some(v) = body.anomaly_threshold_percent {
+        if !v.is_finite() || v <= 0.0 {
+            return Err(ApiError::BadRequest(
+                "anomaly_threshold_percent must be a positive finite number".to_string(),
+            ));
+        }
+        if v > 1000.0 {
+            return Err(ApiError::BadRequest(
+                "anomaly_threshold_percent must not exceed 1000".to_string(),
+            ));
+        }
+        state
+            .settings_repo
+            .set("anomaly_threshold_percent", &v.to_string())
+            .await?;
+    }
     let all = state.settings_repo.get_all().await?;
     {
-        let mut settings = state.settings.write().unwrap();
+        let mut settings = state.settings.write().unwrap_or_else(|e| e.into_inner());
         *settings = Settings::from_map(&all);
     }
     Ok(Json(serde_json::json!({"status": "ok"})))

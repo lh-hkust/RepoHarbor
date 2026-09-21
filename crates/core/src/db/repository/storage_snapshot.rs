@@ -138,6 +138,23 @@ impl StorageSnapshotRepository for StorageSnapshotRepo {
         let count = storage_snapshot::Entity::find().count(&self.db).await?;
         Ok(count > 0)
     }
+
+    async fn has_snapshot_for_date(&self, date: &str) -> Result<bool, DbError> {
+        let stmt = Statement::from_sql_and_values(
+            DatabaseBackend::Sqlite,
+            "SELECT COUNT(*) as cnt FROM storage_snapshots WHERE dock_id IS NULL AND snapshot_date = ?",
+            [Value::String(Some(date.to_string()))],
+        );
+        #[derive(FromQueryResult)]
+        struct CountRow {
+            cnt: i64,
+        }
+        let row = CountRow::find_by_statement(stmt)
+            .one(&self.db)
+            .await?
+            .unwrap_or(CountRow { cnt: 0 });
+        Ok(row.cnt > 0)
+    }
 }
 
 #[cfg(test)]
