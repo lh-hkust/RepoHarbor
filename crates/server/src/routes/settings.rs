@@ -264,20 +264,17 @@ pub async fn update_settings(
             return Err(ApiError::BadRequest("git_path does not exist".to_string()));
         }
     }
+
+    let mut batch: Vec<(String, String)> = Vec::new();
+
     if let Some(v) = body.cache_ttl_days {
-        state
-            .settings_repo
-            .set("cache_ttl_days", &v.to_string())
-            .await?;
+        batch.push(("cache_ttl_days".to_string(), v.to_string()));
     }
     if let Some(v) = body.pause_timeout_hours {
-        state
-            .settings_repo
-            .set("pause_timeout_hours", &v.to_string())
-            .await?;
+        batch.push(("pause_timeout_hours".to_string(), v.to_string()));
     }
     if let Some(v) = body.theme {
-        state.settings_repo.set("theme", &v).await?;
+        batch.push(("theme".to_string(), v));
     }
     if let Some(v) = body.default_proxy {
         if !v.is_empty() && !v.contains("***@") {
@@ -289,19 +286,19 @@ pub async fn update_settings(
                     );
                 }
                 let sanitized = redact_credentials(&v);
-                state.settings_repo.set("default_proxy", &sanitized).await?;
+                batch.push(("default_proxy".to_string(), sanitized));
             } else {
                 let _ = keyring::delete_credential("proxy_credential");
-                state.settings_repo.set("default_proxy", &v).await?;
+                batch.push(("default_proxy".to_string(), v));
             }
         }
     }
     if let Some(ref git_path) = body.git_path {
-        state.settings_repo.set("git_path", git_path).await?;
+        batch.push(("git_path".to_string(), git_path.clone()));
     }
     match body.db_path {
         Some(Some(v)) => {
-            state.settings_repo.set("db_path", &v).await?;
+            batch.push(("db_path".to_string(), v));
         }
         Some(None) => {
             state.settings_repo.delete("db_path").await?;
@@ -315,157 +312,96 @@ pub async fn update_settings(
                     "Failed to store llm_api_key in keyring: {}, falling back to database",
                     e
                 );
-                state.settings_repo.set("llm_api_key", &v).await?;
+                batch.push(("llm_api_key".to_string(), v));
             }
         }
     }
     if let Some(v) = body.llm_model {
-        state.settings_repo.set("llm_model", &v).await?;
+        batch.push(("llm_model".to_string(), v));
     }
     if let Some(v) = body.llm_endpoint {
-        state.settings_repo.set("llm_endpoint", &v).await?;
+        batch.push(("llm_endpoint".to_string(), v));
     }
     if let Some(v) = body.llm_api_format {
-        state.settings_repo.set("llm_api_format", &v).await?;
+        batch.push(("llm_api_format".to_string(), v));
     }
     if let Some(v) = body.language {
-        state.settings_repo.set("language", &v).await?;
+        batch.push(("language".to_string(), v));
     }
     if let Some(v) = body.font_size {
-        state.settings_repo.set("font_size", &v).await?;
+        batch.push(("font_size".to_string(), v));
     }
     if let Some(v) = body.log_retention_days {
-        state
-            .settings_repo
-            .set("log_retention_days", &v.to_string())
-            .await?;
+        batch.push(("log_retention_days".to_string(), v.to_string()));
     }
     if let Some(v) = body.log_retention_count {
-        state
-            .settings_repo
-            .set("log_retention_count", &v.to_string())
-            .await?;
+        batch.push(("log_retention_count".to_string(), v.to_string()));
     }
     if let Some(v) = body.log_auto_cleanup_interval {
-        state
-            .settings_repo
-            .set("log_auto_cleanup_interval", &v.to_string())
-            .await?;
+        batch.push(("log_auto_cleanup_interval".to_string(), v.to_string()));
     }
     if let Some(v) = body.wizard_completed {
-        state.settings_repo.set("wizard_completed", &v).await?;
+        batch.push(("wizard_completed".to_string(), v));
     }
     if let Some(v) = body.scheduled_checksum_action {
-        state
-            .settings_repo
-            .set("scheduled_checksum_action", &v)
-            .await?;
+        batch.push(("scheduled_checksum_action".to_string(), v));
     }
     if let Some(v) = body.listen_port {
-        state
-            .settings_repo
-            .set("listen_port", &v.to_string())
-            .await?;
+        batch.push(("listen_port".to_string(), v.to_string()));
     }
+    let mut autostart_enable: Option<bool> = None;
     if let Some(v) = body.auto_start {
-        state
-            .settings_repo
-            .set("auto_start", &v.to_string())
-            .await?;
-        if v {
-            let exe = std::env::current_exe()
-                .map_err(|e| ApiError::Internal(format!("Cannot determine exe path: {}", e)))?;
-            crate::autostart::enable_autostart(&exe.to_string_lossy())
-                .map_err(|e| ApiError::Internal(format!("Failed to enable autostart: {}", e)))?;
-        } else {
-            crate::autostart::disable_autostart()
-                .map_err(|e| ApiError::Internal(format!("Failed to disable autostart: {}", e)))?;
-        }
+        batch.push(("auto_start".to_string(), v.to_string()));
+        autostart_enable = Some(v);
     }
     if let Some(v) = body.api_quota_threshold {
-        state
-            .settings_repo
-            .set("api_quota_threshold", &v.to_string())
-            .await?;
+        batch.push(("api_quota_threshold".to_string(), v.to_string()));
     }
     if let Some(v) = body.disk_space_threshold_gb {
-        state
-            .settings_repo
-            .set("disk_space_threshold_gb", &v.to_string())
-            .await?;
+        batch.push(("disk_space_threshold_gb".to_string(), v.to_string()));
     }
     if let Some(v) = body.default_landing_page {
-        state.settings_repo.set("default_landing_page", &v).await?;
+        batch.push(("default_landing_page".to_string(), v));
     }
     if let Some(v) = body.custom_primary_color {
-        state.settings_repo.set("custom_primary_color", &v).await?;
+        batch.push(("custom_primary_color".to_string(), v));
     }
     if let Some(v) = body.custom_secondary_color {
-        state
-            .settings_repo
-            .set("custom_secondary_color", &v)
-            .await?;
+        batch.push(("custom_secondary_color".to_string(), v));
     }
     if let Some(v) = body.custom_background_color {
-        state
-            .settings_repo
-            .set("custom_background_color", &v)
-            .await?;
+        batch.push(("custom_background_color".to_string(), v));
     }
     if let Some(v) = body.max_concurrent_syncs {
-        state
-            .settings_repo
-            .set("max_concurrent_syncs", &v.to_string())
-            .await?;
+        batch.push(("max_concurrent_syncs".to_string(), v.to_string()));
     }
     if let Some(v) = body.sync_timeout_minutes {
-        state
-            .settings_repo
-            .set("sync_timeout_minutes", &v.to_string())
-            .await?;
+        batch.push(("sync_timeout_minutes".to_string(), v.to_string()));
     }
     if let Some(v) = body.max_retry_attempts {
-        state
-            .settings_repo
-            .set("max_retry_attempts", &v.to_string())
-            .await?;
+        batch.push(("max_retry_attempts".to_string(), v.to_string()));
     }
     if let Some(v) = body.notif_sync_events {
-        state
-            .settings_repo
-            .set("notif_sync_events", &v.to_string())
-            .await?;
+        batch.push(("notif_sync_events".to_string(), v.to_string()));
     }
     if let Some(v) = body.notif_disk_warnings {
-        state
-            .settings_repo
-            .set("notif_disk_warnings", &v.to_string())
-            .await?;
+        batch.push(("notif_disk_warnings".to_string(), v.to_string()));
     }
     if let Some(v) = body.notif_auth_events {
-        state
-            .settings_repo
-            .set("notif_auth_events", &v.to_string())
-            .await?;
+        batch.push(("notif_auth_events".to_string(), v.to_string()));
     }
     if let Some(v) = body.notif_email_digest {
-        state
-            .settings_repo
-            .set("notif_email_digest", &v.to_string())
-            .await?;
+        batch.push(("notif_email_digest".to_string(), v.to_string()));
     }
     if let Some(v) = body.scheduler_interval_secs {
-        state
-            .settings_repo
-            .set("scheduler_interval_secs", &v.to_string())
-            .await?;
+        batch.push(("scheduler_interval_secs".to_string(), v.to_string()));
     }
     if let Some(ref v) = body.log_level {
-        state.settings_repo.set("log_level", v).await?;
+        batch.push(("log_level".to_string(), v.clone()));
     }
     match body.log_file_path {
         Some(Some(v)) => {
-            state.settings_repo.set("log_file_path", &v).await?;
+            batch.push(("log_file_path".to_string(), v));
         }
         Some(None) => {
             state.settings_repo.delete("log_file_path").await?;
@@ -473,16 +409,10 @@ pub async fn update_settings(
         None => {}
     }
     if let Some(v) = body.log_rotation_size_mb {
-        state
-            .settings_repo
-            .set("log_rotation_size_mb", &v.to_string())
-            .await?;
+        batch.push(("log_rotation_size_mb".to_string(), v.to_string()));
     }
     if let Some(v) = body.log_rotation_count {
-        state
-            .settings_repo
-            .set("log_rotation_count", &v.to_string())
-            .await?;
+        batch.push(("log_rotation_count".to_string(), v.to_string()));
     }
     match body.webhook_url {
         Some(Some(v)) => {
@@ -493,10 +423,8 @@ pub async fn update_settings(
                     "Failed to store webhook_url in keyring: {}, falling back to database",
                     e
                 );
-                state.settings_repo.set("webhook_url", &v).await?;
-            } else {
-                state.settings_repo.set("webhook_url", &v).await?;
             }
+            batch.push(("webhook_url".to_string(), v));
         }
         Some(None) => {
             let _ = keyring::delete_credential("webhook_url");
@@ -505,11 +433,25 @@ pub async fn update_settings(
         None => {}
     }
     if let Some(v) = body.webhook_payload_template {
-        state
-            .settings_repo
-            .set("webhook_payload_template", &v)
-            .await?;
+        batch.push(("webhook_payload_template".to_string(), v));
     }
+
+    if !batch.is_empty() {
+        state.settings_repo.batch_set(&batch).await?;
+    }
+
+    if let Some(v) = autostart_enable {
+        if v {
+            let exe = std::env::current_exe()
+                .map_err(|e| ApiError::Internal(format!("Cannot determine exe path: {}", e)))?;
+            crate::autostart::enable_autostart(&exe.to_string_lossy())
+                .map_err(|e| ApiError::Internal(format!("Failed to enable autostart: {}", e)))?;
+        } else {
+            crate::autostart::disable_autostart()
+                .map_err(|e| ApiError::Internal(format!("Failed to disable autostart: {}", e)))?;
+        }
+    }
+
     let all = state.settings_repo.get_all().await?;
     {
         let mut settings = state.settings.write().unwrap_or_else(|e| e.into_inner());
