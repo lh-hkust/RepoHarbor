@@ -163,6 +163,7 @@ mod tests {
             task_manager,
             dock_migration_locks,
             shutdown_flag: Arc::new(AtomicBool::new(false)),
+            is_paused: Arc::new(AtomicBool::new(false)),
             last_log_cleanup: Arc::new(std::sync::Mutex::new(None)),
             quota_tracker,
             platform_quota,

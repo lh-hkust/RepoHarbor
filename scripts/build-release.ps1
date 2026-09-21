@@ -193,6 +193,12 @@ Write-Host "[6/8] Creating portable ZIP..." -ForegroundColor Yellow
 # Copy binary to package dir
 Copy-Item "$root/target/release/repoharbor-server.exe" "$pkgDir/"
 
+# Copy icon resources
+Copy-Item "$root/scripts/installer/repoharbor.ico" "$pkgDir/" -ErrorAction SilentlyContinue
+Copy-Item "$root/scripts/installer/repoharbor-syncing.ico" "$pkgDir/" -ErrorAction SilentlyContinue
+Copy-Item "$root/scripts/installer/repoharbor-error.ico" "$pkgDir/" -ErrorAction SilentlyContinue
+Copy-Item "$root/scripts/installer/repoharbor-paused.ico" "$pkgDir/" -ErrorAction SilentlyContinue
+
 # Create launcher script
 $launcher = @"
 @echo off

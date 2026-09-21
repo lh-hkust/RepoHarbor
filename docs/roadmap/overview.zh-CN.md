@@ -26,6 +26,10 @@ Release OS/架构多选 UI，路径选择器，非空目录警告，命名策略
 
 五列聚合表格（平台徽标、名称、所有者、同步项数、渡口名称、聚合状态、大小），悬停操作按钮（同步/停止、暂停/恢复、删除），点击热区（仓库名→抽屉、状态→弹窗、大小→弹窗），删除确认弹窗含级联影响预览，`GET /api/repositories/:id/delete-preview` 端点，`DELETE /api/repositories/:id` 级联删除（sync_items、sync_tasks、dock_repository、本地文件 `?delete_files=true`），`GET /api/repositories` 聚合字段（`sync_item_count`、`dock_names`、`aggregated_status`、`has_dirty_items`），SyncItem `paused` 字段与调度器跳过逻辑。
 
+### 同步项管理体验（Phase 3.4）
+
+AddSyncItemModal 分支下拉支持 Autocomplete freeSolo（通过 `GET /api/repositories/:id/branches` 获取分支，获取失败时支持手动输入），SyncItemListView 可折叠筛选工具栏（toggle 按钮带 `aria-expanded`/`aria-controls`，超过 10 项时搜索框始终可见），SyncItemRow 相对时间展示（formatRelativeTime 分钟/小时/天/周降级链 + Tooltip 显示绝对日期），RepositoryView 响应式抽屉（断点宽度：xs 100%、sm 560、md 600、lg 640），移除页面加载时自动选中首个仓库（ConfigContext），SyncItem 新增 `last_commit_date` 和 `latest_release_date` 字段（来源于仓库 `pushed_at`），`list_branches` 端点含错误日志，9 个新 i18n key（EN + ZH）。
+
 ## 活跃优化项
 
 | 优先级 | ID | 项目 | 状态 | 说明 |

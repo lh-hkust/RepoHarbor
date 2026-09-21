@@ -5,7 +5,8 @@ use axum::{
     extract::{Path, State},
     Json,
 };
-use repoharbor_core::task_manager::{TaskError, TaskEvent};
+use repoharbor_core::models::SyncTask;
+use repoharbor_core::task_manager::{RunningTaskInfo, TaskError, TaskEvent};
 use serde::Serialize;
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -109,4 +110,45 @@ pub async fn task_events(
             .interval(Duration::from_secs(30))
             .text("heartbeat"),
     ))
+}
+
+#[derive(Serialize)]
+pub struct TaskStatusResponse {
+    pub state: String,
+    pub phase: Option<String>,
+    pub current: Option<u64>,
+    pub total: Option<u64>,
+}
+
+impl TaskStatusResponse {
+    pub fn from_running(info: RunningTaskInfo) -> Self {
+        Self {
+            state: "running".to_string(),
+            phase: info.phase.clone(),
+            current: Some(info.current),
+            total: Some(info.total),
+        }
+    }
+
+    pub fn from_db(task: SyncTask) -> Self {
+        Self {
+            state: task.status.clone(),
+            phase: task.progress_phase.clone(),
+            current: Some(task.progress_current as u64),
+            total: Some(task.progress_total as u64),
+        }
+    }
+}
+
+pub async fn get_task_status(
+    State(state): State<Arc<AppState>>,
+    Path(task_id): Path<String>,
+) -> Result<Json<TaskStatusResponse>, ApiError> {
+    if let Some(info) = state.task_manager.get_task_status(&task_id).await {
+        return Ok(Json(TaskStatusResponse::from_running(info)));
+    }
+    if let Some(task) = state.sync_task_repo.get_by_id(&task_id).await? {
+        return Ok(Json(TaskStatusResponse::from_db(task)));
+    }
+    Err(ApiError::NotFound(format!("Task {} not found", task_id)))
 }

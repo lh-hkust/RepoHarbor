@@ -1,0 +1,245 @@
+schema: comet.native.v4
+name: sync-item-sidebar-entry
+language: zh-CN
+phase: archive
+status: done
+state_version: 17
+brief: brief.md
+shape_confirmation_hash: 14711dfc69676c4ec5171a9cbf0c38229483fe3ce3b978af44e770d2572a189a
+spec_changes:
+  - capability: sync-item-sidebar-view
+    operation: create
+    source: specs/sync-item-sidebar-view/spec.md
+workspace:
+  isolation: worktree
+  change_branch: comet/sync-item-sidebar-entry
+  target_branch: main
+  finish: merge
+loop:
+  stage: done
+  goal_cycle: 2
+  iteration: 2
+  attempt: 1
+  retry_epoch: 0
+  failed_iteration_count: 0
+  no_progress_count: 0
+  execution_failure_count: 0
+  previous_unresolved_ids: []
+  next_action: null
+acceptance:
+  - id: A1
+    source: specs/sync-item-sidebar-view/spec.md
+    text: 用户从侧边栏访问同步项管理 1. 用户点击侧边栏"同步项"导航项（或按 `g i` 快捷键） 2. 路由导航到 `/sync-items` 3.
+      `SyncItemManagementView` 挂载，调用 `refreshAllSyncItems()` 4. 加载中显示
+      `CircularProgress` 5. 加载完成显示所有仓库的所有同步项（`SyncItemListView` 渲染） 6. 用户通过
+      `Autocomplete` 选择仓库"owner/repo"，列表过滤为该仓库的同步项 7. 用户点击同步按钮，进度条实时更新，完成后 toast
+      提示 8. 用户清空筛选，列表恢复显示全部
+    result: passed
+    reason:
+      text: Sidebar nav item to /sync-items, route registered, SyncItemManagementView
+        with loading/list/filter/empty states, Autocomplete repo filter, sync
+        via Hook, clearing filter restores all.
+      truncated: false
+  - id: A2
+    source: specs/sync-item-sidebar-view/spec.md
+    text: '仓库抽屉中的同步项 Tab 保持不变 1. 用户点击仓库名打开抽屉 2. 抽屉显示"概览"、"同步项"、"任务"三个 Tab 3.
+      切换到"同步项"Tab，调用 `api.listSyncItems({ repo_id: selectedRepo })` 获取仓库级同步项 4.
+      所有操作（同步/取消/编辑/删除/移动/批量）通过 `useSyncItemOperations` Hook 执行，行为与变更前一致 5. 现有
+      `RepositoryView` 测试全部通过（无修改）'
+    result: passed
+    reason:
+      text: RepositoryView retains 3 tabs, uses api.listSyncItems with repo_id, all
+        operations through useSyncItemOperations Hook, 80 tests passed.
+      truncated: false
+  - id: A3
+    source: specs/sync-item-sidebar-view/spec.md
+    text: 键盘快捷键导航 1. 用户按下 `g` 键，进入快捷键前缀模式（800ms 超时） 2. 在 800ms 内按下 `i` 键 3. 路由导航到
+      `/sync-items` 4. 视图加载并显示同步项管理界面 5. `ShortcutsHelpDialog` 中可见 `g i` →
+      `t('appShortcutSyncItems')` 条目 6. 如用户在输入框聚焦时按 `g
+      i`，不触发导航（`isTypingInInput` guard）
+    result: passed
+    reason:
+      text: g i shortcut in NAVIGATION_SHORTCUTS, ShortcutsHelpDialog entry,
+        isTypingInInput guard for input fields.
+      truncated: false
+  - id: A4
+    source: specs/sync-item-sidebar-view/spec.md
+    text: 中英文切换 1. 用户点击侧边栏底部的语言切换按钮 2. 侧边栏"同步项"导航项文案在中文（"同步项"）和英文（"Sync Items"）之间切换
+      3. 同步项管理视图标题、筛选 placeholder、空状态提示、错误信息、快捷键帮助对话框文案全部正确切换 4. 无需页面刷新，切换即时生效
+    result: passed
+    reason:
+      text: All 8 i18n keys in both en and zh, instant toggle via React state.
+      truncated: false
+  - id: A5
+    source: specs/sync-item-sidebar-view/spec.md
+    text: 加载失败与重试 1. 用户导航到 `/sync-items` 2. `refreshAllSyncItems()` 调用
+      `api.listSyncItems()` 失败（网络错误） 3. 视图显示 `Alert`
+      错误信息（`t('allSyncItemsLoadError')`）+ "重试"按钮 4. 用户点击"重试"，重新调用
+      `refreshAllSyncItems()` 5. 成功后显示同步项列表
+    result: passed
+    reason:
+      text: Alert with error message and retry button calling refreshAllSyncItems(),
+        loading/error state in ConfigContext.
+      truncated: false
+  - id: A6
+    source: specs/sync-item-sidebar-view/spec.md
+    text: 跨视图数据一致性 1. 用户在侧边栏视图删除同步项 A（属于仓库 R） 2. `refreshAllSyncItems()`
+      被调用，`allSyncItems` 更新（项 A 消失） 3. 如 `selectedRepo ===
+      R`，`refreshSyncItems(R)` 也被调用，`syncItems` 更新 4. 用户切换到仓库 R 的抽屉，"同步项"Tab
+      不再显示项 A 5. 反向：用户在抽屉中添加同步项 B → `refreshSyncItems(R)` +
+      `refreshAllSyncItems()` 被调用 → 侧边栏视图也显示项 B
+    result: passed
+    reason:
+      text: updateSyncItemState updates both arrays, both views' refreshFn and
+        onCreated call both refresh functions.
+      truncated: false
+builder_handoff:
+  candidate_id: cf1be7c3-d4b4-4806-893e-81b25850f85c
+  identity_provider: skill-coordinated
+  builder_execution_ref: skill-coordinated:builder:3b40c65c-3234-4ad0-9a75-cb4315d9ab28
+  iteration: 2
+  summary:
+    text: "Fixed 3 UI/UX issues from design review: (1) Padding inconsistency —
+      wrapped SyncItemListView in Box with mx: -3 to cancel container padding,
+      so only SyncItemListView's internal px: 4 applies, matching
+      RepositoryView's drawer pattern. (2) Missing onRefresh in RepositoryView's
+      SyncItemListView — added onRefresh prop so batch pause/resume actions
+      refresh the list. (3) View type missing sync-items — added 'sync-items' to
+      the View union type in ConfigContext.tsx."
+    truncated: false
+  addressed_acceptance_ids:
+    - A1
+    - A2
+    - A3
+    - A4
+    - A5
+    - A6
+  checks:
+    - name:
+        text: frontend-build
+        truncated: false
+      result: passed
+      note:
+        text: tsc + vite build succeeded with zero errors, 12259 modules transformed
+        truncated: false
+    - name:
+        text: frontend-tests
+        truncated: false
+      result: passed
+      note:
+        text: "vitest run: 12 test files, 80 tests passed, 0 failed"
+        truncated: false
+  checks_truncated: false
+  known_limits: []
+  known_limits_truncated: false
+  review: null
+  submitted_at: 2026-09-18T16:15:44.953Z
+blockers: []
+verification:
+  candidate_id: cf1be7c3-d4b4-4806-893e-81b25850f85c
+  identity_provider: skill-coordinated
+  verifier_execution_ref: skill-coordinated:verifier:d056eb9c-d910-48c0-8d6f-8a51ec2555e6
+  iteration: 2
+  attempt: 1
+  assurance: skill-coordinated
+  verdict: pass
+  checks:
+    - id: frontend-build
+      name:
+        text: frontend-build
+        truncated: false
+      argv_display:
+        - text: run
+          truncated: false
+        - text: build
+          truncated: false
+      argv_truncated: false
+      cwd_ref: frontend
+      status: passed
+      exit_code: 0
+      duration_ms: 17827
+    - id: frontend-tests
+      name:
+        text: frontend-tests
+        truncated: false
+      argv_display:
+        - text: test
+          truncated: false
+      argv_truncated: false
+      cwd_ref: frontend
+      status: passed
+      exit_code: 0
+      duration_ms: 18304
+  summary:
+    text: "All 6 acceptance items pass. 3 iteration-2 fixes verified: View type
+      includes sync-items, RepositoryView SyncItemListView has onRefresh,
+      SyncItemManagementView padding fix with mx:-3 wrapper. Build and 80 tests
+      pass."
+    truncated: false
+  risks:
+    - text: "Minor: Autocomplete uses placeholder text instead of explicit 'All
+        Repositories' default option, but functionality is correct."
+      truncated: false
+  risks_truncated: false
+  completed_at: 2026-09-18T16:19:46.495Z
+history:
+  - goal_cycle: 1
+    iteration: 0
+    attempt: 0
+    outcome: recovery
+    unresolved_ids: []
+    summary:
+      text: Native confirmed acceptance criteria changed
+      truncated: false
+    completed_at: 2026-09-18T15:04:39.192Z
+  - goal_cycle: 2
+    iteration: 1
+    attempt: 1
+    outcome: pass
+    unresolved_ids: []
+    summary:
+      text: All 6 acceptance items verified against actual code. Sidebar navigation
+        entry, route registration, SyncItemManagementView with
+        loading/error/empty states, Autocomplete repo filter,
+        useSyncItemOperations Hook extraction, ConfigContext dual-data-source
+        with cross-view refresh protocol, keyboard shortcut g i,
+        ShortcutsHelpDialog entry, i18n bilingual keys, and RepositoryView
+        refactoring all confirmed. Frontend build and 80 tests passed.
+      truncated: false
+    completed_at: 2026-09-18T15:56:57.076Z
+  - goal_cycle: 2
+    iteration: 1
+    attempt: 1
+    outcome: recovery
+    unresolved_ids: []
+    summary:
+      text: "Fix 3 UI/UX issues: padding inconsistency, missing onRefresh in
+        RepositoryView, View type missing sync-items"
+      truncated: false
+    completed_at: 2026-09-18T16:11:05.733Z
+  - goal_cycle: 2
+    iteration: 2
+    attempt: 1
+    outcome: pass
+    unresolved_ids: []
+    summary:
+      text: "All 6 acceptance items pass. 3 iteration-2 fixes verified: View type
+        includes sync-items, RepositoryView SyncItemListView has onRefresh,
+        SyncItemManagementView padding fix with mx:-3 wrapper. Build and 80
+        tests pass."
+      truncated: false
+    completed_at: 2026-09-18T16:19:46.495Z
+history_overflow:
+  dropped_entries: 0
+  first_dropped_at: null
+  last_dropped_at: null
+  outcome_counts:
+    pass: 0
+    fail: 0
+    blocked: 0
+    execution-error: 0
+    recovery: 0
+verification_result: pass
+verification_report: verification.md
+archived: true
+created_at: 2026-09-18T14:33:58.978Z

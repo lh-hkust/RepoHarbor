@@ -28,7 +28,37 @@ pub async fn create_item(
 ) -> Result<Json<SyncItem>, ApiError> {
     let db = &*state.sync_item_repo;
     let item_type = req.item_type.clone();
-    let branch = req.branch.unwrap_or_else(|| "main".to_string());
+    let branch = match &req.branch {
+        Some(b) if !b.is_empty() => b.clone(),
+        _ => {
+            let repo = GitRepoRepository::get(&*state.git_repo, &req.repo_id)
+                .await?
+                .ok_or_else(|| {
+                    ApiError::NotFound(format!("Repository {} not found", req.repo_id))
+                })?;
+            let token = state
+                .platform_token_repo
+                .get_token(&repo.platform)
+                .await
+                .ok()
+                .flatten();
+            let default_branch = match state.platform_registry.get(&repo.platform) {
+                Some(platform) => platform
+                    .fetch_repo_info(
+                        &repo.owner,
+                        &repo.repo,
+                        None,
+                        token.as_deref(),
+                        &state.quota_tracker,
+                    )
+                    .await
+                    .ok()
+                    .and_then(|info| info.default_branch),
+                None => None,
+            };
+            default_branch.unwrap_or_else(|| "main".to_string())
+        }
+    };
     let source_path = req.source_path.unwrap_or_default();
     let item = db
         .create(NewSyncItem {
@@ -474,6 +504,8 @@ mod tests {
             storage_size: 0,
             paused: false,
             priority: 0,
+            last_commit_date: None,
+            latest_release_date: None,
         }
     }
 
