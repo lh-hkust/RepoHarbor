@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>A25 — Row Click Behavior: Expand Details</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: #f5f5f5;
+    color: rgba(0, 0, 0, 0.87);
+    padding: 32px;
+  }
+  .container { max-width: 900px; margin: 0 auto; }
+  h1 { font-size: 20px; font-weight: 500; margin-bottom: 8px; color: #1976d2; }
+  .subtitle { font-size: 14px; color: rgba(0,0,0,0.6); margin-bottom: 24px; }
+
+  /* Table */
+  .table-container {
+    background: #fff;
+    border-radius: 8px;
+    overflow: hidden;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.12);
+    margin-bottom: 24px;
+  }
+  table { width: 100%; border-collapse: collapse; }
+  th {
+    text-align: left;
+    padding: 12px 16px;
+    font-size: 12px;
+    font-weight: 500;
+    color: rgba(0,0,0,0.6);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    border-bottom: 1px solid #e0e0e0;
+    background: #fafafa;
+  }
+  td {
+    padding: 12px 16px;
+    border-bottom: 1px solid #f0f0f0;
+    font-size: 14px;
+  }
+  tr.repo-row { cursor: pointer; transition: background 0.15s; }
+  tr.repo-row:hover { background: rgba(0,0,0,0.04); }
+
+  /* Expandable detail section */
+  tr.detail-row { display: none; }
+  tr.detail-row.expanded { display: table-row; }
+  tr.detail-row td {
+    background: #fafafa;
+    padding: 16px 24px;
+    border-bottom: 1px solid #e0e0e0;
+  }
+  .detail-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+  }
+  .detail-item {
+    padding: 8px 0;
+  }
+  .detail-label {
+    font-size: 11px;
+    color: rgba(0,0,0,0.54);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 4px;
+  }
+  .detail-value {
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  /* Chips */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    height: 24px;
+    padding: 0 8px;
+    border-radius: 16px;
+    font-size: 12px;
+    font-weight: 500;
+    background: rgba(0,0,0,0.08);
+  }
+  .chip-platform { background: rgba(0,0,0,0.12); font-weight: 500; }
+
+  /* Status dot */
+  .status-dot {
+    display: inline-block;
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    margin-right: 6px;
+  }
+  .dot-success { background: #4caf50; }
+  .dot-warning { background: #ff9800; }
+  .dot-error { background: #f44336; }
+  .dot-disabled { background: rgba(0,0,0,0.26); }
+
+  /* SyncItemRow simulation */
+  .sync-item-row {
+    border: 1px solid #e0e0e0;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    overflow: hidden;
+    background: #fff;
+    transition: background 0.15s;
+  }
+  .sync-item-row.clickable { cursor: pointer; }
+  .sync-item-row.clickable:hover { background: rgba(0,0,0,0.04); }
+  .sync-item-header {
+    padding: 12px 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .sync-item-meta {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+    padding: 0 16px 12px;
+  }
+  .sync-item-detail {
+    display: none;
+    padding: 16px;
+    border-top: 1px solid #e0e0e0;
+    background: #fafafa;
+  }
+  .sync-item-detail.expanded { display: block; }
+
+  /* Expand icon */
+  .expand-icon {
+    display: inline-flex;
+    transition: transform 0.2s;
+    color: rgba(0,0,0,0.54);
+  }
+  .expand-icon.expanded { transform: rotate(180deg); }
+
+  /* Button */
+  .icon-btn {
+    width: 32px; height: 32px;
+    border: none;
+    background: transparent;
+    border-radius: 50%;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: rgba(0,0,0,0.54);
+  }
+  .icon-btn:hover { background: rgba(0,0,0,0.08); }
+
+  /* Assessment box */
+  .assessment {
+    background: #e3f2fd;
+    border-left: 4px solid #1976d2;
+    padding: 16px 20px;
+    border-radius: 0 8px 8px 0;
+    margin-top: 24px;
+  }
+  .assessment h3 { font-size: 14px; font-weight: 500; margin-bottom: 8px; color: #1976d2; }
+  .assessment p { font-size: 13px; line-height: 1.6; color: rgba(0,0,0,0.7); }
+
+  .section-label {
+    font-size: 12px;
+    font-weight: 500;
+    color: rgba(0,0,0,0.4);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin: 24px 0 12px;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>A25 — Row Click Behavior: Expand Details</h1>
+  <p class="subtitle">RepoRow click → expand inline detail panel. SyncItemRow click → expand inline details. No click if no meaningful action.</p>
+
+  <!-- RepoRow click behavior -->
+  <div class="section-label">RepoRow — Click to Expand Details</div>
+  <div class="table-container">
+    <table>
+      <thead>
+        <tr>
+          <th>Repository</th>
+          <th>Docks</th>
+          <th>Status</th>
+          <th>Size</th>
+          <th style="width: 40px;"></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr class="repo-row" onclick="toggleDetail('repo1')">
+          <td>
+            <span class="chip chip-platform">GitHub</span>
+            <span style="font-weight: 500;">project-alpha</span>
+            <div style="font-size: 12px; color: rgba(0,0,0,0.54); margin-top: 2px;">octocat</div>
+          </td>
+          <td>main-dock, backup-dock</td>
+          <td><span class="status-dot dot-success"></span>Synced</td>
+          <td>2.5 GB</td>
+          <td>
+            <span class="expand-icon" id="icon-repo1">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg>
+            </span>
+          </td>
+        </tr>
+        <tr class="detail-row" id="detail-repo1">
+          <td colspan="5">
+            <div class="detail-grid">
+              <div class="detail-item">
+                <div class="detail-label">Sync Items</div>
+                <div class="detail-value">3 items (2 source, 1 release)</div>
+              </div>
+              <div class="detail-item">
+                <div class="detail-label">Last Sync</div>
+                <div class="detail-value">3 minutes ago</div>
+              </div>
+              <div class="detail-item">
+                <div class="detail-label">Scheduler</div>
+                <div class="detail-value"><span class="status-dot dot-success"></span>Running</div>
+              </div>
+              <div class="detail-item">
+                <div class="detail-label">Local Path</div>
+                <div class="detail-value" style="font-family: monospace; font-size: 13px;">/docks/main-dock/repos/project-alpha</div>
+              </div>
+              <div class="detail-item">
+                <div class="detail-label">Remote URL</div>
+                <div class="detail-value" style="font-family: monospace; font-size: 13px; color: #1976d2;">https://github.com/octocat/project-alpha</div>
+              </div>
+              <div class="detail-item">
+                <div class="detail-label">Naming Strategy</div>
+                <div class="detail-value">mirror</div>
+              </div>
+            </div>
+          </td>
+        </tr>
+        <tr class="repo-row" onclick="toggleDetail('repo2')">
+          <td>
+            <span class="chip chip-platform">Gitea</span>
+            <span style="font-weight: 500;">service-gamma</span>
+            <div style="font-size: 12px; color: rgba(0,0,0,0.54); margin-top: 2px;">team-lead</div>
+          </td>
+          <td>main-dock</td>
+          <td><span class="status-dot dot-warning"></span>Partial</td>
+          <td>1.1 GB</td>
+          <td>
+            <span class="expand-icon" id="icon-repo2">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg>
+            </span>
+          </td>
+        </tr>
+        <tr class="detail-row" id="detail-repo2">
+          <td colspan="5">
+            <div class="detail-grid">
+              <div class="detail-item">
+                <div class="detail-label">Sync Items</div>
+                <div class="detail-value">2 items (2 source)</div>
+              </div>
+              <div class="detail-item">
+                <div class="detail-label">Last Sync</div>
+                <div class="detail-value">12 minutes ago</div>
+              </div>
+              <div class="detail-item">
+                <div class="detail-label">Scheduler</div>
+                <div class="detail-value"><span class="status-dot dot-success"></span>Running</div>
+              </div>
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- SyncItemRow click behavior -->
+  <div class="section-label">SyncItemRow — Click to Expand Details</div>
+  <div class="sync-item-row clickable" onclick="toggleSyncDetail('sync1')">
+    <div class="sync-item-header">
+      <div style="display: flex; gap: 8px; align-items: center;">
+        <span class="chip" style="background: rgba(25,118,210,0.12); color: #1976d2;">Source</span>
+        <span style="font-family: monospace; font-size: 13px;">main</span>
+      </div>
+      <div style="display: flex; gap: 4px; align-items: center;">
+        <button class="icon-btn" onclick="event.stopPropagation(); alert('Sync started')">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46C19.54 15.03 20 13.57 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74C4.46 8.97 4 10.43 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z"/></svg>
+        </button>
+        <span class="expand-icon" id="icon-sync1">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg>
+        </span>
+      </div>
+    </div>
+    <div class="sync-item-meta">
+      <span style="font-size: 13px;"><span class="status-dot dot-success"></span>Success</span>
+      <span class="chip">2.5 GB</span>
+      <span style="font-size: 13px; color: #1976d2; font-family: monospace;">/docks/main-dock/repos/project-alpha</span>
+      <span style="font-size: 13px; color: rgba(0,0,0,0.54);">Last synced: 3 min ago</span>
+    </div>
+    <div class="sync-item-detail" id="detail-sync1">
+      <div class="detail-grid">
+        <div class="detail-item">
+          <div class="detail-label">Frequency</div>
+          <div class="detail-value">Every hour</div>
+        </div>
+        <div class="detail-item">
+          <div class="detail-label">Priority</div>
+          <div class="detail-value">P3 (Normal)</div>
+        </div>
+        <div class="detail-item">
+          <div class="detail-label">Mirror</div>
+          <div class="detail-value">Yes</div>
+        </div>
+        <div class="detail-item">
+          <div class="detail-label">Last Commit</div>
+          <div class="detail-value">abc1234 · 2 hours ago</div>
+        </div>
+        <div class="detail-item">
+          <div class="detail-label">Last Sync Duration</div>
+          <div class="detail-value">45 seconds</div>
+        </div>
+        <div class="detail-item">
+          <div class="detail-label">Dirty</div>
+          <div class="detail-value">No</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Assessment -->
+  <div class="assessment">
+    <h3>UX Assessment</h3>
+    <p>
+      <strong>RepoRow:</strong> Click to expand inline detail panel is intuitive — users expect to "drill down" into a row.
+      The expand icon (chevron) provides a visual affordance. This is better than navigating to a separate page because
+      it keeps context within the DockCenterView.<br><br>
+      <strong>SyncItemRow:</strong> Currently click selects the item (cursor: pointer), but this conflicts with the
+      batch selection model (checkboxes). The spec says "connect to meaningful operation or remove." Expanding inline
+      details (frequency, priority, last commit, etc.) is the most meaningful action without navigating away.<br><br>
+      <strong>Recommendation:</strong> Keep spec as-is. RepoRow → expand detail panel. SyncItemRow → expand inline
+      details. Remove click-to-select behavior (use checkboxes for selection instead).
+    </p>
+  </div>
+</div>
+
+<script>
+function toggleDetail(id) {
+  const row = document.getElementById('detail-' + id);
+  const icon = document.getElementById('icon-' + id);
+  row.classList.toggle('expanded');
+  icon.classList.toggle('expanded');
+}
+function toggleSyncDetail(id) {
+  const detail = document.getElementById('detail-' + id);
+  const icon = document.getElementById('icon-' + id);
+  detail.classList.toggle('expanded');
+  icon.classList.toggle('expanded');
+}
+</script>
+</body>
+</html>

@@ -132,7 +132,12 @@ fn entity_to_sync_item(m: sync_item::Model) -> SyncItem {
         .and_then(|s| match serde_json::from_str(&s) {
             Ok(val) => Some(val),
             Err(e) => {
-                tracing::warn!(error = %e, "Failed to deserialize release_filter");
+                tracing::warn!(
+                    error = %e,
+                    item_id = %m.id,
+                    raw_value = %s,
+                    "db: failed to deserialize release_filter"
+                );
                 None
             }
         });
@@ -142,7 +147,12 @@ fn entity_to_sync_item(m: sync_item::Model) -> SyncItem {
             |s| match chrono::NaiveDateTime::parse_from_str(&s, "%Y-%m-%d %H:%M:%S") {
                 Ok(val) => Some(val),
                 Err(e) => {
-                    tracing::warn!(error = %e, "Failed to parse last_synced_at");
+                    tracing::warn!(
+                        error = %e,
+                        item_id = %m.id,
+                        raw_value = %s,
+                        "db: failed to parse last_synced_at"
+                    );
                     None
                 }
             },
@@ -155,7 +165,12 @@ fn entity_to_sync_item(m: sync_item::Model) -> SyncItem {
             |s| match chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M:%S") {
                 Ok(val) => Some(val),
                 Err(e) => {
-                    tracing::warn!(error = %e, "Failed to parse updated_at");
+                    tracing::warn!(
+                        error = %e,
+                        item_id = %m.id,
+                        raw_value = %s,
+                        "db: failed to parse updated_at"
+                    );
                     None
                 }
             },
@@ -1230,6 +1245,7 @@ mod tests {
             path_size: Set(None),
             path_files_count: Set(None),
             group_name: Set(None),
+            migration_state: Set("idle".to_string()),
             created_at: Set(now),
         };
         dock::Entity::insert(active).exec(db).await.unwrap();

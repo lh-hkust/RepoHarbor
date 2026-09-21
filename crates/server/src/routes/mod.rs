@@ -24,6 +24,7 @@ pub mod task_events;
 pub mod tasks;
 
 use crate::state::AppState;
+use axum::extract::DefaultBodyLimit;
 use axum::routing::{delete, get, patch, post, put};
 use axum::Router;
 use serde::Serialize;
@@ -40,6 +41,10 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         .route("/api/health", get(health::health_check))
         .route("/api/config", get(config::get_config))
         .route("/api/config/import", post(config::import_config))
+        .route(
+            "/api/config/import/apply",
+            post(config::import_config_apply),
+        )
         .route("/api/config/export", get(config::export_config))
         .route(
             "/api/roots",
@@ -99,10 +104,7 @@ pub fn create_router(state: Arc<AppState>) -> Router {
             "/api/docks/:id/deletion-preview",
             get(docks::dock_deletion_preview),
         )
-        .route(
-            "/api/docks/:id/edit-preview",
-            post(docks::dock_edit_preview),
-        )
+        .route("/api/docks/:id/edit-preview", get(docks::dock_edit_preview))
         .route("/api/docks/:id/repositories", post(docks::add_repo_to_dock))
         .route(
             "/api/docks/:id/repositories/:repo_id",
@@ -195,6 +197,7 @@ pub fn create_router(state: Arc<AppState>) -> Router {
             get(dashboard::get_dashboard_summary),
         )
         .nest("/api/server", server::router())
+        .layer(DefaultBodyLimit::max(10 * 1024 * 1024))
         .fallback(crate::embed::serve_static)
         .with_state(state)
 }

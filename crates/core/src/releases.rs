@@ -225,16 +225,22 @@ pub async fn download_asset_internal(
     auth_headers: Option<&reqwest::header::HeaderMap>,
 ) -> Result<(), SyncError> {
     let client = build_client(proxy)?;
+    tracing::debug!(url = %url, dest = %dest.display(), "releases: starting asset download");
     let mut req = client.get(url).header("User-Agent", "RepoHarbor");
     if let Some(headers) = auth_headers {
         for (key, value) in headers.iter() {
             req = req.header(key, value);
         }
     }
-    let resp = req
-        .send()
-        .await
-        .map_err(|e| SyncError::Network(format!("download failed: {}", e)))?;
+    let resp = req.send().await.map_err(|e| {
+        tracing::warn!(
+            error = %e,
+            url = %url,
+            dest = %dest.display(),
+            "releases: failed to send download request"
+        );
+        SyncError::Network(format!("download failed: {}", e))
+    })?;
     let status = resp.status();
     if status.as_u16() == 429 {
         let reset_at = parse_reset_at_from_headers(resp.headers());
@@ -257,31 +263,67 @@ pub async fn download_asset_internal(
             || status.as_u16() == 502
             || status.as_u16() == 503
         {
+            tracing::warn!(
+                status = %status,
+                url = %url,
+                "releases: download server error"
+            );
             return Err(SyncError::Network(format!(
                 "download server error: {}",
                 status
             )));
         }
+        tracing::warn!(
+            status = %status,
+            url = %url,
+            "releases: download HTTP error"
+        );
         return Err(SyncError::Other(anyhow::anyhow!(
             "download HTTP {}",
             status
         )));
     }
     if let Some(parent) = dest.parent() {
-        std::fs::create_dir_all(parent)
-            .map_err(|e| SyncError::Other(anyhow::anyhow!("mkdir: {}", e)))?;
+        std::fs::create_dir_all(parent).map_err(|e| {
+            tracing::warn!(
+                error = %e,
+                path = %parent.display(),
+                "releases: failed to create parent directory"
+            );
+            SyncError::Other(anyhow::anyhow!("mkdir: {}", e))
+        })?;
     }
-    let mut file = tokio::fs::File::create(dest)
-        .await
-        .map_err(|e| SyncError::Other(anyhow::anyhow!("create file: {}", e)))?;
+    let mut file = tokio::fs::File::create(dest).await.map_err(|e| {
+        tracing::warn!(
+            error = %e,
+            path = %dest.display(),
+            "releases: failed to create file"
+        );
+        SyncError::Other(anyhow::anyhow!("create file: {}", e))
+    })?;
     let mut stream = resp.bytes_stream();
     use futures_util::StreamExt;
     while let Some(chunk) = stream.next().await {
-        let chunk = chunk.map_err(|e| SyncError::Network(format!("read chunk: {}", e)))?;
+        let chunk = chunk.map_err(|e| {
+            tracing::warn!(
+                error = %e,
+                url = %url,
+                "releases: failed to read download chunk"
+            );
+            SyncError::Network(format!("read chunk: {}", e))
+        })?;
         tokio::io::AsyncWriteExt::write_all(&mut file, &chunk)
             .await
-            .map_err(|e| SyncError::Other(anyhow::anyhow!("write file: {}", e)))?;
+            .map_err(|e| {
+                tracing::warn!(
+                    error = %e,
+                    path = %dest.display(),
+                    "releases: failed to write file"
+                );
+                SyncError::Other(anyhow::anyhow!("write file: {}", e))
+            })?;
     }
+    tracing::debug!(url = %url, dest = %dest.display(), "releases: asset download completed");
     Ok(())
 }
 
@@ -331,7 +373,12 @@ fn save_manifest(dest_dir: &Path, manifest: &ReleaseManifest) {
     let manifest_path = dest_dir.join(".repoharbor-manifest.json");
     if let Ok(json) = serde_json::to_string_pretty(manifest) {
         if let Err(e) = std::fs::write(&manifest_path, json) {
-            tracing::warn!(error = %e, path = %manifest_path.display(), "Failed to write manifest");
+            tracing::warn!(
+                error = %e,
+                path = %manifest_path.display(),
+                dest_dir = %dest_dir.display(),
+                "releases: failed to write manifest"
+            );
         }
     }
 }
@@ -415,12 +462,24 @@ pub async fn sync_releases(
                 let old_entry = manifest.files.iter().find(|e| e.path == rel_key).cloned();
                 if need_download {
                     let temp_path = asset_path.with_extension("repoharbor_tmp");
+                    tracing::debug!(
+                        release_tag = %release.tag_name,
+                        asset_name = %asset.name,
+                        url = %asset.download_url,
+                        "releases: starting asset download (checksum protection)"
+                    );
                     if let Err(e) = platform
                         .download_asset(&asset.download_url, &temp_path, proxy, token)
                         .await
                     {
                         if let Err(rm_err) = std::fs::remove_file(&temp_path) {
-                            tracing::warn!(error = %rm_err, path = %temp_path.display(), "Failed to clean up temp file after download error");
+                            tracing::warn!(
+                                error = %rm_err,
+                                path = %temp_path.display(),
+                                release_tag = %release.tag_name,
+                                asset_name = %asset.name,
+                                "releases: failed to clean up temp file after download error"
+                            );
                         }
                         return Err(e);
                     }
@@ -439,7 +498,9 @@ pub async fn sync_releases(
                                 path = %rel_key,
                                 old_checksum = %old.sha256,
                                 new_checksum = %new_hash,
-                                "checksum mismatch detected during release sync"
+                                release_tag = %release.tag_name,
+                                asset_name = %asset.name,
+                                "releases: checksum mismatch detected during release sync"
                             );
                         }
                     }
@@ -452,16 +513,34 @@ pub async fn sync_releases(
                         );
                     if preserve_old {
                         if let Err(e) = std::fs::remove_file(&temp_path) {
-                            tracing::warn!(error = %e, path = %temp_path.display(), "Failed to clean up temp file");
+                            tracing::warn!(
+                                error = %e,
+                                path = %temp_path.display(),
+                                release_tag = %release.tag_name,
+                                asset_name = %asset.name,
+                                "releases: failed to clean up temp file"
+                            );
                         }
                     } else {
                         if let Err(e) = std::fs::remove_file(&asset_path) {
-                            tracing::warn!(error = %e, path = %asset_path.display(), "Failed to remove old asset file before rename");
+                            tracing::warn!(
+                                error = %e,
+                                path = %asset_path.display(),
+                                release_tag = %release.tag_name,
+                                asset_name = %asset.name,
+                                "releases: failed to remove old asset file before rename"
+                            );
                         }
                         if let Err(e) = std::fs::rename(&temp_path, &asset_path) {
                             if let Err(copy_err) = std::fs::copy(&temp_path, &asset_path) {
                                 if let Err(rm_err) = std::fs::remove_file(&temp_path) {
-                                    tracing::warn!(error = %rm_err, path = %temp_path.display(), "Failed to clean up temp file after copy failure");
+                                    tracing::warn!(
+                                        error = %rm_err,
+                                        path = %temp_path.display(),
+                                        release_tag = %release.tag_name,
+                                        asset_name = %asset.name,
+                                        "releases: failed to clean up temp file after copy failure"
+                                    );
                                 }
                                 return Err(SyncError::Other(anyhow::anyhow!(
                                     "failed to move downloaded file: rename: {}, copy: {}",
@@ -470,7 +549,13 @@ pub async fn sync_releases(
                                 )));
                             }
                             if let Err(rm_err) = std::fs::remove_file(&temp_path) {
-                                tracing::warn!(error = %rm_err, path = %temp_path.display(), "Failed to clean up temp file after copy");
+                                tracing::warn!(
+                                    error = %rm_err,
+                                    path = %temp_path.display(),
+                                    release_tag = %release.tag_name,
+                                    asset_name = %asset.name,
+                                    "releases: failed to clean up temp file after copy"
+                                );
                             }
                         }
                         if std::fs::metadata(&asset_path).map(|m| m.len()).unwrap_or(0)
@@ -487,9 +572,20 @@ pub async fn sync_releases(
                 }
             } else {
                 if need_download {
+                    tracing::debug!(
+                        release_tag = %release.tag_name,
+                        asset_name = %asset.name,
+                        url = %asset.download_url,
+                        "releases: starting asset download"
+                    );
                     platform
                         .download_asset(&asset.download_url, &asset_path, proxy, token)
                         .await?;
+                    tracing::debug!(
+                        release_tag = %release.tag_name,
+                        asset_name = %asset.name,
+                        "releases: asset download completed"
+                    );
                     if std::fs::metadata(&asset_path).map(|m| m.len()).unwrap_or(0) == asset.size {
                         result.files_added += 1;
                     } else {
@@ -559,7 +655,11 @@ async fn clean_old_releases(
                 if let Some(file_hash) = file_hash {
                     if file_hash == me.sha256 {
                         if let Err(e) = std::fs::remove_file(entry.path()) {
-                            tracing::warn!(error = %e, path = %entry.path().display(), "Failed to remove old release file");
+                            tracing::warn!(
+                                error = %e,
+                                path = %entry.path().display(),
+                                "releases: failed to remove old release file (checksum verified)"
+                            );
                         }
                         result.files_deleted += 1;
                     }
@@ -567,7 +667,11 @@ async fn clean_old_releases(
             }
         } else {
             if let Err(e) = std::fs::remove_file(entry.path()) {
-                tracing::warn!(error = %e, path = %entry.path().display(), "Failed to remove old release file");
+                tracing::warn!(
+                    error = %e,
+                    path = %entry.path().display(),
+                    "releases: failed to remove old release file (no checksum protection)"
+                );
             }
             result.files_deleted += 1;
         }

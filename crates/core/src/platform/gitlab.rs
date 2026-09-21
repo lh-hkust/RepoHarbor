@@ -54,10 +54,16 @@ impl GitPlatform for GitLabPlatform {
         } else {
             builder
         };
-        let resp = builder
-            .send()
-            .await
-            .map_err(|e| SyncError::Network(format!("GitLab API request failed: {}", e)))?;
+        let resp = builder.send().await.map_err(|e| {
+            tracing::warn!(
+                error = %e,
+                url = %url,
+                owner = %owner,
+                repo = %repo,
+                "gitlab: api request failed"
+            );
+            SyncError::Network(format!("GitLab API request failed: {}", e))
+        })?;
         let status = resp.status();
         if status.as_u16() == 404 {
             return Err(SyncError::NotFound(format!(
@@ -73,6 +79,15 @@ impl GitPlatform for GitLabPlatform {
             )));
         }
         if !status.is_success() {
+            let body = resp.text().await.unwrap_or_default();
+            tracing::warn!(
+                status = %status,
+                url = %url,
+                owner = %owner,
+                repo = %repo,
+                body = %body,
+                "gitlab: api error"
+            );
             return Err(SyncError::Other(anyhow::anyhow!(
                 "GitLab API error: {}",
                 status
@@ -80,6 +95,13 @@ impl GitPlatform for GitLabPlatform {
         }
         self.update_from_headers(quota_tracker, resp.headers());
         let gl_releases: Vec<GitLabReleaseRaw> = resp.json().await.map_err(|e| {
+            tracing::warn!(
+                error = %e,
+                url = %url,
+                owner = %owner,
+                repo = %repo,
+                "gitlab: failed to parse releases"
+            );
             SyncError::Other(anyhow::anyhow!("Failed to parse GitLab releases: {}", e))
         })?;
         Ok(gl_releases.into_iter().map(|r| r.into()).collect())
@@ -102,10 +124,16 @@ impl GitPlatform for GitLabPlatform {
         } else {
             builder
         };
-        let resp = builder
-            .send()
-            .await
-            .map_err(|e| SyncError::Network(format!("GitLab API request failed: {}", e)))?;
+        let resp = builder.send().await.map_err(|e| {
+            tracing::warn!(
+                error = %e,
+                url = %url,
+                owner = %owner,
+                repo = %repo,
+                "gitlab: api request failed"
+            );
+            SyncError::Network(format!("GitLab API request failed: {}", e))
+        })?;
         let status = resp.status();
         if status.as_u16() == 404 {
             return Err(SyncError::NotFound(format!(
@@ -121,6 +149,15 @@ impl GitPlatform for GitLabPlatform {
             )));
         }
         if !status.is_success() {
+            let body = resp.text().await.unwrap_or_default();
+            tracing::warn!(
+                status = %status,
+                url = %url,
+                owner = %owner,
+                repo = %repo,
+                body = %body,
+                "gitlab: api error"
+            );
             return Err(SyncError::Other(anyhow::anyhow!(
                 "GitLab API error: {}",
                 status
@@ -128,6 +165,13 @@ impl GitPlatform for GitLabPlatform {
         }
         self.update_from_headers(quota_tracker, resp.headers());
         let info: GitLabProjectInfo = resp.json().await.map_err(|e| {
+            tracing::warn!(
+                error = %e,
+                url = %url,
+                owner = %owner,
+                repo = %repo,
+                "gitlab: failed to parse project info"
+            );
             SyncError::Other(anyhow::anyhow!("Failed to parse project info: {}", e))
         })?;
         Ok(RepoInfo {
@@ -157,10 +201,16 @@ impl GitPlatform for GitLabPlatform {
         } else {
             builder
         };
-        let resp = builder
-            .send()
-            .await
-            .map_err(|e| SyncError::Network(format!("GitLab API request failed: {}", e)))?;
+        let resp = builder.send().await.map_err(|e| {
+            tracing::warn!(
+                error = %e,
+                url = %url,
+                owner = %owner,
+                repo = %repo,
+                "gitlab: api request failed"
+            );
+            SyncError::Network(format!("GitLab API request failed: {}", e))
+        })?;
         let status = resp.status();
         if status.as_u16() == 404 {
             return Err(SyncError::NotFound(format!(
@@ -176,16 +226,31 @@ impl GitPlatform for GitLabPlatform {
             )));
         }
         if !status.is_success() {
+            let body = resp.text().await.unwrap_or_default();
+            tracing::warn!(
+                status = %status,
+                url = %url,
+                owner = %owner,
+                repo = %repo,
+                body = %body,
+                "gitlab: api error"
+            );
             return Err(SyncError::Other(anyhow::anyhow!(
                 "GitLab API error: {}",
                 status
             )));
         }
         self.update_from_headers(quota_tracker, resp.headers());
-        let branches_raw: Vec<GitLabBranchRaw> = resp
-            .json()
-            .await
-            .map_err(|e| SyncError::Other(anyhow::anyhow!("Failed to parse branches: {}", e)))?;
+        let branches_raw: Vec<GitLabBranchRaw> = resp.json().await.map_err(|e| {
+            tracing::warn!(
+                error = %e,
+                url = %url,
+                owner = %owner,
+                repo = %repo,
+                "gitlab: failed to parse branches"
+            );
+            SyncError::Other(anyhow::anyhow!("Failed to parse branches: {}", e))
+        })?;
         let truncated = branches_raw.len() >= 100;
         Ok(BranchInfo {
             branches: branches_raw.into_iter().map(|b| b.name).collect(),

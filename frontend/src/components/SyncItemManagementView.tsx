@@ -13,6 +13,7 @@ import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 import { ReleaseSyncPreviewModal } from './ReleaseSyncPreviewModal';
 import { EmptyState } from './shared';
 import { SIZE_RANGES } from '../utils/format';
+import { logger } from '../utils/logger';
 import type { RepositoryListItem, DockListItem } from '../domain';
 
 export function SyncItemManagementView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void }) {
@@ -132,7 +133,8 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
       onToast({ message: `${ids.length} ${paused ? t('syncItemBatchPaused') : t('syncItemBatchResumed')}`, type: 'success' });
       clearSelection();
       await refreshAllSyncItems();
-    } catch {
+    } catch (e) {
+      logger.error('sync item management: batch action failed:', e);
       onToast({ message: t('syncItemBatchFailed'), type: 'error' });
     } finally {
       setBatchLoading(false);

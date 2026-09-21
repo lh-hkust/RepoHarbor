@@ -1,8 +1,13 @@
-import { NavLink } from 'react-router-dom';
+import { NavLink, useNavigate } from 'react-router-dom';
 import { useConfig } from '../context/ConfigContext';
 import { useColorMode } from '../context/ColorModeContext';
 import { api } from '../api';
-import { Drawer, List, ListItem, ListItemButton, ListItemIcon, ListItemText, IconButton, Tooltip, Box, Typography, Badge, Collapse, useMediaQuery, useTheme } from '@mui/material';
+import {
+  Drawer, List, ListItem, ListItemButton, ListItemIcon, ListItemText,
+  IconButton, Tooltip, Box, Typography, Badge,
+  Switch, Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions, Button,
+  Menu, MenuItem, Divider, Snackbar, Alert, useMediaQuery, useTheme,
+} from '@mui/material';
 import DashboardOutlined from '@mui/icons-material/DashboardOutlined';
 import StorageOutlined from '@mui/icons-material/StorageOutlined';
 import FolderOutlined from '@mui/icons-material/FolderOutlined';
@@ -11,89 +16,146 @@ import SyncAltOutlined from '@mui/icons-material/SyncAltOutlined';
 import SettingsOutlined from '@mui/icons-material/SettingsOutlined';
 import NotificationsOutlined from '@mui/icons-material/NotificationsOutlined';
 import KeyboardOutlined from '@mui/icons-material/KeyboardOutlined';
-import Menu from '@mui/icons-material/Menu';
+import MenuIcon from '@mui/icons-material/Menu';
 import ChevronLeft from '@mui/icons-material/ChevronLeft';
 import ChevronRight from '@mui/icons-material/ChevronRight';
-import ExpandLess from '@mui/icons-material/ExpandLess';
-import ExpandMore from '@mui/icons-material/ExpandMore';
-import { useState, useMemo } from 'react';
-import type { DockListItem } from '../domain';
+import LightModeOutlined from '@mui/icons-material/LightModeOutlined';
+import DarkModeOutlined from '@mui/icons-material/DarkModeOutlined';
+import EditOutlined from '@mui/icons-material/EditOutlined';
+import DeleteOutlined from '@mui/icons-material/DeleteOutlined';
+import { useState, useEffect, useRef } from 'react';
 import { useNotifications } from '../context/NotificationContext';
 import { NotificationDrawer } from './NotificationDrawer';
+import { DockList } from './DockList';
+import { logger } from '../utils/logger';
 
 const DRAWER_WIDTH = 240;
 const COLLAPSED_WIDTH = 64;
 
-export function Sidebar() {
+export function Sidebar({ hideDockList = false }: { hideDockList?: boolean } = {}) {
   const theme = useTheme();
+  const navigate = useNavigate();
   const { t, lang, setLang, docks, refresh, schedulerStatus, refreshScheduler } = useConfig();
   const { toggleColorMode, colorMode } = useColorMode();
   const { unreadCount } = useNotifications();
-  const [dragOverDockId, setDragOverDockId] = useState<string | null>(null);
-  const [dockAreaDragOver, setDockAreaDragOver] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
-  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
+
+  const [schedulerEnabled, setSchedulerEnabled] = useState(schedulerStatus?.enabled ?? false);
+  const [confirmDisableOpen, setConfirmDisableOpen] = useState(false);
+  const [runningTaskCount, setRunningTaskCount] = useState(0);
+  const [contextMenu, setContextMenu] = useState<{ dockId: string; x: number; y: number } | null>(null);
+  const [deleteDockId, setDeleteDockId] = useState<string | null>(null);
+  const [undoToast, setUndoToast] = useState<{ open: boolean; message: string; undoData: { id: string; prevDockId: string }[] | null }>({
+    open: false, message: '', undoData: null,
+  });
+  const [schedulerErrorToast, setSchedulerErrorToast] = useState<{ open: boolean; attemptedChecked: boolean }>({
+    open: false, attemptedChecked: false,
+  });
+  const undoDataRef = useRef<{ id: string; prevDockId: string }[] | null>(null);
+
+  useEffect(() => {
+    if (schedulerStatus) setSchedulerEnabled(schedulerStatus.enabled);
+  }, [schedulerStatus?.enabled]);
 
   const isSmallScreen = useMediaQuery(theme.breakpoints.down('md'));
   const isMediumScreen = useMediaQuery(theme.breakpoints.down('lg'));
   const isMediumOnly = isMediumScreen && !isSmallScreen;
   const isCollapsed = isMediumOnly && !expanded;
 
-  const groupedDocks = useMemo(() => {
-    const map = new Map<string, DockListItem[]>();
-    for (const d of docks) {
-      const key = d.group_name || '__ungrouped__';
-      if (!map.has(key)) map.set(key, []);
-      map.get(key)!.push(d);
-    }
-    return Array.from(map.entries());
-  }, [docks]);
-
-  const handleToggleScheduler = async () => {
+  const handleToggleScheduler = async (_e: React.ChangeEvent<HTMLInputElement>, checked: boolean) => {
     if (!schedulerStatus) return;
+    if (!checked) {
+      try {
+        const resp = await api.listTasksFiltered({ status: 'running' });
+        if (resp.total > 0) {
+          setRunningTaskCount(resp.total);
+          setConfirmDisableOpen(true);
+          return;
+        }
+      } catch (err) {
+        logger.error('sidebar: failed to check running tasks:', err);
+      }
+    }
+    setSchedulerEnabled(checked);
     try {
-      await api.toggleScheduler(!schedulerStatus.enabled);
+      await api.toggleScheduler(checked);
       await refreshScheduler();
+      window.dispatchEvent(new CustomEvent('repoharbor-toast', {
+        detail: { message: checked ? t('schedulerEnabledToast') : t('schedulerDisabledToast'), type: 'success' },
+      }));
     } catch (err) {
-      if (import.meta.env.DEV) console.error('Failed to toggle scheduler:', err);
+      setSchedulerEnabled(!checked);
+      logger.error('sidebar: failed to toggle scheduler:', err);
+      setSchedulerErrorToast({ open: true, attemptedChecked: checked });
     }
   };
 
-  const handleDragOver = (e: React.DragEvent) => {
-    e.preventDefault();
-  };
-
-  const handleDragEnter = (dockId: string) => {
-    setDragOverDockId(dockId);
-  };
-
-  const handleDragLeave = () => {
-    setDragOverDockId(null);
-  };
-
-  const handleDrop = async (e: React.DragEvent, dockId: string) => {
-    e.preventDefault();
-    setDragOverDockId(null);
-    const repoId = e.dataTransfer.getData('text/repo-id');
-    if (!repoId) return;
+  const handleConfirmDisable = async () => {
+    setConfirmDisableOpen(false);
+    setSchedulerEnabled(false);
     try {
-      const allItems = await api.listSyncItems({ repo_id: repoId });
-      for (const item of allItems) {
-        if (item.dock_id !== dockId) {
-          await api.moveSyncItem(item.id, dockId, false);
-        }
+      await api.toggleScheduler(false);
+      await refreshScheduler();
+      window.dispatchEvent(new CustomEvent('repoharbor-toast', {
+        detail: { message: t('schedulerDisabledToast'), type: 'success' },
+      }));
+    } catch (err) {
+      setSchedulerEnabled(true);
+      logger.error('sidebar: failed to disable scheduler:', err);
+      setSchedulerErrorToast({ open: true, attemptedChecked: false });
+    }
+  };
+
+  const handleRetrySchedulerToggle = async () => {
+    const { attemptedChecked } = schedulerErrorToast;
+    setSchedulerErrorToast({ open: false, attemptedChecked: false });
+    await handleToggleScheduler({} as React.ChangeEvent<HTMLInputElement>, attemptedChecked);
+  };
+
+  const handleUndoMove = async () => {
+    const data = undoDataRef.current;
+    if (!data) return;
+    setUndoToast(prev => ({ ...prev, open: false }));
+    try {
+      for (const item of data) {
+        await api.moveSyncItem(item.id, item.prevDockId, false);
       }
       await refresh();
+      window.dispatchEvent(new CustomEvent('repoharbor-toast', {
+        detail: { message: t('undo'), type: 'success' },
+      }));
     } catch (err) {
-      if (import.meta.env.DEV) console.error('Failed to move sync items:', err);
+      logger.error('sidebar: failed to undo move:', err);
     }
+    undoDataRef.current = null;
   };
 
-  const handleNavClick = () => {
-    if (isSmallScreen) setMobileOpen(false);
+  const handleContextMenu = (e: React.MouseEvent, dockId: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setContextMenu({ dockId, x: e.clientX, y: e.clientY });
   };
+
+  const handleDeleteDock = async () => {
+    if (!deleteDockId) return;
+    try {
+      await api.deleteDock(deleteDockId);
+      await refresh();
+      window.dispatchEvent(new CustomEvent('repoharbor-toast', {
+        detail: { message: t('dockDeleted'), type: 'success' },
+      }));
+    } catch (err) {
+      logger.error('sidebar: failed to delete dock:', err);
+      window.dispatchEvent(new CustomEvent('repoharbor-toast', {
+        detail: { message: t('deleteFailed'), type: 'error' },
+      }));
+    }
+    setDeleteDockId(null);
+  };
+
+  const handleNavClick = () => { if (isSmallScreen) setMobileOpen(false); };
 
   const drawerWidth = isCollapsed ? COLLAPSED_WIDTH : DRAWER_WIDTH;
 
@@ -110,12 +172,12 @@ export function Sidebar() {
     <ListItem disablePadding>
       {isCollapsed ? (
         <Tooltip title={item.label} placement="right">
-          <ListItemButton component={NavLink} to={item.to} onClick={handleNavClick}>
+          <ListItemButton component={NavLink} to={item.to} onClick={handleNavClick} sx={{ pl: 2 }}>
             <ListItemIcon sx={{ minWidth: 32 }}>{item.icon}</ListItemIcon>
           </ListItemButton>
         </Tooltip>
       ) : (
-        <ListItemButton component={NavLink} to={item.to} onClick={handleNavClick}>
+        <ListItemButton component={NavLink} to={item.to} onClick={handleNavClick} sx={{ pl: 2 }}>
           <ListItemIcon sx={{ minWidth: 32 }}>{item.icon}</ListItemIcon>
           <ListItemText primary={item.label} />
         </ListItemButton>
@@ -142,140 +204,36 @@ export function Sidebar() {
       <List sx={{ flex: 1, px: 1, display: 'flex', flexDirection: 'column', gap: 0.5 }}>
         {navItems.map(renderNavItem)}
 
-        <Box
-          sx={{ mt: 2 }}
-          onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setDockAreaDragOver(true); }}
-          onDragEnter={(e) => { e.preventDefault(); e.stopPropagation(); setDockAreaDragOver(true); }}
-          onDragLeave={(e) => { e.preventDefault(); e.stopPropagation(); setDockAreaDragOver(false); }}
-          onDrop={(e) => { e.preventDefault(); e.stopPropagation(); setDockAreaDragOver(false); }}
-        >
-          {!isCollapsed && <Typography variant="overline" sx={{ color: 'text.disabled', px: 1 }}>{t('docksSection')}</Typography>}
-          {docks.length === 0 ? (
-            <Box
-              sx={{
-                mx: 1,
-                my: 1,
-                p: 1.5,
-                borderRadius: 1,
-                border: '1px dashed',
-                borderColor: dockAreaDragOver ? 'primary.main' : 'divider',
-                textAlign: 'center',
-                opacity: dockAreaDragOver ? 0.8 : 0.5,
-                transition: 'all 0.2s',
-              }}
-            >
-              <Typography variant="caption" color="text.secondary">
-                {dockAreaDragOver ? t('dragRepoToDock') : t('noDocksHint')}
-              </Typography>
-            </Box>
-          ) : (
-            <List sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-              {isCollapsed ? (
-                docks.map(d => (
-                  <ListItem
-                    key={d.id}
-                    disablePadding
-                    draggable
-                    onDragOver={handleDragOver}
-                    onDragEnter={() => handleDragEnter(d.id)}
-                    onDragLeave={handleDragLeave}
-                    onDrop={(e) => handleDrop(e, d.id)}
-                    sx={{
-                      borderRadius: 1,
-                      ...(dragOverDockId === d.id && {
-                        bgcolor: 'custom.accentSubtle',
-                        color: 'custom.accentText',
-                        border: '1px dashed',
-                        borderColor: 'primary.main',
-                      }),
-                    }}
-                  >
-                    <Tooltip title={d.name} placement="right">
-                      <ListItemButton component={NavLink} to={`/docks/${d.id}`} onClick={handleNavClick}>
-                        <ListItemIcon sx={{ minWidth: 32 }}>
-                          <StorageOutlined fontSize="small" />
-                        </ListItemIcon>
-                      </ListItemButton>
-                    </Tooltip>
-                  </ListItem>
-                ))
-              ) : (
-                groupedDocks.map(([groupKey, groupDocks]) => {
-                    const isUngrouped = groupKey === '__ungrouped__';
-                    const groupName = isUngrouped ? t('dockGroupUngrouped') : groupKey;
-                    const isCollapsedGroup = collapsedGroups.has(groupKey);
-                    const toggleCollapse = () => {
-                      setCollapsedGroups(prev => {
-                        const next = new Set(prev);
-                        if (next.has(groupKey)) next.delete(groupKey);
-                        else next.add(groupKey);
-                        return next;
-                      });
-                    };
-
-                    return (
-                      <Box key={groupKey}>
-                        <ListItemButton onClick={toggleCollapse} sx={{ borderRadius: 1, py: 0.5, minHeight: 32 }}>
-                          {isCollapsedGroup ? <ExpandMore fontSize="small" /> : <ExpandLess fontSize="small" />}
-                          <Typography variant="caption" sx={{ fontWeight: 600, ml: 0.5, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{groupName}</Typography>
-                          <Badge badgeContent={groupDocks.length} color="default" sx={{ '& .MuiBadge-badge': { fontSize: '0.625rem', height: 16, minWidth: 16 } }} />
-                        </ListItemButton>
-                        <Collapse in={!isCollapsedGroup}>
-                          <List sx={{ pl: 1 }}>
-                            {groupDocks.map(d => (
-                              <ListItem
-                                key={d.id}
-                                disablePadding
-                                draggable
-                                onDragOver={handleDragOver}
-                                onDragEnter={() => handleDragEnter(d.id)}
-                                onDragLeave={handleDragLeave}
-                                onDrop={(e) => handleDrop(e, d.id)}
-                                sx={{
-                                  borderRadius: 1,
-                                  ...(dragOverDockId === d.id && {
-                                    bgcolor: 'custom.accentSubtle',
-                                    color: 'custom.accentText',
-                                    border: '1px dashed',
-                                    borderColor: 'primary.main',
-                                  }),
-                                }}
-                              >
-                                <ListItemButton component={NavLink} to={`/docks/${d.id}`} onClick={handleNavClick} sx={{ pl: 2 }}>
-                                  <ListItemText primary={d.name} primaryTypographyProps={{ variant: 'body2', noWrap: true }} />
-                                </ListItemButton>
-                              </ListItem>
-                            ))}
-                          </List>
-                        </Collapse>
-                      </Box>
-                    );
-                  })
-              )}
-            </List>
-          )}
-        </Box>
+        {!hideDockList && (
+          <DockList
+            docks={docks}
+            isCollapsed={isCollapsed}
+            onNavigate={handleNavClick}
+            onContextMenu={handleContextMenu}
+            t={t}
+            navigate={navigate}
+            onRefresh={refresh}
+          />
+        )}
       </List>
 
       <Box sx={{ px: 1, py: 1, mt: 'auto', borderTop: 1, borderColor: 'custom.borderSubtle' }}>
         {schedulerStatus && (
-          <ListItem disablePadding>
-            <ListItemButton onClick={handleToggleScheduler} sx={{ gap: 1, borderRadius: 1, ...(isCollapsed && { justifyContent: 'center' }) }}>
-              <Box
-                sx={{
-                  width: 8,
-                  height: 8,
-                  minWidth: 8,
-                  borderRadius: '50%',
-                  bgcolor: schedulerStatus.enabled ? 'success.main' : 'text.disabled',
-                }}
-              />
-              {!isCollapsed && (
-                <Typography variant="caption">
-                  {t('schedulerItemsScheduled').replace('{count}', String(schedulerStatus.items_with_schedule))}
-                </Typography>
-              )}
-            </ListItemButton>
+          <ListItem disablePadding sx={{ pl: 2 }}>
+            <Tooltip title={`${t('schedulerItemsScheduled').replace('{count}', String(schedulerStatus.items_with_schedule))}`}>
+              <Box sx={{ display: 'flex', alignItems: 'center', width: '100%', gap: 1, py: 0.5 }}>
+                <Switch
+                  size="small"
+                  checked={schedulerEnabled}
+                  onChange={handleToggleScheduler}
+                />
+                {!isCollapsed && (
+                  <Typography variant="caption">
+                    {t('scheduler')}
+                  </Typography>
+                )}
+              </Box>
+            </Tooltip>
           </ListItem>
         )}
         <Box sx={{ display: 'flex', flexDirection: isCollapsed ? 'column' : 'row', gap: 0.5, mt: 1, px: 0.5, alignItems: 'center' }}>
@@ -298,11 +256,99 @@ export function Sidebar() {
           </IconButton>
           <IconButton size="small" onClick={toggleColorMode}>
             <Tooltip title={t('theme')}>
-              <Typography variant="caption">{colorMode === 'dark' ? '☀' : '☾'}</Typography>
+              {colorMode === 'dark' ? <LightModeOutlined fontSize="small" /> : <DarkModeOutlined fontSize="small" />}
             </Tooltip>
           </IconButton>
         </Box>
       </Box>
+
+      {/* §2 A7: Confirm disable scheduler dialog */}
+      <Dialog open={confirmDisableOpen} onClose={() => setConfirmDisableOpen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle>{t('confirmDisableScheduler')}</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            {t('confirmDisableSchedulerMsg').replace('{count}', String(runningTaskCount))}
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => { setConfirmDisableOpen(false); }}>{t('cancel')}</Button>
+          <Button onClick={handleConfirmDisable} color="warning" variant="contained">{t('confirm')}</Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* §6 A33: Context menu */}
+      <Menu
+        open={!!contextMenu}
+        onClose={() => setContextMenu(null)}
+        anchorReference="anchorPosition"
+        anchorPosition={contextMenu ? { top: contextMenu.y, left: contextMenu.x } : undefined}
+      >
+        <MenuItem onClick={() => { if (contextMenu) navigate(`/docks/${contextMenu.dockId}`); setContextMenu(null); }}>
+          <ListItemIcon><EditOutlined fontSize="small" /></ListItemIcon>
+          <ListItemText>{t('editDock')}</ListItemText>
+        </MenuItem>
+        <MenuItem onClick={() => { if (contextMenu) setDeleteDockId(contextMenu.dockId); setContextMenu(null); }}>
+          <ListItemIcon><DeleteOutlined fontSize="small" /></ListItemIcon>
+          <ListItemText>{t('deleteDock')}</ListItemText>
+        </MenuItem>
+        <Divider />
+        <MenuItem onClick={() => { if (contextMenu) { handleToggleScheduler({} as React.ChangeEvent<HTMLInputElement>, !schedulerEnabled); } setContextMenu(null); }}>
+          <ListItemIcon><SyncOutlined fontSize="small" /></ListItemIcon>
+          <ListItemText>{t('toggleSchedulerMenu')}</ListItemText>
+        </MenuItem>
+      </Menu>
+
+      {/* Delete dock confirm */}
+      <Dialog open={!!deleteDockId} onClose={() => setDeleteDockId(null)} maxWidth="xs" fullWidth>
+        <DialogTitle>{t('deleteDock')}</DialogTitle>
+        <DialogContent>
+          <DialogContentText>{t('dockDeleteConfirmMessage')}</DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDeleteDockId(null)}>{t('cancel')}</Button>
+          <Button onClick={handleDeleteDock} color="error" variant="contained">{t('delete')}</Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* §3 A11: Undo toast */}
+      <Snackbar
+        open={undoToast.open}
+        autoHideDuration={6000}
+        onClose={() => setUndoToast(prev => ({ ...prev, open: false }))}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      >
+        <Alert
+          severity="success"
+          onClose={() => setUndoToast(prev => ({ ...prev, open: false }))}
+          action={
+            <Button color="inherit" size="small" onClick={handleUndoMove}>
+              {t('undo')}
+            </Button>
+          }
+        >
+          {undoToast.message}
+        </Alert>
+      </Snackbar>
+
+      {/* Scheduler error toast with retry */}
+      <Snackbar
+        open={schedulerErrorToast.open}
+        autoHideDuration={6000}
+        onClose={() => setSchedulerErrorToast({ open: false, attemptedChecked: false })}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      >
+        <Alert
+          severity="error"
+          onClose={() => setSchedulerErrorToast({ open: false, attemptedChecked: false })}
+          action={
+            <Button color="inherit" size="small" onClick={handleRetrySchedulerToggle}>
+              {t('retry')}
+            </Button>
+          }
+        >
+          {t('schedulerToggleFailed')}
+        </Alert>
+      </Snackbar>
     </>
   );
 
@@ -313,7 +359,7 @@ export function Sidebar() {
           onClick={() => setMobileOpen(true)}
           sx={{ position: 'fixed', top: 8, left: 8, zIndex: theme.zIndex.drawer + 1, bgcolor: 'background.paper' }}
         >
-          <Menu />
+          <MenuIcon />
         </IconButton>
         <Drawer
           variant="temporary"
