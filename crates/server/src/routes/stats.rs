@@ -585,6 +585,7 @@ pub async fn get_storage_by_platform(
 
 #[derive(Serialize)]
 pub struct StorageTopRepoItem {
+    pub repo_id: String,
     pub repo_name: String,
     pub repo_owner: String,
     pub dock_id: String,
@@ -630,6 +631,7 @@ pub async fn get_storage_top_repos(
     let items: Vec<StorageTopRepoItem> = rows
         .into_iter()
         .map(|r| StorageTopRepoItem {
+            repo_id: r.repo_id,
             repo_name: r.repo_name,
             repo_owner: r.repo_owner,
             dock_id: r.dock_id,
