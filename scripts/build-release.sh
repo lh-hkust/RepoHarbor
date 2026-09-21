@@ -10,8 +10,8 @@ set -euo pipefail
 #
 # Usage:
 #   ./scripts/build-release.sh
-#   ./scripts/build-release.sh --version 0.4.0 --port 3000
-#   ./scripts/build-release.sh --version 0.4.0 --target x86_64-unknown-linux-gnu
+#   ./scripts/build-release.sh --version 0.5.0 --port 3000
+#   ./scripts/build-release.sh --version 0.5.0 --target x86_64-unknown-linux-gnu
 # ─────────────────────────────────────────────────────────────────────
 
 VERSION=""
@@ -30,7 +30,7 @@ done
 # Read version from Cargo.toml if not explicitly provided
 if [[ -z "$VERSION" ]]; then
     DEFAULT_VERSION=$(cargo metadata --no-deps --format-version 1 2>/dev/null | jq -r '.packages[] | select(.name == "repoharbor-server") | .version' 2>/dev/null || true)
-    VERSION="${DEFAULT_VERSION:-0.4.0}"
+    VERSION="${DEFAULT_VERSION:-0.5.0}"
 fi
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
