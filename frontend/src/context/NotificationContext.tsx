@@ -375,7 +375,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         if (pollingFailed) {
           setPollingFailed(false);
           window.dispatchEvent(new CustomEvent('repoharbor-toast', {
-            detail: { message: 'Task monitoring recovered', type: 'success' },
+            detail: { message: 'pollingRecovered', type: 'success', i18n: true },
           }));
         }
         const nType = event.type as NotificationType;

@@ -29,6 +29,7 @@ pub async fn import_config(
             ConfigError::Validation(m) => ApiError::BadRequest(m),
             ConfigError::Json(e) => ApiError::BadRequest(format!("JSON parse error: {}", e)),
         })?;
+    validate_config_settings(&new_config)?;
     let current = state.config_repo.export_config().await?;
     let preview = compute_config_diff(&current, &new_config);
     Ok(Json(preview))
@@ -45,6 +46,7 @@ pub async fn import_config_apply(
         ConfigError::Validation(m) => ApiError::BadRequest(m),
         ConfigError::Json(e) => ApiError::BadRequest(format!("JSON parse error: {}", e)),
     })?;
+    validate_config_settings(&config)?;
     let config_repo = state.config_repo.clone();
     let db = state.db.clone();
     db.transaction::<_, _, repoharbor_core::error::DbError>(|txn| {
@@ -75,7 +77,26 @@ pub struct ConfigPreviewResult {
     pub added_items: Vec<String>,
     pub removed_items: Vec<String>,
     pub modified_items: Vec<String>,
-    pub changed_settings: Vec<String>,
+    pub changed_settings: HashMap<String, String>,
+}
+
+fn validate_config_settings(config: &Config) -> Result<(), ApiError> {
+    let s = repoharbor_core::config::config_to_settings(config);
+    if let Some(v) = s.scheduler_interval_secs {
+        if !(60..=86400).contains(&v) {
+            return Err(ApiError::BadRequest(
+                "Scheduler interval must be between 60 and 86400 seconds".to_string(),
+            ));
+        }
+    }
+    if let Some(v) = s.max_retry_attempts {
+        if !(0..=100).contains(&v) {
+            return Err(ApiError::BadRequest(
+                "Max retry attempts must be between 0 and 100".to_string(),
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn compute_config_diff(current: &Config, new: &Config) -> ConfigPreviewResult {
@@ -139,57 +160,108 @@ fn compute_config_diff(current: &Config, new: &Config) -> ConfigPreviewResult {
         .cloned()
         .collect();
 
-    let mut changed_settings: Vec<String> = Vec::new();
+    let mut changed_settings: HashMap<String, String> = HashMap::new();
     if current.settings.default_proxy != new.settings.default_proxy {
-        changed_settings.push("default_proxy".to_string());
+        changed_settings.insert(
+            "default_proxy".to_string(),
+            new.settings.default_proxy.clone().unwrap_or_default(),
+        );
     }
     if current.settings.cache_ttl_days != new.settings.cache_ttl_days {
-        changed_settings.push("cache_ttl_days".to_string());
+        changed_settings.insert(
+            "cache_ttl_days".to_string(),
+            new.settings.cache_ttl_days.to_string(),
+        );
     }
     if current.settings.db_path != new.settings.db_path {
-        changed_settings.push("db_path".to_string());
+        changed_settings.insert(
+            "db_path".to_string(),
+            new.settings.db_path.clone().unwrap_or_default(),
+        );
     }
     if current.settings.pause_timeout_hours != new.settings.pause_timeout_hours {
-        changed_settings.push("pause_timeout_hours".to_string());
+        changed_settings.insert(
+            "pause_timeout_hours".to_string(),
+            new.settings.pause_timeout_hours.to_string(),
+        );
     }
     if current.settings.git_path != new.settings.git_path {
-        changed_settings.push("git_path".to_string());
+        changed_settings.insert(
+            "git_path".to_string(),
+            new.settings.git_path.clone().unwrap_or_default(),
+        );
     }
     if current.settings.theme != new.settings.theme {
-        changed_settings.push("theme".to_string());
+        changed_settings.insert(
+            "theme".to_string(),
+            new.settings.theme.clone().unwrap_or_default(),
+        );
     }
     if current.settings.language != new.settings.language {
-        changed_settings.push("language".to_string());
+        changed_settings.insert(
+            "language".to_string(),
+            new.settings.language.clone().unwrap_or_default(),
+        );
     }
     if current.settings.font_size != new.settings.font_size {
-        changed_settings.push("font_size".to_string());
+        changed_settings.insert(
+            "font_size".to_string(),
+            new.settings.font_size.clone().unwrap_or_default(),
+        );
     }
     if current.settings.log_retention_days != new.settings.log_retention_days {
-        changed_settings.push("log_retention_days".to_string());
+        changed_settings.insert(
+            "log_retention_days".to_string(),
+            new.settings.log_retention_days.to_string(),
+        );
     }
     if current.settings.log_retention_count != new.settings.log_retention_count {
-        changed_settings.push("log_retention_count".to_string());
+        changed_settings.insert(
+            "log_retention_count".to_string(),
+            new.settings.log_retention_count.to_string(),
+        );
     }
     if current.settings.log_auto_cleanup_interval != new.settings.log_auto_cleanup_interval {
-        changed_settings.push("log_auto_cleanup_interval".to_string());
+        changed_settings.insert(
+            "log_auto_cleanup_interval".to_string(),
+            new.settings.log_auto_cleanup_interval.to_string(),
+        );
     }
     if current.settings.wizard_completed != new.settings.wizard_completed {
-        changed_settings.push("wizard_completed".to_string());
+        changed_settings.insert(
+            "wizard_completed".to_string(),
+            new.settings.wizard_completed.clone().unwrap_or_default(),
+        );
     }
     if current.settings.listen_port != new.settings.listen_port {
-        changed_settings.push("listen_port".to_string());
+        changed_settings.insert(
+            "listen_port".to_string(),
+            new.settings.listen_port.unwrap_or(0).to_string(),
+        );
     }
     if current.settings.auto_start != new.settings.auto_start {
-        changed_settings.push("auto_start".to_string());
+        changed_settings.insert(
+            "auto_start".to_string(),
+            new.settings.auto_start.unwrap_or(false).to_string(),
+        );
     }
     if current.llm.model != new.llm.model {
-        changed_settings.push("llm_model".to_string());
+        changed_settings.insert(
+            "llm_model".to_string(),
+            new.llm.model.clone().unwrap_or_default(),
+        );
     }
     if current.llm.endpoint != new.llm.endpoint {
-        changed_settings.push("llm_endpoint".to_string());
+        changed_settings.insert(
+            "llm_endpoint".to_string(),
+            new.llm.endpoint.clone().unwrap_or_default(),
+        );
     }
     if current.llm.api_format != new.llm.api_format {
-        changed_settings.push("llm_api_format".to_string());
+        changed_settings.insert(
+            "llm_api_format".to_string(),
+            new.llm.api_format.clone().unwrap_or_default(),
+        );
     }
 
     ConfigPreviewResult {

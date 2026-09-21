@@ -138,7 +138,10 @@ async fn test_duplicate_root_path_allowed() {
         .method("PATCH")
         .uri(&format!("/api/docks/{}", dock1.id))
         .header("content-type", "application/json")
-        .body(Body::from(format!(r#"{{"root_path":"{}"}}"#, path2.replace('\\', "/"))))
+        .body(Body::from(format!(
+            r#"{{"root_path":"{}"}}"#,
+            path2.replace('\\', "/")
+        )))
         .unwrap();
 
     let resp = app.oneshot(req).await.unwrap();
