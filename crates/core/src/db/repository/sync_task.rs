@@ -591,6 +591,61 @@ impl SyncTaskRepository for SyncTaskRepo {
             .await?;
         Ok(model.map(entity_to_sync_task))
     }
+
+    async fn avg_duration_since(&self, days: u32) -> Result<Option<f64>, DbError> {
+        let stmt = Statement::from_sql_and_values(
+            DatabaseBackend::Sqlite,
+            r#"SELECT AVG(julianday(finished_at) - julianday(started_at)) * 86400 as avg_dur
+            FROM sync_tasks
+            WHERE finished_at IS NOT NULL
+              AND status != 'interrupted'
+              AND started_at >= date('now', ?)"#,
+            [Value::String(Some(format!("-{} days", days)))],
+        );
+        #[derive(FromQueryResult)]
+        struct AvgRow {
+            avg_dur: Option<f64>,
+        }
+        let row = AvgRow::find_by_statement(stmt)
+            .one(&self.db)
+            .await?
+            .unwrap_or(AvgRow { avg_dur: None });
+        Ok(row.avg_dur)
+    }
+
+    async fn count_tasks_since(&self, days: u32) -> Result<i64, DbError> {
+        let stmt = Statement::from_sql_and_values(
+            DatabaseBackend::Sqlite,
+            "SELECT COUNT(*) as cnt FROM sync_tasks WHERE started_at >= date('now', ?)",
+            [Value::String(Some(format!("-{} days", days)))],
+        );
+        #[derive(FromQueryResult)]
+        struct CountRow {
+            cnt: i64,
+        }
+        let row = CountRow::find_by_statement(stmt)
+            .one(&self.db)
+            .await?
+            .unwrap_or(CountRow { cnt: 0 });
+        Ok(row.cnt)
+    }
+
+    async fn days_since_first_task(&self) -> Result<Option<i64>, DbError> {
+        let stmt = Statement::from_sql_and_values(
+            DatabaseBackend::Sqlite,
+            "SELECT CAST(julianday('now') - julianday(MIN(started_at)) AS INTEGER) as days FROM sync_tasks",
+            [],
+        );
+        #[derive(FromQueryResult)]
+        struct DaysRow {
+            days: Option<i64>,
+        }
+        let row = DaysRow::find_by_statement(stmt)
+            .one(&self.db)
+            .await?
+            .unwrap_or(DaysRow { days: None });
+        Ok(row.days)
+    }
 }
 
 #[cfg(test)]
@@ -610,7 +665,9 @@ mod tests {
             path_size: None,
             path_files_count: None,
             group_name: None,
+            migration_state: "idle".into(),
             created_at: "2026-01-01T00:00:00Z".into(),
+            migration_state: "idle".into(),
         };
         let item = sync_item::Model {
             id: "i1".into(),

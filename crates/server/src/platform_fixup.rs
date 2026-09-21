@@ -109,6 +109,7 @@ mod tests {
             notif_auth_events: Some(true),
             notif_email_digest: Some(false),
             scheduler_interval_secs: None,
+            anomaly_threshold_percent: 10.0,
         };
 
         let settings_arc = Arc::new(RwLock::new(settings));
@@ -138,6 +139,7 @@ mod tests {
         ));
 
         let state = AppState {
+            db: db.clone(),
             dock_repo,
             git_repo,
             sync_item_repo,

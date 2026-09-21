@@ -1,0 +1,12 @@
+{
+  "kind": "builder-handoff",
+  "addressed_acceptance_ids": ["A1","A2","A3","A4","A5","A6","A7","A8","A9","A10","A11","A12","A13","A14","A15","A16","A17","A18","A19","A20","A21"],
+  "checks": [
+    {"name": "compile", "result": "passed", "note": "cargo build --release -p repoharbor-server passed (0 errors, 0 warnings)"},
+    {"name": "clippy", "result": "passed", "note": "cargo clippy -- -D warnings passed (0 warnings)"},
+    {"name": "fmt", "result": "passed", "note": "cargo fmt --check passed"},
+    {"name": "test", "result": "passed", "note": "cargo test: all 519 tests passed (214 core + 77 server unit + 228 integration), 0 failed"}
+  ],
+  "summary": "Implemented all 15 spec sections (§1-§15) covering 21 acceptance criteria. Key changes: 9-step path validation in create_dock, atomic 4-phase migration with migration_state recovery in update_dock, GLOBAL_MIGRATION_LOCK, cross-dock path conflict detection in add_repo_to_dock/dock_edit_preview/move_item, settings validation (scheduler_interval 60-86400, max_retry 0-100, port availability), sync_frequency validation via parse_frequency(), config import preview + transactional apply endpoint, two DB migrations (drop UNIQUE root_path index + add migration_state column).",
+  "known_limits": ["scheduler_interval_secs setting is validated but not wired into the scheduler loop (hardcoded 60s); explicitly out of scope per spec Non-goals", "Frontend changes are not included in this change"]
+}

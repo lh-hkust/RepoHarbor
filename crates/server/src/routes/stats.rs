@@ -312,6 +312,30 @@ pub struct StorageOverviewResponse {
     pub cache_dir_path: String,
     pub last_snapshot_at: Option<String>,
     pub snapshot_age_seconds: Option<u64>,
+    pub days_until_full: Option<u64>,
+}
+
+fn compute_days_until_full(
+    trend: &[repoharbor_core::models::StorageSnapshot],
+    available: u64,
+) -> Option<u64> {
+    if trend.len() < 2 || available == 0 {
+        return None;
+    }
+    let first = &trend[0];
+    let last = &trend[trend.len() - 1];
+    let first_date = chrono::NaiveDate::parse_from_str(&first.snapshot_date, "%Y-%m-%d").ok()?;
+    let last_date = chrono::NaiveDate::parse_from_str(&last.snapshot_date, "%Y-%m-%d").ok()?;
+    let days = (last_date - first_date).num_days();
+    if days <= 0 {
+        return None;
+    }
+    let daily_avg_growth = (last.dock_path_size - first.dock_path_size) as f64 / days as f64;
+    if daily_avg_growth <= 0.0 {
+        return None;
+    }
+    let result = (available as f64 / daily_avg_growth) as u64;
+    Some(result.min(36500))
 }
 
 pub async fn get_storage_overview(
@@ -336,6 +360,14 @@ pub async fn get_storage_overview(
                     (now - dt_utc).num_seconds().max(0) as u64
                 });
 
+        let trend = state
+            .storage_snapshot_repo
+            .query_trend(7, None)
+            .await
+            .unwrap_or_default();
+        let disk_available = c.disk_available_bytes.max(0) as u64;
+        let days_until_full = compute_days_until_full(&trend, disk_available);
+
         StorageOverviewResponse {
             total_docks: docks.len(),
             total_repos: repos.len(),
@@ -344,12 +376,13 @@ pub async fn get_storage_overview(
             cache_size: c.cache_size as u64,
             disk_total_bytes: c.disk_total_bytes as u64,
             disk_used_bytes: c.disk_used_bytes as u64,
-            disk_available_bytes: c.disk_available_bytes as u64,
+            disk_available_bytes: disk_available,
             data_source: "snapshot".to_string(),
             data_dir_path: c.data_dir_path,
             cache_dir_path: c.cache_dir_path,
             last_snapshot_at: Some(c.collected_at),
             snapshot_age_seconds: snapshot_age,
+            days_until_full,
         }
     } else {
         StorageOverviewResponse {
@@ -366,6 +399,7 @@ pub async fn get_storage_overview(
             cache_dir_path: state.cache_dir.to_string_lossy().to_string(),
             last_snapshot_at: None,
             snapshot_age_seconds: None,
+            days_until_full: None,
         }
     };
 
@@ -440,14 +474,19 @@ pub async fn get_storage_trend(
 
     let mut points: Vec<StorageTrendPoint> = Vec::with_capacity(snapshots.len());
     let mut prev: Option<&repoharbor_core::models::StorageSnapshot> = None;
+    let threshold = state
+        .settings
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .anomaly_threshold_percent;
 
     for snap in &snapshots {
-        let total_size = snap.dock_path_size + snap.sync_items_size;
+        let total_size = snap.dock_path_size;
 
         let (growth_rate, anomaly, anomaly_type) = match prev {
             None => (None, false, None),
             Some(prev_snap) => {
-                let prev_total = prev_snap.dock_path_size + prev_snap.sync_items_size;
+                let prev_total = prev_snap.dock_path_size;
 
                 let prev_date =
                     chrono::NaiveDate::parse_from_str(&prev_snap.snapshot_date, "%Y-%m-%d").ok();
@@ -457,15 +496,17 @@ pub async fn get_storage_trend(
                 match (prev_date, curr_date) {
                     (Some(p), Some(c)) => {
                         let diff = c - p;
-                        if diff.num_hours() > 36 || prev_total == 0 {
+                        let days_between = diff.num_days();
+                        if days_between == 0 || diff.num_hours() > 168 || prev_total == 0 {
                             (None, false, None)
                         } else {
                             let rate = ((total_size as f64 - prev_total as f64)
                                 / prev_total as f64)
                                 * 100.0;
-                            let anom = rate.abs() > 10.0;
+                            let normalized = rate / days_between as f64;
+                            let anom = normalized.abs() > threshold;
                             let atype = if anom {
-                                if rate > 0.0 {
+                                if normalized > 0.0 {
                                     Some("growth".to_string())
                                 } else {
                                     Some("shrink".to_string())
@@ -473,7 +514,7 @@ pub async fn get_storage_trend(
                             } else {
                                 None
                             };
-                            (Some(rate), anom, atype)
+                            (Some(normalized), anom, atype)
                         }
                     }
                     _ => (None, false, None),
@@ -544,6 +585,7 @@ pub async fn get_storage_by_platform(
 
 #[derive(Serialize)]
 pub struct StorageTopRepoItem {
+    pub repo_id: String,
     pub repo_name: String,
     pub repo_owner: String,
     pub dock_id: String,
@@ -569,15 +611,14 @@ pub async fn get_storage_top_repos(
         None => 10,
         Some(s) => {
             let parsed = s.parse::<u32>().map_err(|_| {
-                ApiError::BadRequest("limit must be a non-negative integer".to_string())
+                ApiError::BadRequest("limit must be a positive integer".to_string())
             })?;
-            match parsed {
-                0 => 0,
-                20 => 20,
-                50 => 50,
-                100 => 100,
-                _ => 10,
+            if parsed == 0 {
+                return Err(ApiError::BadRequest(
+                    "limit must be greater than 0".to_string(),
+                ));
             }
+            parsed.min(1000)
         }
     };
 
@@ -590,6 +631,7 @@ pub async fn get_storage_top_repos(
     let items: Vec<StorageTopRepoItem> = rows
         .into_iter()
         .map(|r| StorageTopRepoItem {
+            repo_id: r.repo_id,
             repo_name: r.repo_name,
             repo_owner: r.repo_owner,
             dock_id: r.dock_id,

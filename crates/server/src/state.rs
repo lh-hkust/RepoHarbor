@@ -26,6 +26,7 @@ use uuid::Uuid;
 use crate::event_broadcaster::EventBroadcaster;
 
 pub struct AppState {
+    pub db: DatabaseConnection,
     pub dock_repo: Arc<dyn DockRepository>,
     pub git_repo: Arc<dyn GitRepoRepository>,
     pub sync_item_repo: Arc<dyn SyncItemRepository>,
@@ -175,6 +176,7 @@ impl AppState {
             ));
 
             return Ok(Self {
+                db: db_conn,
                 dock_repo,
                 git_repo,
                 sync_item_repo,
@@ -351,6 +353,7 @@ impl AppState {
             platform_token_repo.clone(),
         ));
         Ok(Self {
+            db: db_conn,
             dock_repo,
             git_repo,
             sync_item_repo,
