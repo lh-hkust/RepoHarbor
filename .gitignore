@@ -6,6 +6,7 @@ node_modules/
 dist/
 
 *.log
+*.csv
 
 # Environment and secrets
 .env
@@ -39,9 +40,6 @@ Thumbs.db
 .superpowers/
 .openspec/
 .agents/
-.worktree/
-
-# Server runtime logs (covered by broader patterns below)
 
 # Test data and logs
 .test-data/
@@ -49,31 +47,19 @@ Thumbs.db
 # Test execution reports (not committed — ephemeral)
 docs/integration-tests/**/*-report*.md
 docs/integration-tests/**/round*.md
-docs/integration-tests/**/final-test-report.md
-docs/integration-tests/**/test-report.md
 docs/internal/sit/**/*.log
-docs/internal/sit/**/*.log.err
 docs/internal/sit/**/*.csv
 docs/internal/sit/test-results.*
 
-# Developer utility scripts (local only)
-reset_states.py
-
-# Audit findings - 2026-09-17
-# Frontend dev server logs
-dev-stderr.txt
-dev-stdout.txt
-
 # Broader runtime log patterns
+*.log.err
 *_stderr.txt
 *_stdout.txt
-*.log.err
 
 # Test execution reports
 docs/internal/test-report-*.md
 docs/internal/test-reports/
-docs/internal/sit/sit-reporter-*.md
-docs/internal/sit/sit-report-*.md
+docs/internal/sit/**/*report*.md
 
 # Comet workflow state files
 **/.comet.yaml
@@ -89,14 +75,11 @@ docs/superpowers/reports/
 /*.skill
 /*.skill/
 
-# Ephemeral audit reports
-docs/repo-cleanup-audit.md
-
 # Agent-specific config files (not for version control)
 CLAUDE.md
 
-# Temporary mockups
-dashboard-mockup.html
+# Temporary mockups (repo root only)
+/dashboard-mockup.html
 
 # Comet Native runtime artifacts (root-level, not in .comet/)
 /acceptance-details.json

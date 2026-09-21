@@ -1,7 +1,7 @@
 [Desktop Entry]
 Name=RepoHarbor
 Comment=GitHub Repository Mirror Tool
-Exec=/path/to/repoharbor-server --port 8427
+Exec=/path/to/repoharbor-server
 Terminal=true
 Type=Application
 Categories=Development;Network;
