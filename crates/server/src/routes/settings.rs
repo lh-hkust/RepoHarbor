@@ -131,6 +131,33 @@ pub async fn update_settings(
     State(state): State<Arc<AppState>>,
     Json(body): Json<UpdateSettingsBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    if let Some(v) = body.scheduler_interval_secs {
+        if !(60..=86400).contains(&v) {
+            return Err(ApiError::BadRequest(
+                "Scheduler interval must be between 60 and 86400 seconds".to_string(),
+            ));
+        }
+    }
+    if let Some(v) = body.max_retry_attempts {
+        if !(0..=100).contains(&v) {
+            return Err(ApiError::BadRequest(
+                "Max retry attempts must be between 0 and 100".to_string(),
+            ));
+        }
+    }
+    if let Some(port) = body.listen_port {
+        let current = state
+            .settings
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .listen_port;
+        if current != Some(port) && std::net::TcpListener::bind(("127.0.0.1", port)).is_err() {
+            return Err(ApiError::BadRequest(format!(
+                "Port {} is already in use",
+                port
+            )));
+        }
+    }
     if let Some(v) = body.cache_ttl_days {
         state
             .settings_repo
