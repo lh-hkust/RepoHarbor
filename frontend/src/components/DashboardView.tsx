@@ -50,7 +50,7 @@ function getHealthTooltipParts(schedulerRunning: boolean, diskUsagePercent: numb
 }
 
 export function DashboardView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void }) {
-  const { t, settings, docks, schedulerStatus, refreshScheduler } = useConfig();
+  const { t, settings, docks, repositories, schedulerStatus, refreshScheduler } = useConfig();
   const { onSyncEvent } = useNotifications();
   const navigate = useNavigate();
   const theme = useTheme();
@@ -183,7 +183,7 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
   const hasFailedTasks = data.status_counts.failed > 0;
   const diskUsagePercent = diskData && diskData.total_bytes > 0 ? (diskData.used_bytes / diskData.total_bytes) * 100 : null;
   const healthLevel = getHealthLevel(hasFailedTasks, schedulerRunning, diskUsagePercent);
-  const isEmpty = data.status_counts.total === 0;
+  const isEmpty = repositories.length === 0;
 
   const taskStatusLabel: Record<string, string> = {
     success: t('taskStatusSuccess'),
@@ -203,7 +203,7 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
 
   const healthConfig: Record<HealthLevel, { icon: typeof CheckCircleIcon; color: string; bg: string; label: string; path: string }> = {
     good: { icon: CheckCircleIcon, color: 'success.main', bg: 'success.light', label: t('dashboardHealthGood'), path: '/tasks' },
-    warning: { icon: WarningIcon, color: 'warning.main', bg: 'warning.light', label: t('dashboardHealthWarning'), path: hasFailedTasks ? '/tasks?filter=failed' : '/settings' },
+    warning: { icon: WarningIcon, color: 'warning.main', bg: 'warning.light', label: t('dashboardHealthWarning'), path: hasFailedTasks ? '/tasks?filter=failed' : '/tasks' },
     critical: { icon: ErrorIcon, color: 'error.main', bg: 'error.light', label: t('dashboardHealthCritical'), path: '/tasks?filter=failed' },
   };
   const HealthIcon = healthConfig[healthLevel].icon;
@@ -274,7 +274,7 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
           icon={<RocketLaunchIcon sx={{ fontSize: 48, color: 'primary.main' }} />}
           title={t('dashboardNoReposTitle')}
           description={t('dashboardNoReposDescription')}
-          action={<Button variant="contained" onClick={() => navigate('/settings/docks')}>{t('dashboardAddFirstRepo')}</Button>}
+          action={<Button variant="contained" onClick={() => navigate('/repositories')}>{t('dashboardAddFirstRepo')}</Button>}
         />
       ) : (
         <>
