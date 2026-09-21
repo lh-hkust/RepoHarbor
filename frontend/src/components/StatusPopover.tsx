@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Popover, Box, Typography, Chip } from '@mui/material';
 import { api } from '../api';
+import { logger } from '../utils/logger';
 import type { SyncItem } from '../domain';
 import { useConfig } from '../context/ConfigContext';
 
@@ -42,7 +43,7 @@ export function StatusPopover({ repoId, anchorRef, onClose, initialItems, onItem
     try {
       return new Date(iso).toLocaleString();
     } catch (e) {
-      console.error('date format failed:', e);
+      logger.warn('status popover: date format failed:', e);
       return iso;
     }
   };

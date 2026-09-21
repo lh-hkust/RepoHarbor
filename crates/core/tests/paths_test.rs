@@ -15,6 +15,7 @@ fn make_dock() -> Dock {
         path_files_count: None,
         group_name: None,
         created_at: Utc::now(),
+        migration_state: None,
     }
 }
 
