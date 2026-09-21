@@ -269,7 +269,7 @@ Before creating any commit, verify:
 
 ## 5. AI Coding Agent Guidelines
 
-See [AGENTS.md](../../AGENTS.md) for the full AI Agent guidelines.
+See [AGENTS.md](../../AGENTS.md) for the complete AI agent guidelines, including build commands, port configuration, do-not-commit list, logging standard, commit message rules, i18n policy, and test artifacts policy.
 
 ---
 
@@ -317,6 +317,10 @@ Additional directories outside Diátaxis:
 | `docs/contributing/` | Build instructions and this guide |
 | `docs/roadmap/` | Project roadmap and changelog |
 | `docs/internal/` | Internal docs (analysis, test reports, SIT) — not user-facing |
+| `docs/mockups/` | HTML mockup files for UI design |
+| `docs/superpowers/` | Historical design specs and implementation plans |
+| `docs/comet/` | Comet workflow specifications and archives |
+| `docs/integration-tests/` | SIT and E2E test case definitions |
 
 ### Rules
 
@@ -343,6 +347,7 @@ This follows the same pattern as the README files: `README.md` (English) and `RE
 4. Internal links in English docs point to English docs (no suffix)
 5. Internal links in Chinese docs point to Chinese docs (.zh-CN.md suffix)
 6. Code blocks, CLI commands, file paths, and technical content must be identical between versions
+7. **Exception:** Links to internal (non-user-facing) docs in `docs/internal/` may use unsuffixed paths, as these docs do not have bilingual versions.
 
 ### README Bilingual Sync
 
@@ -351,3 +356,11 @@ When updating README.md (English) or README.zh-CN.md (Chinese):
 - Ensure both files have the same structure (same sections, same number of links)
 - English README links to English docs (no suffix)
 - Chinese README links to Chinese docs (.zh-CN.md suffix)
+
+---
+
+## 8. Quick Reference
+
+See [AGENTS.md](../../AGENTS.md) for the full quick reference, including build commands, default port, do-not-commit list, logging standard, commit message rules, i18n policy, test artifacts policy, and pre-commit checklist.
+
+Note: Internal test case definitions may reside in `docs/internal/` (e.g., `e2e-test-cases.md`, `e2e-manual-test-cases.md`) in addition to the standard `docs/integration-tests/` location.
