@@ -32,7 +32,7 @@ socket2 = "0.5"
 tray-icon = { version = "0.24", optional = true }
 webbrowser = { version = "1", optional = true }
 image = { version = "0.25.5", default-features = false, features = ["ico", "png", "bmp"], optional = true }
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"], optional = true }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_System_Threading"], optional = true }
 
 [features]
 default = ["tray-icon", "webbrowser", "image", "windows-sys"]
@@ -44,3 +44,4 @@ reqwest = { version = "0.12", features = ["json"] }
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.52"
+notify-rust = "4"

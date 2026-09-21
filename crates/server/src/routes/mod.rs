@@ -17,6 +17,7 @@ pub mod releases;
 pub mod repositories;
 pub mod roots;
 pub mod scheduler;
+pub mod server;
 pub mod settings;
 pub mod stats;
 pub mod sync;
@@ -132,9 +133,14 @@ pub fn create_router(state: Arc<AppState>) -> Router {
             "/api/repositories/:id/delete-preview",
             get(repositories::delete_preview),
         )
+        .route(
+            "/api/repositories/:id/branches",
+            get(repositories::list_branches),
+        )
         .route("/api/sync-tasks", get(tasks::list_tasks))
         .route("/api/tasks/:id/cancel", post(task_events::cancel_task))
         .route("/api/tasks/:id/events", get(task_events::task_events))
+        .route("/api/tasks/:id/status", get(task_events::get_task_status))
         .route("/api/events/stream", get(events::event_stream))
         .route("/api/logs/cleanup", post(tasks::cleanup_logs))
         .route("/api/logs/stats", get(tasks::logs_stats))
@@ -217,6 +223,7 @@ pub fn create_router(state: Arc<AppState>) -> Router {
             "/api/notifications/:id",
             delete(notifications::delete_notification),
         )
+        .nest("/api/server", server::router())
         .fallback(crate::embed::serve_static)
         .with_state(state)
 }

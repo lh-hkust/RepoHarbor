@@ -167,6 +167,17 @@ fn entity_to_sync_item(m: sync_item::Model) -> SyncItem {
         m.current_state
     };
 
+    let last_commit_date = m
+        .last_commit_date
+        .as_deref()
+        .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+        .map(|dt| dt.with_timezone(&chrono::Utc));
+    let latest_release_date = m
+        .latest_release_date
+        .as_deref()
+        .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+        .map(|dt| dt.with_timezone(&chrono::Utc));
+
     SyncItem {
         id: m.id,
         repo_id: m.repo_id.unwrap_or_default(),
@@ -191,6 +202,8 @@ fn entity_to_sync_item(m: sync_item::Model) -> SyncItem {
         storage_size: m.storage_size,
         paused: m.paused,
         priority: m.priority,
+        last_commit_date,
+        latest_release_date,
     }
 }
 
@@ -231,6 +244,8 @@ impl SyncItemRepository for SyncItemRepo {
             storage_size: Set(0),
             paused: Set(false),
             priority: Set(0),
+            last_commit_date: Set(None),
+            latest_release_date: Set(None),
         };
         sync_item::Entity::insert(active).exec(&self.db).await?;
 
@@ -515,6 +530,24 @@ impl SyncItemRepository for SyncItemRepo {
                 sync_item::Column::DirtyOldPath,
                 Expr::value(Option::<String>::None),
             )
+            .exec(&self.db)
+            .await?;
+        Ok(())
+    }
+
+    async fn update_commit_date(&self, id: &str, date: &str) -> Result<(), DbError> {
+        sync_item::Entity::update_many()
+            .col_expr(sync_item::Column::LastCommitDate, Expr::value(date))
+            .filter(sync_item::Column::Id.eq(id))
+            .exec(&self.db)
+            .await?;
+        Ok(())
+    }
+
+    async fn update_release_date(&self, id: &str, date: &str) -> Result<(), DbError> {
+        sync_item::Entity::update_many()
+            .col_expr(sync_item::Column::LatestReleaseDate, Expr::value(date))
+            .filter(sync_item::Column::Id.eq(id))
             .exec(&self.db)
             .await?;
         Ok(())

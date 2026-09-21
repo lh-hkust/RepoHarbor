@@ -1,0 +1,451 @@
+import { useState, useEffect, useMemo, useCallback } from 'react';
+import { Box, Typography, Autocomplete, TextField, CircularProgress, Alert, Button, Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Checkbox, Toolbar, Select, MenuItem, Collapse } from '@mui/material';
+import PauseIcon from '@mui/icons-material/Pause';
+import PlayArrowIcon from '@mui/icons-material/PlayArrow';
+import { useConfig } from '../context/ConfigContext';
+import { useNotifications } from '../context/NotificationContext';
+import { useSyncItemOperations } from '../hooks/useSyncItemOperations';
+import { api } from '../api';
+import { SyncItemTableRow } from './SyncItemTableRow';
+import { AddSyncItemModal } from './AddSyncItemModal';
+import { ConfirmDeleteModal } from './ConfirmDeleteModal';
+import { ReleaseSyncPreviewModal } from './ReleaseSyncPreviewModal';
+import { EmptyState } from './shared';
+import { SIZE_RANGES } from '../utils/format';
+import type { RepositoryListItem, DockListItem } from '../domain';
+
+export function SyncItemManagementView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void }) {
+  const { t, allSyncItems, allSyncItemsLoading, allSyncItemsError, refreshAllSyncItems, repositories, docks, updateSyncItemState, selectedRepo, refreshSyncItems } = useConfig();
+  const { registerActiveTask, unregisterActiveTask } = useNotifications();
+
+  const [filterRepoId, setFilterRepoId] = useState<string | null>(null);
+  const [filterDockId, setFilterDockId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [typeFilter, setTypeFilter] = useState('all');
+  const [syncSortBy, setSyncSortBy] = useState<'size' | 'name'>('size');
+  const [syncSortOrder, setSyncSortOrder] = useState<'asc' | 'desc'>('desc');
+  const [syncSizeRangeIndex, setSyncSizeRangeIndex] = useState(0);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [batchLoading, setBatchLoading] = useState(false);
+  const [confirmDialog, setConfirmDialog] = useState<{ open: boolean; action: 'pause' | 'resume' | null }>({ open: false, action: null });
+  const [showFilters, setShowFilters] = useState(false);
+
+  useEffect(() => {
+    refreshAllSyncItems();
+  }, [refreshAllSyncItems]);
+
+  const refreshFn = useCallback(async () => {
+    await refreshAllSyncItems();
+    if (selectedRepo) {
+      await refreshSyncItems(selectedRepo);
+    }
+  }, [refreshAllSyncItems, refreshSyncItems, selectedRepo]);
+
+  const ops = useSyncItemOperations({
+    refreshFn,
+    onToast,
+    updateSyncItemState,
+    t,
+    docks,
+    registerActiveTask,
+    unregisterActiveTask,
+  });
+
+  const repoMap = useMemo(() => {
+    const m = new Map<string, RepositoryListItem>();
+    repositories.forEach(r => m.set(r.id, r));
+    return m;
+  }, [repositories]);
+
+  const dockMap = useMemo(() => {
+    const m = new Map<string, DockListItem>();
+    docks.forEach(d => m.set(d.id, d));
+    return m;
+  }, [docks]);
+
+  const filteredItems = useMemo(() => {
+    const range = SIZE_RANGES[syncSizeRangeIndex];
+    let result = allSyncItems.filter(item => {
+      if (range.min !== undefined && item.storage_size < range.min) return false;
+      if (range.max !== undefined && item.storage_size >= range.max) return false;
+      if (filterRepoId && item.repo_id !== filterRepoId) return false;
+      if (filterDockId && item.dock_id !== filterDockId) return false;
+      if (statusFilter !== 'all' && item.last_status !== statusFilter) return false;
+      if (typeFilter !== 'all' && item.item_type !== typeFilter) return false;
+      if (searchQuery) {
+        const q = searchQuery.toLowerCase();
+        if (!item.branch.toLowerCase().includes(q) &&
+            !item.source_path.toLowerCase().includes(q) &&
+            !item.item_type.toLowerCase().includes(q)) return false;
+      }
+      return true;
+    });
+    result = [...result].sort((a, b) => {
+      let cmp: number;
+      if (syncSortBy === 'size') {
+        cmp = a.storage_size - b.storage_size;
+      } else {
+        cmp = a.branch.localeCompare(b.branch);
+      }
+      return syncSortOrder === 'asc' ? cmp : -cmp;
+    });
+    return result;
+  }, [allSyncItems, syncSizeRangeIndex, filterRepoId, filterDockId, statusFilter, typeFilter, searchQuery, syncSortBy, syncSortOrder]);
+
+  const toggleSelect = useCallback((id: string) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  const toggleSelectAll = useCallback(() => {
+    setSelectedIds(prev => {
+      if (prev.size === filteredItems.length) return new Set();
+      return new Set(filteredItems.map(item => item.id));
+    });
+  }, [filteredItems]);
+
+  const clearSelection = useCallback(() => setSelectedIds(new Set()), []);
+
+  const handleBatchAction = useCallback(async () => {
+    const action = confirmDialog.action;
+    if (!action) return;
+    setBatchLoading(true);
+    const ids = Array.from(selectedIds);
+    const paused = action === 'pause';
+    try {
+      await Promise.all(ids.map(id => api.updateSyncItem(id, { paused })));
+      onToast({ message: `${ids.length} ${paused ? t('syncItemBatchPaused') : t('syncItemBatchResumed')}`, type: 'success' });
+      clearSelection();
+      await refreshAllSyncItems();
+    } catch (e) {
+      console.error('batch action failed:', e);
+      onToast({ message: t('syncItemBatchFailed'), type: 'error' });
+    } finally {
+      setBatchLoading(false);
+      setConfirmDialog({ open: false, action: null });
+    }
+  }, [confirmDialog.action, selectedIds, onToast, clearSelection, refreshAllSyncItems, t]);
+
+  const filterRepoObj = useMemo(() => repositories.find(r => r.id === filterRepoId) || null, [repositories, filterRepoId]);
+
+  const allSelected = filteredItems.length > 0 && selectedIds.size === filteredItems.length;
+  const someSelected = selectedIds.size > 0 && selectedIds.size < filteredItems.length;
+  const showEmpty = !allSyncItemsLoading && !allSyncItemsError && allSyncItems.length === 0;
+  const showList = !allSyncItemsLoading && !allSyncItemsError && allSyncItems.length > 0;
+
+  return (
+    <Box sx={{ p: 3 }}>
+      <Typography variant="h5" sx={{ mb: 2 }}>{t('syncItemManagementTitle')}</Typography>
+
+      {allSyncItemsLoading && (
+        <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
+          <CircularProgress />
+        </Box>
+      )}
+
+      {allSyncItemsError && (
+        <Alert severity="error" sx={{ mb: 2 }} action={
+          <Button color="inherit" size="small" onClick={() => refreshAllSyncItems()}>
+            {t('retry')}
+          </Button>
+        }>
+          {t('allSyncItemsLoadError')}: {allSyncItemsError}
+        </Alert>
+      )}
+
+      {showEmpty && (
+        <EmptyState title={t('syncItemsEmptyHint')} />
+      )}
+
+      {showList && (
+        <>
+          <Box sx={{ display: 'flex', gap: 1, pb: 1.5, flexWrap: 'wrap', alignItems: 'center' }}>
+            <Autocomplete
+              options={repositories}
+              getOptionLabel={(option: RepositoryListItem) => `${option.owner}/${option.repo}`}
+              value={filterRepoObj}
+              onChange={(_e, value) => setFilterRepoId(value?.id || null)}
+              renderInput={(params) => (
+                <TextField {...params} placeholder={t('filterByRepo')} size="small" sx={{ minWidth: 200 }} />
+              )}
+              aria-label={t('filterByRepo')}
+            />
+            <Select
+              size="small"
+              value={filterDockId || ''}
+              onChange={(e) => setFilterDockId(e.target.value || null)}
+              displayEmpty
+              sx={{ minWidth: 140 }}
+              renderValue={(value) => value ? (dockMap.get(value as string)?.name || '') : t('allDocks')}
+            >
+              <MenuItem value="">{t('allDocks')}</MenuItem>
+              {docks.map(d => <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>)}
+            </Select>
+            <TextField
+              size="small"
+              placeholder={t('searchItems')}
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              sx={{ flexGrow: 1, minWidth: 180 }}
+            />
+            <Button
+              size="small"
+              variant="outlined"
+              onClick={() => setShowFilters(!showFilters)}
+              aria-expanded={showFilters}
+            >
+              {t('moreFilters')}
+            </Button>
+            <Collapse in={showFilters} sx={{ width: '100%' }}>
+              <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center', pt: 1 }}>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  onClick={() => setSyncSortBy(syncSortBy === 'size' ? 'name' : 'size')}
+                >
+                  {syncSortBy === 'size' ? t('sortBySize') : t('sortByName')}
+                </Button>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  onClick={() => setSyncSortOrder(syncSortOrder === 'asc' ? 'desc' : 'asc')}
+                >
+                  {syncSortOrder === 'asc' ? t('sortAsc') : t('sortDesc')}
+                </Button>
+                <Typography component="span" variant="caption" color="text.disabled">{t('sizeRange')}:</Typography>
+                {SIZE_RANGES.map((range, idx) => (
+                  <Button
+                    key={idx}
+                    size="small"
+                    variant={syncSizeRangeIndex === idx ? 'contained' : 'outlined'}
+                    onClick={() => setSyncSizeRangeIndex(idx)}
+                  >
+                    {idx === 0 ? t('allSizes') : range.label}
+                  </Button>
+                ))}
+                <Select
+                  size="small"
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                  sx={{ minWidth: 120 }}
+                >
+                  <MenuItem value="all">{t('allStatuses')}</MenuItem>
+                  <MenuItem value="success">{t('statusSuccess')}</MenuItem>
+                  <MenuItem value="failed">{t('statusFailed')}</MenuItem>
+                  <MenuItem value="running">{t('statusRunning')}</MenuItem>
+                  <MenuItem value="pending">{t('statusPending')}</MenuItem>
+                  <MenuItem value="cancelled">{t('statusCancelled')}</MenuItem>
+                  <MenuItem value="interrupted">{t('statusInterrupted')}</MenuItem>
+                </Select>
+                <Select
+                  size="small"
+                  value={typeFilter}
+                  onChange={(e) => setTypeFilter(e.target.value)}
+                  sx={{ minWidth: 120 }}
+                >
+                  <MenuItem value="all">{t('allTypes')}</MenuItem>
+                  <MenuItem value="source">{t('source')}</MenuItem>
+                  <MenuItem value="release">{t('releases')}</MenuItem>
+                </Select>
+              </Box>
+            </Collapse>
+          </Box>
+
+          {selectedIds.size > 0 && (
+            <Toolbar variant="dense" sx={{ gap: 1, display: 'flex', alignItems: 'center', mb: 1 }}>
+              <Checkbox
+                size="small"
+                checked={allSelected}
+                indeterminate={someSelected}
+                onChange={toggleSelectAll}
+              />
+              <Typography variant="body2" sx={{ mr: 'auto' }}>
+                {selectedIds.size} {t('syncItemSelected')}
+              </Typography>
+              <Button
+                size="small"
+                variant="outlined"
+                startIcon={batchLoading ? <CircularProgress size={16} /> : <PauseIcon />}
+                onClick={() => setConfirmDialog({ open: true, action: 'pause' })}
+                disabled={batchLoading}
+              >
+                {t('syncItemPause')}
+              </Button>
+              <Button
+                size="small"
+                variant="outlined"
+                startIcon={batchLoading ? <CircularProgress size={16} /> : <PlayArrowIcon />}
+                onClick={() => setConfirmDialog({ open: true, action: 'resume' })}
+                disabled={batchLoading}
+              >
+                {t('syncItemResume')}
+              </Button>
+              <Button
+                size="small"
+                variant="text"
+                onClick={clearSelection}
+                disabled={batchLoading}
+              >
+                {t('syncItemClear')}
+              </Button>
+            </Toolbar>
+          )}
+
+          <TableContainer component={Box} sx={{ overflowX: 'auto' }}>
+            <Table size="small">
+              <TableHead>
+                <TableRow>
+                  <TableCell padding="checkbox">
+                    <Checkbox
+                      size="small"
+                      checked={allSelected}
+                      indeterminate={someSelected}
+                      onChange={toggleSelectAll}
+                    />
+                  </TableCell>
+                  <TableCell>{t('repository')}</TableCell>
+                  <TableCell>{t('dock')}</TableCell>
+                  <TableCell>{t('type')}</TableCell>
+                  <TableCell>{t('branch')}</TableCell>
+                  <TableCell>{t('status')}</TableCell>
+                  <TableCell>{t('size')}</TableCell>
+                  <TableCell>{t('lastSynced')}</TableCell>
+                  <TableCell>{t('actions')}</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {filteredItems.map(item => (
+                  <SyncItemTableRow
+                    key={item.id}
+                    item={item}
+                    repo={repoMap.get(item.repo_id)}
+                    dock={dockMap.get(item.dock_id)}
+                    isSelected={selectedIds.has(item.id)}
+                    isMoveMenuOpen={ops.showMoveMenu === item.id}
+                    taskProgress={ops.taskProgress.get(item.id)}
+                    docks={docks}
+                    targetDockId={ops.targetDockId}
+                    moveMode={ops.moveMode}
+                    moveMenuRef={ops.moveMenuRef}
+                    onToggleSelect={toggleSelect}
+                    onSync={ops.handleSync}
+                    onCancel={ops.handleCancel}
+                    onEdit={ops.handleEditSyncItem}
+                    onToggleMoveMenu={ops.handleToggleMoveMenu}
+                    onSetTargetDockId={ops.setTargetDockId}
+                    onSetMoveMode={ops.setMoveMode}
+                    onMoveItem={ops.handleMoveItem}
+                    onDelete={ops.handleDeleteSyncItemClick}
+                  />
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        </>
+      )}
+
+      {ops.editSyncItem && (
+        <AddSyncItemModal
+          repoId={ops.editSyncItem.repo_id}
+          owner={repositories.find(r => r.id === ops.editSyncItem!.repo_id)?.owner || ''}
+          repo={repositories.find(r => r.id === ops.editSyncItem!.repo_id)?.repo || ''}
+          docks={docks}
+          editItem={ops.editSyncItem}
+          onClose={() => ops.setEditSyncItem(null)}
+          onToast={onToast}
+          onCreated={async () => {
+            await refreshAllSyncItems();
+            if (selectedRepo) await refreshSyncItems(selectedRepo);
+          }}
+        />
+      )}
+
+      {ops.deleteItemId && (
+        <ConfirmDeleteModal
+          type="item"
+          id={ops.deleteItemId}
+          onConfirm={ops.handleDeleteSyncItem}
+          onClose={() => ops.setDeleteItemId(null)}
+        />
+      )}
+
+      {ops.checksumMismatches && (
+        <Dialog open={!!ops.checksumMismatches} onClose={() => { ops.setChecksumMismatches(null); ops.setPendingMismatchItemId(null); }} maxWidth="sm" fullWidth>
+          <DialogTitle>{t('checksumMismatch')}</DialogTitle>
+          <DialogContent>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{t('checksumMismatchWarning')}</Typography>
+            <TableContainer sx={{ maxHeight: 300, mb: 2 }}>
+              <Table size="small">
+                <TableHead>
+                  <TableRow>
+                    <TableCell>{t('source')}</TableCell>
+                    <TableCell>{t('oldChecksum')}</TableCell>
+                    <TableCell>{t('newChecksum')}</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {ops.checksumMismatches.map((m) => (
+                    <TableRow key={m.path}>
+                      <TableCell sx={{ wordBreak: 'break-all' }}>{m.path}</TableCell>
+                      <TableCell><Typography variant="fontMono" sx={{ fontSize: '0.75rem' }}>{m.old_checksum}</Typography></TableCell>
+                      <TableCell><Typography variant="fontMono" sx={{ fontSize: '0.75rem' }}>{m.new_checksum}</Typography></TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, mb: 2 }}>
+              <Button variant="contained" onClick={() => ops.handleChecksumAction('overwrite')}>
+                {t('overwriteFiles')} — <Typography component="span" variant="caption" color="text.secondary">{t('overwriteFilesHint')}</Typography>
+              </Button>
+              <Button variant="outlined" onClick={() => ops.handleChecksumAction('keep_existing')}>
+                {t('keepExisting')} — <Typography component="span" variant="caption" color="text.secondary">{t('keepExistingHint')}</Typography>
+              </Button>
+              <Button variant="outlined" onClick={() => ops.handleChecksumAction('skip_mismatched')}>
+                {t('skipMismatched')} — <Typography component="span" variant="caption" color="text.secondary">{t('skipMismatchedHint')}</Typography>
+              </Button>
+            </Box>
+            <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <Button onClick={() => { ops.setChecksumMismatches(null); ops.setPendingMismatchItemId(null); }}>{t('cancel')}</Button>
+            </Box>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {ops.releasePreview && ops.releasePreviewId && (
+        <ReleaseSyncPreviewModal
+          preview={ops.releasePreview}
+          previewId={ops.releasePreviewId}
+          onConfirm={ops.handleReleasePreviewConfirm}
+          onCancel={ops.handleReleasePreviewCancel}
+        />
+      )}
+
+      <Dialog open={confirmDialog.open} onClose={() => !batchLoading && setConfirmDialog({ open: false, action: null })}>
+        <DialogTitle>
+          {t('syncItemBatchConfirmTitle')}
+        </DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            {confirmDialog.action === 'pause'
+              ? t('syncItemBatchConfirmPaused')
+              : t('syncItemBatchConfirmResumed')}
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setConfirmDialog({ open: false, action: null })} disabled={batchLoading}>
+            {t('syncItemCancel')}
+          </Button>
+          <Button onClick={handleBatchAction} variant="contained" disabled={batchLoading} startIcon={batchLoading ? <CircularProgress size={16} /> : null}>
+            {confirmDialog.action === 'pause' ? t('syncItemPause') : t('syncItemResume')}
+          </Button>
+        </DialogActions>
+      </Dialog>
+    </Box>
+  );
+}

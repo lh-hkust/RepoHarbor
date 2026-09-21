@@ -167,6 +167,7 @@ async fn try_collect_snapshot(state: &AppState) {
 pub async fn spawn_snapshot_task(
     state: Arc<AppState>,
     shutdown_flag: Arc<std::sync::atomic::AtomicBool>,
+    is_paused: Arc<std::sync::atomic::AtomicBool>,
 ) {
     let has_snapshot = state
         .storage_snapshot_repo
@@ -177,7 +178,7 @@ pub async fn spawn_snapshot_task(
     if !has_snapshot {
         tokio::select! {
             _ = tokio::time::sleep(Duration::from_secs(30)) => {}
-            _ = wait_for_shutdown(&shutdown_flag) => { return; }
+            _ = wait_for_shutdown_or_pause(&shutdown_flag, &is_paused) => { return; }
         }
         try_collect_snapshot(&state).await;
     } else {
@@ -191,7 +192,7 @@ pub async fn spawn_snapshot_task(
 
         tokio::select! {
             _ = tokio::time::sleep(duration_until_midnight.to_std().unwrap_or(Duration::from_secs(86400))) => {}
-            _ = wait_for_shutdown(&shutdown_flag) => { return; }
+            _ = wait_for_shutdown_or_pause(&shutdown_flag, &is_paused) => { return; }
         }
         try_collect_snapshot(&state).await;
     }
@@ -205,17 +206,29 @@ pub async fn spawn_snapshot_task(
                 if shutdown_flag.load(Ordering::SeqCst) {
                     break;
                 }
+                if is_paused.load(Ordering::SeqCst) {
+                    return;
+                }
                 try_collect_snapshot(&state).await;
             }
-            _ = wait_for_shutdown(&shutdown_flag) => { break; }
+            _ = wait_for_shutdown_or_pause(&shutdown_flag, &is_paused) => {
+                tracing::info!("snapshot: task exiting due to pause");
+                return;
+            }
         }
     }
 }
 
-async fn wait_for_shutdown(flag: &Arc<std::sync::atomic::AtomicBool>) {
+async fn wait_for_shutdown_or_pause(
+    flag: &Arc<std::sync::atomic::AtomicBool>,
+    is_paused: &Arc<std::sync::atomic::AtomicBool>,
+) -> bool {
     loop {
         if flag.load(Ordering::SeqCst) {
-            return;
+            return true;
+        }
+        if is_paused.load(Ordering::SeqCst) {
+            return false;
         }
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
@@ -241,6 +254,9 @@ impl<'a> Drop for SnapshotGuard<'a> {
 
 pub async fn collect_stats_cache(state: &AppState) {
     if state.shutdown_flag.load(Ordering::SeqCst) {
+        return;
+    }
+    if state.is_paused.load(Ordering::SeqCst) {
         return;
     }
 
@@ -347,6 +363,7 @@ pub async fn collect_stats_cache(state: &AppState) {
 pub async fn spawn_stats_cache_task(
     state: Arc<AppState>,
     shutdown_flag: Arc<std::sync::atomic::AtomicBool>,
+    is_paused: Arc<std::sync::atomic::AtomicBool>,
 ) {
     collect_stats_cache(&state).await;
 
@@ -359,9 +376,15 @@ pub async fn spawn_stats_cache_task(
                 if shutdown_flag.load(Ordering::SeqCst) {
                     break;
                 }
+                if is_paused.load(Ordering::SeqCst) {
+                    return;
+                }
                 collect_stats_cache(&state).await;
             }
-            _ = wait_for_shutdown(&shutdown_flag) => { break; }
+            _ = wait_for_shutdown_or_pause(&shutdown_flag, &is_paused) => {
+                tracing::info!("stats_cache: task exiting due to pause");
+                return;
+            }
         }
     }
 }

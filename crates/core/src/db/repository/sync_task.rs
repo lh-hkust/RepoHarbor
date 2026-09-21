@@ -583,6 +583,14 @@ impl SyncTaskRepository for SyncTaskRepo {
             .await?;
         Ok(rows.into_iter().map(entity_to_sync_task).collect())
     }
+
+    async fn get_by_id(&self, task_id: &str) -> Result<Option<SyncTask>, DbError> {
+        let model = sync_task::Entity::find()
+            .filter(sync_task::Column::Id.eq(task_id))
+            .one(&self.db)
+            .await?;
+        Ok(model.map(entity_to_sync_task))
+    }
 }
 
 #[cfg(test)]
@@ -630,6 +638,8 @@ mod tests {
             storage_size: 0,
             paused: false,
             priority: 0,
+            last_commit_date: None,
+            latest_release_date: None,
         };
         let snapshot = build_runtime_config_snapshot(&dock, &item);
         assert!(snapshot.is_some());

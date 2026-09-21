@@ -4,6 +4,7 @@ import { Box, Typography, Button, TextField, InputAdornment, IconButton } from '
 import SearchIcon from '@mui/icons-material/Search';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import { useConfig } from '../context/ConfigContext';
+import { useNotifications } from '../context/NotificationContext';
 import { api } from '../api';
 import { PageHeader } from './shared';
 import { RepoTable } from './RepoTable';
@@ -17,6 +18,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
   const { dockId } = useParams<{ dockId: string }>();
   const navigate = useNavigate();
   const { t, docks, repositories, refreshRepositories, updateSyncItemState } = useConfig();
+  const { registerActiveTask, unregisterActiveTask, acquirePollSlot, releasePollSlot } = useNotifications();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'name' | 'dock' | 'status' | 'size'>('size');
@@ -25,6 +27,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
   const [taskProgress, setTaskProgress] = useState<Map<string, TaskEvent>>(new Map());
   const [activeTaskIds, setActiveTaskIds] = useState<Map<string, string>>(new Map());
   const eventSourceRefs = useRef<Map<string, EventSource>>(new Map());
+  const pollIntervalRef = useRef<Map<string, ReturnType<typeof setInterval>>>(new Map());
   const [showMoveMenu, setShowMoveMenu] = useState<string | null>(null);
   const [targetDockId, setTargetDockId] = useState('');
   const [moveMode, setMoveMode] = useState<'item-only' | 'with-files'>('item-only');
@@ -52,8 +55,63 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
   useEffect(() => {
     return () => {
       eventSourceRefs.current.forEach(es => es.close());
+      pollIntervalRef.current.forEach(interval => clearInterval(interval));
     };
   }, []);
+
+  const startRestPolling = (itemId: string, taskId: string) => {
+    const existing = pollIntervalRef.current.get(itemId);
+    if (existing) clearInterval(existing);
+
+    if (!acquirePollSlot()) return;
+
+    let pollCount = 0;
+    const MAX_POLLS = 100;
+    const TERMINAL_STATES = ['success', 'failed', 'cancelled', 'interrupted'];
+
+    const interval = setInterval(async () => {
+      pollCount++;
+      if (pollCount >= MAX_POLLS) {
+        clearInterval(interval);
+        pollIntervalRef.current.delete(itemId);
+        releasePollSlot();
+        setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+        setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+        unregisterActiveTask(itemId);
+        onToast({ message: t('taskStatusTimeout'), type: 'error' });
+        return;
+      }
+      try {
+        const status = await api.getTaskStatus(taskId);
+        if (TERMINAL_STATES.includes(status.state)) {
+          clearInterval(interval);
+          pollIntervalRef.current.delete(itemId);
+          releasePollSlot();
+          setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+          setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+          unregisterActiveTask(itemId);
+          refreshRepositories();
+          refreshDockSyncItems();
+          if (status.state === 'success') {
+            onToast({ message: t('syncCompleted'), type: 'success' });
+          } else {
+            onToast({ message: `${t('syncFailed')}: ${status.state}`, type: 'error' });
+          }
+        }
+      } catch (e: any) {
+        if (e.message?.includes('404') || e.status === 404) {
+          clearInterval(interval);
+          pollIntervalRef.current.delete(itemId);
+          releasePollSlot();
+          setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+          setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+          unregisterActiveTask(itemId);
+          onToast({ message: t('taskInterrupted'), type: 'error' });
+        }
+      }
+    }, 3000);
+    pollIntervalRef.current.set(itemId, interval);
+  };
 
   useEffect(() => {
     if (!showMoveMenu) return;
@@ -127,6 +185,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
             updateSyncItemState(item.id, 'syncing');
             eventSourceRefs.current.get(item.id)?.close();
             setActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, result.task_id); return m; });
+            registerActiveTask(item.id, result.task_id);
 
             const es = api.subscribeTaskEvents(result.task_id, (event) => {
               if (event.type === 'phase_change') {
@@ -135,16 +194,19 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
                 eventSourceRefs.current.get(item.id)?.close();
                 eventSourceRefs.current.delete(item.id);
                 setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; });
+                unregisterActiveTask(item.id);
                 setTaskProgress(prev => { const m = new Map(prev); m.delete(item.id); return m; });
 
                 if (event.preview_id) {
                   api.execute(event.preview_id).then(execResult => {
                     setActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, execResult.task_id); return m; });
+                    registerActiveTask(item.id, execResult.task_id);
                     const execEs = api.subscribeTaskEvents(execResult.task_id, (execEvent) => {
                       if (execEvent.type === 'task_completed') {
                         eventSourceRefs.current.get(item.id)?.close();
                         eventSourceRefs.current.delete(item.id);
                         setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; });
+                        unregisterActiveTask(item.id);
                         refreshRepositories();
                         refreshDockSyncItems();
                         if (execEvent.error) {
@@ -157,9 +219,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
                       if (!eventSourceRefs.current.has(item.id)) return;
                       eventSourceRefs.current.get(item.id)?.close();
                       eventSourceRefs.current.delete(item.id);
-                      setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; });
-                      updateSyncItemState(item.id, 'idle');
-                      onToast({ message: t('syncFailed'), type: 'error' });
+                      startRestPolling(item.id, execResult.task_id);
                     });
                     eventSourceRefs.current.set(item.id, execEs);
                   }).catch(() => {
@@ -179,9 +239,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
               if (!eventSourceRefs.current.has(item.id)) return;
               eventSourceRefs.current.get(item.id)?.close();
               eventSourceRefs.current.delete(item.id);
-              setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; });
-              updateSyncItemState(item.id, 'idle');
-              onToast({ message: t('syncFailed'), type: 'error' });
+              startRestPolling(item.id, result.task_id);
             });
             eventSourceRefs.current.set(item.id, es);
           });
@@ -210,7 +268,10 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
             api.cancelTask(taskId).then(() => {
               eventSourceRefs.current.get(itemId)?.close();
               eventSourceRefs.current.delete(itemId);
+              const iv = pollIntervalRef.current.get(itemId);
+              if (iv) { clearInterval(iv); pollIntervalRef.current.delete(itemId); }
               setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+              unregisterActiveTask(itemId);
               setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
               updateSyncItemState(itemId, 'idle');
             })
@@ -262,6 +323,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
           eventSourceRefs.current.get(item.id)?.close();
           eventSourceRefs.current.delete(item.id);
           setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; });
+          unregisterActiveTask(item.id);
           setTaskProgress(prev => { const m = new Map(prev); m.delete(item.id); return m; });
           onCompleted(event);
         }
@@ -269,11 +331,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
         if (!eventSourceRefs.current.has(item.id)) return;
         eventSourceRefs.current.get(item.id)?.close();
         eventSourceRefs.current.delete(item.id);
-        setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; });
-        setTaskProgress(prev => { const m = new Map(prev); m.delete(item.id); return m; });
-        updateSyncItemState(item.id, 'idle');
-        onToast({ message: t('syncFailed'), type: 'error' });
-        refreshAll();
+        startRestPolling(item.id, taskId);
       });
       eventSourceRefs.current.set(item.id, es);
     };
@@ -283,6 +341,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
         const result = await api.previewReleaseSync(item.id);
         updateSyncItemState(item.id, 'syncing');
         setActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, result.task_id); return m; });
+        registerActiveTask(item.id, result.task_id);
         subscribeToTask(result.task_id, async (event) => {
           if (event.error) {
             onToast({ message: `${t('syncFailed')}: ${event.error}`, type: 'error' });
@@ -293,6 +352,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
             try {
               const execResult = await api.execute(event.preview_id);
               setActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, execResult.task_id); return m; });
+              registerActiveTask(item.id, execResult.task_id);
               subscribeToTask(execResult.task_id, async (execEvent) => {
                 await refreshAll();
                 if (execEvent.error) {
@@ -319,6 +379,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
         }
         updateSyncItemState(item.id, 'syncing');
         setActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, taskId); return m; });
+        registerActiveTask(item.id, taskId);
         subscribeToTask(taskId, async (event) => {
           if (event.error) {
             onToast({ message: `${t('syncFailed')}: ${event.error}`, type: 'error' });
@@ -336,6 +397,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
             try {
               const execResult = await api.execute(event.preview_id);
               setActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, execResult.task_id); return m; });
+              registerActiveTask(item.id, execResult.task_id);
               subscribeToTask(execResult.task_id, async (execEvent) => {
                 await refreshAll();
                 if (execEvent.error) {
@@ -372,7 +434,10 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
       await api.cancelTask(taskId);
       eventSourceRefs.current.get(itemId)?.close();
       eventSourceRefs.current.delete(itemId);
+      const iv = pollIntervalRef.current.get(itemId);
+      if (iv) { clearInterval(iv); pollIntervalRef.current.delete(itemId); }
       setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+      unregisterActiveTask(itemId);
       setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
       updateSyncItemState(itemId, 'idle');
       await refreshDockSyncItems();

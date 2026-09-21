@@ -13,6 +13,7 @@ fn make_release(tag: &str, asset_names: &[&str]) -> GitHubRelease {
                 size: 1000,
             })
             .collect(),
+        published_at: None,
     }
 }
 

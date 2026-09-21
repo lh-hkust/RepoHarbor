@@ -32,13 +32,14 @@ All endpoints are prefixed with `/api`. Responses are JSON. Errors return `{ "er
 | `GET` | `/api/repositories/:id` | Get repository details |
 | `GET` | `/api/repositories/:id/delete-preview` | Preview the impact of deleting a repository. Returns sync_items, sync_tasks, dock_repository associations that will be cascade-deleted, plus a list of local files |
 | `DELETE` | `/api/repositories/:id` | Delete a repository. Cascade-deletes associated sync_items, sync_tasks, dock_repository records, and the repository itself. Optional `?delete_files=true` to also delete locally synced files |
+| `GET` | `/api/repositories/:id/branches` | List branches for a repository. Returns `{ "branches": ["master", ...], "default_branch": null, "truncated": false, "error": false }`. `default_branch` may be null if the git library cannot determine it. `truncated` is true when the branch list exceeds 100 entries. `error` is true when branch listing fails (check server logs). |
 
 ## Sync Items
 
 | Method | Path | Description |
 |--------|------|-------------|
-| `POST` | `/api/sync-items` | Create a sync item (body: `{ "repo_id", "dock_id", "item_type", "branch", "source_path" }`) |
-| `GET` | `/api/sync-items` | List sync items (query: `?dock_id=&repo_id=&status=`) |
+| `POST` | `/api/sync-items` | Create a sync item (body: `{ "repo_id", "dock_id", "item_type", "branch", "source_path" }`). When `branch` is omitted or empty, the repository's default branch is used as fallback. |
+| `GET` | `/api/sync-items` | List sync items (query: `?dock_id=&repo_id=&status=`). Response includes `last_commit_date` (repo-level `pushed_at`, null if unavailable) and `latest_release_date` (null if unavailable). |
 | `GET` | `/api/sync-items/:id` | Get sync item details |
 | `PATCH` | `/api/sync-items/:id` | Update a sync item (mirror, proxy, exclude_patterns, branch, release_filter, local_path_override, sync_frequency, paused) |
 | `DELETE` | `/api/sync-items/:id` | Delete a sync item |

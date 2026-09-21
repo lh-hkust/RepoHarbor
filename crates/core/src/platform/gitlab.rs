@@ -1,5 +1,5 @@
 use crate::error::SyncError;
-use crate::platform::{GitPlatform, Release, ReleaseAsset};
+use crate::platform::{BranchInfo, GitPlatform, Release, ReleaseAsset, RepoInfo};
 use crate::quota::QuotaTracker;
 use reqwest::header::HeaderMap;
 use std::path::Path;
@@ -85,6 +85,115 @@ impl GitPlatform for GitLabPlatform {
         Ok(gl_releases.into_iter().map(|r| r.into()).collect())
     }
 
+    async fn fetch_repo_info(
+        &self,
+        owner: &str,
+        repo: &str,
+        proxy: Option<&str>,
+        token: Option<&str>,
+        quota_tracker: &QuotaTracker,
+    ) -> Result<RepoInfo, SyncError> {
+        let client = build_client(proxy)?;
+        let project_id = format!("{}%2F{}", owner, repo);
+        let url = format!("{}/api/v4/projects/{}", self.base_url, project_id);
+        let builder = client.get(&url).header("Accept", "application/json");
+        let builder = if let Some(t) = token {
+            self.authenticate(builder, t)
+        } else {
+            builder
+        };
+        let resp = builder
+            .send()
+            .await
+            .map_err(|e| SyncError::Network(format!("GitLab API request failed: {}", e)))?;
+        let status = resp.status();
+        if status.as_u16() == 404 {
+            return Err(SyncError::NotFound(format!(
+                "Project {}/{} not found",
+                owner, repo
+            )));
+        }
+        if status.as_u16() == 429 || status.as_u16() == 403 {
+            self.update_from_headers(quota_tracker, resp.headers());
+            return Err(SyncError::Other(anyhow::anyhow!(
+                "GitLab API rate limit exceeded: {}",
+                status
+            )));
+        }
+        if !status.is_success() {
+            return Err(SyncError::Other(anyhow::anyhow!(
+                "GitLab API error: {}",
+                status
+            )));
+        }
+        self.update_from_headers(quota_tracker, resp.headers());
+        let info: GitLabProjectInfo = resp.json().await.map_err(|e| {
+            SyncError::Other(anyhow::anyhow!("Failed to parse project info: {}", e))
+        })?;
+        Ok(RepoInfo {
+            size: info.size * 1024,
+            last_activity_at: info.last_activity_at,
+            default_branch: info.default_branch,
+        })
+    }
+
+    async fn fetch_branches(
+        &self,
+        owner: &str,
+        repo: &str,
+        proxy: Option<&str>,
+        token: Option<&str>,
+        quota_tracker: &QuotaTracker,
+    ) -> Result<BranchInfo, SyncError> {
+        let client = build_client(proxy)?;
+        let project_id = format!("{}%2F{}", owner, repo);
+        let url = format!(
+            "{}/api/v4/projects/{}/repository/branches?per_page=100",
+            self.base_url, project_id
+        );
+        let builder = client.get(&url).header("Accept", "application/json");
+        let builder = if let Some(t) = token {
+            self.authenticate(builder, t)
+        } else {
+            builder
+        };
+        let resp = builder
+            .send()
+            .await
+            .map_err(|e| SyncError::Network(format!("GitLab API request failed: {}", e)))?;
+        let status = resp.status();
+        if status.as_u16() == 404 {
+            return Err(SyncError::NotFound(format!(
+                "Project {}/{} not found",
+                owner, repo
+            )));
+        }
+        if status.as_u16() == 429 || status.as_u16() == 403 {
+            self.update_from_headers(quota_tracker, resp.headers());
+            return Err(SyncError::Other(anyhow::anyhow!(
+                "GitLab API rate limit exceeded: {}",
+                status
+            )));
+        }
+        if !status.is_success() {
+            return Err(SyncError::Other(anyhow::anyhow!(
+                "GitLab API error: {}",
+                status
+            )));
+        }
+        self.update_from_headers(quota_tracker, resp.headers());
+        let branches_raw: Vec<GitLabBranchRaw> = resp
+            .json()
+            .await
+            .map_err(|e| SyncError::Other(anyhow::anyhow!("Failed to parse branches: {}", e)))?;
+        let truncated = branches_raw.len() >= 100;
+        Ok(BranchInfo {
+            branches: branches_raw.into_iter().map(|b| b.name).collect(),
+            default_branch: None,
+            truncated,
+        })
+    }
+
     async fn fetch_rate_limit(
         &self,
         client: &reqwest::Client,
@@ -167,6 +276,8 @@ struct GitLabReleaseRaw {
     tag_name: String,
     name: Option<String>,
     assets: GitLabAssetsRaw,
+    #[serde(default)]
+    released_at: Option<String>,
 }
 
 #[derive(serde::Deserialize)]
@@ -181,8 +292,28 @@ struct GitLabLinkRaw {
     size: Option<u64>,
 }
 
+#[derive(serde::Deserialize)]
+struct GitLabProjectInfo {
+    #[serde(default)]
+    size: u64,
+    #[serde(default)]
+    last_activity_at: Option<String>,
+    #[serde(default)]
+    default_branch: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+struct GitLabBranchRaw {
+    name: String,
+}
+
 impl From<GitLabReleaseRaw> for Release {
     fn from(r: GitLabReleaseRaw) -> Self {
+        let published_at = r
+            .released_at
+            .as_deref()
+            .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+            .map(|dt| dt.with_timezone(&chrono::Utc));
         Release {
             tag_name: r.tag_name,
             name: r.name,
@@ -196,6 +327,7 @@ impl From<GitLabReleaseRaw> for Release {
                     size: l.size.unwrap_or(0),
                 })
                 .collect(),
+            published_at,
         }
     }
 }
@@ -295,6 +427,7 @@ mod tests {
             tag_name: "v1".to_string(),
             name: None,
             assets: GitLabAssetsRaw { links: vec![link] },
+            released_at: None,
         };
         let r: Release = release.into();
         assert_eq!(r.assets[0].size, 0);
