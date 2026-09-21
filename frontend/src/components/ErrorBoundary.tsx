@@ -1,32 +1,134 @@
-import { Component, type ReactNode } from 'react';
+import React, { useState, useCallback } from 'react';
+import { Box, Typography, Button, Alert, Collapse, Container } from '@mui/material';
+import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+import { useNavigate } from 'react-router-dom';
+import { useConfig } from '../context/ConfigContext';
 import { logger } from '../utils/logger';
 
-interface Props { children: ReactNode; }
-interface State { hasError: boolean; }
+interface ErrorBoundaryProps {
+  children: React.ReactNode;
+  routeLevel?: boolean;
+}
 
-export class ErrorBoundary extends Component<Props, State> {
-  constructor(props: Props) {
+interface ErrorBoundaryState {
+  hasError: boolean;
+  error: Error | null;
+}
+
+class ErrorBoundaryInner extends React.Component<ErrorBoundaryProps, ErrorBoundaryState> {
+  constructor(props: ErrorBoundaryProps) {
     super(props);
-    this.state = { hasError: false };
+    this.state = { hasError: false, error: null };
   }
 
-  static getDerivedStateFromError(): State {
-    return { hasError: true };
+  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
+    return { hasError: true, error };
   }
 
-  componentDidCatch(error: Error, info: React.ErrorInfo): void {
-    logger.error('unhandled render error:', error, info);
+  componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
+    logger.error('error boundary: caught render error:', error, errorInfo);
   }
 
-  render(): ReactNode {
+  render() {
     if (this.state.hasError) {
-      return (
-        <div style={{ padding: '2rem', textAlign: 'center' }}>
-          <h2>Something went wrong</h2>
-          <button onClick={() => window.location.reload()}>Reload</button>
-        </div>
-      );
+      return <ErrorFallback error={this.state.error} routeLevel={this.props.routeLevel} />;
     }
     return this.props.children;
   }
+}
+
+function ErrorFallback({ error, routeLevel }: { error: Error | null; routeLevel?: boolean }) {
+  const [showDetails, setShowDetails] = useState(false);
+  const navigate = useNavigate();
+  const { t } = useConfig();
+
+  const handleReload = useCallback(() => {
+    window.location.reload();
+  }, []);
+
+  const handleGoHome = useCallback(() => {
+    navigate('/');
+  }, [navigate]);
+
+  if (routeLevel) {
+    return (
+      <Box sx={{ p: 3 }}>
+        <Alert
+          severity="error"
+          icon={<ErrorOutlineIcon />}
+          action={
+            <Box sx={{ display: 'flex', gap: 1 }}>
+              <Button size="small" variant="outlined" onClick={handleGoHome}>
+                {t('errorBoundaryGoHome')}
+              </Button>
+              <Button size="small" variant="contained" onClick={handleReload}>
+                {t('errorBoundaryReload')}
+              </Button>
+            </Box>
+          }
+        >
+          {t('errorBoundaryTitle')}
+        </Alert>
+        <Box sx={{ mt: 1 }}>
+          <Button
+            size="small"
+            endIcon={<ExpandMoreIcon />}
+            onClick={() => setShowDetails(!showDetails)}
+          >
+            {t('errorBoundaryDetails')}
+          </Button>
+          <Collapse in={showDetails}>
+            <Box sx={{ mt: 1, p: 1, bgcolor: 'background.paper', borderRadius: 1, overflow: 'auto' }}>
+              <Typography variant="caption" component="pre" sx={{ whiteSpace: 'pre-wrap' }}>
+                {error?.message}
+                {error?.stack ? '\n\n' + error.stack : ''}
+              </Typography>
+            </Box>
+          </Collapse>
+        </Box>
+      </Box>
+    );
+  }
+
+  return (
+    <Container maxWidth="sm">
+      <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', py: 8, gap: 2 }}>
+        <ErrorOutlineIcon sx={{ fontSize: 64, color: 'error.main' }} />
+        <Typography variant="h5">{t('errorBoundaryTitle')}</Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center' }}>
+          {t('errorBoundaryDescription')}
+        </Typography>
+        <Box sx={{ display: 'flex', gap: 2, mt: 1 }}>
+          <Button variant="outlined" onClick={handleGoHome}>
+            {t('errorBoundaryGoHome')}
+          </Button>
+          <Button variant="contained" onClick={handleReload}>
+            {t('errorBoundaryReload')}
+          </Button>
+        </Box>
+        <Box sx={{ mt: 2, width: '100%' }}>
+          <Button
+            size="small"
+            endIcon={<ExpandMoreIcon />}
+            onClick={() => setShowDetails(!showDetails)}
+          >
+            {t('errorBoundaryDetails')}
+          </Button>
+          <Collapse in={showDetails}>
+            <Box sx={{ mt: 1, p: 1, bgcolor: 'background.paper', borderRadius: 1, overflow: 'auto' }}>
+              <Typography variant="caption" component="pre" sx={{ whiteSpace: 'pre-wrap' }}>
+                {error?.message}
+                {error?.stack ? '\n\n' + error.stack : ''}
+              </Typography>
+            </Box>
+          </Collapse>
+        </Box>
+      </Box>
+    </Container>
+  );
+}
+
+export function ErrorBoundary({ children, routeLevel }: { children: React.ReactNode; routeLevel?: boolean }) {
+  return <ErrorBoundaryInner routeLevel={routeLevel}>{children}</ErrorBoundaryInner>;
 }

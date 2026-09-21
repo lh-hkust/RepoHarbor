@@ -152,7 +152,7 @@ export function createAppTheme(colorMode: ColorMode, fontSize: FontSize): Theme 
       subtitle2: { fontSize: '0.8125rem', fontWeight: 600 },
       body1: { fontSize: '0.875rem', fontWeight: 500 },
       body2: { fontSize: '0.8125rem', fontWeight: 400 },
-      caption: { fontSize: '0.6875rem', fontWeight: 400 },
+      caption: { fontSize: '0.75rem', fontWeight: 400 },
       overline: {
         fontSize: '0.6875rem',
         fontWeight: 500,

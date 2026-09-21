@@ -56,6 +56,8 @@ interface NotificationContextValue {
   acquirePollSlot: () => boolean;
   releasePollSlot: () => void;
   connectionState: ConnectionState;
+  onSyncEvent: (callback: (eventType: string) => void) => () => void;
+  pollingFailed: boolean;
 }
 
 const STORAGE_KEY = 'repoharbor:notifications';
@@ -167,9 +169,12 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   const [filter, setFilter] = useState<NotificationFilter>('all');
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const settingsSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [pollingFailed, setPollingFailed] = useState(false);
+  const lastPollFailTime = useRef<number>(0);
   const activeTaskIds = useRef<Map<string, string>>(new Map());
   const pollTimers = useRef<Map<string, ReturnType<typeof setInterval>>>(new Map());
   const pollSlotCount = useRef(0);
+  const syncEventCallbacks = useRef<Set<(eventType: string) => void>>(new Set());
 
   useEffect(() => {
     const stored = loadFromStorage();
@@ -212,6 +217,11 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
                 persistActiveTasks();
               }
             } catch {
+              const now = Date.now();
+              if (now - lastPollFailTime.current >= 60000) {
+                lastPollFailTime.current = now;
+                setPollingFailed(true);
+              }
               clearInterval(timer);
               pollTimers.current.delete(taskId);
               const entry = [...activeTaskIds.current.entries()].find(([, id]) => id === taskId);
@@ -364,6 +374,12 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     try {
       const event = data as { type: string; data: any };
       if (event.type && event.data) {
+        if (pollingFailed) {
+          setPollingFailed(false);
+          window.dispatchEvent(new CustomEvent('repoharbor-toast', {
+            detail: { message: 'pollingRecovered', type: 'success', i18n: true },
+          }));
+        }
         const nType = event.type as NotificationType;
         if (severityMap[nType]) {
           createNotification(
@@ -372,11 +388,19 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
             event.data.error || event.data.message || event.type
           );
         }
+        if (event.type === 'sync_completed' || event.type === 'sync_failed' || event.type === 'sync_partial') {
+          syncEventCallbacks.current.forEach(cb => cb(event.type));
+        }
       }
     } catch (e) {
       logger.error('notification: sse message parse failed:', e);
     }
-  }, [createNotification]);
+  }, [createNotification, pollingFailed]);
+
+  const onSyncEvent = useCallback((callback: (eventType: string) => void) => {
+    syncEventCallbacks.current.add(callback);
+    return () => { syncEventCallbacks.current.delete(callback); };
+  }, []);
 
   const { connectionState } = useSseReconnect(SSE_URL, handleSseMessage, SSE_EVENT_TYPES);
 
@@ -385,7 +409,8 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       notifications, unreadCount, addNotification, createNotification,
       dismissNotification, markAsRead, markAllAsRead, clearAll,
       notificationSettings, updateSettings, filter, setFilter,
-      registerActiveTask, unregisterActiveTask, acquirePollSlot, releasePollSlot, connectionState
+      registerActiveTask, unregisterActiveTask, acquirePollSlot, releasePollSlot, connectionState,
+      onSyncEvent, pollingFailed
     }}>
       {children}
     </NotificationContext.Provider>

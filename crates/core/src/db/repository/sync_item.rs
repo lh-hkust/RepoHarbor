@@ -8,8 +8,8 @@ use crate::db::entity::sync_task;
 use crate::error::DbError;
 use crate::models::{
     DockRepoStorageBreakdown, DockStorageBreakdown, ItemFilter, ItemPatch, NewSyncItem,
-    PlatformStorageBreakdown, ReleaseFilter, RepoStorageBreakdown, RepoSummary, StorageBreakdown,
-    SyncItem, TopRepoStorageBreakdown,
+    PlatformStorageBreakdown, ReleaseFilter, RepoStorageBreakdown, RepoSummary, StatusCounts,
+    StorageBreakdown, SyncItem, TopRepoStorageBreakdown,
 };
 use crate::repository::SyncItemRepository;
 use std::collections::HashMap;
@@ -92,6 +92,7 @@ struct PlatformBreakdownResult {
 
 #[derive(FromQueryResult)]
 struct TopRepoResult {
+    repo_id: String,
     repo_name: String,
     repo_owner: String,
     dock_id: String,
@@ -458,9 +459,96 @@ impl SyncItemRepository for SyncItemRepo {
         Ok(())
     }
 
+    async fn update_storage_size(&self, id: &str, size: i64) -> Result<(), DbError> {
+        sync_item::Entity::update_many()
+            .filter(sync_item::Column::Id.eq(id))
+            .col_expr(sync_item::Column::StorageSize, Expr::value(size))
+            .exec(&self.db)
+            .await?;
+        Ok(())
+    }
+
     async fn list_all(&self) -> Result<Vec<SyncItem>, DbError> {
         let rows = sync_item::Entity::find().all(&self.db).await?;
         Ok(rows.into_iter().map(entity_to_sync_item).collect())
+    }
+
+    async fn count_by_status(&self) -> Result<StatusCounts, DbError> {
+        #[derive(FromQueryResult)]
+        struct StatusCountsRow {
+            total: i64,
+            success: i64,
+            failed: i64,
+            in_progress: i64,
+        }
+        let stmt = Statement::from_sql_and_values(
+            DatabaseBackend::Sqlite,
+            r#"SELECT
+                COUNT(*) as total,
+                COUNT(CASE WHEN last_status = 'success' THEN 1 END) as success,
+                COUNT(CASE WHEN last_status = 'failed' THEN 1 END) as failed,
+                COUNT(CASE WHEN current_state IN ('syncing', 'queued') THEN 1 END) as in_progress
+            FROM sync_items"#,
+            [],
+        );
+        let row = StatusCountsRow::find_by_statement(stmt)
+            .one(&self.db)
+            .await?
+            .unwrap_or(StatusCountsRow {
+                total: 0,
+                success: 0,
+                failed: 0,
+                in_progress: 0,
+            });
+        Ok(StatusCounts {
+            total: row.total,
+            success: row.success,
+            failed: row.failed,
+            in_progress: row.in_progress,
+        })
+    }
+
+    async fn sum_storage_size(&self) -> Result<i64, DbError> {
+        let stmt = Statement::from_sql_and_values(
+            DatabaseBackend::Sqlite,
+            "SELECT COALESCE(SUM(storage_size), 0) as total FROM sync_items",
+            [],
+        );
+        #[derive(FromQueryResult)]
+        struct SumRow {
+            total: i64,
+        }
+        let row = SumRow::find_by_statement(stmt)
+            .one(&self.db)
+            .await?
+            .unwrap_or(SumRow { total: 0 });
+        Ok(row.total)
+    }
+
+    async fn get_repo_id_map_for_items(
+        &self,
+        ids: &[String],
+    ) -> Result<HashMap<String, String>, DbError> {
+        if ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let placeholders = vec!["?"; ids.len()].join(", ");
+        let sql = format!(
+            "SELECT id, repo_id FROM sync_items WHERE id IN ({}) AND repo_id IS NOT NULL AND repo_id != ''",
+            placeholders
+        );
+        let values: Vec<Value> = ids
+            .iter()
+            .map(|id| Value::String(Some(id.clone())))
+            .collect();
+        let stmt = Statement::from_sql_and_values(DatabaseBackend::Sqlite, &sql, values);
+        #[derive(FromQueryResult)]
+        struct IdRepoRow {
+            id: String,
+            repo_id: String,
+        }
+        let rows = IdRepoRow::find_by_statement(stmt).all(&self.db).await?;
+        Ok(rows.into_iter().map(|r| (r.id, r.repo_id)).collect())
     }
 
     async fn list_with_frequency(&self) -> Result<Vec<SyncItem>, DbError> {
@@ -768,8 +856,7 @@ impl SyncItemRepository for SyncItemRepo {
                        COUNT(CASE WHEN si.item_type = 'source' THEN 1 END) as source_count,
                        COUNT(CASE WHEN si.item_type = 'release' THEN 1 END) as release_count
                 FROM git_repositories r
-                LEFT JOIN sync_items si ON si.repo_id = r.id
-                WHERE si.dock_id = ?
+                LEFT JOIN sync_items si ON si.repo_id = r.id AND si.dock_id = ?
                 GROUP BY r.id, r.owner, r.repo"#,
                 vec![Value::String(Some(did.to_string()))],
             )
@@ -919,6 +1006,7 @@ impl SyncItemRepository for SyncItemRepo {
         let (sql, params): (&str, Vec<Value>) = if let Some(did) = dock_id {
             (
                 r#"SELECT
+                    r.id as repo_id,
                     r.repo as repo_name,
                     r.owner as repo_owner,
                     d.id as dock_id,
@@ -932,7 +1020,7 @@ impl SyncItemRepository for SyncItemRepo {
                 JOIN git_repositories r ON si.repo_id = r.id
                 JOIN docks d ON si.dock_id = d.id
                 WHERE si.dock_id = ?
-                GROUP BY r.repo, r.owner, d.id, d.name, r.platform
+                GROUP BY r.id, r.repo, r.owner, d.id, d.name, r.platform
                 ORDER BY storage_size DESC
                 LIMIT ?"#,
                 vec![
@@ -943,6 +1031,7 @@ impl SyncItemRepository for SyncItemRepo {
         } else {
             (
                 r#"SELECT
+                    r.id as repo_id,
                     r.repo as repo_name,
                     r.owner as repo_owner,
                     d.id as dock_id,
@@ -955,7 +1044,7 @@ impl SyncItemRepository for SyncItemRepo {
                 FROM sync_items si
                 JOIN git_repositories r ON si.repo_id = r.id
                 JOIN docks d ON si.dock_id = d.id
-                GROUP BY r.repo, r.owner, d.id, d.name, r.platform
+                GROUP BY r.id, r.repo, r.owner, d.id, d.name, r.platform
                 ORDER BY storage_size DESC
                 LIMIT ?"#,
                 vec![Value::Int(Some(limit as i32))],
@@ -966,6 +1055,7 @@ impl SyncItemRepository for SyncItemRepo {
         Ok(rows
             .into_iter()
             .map(|r| TopRepoStorageBreakdown {
+                repo_id: r.repo_id,
                 repo_name: r.repo_name,
                 repo_owner: r.repo_owner,
                 dock_id: r.dock_id,
@@ -1155,6 +1245,7 @@ mod tests {
             path_size: Set(None),
             path_files_count: Set(None),
             group_name: Set(None),
+            migration_state: Set("idle".to_string()),
             created_at: Set(now),
         };
         dock::Entity::insert(active).exec(db).await.unwrap();
