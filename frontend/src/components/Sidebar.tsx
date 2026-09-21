@@ -16,6 +16,8 @@ import ChevronLeft from '@mui/icons-material/ChevronLeft';
 import ChevronRight from '@mui/icons-material/ChevronRight';
 import ExpandLess from '@mui/icons-material/ExpandLess';
 import ExpandMore from '@mui/icons-material/ExpandMore';
+import LightModeOutlined from '@mui/icons-material/LightModeOutlined';
+import DarkModeOutlined from '@mui/icons-material/DarkModeOutlined';
 import { useState, useMemo } from 'react';
 import type { DockListItem } from '../domain';
 import { useNotifications } from '../context/NotificationContext';
@@ -298,7 +300,7 @@ export function Sidebar() {
           </IconButton>
           <IconButton size="small" onClick={toggleColorMode}>
             <Tooltip title={t('theme')}>
-              <Typography variant="caption">{colorMode === 'dark' ? '☀' : '☾'}</Typography>
+              {colorMode === 'dark' ? <LightModeOutlined fontSize="small" /> : <DarkModeOutlined fontSize="small" />}
             </Tooltip>
           </IconButton>
         </Box>
