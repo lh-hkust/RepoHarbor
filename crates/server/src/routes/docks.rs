@@ -402,6 +402,38 @@ pub async fn update_dock(
     let mut migration_errors: Vec<MigrationError> = Vec::new();
     let mut items_moved: usize = 0;
 
+    if move_files && !migration_targets.is_empty() {
+        let mut total_migration_size: u64 = 0;
+        let mut has_cross_volume = false;
+        for target in &migration_targets {
+            let old_avail = repoharbor_core::disk_space::get_disk_usage(&target.old_path);
+            let new_avail = repoharbor_core::disk_space::get_disk_usage(&target.new_path);
+            if old_avail.available_bytes != new_avail.available_bytes {
+                has_cross_volume = true;
+            }
+            if let Ok(meta) = std::fs::metadata(&target.old_path) {
+                if meta.is_dir() {
+                    let (_, size, _) = paths::count_files_and_size(&target.old_path);
+                    total_migration_size = total_migration_size.saturating_add(size);
+                } else {
+                    total_migration_size = total_migration_size.saturating_add(meta.len());
+                }
+            }
+        }
+        if has_cross_volume {
+            let target_avail =
+                repoharbor_core::disk_space::get_disk_usage(&migration_targets[0].new_path);
+            if target_avail.available_bytes < total_migration_size.saturating_mul(2) {
+                drop(lock_guard);
+                return Err(ApiError::BadRequest(format!(
+                    "Insufficient disk space for cross-volume migration: available {} bytes, needed {} bytes",
+                    target_avail.available_bytes,
+                    total_migration_size.saturating_mul(2)
+                )));
+            }
+        }
+    }
+
     let migration_item_ids: Vec<String> = migration_targets
         .iter()
         .map(|t| t.item_id.clone())
@@ -567,7 +599,41 @@ pub async fn update_dock(
 
     let mut commit_patch = patch.clone();
     commit_patch.migration_state = Some("idle".to_string());
-    let updated_dock = DockRepository::update(dock_repo, &id, commit_patch).await?;
+    let updated_dock = match DockRepository::update(dock_repo, &id, commit_patch).await {
+        Ok(d) => d,
+        Err(e) => {
+            tracing::error!(dock_id = %id, error = %e, "docks: DB update failed after migration, rolling back file moves");
+            if move_files && !migration_targets.is_empty() {
+                let rollback_targets = migration_targets.clone();
+                let dock_id_for_log = id.clone();
+                let _ = tokio::task::spawn_blocking(move || {
+                    for target in rollback_targets.iter().rev() {
+                        let new_path = &target.new_path;
+                        let old_path = &target.old_path;
+                        if new_path.exists() {
+                            let rename_result = std::fs::rename(new_path, old_path);
+                            if rename_result.is_err() {
+                                let _ = paths::copy_dir_recursive(new_path, old_path)
+                                    .and_then(|_| std::fs::remove_dir_all(new_path));
+                            }
+                        }
+                    }
+                    let _ = dock_id_for_log;
+                })
+                .await;
+            }
+            if let Err(state_err) = dock_repo
+                .update_migration_state(&id, "migration_failed")
+                .await
+            {
+                tracing::error!(dock_id = %id, error = %state_err, "docks: failed to set migration_failed state after DB rollback");
+            }
+            drop(lock_guard);
+            return Err(ApiError::Internal(format!(
+                "DB update failed after file migration, files rolled back: {e}"
+            )));
+        }
+    };
 
     if !move_files {
         for item_id in &migration_item_ids {
@@ -645,7 +711,7 @@ impl Drop for MigrationLockGuard {
 }
 
 #[derive(Deserialize)]
-pub struct EditPreviewRequest {
+pub struct EditPreviewQuery {
     pub root_path: Option<String>,
     pub naming_strategy: Option<String>,
 }
@@ -653,7 +719,7 @@ pub struct EditPreviewRequest {
 pub async fn dock_edit_preview(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
-    Json(req): Json<EditPreviewRequest>,
+    Query(req): Query<EditPreviewQuery>,
 ) -> Result<Json<DockEditPreview>, ApiError> {
     let dock_repo = &*state.dock_repo;
     let item_repo = &*state.sync_item_repo;

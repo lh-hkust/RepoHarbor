@@ -93,7 +93,7 @@ function AppInner() {
   const [showShortcutsHelp, setShowShortcutsHelp] = useState(false);
   const [activeDragItem, setActiveDragItem] = useState<ActiveDragData>(null);
   const [conflictMoveData, setConflictMoveData] = useState<{ itemId: string; dockId: string; dockName: string } | null>(null);
-  const [conflictMoveMode, setConflictMoveMode] = useState<'item-only' | 'with-files'>('item-only');
+  const [conflictMoveMode, setConflictMoveMode] = useState<'item-only' | 'with-files' | 'skip' | 'overwrite'>('item-only');
   const toastId = useRef(0);
   const isLargeScreen = useMediaQuery(theme.breakpoints.up('lg'));
 
@@ -103,7 +103,7 @@ function AppInner() {
 
   useKeyboardShortcuts(navigate);
 
-  const { connectionState } = useNotifications();
+  const { connectionState, pollingFailed } = useNotifications();
 
   const showDockBarPrompt = isLargeScreen && !useDockBar && !dockBarPromptShown && docks.length > 0;
 
@@ -151,8 +151,13 @@ function AppInner() {
 
   const handleConfirmConflictMove = useCallback(async () => {
     if (!conflictMoveData) return;
+    if (conflictMoveMode === 'skip') {
+      setConflictMoveData(null);
+      return;
+    }
     try {
-      await api.moveSyncItem(conflictMoveData.itemId, conflictMoveData.dockId, conflictMoveMode === 'with-files');
+      const moveFiles = conflictMoveMode === 'with-files' || conflictMoveMode === 'overwrite';
+      await api.moveSyncItem(conflictMoveData.itemId, conflictMoveData.dockId, moveFiles);
       await refresh();
       window.dispatchEvent(new CustomEvent('repoharbor-toast', {
         detail: { message: t('movedItemsToast').replace('{count}', '1').replace('{dockName}', conflictMoveData.dockName), type: 'success' },
@@ -189,11 +194,12 @@ function AppInner() {
   useEffect(() => {
     const handleToast = (e: Event) => {
       const detail = (e as CustomEvent).detail;
-      addToast({ message: detail.message, type: detail.type });
+      const message = detail.i18n ? t(detail.message) : detail.message;
+      addToast({ message, type: detail.type });
     };
     window.addEventListener('repoharbor-toast', handleToast);
     return () => window.removeEventListener('repoharbor-toast', handleToast);
-  }, [addToast]);
+  }, [addToast, t]);
 
   const shouldShowWizard = !settings?.wizard_completed && docks.length === 0;
   useEffect(() => {
@@ -208,6 +214,11 @@ function AppInner() {
         <ConnectionBanner state={connectionState} onRetry={() => window.location.reload()} />
         <Sidebar hideDockList={useDockBar} />
         <Box component="main" sx={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', ...(useDockBar && { pb: '72px' }) }}>
+          {pollingFailed && (
+            <Alert severity="warning" sx={{ borderRadius: 0 }}>
+              {t('pollingFailedBanner')}
+            </Alert>
+          )}
           <Box sx={{ flex: 1, overflowY: 'auto' }}>
             <Routes>
               <Route path="/" element={<RootRedirect />} />
@@ -289,7 +300,7 @@ function AppInner() {
             </Typography>
             <RadioGroup
               value={conflictMoveMode}
-              onChange={(e) => setConflictMoveMode(e.target.value as 'item-only' | 'with-files')}
+              onChange={(e) => setConflictMoveMode(e.target.value as 'item-only' | 'with-files' | 'skip' | 'overwrite')}
             >
               <FormControlLabel
                 value="item-only"
@@ -300,6 +311,16 @@ function AppInner() {
                 value="with-files"
                 control={<Radio size="small" />}
                 label={t('moveWithFilesOption')}
+              />
+              <FormControlLabel
+                value="skip"
+                control={<Radio size="small" />}
+                label={t('skipConflicts')}
+              />
+              <FormControlLabel
+                value="overwrite"
+                control={<Radio size="small" />}
+                label={t('overwriteConflicts')}
               />
             </RadioGroup>
           </DialogContent>

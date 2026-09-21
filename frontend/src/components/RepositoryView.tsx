@@ -22,6 +22,31 @@ import { formatSize } from '../utils/format';
 import { useSyncItemOperations } from '../hooks/useSyncItemOperations';
 import { logger } from '../utils/logger';
 
+function parseFrequencyDuration(freq: string): number | null {
+  const trimmed = freq.trim();
+  if (!trimmed) return null;
+  let totalMs = 0;
+  let remaining = trimmed;
+  while (remaining) {
+    const digitMatch = remaining.match(/^\d+/);
+    if (!digitMatch) return null;
+    const value = parseInt(digitMatch[0], 10);
+    if (value <= 0) return null;
+    remaining = remaining.slice(digitMatch[0].length);
+    const unitMatch = remaining.match(/^[a-zA-Z]+/);
+    if (!unitMatch) return null;
+    const unit = unitMatch[0];
+    remaining = remaining.slice(unit.length);
+    switch (unit) {
+      case 'd': totalMs += value * 86400000; break;
+      case 'h': totalMs += value * 3600000; break;
+      case 'm': totalMs += value * 60000; break;
+      default: return null;
+    }
+  }
+  return totalMs > 0 ? totalMs : null;
+}
+
 export function RepositoryView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void }) {
   const { t, repositories, syncItems, selectedRepo, setSelectedRepo, selectedSyncItem, setSelectedSyncItem, refreshSyncItems, refreshAllSyncItems, refreshRepositories, updateSyncItemState, docks } = useConfig();
   const { registerActiveTask, unregisterActiveTask, acquirePollSlot, releasePollSlot } = useNotifications();
@@ -665,13 +690,24 @@ selectedRepoIds={[]}
                             {lastSynced && freq && freq !== 'manual' && (() => {
                               const last = new Date(lastSynced);
                               const next = new Date(last);
+                              let parsed = false;
                               if (freq === 'hourly') {
                                 next.setHours(next.getHours() + 1);
-                              } else if (freq.startsWith('daily')) {
+                                parsed = true;
+                              } else if (freq === 'daily' || freq.startsWith('daily:')) {
                                 next.setDate(next.getDate() + 1);
-                              } else if (freq.startsWith('weekly')) {
+                                parsed = true;
+                              } else if (freq === 'weekly' || freq.startsWith('weekly:')) {
                                 next.setDate(next.getDate() + 7);
+                                parsed = true;
+                              } else {
+                                const duration = parseFrequencyDuration(freq);
+                                if (duration) {
+                                  next.setTime(next.getTime() + duration);
+                                  parsed = true;
+                                }
                               }
+                              if (!parsed) return null;
                               return (
                                 <Typography variant="body2" color="text.secondary">
                                   {t('nextRun')} {next.toLocaleString()}
