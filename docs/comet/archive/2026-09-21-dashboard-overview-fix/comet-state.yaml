@@ -1,8 +1,8 @@
 schema: comet.native.v4
 name: dashboard-overview-fix
 language: zh-CN
-phase: verify
-status: await-user
+phase: archive
+status: archived
 state_version: 8
 brief: brief.md
 shape_confirmation_hash: 9db364be786ea50f7303d121c964b920df57e0808e2ff9982329f8a64f5b15f5
@@ -353,5 +353,5 @@ history_overflow:
     recovery: 0
 verification_result: pass
 verification_report: verification.md
-archived: false
+archived: true
 created_at: 2026-09-20T06:34:02.733Z
