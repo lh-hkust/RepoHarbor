@@ -2,8 +2,8 @@ export function formatSize(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
   const k = 1024;
   const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
-  const i = Math.min(Math.floor(Math.log(bytes) / Math.log(k)), units.length - 1);
-  if (i === 0) return `${bytes} B`;
+  const i = Math.max(0, Math.min(Math.floor(Math.log(bytes) / Math.log(k)), units.length - 1));
+  if (i === 0) return `${Math.round(bytes)} B`;
   const value = bytes / Math.pow(k, i);
   return `${value.toFixed(1)} ${units[i]}`;
 }
@@ -16,7 +16,7 @@ export function platformDisplayName(platform: string): string {
     gitee: 'Gitee',
     bitbucket: 'Bitbucket',
   };
-  return known[platform.toLowerCase()] ?? platform.charAt(0).toUpperCase() + platform.slice(1);
+  return known[platform.toLowerCase()] ?? platform.charAt(0).toUpperCase() + platform.slice(1).toLowerCase();
 }
 
 export const SIZE_RANGES = [
