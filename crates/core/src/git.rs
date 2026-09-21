@@ -35,6 +35,12 @@ impl GitCommand {
             Some(t) => inject_token(url, t, platform),
             None => url.to_string(),
         };
+        tracing::debug!(
+            url = %redact_credentials(&final_url),
+            branch = %branch,
+            dest = %dest.display(),
+            "git: starting shallow clone"
+        );
         let mut cmd = self.base_command(None);
         cmd.args(["clone", "--depth", "1", "--sparse"]);
         if !branch.is_empty() {
@@ -44,9 +50,16 @@ impl GitCommand {
         if let Some(p) = proxy {
             cmd.arg("-c").arg(format!("http.proxy={}", p));
         }
-        let output = cmd
-            .output()
-            .map_err(|e| SyncError::Other(anyhow::anyhow!("git failed: {}", e)))?;
+        let output = cmd.output().map_err(|e| {
+            tracing::warn!(
+                error = %e,
+                url = %redact_credentials(&final_url),
+                branch = %branch,
+                dest = %dest.display(),
+                "git: failed to spawn clone process"
+            );
+            SyncError::Other(anyhow::anyhow!("git failed: {}", e))
+        })?;
         if !output.status.success() {
             let stderr = redact_credentials(&String::from_utf8_lossy(&output.stderr));
             return Err(SyncError::from_git_stderr(
@@ -58,11 +71,22 @@ impl GitCommand {
     }
 
     pub fn sparse_checkout_set(&self, repo_dir: &Path, path: &str) -> Result<(), SyncError> {
+        tracing::debug!(
+            repo_dir = %repo_dir.display(),
+            path = %path,
+            "git: starting sparse-checkout set"
+        );
         let mut cmd = self.base_command(Some(repo_dir));
         cmd.args(["sparse-checkout", "set", "--no-cone", path]);
-        let output = cmd
-            .output()
-            .map_err(|e| SyncError::Other(anyhow::anyhow!("git failed: {}", e)))?;
+        let output = cmd.output().map_err(|e| {
+            tracing::warn!(
+                error = %e,
+                repo_dir = %repo_dir.display(),
+                path = %path,
+                "git: failed to spawn sparse-checkout set process"
+            );
+            SyncError::Other(anyhow::anyhow!("git failed: {}", e))
+        })?;
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
             return Err(SyncError::from_git_stderr(
@@ -74,11 +98,20 @@ impl GitCommand {
     }
 
     pub fn sparse_checkout_disable(&self, repo_dir: &Path) -> Result<(), SyncError> {
+        tracing::debug!(
+            repo_dir = %repo_dir.display(),
+            "git: starting sparse-checkout disable"
+        );
         let mut cmd = self.base_command(Some(repo_dir));
         cmd.args(["sparse-checkout", "disable"]);
-        let output = cmd
-            .output()
-            .map_err(|e| SyncError::Other(anyhow::anyhow!("git failed: {}", e)))?;
+        let output = cmd.output().map_err(|e| {
+            tracing::warn!(
+                error = %e,
+                repo_dir = %repo_dir.display(),
+                "git: failed to spawn sparse-checkout disable process"
+            );
+            SyncError::Other(anyhow::anyhow!("git failed: {}", e))
+        })?;
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
             return Err(SyncError::from_git_stderr(
@@ -90,11 +123,20 @@ impl GitCommand {
     }
 
     pub fn rev_parse_head(&self, repo_dir: &Path) -> Result<String, SyncError> {
+        tracing::debug!(
+            repo_dir = %repo_dir.display(),
+            "git: starting rev-parse HEAD"
+        );
         let mut cmd = self.base_command(Some(repo_dir));
         cmd.args(["rev-parse", "HEAD"]);
-        let output = cmd
-            .output()
-            .map_err(|e| SyncError::Other(anyhow::anyhow!("git failed: {}", e)))?;
+        let output = cmd.output().map_err(|e| {
+            tracing::warn!(
+                error = %e,
+                repo_dir = %repo_dir.display(),
+                "git: failed to spawn rev-parse process"
+            );
+            SyncError::Other(anyhow::anyhow!("git failed: {}", e))
+        })?;
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
             return Err(SyncError::from_git_stderr(
@@ -106,11 +148,20 @@ impl GitCommand {
     }
 
     pub fn log_commit_date(&self, repo_path: &Path) -> Result<String, SyncError> {
+        tracing::debug!(
+            repo_path = %repo_path.display(),
+            "git: starting log commit date"
+        );
         let mut cmd = self.base_command(Some(repo_path));
         cmd.args(["log", "-1", "--format=%cI"]);
-        let output = cmd
-            .output()
-            .map_err(|e| SyncError::Other(anyhow::anyhow!("git log failed: {}", e)))?;
+        let output = cmd.output().map_err(|e| {
+            tracing::warn!(
+                error = %e,
+                repo_path = %repo_path.display(),
+                "git: failed to spawn log process"
+            );
+            SyncError::Other(anyhow::anyhow!("git log failed: {}", e))
+        })?;
         if !output.status.success() {
             return Err(SyncError::Other(anyhow::anyhow!(
                 "git log exit code: {}",
@@ -125,7 +176,7 @@ impl GitCommand {
 
 fn inject_token(url: &str, token: &str, platform: &str) -> String {
     if !url.starts_with("https://") {
-        tracing::warn!("Token injection skipped: URL is not HTTPS");
+        tracing::warn!(url = %url, "git: token injection skipped: URL is not HTTPS");
         return url.to_string();
     }
     if platform == "gitlab" {

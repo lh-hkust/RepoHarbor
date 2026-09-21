@@ -1,0 +1,978 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RepoHarbor WS-2 UI Mockup</title>
+<style>
+/* === Reset & Base === */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --md-primary: #1976d2;
+  --md-primary-dark: #1565c0;
+  --md-primary-light: #42a5f5;
+  --md-secondary: #dc004e;
+  --md-success: #2e7d32;
+  --md-success-bg: #e8f5e9;
+  --md-error: #d32f2f;
+  --md-error-bg: #ffebee;
+  --md-warning: #ed6c02;
+  --md-warning-bg: #fff3e0;
+  --md-info: #0288d1;
+  --md-info-bg: #e1f5fe;
+  --md-bg: #f5f5f5;
+  --md-surface: #ffffff;
+  --md-text: rgba(0,0,0,0.87);
+  --md-text-secondary: rgba(0,0,0,0.6);
+  --md-text-disabled: rgba(0,0,0,0.38);
+  --md-border: rgba(0,0,0,0.12);
+  --md-divider: rgba(0,0,0,0.08);
+  --md-radius: 8px;
+  --md-radius-sm: 4px;
+  --md-shadow-1: 0 1px 3px rgba(0,0,0,0.12), 0 1px 2px rgba(0,0,0,0.08);
+  --md-shadow-2: 0 3px 6px rgba(0,0,0,0.15), 0 2px 4px rgba(0,0,0,0.12);
+  --md-shadow-3: 0 10px 30px rgba(0,0,0,0.2), 0 6px 10px rgba(0,0,0,0.14);
+}
+body {
+  font-family: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  background: var(--md-bg);
+  color: var(--md-text);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* === Tab Navigation === */
+.tab-nav {
+  position: sticky; top: 0; z-index: 100;
+  display: flex; flex-wrap: wrap; gap: 0;
+  background: var(--md-surface);
+  box-shadow: var(--md-shadow-1);
+  padding: 0 16px;
+  border-bottom: 1px solid var(--md-border);
+}
+.tab-nav button {
+  background: none; border: none; border-bottom: 3px solid transparent;
+  padding: 14px 20px; cursor: pointer; font-size: 14px; font-weight: 500;
+  color: var(--md-text-secondary); transition: all .2s; white-space: nowrap;
+  font-family: inherit;
+}
+.tab-nav button:hover { color: var(--md-primary); }
+.tab-nav button.active {
+  color: var(--md-primary); border-bottom-color: var(--md-primary);
+}
+
+/* === Mockup Section === */
+.mockup-section { display: none; padding: 32px; max-width: 900px; margin: 0 auto; }
+.mockup-section.active { display: block; }
+.mockup-section h2 { font-size: 22px; font-weight: 500; margin-bottom: 8px; color: var(--md-primary); }
+.mockup-section .desc { font-size: 13px; color: var(--md-text-secondary); margin-bottom: 24px; }
+
+/* === Material Card === */
+.card {
+  background: var(--md-surface); border-radius: var(--md-radius);
+  box-shadow: var(--md-shadow-2); overflow: hidden; margin-bottom: 20px;
+}
+.card-header { padding: 16px 24px; border-bottom: 1px solid var(--md-divider); }
+.card-header h3 { font-size: 16px; font-weight: 500; }
+.card-body { padding: 24px; }
+
+/* === Dialog Mockup === */
+.dialog-mockup {
+  background: var(--md-surface); border-radius: var(--md-radius);
+  box-shadow: var(--md-shadow-3); max-width: 480px; margin: 0 auto;
+  overflow: hidden;
+}
+.dialog-mockup.large { max-width: 640px; }
+.dialog-title {
+  padding: 16px 24px; font-size: 18px; font-weight: 500;
+  border-bottom: 1px solid var(--md-divider);
+}
+.dialog-content { padding: 20px 24px; }
+.dialog-actions {
+  padding: 8px 24px; display: flex; justify-content: flex-end; gap: 8px;
+  border-top: 1px solid var(--md-divider);
+}
+
+/* === Form Elements === */
+.field-group { margin-bottom: 20px; }
+.field-label {
+  display: block; font-size: 12px; font-weight: 500;
+  color: var(--md-text-secondary); margin-bottom: 6px;
+}
+.field-help {
+  font-size: 12px; color: var(--md-text-secondary); margin-top: 4px;
+}
+.text-input {
+  width: 100%; padding: 10px 12px; font-size: 14px;
+  border: 1px solid var(--md-border); border-radius: var(--md-radius-sm);
+  background: var(--md-surface); color: var(--md-text);
+  font-family: inherit; transition: border-color .2s;
+}
+.text-input:focus { outline: none; border-color: var(--md-primary); border-width: 2px; }
+.text-input:disabled { background: #f0f0f0; color: var(--md-text-disabled); }
+.input-row { display: flex; gap: 8px; align-items: center; }
+.input-row .text-input { flex: 1; }
+
+/* === Buttons === */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 8px 20px; font-size: 14px; font-weight: 500; border: none;
+  border-radius: var(--md-radius-sm); cursor: pointer; transition: all .2s;
+  font-family: inherit; text-transform: none; line-height: 1.4;
+}
+.btn-contained { background: var(--md-primary); color: #fff; box-shadow: var(--md-shadow-1); }
+.btn-contained:hover { background: var(--md-primary-dark); box-shadow: var(--md-shadow-2); }
+.btn-contained:disabled { background: rgba(0,0,0,0.12); color: var(--md-text-disabled); box-shadow: none; cursor: not-allowed; }
+.btn-outlined { background: transparent; color: var(--md-primary); border: 1px solid var(--md-primary); }
+.btn-outlined:hover { background: rgba(25,118,210,0.08); }
+.btn-outlined:disabled { border-color: rgba(0,0,0,0.26); color: var(--md-text-disabled); }
+.btn-text { background: transparent; color: var(--md-primary); padding: 8px 12px; }
+.btn-text:hover { background: rgba(25,118,210,0.08); }
+.btn-error { background: var(--md-error); color: #fff; }
+.btn-error:hover { background: #b71c1c; }
+.btn-error:disabled { background: rgba(0,0,0,0.12); color: var(--md-text-disabled); }
+.btn-sm { padding: 6px 14px; font-size: 13px; }
+
+/* === Alert === */
+.alert {
+  display: flex; align-items: flex-start; gap: 12px; padding: 12px 16px;
+  border-radius: var(--md-radius-sm); margin-bottom: 16px; font-size: 14px;
+}
+.alert-icon { flex-shrink: 0; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; }
+.alert-content { flex: 1; }
+.alert-error { background: var(--md-error-bg); color: var(--md-error); }
+.alert-warning { background: var(--md-warning-bg); color: var(--md-warning); }
+.alert-info { background: var(--md-info-bg); color: var(--md-info); }
+.alert-success { background: var(--md-success-bg); color: var(--md-success); }
+
+/* === Status Indicators === */
+.status-indicator {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12px; margin-top: 4px;
+}
+.status-indicator.valid { color: var(--md-success); }
+.status-indicator.invalid { color: var(--md-error); }
+.status-indicator.validating { color: var(--md-text-secondary); }
+.status-indicator.drive-not-exist { color: var(--md-error); }
+.status-indicator.non-empty { color: var(--md-warning); }
+.status-dot {
+  width: 8px; height: 8px; border-radius: 50%; display: inline-block;
+}
+.status-dot.valid { background: var(--md-success); }
+.status-dot.invalid { background: var(--md-error); }
+.status-dot.validating { background: var(--md-text-secondary); animation: pulse 1s infinite; }
+.status-dot.drive-not-exist { background: var(--md-error); }
+.status-dot.non-empty { background: var(--md-warning); }
+@keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+/* === Preview Box === */
+.preview-box {
+  background: #f5f5f5; border-radius: var(--md-radius-sm);
+  padding: 8px 12px; margin-top: 6px; font-size: 13px;
+}
+.preview-box code {
+  font-family: 'Roboto Mono', 'Consolas', monospace;
+  background: rgba(0,0,0,0.06); padding: 2px 6px; border-radius: 3px;
+  font-size: 13px;
+}
+.preview-label { font-size: 12px; color: var(--md-text-secondary); margin-right: 4px; }
+
+/* === Stepper === */
+.stepper { display: flex; align-items: center; margin-bottom: 24px; }
+.step { display: flex; align-items: center; flex: 1; }
+.step-circle {
+  width: 28px; height: 28px; border-radius: 50%; display: flex;
+  align-items: center; justify-content: center; font-size: 13px; font-weight: 600;
+  flex-shrink: 0;
+}
+.step-circle.active { background: var(--md-primary); color: #fff; }
+.step-circle.completed { background: var(--md-success); color: #fff; }
+.step-circle.inactive { background: #e0e0e0; color: var(--md-text-disabled); }
+.step-label { font-size: 13px; margin-left: 8px; }
+.step-label.active { color: var(--md-primary); font-weight: 500; }
+.step-label.completed { color: var(--md-text); }
+.step-label.inactive { color: var(--md-text-disabled); }
+.step-line { flex: 1; height: 1px; background: var(--md-border); margin: 0 12px; }
+.step-line.completed { background: var(--md-success); }
+
+/* === Progress Bar === */
+.progress-bar { height: 4px; background: var(--md-border); border-radius: 2px; margin-bottom: 24px; overflow: hidden; }
+.progress-bar-fill { height: 100%; background: var(--md-primary); border-radius: 2px; transition: width .3s; }
+
+/* === Spinner === */
+.spinner {
+  width: 24px; height: 24px; border: 3px solid rgba(25,118,210,0.2);
+  border-top-color: var(--md-primary); border-radius: 50%;
+  animation: spin 0.8s linear infinite; display: inline-block;
+}
+.spinner.sm { width: 18px; height: 18px; border-width: 2px; }
+.spinner.lg { width: 40px; height: 40px; border-width: 4px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* === Checkbox === */
+.checkbox-row { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.checkbox {
+  width: 18px; height: 18px; border: 2px solid var(--md-border);
+  border-radius: 3px; cursor: pointer; display: flex;
+  align-items: center; justify-content: center; transition: all .2s;
+  flex-shrink: 0;
+}
+.checkbox.checked { background: var(--md-primary); border-color: var(--md-primary); }
+.checkbox.checked::after {
+  content: ''; width: 5px; height: 9px; border: solid #fff;
+  border-width: 0 2px 2px 0; transform: rotate(45deg); margin-top: -2px;
+}
+.checkbox-label { font-size: 14px; }
+
+/* === Radio === */
+.radio-row { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; margin-bottom: 12px; }
+.radio {
+  width: 18px; height: 18px; border: 2px solid var(--md-border);
+  border-radius: 50%; cursor: pointer; display: flex;
+  align-items: center; justify-content: center; transition: all .2s;
+  flex-shrink: 0; margin-top: 2px;
+}
+.radio.checked { border-color: var(--md-primary); }
+.radio.checked::after {
+  content: ''; width: 8px; height: 8px; background: var(--md-primary);
+  border-radius: 50%;
+}
+
+/* === Table === */
+.table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.table th {
+  text-align: left; padding: 8px 12px; font-weight: 500;
+  color: var(--md-text-secondary); border-bottom: 1px solid var(--md-border);
+}
+.table td { padding: 8px 12px; border-bottom: 1px solid var(--md-divider); }
+.table code { font-family: 'Roboto Mono', monospace; font-size: 12px; }
+
+/* === Result Summary === */
+.result-summary { display: flex; justify-content: space-around; gap: 16px; margin-bottom: 20px; }
+.result-stat { text-align: center; }
+.result-stat .number { font-size: 36px; font-weight: 300; line-height: 1; }
+.result-stat .label { font-size: 12px; color: var(--md-text-secondary); margin-top: 4px; }
+.result-stat.moved .number { color: var(--md-success); }
+.result-stat.skipped .number { color: var(--md-text-secondary); }
+.result-stat.failed .number { color: var(--md-error); }
+
+/* === Illustration === */
+.illustration {
+  display: flex; align-items: center; gap: 16px; padding: 16px;
+  background: var(--md-info-bg); border-radius: var(--md-radius-sm); margin-bottom: 20px;
+}
+.illustration-icon {
+  width: 48px; height: 48px; flex-shrink: 0; display: flex;
+  align-items: center; justify-content: center;
+  background: var(--md-info); color: #fff; border-radius: 50%; font-size: 24px;
+}
+.illustration-text { font-size: 13px; color: var(--md-info); line-height: 1.5; }
+
+/* === Switch === */
+.switch { position: relative; width: 36px; height: 20px; display: inline-block; }
+.switch input { opacity: 0; width: 0; height: 0; }
+.switch-slider {
+  position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(0,0,0,0.38); border-radius: 20px; transition: .3s;
+}
+.switch-slider::before {
+  content: ''; position: absolute; height: 16px; width: 16px;
+  left: 2px; bottom: 2px; background: #fff; border-radius: 50%; transition: .3s;
+}
+.switch input:checked + .switch-slider { background: var(--md-primary); }
+.switch input:checked + .switch-slider::before { transform: translateX(16px); }
+
+/* === Naming Strategy Compare === */
+.compare-table { width: 100%; font-size: 13px; border-collapse: collapse; margin-top: 8px; }
+.compare-table th, .compare-table td { padding: 8px 12px; border: 1px solid var(--md-divider); }
+.compare-table th { background: #f5f5f5; font-weight: 500; text-align: left; }
+
+/* === State Toggle === */
+.state-toggle {
+  display: flex; gap: 8px; margin-bottom: 20px; flex-wrap: wrap;
+}
+.state-toggle button {
+  padding: 6px 14px; font-size: 12px; border: 1px solid var(--md-border);
+  background: var(--md-surface); border-radius: 16px; cursor: pointer;
+  transition: all .2s; font-family: inherit;
+}
+.state-toggle button.active { background: var(--md-primary); color: #fff; border-color: var(--md-primary); }
+.state-toggle button:hover:not(.active) { border-color: var(--md-primary); color: var(--md-primary); }
+
+/* === Dock List Item === */
+.dock-item {
+  display: flex; align-items: center; gap: 12px; padding: 12px 0;
+  border-bottom: 1px solid var(--md-divider);
+}
+.dock-item:last-child { border-bottom: none; }
+.dock-item-info { flex: 1; }
+.dock-item-info h4 { font-size: 18px; font-weight: 400; }
+.dock-item-info p { font-size: 13px; color: var(--md-text-secondary); }
+
+/* === Misc === */
+.muted { color: var(--md-text-secondary); }
+.code-inline { font-family: 'Roboto Mono', monospace; background: rgba(0,0,0,0.06); padding: 1px 6px; border-radius: 3px; font-size: 13px; }
+.break-all { word-break: break-all; }
+.mb-2 { margin-bottom: 16px; }
+.mb-1 { margin-bottom: 8px; }
+.mt-1 { margin-top: 8px; }
+.mt-2 { margin-top: 16px; }
+.text-center { text-align: center; }
+.flex-center { display: flex; justify-content: center; align-items: center; }
+.warning-text { color: var(--md-warning); font-size: 12px; }
+.error-text { color: var(--md-error); font-size: 12px; }
+</style>
+</head>
+<body>
+
+<!-- Tab Navigation -->
+<nav class="tab-nav" id="tabNav">
+  <button class="active" data-tab="m1">1. 向导增强</button>
+  <button data-tab="m2">2. 创建渡口表单</button>
+  <button data-tab="m3">3. 删除确认改进</button>
+  <button data-tab="m4">4. 编辑预览改进</button>
+  <button data-tab="m5">5. 配置导入确认</button>
+  <button data-tab="m6">6. 路径重叠指示器</button>
+  <button data-tab="m7">7. 删除模态本地化</button>
+</nav>
+
+<!-- ========================= Mockup 1: SetupWizard Enhanced ========================= -->
+<section class="mockup-section active" id="m1">
+  <h2>Mockup 1: 设置向导 — 渡口创建步骤增强</h2>
+  <p class="desc">展示增强的渡口创建步骤：命名策略输入 + 实时预览、路径验证状态、渡口概念图示。点击下方按钮切换路径验证状态。</p>
+
+  <div class="state-toggle">
+    <button class="active" data-state="valid">路径有效</button>
+    <button data-state="invalid">路径无效</button>
+    <button data-state="drive_not_exist">驱动器不存在</button>
+    <button data-state="validating">验证中</button>
+    <button data-state="non_empty">目录非空</button>
+  </div>
+
+  <div class="dialog-mockup">
+    <div class="dialog-title">创建您的第一个渡口</div>
+    <div class="dialog-content">
+      <!-- Stepper -->
+      <div class="stepper">
+        <div class="step">
+          <div class="step-circle completed">✓</div>
+          <span class="step-label completed">欢迎</span>
+        </div>
+        <div class="step-line completed"></div>
+        <div class="step">
+          <div class="step-circle completed">✓</div>
+          <span class="step-label completed">存储</span>
+        </div>
+        <div class="step-line completed"></div>
+        <div class="step">
+          <div class="step-circle active">3</div>
+          <span class="step-label active">渡口</span>
+        </div>
+        <div class="step-line"></div>
+        <div class="step">
+          <div class="step-circle inactive">4</div>
+          <span class="step-label inactive">就绪</span>
+        </div>
+      </div>
+      <div class="progress-bar"><div class="progress-bar-fill" style="width:66%"></div></div>
+
+      <!-- Concept Illustration -->
+      <div class="illustration">
+        <div class="illustration-icon">⚓</div>
+        <div class="illustration-text">
+          渡口管理仓库的镜像路径。每个渡口是一个独立的存储区域，通过命名策略自动组织仓库目录结构。
+        </div>
+      </div>
+
+      <!-- Dock Name -->
+      <div class="field-group">
+        <label class="field-label">渡口名称</label>
+        <input type="text" class="text-input" value="主仓库" />
+        <div class="field-help">渡口是同步仓库的容器。请起一个描述性名称，如"主仓库"或"发布仓库"。</div>
+      </div>
+
+      <!-- Dock Path -->
+      <div class="field-group">
+        <label class="field-label">渡口根目录</label>
+        <div class="input-row">
+          <input type="text" class="text-input" value="D:\RepoMirror\main" id="pathInput1" />
+          <button class="btn btn-outlined btn-sm">...</button>
+        </div>
+        <div id="pathStatus1">
+          <div class="status-indicator valid">
+            <span class="status-dot valid"></span>
+            路径有效
+          </div>
+        </div>
+      </div>
+
+      <!-- Naming Strategy -->
+      <div class="field-group">
+        <label class="field-label">命名策略</label>
+        <input type="text" class="text-input" value="{owner}/{repo}/{type}" id="namingInput1" />
+        <div class="field-help">定义同步项路径的生成方式。可用变量：{owner} {repo} {branch} {type} {host}</div>
+        <div class="preview-box">
+          <span class="preview-label">预览:</span>
+          <code id="namingPreview1">octocat/hello-world/source</code>
+        </div>
+      </div>
+    </div>
+    <div class="dialog-actions">
+      <button class="btn btn-text">稍后配置</button>
+      <button class="btn btn-outlined">上一步</button>
+      <button class="btn btn-contained" id="nextBtn1">下一步</button>
+    </div>
+  </div>
+</section>
+
+<!-- ========================= Mockup 2: SettingsView Create Dock Form ========================= -->
+<section class="mockup-section" id="m2">
+  <h2>Mockup 2: 设置 — 创建渡口表单</h2>
+  <p class="desc">展示 SettingsView 中渡口创建表单：路径验证状态指示器、命名策略警告（unknown_var 禁用按钮，其他警告显示确认对话框）、解析路径预览。</p>
+
+  <div class="state-toggle">
+    <button class="active" data-state="normal">正常状态</button>
+    <button data-state="unknown_var">未知变量（按钮禁用）</button>
+    <button data-state="separator">分隔符警告</button>
+    <button data-state="path_invalid">路径无效</button>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><h3>添加渡口</h3></div>
+    <div class="card-body">
+      <!-- Dock Name -->
+      <div class="field-group">
+        <label class="field-label">渡口名称</label>
+        <input type="text" class="text-input" value="发布仓库" id="dockName2" />
+      </div>
+
+      <!-- Root Path -->
+      <div class="field-group">
+        <label class="field-label">根目录</label>
+        <div class="input-row">
+          <input type="text" class="text-input" value="D:\RepoMirror\releases" id="pathInput2" />
+          <button class="btn btn-outlined btn-sm">...</button>
+        </div>
+        <div id="pathStatus2">
+          <div class="status-indicator valid">
+            <span class="status-dot valid"></span>
+            路径有效
+          </div>
+        </div>
+      </div>
+
+      <!-- Naming Strategy -->
+      <div class="field-group">
+        <label class="field-label">命名策略</label>
+        <input type="text" class="text-input" value="{owner}/{repo}/{type}" id="namingInput2" />
+        <div class="field-help">可用变量：{owner} {repo} {branch} {type} {host}。{type} 映射为 source/releases。不含 {type} 时，Release 项自动追加 -releases 后缀。</div>
+        <div id="namingWarnings2"></div>
+        <div class="preview-box">
+          <span class="preview-label">解析路径预览:</span>
+          <code id="namingPreview2">octocat/hello-world/source</code>
+        </div>
+      </div>
+
+      <!-- Group Name -->
+      <div class="field-group">
+        <label class="field-label">分组名称</label>
+        <input type="text" class="text-input" value="" placeholder="可选" />
+        <div class="field-help">可选。相同分组名称的渡口将显示在一起。</div>
+      </div>
+
+      <!-- Buttons -->
+      <div style="display:flex; gap:8px; margin-top:16px;">
+        <button class="btn btn-contained" id="createBtn2">创建渡口</button>
+        <button class="btn btn-outlined">取消</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Naming Warning Confirm Dialog (hidden by default) -->
+  <div id="namingWarningDialog2" style="display:none; margin-top:24px;">
+    <div class="dialog-mockup">
+      <div class="dialog-title">命名策略警告</div>
+      <div class="dialog-content">
+        <div class="alert alert-warning">
+          <div class="alert-icon">⚠</div>
+          <div class="alert-content">
+            命名策略中检测到以下问题，请确认是否继续：
+            <ul style="margin-top:8px; padding-left:20px;">
+              <li>请使用正斜杠（/）作为路径分隔符</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <div class="dialog-actions">
+        <button class="btn btn-outlined">取消</button>
+        <button class="btn btn-contained">确认</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ========================= Mockup 3: DockDeleteConfirmModal Improved ========================= -->
+<section class="mockup-section" id="m3">
+  <h2>Mockup 3: 删除确认模态框改进</h2>
+  <p class="desc">deleteFiles 默认不勾选；预览获取失败时显示红色 Alert 并禁用删除按钮。点击下方按钮切换状态。</p>
+
+  <div class="state-toggle">
+    <button class="active" data-state="normal">正常状态</button>
+    <button data-state="error">预览失败状态</button>
+  </div>
+
+  <div class="dialog-mockup" id="deleteModal3">
+    <div class="dialog-title">删除渡口</div>
+    <div class="dialog-content">
+      <!-- Normal State -->
+      <div id="deleteNormal3">
+        <p class="muted mb-2">这将删除渡口及其所有同步项。此操作不可撤销。</p>
+
+        <div style="font-weight:600; margin-bottom:4px;">主仓库</div>
+        <div class="muted break-all mb-2">D:\RepoMirror\main</div>
+
+        <div style="background:#f5f5f5; border-radius:4px; padding:12px; margin-bottom:16px;">
+          <div style="margin-bottom:4px;">3 个同步项</div>
+          <div>12 条任务记录</div>
+        </div>
+
+        <div class="alert alert-warning">
+          <div class="alert-icon">⚠</div>
+          <div class="alert-content">警告：此渡口的路径与其他 1 个渡口重叠。共享文件可能受影响。</div>
+        </div>
+
+        <label class="checkbox-row">
+          <span class="checkbox"></span>
+          <span class="checkbox-label">同时删除本地文件</span>
+        </label>
+      </div>
+
+      <!-- Error State -->
+      <div id="deleteError3" style="display:none;">
+        <div class="alert alert-error">
+          <div class="alert-icon">✕</div>
+          <div class="alert-content">
+            <strong>预览获取失败</strong><br/>
+            <span style="font-size:13px;">无法获取删除预览信息，请检查服务是否正常运行后重试。</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="dialog-actions">
+      <button class="btn btn-outlined">取消</button>
+      <button class="btn btn-error" id="deleteBtn3">删除</button>
+    </div>
+  </div>
+</section>
+
+<!-- ========================= Mockup 4: DockEditPreviewModal Improved ========================= -->
+<section class="mockup-section" id="m4">
+  <h2>Mockup 4: 编辑预览模态框改进</h2>
+  <p class="desc">迁移进行中显示加载旋转器且禁用背景点击；迁移完成后显示结果摘要且不再自动关闭，需手动点击关闭。</p>
+
+  <div class="state-toggle">
+    <button data-state="migrating">迁移进行中</button>
+    <button class="active" data-state="done">迁移完成</button>
+  </div>
+
+  <!-- Migrating State -->
+  <div class="dialog-mockup large" id="editMigrating4" style="display:none;">
+    <div class="dialog-title">编辑预览</div>
+    <div class="dialog-content">
+      <div style="display:flex; align-items:center; gap:16px; padding:32px 0; justify-content:center;">
+        <div class="spinner lg"></div>
+        <div>
+          <div style="font-size:16px; font-weight:500;">迁移进行中...</div>
+          <div class="muted" style="font-size:13px; margin-top:4px;">正在移动文件到新路径，请勿关闭窗口</div>
+        </div>
+      </div>
+    </div>
+    <div class="dialog-actions">
+      <button class="btn btn-outlined" disabled>取消</button>
+      <button class="btn btn-contained" disabled>确认</button>
+    </div>
+  </div>
+
+  <!-- Done State -->
+  <div class="dialog-mockup large" id="editDone4">
+    <div class="dialog-title">迁移结果</div>
+    <div class="dialog-content">
+      <div class="result-summary">
+        <div class="result-stat moved">
+          <div class="number">5</div>
+          <div class="label">已移动</div>
+        </div>
+        <div class="result-stat skipped">
+          <div class="number">2</div>
+          <div class="label">已跳过</div>
+        </div>
+        <div class="result-stat failed">
+          <div class="number">0</div>
+          <div class="label">失败</div>
+        </div>
+      </div>
+
+      <div style="font-size:13px; color:var(--md-text-secondary);">
+        <p>根目录: <code class="code-inline">D:\old\path</code> → <code class="code-inline">D:\new\path</code></p>
+        <p style="margin-top:4px;">命名策略: <code class="code-inline">{owner}/{repo}</code> → <code class="code-inline">{owner}/{repo}/{type}</code></p>
+      </div>
+    </div>
+    <div class="dialog-actions">
+      <button class="btn btn-contained">关闭</button>
+    </div>
+  </div>
+</section>
+
+<!-- ========================= Mockup 5: Config Import Confirm Dialog ========================= -->
+<section class="mockup-section" id="m5">
+  <h2>Mockup 5: 配置导入确认对话框</h2>
+  <p class="desc">导入配置前显示确认对话框，提供"导出备份"按钮，用户确认后执行导入。</p>
+
+  <div class="dialog-mockup">
+    <div class="dialog-title">确认导入配置</div>
+    <div class="dialog-content">
+      <div class="alert alert-warning">
+        <div class="alert-icon">⚠</div>
+        <div class="alert-content">
+          即将导入配置，建议先导出当前配置作为备份。
+        </div>
+      </div>
+
+      <p class="muted" style="font-size:13px; line-height:1.6;">
+        导入配置将覆盖当前的渡口、平台令牌、调度设置等所有配置项。此操作不可撤销。<br/><br/>
+        建议在导入前点击"导出备份"按钮，将当前配置保存为 JSON 文件，以便需要时恢复。
+      </p>
+    </div>
+    <div class="dialog-actions">
+      <button class="btn btn-text">取消</button>
+      <button class="btn btn-outlined">导出备份</button>
+      <button class="btn btn-contained">确认导入</button>
+    </div>
+  </div>
+</section>
+
+<!-- ========================= Mockup 6: Path Overlap Indicator ========================= -->
+<section class="mockup-section" id="m6">
+  <h2>Mockup 6: 路径重叠指示器</h2>
+  <p class="desc">相同路径显示蓝色 Info Alert + 命名策略对比；父子路径保持黄色 Warning Alert。点击下方按钮切换。</p>
+
+  <div class="state-toggle">
+    <button class="active" data-state="same">相同路径</button>
+    <button data-state="parent_child">父子路径</button>
+  </div>
+
+  <!-- Same Path State -->
+  <div id="samePath6">
+    <div class="card">
+      <div class="card-header"><h3>渡口列表</h3></div>
+      <div class="card-body">
+        <!-- Dock A -->
+        <div class="dock-item">
+          <div class="dock-item-info">
+            <h4>主仓库</h4>
+            <p>D:\RepoMirror\shared</p>
+            <p>命名策略: <code class="code-inline">{owner}/{repo}/{type}</code></p>
+          </div>
+          <label class="switch"><input type="checkbox" checked><span class="switch-slider"></span></label>
+          <button class="btn btn-text btn-sm">编辑</button>
+          <button class="btn btn-error btn-sm">删除</button>
+        </div>
+
+        <!-- Same Path Alert -->
+        <div class="alert alert-info" style="margin: 12px 0;">
+          <div class="alert-icon">ℹ</div>
+          <div class="alert-content">
+            <strong>渡口「主仓库」和「发布仓库」使用相同的路径</strong>
+            <table class="compare-table">
+              <thead>
+                <tr><th>渡口</th><th>路径</th><th>命名策略</th></tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>主仓库</td>
+                  <td><code class="code-inline">D:\RepoMirror\shared</code></td>
+                  <td><code class="code-inline">{owner}/{repo}/{type}</code></td>
+                </tr>
+                <tr>
+                  <td>发布仓库</td>
+                  <td><code class="code-inline">D:\RepoMirror\shared</code></td>
+                  <td><code class="code-inline">{owner}/{repo}</code></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Dock B -->
+        <div class="dock-item">
+          <div class="dock-item-info">
+            <h4>发布仓库</h4>
+            <p>D:\RepoMirror\shared</p>
+            <p>命名策略: <code class="code-inline">{owner}/{repo}</code></p>
+          </div>
+          <label class="switch"><input type="checkbox" checked><span class="switch-slider"></span></label>
+          <button class="btn btn-text btn-sm">编辑</button>
+          <button class="btn btn-error btn-sm">删除</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Parent/Child Path State -->
+  <div id="parentChild6" style="display:none;">
+    <div class="card">
+      <div class="card-header"><h3>渡口列表</h3></div>
+      <div class="card-body">
+        <div class="dock-item">
+          <div class="dock-item-info">
+            <h4>主仓库</h4>
+            <p>D:\RepoMirror</p>
+            <p>命名策略: <code class="code-inline">{owner}/{repo}/{type}</code></p>
+          </div>
+          <label class="switch"><input type="checkbox" checked><span class="switch-slider"></span></label>
+          <button class="btn btn-text btn-sm">编辑</button>
+          <button class="btn btn-error btn-sm">删除</button>
+        </div>
+
+        <div class="alert alert-warning" style="margin: 12px 0;">
+          <div class="alert-icon">⚠</div>
+          <div class="alert-content">
+            渡口「发布仓库」的路径「D:\RepoMirror\releases」包含于此渡口的路径。文件可能共享。
+          </div>
+        </div>
+
+        <div class="dock-item">
+          <div class="dock-item-info">
+            <h4>发布仓库</h4>
+            <p>D:\RepoMirror\releases</p>
+            <p>命名策略: <code class="code-inline">{owner}/{repo}</code></p>
+          </div>
+          <label class="switch"><input type="checkbox" checked><span class="switch-slider"></span></label>
+          <button class="btn btn-text btn-sm">编辑</button>
+          <button class="btn btn-error btn-sm">删除</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ========================= Mockup 7: ConfirmDeleteModal Localized ========================= -->
+<section class="mockup-section" id="m7">
+  <h2>Mockup 7: 删除确认模态框 — 本地化</h2>
+  <p class="desc">item_type 显示本地化标签（"源" 而非 "repo"）；加载状态使用旋转器而非纯文本。</p>
+
+  <div class="state-toggle">
+    <button class="active" data-state="loaded">已加载</button>
+    <button data-state="loading">加载中</button>
+  </div>
+
+  <div class="dialog-mockup">
+    <div class="dialog-title">删除同步项</div>
+    <div class="dialog-content">
+      <!-- Loading State -->
+      <div id="loading7" style="display:none; padding: 32px 0; text-align:center;">
+        <div class="spinner lg" style="margin: 0 auto 16px;"></div>
+        <div class="muted">加载中...</div>
+      </div>
+
+      <!-- Loaded State -->
+      <div id="loaded7">
+        <div style="margin-bottom:16px;">
+          <div style="font-weight:600; margin-bottom:4px;">
+            源 / main
+          </div>
+          <div class="muted break-all">D:\RepoMirror\main\octocat\hello-world\source</div>
+        </div>
+
+        <div style="background:#f5f5f5; border-radius:4px; padding:12px; margin-bottom:16px;">
+          <div class="muted">无任务记录需要删除。</div>
+        </div>
+
+        <label class="checkbox-row">
+          <span class="checkbox checked"></span>
+          <span class="checkbox-label">同时删除本地文件</span>
+        </label>
+      </div>
+    </div>
+    <div class="dialog-actions">
+      <button class="btn btn-outlined">取消</button>
+      <button class="btn btn-error">删除</button>
+    </div>
+  </div>
+</section>
+
+<script>
+// === Tab Navigation ===
+document.querySelectorAll('.tab-nav button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-nav button').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.mockup-section').forEach(s => s.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById(btn.dataset.tab).classList.add('active');
+  });
+});
+
+// === Mockup 1: Path Status Toggle ===
+const pathStates = {
+  valid: { dot: 'valid', text: '路径有效', cls: 'valid' },
+  invalid: { dot: 'invalid', text: '路径无效', cls: 'invalid' },
+  drive_not_exist: { dot: 'drive-not-exist', text: '驱动器不存在', cls: 'drive-not-exist' },
+  validating: { dot: 'validating', text: '验证中...', cls: 'validating' },
+  non_empty: { dot: 'non-empty', text: '此目录非空。首次同步将进行增量对比。', cls: 'non-empty' },
+};
+
+document.querySelectorAll('#m1 .state-toggle button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#m1 .state-toggle button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const state = pathStates[btn.dataset.state];
+    const container = document.getElementById('pathStatus1');
+    container.innerHTML = `<div class="status-indicator ${state.cls}"><span class="status-dot ${state.cls}"></span>${state.text}</div>`;
+    const nextBtn = document.getElementById('nextBtn1');
+    if (btn.dataset.state === 'invalid' || btn.dataset.state === 'drive_not_exist') {
+      nextBtn.disabled = true;
+    } else {
+      nextBtn.disabled = false;
+    }
+  });
+});
+
+// === Mockup 1: Naming Strategy Preview ===
+document.getElementById('namingInput1').addEventListener('input', function() {
+  const preview = this.value
+    .replace(/\{owner\}/g, 'octocat')
+    .replace(/\{repo\}/g, 'hello-world')
+    .replace(/\{branch\}/g, 'main')
+    .replace(/\{type\}/g, 'source')
+    .replace(/\{host\}/g, 'github.com');
+  document.getElementById('namingPreview1').textContent = preview || '(空)';
+});
+
+// === Mockup 2: State Toggle ===
+const m2States = {
+  normal: {
+    pathStatus: '<div class="status-indicator valid"><span class="status-dot valid"></span>路径有效</div>',
+    naming: '{owner}/{repo}/{type}',
+    warnings: '',
+    btnDisabled: false,
+    showDialog: false,
+  },
+  unknown_var: {
+    pathStatus: '<div class="status-indicator valid"><span class="status-dot valid"></span>路径有效</div>',
+    naming: '{owner}/{repo}/{unknown}',
+    warnings: '<div class="warning-text" style="margin-top:4px;">命名策略包含未知变量: {unknown}</div>',
+    btnDisabled: true,
+    showDialog: false,
+  },
+  separator: {
+    pathStatus: '<div class="status-indicator valid"><span class="status-dot valid"></span>路径有效</div>',
+    naming: '{owner}\\{repo}',
+    warnings: '<div class="warning-text" style="margin-top:4px;">请使用正斜杠（/）作为路径分隔符</div>',
+    btnDisabled: false,
+    showDialog: true,
+  },
+  path_invalid: {
+    pathStatus: '<div class="status-indicator invalid"><span class="status-dot invalid"></span>路径无效</div>',
+    naming: '{owner}/{repo}/{type}',
+    warnings: '',
+    btnDisabled: true,
+    showDialog: false,
+  },
+};
+
+document.querySelectorAll('#m2 .state-toggle button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#m2 .state-toggle button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const state = m2States[btn.dataset.state];
+    document.getElementById('pathStatus2').innerHTML = state.pathStatus;
+    document.getElementById('namingInput2').value = state.naming;
+    document.getElementById('namingWarnings2').innerHTML = state.warnings;
+    document.getElementById('createBtn2').disabled = state.btnDisabled;
+    document.getElementById('namingWarningDialog2').style.display = state.showDialog ? 'block' : 'none';
+    // Update preview
+    const preview = state.naming
+      .replace(/\{owner\}/g, 'octocat')
+      .replace(/\{repo\}/g, 'hello-world')
+      .replace(/\{branch\}/g, 'main')
+      .replace(/\{type\}/g, 'source')
+      .replace(/\{host\}/g, 'github.com');
+    document.getElementById('namingPreview2').textContent = preview || '(空)';
+  });
+});
+
+// === Mockup 2: Live Naming Preview ===
+document.getElementById('namingInput2').addEventListener('input', function() {
+  const preview = this.value
+    .replace(/\{owner\}/g, 'octocat')
+    .replace(/\{repo\}/g, 'hello-world')
+    .replace(/\{branch\}/g, 'main')
+    .replace(/\{type\}/g, 'source')
+    .replace(/\{host\}/g, 'github.com');
+  document.getElementById('namingPreview2').textContent = preview || '(空)';
+});
+
+// === Mockup 3: Delete Modal State Toggle ===
+document.querySelectorAll('#m3 .state-toggle button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#m3 .state-toggle button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    if (btn.dataset.state === 'normal') {
+      document.getElementById('deleteNormal3').style.display = 'block';
+      document.getElementById('deleteError3').style.display = 'none';
+      document.getElementById('deleteBtn3').disabled = false;
+    } else {
+      document.getElementById('deleteNormal3').style.display = 'none';
+      document.getElementById('deleteError3').style.display = 'block';
+      document.getElementById('deleteBtn3').disabled = true;
+    }
+  });
+});
+
+// === Mockup 4: Edit Preview State Toggle ===
+document.querySelectorAll('#m4 .state-toggle button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#m4 .state-toggle button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    if (btn.dataset.state === 'migrating') {
+      document.getElementById('editMigrating4').style.display = 'block';
+      document.getElementById('editDone4').style.display = 'none';
+    } else {
+      document.getElementById('editMigrating4').style.display = 'none';
+      document.getElementById('editDone4').style.display = 'block';
+    }
+  });
+});
+
+// === Mockup 6: Path Overlap State Toggle ===
+document.querySelectorAll('#m6 .state-toggle button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#m6 .state-toggle button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    if (btn.dataset.state === 'same') {
+      document.getElementById('samePath6').style.display = 'block';
+      document.getElementById('parentChild6').style.display = 'none';
+    } else {
+      document.getElementById('samePath6').style.display = 'none';
+      document.getElementById('parentChild6').style.display = 'block';
+    }
+  });
+});
+
+// === Mockup 7: Loading State Toggle ===
+document.querySelectorAll('#m7 .state-toggle button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#m7 .state-toggle button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    if (btn.dataset.state === 'loaded') {
+      document.getElementById('loaded7').style.display = 'block';
+      document.getElementById('loading7').style.display = 'none';
+    } else {
+      document.getElementById('loaded7').style.display = 'none';
+      document.getElementById('loading7').style.display = 'block';
+    }
+  });
+});
+</script>
+</body>
+</html>

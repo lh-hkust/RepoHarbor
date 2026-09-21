@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>A10 — Two-Step Add Sync Item Flow</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: #f5f5f5;
+    color: rgba(0, 0, 0, 0.87);
+    padding: 32px;
+  }
+  .container { max-width: 900px; margin: 0 auto; }
+  h1 { font-size: 20px; font-weight: 500; margin-bottom: 8px; color: #1976d2; }
+  .subtitle { font-size: 14px; color: rgba(0,0,0,0.6); margin-bottom: 24px; }
+
+  /* Dialog/Modal */
+  .modal-overlay {
+    background: rgba(0,0,0,0.5);
+    border-radius: 8px;
+    padding: 24px;
+    margin-bottom: 16px;
+  }
+  .modal {
+    background: #fff;
+    border-radius: 8px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+    max-width: 560px;
+    margin: 0 auto;
+    overflow: hidden;
+  }
+  .modal-title {
+    font-size: 18px;
+    font-weight: 500;
+    padding: 16px 24px;
+    border-bottom: 1px solid #e0e0e0;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .modal-content { padding: 24px; }
+  .modal-actions {
+    padding: 8px 24px 16px;
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  /* Stepper */
+  .stepper {
+    display: flex;
+    align-items: center;
+    padding: 0 24px 16px;
+    border-bottom: 1px solid #e0e0e0;
+  }
+  .step {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: rgba(0,0,0,0.6);
+  }
+  .step.active { color: #1976d2; font-weight: 500; }
+  .step.completed { color: #4caf50; }
+  .step-circle {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: 500;
+    background: rgba(0,0,0,0.12);
+    color: rgba(0,0,0,0.6);
+  }
+  .step.active .step-circle { background: #1976d2; color: #fff; }
+  .step.completed .step-circle { background: #4caf50; color: #fff; }
+  .step-connector {
+    flex: 1;
+    height: 1px;
+    background: #e0e0e0;
+    margin: 0 12px;
+  }
+
+  /* Repo list */
+  .repo-search {
+    width: 100%;
+    padding: 10px 14px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    font-size: 14px;
+    margin-bottom: 16px;
+    font-family: inherit;
+  }
+  .repo-search:focus { outline: none; border-color: #1976d2; border-width: 2px; }
+
+  .repo-list {
+    max-height: 280px;
+    overflow-y: auto;
+    border: 1px solid #e0e0e0;
+    border-radius: 4px;
+  }
+  .repo-item {
+    display: flex;
+    align-items: center;
+    padding: 12px 16px;
+    cursor: pointer;
+    border-bottom: 1px solid #f0f0f0;
+    transition: background 0.15s;
+  }
+  .repo-item:last-child { border-bottom: none; }
+  .repo-item:hover { background: rgba(25, 118, 210, 0.04); }
+  .repo-item.selected { background: rgba(25, 118, 210, 0.08); }
+  .repo-radio {
+    width: 20px;
+    height: 20px;
+    border: 2px solid #bbb;
+    border-radius: 50%;
+    margin-right: 12px;
+    flex-shrink: 0;
+    position: relative;
+    transition: all 0.2s;
+  }
+  .repo-item.selected .repo-radio {
+    border-color: #1976d2;
+  }
+  .repo-item.selected .repo-radio::after {
+    content: '';
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    background: #1976d2;
+  }
+  .repo-info { flex: 1; }
+  .repo-name { font-size: 14px; font-weight: 500; }
+  .repo-meta { font-size: 12px; color: rgba(0,0,0,0.54); margin-top: 2px; }
+  .repo-chip {
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 10px;
+    background: rgba(0,0,0,0.08);
+    color: rgba(0,0,0,0.6);
+  }
+
+  /* Config form */
+  .form-row { margin-bottom: 16px; }
+  .form-label {
+    display: block;
+    font-size: 13px;
+    color: rgba(0,0,0,0.6);
+    margin-bottom: 4px;
+  }
+  .form-input, .form-select {
+    width: 100%;
+    padding: 10px 14px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    font-size: 14px;
+    font-family: inherit;
+    background: #fff;
+  }
+  .form-input:focus, .form-select:focus { outline: none; border-color: #1976d2; border-width: 2px; }
+
+  /* Buttons */
+  .btn {
+    padding: 8px 20px;
+    border: none;
+    border-radius: 4px;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.2s;
+  }
+  .btn-contained { background: #1976d2; color: #fff; }
+  .btn-contained:hover { background: #1565c0; box-shadow: 0 2px 4px rgba(0,0,0,0.2); }
+  .btn-outlined { background: transparent; border: 1px solid #1976d2; color: #1976d2; }
+  .btn-outlined:hover { background: rgba(25, 118, 210, 0.04); }
+  .btn-text { background: transparent; color: #1976d2; }
+  .btn-text:hover { background: rgba(25, 118, 210, 0.04); }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  /* Empty state */
+  .empty-state {
+    text-align: center;
+    padding: 40px 24px;
+  }
+  .empty-icon {
+    width: 64px; height: 64px;
+    margin: 0 auto 16px;
+    border-radius: 50%;
+    background: rgba(0,0,0,0.06);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .empty-icon svg { width: 32px; height: 32px; color: rgba(0,0,0,0.3); }
+  .empty-title { font-size: 16px; font-weight: 500; margin-bottom: 8px; }
+  .empty-hint { font-size: 14px; color: rgba(0,0,0,0.54); margin-bottom: 20px; }
+
+  /* Selected repo preview */
+  .selected-repo-preview {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    background: rgba(25, 118, 210, 0.06);
+    border-radius: 4px;
+    margin-bottom: 16px;
+    font-size: 13px;
+  }
+  .selected-repo-preview .repo-chip { background: #1976d2; color: #fff; }
+
+  .flow-label {
+    text-align: center;
+    font-size: 12px;
+    font-weight: 500;
+    color: rgba(0,0,0,0.4);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin: 24px 0 12px;
+  }
+  .arrow-down {
+    text-align: center;
+    font-size: 24px;
+    color: rgba(0,0,0,0.3);
+    margin: 8px 0;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>A10 — Two-Step Add Sync Item Flow</h1>
+  <p class="subtitle">Step 1: Select repo → Step 2: Configure sync item. Empty state when dock has no repos.</p>
+
+  <!-- Step 1: Repo Selection -->
+  <div class="flow-label">Step 1 — Repo Selection</div>
+  <div class="modal-overlay">
+    <div class="modal">
+      <div class="stepper">
+        <div class="step active">
+          <div class="step-circle">1</div>
+          <span>Select Repository</span>
+        </div>
+        <div class="step-connector"></div>
+        <div class="step">
+          <div class="step-circle">2</div>
+          <span>Configure</span>
+        </div>
+      </div>
+      <div class="modal-title">Select a Repository</div>
+      <div class="modal-content">
+        <input class="repo-search" placeholder="Search repositories..." oninput="filterRepos(this.value)">
+        <div class="repo-list" id="repoList">
+          <div class="repo-item" onclick="selectRepo(this, 'alpha')">
+            <div class="repo-radio"></div>
+            <div class="repo-info">
+              <div class="repo-name">project-alpha</div>
+              <div class="repo-meta">octocat · GitHub · 2.5 GB</div>
+            </div>
+            <span class="repo-chip">3 sync items</span>
+          </div>
+          <div class="repo-item" onclick="selectRepo(this, 'beta')">
+            <div class="repo-radio"></div>
+            <div class="repo-info">
+              <div class="repo-name">project-beta</div>
+              <div class="repo-meta">octocat · GitHub · 8.3 GB</div>
+            </div>
+            <span class="repo-chip">5 sync items</span>
+          </div>
+          <div class="repo-item" onclick="selectRepo(this, 'gamma')">
+            <div class="repo-radio"></div>
+            <div class="repo-info">
+              <div class="repo-name">service-gamma</div>
+              <div class="repo-meta">team-lead · Gitea · 1.1 GB</div>
+            </div>
+            <span class="repo-chip">No sync items</span>
+          </div>
+          <div class="repo-item" onclick="selectRepo(this, 'delta')">
+            <div class="repo-radio"></div>
+            <div class="repo-info">
+              <div class="repo-name">data-pipeline-delta</div>
+              <div class="repo-meta">data-team · GitLab · 15.2 GB</div>
+            </div>
+            <span class="repo-chip">8 sync items</span>
+          </div>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn-text" onclick="alert('Cancelled')">Cancel</button>
+        <button class="btn btn-contained" id="nextBtn" disabled onclick="alert('Proceeding to Step 2')">Next</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="arrow-down">↓</div>
+
+  <!-- Step 2: Configuration -->
+  <div class="flow-label">Step 2 — Configure Sync Item</div>
+  <div class="modal-overlay">
+    <div class="modal">
+      <div class="stepper">
+        <div class="step completed">
+          <div class="step-circle">✓</div>
+          <span>Select Repository</span>
+        </div>
+        <div class="step-connector"></div>
+        <div class="step active">
+          <div class="step-circle">2</div>
+          <span>Configure</span>
+        </div>
+      </div>
+      <div class="modal-title">Configure Sync Item</div>
+      <div class="modal-content">
+        <div class="selected-repo-preview">
+          <span class="repo-chip">GitHub</span>
+          <span style="font-weight: 500;">project-alpha</span>
+          <span style="color: rgba(0,0,0,0.54);">/ octocat</span>
+          <button class="btn btn-text" style="margin-left: auto; padding: 2px 8px; font-size: 12px;" onclick="alert('Back to Step 1')">Change</button>
+        </div>
+
+        <div class="form-row">
+          <label class="form-label">Branch / Tag</label>
+          <input class="form-input" value="main" placeholder="Enter branch or tag">
+        </div>
+        <div class="form-row">
+          <label class="form-label">Sync Frequency</label>
+          <select class="form-select">
+            <option>Every 15 minutes</option>
+            <option selected>Every hour</option>
+            <option>Every 6 hours</option>
+            <option>Daily</option>
+            <option>Manual only</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label class="form-label">Priority</label>
+          <select class="form-select">
+            <option>Normal</option>
+            <option>High (P1)</option>
+            <option>Medium (P2)</option>
+            <option selected>Normal (P3)</option>
+            <option>Low (P4)</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label class="form-label">Proxy (optional)</label>
+          <input class="form-input" placeholder="http://proxy.example.com:8080">
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn-text" onclick="alert('Back to Step 1')">Back</button>
+        <button class="btn btn-contained" onclick="alert('Sync item created!')">Create Sync Item</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Empty State: No Repos -->
+  <div class="flow-label">Empty State — Dock Has No Repos</div>
+  <div class="modal-overlay">
+    <div class="modal">
+      <div class="modal-title">Select a Repository</div>
+      <div class="modal-content">
+        <div class="empty-state">
+          <div class="empty-icon">
+            <svg viewBox="0 0 24 24" fill="currentColor">
+              <path d="M14 10H2v2h12v-2zm0-4H2v2h12V6zm4 8.99c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm0-6c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zM2 16h12v-2H2v2z"/>
+            </svg>
+          </div>
+          <div class="empty-title">No repositories in this dock</div>
+          <div class="empty-hint">Add repositories to this dock first, then create sync items.</div>
+          <button class="btn btn-contained" onclick="alert('Navigate to Repository view')">Go to Repository View</button>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn-text" onclick="alert('Cancelled')">Cancel</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+function selectRepo(el, name) {
+  document.querySelectorAll('.repo-item').forEach(item => item.classList.remove('selected'));
+  el.classList.add('selected');
+  document.getElementById('nextBtn').disabled = false;
+}
+function filterRepos(query) {
+  const items = document.querySelectorAll('.repo-item');
+  items.forEach(item => {
+    const name = item.querySelector('.repo-name').textContent.toLowerCase();
+    item.style.display = name.includes(query.toLowerCase()) ? '' : 'none';
+  });
+}
+</script>
+</body>
+</html>

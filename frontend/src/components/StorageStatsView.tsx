@@ -31,6 +31,7 @@ import type {
   StorageAnalysisDockRepoItem, SyncItem,
 } from '../domain';
 import type { TranslationKey } from '../i18n';
+import { logger } from '../utils/logger';
 
 type Tab = 'overview' | 'trend';
 
@@ -218,7 +219,8 @@ function OverviewTab({
     try {
       const data = await api.getStorageTopRepos(100);
       setPlatformRepos(data.filter((r: StorageTopRepoItem) => r.platform === platform));
-    } catch {
+    } catch (e) {
+      logger.error('storage stats: platform repos fetch failed:', e);
       setPlatformRepos([]);
     } finally {
       setReposLoading(false);
@@ -696,7 +698,8 @@ function TrendTab({
       const data = await api.getStorageTrend(days, dockId);
       setTrendData(data);
       onTrendSuccess();
-    } catch {
+    } catch (e) {
+      logger.error('storage stats: trend fetch failed:', e);
       setTrendData([]);
     } finally {
       setLoading(false);
@@ -1065,7 +1068,8 @@ function DockDrillDown({
         } else {
           setRepos([]);
         }
-      } catch {
+      } catch (e) {
+        logger.error('storage stats: dock drill-down fetch failed:', e);
         setRepos([]);
       } finally {
         setLoading(false);
@@ -1168,7 +1172,7 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
     try {
       const [s, d] = await Promise.all([
         api.getStorageStats(),
-        api.getDiskUsage().catch(() => null),
+        api.getDiskUsage().catch((e: unknown) => { logger.warn('storage stats: disk usage fetch failed:', e); return null; }),
       ]);
       setStats(s);
       setDiskUsage(d);
@@ -1203,6 +1207,13 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
       setTrendError(e instanceof Error ? e.message : String(e));
     }
   }, []);
+
+  useEffect(() => {
+    fetchOverviewData();
+    fetchTrend();
+    api.getStorageByPlatform().then(setPrefetchedPlatform).catch((e) => { logger.error('storage stats: platform prefetch failed:', e); });
+    api.getStorageTopRepos(20).then(setPrefetchedTopRepos).catch((e) => { logger.error('storage stats: top repos prefetch failed:', e); });
+  }, [fetchOverviewData, fetchTrend]);
 
   const fetchPlatform = useCallback(async () => {
     try {
@@ -1280,6 +1291,7 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
       if (e instanceof ApiRequestError && e.status === 409) {
         onToast?.({ message: t('storageScanAlreadyInProgress'), type: 'info' });
       } else {
+        logger.error('storage stats: snapshot failed:', e);
         onToast?.({ message: t('storageSnapshotFailed'), type: 'error' });
         setScanInProgress(false);
       }

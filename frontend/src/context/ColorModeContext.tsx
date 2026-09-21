@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from 'react';
 import type { ColorMode, FontSize } from '../theme/index';
 import { api } from '../api';
+import { logger } from '../utils/logger';
 
 interface CustomColors {
   primary: string;
@@ -104,7 +105,7 @@ export function ColorModeProvider({ children }: { children: ReactNode }) {
         applyCustomThemeColors(colors);
       }
       setFontSizeState(normalizeFontSize(s.font_size));
-    }).catch((e) => { console.error('settings load failed:', e); });
+    }).catch((e) => { logger.warn('color mode: settings load failed:', e); });
   }, []);
 
   const setColorMode = useCallback((mode: ColorMode) => {
@@ -113,7 +114,7 @@ export function ColorModeProvider({ children }: { children: ReactNode }) {
 
   const setFontSize = useCallback((size: FontSize) => {
     setFontSizeState(size);
-    api.updateSettings({ font_size: size }).catch(console.error);
+    api.updateSettings({ font_size: size }).catch((e: unknown) => logger.warn('color mode: font size update failed:', e));
   }, []);
 
   const setCustomColors = useCallback((colors: CustomColors) => {
@@ -130,7 +131,7 @@ export function ColorModeProvider({ children }: { children: ReactNode }) {
   const toggleColorMode = useCallback(() => {
     setColorModeState((prev) => {
       const next = prev === 'dark' ? 'light' : 'dark';
-      api.updateSettings({ theme: next }).catch(console.error);
+      api.updateSettings({ theme: next }).catch((e: unknown) => logger.warn('color mode: theme update failed:', e));
       removeCustomThemeColors();
       setCustomColorsState(null);
       return next;
