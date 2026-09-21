@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Box, Typography, Button, IconButton, Chip, Dialog, DialogTitle, DialogContent, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Drawer, Tabs, Tab, CircularProgress, FormControl, InputLabel, Select, MenuItem, TextField, Divider } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
+import AddOutlined from '@mui/icons-material/AddOutlined';
 import { useConfig } from '../context/ConfigContext';
 import { useNotifications } from '../context/NotificationContext';
 import { api } from '../api';
@@ -20,6 +21,32 @@ import { EmptyState } from './shared';
 import { InteractiveUrl } from './InteractiveUrl';
 import { formatSize } from '../utils/format';
 import { useSyncItemOperations } from '../hooks/useSyncItemOperations';
+import { logger } from '../utils/logger';
+
+function parseFrequencyDuration(freq: string): number | null {
+  const trimmed = freq.trim();
+  if (!trimmed) return null;
+  let totalMs = 0;
+  let remaining = trimmed;
+  while (remaining) {
+    const digitMatch = remaining.match(/^\d+/);
+    if (!digitMatch) return null;
+    const value = parseInt(digitMatch[0], 10);
+    if (value <= 0) return null;
+    remaining = remaining.slice(digitMatch[0].length);
+    const unitMatch = remaining.match(/^[a-zA-Z]+/);
+    if (!unitMatch) return null;
+    const unit = unitMatch[0];
+    remaining = remaining.slice(unit.length);
+    switch (unit) {
+      case 'd': totalMs += value * 86400000; break;
+      case 'h': totalMs += value * 3600000; break;
+      case 'm': totalMs += value * 60000; break;
+      default: return null;
+    }
+  }
+  return totalMs > 0 ? totalMs : null;
+}
 
 export function RepositoryView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void }) {
   const { t, repositories, syncItems, selectedRepo, setSelectedRepo, selectedSyncItem, setSelectedSyncItem, refreshSyncItems, refreshAllSyncItems, refreshRepositories, updateSyncItemState, docks } = useConfig();
@@ -132,8 +159,11 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
       .then(res => {
         if (!cancelled) setTaskHistory(res.tasks);
       })
-      .catch(() => {
-        if (!cancelled) setTaskHistory([]);
+      .catch((e: unknown) => {
+        if (!cancelled) {
+          logger.error('repository: task history fetch failed:', e);
+          setTaskHistory([]);
+        }
       })
       .finally(() => {
         if (!cancelled) setTasksLoading(false);
@@ -142,8 +172,11 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
       .then(detail => {
         if (!cancelled) setRepoDetail(detail);
       })
-      .catch(() => {
-        if (!cancelled) setRepoDetail(null);
+      .catch((e: unknown) => {
+        if (!cancelled) {
+          logger.error('repository: repo detail fetch failed:', e);
+          setRepoDetail(null);
+        }
       });
     return () => { cancelled = true; };
   }, [selectedRepo]);
@@ -424,13 +457,6 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
     }
   };
 
-  const handleDragStart = (e: React.DragEvent, repoId: string) => {
-    e.dataTransfer.setData('text/repo-id', repoId);
-    e.dataTransfer.effectAllowed = 'move';
-  };
-
-  const handleDragEnd = () => {};
-
   const getHasActiveTasks = (repoId: string) => {
     const repo = repositories.find(r => r.id === repoId);
     return repo?.has_active_tasks ?? false;
@@ -439,10 +465,6 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
   const getIsPaused = (repoId: string) => {
     const repo = repositories.find(r => r.id === repoId);
     return repo?.all_paused ?? false;
-  };
-
-  const handleRowDragStart = (repoId: string) => (e: React.DragEvent<HTMLTableRowElement>) => {
-    handleDragStart(e, repoId);
   };
 
   return (
@@ -465,8 +487,12 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
           onAction={handleAction}
           getHasActiveTasks={getHasActiveTasks}
           getIsPaused={getIsPaused}
-          onDragStart={handleRowDragStart}
-          onDragEnd={handleDragEnd}
+selectedRepoIds={[]}
+          onSelectRepo={() => {}}
+          onSelectAllRepos={() => {}}
+          sizeRangeFilter="all"
+          onSizeRangeChange={() => {}}
+          draggable
         />
 
         <Drawer
@@ -495,7 +521,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                   </Box>
                 </Box>
                 <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-                  <Button size="small" variant="outlined" onClick={() => setShowAddSyncItem(true)}>+ {t('addSyncItem')}</Button>
+                  <Button size="small" variant="outlined" startIcon={<AddOutlined />} onClick={() => setShowAddSyncItem(true)}>{t('addSyncItem')}</Button>
                   <IconButton size="small" onClick={handleCloseDrawer} aria-label={t('close')}><CloseIcon /></IconButton>
                 </Box>
               </Box>
@@ -663,6 +689,33 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                                 {t('lastSyncedLabel')} {new Date(lastSynced).toLocaleString()}
                               </Typography>
                             )}
+                            {lastSynced && freq && freq !== 'manual' && (() => {
+                              const last = new Date(lastSynced);
+                              const next = new Date(last);
+                              let parsed = false;
+                              if (freq === 'hourly') {
+                                next.setHours(next.getHours() + 1);
+                                parsed = true;
+                              } else if (freq === 'daily' || freq.startsWith('daily:')) {
+                                next.setDate(next.getDate() + 1);
+                                parsed = true;
+                              } else if (freq === 'weekly' || freq.startsWith('weekly:')) {
+                                next.setDate(next.getDate() + 7);
+                                parsed = true;
+                              } else {
+                                const duration = parseFrequencyDuration(freq);
+                                if (duration) {
+                                  next.setTime(next.getTime() + duration);
+                                  parsed = true;
+                                }
+                              }
+                              if (!parsed) return null;
+                              return (
+                                <Typography variant="body2" color="text.secondary">
+                                  {t('nextRun')} {next.toLocaleString()}
+                                </Typography>
+                              );
+                            })()}
                           </Box>
                         );
                       })()}

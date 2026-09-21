@@ -250,6 +250,7 @@ impl InMemoryTaskManager {
         }
     }
 
+    #[tracing::instrument(skip(self, worker_kind), fields(item_id = %item_id))]
     async fn submit_task(
         &self,
         item_id: String,
@@ -309,7 +310,7 @@ impl InMemoryTaskManager {
                     tracing::warn!(
                         error = %e,
                         task_id = %task.id,
-                        "Failed to cancel task in DB during duplicate submit"
+                        "task_manager: failed to cancel task in db during duplicate submit"
                     );
                 }
                 return Err(TaskError::AlreadyRunning(item_id));
@@ -331,7 +332,11 @@ impl InMemoryTaskManager {
 
         let tm_ref = self.clone_for_spawn();
         let tid = task.id.clone();
-        tokio::spawn(async move {
+        let tid_for_panic = task.id.clone();
+        let iid_for_panic = item_id.clone();
+        let task_repo_for_panic = self.task_repo.clone();
+        let running_for_panic = self.running.clone();
+        let join_handle = tokio::spawn(async move {
             struct CleanupGuard {
                 tm_ref: InMemoryTaskManagerRef,
                 task_id: String,
@@ -373,6 +378,31 @@ impl InMemoryTaskManager {
                         )
                         .await;
                 }
+            }
+        });
+        tokio::spawn(async move {
+            if let Err(panic) = join_handle.await {
+                tracing::error!(
+                    task_id = %tid_for_panic,
+                    item_id = %iid_for_panic,
+                    panic = %panic,
+                    "task_manager: worker task panicked"
+                );
+                let task_db: &dyn SyncTaskRepository = &*task_repo_for_panic;
+                let _ = task_db
+                    .update_task_status(
+                        &tid_for_panic,
+                        "failed",
+                        Some(&chrono::Utc::now().to_rfc3339()),
+                        None,
+                        None,
+                        None,
+                        Some(&format!("panic: {:?}", panic)),
+                        Some("panic"),
+                        None,
+                    )
+                    .await;
+                running_for_panic.lock().await.remove(&tid_for_panic);
             }
         });
 
@@ -434,7 +464,7 @@ impl TaskManager for InMemoryTaskManager {
             tracing::warn!(
                 error = %e,
                 task_id = %task_id,
-                "Failed to set cancel requested in DB"
+                "task_manager: failed to set cancel requested in db"
             );
         }
         cancel_token.cancel();
@@ -512,10 +542,10 @@ impl InMemoryTaskManagerRef {
             )
             .await
         {
-            tracing::warn!(error = %e, task_id = %task_id, "Failed to set task status to running");
+            tracing::warn!(error = %e, task_id = %task_id, "task_manager: failed to set task status to running");
         }
         if let Err(e) = item_db.update_current_state(item_id, "syncing").await {
-            tracing::warn!(error = %e, item_id = %item_id, "Failed to set item state to syncing");
+            tracing::warn!(error = %e, item_id = %item_id, "task_manager: failed to set item state to syncing");
         }
     }
 
@@ -546,10 +576,10 @@ impl InMemoryTaskManagerRef {
             )
             .await
         {
-            tracing::warn!(error = %e, task_id = %task_id, "Failed to update task status to cancelled");
+            tracing::warn!(error = %e, task_id = %task_id, "task_manager: failed to update task status to cancelled");
         }
         if let Err(e) = item_db.update_current_state(item_id, "idle").await {
-            tracing::warn!(error = %e, item_id = %item_id, "Failed to set item state to idle");
+            tracing::warn!(error = %e, item_id = %item_id, "task_manager: failed to set item state to idle after cancellation");
         }
         let _ = self.progress_tx.send(TaskEvent::TaskCompleted {
             task_id: task_id.to_string(),
@@ -593,16 +623,16 @@ impl InMemoryTaskManagerRef {
             )
             .await
         {
-            tracing::warn!(error = %e, task_id = %task_id, "Failed to update task status to failed");
+            tracing::warn!(error = %e, task_id = %task_id, "task_manager: failed to update task status to failed");
         }
         if let Err(e) = item_db
             .update_status(item_id, "failed", None, storage_size)
             .await
         {
-            tracing::warn!(error = %e, item_id = %item_id, "Failed to update item status to failed");
+            tracing::warn!(error = %e, item_id = %item_id, "task_manager: failed to update item status to failed");
         }
         if let Err(e) = item_db.update_current_state(item_id, "error").await {
-            tracing::warn!(error = %e, item_id = %item_id, "Failed to set item state to error");
+            tracing::warn!(error = %e, item_id = %item_id, "task_manager: failed to set item state to error");
         }
         let _ = self.progress_tx.send(TaskEvent::TaskCompleted {
             task_id: task_id.to_string(),
@@ -621,20 +651,48 @@ impl InMemoryTaskManagerRef {
 
     async fn calculate_failed_storage_size(&self, item_id: &str) -> Option<i64> {
         let item_db: &dyn SyncItemRepository = &*self.item_repo;
-        let item = item_db.get(item_id).await.ok().flatten()?;
+        let item = match item_db.get(item_id).await {
+            Ok(Some(item)) => item,
+            Ok(None) => return None,
+            Err(e) => {
+                tracing::warn!(error = %e, item_id = %item_id, "task_manager: failed to fetch item for storage size calculation");
+                return None;
+            }
+        };
         let dock_db: &dyn DockRepository = &*self.dock_repo;
         let repo_db: &dyn GitRepoRepository = &*self.git_repo;
-        let dock = dock_db.get(&item.dock_id).await.ok().flatten()?;
-        let repo = repo_db.get(&item.repo_id).await.ok().flatten()?;
+        let dock = match dock_db.get(&item.dock_id).await {
+            Ok(Some(d)) => d,
+            Ok(None) => return None,
+            Err(e) => {
+                tracing::warn!(error = %e, item_id = %item_id, dock_id = %item.dock_id, "task_manager: failed to fetch dock for storage size calculation");
+                return None;
+            }
+        };
+        let repo = match repo_db.get(&item.repo_id).await {
+            Ok(Some(r)) => r,
+            Ok(None) => return None,
+            Err(e) => {
+                tracing::warn!(error = %e, item_id = %item_id, "task_manager: failed to fetch repo for storage size calculation");
+                return None;
+            }
+        };
         let dest = crate::paths::resolve_dest_path(&dock, &repo, &item);
-        let (_, size, _) = tokio::task::spawn_blocking(move || {
+        let (_, size) = match tokio::task::spawn_blocking(move || {
             crate::paths::count_files_and_size_unbounded(&dest)
         })
         .await
-        .unwrap_or((0, 0, 0));
+        {
+            Ok(result) => result,
+            Err(e) => {
+                tracing::warn!(error = %e, item_id = %item_id, "task_manager: spawn_blocking panicked during storage size calculation");
+                (0, 0)
+            }
+        };
         Some(size as i64)
     }
 
+    #[tracing::instrument(skip(self, cancel_token), fields(task_id = %task_id, item_id = %item_id))]
     async fn run_sync_worker(
         &self,
         task_id: String,
@@ -643,6 +701,7 @@ impl InMemoryTaskManagerRef {
     ) {
         let _permit = self.semaphore.acquire().await;
         self.set_running_status(&task_id, &item_id).await;
+        tracing::info!(task_id = %task_id, item_id = %item_id, "task_manager: sync worker started");
 
         let started_at = self.get_started_at(&task_id).await;
         let result = self
@@ -654,6 +713,7 @@ impl InMemoryTaskManagerRef {
 
         match &result {
             Ok(sync_result) => {
+                tracing::info!(task_id = %task_id, item_id = %item_id, duration_secs = duration, "task_manager: sync completed");
                 let task_db: &dyn SyncTaskRepository = &*self.task_repo;
                 let item_db: &dyn SyncItemRepository = &*self.item_repo;
                 if let Err(e) = task_db
@@ -670,10 +730,10 @@ impl InMemoryTaskManagerRef {
                     )
                     .await
                 {
-                    tracing::warn!(error = %e, task_id = %task_id, "Failed to update task status to success");
+                    tracing::warn!(error = %e, task_id = %task_id, "task_manager: failed to update task status after git sync");
                 }
                 if let Err(e) = item_db.update_current_state(&item_id, "idle").await {
-                    tracing::warn!(error = %e, item_id = %item_id, "Failed to set item state to idle");
+                    tracing::warn!(error = %e, item_id = %item_id, "task_manager: failed to set item state to idle after git sync");
                 }
                 let _ = self.progress_tx.send(TaskEvent::TaskCompleted {
                     task_id: task_id.clone(),
@@ -690,10 +750,12 @@ impl InMemoryTaskManagerRef {
                 });
             }
             Err(_) if is_cancelled => {
+                tracing::info!(task_id = %task_id, item_id = %item_id, duration_secs = duration, "task_manager: sync cancelled");
                 self.handle_cancelled_result(&task_id, &item_id, duration)
                     .await;
             }
             Err(e) => {
+                tracing::error!(task_id = %task_id, item_id = %item_id, duration_secs = duration, error = %e, "task_manager: sync failed");
                 let storage_size = self.calculate_failed_storage_size(&item_id).await;
                 self.handle_failed_result(&task_id, &item_id, e, duration, storage_size)
                     .await;
@@ -702,6 +764,7 @@ impl InMemoryTaskManagerRef {
         self.running.lock().await.remove(&task_id);
     }
 
+    #[tracing::instrument(skip(self, cancel_token), fields(task_id = %task_id, item_id = %item_id))]
     async fn execute_sync_phases(
         &self,
         task_id: &str,
@@ -712,21 +775,30 @@ impl InMemoryTaskManagerRef {
         let item = item_db
             .get(item_id)
             .await
-            .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("db: {}", e)))?
+            .map_err(|e| {
+                tracing::warn!(task_id = %task_id, item_id = %item_id, error = %e, "task_manager: db operation failed fetching item");
+                crate::error::SyncError::Other(anyhow::anyhow!("db: {}", e))
+            })?
             .ok_or_else(|| crate::error::SyncError::Other(anyhow::anyhow!("item not found")))?;
 
         let repo_db: &dyn GitRepoRepository = &*self.git_repo;
         let repo = repo_db
             .get(&item.repo_id)
             .await
-            .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("db: {}", e)))?
+            .map_err(|e| {
+                tracing::warn!(task_id = %task_id, item_id = %item_id, error = %e, "task_manager: db operation failed fetching repo");
+                crate::error::SyncError::Other(anyhow::anyhow!("db: {}", e))
+            })?
             .ok_or_else(|| crate::error::SyncError::Other(anyhow::anyhow!("repo not found")))?;
 
         let dock_db: &dyn DockRepository = &*self.dock_repo;
         let dock = dock_db
             .get(&item.dock_id)
             .await
-            .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("db: {}", e)))?
+            .map_err(|e| {
+                tracing::warn!(task_id = %task_id, item_id = %item_id, error = %e, "task_manager: db operation failed fetching dock");
+                crate::error::SyncError::Other(anyhow::anyhow!("db: {}", e))
+            })?
             .ok_or_else(|| crate::error::SyncError::Other(anyhow::anyhow!("dock not found")))?;
 
         let default_proxy = self
@@ -744,7 +816,7 @@ impl InMemoryTaskManagerRef {
             DirtyCleanupAction::KeepDirtyWarn => {
                 tracing::warn!(
                     item_id = %item.id,
-                    "dirty item needs cleanup, but non-mirror mode does not auto-delete"
+                    "task_manager: dirty item needs cleanup, but non-mirror mode does not auto-delete"
                 );
             }
             DirtyCleanupAction::DeletePath => {
@@ -758,7 +830,7 @@ impl InMemoryTaskManagerRef {
                             tracing::error!(
                                 item_id = %item_id,
                                 error = %e,
-                                "failed to clear dirty flag after cleanup"
+                                "task_manager: failed to clear dirty flag after cleanup"
                             );
                         }
                     }
@@ -766,14 +838,14 @@ impl InMemoryTaskManagerRef {
                         tracing::error!(
                             item_id = %item_id,
                             error = %e,
-                            "dirty cleanup failed, keeping dirty flag"
+                            "task_manager: dirty cleanup failed, keeping dirty flag"
                         );
                     }
                     Err(e) => {
                         tracing::error!(
                             item_id = %item_id,
                             error = %e,
-                            "dirty cleanup task panicked, keeping dirty flag"
+                            "task_manager: dirty cleanup task panicked, keeping dirty flag"
                         );
                     }
                 }
@@ -792,7 +864,10 @@ impl InMemoryTaskManagerRef {
             .platform_token_repo
             .get_token(&repo.platform)
             .await
-            .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("token fetch: {}", e)))?;
+            .map_err(|e| {
+                tracing::warn!(task_id = %task_id, item_id = %item_id, error = %e, "task_manager: token fetch failed");
+                crate::error::SyncError::Other(anyhow::anyhow!("token fetch: {}", e))
+            })?;
 
         let mut last_activity_at: Option<String> = None;
         if repo.platform == "github" {
@@ -829,15 +904,16 @@ impl InMemoryTaskManagerRef {
                     )?;
                 }
                 Err(crate::error::SyncError::ApiRateLimit { .. }) => {
-                    tracing::warn!(item_id = %item.id, "GitHub API rate limited, skipping clone disk space check");
+                    tracing::warn!(item_id = %item.id, "task_manager: github api rate limited, skipping clone disk space check");
                 }
                 Err(e) => {
-                    tracing::warn!(item_id = %item.id, error = %e, "Failed to fetch repo size, skipping clone disk space check");
+                    tracing::warn!(item_id = %item.id, error = %e, "task_manager: failed to fetch repo size, skipping clone disk space check");
                 }
             }
         }
 
         // Phase 1: Clone
+        tracing::debug!(task_id = %task_id, item_id = %item_id, phase = "clone", "task_manager: entering clone phase");
         let _ = self.progress_tx.send(TaskEvent::PhaseChange {
             task_id: task_id.to_string(),
             phase: "clone".to_string(),
@@ -872,7 +948,10 @@ impl InMemoryTaskManagerRef {
             )
         })
         .await
-        .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("spawn_blocking: {}", e)))??;
+        .map_err(|e| {
+                tracing::warn!(task_id = %task_id, item_id = %item_id, error = %e, "task_manager: spawn_blocking failed during clone");
+                crate::error::SyncError::Other(anyhow::anyhow!("spawn_blocking: {}", e))
+            })??;
 
         let _ = self.progress_tx.send(TaskEvent::PhaseChange {
             task_id: task_id.to_string(),
@@ -882,6 +961,7 @@ impl InMemoryTaskManagerRef {
         });
 
         // Phase 2: Compare
+        tracing::debug!(task_id = %task_id, item_id = %item_id, phase = "compare", "task_manager: entering compare phase");
         if cancel_token.is_cancelled() {
             return Err(crate::error::SyncError::Other(anyhow::anyhow!("cancelled")));
         }
@@ -893,7 +973,10 @@ impl InMemoryTaskManagerRef {
             crate::sync::compare_trees(&source_dir_clone, &dest_dir_clone, &excludes)
         })
         .await
-        .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("spawn_blocking: {}", e)))?;
+        .map_err(|e| {
+                tracing::warn!(task_id = %task_id, item_id = %item_id, error = %e, "task_manager: spawn_blocking failed during compare");
+                crate::error::SyncError::Other(anyhow::anyhow!("spawn_blocking: {}", e))
+            })?;
 
         let total_changes = changes.len() as u64;
         let _ = self.progress_tx.send(TaskEvent::PhaseChange {
@@ -921,6 +1004,7 @@ impl InMemoryTaskManagerRef {
         crate::disk_space::check_disk_space(dest_usage.available_bytes, changes_size, threshold)?;
 
         // Phase 3: Apply
+        tracing::debug!(task_id = %task_id, item_id = %item_id, phase = "apply", "task_manager: entering apply phase");
         if cancel_token.is_cancelled() {
             return Err(crate::error::SyncError::Other(anyhow::anyhow!("cancelled")));
         }
@@ -932,7 +1016,10 @@ impl InMemoryTaskManagerRef {
             crate::sync::apply_sync(&source_dir_clone2, &dest_dir_clone2, mirror, &excludes2)
         })
         .await
-        .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("spawn_blocking: {}", e)))??;
+        .map_err(|e| {
+            tracing::warn!(task_id = %task_id, item_id = %item_id, error = %e, "task_manager: spawn_blocking failed during apply");
+            crate::error::SyncError::Other(anyhow::anyhow!("spawn_blocking: {}", e))
+        })??;
 
         let _ = self.progress_tx.send(TaskEvent::PhaseChange {
             task_id: task_id.to_string(),
@@ -942,31 +1029,31 @@ impl InMemoryTaskManagerRef {
         });
 
         let scan_dir = dest_dir.clone();
-        let (files, size, _) = tokio::task::spawn_blocking(move || {
+        let (files, size) = tokio::task::spawn_blocking(move || {
             crate::paths::count_files_and_size_unbounded(&scan_dir)
         })
         .await
-        .unwrap_or((0, 0, 0));
+        .unwrap_or((0, 0));
 
         if let Err(e) = item_db
             .update_status(item_id, "success", Some(&commit), Some(size as i64))
             .await
         {
-            tracing::warn!(error = %e, item_id = %item_id, "Failed to update item status to success after sync");
+            tracing::warn!(error = %e, item_id = %item_id, "task_manager: failed to update item status to success after sync");
         }
         let commit_date = last_activity_at.or_else(|| {
             let git = GitCommand::new(None);
             match git.log_commit_date(&source_dir) {
                 Ok(date) => Some(date),
                 Err(e) => {
-                    tracing::warn!(error = %e, item_id = %item_id, "git log commit date failed");
+                    tracing::warn!(error = %e, item_id = %item_id, "task_manager: git log commit date failed");
                     None
                 }
             }
         });
         if let Some(date) = &commit_date {
             if let Err(e) = item_db.update_commit_date(item_id, date).await {
-                tracing::warn!(error = %e, item_id = %item_id, "Failed to update commit_date");
+                tracing::warn!(error = %e, item_id = %item_id, "task_manager: failed to update commit_date");
             }
         }
         if let Err(e) = self
@@ -974,11 +1061,12 @@ impl InMemoryTaskManagerRef {
             .update_path_size(&item.dock_id, size as i64, files as i64)
             .await
         {
-            tracing::warn!("Failed to update path_size for dock {}: {e}", item.dock_id);
+            tracing::warn!(dock_id = %item.dock_id, error = %e, "task_manager: failed to update path_size");
         }
         Ok(result)
     }
 
+    #[tracing::instrument(skip(self, cancel_token), fields(task_id = %task_id, item_id = %item_id))]
     async fn run_preview_worker(
         &self,
         task_id: String,
@@ -987,6 +1075,7 @@ impl InMemoryTaskManagerRef {
     ) {
         let _permit = self.semaphore.acquire().await;
         self.set_running_status(&task_id, &item_id).await;
+        tracing::info!(task_id = %task_id, item_id = %item_id, "task_manager: preview worker started");
 
         let started_at = self.get_started_at(&task_id).await;
         let result = self
@@ -998,6 +1087,7 @@ impl InMemoryTaskManagerRef {
 
         match &result {
             Ok((preview_id, preview_json, changes, exceptions, commit, source_dir)) => {
+                tracing::info!(task_id = %task_id, item_id = %item_id, duration_secs = duration, "task_manager: preview completed");
                 let cached = CachedPreview {
                     preview_id: uuid::Uuid::parse_str(preview_id)
                         .unwrap_or_else(|_| uuid::Uuid::new_v4()),
@@ -1030,10 +1120,10 @@ impl InMemoryTaskManagerRef {
                     )
                     .await
                 {
-                    tracing::warn!(error = %e, task_id = %task_id, "Failed to update task status to success");
+                    tracing::warn!(error = %e, task_id = %task_id, "task_manager: failed to update task status after preview sync");
                 }
                 if let Err(e) = item_db.update_current_state(&item_id, "idle").await {
-                    tracing::warn!(error = %e, item_id = %item_id, "Failed to set item state to idle");
+                    tracing::warn!(error = %e, item_id = %item_id, "task_manager: failed to set item state to idle after preview sync");
                 }
                 let _ = self.progress_tx.send(TaskEvent::TaskCompleted {
                     task_id: task_id.clone(),
@@ -1050,10 +1140,12 @@ impl InMemoryTaskManagerRef {
                 });
             }
             Err(_) if is_cancelled => {
+                tracing::info!(task_id = %task_id, item_id = %item_id, duration_secs = duration, "task_manager: preview cancelled");
                 self.handle_cancelled_result(&task_id, &item_id, duration)
                     .await;
             }
             Err(e) => {
+                tracing::error!(task_id = %task_id, item_id = %item_id, duration_secs = duration, error = %e, "task_manager: preview failed");
                 self.handle_failed_result(&task_id, &item_id, e, duration, None)
                     .await;
             }
@@ -1061,6 +1153,8 @@ impl InMemoryTaskManagerRef {
         self.running.lock().await.remove(&task_id);
     }
 
+    #[allow(clippy::type_complexity)]
+    #[tracing::instrument(skip(self, cancel_token), fields(task_id = %task_id, item_id = %item_id))]
     async fn execute_preview_phases(
         &self,
         task_id: &str,
@@ -1081,21 +1175,30 @@ impl InMemoryTaskManagerRef {
         let item = item_db
             .get(item_id)
             .await
-            .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("db: {}", e)))?
+            .map_err(|e| {
+                tracing::warn!(task_id = %task_id, item_id = %item_id, error = %e, "task_manager: db operation failed fetching item");
+                crate::error::SyncError::Other(anyhow::anyhow!("db: {}", e))
+            })?
             .ok_or_else(|| crate::error::SyncError::Other(anyhow::anyhow!("item not found")))?;
 
         let repo_db: &dyn GitRepoRepository = &*self.git_repo;
         let repo = repo_db
             .get(&item.repo_id)
             .await
-            .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("db: {}", e)))?
+            .map_err(|e| {
+                tracing::warn!(task_id = %task_id, item_id = %item_id, error = %e, "task_manager: db operation failed fetching repo");
+                crate::error::SyncError::Other(anyhow::anyhow!("db: {}", e))
+            })?
             .ok_or_else(|| crate::error::SyncError::Other(anyhow::anyhow!("repo not found")))?;
 
         let dock_db: &dyn DockRepository = &*self.dock_repo;
         let dock = dock_db
             .get(&item.dock_id)
             .await
-            .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("db: {}", e)))?
+            .map_err(|e| {
+                tracing::warn!(task_id = %task_id, item_id = %item_id, error = %e, "task_manager: db operation failed fetching dock");
+                crate::error::SyncError::Other(anyhow::anyhow!("db: {}", e))
+            })?
             .ok_or_else(|| crate::error::SyncError::Other(anyhow::anyhow!("dock not found")))?;
 
         let default_proxy = self
@@ -1106,6 +1209,7 @@ impl InMemoryTaskManagerRef {
             .clone();
         let proxy = item.proxy.as_deref().or(default_proxy.as_deref());
 
+        tracing::debug!(task_id = %task_id, item_id = %item_id, phase = "clone", "task_manager: entering clone phase");
         let _ = self.progress_tx.send(TaskEvent::PhaseChange {
             task_id: task_id.to_string(),
             phase: "clone".to_string(),
@@ -1124,7 +1228,10 @@ impl InMemoryTaskManagerRef {
             .platform_token_repo
             .get_token(&repo.platform)
             .await
-            .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("token fetch: {}", e)))?;
+            .map_err(|e| {
+                tracing::warn!(task_id = %task_id, item_id = %item_id, error = %e, "task_manager: token fetch failed");
+                crate::error::SyncError::Other(anyhow::anyhow!("token fetch: {}", e))
+            })?;
         let token_clone = token.clone();
         let platform_clone = repo.platform.clone();
         let (source_dir, commit) = tokio::task::spawn_blocking(move || {
@@ -1139,7 +1246,10 @@ impl InMemoryTaskManagerRef {
             )
         })
         .await
-        .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("spawn_blocking: {}", e)))??;
+        .map_err(|e| {
+                tracing::warn!(task_id = %task_id, item_id = %item_id, error = %e, "task_manager: spawn_blocking failed during clone");
+                crate::error::SyncError::Other(anyhow::anyhow!("spawn_blocking: {}", e))
+            })??;
 
         let _ = self.progress_tx.send(TaskEvent::PhaseChange {
             task_id: task_id.to_string(),
@@ -1159,9 +1269,13 @@ impl InMemoryTaskManagerRef {
             crate::sync::compare_trees(&source_dir_clone, &dest_dir_clone, &excludes)
         })
         .await
-        .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("spawn_blocking: {}", e)))?;
+        .map_err(|e| {
+            tracing::warn!(task_id = %task_id, item_id = %item_id, error = %e, "task_manager: spawn_blocking failed during compare");
+            crate::error::SyncError::Other(anyhow::anyhow!("spawn_blocking: {}", e))
+            })?;
 
         let total_changes = changes.len() as u64;
+        tracing::debug!(task_id = %task_id, item_id = %item_id, phase = "compare", "task_manager: entering compare phase");
         let _ = self.progress_tx.send(TaskEvent::PhaseChange {
             task_id: task_id.to_string(),
             phase: "compare".to_string(),
@@ -1183,7 +1297,10 @@ impl InMemoryTaskManagerRef {
             )
         })
         .await
-        .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("spawn_blocking: {}", e)))?;
+        .map_err(|e| {
+            tracing::warn!(task_id = %task_id, item_id = %item_id, error = %e, "task_manager: spawn_blocking failed during exception detection");
+            crate::error::SyncError::Other(anyhow::anyhow!("spawn_blocking: {}", e))
+        })?;
 
         let preview_id = uuid::Uuid::new_v4().to_string();
         let preview_json = serde_json::json!({
@@ -1254,11 +1371,11 @@ impl InMemoryTaskManagerRef {
                         total: max_retries as u64,
                     });
 
-                    tracing::info!(
+                    tracing::debug!(
                         task_id = %task_id,
                         retry_count = backoff_retry_count + 1,
                         wait_secs = wait_time.as_secs(),
-                        "rate limited, entering backoff"
+                        "task_manager: rate limited, entering backoff"
                     );
 
                     tokio::select! {
@@ -1280,6 +1397,7 @@ impl InMemoryTaskManagerRef {
         }
     }
 
+    #[tracing::instrument(skip(self, cancel_token), fields(task_id = %task_id, item_id = %item_id))]
     async fn run_release_preview_worker(
         &self,
         task_id: String,
@@ -1287,6 +1405,7 @@ impl InMemoryTaskManagerRef {
         cancel_token: CancellationToken,
     ) {
         self.set_running_status(&task_id, &item_id).await;
+        tracing::info!(task_id = %task_id, item_id = %item_id, "task_manager: release preview worker started");
 
         let started_at = self.get_started_at(&task_id).await;
         let result = self
@@ -1300,6 +1419,7 @@ impl InMemoryTaskManagerRef {
 
         match &result {
             Ok((preview_id, release_preview)) => {
+                tracing::info!(task_id = %task_id, item_id = %item_id, duration_secs = duration, "task_manager: release preview completed");
                 let preview_json =
                     serde_json::to_value(release_preview).unwrap_or(serde_json::Value::Null);
                 let cached = CachedPreview {
@@ -1334,10 +1454,10 @@ impl InMemoryTaskManagerRef {
                     )
                     .await
                 {
-                    tracing::warn!(error = %e, task_id = %task_id, "Failed to update task status to success");
+                    tracing::warn!(error = %e, task_id = %task_id, "task_manager: failed to update task status after release preview sync");
                 }
                 if let Err(e) = item_db.update_current_state(&item_id, "idle").await {
-                    tracing::warn!(error = %e, item_id = %item_id, "Failed to set item state to idle");
+                    tracing::warn!(error = %e, item_id = %item_id, "task_manager: failed to set item state to idle after release preview sync");
                 }
                 let _ = self.progress_tx.send(TaskEvent::TaskCompleted {
                     task_id: task_id.clone(),
@@ -1354,10 +1474,12 @@ impl InMemoryTaskManagerRef {
                 });
             }
             Err(_) if is_cancelled => {
+                tracing::info!(task_id = %task_id, item_id = %item_id, duration_secs = duration, "task_manager: release preview cancelled");
                 self.handle_cancelled_result(&task_id, &item_id, duration)
                     .await;
             }
             Err(e) => {
+                tracing::error!(task_id = %task_id, item_id = %item_id, duration_secs = duration, error = %e, "task_manager: release preview failed");
                 self.handle_failed_result(&task_id, &item_id, e, duration, None)
                     .await;
             }
@@ -1365,6 +1487,7 @@ impl InMemoryTaskManagerRef {
         self.running.lock().await.remove(&task_id);
     }
 
+    #[tracing::instrument(skip(self, cancel_token), fields(task_id = %task_id, item_id = %item_id))]
     async fn execute_release_preview_phases(
         &self,
         task_id: &str,
@@ -1375,21 +1498,30 @@ impl InMemoryTaskManagerRef {
         let item = item_db
             .get(item_id)
             .await
-            .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("db: {}", e)))?
+            .map_err(|e| {
+                tracing::warn!(task_id = %task_id, item_id = %item_id, error = %e, "task_manager: db operation failed fetching item");
+                crate::error::SyncError::Other(anyhow::anyhow!("db: {}", e))
+            })?
             .ok_or_else(|| crate::error::SyncError::Other(anyhow::anyhow!("item not found")))?;
 
         let repo_db: &dyn GitRepoRepository = &*self.git_repo;
         let repo = repo_db
             .get(&item.repo_id)
             .await
-            .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("db: {}", e)))?
+            .map_err(|e| {
+                tracing::warn!(task_id = %task_id, item_id = %item_id, error = %e, "task_manager: db operation failed fetching repo");
+                crate::error::SyncError::Other(anyhow::anyhow!("db: {}", e))
+            })?
             .ok_or_else(|| crate::error::SyncError::Other(anyhow::anyhow!("repo not found")))?;
 
         let dock_db: &dyn DockRepository = &*self.dock_repo;
         let dock = dock_db
             .get(&item.dock_id)
             .await
-            .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("db: {}", e)))?
+            .map_err(|e| {
+                tracing::warn!(task_id = %task_id, item_id = %item_id, error = %e, "task_manager: db operation failed fetching dock");
+                crate::error::SyncError::Other(anyhow::anyhow!("db: {}", e))
+            })?
             .ok_or_else(|| crate::error::SyncError::Other(anyhow::anyhow!("dock not found")))?;
 
         let default_proxy = self
@@ -1400,6 +1532,7 @@ impl InMemoryTaskManagerRef {
             .clone();
         let proxy = item.proxy.as_deref().or(default_proxy.as_deref());
 
+        tracing::debug!(task_id = %task_id, item_id = %item_id, phase = "compare", "task_manager: entering compare phase");
         let _ = self.progress_tx.send(TaskEvent::PhaseChange {
             task_id: task_id.to_string(),
             phase: "compare".to_string(),
@@ -1417,7 +1550,10 @@ impl InMemoryTaskManagerRef {
             .platform_token_repo
             .get_token(&repo.platform)
             .await
-            .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("token fetch: {}", e)))?;
+            .map_err(|e| {
+                tracing::warn!(task_id = %task_id, item_id = %item_id, error = %e, "task_manager: token fetch failed");
+                crate::error::SyncError::Other(anyhow::anyhow!("token fetch: {}", e))
+            })?;
         let base_url = crate::platform::detection::extract_base_url(&repo.url);
         let release_preview = crate::releases::plan_release_sync(
             &repo.owner,
@@ -1446,6 +1582,7 @@ impl InMemoryTaskManagerRef {
         Ok((preview_id, release_preview))
     }
 
+    #[tracing::instrument(skip(self, cancel_token), fields(task_id = %task_id, item_id = %item_id))]
     async fn run_release_worker(
         &self,
         task_id: String,
@@ -1455,13 +1592,14 @@ impl InMemoryTaskManagerRef {
         preview_id: Option<String>,
     ) {
         self.set_running_status(&task_id, &item_id).await;
+        tracing::info!(task_id = %task_id, item_id = %item_id, "task_manager: release worker started");
 
         if let Some(pid) = &preview_id {
             if let Ok(uuid) = uuid::Uuid::parse_str(pid) {
                 let cached = self.preview_cache.lock().await.get(&uuid).cloned();
                 if let Some(cached_preview) = cached {
                     if let Some(ref rp) = cached_preview.release_preview {
-                        tracing::info!(
+                        tracing::debug!(
                             task_id = %task_id,
                             item_id = %item_id,
                             preview_id = %pid,
@@ -1470,7 +1608,7 @@ impl InMemoryTaskManagerRef {
                             unchanged = rp.total_unchanged_count,
                             download_size = rp.total_download_size,
                             delete_size = rp.total_delete_size,
-                            "execute release sync with cached preview"
+                            "task_manager: execute release sync with cached preview"
                         );
                     }
                 }
@@ -1494,6 +1632,7 @@ impl InMemoryTaskManagerRef {
 
         match &result {
             Ok(sync_result) => {
+                tracing::info!(task_id = %task_id, item_id = %item_id, duration_secs = duration, "task_manager: release completed");
                 let task_db: &dyn SyncTaskRepository = &*self.task_repo;
                 let item_db: &dyn SyncItemRepository = &*self.item_repo;
                 if let Err(e) = task_db
@@ -1510,10 +1649,10 @@ impl InMemoryTaskManagerRef {
                     )
                     .await
                 {
-                    tracing::warn!(error = %e, task_id = %task_id, "Failed to update task status to success");
+                    tracing::warn!(error = %e, task_id = %task_id, "task_manager: failed to update task status after release sync");
                 }
                 if let Err(e) = item_db.update_current_state(&item_id, "idle").await {
-                    tracing::warn!(error = %e, item_id = %item_id, "Failed to set item state to idle");
+                    tracing::warn!(error = %e, item_id = %item_id, "task_manager: failed to set item state to idle after release sync");
                 }
                 let _ = self.progress_tx.send(TaskEvent::TaskCompleted {
                     task_id: task_id.clone(),
@@ -1534,10 +1673,12 @@ impl InMemoryTaskManagerRef {
                 });
             }
             Err(_) if is_cancelled => {
+                tracing::info!(task_id = %task_id, item_id = %item_id, duration_secs = duration, "task_manager: release cancelled");
                 self.handle_cancelled_result(&task_id, &item_id, duration)
                     .await;
             }
             Err(e) => {
+                tracing::error!(task_id = %task_id, item_id = %item_id, duration_secs = duration, error = %e, "task_manager: release failed");
                 self.handle_failed_result(&task_id, &item_id, e, duration, None)
                     .await;
             }
@@ -1545,6 +1686,7 @@ impl InMemoryTaskManagerRef {
         self.running.lock().await.remove(&task_id);
     }
 
+    #[tracing::instrument(skip(self, cancel_token, checksum_action), fields(task_id = %task_id, item_id = %item_id))]
     async fn execute_release_phases(
         &self,
         task_id: &str,
@@ -1556,21 +1698,30 @@ impl InMemoryTaskManagerRef {
         let item = item_db
             .get(item_id)
             .await
-            .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("db: {}", e)))?
+            .map_err(|e| {
+                tracing::warn!(task_id = %task_id, item_id = %item_id, error = %e, "task_manager: db operation failed fetching item");
+                crate::error::SyncError::Other(anyhow::anyhow!("db: {}", e))
+            })?
             .ok_or_else(|| crate::error::SyncError::Other(anyhow::anyhow!("item not found")))?;
 
         let repo_db: &dyn GitRepoRepository = &*self.git_repo;
         let repo = repo_db
             .get(&item.repo_id)
             .await
-            .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("db: {}", e)))?
+            .map_err(|e| {
+                tracing::warn!(task_id = %task_id, item_id = %item_id, error = %e, "task_manager: db operation failed fetching repo");
+                crate::error::SyncError::Other(anyhow::anyhow!("db: {}", e))
+            })?
             .ok_or_else(|| crate::error::SyncError::Other(anyhow::anyhow!("repo not found")))?;
 
         let dock_db: &dyn DockRepository = &*self.dock_repo;
         let dock = dock_db
             .get(&item.dock_id)
             .await
-            .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("db: {}", e)))?
+            .map_err(|e| {
+                tracing::warn!(task_id = %task_id, item_id = %item_id, error = %e, "task_manager: db operation failed fetching dock");
+                crate::error::SyncError::Other(anyhow::anyhow!("db: {}", e))
+            })?
             .ok_or_else(|| crate::error::SyncError::Other(anyhow::anyhow!("dock not found")))?;
 
         let default_proxy = self
@@ -1587,6 +1738,7 @@ impl InMemoryTaskManagerRef {
             resolve_checksum_action(checksum_action, scheduled)
         };
 
+        tracing::debug!(task_id = %task_id, item_id = %item_id, phase = "download", "task_manager: entering download phase");
         let _ = self.progress_tx.send(TaskEvent::PhaseChange {
             task_id: task_id.to_string(),
             phase: "download".to_string(),
@@ -1604,7 +1756,10 @@ impl InMemoryTaskManagerRef {
             .platform_token_repo
             .get_token(&repo.platform)
             .await
-            .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("token fetch: {}", e)))?;
+            .map_err(|e| {
+                tracing::warn!(task_id = %task_id, item_id = %item_id, error = %e, "task_manager: token fetch failed");
+                crate::error::SyncError::Other(anyhow::anyhow!("token fetch: {}", e))
+            })?;
         let base_url = crate::platform::detection::extract_base_url(&repo.url);
         let result = crate::releases::sync_releases(
             &repo.owner,
@@ -1634,12 +1789,12 @@ impl InMemoryTaskManagerRef {
         });
 
         if let Err(e) = item_db.update_status(item_id, "success", None, None).await {
-            tracing::warn!(error = %e, item_id = %item_id, "Failed to update item status to success after release");
+            tracing::warn!(error = %e, item_id = %item_id, "task_manager: failed to update item status to success after release");
         }
         if let Some(date) = &release_date {
             let date_str = date.to_rfc3339();
             if let Err(e) = item_db.update_release_date(item_id, &date_str).await {
-                tracing::warn!(error = %e, item_id = %item_id, "Failed to update release_date");
+                tracing::warn!(error = %e, item_id = %item_id, "task_manager: failed to update release_date");
             }
         }
         Ok(result.sync_result)

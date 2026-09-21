@@ -91,7 +91,7 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
       setError(false);
       setLastUpdated(new Date().toISOString());
     } catch (e) {
-      logger.error('Failed to fetch dashboard data:', e);
+      logger.error('dashboard: failed to fetch data:', e);
       setError(true);
     } finally {
       setLoading(false);
@@ -137,7 +137,7 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
       await fetchData();
       refreshScheduler();
     } catch (e) {
-      logger.error('Scheduler toggle failed:', e);
+      logger.error('dashboard: scheduler toggle failed:', e);
       onToast({ message: t('dashboardSchedulerToggleFailed'), type: 'error' });
     } finally {
       setTogglingScheduler(false);

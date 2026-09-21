@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>A22 - SyncItemRow Responsive Buttons</title>
+<style>
+  :root {
+    --primary: #5e6ad2;
+    --primary-subtle: rgba(94, 106, 210, 0.08);
+    --bg: #ffffff;
+    --paper: #fafafa;
+    --surface2: #f4f4f5;
+    --border: #e4e4e7;
+    --border-subtle: #f0f0f1;
+    --text-primary: #1a1a1a;
+    --text-secondary: #6b6b6b;
+    --text-disabled: #9b9b9b;
+    --success: #4cb782;
+    --error: #e5484d;
+    --warning: #f5a623;
+    --radius: 6px;
+    --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    --font-mono: 'Geist Mono', 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: var(--font); background: var(--bg); color: var(--text-primary); padding: 24px; }
+  h1 { font-size: 1.5rem; font-weight: 700; margin-bottom: 8px; }
+  h2 { font-size: 1.125rem; font-weight: 600; margin-bottom: 12px; color: var(--text-secondary); }
+  .section { margin-bottom: 24px; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--paper); }
+  .label { font-size: 0.8125rem; font-weight: 600; margin-bottom: 12px; }
+  .variant-label { font-size: 0.6875rem; font-weight: 500; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-disabled); margin-bottom: 8px; }
+
+  /* SyncItemRow */
+  .sync-row {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px;
+    margin-bottom: 8px;
+    background: var(--bg);
+    transition: background 120ms;
+  }
+  .sync-row:hover { background: var(--surface2); }
+  .row-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 8px; }
+  .row-left { display: flex; gap: 8px; align-items: center; min-width: 0; }
+  .row-right { display: flex; gap: 4px; align-items: center; }
+  .row-right-wrap { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+  .row-bottom { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+  .type-chip {
+    padding: 2px 8px; border-radius: 99px; font-size: 0.6875rem; font-weight: 500;
+    background: var(--primary-subtle); color: var(--primary); white-space: nowrap;
+  }
+  .branch-text { font-family: var(--font-mono); font-size: 0.8125rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .status-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+  .size-text { font-size: 0.8125rem; color: var(--text-secondary); white-space: nowrap; }
+  .path-text { font-family: var(--font-mono); font-size: 0.8125rem; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .btn {
+    padding: 4px 10px; border-radius: var(--radius); font-size: 0.75rem; font-weight: 500;
+    border: none; cursor: pointer; font-family: var(--font); white-space: nowrap;
+    display: inline-flex; align-items: center; gap: 4px;
+  }
+  .btn-contained { background: var(--primary); color: #fff; }
+  .btn-contained:hover { background: #6b78de; }
+  .btn-contained:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-outlined { background: transparent; border: 1px solid var(--border); color: var(--text-primary); }
+  .btn-outlined:hover { background: var(--surface2); }
+  .btn-error { background: var(--error); color: #fff; }
+  .btn-icon {
+    padding: 4px; border-radius: var(--radius); background: transparent; border: none;
+    cursor: pointer; color: var(--text-secondary);
+  }
+  .btn-icon:hover { background: var(--surface2); }
+
+  .progress-chip {
+    display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 99px;
+    font-size: 0.6875rem; font-weight: 500; background: rgba(94,106,210,0.08); color: var(--primary);
+    border: 1px solid rgba(94,106,210,0.2); white-space: nowrap;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .spinner-sm { width: 10px; height: 10px; border: 1.5px solid currentColor; border-top-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; opacity: 0.7; }
+
+  .recommendation { font-size: 0.8125rem; color: var(--text-secondary); margin-top: 8px; line-height: 1.5; padding: 8px 12px; background: rgba(94, 106, 210, 0.08); border-radius: var(--radius); border-left: 3px solid var(--primary); }
+
+  .narrow-frame { max-width: 420px; border: 2px dashed var(--border); padding: 12px; border-radius: var(--radius); margin-bottom: 12px; }
+  .wide-frame { border: 2px dashed var(--border); padding: 12px; border-radius: var(--radius); margin-bottom: 12px; }
+</style>
+</head>
+<body>
+
+<h1>A22 — SyncItemRow Responsive Button Layout</h1>
+<h2>Assessment: flexWrap with overflow menu for narrow screens</h2>
+
+<div class="section">
+  <div class="label">Buttons count: 5 (Sync, Cancel/Stop, Edit, Move, Delete)</div>
+
+  <div class="variant-label">Wide Screen — All buttons in one row (flexWrap: nowrap)</div>
+  <div class="wide-frame">
+    <div class="sync-row">
+      <div class="row-top">
+        <div class="row-left">
+          <span class="type-chip">source</span>
+          <span class="branch-text">main</span>
+          <span class="progress-chip"><span class="spinner-sm"></span> 同步中 3/5</span>
+        </div>
+        <div class="row-right">
+          <button class="btn btn-contained" disabled>同步中</button>
+          <button class="btn btn-outlined">取消</button>
+          <button class="btn btn-outlined">编辑</button>
+          <button class="btn btn-outlined">移动</button>
+          <button class="btn btn-error">删除</button>
+        </div>
+      </div>
+      <div class="row-bottom">
+        <span class="status-dot" style="background: var(--text-disabled)"></span>
+        <span class="size-text">1.2 GB</span>
+        <span class="path-text">/data/docks/main-repo/repo-a</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="variant-label">Narrow Screen — flexWrap: wrap, buttons fold to second line</div>
+  <div class="narrow-frame">
+    <div class="sync-row">
+      <div class="row-top">
+        <div class="row-left">
+          <span class="type-chip">source</span>
+          <span class="branch-text">main</span>
+        </div>
+        <div class="row-right-wrap">
+          <button class="btn btn-contained" disabled>同步中</button>
+          <button class="btn btn-outlined">取消</button>
+          <button class="btn btn-outlined">编辑</button>
+          <button class="btn btn-outlined">移动</button>
+          <button class="btn btn-error">删除</button>
+        </div>
+      </div>
+      <div class="row-bottom">
+        <span class="status-dot" style="background: var(--text-disabled)"></span>
+        <span class="progress-chip"><span class="spinner-sm"></span> 同步中 3/5</span>
+        <span class="size-text">1.2 GB</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="variant-label">Very Narrow Screen — Secondary buttons in overflow menu (MoreVert)</div>
+  <div style="max-width: 320px; border: 2px dashed var(--border); padding: 12px; border-radius: var(--radius);">
+    <div class="sync-row">
+      <div class="row-top">
+        <div class="row-left">
+          <span class="type-chip">source</span>
+          <span class="branch-text" style="max-width: 80px">main</span>
+        </div>
+        <div class="row-right">
+          <button class="btn btn-contained" disabled style="font-size: 0.6875rem">同步中</button>
+          <button class="btn-icon" title="更多操作">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><circle cx="8" cy="3" r="1.5"/><circle cx="8" cy="8" r="1.5"/><circle cx="8" cy="13" r="1.5"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="row-bottom">
+        <span class="status-dot" style="background: var(--text-disabled)"></span>
+        <span class="progress-chip"><span class="spinner-sm"></span> 3/5</span>
+        <span class="size-text">1.2 GB</span>
+      </div>
+    </div>
+  </div>
+
+  <div style="margin-top: 12px"></div>
+  <div class="variant-label">Overflow Menu Content (when MoreVert clicked)</div>
+  <div style="border: 1px solid var(--border); border-radius: var(--radius); padding: 8px; max-width: 200px; background: var(--bg); box-shadow: 0 2px 8px rgba(0,0,0,0.08)">
+    <div style="display: flex; flex-direction: column; gap: 2px;">
+      <div style="padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 0.8125rem;" onmouseover="this.style.background='var(--surface2)'" onmouseout="this.style.background='transparent'">取消</div>
+      <div style="padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 0.8125rem;" onmouseover="this.style.background='var(--surface2)'" onmouseout="this.style.background='transparent'">编辑</div>
+      <div style="padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 0.8125rem;" onmouseover="this.style.background='var(--surface2)'" onmouseout="this.style.background='transparent'">移动到渡口</div>
+      <div style="padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 0.8125rem; color: var(--error);" onmouseover="this.style.background='var(--surface2)'" onmouseout="this.style.background='transparent'">删除</div>
+    </div>
+  </div>
+</div>
+
+<div class="recommendation">
+  <strong>Recommendation:</strong> Use a two-tier approach:
+  <ul style="margin:4px 0 0 16px;line-height:1.8">
+    <li><strong>Primary actions</strong> (Sync, Cancel): Always visible, never fold into overflow</li>
+    <li><strong>Secondary actions</strong> (Edit, Move, Delete): Visible on wide screens, fold into <code>MoreVert</code> menu on narrow screens (< 600px)</li>
+  </ul>
+  Implementation: Use MUI <code>useMediaQuery('(min-width:600px)')</code> to determine if secondary buttons show inline or in overflow.
+  The button container should use <code>flexWrap: 'wrap'</code> as a first-line defense, with the overflow menu as the ultimate fallback for very narrow screens.
+  This avoids horizontal scrollbars and keeps primary actions always accessible.
+</div>
+
+</body>
+</html>

@@ -274,7 +274,7 @@ pub async fn list_branches(
             "error": false
         })),
         Err(e) => {
-            tracing::warn!("Failed to fetch branches for repo {}: {}", id, e);
+            tracing::warn!(repo_id = %id, error = %e, "repositories: failed to fetch branches");
             Json(serde_json::json!({
                 "branches": [],
                 "default_branch": null,
