@@ -150,7 +150,7 @@ pub struct ConfigItem {
     pub schedule: Option<ConfigSchedule>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ConfigDestination {
     #[serde(rename = "rootId")]
     pub root_id: String,

@@ -4,8 +4,8 @@ import { api } from '../api';
 import { getTranslator } from '../i18n';
 import type { Lang, TranslationKey } from '../i18n';
 import type { NotificationItem } from '../domain';
-import { useSseReconnect } from '../hooks/useSseReconnect';
-import type { ConnectionState } from '../hooks/useSseReconnect';
+import { useSseReconnect, type ConnectionState } from '../hooks/useSseReconnect';
+import { logger } from '../utils/logger';
 
 export type NotificationType =
   | 'sync_started'
@@ -62,6 +62,7 @@ interface NotificationContextValue {
   acquirePollSlot: () => boolean;
   releasePollSlot: () => void;
   connectionState: ConnectionState;
+  pollingFailed: boolean;
 }
 
 const SETTINGS_STORAGE_KEY = 'repoharbor:notification-settings';
@@ -131,7 +132,13 @@ function loadSettingsFromStorage(): NotificationSettings {
     if (!raw) return defaultSettings;
     const parsed = JSON.parse(raw);
     return { ...defaultSettings, ...parsed };
-  } catch {
+  } catch (e) {
+    logger.warn('notification: settings load from storage failed:', e);
+    try {
+      localStorage.removeItem(SETTINGS_STORAGE_KEY);
+    } catch (e2) {
+      logger.warn('notification: settings storage cleanup failed:', e2);
+    }
     return defaultSettings;
   }
 }
@@ -139,8 +146,8 @@ function loadSettingsFromStorage(): NotificationSettings {
 function saveSettingsToStorage(settings: NotificationSettings): void {
   try {
     localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
-  } catch {
-    /* ignore */
+  } catch (e) {
+    logger.warn('notification: settings save to storage failed:', e);
   }
 }
 
@@ -166,6 +173,8 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   const [filter, setFilter] = useState<NotificationFilter>('all');
   const seenIds = useRef<Set<string>>(new Set());
   const settingsSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [pollingFailed, setPollingFailed] = useState(false);
+  const lastPollFailTime = useRef<number>(0);
   const activeTaskIds = useRef<Map<string, string>>(new Map());
   const pollTimers = useRef<Map<string, ReturnType<typeof setInterval>>>(new Map());
   const pollSlotCount = useRef(0);
@@ -188,7 +197,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         showAuthEvents: s.notif_auth_events ?? storedSettings.showAuthEvents,
         emailDigest: s.notif_email_digest ?? storedSettings.emailDigest,
       });
-    }).catch((e) => { console.error('notification settings fetch failed:', e); });
+    }).catch((e) => { logger.warn('notification: settings fetch failed:', e); });
   }, []);
 
   useEffect(() => {
@@ -215,6 +224,11 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
                 persistActiveTasks();
               }
             } catch {
+              const now = Date.now();
+              if (now - lastPollFailTime.current >= 60000) {
+                lastPollFailTime.current = now;
+                setPollingFailed(true);
+              }
               clearInterval(timer);
               pollTimers.current.delete(taskId);
               const entry = [...activeTaskIds.current.entries()].find(([, id]) => id === taskId);
@@ -249,7 +263,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         notif_disk_warnings: notificationSettings.showDiskWarnings,
         notif_auth_events: notificationSettings.showAuthEvents,
         notif_email_digest: notificationSettings.emailDigest,
-      }).catch((e) => { console.error('notification settings update failed:', e); });
+      }).catch((e) => { logger.warn('notification: settings update failed:', e); });
     }, DEBOUNCE_MS);
     return () => {
       if (settingsSaveTimer.current) {
@@ -360,6 +374,12 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     try {
       const event = data as { type: string; data: any };
       if (event.type && event.data) {
+        if (pollingFailed) {
+          setPollingFailed(false);
+          window.dispatchEvent(new CustomEvent('repoharbor-toast', {
+            detail: { message: 'pollingRecovered', type: 'success', i18n: true },
+          }));
+        }
         const nType = event.type as NotificationType;
         if (severityMap[nType]) {
           const eventId = event.data.id ?? event.data.event_id ?? `${event.type}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -386,9 +406,9 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         }
       }
     } catch (e) {
-      console.error('SSE message parse failed:', e);
+      logger.error('notification: sse message parse failed:', e);
     }
-  }, []);
+  }, [createNotification, pollingFailed]);
 
   const { connectionState } = useSseReconnect(SSE_URL, handleSseMessage, SSE_EVENT_TYPES);
 
@@ -397,7 +417,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       notifications, unreadCount, addNotification, createNotification,
       dismissNotification, markAsRead, markAllAsRead, clearAll,
       notificationSettings, updateSettings, filter, setFilter,
-      registerActiveTask, unregisterActiveTask, acquirePollSlot, releasePollSlot, connectionState
+      registerActiveTask, unregisterActiveTask, acquirePollSlot, releasePollSlot, connectionState, pollingFailed
     }}>
       {children}
     </NotificationContext.Provider>

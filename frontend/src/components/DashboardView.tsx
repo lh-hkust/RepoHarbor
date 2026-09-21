@@ -14,6 +14,7 @@ import { formatSize } from '../utils/format';
 import { EmptyState } from './shared/EmptyState';
 import { StatusDot } from './shared/StatusDot';
 import type { StatusDotStatus } from './shared/StatusDot';
+import { logger } from '../utils/logger';
 
 function formatRelativeTime(timestamp: string): string {
   const now = Date.now();
@@ -63,7 +64,7 @@ export function DashboardView() {
       await refreshScheduler();
       setError(false);
     } catch (e) {
-      console.error('Failed to fetch dashboard data:', e);
+      logger.error('dashboard: failed to fetch data:', e);
       setError(true);
     } finally {
       setLoading(false);
@@ -94,7 +95,7 @@ export function DashboardView() {
       await fetchData();
       refreshScheduler();
     } catch (e) {
-      console.error('Scheduler toggle failed:', e);
+      logger.error('dashboard: scheduler toggle failed:', e);
     } finally {
       setTogglingScheduler(false);
     }

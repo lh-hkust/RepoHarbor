@@ -14,6 +14,7 @@ pub struct Model {
     pub path_size: Option<i64>,
     pub path_files_count: Option<i64>,
     pub group_name: Option<String>,
+    pub migration_state: String,
     pub created_at: String,
 }
 

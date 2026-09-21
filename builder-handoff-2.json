@@ -1,0 +1,12 @@
+{
+  "kind": "builder-handoff",
+  "summary": "Fixed all 16 failed acceptance items from iteration 1 verification. (1) A9/A62: Added try/catch error handling with rollback and error toast to SettingsView advanced scheduler toggle. (2) A12/A67: Added one-time coachmark tooltip using dragDockHint i18n key on first dock's drag handle, auto-hides after 5s, tracked via localStorage. (3) A18/A73: Replaced '+ text' with AddOutlined icon in RepositoryView and DockCenterView add sync item buttons. (4) A30/A85: Added client-side next-run time calculation from sync_frequency + last_synced_at in RepositoryView, using nextRun i18n key. (5) A31/A87: Changed recovery notification from createNotification to success toast via CustomEvent in NotificationContext. (6) A35/A92: Added api.updateSettings call for group_order persistence alongside localStorage cache in DockList. (7) A39/A98: Added useDndContext to DockBar to detect active drag and auto-expand. (8) A46/A106: Added magnetic snap visual effect (scale 1.25 + boxShadow glow) when dragging over DockBarItem.",
+  "addressed_acceptance_ids": ["A9", "A12", "A18", "A30", "A31", "A35", "A39", "A46", "A62", "A67", "A73", "A85", "A87", "A92", "A98", "A106"],
+  "checks": [
+    {"name": "frontend-build", "result": "passed", "note": "tsc + vite build: 12655 modules, 20.71s"},
+    {"name": "frontend-tests", "result": "passed", "note": "vitest run: 105 tests passed, 17 test files, 21.39s"}
+  ],
+  "known_limits": [
+    "A35/A92: Group order still uses localStorage as cache fallback alongside API call; backend PUT /settings may not have group_order field in Settings schema yet"
+  ]
+}

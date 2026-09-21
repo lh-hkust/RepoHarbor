@@ -37,7 +37,7 @@ pub async fn collect_snapshot(state: &AppState) {
     let docks = match state.dock_repo.list().await {
         Ok(d) => d,
         Err(e) => {
-            tracing::error!("snapshot: failed to list docks: {}", e);
+            tracing::error!(error = %e, "snapshot: failed to list docks");
             return;
         }
     };
@@ -107,9 +107,9 @@ pub async fn collect_snapshot(state: &AppState) {
 
         if let Err(e) = state.storage_snapshot_repo.upsert(snapshot).await {
             tracing::error!(
-                "snapshot: failed to upsert snapshot for dock {}: {}",
-                dock.id,
-                e
+                dock_id = %dock.id,
+                error = %e,
+                "snapshot: failed to upsert snapshot"
             );
         }
     }
@@ -132,7 +132,7 @@ pub async fn collect_snapshot(state: &AppState) {
     };
 
     if let Err(e) = state.storage_snapshot_repo.upsert(global_snapshot).await {
-        tracing::error!("snapshot: failed to upsert global snapshot: {}", e);
+        tracing::error!(error = %e, "snapshot: failed to upsert global snapshot");
     }
 
     let cutoff_date = (chrono::Utc::now().date_naive() - chrono::Duration::days(90))
@@ -143,7 +143,7 @@ pub async fn collect_snapshot(state: &AppState) {
         .delete_before_date(&cutoff_date)
         .await
     {
-        tracing::warn!("snapshot: failed to cleanup old snapshots: {}", e);
+        tracing::warn!(error = %e, "snapshot: failed to cleanup old snapshots");
     }
 
     *state
@@ -262,9 +262,20 @@ pub async fn collect_stats_cache(state: &AppState) {
 
     let now_str = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
 
-    let docks = state.dock_repo.list().await.unwrap_or_default();
+    let docks = state.dock_repo.list().await.unwrap_or_else(|e| {
+        tracing::warn!(error = %e, "stats_cache: failed to list docks");
+        Vec::new()
+    });
     let total_docks = docks.len() as i32;
-    let total_repos = state.git_repo.list().await.unwrap_or_default().len() as i32;
+    let total_repos = state
+        .git_repo
+        .list()
+        .await
+        .unwrap_or_else(|e| {
+            tracing::warn!(error = %e, "stats_cache: failed to list repos");
+            Vec::new()
+        })
+        .len() as i32;
 
     let mut total_sync_items = 0i64;
     let mut global_source_size = 0i64;
@@ -277,13 +288,25 @@ pub async fn collect_stats_cache(state: &AppState) {
             .sync_item_repo
             .count_by_dock(&dock.id)
             .await
-            .unwrap_or(0);
+            .unwrap_or_else(|e| {
+                tracing::warn!(dock_id = %dock.id, error = %e, "stats_cache: failed to count items");
+                0
+            });
         total_sync_items += count;
         let breakdown = state
             .sync_item_repo
             .get_storage_breakdown(Some(&dock.id))
             .await
-            .unwrap_or_default();
+            .unwrap_or_else(|e| {
+                tracing::warn!(dock_id = %dock.id, error = %e, "stats_cache: failed to get storage breakdown");
+                repoharbor_core::models::StorageBreakdown {
+                    total_size: 0,
+                    source_size: 0,
+                    release_size: 0,
+                    source_count: 0,
+                    release_count: 0,
+                }
+            });
         global_source_size += breakdown.source_size;
         global_release_size += breakdown.release_size;
     }
@@ -293,7 +316,10 @@ pub async fn collect_stats_cache(state: &AppState) {
         .storage_snapshot_repo
         .query_trend(30, None)
         .await
-        .unwrap_or_default();
+        .unwrap_or_else(|e| {
+            tracing::warn!(error = %e, "stats_cache: failed to query trend");
+            Vec::new()
+        });
     let dock_path_size = snapshots.last().map(|s| s.dock_path_size).unwrap_or(0);
 
     let cache_dir = state.cache_dir.clone();
@@ -332,7 +358,7 @@ pub async fn collect_stats_cache(state: &AppState) {
     };
 
     if let Err(e) = state.storage_stats_cache_repo.upsert(cache).await {
-        tracing::error!("stats_cache: failed to upsert: {}", e);
+        tracing::error!(error = %e, "stats_cache: failed to upsert");
     }
 
     let cutoff_90d = (chrono::Utc::now().date_naive() - chrono::Duration::days(90))
@@ -343,7 +369,7 @@ pub async fn collect_stats_cache(state: &AppState) {
         .delete_before_date(&cutoff_90d)
         .await
     {
-        tracing::warn!("stats_cache: failed to cleanup old snapshots: {}", e);
+        tracing::warn!(error = %e, "stats_cache: failed to cleanup old snapshots");
     }
 
     let cutoff_24h = (chrono::Utc::now() - chrono::Duration::hours(24))
@@ -354,10 +380,10 @@ pub async fn collect_stats_cache(state: &AppState) {
         .delete_before(&cutoff_24h)
         .await
     {
-        tracing::warn!("stats_cache: failed to cleanup old cache rows: {}", e);
+        tracing::warn!(error = %e, "stats_cache: failed to cleanup old cache rows");
     }
 
-    tracing::info!("stats_cache: collected and cached storage stats");
+    tracing::debug!("stats_cache: collected and cached storage stats");
 }
 
 pub async fn spawn_stats_cache_task(

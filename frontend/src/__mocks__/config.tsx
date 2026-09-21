@@ -90,6 +90,10 @@ export function MockConfigProvider({ children, config }: MockConfigProviderProps
     customColors: null,
     setCustomColors: vi.fn(),
     clearCustomColors: vi.fn(),
+    useDockBar: false,
+    setUseDockBar: vi.fn(),
+    dockBarPromptShown: false,
+    setDockBarPromptShown: vi.fn(),
   };
 
   return (
