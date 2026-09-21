@@ -8,6 +8,7 @@ import type { SyncItem, TaskEvent, DockListItem } from '../domain';
 import { SyncItemRow } from './SyncItemRow';
 import { EmptyState } from './shared';
 import { SIZE_RANGES } from '../utils/format';
+import { logger } from '../utils/logger';
 
 interface SyncItemListViewProps {
   syncItems: SyncItem[];
@@ -140,7 +141,7 @@ export function SyncItemListView({
       clearSelection();
       onRefresh?.();
     } catch (e) {
-      console.error('batch action failed:', e);
+      logger.error('sync item list: batch action failed:', e);
       onToast({ message: t('syncItemBatchFailed'), type: 'error' });
     } finally {
       setBatchLoading(false);
@@ -301,6 +302,8 @@ export function SyncItemListView({
               targetDockId={targetDockId}
               moveMode={moveMode}
               moveMenuRef={moveMenuRef}
+              expanded={false}
+              moving={false}
               onSelect={onSelect}
               onSync={onSync}
               onCancel={onCancel}
@@ -310,6 +313,7 @@ export function SyncItemListView({
               onSetMoveMode={setMoveMode}
               onMoveItem={onMoveItem}
               onDelete={onDelete}
+              onToggleExpand={() => {}}
             />
           </Box>
         </Box>

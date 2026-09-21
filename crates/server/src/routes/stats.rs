@@ -87,11 +87,11 @@ pub async fn get_storage_stats(
                     (fc as u64, ps as u64, "db".to_string())
                 } else {
                     let dock_path = PathBuf::from(&dock.root_path);
-                    let (f, s, _) = tokio::task::spawn_blocking(move || {
+                    let (f, s) = tokio::task::spawn_blocking(move || {
                         paths::count_files_and_size_unbounded(&dock_path)
                     })
                     .await
-                    .unwrap_or((0, 0, 0));
+                    .unwrap_or((0, 0));
                     let _ = state
                         .dock_repo
                         .update_path_size(&dock.id, s as i64, f as i64)
@@ -100,11 +100,11 @@ pub async fn get_storage_stats(
                 }
             } else {
                 let dock_path = PathBuf::from(&dock.root_path);
-                let (f, s, _) = tokio::task::spawn_blocking(move || {
+                let (f, s) = tokio::task::spawn_blocking(move || {
                     paths::count_files_and_size_unbounded(&dock_path)
                 })
                 .await
-                .unwrap_or((0, 0, 0));
+                .unwrap_or((0, 0));
                 let _ = state
                     .dock_repo
                     .update_path_size(&dock.id, s as i64, f as i64)
@@ -193,25 +193,25 @@ pub async fn get_storage_stats(
                         (fc as u64, ps as u64)
                     } else {
                         let dock_path = PathBuf::from(&dock.root_path);
-                        let (f, s, _) = tokio::task::spawn_blocking(move || {
+                        let (f, s) = tokio::task::spawn_blocking(move || {
                             paths::count_files_and_size_unbounded(&dock_path)
                         })
                         .await
-                        .unwrap_or((0, 0, 0));
+                        .unwrap_or((0, 0));
                         if let Err(e) = dr.update_path_size(&dock.id, s as i64, f as i64).await {
-                            tracing::warn!("Failed to update path_size for dock {}: {e}", dock.id);
+                            tracing::warn!(dock_id = %dock.id, error = %e, "stats: failed to update path_size");
                         }
                         (f, s)
                     }
                 } else {
                     let dock_path = PathBuf::from(&dock.root_path);
-                    let (f, s, _) = tokio::task::spawn_blocking(move || {
+                    let (f, s) = tokio::task::spawn_blocking(move || {
                         paths::count_files_and_size_unbounded(&dock_path)
                     })
                     .await
-                    .unwrap_or((0, 0, 0));
+                    .unwrap_or((0, 0));
                     if let Err(e) = dr.update_path_size(&dock.id, s as i64, f as i64).await {
-                        tracing::warn!("Failed to update path_size for dock {}: {e}", dock.id);
+                        tracing::warn!(dock_id = %dock.id, error = %e, "stats: failed to update path_size");
                     }
                     (f, s)
                 };
@@ -260,7 +260,7 @@ pub async fn get_storage_stats(
             }
             Ok(Err(e)) => return Err(e),
             Err(e) => {
-                tracing::error!("Dock processing task failed: {e}");
+                tracing::error!(error = %e, "stats: dock processing task failed");
                 return Err(ApiError::Internal(format!("dock processing failed: {e}")));
             }
         }

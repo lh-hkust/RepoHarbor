@@ -34,10 +34,16 @@ impl GitPlatform for GitHubPlatform {
         } else {
             builder
         };
-        let resp = builder
-            .send()
-            .await
-            .map_err(|e| SyncError::Network(format!("GitHub API request failed: {}", e)))?;
+        let resp = builder.send().await.map_err(|e| {
+            tracing::warn!(
+                error = %e,
+                url = %url,
+                owner = %owner,
+                repo = %repo,
+                "github: api request failed"
+            );
+            SyncError::Network(format!("GitHub API request failed: {}", e))
+        })?;
         let status = resp.status();
         if status.as_u16() == 404 {
             return Err(SyncError::NotFound(format!(
@@ -57,22 +63,44 @@ impl GitPlatform for GitHubPlatform {
             )));
         }
         if status.is_server_error() {
+            tracing::warn!(
+                status = %status,
+                url = %url,
+                owner = %owner,
+                repo = %repo,
+                "github: api server error"
+            );
             return Err(SyncError::Network(format!(
                 "GitHub API server error: {}",
                 status
             )));
         }
         if !status.is_success() {
+            let body = resp.text().await.unwrap_or_default();
+            tracing::warn!(
+                status = %status,
+                url = %url,
+                owner = %owner,
+                repo = %repo,
+                body = %body,
+                "github: api error"
+            );
             return Err(SyncError::Other(anyhow::anyhow!(
                 "GitHub API error: {}",
                 status
             )));
         }
         self.update_from_headers(quota_tracker, resp.headers());
-        let github_releases: Vec<GitHubReleaseRaw> = resp
-            .json()
-            .await
-            .map_err(|e| SyncError::Other(anyhow::anyhow!("Failed to parse releases: {}", e)))?;
+        let github_releases: Vec<GitHubReleaseRaw> = resp.json().await.map_err(|e| {
+            tracing::warn!(
+                error = %e,
+                url = %url,
+                owner = %owner,
+                repo = %repo,
+                "github: failed to parse releases"
+            );
+            SyncError::Other(anyhow::anyhow!("Failed to parse releases: {}", e))
+        })?;
         Ok(github_releases.into_iter().map(|r| r.into()).collect())
     }
 
@@ -95,10 +123,16 @@ impl GitPlatform for GitHubPlatform {
         } else {
             builder
         };
-        let resp = builder
-            .send()
-            .await
-            .map_err(|e| SyncError::Network(format!("GitHub API request failed: {}", e)))?;
+        let resp = builder.send().await.map_err(|e| {
+            tracing::warn!(
+                error = %e,
+                url = %url,
+                owner = %owner,
+                repo = %repo,
+                "github: api request failed"
+            );
+            SyncError::Network(format!("GitHub API request failed: {}", e))
+        })?;
         let status = resp.status();
         if status.as_u16() == 404 {
             return Err(SyncError::NotFound(format!(
@@ -118,22 +152,44 @@ impl GitPlatform for GitHubPlatform {
             )));
         }
         if status.is_server_error() {
+            tracing::warn!(
+                status = %status,
+                url = %url,
+                owner = %owner,
+                repo = %repo,
+                "github: api server error"
+            );
             return Err(SyncError::Network(format!(
                 "GitHub API server error: {}",
                 status
             )));
         }
         if !status.is_success() {
+            let body = resp.text().await.unwrap_or_default();
+            tracing::warn!(
+                status = %status,
+                url = %url,
+                owner = %owner,
+                repo = %repo,
+                body = %body,
+                "github: api error"
+            );
             return Err(SyncError::Other(anyhow::anyhow!(
                 "GitHub API error: {}",
                 status
             )));
         }
         self.update_from_headers(quota_tracker, resp.headers());
-        let info: crate::releases::GitHubRepoInfo = resp
-            .json()
-            .await
-            .map_err(|e| SyncError::Other(anyhow::anyhow!("Failed to parse repo info: {}", e)))?;
+        let info: crate::releases::GitHubRepoInfo = resp.json().await.map_err(|e| {
+            tracing::warn!(
+                error = %e,
+                url = %url,
+                owner = %owner,
+                repo = %repo,
+                "github: failed to parse repo info"
+            );
+            SyncError::Other(anyhow::anyhow!("Failed to parse repo info: {}", e))
+        })?;
         Ok(RepoInfo {
             size: info.size * 1024,
             last_activity_at: info.pushed_at,
@@ -163,10 +219,16 @@ impl GitPlatform for GitHubPlatform {
         } else {
             builder
         };
-        let resp = builder
-            .send()
-            .await
-            .map_err(|e| SyncError::Network(format!("GitHub API request failed: {}", e)))?;
+        let resp = builder.send().await.map_err(|e| {
+            tracing::warn!(
+                error = %e,
+                url = %url,
+                owner = %owner,
+                repo = %repo,
+                "github: api request failed"
+            );
+            SyncError::Network(format!("GitHub API request failed: {}", e))
+        })?;
         let status = resp.status();
         if status.as_u16() == 404 {
             return Err(SyncError::NotFound(format!(
@@ -186,22 +248,44 @@ impl GitPlatform for GitHubPlatform {
             )));
         }
         if status.is_server_error() {
+            tracing::warn!(
+                status = %status,
+                url = %url,
+                owner = %owner,
+                repo = %repo,
+                "github: api server error"
+            );
             return Err(SyncError::Network(format!(
                 "GitHub API server error: {}",
                 status
             )));
         }
         if !status.is_success() {
+            let body = resp.text().await.unwrap_or_default();
+            tracing::warn!(
+                status = %status,
+                url = %url,
+                owner = %owner,
+                repo = %repo,
+                body = %body,
+                "github: api error"
+            );
             return Err(SyncError::Other(anyhow::anyhow!(
                 "GitHub API error: {}",
                 status
             )));
         }
         self.update_from_headers(quota_tracker, resp.headers());
-        let branches_raw: Vec<GitHubBranchRaw> = resp
-            .json()
-            .await
-            .map_err(|e| SyncError::Other(anyhow::anyhow!("Failed to parse branches: {}", e)))?;
+        let branches_raw: Vec<GitHubBranchRaw> = resp.json().await.map_err(|e| {
+            tracing::warn!(
+                error = %e,
+                url = %url,
+                owner = %owner,
+                repo = %repo,
+                "github: failed to parse branches"
+            );
+            SyncError::Other(anyhow::anyhow!("Failed to parse branches: {}", e))
+        })?;
         let truncated = branches_raw.len() >= 100;
         Ok(BranchInfo {
             branches: branches_raw.into_iter().map(|b| b.name).collect(),

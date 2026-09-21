@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>A18/A19 - InteractivePath & InteractiveUrl Copy Button</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: #f5f5f5;
+    color: rgba(0, 0, 0, 0.87);
+    padding: 32px;
+  }
+  .container { max-width: 800px; margin: 0 auto; }
+  h1 { font-size: 20px; font-weight: 500; margin-bottom: 8px; color: #1976d2; }
+  .subtitle { font-size: 14px; color: rgba(0,0,0,0.6); margin-bottom: 24px; }
+
+  /* Card styling */
+  .card {
+    background: #fff;
+    border-radius: 8px;
+    padding: 20px;
+    margin-bottom: 16px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.12);
+  }
+  .card-title {
+    font-size: 13px;
+    font-weight: 500;
+    text-transform: uppercase;
+    color: rgba(0,0,0,0.6);
+    margin-bottom: 12px;
+    letter-spacing: 0.5px;
+  }
+
+  /* SyncItemRow simulation */
+  .sync-row {
+    border: 1px solid #e0e0e0;
+    border-radius: 8px;
+    padding: 12px 16px;
+    margin-bottom: 8px;
+    background: #fff;
+  }
+  .sync-row-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+  }
+  .sync-row-meta {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+
+  /* Chips */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    height: 24px;
+    padding: 0 8px;
+    border-radius: 16px;
+    font-size: 12px;
+    font-weight: 500;
+    background: rgba(0,0,0,0.08);
+    color: rgba(0,0,0,0.87);
+  }
+  .chip-primary { background: rgba(25, 118, 210, 0.12); color: #1976d2; }
+  .chip-warning { background: rgba(245, 124, 0, 0.12); color: #f57c00; }
+
+  /* InteractivePath - NEW design with separate copy button */
+  .path-container {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: rgba(0,0,0,0.04);
+    border-radius: 4px;
+    padding: 2px 4px 2px 8px;
+    max-width: 400px;
+  }
+  .path-text {
+    font-size: 13px;
+    font-family: 'Roboto Mono', monospace;
+    color: #1976d2;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding: 2px 0;
+    text-decoration: none;
+  }
+  .path-text:hover { text-decoration: underline; }
+  .copy-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    cursor: pointer;
+    color: rgba(0,0,0,0.54);
+    flex-shrink: 0;
+    transition: background 0.2s;
+  }
+  .copy-btn:hover { background: rgba(0,0,0,0.08); color: rgba(0,0,0,0.87); }
+  .copy-btn:active { background: rgba(0,0,0,0.16); }
+  .copy-btn svg { width: 16px; height: 16px; }
+
+  /* InteractiveUrl - aligned with InteractivePath */
+  .url-container {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: rgba(0,0,0,0.04);
+    border-radius: 4px;
+    padding: 2px 4px 2px 8px;
+    max-width: 400px;
+  }
+  .url-text {
+    font-size: 13px;
+    color: #1976d2;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding: 2px 0;
+    text-decoration: none;
+  }
+  .url-text:hover { text-decoration: underline; }
+
+  /* Tooltip simulation */
+  .tooltip-hint {
+    font-size: 11px;
+    color: rgba(0,0,0,0.6);
+    margin-top: 4px;
+    font-style: italic;
+  }
+
+  /* Toast simulation */
+  .toast {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #323232;
+    color: #fff;
+    padding: 10px 20px;
+    border-radius: 4px;
+    font-size: 14px;
+    box-shadow: 0 3px 6px rgba(0,0,0,0.3);
+    display: none;
+    animation: fadeIn 0.3s;
+  }
+  .toast.show { display: block; }
+  @keyframes fadeIn { from { opacity: 0; transform: translate(-50%, 10px); } to { opacity: 1; transform: translate(-50%, 0); } }
+
+  /* Comparison section */
+  .comparison {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-top: 24px;
+  }
+  .comparison-card {
+    border: 1px solid #e0e0e0;
+    border-radius: 8px;
+    padding: 16px;
+  }
+  .comparison-card h3 {
+    font-size: 14px;
+    font-weight: 500;
+    margin-bottom: 12px;
+  }
+  .old-design { border-color: #ff9800; background: #fff3e0; }
+  .new-design { border-color: #4caf50; background: #e8f5e9; }
+  .badge {
+    display: inline-block;
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 10px;
+    margin-left: 8px;
+    font-weight: 500;
+  }
+  .badge-old { background: #ff9800; color: #fff; }
+  .badge-new { background: #4caf50; color: #fff; }
+
+  /* Old design path (current) */
+  .old-path {
+    font-size: 13px;
+    font-family: monospace;
+    color: #1976d2;
+    cursor: pointer;
+    background: none;
+    border: none;
+    text-decoration: none;
+  }
+  .old-path:hover { text-decoration: underline; }
+  .old-hint { font-size: 11px; color: rgba(0,0,0,0.54); margin-top: 4px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>A18/A19 — InteractivePath & InteractiveUrl: Click-to-Open + Copy Button</h1>
+  <p class="subtitle">Separate copy button next to path/URL text. Click opens folder/URL.</p>
+
+  <!-- New Design: InteractivePath with copy button -->
+  <div class="card">
+    <div class="card-title">InteractivePath (New Design)</div>
+    <div class="sync-row">
+      <div class="sync-row-header">
+        <div class="sync-row-meta">
+          <span class="chip chip-primary">Source</span>
+          <span style="font-family: monospace; font-size: 13px;">main</span>
+        </div>
+      </div>
+      <div class="sync-row-meta">
+        <span style="font-size: 13px;">✅ Success</span>
+        <span class="chip">2.5 GB</span>
+        <!-- InteractivePath with copy button -->
+        <div class="path-container">
+          <span class="path-text" onclick="showToast('Opening folder...')" title="Click to open folder in file manager">
+            /docks/my-dock/repos/project-alpha
+          </span>
+          <button class="copy-btn" onclick="copyText('/docks/my-dock/repos/project-alpha')" title="Copy path">
+            <svg viewBox="0 0 24 24" fill="currentColor">
+              <path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/>
+            </svg>
+          </button>
+        </div>
+        <span style="font-size: 13px;">Last synced: 2026-09-20 14:30</span>
+      </div>
+    </div>
+    <div class="tooltip-hint">Click path text → opens folder | Click copy icon → copies to clipboard</div>
+  </div>
+
+  <!-- New Design: InteractiveUrl with copy button -->
+  <div class="card">
+    <div class="card-title">InteractiveUrl (New Design — Aligned with InteractivePath)</div>
+    <div class="sync-row">
+      <div class="sync-row-header">
+        <div class="sync-row-meta">
+          <span class="chip chip-warning">Release</span>
+          <span style="font-size: 13px;">v2.1.0</span>
+        </div>
+      </div>
+      <div class="sync-row-meta">
+        <span style="font-size: 13px;">✅ Success</span>
+        <span class="chip">1.2 GB</span>
+        <!-- InteractiveUrl with copy button -->
+        <div class="url-container">
+          <a class="url-text" href="#" onclick="showToast('Opening URL in new tab...'); return false;" title="Click to open URL in new tab">
+            https://github.com/example/project-alpha/releases/tag/v2.1.0
+          </a>
+          <button class="copy-btn" onclick="copyText('https://github.com/example/project-alpha/releases/tag/v2.1.0')" title="Copy URL">
+            <svg viewBox="0 0 24 24" fill="currentColor">
+              <path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+    <div class="tooltip-hint">Click URL text → opens in new tab | Click copy icon → copies to clipboard</div>
+  </div>
+
+  <!-- Comparison -->
+  <div class="comparison">
+    <div class="comparison-card old-design">
+      <h3>Current Design <span class="badge badge-old">OLD</span></h3>
+      <div class="sync-row-meta" style="margin-bottom: 8px;">
+        <button class="old-path" onclick="alert('Copied!')">/docks/my-dock/repos/project-alpha</button>
+      </div>
+      <div class="old-hint">Click = Copy | Ctrl+Click = Open folder</div>
+      <div style="margin-top: 12px; font-size: 12px; color: #e65100;">
+        ⚠ Problems:<br>
+        • Ctrl+Click is not discoverable<br>
+        • Users expect click to "open" a path<br>
+        • No visual cue for copy action<br>
+        • Inconsistent: URL click opens, path click copies
+      </div>
+    </div>
+    <div class="comparison-card new-design">
+      <h3>New Design <span class="badge badge-new">SPEC</span></h3>
+      <div class="sync-row-meta" style="margin-bottom: 8px;">
+        <div class="path-container" style="margin: 0;">
+          <span class="path-text" style="font-size: 12px;">/docks/my-dock/repos/project-alpha</span>
+          <button class="copy-btn" style="width: 24px; height: 24px;">
+            <svg viewBox="0 0 24 24" fill="currentColor" style="width: 14px; height: 14px;">
+              <path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div class="old-hint">Click = Open folder | Copy icon = Copy path</div>
+      <div style="margin-top: 12px; font-size: 12px; color: #2e7d32;">
+        ✓ Improvements:<br>
+        • Click-to-open is intuitive (matches file explorer)<br>
+        • Copy button is visible and discoverable<br>
+        • Consistent: both path & URL use same pattern<br>
+        • No hidden Ctrl+Click needed
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast">Copied to clipboard</div>
+
+<script>
+function showToast(msg) {
+  const toast = document.getElementById('toast');
+  toast.textContent = msg;
+  toast.classList.add('show');
+  setTimeout(() => toast.classList.remove('show'), 2500);
+}
+function copyText(text) {
+  navigator.clipboard.writeText(text).then(() => {
+    showToast('Copied to clipboard');
+  });
+}
+</script>
+</body>
+</html>
