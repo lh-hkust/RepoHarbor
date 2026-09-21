@@ -57,6 +57,7 @@ RepoHarbor 遵循 [Conventional Commits 1.0.0](https://www.conventionalcommits.o
 | `installer` | `scripts/installer/` | 打包和安装脚本 |
 | `stats` | `crates/server/src/routes/stats.rs` | 统计和仪表盘路由 |
 | `workflow` | `.github/`、`.githooks/` | CI/CD 和开发工作流 |
+| `scripts` | `scripts/` | 实用工具和辅助脚本 |
 
 当一个提交涉及多个作用域时，要么：
 - 拆分为多个提交（首选），或
@@ -340,37 +341,7 @@ function parseSource(url: string, rootId: string): SyncItem {
 
 ## 6. Git 配置
 
-### .gitignore（关键条目）
-
-```gitignore
-# Rust
-target/
-**/*.rs.bk
-
-# Node.js / Frontend
-node_modules/
-dist/
-*.local
-
-# Environment
-.env
-.env.*
-!.env.example
-
-# IDE
-.idea/
-.vscode/
-*.swp
-*.swo
-
-# OS
-.DS_Store
-Thumbs.db
-
-# Database
-*.db
-*.db-journal
-```
+See [.gitignore](../../.gitignore) for the complete list of ignored files.
 
 ### Git Hooks（强制）
 
@@ -412,6 +383,10 @@ Diátaxis 之外的额外目录：
 | `docs/contributing/` | 构建说明和本指南 |
 | `docs/roadmap/` | 项目路标和变更日志 |
 | `docs/internal/` | 内部文档（分析、测试报告、SIT）— 非面向用户 |
+| `docs/mockups/` | UI 设计的 HTML 模型文件 |
+| `docs/superpowers/` | 历史设计规格和实现计划 |
+| `docs/comet/` | Comet 工作流规格和归档 |
+| `docs/integration-tests/` | SIT 和 E2E 测试用例定义 |
 
 ### 规则
 
@@ -438,6 +413,7 @@ RepoHarbor 使用**双语文档**（英文 + 中文）：
 4. 英文文档中的内部链接指向英文文档（无后缀）
 5. 中文文档中的内部链接指向中文文档（.zh-CN.md 后缀）
 6. 代码块、CLI 命令、文件路径和技术内容在两个版本之间必须完全相同
+7. **例外：** 指向 `docs/internal/` 内部（非面向用户）文档的链接可以使用无后缀路径，因为这些文档没有双语版本。
 
 ### README 双语同步
 

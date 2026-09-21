@@ -25,9 +25,13 @@ import { api } from '../api';
 import type { DirEntry } from '../domain';
 import { logger } from '../utils/logger';
 
+function getDefaultBrowsePath(): string {
+  return navigator.platform.startsWith('Win') ? 'C:\\' : '~';
+}
+
 export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: string) => void; onClose: () => void }) {
   const { t } = useConfig();
-  const [path, setPath] = useState('C:\\');
+  const [path, setPath] = useState(getDefaultBrowsePath());
   const [entries, setEntries] = useState<DirEntry[]>([]);
   const [notExist, setNotExist] = useState(false);
   const [driveNotExist, setDriveNotExist] = useState(false);
