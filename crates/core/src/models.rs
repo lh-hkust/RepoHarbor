@@ -72,6 +72,14 @@ pub fn compute_aggregated_status(statuses: &[Option<String>]) -> String {
     }
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct StatusCounts {
+    pub total: i64,
+    pub success: i64,
+    pub failed: i64,
+    pub in_progress: i64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Dock {
     pub id: String,
@@ -85,6 +93,7 @@ pub struct Dock {
     pub path_files_count: Option<i64>,
     pub group_name: Option<String>,
     pub created_at: DateTime<Utc>,
+    pub migration_state: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -114,6 +123,7 @@ pub struct DockPatch {
     pub move_files: Option<bool>,
     #[serde(default, with = "double_option")]
     pub group_name: Option<Option<String>>,
+    pub migration_state: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -310,6 +320,8 @@ pub struct Settings {
     pub notif_auth_events: Option<bool>,
     pub notif_email_digest: Option<bool>,
     pub scheduler_interval_secs: Option<u32>,
+    #[serde(default = "default_anomaly_threshold")]
+    pub anomaly_threshold_percent: f64,
 }
 
 fn default_log_retention_days() -> u32 {
@@ -329,6 +341,9 @@ fn default_disk_space_threshold_gb() -> u64 {
 }
 fn default_runtime_config_retention_days() -> u32 {
     14
+}
+fn default_anomaly_threshold() -> f64 {
+    10.0
 }
 
 impl Settings {
@@ -409,6 +424,10 @@ impl Settings {
             scheduler_interval_secs: map
                 .get("scheduler_interval_secs")
                 .and_then(|v| v.parse().ok()),
+            anomaly_threshold_percent: map
+                .get("anomaly_threshold_percent")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(10.0),
         }
     }
 }
@@ -450,6 +469,7 @@ impl Default for Settings {
             notif_auth_events: Some(true),
             notif_email_digest: Some(false),
             scheduler_interval_secs: None,
+            anomaly_threshold_percent: 10.0,
         }
     }
 }
@@ -808,6 +828,7 @@ pub struct DockEditPreview {
     pub total_size_to_move: u64,
     pub has_running_tasks: bool,
     pub running_item_ids: Vec<String>,
+    pub cross_dock_conflicts: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -892,6 +913,7 @@ pub struct PlatformStorageBreakdown {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TopRepoStorageBreakdown {
+    pub repo_id: String,
     pub repo_name: String,
     pub repo_owner: String,
     pub dock_id: String,

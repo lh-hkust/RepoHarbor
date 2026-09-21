@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import Dialog from '@mui/material/Dialog';
 import DialogTitle from '@mui/material/DialogTitle';
 import DialogContent from '@mui/material/DialogContent';
@@ -30,27 +30,29 @@ export function DockDeleteConfirmModal({
   const [overlaps, setOverlaps] = useState<DockOverlap[]>([]);
   const [loading, setLoading] = useState(true);
   const [deleteFiles, setDeleteFiles] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+
+  const fetchPreview = useCallback(async () => {
+    setLoading(true);
+    setPreviewError(null);
+    try {
+      const [previewData, overlapData] = await Promise.all([
+        api.dockDeletionPreview(dockId),
+        api.getDockOverlaps(dockId),
+      ]);
+      setPreview(previewData);
+      setOverlaps(overlapData);
+    } catch (e) {
+      logger.warn('dock delete modal: preview fetch failed:', e);
+      setPreviewError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setLoading(false);
+    }
+  }, [dockId]);
 
   useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const [previewData, overlapData] = await Promise.all([
-          api.dockDeletionPreview(dockId),
-          api.getDockOverlaps(dockId),
-        ]);
-        setPreview(previewData);
-        setOverlaps(overlapData);
-        if (previewData.root_path) setDeleteFiles(true);
-      } catch (e) {
-        logger.warn('dock delete modal: preview fetch failed:', e);
-        setPreview(null);
-        setOverlaps([]);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchData();
-  }, [dockId]);
+    fetchPreview();
+  }, [fetchPreview]);
 
   const hasRunning = preview?.has_running_tasks ?? false;
   const taskCount = preview?.task_records_count ?? 0;
@@ -58,7 +60,7 @@ export function DockDeleteConfirmModal({
   const overlapCount = overlaps.length;
 
   return (
-    <Dialog open={true} onClose={onClose} maxWidth="xs" fullWidth>
+    <Dialog open={true} onClose={onClose} maxWidth="sm" fullWidth>
       <DialogTitle>{t('dockDeleteConfirmTitle')}</DialogTitle>
 
       <DialogContent>
@@ -68,13 +70,19 @@ export function DockDeleteConfirmModal({
           </Box>
         )}
 
-        {!loading && hasRunning && (
+        {!loading && previewError && (
+          <Alert severity="error" sx={{ mb: 2 }} action={<Button onClick={fetchPreview} size="small">{t('retry')}</Button>}>
+            {previewError}
+          </Alert>
+        )}
+
+        {!loading && !previewError && hasRunning && (
           <Alert severity="error" sx={{ mb: 2 }}>
             {t('cannotDeleteRunning')}
           </Alert>
         )}
 
-        {!loading && !hasRunning && (
+        {!loading && !previewError && !hasRunning && (
           <>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
               {t('dockDeleteConfirmMessage')}
@@ -116,22 +124,35 @@ export function DockDeleteConfirmModal({
             )}
 
             {preview?.root_path && (
-              <FormControlLabel
-                control={<Checkbox checked={deleteFiles} onChange={e => setDeleteFiles(e.target.checked)} size="small" />}
-                label={t('dockDeleteAlsoDeleteFiles')}
-                sx={{ mb: 1 }}
-              />
+              <Box sx={{ mb: 1 }}>
+                <FormControlLabel
+                  control={<Checkbox checked={deleteFiles} onChange={e => setDeleteFiles(e.target.checked)} size="small" />}
+                  label={t('dockDeleteAlsoDeleteFiles')}
+                />
+                <Typography variant="body2" color="text.secondary" sx={{ ml: 4, fontSize: '0.75rem' }}>
+                  {t('deleteFilesWarning')}
+                </Typography>
+              </Box>
             )}
           </>
         )}
       </DialogContent>
 
       <DialogActions>
-        {!loading && hasRunning && (
+        {!loading && previewError && (
+          <>
+            <Button onClick={onClose}>{t('cancel')}</Button>
+            <Button color="error" variant="contained" disabled>
+              {t('delete')}
+            </Button>
+          </>
+        )}
+
+        {!loading && !previewError && hasRunning && (
           <Button onClick={onClose}>{t('close')}</Button>
         )}
 
-        {!loading && !hasRunning && (
+        {!loading && !previewError && !hasRunning && (
           <>
             <Button onClick={onClose}>{t('cancel')}</Button>
             <Button

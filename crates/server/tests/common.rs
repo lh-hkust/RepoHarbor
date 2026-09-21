@@ -79,6 +79,7 @@ pub async fn setup_test_state_with_concurrency(max_concurrent: usize) -> Arc<App
     let platform_registry = Arc::new(registry);
 
     Arc::new(AppState {
+        db: db_conn,
         dock_repo,
         git_repo,
         sync_item_repo,

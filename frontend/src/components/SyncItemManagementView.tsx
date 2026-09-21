@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Box, Typography, Autocomplete, TextField, CircularProgress, Alert, Button, Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Checkbox, Toolbar, Select, MenuItem, Collapse } from '@mui/material';
 import PauseIcon from '@mui/icons-material/Pause';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
@@ -16,8 +17,9 @@ import { logger } from '../utils/logger';
 import type { RepositoryListItem, DockListItem } from '../domain';
 
 export function SyncItemManagementView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void }) {
-  const { t, allSyncItems, allSyncItemsLoading, allSyncItemsError, refreshAllSyncItems, repositories, docks, updateSyncItemState, selectedRepo, refreshSyncItems } = useConfig();
+  const { t, allSyncItems, allSyncItemsLoading, allSyncItemsError, refreshAllSyncItems, repositories, docks, updateSyncItemState, selectedRepo, setSelectedRepo, refreshSyncItems } = useConfig();
   const { registerActiveTask, unregisterActiveTask } = useNotifications();
+  const [searchParams] = useSearchParams();
 
   const [filterRepoId, setFilterRepoId] = useState<string | null>(null);
   const [filterDockId, setFilterDockId] = useState<string | null>(null);
@@ -35,6 +37,14 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
   useEffect(() => {
     refreshAllSyncItems();
   }, [refreshAllSyncItems]);
+
+  useEffect(() => {
+    const repoIdFilter = searchParams.get('repo_id');
+    if (repoIdFilter) {
+      setFilterRepoId(repoIdFilter);
+      setSelectedRepo(repoIdFilter);
+    }
+  }, [searchParams, setSelectedRepo]);
 
   const refreshFn = useCallback(async () => {
     await refreshAllSyncItems();

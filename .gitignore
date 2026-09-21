@@ -98,6 +98,12 @@ CLAUDE.md
 # Temporary mockups
 dashboard-mockup.html
 
+# Comet Native runtime artifacts (root-level, not in .comet/)
+/acceptance-details.json
+/builder-handoff*.json
+/dispatch-verifier*.json
+/verifier-response*.json
+
 # >>> Comet managed project state >>>
 !/.comet/
 /.comet/*

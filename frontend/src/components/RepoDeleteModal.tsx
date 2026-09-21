@@ -3,7 +3,7 @@ import Dialog from '@mui/material/Dialog';
 import DialogTitle from '@mui/material/DialogTitle';
 import DialogContent from '@mui/material/DialogContent';
 import DialogActions from '@mui/material/DialogActions';
-import { Button, Typography, Box, FormControlLabel, Checkbox } from '@mui/material';
+import { Button, Typography, Box, FormControlLabel, Checkbox, CircularProgress } from '@mui/material';
 import { api } from '../api';
 import { useConfig } from '../context/ConfigContext';
 import type { RepositoryListItem, DeletePreview } from '../domain';
@@ -58,7 +58,9 @@ export function RepoDeleteModal({ repo, onClose, onDeleted }: RepoDeleteModalPro
           {repo.owner}/{repo.repo}
         </Typography>
         {loading ? (
-          <Typography variant="body2" color="text.secondary">{t('loading')}</Typography>
+          <Box sx={{ display: 'flex', justifyContent: 'center', py: 2 }}>
+            <CircularProgress size={24} />
+          </Box>
         ) : previewError ? (
           <Typography variant="body2" color="error" sx={{ mb: 2 }}>
             {t('loadFailed')}: {previewError}
