@@ -1,17 +1,22 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   PieChart, Pie, Cell, Tooltip, Legend,
   AreaChart, Area, XAxis, YAxis, CartesianGrid,
   BarChart, Bar,
 } from 'recharts';
-import { Box, Card, CardContent, Typography, Button, Chip, LinearProgress, CircularProgress, Tabs, Tab, Select, MenuItem, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Alert, Tooltip as MuiTooltip } from '@mui/material';
+import { Box, Card, CardContent, Typography, Button, Chip, LinearProgress, CircularProgress, Tabs, Tab, Select, MenuItem, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Alert, Tooltip as MuiTooltip, Breadcrumbs } from '@mui/material';
 import { EmptyState } from './shared';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import CameraAltIcon from '@mui/icons-material/CameraAlt';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
+import WarningIcon from '@mui/icons-material/Warning';
+import NavigateNextIcon from '@mui/icons-material/NavigateNext';
 import { api } from '../api';
+import { ApiRequestError } from '../api';
 import { useConfig } from '../context/ConfigContext';
 import { useChartTheme } from '../hooks/useChartTheme';
+import { formatSize } from '../utils/format';
 import type {
   StorageStats, DockStorageStats, DiskUsageResponse, DockDiskUsage,
   StorageOverview, StorageTrendPoint, StorageByPlatformItem, StorageTopRepoItem,
@@ -28,15 +33,6 @@ function getChartTooltipStyle(theme: ReturnType<typeof useChartTheme>) {
     borderRadius: 4,
     color: theme.textColor,
   } as const;
-}
-
-function formatSize(bytes: number): string {
-  if (bytes === 0) return '0 B';
-  const sign = bytes < 0 ? '-' : '';
-  const abs = Math.abs(bytes);
-  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-  const i = Math.floor(Math.log(abs) / Math.log(1024));
-  return `${sign}${(abs / Math.pow(1024, i)).toFixed(2)} ${units[i]}`;
 }
 
 function useContainerWidth<T extends HTMLElement>() {
@@ -186,23 +182,30 @@ function DockCard({
 }
 
 function OverviewTab({
-  stats, overview, diskUsage, t, theme, onRefresh, refreshing, onDockClick,
-  platformData, topRepos,
+  stats, overview, overviewError, onRetryOverview, diskUsage, t, theme,
+  onDockClick, onRepoClick, platformData, platformError, onRetryPlatform,
+  topRepos, topReposError, onRetryTopRepos, selectedPlatform, setSelectedPlatform,
 }: {
   stats: StorageStats | null;
   overview: StorageOverview | null;
+  overviewError: string | null;
+  onRetryOverview: () => void;
   diskUsage: DiskUsageResponse | null;
   t: (key: TranslationKey) => string;
   theme: ReturnType<typeof useChartTheme>;
-  onRefresh: () => void;
-  refreshing: boolean;
   onDockClick: (dockId: string, dockName: string) => void;
+  onRepoClick: (repoId: string) => void;
   platformData: StorageByPlatformItem[];
+  platformError: string | null;
+  onRetryPlatform: () => void;
   topRepos: StorageTopRepoItem[];
+  topReposError: string | null;
+  onRetryTopRepos: () => void;
+  selectedPlatform: string | null;
+  setSelectedPlatform: (platform: string | null) => void;
 }) {
   const [showAllRepos, setShowAllRepos] = useState(false);
   const [showAllDocks, setShowAllDocks] = useState(false);
-  const [selectedPlatform, setSelectedPlatform] = useState<string | null>(null);
   const [platformRepos, setPlatformRepos] = useState<StorageTopRepoItem[]>([]);
   const [reposLoading, setReposLoading] = useState(false);
   const { ref: chartRef, width: chartWidth } = useContainerWidth<HTMLDivElement>();
@@ -241,8 +244,7 @@ function OverviewTab({
     try {
       const data = await api.getStorageTopRepos(100);
       setPlatformRepos(data.filter((r: StorageTopRepoItem) => r.platform === platform));
-    } catch (e) {
-      console.error('storage platform repos fetch failed:', e);
+    } catch {
       setPlatformRepos([]);
     } finally {
       setReposLoading(false);
@@ -256,6 +258,12 @@ function OverviewTab({
 
   return (
     <>
+      {overviewError && (
+        <Alert severity="error" sx={{ mb: 2 }}
+          action={<Button color="inherit" variant="outlined" size="small" onClick={onRetryOverview}>{t('retry')}</Button>}>
+          {t('storageOverviewLoadError')}
+        </Alert>
+      )}
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2, flexWrap: 'wrap' }}>
         {overview?.last_snapshot_at && (
           <Typography variant="caption" color="text.secondary">
@@ -264,9 +272,6 @@ function OverviewTab({
               : `${t('storageLastSnapshot')}: ${overview.last_snapshot_at.substring(11, 19)}`}
           </Typography>
         )}
-        <Button variant="outlined" size="small" startIcon={<RefreshIcon />} onClick={onRefresh} disabled={refreshing}>
-          {t('storageRefresh')}
-        </Button>
       </Box>
 
       <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, gap: 2, mb: 2, alignItems: 'flex-start' }}>
@@ -493,6 +498,12 @@ function OverviewTab({
         </Card>
       </Box>
 
+      {platformError && (
+        <Alert severity="error" sx={{ mb: 2 }}
+          action={<Button color="inherit" variant="outlined" size="small" onClick={onRetryPlatform}>{t('retry')}</Button>}>
+          {t('storagePlatformLoadError')}
+        </Alert>
+      )}
       {platformData.length > 0 && (
         <Box sx={{ mb: 2 }}>
           <Typography variant="h6" sx={{ mb: 1 }}>{t('storagePlatformTitle')}</Typography>
@@ -563,7 +574,7 @@ function OverviewTab({
               ) : (
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
                   {platformRepos.map((repo, i) => (
-                    <Box key={`${repo.dock_id}-${repo.repo_owner}-${repo.repo_name}`} sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 1, borderRadius: 1, '&:hover': { bgcolor: 'action.hover' } }}>
+                    <Box key={`${repo.dock_id}-${repo.repo_owner}-${repo.repo_name}`} sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 1, borderRadius: 1, cursor: 'pointer', '&:hover': { bgcolor: 'action.hover' } }} role="button" tabIndex={0} onClick={() => onRepoClick(repo.repo_id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onRepoClick(repo.repo_id); } }}>
                       <Typography variant="body2" color="text.secondary" sx={{ minWidth: 32 }}>#{i + 1}</Typography>
                       <Box sx={{ flex: 1 }}>
                         <Typography variant="body2">{repo.repo_owner}/{repo.repo_name}</Typography>
@@ -591,6 +602,12 @@ function OverviewTab({
         </Box>
       )}
 
+      {topReposError && (
+        <Alert severity="error" sx={{ mb: 2 }}
+          action={<Button color="inherit" variant="outlined" size="small" onClick={onRetryTopRepos}>{t('retry')}</Button>}>
+          {t('storageTopReposLoadError')}
+        </Alert>
+      )}
       {topRepos.length > 0 && (
         <Box sx={{ mb: 2 }}>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
@@ -603,7 +620,7 @@ function OverviewTab({
           </Box>
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
             {topReposToShow.map((repo, i) => (
-              <Box key={`${repo.dock_id}-${repo.repo_owner}-${repo.repo_name}`} sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 1, borderRadius: 1, '&:hover': { bgcolor: 'action.hover' } }}>
+              <Box key={`${repo.dock_id}-${repo.repo_owner}-${repo.repo_name}`} sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 1, borderRadius: 1, cursor: 'pointer', '&:hover': { bgcolor: 'action.hover' } }} role="button" tabIndex={0} onClick={() => onRepoClick(repo.repo_id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onRepoClick(repo.repo_id); } }}>
                 <Typography variant="body2" color="text.secondary" sx={{ minWidth: 32 }}>#{i + 1}</Typography>
                 <Box sx={{ flex: 1 }}>
                   <Typography variant="body2">{repo.repo_owner}/{repo.repo_name}</Typography>
@@ -674,15 +691,18 @@ function OverviewTab({
   );
 }
 
-type TrendScope = 'global' | 'dock' | 'repo';
+type TrendScope = 'global' | 'dock';
 
 function TrendTab({
-  t, theme, initialData, docks,
+  t, theme, initialData, docks, trendError, onRetryTrend, onTrendSuccess,
 }: {
   t: (key: TranslationKey) => string;
   theme: ReturnType<typeof useChartTheme>;
   initialData?: StorageTrendPoint[];
   docks: DockStorageStats[];
+  trendError: string | null;
+  onRetryTrend: () => void;
+  onTrendSuccess: () => void;
 }) {
   const [trendData, setTrendData] = useState<StorageTrendPoint[]>(initialData ?? []);
   const [range, setRange] = useState<number | undefined>(30);
@@ -700,21 +720,21 @@ function TrendTab({
     try {
       const data = await api.getStorageTrend(days, dockId);
       setTrendData(data);
-    } catch (e) {
-      console.error('storage trend fetch failed:', e);
+      onTrendSuccess();
+    } catch {
       setTrendData([]);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [onTrendSuccess]);
 
   useEffect(() => {
     if (skipFirstFetch.current) {
       skipFirstFetch.current = false;
       return;
     }
-    const dockId = (scope === 'dock' || scope === 'repo') ? selectedDockId : undefined;
+    const dockId = scope === 'dock' ? selectedDockId : undefined;
     fetchTrend(range, dockId);
   }, [range, scope, selectedDockId, fetchTrend]);
 
@@ -728,7 +748,6 @@ function TrendTab({
   const scopeOptions: { label: TranslationKey; value: TrendScope; disabled?: boolean }[] = [
     { label: 'storageTrendGlobal', value: 'global' },
     { label: 'storageTrendByDock', value: 'dock' },
-    { label: 'storageTrendByRepo', value: 'repo' },
   ];
 
   const renderAnomalyDot = (props: { cx?: number; cy?: number; payload?: { anomaly?: boolean } }) => {
@@ -774,18 +793,17 @@ function TrendTab({
               onClick={() => {
                 if (opt.disabled) return;
                 setScope(opt.value);
-                if ((opt.value === 'dock' || opt.value === 'repo') && !selectedDockId && docks.length > 0) {
+                if (opt.value === 'dock' && !selectedDockId && docks.length > 0) {
                   setSelectedDockId(docks[0].dock_id);
                 }
               }}
               disabled={opt.disabled}
               sx={{ ...(opt.disabled ? { opacity: 0.4, cursor: 'not-allowed' } : {}) }}
-              title={opt.disabled ? t('storageTrendByRepo') : undefined}
             >
               {t(opt.label)}
             </Button>
           ))}
-          {(scope === 'dock' || scope === 'repo') && (
+          {scope === 'dock' && (
             <Select
               size="small"
               value={selectedDockId ?? ''}
@@ -798,10 +816,17 @@ function TrendTab({
             </Select>
           )}
         </Box>
-        <Button variant="outlined" size="small" startIcon={<RefreshIcon />} onClick={() => fetchTrend(range, (scope === 'dock' || scope === 'repo') ? selectedDockId : undefined)} disabled={refreshing}>
+        <Button variant="outlined" size="small" startIcon={<RefreshIcon />} onClick={() => fetchTrend(range, scope === 'dock' ? selectedDockId : undefined)} disabled={refreshing}>
           {t('storageRefresh')}
         </Button>
       </Box>
+
+      {trendError && !loading && (
+        <Alert severity="error" sx={{ mb: 2 }}
+          action={<Button color="inherit" variant="outlined" size="small" onClick={onRetryTrend}>{t('retry')}</Button>}>
+          {t('storageTrendLoadError')}
+        </Alert>
+      )}
 
       <Box sx={{ width: '100%', overflow: 'hidden' }} ref={chartRef}>
         <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('storageTrendSizeTitle')}</Typography>
@@ -1016,12 +1041,13 @@ function TrendTab({
 }
 
 function DockDrillDown({
-  dockId, dockName, t, onBack,
+  dockId, dockName, t, onBack, onRepoClick,
 }: {
   dockId: string;
   dockName: string;
   t: (key: TranslationKey) => string;
   onBack: () => void;
+  onRepoClick: (repoId: string) => void;
 }) {
   const [repos, setRepos] = useState<(StorageAnalysisDockRepoItem & { last_synced_at: string | null })[]>([]);
   const [loading, setLoading] = useState(true);
@@ -1054,8 +1080,7 @@ function DockDrillDown({
         } else {
           setRepos([]);
         }
-      } catch (e) {
-        console.error('storage dock drill-down fetch failed:', e);
+      } catch {
         setRepos([]);
       } finally {
         setLoading(false);
@@ -1078,7 +1103,12 @@ function DockDrillDown({
       </Box>
 
       {loading ? (
-        <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><CircularProgress /></Box>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 3 }}>
+          <CircularProgress size={20} />
+          <Typography variant="body2" color="text.secondary">
+            {t('storageLoadingDockRepos')}
+          </Typography>
+        </Box>
       ) : repos.length === 0 ? (
         <EmptyState title={t('storageNoSyncItems')} />
       ) : (
@@ -1086,7 +1116,7 @@ function DockDrillDown({
           {repos
             .sort((a, b) => b.total_size - a.total_size)
             .map((repo, i) => (
-              <Box key={`${repo.dock_id}-${repo.repo_owner}-${repo.repo_name}`} sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 1, borderRadius: 1, '&:hover': { bgcolor: 'action.hover' } }}>
+              <Box key={`${repo.dock_id}-${repo.repo_owner}-${repo.repo_name}`} sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 1, borderRadius: 1, cursor: 'pointer', '&:hover': { bgcolor: 'action.hover' } }} role="button" tabIndex={0} onClick={() => onRepoClick(repo.repo_id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onRepoClick(repo.repo_id); } }}>
                 <Typography variant="body2" color="text.secondary" sx={{ minWidth: 32 }}>#{i + 1}</Typography>
                 <Box sx={{ flex: 1 }}>
                   <Typography variant="body2">{repo.repo_owner}/{repo.repo_name}</Typography>
@@ -1124,9 +1154,10 @@ function DockDrillDown({
   );
 }
 
-export function StorageStatsView() {
+export function StorageStatsView({ onToast }: { onToast?: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void }) {
   const { t } = useConfig();
   const theme = useChartTheme();
+  const navigate = useNavigate();
   const [tab, setTab] = useState<Tab>('overview');
   const [stats, setStats] = useState<StorageStats | null>(null);
   const [overview, setOverview] = useState<StorageOverview | null>(null);
@@ -1134,91 +1165,274 @@ export function StorageStatsView() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [snapshotting, setSnapshotting] = useState(false);
+  const [scanInProgress, setScanInProgress] = useState(false);
   const [drillDownDock, setDrillDownDock] = useState<{ id: string; name: string } | null>(null);
+  const [selectedPlatform, setSelectedPlatform] = useState<string | null>(null);
   const [prefetchedTrend, setPrefetchedTrend] = useState<StorageTrendPoint[]>([]);
   const [prefetchedPlatform, setPrefetchedPlatform] = useState<StorageByPlatformItem[]>([]);
   const [prefetchedTopRepos, setPrefetchedTopRepos] = useState<StorageTopRepoItem[]>([]);
+  const [overviewError, setOverviewError] = useState<string | null>(null);
+  const [trendError, setTrendError] = useState<string | null>(null);
+  const [platformError, setPlatformError] = useState<string | null>(null);
+  const [topReposError, setTopReposError] = useState<string | null>(null);
+  const [consecutiveFailures, setConsecutiveFailures] = useState(0);
+  const autoRefreshRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const fetchOverviewData = useCallback(async () => {
-    setRefreshing(true);
+  const fetchOverviewData = useCallback(async (silent = false): Promise<boolean> => {
+    if (!silent) setRefreshing(true);
     try {
-      const [s, o, d] = await Promise.all([
+      const [s, d] = await Promise.all([
         api.getStorageStats(),
-        api.getStorageOverview().catch(() => null),
         api.getDiskUsage().catch(() => null),
       ]);
       setStats(s);
-      setOverview(o);
       setDiskUsage(d);
       setError(null);
+      setConsecutiveFailures(0);
+
+      try {
+        const o = await api.getStorageOverview();
+        setOverview(o);
+        setOverviewError(null);
+      } catch (e: unknown) {
+        setOverview(null);
+        setOverviewError(e instanceof Error ? e.message : String(e));
+      }
+      return true;
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : String(e));
+      setConsecutiveFailures(prev => prev + 1);
+      return false;
     } finally {
       setLoading(false);
-      setRefreshing(false);
+      if (!silent) setRefreshing(false);
     }
   }, []);
 
-  useEffect(() => {
-    fetchOverviewData();
-    api.getStorageTrend(30).then(setPrefetchedTrend).catch((e) => { console.error('storage trend prefetch failed:', e); });
-    api.getStorageByPlatform().then(setPrefetchedPlatform).catch((e) => { console.error('storage platform prefetch failed:', e); });
-    api.getStorageTopRepos(20).then(setPrefetchedTopRepos).catch((e) => { console.error('storage top repos prefetch failed:', e); });
-  }, [fetchOverviewData]);
+  const fetchTrend = useCallback(async () => {
+    try {
+      const data = await api.getStorageTrend(30);
+      setPrefetchedTrend(data);
+      setTrendError(null);
+    } catch (e: unknown) {
+      setTrendError(e instanceof Error ? e.message : String(e));
+    }
+  }, []);
 
-  const handleSnapshot = async () => {
-    setSnapshotting(true);
+  const fetchPlatform = useCallback(async () => {
+    try {
+      const data = await api.getStorageByPlatform();
+      setPrefetchedPlatform(data);
+      setPlatformError(null);
+    } catch (e: unknown) {
+      setPlatformError(e instanceof Error ? e.message : String(e));
+    }
+  }, []);
+
+  const fetchTopRepos = useCallback(async () => {
+    try {
+      const data = await api.getStorageTopRepos(20);
+      setPrefetchedTopRepos(data);
+      setTopReposError(null);
+    } catch (e: unknown) {
+      setTopReposError(e instanceof Error ? e.message : String(e));
+    }
+  }, []);
+
+  const clearTrendError = useCallback(() => setTrendError(null), []);
+
+  useEffect(() => {
+    fetchTrend();
+    fetchPlatform();
+    fetchTopRepos();
+  }, [fetchOverviewData, fetchTrend, fetchPlatform, fetchTopRepos]);
+
+  useEffect(() => {
+    const getInterval = () => {
+      if (consecutiveFailures >= 6) return 20 * 60 * 1000;
+      if (consecutiveFailures >= 3) return 10 * 60 * 1000;
+      return 5 * 60 * 1000;
+    };
+
+    const startTimer = () => {
+      if (autoRefreshRef.current) clearInterval(autoRefreshRef.current);
+      if (scanInProgress) return;
+      autoRefreshRef.current = setInterval(() => {
+        if (document.visibilityState === 'visible') {
+          fetchOverviewData(true);
+        }
+      }, getInterval());
+    };
+
+    startTimer();
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        fetchOverviewData(true);
+        startTimer();
+      } else {
+        if (autoRefreshRef.current) {
+          clearInterval(autoRefreshRef.current);
+          autoRefreshRef.current = null;
+        }
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      if (autoRefreshRef.current) clearInterval(autoRefreshRef.current);
+    };
+  }, [fetchOverviewData, consecutiveFailures, scanInProgress]);
+
+  const handleScan = async () => {
+    setScanInProgress(true);
     try {
       await api.triggerStorageSnapshot();
-    } catch (e) {
-      console.error('storage snapshot failed:', e);
-    } finally {
-      setSnapshotting(false);
+      onToast?.({ message: t('storageSnapshotTriggered'), type: 'success' });
+      setScanInProgress(false);
+    } catch (e: unknown) {
+      if (e instanceof ApiRequestError && e.status === 409) {
+        onToast?.({ message: t('storageScanAlreadyInProgress'), type: 'info' });
+      } else {
+        onToast?.({ message: t('storageSnapshotFailed'), type: 'error' });
+        setScanInProgress(false);
+      }
     }
   };
 
-  const handleRefresh = async () => {
-    setRefreshing(true);
-    try {
-      await api.triggerStorageSnapshot();
-    } catch (e) {
-      console.error('storage refresh snapshot failed:', e);
+  const handleRefreshData = async () => {
+    const ok = await fetchOverviewData();
+    if (!ok) {
+      onToast?.({ message: t('storageRefreshFailed'), type: 'error' });
     }
-    await fetchOverviewData();
   };
 
   const handleDockClick = (dockId: string, dockName: string) => {
     setDrillDownDock({ id: dockId, name: dockName });
   };
 
+  const handleRepoClick = (repoId: string) => {
+    navigate(`/sync-items?repo_id=${encodeURIComponent(repoId)}`);
+  };
+
   if (loading) return <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><CircularProgress /></Box>;
   if (error) return (
     <Box>
       <Alert severity="error" sx={{ mb: 2 }}
-        action={<Button color="inherit" variant="outlined" size="small" onClick={fetchOverviewData}>{t('retry')}</Button>}>
+        action={<Button color="inherit" variant="outlined" size="small" onClick={() => fetchOverviewData()}>{t('retry')}</Button>}>
         {error}
       </Alert>
     </Box>
   );
 
+  const dataSource = overview?.data_source ?? 'empty';
+  const snapshotAge = overview?.snapshot_age_seconds;
+  const isStale = snapshotAge != null && snapshotAge > 86400;
+
+  const dataSourceChipColor: 'default' | 'info' | 'warning' = isStale
+    ? 'warning'
+    : dataSource === 'db' ? 'info'
+    : dataSource === 'fallback' ? 'warning'
+    : 'default';
+
+  const dataSourceLabel: TranslationKey =
+    dataSource === 'snapshot' ? 'storageSnapshot'
+    : dataSource === 'db' ? 'storageDataSourceDB'
+    : dataSource === 'fallback' ? 'storageDataSourceFallback'
+    : 'storageDataSourceEmpty';
+
+  const dataSourceTooltip: TranslationKey =
+    dataSource === 'snapshot' ? 'storageDataSourceTooltip'
+    : dataSource === 'db' ? 'storageDataSourceDBTooltip'
+    : dataSource === 'fallback' ? 'storageDataSourceFallbackTooltip'
+    : 'storageDataSourceEmptyTooltip';
+
   return (
     <Box>
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
         <Typography variant="h1">{t('storageStatsTitle')}</Typography>
-        <Button
-          variant="contained"
-          size="small"
-          startIcon={<CameraAltIcon />}
-          onClick={handleSnapshot}
-          disabled={snapshotting}
-          title={t('storageSnapshot')}
-        >
-          {t('storageSnapshot')}
-        </Button>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <MuiTooltip title={t(dataSourceTooltip)}>
+            <Chip
+              label={t(dataSourceLabel)}
+              color={dataSourceChipColor}
+              variant={dataSource === 'empty' ? 'outlined' : 'filled'}
+              size="small"
+              sx={dataSource === 'empty' ? { borderStyle: 'dashed' } : undefined}
+            />
+          </MuiTooltip>
+          <Button
+            variant="outlined"
+            size="small"
+            startIcon={refreshing ? <CircularProgress size={16} /> : <RefreshIcon />}
+            onClick={handleRefreshData}
+            disabled={refreshing}
+          >
+            {t('storageRefreshData')}
+          </Button>
+          <Button
+            variant="contained"
+            size="small"
+            startIcon={scanInProgress ? <CircularProgress size={16} /> : <CameraAltIcon />}
+            onClick={handleScan}
+            disabled={scanInProgress}
+          >
+            {scanInProgress ? t('storageScanInProgress') : t('storageScanDisk')}
+          </Button>
+        </Box>
       </Box>
 
-      <Tabs value={tab} onChange={(_, v: Tab) => { setTab(v); setDrillDownDock(null); }}>
+      {scanInProgress && (
+        <Box sx={{ mb: 2 }}>
+          <LinearProgress />
+          <Alert severity="info" sx={{ mt: 1 }}>
+            {t('storageScanInProgressHint')}
+          </Alert>
+        </Box>
+      )}
+
+      {consecutiveFailures >= 3 && (
+        <Alert severity="warning" sx={{ mb: 2 }}>
+          {t('storageConnectionRetrying')}
+        </Alert>
+      )}
+
+      {isStale && (
+        <Alert severity="warning" icon={<WarningIcon />} sx={{ mb: 2 }}>
+          {t('storageSnapshotStaleWarning')}
+        </Alert>
+      )}
+
+      <Breadcrumbs separator={<NavigateNextIcon fontSize="small" />} maxItems={3} sx={{ mb: 2 }}>
+        <Typography
+          variant="body2"
+          color="primary"
+          sx={{ cursor: 'pointer' }}
+          onClick={() => { setDrillDownDock(null); setSelectedPlatform(null); }}
+        >
+          {t('storageStatsTitle')}
+        </Typography>
+        {tab === 'overview' && drillDownDock && (
+          <Typography variant="body2" color="text.primary">
+            {t('storageTabOverview')} / {t('dock')}: {drillDownDock.name}
+          </Typography>
+        )}
+        {tab === 'trend' && (
+          <Typography variant="body2" color="text.primary">
+            {t('storageTabTrend')}
+          </Typography>
+        )}
+        {selectedPlatform && (
+          <Chip
+            label={`${t('platform')}: ${selectedPlatform}`}
+            size="small"
+            onDelete={() => setSelectedPlatform(null)}
+          />
+        )}
+      </Breadcrumbs>
+
+      <Tabs value={tab} onChange={(_, v: Tab) => setTab(v)}>
         <Tab value="overview" label={t('storageTabOverview')} />
         <Tab value="trend" label={t('storageTabTrend')} />
       </Tabs>
@@ -1230,25 +1444,41 @@ export function StorageStatsView() {
             dockName={drillDownDock.name}
             t={t}
             onBack={() => setDrillDownDock(null)}
+            onRepoClick={handleRepoClick}
           />
         ) : (
           <OverviewTab
             stats={stats}
             overview={overview}
+            overviewError={overviewError}
+            onRetryOverview={() => fetchOverviewData()}
             diskUsage={diskUsage}
             t={t}
             theme={theme}
-            onRefresh={handleRefresh}
-            refreshing={refreshing}
             onDockClick={handleDockClick}
+            onRepoClick={handleRepoClick}
             platformData={prefetchedPlatform}
+            platformError={platformError}
+            onRetryPlatform={fetchPlatform}
             topRepos={prefetchedTopRepos}
+            topReposError={topReposError}
+            onRetryTopRepos={fetchTopRepos}
+            selectedPlatform={selectedPlatform}
+            setSelectedPlatform={setSelectedPlatform}
           />
         )
       )}
 
       {tab === 'trend' && (
-        <TrendTab t={t} theme={theme} initialData={prefetchedTrend} docks={stats?.docks ?? []} />
+        <TrendTab
+          t={t}
+          theme={theme}
+          initialData={prefetchedTrend}
+          docks={stats?.docks ?? []}
+          trendError={trendError}
+          onRetryTrend={fetchTrend}
+          onTrendSuccess={clearTrendError}
+        />
       )}
     </Box>
   );
