@@ -827,13 +827,13 @@ pub async fn dock_edit_preview(
             old_path.exists()
         };
 
-        let (file_count, total_size, truncated, _) = if has_local_files && !is_custom_path {
+        let (file_count, total_size, truncated) = if has_local_files && !is_custom_path {
             let p = old_path.clone();
             tokio::task::spawn_blocking(move || paths::count_files_and_size(&p))
                 .await
-                .unwrap_or((0, 0, false, 0))
+                .unwrap_or((0, 0, false))
         } else {
-            (0, 0, false, 0)
+            (0, 0, false)
         };
 
         let needs_migration = path_changed && has_local_files && !is_custom_path;
