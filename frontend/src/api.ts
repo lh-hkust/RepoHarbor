@@ -13,6 +13,7 @@ import type {
   DashboardSummary, RepositoryDetail,
   BranchInfo, TaskStatusResponse,
 } from './domain';
+import { logger } from './utils/logger';
 
 const BASE = '/api';
 
@@ -170,7 +171,7 @@ export const api = {
         const event = JSON.parse(e.data) as TaskEvent;
         onEvent(event);
       } catch (err) {
-        if (import.meta.env.DEV) console.error('Failed to parse task event:', err);
+        logger.error('api: failed to parse task event:', err);
       }
     };
     if (onError) es.onerror = onError;

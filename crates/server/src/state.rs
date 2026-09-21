@@ -26,6 +26,7 @@ use uuid::Uuid;
 use crate::event_broadcaster::EventBroadcaster;
 
 pub struct AppState {
+    pub db: DatabaseConnection,
     pub dock_repo: Arc<dyn DockRepository>,
     pub git_repo: Arc<dyn GitRepoRepository>,
     pub sync_item_repo: Arc<dyn SyncItemRepository>,
@@ -175,6 +176,7 @@ impl AppState {
             ));
 
             return Ok(Self {
+                db: db_conn,
                 dock_repo,
                 git_repo,
                 sync_item_repo,
@@ -256,9 +258,9 @@ impl AppState {
             match paths::migrate_data(&current_data_dir, &target_dir) {
                 Ok(()) => {
                     tracing::info!(
-                        "Data migrated from {} to {}",
-                        current_data_dir.display(),
-                        target_dir.display()
+                        from = %current_data_dir.display(),
+                        to = %target_dir.display(),
+                        "state: data migrated"
                     );
                     paths::write_location_file(settings.db_path.as_deref())?;
                     drop(dock_repo);
@@ -295,12 +297,14 @@ impl AppState {
                     final_data_dir = target_dir;
                 }
                 Err(e) => {
-                    tracing::warn!("Data migration failed: {}. Continuing with old path.", e);
+                    tracing::warn!(error = %e, "state: data migration failed, continuing with old path");
                     paths::write_location_file(location.db_path.as_deref())?;
                 }
             }
         } else if location.db_path.is_none() {
-            let _ = paths::write_location_file(None);
+            if let Err(e) = paths::write_location_file(None) {
+                tracing::warn!(error = %e, "state: failed to write location file");
+            }
         }
 
         let cache_dir = final_data_dir.join("cache");
@@ -349,6 +353,7 @@ impl AppState {
             platform_token_repo.clone(),
         ));
         Ok(Self {
+            db: db_conn,
             dock_repo,
             git_repo,
             sync_item_repo,

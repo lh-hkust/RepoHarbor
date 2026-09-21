@@ -163,7 +163,7 @@ pub fn spawn_tray_thread(
         {
             Ok(t) => t,
             Err(e) => {
-                tracing::error!("Failed to create tray icon: {}", e);
+                tracing::error!(error = %e, "tray: failed to create tray icon");
                 return;
             }
         };

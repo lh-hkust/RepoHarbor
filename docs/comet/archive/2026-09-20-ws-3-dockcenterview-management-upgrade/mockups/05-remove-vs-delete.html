@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>A30 — Remove vs Delete Confirmation Dialogs</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: #f5f5f5;
+    color: rgba(0, 0, 0, 0.87);
+    padding: 32px;
+  }
+  .container { max-width: 700px; margin: 0 auto; }
+  h1 { font-size: 20px; font-weight: 500; margin-bottom: 8px; color: #1976d2; }
+  .subtitle { font-size: 14px; color: rgba(0,0,0,0.6); margin-bottom: 24px; }
+
+  /* Dialog */
+  .dialog-overlay {
+    background: rgba(0,0,0,0.5);
+    border-radius: 8px;
+    padding: 40px;
+    margin-bottom: 24px;
+  }
+  .dialog {
+    background: #fff;
+    border-radius: 8px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+    max-width: 480px;
+    margin: 0 auto;
+    overflow: hidden;
+  }
+  .dialog-title {
+    font-size: 18px;
+    font-weight: 500;
+    padding: 20px 24px 0;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .dialog-icon {
+    width: 40px; height: 40px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .dialog-icon.warning { background: rgba(255,152,0,0.12); color: #f57c00; }
+  .dialog-icon.danger { background: rgba(244,67,54,0.12); color: #d32f2f; }
+  .dialog-icon svg { width: 24px; height: 24px; }
+
+  .dialog-content {
+    padding: 16px 24px 24px;
+  }
+  .dialog-text {
+    font-size: 14px;
+    line-height: 1.6;
+    color: rgba(0,0,0,0.7);
+    margin-bottom: 16px;
+  }
+  .dialog-text strong { color: rgba(0,0,0,0.87); }
+
+  /* Impact summary */
+  .impact-summary {
+    background: #f5f5f5;
+    border-radius: 6px;
+    padding: 12px 16px;
+    margin-bottom: 16px;
+  }
+  .impact-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 4px 0;
+    font-size: 13px;
+  }
+  .impact-label { color: rgba(0,0,0,0.6); }
+  .impact-value { font-weight: 500; }
+  .impact-value.danger { color: #d32f2f; }
+  .impact-value.warning { color: #f57c00; }
+  .impact-value.success { color: #4caf50; }
+
+  /* Warning box */
+  .warning-box {
+    display: flex;
+    gap: 8px;
+    padding: 12px 16px;
+    border-radius: 6px;
+    margin-bottom: 16px;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  .warning-box.warning {
+    background: rgba(255,152,0,0.08);
+    border-left: 4px solid #ff9800;
+    color: #e65100;
+  }
+  .warning-box.danger {
+    background: rgba(244,67,54,0.08);
+    border-left: 4px solid #f44336;
+    color: #c62828;
+  }
+  .warning-box svg { width: 20px; height: 20px; flex-shrink: 0; margin-top: 1px; }
+
+  .dialog-actions {
+    padding: 8px 24px 20px;
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  /* Buttons */
+  .btn {
+    padding: 8px 20px;
+    border: none;
+    border-radius: 4px;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.2s;
+  }
+  .btn-text { background: transparent; color: #1976d2; }
+  .btn-text:hover { background: rgba(25,118,210,0.04); }
+  .btn-outlined-warning {
+    background: transparent;
+    border: 1px solid #ff9800;
+    color: #f57c00;
+  }
+  .btn-outlined-warning:hover { background: rgba(255,152,0,0.04); }
+  .btn-contained-warning {
+    background: #ff9800;
+    color: #fff;
+  }
+  .btn-contained-warning:hover { background: #f57c00; box-shadow: 0 2px 4px rgba(0,0,0,0.2); }
+  .btn-contained-danger {
+    background: #f44336;
+    color: #fff;
+  }
+  .btn-contained-danger:hover { background: #d32f2f; box-shadow: 0 2px 4px rgba(0,0,0,0.2); }
+
+  /* Label */
+  .dialog-label {
+    text-align: center;
+    font-size: 12px;
+    font-weight: 500;
+    color: rgba(0,0,0,0.4);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin: 32px 0 12px;
+    border-top: 1px dashed #e0e0e0;
+    padding-top: 24px;
+  }
+
+  /* Comparison table */
+  .comparison-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 24px;
+    background: #fff;
+    border-radius: 8px;
+    overflow: hidden;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.12);
+  }
+  .comparison-table th, .comparison-table td {
+    padding: 12px 16px;
+    text-align: left;
+    font-size: 13px;
+    border-bottom: 1px solid #f0f0f0;
+  }
+  .comparison-table th {
+    background: #fafafa;
+    font-weight: 500;
+    color: rgba(0,0,0,0.6);
+    text-transform: uppercase;
+    font-size: 12px;
+    letter-spacing: 0.5px;
+  }
+  .comparison-table td:first-child { font-weight: 500; }
+
+  /* Assessment */
+  .assessment {
+    background: #e3f2fd;
+    border-left: 4px solid #1976d2;
+    padding: 16px 20px;
+    border-radius: 0 8px 8px 0;
+    margin-top: 24px;
+  }
+  .assessment h3 { font-size: 14px; font-weight: 500; margin-bottom: 8px; color: #1976d2; }
+  .assessment p { font-size: 13px; line-height: 1.6; color: rgba(0,0,0,0.7); }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>A30 — Remove vs Delete: Confirmation Dialogs</h1>
+  <p class="subtitle">"Remove from Dock" (preserves files) vs "Delete Repository" (destroys everything). Different colors, different warnings.</p>
+
+  <!-- Remove from Dock Dialog -->
+  <div class="dialog-label">Dialog 1 — Remove from Dock (Lighter Action)</div>
+  <div class="dialog-overlay">
+    <div class="dialog">
+      <div class="dialog-title">
+        <div class="dialog-icon warning">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"/></svg>
+        </div>
+        Remove Repository from Dock?
+      </div>
+      <div class="dialog-content">
+        <div class="dialog-text">
+          Removing <strong>project-alpha</strong> from <strong>main-dock</strong> will解除 the association between
+          this repository and the dock. The sync items and synced files will be preserved.
+        </div>
+        <div class="impact-summary">
+          <div class="impact-row">
+            <span class="impact-label">Sync items affected</span>
+            <span class="impact-value success">Preserved (3 items)</span>
+          </div>
+          <div class="impact-row">
+            <span class="impact-label">Synced files</span>
+            <span class="impact-value success">Preserved (2.5 GB)</span>
+          </div>
+          <div class="impact-row">
+            <span class="impact-label">Repository association</span>
+            <span class="impact-value warning">Removed</span>
+          </div>
+        </div>
+        <div class="warning-box warning">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>
+          <span>The repository will remain in other docks and can be re-added later. Sync items will need to be reassigned to a dock or will become unmanaged.</span>
+        </div>
+      </div>
+      <div class="dialog-actions">
+        <button class="btn btn-text">Cancel</button>
+        <button class="btn btn-outlined-warning">Remove from Dock</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Delete Repository Dialog -->
+  <div class="dialog-label">Dialog 2 — Delete Repository (Destructive Action)</div>
+  <div class="dialog-overlay">
+    <div class="dialog">
+      <div class="dialog-title">
+        <div class="dialog-icon danger">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+        </div>
+        Delete Repository Permanently?
+      </div>
+      <div class="dialog-content">
+        <div class="dialog-text">
+          Deleting <strong>project-alpha</strong> will permanently remove the repository, all sync items, and all
+          synced files. This action <strong>cannot be undone</strong>.
+        </div>
+        <div class="impact-summary">
+          <div class="impact-row">
+            <span class="impact-label">Repositories to delete</span>
+            <span class="impact-value danger">1</span>
+          </div>
+          <div class="impact-row">
+            <span class="impact-label">Sync items to delete</span>
+            <span class="impact-value danger">3 items</span>
+          </div>
+          <div class="impact-row">
+            <span class="impact-label">Files to delete</span>
+            <span class="impact-value danger">2.5 GB</span>
+          </div>
+          <div class="impact-row">
+            <span class="impact-label">Active tasks</span>
+            <span class="impact-value warning">1 running (will be cancelled)</span>
+          </div>
+        </div>
+        <div class="warning-box danger">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"/></svg>
+          <span>All synced files will be permanently deleted. This includes branches, releases, and mirror data. Ensure you have backups before proceeding.</span>
+        </div>
+      </div>
+      <div class="dialog-actions">
+        <button class="btn btn-text">Cancel</button>
+        <button class="btn btn-contained-danger">Delete Permanently</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Comparison Table -->
+  <table class="comparison-table">
+    <thead>
+      <tr>
+        <th>Aspect</th>
+        <th>Remove from Dock</th>
+        <th>Delete Repository</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Operation</td>
+        <td>Unassociate repo from dock</td>
+        <td>Permanently delete repo + files</td>
+      </tr>
+      <tr>
+        <td>Sync items</td>
+        <td style="color: #4caf50;">Preserved</td>
+        <td style="color: #f44336;">Deleted</td>
+      </tr>
+      <tr>
+        <td>Files on disk</td>
+        <td style="color: #4caf50;">Preserved</td>
+        <td style="color: #f44336;">Deleted</td>
+      </tr>
+      <tr>
+        <td>Reversible?</td>
+        <td style="color: #4caf50;">Yes (re-add repo)</td>
+        <td style="color: #f44336;">No</td>
+      </tr>
+      <tr>
+        <td>Button color</td>
+        <td>Warning (orange)</td>
+        <td>Error (red)</td>
+      </tr>
+      <tr>
+        <td>Button style</td>
+        <td>Outlined</td>
+        <td>Contained (filled)</td>
+      </tr>
+      <tr>
+        <td>Icon</td>
+        <td>Warning triangle</td>
+        <td>Delete trash</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <!-- Assessment -->
+  <div class="assessment">
+    <h3>UX Assessment</h3>
+    <p>
+      <strong>Distinguishability:</strong> The two operations are clearly distinguishable through:
+      1) Different dialog titles ("Remove" vs "Delete Permanently"), 2) Different button colors (orange vs red),
+      3) Different button styles (outlined vs contained), 4) Different icons (warning vs trash),
+      5) Different impact summaries (green "Preserved" vs red "Deleted").<br><br>
+      <strong>Visual hierarchy:</strong> "Remove" is less prominent (outlined orange button) while "Delete" is
+      more prominent (filled red button). This correctly reflects the severity difference.<br><br>
+      <strong>Warning language:</strong> Both dialogs use clear, specific language about what will happen.
+      "Delete" explicitly states "cannot be undone" and shows file sizes being deleted.<br><br>
+      <strong>Recommendation:</strong> Keep spec as-is. The visual and textual differentiation is excellent.
+      Consider adding a type-to-confirm field for the delete dialog (e.g., "Type the repo name to confirm")
+      for extra safety on destructive operations.
+    </p>
+  </div>
+</div>
+</body>
+</html>

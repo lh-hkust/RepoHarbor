@@ -1,0 +1,1273 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RepoHarbor DockBar Design Mockup</title>
+<style>
+/* ====== Theme Tokens (from frontend/src/theme/index.ts) ====== */
+:root {
+  --primary: #5e6ad2;
+  --primary-hover: #6b78de;
+  --primary-text-dark: #a4adff;
+  --bg-default: #08090a;
+  --bg-paper: #0f0f10;
+  --surface1: #0f0f10;
+  --surface2: #161618;
+  --surface3: #1c1c20;
+  --text-primary: #f7f7f7;
+  --text-secondary: #9b9b9b;
+  --text-disabled: #5e5e5e;
+  --border-subtle: #1a1a1d;
+  --border: #232327;
+  --border-strong: #333338;
+  --accent-subtle: rgba(94, 106, 210, 0.12);
+  --success: #4cb782;
+  --error: #e5484d;
+  --warning: #f5a623;
+  --radius: 6px;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'Geist Mono', 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+  --transition: 200ms ease;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  font-family: var(--font-sans);
+  background: var(--bg-default);
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ====== Scene Switcher ====== */
+.scene-tabs {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  z-index: 1000;
+  display: flex;
+  gap: 0;
+  background: var(--bg-paper);
+  border-bottom: 1px solid var(--border);
+  padding: 0 16px;
+  height: 48px;
+  align-items: center;
+}
+.scene-tab {
+  background: none;
+  border: none;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 6px 14px;
+  cursor: pointer;
+  border-radius: var(--radius);
+  transition: all var(--transition);
+  white-space: nowrap;
+}
+.scene-tab:hover { background: var(--surface2); color: var(--text-primary); }
+.scene-tab.active { background: var(--accent-subtle); color: var(--primary-text-dark); }
+
+.scene-container { padding-top: 48px; }
+.scene { display: none; }
+.scene.active { display: block; }
+
+/* ====== App Shell (for context) ====== */
+.app-shell {
+  display: flex;
+  height: calc(100vh - 48px);
+}
+.app-sidebar {
+  width: 240px;
+  background: var(--bg-paper);
+  border-right: 1px solid var(--border);
+  padding: 16px 0;
+  display: flex;
+  flex-direction: column;
+}
+.app-main {
+  flex: 1;
+  padding: 24px;
+  overflow-y: auto;
+}
+
+/* ====== Sidebar (existing) ====== */
+.sidebar-header {
+  padding: 0 16px 16px;
+}
+.sidebar-app-name { font-size: 15px; font-weight: 700; letter-spacing: -0.02em; }
+.sidebar-tagline { font-size: 11px; color: var(--text-disabled); }
+.sidebar-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 16px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  cursor: pointer;
+  border-radius: var(--radius);
+  margin: 1px 8px;
+  transition: all var(--transition);
+}
+.sidebar-nav-item:hover { background: var(--surface2); color: var(--text-primary); }
+.sidebar-nav-item.active { background: var(--accent-subtle); color: var(--primary-text-dark); }
+.sidebar-section-title {
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-disabled);
+  padding: 16px 16px 4px;
+}
+.sidebar-dock-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 16px 6px 24px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  border-radius: var(--radius);
+  margin: 1px 8px;
+  transition: all var(--transition);
+}
+.sidebar-dock-item:hover { background: var(--surface2); color: var(--text-primary); }
+.sidebar-dock-item.active { background: var(--accent-subtle); color: var(--primary-text-dark); }
+.sidebar-dock-size { font-size: 11px; color: var(--text-disabled); margin-left: auto; }
+
+/* ====== DockBar ====== */
+.dockbar {
+  position: fixed;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  padding: 6px 10px;
+  background: rgba(15, 15, 16, 0.72);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(255,255,255,0.03);
+  z-index: 900;
+  transition: height 300ms cubic-bezier(0.2, 0, 0, 1), padding 300ms ease;
+}
+
+/* Compact mode */
+.dockbar--compact {
+  height: 56px;
+}
+
+/* Expanded mode */
+.dockbar--expanded {
+  height: 25vh;
+  align-items: center;
+  padding: 10px 14px;
+}
+
+.dockbar-group-separator {
+  width: 1px;
+  height: 32px;
+  background: var(--border);
+  margin: 0 2px;
+  flex-shrink: 0;
+}
+
+/* Dock Item */
+.dock-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  cursor: pointer;
+  position: relative;
+  transition: transform 200ms cubic-bezier(0.2, 0, 0, 1);
+  flex-shrink: 0;
+}
+.dock-item-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: 700;
+  color: #fff;
+  transition: transform 200ms cubic-bezier(0.2, 0, 0, 1), box-shadow 200ms ease;
+  position: relative;
+}
+.dock-item:hover .dock-item-icon {
+  transform: translateY(-8px) scale(1.15);
+}
+.dock-item-label {
+  font-size: 10px;
+  color: var(--text-secondary);
+  max-width: 60px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 200ms ease;
+}
+.dockbar--expanded .dock-item-label { opacity: 1; }
+.dock-item:hover .dock-item-label { opacity: 1; color: var(--text-primary); }
+
+/* Active indicator dot */
+.dock-item-dot {
+  position: absolute;
+  bottom: -4px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--primary);
+  opacity: 0;
+  transition: opacity 200ms ease;
+}
+.dock-item.active .dock-item-dot { opacity: 1; }
+
+/* Scheduler indicator */
+.dock-item-badge {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 2px solid var(--bg-paper);
+}
+.dock-item-badge.on { background: var(--success); }
+.dock-item-badge.off { background: var(--text-disabled); }
+
+/* Tooltip */
+.dock-tooltip {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--surface3);
+  color: var(--text-primary);
+  font-size: 11px;
+  padding: 4px 8px;
+  border-radius: var(--radius);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 150ms ease;
+  border: 1px solid var(--border);
+  z-index: 10;
+}
+.dock-item:hover .dock-tooltip { opacity: 1; }
+
+/* Drag in progress - magnified */
+.dock-item.dragging .dock-item-icon {
+  transform: translateY(-20px) scale(1.4);
+  box-shadow: 0 12px 24px rgba(0,0,0,0.4);
+}
+
+/* Drag Overlay Card */
+.drag-overlay {
+  position: fixed;
+  z-index: 1100;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--surface3);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  padding: 12px 16px;
+  box-shadow: 0 16px 48px rgba(0,0,0,0.5);
+  pointer-events: none;
+}
+.drag-overlay-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: 700;
+  color: #fff;
+}
+.drag-overlay-info { display: flex; flex-direction: column; gap: 2px; }
+.drag-overlay-name { font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.drag-overlay-size { font-size: 11px; color: var(--text-secondary); }
+
+/* Drop target highlight */
+.dock-item.drop-target .dock-item-icon {
+  border: 2px dashed var(--primary);
+  transform: scale(1.2);
+}
+
+/* Overflow button */
+.dock-overflow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--surface3);
+  cursor: pointer;
+  color: var(--text-secondary);
+  font-size: 16px;
+  font-weight: 700;
+  transition: all var(--transition);
+  flex-shrink: 0;
+}
+.dock-overflow:hover { background: var(--border-strong); color: var(--text-primary); }
+
+/* Search Popover */
+.search-popover {
+  position: fixed;
+  bottom: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 320px;
+  background: var(--bg-paper);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+  z-index: 1000;
+  overflow: hidden;
+}
+.search-popover-header {
+  padding: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.search-input {
+  width: 100%;
+  background: var(--surface1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  padding: 8px 12px;
+  outline: none;
+  transition: border-color var(--transition);
+}
+.search-input:focus { border-color: var(--primary); }
+.search-results { max-height: 240px; overflow-y: auto; }
+.search-result-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  cursor: pointer;
+  transition: background var(--transition);
+}
+.search-result-item:hover { background: var(--surface2); }
+.search-result-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: #fff;
+  flex-shrink: 0;
+}
+.search-result-name { font-size: 13px; color: var(--text-primary); }
+.search-result-size { font-size: 11px; color: var(--text-disabled); margin-left: auto; }
+.search-empty { padding: 24px; text-align: center; color: var(--text-disabled); font-size: 13px; }
+
+/* ====== Color Hash Function Demo ====== */
+.color-hash-demo {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 16px 0;
+}
+.color-hash-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.color-hash-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: 700;
+  color: #fff;
+}
+.color-hash-label { font-size: 11px; color: var(--text-secondary); max-width: 80px; text-align: center; }
+
+/* ====== Settings View ====== */
+.settings-container {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 24px;
+}
+.settings-tabs {
+  display: flex;
+  gap: 0;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 24px;
+}
+.settings-tab {
+  padding: 8px 16px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  transition: all var(--transition);
+}
+.settings-tab:hover { color: var(--text-primary); }
+.settings-tab.active { color: var(--primary-text-dark); border-bottom-color: var(--primary); }
+
+.settings-card {
+  background: var(--bg-paper);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 20px;
+  margin-bottom: 16px;
+}
+.settings-card-title { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+.settings-card-desc { font-size: 12px; color: var(--text-secondary); margin-bottom: 16px; }
+
+.toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 0;
+}
+.toggle-label { font-size: 13px; font-weight: 500; }
+.toggle-hint { font-size: 11px; color: var(--text-disabled); margin-top: 2px; }
+
+/* Toggle Switch */
+.toggle-switch {
+  position: relative;
+  width: 42px;
+  height: 24px;
+  background: var(--surface3);
+  border-radius: 99px;
+  cursor: pointer;
+  transition: background var(--transition);
+  border: 1px solid var(--border);
+}
+.toggle-switch.on { background: var(--primary); border-color: var(--primary); }
+.toggle-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  background: #fff;
+  border-radius: 50%;
+  transition: transform var(--transition);
+}
+.toggle-switch.on::after { transform: translateX(18px); }
+
+/* Radio group for nav style */
+.radio-group { display: flex; flex-direction: column; gap: 8px; }
+.radio-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: all var(--transition);
+}
+.radio-option:hover { border-color: var(--border-strong); }
+.radio-option.selected { border-color: var(--primary); background: var(--accent-subtle); }
+.radio-circle {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid var(--border-strong);
+  flex-shrink: 0;
+  margin-top: 2px;
+  transition: all var(--transition);
+}
+.radio-option.selected .radio-circle { border-color: var(--primary); }
+.radio-option.selected .radio-circle::after {
+  content: '';
+  display: block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--primary);
+  margin: 2px;
+}
+.radio-text { display: flex; flex-direction: column; gap: 2px; }
+.radio-title { font-size: 13px; font-weight: 500; }
+.radio-desc { font-size: 11px; color: var(--text-secondary); }
+
+/* ====== Mobile Sidebar Fallback ====== */
+.mobile-frame {
+  width: 375px;
+  height: 667px;
+  margin: 32px auto;
+  background: var(--bg-default);
+  border: 1px solid var(--border-strong);
+  border-radius: 24px;
+  overflow: hidden;
+  position: relative;
+  box-shadow: 0 16px 48px rgba(0,0,0,0.4);
+}
+.mobile-statusbar {
+  height: 44px;
+  background: var(--bg-paper);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--border);
+}
+.mobile-content {
+  padding: 16px;
+  height: calc(100% - 44px);
+  overflow-y: auto;
+}
+.mobile-hamburger {
+  position: absolute;
+  top: 52px;
+  left: 8px;
+  z-index: 10;
+  width: 36px;
+  height: 36px;
+  background: var(--bg-paper);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.mobile-drawer {
+  position: absolute;
+  top: 44px;
+  left: 0;
+  width: 280px;
+  height: calc(100% - 44px);
+  background: var(--bg-paper);
+  border-right: 1px solid var(--border);
+  padding: 16px 0;
+  overflow-y: auto;
+  transform: translateX(-100%);
+  transition: transform 300ms ease;
+  z-index: 9;
+}
+.mobile-drawer.open { transform: translateX(0); }
+.mobile-overlay {
+  position: absolute;
+  top: 44px;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0,0,0,0.5);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 300ms ease;
+  z-index: 8;
+}
+.mobile-overlay.open { opacity: 1; pointer-events: auto; }
+
+/* ====== Annotation ====== */
+.annotation {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--primary);
+  border-radius: var(--radius);
+  padding: 12px 16px;
+  margin: 16px 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.annotation strong { color: var(--text-primary); }
+.annotation .severity {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  margin-left: 6px;
+}
+.severity-critical { background: rgba(229,72,77,0.2); color: #ff6b6b; }
+.severity-major { background: rgba(245,166,35,0.2); color: #ffb84d; }
+.severity-minor { background: rgba(76,183,130,0.2); color: #6ecf97; }
+.severity-suggestion { background: rgba(94,106,210,0.2); color: var(--primary-text-dark); }
+
+/* ====== Scene Layout ====== */
+.scene-header {
+  padding: 24px 32px 8px;
+}
+.scene-title { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
+.scene-subtitle { font-size: 13px; color: var(--text-secondary); margin-top: 4px; }
+.scene-body { padding: 0 32px 32px; }
+
+/* Grid for side-by-side */
+.dual-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  margin-top: 16px;
+}
+.dual-card {
+  background: var(--bg-paper);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.dual-card-header {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-disabled);
+}
+.dual-card-body { padding: 16px; }
+
+/* App main content placeholder */
+.app-content-placeholder {
+  padding: 24px;
+}
+.content-card {
+  background: var(--bg-paper);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+  margin-bottom: 12px;
+}
+.content-card-title { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+.content-card-meta { font-size: 12px; color: var(--text-secondary); }
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 99px; }
+::-webkit-scrollbar-thumb:hover { background: var(--text-disabled); }
+</style>
+</head>
+<body>
+
+<!-- ====== Scene Switcher ====== -->
+<div class="scene-tabs">
+  <button class="scene-tab active" onclick="showScene('compact')">1. Compact Mode</button>
+  <button class="scene-tab" onclick="showScene('expanded')">2. Expanded Mode</button>
+  <button class="scene-tab" onclick="showScene('dragging')">3. Drag In Progress</button>
+  <button class="scene-tab" onclick="showScene('overflow')">4. Overflow + Search</button>
+  <button class="scene-tab" onclick="showScene('mobile')">5. Sidebar Fallback</button>
+  <button class="scene-tab" onclick="showScene('settings')">6. Feature Toggle</button>
+</div>
+
+<div class="scene-container">
+
+<!-- ====== Scene 1: Compact Mode ====== -->
+<div class="scene active" id="scene-compact">
+  <div class="scene-header">
+    <div class="scene-title">DockBar — Compact Mode (~56px)</div>
+    <div class="scene-subtitle">Bottom fixed bar with first-character icons, color hash, tooltips. This is the default resting state.</div>
+  </div>
+  <div class="scene-body">
+    <div class="annotation">
+      <strong>Design spec ref:</strong> §7 A38 — <code>position: fixed</code> bottom, ~56px height. §7 A40 — first-char icon + color hash + Tooltip.
+      <br><strong>Review note:</strong> 56px is appropriate — matches macOS Dock minimum. Bottom position is conventional for dock-style navigation. Ensure main content has <code>padding-bottom: 72px</code> to avoid overlap.
+    </div>
+
+    <div class="app-shell" style="height: 520px; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; position: relative;">
+      <!-- Sidebar for context -->
+      <div class="app-sidebar">
+        <div class="sidebar-header">
+          <div class="sidebar-app-name">RepoHarbor</div>
+          <div class="sidebar-tagline">Local-first repo sync</div>
+        </div>
+        <div class="sidebar-nav-item"><span>📊</span> Dashboard</div>
+        <div class="sidebar-nav-item"><span>📁</span> Repositories</div>
+        <div class="sidebar-nav-item active"><span>🔄</span> Sync Items</div>
+        <div class="sidebar-nav-item"><span>⚙️</span> Settings</div>
+        <div class="sidebar-section-title">Docks</div>
+        <div class="sidebar-dock-item">GitLab Mirror <span class="sidebar-dock-size">2.3 GB</span></div>
+        <div class="sidebar-dock-item active">GitHub Backup <span class="sidebar-dock-size">5.1 GB</span></div>
+        <div class="sidebar-dock-item">Internal Tools <span class="sidebar-dock-size">890 MB</span></div>
+      </div>
+
+      <!-- Main content -->
+      <div class="app-main">
+        <div class="content-card">
+          <div class="content-card-title">Sync Items — GitHub Backup</div>
+          <div class="content-card-meta">12 repositories · 5.1 GB total · Scheduler: enabled</div>
+        </div>
+        <div class="content-card">
+          <div class="content-card-title">repo-harbor/core</div>
+          <div class="content-card-meta">Last sync: 2 min ago · main branch</div>
+        </div>
+        <div class="content-card">
+          <div class="content-card-title">repo-harbor/frontend</div>
+          <div class="content-card-meta">Last sync: 5 min ago · develop branch</div>
+        </div>
+        <div class="content-card">
+          <div class="content-card-title">repo-harbor/docs</div>
+          <div class="content-card-meta">Last sync: 1 hour ago · main branch</div>
+        </div>
+      </div>
+
+      <!-- DockBar Compact -->
+      <div class="dockbar dockbar--compact" id="dockbar-compact">
+        <!-- Group 1: Production -->
+        <div class="dock-item" data-name="GitLab Mirror" data-size="2.3 GB">
+          <div class="dock-item-icon" style="background: #c0432b;">G</div>
+          <div class="dock-item-dot"></div>
+          <div class="dock-item-badge on"></div>
+          <div class="dock-tooltip">GitLab Mirror · 2.3 GB</div>
+        </div>
+        <div class="dock-item active" data-name="GitHub Backup" data-size="5.1 GB">
+          <div class="dock-item-icon" style="background: #2b7fc0;">G</div>
+          <div class="dock-item-dot"></div>
+          <div class="dock-item-badge on"></div>
+          <div class="dock-tooltip">GitHub Backup · 5.1 GB</div>
+        </div>
+        <div class="dock-item" data-name="Internal Tools" data-size="890 MB">
+          <div class="dock-item-icon" style="background: #5e6ad2;">I</div>
+          <div class="dock-item-dot"></div>
+          <div class="dock-item-badge off"></div>
+          <div class="dock-tooltip">Internal Tools · 890 MB</div>
+        </div>
+
+        <div class="dockbar-group-separator"></div>
+
+        <!-- Group 2: Personal -->
+        <div class="dock-item" data-name="Personal Projects" data-size="1.2 GB">
+          <div class="dock-item-icon" style="background: #4cb782;">P</div>
+          <div class="dock-item-dot"></div>
+          <div class="dock-item-badge on"></div>
+          <div class="dock-tooltip">Personal Projects · 1.2 GB</div>
+        </div>
+        <div class="dock-item" data-name="Archive 2024" data-size="3.7 GB">
+          <div class="dock-item-icon" style="background: #8b5cf6;">A</div>
+          <div class="dock-item-dot"></div>
+          <div class="dock-item-badge off"></div>
+          <div class="dock-tooltip">Archive 2024 · 3.7 GB</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="annotation">
+      <strong>Color hash review:</strong> <span class="severity severity-minor">minor</span>
+      "GitLab Mirror" and "GitHub Backup" both start with "G" — the first-character icon is ambiguous. The color hash differentiates them (red vs blue), but a user scanning quickly may confuse them. Consider using first <em>two</em> characters, or falling back to a <code>StorageOutlined</code> icon when names share a first character.
+    </div>
+  </div>
+</div>
+
+<!-- ====== Scene 2: Expanded Mode ====== -->
+<div class="scene" id="scene-expanded">
+  <div class="scene-header">
+    <div class="scene-title">DockBar — Expanded Mode (~25% screen height)</div>
+    <div class="scene-subtitle">Triggered by drag start. Shows labels and more items. CSS transition animates the expansion.</div>
+  </div>
+  <div class="scene-body">
+    <div class="annotation">
+      <strong>Design spec ref:</strong> §7 A39 — drag start triggers expansion to ~25% screen height. CSS <code>transition</code> or <code>framer-motion</code> (Phase 1: CSS is acceptable).
+      <br><strong>Review note:</strong> 25vh is reasonable (~270px on 1080p). Consider adding a manual expand toggle (pinch/long-press) so users can browse without initiating a drag.
+      <span class="severity severity-suggestion">suggestion</span>
+    </div>
+
+    <div class="app-shell" style="height: 520px; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; position: relative;">
+      <div class="app-main" style="padding: 24px;">
+        <div class="content-card">
+          <div class="content-card-title">Dashboard</div>
+          <div class="content-card-meta">Overview of all sync activity</div>
+        </div>
+        <div class="content-card">
+          <div class="content-card-title">Recent Activity</div>
+          <div class="content-card-meta">Last 24 hours · 42 sync operations</div>
+        </div>
+      </div>
+
+      <!-- DockBar Expanded -->
+      <div class="dockbar dockbar--expanded" style="bottom: 8px;">
+        <div class="dock-item">
+          <div class="dock-item-icon" style="background: #c0432b; width: 48px; height: 48px; font-size: 18px;">G</div>
+          <div class="dock-item-label">GitLab Mirror</div>
+          <div class="dock-item-badge on"></div>
+          <div class="dock-tooltip">GitLab Mirror · 2.3 GB</div>
+        </div>
+        <div class="dock-item active">
+          <div class="dock-item-icon" style="background: #2b7fc0; width: 48px; height: 48px; font-size: 18px;">G</div>
+          <div class="dock-item-label">GitHub Backup</div>
+          <div class="dock-item-badge on"></div>
+          <div class="dock-tooltip">GitHub Backup · 5.1 GB</div>
+        </div>
+        <div class="dock-item">
+          <div class="dock-item-icon" style="background: #5e6ad2; width: 48px; height: 48px; font-size: 18px;">I</div>
+          <div class="dock-item-label">Internal Tools</div>
+          <div class="dock-item-badge off"></div>
+          <div class="dock-tooltip">Internal Tools · 890 MB</div>
+        </div>
+        <div class="dock-item">
+          <div class="dock-item-icon" style="background: #e8932b; width: 48px; height: 48px; font-size: 18px;">D</div>
+          <div class="dock-item-label">Dev Sandbox</div>
+          <div class="dock-item-badge on"></div>
+          <div class="dock-tooltip">Dev Sandbox · 450 MB</div>
+        </div>
+
+        <div class="dockbar-group-separator" style="height: 40px;"></div>
+
+        <div class="dock-item">
+          <div class="dock-item-icon" style="background: #4cb782; width: 48px; height: 48px; font-size: 18px;">P</div>
+          <div class="dock-item-label">Personal Projects</div>
+          <div class="dock-item-badge on"></div>
+          <div class="dock-tooltip">Personal Projects · 1.2 GB</div>
+        </div>
+        <div class="dock-item">
+          <div class="dock-item-icon" style="background: #8b5cf6; width: 48px; height: 48px; font-size: 18px;">A</div>
+          <div class="dock-item-label">Archive 2024</div>
+          <div class="dock-item-badge off"></div>
+          <div class="dock-tooltip">Archive 2024 · 3.7 GB</div>
+        </div>
+        <div class="dock-item">
+          <div class="dock-item-icon" style="background: #d949c0; width: 48px; height: 48px; font-size: 18px;">L</div>
+          <div class="dock-item-label">Legacy Repos</div>
+          <div class="dock-item-badge off"></div>
+          <div class="dock-tooltip">Legacy Repos · 12.4 GB</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="annotation">
+      <strong>Expansion trigger review:</strong> <span class="severity severity-major">major</span>
+      Expansion only on drag-start is problematic — users cannot browse docks without initiating a drag. Add a hover-delay expansion (e.g., 500ms hover on the DockBar triggers expansion) or a click-to-expand toggle. Drag-start-only is a discoverability dead end.
+    </div>
+  </div>
+</div>
+
+<!-- ====== Scene 3: Drag In Progress ====== -->
+<div class="scene" id="scene-dragging">
+  <div class="scene-header">
+    <div class="scene-title">DockBar — Drag In Progress</div>
+    <div class="scene-subtitle">Magnified dragged item, DragOverlay card with dock name + size. Phase 2 adds @dnd-kit + framer-motion magnetic snap.</div>
+  </div>
+  <div class="scene-body">
+    <div class="annotation">
+      <strong>Design spec ref:</strong> §7 A41 (Phase 1: <code>setDragImage</code>), §8 A45-A47 (Phase 2: @dnd-kit + <code>DragOverlay</code>).
+      <br><strong>Two-phase review:</strong> <span class="severity severity-major">major</span>
+      HTML5 DnD <code>setDragImage</code> cannot do real-time coordinate tracking or magnification — the Phase 1 experience will be fundamentally different from Phase 2. Users will experience a jarring behavior change between phases. Consider going straight to @dnd-kit if timeline allows, or make Phase 1 explicitly "functional but not polished" and communicate this to users.
+    </div>
+
+    <div class="app-shell" style="height: 520px; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; position: relative;">
+      <div class="app-main" style="padding: 24px;">
+        <div class="content-card">
+          <div class="content-card-title">Repositories</div>
+          <div class="content-card-meta">Drag a repo to a dock to move it</div>
+        </div>
+        <div style="padding: 16px; background: var(--bg-paper); border: 1px dashed var(--border-strong); border-radius: var(--radius); margin-top: 12px; text-align: center; color: var(--text-disabled); font-size: 12px;">
+          Drop zone — drag repo here
+        </div>
+      </div>
+
+      <!-- DockBar with dragging state -->
+      <div class="dockbar dockbar--expanded" style="bottom: 8px;">
+        <div class="dock-item">
+          <div class="dock-item-icon" style="background: #c0432b; width: 48px; height: 48px; font-size: 18px;">G</div>
+          <div class="dock-item-label">GitLab Mirror</div>
+          <div class="dock-item-badge on"></div>
+        </div>
+        <!-- Dragging item (magnified) -->
+        <div class="dock-item dragging">
+          <div class="dock-item-icon" style="background: #2b7fc0; width: 48px; height: 48px; font-size: 18px;">G</div>
+          <div class="dock-item-label">GitHub Backup</div>
+          <div class="dock-item-badge on"></div>
+        </div>
+        <div class="dock-item">
+          <div class="dock-item-icon" style="background: #5e6ad2; width: 48px; height: 48px; font-size: 18px;">I</div>
+          <div class="dock-item-label">Internal Tools</div>
+          <div class="dock-item-badge off"></div>
+        </div>
+
+        <div class="dockbar-group-separator" style="height: 40px;"></div>
+
+        <!-- Drop target highlighted -->
+        <div class="dock-item drop-target">
+          <div class="dock-item-icon" style="background: #4cb782; width: 48px; height: 48px; font-size: 18px;">P</div>
+          <div class="dock-item-label">Personal Projects</div>
+          <div class="dock-item-badge on"></div>
+        </div>
+        <div class="dock-item">
+          <div class="dock-item-icon" style="background: #8b5cf6; width: 48px; height: 48px; font-size: 18px;">A</div>
+          <div class="dock-item-label">Archive 2024</div>
+          <div class="dock-item-badge off"></div>
+        </div>
+      </div>
+
+      <!-- DragOverlay Card (Phase 2) -->
+      <div class="drag-overlay" style="bottom: 180px; left: 45%;">
+        <div class="drag-overlay-icon" style="background: #2b7fc0;">G</div>
+        <div class="drag-overlay-info">
+          <div class="drag-overlay-name">GitHub Backup</div>
+          <div class="drag-overlay-size">5.1 GB · 12 repos</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="dual-grid">
+      <div class="dual-card">
+        <div class="dual-card-header">Phase 1: HTML5 DnD</div>
+        <div class="dual-card-body">
+          <div style="font-size: 13px; color: var(--text-secondary); line-height: 1.6;">
+            <strong style="color: var(--text-primary);">Pros:</strong> No new dependencies, quick to implement.<br>
+            <strong style="color: var(--text-primary);">Cons:</strong> No real-time coordinate tracking, no magnification, <code>setDragImage</code> is a static snapshot, browser inconsistencies, no magnetic snap.<br><br>
+            <span style="color: var(--warning);">⚠</span> The Phase 1 experience will be <em>significantly</em> less polished than Phase 2. Users will see a behavior regression when Phase 2 lands.
+          </div>
+        </div>
+      </div>
+      <div class="dual-card">
+        <div class="dual-card-header">Phase 2: @dnd-kit + framer-motion</div>
+        <div class="dual-card-body">
+          <div style="font-size: 13px; color: var(--text-secondary); line-height: 1.6;">
+            <strong style="color: var(--text-primary);">Pros:</strong> Real-time coordinate tracking, magnification, magnetic snap, <code>DragOverlay</code> with custom card, auto-scroll, consistent cross-browser.<br>
+            <strong style="color: var(--text-primary);">Cons:</strong> Two new dependencies, more complex API, steeper learning curve.<br><br>
+            <span style="color: var(--success);">✓</span> This is the target experience. Consider implementing directly.
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ====== Scene 4: Overflow + Search Popover ====== -->
+<div class="scene" id="scene-overflow">
+  <div class="scene-header">
+    <div class="scene-title">DockBar — Overflow + Search Popover</div>
+    <div class="scene-subtitle">"..." button clicked, showing search Popover for docks that don't fit.</div>
+  </div>
+  <div class="scene-body">
+    <div class="annotation">
+      <strong>Design spec ref:</strong> §7 A43 — overflow shows "..." button, click pops up search Popover.
+      <br><strong>Discoverability review:</strong> <span class="severity severity-major">major</span>
+      "..." is not obviously a search button. Users may not realize they can search. Add a tooltip "Search docks" on hover, or replace "..." with a magnifier icon. A visible search field in expanded mode would be even better.
+    </div>
+
+    <div class="app-shell" style="height: 520px; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; position: relative;">
+      <div class="app-main" style="padding: 24px;">
+        <div class="content-card">
+          <div class="content-card-title">Dashboard</div>
+          <div class="content-card-meta">Overview</div>
+        </div>
+      </div>
+
+      <!-- DockBar with overflow -->
+      <div class="dockbar dockbar--compact" style="bottom: 8px;">
+        <div class="dock-item">
+          <div class="dock-item-icon" style="background: #c0432b;">G</div>
+          <div class="dock-item-badge on"></div>
+          <div class="dock-tooltip">GitLab Mirror · 2.3 GB</div>
+        </div>
+        <div class="dock-item active">
+          <div class="dock-item-icon" style="background: #2b7fc0;">G</div>
+          <div class="dock-item-badge on"></div>
+          <div class="dock-tooltip">GitHub Backup · 5.1 GB</div>
+        </div>
+        <div class="dock-item">
+          <div class="dock-item-icon" style="background: #5e6ad2;">I</div>
+          <div class="dock-item-badge off"></div>
+          <div class="dock-tooltip">Internal Tools · 890 MB</div>
+        </div>
+
+        <div class="dockbar-group-separator"></div>
+
+        <div class="dock-item">
+          <div class="dock-item-icon" style="background: #4cb782;">P</div>
+          <div class="dock-item-badge on"></div>
+          <div class="dock-tooltip">Personal Projects · 1.2 GB</div>
+        </div>
+
+        <!-- Overflow button -->
+        <div class="dock-overflow" id="overflow-btn" onclick="toggleSearchPopover()">⋯</div>
+      </div>
+
+      <!-- Search Popover -->
+      <div class="search-popover" id="search-popover" style="display: block;">
+        <div class="search-popover-header">
+          <input type="text" class="search-input" placeholder="Search docks..." id="search-input" oninput="filterDocks(this.value)">
+        </div>
+        <div class="search-results" id="search-results">
+          <div class="search-result-item">
+            <div class="search-result-icon" style="background: #8b5cf6;">A</div>
+            <div class="search-result-name">Archive 2024</div>
+            <div class="search-result-size">3.7 GB</div>
+          </div>
+          <div class="search-result-item">
+            <div class="search-result-icon" style="background: #e8932b;">D</div>
+            <div class="search-result-name">Dev Sandbox</div>
+            <div class="search-result-size">450 MB</div>
+          </div>
+          <div class="search-result-item">
+            <div class="search-result-icon" style="background: #d949c0;">L</div>
+            <div class="search-result-name">Legacy Repos</div>
+            <div class="search-result-size">12.4 GB</div>
+          </div>
+          <div class="search-result-item">
+            <div class="search-result-icon" style="background: #2b7fc0;">G</div>
+            <div class="search-result-name">Gitea Mirror</div>
+            <div class="search-result-size">680 MB</div>
+          </div>
+          <div class="search-result-item">
+            <div class="search-result-icon" style="background: #4cb782;">T</div>
+            <div class="search-result-name">Test Fixtures</div>
+            <div class="search-result-size">210 MB</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="annotation">
+      <strong>Recommendation:</strong> Replace "⋯" with a magnifier icon <code>SearchOutlined</code>. Add tooltip "Search docks". In expanded mode, show a visible search field at the top of the DockBar instead of hiding it behind a button.
+      <span class="severity severity-suggestion">suggestion</span>
+    </div>
+  </div>
+</div>
+
+<!-- ====== Scene 5: Mobile Sidebar Fallback ====== -->
+<div class="scene" id="scene-mobile">
+  <div class="scene-header">
+    <div class="scene-title">Sidebar Fallback — Mobile (below md / 960px)</div>
+    <div class="scene-subtitle">Small screens show the existing sidebar with a hamburger menu. No DockBar.</div>
+  </div>
+  <div class="scene-body">
+    <div class="annotation">
+      <strong>Design spec ref:</strong> §7 A42 — below md, keep sidebar. §8 A50 — three-tier responsive (large/medium/small).
+      <br><strong>Breakpoint review:</strong> <span class="severity severity-minor">minor</span>
+      <code>md</code> (960px) is a reasonable cutoff. However, the spec's three tiers are ambiguous — "large (full magnification)" vs "medium (compact)" needs explicit breakpoint definitions. Recommend: <code>lg</code> (1280px+) = full magnification, <code>md</code> (960-1279px) = compact (no magnification), below <code>md</code> = sidebar.
+    </div>
+
+    <div class="mobile-frame">
+      <div class="mobile-statusbar">RepoHarbor</div>
+      <div class="mobile-hamburger" onclick="toggleMobileDrawer()">☰</div>
+      <div class="mobile-overlay" id="mobile-overlay" onclick="toggleMobileDrawer()"></div>
+      <div class="mobile-drawer" id="mobile-drawer">
+        <div class="sidebar-header">
+          <div class="sidebar-app-name">RepoHarbor</div>
+          <div class="sidebar-tagline">Local-first repo sync</div>
+        </div>
+        <div class="sidebar-nav-item"><span>📊</span> Dashboard</div>
+        <div class="sidebar-nav-item"><span>📁</span> Repositories</div>
+        <div class="sidebar-nav-item active"><span>🔄</span> Sync Items</div>
+        <div class="sidebar-nav-item"><span>⚙️</span> Settings</div>
+        <div class="sidebar-section-title">Docks</div>
+        <div class="sidebar-dock-item">GitLab Mirror <span class="sidebar-dock-size">2.3 GB</span></div>
+        <div class="sidebar-dock-item active">GitHub Backup <span class="sidebar-dock-size">5.1 GB</span></div>
+        <div class="sidebar-dock-item">Internal Tools <span class="sidebar-dock-size">890 MB</span></div>
+        <div class="sidebar-dock-item">Personal Projects <span class="sidebar-dock-size">1.2 GB</span></div>
+        <div class="sidebar-dock-item">Archive 2024 <span class="sidebar-dock-size">3.7 GB</span></div>
+      </div>
+      <div class="mobile-content">
+        <div class="content-card">
+          <div class="content-card-title">Sync Items</div>
+          <div class="content-card-meta">GitHub Backup · 12 repos</div>
+        </div>
+        <div class="content-card">
+          <div class="content-card-title">repo-harbor/core</div>
+          <div class="content-card-meta">Last sync: 2 min ago</div>
+        </div>
+        <div class="content-card">
+          <div class="content-card-title">repo-harbor/frontend</div>
+          <div class="content-card-meta">Last sync: 5 min ago</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="annotation">
+      <strong>Mobile UX:</strong> The sidebar fallback is the right call — a bottom dock bar on mobile would waste precious vertical space and conflict with OS navigation gestures. The hamburger + temporary drawer pattern is well-established.
+      <span class="severity severity-suggestion">suggestion</span> Consider adding swipe-from-left-edge to open the drawer, matching native mobile patterns.
+    </div>
+  </div>
+</div>
+
+<!-- ====== Scene 6: Feature Toggle (Settings) ====== -->
+<div class="scene" id="scene-settings">
+  <div class="scene-header">
+    <div class="scene-title">Feature Toggle — Settings View</div>
+    <div class="scene-subtitle">User can switch between DockBar and Sidebar navigation. Default: Sidebar.</div>
+  </div>
+  <div class="scene-body">
+    <div class="annotation">
+      <strong>Design spec ref:</strong> §8 A49 — feature toggle in SettingsView, default sidebar, state in ConfigContext.
+      <br><strong>Toggle UX review:</strong> <span class="severity severity-minor">minor</span>
+      A manual toggle is safer than auto-detection — some power users on large monitors may prefer the sidebar. However, consider showing a one-time "Try DockBar" prompt for first-time users on <code>lg</code>+ screens, since the DockBar is hidden by default and users may never discover it.
+    </div>
+
+    <div class="settings-container">
+      <div class="settings-tabs">
+        <div class="settings-tab">General</div>
+        <div class="settings-tab active">Docks</div>
+        <div class="settings-tab">Advanced</div>
+      </div>
+
+      <div class="settings-card">
+        <div class="settings-card-title">Navigation Style</div>
+        <div class="settings-card-desc">Choose how dock navigation is displayed on desktop screens.</div>
+
+        <div class="radio-group">
+          <div class="radio-option selected" onclick="selectNavStyle(this, 'sidebar')">
+            <div class="radio-circle"></div>
+            <div class="radio-text">
+              <div class="radio-title">Sidebar (default)</div>
+              <div class="radio-desc">Traditional left-side list with group headers, collapsible items, and drag handles.</div>
+            </div>
+          </div>
+          <div class="radio-option" onclick="selectNavStyle(this, 'dockbar')">
+            <div class="radio-circle"></div>
+            <div class="radio-text">
+              <div class="radio-title">DockBar</div>
+              <div class="radio-desc">macOS-style bottom dock with first-character icons, magnification, and magnetic snap. Best for large screens with many docks.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="settings-card">
+        <div class="settings-card-title">DockBar Options</div>
+        <div class="settings-card-desc">These options only apply when DockBar is enabled.</div>
+
+        <div class="toggle-row">
+          <div>
+            <div class="toggle-label">Glassmorphism effect</div>
+            <div class="toggle-hint">Use backdrop blur on the DockBar background</div>
+          </div>
+          <div class="toggle-switch on" onclick="this.classList.toggle('on')"></div>
+        </div>
+        <div class="toggle-row">
+          <div>
+            <div class="toggle-label">Magnification on hover</div>
+            <div class="toggle-hint">Enlarge dock items when hovering (Phase 2)</div>
+          </div>
+          <div class="toggle-switch on" onclick="this.classList.toggle('on')"></div>
+        </div>
+        <div class="toggle-row">
+          <div>
+            <div class="toggle-label">Magnetic snap</div>
+            <div class="toggle-hint">Snap dragged items to nearby dock targets (Phase 2)</div>
+          </div>
+          <div class="toggle-switch on" onclick="this.classList.toggle('on')"></div>
+        </div>
+        <div class="toggle-row">
+          <div>
+            <div class="toggle-label">Show dock labels</div>
+            <div class="toggle-hint">Display dock names below icons in compact mode</div>
+          </div>
+          <div class="toggle-switch" onclick="this.classList.toggle('on')"></div>
+        </div>
+      </div>
+
+      <div class="settings-card">
+        <div class="settings-card-title">Color Hash Preview</div>
+        <div class="settings-card-desc">Dock icons use a deterministic color derived from the dock name. Preview below.</div>
+
+        <div class="color-hash-demo">
+          <div class="color-hash-item">
+            <div class="color-hash-icon" style="background: #c0432b;">G</div>
+            <div class="color-hash-label">GitLab Mirror</div>
+          </div>
+          <div class="color-hash-item">
+            <div class="color-hash-icon" style="background: #2b7fc0;">G</div>
+            <div class="color-hash-label">GitHub Backup</div>
+          </div>
+          <div class="color-hash-item">
+            <div class="color-hash-icon" style="background: #5e6ad2;">I</div>
+            <div class="color-hash-label">Internal Tools</div>
+          </div>
+          <div class="color-hash-item">
+            <div class="color-hash-icon" style="background: #4cb782;">P</div>
+            <div class="color-hash-label">Personal Projects</div>
+          </div>
+          <div class="color-hash-item">
+            <div class="color-hash-icon" style="background: #8b5cf6;">A</div>
+            <div class="color-hash-label">Archive 2024</div>
+          </div>
+          <div class="color-hash-item">
+            <div class="color-hash-icon" style="background: #e8932b;">D</div>
+            <div class="color-hash-label">Dev Sandbox</div>
+          </div>
+          <div class="color-hash-item">
+            <div class="color-hash-icon" style="background: #d949c0;">L</div>
+            <div class="color-hash-label">Legacy Repos</div>
+          </div>
+          <div class="color-hash-item">
+            <div class="color-hash-icon" style="background: #3b9cb8;">T</div>
+            <div class="color-hash-label">Test Fixtures</div>
+          </div>
+        </div>
+
+        <div class="annotation" style="margin-top: 12px;">
+          <strong>Accessibility review:</strong> <span class="severity severity-major">major</span>
+          Color hash must guarantee WCAG AA contrast (4.5:1) for white text on all generated colors. The hash function should use HSL with a minimum lightness cap (e.g., L ≤ 45%) to ensure white text is legible. Two docks with similar names could produce similar colors — add a hue-rotation fallback or use a larger color space.
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+</div><!-- /scene-container -->
+
+<script>
+// Scene switching
+function showScene(name) {
+  document.querySelectorAll('.scene').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.scene-tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('scene-' + name).classList.add('active');
+  event.target.classList.add('active');
+}
+
+// Search popover
+function toggleSearchPopover() {
+  const popover = document.getElementById('search-popover');
+  popover.style.display = popover.style.display === 'block' ? 'none' : 'block';
+}
+
+function filterDocks(query) {
+  const results = document.getElementById('search-results');
+  const items = results.querySelectorAll('.search-result-item');
+  items.forEach(item => {
+    const name = item.querySelector('.search-result-name').textContent.toLowerCase();
+    item.style.display = name.includes(query.toLowerCase()) ? '' : 'none';
+  });
+}
+
+// Mobile drawer
+function toggleMobileDrawer() {
+  document.getElementById('mobile-drawer').classList.toggle('open');
+  document.getElementById('mobile-overlay').classList.toggle('open');
+}
+
+// Settings radio
+function selectNavStyle(el, style) {
+  document.querySelectorAll('.radio-option').forEach(r => r.classList.remove('selected'));
+  el.classList.add('selected');
+}
+
+// Dock item click feedback
+document.querySelectorAll('.dock-item').forEach(item => {
+  item.addEventListener('click', function() {
+    document.querySelectorAll('.dock-item').forEach(d => d.classList.remove('active'));
+    this.classList.add('active');
+  });
+});
+</script>
+
+</body>
+</html>

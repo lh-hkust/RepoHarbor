@@ -45,16 +45,6 @@ export function DockEditPreviewModal({ preview, dockId, patch, onDone, onClose }
     try {
       const res = await api.updateDock(dockId, { ...patch, move_files: moveFiles });
       setResult(res);
-      if (res.migration_summary) {
-        const s = res.migration_summary;
-        if (s.items_failed > 0) {
-          // keep modal open to show errors
-        } else {
-          setTimeout(() => { onDone(); }, 100);
-        }
-      } else {
-        setTimeout(() => { onDone(); }, 100);
-      }
     } catch (e) {
       setSubmitError(e instanceof Error ? e.message : String(e));
     }
@@ -64,7 +54,7 @@ export function DockEditPreviewModal({ preview, dockId, patch, onDone, onClose }
   if (result) {
     const s = result.migration_summary;
     return (
-      <Dialog open={true} onClose={onClose} maxWidth="sm" fullWidth>
+      <Dialog open={true} onClose={(_, reason) => { if (reason === 'backdropClick') return; onDone(); }} maxWidth="sm" fullWidth>
         <DialogTitle>{t('migrationResult')}</DialogTitle>
         <DialogContent>
           {s ? (
@@ -102,14 +92,14 @@ export function DockEditPreviewModal({ preview, dockId, patch, onDone, onClose }
           )}
         </DialogContent>
         <DialogActions>
-          <Button variant="contained" onClick={onClose}>{t('close')}</Button>
+          <Button variant="contained" onClick={onDone}>{t('close')}</Button>
         </DialogActions>
       </Dialog>
     );
   }
 
   return (
-    <Dialog open={true} onClose={onClose} maxWidth="md" fullWidth>
+    <Dialog open={true} onClose={(_, reason) => { if (submitting) return; if (reason === 'backdropClick') return; onClose(); }} disableEscapeKeyDown={submitting} maxWidth="md" fullWidth>
       <DialogTitle>{t('editPreviewTitle')}</DialogTitle>
       <DialogContent>
         {preview.has_running_tasks && (
@@ -148,12 +138,12 @@ export function DockEditPreviewModal({ preview, dockId, patch, onDone, onClose }
                   <TableRow key={item.item_id}>
                     <TableCell>{item.repo_full_name}</TableCell>
                     <TableCell sx={{ maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      <Typography variant="fontMono" sx={{ fontSize: '0.6875rem' }}>
+                      <Typography variant="fontMono">
                         {item.old_path}
                       </Typography>
                     </TableCell>
                     <TableCell sx={{ maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      <Typography variant="fontMono" sx={{ fontSize: '0.6875rem' }}>
+                      <Typography variant="fontMono">
                         {item.new_path}
                       </Typography>
                     </TableCell>
@@ -223,7 +213,7 @@ export function DockEditPreviewModal({ preview, dockId, patch, onDone, onClose }
         </Box>
       )}
       <DialogActions>
-        <Button onClick={onClose}>{t('cancel')}</Button>
+        <Button onClick={onClose} disabled={submitting}>{t('cancel')}</Button>
         <Button variant="contained" onClick={handleConfirm} disabled={submitting || preview.has_running_tasks}>
           {submitting ? t('saving') : t('confirm')}
         </Button>
