@@ -549,7 +549,7 @@ function OverviewTab({
 
           {selectedPlatform && (
             <Box sx={{ mt: 2 }}>
-              <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('storageTopRepos')} - {selectedPlatform}</Typography>
+              <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('storageTopRepos')} - {platformDisplayName(selectedPlatform)}</Typography>
               {reposLoading ? (
                 <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><CircularProgress /></Box>
               ) : platformRepos.length === 0 ? (
@@ -1422,7 +1422,7 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
         )}
         {selectedPlatform && (
           <Chip
-            label={`${t('platform')}: ${selectedPlatform}`}
+            label={`${t('platform')}: ${platformDisplayName(selectedPlatform)}`}
             size="small"
             onDelete={() => setSelectedPlatform(null)}
           />
