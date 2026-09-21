@@ -28,6 +28,16 @@ pub async fn create_item(
     Json(req): Json<CreateItemRequest>,
 ) -> Result<Json<SyncItem>, ApiError> {
     let db = &*state.sync_item_repo;
+
+    let dock = DockRepository::get(&*state.dock_repo, &req.dock_id)
+        .await?
+        .ok_or_else(|| ApiError::NotFound(format!("Dock {} not found", req.dock_id)))?;
+    if dock.migration_state.as_deref() == Some("migration_failed") {
+        return Err(ApiError::Conflict(
+            "Dock is in migration_failed state, manual intervention required".into(),
+        ));
+    }
+
     let item_type = req.item_type.clone();
     let branch = match &req.branch {
         Some(b) if !b.is_empty() => b.clone(),
@@ -85,6 +95,27 @@ pub async fn create_item(
             dirty_old_path: None,
         })
         .await?;
+
+    let all_docks = DockRepository::list(&*state.dock_repo).await?;
+    let all_items = SyncItemRepository::list(
+        db,
+        ItemFilter {
+            ..Default::default()
+        },
+    )
+    .await?;
+    let all_repos = GitRepoRepository::list(&*state.git_repo).await?;
+    let conflicts = paths::detect_path_conflicts(&all_docks, &all_repos, &all_items);
+    if let Some(c) = conflicts.iter().find(|c| c.item_id == item.id) {
+        let _ = SyncItemRepository::delete(db, &item.id).await;
+        return Err(ApiError::Conflict(format!(
+            "Cross-dock path conflict: {} ({}) conflicts with dock {}",
+            c.resolved_path,
+            c.platform,
+            c.dock_id.as_deref().unwrap_or("?")
+        )));
+    }
+
     Ok(Json(item))
 }
 
@@ -134,13 +165,25 @@ pub async fn update_item(
     Json(patch): Json<ItemPatch>,
 ) -> Result<Json<SyncItem>, ApiError> {
     let db = &*state.sync_item_repo;
+
+    let existing_for_check = SyncItemRepository::get(db, &id)
+        .await?
+        .ok_or_else(|| ApiError::NotFound(format!("Item {} not found", id)))?;
+    let dock = DockRepository::get(&*state.dock_repo, &existing_for_check.dock_id)
+        .await?
+        .ok_or_else(|| {
+            ApiError::NotFound(format!("Dock {} not found", existing_for_check.dock_id))
+        })?;
+    if dock.migration_state.as_deref() == Some("migration_failed") {
+        return Err(ApiError::Conflict(
+            "Dock is in migration_failed state, manual intervention required".into(),
+        ));
+    }
+
     let has_dangerous = patch.has_dangerous_fields();
 
     let old_path = if has_dangerous {
-        let existing = SyncItemRepository::get(db, &id)
-            .await?
-            .ok_or_else(|| ApiError::NotFound(format!("Item {} not found", id)))?;
-        compute_local_path(&*state.dock_repo, &*state.git_repo, &existing)
+        compute_local_path(&*state.dock_repo, &*state.git_repo, &existing_for_check)
             .await
             .ok()
     } else {
@@ -310,9 +353,19 @@ pub async fn move_item(
     let old_dock = DockRepository::get(dock_repo, &item.dock_id)
         .await?
         .ok_or_else(|| ApiError::NotFound("Source dock not found".into()))?;
+    if old_dock.migration_state.as_deref() == Some("migration_failed") {
+        return Err(ApiError::Conflict(
+            "Dock is in migration_failed state, manual intervention required".into(),
+        ));
+    }
     let new_dock = DockRepository::get(dock_repo, &body.target_dock_id)
         .await?
         .ok_or_else(|| ApiError::NotFound("Target dock not found".into()))?;
+    if new_dock.migration_state.as_deref() == Some("migration_failed") {
+        return Err(ApiError::Conflict(
+            "Dock is in migration_failed state, manual intervention required".into(),
+        ));
+    }
     let repo = GitRepoRepository::get(git_repo, &item.repo_id)
         .await?
         .ok_or_else(|| ApiError::NotFound("Repository not found".into()))?;
@@ -369,10 +422,6 @@ pub async fn move_item(
         )));
     }
 
-    item_repo
-        .move_item(&id, &body.target_dock_id, body.move_files)
-        .await?;
-
     if body.move_files && old_path != new_path && old_path.exists() {
         if let Some(parent) = new_path.parent() {
             std::fs::create_dir_all(parent).map_err(|e| {
@@ -384,10 +433,14 @@ pub async fn move_item(
             if paths::copy_dir_recursive(&old_path, &new_path).is_ok() {
                 let _ = std::fs::remove_dir_all(&old_path);
             } else {
-                tracing::error!(item_id = %id, error = %e, "items: failed to move files after DB update");
+                return Err(ApiError::Internal(format!("Failed to move files: {e}")));
             }
         }
     }
+
+    item_repo
+        .move_item(&id, &body.target_dock_id, body.move_files)
+        .await?;
 
     if body.move_files {
         if let Err(e) = item_repo
