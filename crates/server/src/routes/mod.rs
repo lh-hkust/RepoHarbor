@@ -25,6 +25,7 @@ pub mod task_events;
 pub mod tasks;
 
 use crate::state::AppState;
+use axum::extract::DefaultBodyLimit;
 use axum::routing::{delete, get, patch, post, put};
 use axum::Router;
 use serde::Serialize;
@@ -41,6 +42,10 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         .route("/api/health", get(health::health_check))
         .route("/api/config", get(config::get_config))
         .route("/api/config/import", post(config::import_config))
+        .route(
+            "/api/config/import/apply",
+            post(config::import_config_apply),
+        )
         .route("/api/config/export", get(config::export_config))
         .route("/api/config/preview", post(config::preview_config))
         .route(
@@ -224,6 +229,7 @@ pub fn create_router(state: Arc<AppState>) -> Router {
             delete(notifications::delete_notification),
         )
         .nest("/api/server", server::router())
+        .layer(DefaultBodyLimit::max(10 * 1024 * 1024))
         .fallback(crate::embed::serve_static)
         .with_state(state)
 }

@@ -245,6 +245,19 @@ pub async fn update_settings(
             ));
         }
     }
+    if let Some(port) = body.listen_port {
+        let current = state
+            .settings
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .listen_port;
+        if current != Some(port) && std::net::TcpListener::bind(("127.0.0.1", port)).is_err() {
+            return Err(ApiError::BadRequest(format!(
+                "Port {} is already in use",
+                port
+            )));
+        }
+    }
     if let Some(ref git_path) = body.git_path {
         let path = std::path::Path::new(git_path);
         if !path.exists() {
@@ -499,7 +512,7 @@ pub async fn update_settings(
     }
     let all = state.settings_repo.get_all().await?;
     {
-        let mut settings = state.settings.write().unwrap();
+        let mut settings = state.settings.write().unwrap_or_else(|e| e.into_inner());
         *settings = Settings::from_map(&all).unwrap_or_else(|e| {
             tracing::warn!("Failed to parse settings from map: {:?}", e);
             Settings::default()

@@ -24,9 +24,15 @@ pub async fn get_status(State(state): State<Arc<AppState>>) -> Json<SchedulerSta
         .read()
         .unwrap_or_else(|e| e.into_inner());
     let db = &*state.sync_item_repo;
-    let items = db.list_with_frequency().await.unwrap_or_default();
+    let items = db.list_with_frequency().await.unwrap_or_else(|e| {
+        tracing::warn!(error = %e, "scheduler: failed to list items with frequency");
+        Vec::new()
+    });
     let dock_db = &*state.dock_repo;
-    let docks = dock_db.list().await.unwrap_or_default();
+    let docks = dock_db.list().await.unwrap_or_else(|e| {
+        tracing::warn!(error = %e, "scheduler: failed to list docks");
+        Vec::new()
+    });
     let dock_states: Vec<DockSchedulerState> = docks
         .iter()
         .map(|d| DockSchedulerState {
