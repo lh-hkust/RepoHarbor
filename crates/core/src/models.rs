@@ -910,6 +910,7 @@ pub struct PlatformStorageBreakdown {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TopRepoStorageBreakdown {
+    pub repo_id: String,
     pub repo_name: String,
     pub repo_owner: String,
     pub dock_id: String,
