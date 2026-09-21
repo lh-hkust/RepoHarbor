@@ -20,7 +20,7 @@ pub async fn cleanup_orphaned_tasks(state: &AppState) {
     let orphaned = match task_db.find_orphaned().await {
         Ok(tasks) => tasks,
         Err(e) => {
-            tracing::error!("orphan cleanup: failed to scan: {}", e);
+            tracing::error!(error = %e, "orphan_cleanup: failed to scan");
             return;
         }
     };
@@ -28,16 +28,16 @@ pub async fn cleanup_orphaned_tasks(state: &AppState) {
         return;
     }
     let ids: Vec<String> = orphaned.iter().map(|t| t.id.clone()).collect();
-    tracing::warn!("orphan cleanup: found {} interrupted tasks", ids.len());
+    tracing::warn!(count = ids.len(), "orphan_cleanup: found interrupted tasks");
     for task in &orphaned {
         tracing::warn!(
-            "orphan cleanup: marking task {} (item {}) as interrupted",
-            task.id,
-            task.sync_item_id
+            task_id = %task.id,
+            item_id = %task.sync_item_id,
+            "orphan_cleanup: marking as interrupted"
         );
     }
     if let Err(e) = task_db.mark_interrupted(&ids).await {
-        tracing::error!("orphan cleanup: failed to mark interrupted: {}", e);
+        tracing::error!(error = %e, "orphan_cleanup: failed to mark interrupted");
     }
     let item_db = &*state.sync_item_repo;
     for task in &orphaned {
@@ -46,9 +46,9 @@ pub async fn cleanup_orphaned_tasks(state: &AppState) {
             .await
         {
             tracing::error!(
-                "orphan cleanup: failed to reset item {}: {}",
-                task.sync_item_id,
-                e
+                item_id = %task.sync_item_id,
+                error = %e,
+                "orphan_cleanup: failed to reset item"
             );
         }
     }
@@ -72,7 +72,7 @@ pub async fn scheduler_tick(state: &AppState) {
     let mut items = match db.list_with_frequency().await {
         Ok(items) => items,
         Err(e) => {
-            tracing::error!("scheduler: failed to list items: {}", e);
+            tracing::error!(error = %e, "scheduler: failed to list items");
             return;
         }
     };
@@ -88,7 +88,7 @@ pub async fn scheduler_tick(state: &AppState) {
     let repos = match state.git_repo.list().await {
         Ok(r) => r,
         Err(e) => {
-            tracing::error!("scheduler: failed to list repos: {}", e);
+            tracing::error!(error = %e, "scheduler: failed to list repos");
             return;
         }
     };
@@ -118,15 +118,15 @@ pub async fn scheduler_tick(state: &AppState) {
             && consumes_platform_api(&item, &platform)
         {
             let status = state.platform_quota.status(&platform);
-            tracing::info!(
+            tracing::debug!(
                 item_id = %item.id,
                 platform = %platform,
                 remaining = ?status.remaining,
-                "Skipping API-consuming task due to low {} API quota", platform
+                "scheduler: skipping api-consuming task due to low quota"
             );
             continue;
         }
-        tracing::info!("scheduler: submitting sync for item {}", item.id);
+        tracing::debug!(item_id = %item.id, "scheduler: submitting sync for item");
         let result = if item.item_type == "release" {
             state
                 .task_manager
@@ -140,14 +140,14 @@ pub async fn scheduler_tick(state: &AppState) {
         };
         match result {
             Ok(task_id) => {
-                tracing::info!("scheduler: submitted task {} for item {}", task_id, item.id);
+                tracing::debug!(task_id = %task_id, item_id = %item.id, "scheduler: submitted task for item");
                 submitted += 1;
             }
             Err(e) => {
                 tracing::error!(
-                    "scheduler: failed to submit sync for item {}: {:?}",
-                    item.id,
-                    e
+                    item_id = %item.id,
+                    error = %e,
+                    "scheduler: failed to submit sync"
                 );
             }
         }
@@ -217,14 +217,14 @@ pub async fn scheduler_tick(state: &AppState) {
 
         if rt_days < log_days {
             if let Err(e) = db.cleanup_runtime_config_snapshots(rt_days).await {
-                tracing::error!("runtime config cleanup: {}", e);
+                tracing::error!(error = %e, "scheduler: runtime config cleanup failed");
             }
         }
 
         match db.cleanup_old_tasks(log_days, log_count).await {
             Ok(deleted) => {
                 if deleted > 0 {
-                    tracing::info!("auto log cleanup: deleted {} tasks", deleted);
+                    tracing::debug!(count = deleted, "scheduler: auto log cleanup deleted tasks");
                 }
                 *state
                     .last_log_cleanup
@@ -232,7 +232,7 @@ pub async fn scheduler_tick(state: &AppState) {
                     .unwrap_or_else(|e| e.into_inner()) = Some(std::time::Instant::now());
             }
             Err(e) => {
-                tracing::error!("auto log cleanup: DB error, will retry next tick: {}", e);
+                tracing::error!(error = %e, "scheduler: auto log cleanup DB error, will retry");
             }
         }
     }

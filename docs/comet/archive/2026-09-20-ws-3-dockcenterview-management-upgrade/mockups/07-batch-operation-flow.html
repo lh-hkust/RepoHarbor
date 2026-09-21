@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Overall — Batch Operation End-to-End Flow</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: #f5f5f5;
+    color: rgba(0, 0, 0, 0.87);
+    padding: 32px;
+  }
+  .container { max-width: 900px; margin: 0 auto; }
+  h1 { font-size: 20px; font-weight: 500; margin-bottom: 8px; color: #1976d2; }
+  .subtitle { font-size: 14px; color: rgba(0,0,0,0.6); margin-bottom: 24px; }
+
+  /* Flow steps */
+  .flow-step {
+    background: #fff;
+    border-radius: 8px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.12);
+    margin-bottom: 0;
+    overflow: hidden;
+  }
+  .step-header {
+    background: #1976d2;
+    color: #fff;
+    padding: 8px 16px;
+    font-size: 13px;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .step-number {
+    width: 24px; height: 24px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .step-body { padding: 16px; }
+
+  /* Arrow between steps */
+  .flow-arrow {
+    text-align: center;
+    color: rgba(0,0,0,0.3);
+    font-size: 20px;
+    margin: 4px 0;
+  }
+
+  /* Table */
+  table { width: 100%; border-collapse: collapse; }
+  th {
+    text-align: left;
+    padding: 8px 12px;
+    font-size: 11px;
+    font-weight: 500;
+    color: rgba(0,0,0,0.6);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    border-bottom: 1px solid #e0e0e0;
+    background: #fafafa;
+  }
+  th.checkbox-col { width: 36px; }
+  td {
+    padding: 8px 12px;
+    border-bottom: 1px solid #f0f0f0;
+    font-size: 13px;
+  }
+  tr.selected { background: rgba(25, 118, 210, 0.06); }
+
+  /* Checkbox */
+  .checkbox {
+    width: 18px; height: 18px;
+    border: 2px solid #bbb;
+    border-radius: 3px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s;
+  }
+  .checkbox.checked {
+    background: #1976d2;
+    border-color: #1976d2;
+  }
+  .checkbox.checked::after {
+    content: '✓';
+    color: #fff;
+    font-size: 12px;
+    font-weight: bold;
+  }
+
+  /* Context toolbar */
+  .context-toolbar {
+    background: #2e7d32;
+    color: #fff;
+    padding: 6px 12px;
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    border-radius: 4px;
+    margin-bottom: 8px;
+  }
+  .context-count {
+    font-size: 13px;
+    font-weight: 500;
+    margin-right: auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .count-badge {
+    background: rgba(255,255,255,0.2);
+    padding: 1px 8px;
+    border-radius: 10px;
+    font-size: 12px;
+  }
+  .context-btn {
+    background: rgba(255,255,255,0.1);
+    border: 1px solid rgba(255,255,255,0.3);
+    color: #fff;
+    padding: 4px 10px;
+    border-radius: 4px;
+    font-size: 12px;
+    cursor: pointer;
+    font-family: inherit;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .context-btn:hover { background: rgba(255,255,255,0.2); }
+  .context-btn.danger { border-color: rgba(255,255,255,0.5); }
+  .context-btn svg { width: 14px; height: 14px; }
+
+  /* Progress dialog */
+  .progress-dialog {
+    background: rgba(0,0,0,0.5);
+    border-radius: 8px;
+    padding: 24px;
+  }
+  .dialog {
+    background: #fff;
+    border-radius: 8px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+    max-width: 480px;
+    margin: 0 auto;
+    overflow: hidden;
+  }
+  .dialog-title {
+    font-size: 16px;
+    font-weight: 500;
+    padding: 16px 20px 0;
+  }
+  .dialog-content { padding: 16px 20px; }
+  .dialog-actions {
+    padding: 8px 20px 16px;
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  /* Progress bar */
+  .progress-bar-container {
+    background: #e0e0e0;
+    border-radius: 4px;
+    height: 6px;
+    overflow: hidden;
+    margin-bottom: 8px;
+  }
+  .progress-bar {
+    background: #1976d2;
+    height: 100%;
+    border-radius: 4px;
+    transition: width 0.5s ease;
+  }
+  .progress-text {
+    font-size: 13px;
+    color: rgba(0,0,0,0.6);
+    text-align: center;
+    margin-bottom: 16px;
+  }
+
+  /* Failure list */
+  .failure-list {
+    border: 1px solid #ffcdd2;
+    border-radius: 4px;
+    background: #ffebee;
+    padding: 8px 12px;
+    margin-bottom: 12px;
+  }
+  .failure-header {
+    font-size: 13px;
+    font-weight: 500;
+    color: #c62828;
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .failure-item {
+    display: flex;
+    justify-content: space-between;
+    padding: 4px 0;
+    font-size: 12px;
+    color: rgba(0,0,0,0.7);
+  }
+  .failure-reason { color: #c62828; }
+
+  /* Success list */
+  .success-list {
+    border: 1px solid #c8e6c9;
+    border-radius: 4px;
+    background: #e8f5e9;
+    padding: 8px 12px;
+    margin-bottom: 12px;
+  }
+  .success-header {
+    font-size: 13px;
+    font-weight: 500;
+    color: #2e7d32;
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .success-item {
+    padding: 4px 0;
+    font-size: 12px;
+    color: rgba(0,0,0,0.7);
+  }
+
+  /* Buttons */
+  .btn {
+    padding: 6px 16px;
+    border: none;
+    border-radius: 4px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.2s;
+  }
+  .btn-contained { background: #1976d2; color: #fff; }
+  .btn-contained:hover { background: #1565c0; }
+  .btn-outlined { background: transparent; border: 1px solid #1976d2; color: #1976d2; }
+  .btn-outlined:hover { background: rgba(25,118,210,0.04); }
+  .btn-text { background: transparent; color: #1976d2; }
+  .btn-text:hover { background: rgba(25,118,210,0.04); }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  /* Toast */
+  .toast {
+    background: #323232;
+    color: #fff;
+    padding: 10px 20px;
+    border-radius: 4px;
+    font-size: 14px;
+    box-shadow: 0 3px 6px rgba(0,0,0,0.3);
+    display: inline-block;
+    margin: 0 auto;
+  }
+  .toast.success { background: #2e7d32; }
+  .toast.warning { background: #e65100; }
+
+  /* Chip */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 10px;
+    font-size: 11px;
+    font-weight: 500;
+    background: rgba(0,0,0,0.08);
+  }
+
+  /* Assessment */
+  .assessment {
+    background: #e3f2fd;
+    border-left: 4px solid #1976d2;
+    padding: 16px 20px;
+    border-radius: 0 8px 8px 0;
+    margin-top: 24px;
+  }
+  .assessment h3 { font-size: 14px; font-weight: 500; margin-bottom: 8px; color: #1976d2; }
+  .assessment p { font-size: 13px; line-height: 1.6; color: rgba(0,0,0,0.7); }
+
+  .toast-container {
+    text-align: center;
+    padding: 16px;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Overall — Batch Operation End-to-End Flow</h1>
+  <p class="subtitle">Select → Context toolbar → Action → Progress dialog → Result toast. Complete flow coherence review.</p>
+
+  <!-- Step 1: Select Items -->
+  <div class="flow-step">
+    <div class="step-header">
+      <div class="step-number">1</div>
+      Select Items (Checkboxes)
+    </div>
+    <div class="step-body">
+      <table>
+        <thead>
+          <tr>
+            <th class="checkbox-col"><span class="checkbox checked"></span></th>
+            <th>Sync Item</th>
+            <th>Branch</th>
+            <th>Status</th>
+            <th>Size</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="selected">
+            <td><span class="checkbox checked"></span></td>
+            <td>project-alpha</td>
+            <td>main</td>
+            <td>✅ Synced</td>
+            <td>2.5 GB</td>
+          </tr>
+          <tr class="selected">
+            <td><span class="checkbox checked"></span></td>
+            <td>project-beta</td>
+            <td>develop</td>
+            <td>⚠ Partial</td>
+            <td>8.3 GB</td>
+          </tr>
+          <tr class="selected">
+            <td><span class="checkbox checked"></span></td>
+            <td>service-gamma</td>
+            <td>main</td>
+            <td>❌ Failed</td>
+            <td>1.1 GB</td>
+          </tr>
+          <tr>
+            <td><span class="checkbox"></span></td>
+            <td>data-pipeline</td>
+            <td>main</td>
+            <td>✅ Synced</td>
+            <td>15.2 GB</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="flow-arrow">↓</div>
+
+  <!-- Step 2: Context Toolbar Appears -->
+  <div class="flow-step">
+    <div class="step-header">
+      <div class="step-number">2</div>
+      Context Toolbar Appears (Sticky, Slide-Down)
+    </div>
+    <div class="step-body">
+      <div class="context-toolbar">
+        <div class="context-count">
+          <span class="count-badge">3</span>
+          <span>sync items selected</span>
+        </div>
+        <button class="context-btn">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46C19.54 15.03 20 13.57 20 12c0-4.42-3.58-8-8-8z"/></svg>
+          Sync
+        </button>
+        <button class="context-btn">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+          Pause
+        </button>
+        <button class="context-btn">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+          Resume
+        </button>
+        <button class="context-btn">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 9h4V6h3L12 1 7 6h3v3z"/></svg>
+          Move
+        </button>
+        <button class="context-btn">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2z"/></svg>
+          Edit Properties
+        </button>
+        <button class="context-btn danger">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12z"/></svg>
+          Delete
+        </button>
+        <span style="color: rgba(255,255,255,0.7); cursor: pointer; padding: 4px 8px;">×</span>
+      </div>
+      <p style="font-size: 12px; color: rgba(0,0,0,0.54); margin-top: 8px;">
+        Toolbar replaces normal toolbar. Sticky at top. Green = sync items selected.
+      </p>
+    </div>
+  </div>
+
+  <div class="flow-arrow">↓</div>
+
+  <!-- Step 3: User Clicks Action (e.g., Pause) -->
+  <div class="flow-step">
+    <div class="step-header">
+      <div class="step-number">3</div>
+      User Clicks "Pause" → Confirmation Dialog
+    </div>
+    <div class="step-body">
+      <div class="progress-dialog" style="padding: 16px;">
+        <div class="dialog" style="max-width: 400px;">
+          <div class="dialog-title">Pause 3 Sync Items?</div>
+          <div class="dialog-content">
+            <p style="font-size: 14px; color: rgba(0,0,0,0.7); line-height: 1.5;">
+              This will pause scheduling for the selected sync items. Currently running sync tasks will continue
+              until completion. You can resume scheduling at any time.
+            </p>
+            <div style="margin-top: 12px; padding: 8px 12px; background: #f5f5f5; border-radius: 4px;">
+              <div style="font-size: 12px; color: rgba(0,0,0,0.6); margin-bottom: 4px;">Items to pause:</div>
+              <div style="font-size: 13px;">• project-alpha (main)</div>
+              <div style="font-size: 13px;">• project-beta (develop)</div>
+              <div style="font-size: 13px;">• service-gamma (main)</div>
+            </div>
+          </div>
+          <div class="dialog-actions">
+            <button class="btn btn-text">Cancel</button>
+            <button class="btn btn-contained">Pause 3 Items</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="flow-arrow">↓</div>
+
+  <!-- Step 4: Progress Dialog -->
+  <div class="flow-step">
+    <div class="step-header">
+      <div class="step-number">4</div>
+      Batch Progress Dialog (With Failures)
+    </div>
+    <div class="step-body">
+      <div class="progress-dialog">
+        <div class="dialog">
+          <div class="dialog-title">Pausing Sync Items...</div>
+          <div class="dialog-content">
+            <div class="progress-bar-container">
+              <div class="progress-bar" style="width: 67%;"></div>
+            </div>
+            <div class="progress-text">2/3 completed</div>
+
+            <!-- Success list -->
+            <div class="success-list">
+              <div class="success-header">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
+                Completed (2)
+              </div>
+              <div class="success-item">✓ project-alpha (main) — paused</div>
+              <div class="success-item">✓ project-beta (develop) — paused</div>
+            </div>
+
+            <!-- Failure list -->
+            <div class="failure-list">
+              <div class="failure-header">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"/></svg>
+                Failed (1)
+              </div>
+              <div class="failure-item">
+                <span>✗ service-gamma (main)</span>
+                <span class="failure-reason">Connection timeout</span>
+              </div>
+            </div>
+          </div>
+          <div class="dialog-actions">
+            <button class="btn btn-outlined">Retry Failed (1)</button>
+            <button class="btn btn-contained">Close</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="flow-arrow">↓</div>
+
+  <!-- Step 5: Result Toast -->
+  <div class="flow-step">
+    <div class="step-header">
+      <div class="step-number">5</div>
+      Result Toast + Selection Cleared
+    </div>
+    <div class="step-body">
+      <div class="toast-container">
+        <div class="toast warning">
+          ⚠ Paused 2 of 3 sync items — 1 failed
+        </div>
+      </div>
+      <p style="font-size: 12px; color: rgba(0,0,0,0.54); text-align: center; margin-top: 12px;">
+        Selection is cleared after batch operation completes. Warning toast (not success) because 1 item failed.
+        User can retry from the progress dialog if it's still open, or manually retry the failed item.
+      </p>
+    </div>
+  </div>
+
+  <!-- Step 6: All Success Case -->
+  <div class="flow-step">
+    <div class="step-header" style="background: #2e7d32;">
+      <div class="step-number">5b</div>
+      All Success Case (Alternative Result)
+    </div>
+    <div class="step-body">
+      <div class="toast-container">
+        <div class="toast success">
+          ✓ Paused 3 sync items
+        </div>
+      </div>
+      <p style="font-size: 12px; color: rgba(0,0,0,0.54); text-align: center; margin-top: 12px;">
+        Green success toast when all items succeed. Selection cleared.
+      </p>
+    </div>
+  </div>
+
+  <!-- Assessment -->
+  <div class="assessment">
+    <h3>Flow Coherence Assessment</h3>
+    <p>
+      <strong>Overall flow:</strong> The end-to-end batch operation flow is coherent and follows well-established
+      patterns (Gmail, file managers, JIRA):<br>
+      1. <strong>Select</strong> — Checkboxes with visual feedback (row highlight)<br>
+      2. <strong>Context toolbar</strong> — Replaces normal toolbar, shows count + actions, sticky<br>
+      3. <strong>Confirm</strong> — Dialog with item list and impact summary<br>
+      4. <strong>Progress</strong> — Progress bar + success/failure lists + retry button<br>
+      5. <strong>Result</strong> — Toast summary + selection cleared<br><br>
+      <strong>Coherence concerns:</strong><br>
+      • The flow from "confirm dialog" to "progress dialog" should be smooth — the confirm dialog closes and the
+        progress dialog opens immediately. No intermediate blank state.<br>
+      • The "Retry Failed" button in the progress dialog is a nice touch — it re-executes only the failed items.<br>
+      • Selection should be cleared after the batch operation completes (whether success or partial failure),
+        matching the SyncItemManagementView pattern.<br>
+      • The progress dialog should auto-close after a short delay if all operations succeed, but stay open if
+        there are failures (so the user can review and retry).<br><br>
+      <strong>Recommendation:</strong> The flow is well-designed. Keep spec as-is. Consider auto-closing the
+      progress dialog after 3 seconds when all operations succeed, with the toast providing the final summary.
+    </p>
+  </div>
+</div>
+</body>
+</html>

@@ -23,6 +23,7 @@ pub trait DockRepository: Send + Sync {
         path_size: i64,
         path_files_count: i64,
     ) -> Result<(), DbError>;
+    async fn update_migration_state(&self, id: &str, state: &str) -> Result<(), DbError>;
 }
 
 #[async_trait]
@@ -178,6 +179,11 @@ pub trait PlatformTokenRepository: Send + Sync {
 pub trait ConfigRepository: Send + Sync {
     async fn export_config(&self) -> Result<Config, DbError>;
     async fn import_config(&self, config: &Config) -> Result<(), DbError>;
+    async fn import_config_in_transaction(
+        &self,
+        config: &Config,
+        txn: &sea_orm::DatabaseTransaction,
+    ) -> Result<(), DbError>;
     async fn create_root_directory(&self, path: &str) -> Result<RootDirectory, DbError>;
     async fn delete_root_directory(&self, id: &str) -> Result<(), DbError>;
     async fn list_root_directories(&self) -> Result<Vec<RootDirectory>, DbError>;
