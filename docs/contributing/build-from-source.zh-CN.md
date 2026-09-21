@@ -43,8 +43,8 @@ chmod +x scripts/build-release.sh
 ./scripts/build-release.sh
 
 # 自定义版本号和端口：
-.\scripts\build-release.ps1 -Version "0.4.0" -Port 3000
-./scripts/build-release.sh --version 0.4.0 --port 3000
+.\scripts\build-release.ps1 -Version "0.5.0" -Port 3000
+./scripts/build-release.sh --version 0.5.0 --port 3000
 
 # 跳过 Inno Setup 安装向导（Windows）：
 .\scripts\build-release.ps1 -SkipInstaller

@@ -7,6 +7,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-09-21
+
+### Added
+
+- Dashboard overview page with system health indicator (good/warning/critical), donut chart for storage usage, scheduler toggle, and recent tasks list
+- Storage stats view with data source display, trend charts, and platform breakdown
+- Shared frontend layer: unified `formatSize` utility, `useChartTheme` hook, `ErrorBoundary` component, and consistent terminology across views
+- SSE reconnection system with automatic retry, polling fallback, connection banner, and session storage persistence for active tasks
+- REST polling fallback for DockCenterView and RepositoryView when SSE disconnects
+- Task status API endpoint (`GET /tasks/:id/status`) for lightweight polling
+- `is_paused` field in health endpoint for scheduler status
+- Dock management API integration test suite (43 tests)
+- Comprehensive SSE reconnection test suite (frontend)
+- Comet Native workflow archives for 4 dashboard optimization tracks
+
+### Changed
+
+- Dashboard empty state now based on repository count instead of sync task count
+- Dashboard "Add first repository" button now navigates to `/repositories` instead of `/settings/docks`
+- Dashboard health warning tips now navigate to `/tasks` instead of `/settings`
+- Unified loading, error, and empty states across StorageStatsView and DashboardView using shared components
+- Standardized structured logging across core, server, and frontend (tracing fields, lowercase past-tense, entity IDs)
+- Merged dashboard-optimization branch series (Track 1-4) into main
+
+### Fixed
+
+- Format size edge cases: negative values, zero handling, and large number formatting
+- Platform display in storage stats showing incorrect values
+- Error boundary coverage for asynchronous errors and component crashes
+- Tuple size mismatch in `count_files_and_size` and `count_files_and_size_unbounded` calls after main merge
+- Dashboard showing "no repositories" empty state when repositories already exist
+- Dashboard button navigation to incorrect routes (/settings/docks, /settings)
+- Dashboard health warning tips navigating to wrong page (/settings instead of /tasks)
+- 27 white-box review defects across dock management tracks (unwrap removal, error handling, hardcoded values)
+- Cross-review issues in dashboard overview (missing imports, type mismatches, unused variables)
+- RepositoryView test mock missing `useParams` export after main merge
+- Root-level Comet runtime artifacts incorrectly tracked in git
+
 ## [0.4.0] - 2026-09-21
 
 ### Added
@@ -205,7 +243,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Repository design document and Git conventions guide
 - OpenSpec change workflow for core sync engine
 
-[Unreleased]: https://github.com/l00511986/RepoHarbor/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/l00511986/RepoHarbor/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/l00511986/RepoHarbor/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/l00511986/RepoHarbor/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/l00511986/RepoHarbor/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/l00511986/RepoHarbor/compare/v0.1.0...v0.2.0

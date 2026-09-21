@@ -137,7 +137,7 @@ RepoHarbor uses **trunk-based development** (simplified GitHub Flow):
 - **`main`** — the stable branch. Always builds, always passes tests. Protected: no direct pushes, only via PR.
 - **Feature branches** — created from `main`, merged back via squash-merge PR.
 - **No `develop` branch** — unnecessary for a small team + AI agent workflow.
-- **No release branches** — use Git tags (`v0.1.0`, `v0.2.0`, `v0.3.0`, `v0.4.0`) for releases.
+- **No release branches** — use Git tags (`v0.1.0`, `v0.2.0`, `v0.3.0`, `v0.4.0`, `v0.5.0`) for releases.
 
 ### Branch Naming
 
