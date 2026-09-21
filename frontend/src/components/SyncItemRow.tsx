@@ -16,6 +16,7 @@ interface SyncItemRowProps {
   isSelected: boolean;
   isMoveMenuOpen: boolean;
   taskProgress?: TaskEvent;
+  syncPhase?: 'preview' | 'execute';
   docks: DockListItem[];
   targetDockId: string;
   moveMode: 'item-only' | 'with-files';
@@ -39,6 +40,7 @@ function SyncItemRowImpl({
   isSelected,
   isMoveMenuOpen,
   taskProgress,
+  syncPhase,
   docks,
   targetDockId,
   moveMode,
@@ -94,7 +96,8 @@ function SyncItemRowImpl({
           const phaseLabel = getPhaseLabel(taskProgress.phase);
           return <Chip size="small" color="info" label={`${phaseLabel} ${taskProgress.current}/${taskProgress.total}`} />;
         }
-        return <Chip size="small" color="info" label={t('syncPhaseSyncing')} />;
+        const phaseLabel = syncPhase === 'preview' ? t('syncPhasePreviewInProgress') : syncPhase === 'execute' ? t('syncPhaseSyncInProgress') : t('syncPhaseSyncing');
+        return <Chip size="small" color="info" label={phaseLabel} />;
       }
       case 'error':
         return <Chip size="small" color="error" label={t('syncPhaseFailed')} />;

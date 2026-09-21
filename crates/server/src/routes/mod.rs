@@ -104,10 +104,7 @@ pub fn create_router(state: Arc<AppState>) -> Router {
             "/api/docks/:id/deletion-preview",
             get(docks::dock_deletion_preview),
         )
-        .route(
-            "/api/docks/:id/edit-preview",
-            post(docks::dock_edit_preview),
-        )
+        .route("/api/docks/:id/edit-preview", get(docks::dock_edit_preview))
         .route("/api/docks/:id/repositories", post(docks::add_repo_to_dock))
         .route(
             "/api/docks/:id/repositories/:repo_id",

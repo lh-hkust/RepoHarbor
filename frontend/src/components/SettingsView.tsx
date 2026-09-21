@@ -518,6 +518,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       a.download = 'repoharbor-config.json';
       a.click();
       URL.revokeObjectURL(url);
+      onToast({ message: t('configExported'), type: 'success' });
     } catch (e) {
       onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
     }
@@ -1011,8 +1012,10 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                     try {
                       await api.updateDock(dock.id, { scheduler_enabled: !dock.scheduler_enabled });
                       await refresh();
+                      onToast({ message: t('dockSchedulerUpdated'), type: 'success' });
                     } catch (e) {
                       onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+                      await refresh();
                     }
                   }} />
                   <Box sx={{ display: 'flex', gap: 0.5 }}>
@@ -1107,15 +1110,11 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 try {
                   await api.toggleScheduler(nextEnabled);
                   await refreshScheduler();
-                  window.dispatchEvent(new CustomEvent('repoharbor-toast', {
-                    detail: { message: nextEnabled ? t('schedulerEnabledToast') : t('schedulerDisabledToast'), type: 'success' },
-                  }));
+                  onToast({ message: nextEnabled ? t('schedulerEnabledToast') : t('schedulerDisabledToast'), type: 'success' });
                 } catch (err) {
                   logger.error('settings: failed to toggle scheduler:', err);
                   await refreshScheduler();
-                  window.dispatchEvent(new CustomEvent('repoharbor-toast', {
-                    detail: { message: t('schedulerToggleFailed'), type: 'error' },
-                  }));
+                  onToast({ message: t('schedulerToggleFailed'), type: 'error' });
                 }
               }} />
               <Typography variant="body2">{t('schedulerRunning')}</Typography>
@@ -1304,11 +1303,17 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       )}
 
       <Dialog open={confirmNonEmpty !== null} onClose={() => setConfirmNonEmpty(null)} maxWidth="sm" fullWidth>
+        <DialogTitle>{t('nonEmptyConfirmTitle')}</DialogTitle>
         <DialogContent>
-          <Typography variant="body1" sx={{ mb: 2 }}>
+          <Alert severity="warning" sx={{ mb: 2 }}>
             {t('nonEmptyConfirmMessage').replace('{path}', confirmNonEmpty || '')}
-          </Typography>
-          <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end' }}>
+          </Alert>
+          {namingWarnings.length > 0 && namingWarnings.map(v => {
+            if (v === 'separator') return <Alert key={v} severity="warning" sx={{ mb: 1 }}>{t('namingStrategySeparator')}</Alert>;
+            if (v === 'too_long') return <Alert key={v} severity="error" sx={{ mb: 1 }}>{t('namingStrategyTooLong')}</Alert>;
+            return <Alert key={v} severity="warning" sx={{ mb: 1 }}>{t('namingStrategyUnknownVar').replace('{var}', `{${v}}`)}</Alert>;
+          })}
+          <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end', mt: 1 }}>
             <Button onClick={() => setConfirmNonEmpty(null)}>{t('cancel')}</Button>
             <Button variant="contained" onClick={async () => {
               setConfirmNonEmpty(null);
