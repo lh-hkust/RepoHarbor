@@ -5,7 +5,7 @@ pub async fn fixup_platforms(state: &AppState) {
     let repos = match state.git_repo.list().await {
         Ok(r) => r,
         Err(e) => {
-            tracing::warn!("Failed to list repos for platform fixup: {}", e);
+            tracing::warn!(error = %e, "platform_fixup: failed to list repos");
             return;
         }
     };
@@ -16,7 +16,7 @@ pub async fn fixup_platforms(state: &AppState) {
             .unwrap_or_else(|_| "unknown".to_string());
         if repo.platform != detected {
             if let Err(e) = state.git_repo.update_platform(&repo.id, &detected).await {
-                tracing::warn!("Failed to update platform for repo {}: {}", repo.id, e);
+                tracing::warn!(repo_id = %repo.id, repo_url = %repo.url, error = %e, "platform_fixup: failed to update platform");
             } else {
                 fixed += 1;
             }
@@ -24,7 +24,7 @@ pub async fn fixup_platforms(state: &AppState) {
     }
 
     if fixed > 0 {
-        tracing::info!("Platform fixup: corrected {} repo(s)", fixed);
+        tracing::info!(count = fixed, "platform_fixup: corrected repo platforms");
     }
 }
 
@@ -139,6 +139,7 @@ mod tests {
         ));
 
         let state = AppState {
+            db: db.clone(),
             dock_repo,
             git_repo,
             sync_item_repo,

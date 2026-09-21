@@ -7,8 +7,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-09-21
+
 ### Added
 
+- Dock management system with multi-dock support, path validation, and atomic migration
+- 9-step path traversal prevention in dock creation (`..` segments, relative paths, symlinks, filesystem root, non-existent paths, non-directory paths)
+- Path normalization via `std::fs::canonicalize` for dock root_path
+- Atomic 4-phase dock migration with rollback and migration_state recovery
+- Global migration lock for concurrent migration safety
+- Cross-dock path conflict detection in add_repo_to_dock, dock_edit_preview, and move_item
+- Settings validation: scheduler_interval_secs (60–86400), max_retry_attempts (0–100), port availability
+- sync_frequency validation via parse_frequency() in create_item and update_item
+- Config import preview endpoint (POST /config/import returns preview without modifying DB)
+- Config import apply endpoint (POST /config/import/apply with transactional apply)
+- Two database migrations: drop UNIQUE root_path index, add migration_state column
+- DockCenterView with loading skeleton, empty state, and compact info bar (strategy, storage, counts, scheduler)
+- Optimistic UI for pause/resume/delete operations with error rollback
+- Progress chip localization (preview, execute, complete, failed)
+- Two-phase sync intermediate feedback (preview → execute with SSE events)
+- Exception toast with type and description details
+- Two-step add sync item flow (repo selection → configuration)
+- MUI Breadcrumbs navigation (渡口 / group / dock name)
+- TableSortLabel for column sorting in repo table
+- Size range filter (全部, <1GB, 1–10GB, >10GB) via MUI Select
+- Checkbox selection for repos and sync items with batch context toolbar
+- Stop All button (iterates activeTaskIds calling cancelTask)
+- Remove from dock vs Delete distinction with separate confirmation dialogs
+- Batch add repos modal (multi-line URL, preview table, progress bar)
+- Batch delete confirm modal (parallel preview, aggregated summary, running task blocking)
+- Batch progress dialog (progress bar, failed list, retry button)
+- Batch edit properties modal (frequency, priority, proxy — only filled fields applied)
+- Batch pause/resume operations via Promise.all
+- Sidebar dockbar with drag-and-drop dock reordering
+- Polling failure banner with retry button ("正在重新连接..." + "立即重试")
+- i18n toast system for notification recovery
+- Conflict dialog for cross-dock path conflicts
+- Scheduler toggle in sidebar with status indicator
+- Drag-and-drop hint text and DragIndicator tooltip
+- InteractivePath/InteractiveUrl click-to-open + separate copy button
+- MUI RadioGroup and Popover for move menu
+- Row click expand inline details (repo metadata, sync item config)
+- flexWrap + overflow menu for narrow screen button layout
+- Last refresh timestamp and manual refresh button
+- Poll slot exhaustion warning toast
+- Dock management API integration test suite (43 tests, 100% pass rate)
 - Repository detail fields (license, description, default_branch) with database migration m20260916
 - Scheduler named-schedule format support (hourly, daily:HH:MM, weekly:D:HH:MM) alongside duration format
 - Extended settings: custom theme colors, sync performance tuning (max concurrent syncs, timeout, retry), notification preferences (sync events, disk warnings, auth events, email digest)
@@ -162,7 +205,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Repository design document and Git conventions guide
 - OpenSpec change workflow for core sync engine
 
-[Unreleased]: https://github.com/l00511986/RepoHarbor/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/l00511986/RepoHarbor/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/l00511986/RepoHarbor/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/l00511986/RepoHarbor/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/l00511986/RepoHarbor/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/l00511986/RepoHarbor/releases/tag/v0.1.0

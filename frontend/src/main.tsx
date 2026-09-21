@@ -4,15 +4,26 @@ import { HashRouter } from 'react-router-dom';
 import App from './App';
 import { AppThemeProvider } from './components/AppThemeProvider';
 import { EmotionCacheProvider } from './context/EmotionCacheProvider';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { logger } from './utils/logger';
+
+window.addEventListener('error', (e) => {
+  logger.error('unhandled error:', e.error);
+});
+window.addEventListener('unhandledrejection', (e) => {
+  logger.error('unhandled rejection:', e.reason);
+});
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <EmotionCacheProvider>
-      <AppThemeProvider>
-        <HashRouter>
-          <App />
-        </HashRouter>
-      </AppThemeProvider>
-    </EmotionCacheProvider>
+    <ErrorBoundary>
+      <EmotionCacheProvider>
+        <AppThemeProvider>
+          <HashRouter>
+            <App />
+          </HashRouter>
+        </AppThemeProvider>
+      </EmotionCacheProvider>
+    </ErrorBoundary>
   </React.StrictMode>
 );
