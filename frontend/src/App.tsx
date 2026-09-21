@@ -121,7 +121,7 @@ function AppInner() {
             <Route path="/settings" element={<SettingsView onToast={addToast} />}>
               <Route path=":tab" element={null} />
             </Route>
-            <Route path="/storage-stats" element={<StorageStatsView />}>
+            <Route path="/storage-stats" element={<StorageStatsView onToast={addToast} />}>
               <Route path=":tab" element={null} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
