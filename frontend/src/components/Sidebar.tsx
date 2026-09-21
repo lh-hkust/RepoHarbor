@@ -50,6 +50,9 @@ export function Sidebar({ hideDockList = false }: { hideDockList?: boolean } = {
   const [undoToast, setUndoToast] = useState<{ open: boolean; message: string; undoData: { id: string; prevDockId: string }[] | null }>({
     open: false, message: '', undoData: null,
   });
+  const [schedulerErrorToast, setSchedulerErrorToast] = useState<{ open: boolean; attemptedChecked: boolean }>({
+    open: false, attemptedChecked: false,
+  });
   const undoDataRef = useRef<{ id: string; prevDockId: string }[] | null>(null);
 
   useEffect(() => {
@@ -85,9 +88,7 @@ export function Sidebar({ hideDockList = false }: { hideDockList?: boolean } = {
     } catch (err) {
       setSchedulerEnabled(!checked);
       logger.error('sidebar: failed to toggle scheduler:', err);
-      window.dispatchEvent(new CustomEvent('repoharbor-toast', {
-        detail: { message: t('schedulerToggleFailed'), type: 'error' },
-      }));
+      setSchedulerErrorToast({ open: true, attemptedChecked: checked });
     }
   };
 
@@ -103,10 +104,14 @@ export function Sidebar({ hideDockList = false }: { hideDockList?: boolean } = {
     } catch (err) {
       setSchedulerEnabled(true);
       logger.error('sidebar: failed to disable scheduler:', err);
-      window.dispatchEvent(new CustomEvent('repoharbor-toast', {
-        detail: { message: t('schedulerToggleFailed'), type: 'error' },
-      }));
+      setSchedulerErrorToast({ open: true, attemptedChecked: false });
     }
+  };
+
+  const handleRetrySchedulerToggle = async () => {
+    const { attemptedChecked } = schedulerErrorToast;
+    setSchedulerErrorToast({ open: false, attemptedChecked: false });
+    await handleToggleScheduler({} as React.ChangeEvent<HTMLInputElement>, attemptedChecked);
   };
 
   const handleUndoMove = async () => {
@@ -287,7 +292,7 @@ export function Sidebar({ hideDockList = false }: { hideDockList?: boolean } = {
           <ListItemText>{t('deleteDock')}</ListItemText>
         </MenuItem>
         <Divider />
-        <MenuItem onClick={() => { if (contextMenu) { handleToggleScheduler({} as React.ChangeEvent<HTMLInputElement>, false); } setContextMenu(null); }}>
+        <MenuItem onClick={() => { if (contextMenu) { handleToggleScheduler({} as React.ChangeEvent<HTMLInputElement>, !schedulerEnabled); } setContextMenu(null); }}>
           <ListItemIcon><SyncOutlined fontSize="small" /></ListItemIcon>
           <ListItemText>{t('toggleSchedulerMenu')}</ListItemText>
         </MenuItem>
@@ -322,6 +327,26 @@ export function Sidebar({ hideDockList = false }: { hideDockList?: boolean } = {
           }
         >
           {undoToast.message}
+        </Alert>
+      </Snackbar>
+
+      {/* Scheduler error toast with retry */}
+      <Snackbar
+        open={schedulerErrorToast.open}
+        autoHideDuration={6000}
+        onClose={() => setSchedulerErrorToast({ open: false, attemptedChecked: false })}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      >
+        <Alert
+          severity="error"
+          onClose={() => setSchedulerErrorToast({ open: false, attemptedChecked: false })}
+          action={
+            <Button color="inherit" size="small" onClick={handleRetrySchedulerToggle}>
+              {t('retry')}
+            </Button>
+          }
+        >
+          {t('schedulerToggleFailed')}
         </Alert>
       </Snackbar>
     </>

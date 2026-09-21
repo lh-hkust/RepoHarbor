@@ -68,7 +68,6 @@ impl DockRepository for DockRepo {
             group_name: Set(None),
             migration_state: Set("idle".to_string()),
             created_at: Set(now),
-            migration_state: Set("idle".to_string()),
         };
         dock::Entity::insert(active).exec(&self.db).await?;
 

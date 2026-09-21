@@ -94,7 +94,7 @@ function DockListDropItem({ dock, isCollapsed, onContextMenu, onNavigate, t, sho
         }),
       }}
     >
-      <Tooltip title={showCoachmark ? t('dragDockHint') : ''} open={showCoachmark} placement="right">
+      <Tooltip title={t('dragDockHint')} {...(showCoachmark ? { open: true } : {})} placement="right">
       <DragIndicatorOutlined
         className="drag-handle"
         sx={{ position: 'absolute', left: 0, opacity: showCoachmark ? 1 : 0, transition: 'opacity 0.2s', fontSize: 16, color: 'text.disabled', cursor: 'grab' }}
