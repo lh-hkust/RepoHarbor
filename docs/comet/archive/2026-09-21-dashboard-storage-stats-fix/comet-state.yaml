@@ -2,7 +2,7 @@ schema: comet.native.v4
 name: dashboard-storage-stats-fix
 language: zh-CN
 phase: archive
-status: active
+status: archived
 state_version: 12
 brief: brief.md
 shape_confirmation_hash: 29b57696e786fb38f510ac0edf4873ee4757265c3557d4491dcdd2fc974d4db4
@@ -452,5 +452,5 @@ history_overflow:
     recovery: 0
 verification_result: pass
 verification_report: verification.md
-archived: false
+archived: true
 created_at: 2026-09-20T07:55:44.727Z
