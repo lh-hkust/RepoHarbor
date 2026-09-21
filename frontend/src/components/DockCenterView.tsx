@@ -277,7 +277,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
             })
           ));
           await refreshRepositories();
-          onToast({ message: t('cancel') + ' ✓', type: 'success' });
+          onToast({ message: t('cancelSuccess'), type: 'success' });
         } catch (e) {
           onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
         }
