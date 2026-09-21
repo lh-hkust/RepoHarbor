@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithTheme } from '../test-utils';
 
@@ -21,6 +21,8 @@ vi.mock('../api', () => ({
     getSettings: vi.fn().mockResolvedValue({}),
     createDock: vi.fn().mockResolvedValue({ id: 'dock-1' }),
     updateSettings: vi.fn().mockResolvedValue({}),
+    systemValidate: vi.fn().mockResolvedValue({ exists: true, is_dir: true }),
+    systemBrowse: vi.fn().mockResolvedValue([]),
   },
 }));
 
@@ -81,6 +83,10 @@ describe('SetupWizard', () => {
     await user.click(screen.getByRole('button', { name: 'wizardNext' }));
     expect(screen.getAllByText('wizardCreateDock').length).toBeGreaterThan(0);
 
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'wizardNext' })).toBeEnabled();
+    });
+
     await user.click(screen.getByRole('button', { name: 'wizardNext' }));
     expect(screen.getAllByText('wizardGetStarted').length).toBeGreaterThan(0);
   });
@@ -93,6 +99,11 @@ describe('SetupWizard', () => {
 
     await user.click(screen.getByRole('button', { name: 'wizardNext' }));
     await user.click(screen.getByRole('button', { name: 'wizardNext' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'wizardNext' })).toBeEnabled();
+    });
+
     await user.click(screen.getByRole('button', { name: 'wizardNext' }));
 
     const finishButton = screen.getByRole('button', { name: 'wizardGetStarted' });

@@ -27,7 +27,7 @@ pub fn read_location_file_from(dir: &Path) -> LocationFile {
     let path = dir.join("repoharbor-location.json");
     match std::fs::read_to_string(&path) {
         Ok(content) => serde_json::from_str(&content).unwrap_or_else(|e| {
-            tracing::warn!("Failed to parse location file: {}. Using default path.", e);
+            tracing::warn!(error = %e, "paths: failed to parse location file, using default path");
             LocationFile { db_path: None }
         }),
         Err(_) => LocationFile { db_path: None },
@@ -144,33 +144,87 @@ pub struct PathConflict {
     pub repo_url: String,
     pub platform: String,
     pub resolved_path: String,
+    pub dock_id: Option<String>,
+    pub dock_name: Option<String>,
 }
 
 pub fn detect_path_conflicts(
-    dock: &Dock,
+    docks: &[Dock],
     repos: &[GitRepository],
     items: &[SyncItem],
 ) -> Vec<PathConflict> {
-    let mut path_map: std::collections::HashMap<String, Vec<PathConflict>> =
-        std::collections::HashMap::new();
+    struct Resolved {
+        conflict: PathConflict,
+        norm: String,
+        path: PathBuf,
+    }
+
+    let mut resolved: Vec<Resolved> = Vec::new();
+
     for item in items {
-        if let Some(repo) = repos.iter().find(|r| r.id == item.repo_id) {
-            let path = resolve_dest_path(dock, repo, item);
-            let path_str = path.to_string_lossy().replace('\\', "/");
-            let conflict = PathConflict {
-                item_id: item.id.clone(),
-                repo_url: repo.url.clone(),
-                platform: repo.platform.clone(),
-                resolved_path: path_str.clone(),
-            };
-            path_map.entry(path_str).or_default().push(conflict);
+        let dock = match docks.iter().find(|d| d.id == item.dock_id) {
+            Some(d) => d,
+            None => {
+                tracing::debug!(
+                    item_id = %item.id,
+                    dock_id = %item.dock_id,
+                    "paths: item dock not found, skipping"
+                );
+                continue;
+            }
+        };
+        let repo = match repos.iter().find(|r| r.id == item.repo_id) {
+            Some(r) => r,
+            None => {
+                tracing::debug!(
+                    item_id = %item.id,
+                    repo_id = %item.repo_id,
+                    "paths: item repo not found, skipping"
+                );
+                continue;
+            }
+        };
+
+        let path = resolve_dest_path(dock, repo, item);
+        let norm = normalize_path_str(&path);
+        let path_str = path.to_string_lossy().replace('\\', "/");
+
+        let conflict = PathConflict {
+            item_id: item.id.clone(),
+            repo_url: repo.url.clone(),
+            platform: repo.platform.clone(),
+            resolved_path: path_str,
+            dock_id: Some(dock.id.clone()),
+            dock_name: Some(dock.name.clone()),
+        };
+
+        resolved.push(Resolved {
+            conflict,
+            norm,
+            path,
+        });
+    }
+
+    let mut conflict_indices: std::collections::HashSet<usize> = std::collections::HashSet::new();
+    for i in 0..resolved.len() {
+        for j in (i + 1)..resolved.len() {
+            if resolved[i].norm == resolved[j].norm
+                || is_path_descendant(&resolved[i].path, &resolved[j].path)
+                || is_path_descendant(&resolved[j].path, &resolved[i].path)
+            {
+                conflict_indices.insert(i);
+                conflict_indices.insert(j);
+            }
         }
     }
-    path_map
-        .into_values()
-        .filter(|group| group.len() > 1)
-        .flatten()
-        .collect()
+
+    let mut conflicts = Vec::new();
+    for (i, item) in resolved.iter().enumerate() {
+        if conflict_indices.contains(&i) {
+            conflicts.push(item.conflict.clone());
+        }
+    }
+    conflicts
 }
 
 pub fn copy_dir_recursive(src: &Path, dst: &Path) -> std::io::Result<()> {
@@ -185,7 +239,7 @@ pub fn copy_dir_recursive(src: &Path, dst: &Path) -> std::io::Result<()> {
                 .map(|m| m.is_dir())
                 .unwrap_or(false)
             {
-                tracing::warn!(?src_path, "skipping symlinked directory during copy");
+                tracing::warn!(src_path = %src_path.display(), "paths: skipping symlinked directory during copy");
                 continue;
             }
             std::fs::copy(&src_path, &dst_path)?;
@@ -270,6 +324,12 @@ fn normalize_for_comparison(path: &Path) -> PathBuf {
 #[cfg(not(windows))]
 fn normalize_for_comparison(path: &Path) -> PathBuf {
     path.to_path_buf()
+}
+
+fn normalize_path_str(path: &Path) -> String {
+    let stripped = strip_verbatim_prefix(path);
+    let normalized = normalize_for_comparison(&stripped);
+    normalized.to_string_lossy().replace('\\', "/")
 }
 
 pub fn count_files_and_size_unbounded(path: &Path) -> (u64, u64) {
@@ -652,11 +712,11 @@ mod tests {
         assert!(!is_path_descendant(relative, parent));
     }
 
-    fn make_dock(naming_strategy: &str) -> Dock {
+    fn make_dock(id: &str, name: &str, root_path: &str, naming_strategy: &str) -> Dock {
         Dock {
-            id: "d1".into(),
-            name: "test".into(),
-            root_path: "/data".into(),
+            id: id.into(),
+            name: name.into(),
+            root_path: root_path.into(),
             naming_strategy: naming_strategy.into(),
             default_proxy: None,
             default_sync_frequency: None,
@@ -665,6 +725,7 @@ mod tests {
             path_files_count: None,
             group_name: None,
             created_at: chrono::Utc::now(),
+            migration_state: None,
         }
     }
 
@@ -686,11 +747,11 @@ mod tests {
         }
     }
 
-    fn make_item(id: &str, repo_id: &str) -> SyncItem {
+    fn make_item(id: &str, repo_id: &str, dock_id: &str) -> SyncItem {
         SyncItem {
             id: id.into(),
             repo_id: repo_id.into(),
-            dock_id: "d1".into(),
+            dock_id: dock_id.into(),
             item_type: "repo".into(),
             branch: "".into(),
             source_path: "".into(),
@@ -718,34 +779,113 @@ mod tests {
 
     #[test]
     fn test_no_conflict_different_hosts() {
-        let dock = make_dock("{host}/{owner}/{repo}");
+        let dock = make_dock("d1", "test", "/data", "{host}/{owner}/{repo}");
         let repo1 = make_repo("r1", "https://github.com/owner/repo", "github");
         let repo2 = make_repo("r2", "https://gitlab.com/owner/repo", "gitlab");
-        let item1 = make_item("i1", "r1");
-        let item2 = make_item("i2", "r2");
-        let conflicts = detect_path_conflicts(&dock, &[repo1, repo2], &[item1, item2]);
+        let item1 = make_item("i1", "r1", "d1");
+        let item2 = make_item("i2", "r2", "d1");
+        let conflicts = detect_path_conflicts(&[dock], &[repo1, repo2], &[item1, item2]);
         assert!(conflicts.is_empty());
     }
 
     #[test]
     fn test_conflict_same_path_different_platforms() {
-        let dock = make_dock("{owner}/{repo}");
+        let dock = make_dock("d1", "test", "/data", "{owner}/{repo}");
         let repo1 = make_repo("r1", "https://github.com/owner/repo", "github");
         let repo2 = make_repo("r2", "https://gitlab.com/owner/repo", "gitlab");
-        let item1 = make_item("i1", "r1");
-        let item2 = make_item("i2", "r2");
-        let conflicts = detect_path_conflicts(&dock, &[repo1, repo2], &[item1, item2]);
+        let item1 = make_item("i1", "r1", "d1");
+        let item2 = make_item("i2", "r2", "d1");
+        let conflicts = detect_path_conflicts(&[dock], &[repo1, repo2], &[item1, item2]);
         assert_eq!(conflicts.len(), 2);
     }
 
     #[test]
     fn test_no_conflict_same_platform_different_repos() {
-        let dock = make_dock("{owner}/{repo}");
+        let dock = make_dock("d1", "test", "/data", "{owner}/{repo}");
         let repo1 = make_repo("r1", "https://github.com/owner/repo1", "github");
         let repo2 = make_repo("r2", "https://github.com/owner/repo2", "github");
-        let item1 = make_item("i1", "r1");
-        let item2 = make_item("i2", "r2");
-        let conflicts = detect_path_conflicts(&dock, &[repo1, repo2], &[item1, item2]);
+        let item1 = make_item("i1", "r1", "d1");
+        let item2 = make_item("i2", "r2", "d1");
+        let conflicts = detect_path_conflicts(&[dock], &[repo1, repo2], &[item1, item2]);
+        assert!(conflicts.is_empty());
+    }
+
+    #[test]
+    fn test_cross_dock_exact_match() {
+        let dock1 = make_dock("d1", "dock1", "/data", "{owner}/{repo}");
+        let dock2 = make_dock("d2", "dock2", "/data", "{owner}/{repo}");
+        let repo = make_repo("r1", "https://github.com/owner/repo", "github");
+        let item1 = make_item("i1", "r1", "d1");
+        let item2 = make_item("i2", "r1", "d2");
+        let conflicts = detect_path_conflicts(&[dock1, dock2], &[repo], &[item1, item2]);
+        assert_eq!(conflicts.len(), 2);
+        assert!(conflicts
+            .iter()
+            .any(|c| c.item_id == "i1" && c.dock_id.as_deref() == Some("d1")));
+        assert!(conflicts
+            .iter()
+            .any(|c| c.item_id == "i2" && c.dock_id.as_deref() == Some("d2")));
+    }
+
+    #[test]
+    fn test_cross_dock_path_overlap() {
+        let dock1 = make_dock("d1", "dock1", "/data", "{owner}/{repo}");
+        let dock2 = make_dock("d2", "dock2", "/data", "{owner}/{repo}/{branch}");
+        let repo = make_repo("r1", "https://github.com/owner/repo", "github");
+        let item1 = make_item("i1", "r1", "d1");
+        let mut item2 = make_item("i2", "r1", "d2");
+        item2.branch = "main".into();
+        let conflicts = detect_path_conflicts(&[dock1, dock2], &[repo], &[item1, item2]);
+        assert_eq!(conflicts.len(), 2);
+        assert!(
+            conflicts
+                .iter()
+                .any(|c| c.dock_id.as_deref() == Some("d1")
+                    && c.dock_name.as_deref() == Some("dock1"))
+        );
+        assert!(
+            conflicts
+                .iter()
+                .any(|c| c.dock_id.as_deref() == Some("d2")
+                    && c.dock_name.as_deref() == Some("dock2"))
+        );
+    }
+
+    #[test]
+    fn test_item_to_dock_matching_skips_unknown_dock() {
+        let dock = make_dock("d1", "test", "/data", "{owner}/{repo}");
+        let repo = make_repo("r1", "https://github.com/owner/repo", "github");
+        let item1 = make_item("i1", "r1", "d1");
+        let item2 = make_item("i2", "r1", "nonexistent");
+        let conflicts = detect_path_conflicts(&[dock], &[repo], &[item1, item2]);
+        assert!(conflicts.is_empty());
+    }
+
+    #[test]
+    fn test_local_path_override_cross_dock() {
+        let dock1 = make_dock("d1", "dock1", "/data1", "{owner}/{repo}");
+        let dock2 = make_dock("d2", "dock2", "/data2", "{owner}/{repo}");
+        let repo1 = make_repo("r1", "https://github.com/owner/repo", "github");
+        let repo2 = make_repo("r2", "https://gitlab.com/owner/repo", "gitlab");
+        let mut item1 = make_item("i1", "r1", "d1");
+        item1.local_path_override = Some("/shared/path".into());
+        let mut item2 = make_item("i2", "r2", "d2");
+        item2.local_path_override = Some("/shared/path".into());
+        let conflicts = detect_path_conflicts(&[dock1, dock2], &[repo1, repo2], &[item1, item2]);
+        assert_eq!(conflicts.len(), 2);
+        assert!(conflicts
+            .iter()
+            .any(|c| c.dock_id.as_deref() == Some("d1") && c.resolved_path == "/shared/path"));
+        assert!(conflicts
+            .iter()
+            .any(|c| c.dock_id.as_deref() == Some("d2") && c.resolved_path == "/shared/path"));
+    }
+
+    #[test]
+    fn test_empty_docks_list() {
+        let repo = make_repo("r1", "https://github.com/owner/repo", "github");
+        let item = make_item("i1", "r1", "d1");
+        let conflicts = detect_path_conflicts(&[], &[repo], &[item]);
         assert!(conflicts.is_empty());
     }
 }

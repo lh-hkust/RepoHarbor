@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>A14 - Storage Stats Labeling</title>
+<style>
+  :root {
+    --primary: #5e6ad2;
+    --primary-subtle: rgba(94, 106, 210, 0.08);
+    --bg: #ffffff;
+    --paper: #fafafa;
+    --surface2: #f4f4f5;
+    --surface3: #e8e8ea;
+    --border: #e4e4e7;
+    --border-subtle: #f0f0f1;
+    --text-primary: #1a1a1a;
+    --text-secondary: #6b6b6b;
+    --text-disabled: #9b9b9b;
+    --success: #4cb782;
+    --warning: #f5a623;
+    --radius: 6px;
+    --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    --font-mono: 'Geist Mono', 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: var(--font); background: var(--bg); color: var(--text-primary); padding: 24px; }
+  h1 { font-size: 1.5rem; font-weight: 700; margin-bottom: 8px; }
+  h2 { font-size: 1.125rem; font-weight: 600; margin-bottom: 12px; color: var(--text-secondary); }
+  .section { margin-bottom: 24px; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--paper); }
+  .label { font-size: 0.8125rem; font-weight: 600; margin-bottom: 8px; }
+  .variant-label { font-size: 0.6875rem; font-weight: 500; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-disabled); margin-bottom: 6px; }
+
+  /* Storage card variant */
+  .storage-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg);
+  }
+  .storage-icon-box {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: var(--radius);
+    flex-shrink: 0;
+  }
+  .storage-icon-box.folder { background: rgba(94, 106, 210, 0.08); color: var(--primary); }
+  .storage-icon-box.sync { background: rgba(76, 183, 130, 0.08); color: var(--success); }
+  .storage-info { display: flex; flex-direction: column; gap: 2px; }
+  .storage-label-text { font-size: 0.6875rem; font-weight: 400; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.04em; }
+  .storage-value-text { font-size: 0.9375rem; font-weight: 600; font-family: var(--font-mono); }
+
+  /* Chip variant */
+  .storage-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 10px;
+    border-radius: var(--radius);
+    font-size: 0.6875rem;
+    font-weight: 500;
+    background: var(--surface2);
+    border: 1px solid var(--border-subtle);
+  }
+  .storage-chip-label { color: var(--text-secondary); font-weight: 400; }
+  .storage-chip-value { font-weight: 600; font-family: var(--font-mono); font-size: 0.75rem; }
+  .storage-chip.folder { border-left: 3px solid var(--primary); }
+  .storage-chip.sync { border-left: 3px solid var(--success); }
+
+  /* Info bar context */
+  .info-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 0; }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 99px;
+    font-size: 0.6875rem;
+    font-weight: 500;
+    background: var(--surface2);
+    border: 1px solid transparent;
+  }
+  .chip-label { color: var(--text-secondary); font-weight: 400; }
+  .chip-value { font-weight: 600; }
+
+  .recommendation { font-size: 0.8125rem; color: var(--text-secondary); margin-top: 8px; line-height: 1.5; padding: 8px 12px; background: rgba(94, 106, 210, 0.08); border-radius: var(--radius); border-left: 3px solid var(--primary); }
+</style>
+</head>
+<body>
+
+<h1>A14 — Storage Stats Labeling</h1>
+<h2>Assessment: Two metrics in the info bar as Chips with colored left-border accent</h2>
+
+<div class="section">
+  <div class="label">Recommended: Chips in Info Bar with Colored Left Border</div>
+  <div class="variant-label">Within the info bar (A13 context)</div>
+  <div class="info-bar">
+    <span class="chip">
+      <span class="chip-label">策略</span>
+      <span class="chip-value">mirror</span>
+    </span>
+    <!-- Folder size — primary accent -->
+    <span class="storage-chip folder">
+      <span class="storage-chip-label">文件夹大小</span>
+      <span class="storage-chip-value">2.5 GB</span>
+    </span>
+    <!-- Sync content size — success accent -->
+    <span class="storage-chip sync">
+      <span class="storage-chip-label">同步内容大小</span>
+      <span class="storage-chip-value">8.3 GB</span>
+    </span>
+    <span class="chip">
+      <span class="chip-label">同步项</span>
+      <span class="chip-value">15</span>
+    </span>
+    <span class="chip" style="background: rgba(76,183,130,0.08); border-color: rgba(76,183,130,0.2); color: #2d7a5a;">
+      <span style="width:6px;height:6px;border-radius:50%;background:var(--success);display:inline-block"></span>
+      <span class="chip-label">调度器</span>
+      <span class="chip-value">运行中</span>
+    </span>
+  </div>
+</div>
+
+<div class="section">
+  <div class="label">Alternative: Separate Storage Cards (if more detail needed)</div>
+  <div style="display: flex; gap: 12px; flex-wrap: wrap">
+    <div class="storage-card">
+      <div class="storage-icon-box folder">
+        <svg width="18" height="18" viewBox="0 0 16 16" fill="none"><path d="M2 4.5C2 3.67 2.67 3 3.5 3h3l1.5 1.5h4.5c.83 0 1.5.67 1.5 1.5v5c0 .83-.67 1.5-1.5 1.5h-9A1.5 1.5 0 012 11V4.5z" stroke="currentColor" stroke-width="1.2"/></svg>
+      </div>
+      <div class="storage-info">
+        <span class="storage-label-text">文件夹大小</span>
+        <span class="storage-value-text">2.5 GB</span>
+      </div>
+    </div>
+    <div class="storage-card">
+      <div class="storage-icon-box sync">
+        <svg width="18" height="18" viewBox="0 0 16 16" fill="none"><path d="M8 2v12M2 8h12" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.2"/></svg>
+      </div>
+      <div class="storage-info">
+        <span class="storage-label-text">同步内容大小</span>
+        <span class="storage-value-text">8.3 GB</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="recommendation">
+  <strong>Recommendation:</strong> Keep both metrics in the info bar (not a separate section) for compactness.
+  Use MUI <code>Chip</code> with <code>variant="outlined"</code> and a colored <code>borderLeft</code>:
+  <code>borderLeft: '3px solid primary.main'</code> for folder size, <code>borderLeft: '3px solid success.main'</code> for sync content size.
+  The left-border accent visually distinguishes the two metrics without taking extra vertical space.
+  Label text uses <code>Typography variant="caption"</code> for the label and <code>variant="fontMono"</code> for the value.
+  The colored border is subtle enough for the existing design language (6px border-radius, minimal decoration).
+</div>
+
+</body>
+</html>
