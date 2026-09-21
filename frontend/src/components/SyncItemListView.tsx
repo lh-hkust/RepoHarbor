@@ -302,6 +302,8 @@ export function SyncItemListView({
               targetDockId={targetDockId}
               moveMode={moveMode}
               moveMenuRef={moveMenuRef}
+              expanded={false}
+              moving={false}
               onSelect={onSelect}
               onSync={onSync}
               onCancel={onCancel}
@@ -311,6 +313,7 @@ export function SyncItemListView({
               onSetMoveMode={setMoveMode}
               onMoveItem={onMoveItem}
               onDelete={onDelete}
+              onToggleExpand={() => {}}
             />
           </Box>
         </Box>

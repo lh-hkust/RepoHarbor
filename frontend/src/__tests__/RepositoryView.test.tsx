@@ -79,6 +79,7 @@ vi.mock('../context/NotificationContext', () => ({
 
 vi.mock('react-router-dom', () => ({
   useSearchParams: () => [new URLSearchParams(), vi.fn()],
+  useParams: () => ({}),
 }));
 
 vi.mock('../components/RepositoryModal', () => ({ RepositoryModal: () => null }));
