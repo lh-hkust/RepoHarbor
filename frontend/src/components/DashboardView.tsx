@@ -15,25 +15,12 @@ import { useConfig } from '../context/ConfigContext';
 import { useNotifications } from '../context/NotificationContext';
 import type { DashboardSummary, DiskUsageResponse, StorageOverview, StorageTrendPoint } from '../domain';
 import type { TranslationKey } from '../i18n';
-import { formatSize } from '../utils/format';
+import { formatSize, platformDisplayName } from '../utils/format';
+import { formatRelativeTime } from '../utils/relativeTime';
 import { logger } from '../utils/logger';
 import { EmptyState } from './shared/EmptyState';
 import { StatusDot } from './shared/StatusDot';
 import type { StatusDotStatus } from './shared/StatusDot';
-
-function formatRelativeTime(timestamp: string): string {
-  const now = Date.now();
-  const then = new Date(timestamp).getTime();
-  const diffSecs = Math.floor((now - then) / 1000);
-  const diffMins = Math.floor(diffSecs / 60);
-  const diffHours = Math.floor(diffMins / 60);
-  const diffDays = Math.floor(diffHours / 24);
-
-  if (diffSecs < 60) return `${diffSecs}s ago`;
-  if (diffMins < 60) return `${diffMins}m ago`;
-  if (diffHours < 24) return `${diffHours}h ago`;
-  return `${diffDays}d ago`;
-}
 
 const taskStatusMap: Record<string, StatusDotStatus> = {
   success: 'synced',
@@ -226,7 +213,7 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
   const diskTotalBytes = diskData?.total_bytes ?? 1;
   const diskPercent = diskTotalBytes > 0 ? (diskUsedBytes / diskTotalBytes) * 100 : 0;
   const donutData = diskTotalBytes > 0
-    ? [{ name: 'Used', value: diskUsedBytes }, { name: 'Free', value: Math.max(0, diskTotalBytes - diskUsedBytes) }]
+    ? [{ name: t('storageUsed'), value: diskUsedBytes }, { name: t('storageAvailable'), value: Math.max(0, diskTotalBytes - diskUsedBytes) }]
     : [];
 
   const daysUntilFull = storageOverview?.days_until_full ?? null;
@@ -249,7 +236,7 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           {lastUpdated && (
             <Typography variant="caption" color="text.secondary">
-              {t('dashboardLastUpdated')}: {formatRelativeTime(lastUpdated)}
+              {t('dashboardLastUpdated')}: {formatRelativeTime(lastUpdated, t)}
             </Typography>
           )}
           <IconButton size="small" aria-label="refresh" onClick={fetchData} disabled={refreshing}>
@@ -398,8 +385,8 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
                       {/* Platform breakdown (2-18: platform label width) */}
                       {data.storage_summary.per_platform.map(p => (
                         <Box key={p.platform} sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5, mt: 0.5 }}>
-                          <Tooltip title={p.platform}>
-                            <Typography variant="caption" sx={{ minWidth: 60, maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.platform}</Typography>
+                          <Tooltip title={platformDisplayName(p.platform)}>
+                            <Typography variant="caption" sx={{ minWidth: 60, maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{platformDisplayName(p.platform)}</Typography>
                           </Tooltip>
                           <LinearProgress variant="determinate" value={p.percentage} sx={{ flex: 1 }} />
                           <Typography variant="caption">{formatSize(p.size)}</Typography>
@@ -430,7 +417,7 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
                           <Typography variant="caption" color="text.secondary">{taskStatusLabel[task.status] ?? task.status}</Typography>
                           {dockName && <Typography variant="caption" color="text.secondary">· {dockName}</Typography>}
                           {task.executed_at && (
-                            <Typography variant="caption" color="text.secondary">· {formatRelativeTime(task.executed_at)}</Typography>
+                            <Typography variant="caption" color="text.secondary">· {formatRelativeTime(task.executed_at, t)}</Typography>
                           )}
                         </ListItemButton>
                       </ListItem>

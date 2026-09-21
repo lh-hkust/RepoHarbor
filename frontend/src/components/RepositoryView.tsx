@@ -7,6 +7,7 @@ import { useConfig } from '../context/ConfigContext';
 import { useNotifications } from '../context/NotificationContext';
 import { api } from '../api';
 import type { RepositoryListItem, RepositoryDetail, SyncTask } from '../domain';
+import type { TranslationKey } from '../i18n';
 import { RepositoryModal } from './RepositoryModal';
 import { AddSyncItemModal } from './AddSyncItemModal';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
@@ -347,7 +348,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
 
           await refreshRepositories();
           
-          onToast({ message: t('cancel') + ' ✓', type: 'success' });
+          onToast({ message: t('cancelSuccess'), type: 'success' });
         } catch (e) {
           onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
         }
@@ -644,12 +645,13 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                             </Typography>
                           );
                         }
+                        const dayKeyMap: Record<number, TranslationKey> = { 1: 'dayMon', 2: 'dayTue', 3: 'dayWed', 4: 'dayThu', 5: 'dayFri', 6: 'daySat', 7: 'daySun' };
                         const scheduleLabel = freq === 'hourly'
-                          ? 'Every hour'
+                          ? t('scheduleHourly')
                           : freq.startsWith('daily')
-                            ? `Daily at ${freq.split(':')[1] || '—'}`
+                            ? t('scheduleDailyAt').replace('{time}', freq.split(':')[1] || '—')
                             : freq.startsWith('weekly')
-                              ? `Weekly on ${['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][parseInt(freq.split(':')[1] || '1', 10)] || 'Mon'} at ${freq.split(':')[2] || '—'}`
+                              ? t('scheduleWeeklyOn').replace('{day}', t(dayKeyMap[parseInt(freq.split(':')[1] || '1', 10)] ?? 'dayMon')).replace('{time}', freq.split(':')[2] || '—')
                               : freq;
                         return (
                           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>

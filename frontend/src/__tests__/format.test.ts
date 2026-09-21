@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatSize, SIZE_RANGES } from '../utils/format';
+import { formatSize, platformDisplayName, SIZE_RANGES } from '../utils/format';
 
 describe('formatSize', () => {
   it('formats 0 bytes', () => {
@@ -31,11 +31,61 @@ describe('formatSize', () => {
   });
 
   it('formats 1073741824 bytes as GB', () => {
-    expect(formatSize(1073741824)).toBe('1.00 GB');
+    expect(formatSize(1073741824)).toBe('1.0 GB');
   });
 
-  it('formats 5368709120 bytes as 5.00 GB', () => {
-    expect(formatSize(5368709120)).toBe('5.00 GB');
+  it('formats 5368709120 bytes as 5.0 GB', () => {
+    expect(formatSize(5368709120)).toBe('5.0 GB');
+  });
+
+  it('formats 1099511627776 bytes as TB', () => {
+    expect(formatSize(1099511627776)).toBe('1.0 TB');
+  });
+
+  it('formats 5497558138880 bytes as 5.0 TB', () => {
+    expect(formatSize(5497558138880)).toBe('5.0 TB');
+  });
+
+  it('formats 1125899906842624 bytes as PB', () => {
+    expect(formatSize(1125899906842624)).toBe('1.0 PB');
+  });
+
+  it('clamps to PB for extremely large values', () => {
+    const huge = 1024 ** 10;
+    expect(formatSize(huge)).toMatch(/PB$/);
+  });
+
+  it('formats negative numbers as 0 B', () => {
+    expect(formatSize(-1)).toBe('0 B');
+    expect(formatSize(-1024)).toBe('0 B');
+  });
+
+  it('formats NaN as 0 B', () => {
+    expect(formatSize(NaN)).toBe('0 B');
+  });
+
+  it('formats Infinity as 0 B', () => {
+    expect(formatSize(Infinity)).toBe('0 B');
+  });
+});
+
+describe('platformDisplayName', () => {
+  it('capitalizes known platforms', () => {
+    expect(platformDisplayName('github')).toBe('GitHub');
+    expect(platformDisplayName('gitlab')).toBe('GitLab');
+    expect(platformDisplayName('gitea')).toBe('Gitea');
+    expect(platformDisplayName('gitee')).toBe('Gitee');
+    expect(platformDisplayName('bitbucket')).toBe('Bitbucket');
+  });
+
+  it('handles case-insensitive input', () => {
+    expect(platformDisplayName('GITHUB')).toBe('GitHub');
+    expect(platformDisplayName('GitLab')).toBe('GitLab');
+  });
+
+  it('capitalizes unknown platforms', () => {
+    expect(platformDisplayName('codeberg')).toBe('Codeberg');
+    expect(platformDisplayName('sourcehut')).toBe('Sourcehut');
   });
 });
 
