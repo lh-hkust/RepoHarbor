@@ -1,5 +1,5 @@
 import { useState, useMemo, useCallback } from 'react';
-import { Box, Typography, Button, Checkbox, Toolbar, Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions, CircularProgress, TextField, Select, MenuItem } from '@mui/material';
+import { Box, Typography, Button, Checkbox, Toolbar, Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions, CircularProgress, TextField, Select, MenuItem, Collapse } from '@mui/material';
 import PauseIcon from '@mui/icons-material/Pause';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import { useConfig } from '../context/ConfigContext';
@@ -66,6 +66,8 @@ export function SyncItemListView({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [batchLoading, setBatchLoading] = useState(false);
   const [confirmDialog, setConfirmDialog] = useState<{ open: boolean; action: 'pause' | 'resume' | null }>({ open: false, action: null });
+  const [showFilters, setShowFilters] = useState(false);
+  const showSearchAlways = syncItems.length > 10;
 
   const sortedFilteredSyncItems = useMemo(() => {
     const range = SIZE_RANGES[syncSizeRangeIndex];
@@ -160,66 +162,90 @@ export function SyncItemListView({
 
   return (
     <>
-      <Box sx={{ display: 'flex', gap: 1, px: 3, pb: 1.5, flexWrap: 'wrap', alignItems: 'center' }}>
+      <Box sx={{ display: 'flex', gap: 1, px: 4, pb: 1.5, flexWrap: 'wrap', alignItems: 'center' }}>
         <Button
           size="small"
           variant="outlined"
-          onClick={() => setSyncSortBy(syncSortBy === 'size' ? 'name' : 'size')}
+          onClick={() => setShowFilters(!showFilters)}
+          aria-expanded={showFilters}
+          aria-controls="sync-filters-panel"
         >
-          {syncSortBy === 'size' ? t('sortBySize') : t('sortByName')}
+          {t('filters')}
         </Button>
-        <Button
-          size="small"
-          variant="outlined"
-          onClick={() => setSyncSortOrder(syncSortOrder === 'asc' ? 'desc' : 'asc')}
-        >
-          {syncSortOrder === 'asc' ? t('sortAsc') : t('sortDesc')}
-        </Button>
-        <Typography component="span" variant="caption" color="text.disabled">{t('sizeRange')}:</Typography>
-        {SIZE_RANGES.map((range, idx) => (
-          <Button
-            key={idx}
+        {showSearchAlways && (
+          <TextField
             size="small"
-            variant={syncSizeRangeIndex === idx ? 'contained' : 'outlined'}
-            onClick={() => setSyncSizeRangeIndex(idx)}
-          >
-            {idx === 0 ? t('allSizes') : range.label}
-          </Button>
-        ))}
-        <TextField
-          size="small"
-          placeholder={t('searchItems')}
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          sx={{ minWidth: 180 }}
-        />
-        <Select
-          size="small"
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          sx={{ minWidth: 120 }}
-        >
-          <MenuItem value="all">{t('allStatuses')}</MenuItem>
-          <MenuItem value="success">{t('statusSuccess')}</MenuItem>
-          <MenuItem value="failed">{t('statusFailed')}</MenuItem>
-          <MenuItem value="running">{t('statusRunning')}</MenuItem>
-          <MenuItem value="pending">{t('statusPending')}</MenuItem>
-          <MenuItem value="cancelled">{t('statusCancelled')}</MenuItem>
-          <MenuItem value="interrupted">{t('statusInterrupted')}</MenuItem>
-        </Select>
-        <Select
-          size="small"
-          value={typeFilter}
-          onChange={(e) => setTypeFilter(e.target.value)}
-          sx={{ minWidth: 120 }}
-        >
-          <MenuItem value="all">{t('allTypes')}</MenuItem>
-          <MenuItem value="source">{t('source')}</MenuItem>
-          <MenuItem value="release">{t('releases')}</MenuItem>
-        </Select>
+            placeholder={t('searchItems')}
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            sx={{ minWidth: 180 }}
+          />
+        )}
+        <Collapse id="sync-filters-panel" in={showFilters} sx={{ width: '100%' }}>
+          <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center', pt: 1 }}>
+            <Button
+              size="small"
+              variant="outlined"
+              onClick={() => setSyncSortBy(syncSortBy === 'size' ? 'name' : 'size')}
+            >
+              {syncSortBy === 'size' ? t('sortBySize') : t('sortByName')}
+            </Button>
+            <Button
+              size="small"
+              variant="outlined"
+              onClick={() => setSyncSortOrder(syncSortOrder === 'asc' ? 'desc' : 'asc')}
+            >
+              {syncSortOrder === 'asc' ? t('sortAsc') : t('sortDesc')}
+            </Button>
+            <Typography component="span" variant="caption" color="text.disabled">{t('sizeRange')}:</Typography>
+            {SIZE_RANGES.map((range, idx) => (
+              <Button
+                key={idx}
+                size="small"
+                variant={syncSizeRangeIndex === idx ? 'contained' : 'outlined'}
+                onClick={() => setSyncSizeRangeIndex(idx)}
+              >
+                {idx === 0 ? t('allSizes') : range.label}
+              </Button>
+            ))}
+            {!showSearchAlways && (
+              <TextField
+                size="small"
+                placeholder={t('searchItems')}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                sx={{ minWidth: 180 }}
+              />
+            )}
+            <Select
+              size="small"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              sx={{ minWidth: 120 }}
+            >
+              <MenuItem value="all">{t('allStatuses')}</MenuItem>
+              <MenuItem value="success">{t('statusSuccess')}</MenuItem>
+              <MenuItem value="failed">{t('statusFailed')}</MenuItem>
+              <MenuItem value="running">{t('statusRunning')}</MenuItem>
+              <MenuItem value="pending">{t('statusPending')}</MenuItem>
+              <MenuItem value="cancelled">{t('statusCancelled')}</MenuItem>
+              <MenuItem value="interrupted">{t('statusInterrupted')}</MenuItem>
+            </Select>
+            <Select
+              size="small"
+              value={typeFilter}
+              onChange={(e) => setTypeFilter(e.target.value)}
+              sx={{ minWidth: 120 }}
+            >
+              <MenuItem value="all">{t('allTypes')}</MenuItem>
+              <MenuItem value="source">{t('source')}</MenuItem>
+              <MenuItem value="release">{t('releases')}</MenuItem>
+            </Select>
+          </Box>
+        </Collapse>
       </Box>
       {selectedIds.size > 0 && (
-        <Toolbar variant="dense" sx={{ px: 3, gap: 1, display: 'flex', alignItems: 'center' }}>
+        <Toolbar variant="dense" sx={{ px: 4, gap: 1, display: 'flex', alignItems: 'center' }}>
           <Checkbox
             size="small"
             checked={allSelected}
@@ -258,7 +284,7 @@ export function SyncItemListView({
         </Toolbar>
       )}
       {filteredItems.map(item => (
-        <Box key={item.id} sx={{ display: 'flex', alignItems: 'flex-start', px: 3 }}>
+        <Box key={item.id} sx={{ display: 'flex', alignItems: 'flex-start', px: 4 }}>
           <Checkbox
             size="small"
             checked={selectedIds.has(item.id)}

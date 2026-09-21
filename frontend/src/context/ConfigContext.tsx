@@ -6,7 +6,7 @@ import type { Lang, TranslationKey } from '../i18n';
 import { getTranslator } from '../i18n';
 import type { ColorMode, FontSize } from '../theme/index';
 
-export type View = 'dashboard' | 'repositories' | 'tasks' | 'settings';
+export type View = 'dashboard' | 'repositories' | 'sync-items' | 'tasks' | 'settings';
 
 type AppLang = Lang | 'auto';
 
@@ -20,6 +20,9 @@ export interface ConfigState {
   docks: DockListItem[];
   repositories: RepositoryListItem[];
   syncItems: SyncItem[];
+  allSyncItems: SyncItem[];
+  allSyncItemsLoading: boolean;
+  allSyncItemsError: string | null;
   syncTasks: SyncTask[];
   settings: Settings | null;
   schedulerStatus: SchedulerStatus | null;
@@ -33,6 +36,7 @@ export interface ConfigState {
   refresh: () => Promise<void>;
   refreshRepositories: () => Promise<void>;
   refreshSyncItems: (repoId?: string) => Promise<void>;
+  refreshAllSyncItems: () => Promise<void>;
   refreshSyncTasks: (itemId: string) => Promise<void>;
   refreshScheduler: () => Promise<void>;
   updateSyncItemState: (itemId: string, currentState: string) => void;
@@ -141,6 +145,9 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
   const [docks, setDocks] = useState<DockListItem[]>([]);
   const [repositories, setRepositories] = useState<RepositoryListItem[]>([]);
   const [syncItems, setSyncItems] = useState<SyncItem[]>([]);
+  const [allSyncItems, setAllSyncItems] = useState<SyncItem[]>([]);
+  const [allSyncItemsLoading, setAllSyncItemsLoading] = useState(false);
+  const [allSyncItemsError, setAllSyncItemsError] = useState<string | null>(null);
   const [syncTasks, setSyncTasks] = useState<SyncTask[]>([]);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [schedulerStatus, setSchedulerStatus] = useState<SchedulerStatus | null>(null);
@@ -208,6 +215,19 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const refreshAllSyncItems = useCallback(async () => {
+    setAllSyncItemsLoading(true);
+    setAllSyncItemsError(null);
+    try {
+      const items = await api.listSyncItems();
+      setAllSyncItems(items);
+    } catch (e) {
+      setAllSyncItemsError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setAllSyncItemsLoading(false);
+    }
+  }, []);
+
   const refreshSyncTasks = useCallback(async (itemId: string) => {
     const tasks = await api.listSyncTasks(itemId);
     setSyncTasks(tasks);
@@ -224,6 +244,7 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
 
   const updateSyncItemState = useCallback((itemId: string, currentState: string) => {
     setSyncItems(prev => prev.map(si => si.id === itemId ? { ...si, current_state: currentState } : si));
+    setAllSyncItems(prev => prev.map(si => si.id === itemId ? { ...si, current_state: currentState } : si));
   }, []);
 
   const refreshSyncItems = useCallback(async (repoId?: string) => {
@@ -302,20 +323,20 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(() => ({
-    docks, repositories, syncItems, syncTasks, settings, schedulerStatus,
+    docks, repositories, syncItems, allSyncItems, allSyncItemsLoading, allSyncItemsError, syncTasks, settings, schedulerStatus,
     selectedRepo, selectedSyncItem,
     setSelectedRepo: handleSetSelectedRepo,
     setSelectedSyncItem: handleSetSelectedSyncItem,
-    refresh, refreshRepositories, refreshSyncItems, refreshSyncTasks, refreshScheduler,
+    refresh, refreshRepositories, refreshSyncItems, refreshAllSyncItems, refreshSyncTasks, refreshScheduler,
     updateSyncItemState,
     lang, setLang, t, resolvedLang,
     colorMode, setColorMode, fontSize, setFontSize, toggleColorMode,
     customColors, setCustomColors, clearCustomColors,
   }), [
-    docks, repositories, syncItems, syncTasks, settings, schedulerStatus,
+    docks, repositories, syncItems, allSyncItems, allSyncItemsLoading, allSyncItemsError, syncTasks, settings, schedulerStatus,
     selectedRepo, selectedSyncItem, lang, t, resolvedLang,
     colorMode, fontSize, customColors,
-    refresh, refreshRepositories, refreshSyncItems, refreshSyncTasks,
+    refresh, refreshRepositories, refreshSyncItems, refreshAllSyncItems, refreshSyncTasks,
     refreshScheduler, updateSyncItemState, setLang,
     handleSetSelectedRepo, handleSetSelectedSyncItem,
     setColorMode, setFontSize, toggleColorMode, setCustomColors, clearCustomColors,
