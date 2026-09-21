@@ -1,8 +1,8 @@
 schema: comet.native.v4
 name: dashboard-backend-pipeline
 language: en
-phase: shape
-status: await-user
+phase: archive
+status: archived
 state_version: 12
 brief: brief.md
 shape_confirmation_hash: 0d7e23e6e49320b58f499d32bb8b6af7d0d3926c911cc7ad2991706bdf57b7a5
@@ -145,5 +145,5 @@ history_overflow:
     recovery: 0
 verification_result: pending
 verification_report: null
-archived: false
+archived: true
 created_at: 2026-09-20T02:41:39.799Z
