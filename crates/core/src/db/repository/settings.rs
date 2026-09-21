@@ -100,4 +100,212 @@ impl SettingsRepository for SettingsRepo {
         txn.commit().await?;
         Ok(())
     }
+
+    async fn batch_set(&self, items: &[(String, String)]) -> Result<(), DbError> {
+        if items.is_empty() {
+            return Ok(());
+        }
+
+        let owned_items: Vec<(String, String)> = items.to_vec();
+
+        let result = self
+            .db
+            .transaction::<_, _, DbError>(|txn| {
+                Box::pin(async move {
+                    let mut errors: Vec<(usize, String)> = Vec::new();
+
+                    for (i, (key, value)) in owned_items.iter().enumerate() {
+                        let existing = setting::Entity::find()
+                            .filter(setting::Column::Key.eq(key))
+                            .one(txn)
+                            .await;
+
+                        match existing {
+                            Ok(Some(model)) => {
+                                let mut active: setting::ActiveModel = model.into();
+                                active.value = Set(value.to_string());
+                                active.updated_at =
+                                    Set(chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string());
+                                if let Err(e) = active.update(txn).await {
+                                    errors.push((i, e.to_string()));
+                                }
+                            }
+                            Ok(None) => {
+                                let active = setting::ActiveModel {
+                                    key: Set(key.to_string()),
+                                    value: Set(value.to_string()),
+                                    updated_at: Set(chrono::Utc::now()
+                                        .format("%Y-%m-%d %H:%M:%S")
+                                        .to_string()),
+                                };
+                                if let Err(e) = setting::Entity::insert(active).exec(txn).await {
+                                    errors.push((i, e.to_string()));
+                                }
+                            }
+                            Err(e) => {
+                                errors.push((i, e.to_string()));
+                            }
+                        }
+                    }
+
+                    if errors.is_empty() {
+                        Ok(())
+                    } else {
+                        Err(DbError::Validation(format!(
+                            "batch_set failed for {} item(s): {:?}",
+                            errors.len(),
+                            errors
+                        )))
+                    }
+                })
+            })
+            .await;
+
+        result.map_err(|e| match e {
+            TransactionError::Connection(e) => DbError::SeaOrm(e),
+            TransactionError::Transaction(e) => e,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::migration::Migrator;
+    use sea_orm_migration::MigratorTrait;
+
+    async fn setup_test_db() -> DatabaseConnection {
+        let db = Database::connect("sqlite::memory:").await.unwrap();
+        Migrator::up(&db, None).await.unwrap();
+        db
+    }
+
+    #[tokio::test]
+    async fn batch_set_with_multiple_items_persists_all() {
+        let db = setup_test_db().await;
+        let repo = SettingsRepo::new(db);
+
+        let items = vec![
+            ("key1".to_string(), "value1".to_string()),
+            ("key2".to_string(), "value2".to_string()),
+            ("key3".to_string(), "value3".to_string()),
+        ];
+        repo.batch_set(&items).await.unwrap();
+
+        assert_eq!(repo.get("key1").await.unwrap(), Some("value1".to_string()));
+        assert_eq!(repo.get("key2").await.unwrap(), Some("value2".to_string()));
+        assert_eq!(repo.get("key3").await.unwrap(), Some("value3".to_string()));
+    }
+
+    #[tokio::test]
+    async fn batch_set_rolls_back_on_failure() {
+        let db = setup_test_db().await;
+
+        db.execute_unprepared(
+            "CREATE TRIGGER fail_on_trigger_key_insert BEFORE INSERT ON settings
+             WHEN NEW.key = 'trigger_fail'
+             BEGIN
+                 SELECT RAISE(ABORT, 'triggered failure');
+             END",
+        )
+        .await
+        .unwrap();
+
+        db.execute_unprepared(
+            "CREATE TRIGGER fail_on_trigger_key_update BEFORE UPDATE ON settings
+             WHEN NEW.key = 'trigger_fail'
+             BEGIN
+                 SELECT RAISE(ABORT, 'triggered failure');
+             END",
+        )
+        .await
+        .unwrap();
+
+        let repo = SettingsRepo::new(db);
+
+        let items = vec![
+            ("before_fail".to_string(), "safe_value".to_string()),
+            ("trigger_fail".to_string(), "should_fail".to_string()),
+        ];
+        let result = repo.batch_set(&items).await;
+
+        assert!(result.is_err());
+
+        assert_eq!(repo.get("before_fail").await.unwrap(), None);
+    }
+
+    #[tokio::test]
+    async fn batch_set_empty_returns_ok() {
+        let db = setup_test_db().await;
+        let repo = SettingsRepo::new(db);
+
+        let items: Vec<(String, String)> = vec![];
+        let result = repo.batch_set(&items).await;
+
+        assert!(result.is_ok());
+    }
+
+    #[tokio::test]
+    async fn batch_set_updates_existing_key() {
+        let db = setup_test_db().await;
+        let repo = SettingsRepo::new(db.clone());
+
+        repo.set("existing_key", "old_value").await.unwrap();
+        assert_eq!(
+            repo.get("existing_key").await.unwrap(),
+            Some("old_value".to_string())
+        );
+
+        let items = vec![("existing_key".to_string(), "new_value".to_string())];
+        repo.batch_set(&items).await.unwrap();
+
+        assert_eq!(
+            repo.get("existing_key").await.unwrap(),
+            Some("new_value".to_string())
+        );
+
+        let count = setting::Entity::find()
+            .filter(setting::Column::Key.eq("existing_key"))
+            .count(&db)
+            .await
+            .unwrap();
+        assert_eq!(count, 1);
+    }
+
+    #[tokio::test]
+    async fn batch_set_mixed_insert_and_update() {
+        let db = setup_test_db().await;
+        let repo = SettingsRepo::new(db.clone());
+
+        repo.set("pre_existing", "original").await.unwrap();
+
+        let items = vec![
+            ("pre_existing".to_string(), "updated".to_string()),
+            ("brand_new".to_string(), "inserted".to_string()),
+        ];
+        repo.batch_set(&items).await.unwrap();
+
+        assert_eq!(
+            repo.get("pre_existing").await.unwrap(),
+            Some("updated".to_string())
+        );
+        assert_eq!(
+            repo.get("brand_new").await.unwrap(),
+            Some("inserted".to_string())
+        );
+
+        let updated_count = setting::Entity::find()
+            .filter(setting::Column::Key.eq("pre_existing"))
+            .count(&db)
+            .await
+            .unwrap();
+        assert_eq!(updated_count, 1);
+
+        let inserted_count = setting::Entity::find()
+            .filter(setting::Column::Key.eq("brand_new"))
+            .count(&db)
+            .await
+            .unwrap();
+        assert_eq!(inserted_count, 1);
+    }
 }
