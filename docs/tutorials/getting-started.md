@@ -17,9 +17,9 @@ Go to the [Releases page](../../releases) to download (or run `scripts/build-rel
 
 Three artifacts to choose from:
 
-- `repoharbor-v0.4.0-windows-x64-setup.exe` — Installation wizard with shortcuts, protocol associations, and auto-start
-- `repoharbor-v0.4.0-windows-x64-portable.exe` — Single-file executable, just double-click to run
-- `repoharbor-v0.4.0-windows-x64-portable.zip` — ZIP archive with launch scripts
+- `repoharbor-v0.5.0-windows-x64-setup.exe` — Installation wizard with shortcuts, protocol associations, and auto-start
+- `repoharbor-v0.5.0-windows-x64-portable.exe` — Single-file executable, just double-click to run
+- `repoharbor-v0.5.0-windows-x64-portable.zip` — ZIP archive with launch scripts
 
 **Installer:** Run setup.exe and follow the wizard. The installer auto-detects fresh/upgrade mode and reuses the previous path on upgrade. It checks for port 8427 conflicts before installation, and offers "Run now" and "View instructions" options when done. No administrator privileges required.
 **Portable:** Extract the ZIP and run `start.bat`, or directly run the portable `.exe`.
@@ -28,8 +28,8 @@ Three artifacts to choose from:
 
 Two artifacts to choose from:
 
-- `repoharbor-v0.4.0-linux-x64.tar.gz` — Tarball with binary, launch scripts, and .desktop desktop file
-- `repoharbor-v0.4.0-linux-x64-portable.zip` — ZIP archive with binary and launch scripts
+- `repoharbor-v0.5.0-linux-x64.tar.gz` — Tarball with binary, launch scripts, and .desktop desktop file
+- `repoharbor-v0.5.0-linux-x64-portable.zip` — ZIP archive with binary and launch scripts
 
 Extract and run `./start.sh`.
 
