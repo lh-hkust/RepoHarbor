@@ -29,11 +29,23 @@ pub fn prepare_source(
         return Ok((source_dir, commit));
     }
     if item_cache_dir.exists() {
-        std::fs::remove_dir_all(&item_cache_dir)
-            .map_err(|e| SyncError::Other(anyhow::anyhow!("cache dir cleanup: {}", e)))?;
+        std::fs::remove_dir_all(&item_cache_dir).map_err(|e| {
+            tracing::warn!(
+                error = %e,
+                path = %item_cache_dir.display(),
+                "sync: failed to clean up cache dir"
+            );
+            SyncError::Other(anyhow::anyhow!("cache dir cleanup: {}", e))
+        })?;
     }
-    std::fs::create_dir_all(&item_cache_dir)
-        .map_err(|e| SyncError::Other(anyhow::anyhow!("create cache dir: {}", e)))?;
+    std::fs::create_dir_all(&item_cache_dir).map_err(|e| {
+        tracing::warn!(
+            error = %e,
+            path = %item_cache_dir.display(),
+            "sync: failed to create cache dir"
+        );
+        SyncError::Other(anyhow::anyhow!("create cache dir: {}", e))
+    })?;
     let git = GitCommand::new(None);
     let commit = git.clone_shallow(
         repo_url,
@@ -104,14 +116,24 @@ fn files_equal(a: &Path, b: &Path) -> bool {
                         let na = match fa.read(&mut buf_a) {
                             Ok(n) => n,
                             Err(e) => {
-                                tracing::warn!(error = %e, "Failed to read file for comparison");
+                                tracing::warn!(
+                                    error = %e,
+                                    file_a = %a.display(),
+                                    file_b = %b.display(),
+                                    "sync: failed to read file for comparison"
+                                );
                                 return false;
                             }
                         };
                         let nb = match fb.read(&mut buf_b) {
                             Ok(n) => n,
                             Err(e) => {
-                                tracing::warn!(error = %e, "Failed to read file for comparison");
+                                tracing::warn!(
+                                    error = %e,
+                                    file_a = %a.display(),
+                                    file_b = %b.display(),
+                                    "sync: failed to read file for comparison"
+                                );
                                 return false;
                             }
                         };
@@ -193,11 +215,24 @@ pub fn apply_sync(
                 let src_file = source.join(&change.path);
                 let dest_file = dest.join(&change.path);
                 if let Some(parent) = dest_file.parent() {
-                    std::fs::create_dir_all(parent)
-                        .map_err(|e| SyncError::Other(anyhow::anyhow!("mkdir: {}", e)))?;
+                    std::fs::create_dir_all(parent).map_err(|e| {
+                        tracing::warn!(
+                            error = %e,
+                            path = %parent.display(),
+                            "sync: failed to create parent directory"
+                        );
+                        SyncError::Other(anyhow::anyhow!("mkdir: {}", e))
+                    })?;
                 }
-                std::fs::copy(&src_file, &dest_file)
-                    .map_err(|e| SyncError::Other(anyhow::anyhow!("copy: {}", e)))?;
+                std::fs::copy(&src_file, &dest_file).map_err(|e| {
+                    tracing::warn!(
+                        error = %e,
+                        src = %src_file.display(),
+                        dest = %dest_file.display(),
+                        "sync: failed to copy file"
+                    );
+                    SyncError::Other(anyhow::anyhow!("copy: {}", e))
+                })?;
                 if matches!(change.kind, ChangeKind::Add) {
                     result.files_added += 1;
                 } else {
@@ -206,8 +241,15 @@ pub fn apply_sync(
             }
             ChangeKind::Delete => {
                 if mirror {
-                    std::fs::remove_file(dest.join(&change.path))
-                        .map_err(|e| SyncError::Other(anyhow::anyhow!("delete: {}", e)))?;
+                    let delete_path = dest.join(&change.path);
+                    std::fs::remove_file(&delete_path).map_err(|e| {
+                        tracing::warn!(
+                            error = %e,
+                            path = %delete_path.display(),
+                            "sync: failed to delete file"
+                        );
+                        SyncError::Other(anyhow::anyhow!("delete: {}", e))
+                    })?;
                     result.files_deleted += 1;
                 }
             }
@@ -291,28 +333,65 @@ pub fn apply_multi_destination(
 
 fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<(), SyncError> {
     if let Some(parent) = dst.parent() {
-        std::fs::create_dir_all(parent)
-            .map_err(|e| SyncError::Other(anyhow::anyhow!("mkdir: {}", e)))?;
+        std::fs::create_dir_all(parent).map_err(|e| {
+            tracing::warn!(
+                error = %e,
+                path = %parent.display(),
+                "sync: failed to create parent directory"
+            );
+            SyncError::Other(anyhow::anyhow!("mkdir: {}", e))
+        })?;
     }
     if dst.exists() {
-        std::fs::remove_dir_all(dst)
-            .map_err(|e| SyncError::Other(anyhow::anyhow!("remove old copy: {}", e)))?;
+        std::fs::remove_dir_all(dst).map_err(|e| {
+            tracing::warn!(
+                error = %e,
+                path = %dst.display(),
+                "sync: failed to remove old copy"
+            );
+            SyncError::Other(anyhow::anyhow!("remove old copy: {}", e))
+        })?;
     }
-    std::fs::create_dir_all(dst)
-        .map_err(|e| SyncError::Other(anyhow::anyhow!("create dest dir: {}", e)))?;
+    std::fs::create_dir_all(dst).map_err(|e| {
+        tracing::warn!(
+            error = %e,
+            path = %dst.display(),
+            "sync: failed to create dest dir"
+        );
+        SyncError::Other(anyhow::anyhow!("create dest dir: {}", e))
+    })?;
     for entry in WalkDir::new(src).into_iter().filter_map(|e| e.ok()) {
         let rel = entry.path().strip_prefix(src).unwrap_or(entry.path());
         let target = dst.join(rel);
         if entry.file_type().is_dir() {
-            std::fs::create_dir_all(&target)
-                .map_err(|e| SyncError::Other(anyhow::anyhow!("mkdir: {}", e)))?;
+            std::fs::create_dir_all(&target).map_err(|e| {
+                tracing::warn!(
+                    error = %e,
+                    path = %target.display(),
+                    "sync: failed to create directory"
+                );
+                SyncError::Other(anyhow::anyhow!("mkdir: {}", e))
+            })?;
         } else if entry.file_type().is_file() {
             if let Some(parent) = target.parent() {
-                std::fs::create_dir_all(parent)
-                    .map_err(|e| SyncError::Other(anyhow::anyhow!("mkdir: {}", e)))?;
+                std::fs::create_dir_all(parent).map_err(|e| {
+                    tracing::warn!(
+                        error = %e,
+                        path = %parent.display(),
+                        "sync: failed to create parent directory"
+                    );
+                    SyncError::Other(anyhow::anyhow!("mkdir: {}", e))
+                })?;
             }
-            std::fs::copy(entry.path(), &target)
-                .map_err(|e| SyncError::Other(anyhow::anyhow!("copy: {}", e)))?;
+            std::fs::copy(entry.path(), &target).map_err(|e| {
+                tracing::warn!(
+                    error = %e,
+                    src = %entry.path().display(),
+                    dest = %target.display(),
+                    "sync: failed to copy file"
+                );
+                SyncError::Other(anyhow::anyhow!("copy: {}", e))
+            })?;
         }
     }
     Ok(())
@@ -320,8 +399,14 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<(), SyncError> {
 
 fn create_symlink(src: &Path, dst: &Path) -> Result<(), SyncError> {
     if let Some(parent) = dst.parent() {
-        std::fs::create_dir_all(parent)
-            .map_err(|e| SyncError::Other(anyhow::anyhow!("mkdir: {}", e)))?;
+        std::fs::create_dir_all(parent).map_err(|e| {
+            tracing::warn!(
+                error = %e,
+                path = %parent.display(),
+                "sync: failed to create parent directory"
+            );
+            SyncError::Other(anyhow::anyhow!("mkdir: {}", e))
+        })?;
     }
     if dst.exists() || dst.symlink_metadata().is_ok() {
         #[cfg(windows)]
@@ -340,13 +425,27 @@ fn create_symlink(src: &Path, dst: &Path) -> Result<(), SyncError> {
     #[cfg(windows)]
     {
         use std::os::windows::fs;
-        fs::symlink_dir(src, dst)
-            .map_err(|e| SyncError::Other(anyhow::anyhow!("symlink (junction): {}", e)))?;
+        fs::symlink_dir(src, dst).map_err(|e| {
+            tracing::warn!(
+                error = %e,
+                src = %src.display(),
+                dest = %dst.display(),
+                "sync: failed to create symlink (junction)"
+            );
+            SyncError::Other(anyhow::anyhow!("symlink (junction): {}", e))
+        })?;
     }
     #[cfg(not(windows))]
     {
-        std::os::unix::fs::symlink(src, dst)
-            .map_err(|e| SyncError::Other(anyhow::anyhow!("symlink: {}", e)))?;
+        std::os::unix::fs::symlink(src, dst).map_err(|e| {
+            tracing::warn!(
+                error = %e,
+                src = %src.display(),
+                dest = %dst.display(),
+                "sync: failed to create symlink"
+            );
+            SyncError::Other(anyhow::anyhow!("symlink: {}", e))
+        })?;
     }
     Ok(())
 }

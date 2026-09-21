@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect, useMemo, useCallback, ReactNode } from 'react';
 import { api } from '../api';
+import { logger } from '../utils/logger';
 import type { DockListItem, RepositoryListItem, SyncItem, SyncTask, Settings, SchedulerStatus } from '../domain';
 import type { Lang, TranslationKey } from '../i18n';
 import { getTranslator } from '../i18n';
@@ -35,6 +36,11 @@ interface ConfigState {
   lang: Lang;
   setLang: (lang: Lang) => void;
   t: (key: TranslationKey) => string;
+
+  useDockBar: boolean;
+  setUseDockBar: (value: boolean) => void;
+  dockBarPromptShown: boolean;
+  setDockBarPromptShown: (value: boolean) => void;
 }
 
 const ConfigContext = createContext<ConfigState | null>(null);
@@ -52,6 +58,8 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
   const [selectedRepo, setSelectedRepo] = useState<string | null>(null);
   const [selectedSyncItem, setSelectedSyncItem] = useState<string | null>(null);
   const [lang, setLangState] = useState<Lang>('en');
+  const [useDockBar, setUseDockBarState] = useState(() => localStorage.getItem('useDockBar') === 'true');
+  const [dockBarPromptShown, setDockBarPromptShownState] = useState(() => localStorage.getItem('dockBarPromptShown') === 'true');
 
   const { setColorMode, setFontSize } = useColorMode();
 
@@ -115,7 +123,17 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
   const setLang = useCallback((l: Lang) => {
     setLangState(l);
     localStorage.setItem('lang', l);
-    api.updateSettings({ language: l }).catch((e) => { console.error('language update failed:', e); });
+    api.updateSettings({ language: l }).catch((e) => { logger.warn('config: language update failed:', e); });
+  }, []);
+
+  const setUseDockBar = useCallback((value: boolean) => {
+    setUseDockBarState(value);
+    localStorage.setItem('useDockBar', String(value));
+  }, []);
+
+  const setDockBarPromptShown = useCallback((value: boolean) => {
+    setDockBarPromptShownState(value);
+    localStorage.setItem('dockBarPromptShown', String(value));
   }, []);
 
   useEffect(() => {
@@ -155,11 +173,13 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
     refresh, refreshRepositories, refreshSyncItems, refreshAllSyncItems, refreshSyncTasks, refreshScheduler,
     updateSyncItemState,
     lang, setLang, t,
+    useDockBar, setUseDockBar, dockBarPromptShown, setDockBarPromptShown,
   }), [
     docks, repositories, syncItems, allSyncItems, allSyncItemsLoading, allSyncItemsError, syncTasks, settings, schedulerStatus,
     selectedRepo, selectedSyncItem, lang, t,
+    useDockBar, dockBarPromptShown,
     refresh, refreshRepositories, refreshSyncItems, refreshAllSyncItems, refreshSyncTasks,
-    refreshScheduler, updateSyncItemState, setLang,
+    refreshScheduler, updateSyncItemState, setLang, setUseDockBar, setDockBarPromptShown,
   ]);
 
   return (
