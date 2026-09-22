@@ -135,6 +135,9 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
 
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const restartTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const focusedFieldRef = useRef<{ element: HTMLInputElement | HTMLTextAreaElement; value: string } | null>(null);
+  const isDialogOpenRef = useRef(false);
+  const saveHandlerRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     return () => {
@@ -884,6 +887,50 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     }
     setSelectedPlatforms(new Set());
   };
+
+  isDialogOpenRef.current = !!(restartStatus || showFolderPicker || showDataPathPicker || deleteDockId || editPreview || confirmNonEmpty || importPreview || factoryResetOpen || pendingTab || importPreviewLoading);
+  saveHandlerRef.current = currentTab === 'sync' ? handleProgramSave : currentTab === 'advanced' ? handleAdvancedSave : null;
+
+  useEffect(() => {
+    const handleFocus = (e: FocusEvent) => {
+      const target = e.target as HTMLElement;
+      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
+        focusedFieldRef.current = { element: target, value: target.value };
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (isDialogOpenRef.current) return;
+      const target = e.target as HTMLElement;
+      if (e.key === 'Escape') {
+        if (focusedFieldRef.current && (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) {
+          const { element, value } = focusedFieldRef.current;
+          const proto = element instanceof HTMLTextAreaElement ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
+          const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+          if (setter) {
+            setter.call(element, value);
+            element.dispatchEvent(new Event('input', { bubbles: true }));
+          } else {
+            element.value = value;
+          }
+          e.preventDefault();
+        }
+      } else if (e.key === 'Enter' && !e.ctrlKey && !e.shiftKey && !e.metaKey) {
+        if (target instanceof HTMLInputElement && target.type !== 'hidden' && !target.readOnly) {
+          e.preventDefault();
+          saveHandlerRef.current?.();
+        }
+      } else if ((e.key === 's' || e.key === 'S') && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        saveHandlerRef.current?.();
+      }
+    };
+    document.addEventListener('focus', handleFocus, true);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('focus', handleFocus, true);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
 
   if (tab && !validTabs.includes(tab as TabName) && !(tab in oldTabMap)) {
     return <Navigate to="/settings/general" replace />;
