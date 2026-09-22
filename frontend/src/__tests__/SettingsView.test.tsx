@@ -211,6 +211,52 @@ describe('Settings responsive breakpoints', () => {
   });
 });
 
+describe('Color picker hex validation', () => {
+  it('color_picker_validates_hex_format', async () => {
+    mockSettings.theme = 'custom';
+    const { api } = await import('../api');
+    vi.mocked(api.getSettings).mockResolvedValue(mockSettings);
+    const user = userEvent.setup();
+    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+
+    await waitFor(() => expect(screen.getByText('settingsPrimaryColor')).toBeInTheDocument());
+
+    const primaryInputs = screen.getAllByDisplayValue('#1976d2');
+    const hexInput = primaryInputs.find(el => (el as HTMLInputElement).type !== 'color') as HTMLInputElement;
+    expect(hexInput).toBeTruthy();
+
+    await user.clear(hexInput);
+    await user.type(hexInput, 'xyz');
+
+    await waitFor(() => {
+      expect(screen.getByText('invalidHexFormat')).toBeInTheDocument();
+    });
+
+    const saveButtons = screen.getAllByText('save');
+    expect(saveButtons[0]).toBeDisabled();
+  });
+
+  it('color_picker_accepts_valid_hex', async () => {
+    mockSettings.theme = 'custom';
+    const { api } = await import('../api');
+    vi.mocked(api.getSettings).mockResolvedValue(mockSettings);
+    const user = userEvent.setup();
+    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+
+    await waitFor(() => expect(screen.getByText('settingsPrimaryColor')).toBeInTheDocument());
+
+    const primaryInputs = screen.getAllByDisplayValue('#1976d2');
+    const hexInput = primaryInputs.find(el => (el as HTMLInputElement).type !== 'color') as HTMLInputElement;
+
+    await user.clear(hexInput);
+    await user.type(hexInput, '#ff0000');
+
+    await waitFor(() => {
+      expect(screen.queryByText('invalidHexFormat')).not.toBeInTheDocument();
+    });
+  });
+});
+
 describe('SettingsView i18n', () => {
   it('settings_view_has_no_hardcoded_strings', () => {
     const __filename = fileURLToPath(import.meta.url);
