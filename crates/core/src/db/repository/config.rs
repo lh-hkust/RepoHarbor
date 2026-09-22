@@ -306,6 +306,10 @@ fn build_settings_pairs(settings: &ConfigSettings) -> Vec<(String, String)> {
     if let Some(ref v) = settings.webhook_payload_template {
         pairs.push(("webhook_payload_template".to_string(), v.clone()));
     }
+    pairs.push((
+        "anomaly_threshold_percent".to_string(),
+        settings.anomaly_threshold_percent.to_string(),
+    ));
 
     pairs
 }

@@ -291,6 +291,18 @@ pub async fn update_settings(
             });
         }
     }
+    if let Some(v) = body.anomaly_threshold_percent {
+        if !v.is_finite() || v <= 0.0 {
+            return Err(ApiError::BadRequest(
+                "anomaly_threshold_percent must be a positive finite number".to_string(),
+            ));
+        }
+        if v > 1000.0 {
+            return Err(ApiError::BadRequest(
+                "anomaly_threshold_percent must not exceed 1000".to_string(),
+            ));
+        }
+    }
 
     let db_path_changed = body.db_path.is_some();
 
@@ -467,6 +479,9 @@ pub async fn update_settings(
     if let Some(v) = body.webhook_payload_template {
         batch.push(("webhook_payload_template".to_string(), v));
     }
+    if let Some(v) = body.anomaly_threshold_percent {
+        batch.push(("anomaly_threshold_percent".to_string(), v.to_string()));
+    }
 
     if let Some(v) = autostart_enable {
         if v {
@@ -503,22 +518,6 @@ pub async fn update_settings(
         }
     }
 
-    if let Some(v) = body.anomaly_threshold_percent {
-        if !v.is_finite() || v <= 0.0 {
-            return Err(ApiError::BadRequest(
-                "anomaly_threshold_percent must be a positive finite number".to_string(),
-            ));
-        }
-        if v > 1000.0 {
-            return Err(ApiError::BadRequest(
-                "anomaly_threshold_percent must not exceed 1000".to_string(),
-            ));
-        }
-        state
-            .settings_repo
-            .set("anomaly_threshold_percent", &v.to_string())
-            .await?;
-    }
     let all = state.settings_repo.get_all().await?;
     {
         let mut settings = state.settings.write().unwrap_or_else(|e| e.into_inner());
@@ -610,6 +609,10 @@ pub async fn factory_reset(
         .map_err(|e| ApiError::Internal(format!("Failed to serialize backup: {}", e)))?;
     std::fs::write(&backup_path, backup_json)
         .map_err(|e| ApiError::Internal(format!("Failed to write backup: {}", e)))?;
+
+    let _ = keyring::delete_credential("proxy_credential");
+    let _ = keyring::delete_credential("llm_api_key");
+    let _ = keyring::delete_credential("webhook_url");
 
     state.settings_repo.factory_reset().await?;
 

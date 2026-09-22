@@ -33,13 +33,19 @@ pub async fn list_notifications(
     let limit = query.limit.unwrap_or(50).min(200) as i64;
     let offset = query.offset.unwrap_or(0) as i64;
 
-    let sql = if query.unread == Some(true) {
-        format!("SELECT id, event_type, severity, title, message, timestamp, read, action_label, action_route FROM notifications WHERE read = 0 ORDER BY timestamp DESC LIMIT {} OFFSET {}", limit, offset)
+    let stmt = if query.unread == Some(true) {
+        Statement::from_sql_and_values(
+            DatabaseBackend::Sqlite,
+            "SELECT id, event_type, severity, title, message, timestamp, read, action_label, action_route FROM notifications WHERE read = 0 ORDER BY timestamp DESC LIMIT ? OFFSET ?",
+            [limit.into(), offset.into()],
+        )
     } else {
-        format!("SELECT id, event_type, severity, title, message, timestamp, read, action_label, action_route FROM notifications ORDER BY timestamp DESC LIMIT {} OFFSET {}", limit, offset)
+        Statement::from_sql_and_values(
+            DatabaseBackend::Sqlite,
+            "SELECT id, event_type, severity, title, message, timestamp, read, action_label, action_route FROM notifications ORDER BY timestamp DESC LIMIT ? OFFSET ?",
+            [limit.into(), offset.into()],
+        )
     };
-
-    let stmt = Statement::from_string(DatabaseBackend::Sqlite, sql);
     let rows = state
         .db_conn
         .query_all_raw(stmt)
@@ -67,18 +73,14 @@ pub async fn list_notifications(
     Ok(Json(notifications))
 }
 
-fn sanitize_id(id: &str) -> String {
-    id.replace('\'', "''")
-}
-
 pub async fn mark_as_read(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let safe_id = sanitize_id(&id);
-    let stmt = Statement::from_string(
+    let stmt = Statement::from_sql_and_values(
         DatabaseBackend::Sqlite,
-        format!("UPDATE notifications SET read = 1 WHERE id = '{}'", safe_id),
+        "UPDATE notifications SET read = 1 WHERE id = ?",
+        [id.into()],
     );
     let result = state
         .db_conn
@@ -121,10 +123,10 @@ pub async fn delete_notification(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let safe_id = sanitize_id(&id);
-    let stmt = Statement::from_string(
+    let stmt = Statement::from_sql_and_values(
         DatabaseBackend::Sqlite,
-        format!("DELETE FROM notifications WHERE id = '{}'", safe_id),
+        "DELETE FROM notifications WHERE id = ?",
+        [id.into()],
     );
     let result = state
         .db_conn
