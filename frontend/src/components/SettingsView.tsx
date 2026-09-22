@@ -44,6 +44,10 @@ function isLightColor(hex: string): boolean {
   return luminance > 0.5;
 }
 
+function isValidHex(hex: string): boolean {
+  return /^#[0-9A-Fa-f]{6}$/.test(hex);
+}
+
 const SETTING_SYNONYMS: Record<string, string[]> = {
   'scheduler_interval': ['interval', '间隔', '调度', 'scheduler'],
   'cache_ttl_days': ['cache', '缓存', 'ttl'],
@@ -123,6 +127,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   const [schedulerInterval, setSchedulerInterval] = useState<number>(60);
 
   const [customColors, setCustomColors] = useState({ primary: '#1976d2', secondary: '#dc004e', background: '#ffffff' });
+  const hasInvalidHex = !isValidHex(customColors.primary) || !isValidHex(customColors.secondary) || !isValidHex(customColors.background);
   const [performanceSettings, setPerformanceSettings] = useState({ maxConcurrentSyncs: 2, syncTimeoutMinutes: 10, maxRetryAttempts: 3 });
   const [cleanupLoading, setCleanupLoading] = useState(false);
 
@@ -951,16 +956,25 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600, pl: 2, borderLeft: 1, borderColor: 'divider', opacity: settings.theme === 'custom' ? 1 : 0.5 }}>
               <Typography variant="subtitle2" color="text.secondary">{t('settingsThemeEditor')}</Typography>
               <FormField label={t('settingsPrimaryColor')}>
-                <TextField type="color" size="small" value={customColors.primary} onChange={e => setCustomColors({ ...customColors, primary: e.target.value })} disabled={settings.theme !== 'custom'} />
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <input type="color" value={customColors.primary} onChange={e => setCustomColors({ ...customColors, primary: e.target.value })} disabled={settings.theme !== 'custom'} style={{ width: 40, height: 40, border: 'none', cursor: 'pointer', padding: 0, background: 'none' }} />
+                  <TextField size="small" value={customColors.primary} onChange={e => setCustomColors({ ...customColors, primary: e.target.value })} disabled={settings.theme !== 'custom'} error={!isValidHex(customColors.primary)} helperText={!isValidHex(customColors.primary) ? t('invalidHexFormat') : ''} />
+                </Box>
               </FormField>
               <FormField label={t('settingsSecondaryColor')}>
-                <TextField type="color" size="small" value={customColors.secondary} onChange={e => setCustomColors({ ...customColors, secondary: e.target.value })} disabled={settings.theme !== 'custom'} />
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <input type="color" value={customColors.secondary} onChange={e => setCustomColors({ ...customColors, secondary: e.target.value })} disabled={settings.theme !== 'custom'} style={{ width: 40, height: 40, border: 'none', cursor: 'pointer', padding: 0, background: 'none' }} />
+                  <TextField size="small" value={customColors.secondary} onChange={e => setCustomColors({ ...customColors, secondary: e.target.value })} disabled={settings.theme !== 'custom'} error={!isValidHex(customColors.secondary)} helperText={!isValidHex(customColors.secondary) ? t('invalidHexFormat') : ''} />
+                </Box>
               </FormField>
               <FormField label={t('settingsBackgroundColor')}>
-                <TextField type="color" size="small" value={customColors.background} onChange={e => setCustomColors({ ...customColors, background: e.target.value })} disabled={settings.theme !== 'custom'} />
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <input type="color" value={customColors.background} onChange={e => setCustomColors({ ...customColors, background: e.target.value })} disabled={settings.theme !== 'custom'} style={{ width: 40, height: 40, border: 'none', cursor: 'pointer', padding: 0, background: 'none' }} />
+                  <TextField size="small" value={customColors.background} onChange={e => setCustomColors({ ...customColors, background: e.target.value })} disabled={settings.theme !== 'custom'} error={!isValidHex(customColors.background)} helperText={!isValidHex(customColors.background) ? t('invalidHexFormat') : ''} />
+                </Box>
               </FormField>
               <Box sx={{ display: 'flex', gap: 1 }}>
-                <Button variant="contained" onClick={handleThemeColorSave} disabled={savingTheme || settings.theme !== 'custom'}>{savingTheme ? t('saving') : t('save')}</Button>
+                <Button variant="contained" onClick={handleThemeColorSave} disabled={savingTheme || settings.theme !== 'custom' || hasInvalidHex}>{savingTheme ? t('saving') : t('save')}</Button>
                 <Button variant="outlined" onClick={handleThemeColorReset} disabled={settings.theme !== 'custom'}>{t('settingsResetToDefault')}</Button>
               </Box>
             </Box>
