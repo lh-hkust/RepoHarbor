@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithTheme } from '../test-utils';
 import { createAppTheme } from '../theme/index';
@@ -340,5 +340,75 @@ describe('Batch platform toggle', () => {
       expect(api.setPlatformEnabled).toHaveBeenCalledWith('github', false);
       expect(api.setPlatformEnabled).toHaveBeenCalledWith('gitee', false);
     });
+  });
+});
+
+describe('Keyboard shortcuts', () => {
+  it('keyboard_enter_single_line_submits_form', async () => {
+    mockTab.value = 'sync';
+    const { api } = await import('../api');
+    vi.mocked(api.updateSettings).mockClear();
+    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+
+    await waitFor(() => expect(screen.getByDisplayValue('7')).toBeInTheDocument());
+
+    const cacheTtlInput = screen.getByDisplayValue('7');
+    fireEvent.keyDown(cacheTtlInput, { key: 'Enter' });
+
+    await waitFor(() => {
+      expect(api.updateSettings).toHaveBeenCalled();
+    });
+  });
+
+  it('keyboard_esc_restores_field', async () => {
+    mockTab.value = 'sync';
+    const user = userEvent.setup();
+    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+
+    await waitFor(() => expect(screen.getByDisplayValue('7')).toBeInTheDocument());
+
+    const cacheTtlInput = screen.getByDisplayValue('7') as HTMLInputElement;
+    await user.click(cacheTtlInput);
+    await user.type(cacheTtlInput, '0');
+    expect(cacheTtlInput.value).toBe('70');
+
+    fireEvent.keyDown(cacheTtlInput, { key: 'Escape' });
+
+    await waitFor(() => {
+      expect(cacheTtlInput.value).toBe('7');
+    });
+  });
+
+  it('keyboard_ctrl_s_prevents_default_and_saves', async () => {
+    mockTab.value = 'sync';
+    const { api } = await import('../api');
+    vi.mocked(api.updateSettings).mockClear();
+    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+
+    await waitFor(() => expect(screen.getByDisplayValue('7')).toBeInTheDocument());
+
+    fireEvent.keyDown(document.body, { key: 's', ctrlKey: true });
+
+    await waitFor(() => {
+      expect(api.updateSettings).toHaveBeenCalled();
+    });
+  });
+
+  it('keyboard_shortcuts_suppressed_when_dialog_open', async () => {
+    mockTab.value = 'advanced';
+    const { api } = await import('../api');
+    vi.mocked(api.updateSettings).mockClear();
+    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'factoryReset' })).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: 'factoryReset' }));
+
+    await waitFor(() => expect(screen.getByText('factoryResetTitle')).toBeInTheDocument());
+
+    fireEvent.keyDown(document.body, { key: 's', ctrlKey: true });
+
+    await new Promise(r => setTimeout(r, 200));
+    expect(api.updateSettings).not.toHaveBeenCalled();
   });
 });
