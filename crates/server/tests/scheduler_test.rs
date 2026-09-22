@@ -13,6 +13,7 @@ use repoharbor_core::repository::{
     StorageStatsCacheRepository, SyncItemRepository, SyncTaskRepository,
 };
 use repoharbor_core::task_manager::{InMemoryTaskManager, TaskManager};
+use repoharbor_server::autostart::default_autostart_manager;
 use repoharbor_server::event_broadcaster::EventBroadcaster;
 use repoharbor_server::scheduler_loop::scheduler_tick;
 use repoharbor_server::state::AppState;
@@ -185,6 +186,7 @@ async fn test_scheduler_tick_cleanup_error_leaves_last_log_cleanup_unchanged() {
         event_broadcaster: EventBroadcaster::new(100),
         log_filter_handle: None,
         db_conn: sea_orm::Database::connect("sqlite::memory:").await.unwrap(),
+        autostart_manager: default_autostart_manager(),
     });
 
     assert!(state.last_log_cleanup.lock().unwrap().is_none());

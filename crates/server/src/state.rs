@@ -23,6 +23,7 @@ use std::sync::{Arc, RwLock};
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
+use crate::autostart::{default_autostart_manager, AutostartManager};
 use crate::event_broadcaster::EventBroadcaster;
 
 pub type LogFilterHandle =
@@ -67,6 +68,7 @@ pub struct AppState {
     pub event_broadcaster: EventBroadcaster,
     pub log_filter_handle: Option<LogFilterHandle>,
     pub db_conn: sea_orm::DatabaseConnection,
+    pub autostart_manager: Arc<dyn AutostartManager>,
 }
 
 async fn create_db_connection(
@@ -233,6 +235,7 @@ impl AppState {
                 event_broadcaster: EventBroadcaster::new(100),
                 log_filter_handle: Some(log_filter_handle),
                 db_conn: db_conn.clone(),
+                autostart_manager: default_autostart_manager(),
             });
         }
 
@@ -415,6 +418,7 @@ impl AppState {
             event_broadcaster: EventBroadcaster::new(100),
             log_filter_handle: Some(log_filter_handle),
             db_conn: db_conn.clone(),
+            autostart_manager: default_autostart_manager(),
         })
     }
 }
