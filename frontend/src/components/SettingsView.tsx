@@ -944,7 +944,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             </FormField>
           </Box>
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600, pl: 2, borderLeft: 1, borderColor: 'divider', opacity: settings.theme === 'custom' ? 1 : 0.5 }}>
-              <Typography variant="caption" color="text.secondary">{t('settingsThemeEditor')}</Typography>
+              <Typography variant="subtitle2" color="text.secondary">{t('settingsThemeEditor')}</Typography>
               <FormField label={t('settingsPrimaryColor')}>
                 <TextField type="color" size="small" value={customColors.primary} onChange={e => setCustomColors({ ...customColors, primary: e.target.value })} disabled={settings.theme !== 'custom'} />
               </FormField>
@@ -1017,7 +1017,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             <CardContent>
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 800 }}>
             <Box>
-              <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('apiQuota')}</Typography>
+              <Typography variant="h5" sx={{ mb: 2, color: 'text.secondary' }}>{t('apiQuota')}</Typography>
               {platforms.length > 0 ? (
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
                   {platforms.map(p => {
@@ -1116,7 +1116,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
 
             <Divider sx={{ my: 2 }} />
             <Box>
-              <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('tierSaveRequired')}</Typography>
+              <Typography variant="h5" sx={{ mb: 2, color: 'text.secondary' }}>{t('tierSaveRequired')}</Typography>
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600 }}>
                 <Box id="setting-scheduler-interval" sx={highlightedSetting === 'setting-scheduler-interval' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}}>
                 <FormField label={t('schedulerInterval')} helpText={t('schedulerIntervalHint')}>
@@ -1168,7 +1168,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
 
             <Divider sx={{ my: 2 }} />
             <Box id="setting-performance" sx={{ ...(highlightedSetting === 'setting-performance' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}) }}>
-              <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('settingsPerformanceTuning')}</Typography>
+              <Typography variant="h5" sx={{ mb: 2, color: 'text.secondary' }}>{t('settingsPerformanceTuning')}</Typography>
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600 }}>
                 <FormField label={t('settingsMaxConcurrentSyncs')}>
                   <Select size="small" value={performanceSettings.maxConcurrentSyncs} onChange={e => setPerformanceSettings({ ...performanceSettings, maxConcurrentSyncs: Number(e.target.value) })}>
@@ -1258,7 +1258,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
 
             <Divider sx={{ my: 2 }} />
             <Box>
-              <Typography variant="subtitle2" sx={{ mb: 2 }}>
+              <Typography variant="h5" sx={{ mb: 2 }}>
                 {editingDockId ? t('editDock') : t('addDock')}
               </Typography>
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600 }}>
@@ -1332,7 +1332,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
 
             <Divider sx={{ my: 2 }} />
             <Box>
-              <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('tierRestartRequired')}</Typography>
+              <Typography variant="h5" sx={{ mb: 2, color: 'text.secondary' }}>{t('tierRestartRequired')}</Typography>
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600 }}>
                 <Box id="setting-listen-port" sx={highlightedSetting === 'setting-listen-port' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}}>
                 <FormField label={t('listenPort')}>
@@ -1357,7 +1357,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             <Divider sx={{ my: 2 }} />
             <Box id="setting-llm" sx={{ opacity: 0.5, ...(highlightedSetting === 'setting-llm' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}) }}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
-                <Typography variant="subtitle2" sx={{ color: 'text.secondary' }}>{t('llmSettings')}</Typography>
+                <Typography variant="h5" sx={{ color: 'text.secondary' }}>{t('llmSettings')}</Typography>
                 <Tooltip title={t('plannedTooltip')}><Chip color="warning" label={t('planned')} size="small" /></Tooltip>
               </Box>
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600 }}>
@@ -1382,7 +1382,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
 
             <Divider sx={{ my: 2 }} />
             <Box>
-              <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('logLevel')}</Typography>
+              <Typography variant="h5" sx={{ mb: 2, color: 'text.secondary' }}>{t('logLevel')}</Typography>
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600 }}>
                 <FormField label={t('logLevel')}>
                   <Select size="small" value={settings.log_level || 'info'} onChange={e => setSettings({ ...settings, log_level: e.target.value })}>
@@ -1406,7 +1406,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
 
             <Divider sx={{ my: 2 }} />
             <Box>
-              <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('webhookUrl')}</Typography>
+              <Typography variant="h5" sx={{ mb: 2, color: 'text.secondary' }}>{t('webhookUrl')}</Typography>
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600 }}>
                 <FormField label={t('webhookConfigured')}>
                   <TextField size="small" placeholder={settings.webhook_configured ? 'https://••••••••' : 'https://example.com/webhook'} value={settings.webhook_url || ''} onChange={e => setSettings({ ...settings, webhook_url: e.target.value })} />
@@ -1419,7 +1419,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
 
             <Divider sx={{ my: 2 }} />
             <Box>
-              <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('configManagement')}</Typography>
+              <Typography variant="h5" sx={{ mb: 2, color: 'text.secondary' }}>{t('configManagement')}</Typography>
               <Box sx={{ display: 'flex', gap: 1 }}>
                 <Button variant="outlined" onClick={handleExport}>{t('exportConfig')}</Button>
                 <input type="file" accept=".json" onChange={handleImport} id="import-config-input" style={{ display: 'none' }} />
@@ -1434,7 +1434,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
 
             <Divider sx={{ my: 2 }} />
             <Box>
-              <Typography variant="subtitle2" sx={{ mb: 2, color: 'error.main' }}>{t('dangerousZone')}</Typography>
+              <Typography variant="h5" sx={{ mb: 2, color: 'error.main' }}>{t('dangerousZone')}</Typography>
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600 }}>
                 <Typography variant="subtitle2" sx={{ color: 'text.secondary' }}>{t('logPreviewCleanup')}</Typography>
                 <FormField label={t('dock')}>
@@ -1483,7 +1483,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
 
             <Divider sx={{ my: 2 }} />
             <Box id="setting-log-retention" sx={{ ...(highlightedSetting === 'setting-log-retention' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}) }}>
-              <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('tierSaveRequired')}</Typography>
+              <Typography variant="h5" sx={{ mb: 2, color: 'text.secondary' }}>{t('tierSaveRequired')}</Typography>
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600 }}>
                 <FormField label={t('settingsAutoCleanupInterval')}>
                   <Select size="small" value={
@@ -1519,7 +1519,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
 
             <Divider sx={{ my: 2 }} />
             <Box>
-              <Typography variant="subtitle2" sx={{ mb: 2, color: 'error.main' }}>{t('factoryReset')}</Typography>
+              <Typography variant="h5" sx={{ mb: 2, color: 'error.main' }}>{t('factoryReset')}</Typography>
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600 }}>
                 <Typography variant="body2" color="text.secondary">{t('factoryResetWarning')}</Typography>
                 <Typography variant="caption" color="text.secondary">{t('factoryResetBackup')}</Typography>
