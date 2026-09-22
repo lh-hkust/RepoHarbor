@@ -41,6 +41,7 @@ fn entity_to_dock(m: dock::Model) -> Dock {
         group_name: m.group_name,
         created_at: parse_created_at(&m.created_at),
         migration_state: Some(m.migration_state),
+        sort_order: m.sort_order,
     }
 }
 
@@ -67,6 +68,7 @@ impl DockRepository for DockRepo {
             path_files_count: Set(None),
             group_name: Set(None),
             migration_state: Set("idle".to_string()),
+            sort_order: Set(None),
             created_at: Set(now),
         };
         dock::Entity::insert(active).exec(&self.db).await?;
@@ -83,7 +85,10 @@ impl DockRepository for DockRepo {
     }
 
     async fn list(&self) -> Result<Vec<Dock>, DbError> {
-        let rows = dock::Entity::find().all(&self.db).await?;
+        let rows = dock::Entity::find()
+            .order_by(dock::Column::SortOrder, Order::Asc)
+            .all(&self.db)
+            .await?;
         Ok(rows.into_iter().map(entity_to_dock).collect())
     }
 
@@ -128,6 +133,9 @@ impl DockRepository for DockRepo {
         if let Some(state) = patch.migration_state {
             active.migration_state = Set(state);
         }
+        if let Some(order) = patch.sort_order {
+            active.sort_order = Set(Some(order));
+        }
 
         let updated = active.update(&self.db).await?;
         Ok(entity_to_dock(updated))
@@ -162,6 +170,19 @@ impl DockRepository for DockRepo {
             .filter(dock::Column::Id.eq(id))
             .exec(&self.db)
             .await?;
+        Ok(())
+    }
+
+    async fn reorder(&self, dock_ids: Vec<String>) -> Result<(), DbError> {
+        let txn = self.db.begin().await?;
+        for (idx, id) in dock_ids.iter().enumerate() {
+            dock::Entity::update_many()
+                .col_expr(dock::Column::SortOrder, Expr::value(idx as i32))
+                .filter(dock::Column::Id.eq(id))
+                .exec(&txn)
+                .await?;
+        }
+        txn.commit().await?;
         Ok(())
     }
 }

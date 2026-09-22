@@ -48,6 +48,7 @@ export interface DockListItem {
   scheduler_enabled: boolean; created_at: string;
   total_size: number;
   group_name?: string | null;
+  sort_order?: number;
 }
 
 export interface DockPatch {

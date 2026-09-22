@@ -726,6 +726,7 @@ mod tests {
             group_name: None,
             created_at: chrono::Utc::now(),
             migration_state: None,
+            sort_order: None,
         }
     }
 
