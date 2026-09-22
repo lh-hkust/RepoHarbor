@@ -31,6 +31,7 @@ pub async fn fixup_platforms(state: &AppState) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::autostart::default_autostart_manager;
     use crate::event_broadcaster::EventBroadcaster;
     use repoharbor_core::db::entity::git_repository;
     use repoharbor_core::db::migration::Migrator;
@@ -174,6 +175,7 @@ mod tests {
             event_broadcaster: EventBroadcaster::new(100),
             log_filter_handle: None,
             db_conn: sea_orm::Database::connect("sqlite::memory:").await.unwrap(),
+            autostart_manager: default_autostart_manager(),
         };
 
         (state, db)
