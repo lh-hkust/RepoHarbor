@@ -1,6 +1,8 @@
 use crate::routes::error::ApiError;
 use crate::state::AppState;
 use axum::extract::{Query, State};
+use axum::http::header;
+use axum::response::{IntoResponse, Response};
 use axum::Json;
 use repoharbor_core::config::{parse_config_json, Config, ConfigError, GroupPresence, MergeMode};
 use repoharbor_core::models::Settings;
@@ -120,8 +122,33 @@ pub async fn import_config_apply(
     })))
 }
 
-pub async fn export_config(State(state): State<Arc<AppState>>) -> Result<Json<Config>, ApiError> {
-    Ok(Json(state.config_repo.export_config().await?))
+#[derive(Deserialize)]
+pub struct ExportQuery {
+    #[serde(default = "default_format")]
+    pub format: String,
+}
+
+fn default_format() -> String {
+    "json".to_string()
+}
+
+pub async fn export_config(
+    State(state): State<Arc<AppState>>,
+    Query(query): Query<ExportQuery>,
+) -> Result<Response, ApiError> {
+    let config = state.config_repo.export_config().await?;
+    match query.format.as_str() {
+        "toml" => {
+            let toml_str = toml::to_string(&config)
+                .map_err(|e| ApiError::Internal(format!("TOML serialization error: {e}")))?;
+            Ok((
+                [(header::CONTENT_TYPE, "application/toml; charset=utf-8")],
+                toml_str,
+            )
+                .into_response())
+        }
+        _ => Ok(Json(config).into_response()),
+    }
 }
 
 pub async fn preview_config(
