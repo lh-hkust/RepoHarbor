@@ -549,26 +549,18 @@ impl ConfigRepository for ConfigRepo {
     ) -> Result<(), DbError> {
         let _lock = self._import_lock.lock().await;
 
+        let config = config.clone();
+        let presence = presence.clone();
+
         self.db
-            .execute_unprepared("BEGIN")
+            .transaction::<_, _, DbError>(|txn| {
+                Box::pin(async move { Self::do_import(txn, &config, merge_mode, &presence).await })
+            })
             .await
-            .map_err(DbError::SeaOrm)?;
-
-        let result = Self::do_import(&self.db, config, merge_mode, presence).await;
-
-        match result {
-            Ok(()) => {
-                self.db
-                    .execute_unprepared("COMMIT")
-                    .await
-                    .map_err(DbError::SeaOrm)?;
-                Ok(())
-            }
-            Err(e) => {
-                let _ = self.db.execute_unprepared("ROLLBACK").await;
-                Err(e)
-            }
-        }
+            .map_err(|e| match e {
+                TransactionError::Connection(e) => DbError::SeaOrm(e),
+                TransactionError::Transaction(e) => e,
+            })
     }
 
     async fn import_config_in_transaction(
@@ -1002,6 +994,114 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(theme_setting.value, "light");
+    }
+
+    #[tokio::test]
+    async fn import_config_atomic_success_persists_all() {
+        let db = setup_test_db().await;
+        let repo = ConfigRepo::new(db.clone());
+
+        let config = Config {
+            schema_version: 4,
+            settings: ConfigSettings {
+                theme: Some("dark".to_string()),
+                ..Default::default()
+            },
+            root_directories: vec![ConfigRootDirectory {
+                id: "root-1".to_string(),
+                path: "/data/repos".to_string(),
+            }],
+            folder_groups: vec![ConfigFolderGroup {
+                root_id: "root-1".to_string(),
+                path: "group-a".to_string(),
+            }],
+            items: vec![],
+            llm: ConfigLlm::default(),
+            exported_at: None,
+        };
+
+        repo.import_config(&config, MergeMode::Full, &GroupPresence::all_true())
+            .await
+            .unwrap();
+
+        assert_eq!(root_directory::Entity::find().count(&db).await.unwrap(), 1);
+        let root = root_directory::Entity::find()
+            .one(&db)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(root.id, "root-1");
+        assert_eq!(root.path, "/data/repos");
+
+        assert_eq!(folder_group::Entity::find().count(&db).await.unwrap(), 1);
+
+        let theme = setting::Entity::find()
+            .filter(setting::Column::Key.eq("theme"))
+            .one(&db)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(theme.value, "dark");
+    }
+
+    #[tokio::test]
+    async fn import_config_atomic_rollback_on_failure() {
+        let db = setup_test_db().await;
+        let repo = ConfigRepo::new(db.clone());
+
+        insert_root_directory(&db, "root-original", "/original/path").await;
+        insert_setting(&db, "theme", "dark").await;
+
+        assert_eq!(root_directory::Entity::find().count(&db).await.unwrap(), 1);
+
+        let config = Config {
+            schema_version: 4,
+            settings: ConfigSettings::default(),
+            root_directories: vec![
+                ConfigRootDirectory {
+                    id: "dup-1".to_string(),
+                    path: "/dup/path".to_string(),
+                },
+                ConfigRootDirectory {
+                    id: "dup-2".to_string(),
+                    path: "/dup/path".to_string(),
+                },
+            ],
+            folder_groups: vec![],
+            items: vec![],
+            llm: ConfigLlm::default(),
+            exported_at: None,
+        };
+
+        let result = repo
+            .import_config(&config, MergeMode::Full, &GroupPresence::all_true())
+            .await;
+
+        assert!(result.is_err(), "import should fail on duplicate path");
+
+        assert_eq!(
+            root_directory::Entity::find().count(&db).await.unwrap(),
+            1,
+            "original root_directory should be preserved after rollback"
+        );
+        let root = root_directory::Entity::find()
+            .one(&db)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(root.id, "root-original");
+        assert_eq!(root.path, "/original/path");
+
+        let theme = setting::Entity::find()
+            .filter(setting::Column::Key.eq("theme"))
+            .one(&db)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            theme.value, "dark",
+            "original setting should be preserved after rollback"
+        );
     }
 
     #[test]
