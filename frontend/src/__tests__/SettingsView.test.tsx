@@ -73,6 +73,8 @@ vi.mock('../context/ConfigContext', () => ({
     setLang: vi.fn(),
     schedulerStatus: { enabled: false, check_interval_secs: 300, items_with_schedule: 0, docks: [] },
     refreshScheduler: vi.fn().mockResolvedValue(undefined),
+    useDockBar: false,
+    setUseDockBar: vi.fn(),
   }),
 }));
 
@@ -175,5 +177,22 @@ describe('Settings Card layout', () => {
       const nested = card.querySelectorAll('.MuiCard-root');
       expect(nested.length).toBe(0);
     });
+  });
+});
+
+describe('Settings responsive breakpoints', () => {
+  it('settings_responsive_narrow_screen_single_column', async () => {
+    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+    await waitFor(() => expect(screen.getByText('navSettings')).toBeInTheDocument());
+
+    const tabpanel = document.querySelector('[role="tabpanel"]:not([hidden])');
+    expect(tabpanel).not.toBeNull();
+
+    const formContainer = tabpanel!.querySelector('.MuiCardContent-root > .MuiBox-root');
+    expect(formContainer).not.toBeNull();
+
+    const computedStyle = window.getComputedStyle(formContainer as Element);
+    expect(computedStyle.display).toBe('grid');
+    expect(computedStyle.gridTemplateColumns).toBe('1fr');
   });
 });
