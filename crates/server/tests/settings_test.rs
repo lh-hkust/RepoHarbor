@@ -4,9 +4,10 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use repoharbor_core::error::DbError;
 use repoharbor_core::repository::SettingsRepository;
+use repoharbor_server::autostart::{AutostartCall, MockAutostartManager};
 use repoharbor_server::routes;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use tower::ServiceExt;
 
@@ -189,4 +190,187 @@ async fn put_settings_invalid_log_level_returns_400() {
 
     let resp = app.oneshot(req).await.unwrap();
     assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+}
+
+struct FailingBatchSetRepo {
+    inner: Arc<dyn SettingsRepository>,
+    should_fail: AtomicBool,
+    batch_set_count: AtomicUsize,
+}
+
+impl FailingBatchSetRepo {
+    fn new(inner: Arc<dyn SettingsRepository>) -> Self {
+        Self {
+            inner,
+            should_fail: AtomicBool::new(false),
+            batch_set_count: AtomicUsize::new(0),
+        }
+    }
+
+    fn set_fail(&self, fail: bool) {
+        self.should_fail.store(fail, Ordering::SeqCst);
+    }
+
+    fn batch_set_count(&self) -> usize {
+        self.batch_set_count.load(Ordering::SeqCst)
+    }
+}
+
+#[async_trait::async_trait]
+impl SettingsRepository for FailingBatchSetRepo {
+    async fn get(&self, key: &str) -> Result<Option<String>, DbError> {
+        self.inner.get(key).await
+    }
+    async fn set(&self, key: &str, value: &str) -> Result<(), DbError> {
+        self.inner.set(key, value).await
+    }
+    async fn delete(&self, key: &str) -> Result<(), DbError> {
+        self.inner.delete(key).await
+    }
+    async fn get_all(&self) -> Result<HashMap<String, String>, DbError> {
+        self.inner.get_all().await
+    }
+    async fn factory_reset(&self) -> Result<(), DbError> {
+        self.inner.factory_reset().await
+    }
+    async fn batch_set(&self, items: &[(String, String)]) -> Result<(), DbError> {
+        self.batch_set_count.fetch_add(1, Ordering::SeqCst);
+        if self.should_fail.load(Ordering::SeqCst) {
+            return Err(DbError::SeaOrm(sea_orm::DbErr::RecordNotFound(
+                "mock: batch_set failed".into(),
+            )));
+        }
+        self.inner.batch_set(items).await
+    }
+}
+
+#[tokio::test]
+async fn auto_start_write_order_registry_first() {
+    let mock_autostart = Arc::new(MockAutostartManager::new());
+    let state = common::setup_test_state_with_autostart(mock_autostart.clone()).await;
+    let app = routes::create_router(state.clone());
+
+    let req = Request::builder()
+        .method("PUT")
+        .uri("/api/settings")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({"auto_start": true}).to_string(),
+        ))
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let calls = mock_autostart.calls();
+    assert!(
+        calls.iter().any(|c| matches!(c, AutostartCall::Enable(_))),
+        "registry enable should be called"
+    );
+
+    let val = state.settings_repo.get("auto_start").await.unwrap();
+    assert_eq!(
+        val.as_deref(),
+        Some("true"),
+        "auto_start should be persisted in DB cache"
+    );
+}
+
+#[tokio::test]
+async fn auto_start_db_failure_rolls_back_registry() {
+    let mock_autostart = Arc::new(MockAutostartManager::new());
+    let base_repo: Arc<dyn SettingsRepository> =
+        Arc::new(repoharbor_core::db::repository::SettingsRepo::new(
+            sea_orm::Database::connect("sqlite::memory:").await.unwrap(),
+        ));
+    let failing_repo = Arc::new(FailingBatchSetRepo::new(base_repo));
+    failing_repo.set_fail(true);
+
+    let state = common::setup_test_state_with_autostart_and_repo(
+        mock_autostart.clone(),
+        Some(failing_repo.clone()),
+    )
+    .await;
+    let app = routes::create_router(state);
+
+    let req = Request::builder()
+        .method("PUT")
+        .uri("/api/settings")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({"auto_start": true}).to_string(),
+        ))
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::INTERNAL_SERVER_ERROR);
+
+    assert_eq!(
+        failing_repo.batch_set_count(),
+        1,
+        "batch_set should have been called once"
+    );
+
+    let calls = mock_autostart.calls();
+    let enable_pos = calls
+        .iter()
+        .position(|c| matches!(c, AutostartCall::Enable(_)));
+    let disable_pos = calls
+        .iter()
+        .position(|c| matches!(c, AutostartCall::Disable));
+    assert!(
+        enable_pos.is_some(),
+        "enable should have been called before DB failure"
+    );
+    assert!(
+        disable_pos.is_some(),
+        "disable (rollback) should have been called after DB failure"
+    );
+    assert!(
+        enable_pos < disable_pos,
+        "enable should come before disable (rollback)"
+    );
+}
+
+#[tokio::test]
+async fn auto_start_registry_failure_no_db_write() {
+    let mock_autostart = Arc::new(MockAutostartManager::new());
+    mock_autostart.set_fail_enable(true);
+
+    let counting_repo = Arc::new(CountingSettingsRepo::new(Arc::new(
+        repoharbor_core::db::repository::SettingsRepo::new(
+            sea_orm::Database::connect("sqlite::memory:").await.unwrap(),
+        ),
+    )));
+
+    let state = common::setup_test_state_with_autostart_and_repo(
+        mock_autostart.clone(),
+        Some(counting_repo.clone()),
+    )
+    .await;
+    let app = routes::create_router(state);
+
+    let req = Request::builder()
+        .method("PUT")
+        .uri("/api/settings")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({"auto_start": true}).to_string(),
+        ))
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::INTERNAL_SERVER_ERROR);
+
+    assert_eq!(
+        counting_repo.batch_set_count.load(Ordering::SeqCst),
+        0,
+        "batch_set should NOT be called when registry write fails"
+    );
+
+    let calls = mock_autostart.calls();
+    assert!(
+        calls.iter().any(|c| matches!(c, AutostartCall::Enable(_))),
+        "enable should have been attempted"
+    );
 }
