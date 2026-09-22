@@ -1111,6 +1111,194 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn export_import_json_roundtrip() {
+        let db = setup_test_db().await;
+        let repo = ConfigRepo::new(db.clone());
+
+        insert_setting(&db, "theme", "dark").await;
+        insert_setting(&db, "language", "zh-CN").await;
+        insert_setting(&db, "cache_ttl_days", "14").await;
+        insert_setting(&db, "pause_timeout_hours", "48").await;
+        insert_setting(&db, "log_retention_days", "60").await;
+        insert_setting(&db, "log_retention_count", "2000").await;
+        insert_setting(&db, "listen_port", "9000").await;
+        insert_setting(&db, "auto_start", "true").await;
+        insert_setting(&db, "api_quota_threshold", "10").await;
+        insert_setting(&db, "disk_space_threshold_gb", "5").await;
+        insert_setting(&db, "max_concurrent_syncs", "8").await;
+        insert_setting(&db, "sync_timeout_minutes", "120").await;
+        insert_setting(&db, "notif_sync_events", "true").await;
+        insert_setting(&db, "notif_disk_warnings", "true").await;
+        insert_setting(&db, "scheduler_interval_secs", "60").await;
+        insert_setting(&db, "log_level", "debug").await;
+        insert_setting(&db, "log_file_path", "/var/log/repoharbor.log").await;
+        insert_setting(&db, "webhook_url", "https://example.com/webhook").await;
+
+        let config1 = repo.export_config().await.unwrap();
+
+        let json_str = serde_json::to_string(&config1).unwrap();
+        let config2 = crate::config::parse_config_auto(&json_str, &[]).unwrap();
+
+        let db2 = setup_test_db().await;
+        let repo2 = ConfigRepo::new(db2.clone());
+        repo2
+            .import_config(&config2, MergeMode::Full, &GroupPresence::all_true())
+            .await
+            .unwrap();
+
+        let config3 = repo2.export_config().await.unwrap();
+
+        assert_eq!(config3.settings.theme, config1.settings.theme);
+        assert_eq!(config3.settings.language, config1.settings.language);
+        assert_eq!(
+            config3.settings.cache_ttl_days,
+            config1.settings.cache_ttl_days
+        );
+        assert_eq!(
+            config3.settings.pause_timeout_hours,
+            config1.settings.pause_timeout_hours
+        );
+        assert_eq!(
+            config3.settings.log_retention_days,
+            config1.settings.log_retention_days
+        );
+        assert_eq!(
+            config3.settings.log_retention_count,
+            config1.settings.log_retention_count
+        );
+        assert_eq!(config3.settings.listen_port, config1.settings.listen_port);
+        assert_eq!(config3.settings.auto_start, config1.settings.auto_start);
+        assert_eq!(
+            config3.settings.api_quota_threshold,
+            config1.settings.api_quota_threshold
+        );
+        assert_eq!(
+            config3.settings.disk_space_threshold_gb,
+            config1.settings.disk_space_threshold_gb
+        );
+        assert_eq!(
+            config3.settings.max_concurrent_syncs,
+            config1.settings.max_concurrent_syncs
+        );
+        assert_eq!(
+            config3.settings.sync_timeout_minutes,
+            config1.settings.sync_timeout_minutes
+        );
+        assert_eq!(
+            config3.settings.notif_sync_events,
+            config1.settings.notif_sync_events
+        );
+        assert_eq!(
+            config3.settings.notif_disk_warnings,
+            config1.settings.notif_disk_warnings
+        );
+        assert_eq!(
+            config3.settings.scheduler_interval_secs,
+            config1.settings.scheduler_interval_secs
+        );
+        assert_eq!(config3.settings.log_level, config1.settings.log_level);
+        assert_eq!(
+            config3.settings.log_file_path,
+            config1.settings.log_file_path
+        );
+        assert_eq!(config3.settings.webhook_url, config1.settings.webhook_url);
+    }
+
+    #[tokio::test]
+    async fn export_import_toml_roundtrip() {
+        let db = setup_test_db().await;
+        let repo = ConfigRepo::new(db.clone());
+
+        insert_setting(&db, "theme", "dark").await;
+        insert_setting(&db, "language", "zh-CN").await;
+        insert_setting(&db, "cache_ttl_days", "14").await;
+        insert_setting(&db, "pause_timeout_hours", "48").await;
+        insert_setting(&db, "log_retention_days", "60").await;
+        insert_setting(&db, "log_retention_count", "2000").await;
+        insert_setting(&db, "listen_port", "9000").await;
+        insert_setting(&db, "auto_start", "true").await;
+        insert_setting(&db, "api_quota_threshold", "10").await;
+        insert_setting(&db, "disk_space_threshold_gb", "5").await;
+        insert_setting(&db, "max_concurrent_syncs", "8").await;
+        insert_setting(&db, "sync_timeout_minutes", "120").await;
+        insert_setting(&db, "notif_sync_events", "true").await;
+        insert_setting(&db, "notif_disk_warnings", "true").await;
+        insert_setting(&db, "scheduler_interval_secs", "60").await;
+        insert_setting(&db, "log_level", "debug").await;
+        insert_setting(&db, "log_file_path", "/var/log/repoharbor.log").await;
+        insert_setting(&db, "webhook_url", "https://example.com/webhook").await;
+
+        let config1 = repo.export_config().await.unwrap();
+
+        let toml_str = toml::to_string(&config1).unwrap();
+        let config2 = crate::config::parse_config_auto(&toml_str, &[]).unwrap();
+
+        let db2 = setup_test_db().await;
+        let repo2 = ConfigRepo::new(db2.clone());
+        repo2
+            .import_config(&config2, MergeMode::Full, &GroupPresence::all_true())
+            .await
+            .unwrap();
+
+        let config3 = repo2.export_config().await.unwrap();
+
+        assert_eq!(config3.settings.theme, config1.settings.theme);
+        assert_eq!(config3.settings.language, config1.settings.language);
+        assert_eq!(
+            config3.settings.cache_ttl_days,
+            config1.settings.cache_ttl_days
+        );
+        assert_eq!(
+            config3.settings.pause_timeout_hours,
+            config1.settings.pause_timeout_hours
+        );
+        assert_eq!(
+            config3.settings.log_retention_days,
+            config1.settings.log_retention_days
+        );
+        assert_eq!(
+            config3.settings.log_retention_count,
+            config1.settings.log_retention_count
+        );
+        assert_eq!(config3.settings.listen_port, config1.settings.listen_port);
+        assert_eq!(config3.settings.auto_start, config1.settings.auto_start);
+        assert_eq!(
+            config3.settings.api_quota_threshold,
+            config1.settings.api_quota_threshold
+        );
+        assert_eq!(
+            config3.settings.disk_space_threshold_gb,
+            config1.settings.disk_space_threshold_gb
+        );
+        assert_eq!(
+            config3.settings.max_concurrent_syncs,
+            config1.settings.max_concurrent_syncs
+        );
+        assert_eq!(
+            config3.settings.sync_timeout_minutes,
+            config1.settings.sync_timeout_minutes
+        );
+        assert_eq!(
+            config3.settings.notif_sync_events,
+            config1.settings.notif_sync_events
+        );
+        assert_eq!(
+            config3.settings.notif_disk_warnings,
+            config1.settings.notif_disk_warnings
+        );
+        assert_eq!(
+            config3.settings.scheduler_interval_secs,
+            config1.settings.scheduler_interval_secs
+        );
+        assert_eq!(config3.settings.log_level, config1.settings.log_level);
+        assert_eq!(
+            config3.settings.log_file_path,
+            config1.settings.log_file_path
+        );
+        assert_eq!(config3.settings.webhook_url, config1.settings.webhook_url);
+    }
+
+    #[tokio::test]
     async fn export_includes_all_config_settings_fields() {
         let db = setup_test_db().await;
         let repo = ConfigRepo::new(db.clone());
