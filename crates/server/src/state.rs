@@ -146,7 +146,10 @@ impl AppState {
             ) = create_repos(db_conn.clone());
 
             let settings_map = settings_repo.get_all().await?;
-            let settings = Settings::from_map(&settings_map).unwrap_or_default();
+            let settings = Settings::from_map(&settings_map).unwrap_or_else(|e| {
+                tracing::warn!(error = ?e, "state: failed to parse settings, using defaults");
+                Settings::default()
+            });
 
             let cache_dir = data_dir.join("cache");
             std::fs::create_dir_all(&cache_dir)?;
@@ -258,7 +261,10 @@ impl AppState {
         ) = create_repos(db_conn.clone());
 
         let settings_map = settings_repo.get_all().await?;
-        let settings = Settings::from_map(&settings_map).unwrap_or_default();
+        let settings = Settings::from_map(&settings_map).unwrap_or_else(|e| {
+            tracing::warn!(error = ?e, "state: failed to parse settings, using defaults");
+            Settings::default()
+        });
 
         let needs_migration = match (&settings.db_path, &location.db_path) {
             (Some(s), Some(l)) => s != l,
@@ -419,7 +425,7 @@ mod tests {
 
     #[test]
     fn test_resolve_max_concurrent_none_falls_back_4() {
-        let settings = Settings::from_map(&HashMap::new()).unwrap_or_default();
+        let settings = Settings::from_map(&HashMap::new()).unwrap();
         assert_eq!(resolve_max_concurrent(&settings), 4);
     }
 
@@ -427,7 +433,7 @@ mod tests {
     fn test_resolve_max_concurrent_zero_falls_back_4() {
         let mut map = HashMap::new();
         map.insert("max_concurrent_syncs".to_string(), "0".to_string());
-        let settings = Settings::from_map(&map).unwrap_or_default();
+        let settings = Settings::from_map(&map).unwrap();
         assert_eq!(resolve_max_concurrent(&settings), 4);
     }
 
@@ -435,7 +441,7 @@ mod tests {
     fn test_resolve_max_concurrent_8_returns_8() {
         let mut map = HashMap::new();
         map.insert("max_concurrent_syncs".to_string(), "8".to_string());
-        let settings = Settings::from_map(&map).unwrap_or_default();
+        let settings = Settings::from_map(&map).unwrap();
         assert_eq!(resolve_max_concurrent(&settings), 8);
     }
 }

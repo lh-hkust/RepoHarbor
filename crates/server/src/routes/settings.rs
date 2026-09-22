@@ -62,10 +62,8 @@ pub async fn get_settings(
     State(state): State<Arc<AppState>>,
 ) -> Result<Json<SettingsResponse>, ApiError> {
     let all = state.settings_repo.get_all().await?;
-    let s = Settings::from_map(&all).unwrap_or_else(|e| {
-        tracing::warn!("Failed to parse settings from map: {:?}", e);
-        Settings::default()
-    });
+    let s = Settings::from_map(&all)
+        .map_err(|e| ApiError::BadRequest(format!("Invalid settings: {e:?}")))?;
     Ok(Json(SettingsResponse {
         default_proxy: s.default_proxy.map(|p| redact_credentials(&p)),
         cache_ttl_days: s.cache_ttl_days,
@@ -455,10 +453,8 @@ pub async fn update_settings(
     let all = state.settings_repo.get_all().await?;
     {
         let mut settings = state.settings.write().unwrap_or_else(|e| e.into_inner());
-        *settings = Settings::from_map(&all).unwrap_or_else(|e| {
-            tracing::warn!("Failed to parse settings from map: {:?}", e);
-            Settings::default()
-        });
+        *settings = Settings::from_map(&all)
+            .map_err(|e| ApiError::BadRequest(format!("Invalid settings: {e:?}")))?;
     }
     if let Some(ref level) = body.log_level {
         let new_filter = tracing_subscriber::EnvFilter::try_new(format!(
