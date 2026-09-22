@@ -154,6 +154,7 @@ pub async fn create_dock(
             move_files: None,
             group_name: None,
             migration_state: None,
+            sort_order: None,
         };
         let updated = db.update(&dock.id, patch).await?;
         return Ok(Json(CreateDockResponse {
@@ -194,9 +195,18 @@ pub async fn list_docks(
                 created_at: dock.created_at,
                 total_size,
                 group_name: dock.group_name,
+                sort_order: dock.sort_order,
             }
         })
         .collect();
+
+    if q.sort_by.as_deref() != Some("size") {
+        items.sort_by(|a, b| {
+            let sa = a.sort_order.unwrap_or(0);
+            let sb = b.sort_order.unwrap_or(0);
+            sa.cmp(&sb)
+        });
+    }
 
     if let Some(min) = q.size_min {
         items.retain(|i| i.total_size >= min);
@@ -1223,5 +1233,18 @@ pub async fn remove_repo_from_dock(
     let (dock_id, repo_id) = params;
     let repo_db = &*state.git_repo;
     repo_db.remove_from_dock(&dock_id, &repo_id).await?;
+    Ok(Json(serde_json::json!({"status": "ok"})))
+}
+
+#[derive(Deserialize)]
+pub struct ReorderDocksRequest {
+    pub dock_ids: Vec<String>,
+}
+
+pub async fn reorder_docks(
+    State(state): State<Arc<AppState>>,
+    Json(req): Json<ReorderDocksRequest>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    state.dock_repo.reorder(req.dock_ids).await?;
     Ok(Json(serde_json::json!({"status": "ok"})))
 }

@@ -611,6 +611,7 @@ mod tests {
             path_files_count: None,
             group_name: None,
             migration_state: "idle".into(),
+            sort_order: None,
             created_at: "2026-01-01T00:00:00Z".into(),
         };
         let item = sync_item::Model {
