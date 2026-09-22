@@ -844,21 +844,21 @@ async fn test_storage_trend_stale_data_gap() {
         .date_naive()
         .format("%Y-%m-%d")
         .to_string();
-    let three_days_ago = (chrono::Utc::now().date_naive() - chrono::Duration::days(3))
+    let ten_days_ago = (chrono::Utc::now().date_naive() - chrono::Duration::days(10))
         .format("%Y-%m-%d")
         .to_string();
 
     let snap_old = StorageSnapshot {
         id: 0,
         dock_id: None,
-        snapshot_date: three_days_ago.clone(),
+        snapshot_date: ten_days_ago.clone(),
         dock_path_size: 1000,
         sync_items_size: 500,
         source_size: 300,
         release_size: 200,
         files_count: 100,
         sync_items_count: 10,
-        created_at: format!("{} 00:00:00", three_days_ago),
+        created_at: format!("{} 00:00:00", ten_days_ago),
     };
     state.storage_snapshot_repo.upsert(snap_old).await.unwrap();
 

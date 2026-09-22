@@ -72,6 +72,14 @@ pub fn compute_aggregated_status(statuses: &[Option<String>]) -> String {
     }
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct StatusCounts {
+    pub total: i64,
+    pub success: i64,
+    pub failed: i64,
+    pub in_progress: i64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Dock {
     pub id: String,
@@ -321,6 +329,8 @@ pub struct Settings {
     pub log_rotation_count: Option<u32>,
     pub webhook_url: Option<String>,
     pub webhook_payload_template: Option<String>,
+    #[serde(default = "default_anomaly_threshold")]
+    pub anomaly_threshold_percent: f64,
 }
 
 fn default_log_retention_days() -> u32 {
@@ -340,6 +350,9 @@ fn default_disk_space_threshold_gb() -> u64 {
 }
 fn default_runtime_config_retention_days() -> u32 {
     14
+}
+fn default_anomaly_threshold() -> f64 {
+    10.0
 }
 
 impl Settings {
@@ -486,6 +499,10 @@ impl Settings {
             log_rotation_count: parse_u32_opt("log_rotation_count")?,
             webhook_url: parse("webhook_url")?,
             webhook_payload_template: parse("webhook_payload_template")?,
+            anomaly_threshold_percent: map
+                .get("anomaly_threshold_percent")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(10.0),
         })
     }
 }
@@ -533,6 +550,7 @@ impl Default for Settings {
             log_rotation_count: None,
             webhook_url: None,
             webhook_payload_template: None,
+            anomaly_threshold_percent: 10.0,
         }
     }
 }
@@ -1060,6 +1078,7 @@ pub struct PlatformStorageBreakdown {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TopRepoStorageBreakdown {
+    pub repo_id: String,
     pub repo_name: String,
     pub repo_owner: String,
     pub dock_id: String,

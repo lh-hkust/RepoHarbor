@@ -527,6 +527,10 @@ impl ConfigRepository for ConfigRepo {
                     .and_then(|v| v.parse().ok()),
                 webhook_url: settings_map.get("webhook_url").cloned(),
                 webhook_payload_template: settings_map.get("webhook_payload_template").cloned(),
+                anomaly_threshold_percent: settings_map
+                    .get("anomaly_threshold_percent")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(10.0),
             },
             root_directories: root_dirs,
             folder_groups,

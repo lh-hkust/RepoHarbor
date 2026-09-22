@@ -56,6 +56,7 @@ pub struct SettingsResponse {
     pub log_rotation_count: Option<u32>,
     pub webhook_configured: bool,
     pub webhook_payload_template: Option<String>,
+    pub anomaly_threshold_percent: f64,
 }
 
 pub async fn get_settings(
@@ -111,6 +112,7 @@ pub async fn get_settings(
         log_rotation_count: s.log_rotation_count,
         webhook_configured: s.webhook_url.is_some(),
         webhook_payload_template: s.webhook_payload_template,
+        anomaly_threshold_percent: s.anomaly_threshold_percent,
     }))
 }
 
@@ -158,6 +160,7 @@ pub struct UpdateSettingsBody {
     #[serde(default, deserialize_with = "deserialize_nullable_string")]
     pub webhook_url: Option<Option<String>>,
     pub webhook_payload_template: Option<String>,
+    pub anomaly_threshold_percent: Option<f64>,
 }
 
 pub async fn update_settings(
@@ -500,6 +503,22 @@ pub async fn update_settings(
         }
     }
 
+    if let Some(v) = body.anomaly_threshold_percent {
+        if !v.is_finite() || v <= 0.0 {
+            return Err(ApiError::BadRequest(
+                "anomaly_threshold_percent must be a positive finite number".to_string(),
+            ));
+        }
+        if v > 1000.0 {
+            return Err(ApiError::BadRequest(
+                "anomaly_threshold_percent must not exceed 1000".to_string(),
+            ));
+        }
+        state
+            .settings_repo
+            .set("anomaly_threshold_percent", &v.to_string())
+            .await?;
+    }
     let all = state.settings_repo.get_all().await?;
     {
         let mut settings = state.settings.write().unwrap_or_else(|e| e.into_inner());
@@ -660,6 +679,7 @@ mod tests {
             log_rotation_count: None,
             webhook_configured: false,
             webhook_payload_template: None,
+            anomaly_threshold_percent: 10.0,
         }
     }
 

@@ -101,6 +101,11 @@ pub struct ConfigSettings {
     pub webhook_url: Option<String>,
     #[serde(rename = "webhookPayloadTemplate")]
     pub webhook_payload_template: Option<String>,
+    #[serde(
+        rename = "anomalyThresholdPercent",
+        default = "default_anomaly_threshold"
+    )]
+    pub anomaly_threshold_percent: f64,
 }
 fn default_cache_ttl() -> u32 {
     7
@@ -125,6 +130,9 @@ fn default_disk_space_threshold_gb() -> u64 {
 }
 fn default_runtime_config_retention_days() -> u32 {
     14
+}
+fn default_anomaly_threshold() -> f64 {
+    10.0
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -617,6 +625,7 @@ pub fn config_to_settings(config: &Config) -> Settings {
         log_rotation_count: config.settings.log_rotation_count,
         webhook_url: config.settings.webhook_url.clone(),
         webhook_payload_template: config.settings.webhook_payload_template.clone(),
+        anomaly_threshold_percent: config.settings.anomaly_threshold_percent,
     }
 }
 
