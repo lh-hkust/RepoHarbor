@@ -89,6 +89,18 @@ pub struct ConfigSettings {
     pub notif_email_digest: Option<bool>,
     #[serde(rename = "schedulerIntervalSecs")]
     pub scheduler_interval_secs: Option<u32>,
+    #[serde(rename = "logLevel")]
+    pub log_level: Option<String>,
+    #[serde(rename = "logFilePath")]
+    pub log_file_path: Option<String>,
+    #[serde(rename = "logRotationSizeMb")]
+    pub log_rotation_size_mb: Option<u32>,
+    #[serde(rename = "logRotationCount")]
+    pub log_rotation_count: Option<u32>,
+    #[serde(rename = "webhookUrl")]
+    pub webhook_url: Option<String>,
+    #[serde(rename = "webhookPayloadTemplate")]
+    pub webhook_payload_template: Option<String>,
 }
 fn default_cache_ttl() -> u32 {
     7
@@ -467,11 +479,122 @@ pub fn config_to_settings(config: &Config) -> Settings {
         notif_auth_events: config.settings.notif_auth_events,
         notif_email_digest: config.settings.notif_email_digest,
         scheduler_interval_secs: config.settings.scheduler_interval_secs,
-        log_level: None,
-        log_file_path: None,
-        log_rotation_size_mb: None,
-        log_rotation_count: None,
-        webhook_url: None,
-        webhook_payload_template: None,
+        log_level: config.settings.log_level.clone(),
+        log_file_path: config.settings.log_file_path.clone(),
+        log_rotation_size_mb: config.settings.log_rotation_size_mb,
+        log_rotation_count: config.settings.log_rotation_count,
+        webhook_url: config.settings.webhook_url.clone(),
+        webhook_payload_template: config.settings.webhook_payload_template.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn make_config_with_settings(settings: ConfigSettings) -> Config {
+        Config {
+            schema_version: 4,
+            settings,
+            root_directories: vec![],
+            folder_groups: vec![],
+            items: vec![],
+            llm: ConfigLlm::default(),
+            exported_at: None,
+        }
+    }
+
+    #[test]
+    fn config_to_settings_maps_all_fields() {
+        let config = make_config_with_settings(ConfigSettings {
+            log_level: Some("debug".to_string()),
+            log_file_path: Some("/var/log/repoharbor.log".to_string()),
+            log_rotation_size_mb: Some(50),
+            log_rotation_count: Some(10),
+            webhook_url: Some("https://example.com/webhook".to_string()),
+            webhook_payload_template: Some("{{.Event}}".to_string()),
+            ..Default::default()
+        });
+
+        let settings = config_to_settings(&config);
+
+        assert_eq!(settings.log_level, Some("debug".to_string()));
+        assert_eq!(
+            settings.log_file_path,
+            Some("/var/log/repoharbor.log".to_string())
+        );
+        assert_eq!(settings.log_rotation_size_mb, Some(50));
+        assert_eq!(settings.log_rotation_count, Some(10));
+        assert_eq!(
+            settings.webhook_url,
+            Some("https://example.com/webhook".to_string())
+        );
+        assert_eq!(
+            settings.webhook_payload_template,
+            Some("{{.Event}}".to_string())
+        );
+    }
+
+    #[test]
+    fn config_to_settings_maps_none_fields() {
+        let config = make_config_with_settings(ConfigSettings::default());
+        let settings = config_to_settings(&config);
+
+        assert!(settings.log_level.is_none());
+        assert!(settings.log_file_path.is_none());
+        assert!(settings.log_rotation_size_mb.is_none());
+        assert!(settings.log_rotation_count.is_none());
+        assert!(settings.webhook_url.is_none());
+        assert!(settings.webhook_payload_template.is_none());
+    }
+
+    #[test]
+    fn config_settings_serde_roundtrip() {
+        let settings = ConfigSettings {
+            log_level: Some("info".to_string()),
+            log_file_path: Some("/tmp/log".to_string()),
+            log_rotation_size_mb: Some(20),
+            log_rotation_count: Some(5),
+            webhook_url: Some("https://hook.example.com".to_string()),
+            webhook_payload_template: Some("template".to_string()),
+            ..Default::default()
+        };
+        let config = make_config_with_settings(settings);
+        let json = serde_json::to_string(&config).unwrap();
+        let parsed: Config = serde_json::from_str(&json).unwrap();
+
+        assert_eq!(parsed.settings.log_level, Some("info".to_string()));
+        assert_eq!(parsed.settings.log_file_path, Some("/tmp/log".to_string()));
+        assert_eq!(parsed.settings.log_rotation_size_mb, Some(20));
+        assert_eq!(parsed.settings.log_rotation_count, Some(5));
+        assert_eq!(
+            parsed.settings.webhook_url,
+            Some("https://hook.example.com".to_string())
+        );
+        assert_eq!(
+            parsed.settings.webhook_payload_template,
+            Some("template".to_string())
+        );
+    }
+
+    #[test]
+    fn config_settings_serde_camel_case_keys() {
+        let config = make_config_with_settings(ConfigSettings {
+            log_level: Some("warn".to_string()),
+            log_file_path: Some("/var/log".to_string()),
+            log_rotation_size_mb: Some(100),
+            log_rotation_count: Some(3),
+            webhook_url: Some("https://example.com/hook".to_string()),
+            webhook_payload_template: Some("tpl".to_string()),
+            ..Default::default()
+        });
+        let json = serde_json::to_string(&config).unwrap();
+
+        assert!(json.contains("\"logLevel\""));
+        assert!(json.contains("\"logFilePath\""));
+        assert!(json.contains("\"logRotationSizeMb\""));
+        assert!(json.contains("\"logRotationCount\""));
+        assert!(json.contains("\"webhookUrl\""));
+        assert!(json.contains("\"webhookPayloadTemplate\""));
     }
 }
