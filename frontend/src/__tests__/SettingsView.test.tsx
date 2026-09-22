@@ -20,7 +20,8 @@ function mockMatchMedia() {
   })));
 }
 
-const { mockSettings, mockDocks } = vi.hoisted(() => ({
+const { mockSettings, mockDocks, mockTab } = vi.hoisted(() => ({
+  mockTab: { value: 'general' },
   mockSettings: {
     default_proxy: null,
     cache_ttl_days: 7,
@@ -82,7 +83,7 @@ vi.mock('../context/ConfigContext', () => ({
 }));
 
 vi.mock('react-router-dom', () => ({
-  useParams: () => ({ tab: 'general' }),
+  useParams: () => ({ tab: mockTab.value }),
   useNavigate: () => vi.fn(),
   Navigate: () => null,
 }));
@@ -97,6 +98,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
   mockSettings.theme = 'dark';
+  mockTab.value = 'general';
 });
 
 beforeEach(() => {
@@ -292,5 +294,21 @@ describe('SettingsView i18n', () => {
     }
 
     expect(hardcoded).toEqual([]);
+  });
+});
+
+describe('Dock list copy button', () => {
+  it('dock_list_has_copy_button', async () => {
+    mockTab.value = 'docks';
+    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+    await waitFor(() => expect(screen.getByText('navSettings')).toBeInTheDocument());
+
+    await waitFor(() => {
+      expect(screen.getByText('Default')).toBeInTheDocument();
+      expect(screen.getByText('Mirror')).toBeInTheDocument();
+    });
+
+    const copyButtons = screen.getAllByText('copy');
+    expect(copyButtons.length).toBe(2);
   });
 });
