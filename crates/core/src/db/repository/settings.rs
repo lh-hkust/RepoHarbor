@@ -235,6 +235,108 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn batch_set_invalid_item_rolls_back_all() {
+        let db = setup_test_db().await;
+
+        db.execute_unprepared(
+            "CREATE TRIGGER fail_on_trigger_key_insert BEFORE INSERT ON settings
+             WHEN NEW.key = 'trigger_fail'
+             BEGIN
+                 SELECT RAISE(ABORT, 'triggered failure');
+             END",
+        )
+        .await
+        .unwrap();
+
+        db.execute_unprepared(
+            "CREATE TRIGGER fail_on_trigger_key_update BEFORE UPDATE ON settings
+             WHEN NEW.key = 'trigger_fail'
+             BEGIN
+                 SELECT RAISE(ABORT, 'triggered failure');
+             END",
+        )
+        .await
+        .unwrap();
+
+        let repo = SettingsRepo::new(db);
+
+        repo.set("pre_existing", "original").await.unwrap();
+
+        let items = vec![
+            ("key1".to_string(), "value1".to_string()),
+            ("key2".to_string(), "value2".to_string()),
+            ("trigger_fail".to_string(), "should_fail".to_string()),
+            ("key4".to_string(), "value4".to_string()),
+            ("key5".to_string(), "value5".to_string()),
+        ];
+        let result = repo.batch_set(&items).await;
+
+        assert!(
+            result.is_err(),
+            "batch_set should fail when 3rd item is invalid"
+        );
+
+        assert_eq!(
+            repo.get("key1").await.unwrap(),
+            None,
+            "key1 should not be persisted"
+        );
+        assert_eq!(
+            repo.get("key2").await.unwrap(),
+            None,
+            "key2 should not be persisted"
+        );
+        assert_eq!(
+            repo.get("trigger_fail").await.unwrap(),
+            None,
+            "trigger_fail should not be persisted"
+        );
+        assert_eq!(
+            repo.get("key4").await.unwrap(),
+            None,
+            "key4 should not be persisted"
+        );
+        assert_eq!(
+            repo.get("key5").await.unwrap(),
+            None,
+            "key5 should not be persisted"
+        );
+
+        assert_eq!(
+            repo.get("pre_existing").await.unwrap(),
+            Some("original".to_string()),
+            "pre_existing value should remain unchanged after rollback"
+        );
+
+        let all = repo.get_all().await.unwrap();
+        assert!(
+            !all.contains_key("key1"),
+            "key1 should not be in database after rollback"
+        );
+        assert!(
+            !all.contains_key("key2"),
+            "key2 should not be in database after rollback"
+        );
+        assert!(
+            !all.contains_key("trigger_fail"),
+            "trigger_fail should not be in database after rollback"
+        );
+        assert!(
+            !all.contains_key("key4"),
+            "key4 should not be in database after rollback"
+        );
+        assert!(
+            !all.contains_key("key5"),
+            "key5 should not be in database after rollback"
+        );
+        assert_eq!(
+            all.get("pre_existing"),
+            Some(&"original".to_string()),
+            "pre_existing value should remain unchanged after rollback"
+        );
+    }
+
+    #[tokio::test]
     async fn batch_set_empty_returns_ok() {
         let db = setup_test_db().await;
         let repo = SettingsRepo::new(db);
