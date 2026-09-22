@@ -84,28 +84,6 @@ function applyCustomThemeColors(colors: CustomColors) {
   root.style.setProperty('--custom-primary', colors.primary);
   root.style.setProperty('--custom-secondary', colors.secondary);
   root.style.setProperty('--custom-background', colors.background);
-
-  let styleEl = document.getElementById('custom-theme-override');
-  if (!styleEl) {
-    styleEl = document.createElement('style');
-    styleEl.id = 'custom-theme-override';
-    document.head.appendChild(styleEl);
-  }
-  styleEl.textContent = `
-    .MuiButton-containedPrimary { background-color: ${colors.primary} !important; }
-    .MuiButton-outlinedPrimary { border-color: ${colors.primary} !important; color: ${colors.primary} !important; }
-    .MuiButton-textPrimary { color: ${colors.primary} !important; }
-    .MuiChip-colorPrimary { background-color: ${colors.primary} !important; }
-    .MuiSwitch-colorPrimary.Mui-checked { color: ${colors.primary} !important; }
-    .MuiSwitch-colorPrimary.Mui-checked .MuiSwitch-thumb { background-color: ${colors.primary} !important; }
-    .MuiSwitch-colorPrimary.Mui-checked + .MuiSwitch-track { background-color: ${colors.primary} !important; }
-    .MuiOutlinedInput-root.Mui-focused .MuiOutlinedInput-notchedOutline { border-color: ${colors.primary} !important; box-shadow: 0 0 0 3px ${colors.primary}22 !important; }
-    .MuiLinearProgress-barColorPrimary { background-color: ${colors.primary} !important; }
-    .MuiTabs-indicator { background-color: ${colors.primary} !important; }
-    .MuiListItemButton-root.Mui-selected { color: ${colors.primary} !important; }
-    .MuiListItemButton-root.Mui-selected .MuiListItemIcon-root { color: ${colors.primary} !important; }
-    body { background-color: ${colors.background} !important; }
-  `;
 }
 
 function removeCustomThemeColors() {
@@ -114,10 +92,6 @@ function removeCustomThemeColors() {
   root.style.removeProperty('--custom-primary');
   root.style.removeProperty('--custom-secondary');
   root.style.removeProperty('--custom-background');
-  const styleEl = document.getElementById('custom-theme-override');
-  if (styleEl) {
-    styleEl.textContent = '';
-  }
 }
 
 function detectSystemLang(): 'en' | 'zh' {

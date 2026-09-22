@@ -1,4 +1,4 @@
-import { createTheme, alpha } from '@mui/material/styles';
+import { createTheme } from '@mui/material/styles';
 import type { Theme } from '@mui/material/styles';
 import '@fontsource/inter/400.css';
 import '@fontsource/inter/500.css';
@@ -168,6 +168,7 @@ export function createAppTheme(colorMode: ColorMode, fontSize: FontSize): Theme 
           html: { height: '100%', fontSize: rootFontSize },
           body: {
             height: '100%',
+            backgroundColor: `var(--custom-background, ${isDark ? '#08090a' : '#ffffff'})`,
             WebkitFontSmoothing: 'antialiased',
             MozOsxFontSmoothing: 'grayscale',
           },
@@ -201,6 +202,27 @@ export function createAppTheme(colorMode: ColorMode, fontSize: FontSize): Theme 
           },
           outlined: {
             border: `1px solid ${isDark ? '#333338' : '#d4d4d8'}`,
+          },
+          containedPrimary: {
+            backgroundColor: `var(--custom-primary, ${ACCENT})`,
+            '&:hover': {
+              backgroundColor: `var(--custom-primary, ${ACCENT})`,
+              filter: 'brightness(1.1)',
+            },
+          },
+          outlinedPrimary: {
+            borderColor: `var(--custom-primary, ${ACCENT})`,
+            color: `var(--custom-primary, ${ACCENT})`,
+            '&:hover': {
+              borderColor: `var(--custom-primary, ${ACCENT})`,
+              backgroundColor: isDark ? 'rgba(94, 106, 210, 0.12)' : 'rgba(94, 106, 210, 0.08)',
+            },
+          },
+          textPrimary: {
+            color: `var(--custom-primary, ${ACCENT})`,
+            '&:hover': {
+              backgroundColor: isDark ? 'rgba(94, 106, 210, 0.12)' : 'rgba(94, 106, 210, 0.08)',
+            },
           },
         },
       },
@@ -236,9 +258,9 @@ export function createAppTheme(colorMode: ColorMode, fontSize: FontSize): Theme 
               borderColor: isDark ? '#333338' : '#d4d4d8',
             },
             '&.Mui-focused .MuiOutlinedInput-notchedOutline': {
-              borderColor: ACCENT,
+              borderColor: `var(--custom-primary, ${ACCENT})`,
               borderWidth: 1,
-              boxShadow: `0 0 0 3px ${alpha(ACCENT, isDark ? 0.12 : 0.08)}`,
+              boxShadow: `0 0 0 3px color-mix(in srgb, var(--custom-primary, ${ACCENT}) ${isDark ? 12 : 8}%, transparent)`,
             },
           },
         },
@@ -251,6 +273,9 @@ export function createAppTheme(colorMode: ColorMode, fontSize: FontSize): Theme 
             fontWeight: 500,
             height: 'auto',
             padding: '2px 8px',
+          },
+          colorPrimary: {
+            backgroundColor: `var(--custom-primary, ${ACCENT})`,
           },
         },
       },
@@ -269,7 +294,10 @@ export function createAppTheme(colorMode: ColorMode, fontSize: FontSize): Theme 
               backgroundColor: isDark
                 ? 'rgba(94, 106, 210, 0.12)'
                 : 'rgba(94, 106, 210, 0.08)',
-              color: isDark ? ACCENT_TEXT_DARK : ACCENT_TEXT_LIGHT,
+              color: `var(--custom-primary, ${isDark ? ACCENT_TEXT_DARK : ACCENT_TEXT_LIGHT})`,
+              '& .MuiListItemIcon-root': {
+                color: `var(--custom-primary, ${isDark ? ACCENT_TEXT_DARK : ACCENT_TEXT_LIGHT})`,
+              },
             },
           },
         },
@@ -328,6 +356,31 @@ export function createAppTheme(colorMode: ColorMode, fontSize: FontSize): Theme 
       MuiLinearProgress: {
         styleOverrides: {
           root: { borderRadius: 99, height: 3 },
+          barColorPrimary: {
+            backgroundColor: `var(--custom-primary, ${ACCENT})`,
+          },
+        },
+      },
+      MuiSwitch: {
+        styleOverrides: {
+          colorPrimary: {
+            '&.Mui-checked': {
+              color: `var(--custom-primary, ${ACCENT})`,
+              '& + .MuiSwitch-track': {
+                backgroundColor: `var(--custom-primary, ${ACCENT})`,
+              },
+              '& .MuiSwitch-thumb': {
+                backgroundColor: `var(--custom-primary, ${ACCENT})`,
+              },
+            },
+          },
+        },
+      },
+      MuiTabs: {
+        styleOverrides: {
+          indicator: {
+            backgroundColor: `var(--custom-primary, ${ACCENT})`,
+          },
         },
       },
     },

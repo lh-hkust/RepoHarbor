@@ -3,6 +3,9 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithTheme } from '../test-utils';
 import { createAppTheme } from '../theme/index';
+import { readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 function mockMatchMedia() {
   vi.stubGlobal('matchMedia', vi.fn().mockImplementation((query: string) => ({
@@ -98,6 +101,17 @@ afterEach(() => {
 
 beforeEach(() => {
   mockMatchMedia();
+});
+
+describe('ConfigContext !important removal', () => {
+  it('config_context_has_no_important_declarations', () => {
+    const __filename = fileURLToPath(import.meta.url);
+    const __dirname = dirname(__filename);
+    const configContextPath = join(__dirname, '..', 'context', 'ConfigContext.tsx');
+    const source = readFileSync(configContextPath, 'utf-8');
+    const matches = source.match(/!important/g);
+    expect(matches).toBeNull();
+  });
 });
 
 describe('SettingsView', () => {
