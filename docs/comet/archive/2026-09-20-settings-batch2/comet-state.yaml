@@ -1,9 +1,9 @@
 schema: comet.native.v4
 name: settings-batch2
 language: zh-CN
-phase: verify
-status: await-user
-state_version: 8
+phase: archive
+status: done
+state_version: 11
 brief: brief.md
 shape_confirmation_hash: f2097ea5827357f2e4a7b70f8e67ff86dd421ffa935b95a13693670d025dedaa
 spec_changes: []
@@ -11,9 +11,9 @@ workspace:
   isolation: worktree
   change_branch: comet/settings-batch2
   target_branch: comet/settings-optimization
-  finish: null
+  finish: merge
 loop:
-  stage: await-user
+  stage: done
   goal_cycle: 2
   iteration: 1
   attempt: 1
@@ -22,7 +22,7 @@ loop:
   no_progress_count: 0
   execution_failure_count: 0
   previous_unresolved_ids: []
-  next_action: confirm-skill-coordinated-pass
+  next_action: null
 acceptance:
   - id: A1
     source: brief.md
@@ -439,14 +439,7 @@ builder_handoff:
   known_limits_truncated: false
   review: null
   submitted_at: 2026-09-20T07:18:07.221Z
-blockers:
-  - owner: user
-    reason:
-      text: The generic Skill bridge cannot prove an independent Verifier execution;
-        user confirmation is required before Archive.
-      truncated: false
-    acceptance_ids: []
-    resolution_action: await-user
+blockers: []
 verification:
   candidate_id: bdf54d80-9cbd-4d5e-842a-1e4112f39f17
   identity_provider: skill-coordinated
@@ -516,5 +509,5 @@ history_overflow:
     recovery: 0
 verification_result: pass
 verification_report: verification.md
-archived: false
+archived: true
 created_at: 2026-09-20T04:59:42.242Z
