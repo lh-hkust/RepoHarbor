@@ -5,7 +5,7 @@ use axum::http::header;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use repoharbor_core::config::{
-    parse_config_json, Config, ConfigError, ConfigLlm, ConfigSettings, GroupPresence, MergeMode,
+    parse_config_auto, Config, ConfigError, ConfigLlm, ConfigSettings, GroupPresence, MergeMode,
 };
 use repoharbor_core::models::Settings;
 use sea_orm::TransactionTrait;
@@ -33,7 +33,7 @@ pub async fn import_config(
     Query(_query): Query<ImportQuery>,
     Json(body): Json<ImportBody>,
 ) -> Result<Json<ConfigPreviewResult>, ApiError> {
-    let new_config = parse_config_json(&body.json, &state.gitlab_instances).map_err(|e| {
+    let new_config = parse_config_auto(&body.json, &state.gitlab_instances).map_err(|e| {
         tracing::error!(error = %e, "config: parse error during import preview");
         match e {
             ConfigError::InvalidVersion(v) => {
@@ -58,13 +58,21 @@ pub async fn import_config_apply(
     Query(query): Query<ImportQuery>,
     Json(body): Json<ImportBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let value: serde_json::Value = serde_json::from_str(&body.json).map_err(|e| {
-        tracing::error!(error = %e, "config: json parse error during import");
-        ApiError::BadRequest("Configuration file format is invalid".to_string())
-    })?;
+    let value: serde_json::Value = match serde_json::from_str(&body.json) {
+        Ok(v) => v,
+        Err(_) => match toml::from_str::<toml::Value>(&body.json) {
+            Ok(tv) => serde_json::to_value(&tv).unwrap_or(serde_json::Value::Null),
+            Err(e) => {
+                tracing::error!(error = %e, "config: parse error during import");
+                return Err(ApiError::BadRequest(
+                    "Configuration file format is invalid".to_string(),
+                ));
+            }
+        },
+    };
     let presence = GroupPresence::detect(&value);
 
-    let config = parse_config_json(&body.json, &state.gitlab_instances).map_err(|e| {
+    let config = parse_config_auto(&body.json, &state.gitlab_instances).map_err(|e| {
         tracing::error!(error = %e, "config: parse error during import");
         match e {
             ConfigError::InvalidVersion(v) => {
@@ -220,7 +228,7 @@ pub async fn preview_config(
     State(state): State<Arc<AppState>>,
     Json(body): Json<ImportBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let incoming = parse_config_json(&body.json, &state.gitlab_instances).map_err(|e| {
+    let incoming = parse_config_auto(&body.json, &state.gitlab_instances).map_err(|e| {
         tracing::error!(error = %e, "config: parse error during preview");
         match e {
             ConfigError::InvalidVersion(v) => {
