@@ -441,10 +441,12 @@ pub async fn update_settings(
     }
     match body.webhook_url {
         Some(Some(v)) => {
-            crate::webhook::validate_webhook_url(&v).map_err(|e| ApiError::BadRequestField {
-                field: "webhook_url".to_string(),
-                reason: format!("Invalid webhook URL: {}", e),
-            })?;
+            repoharbor_core::config::validate_webhook_url(&v)
+                .await
+                .map_err(|e| ApiError::BadRequestField {
+                    field: "webhook_url".to_string(),
+                    reason: e.to_string(),
+                })?;
             if let Err(e) = keyring::store_credential("webhook_url", &v) {
                 tracing::warn!(
                     "Failed to store webhook_url in keyring: {}, falling back to database",

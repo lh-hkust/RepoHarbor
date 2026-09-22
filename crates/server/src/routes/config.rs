@@ -42,6 +42,9 @@ pub async fn import_config(
             ConfigError::Validation(_) | ConfigError::Json(_) => {
                 ApiError::BadRequest("Configuration file format is invalid".to_string())
             }
+            ConfigError::Ssrf(_) => {
+                ApiError::BadRequest("Configuration file format is invalid".to_string())
+            }
         }
     })?;
     validate_config_settings(&new_config)?;
@@ -68,6 +71,9 @@ pub async fn import_config_apply(
                 ApiError::BadRequest(format!("Unsupported schemaVersion: {}", v))
             }
             ConfigError::Validation(_) | ConfigError::Json(_) => {
+                ApiError::BadRequest("Configuration file format is invalid".to_string())
+            }
+            ConfigError::Ssrf(_) => {
                 ApiError::BadRequest("Configuration file format is invalid".to_string())
             }
         }
@@ -204,6 +210,9 @@ pub async fn preview_config(
                 ApiError::BadRequest(format!("Unsupported schemaVersion: {}", v))
             }
             ConfigError::Validation(_) | ConfigError::Json(_) => {
+                ApiError::BadRequest("Configuration file format is invalid".to_string())
+            }
+            ConfigError::Ssrf(_) => {
                 ApiError::BadRequest("Configuration file format is invalid".to_string())
             }
         }
