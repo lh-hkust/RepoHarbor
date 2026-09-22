@@ -224,6 +224,24 @@ impl ConfigRepo {
         if let Some(v) = config.settings.scheduler_interval_secs {
             settings_to_upsert.push(("scheduler_interval_secs".to_string(), v.to_string()));
         }
+        if let Some(ref v) = config.settings.log_level {
+            settings_to_upsert.push(("log_level".to_string(), v.clone()));
+        }
+        if let Some(ref v) = config.settings.log_file_path {
+            settings_to_upsert.push(("log_file_path".to_string(), v.clone()));
+        }
+        if let Some(v) = config.settings.log_rotation_size_mb {
+            settings_to_upsert.push(("log_rotation_size_mb".to_string(), v.to_string()));
+        }
+        if let Some(v) = config.settings.log_rotation_count {
+            settings_to_upsert.push(("log_rotation_count".to_string(), v.to_string()));
+        }
+        if let Some(ref v) = config.settings.webhook_url {
+            settings_to_upsert.push(("webhook_url".to_string(), v.clone()));
+        }
+        if let Some(ref v) = config.settings.webhook_payload_template {
+            settings_to_upsert.push(("webhook_payload_template".to_string(), v.clone()));
+        }
         if let Some(ref v) = config.llm.api_key {
             settings_to_upsert.push(("llm_api_key".to_string(), v.clone()));
         }
@@ -450,6 +468,16 @@ impl ConfigRepository for ConfigRepo {
                 scheduler_interval_secs: settings_map
                     .get("scheduler_interval_secs")
                     .and_then(|v| v.parse().ok()),
+                log_level: settings_map.get("log_level").cloned(),
+                log_file_path: settings_map.get("log_file_path").cloned(),
+                log_rotation_size_mb: settings_map
+                    .get("log_rotation_size_mb")
+                    .and_then(|v| v.parse().ok()),
+                log_rotation_count: settings_map
+                    .get("log_rotation_count")
+                    .and_then(|v| v.parse().ok()),
+                webhook_url: settings_map.get("webhook_url").cloned(),
+                webhook_payload_template: settings_map.get("webhook_payload_template").cloned(),
             },
             root_directories: root_dirs,
             folder_groups,
