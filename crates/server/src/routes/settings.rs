@@ -83,7 +83,7 @@ pub async fn get_settings(
         wizard_completed: s.wizard_completed,
         scheduled_checksum_action: s.scheduled_checksum_action,
         listen_port: s.listen_port,
-        auto_start: crate::autostart::is_autostart_enabled(),
+        auto_start: state.autostart_manager.is_enabled().await,
         api_quota_threshold: s.api_quota_threshold,
         disk_space_threshold_gb: s.disk_space_threshold_gb,
         default_landing_page: s.default_landing_page,
@@ -348,7 +348,6 @@ pub async fn update_settings(
     }
     let mut autostart_enable: Option<bool> = None;
     if let Some(v) = body.auto_start {
-        batch.push(("auto_start".to_string(), v.to_string()));
         autostart_enable = Some(v);
     }
     if let Some(v) = body.api_quota_threshold {
@@ -433,19 +432,38 @@ pub async fn update_settings(
         batch.push(("webhook_payload_template".to_string(), v));
     }
 
-    if !batch.is_empty() {
-        state.settings_repo.batch_set(&batch).await?;
-    }
-
     if let Some(v) = autostart_enable {
         if v {
             let exe = std::env::current_exe()
                 .map_err(|e| ApiError::Internal(format!("Cannot determine exe path: {}", e)))?;
-            crate::autostart::enable_autostart(&exe.to_string_lossy())
+            state
+                .autostart_manager
+                .enable(&exe.to_string_lossy())
+                .await
                 .map_err(|e| ApiError::Internal(format!("Failed to enable autostart: {}", e)))?;
         } else {
-            crate::autostart::disable_autostart()
+            state
+                .autostart_manager
+                .disable()
+                .await
                 .map_err(|e| ApiError::Internal(format!("Failed to disable autostart: {}", e)))?;
+        }
+        batch.push(("auto_start".to_string(), v.to_string()));
+    }
+
+    if !batch.is_empty() {
+        if let Err(e) = state.settings_repo.batch_set(&batch).await {
+            if let Some(v) = autostart_enable {
+                if v {
+                    if let Err(rollback_err) = state.autostart_manager.disable().await {
+                        tracing::error!(
+                            error = %rollback_err,
+                            "settings: failed to rollback autostart after DB write failure"
+                        );
+                    }
+                }
+            }
+            return Err(ApiError::from(e));
         }
     }
 
