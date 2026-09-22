@@ -593,3 +593,66 @@ async fn auto_start_registry_failure_no_db_write() {
         "enable should have been attempted"
     );
 }
+
+#[tokio::test]
+async fn import_format_error_returns_friendly_message() {
+    let state = common::setup_test_state_with_data().await;
+    let app = routes::create_router(state);
+
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/config/import/apply")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({ "json": "{not valid json}" }).to_string(),
+        ))
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let msg = json["error"].as_str().unwrap();
+    assert_eq!(
+        msg, "Configuration file format is invalid",
+        "should return friendly message, not raw JSON parse error"
+    );
+}
+
+#[tokio::test]
+async fn import_validation_error_returns_friendly_message() {
+    let state = common::setup_test_state_with_data().await;
+    let app = routes::create_router(state);
+
+    let config_json = serde_json::json!({
+        "schemaVersion": 99,
+        "settings": {},
+        "rootDirectories": [],
+        "folderGroups": [],
+        "items": [],
+        "llm": {}
+    });
+
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/config/import/apply")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({ "json": config_json.to_string() }).to_string(),
+        ))
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let msg = json["error"].as_str().unwrap();
+    assert!(
+        msg.contains("Unsupported schemaVersion"),
+        "unsupported version should still return the version-specific message"
+    );
+}
