@@ -151,17 +151,34 @@ pub async fn export_config(
         Some(groups) if !groups.is_empty() => filter_config_by_groups(config, groups),
         _ => config,
     };
+    let date = chrono::Utc::now().format("%Y%m%d").to_string();
     match query.format.as_str() {
         "toml" => {
             let toml_str = toml::to_string(&config)
                 .map_err(|e| ApiError::Internal(format!("TOML serialization error: {e}")))?;
+            let filename = format!("repoharbor-config-{}.toml", date);
             Ok((
-                [(header::CONTENT_TYPE, "application/toml; charset=utf-8")],
+                [
+                    (header::CONTENT_TYPE, "application/toml; charset=utf-8"),
+                    (
+                        header::CONTENT_DISPOSITION,
+                        format!("attachment; filename=\"{}\"", filename).as_str(),
+                    ),
+                ],
                 toml_str,
             )
                 .into_response())
         }
-        _ => Ok(Json(config).into_response()),
+        _ => {
+            let filename = format!("repoharbor-config-{}.json", date);
+            let mut resp = Json(config).into_response();
+            resp.headers_mut().insert(
+                header::CONTENT_DISPOSITION,
+                header::HeaderValue::from_str(&format!("attachment; filename=\"{}\"", filename))
+                    .unwrap(),
+            );
+            Ok(resp)
+        }
     }
 }
 

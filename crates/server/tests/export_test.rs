@@ -198,3 +198,72 @@ async fn export_without_include_groups_includes_all() {
     );
     assert!(config.get("llm").is_some(), "llm should be present");
 }
+
+#[tokio::test]
+async fn export_response_has_content_disposition() {
+    let state = common::setup_test_state_with_data().await;
+    let app = routes::create_router(state.clone());
+
+    let req = Request::builder()
+        .method("GET")
+        .uri("/api/config/export")
+        .body(Body::empty())
+        .unwrap();
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let cd = resp
+        .headers()
+        .get("content-disposition")
+        .expect("Content-Disposition header missing");
+    let cd_str = cd.to_str().unwrap();
+    assert!(
+        cd_str.starts_with("attachment"),
+        "Content-Disposition should start with 'attachment', got: {}",
+        cd_str
+    );
+    assert!(
+        cd_str.contains("filename="),
+        "Content-Disposition should contain filename, got: {}",
+        cd_str
+    );
+}
+
+#[tokio::test]
+async fn export_filename_includes_date() {
+    let state = common::setup_test_state_with_data().await;
+    let app = routes::create_router(state.clone());
+
+    let req = Request::builder()
+        .method("GET")
+        .uri("/api/config/export?format=toml")
+        .body(Body::empty())
+        .unwrap();
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let cd = resp
+        .headers()
+        .get("content-disposition")
+        .expect("Content-Disposition header missing");
+    let cd_str = cd.to_str().unwrap();
+    assert!(
+        cd_str.contains("repoharbor-config-"),
+        "filename should contain 'repoharbor-config-', got: {}",
+        cd_str
+    );
+    assert!(
+        cd_str.ends_with(".toml\""),
+        "filename should end with .toml\", got: {}",
+        cd_str
+    );
+
+    let date_pattern = "repoharbor-config-";
+    let start = cd_str.find(date_pattern).unwrap() + date_pattern.len();
+    let date_part = &cd_str[start..start + 8];
+    assert!(
+        date_part.chars().all(|c| c.is_ascii_digit()),
+        "date part should be 8 digits, got: {}",
+        date_part
+    );
+}
