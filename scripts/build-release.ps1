@@ -132,11 +132,9 @@ if ($SkipBuild) {
 
     Push-Location "$root/frontend"
     try {
-        if (-not (Test-Path "node_modules")) {
-            Write-Host "  Installing npm dependencies..."
-            npm ci --silent
-            if ($LASTEXITCODE -ne 0) { throw "npm install failed" }
-        }
+        Write-Host "  Installing npm dependencies (clean)..."
+        npm ci --silent
+        if ($LASTEXITCODE -ne 0) { throw "npm ci failed" }
         Write-Host "  Building frontend (tsc + vite)..."
         npm run build
         if ($LASTEXITCODE -ne 0) { throw "npm run build failed" }
