@@ -933,7 +933,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         </Tabs>
       </Box>
 
-      <Box sx={{ p: 3, maxWidth: 900, mx: 'auto' }}>
+      <Box sx={{ p: 3, maxWidth: 800, mx: 'auto' }}>
         <TabPanel value={currentTab} index="general">
           <Card>
             <CardContent>
