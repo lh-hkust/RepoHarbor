@@ -92,7 +92,15 @@ pub async fn import_config_apply(
     let all = state.settings_repo.get_all().await?;
     {
         let mut settings = state.settings.write().unwrap_or_else(|e| e.into_inner());
-        *settings = Settings::from_map(&all).map_err(|e| ApiError::Internal(format!("{e:?}")))?;
+        *settings = Settings::from_map(&all).map_err(|e| match e {
+            repoharbor_core::error::SyncException::SettingsParse { field, message } => {
+                ApiError::BadRequestField {
+                    field,
+                    reason: message,
+                }
+            }
+            other => ApiError::Internal(format!("Settings parse error: {other:?}")),
+        })?;
     }
 
     Ok(Json(serde_json::json!({
