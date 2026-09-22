@@ -9,7 +9,6 @@ import TuneOutlined from '@mui/icons-material/TuneOutlined';
 import FolderOutlined from '@mui/icons-material/FolderOutlined';
 import SyncOutlined from '@mui/icons-material/SyncOutlined';
 import SettingsOutlined from '@mui/icons-material/SettingsOutlined';
-import ContentCopyOutlined from '@mui/icons-material/ContentCopyOutlined';
 import { useConfig } from '../context/ConfigContext';
 import { useColorMode } from '../context/ColorModeContext';
 import type { FontSize } from '../theme/index';
@@ -18,6 +17,7 @@ import type { Settings, Dock, DockEditPreview, LogCleanupFilter, PlatformQuota, 
 import { FolderPickerModal } from './FolderPickerModal';
 import { DockDeleteConfirmModal } from './DockDeleteConfirmModal';
 import { DockEditPreviewModal } from './DockEditPreviewModal';
+import { SortableDockList } from './SortableDockList';
 import { PageHeader } from './shared/PageHeader';
 import { FormField } from './shared/FormField';
 import { EmptyState } from './shared/EmptyState';
@@ -1338,64 +1338,33 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
           <Card>
             <CardContent>
           <Box>
-            {docks.map(dock => (
-              <Box key={dock.id} sx={{ display: 'flex', flexDirection: 'column', gap: 1, py: 1, borderBottom: 1, borderColor: 'divider' }}>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                  <Box sx={{ flex: 1 }}>
-                    <Tooltip title={t('storageRoot')}>
-                      <Typography variant="h5">{dock.name}</Typography>
-                    </Tooltip>
-                    <Typography variant="body2" color="text.secondary">{dock.root_path}</Typography>
-                    <Typography variant="body2" color="text.secondary">{dock.naming_strategy}</Typography>
-                  </Box>
-                  <Switch title={dock.scheduler_enabled ? t('dockSchedulerEnabled') : t('dockSchedulerDisabled')} checked={dock.scheduler_enabled} size="small" onChange={async () => {
-                    try {
-                      await api.updateDock(dock.id, { scheduler_enabled: !dock.scheduler_enabled });
-                      await refresh();
-                      onToast({ message: t('dockSchedulerUpdated'), type: 'success' });
-                    } catch (e) {
-                      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
-                      await refresh();
-                    }
-                  }} />
-                  <Box sx={{ display: 'flex', gap: 0.5 }}>
-                    <Tooltip title={t('copy')}>
-                      <span>
-                        <Button size="small" startIcon={<ContentCopyOutlined sx={{ fontSize: 18 }} />} onClick={() => {
-                          const config = JSON.stringify({ name: dock.name, path: dock.root_path, strategy: dock.naming_strategy }, null, 2);
-                          navigator.clipboard.writeText(config).then(() => {
-                            onToast({ message: t('copiedToClipboard'), type: 'success' });
-                          }).catch(() => {
-                            onToast({ message: t('copyFailed'), type: 'error' });
-                          });
-                        }}>{t('copy')}</Button>
-                      </span>
-                    </Tooltip>
-                    <Button size="small" onClick={() => handleEditDock(dock)}>{t('edit')}</Button>
-                    <Button size="small" variant="contained" color="error" onClick={() => setDeleteDockId(dock.id)}>{t('delete')}</Button>
-                  </Box>
-                </Box>
-                {pathOverlaps.get(dock.id)?.map(overlap => (
-                  <Alert key={overlap.dockId} severity={overlap.relation === 'same_path' ? 'info' : 'warning'} sx={{ py: 0.5 }}>
-                    {overlap.relation === 'same_path'
-                      ? t('dockSamePathInfo').replace('{a}', dock.name).replace('{b}', overlap.dockName)
-                      : t('pathOverlapDetail')
-                          .replace('{otherDock}', overlap.dockName)
-                          .replace('{otherPath}', overlap.dockPath)
-                          .replace('{relation}', overlap.relation === 'parent' ? t('pathOverlapRelationParent') : t('pathOverlapRelationChild'))}
-                    {overlap.relation === 'same_path' && (
-                      <Box sx={{ mt: 0.5 }}>
-                        <Typography variant="caption" sx={{ fontWeight: 600 }}>{t('dockNamingStrategyCompare')}:</Typography>
-                        <Box component="span" sx={{ ml: 1 }}>
-                          <code>{dock.naming_strategy}</code> vs <code>{overlap.namingStrategy}</code>
-                        </Box>
-                        <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{t('dockSamePathHint')}</Typography>
-                      </Box>
-                    )}
-                  </Alert>
-                ))}
-              </Box>
-            ))}
+            <SortableDockList
+              docks={docks}
+              onEdit={(dock) => handleEditDock(dock)}
+              onDelete={(id) => setDeleteDockId(id)}
+              onToggleScheduler={async (dock) => {
+                try {
+                  await api.updateDock(dock.id, { scheduler_enabled: !dock.scheduler_enabled });
+                  await refresh();
+                  onToast({ message: t('dockSchedulerUpdated'), type: 'success' });
+                } catch (e) {
+                  onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+                  await refresh();
+                }
+              }}
+              onCopy={(dock) => {
+                const config = JSON.stringify({ name: dock.name, path: dock.root_path, strategy: dock.naming_strategy }, null, 2);
+                navigator.clipboard.writeText(config).then(() => {
+                  onToast({ message: t('copiedToClipboard'), type: 'success' });
+                }).catch(() => {
+                  onToast({ message: t('copyFailed'), type: 'error' });
+                });
+              }}
+              pathOverlaps={pathOverlaps}
+              t={t as (key: string) => string}
+              onToast={onToast}
+              refresh={refresh}
+            />
             {docks.length === 0 && (
               <EmptyState
                 title={t('noDocks')}

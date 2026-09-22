@@ -113,6 +113,7 @@ pub fn create_router(state: Arc<AppState>) -> Router {
                 .delete(docks::delete_dock),
         )
         .route("/api/docks/:id/overlaps", get(docks::get_dock_overlaps))
+        .route("/api/docks/reorder", put(docks::reorder_docks))
         .route(
             "/api/docks/:id/deletion-preview",
             get(docks::dock_deletion_preview),

@@ -746,6 +746,7 @@ mod tests {
             path_files_count: Set(None),
             group_name: Set(None),
             migration_state: Set("none".to_string()),
+            sort_order: Set(None),
             created_at: Set(now),
         };
         crate::db::entity::dock::Entity::insert(active)
