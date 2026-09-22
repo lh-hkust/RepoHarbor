@@ -189,6 +189,45 @@ pub struct ConfigLlm {
     pub api_format: Option<String>,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MergeMode {
+    #[default]
+    Full,
+    Incremental,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct GroupPresence {
+    pub root_directories: bool,
+    pub folder_groups: bool,
+    pub items: bool,
+    pub settings: bool,
+    pub llm: bool,
+}
+
+impl GroupPresence {
+    pub fn all_true() -> Self {
+        Self {
+            root_directories: true,
+            folder_groups: true,
+            items: true,
+            settings: true,
+            llm: true,
+        }
+    }
+
+    pub fn detect(value: &serde_json::Value) -> Self {
+        Self {
+            root_directories: value.get("rootDirectories").is_some(),
+            folder_groups: value.get("folderGroups").is_some(),
+            items: value.get("items").is_some(),
+            settings: value.get("settings").is_some(),
+            llm: value.get("llm").is_some(),
+        }
+    }
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
     #[error("invalid schemaVersion: {0}, only v3 and v4 are supported")]
