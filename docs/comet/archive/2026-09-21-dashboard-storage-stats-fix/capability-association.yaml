@@ -1,0 +1,103 @@
+schema: comet.capability-association.v1
+status: suggested
+workflow: native
+capability: sync-item-sidebar-view
+current_spec: docs/comet/specs/sync-item-sidebar-view/spec.md
+current_hash: 1d7d4a90f1d1790e1661faedd1996b2e5440e641ce4ffdd83621795e66dae889
+confidence: high
+query: "Track 3: 前端存储统计页修复（StorageStatsView.tsx）-
+  紧急修复P0、导航链路修复P1、反馈与错误处理P1、信息架构与布局P1-P2、交互能力P2"
+reason: 当前总 Spec 已命中，并找到 1 个历史来源；已核对当前能力文件，匹配 4 个查询词（high）
+historical_sources:
+  - docs/comet/archive/2026-09-18-sync-item-sidebar-entry/specs/sync-item-sidebar-view/spec.md
+evidence:
+  - source: docs/comet/specs/sync-item-sidebar-view/spec.md
+    kind: native-spec
+    title: 同步项侧边栏视图
+    snippet: "# 同步项侧边栏视图\r
+
+      \r
+
+      ## 概述\r
+
+      \r
+
+      将同步项管理从仓库抽屉中独立出来，成为侧边栏的顶级导航入口。用户可以通过侧边栏直接访问同步项管理视图，查看和管理所有仓库的所有同步项，无需先选择仓\
+      库再打开抽屉。仓库抽屉中的\"同步项\"Tab 保留不变。\r
+
+      \r
+
+      ## 架构决策：提取 useSyncItemOperations Hook\r
+
+      \r
+
+      ### 动机\r
+
+      \r
+
+      `SyncItemListView` 是纯展示组件（21 个 props，所有业务逻辑通过 props 传入）。实际业务逻辑（~400 行）位于
+      `RepositoryView.tsx:337-562`：\r
+
+      \r
+
+      - `handleSync` — SSE 订阅 + preview→execute 链 + release sync + checksum
+      mismatch\r
+
+      - `handleCancel` — EventSource 清理 + task ID 查找\r
+
+      - `handleDeleteSyncItem` — 删除 + 刷新\r
+
+      - `handleMoveItem` — dock 目标选择 + 移动模式\r
+
+      - `handleChecksumAction` — checksum 冲突解决流程\r
+
+      - `handleReleasePreviewConfirm/Cancel` — release 预览模态框流程\r
+
+      \r
+
+      关联状态：`tas"
+  - source: docs/comet/archive/2026-09-18-sync-item-sidebar-entry/specs/sync-item-sidebar-view/spec.md
+    kind: native-archive
+    title: 同步项侧边栏视图
+    snippet: "# 同步项侧边栏视图\r
+
+      \r
+
+      ## 概述\r
+
+      \r
+
+      将同步项管理从仓库抽屉中独立出来，成为侧边栏的顶级导航入口。用户可以通过侧边栏直接访问同步项管理视图，查看和管理所有仓库的所有同步项，无需先选择仓\
+      库再打开抽屉。仓库抽屉中的\"同步项\"Tab 保留不变。\r
+
+      \r
+
+      ## 架构决策：提取 useSyncItemOperations Hook\r
+
+      \r
+
+      ### 动机\r
+
+      \r
+
+      `SyncItemListView` 是纯展示组件（21 个 props，所有业务逻辑通过 props 传入）。实际业务逻辑（~400 行）位于
+      `RepositoryView.tsx:337-562`：\r
+
+      \r
+
+      - `handleSync` — SSE 订阅 + preview→execute 链 + release sync + checksum
+      mismatch\r
+
+      - `handleCancel` — EventSource 清理 + task ID 查找\r
+
+      - `handleDeleteSyncItem` — 删除 + 刷新\r
+
+      - `handleMoveItem` — dock 目标选择 + 移动模式\r
+
+      - `handleChecksumAction` — checksum 冲突解决流程\r
+
+      - `handleReleasePreviewConfirm/Cancel` — release 预览模态框流程\r
+
+      \r
+
+      关联状态：`tas"

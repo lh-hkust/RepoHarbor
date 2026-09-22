@@ -21,6 +21,7 @@ import { ToastQueue } from './components/Toast';
 import type { ToastItem, ToastType } from './components/Toast';
 import { useKeyboardShortcuts } from './hooks';
 import { ConnectionBanner } from './components/ConnectionBanner';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { useNotifications } from './context/NotificationContext';
 import { api, ApiRequestError } from './api';
 import { logger } from './utils/logger';
@@ -223,16 +224,16 @@ function AppInner() {
           <Box sx={{ flex: 1, overflowY: 'auto' }}>
             <Routes>
               <Route path="/" element={<RootRedirect />} />
-              <Route path="/dashboard" element={<DashboardView />} />
-              <Route path="/repositories" element={<RepositoryView onToast={addToast} />} />
-              <Route path="/sync-items" element={<SyncItemManagementView onToast={addToast} />} />
-              <Route path="/docks" element={<DockListView />} />
-              <Route path="/docks/:dockId" element={<DockCenterView onToast={addToast} />} />
-              <Route path="/tasks" element={<TaskHistoryView />} />
-              <Route path="/settings" element={<SettingsView onToast={addToast} />}>
+              <Route path="/dashboard" element={<ErrorBoundary routeLevel><DashboardView onToast={addToast} /></ErrorBoundary>} />
+              <Route path="/repositories" element={<ErrorBoundary routeLevel><RepositoryView onToast={addToast} /></ErrorBoundary>} />
+              <Route path="/sync-items" element={<ErrorBoundary routeLevel><SyncItemManagementView onToast={addToast} /></ErrorBoundary>} />
+              <Route path="/docks" element={<ErrorBoundary routeLevel><DockListView /></ErrorBoundary>} />
+              <Route path="/docks/:dockId" element={<ErrorBoundary routeLevel><DockCenterView onToast={addToast} /></ErrorBoundary>} />
+              <Route path="/tasks" element={<ErrorBoundary routeLevel><TaskHistoryView /></ErrorBoundary>} />
+              <Route path="/settings" element={<ErrorBoundary routeLevel><SettingsView onToast={addToast} /></ErrorBoundary>}>
                 <Route path=":tab" element={null} />
               </Route>
-              <Route path="/storage-stats" element={<StorageStatsView />}>
+              <Route path="/storage-stats" element={<ErrorBoundary routeLevel><StorageStatsView onToast={addToast} /></ErrorBoundary>}>
                 <Route path=":tab" element={null} />
               </Route>
               <Route path="*" element={<Navigate to="/" replace />} />

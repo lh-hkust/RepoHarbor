@@ -2,13 +2,13 @@
 ; RepoHarbor Inno Setup Installer Script
 ;
 ; Usage:
-;   iscc /DVersion="0.4.0" scripts\installer\repoharbor.iss
+;   iscc /DVersion="0.5.0" scripts\installer\repoharbor.iss
 ;
 ; Output: dist/repoharbor-v{Version}-windows-x64-setup.exe
 ; ─────────────────────────────────────────────────────────────────────
 
 #ifndef Version
-  #define Version "0.4.0"
+  #define Version "0.5.0"
 #endif
 
 [Setup]
