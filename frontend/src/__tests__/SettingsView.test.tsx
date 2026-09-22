@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithTheme } from '../test-utils';
+import { createAppTheme } from '../theme/index';
 
 function mockMatchMedia() {
   vi.stubGlobal('matchMedia', vi.fn().mockImplementation((query: string) => ({
@@ -132,5 +133,12 @@ describe('SettingsView', () => {
     await waitFor(() => {
       expect(api.updateSettings).toHaveBeenCalled();
     });
+  });
+});
+
+describe('Settings spacing', () => {
+  it('theme spacing factor is 8', () => {
+    const theme = createAppTheme('light', 'base');
+    expect(theme.spacing(1)).toBe('8px');
   });
 });
