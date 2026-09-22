@@ -905,6 +905,21 @@ export const translations = {
     dataPathPlaceholder: '(default)',
     llmApiKeyPlaceholder: '(optional)',
 
+    // Settings placeholders and help text
+    settingsHelpDefaultProxy: 'http://127.0.0.1:7890',
+    settingsPlaceholderDefaultProxy: 'http://127.0.0.1:7890',
+    settingsPlaceholderNamingStrategy: '{owner}/{repo}/{type}',
+    settingsPlaceholderLlmEndpoint: 'https://api.openai.com/v1',
+    settingsPlaceholderLlmModel: 'gpt-4o',
+    settingsPlaceholderLogFilePath: '/var/log/repoharbor',
+    settingsPlaceholderWebhookUrl: 'https://example.com/webhook',
+    settingsPlaceholderWebhookUrlConfigured: 'https://••••••••',
+    settingsPlaceholderWebhookPayloadTemplate: '{"event_type":"{event_type}","timestamp":"{timestamp}","data":{data}}',
+    settingsLogLevelDebug: 'Debug',
+    settingsLogLevelInfo: 'Info',
+    settingsLogLevelWarn: 'Warn',
+    settingsLogLevelError: 'Error',
+
     // Relative time
     justNow: 'Just now',
     minutesAgo: '{n} minutes ago',
@@ -2052,6 +2067,21 @@ wizardNamingStrategy: 'Naming strategy',
     gitPathHint: '(使用 PATH)',
     dataPathPlaceholder: '(默认)',
     llmApiKeyPlaceholder: '(可选)',
+
+    // 设置占位符和帮助文本
+    settingsHelpDefaultProxy: 'http://127.0.0.1:7890',
+    settingsPlaceholderDefaultProxy: 'http://127.0.0.1:7890',
+    settingsPlaceholderNamingStrategy: '{owner}/{repo}/{type}',
+    settingsPlaceholderLlmEndpoint: 'https://api.openai.com/v1',
+    settingsPlaceholderLlmModel: 'gpt-4o',
+    settingsPlaceholderLogFilePath: '/var/log/repoharbor',
+    settingsPlaceholderWebhookUrl: 'https://example.com/webhook',
+    settingsPlaceholderWebhookUrlConfigured: 'https://••••••••',
+    settingsPlaceholderWebhookPayloadTemplate: '{"event_type":"{event_type}","timestamp":"{timestamp}","data":{data}}',
+    settingsLogLevelDebug: '调试',
+    settingsLogLevelInfo: '信息',
+    settingsLogLevelWarn: '警告',
+    settingsLogLevelError: '错误',
 
     // 相对时间
     justNow: '刚刚',
