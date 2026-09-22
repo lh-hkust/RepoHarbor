@@ -49,7 +49,7 @@ async fn test_edit_preview_returns_correct_structure() {
 
     let req = Request::builder()
         .method("POST")
-        .uri(&format!("/api/docks/{}/edit-preview", dock.id))
+        .uri(format!("/api/docks/{}/edit-preview", dock.id))
         .header("content-type", "application/json")
         .body(Body::from(
             serde_json::json!({"root_path": "C:/tmp/new-root"}).to_string(),
@@ -72,7 +72,7 @@ async fn test_edit_preview_returns_correct_structure() {
     assert!(!json["naming_strategy_changed"].as_bool().unwrap());
     assert!(json["affected_items"].is_array());
     assert!(!json["affected_items"].as_array().unwrap().is_empty());
-    assert_eq!(json["has_running_tasks"].as_bool().unwrap(), false);
+    assert!(!json["has_running_tasks"].as_bool().unwrap());
     assert!(json["running_item_ids"].as_array().unwrap().is_empty());
 }
 
@@ -119,7 +119,7 @@ async fn test_edit_preview_custom_path_item() {
 
     let req = Request::builder()
         .method("POST")
-        .uri(&format!("/api/docks/{}/edit-preview", dock.id))
+        .uri(format!("/api/docks/{}/edit-preview", dock.id))
         .header("content-type", "application/json")
         .body(Body::from(
             serde_json::json!({"naming_strategy": "{owner}/{repo}"}).to_string(),
@@ -136,8 +136,8 @@ async fn test_edit_preview_custom_path_item() {
 
     let items = json["affected_items"].as_array().unwrap();
     assert_eq!(items.len(), 1);
-    assert_eq!(items[0]["is_custom_path"].as_bool().unwrap(), true);
-    assert_eq!(items[0]["has_local_files"].as_bool().unwrap(), false);
+    assert!(items[0]["is_custom_path"].as_bool().unwrap());
+    assert!(!items[0]["has_local_files"].as_bool().unwrap());
 }
 
 #[tokio::test]

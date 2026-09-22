@@ -85,7 +85,7 @@ async fn test_preview_202_with_task_id() {
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     let results = json.as_array().unwrap();
     assert_eq!(results.len(), 1);
-    assert!(results[0]["task_id"].as_str().unwrap().len() > 0);
+    assert!(!results[0]["task_id"].as_str().unwrap().is_empty());
     assert_eq!(results[0]["status"].as_str().unwrap(), "pending");
 }
 
@@ -153,7 +153,7 @@ async fn test_release_sync_202_with_task_id() {
         .await
         .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    assert!(json["task_id"].as_str().unwrap().len() > 0);
+    assert!(!json["task_id"].as_str().unwrap().is_empty());
     assert_eq!(json["status"].as_str().unwrap(), "pending");
 }
 
