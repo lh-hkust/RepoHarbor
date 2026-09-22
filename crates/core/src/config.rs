@@ -336,6 +336,27 @@ pub fn parse_config_json(
     }
 }
 
+pub fn parse_config_auto(
+    content: &str,
+    gitlab_instances: &[String],
+) -> Result<Config, ConfigError> {
+    if serde_json::from_str::<serde_json::Value>(content).is_ok() {
+        return parse_config_json(content, gitlab_instances);
+    }
+    match toml::from_str::<Config>(content) {
+        Ok(config) => {
+            if config.schema_version != 4 {
+                return Err(ConfigError::InvalidVersion(config.schema_version));
+            }
+            validate_config(&config, gitlab_instances)?;
+            Ok(config)
+        }
+        Err(_) => Err(ConfigError::Validation(
+            "Content is neither valid JSON nor valid TOML".to_string(),
+        )),
+    }
+}
+
 pub fn migrate_v3_to_v4(value: serde_json::Value) -> Result<Config, ConfigError> {
     let v3_items = value
         .get("items")
@@ -770,5 +791,75 @@ mod tests {
         assert!(validate_webhook_url("ftp://example.com/webhook")
             .await
             .is_err());
+    }
+
+    #[test]
+    fn parse_config_auto_detects_json() {
+        let json = r#"{
+            "schemaVersion": 4,
+            "settings": {},
+            "rootDirectories": [],
+            "folderGroups": [],
+            "items": [],
+            "llm": {}
+        }"#;
+        let result = parse_config_auto(json, &[]);
+        assert!(result.is_ok(), "JSON should be detected: {:?}", result);
+        let config = result.unwrap();
+        assert_eq!(config.schema_version, 4);
+    }
+
+    #[test]
+    fn parse_config_auto_detects_toml() {
+        let toml = r#"
+schemaVersion = 4
+rootDirectories = []
+folderGroups = []
+items = []
+[settings]
+[llm]
+"#;
+        let result = parse_config_auto(toml, &[]);
+        assert!(result.is_ok(), "TOML should be detected: {:?}", result);
+        let config = result.unwrap();
+        assert_eq!(config.schema_version, 4);
+    }
+
+    #[test]
+    fn parse_config_auto_detects_toml_with_items() {
+        let toml = r#"
+schemaVersion = 4
+[[rootDirectories]]
+id = "test"
+path = "/test"
+[[folderGroups]]
+rootId = "test"
+path = "/test/sub"
+[[items]]
+sourceUrl = "https://github.com/test/repo"
+repoUrl = "https://github.com/test/repo"
+branch = "main"
+sourcePath = ""
+type = "repo"
+mirror = false
+excludePatterns = []
+destinations = []
+[settings]
+[llm]
+"#;
+        let result = parse_config_auto(toml, &[]);
+        assert!(result.is_ok(), "TOML should be detected: {:?}", result);
+        let config = result.unwrap();
+        assert_eq!(config.schema_version, 4);
+        assert_eq!(config.root_directories.len(), 1);
+        assert_eq!(config.folder_groups.len(), 1);
+        assert_eq!(config.items.len(), 1);
+    }
+
+    #[test]
+    fn parse_config_auto_rejects_unknown_format() {
+        let garbage = "this is neither JSON nor TOML";
+        let result = parse_config_auto(garbage, &[]);
+        assert!(result.is_err(), "Unknown format should be rejected");
     }
 }
