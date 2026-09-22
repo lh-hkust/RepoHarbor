@@ -1,0 +1,7 @@
+schema: comet.native.delta.v1
+capability: sync-item-sidebar-view
+base_hash: 1d7d4a90f1d1790e1661faedd1996b2e5440e641ce4ffdd83621795e66dae889
+base_version: 1
+legacy_hash: d96e329b6301ce5d70f5b22df0edeb745a5ce4190507f76c0869329c5542cae6
+base_requirements: {}
+operations: []

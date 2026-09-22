@@ -584,8 +584,8 @@ describe('Error Boundary', () => {
       </ErrorBoundary>
     );
 
-    expect(screen.getByText('Test render error')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    expect(screen.getByText(/Test render error/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'errorBoundaryReload' })).toBeInTheDocument();
 
     spy.mockRestore();
     vi.unstubAllEnvs();

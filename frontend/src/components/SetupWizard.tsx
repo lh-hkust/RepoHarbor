@@ -9,6 +9,14 @@ import { FormField } from './shared';
 import { generateNamingPreview } from '../utils/namingPreview';
 import { usePathValidation } from '../hooks/usePathValidation';
 
+function getDefaultRepoPath(): string {
+  return navigator.platform.startsWith('Win') ? 'C:\\RepoMirror' : '~/RepoMirror';
+}
+
+function getDefaultDockPath(): string {
+  return navigator.platform.startsWith('Win') ? 'C:\\RepoMirror\\default' : '~/RepoMirror/default';
+}
+
 function WizardStepIcon(props: StepIconProps) {
   const { active, completed, className, icon } = props;
   const theme = useTheme();
@@ -80,9 +88,9 @@ function WizardStepIcon(props: StepIconProps) {
 export function SetupWizard({ onComplete }: { onComplete: () => void }) {
   const { t } = useConfig();
   const [step, setStep] = useState(0);
-  const [storagePath, setStoragePath] = useState('C:\\RepoMirror');
+  const [storagePath, setStoragePath] = useState(getDefaultRepoPath());
   const [dockName, setDockName] = useState('Default');
-  const [dockPath, setDockPath] = useState('C:\\RepoMirror\\default');
+  const [dockPath, setDockPath] = useState(getDefaultDockPath());
   const [showFolderPicker, setShowFolderPicker] = useState(false);
   const [showDockFolderPicker, setShowDockFolderPicker] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -186,7 +194,7 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
                   <Button variant="text" onClick={handleSkip}>{t('wizardSkip')}</Button>
                   <Button variant="outlined" onClick={() => setStep(0)}>{t('wizardBack')}</Button>
                   <Button variant="contained" onClick={() => {
-                    if (!dockPath || dockPath === 'C:\\RepoMirror\\default') {
+                    if (!dockPath || dockPath === getDefaultDockPath()) {
                       setDockPath(storagePath + '\\default');
                     }
                     setStep(2);

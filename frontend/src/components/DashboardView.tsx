@@ -1,74 +1,102 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Box, Card, CardActionArea, CardContent, Typography, Button, IconButton, LinearProgress, List, ListItem, Avatar, Alert, CircularProgress, Skeleton } from '@mui/material';
+import { Box, Card, CardActionArea, CardContent, Typography, Button, IconButton, LinearProgress, List, ListItemButton, ListItem, Avatar, Alert, CircularProgress, Skeleton, Tooltip, useTheme } from '@mui/material';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import ErrorIcon from '@mui/icons-material/Error';
 import WarningIcon from '@mui/icons-material/Warning';
+import AssessmentIcon from '@mui/icons-material/Assessment';
+import SyncIcon from '@mui/icons-material/Sync';
 import PowerSettingsNewIcon from '@mui/icons-material/PowerSettingsNew';
-import { PieChart, Pie, Cell, ResponsiveContainer } from 'recharts';
+import RocketLaunchIcon from '@mui/icons-material/RocketLaunch';
+import { PieChart, Pie, Cell, ResponsiveContainer, LineChart, Line } from 'recharts';
 import { api } from '../api';
 import { useConfig } from '../context/ConfigContext';
-import type { DashboardSummary } from '../domain';
-import { formatSize } from '../utils/format';
+import { useNotifications } from '../context/NotificationContext';
+import type { DashboardSummary, DiskUsageResponse, StorageOverview, StorageTrendPoint } from '../domain';
+import type { TranslationKey } from '../i18n';
+import { formatSize, platformDisplayName } from '../utils/format';
+import { formatRelativeTime } from '../utils/relativeTime';
+import { logger } from '../utils/logger';
 import { EmptyState } from './shared/EmptyState';
 import { StatusDot } from './shared/StatusDot';
 import type { StatusDotStatus } from './shared/StatusDot';
-import { logger } from '../utils/logger';
-
-function formatRelativeTime(timestamp: string): string {
-  const now = Date.now();
-  const then = new Date(timestamp).getTime();
-  const diffSecs = Math.floor((now - then) / 1000);
-  const diffMins = Math.floor(diffSecs / 60);
-  const diffHours = Math.floor(diffMins / 60);
-  const diffDays = Math.floor(diffHours / 24);
-
-  if (diffSecs < 60) return `${diffSecs} second${diffSecs !== 1 ? 's' : ''} ago`;
-  if (diffMins < 60) return `${diffMins} minute${diffMins !== 1 ? 's' : ''} ago`;
-  if (diffHours < 24) return `${diffHours} hour${diffHours !== 1 ? 's' : ''} ago`;
-  return `${diffDays} day${diffDays !== 1 ? 's' : ''} ago`;
-}
 
 const taskStatusMap: Record<string, StatusDotStatus> = {
   success: 'synced',
   failed: 'error',
   running: 'syncing',
   pending: 'pending',
+  cancelled: 'idle',
+  interrupted: 'error',
 };
 
 type HealthLevel = 'good' | 'warning' | 'critical';
 
-function getHealthLevel(hasFailedTasks: boolean, schedulerRunning: boolean): HealthLevel {
+function getHealthLevel(hasFailedTasks: boolean, schedulerRunning: boolean, diskUsagePercent: number | null): HealthLevel {
   if (!schedulerRunning && hasFailedTasks) return 'critical';
+  if (diskUsagePercent !== null && diskUsagePercent > 90) return 'critical';
   if (hasFailedTasks || !schedulerRunning) return 'warning';
+  if (diskUsagePercent !== null && diskUsagePercent > 75) return 'warning';
   return 'good';
 }
 
-export function DashboardView() {
-  const { t, settings, docks, schedulerStatus, refreshScheduler } = useConfig();
+function getHealthTooltipParts(schedulerRunning: boolean, diskUsagePercent: number | null, failedCount: number, t: (key: TranslationKey) => string): string[] {
+  const parts: string[] = [];
+  if (failedCount > 0) parts.push(`${failedCount} ${t('dashboardFailedTasksUnit')}`);
+  if (diskUsagePercent !== null) parts.push(`${t('dashboardDiskUsage')} ${diskUsagePercent.toFixed(0)}%`);
+  parts.push(schedulerRunning ? t('dashboardSchedulerRunning') : t('dashboardSchedulerStopped'));
+  return parts;
+}
+
+export function DashboardView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void }) {
+  const { t, settings, docks, repositories, schedulerStatus, refreshScheduler } = useConfig();
+  const { onSyncEvent } = useNotifications();
   const navigate = useNavigate();
+  const theme = useTheme();
   const [data, setData] = useState<DashboardSummary | null>(null);
+  const [diskData, setDiskData] = useState<DiskUsageResponse | null>(null);
+  const [storageOverview, setStorageOverview] = useState<StorageOverview | null>(null);
+  const [trend, setTrend] = useState<StorageTrendPoint[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(false);
-  const [bannerDismissed, setBannerDismissed] = useState(false);
+  const [wizardBannerDismissed, setWizardBannerDismissed] = useState(false);
+  const [healthBannerDismissed, setHealthBannerDismissed] = useState(false);
+  const [showRefreshBanner, setShowRefreshBanner] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState<string | null>(null);
+  const [, forceTick] = useState(0);
   const [togglingScheduler, setTogglingScheduler] = useState(false);
   const inFlight = useRef(false);
 
   const fetchData = useCallback(async () => {
-    if (inFlight.current) return;
+    if (inFlight.current) {
+      setRefreshing(true);
+      return;
+    }
     inFlight.current = true;
+    setRefreshing(true);
     try {
-      const summary = await api.getDashboardSummary();
+      const [summary, disk, overview, trendData] = await Promise.all([
+        api.getDashboardSummary(),
+        api.getDiskUsage(),
+        api.getStorageOverview(),
+        api.getStorageTrend(7),
+      ]);
       setData(summary);
+      setDiskData(disk);
+      setStorageOverview(overview);
+      setTrend(trendData);
       await refreshScheduler();
       setError(false);
+      setLastUpdated(new Date().toISOString());
     } catch (e) {
       logger.error('dashboard: failed to fetch data:', e);
       setError(true);
     } finally {
       setLoading(false);
-      inFlight.current = false;
+      setRefreshing(false);
+      setTimeout(() => setShowRefreshBanner(false), 1000);
     }
   }, [refreshScheduler]);
 
@@ -77,15 +105,29 @@ export function DashboardView() {
     const interval = setInterval(() => {
       if (document.visibilityState === 'visible') fetchData();
     }, 30000);
+    const tickInterval = setInterval(() => forceTick(v => v + 1), 15000);
     const onVisibility = () => {
-      if (document.visibilityState === 'visible') fetchData();
+      if (document.visibilityState === 'visible') {
+        setShowRefreshBanner(true);
+        fetchData();
+      }
     };
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
       clearInterval(interval);
+      clearInterval(tickInterval);
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [fetchData]);
+
+  useEffect(() => {
+    const unsubscribe = onSyncEvent((eventType) => {
+      if (eventType === 'sync_completed' || eventType === 'sync_failed' || eventType === 'sync_partial') {
+        fetchData();
+      }
+    });
+    return unsubscribe;
+  }, [onSyncEvent, fetchData]);
 
   const handleToggleScheduler = useCallback(async () => {
     const currentEnabled = schedulerStatus?.enabled ?? false;
@@ -96,10 +138,11 @@ export function DashboardView() {
       refreshScheduler();
     } catch (e) {
       logger.error('dashboard: scheduler toggle failed:', e);
+      onToast({ message: t('dashboardSchedulerToggleFailed'), type: 'error' });
     } finally {
       setTogglingScheduler(false);
     }
-  }, [schedulerStatus, fetchData, refreshScheduler]);
+  }, [schedulerStatus, fetchData, refreshScheduler, onToast, t]);
 
   if (loading) return (
     <Box>
@@ -138,153 +181,277 @@ export function DashboardView() {
 
   const schedulerRunning = schedulerStatus?.enabled ?? false;
   const hasFailedTasks = data.status_counts.failed > 0;
-  const healthLevel = getHealthLevel(hasFailedTasks, schedulerRunning);
+  const diskUsagePercent = diskData && diskData.total_bytes > 0 ? (diskData.used_bytes / diskData.total_bytes) * 100 : null;
+  const healthLevel = getHealthLevel(hasFailedTasks, schedulerRunning, diskUsagePercent);
+  const isEmpty = repositories.length === 0;
+
+  const taskStatusLabel: Record<string, string> = {
+    success: t('taskStatusSuccess'),
+    failed: t('taskStatusFailed'),
+    running: t('taskStatusRunning'),
+    pending: t('taskStatusPending'),
+    cancelled: t('taskStatusCancelled'),
+    interrupted: t('taskStatusInterrupted'),
+  };
 
   const statCards = [
-    { label: t('dashboardFailed'), value: data.status_counts.failed, color: 'error.main' as const, path: '/repositories?filter=failed' },
-    { label: t('dashboardTotal'), value: data.status_counts.total, color: undefined, path: '/repositories' },
-    { label: t('dashboardSuccess'), value: data.status_counts.success, color: 'success.main' as const, path: '/repositories?filter=success' },
-    { label: t('dashboardInProgress'), value: data.status_counts.in_progress, color: undefined, path: '/tasks' },
+    { label: t('dashboardFailedLabel'), value: data.status_counts.failed, color: 'error.main' as const, path: '/repositories?filter=failed', icon: <ErrorIcon sx={{ color: 'error.main', fontSize: 20 }} /> },
+    { label: t('dashboardTotalLabel'), value: data.status_counts.total, color: undefined, path: '/repositories', icon: <AssessmentIcon sx={{ fontSize: 20 }} /> },
+    { label: t('dashboardSuccessLabel'), value: data.status_counts.success, color: 'success.main' as const, path: '/repositories?filter=success', icon: <CheckCircleIcon sx={{ color: 'success.main', fontSize: 20 }} /> },
+    { label: t('dashboardInProgressLabel'), value: data.status_counts.in_progress, color: undefined, path: '/tasks', icon: <SyncIcon sx={{ color: 'info.main', fontSize: 20 }} /> },
   ];
 
   const healthConfig: Record<HealthLevel, { icon: typeof CheckCircleIcon; color: string; bg: string; label: string; path: string }> = {
     good: { icon: CheckCircleIcon, color: 'success.main', bg: 'success.light', label: t('dashboardHealthGood'), path: '/tasks' },
-    warning: { icon: WarningIcon, color: 'warning.main', bg: 'warning.light', label: t('dashboardHealthWarning'), path: hasFailedTasks ? '/tasks?filter=failed' : '/settings' },
+    warning: { icon: WarningIcon, color: 'warning.main', bg: 'warning.light', label: t('dashboardHealthWarning'), path: hasFailedTasks ? '/tasks?filter=failed' : '/tasks' },
     critical: { icon: ErrorIcon, color: 'error.main', bg: 'error.light', label: t('dashboardHealthCritical'), path: '/tasks?filter=failed' },
   };
   const HealthIcon = healthConfig[healthLevel].icon;
+  const healthTooltipParts = getHealthTooltipParts(schedulerRunning, diskUsagePercent, data.status_counts.failed, t);
 
-  const storageData = data.storage_summary.total_size > 0
-    ? [{ name: 'Used', value: data.storage_summary.total_size }, { name: 'Free', value: Math.max(0, 1) }]
+  const diskUsedBytes = diskData?.used_bytes ?? 0;
+  const diskTotalBytes = diskData?.total_bytes ?? 1;
+  const diskPercent = diskTotalBytes > 0 ? (diskUsedBytes / diskTotalBytes) * 100 : 0;
+  const donutData = diskTotalBytes > 0
+    ? [{ name: t('storageUsed'), value: diskUsedBytes }, { name: t('storageAvailable'), value: Math.max(0, diskTotalBytes - diskUsedBytes) }]
     : [];
-  const STORAGE_COLORS = ['#1976d2', '#e0e0e0'];
+
+  const daysUntilFull = storageOverview?.days_until_full ?? null;
+  const syncSuccessRate = data.sync_success_rate ?? 0;
+
+  const trendGrowth = trend.length >= 2
+    ? trend[trend.length - 1].total_dock_path_size - trend[0].total_dock_path_size
+    : 0;
+  const storageColors = [theme.palette.primary.main, theme.palette.grey[200] ?? '#eeeeee'];
+  const sparklineData = trend.map((p, i) => ({ x: i, y: p.total_dock_path_size }));
+
+  const recentTasks = data.recent_tasks;
+  const visibleTasks = recentTasks.slice(0, 5);
 
   return (
     <Box sx={{ maxWidth: 1200, mx: 'auto' }}>
+      {/* Header with refresh button + timestamp (2-2, 2-3) */}
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 3 }}>
         <Typography variant="h1">{t('dashboardTitle')}</Typography>
-        <IconButton size="small" aria-label="refresh" onClick={fetchData}><RefreshIcon /></IconButton>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          {lastUpdated && (
+            <Typography variant="caption" color="text.secondary">
+              {t('dashboardLastUpdated')}: {formatRelativeTime(lastUpdated, t)}
+            </Typography>
+          )}
+          <IconButton size="small" aria-label="refresh" onClick={fetchData} disabled={refreshing}>
+            {refreshing ? <CircularProgress size={20} /> : <RefreshIcon />}
+          </IconButton>
+        </Box>
       </Box>
 
-      {settings?.wizard_completed === 'true' && docks.length === 0 && !bannerDismissed && (
-        <Alert severity="info" sx={{ mb: 3 }} onClose={() => setBannerDismissed(true)}
+      {/* Background tab return banner (2-4) */}
+      {showRefreshBanner && (
+        <Alert severity="info" sx={{ mb: 2 }}>{t('dashboardRefreshing')}</Alert>
+      )}
+
+      {/* Wizard skipped banner */}
+      {settings?.wizard_completed === 'true' && docks.length === 0 && !wizardBannerDismissed && (
+        <Alert severity="info" sx={{ mb: 3 }} onClose={() => setWizardBannerDismissed(true)}
           action={<Button color="inherit" variant="outlined" size="small" onClick={() => navigate('/settings/docks')}>{t('settingsDocks')}</Button>}>
           {t('wizardSkippedBanner')}
         </Alert>
       )}
 
-      <Box sx={{ display: 'flex', gap: 2, mb: 3, flexWrap: { xs: 'wrap', md: 'nowrap' } }}>
-        <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', flex: { xs: '1 1 100%', md: '1 1 auto' } }}>
-          {statCards.map(card => (
-            <Card key={card.label} sx={{ minWidth: 120, flex: '1 1 120px', '&:hover': { boxShadow: 3 } }}>
-              <CardActionArea onClick={() => navigate(card.path)}>
-                <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
-                  <Typography variant="h3" color={card.color}>{card.value}</Typography>
-                  <Typography variant="body2" color="text.secondary">{card.label}</Typography>
-                </CardContent>
-              </CardActionArea>
-            </Card>
-          ))}
-        </Box>
-        <Card sx={{ flex: { xs: '1 1 100%', md: '0 0 280px' }, '&:hover': { boxShadow: 3 } }}>
-          <CardActionArea onClick={() => navigate(healthConfig[healthLevel].path)} sx={{ height: '100%' }}>
-            <CardContent sx={{ p: 2, '&:last-child': { pb: 2 }, display: 'flex', alignItems: 'center', gap: 1.5, height: '100%' }}>
-              <Avatar sx={{ bgcolor: healthConfig[healthLevel].bg, color: healthConfig[healthLevel].color }}>
-                <HealthIcon />
-              </Avatar>
-              <Box>
-                <Typography variant="subtitle1">{t('dashboardSystemHealth')}</Typography>
-                <Typography variant="body2" color={healthConfig[healthLevel].color}>{healthConfig[healthLevel].label}</Typography>
-              </Box>
-            </CardContent>
-          </CardActionArea>
-        </Card>
-      </Box>
+      {/* Health banner if warning/critical (2-7) */}
+      {healthLevel !== 'good' && !healthBannerDismissed && (
+        <Alert severity={healthLevel === 'critical' ? 'error' : 'warning'} sx={{ mb: 3 }}
+          icon={<HealthIcon />}
+          onClose={() => setHealthBannerDismissed(true)}
+          action={<Button color="inherit" variant="outlined" size="small" onClick={() => navigate(healthConfig[healthLevel].path)}>{t('dashboardViewDetails')}</Button>}>
+          {healthConfig[healthLevel].label}
+        </Alert>
+      )}
 
-      <Box sx={{ mb: 3 }}>
-        <Typography variant="h2" sx={{ mb: 1 }}>{t('dashboardRecentTasks')}</Typography>
-        {data.recent_tasks.length === 0 ? (
-          <EmptyState title={t('dashboardNoTasks')} />
-        ) : (
-          <List>
-            {data.recent_tasks
-              .filter((task, idx, arr) => {
-                const firstIdx = arr.findIndex(t => t.repo_name === task.repo_name);
-                return idx === firstIdx;
-              })
-              .map(task => {
-              const dockName = docks.find(d => d.id === task.task_id?.split('-')[0])?.name;
-              return (
-                <ListItem key={task.task_id} onClick={() => navigate(`/tasks?task_id=${task.task_id}`)} sx={{ cursor: 'pointer', py: 0.5, px: 0, alignItems: 'center', gap: 1 }}>
-                  <StatusDot status={taskStatusMap[task.status] ?? 'idle'} size="small" />
-                  <Typography variant="body2" sx={{ flex: '0 1 auto' }}>{task.repo_name}</Typography>
-                  <Typography variant="caption" color="text.secondary">{task.status}</Typography>
-                  {dockName && <Typography variant="caption" color="text.secondary">· {dockName}</Typography>}
-                  {task.executed_at && (
-                    <Typography variant="caption" color="text.secondary">· {formatRelativeTime(task.executed_at)}</Typography>
-                  )}
-                </ListItem>
-              );
-            })}
-          </List>
-        )}
-      </Box>
+      {/* Empty state for fresh install (2-15) */}
+      {isEmpty ? (
+        <EmptyState
+          icon={<RocketLaunchIcon sx={{ fontSize: 48, color: 'primary.main' }} />}
+          title={t('dashboardNoReposTitle')}
+          description={t('dashboardNoReposDescription')}
+          action={<Button variant="contained" onClick={() => navigate('/repositories')}>{t('dashboardAddFirstRepo')}</Button>}
+        />
+      ) : (
+        <>
+          {/* Status cards row (2-7, 2-13, 2-17) */}
+          <Box sx={{ display: 'flex', gap: 2, mb: 3, flexWrap: { xs: 'wrap', md: 'nowrap' } }}>
+            <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', flex: { xs: '1 1 100%', md: '1 1 auto' } }}>
+              {statCards.map(card => (
+                <Card key={card.label} sx={{ minWidth: 120, flex: '1 1 120px', '&:hover': { boxShadow: 3 } }}>
+                  <CardActionArea onClick={() => navigate(card.path)}>
+                    <CardContent sx={{ p: 2, '&:last-child': { pb: 2 }, display: 'flex', alignItems: 'center', gap: 1 }}>
+                      {card.icon}
+                      <Box>
+                        <Typography variant="h3" color={card.color}>{card.value}</Typography>
+                        <Typography variant="body2" color="text.secondary">{card.label}</Typography>
+                      </Box>
+                    </CardContent>
+                  </CardActionArea>
+                </Card>
+              ))}
+            </Box>
+            {/* Health card (2-7: good = inline, warning/critical = banner above) */}
+            {healthLevel === 'good' && (
+              <Card sx={{ flex: { xs: '1 1 100%', md: '0 0 280px' }, '&:hover': { boxShadow: 3 } }}>
+                <Tooltip title={healthTooltipParts.join(' · ')}>
+                  <CardActionArea onClick={() => navigate(healthConfig[healthLevel].path)} sx={{ height: '100%' }}>
+                    <CardContent sx={{ p: 2, '&:last-child': { pb: 2 }, display: 'flex', alignItems: 'center', gap: 1.5, height: '100%' }}>
+                      <Avatar sx={{ bgcolor: healthConfig[healthLevel].bg, color: healthConfig[healthLevel].color }}>
+                        <HealthIcon />
+                      </Avatar>
+                      <Box>
+                        <Typography variant="subtitle1">{t('dashboardSystemHealth')}</Typography>
+                        <Typography variant="body2" color={healthConfig[healthLevel].color}>{healthConfig[healthLevel].label}</Typography>
+                      </Box>
+                    </CardContent>
+                  </CardActionArea>
+                </Tooltip>
+              </Card>
+            )}
+          </Box>
 
-      <Card sx={{ mb: 3, '&:hover': { boxShadow: 3 } }}>
-        <CardActionArea onClick={() => navigate('/storage-stats')}>
-          <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
-            <Typography variant="h2">{t('dashboardStorage')}</Typography>
-            {data.storage_summary.total_size === 0 ? (
-              <EmptyState title={t('dashboardNoStorage')} />
-            ) : (
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mt: 1 }}>
-                {storageData.length > 0 && (
-                  <Box sx={{ width: 80, height: 80, flexShrink: 0 }}>
-                    <ResponsiveContainer width="100%" height="100%">
-                      <PieChart>
-                        <Pie data={storageData} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={28} outerRadius={38} paddingAngle={0}>
-                          {storageData.map((_, idx) => (
-                            <Cell key={idx} fill={STORAGE_COLORS[idx % STORAGE_COLORS.length]} />
-                          ))}
-                        </Pie>
-                      </PieChart>
-                    </ResponsiveContainer>
+          {/* Storage summary (2-8: above recent tasks, 2-1: donut, 2-18: platform labels, 2-21: sparkline, 2-22: sync rate, 2-23: days until full) */}
+          <Card sx={{ mb: 3, '&:hover': { boxShadow: 3 } }}>
+            <CardActionArea onClick={() => navigate('/storage-stats')}>
+              <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
+                <Typography variant="h2">{t('dashboardStorage')}</Typography>
+                {data.storage_summary.total_size === 0 && !diskData ? (
+                  <EmptyState title={t('dashboardNoStorage')} />
+                ) : (
+                  <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 2, mt: 1, flexWrap: 'wrap' }}>
+                    {/* Donut chart (2-1) */}
+                    {donutData.length > 0 && (
+                      <Box sx={{ width: 120, height: 120, flexShrink: 0, position: 'relative' }}>
+                        <ResponsiveContainer width="100%" height="100%">
+                          <PieChart>
+                            <Pie data={donutData} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={40} outerRadius={55} paddingAngle={2}>
+                              {donutData.map((_, idx) => (
+                                <Cell key={idx} fill={storageColors[idx % storageColors.length]} />
+                              ))}
+                            </Pie>
+                          </PieChart>
+                        </ResponsiveContainer>
+                        <Box sx={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', textAlign: 'center' }}>
+                          <Typography variant="h6">{diskPercent.toFixed(0)}%</Typography>
+                        </Box>
+                      </Box>
+                    )}
+                    <Box sx={{ flex: 1, minWidth: 200 }}>
+                      <Typography variant="h3">{formatSize(diskUsedBytes)}</Typography>
+                      <Typography variant="body2" color="text.secondary">
+                        {t('dashboardUsedOf')} {formatSize(diskTotalBytes)}
+                      </Typography>
+
+                      {/* Sparkline (2-21) */}
+                      {sparklineData.length >= 2 && (
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.5 }}>
+                          <Box sx={{ width: 100, height: 30 }}>
+                            <ResponsiveContainer width="100%" height="100%">
+                              <LineChart data={sparklineData}>
+                                <Line type="monotone" dataKey="y" stroke={trendGrowth >= 0 ? theme.palette.success.main : theme.palette.error.main} strokeWidth={1.5} dot={false} />
+                              </LineChart>
+                            </ResponsiveContainer>
+                          </Box>
+                          <Typography variant="caption" sx={{ color: trendGrowth >= 0 ? 'success.main' : 'error.main' }}>
+                            {trendGrowth >= 0 ? '+' : ''}{formatSize(Math.abs(trendGrowth))} (7d)
+                          </Typography>
+                        </Box>
+                      )}
+
+                      {/* Sync success rate (2-22) */}
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.5 }}>
+                        <Typography variant="caption" color="text.secondary">{t('dashboardSyncSuccessRate')}:</Typography>
+                        <Typography variant="caption" fontWeight={600}>
+                          {data.status_counts.total === 0 ? '—' : `${syncSuccessRate.toFixed(1)}%`}
+                        </Typography>
+                      </Box>
+
+                      {/* Days until full (2-23) */}
+                      {daysUntilFull !== null && (
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.5 }}>
+                          <Typography variant="caption" color="text.secondary">{t('dashboardDaysUntilFull')}:</Typography>
+                          <Typography variant="caption" fontWeight={600} color={daysUntilFull < 30 ? 'error.main' : daysUntilFull < 90 ? 'warning.main' : 'text.secondary'}>
+                            {t('dashboardEstDays').replace('{{count}}', String(daysUntilFull))}
+                          </Typography>
+                          {daysUntilFull < 30 && <WarningIcon sx={{ fontSize: 14, color: 'error.main' }} />}
+                        </Box>
+                      )}
+
+                      {/* Platform breakdown (2-18: platform label width) */}
+                      {data.storage_summary.per_platform.map(p => (
+                        <Box key={p.platform} sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5, mt: 0.5 }}>
+                          <Tooltip title={platformDisplayName(p.platform)}>
+                            <Typography variant="caption" sx={{ minWidth: 60, maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{platformDisplayName(p.platform)}</Typography>
+                          </Tooltip>
+                          <LinearProgress variant="determinate" value={p.percentage} sx={{ flex: 1 }} />
+                          <Typography variant="caption">{formatSize(p.size)}</Typography>
+                        </Box>
+                      ))}
+                    </Box>
                   </Box>
                 )}
-                <Box sx={{ flex: 1 }}>
-                  <Typography variant="h3">{formatSize(data.storage_summary.total_size)}</Typography>
-                  {data.storage_summary.per_platform.map(p => (
-                    <Box key={p.platform} sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
-                      <Typography variant="caption" sx={{ width: 60 }}>{p.platform}</Typography>
-                      <LinearProgress variant="determinate" value={p.percentage} sx={{ flex: 1 }} />
-                      <Typography variant="caption">{p.percentage.toFixed(1)}%</Typography>
-                    </Box>
-                  ))}
-                </Box>
-              </Box>
-            )}
-          </CardContent>
-        </CardActionArea>
-      </Card>
+              </CardContent>
+            </CardActionArea>
+          </Card>
 
-      <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-        <Button variant="contained" size="small" onClick={() => navigate('/repositories')}>{t('dashboardGoToRepositories')}</Button>
-        <Button variant="outlined" size="small" onClick={() => navigate('/tasks')}>{t('dashboardGoToTasks')}</Button>
-        <Button
-          variant="outlined"
-          size="small"
-          onClick={handleToggleScheduler}
-          disabled={togglingScheduler}
-          startIcon={togglingScheduler ? <CircularProgress size={16} /> : <PowerSettingsNewIcon />}
-        >
-          {schedulerRunning ? t('dashboardSchedulerRunning') : t('dashboardSchedulerStopped')}
-        </Button>
-        {hasFailedTasks && (
-          <Button variant="outlined" size="small" color="error" onClick={() => navigate('/tasks?filter=failed')}>
-            {t('dashboardRetryFailed')}
-          </Button>
-        )}
-      </Box>
+          {/* Recent tasks (2-8: after storage, 2-11: progressive disclosure, 2-12: no dedup, 2-16: dividers, 2-19: keyboard) */}
+          <Box sx={{ mb: 3 }}>
+            <Typography variant="h2" sx={{ mb: 1 }}>{t('dashboardRecentTasks')}</Typography>
+            {recentTasks.length === 0 ? (
+              <EmptyState title={t('dashboardNoTasks')} />
+            ) : (
+              <>
+                <List>
+                  {visibleTasks.map((task, idx) => {
+                    const dockName = task.dock_id ? docks.find(d => d.id === task.dock_id)?.name : undefined;
+                    return (
+                      <ListItem key={task.task_id} divider={idx < visibleTasks.length - 1} disablePadding>
+                        <ListItemButton onClick={() => navigate(`/tasks?task_id=${task.task_id}`)} sx={{ py: 1, px: 0, alignItems: 'center', gap: 1 }}>
+                          <StatusDot status={taskStatusMap[task.status] ?? 'idle'} size="small" />
+                          <Typography variant="body2" sx={{ flex: '0 1 auto' }}>{task.repo_name}</Typography>
+                          <Typography variant="caption" color="text.secondary">{taskStatusLabel[task.status] ?? task.status}</Typography>
+                          {dockName && <Typography variant="caption" color="text.secondary">· {dockName}</Typography>}
+                          {task.executed_at && (
+                            <Typography variant="caption" color="text.secondary">· {formatRelativeTime(task.executed_at, t)}</Typography>
+                          )}
+                        </ListItemButton>
+                      </ListItem>
+                    );
+                  })}
+                </List>
+                {recentTasks.length > 5 && (
+                  <Button size="small" onClick={() => navigate('/tasks')} sx={{ mt: 1 }}>{t('dashboardViewAll')}</Button>
+                )}
+              </>
+            )}
+          </Box>
+
+          {/* Action buttons (2-6: view failed, 2-5: scheduler toggle) */}
+          <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+            <Button variant="contained" size="small" onClick={() => navigate('/repositories')}>{t('dashboardGoToRepositories')}</Button>
+            <Button variant="outlined" size="small" onClick={() => navigate('/tasks')}>{t('dashboardGoToTasks')}</Button>
+            <Button
+              variant="outlined"
+              size="small"
+              onClick={handleToggleScheduler}
+              disabled={togglingScheduler}
+              startIcon={togglingScheduler ? <CircularProgress size={16} /> : <PowerSettingsNewIcon />}
+            >
+              {schedulerRunning ? t('dashboardSchedulerRunning') : t('dashboardSchedulerStopped')}
+            </Button>
+            {hasFailedTasks && (
+              <Button variant="outlined" size="small" color="error" onClick={() => navigate('/tasks?filter=failed')}>
+                {t('dashboardViewFailed')}
+              </Button>
+            )}
+          </Box>
+        </>
+      )}
     </Box>
   );
 }
