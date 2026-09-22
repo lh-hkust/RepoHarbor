@@ -156,7 +156,23 @@ pub async fn export_config(
 ) -> Result<Response, ApiError> {
     let config = state.config_repo.export_config().await?;
     let config = match &query.include_groups {
-        Some(groups) if !groups.is_empty() => filter_config_by_groups(config, groups),
+        Some(groups) if !groups.is_empty() => {
+            let valid_groups = ["general", "sync", "advanced", "llm", "log", "webhook"];
+            for g in groups
+                .split(',')
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty())
+            {
+                if !valid_groups.contains(&g) {
+                    return Err(ApiError::BadRequest(format!(
+                        "Unknown include_groups value: '{}'. Valid groups: {}",
+                        g,
+                        valid_groups.join(", ")
+                    )));
+                }
+            }
+            filter_config_by_groups(config, groups)
+        }
         _ => config,
     };
     let date = chrono::Utc::now().format("%Y%m%d").to_string();
