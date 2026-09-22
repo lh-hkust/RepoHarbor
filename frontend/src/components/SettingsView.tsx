@@ -160,6 +160,8 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   const [factoryResetLoading, setFactoryResetLoading] = useState(false);
   const [, setFactoryResetBackup] = useState<string | null>(null);
   const [resetDefaultsOpen, setResetDefaultsOpen] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
+  const [isImporting, setIsImporting] = useState(false);
 
   const KNOWN_VARS = ['owner', 'repo', 'branch', 'type', 'host'];
 
@@ -657,6 +659,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   };
 
   const handleExport = async () => {
+    setIsExporting(true);
     try {
       const config = await api.exportConfig();
       const blob = new Blob([JSON.stringify(config, null, 2)], { type: 'application/json' });
@@ -670,6 +673,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     } catch (e) {
       onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
     }
+    setIsExporting(false);
   };
 
   const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -677,6 +681,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     if (!file) return;
     setImportFile(file);
     e.target.value = '';
+    setIsImporting(true);
     try {
       const text = await file.text();
       setImportPreviewLoading(true);
@@ -686,6 +691,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       onToast({ message: `${err instanceof Error ? err.message : String(err)}`, type: 'error' });
     }
     setImportPreviewLoading(false);
+    setIsImporting(false);
   };
 
   const handleConfirmImport = async () => {
@@ -1562,10 +1568,10 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             <Box>
               <Typography variant="h5" sx={{ mb: 2, color: 'text.secondary' }}>{t('configManagement')}</Typography>
               <Box sx={{ display: 'flex', gap: 1 }}>
-                <Button variant="outlined" onClick={handleExport}>{t('exportConfig')}</Button>
+                <Button variant="outlined" onClick={handleExport} disabled={isExporting}>{isExporting ? <CircularProgress size={20} /> : t('exportConfig')}</Button>
                 <input type="file" accept=".json" onChange={handleImport} id="import-config-input" style={{ display: 'none' }} />
-                <Button variant="outlined" onClick={() => document.getElementById('import-config-input')?.click()} disabled={importPreviewLoading}>
-                  {importPreviewLoading ? <CircularProgress size={20} /> : t('importConfig')}
+                <Button variant="outlined" onClick={() => document.getElementById('import-config-input')?.click()} disabled={importPreviewLoading || isImporting}>
+                  {(importPreviewLoading || isImporting) ? <CircularProgress size={20} /> : t('importConfig')}
                 </Button>
               </Box>
               <Box sx={{ display: 'flex', gap: 1, mt: 2 }}>
