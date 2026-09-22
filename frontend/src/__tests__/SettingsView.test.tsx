@@ -435,3 +435,43 @@ describe('Skeleton loading state', () => {
     });
   });
 });
+
+describe('Reset defaults button', () => {
+  it('reset_defaults_button_visible_on_sync_tab', async () => {
+    mockTab.value = 'sync';
+    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+    await waitFor(() => expect(screen.getByDisplayValue('7')).toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'resetDefaults' })).toBeInTheDocument();
+  });
+
+  it('reset_defaults_button_visible_on_advanced_tab', async () => {
+    mockTab.value = 'advanced';
+    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'factoryReset' })).toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'resetDefaults' })).toBeInTheDocument();
+  });
+
+  it('reset_defaults_opens_confirmation_dialog', async () => {
+    mockTab.value = 'sync';
+    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+    await waitFor(() => expect(screen.getByDisplayValue('7')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'resetDefaults' }));
+    await waitFor(() => expect(screen.getByText('resetDefaultsConfirm')).toBeInTheDocument());
+  });
+
+  it('reset_defaults_confirmed_calls_updateSettings', async () => {
+    mockTab.value = 'sync';
+    const { api } = await import('../api');
+    vi.mocked(api.updateSettings).mockClear();
+    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+    await waitFor(() => expect(screen.getByDisplayValue('7')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'resetDefaults' }));
+    await waitFor(() => expect(screen.getByText('resetDefaultsConfirm')).toBeInTheDocument());
+    const confirmButtons = screen.getAllByRole('button', { name: 'resetDefaults' });
+    const dialogConfirmButton = confirmButtons[confirmButtons.length - 1];
+    fireEvent.click(dialogConfirmButton);
+    await waitFor(() => {
+      expect(api.updateSettings).toHaveBeenCalled();
+    });
+  });
+});
