@@ -573,8 +573,7 @@ mod tests {
     #[test]
     fn test_resolve_tick_secs_none_falls_back_60() {
         let settings =
-            repoharbor_core::models::Settings::from_map(&std::collections::HashMap::new())
-                .unwrap_or_default();
+            repoharbor_core::models::Settings::from_map(&std::collections::HashMap::new()).unwrap();
         assert_eq!(resolve_tick_secs(&settings), 60);
     }
 
@@ -582,7 +581,7 @@ mod tests {
     fn test_resolve_tick_secs_zero_falls_back_60() {
         let mut map = std::collections::HashMap::new();
         map.insert("scheduler_interval_secs".to_string(), "0".to_string());
-        let settings = repoharbor_core::models::Settings::from_map(&map).unwrap_or_default();
+        let settings = repoharbor_core::models::Settings::from_map(&map).unwrap();
         assert_eq!(resolve_tick_secs(&settings), 60);
     }
 
@@ -590,7 +589,7 @@ mod tests {
     fn test_resolve_tick_secs_30_returns_30() {
         let mut map = std::collections::HashMap::new();
         map.insert("scheduler_interval_secs".to_string(), "30".to_string());
-        let settings = repoharbor_core::models::Settings::from_map(&map).unwrap_or_default();
+        let settings = repoharbor_core::models::Settings::from_map(&map).unwrap();
         assert_eq!(resolve_tick_secs(&settings), 30);
     }
 
@@ -598,7 +597,7 @@ mod tests {
     fn test_resolve_tick_secs_120_returns_120() {
         let mut map = std::collections::HashMap::new();
         map.insert("scheduler_interval_secs".to_string(), "120".to_string());
-        let settings = repoharbor_core::models::Settings::from_map(&map).unwrap_or_default();
+        let settings = repoharbor_core::models::Settings::from_map(&map).unwrap();
         assert_eq!(resolve_tick_secs(&settings), 120);
     }
 }
