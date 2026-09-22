@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useParams, Navigate, useNavigate } from 'react-router-dom';
 import { Box, Typography, Select, MenuItem, TextField, Button, Switch, Tabs, Tab, Dialog, DialogContent, DialogTitle, DialogActions, Tooltip, Alert, IconButton, CircularProgress, Chip } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import type { ReactNode } from 'react';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import ErrorIcon from '@mui/icons-material/Error';
@@ -66,6 +67,7 @@ const SETTING_SYNONYMS: Record<string, string[]> = {
 export function SettingsView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void }) {
   const { t, refresh, docks, setLang, schedulerStatus, refreshScheduler, useDockBar, setUseDockBar } = useConfig();
   const { fontSize, setFontSize, setColorMode: setCtxColorMode, setCustomColors: setCtxCustomColors, clearCustomColors: clearCtxCustomColors } = useColorMode();
+  const theme = useTheme();
   const navigate = useNavigate();
   const { tab } = useParams<{ tab: string }>();
   const validTabs: TabName[] = ['general', 'docks', 'sync', 'advanced'];
@@ -1270,7 +1272,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                     {namingPreview && (
                       <Box sx={{ mt: 0.25 }}>
                         <Typography variant="caption" sx={{ opacity: 0.7 }}>{t('namingPathPreview')}: </Typography>
-                        <Box component="code" sx={{ bgcolor: 'action.hover', px: 0.5, py: 0.25, borderRadius: 0.5, fontSize: '0.875rem' }}>{namingPreview}</Box>
+                        <Box component="code" sx={{ bgcolor: 'action.hover', px: theme.spacing(0.5), py: theme.spacing(0.5), borderRadius: 0.5, fontSize: '0.875rem' }}>{namingPreview}</Box>
                         <Typography variant="caption" sx={{ opacity: 0.5, ml: 0.5 }}>({t('namingPreviewExample')})</Typography>
                       </Box>
                     )}
@@ -1425,7 +1427,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 <FormField label={t('status')}>
                   <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
                     {['success', 'failed', 'cancelled', 'interrupted'].map(s => (
-                      <Box key={s} sx={{ display: 'flex', gap: 0.25, alignItems: 'center' }}>
+                      <Box key={s} sx={{ display: 'flex', gap: theme.spacing(0.5), alignItems: 'center' }}>
                         <Switch size="small" checked={logStatusFilter.includes(s)} onChange={e => {
                           if (e.target.checked) setLogStatusFilter([...logStatusFilter, s]);
                           else setLogStatusFilter(logStatusFilter.filter(v => v !== s));

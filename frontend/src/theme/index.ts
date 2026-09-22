@@ -131,7 +131,7 @@ export function createAppTheme(colorMode: ColorMode, fontSize: FontSize): Theme 
           : 'rgba(94, 106, 210, 0.08)',
       },
     },
-    spacing: 4,
+    spacing: 8,
     shape: { borderRadius: 6 },
     typography: {
       fontFamily:
@@ -220,7 +220,7 @@ export function createAppTheme(colorMode: ColorMode, fontSize: FontSize): Theme 
       },
       MuiCardContent: {
         styleOverrides: {
-          root: { padding: '16px', '&:last-child': { paddingBottom: '16px' } },
+          root: { padding: 16, '&:last-child': { paddingBottom: 16 } },
         },
       },
       MuiOutlinedInput: {
@@ -279,7 +279,7 @@ export function createAppTheme(colorMode: ColorMode, fontSize: FontSize): Theme 
           root: {
             fontSize: '0.875rem',
             fontWeight: 500,
-            padding: '12px',
+            padding: 12,
             borderBottom: `1px solid ${isDark ? '#1a1a1d' : '#f0f0f1'}`,
           },
           head: {
