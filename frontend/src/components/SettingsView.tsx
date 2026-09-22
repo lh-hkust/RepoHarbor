@@ -1148,10 +1148,10 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   </Box>
                 </FormField>
               </Box>
-                <FormField label={t('cacheTtl')}>
+                <FormField label={t('cacheTtl')} helpText={t('settingsHelpCacheTtlDays')}>
                   <TextField size="small" type="number" sx={{ width: '120px' }} value={settings.cache_ttl_days} onChange={e => setSettings({ ...settings, cache_ttl_days: Number(e.target.value) })} />
                 </FormField>
-                <FormField label={t('pauseTimeout')}>
+                <FormField label={t('pauseTimeout')} helpText={t('settingsHelpPauseTimeoutHours')}>
                   <TextField size="small" type="number" sx={{ width: '120px' }} value={settings.pause_timeout_hours} onChange={e => setSettings({ ...settings, pause_timeout_hours: Number(e.target.value) })} />
                 </FormField>
                 <FormField label={t('gitPath')} helpText={t('gitPathHint')}>
@@ -1345,7 +1345,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               <Typography variant="h5" sx={{ mb: 2, color: 'text.secondary' }}>{t('tierRestartRequired')}</Typography>
               <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2, maxWidth: 600 }}>
                 <Box id="setting-listen-port" sx={highlightedSetting === 'setting-listen-port' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}}>
-                <FormField label={t('listenPort')}>
+                <FormField label={t('listenPort')} helpText={t('settingsHelpListenPort')}>
                   <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
                     <TextField size="small" type="number" inputProps={{ min: 1, max: 65535 }} sx={{ width: '120px' }} value={settings.listen_port ?? 8427} onChange={e => setSettings({ ...settings, listen_port: Number(e.target.value) })} />
                     <Button variant="contained" onClick={handlePortSaveAndRestart} disabled={savingPort || restartCountdown !== null}>{savingPort ? t('saving') : t('saveAndRestart')}</Button>
@@ -1353,7 +1353,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 </FormField>
               </Box>
                 <Box id="setting-db-path" sx={highlightedSetting === 'setting-db-path' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}}>
-                <FormField label={t('dataPath')}>
+                <FormField label={t('dataPath')} helpText={t('settingsHelpDbPath')}>
                   <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
                     <TextField size="small" fullWidth value={settings.db_path || ''} onChange={e => setSettings({ ...settings, db_path: e.target.value })} placeholder={t('dataPathPlaceholder')} />
                     <Button variant="outlined" onClick={() => setShowDataPathPicker(true)} startIcon={<FolderOutlined sx={{ fontSize: 20 }} />}>{t('browse')}</Button>
@@ -1394,7 +1394,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             <Box>
               <Typography variant="h5" sx={{ mb: 2, color: 'text.secondary' }}>{t('logLevel')}</Typography>
               <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2, maxWidth: 600 }}>
-                <FormField label={t('logLevel')}>
+                <FormField label={t('logLevel')} helpText={t('settingsHelpLogLevel')}>
                   <Select size="small" value={settings.log_level || 'info'} onChange={e => setSettings({ ...settings, log_level: e.target.value })}>
                     <MenuItem value="debug">{t('settingsLogLevelDebug')}</MenuItem>
                     <MenuItem value="info">{t('settingsLogLevelInfo')}</MenuItem>
@@ -1402,13 +1402,13 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                     <MenuItem value="error">{t('settingsLogLevelError')}</MenuItem>
                   </Select>
                 </FormField>
-                <FormField label={t('logFilePath')}>
+                <FormField label={t('logFilePath')} helpText={t('settingsHelpLogFilePath')}>
                   <TextField size="small" fullWidth placeholder={t('settingsPlaceholderLogFilePath')} value={settings.log_file_path || ''} onChange={e => setSettings({ ...settings, log_file_path: e.target.value })} />
                 </FormField>
-                <FormField label={t('logRotationSize')}>
+                <FormField label={t('logRotationSize')} helpText={t('settingsHelpLogRotationSize')}>
                   <TextField size="small" type="number" sx={{ width: '120px' }} inputProps={{ min: 1, max: 1024 }} value={settings.log_rotation_size_mb ?? 10} onChange={e => setSettings({ ...settings, log_rotation_size_mb: Number(e.target.value) })} />
                 </FormField>
-                <FormField label={t('logRotationCount')}>
+                <FormField label={t('logRotationCount')} helpText={t('settingsHelpLogRotationCount')}>
                   <TextField size="small" type="number" sx={{ width: '120px' }} inputProps={{ min: 1, max: 100 }} value={settings.log_rotation_count ?? 5} onChange={e => setSettings({ ...settings, log_rotation_count: Number(e.target.value) })} />
                 </FormField>
               </Box>
@@ -1418,10 +1418,10 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             <Box>
               <Typography variant="h5" sx={{ mb: 2, color: 'text.secondary' }}>{t('webhookUrl')}</Typography>
               <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2, maxWidth: 600 }}>
-                <FormField label={t('webhookConfigured')}>
+                <FormField label={t('webhookConfigured')} helpText={t('settingsHelpWebhookUrl')}>
                   <TextField size="small" fullWidth placeholder={settings.webhook_configured ? t('settingsPlaceholderWebhookUrlConfigured') : t('settingsPlaceholderWebhookUrl')} value={settings.webhook_url || ''} onChange={e => setSettings({ ...settings, webhook_url: e.target.value })} />
                 </FormField>
-                <FormField label={t('webhookPayloadTemplate')}>
+                <FormField label={t('webhookPayloadTemplate')} helpText={t('settingsHelpWebhookPayloadTemplate')}>
                   <TextField size="small" fullWidth placeholder={t('settingsPlaceholderWebhookPayloadTemplate')} value={settings.webhook_payload_template || ''} onChange={e => setSettings({ ...settings, webhook_payload_template: e.target.value })} />
                 </FormField>
               </Box>
