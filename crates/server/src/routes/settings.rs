@@ -62,8 +62,15 @@ pub async fn get_settings(
     State(state): State<Arc<AppState>>,
 ) -> Result<Json<SettingsResponse>, ApiError> {
     let all = state.settings_repo.get_all().await?;
-    let s = Settings::from_map(&all)
-        .map_err(|e| ApiError::BadRequest(format!("Invalid settings: {e:?}")))?;
+    let s = Settings::from_map(&all).map_err(|e| match e {
+        repoharbor_core::error::SyncException::SettingsParse { field, message } => {
+            ApiError::BadRequestField {
+                field,
+                reason: message,
+            }
+        }
+        other => ApiError::Internal(format!("Settings parse error: {other:?}")),
+    })?;
     Ok(Json(SettingsResponse {
         default_proxy: s.default_proxy.map(|p| redact_credentials(&p)),
         cache_ttl_days: s.cache_ttl_days,
@@ -159,87 +166,99 @@ pub async fn update_settings(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     if let Some(v) = body.scheduler_interval_secs {
         if !(1..=86400).contains(&v) {
-            return Err(ApiError::BadRequest(
-                "scheduler_interval_secs must be between 1 and 86400".to_string(),
-            ));
+            return Err(ApiError::BadRequestField {
+                field: "scheduler_interval_secs".to_string(),
+                reason: "must be between 1 and 86400".to_string(),
+            });
         }
     }
     if let Some(v) = body.cache_ttl_days {
         if v > 365 {
-            return Err(ApiError::BadRequest(
-                "cache_ttl_days must be between 0 and 365".to_string(),
-            ));
+            return Err(ApiError::BadRequestField {
+                field: "cache_ttl_days".to_string(),
+                reason: "must be between 0 and 365".to_string(),
+            });
         }
     }
     if let Some(v) = body.max_concurrent_syncs {
         if !(1..=100).contains(&v) {
-            return Err(ApiError::BadRequest(
-                "max_concurrent_syncs must be between 1 and 100".to_string(),
-            ));
+            return Err(ApiError::BadRequestField {
+                field: "max_concurrent_syncs".to_string(),
+                reason: "must be between 1 and 100".to_string(),
+            });
         }
     }
     if let Some(v) = body.disk_space_threshold_gb {
         if v > 10000 {
-            return Err(ApiError::BadRequest(
-                "disk_space_threshold_gb must be between 0 and 10000".to_string(),
-            ));
+            return Err(ApiError::BadRequestField {
+                field: "disk_space_threshold_gb".to_string(),
+                reason: "must be between 0 and 10000".to_string(),
+            });
         }
     }
     if let Some(v) = body.pause_timeout_hours {
         if v > 720 {
-            return Err(ApiError::BadRequest(
-                "pause_timeout_hours must be between 0 and 720".to_string(),
-            ));
+            return Err(ApiError::BadRequestField {
+                field: "pause_timeout_hours".to_string(),
+                reason: "must be between 0 and 720".to_string(),
+            });
         }
     }
     if let Some(v) = body.sync_timeout_minutes {
         if !(1..=1440).contains(&v) {
-            return Err(ApiError::BadRequest(
-                "sync_timeout_minutes must be between 1 and 1440".to_string(),
-            ));
+            return Err(ApiError::BadRequestField {
+                field: "sync_timeout_minutes".to_string(),
+                reason: "must be between 1 and 1440".to_string(),
+            });
         }
     }
     if let Some(v) = body.max_retry_attempts {
         if !(0..=100).contains(&v) {
-            return Err(ApiError::BadRequest(
-                "max_retry_attempts must be between 0 and 100".to_string(),
-            ));
+            return Err(ApiError::BadRequestField {
+                field: "max_retry_attempts".to_string(),
+                reason: "must be between 0 and 100".to_string(),
+            });
         }
     }
     if let Some(v) = body.log_auto_cleanup_interval {
         if v != 0 && v < 60 {
-            return Err(ApiError::BadRequest(
-                "log_auto_cleanup_interval must be 0 (disabled) or at least 60 seconds".to_string(),
-            ));
+            return Err(ApiError::BadRequestField {
+                field: "log_auto_cleanup_interval".to_string(),
+                reason: "must be 0 (disabled) or at least 60 seconds".to_string(),
+            });
         }
     }
     if let Some(v) = body.log_rotation_size_mb {
         if !(1..=1024).contains(&v) {
-            return Err(ApiError::BadRequest(
-                "log_rotation_size_mb must be between 1 and 1024".to_string(),
-            ));
+            return Err(ApiError::BadRequestField {
+                field: "log_rotation_size_mb".to_string(),
+                reason: "must be between 1 and 1024".to_string(),
+            });
         }
     }
     if let Some(v) = body.log_rotation_count {
         if !(1..=100).contains(&v) {
-            return Err(ApiError::BadRequest(
-                "log_rotation_count must be between 1 and 100".to_string(),
-            ));
+            return Err(ApiError::BadRequestField {
+                field: "log_rotation_count".to_string(),
+                reason: "must be between 1 and 100".to_string(),
+            });
         }
     }
     if let Some(ref v) = body.log_level {
         if !Settings::ALLOWED_LOG_LEVELS.contains(&v.as_str()) {
-            return Err(ApiError::BadRequest(
-                "log_level must be one of: trace, debug, info, warn, error".to_string(),
-            ));
+            return Err(ApiError::BadRequestField {
+                field: "log_level".to_string(),
+                reason: "must be one of: trace, debug, info, warn, error".to_string(),
+            });
         }
     }
     if let Some(ref v) = body.default_landing_page {
         let valid_pages = ["dashboard", "repositories", "tasks", "settings"];
         if !valid_pages.contains(&v.as_str()) {
-            return Err(ApiError::BadRequest(
-                "Invalid default_landing_page value".into(),
-            ));
+            return Err(ApiError::BadRequestField {
+                field: "default_landing_page".to_string(),
+                reason: "must be one of: dashboard, repositories, tasks, settings".to_string(),
+            });
         }
     }
     if let Some(port) = body.listen_port {
@@ -249,16 +268,19 @@ pub async fn update_settings(
             .unwrap_or_else(|e| e.into_inner())
             .listen_port;
         if current != Some(port) && std::net::TcpListener::bind(("127.0.0.1", port)).is_err() {
-            return Err(ApiError::BadRequest(format!(
-                "Port {} is already in use",
-                port
-            )));
+            return Err(ApiError::BadRequestField {
+                field: "listen_port".to_string(),
+                reason: format!("Port {} is already in use", port),
+            });
         }
     }
     if let Some(ref git_path) = body.git_path {
         let path = std::path::Path::new(git_path);
         if !path.exists() {
-            return Err(ApiError::BadRequest("git_path does not exist".to_string()));
+            return Err(ApiError::BadRequestField {
+                field: "git_path".to_string(),
+                reason: "does not exist".to_string(),
+            });
         }
     }
 
@@ -414,8 +436,10 @@ pub async fn update_settings(
     }
     match body.webhook_url {
         Some(Some(v)) => {
-            crate::webhook::validate_webhook_url(&v)
-                .map_err(|e| ApiError::BadRequest(format!("Invalid webhook URL: {}", e)))?;
+            crate::webhook::validate_webhook_url(&v).map_err(|e| ApiError::BadRequestField {
+                field: "webhook_url".to_string(),
+                reason: format!("Invalid webhook URL: {}", e),
+            })?;
             if let Err(e) = keyring::store_credential("webhook_url", &v) {
                 tracing::warn!(
                     "Failed to store webhook_url in keyring: {}, falling back to database",
@@ -472,8 +496,15 @@ pub async fn update_settings(
     let all = state.settings_repo.get_all().await?;
     {
         let mut settings = state.settings.write().unwrap_or_else(|e| e.into_inner());
-        *settings = Settings::from_map(&all)
-            .map_err(|e| ApiError::BadRequest(format!("Invalid settings: {e:?}")))?;
+        *settings = Settings::from_map(&all).map_err(|e| match e {
+            repoharbor_core::error::SyncException::SettingsParse { field, message } => {
+                ApiError::BadRequestField {
+                    field,
+                    reason: message,
+                }
+            }
+            other => ApiError::Internal(format!("Settings parse error: {other:?}")),
+        })?;
     }
     if let Some(ref level) = body.log_level {
         let new_filter = tracing_subscriber::EnvFilter::try_new(format!(
