@@ -424,6 +424,60 @@ async fn update_without_db_path_has_no_restart_hint() {
 }
 
 #[tokio::test]
+async fn put_settings_invalid_value_returns_400_with_field() {
+    let state = common::setup_test_state_with_data().await;
+    let app = routes::create_router(state);
+
+    let req = Request::builder()
+        .method("PUT")
+        .uri("/api/settings")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({"scheduler_interval_secs": 0}).to_string(),
+        ))
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(
+        json["field"].as_str().unwrap(),
+        "scheduler_interval_secs",
+        "response must include field name"
+    );
+    assert!(
+        json["reason"].as_str().is_some(),
+        "response must include reason"
+    );
+    assert!(
+        json["reason"].as_str().unwrap().contains("1")
+            && json["reason"].as_str().unwrap().contains("86400"),
+        "reason should explain valid range"
+    );
+}
+
+#[tokio::test]
+async fn put_settings_valid_value_returns_200() {
+    let state = common::setup_test_state_with_data().await;
+    let app = routes::create_router(state);
+
+    let req = Request::builder()
+        .method("PUT")
+        .uri("/api/settings")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({"scheduler_interval_secs": 60}).to_string(),
+        ))
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+}
+
+#[tokio::test]
 async fn auto_start_registry_failure_no_db_write() {
     let mock_autostart = Arc::new(MockAutostartManager::new());
     mock_autostart.set_fail_enable(true);

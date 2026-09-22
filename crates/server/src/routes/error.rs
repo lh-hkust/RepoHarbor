@@ -11,6 +11,7 @@ pub enum ApiError {
     Db(DbError),
     Sync(SyncError),
     BadRequest(String),
+    BadRequestField { field: String, reason: String },
     NotFound(String),
     Conflict(String),
     Forbidden(String),
@@ -22,16 +23,26 @@ pub struct ErrorResponse {
     pub error: String,
     pub error_category: String,
     pub status: u16,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        let (status, error, category) = match self {
+        let (status, error, category, field, reason) = match self {
             ApiError::Db(e) => match e {
-                DbError::NotFound(m) => (StatusCode::NOT_FOUND, m, "not_found"),
-                DbError::Conflict(m) => (StatusCode::CONFLICT, m, "conflict"),
-                DbError::Validation(m) => (StatusCode::BAD_REQUEST, m, "validation"),
-                _ => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string(), "server"),
+                DbError::NotFound(m) => (StatusCode::NOT_FOUND, m, "not_found", None, None),
+                DbError::Conflict(m) => (StatusCode::CONFLICT, m, "conflict", None, None),
+                DbError::Validation(m) => (StatusCode::BAD_REQUEST, m, "validation", None, None),
+                _ => (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    e.to_string(),
+                    "server",
+                    None,
+                    None,
+                ),
             },
             ApiError::Sync(e) => {
                 let status = match &e {
@@ -71,13 +82,20 @@ impl IntoResponse for ApiError {
                     },
                     _ => e.to_string(),
                 };
-                (status, error, category)
+                (status, error, category, None, None)
             }
-            ApiError::BadRequest(m) => (StatusCode::BAD_REQUEST, m, "validation"),
-            ApiError::NotFound(m) => (StatusCode::NOT_FOUND, m, "not_found"),
-            ApiError::Conflict(m) => (StatusCode::CONFLICT, m, "conflict"),
-            ApiError::Forbidden(m) => (StatusCode::FORBIDDEN, m, "auth"),
-            ApiError::Internal(m) => (StatusCode::INTERNAL_SERVER_ERROR, m, "server"),
+            ApiError::BadRequestField { field, reason } => (
+                StatusCode::BAD_REQUEST,
+                format!("Invalid value for field '{}': {}", field, reason),
+                "validation",
+                Some(field),
+                Some(reason),
+            ),
+            ApiError::BadRequest(m) => (StatusCode::BAD_REQUEST, m, "validation", None, None),
+            ApiError::NotFound(m) => (StatusCode::NOT_FOUND, m, "not_found", None, None),
+            ApiError::Conflict(m) => (StatusCode::CONFLICT, m, "conflict", None, None),
+            ApiError::Forbidden(m) => (StatusCode::FORBIDDEN, m, "auth", None, None),
+            ApiError::Internal(m) => (StatusCode::INTERNAL_SERVER_ERROR, m, "server", None, None),
         };
         (
             status,
@@ -85,6 +103,8 @@ impl IntoResponse for ApiError {
                 error,
                 error_category: category.to_string(),
                 status: status.as_u16(),
+                field,
+                reason,
             }),
         )
             .into_response()
@@ -136,5 +156,22 @@ mod tests {
     fn conflict_maps_to_409_with_conflict_category() {
         let response = ApiError::Conflict("test".to_string()).into_response();
         assert_eq!(response.status(), StatusCode::CONFLICT);
+    }
+
+    #[tokio::test]
+    async fn bad_request_field_maps_to_400_with_field_and_reason() {
+        let response = ApiError::BadRequestField {
+            field: "test_field".to_string(),
+            reason: "test_reason".to_string(),
+        }
+        .into_response();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(json["field"].as_str().unwrap(), "test_field");
+        assert_eq!(json["reason"].as_str().unwrap(), "test_reason");
+        assert_eq!(json["error_category"].as_str().unwrap(), "validation");
     }
 }
