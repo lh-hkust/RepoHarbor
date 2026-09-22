@@ -1,0 +1,971 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RepoHarbor Settings — UX Mockup</title>
+<style>
+  /* MUI-like reset and theme */
+  :root {
+    --primary: #1976d2;
+    --primary-light: #e3f2fd;
+    --error: #d32f2f;
+    --error-bg: #ffebee;
+    --warning: #ed6c02;
+    --info: #0288d1;
+    --text-primary: rgba(0, 0, 0, 0.87);
+    --text-secondary: rgba(0, 0, 0, 0.6);
+    --border: rgba(0, 0, 0, 0.12);
+    --bg-paper: #fff;
+    --bg-default: #f5f5f5;
+    --radius: 4px;
+    --shadow-1: 0 1px 3px rgba(0,0,0,0.12), 0 1px 2px rgba(0,0,0,0.08);
+    --spacing: 8px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: var(--bg-default);
+    color: var(--text-primary);
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  /* Layout */
+  .page { max-width: 800px; margin: 0 auto; padding: 24px; }
+  .page-header { margin-bottom: 16px; }
+  .page-header h1 { font-size: 1.5rem; font-weight: 500; }
+
+  /* Search */
+  .search-bar {
+    width: 100%;
+    max-width: 400px;
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    font-size: 14px;
+    margin-bottom: 16px;
+    background: var(--bg-paper);
+  }
+
+  /* Tab bar */
+  .tabs {
+    display: flex;
+    gap: 0;
+    border-bottom: 2px solid var(--border);
+    margin-bottom: 24px;
+    flex-wrap: wrap;
+  }
+  .tab {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 12px 16px;
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -2px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    transition: color 0.2s;
+    text-decoration: none;
+    position: relative;
+  }
+  .tab:hover { color: var(--primary); }
+  .tab.active {
+    color: var(--primary);
+    border-bottom-color: var(--primary);
+  }
+  .tab-icon { font-size: 18px; line-height: 1; }
+  .tab-icon svg { width: 18px; height: 18px; display: block; }
+
+  /* Card */
+  .card {
+    background: var(--bg-paper);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-1);
+    padding: 24px;
+    margin-bottom: 16px;
+  }
+  .card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+  }
+  .card-title {
+    font-size: 1.25rem;
+    font-weight: 500;
+  }
+  .card-subtitle {
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--text-secondary);
+    margin-bottom: 16px;
+  }
+
+  /* Form fields */
+  .form-field { margin-bottom: 16px; }
+  .form-label {
+    display: block;
+    font-size: 0.875rem;
+    font-weight: 500;
+    margin-bottom: 4px;
+  }
+  .form-help-text {
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    margin-top: 4px;
+    margin-bottom: 0;
+  }
+  .form-input {
+    width: 100%;
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    font-size: 14px;
+    font-family: inherit;
+    background: var(--bg-paper);
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .form-input:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(25, 118, 210, 0.12);
+  }
+  .form-input.number { width: 120px; }
+  .form-input.monospace { font-family: 'Courier New', monospace; }
+
+  /* Select */
+  .select {
+    width: 100%;
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    font-size: 14px;
+    background: var(--bg-paper);
+    cursor: pointer;
+    appearance: auto;
+  }
+
+  /* Switch */
+  .switch-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 0;
+  }
+  .switch {
+    position: relative;
+    width: 38px;
+    height: 22px;
+    background: rgba(0,0,0,0.38);
+    border-radius: 11px;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+  .switch.on { background: var(--primary); }
+  .switch::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 18px;
+    height: 18px;
+    background: white;
+    border-radius: 50%;
+    transition: transform 0.2s;
+  }
+  .switch.on::after { transform: translateX(16px); }
+
+  /* Button */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 16px;
+    border: 1px solid transparent;
+    border-radius: var(--radius);
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    text-decoration: none;
+    transition: all 0.2s;
+    font-family: inherit;
+  }
+  .btn-contained {
+    background: var(--primary);
+    color: white;
+  }
+  .btn-contained:hover { box-shadow: var(--shadow-1); }
+  .btn-outlined {
+    background: transparent;
+    border-color: var(--primary);
+    color: var(--primary);
+  }
+  .btn-outlined-error {
+    background: transparent;
+    border-color: var(--error);
+    color: var(--error);
+  }
+  .btn-contained-error {
+    background: var(--error);
+    color: white;
+  }
+  .btn-text {
+    background: transparent;
+    color: var(--primary);
+    padding: 6px 8px;
+  }
+  .btn-sm { padding: 4px 10px; font-size: 0.8125rem; }
+  .btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    pointer-events: none;
+  }
+
+  /* Button row */
+  .btn-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-top: 16px;
+  }
+
+  /* Chip / Badge */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    border: 1px solid;
+  }
+  .chip-warning {
+    color: var(--warning);
+    border-color: var(--warning);
+    background: rgba(237, 108, 2, 0.08);
+  }
+  .chip-info {
+    color: var(--info);
+    border-color: var(--info);
+    background: rgba(2, 136, 209, 0.08);
+  }
+
+  /* Alert */
+  .alert {
+    padding: 12px 16px;
+    border-radius: var(--radius);
+    margin-bottom: 16px;
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .alert-error {
+    background: var(--error-bg);
+    border: 1px solid rgba(211, 47, 47, 0.3);
+    color: var(--error);
+  }
+  .alert-warning {
+    background: #fff3e0;
+    border: 1px solid rgba(237, 108, 2, 0.3);
+    color: #e65100;
+  }
+  .alert-icon {
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: bold;
+    font-size: 16px;
+  }
+  .alert-content { flex: 1; }
+  .alert-title {
+    font-weight: 600;
+    margin-bottom: 4px;
+  }
+
+  /* LLM greyed out section */
+  .greyed-out {
+    opacity: 0.5;
+    pointer-events: none;
+  }
+  .greyed-out .form-input,
+  .greyed-out .select { background: #f0f0f0; }
+
+  /* Skeleton loading */
+  .skeleton {
+    background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.5s infinite;
+    border-radius: var(--radius);
+  }
+  @keyframes shimmer {
+    0% { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+  }
+  .skeleton-text { height: 16px; margin-bottom: 8px; }
+  .skeleton-input { height: 40px; margin-bottom: 16px; }
+  .skeleton-button { height: 32px; width: 80px; }
+
+  /* Drag handle */
+  .drag-list { list-style: none; }
+  .drag-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 16px;
+    background: var(--bg-paper);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    margin-bottom: 8px;
+    cursor: grab;
+    transition: box-shadow 0.2s, border-color 0.2s;
+  }
+  .drag-item:hover {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 1px var(--primary);
+  }
+  .drag-item:active { cursor: grabbing; }
+  .drag-handle {
+    cursor: grab;
+    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    padding: 4px 2px;
+  }
+  .drag-handle:hover { color: var(--text-primary); }
+  .drag-dots {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .drag-dots span {
+    width: 14px;
+    height: 3px;
+    background: currentColor;
+    border-radius: 2px;
+  }
+  .drag-content {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .drag-name { font-weight: 500; }
+  .drag-path { font-size: 0.75rem; color: var(--text-secondary); }
+  .drag-actions { display: flex; gap: 4px; }
+
+  /* Empty state */
+  .empty-state {
+    text-align: center;
+    padding: 48px 24px;
+  }
+  .empty-state-icon {
+    font-size: 48px;
+    color: var(--text-secondary);
+    margin-bottom: 16px;
+  }
+  .empty-state-title {
+    font-size: 1.125rem;
+    font-weight: 500;
+    margin-bottom: 8px;
+  }
+  .empty-state-desc {
+    color: var(--text-secondary);
+    margin-bottom: 16px;
+  }
+
+  /* Tooltip indicator */
+  .tooltip-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: rgba(0,0,0,0.12);
+    color: var(--text-secondary);
+    font-size: 11px;
+    font-weight: bold;
+    margin-left: 4px;
+    cursor: help;
+    vertical-align: middle;
+  }
+
+  /* Section separator */
+  .section-divider {
+    border-top: 1px solid var(--border);
+    margin: 24px 0;
+  }
+
+  /* Reset button placement */
+  .section-reset {
+    margin-left: auto;
+  }
+
+  /* Keyboard shortcut hint */
+  .kbd-hint {
+    font-size: 0.6875rem;
+    color: var(--text-secondary);
+    padding: 2px 6px;
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    background: rgba(0,0,0,0.03);
+    margin-left: 8px;
+  }
+
+  /* Quota card with border */
+  .quota-card {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    background: var(--bg-paper);
+  }
+  .quota-card + .quota-card { margin-top: 8px; }
+  .quota-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+  }
+  .quota-name { font-weight: 500; }
+  .quota-bar {
+    height: 6px;
+    background: #e0e0e0;
+    border-radius: 3px;
+    overflow: hidden;
+    margin-top: 8px;
+  }
+  .quota-bar-fill {
+    height: 100%;
+    background: var(--primary);
+    border-radius: 3px;
+  }
+
+  /* Responsive */
+  @media (max-width: 600px) {
+    .page { padding: 16px; }
+    .card { padding: 16px; }
+    .tabs { overflow-x: auto; flex-wrap: nowrap; }
+    .tab { white-space: nowrap; }
+    .form-input.number { width: 100%; }
+  }
+
+  /* Mockup section labels */
+  .mockup-label {
+    background: #fff9c4;
+    border: 1px dashed #fbc02d;
+    padding: 4px 12px;
+    margin-bottom: 8px;
+    font-size: 0.75rem;
+    color: #f57f17;
+    border-radius: var(--radius);
+  }
+</style>
+</head>
+<body>
+
+<div class="page">
+
+  <!-- Page Header -->
+  <div class="page-header">
+    <h1>Settings</h1>
+  </div>
+
+  <!-- Search -->
+  <input class="search-bar" placeholder="Search settings..." />
+
+  <!-- Tab Bar with Icons -->
+  <div class="mockup-label">C11 — Tab bar with icons (SettingsIcon, DockIcon, SyncIcon, TuneIcon)</div>
+  <div class="tabs">
+    <a class="tab active" href="#general">
+      <span class="tab-icon">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.14,12.94c0.04-0.3,0.06-0.61,0.06-0.94c0-0.32-0.02-0.64-0.07-0.94l2.03-1.58c0.18-0.14,0.23-0.41,0.12-0.61 l-1.92-3.32c-0.12-0.22-0.37-0.29-0.59-0.22l-2.39,0.96c-0.5-0.38-1.03-0.7-1.62-0.94L14.4,2.81c-0.04-0.24-0.24-0.41-0.48-0.41 h-3.84c-0.24,0-0.43,0.17-0.47,0.41L9.13,5.35C8.54,5.59,8.01,5.92,7.51,6.29L5.12,5.33c-0.22-0.08-0.47,0-0.59,0.22L2.61,8.87 c-0.12,0.21-0.08,0.47,0.12,0.61l2.03,1.58C4.66,11.36,4.64,11.69,4.64,12s0.02,0.64,0.07,0.94l-2.03,1.58 c-0.18,0.14-0.23,0.41-0.12,0.61l1.92,3.32c0.12,0.22,0.37,0.29,0.59,0.22l2.39-0.96c0.5,0.38,1.03,0.7,1.62,0.94l0.36,2.54 c0.04,0.24,0.24,0.41,0.48,0.41h3.84c0.24,0,0.43-0.17,0.47-0.41l0.36-2.54c0.59-0.24,1.12-0.56,1.62-0.94l2.39,0.96 c0.22,0.08,0.47,0,0.59-0.22l1.92-3.32c0.12-0.22,0.07-0.47-0.12-0.61L19.14,12.94z M12,15.6c-1.98,0-3.6-1.62-3.6-3.6 s1.62-3.6,3.6-3.6s3.6,1.62,3.6,3.6S13.98,15.6,12,15.6z"/></svg>
+      </span>
+      General
+    </a>
+    <a class="tab" href="#docks">
+      <span class="tab-icon">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 6h-8l-2-2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2z"/></svg>
+      </span>
+      Docks
+    </a>
+    <a class="tab" href="#sync">
+      <span class="tab-icon">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46C19.54 15.03 20 13.57 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74C4.46 8.97 4 10.43 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z"/></svg>
+      </span>
+      Sync
+    </a>
+    <a class="tab" href="#advanced">
+      <span class="tab-icon">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
+      </span>
+      Advanced
+    </a>
+  </div>
+
+  <!-- ===== GENERAL TAB ===== -->
+  <div id="general">
+
+    <!-- Card-wrapped General Settings -->
+    <div class="mockup-label">D2 — Card-wrapped section with 24px padding</div>
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">General</div>
+        <button class="btn btn-text btn-sm section-reset">↺ Reset to defaults</button>
+      </div>
+
+      <div class="form-field">
+        <label class="form-label">Theme</label>
+        <select class="select">
+          <option>System</option>
+          <option>Light</option>
+          <option>Dark</option>
+          <option>Custom</option>
+        </select>
+      </div>
+
+      <div class="form-field">
+        <label class="form-label">Language</label>
+        <select class="select">
+          <option>Auto (follow system)</option>
+          <option>English</option>
+          <option>中文</option>
+        </select>
+        <p class="form-help-text">Language changes apply immediately.</p>
+      </div>
+
+      <div class="form-field">
+        <label class="form-label">Font Size <span class="tooltip-icon" title="Affects all interface text">?</span></label>
+        <select class="select">
+          <option>Small</option>
+          <option>Medium</option>
+          <option>Large</option>
+        </select>
+        <p class="form-help-text">Affects all interface text size.</p>
+      </div>
+
+      <div class="switch-row">
+        <div>
+          <span class="form-label">Auto Start</span>
+          <p class="form-help-text">Launch RepoHarbor on system startup (Windows only)</p>
+        </div>
+        <div class="switch on"></div>
+      </div>
+    </div>
+
+    <!-- Custom Colors Card -->
+    <div class="card">
+      <div class="card-subtitle">Custom Theme Colors</div>
+      <div style="display: flex; gap: 16px; flex-wrap: wrap;">
+        <div class="form-field" style="flex: 1; min-width: 120px;">
+          <label class="form-label">Primary</label>
+          <input type="color" class="form-input" value="#1976d2" style="height: 40px; padding: 4px;" />
+        </div>
+        <div class="form-field" style="flex: 1; min-width: 120px;">
+          <label class="form-label">Secondary</label>
+          <input type="color" class="form-input" value="#dc004e" style="height: 40px; padding: 4px;" />
+        </div>
+        <div class="form-field" style="flex: 1; min-width: 120px;">
+          <label class="form-label">Background</label>
+          <input type="color" class="form-input" value="#ffffff" style="height: 40px; padding: 4px;" />
+        </div>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-contained">Save</button>
+        <button class="btn btn-outlined">Reset to Default</button>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ===== DOCKS TAB (Skeleton + Drag) ===== -->
+  <div id="docks" style="display: none;">
+
+    <!-- Skeleton Loading State -->
+    <div class="mockup-label">D10 — Skeleton loading state (replaces CircularProgress)</div>
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">Docks</div>
+      </div>
+      <div class="skeleton skeleton-text" style="width: 60%;"></div>
+      <div class="skeleton skeleton-input"></div>
+      <div class="skeleton skeleton-text" style="width: 40%;"></div>
+      <div class="skeleton skeleton-input"></div>
+      <div class="skeleton skeleton-text" style="width: 50%;"></div>
+      <div class="skeleton skeleton-input"></div>
+      <div class="skeleton skeleton-button"></div>
+    </div>
+
+    <!-- Drag-and-Drop Dock List (loaded state) -->
+    <div class="mockup-label" style="display:none;">D11 — Drag-and-drop with visible drag handle (⋮⋮)</div>
+    <div class="card" style="display:none;">
+      <div class="card-header">
+        <div class="card-title">Docks</div>
+        <button class="btn btn-contained btn-sm">+ Add Dock</button>
+      </div>
+
+      <ul class="drag-list">
+        <li class="drag-item">
+          <div class="drag-handle" title="Drag to reorder">
+            <div class="drag-dots"><span></span><span></span><span></span></div>
+          </div>
+          <div class="drag-content">
+            <div>
+              <div class="drag-name">GitHub Mirrors</div>
+              <div class="drag-path">D:\Repos\github-mirrors</div>
+            </div>
+            <div class="drag-actions">
+              <button class="btn btn-text btn-sm">Edit</button>
+              <button class="btn btn-outlined-error btn-sm">Delete</button>
+            </div>
+          </div>
+        </li>
+        <li class="drag-item">
+          <div class="drag-handle" title="Drag to reorder">
+            <div class="drag-dots"><span></span><span></span><span></span></div>
+          </div>
+          <div class="drag-content">
+            <div>
+              <div class="drag-name">GitLab Projects</div>
+              <div class="drag-path">D:\Repos\gitlab-projects</div>
+            </div>
+            <div class="drag-actions">
+              <button class="btn btn-text btn-sm">Edit</button>
+              <button class="btn btn-outlined-error btn-sm">Delete</button>
+            </div>
+          </div>
+        </li>
+        <li class="drag-item">
+          <div class="drag-handle" title="Drag to reorder">
+            <div class="drag-dots"><span></span><span></span><span></span></div>
+          </div>
+          <div class="drag-content">
+            <div>
+              <div class="drag-name">Local Backups</div>
+              <div class="drag-path">E:\Backups\repos</div>
+            </div>
+            <div class="drag-actions">
+              <button class="btn btn-text btn-sm">Edit</button>
+              <button class="btn btn-outlined-error btn-sm">Delete</button>
+            </div>
+          </div>
+        </li>
+      </ul>
+    </div>
+
+    <!-- Empty State -->
+    <div class="mockup-label" style="display:none;">EmptyState component for empty dock list</div>
+    <div class="card" style="display:none;">
+      <div class="empty-state">
+        <div class="empty-state-icon">📁</div>
+        <div class="empty-state-title">No docks configured</div>
+        <div class="empty-state-desc">Create your first dock to start mirroring repositories.</div>
+        <button class="btn btn-contained">+ Create Dock</button>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ===== SYNC TAB ===== -->
+  <div id="sync" style="display: none;">
+
+    <!-- Sync Settings Card -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">Sync Settings</div>
+        <button class="btn btn-text btn-sm section-reset">↺ Reset to defaults</button>
+      </div>
+
+      <div class="form-field">
+        <label class="form-label">Sync Interval (seconds)</label>
+        <input class="form-input number" type="number" value="60" min="60" max="86400" />
+        <p class="form-help-text">Minimum: 60 seconds. Recommended: 300-3600 for most use cases.</p>
+      </div>
+
+      <div class="form-field">
+        <label class="form-label">Cache TTL (days)</label>
+        <input class="form-input number" type="number" value="30" min="1" max="365" />
+        <p class="form-help-text">Number of days to keep cached repository data before cleanup.</p>
+      </div>
+
+      <div class="form-field">
+        <label class="form-label">Pause Timeout (hours)</label>
+        <input class="form-input number" type="number" value="24" min="1" max="168" />
+        <p class="form-help-text">Automatically resume paused syncs after this duration.</p>
+      </div>
+
+      <div class="form-field">
+        <label class="form-label">Git Path</label>
+        <input class="form-input" placeholder="Leave empty to use system PATH" value="" />
+        <p class="form-help-text">Path to git executable. Leave empty to use git from system PATH.</p>
+      </div>
+
+      <div class="form-field">
+        <label class="form-label">Default Proxy</label>
+        <input class="form-input" placeholder="http://host:port" value="" />
+        <p class="form-help-text">Format: http://host:port — used for all sync operations.</p>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn btn-contained">Save <span class="kbd-hint">Ctrl+S</span></button>
+      </div>
+    </div>
+
+    <!-- Performance Card -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">Performance</div>
+        <button class="btn btn-text btn-sm section-reset">↺ Reset to defaults</button>
+      </div>
+
+      <div class="form-field">
+        <label class="form-label">Max Concurrent Syncs</label>
+        <input class="form-input number" type="number" value="2" min="1" max="10" />
+        <p class="form-help-text">Maximum number of repositories syncing simultaneously. Recommended: 2-4.</p>
+      </div>
+
+      <div class="form-field">
+        <label class="form-label">Sync Timeout (minutes)</label>
+        <input class="form-input number" type="number" value="10" min="1" max="120" />
+        <p class="form-help-text">Timeout for a single sync operation. Paused syncs are not affected.</p>
+      </div>
+
+      <div class="form-field">
+        <label class="form-label">Max Retry Attempts</label>
+        <input class="form-input number" type="number" value="3" min="0" max="10" />
+        <p class="form-help-text">Failed syncs will retry up to this many times. Retries use exponential backoff.</p>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn btn-contained">Save</button>
+      </div>
+    </div>
+
+    <!-- Platform Quota Cards with borders -->
+    <div class="mockup-label">Quota cards with visual border</div>
+    <div class="card">
+      <div class="card-title" style="margin-bottom: 16px;">Platform Quotas</div>
+
+      <div class="quota-card">
+        <div class="quota-header">
+          <span class="quota-name">GitHub</span>
+          <span class="chip chip-info">Connected</span>
+        </div>
+        <div style="display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--text-secondary);">
+          <span>4,200 / 5,000 API calls</span>
+          <span>Resets in 42 min</span>
+        </div>
+        <div class="quota-bar"><div class="quota-bar-fill" style="width: 84%;"></div></div>
+      </div>
+
+      <div class="quota-card">
+        <div class="quota-header">
+          <span class="quota-name">GitLab</span>
+          <span class="chip chip-warning">Rate limited</span>
+        </div>
+        <div style="display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--text-secondary);">
+          <span>1,800 / 2,000 API calls</span>
+          <span>Resets in 18 min</span>
+        </div>
+        <div class="quota-bar"><div class="quota-bar-fill" style="width: 90%; background: var(--warning);"></div></div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ===== ADVANCED TAB ===== -->
+  <div id="advanced" style="display: none;">
+
+    <!-- Server Settings Card -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">Server</div>
+        <button class="btn btn-text btn-sm section-reset">↺ Reset to defaults</button>
+      </div>
+
+      <div class="form-field">
+        <label class="form-label">Listen Port</label>
+        <input class="form-input number" type="number" value="8427" min="1" max="65535" />
+        <p class="form-help-text">Port for the web server. Changes require restart.</p>
+      </div>
+
+      <div class="form-field">
+        <label class="form-label">Data Path</label>
+        <input class="form-input" value="C:\Users\me\RepoHarbor\data" />
+        <p class="form-help-text">Database and cache storage location. Changes require restart.</p>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn btn-contained">Save & Restart</button>
+      </div>
+    </div>
+
+    <!-- LLM Section — Greyed out with "Planned" badge -->
+    <div class="mockup-label">LLM section: greyed out (opacity 0.5, disabled) with "Planned" badge — NO save button</div>
+    <div class="card greyed-out">
+      <div class="card-header">
+        <div class="card-subtitle" style="margin-bottom: 0;">LLM Settings</div>
+        <span class="chip chip-warning">⚠ Planned</span>
+      </div>
+      <p class="form-help-text" style="margin-bottom: 16px;">This feature is on our roadmap. Development timeline TBD.</p>
+
+      <div class="form-field">
+        <label class="form-label">API Format</label>
+        <select class="select" disabled>
+          <option>OpenAI</option>
+          <option>Anthropic</option>
+        </select>
+      </div>
+
+      <div class="form-field">
+        <label class="form-label">Endpoint</label>
+        <input class="form-input" placeholder="https://api.openai.com/v1" disabled />
+      </div>
+
+      <div class="form-field">
+        <label class="form-label">Model</label>
+        <input class="form-input" placeholder="gpt-4o" disabled />
+      </div>
+
+      <div class="form-field">
+        <label class="form-label">API Key</label>
+        <input class="form-input" type="password" placeholder="••••••••" disabled />
+      </div>
+      <!-- NO save button here — controls are disabled -->
+    </div>
+
+    <!-- Log Settings Card -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">Logging</div>
+        <button class="btn btn-text btn-sm section-reset">↺ Reset to defaults</button>
+      </div>
+
+      <div class="form-field">
+        <label class="form-label">Log Level</label>
+        <select class="select">
+          <option value="trace">Trace — Very verbose, all events</option>
+          <option value="debug">Debug — Detailed debugging info</option>
+          <option value="info" selected>Info — General operation info</option>
+          <option value="warn">Warn — Warnings only</option>
+          <option value="error">Error — Errors only</option>
+        </select>
+        <p class="form-help-text">Controls the verbosity of application logs.</p>
+      </div>
+
+      <div class="form-field">
+        <label class="form-label">Log File Path</label>
+        <input class="form-input" placeholder="/var/log/repoharbor" />
+        <p class="form-help-text">Directory for log files. Leave empty for default location.</p>
+      </div>
+
+      <div class="form-field">
+        <label class="form-label">Log Rotation Size (MB)</label>
+        <input class="form-input number" type="number" value="10" min="1" max="1024" />
+        <p class="form-help-text">Maximum size of each log file before rotation.</p>
+      </div>
+
+      <div class="form-field">
+        <label class="form-label">Log Rotation Count</label>
+        <input class="form-input number" type="number" value="5" min="1" max="100" />
+        <p class="form-help-text">Number of rotated log files to retain.</p>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn btn-contained">Save</button>
+      </div>
+    </div>
+
+    <!-- Webhook Settings Card -->
+    <div class="card">
+      <div class="card-subtitle">Webhook</div>
+
+      <div class="form-field">
+        <label class="form-label">Webhook URL</label>
+        <input class="form-input" placeholder="https://example.com/webhook" />
+        <p class="form-help-text">HTTPS URL to receive event notifications. Internal IPs and localhost are blocked.</p>
+      </div>
+
+      <div class="form-field">
+        <label class="form-label">Payload Template</label>
+        <input class="form-input monospace" placeholder='{"event":"{event_type}","data":{data}}' />
+        <p class="form-help-text">JSON template for webhook payload. Available variables: event_type, timestamp, data.</p>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn btn-contained">Save</button>
+      </div>
+    </div>
+
+    <!-- Config Import/Export Card -->
+    <div class="card">
+      <div class="card-subtitle">Configuration Management</div>
+      <div class="btn-row" style="margin-top: 0;">
+        <button class="btn btn-outlined">⬇ Export Config</button>
+        <button class="btn btn-outlined">⬆ Import Config</button>
+      </div>
+      <p class="form-help-text" style="margin-top: 8px;">Export includes all settings except API keys. Supports JSON and TOML formats.</p>
+    </div>
+
+    <!-- Danger Zone — Alert severity="error" container -->
+    <div class="mockup-label">Danger zone wrapped in Alert severity="error" container</div>
+    <div class="alert alert-error">
+      <div class="alert-icon">⚠</div>
+      <div class="alert-content">
+        <div class="alert-title">Danger Zone</div>
+        <p style="font-size: 0.875rem; margin-bottom: 8px;">Factory reset will erase all settings and data. A backup will be created before reset.</p>
+        <button class="btn btn-contained-error btn-sm">Factory Reset</button>
+      </div>
+    </div>
+
+    <!-- Log Cleanup — inside Alert -->
+    <div class="alert alert-error">
+      <div class="alert-icon">🗑</div>
+      <div class="alert-content">
+        <div class="alert-title">Log Cleanup</div>
+        <p style="font-size: 0.875rem; margin-bottom: 12px;">Permanently delete log entries. This cannot be undone.</p>
+        <div class="form-field" style="margin-bottom: 8px;">
+          <label class="form-label">Dock</label>
+          <select class="select"><option>All docks</option></select>
+        </div>
+        <div class="btn-row" style="margin-top: 8px;">
+          <button class="btn btn-outlined-error btn-sm">Preview Cleanup</button>
+          <button class="btn btn-contained-error btn-sm">Confirm Cleanup</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+</div>
+
+<script>
+  // Tab switching
+  document.querySelectorAll('.tab').forEach(tab => {
+    tab.addEventListener('click', (e) => {
+      e.preventDefault();
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      const target = tab.getAttribute('href').slice(1);
+      ['general', 'docks', 'sync', 'advanced'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = (id === target) ? '' : 'none';
+      });
+    });
+  });
+
+  // Switch toggle
+  document.querySelectorAll('.switch').forEach(sw => {
+    sw.addEventListener('click', () => sw.classList.toggle('on'));
+  });
+</script>
+
+</body>
+</html>
