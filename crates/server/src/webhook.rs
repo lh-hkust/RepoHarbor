@@ -142,6 +142,7 @@ fn sanitize_url(url: &str) -> String {
     }
 }
 
+#[deprecated(note = "use repoharbor_core::config::validate_webhook_url instead")]
 pub fn validate_webhook_url(url: &str) -> Result<(), String> {
     let parsed = reqwest::Url::parse(url).map_err(|e| format!("Invalid URL: {}", e))?;
 
@@ -229,6 +230,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(deprecated)]
     fn test_ssrf_rejection() {
         assert!(validate_webhook_url("http://127.0.0.1/webhook").is_err());
         assert!(validate_webhook_url("http://localhost/webhook").is_err());
@@ -241,6 +243,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(deprecated)]
     fn test_ssrf_acceptance() {
         assert!(validate_webhook_url("https://example.com/webhook").is_ok());
         assert!(validate_webhook_url("http://example.com/webhook").is_ok());
