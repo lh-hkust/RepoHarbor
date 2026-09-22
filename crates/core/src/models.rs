@@ -86,6 +86,7 @@ pub struct Dock {
     pub group_name: Option<String>,
     pub created_at: DateTime<Utc>,
     pub migration_state: Option<String>,
+    pub sort_order: Option<i32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -100,6 +101,7 @@ pub struct DockListItem {
     pub created_at: DateTime<Utc>,
     pub total_size: i64,
     pub group_name: Option<String>,
+    pub sort_order: Option<i32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -116,6 +118,7 @@ pub struct DockPatch {
     #[serde(default, with = "double_option")]
     pub group_name: Option<Option<String>>,
     pub migration_state: Option<String>,
+    pub sort_order: Option<i32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

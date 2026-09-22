@@ -594,6 +594,7 @@ mod tests {
             path_files_count: None,
             group_name: None,
             migration_state: None,
+            sort_order: None,
         }
     }
 

@@ -70,6 +70,8 @@ export const api = {
     req<DockDeletionPreview>(`/docks/${id}/deletion-preview`),
   getDockOverlaps: (id: string) =>
     req<{ dock_id: string; dock_name: string; dock_path: string; relation: string }[]>(`/docks/${id}/overlaps`),
+  reorderDocks: (dockIds: string[]) =>
+    req<{ status: string }>('/docks/reorder', { method: 'PUT', body: JSON.stringify({ dock_ids: dockIds }) }),
 
   // Repositories
   listRepositories: (dockId?: string, params?: { sort_by?: string; sort_order?: string; size_min?: number; size_max?: number }) => {
