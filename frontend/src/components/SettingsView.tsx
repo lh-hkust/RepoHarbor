@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useParams, Navigate, useNavigate } from 'react-router-dom';
-import { Box, Typography, Select, MenuItem, TextField, Button, Switch, Tabs, Tab, Dialog, DialogContent, DialogTitle, DialogActions, Tooltip, Alert, CircularProgress, Chip, Card, CardContent, Divider, useMediaQuery } from '@mui/material';
+import { Box, Typography, Select, MenuItem, TextField, Button, Switch, Tabs, Tab, Dialog, DialogContent, DialogTitle, DialogActions, Tooltip, Alert, CircularProgress, Chip, Card, CardContent, Divider, useMediaQuery, LinearProgress } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import type { ReactNode } from 'react';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
@@ -1555,6 +1555,11 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               <Typography variant="h6" sx={{ mb: 1 }}>
                 {t('restartingIn').replace('{seconds}', String(restartCountdown))}
               </Typography>
+              <LinearProgress
+                variant="determinate"
+                value={((restartCountdown ?? 0) / 5) * 100}
+                sx={{ mb: 1, mx: 'auto', maxWidth: 200 }}
+              />
               <Typography variant="body2" color="text.secondary">
                 {t('reconnectHint')}
               </Typography>
