@@ -159,6 +159,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   const [factoryResetInput, setFactoryResetInput] = useState('');
   const [factoryResetLoading, setFactoryResetLoading] = useState(false);
   const [, setFactoryResetBackup] = useState<string | null>(null);
+  const [resetDefaultsOpen, setResetDefaultsOpen] = useState(false);
 
   const KNOWN_VARS = ['owner', 'repo', 'branch', 'type', 'host'];
 
@@ -738,6 +739,36 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     setFactoryResetLoading(false);
   };
 
+  const handleResetDefaults = async () => {
+    if (!settings) return;
+    const defaults: Partial<Settings> = {
+      cache_ttl_days: 7,
+      pause_timeout_hours: 24,
+      scheduled_checksum_action: 'pause',
+      disk_space_threshold_gb: 1,
+      llm_api_format: 'openai',
+      llm_endpoint: '',
+      llm_model: '',
+      llm_api_key: '',
+      log_level: 'info',
+      log_file_path: '',
+      log_rotation_size_mb: 10,
+      log_rotation_count: 5,
+      webhook_url: '',
+      webhook_payload_template: '',
+    };
+    try {
+      await api.updateSettings(defaults as any);
+      await refresh();
+      const updated = await api.getSettings();
+      applySettings(updated);
+      onToast({ message: t('settingsSaved'), type: 'success' });
+    } catch (e) {
+      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+    }
+    setResetDefaultsOpen(false);
+  };
+
   const doCreateDock = async () => {
     setCreating(true);
     try {
@@ -894,7 +925,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     setSelectedPlatforms(new Set());
   };
 
-  isDialogOpenRef.current = !!(restartStatus || showFolderPicker || showDataPathPicker || deleteDockId || editPreview || confirmNonEmpty || importPreview || factoryResetOpen || pendingTab || importPreviewLoading);
+  isDialogOpenRef.current = !!(restartStatus || showFolderPicker || showDataPathPicker || deleteDockId || editPreview || confirmNonEmpty || importPreview || factoryResetOpen || pendingTab || importPreviewLoading || resetDefaultsOpen);
   saveHandlerRef.current = currentTab === 'sync' ? handleProgramSave : currentTab === 'advanced' ? handleAdvancedSave : null;
 
   useEffect(() => {
@@ -1259,6 +1290,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 </FormField>
                 <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
                   <Button variant="contained" onClick={handleProgramSave} disabled={savingSync}>{savingSync ? t('saving') : t('save')}</Button>
+                  <Button variant="outlined" onClick={() => setResetDefaultsOpen(true)}>{t('resetDefaults')}</Button>
                 </Box>
               </Box>
             </Box>
@@ -1538,6 +1570,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               </Box>
               <Box sx={{ display: 'flex', gap: 1, mt: 2 }}>
                 <Button variant="contained" onClick={handleAdvancedSave} disabled={savingLLM}>{savingLLM ? t('saving') : t('save')}</Button>
+                <Button variant="outlined" onClick={() => setResetDefaultsOpen(true)}>{t('resetDefaults')}</Button>
               </Box>
             </Box>
 
@@ -1839,6 +1872,16 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
           <Button onClick={() => setImportFile(null)}>{t('cancel')}</Button>
           <Button variant="outlined" onClick={handleExport}>{t('configImportExportBackup')}</Button>
           <Button variant="contained" onClick={handleConfirmImport}>{t('configImportProceed')}</Button>
+        </DialogActions>
+      </Dialog>
+      <Dialog open={resetDefaultsOpen} onClose={() => setResetDefaultsOpen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle>{t('resetDefaults')}</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2">{t('resetDefaultsConfirm')}</Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setResetDefaultsOpen(false)}>{t('cancel')}</Button>
+          <Button variant="contained" color="warning" onClick={handleResetDefaults}>{t('resetDefaults')}</Button>
         </DialogActions>
       </Dialog>
     </>
