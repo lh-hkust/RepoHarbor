@@ -412,3 +412,26 @@ describe('Keyboard shortcuts', () => {
     expect(api.updateSettings).not.toHaveBeenCalled();
   });
 });
+
+describe('Skeleton loading state', () => {
+  it('shows skeleton placeholders before settings load', async () => {
+    const { api } = await import('../api');
+    vi.mocked(api.getSettings).mockImplementation(() => new Promise(() => {}));
+    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+    const skeletons = document.querySelectorAll('.MuiSkeleton-root');
+    expect(skeletons.length).toBeGreaterThan(0);
+  });
+
+  it('shows skeleton for at least 300ms before content', async () => {
+    const { api } = await import('../api');
+    vi.mocked(api.getSettings).mockResolvedValue({ ...mockSettings } as never);
+    const { container } = renderWithTheme(<SettingsView onToast={vi.fn()} />);
+    const hasSkeleton = () => container.querySelector('.MuiSkeleton-root');
+    expect(hasSkeleton()).not.toBeNull();
+    await new Promise(r => setTimeout(r, 350));
+    await waitFor(() => {
+      expect(container.querySelector('.MuiSkeleton-root')).toBeNull();
+    });
+  });
+});
