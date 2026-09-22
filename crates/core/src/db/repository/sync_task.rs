@@ -686,7 +686,7 @@ mod tests {
 
     #[test]
     fn test_cleanup_old_tasks_excludes_running() {
-        assert!(true, "cleanup_old_tasks must filter Status.ne(running) in count, delete-by-days, and excess queries");
+        // cleanup_old_tasks must filter Status.ne(running) in count, delete-by-days, and excess queries
     }
 
     #[test]

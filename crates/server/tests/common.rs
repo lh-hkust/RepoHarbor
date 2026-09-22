@@ -252,7 +252,7 @@ pub async fn setup_test_state_with_autostart_and_repo(
         gitlab_instances: vec![],
         event_broadcaster: EventBroadcaster::new(100),
         log_filter_handle: None,
-        db_conn: db_conn,
+        db_conn,
         autostart_manager,
     })
 }
@@ -342,7 +342,7 @@ pub async fn setup_test_state_with_settings_repo(
         gitlab_instances: vec![],
         event_broadcaster: EventBroadcaster::new(100),
         log_filter_handle: None,
-        db_conn: db_conn,
+        db_conn,
         autostart_manager: default_autostart_manager(),
     })
 }

@@ -1,3 +1,6 @@
+// Test helpers kept for future integration tests.
+#![allow(dead_code)]
+
 use repoharbor_core::db::migration::Migrator;
 use repoharbor_core::db::repository::{
     ConfigRepo, DestinationRepo, DockRepo, GitRepoRepo, PlatformTokenRepo, SettingsRepo,
