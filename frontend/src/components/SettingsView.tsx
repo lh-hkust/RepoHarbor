@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useParams, Navigate, useNavigate } from 'react-router-dom';
-import { Box, Typography, Select, MenuItem, TextField, Button, Switch, Tabs, Tab, Dialog, DialogContent, DialogTitle, DialogActions, Tooltip, Alert, CircularProgress, Chip, Card, CardContent, Divider, useMediaQuery, LinearProgress, Checkbox, Skeleton } from '@mui/material';
+import { Box, Typography, Select, MenuItem, TextField, Button, Switch, Tabs, Tab, Dialog, DialogContent, DialogTitle, DialogActions, Tooltip, Alert, CircularProgress, Chip, Card, CardContent, Divider, useMediaQuery, LinearProgress, Checkbox, Skeleton, Snackbar } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import type { ReactNode } from 'react';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
@@ -18,6 +18,7 @@ import { FolderPickerModal } from './FolderPickerModal';
 import { DockDeleteConfirmModal } from './DockDeleteConfirmModal';
 import { DockEditPreviewModal } from './DockEditPreviewModal';
 import { SortableDockList } from './SortableDockList';
+import { ErrorBoundary } from './ErrorBoundary';
 import { PageHeader } from './shared/PageHeader';
 import { FormField } from './shared/FormField';
 import { EmptyState } from './shared/EmptyState';
@@ -85,6 +86,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   const currentTab: TabName = validTabs.includes(tab as TabName) ? (tab as TabName) : (oldTabMap[tab || ''] || 'general');
   const [settings, setSettings] = useState<Settings | null>(null);
   const [settingsError, setSettingsError] = useState(false);
+  const [retryAction, setRetryAction] = useState<(() => Promise<void>) | null>(null);
   const [loadingMinTime, setLoadingMinTime] = useState(true);
   const [savingSync, setSavingSync] = useState(false);
   const [savingPort, setSavingPort] = useState(false);
@@ -248,7 +250,11 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       setSettingsError(false);
     }).catch((e) => {
       logger.error('settings: failed to load settings:', e);
-      setSettingsError(true);
+      setRetryAction(() => async () => {
+        const s = await api.getSettings();
+        applySettings(s);
+        setRetryAction(null);
+      });
     });
   }, []);
 
@@ -508,6 +514,8 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         scheduler_interval_secs: schedulerInterval,
       });
       await refresh();
+      const updated = await api.getSettings();
+      applySettings(updated);
       onToast({ message: t('settingsSaved'), type: 'success' });
     } catch (e) {
       onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
@@ -554,6 +562,8 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         log_retention_count: settings.log_retention_count,
       });
       await refresh();
+      const updated = await api.getSettings();
+      applySettings(updated);
       onToast({ message: t('settingsSaved'), type: 'success' });
     } catch (e) {
       onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
@@ -578,6 +588,8 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         webhook_payload_template: settings.webhook_payload_template,
       } as any);
       await refresh();
+      const updated = await api.getSettings();
+      applySettings(updated);
       onToast({ message: t('settingsSaved'), type: 'success' });
     } catch (e) {
       onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
@@ -651,6 +663,8 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         sync_timeout_minutes: performanceSettings.syncTimeoutMinutes,
         max_retry_attempts: performanceSettings.maxRetryAttempts,
       });
+      const updated = await api.getSettings();
+      applySettings(updated);
       onToast({ message: t('settingsSaved'), type: 'success' });
     } catch (e) {
       onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
@@ -996,11 +1010,23 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       <Skeleton variant="text" width={200} height={32} />
       <Skeleton variant="rectangular" width="100%" height={48} sx={{ mt: 2 }} />
       <Skeleton variant="rectangular" width="100%" height={300} sx={{ mt: 2, borderRadius: 1 }} />
+      <Snackbar open={!!retryAction} autoHideDuration={6000} onClose={() => setRetryAction(null)}>
+        <Alert severity="error" action={
+          <Button color="inherit" size="small" onClick={async () => {
+            await retryAction?.();
+            setRetryAction(null);
+          }}>
+            {t('retry')}
+          </Button>
+        }>
+          {t('networkError')}
+        </Alert>
+      </Snackbar>
     </Box>
   );
 
   return (
-    <>
+    <ErrorBoundary>
       <Box sx={{ px: 3, pt: 2 }}>
         <PageHeader title={t('navSettings')} />
       </Box>
@@ -1859,6 +1885,6 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
           <Button variant="contained" color="warning" onClick={handleResetDefaults}>{t('resetDefaults')}</Button>
         </DialogActions>
       </Dialog>
-    </>
+    </ErrorBoundary>
   );
 }
