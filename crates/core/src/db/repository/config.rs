@@ -5,7 +5,7 @@ use tokio::sync::Mutex;
 
 use crate::config::{
     Config, ConfigDestination, ConfigFolderGroup, ConfigItem, ConfigLlm, ConfigRootDirectory,
-    ConfigSettings,
+    ConfigSettings, GroupPresence, MergeMode,
 };
 use crate::db::entity::{
     destination, dock_repository, folder_group, git_repository, root_directory, run_log, schedule,
@@ -37,246 +37,277 @@ impl ConfigRepo {
         }
     }
 
-    async fn do_import<C: ConnectionTrait>(conn: &C, config: &Config) -> Result<(), DbError> {
-        destination::Entity::delete_many().exec(conn).await?;
-        schedule::Entity::delete_many().exec(conn).await?;
-        run_log::Entity::delete_many().exec(conn).await?;
-        dock_repository::Entity::delete_many().exec(conn).await?;
-        sync_item::Entity::delete_many().exec(conn).await?;
-        folder_group::Entity::delete_many().exec(conn).await?;
-        root_directory::Entity::delete_many().exec(conn).await?;
-        git_repository::Entity::delete_many().exec(conn).await?;
+    async fn do_import<C: ConnectionTrait>(
+        conn: &C,
+        config: &Config,
+        merge_mode: MergeMode,
+        presence: &GroupPresence,
+    ) -> Result<(), DbError> {
+        let is_full = merge_mode == MergeMode::Full;
 
-        for root in &config.root_directories {
-            let active = root_directory::ActiveModel {
-                id: Set(root.id.clone()),
-                path: Set(root.path.clone()),
-                created_at: Set(chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string()),
-            };
-            root_directory::Entity::insert(active).exec(conn).await?;
-        }
-
-        for fg in &config.folder_groups {
-            let id = uuid::Uuid::new_v4().to_string();
-            let active = folder_group::ActiveModel {
-                id: Set(id),
-                root_id: Set(fg.root_id.clone()),
-                path: Set(fg.path.clone()),
-                created_at: Set(chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string()),
-            };
-            folder_group::Entity::insert(active).exec(conn).await?;
-        }
-
-        for item in &config.items {
-            let id = uuid::Uuid::new_v4().to_string();
-            let excludes = serde_json::to_string(&item.exclude_patterns).unwrap_or_default();
-            let release_filter = item
-                .release_filter
-                .as_ref()
-                .map(|f| serde_json::to_string(f).unwrap_or_default());
-            let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
-
-            let active = sync_item::ActiveModel {
-                id: Set(id.clone()),
-                source_url: Set(item.source_url.clone()),
-                repo_url: Set(item.repo_url.clone()),
-                branch: Set(item.branch.clone()),
-                source_path: Set(item.source_path.clone()),
-                item_type: Set(item.item_type.clone()),
-                mirror: Set(item.mirror),
-                proxy: Set(item.proxy.clone()),
-                exclude_patterns: Set(excludes),
-                release_filter: Set(release_filter),
-                last_status: Set(None),
-                last_synced_at: Set(None),
-                last_commit: Set(None),
-                dock_id: Set(None),
-                repo_id: Set(None),
-                local_path_override: Set(None),
-                sync_frequency: Set(None),
-                updated_at: Set(None),
-                current_state: Set("idle".to_string()),
-                created_at: Set(now),
-                dirty: Set(false),
-                dirty_old_path: Set(None),
-                storage_size: Set(0),
-                paused: Set(false),
-                priority: Set(0),
-                last_commit_date: Set(None),
-                latest_release_date: Set(None),
-            };
-            sync_item::Entity::insert(active).exec(conn).await?;
-
-            for dest in &item.destinations {
-                let dest_id = uuid::Uuid::new_v4().to_string();
-                let dest_active = destination::ActiveModel {
-                    id: Set(dest_id),
-                    item_id: Set(id.clone()),
-                    root_id: Set(dest.root_id.clone()),
-                    folder_group: Set(dest.folder_group.clone()),
-                    destination_name: Set(dest.destination_name.clone()),
-                    mode: Set(dest.mode.clone()),
+        if is_full || presence.root_directories {
+            root_directory::Entity::delete_many().exec(conn).await?;
+            for root in &config.root_directories {
+                let active = root_directory::ActiveModel {
+                    id: Set(root.id.clone()),
+                    path: Set(root.path.clone()),
                     created_at: Set(chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string()),
                 };
-                destination::Entity::insert(dest_active).exec(conn).await?;
+                root_directory::Entity::insert(active).exec(conn).await?;
             }
         }
 
+        if is_full || presence.folder_groups {
+            folder_group::Entity::delete_many().exec(conn).await?;
+            for fg in &config.folder_groups {
+                let id = uuid::Uuid::new_v4().to_string();
+                let active = folder_group::ActiveModel {
+                    id: Set(id),
+                    root_id: Set(fg.root_id.clone()),
+                    path: Set(fg.path.clone()),
+                    created_at: Set(chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string()),
+                };
+                folder_group::Entity::insert(active).exec(conn).await?;
+            }
+        }
+
+        if is_full || presence.items {
+            destination::Entity::delete_many().exec(conn).await?;
+            schedule::Entity::delete_many().exec(conn).await?;
+            sync_item::Entity::delete_many().exec(conn).await?;
+
+            for item in &config.items {
+                let id = uuid::Uuid::new_v4().to_string();
+                let excludes = serde_json::to_string(&item.exclude_patterns).unwrap_or_default();
+                let release_filter = item
+                    .release_filter
+                    .as_ref()
+                    .map(|f| serde_json::to_string(f).unwrap_or_default());
+                let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
+
+                let active = sync_item::ActiveModel {
+                    id: Set(id.clone()),
+                    source_url: Set(item.source_url.clone()),
+                    repo_url: Set(item.repo_url.clone()),
+                    branch: Set(item.branch.clone()),
+                    source_path: Set(item.source_path.clone()),
+                    item_type: Set(item.item_type.clone()),
+                    mirror: Set(item.mirror),
+                    proxy: Set(item.proxy.clone()),
+                    exclude_patterns: Set(excludes),
+                    release_filter: Set(release_filter),
+                    last_status: Set(None),
+                    last_synced_at: Set(None),
+                    last_commit: Set(None),
+                    dock_id: Set(None),
+                    repo_id: Set(None),
+                    local_path_override: Set(None),
+                    sync_frequency: Set(None),
+                    updated_at: Set(None),
+                    current_state: Set("idle".to_string()),
+                    created_at: Set(now),
+                    dirty: Set(false),
+                    dirty_old_path: Set(None),
+                    storage_size: Set(0),
+                    paused: Set(false),
+                    priority: Set(0),
+                    last_commit_date: Set(None),
+                    latest_release_date: Set(None),
+                };
+                sync_item::Entity::insert(active).exec(conn).await?;
+
+                for dest in &item.destinations {
+                    let dest_id = uuid::Uuid::new_v4().to_string();
+                    let dest_active = destination::ActiveModel {
+                        id: Set(dest_id),
+                        item_id: Set(id.clone()),
+                        root_id: Set(dest.root_id.clone()),
+                        folder_group: Set(dest.folder_group.clone()),
+                        destination_name: Set(dest.destination_name.clone()),
+                        mode: Set(dest.mode.clone()),
+                        created_at: Set(chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string()),
+                    };
+                    destination::Entity::insert(dest_active).exec(conn).await?;
+                }
+            }
+        }
+
+        if is_full {
+            run_log::Entity::delete_many().exec(conn).await?;
+            dock_repository::Entity::delete_many().exec(conn).await?;
+            git_repository::Entity::delete_many().exec(conn).await?;
+        }
+
         let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
-        let mut settings_to_upsert: Vec<(String, String)> = vec![
-            (
-                "cache_ttl_days".to_string(),
-                config.settings.cache_ttl_days.to_string(),
-            ),
-            (
-                "pause_timeout_hours".to_string(),
-                config.settings.pause_timeout_hours.to_string(),
-            ),
-            (
-                "log_retention_days".to_string(),
-                config.settings.log_retention_days.to_string(),
-            ),
-            (
-                "log_retention_count".to_string(),
-                config.settings.log_retention_count.to_string(),
-            ),
-            (
-                "log_auto_cleanup_interval".to_string(),
-                config.settings.log_auto_cleanup_interval.to_string(),
-            ),
-            (
-                "api_quota_threshold".to_string(),
-                config.settings.api_quota_threshold.to_string(),
-            ),
-            (
-                "disk_space_threshold_gb".to_string(),
-                config.settings.disk_space_threshold_gb.to_string(),
-            ),
-            (
-                "runtime_config_retention_days".to_string(),
-                config.settings.runtime_config_retention_days.to_string(),
-            ),
-        ];
+        let mut settings_to_upsert: Vec<(String, String)> = Vec::new();
 
-        if let Some(ref v) = config.settings.theme {
-            settings_to_upsert.push(("theme".to_string(), v.clone()));
-        }
-        if let Some(ref v) = config.settings.default_proxy {
-            settings_to_upsert.push(("default_proxy".to_string(), v.clone()));
-        }
-        if let Some(ref v) = config.settings.db_path {
-            settings_to_upsert.push(("db_path".to_string(), v.clone()));
-        }
-        if let Some(ref v) = config.settings.git_path {
-            settings_to_upsert.push(("git_path".to_string(), v.clone()));
-        }
-        if let Some(ref v) = config.settings.language {
-            settings_to_upsert.push(("language".to_string(), v.clone()));
-        }
-        if let Some(ref v) = config.settings.font_size {
-            settings_to_upsert.push(("font_size".to_string(), v.clone()));
-        }
-        if let Some(ref v) = config.settings.wizard_completed {
-            settings_to_upsert.push(("wizard_completed".to_string(), v.clone()));
-        }
-        if let Some(v) = config.settings.listen_port {
-            settings_to_upsert.push(("listen_port".to_string(), v.to_string()));
-        }
-        if let Some(v) = config.settings.auto_start {
-            settings_to_upsert.push(("auto_start".to_string(), v.to_string()));
-        }
-        if let Some(ref v) = config.settings.scheduled_checksum_action {
-            settings_to_upsert.push(("scheduled_checksum_action".to_string(), v.clone()));
-        }
-        if let Some(ref v) = config.settings.default_landing_page {
-            settings_to_upsert.push(("default_landing_page".to_string(), v.clone()));
-        }
-        if let Some(ref v) = config.settings.custom_primary_color {
-            settings_to_upsert.push(("custom_primary_color".to_string(), v.clone()));
-        }
-        if let Some(ref v) = config.settings.custom_secondary_color {
-            settings_to_upsert.push(("custom_secondary_color".to_string(), v.clone()));
-        }
-        if let Some(ref v) = config.settings.custom_background_color {
-            settings_to_upsert.push(("custom_background_color".to_string(), v.clone()));
-        }
-        if let Some(v) = config.settings.max_concurrent_syncs {
-            settings_to_upsert.push(("max_concurrent_syncs".to_string(), v.to_string()));
-        }
-        if let Some(v) = config.settings.sync_timeout_minutes {
-            settings_to_upsert.push(("sync_timeout_minutes".to_string(), v.to_string()));
-        }
-        if let Some(v) = config.settings.max_retry_attempts {
-            settings_to_upsert.push(("max_retry_attempts".to_string(), v.to_string()));
-        }
-        if let Some(v) = config.settings.notif_sync_events {
-            settings_to_upsert.push(("notif_sync_events".to_string(), v.to_string()));
-        }
-        if let Some(v) = config.settings.notif_disk_warnings {
-            settings_to_upsert.push(("notif_disk_warnings".to_string(), v.to_string()));
-        }
-        if let Some(v) = config.settings.notif_auth_events {
-            settings_to_upsert.push(("notif_auth_events".to_string(), v.to_string()));
-        }
-        if let Some(v) = config.settings.notif_email_digest {
-            settings_to_upsert.push(("notif_email_digest".to_string(), v.to_string()));
-        }
-        if let Some(v) = config.settings.scheduler_interval_secs {
-            settings_to_upsert.push(("scheduler_interval_secs".to_string(), v.to_string()));
-        }
-        if let Some(ref v) = config.settings.log_level {
-            settings_to_upsert.push(("log_level".to_string(), v.clone()));
-        }
-        if let Some(ref v) = config.settings.log_file_path {
-            settings_to_upsert.push(("log_file_path".to_string(), v.clone()));
-        }
-        if let Some(v) = config.settings.log_rotation_size_mb {
-            settings_to_upsert.push(("log_rotation_size_mb".to_string(), v.to_string()));
-        }
-        if let Some(v) = config.settings.log_rotation_count {
-            settings_to_upsert.push(("log_rotation_count".to_string(), v.to_string()));
-        }
-        if let Some(ref v) = config.settings.webhook_url {
-            settings_to_upsert.push(("webhook_url".to_string(), v.clone()));
-        }
-        if let Some(ref v) = config.settings.webhook_payload_template {
-            settings_to_upsert.push(("webhook_payload_template".to_string(), v.clone()));
-        }
-        if let Some(ref v) = config.llm.api_key {
-            settings_to_upsert.push(("llm_api_key".to_string(), v.clone()));
-        }
-        if let Some(ref v) = config.llm.model {
-            settings_to_upsert.push(("llm_model".to_string(), v.clone()));
-        }
-        if let Some(ref v) = config.llm.endpoint {
-            settings_to_upsert.push(("llm_endpoint".to_string(), v.clone()));
-        }
-        if let Some(ref v) = config.llm.api_format {
-            settings_to_upsert.push(("llm_api_format".to_string(), v.clone()));
+        if is_full || presence.settings {
+            settings_to_upsert.extend(build_settings_pairs(&config.settings));
         }
 
-        let keys: Vec<String> = settings_to_upsert.iter().map(|(k, _)| k.clone()).collect();
-        setting::Entity::delete_many()
-            .filter(setting::Column::Key.is_in(keys))
-            .exec(conn)
-            .await?;
+        if is_full || presence.llm {
+            if let Some(ref v) = config.llm.api_key {
+                settings_to_upsert.push(("llm_api_key".to_string(), v.clone()));
+            }
+            if let Some(ref v) = config.llm.model {
+                settings_to_upsert.push(("llm_model".to_string(), v.clone()));
+            }
+            if let Some(ref v) = config.llm.endpoint {
+                settings_to_upsert.push(("llm_endpoint".to_string(), v.clone()));
+            }
+            if let Some(ref v) = config.llm.api_format {
+                settings_to_upsert.push(("llm_api_format".to_string(), v.clone()));
+            }
+        }
 
-        let active_models: Vec<setting::ActiveModel> = settings_to_upsert
-            .into_iter()
-            .map(|(k, v)| setting::ActiveModel {
-                key: Set(k),
-                value: Set(v),
-                updated_at: Set(now.clone()),
-            })
-            .collect();
-        setting::Entity::insert_many(active_models)
-            .exec(conn)
-            .await?;
+        if !settings_to_upsert.is_empty() {
+            let keys: Vec<String> = settings_to_upsert.iter().map(|(k, _)| k.clone()).collect();
+            setting::Entity::delete_many()
+                .filter(setting::Column::Key.is_in(keys))
+                .exec(conn)
+                .await?;
+
+            let active_models: Vec<setting::ActiveModel> = settings_to_upsert
+                .into_iter()
+                .map(|(k, v)| setting::ActiveModel {
+                    key: Set(k),
+                    value: Set(v),
+                    updated_at: Set(now.clone()),
+                })
+                .collect();
+            setting::Entity::insert_many(active_models)
+                .exec(conn)
+                .await?;
+        }
 
         cleanup_orphan_sync_items(conn).await?;
 
         Ok(())
     }
+}
+
+fn build_settings_pairs(settings: &ConfigSettings) -> Vec<(String, String)> {
+    let mut pairs: Vec<(String, String)> = vec![
+        (
+            "cache_ttl_days".to_string(),
+            settings.cache_ttl_days.to_string(),
+        ),
+        (
+            "pause_timeout_hours".to_string(),
+            settings.pause_timeout_hours.to_string(),
+        ),
+        (
+            "log_retention_days".to_string(),
+            settings.log_retention_days.to_string(),
+        ),
+        (
+            "log_retention_count".to_string(),
+            settings.log_retention_count.to_string(),
+        ),
+        (
+            "log_auto_cleanup_interval".to_string(),
+            settings.log_auto_cleanup_interval.to_string(),
+        ),
+        (
+            "api_quota_threshold".to_string(),
+            settings.api_quota_threshold.to_string(),
+        ),
+        (
+            "disk_space_threshold_gb".to_string(),
+            settings.disk_space_threshold_gb.to_string(),
+        ),
+        (
+            "runtime_config_retention_days".to_string(),
+            settings.runtime_config_retention_days.to_string(),
+        ),
+    ];
+
+    if let Some(ref v) = settings.theme {
+        pairs.push(("theme".to_string(), v.clone()));
+    }
+    if let Some(ref v) = settings.default_proxy {
+        pairs.push(("default_proxy".to_string(), v.clone()));
+    }
+    if let Some(ref v) = settings.db_path {
+        pairs.push(("db_path".to_string(), v.clone()));
+    }
+    if let Some(ref v) = settings.git_path {
+        pairs.push(("git_path".to_string(), v.clone()));
+    }
+    if let Some(ref v) = settings.language {
+        pairs.push(("language".to_string(), v.clone()));
+    }
+    if let Some(ref v) = settings.font_size {
+        pairs.push(("font_size".to_string(), v.clone()));
+    }
+    if let Some(ref v) = settings.wizard_completed {
+        pairs.push(("wizard_completed".to_string(), v.clone()));
+    }
+    if let Some(v) = settings.listen_port {
+        pairs.push(("listen_port".to_string(), v.to_string()));
+    }
+    if let Some(v) = settings.auto_start {
+        pairs.push(("auto_start".to_string(), v.to_string()));
+    }
+    if let Some(ref v) = settings.scheduled_checksum_action {
+        pairs.push(("scheduled_checksum_action".to_string(), v.clone()));
+    }
+    if let Some(ref v) = settings.default_landing_page {
+        pairs.push(("default_landing_page".to_string(), v.clone()));
+    }
+    if let Some(ref v) = settings.custom_primary_color {
+        pairs.push(("custom_primary_color".to_string(), v.clone()));
+    }
+    if let Some(ref v) = settings.custom_secondary_color {
+        pairs.push(("custom_secondary_color".to_string(), v.clone()));
+    }
+    if let Some(ref v) = settings.custom_background_color {
+        pairs.push(("custom_background_color".to_string(), v.clone()));
+    }
+    if let Some(v) = settings.max_concurrent_syncs {
+        pairs.push(("max_concurrent_syncs".to_string(), v.to_string()));
+    }
+    if let Some(v) = settings.sync_timeout_minutes {
+        pairs.push(("sync_timeout_minutes".to_string(), v.to_string()));
+    }
+    if let Some(v) = settings.max_retry_attempts {
+        pairs.push(("max_retry_attempts".to_string(), v.to_string()));
+    }
+    if let Some(v) = settings.notif_sync_events {
+        pairs.push(("notif_sync_events".to_string(), v.to_string()));
+    }
+    if let Some(v) = settings.notif_disk_warnings {
+        pairs.push(("notif_disk_warnings".to_string(), v.to_string()));
+    }
+    if let Some(v) = settings.notif_auth_events {
+        pairs.push(("notif_auth_events".to_string(), v.to_string()));
+    }
+    if let Some(v) = settings.notif_email_digest {
+        pairs.push(("notif_email_digest".to_string(), v.to_string()));
+    }
+    if let Some(v) = settings.scheduler_interval_secs {
+        pairs.push(("scheduler_interval_secs".to_string(), v.to_string()));
+    }
+    if let Some(ref v) = settings.log_level {
+        pairs.push(("log_level".to_string(), v.clone()));
+    }
+    if let Some(ref v) = settings.log_file_path {
+        pairs.push(("log_file_path".to_string(), v.clone()));
+    }
+    if let Some(v) = settings.log_rotation_size_mb {
+        pairs.push(("log_rotation_size_mb".to_string(), v.to_string()));
+    }
+    if let Some(v) = settings.log_rotation_count {
+        pairs.push(("log_rotation_count".to_string(), v.to_string()));
+    }
+    if let Some(ref v) = settings.webhook_url {
+        pairs.push(("webhook_url".to_string(), v.clone()));
+    }
+    if let Some(ref v) = settings.webhook_payload_template {
+        pairs.push(("webhook_payload_template".to_string(), v.clone()));
+    }
+
+    pairs
 }
 
 async fn cleanup_orphan_sync_items<C: ConnectionTrait>(conn: &C) -> Result<(), DbError> {
@@ -456,6 +487,185 @@ mod tests {
         assert!(remaining.contains(&"valid-dock-id".to_string()));
         assert!(remaining.contains(&"valid-both".to_string()));
         assert!(remaining.contains(&"null-both".to_string()));
+    }
+
+    async fn insert_root_directory(db: &DatabaseConnection, id: &str, path: &str) {
+        let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
+        let active = root_directory::ActiveModel {
+            id: Set(id.to_string()),
+            path: Set(path.to_string()),
+            created_at: Set(now),
+        };
+        root_directory::Entity::insert(active)
+            .exec(db)
+            .await
+            .unwrap();
+    }
+
+    async fn insert_folder_group(db: &DatabaseConnection, root_id: &str, path: &str) {
+        let id = uuid::Uuid::new_v4().to_string();
+        let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
+        let active = folder_group::ActiveModel {
+            id: Set(id),
+            root_id: Set(root_id.to_string()),
+            path: Set(path.to_string()),
+            created_at: Set(now),
+        };
+        folder_group::Entity::insert(active).exec(db).await.unwrap();
+    }
+
+    async fn insert_setting(db: &DatabaseConnection, key: &str, value: &str) {
+        setting::Entity::delete_many()
+            .filter(setting::Column::Key.eq(key))
+            .exec(db)
+            .await
+            .unwrap();
+        let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
+        let active = setting::ActiveModel {
+            key: Set(key.to_string()),
+            value: Set(value.to_string()),
+            updated_at: Set(now),
+        };
+        setting::Entity::insert(active).exec(db).await.unwrap();
+    }
+
+    fn make_test_config(settings: ConfigSettings) -> Config {
+        Config {
+            schema_version: 4,
+            settings,
+            root_directories: vec![],
+            folder_groups: vec![],
+            items: vec![],
+            llm: ConfigLlm::default(),
+            exported_at: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn incremental_import_preserves_other_groups() {
+        let db = setup_test_db().await;
+
+        insert_root_directory(&db, "root-1", "/data/repos").await;
+        insert_folder_group(&db, "root-1", "group-a").await;
+        insert_sync_item(&db, "item-1", None, None).await;
+        insert_setting(&db, "theme", "dark").await;
+        insert_setting(&db, "llm_model", "gpt-4").await;
+
+        assert_eq!(count_sync_items(&db).await, 1);
+        assert_eq!(root_directory::Entity::find().count(&db).await.unwrap(), 1);
+        assert_eq!(folder_group::Entity::find().count(&db).await.unwrap(), 1);
+
+        let config = make_test_config(ConfigSettings {
+            theme: Some("light".to_string()),
+            ..Default::default()
+        });
+
+        let presence = GroupPresence {
+            settings: true,
+            ..Default::default()
+        };
+
+        ConfigRepo::do_import(&db, &config, MergeMode::Incremental, &presence)
+            .await
+            .unwrap();
+
+        assert_eq!(
+            root_directory::Entity::find().count(&db).await.unwrap(),
+            1,
+            "root_directories should be untouched"
+        );
+        assert_eq!(
+            folder_group::Entity::find().count(&db).await.unwrap(),
+            1,
+            "folder_groups should be untouched"
+        );
+        assert_eq!(
+            count_sync_items(&db).await,
+            1,
+            "sync_items should be untouched"
+        );
+
+        let theme_setting = setting::Entity::find()
+            .filter(setting::Column::Key.eq("theme"))
+            .one(&db)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(theme_setting.value, "light");
+
+        let llm_setting = setting::Entity::find()
+            .filter(setting::Column::Key.eq("llm_model"))
+            .one(&db)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(llm_setting.value, "gpt-4");
+    }
+
+    #[tokio::test]
+    async fn full_import_wipes_and_replaces() {
+        let db = setup_test_db().await;
+
+        insert_root_directory(&db, "root-old", "/old/path").await;
+        insert_folder_group(&db, "root-old", "old-group").await;
+        insert_sync_item(&db, "old-item", None, None).await;
+        insert_setting(&db, "theme", "dark").await;
+
+        let config = Config {
+            schema_version: 4,
+            settings: ConfigSettings {
+                theme: Some("light".to_string()),
+                ..Default::default()
+            },
+            root_directories: vec![ConfigRootDirectory {
+                id: "root-new".to_string(),
+                path: "/new/path".to_string(),
+            }],
+            folder_groups: vec![ConfigFolderGroup {
+                root_id: "root-new".to_string(),
+                path: "new-group".to_string(),
+            }],
+            items: vec![],
+            llm: ConfigLlm::default(),
+            exported_at: None,
+        };
+
+        ConfigRepo::do_import(&db, &config, MergeMode::Full, &GroupPresence::all_true())
+            .await
+            .unwrap();
+
+        assert_eq!(root_directory::Entity::find().count(&db).await.unwrap(), 1);
+        let root = root_directory::Entity::find()
+            .one(&db)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(root.id, "root-new");
+        assert_eq!(root.path, "/new/path");
+
+        assert_eq!(folder_group::Entity::find().count(&db).await.unwrap(), 1);
+        let fg = folder_group::Entity::find()
+            .one(&db)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(fg.root_id, "root-new");
+        assert_eq!(fg.path, "new-group");
+
+        assert_eq!(count_sync_items(&db).await, 0);
+
+        let theme_setting = setting::Entity::find()
+            .filter(setting::Column::Key.eq("theme"))
+            .one(&db)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(theme_setting.value, "light");
+    }
+
+    #[test]
+    fn import_default_merge_mode_is_full() {
+        assert_eq!(MergeMode::default(), MergeMode::Full);
     }
 }
 
@@ -674,7 +884,12 @@ impl ConfigRepository for ConfigRepo {
         })
     }
 
-    async fn import_config(&self, config: &Config) -> Result<(), DbError> {
+    async fn import_config(
+        &self,
+        config: &Config,
+        merge_mode: MergeMode,
+        presence: &GroupPresence,
+    ) -> Result<(), DbError> {
         let _lock = self._import_lock.lock().await;
 
         self.db
@@ -682,7 +897,7 @@ impl ConfigRepository for ConfigRepo {
             .await
             .map_err(DbError::SeaOrm)?;
 
-        let result = Self::do_import(&self.db, config).await;
+        let result = Self::do_import(&self.db, config, merge_mode, presence).await;
 
         match result {
             Ok(()) => {
@@ -702,9 +917,11 @@ impl ConfigRepository for ConfigRepo {
     async fn import_config_in_transaction(
         &self,
         config: &Config,
+        merge_mode: MergeMode,
+        presence: &GroupPresence,
         txn: &sea_orm::DatabaseTransaction,
     ) -> Result<(), DbError> {
-        Self::do_import(txn, config).await
+        Self::do_import(txn, config, merge_mode, presence).await
     }
 
     async fn create_root_directory(&self, path: &str) -> Result<RootDirectory, DbError> {

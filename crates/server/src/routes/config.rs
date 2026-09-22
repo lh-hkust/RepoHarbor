@@ -1,7 +1,8 @@
 use crate::routes::error::ApiError;
 use crate::state::AppState;
-use axum::{extract::State, Json};
-use repoharbor_core::config::{parse_config_json, Config, ConfigError};
+use axum::extract::{Query, State};
+use axum::Json;
+use repoharbor_core::config::{parse_config_json, Config, ConfigError, GroupPresence, MergeMode};
 use repoharbor_core::models::Settings;
 use sea_orm::TransactionTrait;
 use serde::{Deserialize, Serialize};
@@ -13,12 +14,19 @@ pub struct ImportBody {
     pub json: String,
 }
 
+#[derive(Deserialize)]
+pub struct ImportQuery {
+    #[serde(rename = "merge_mode", default)]
+    pub merge_mode: MergeMode,
+}
+
 pub async fn get_config(State(state): State<Arc<AppState>>) -> Result<Json<Config>, ApiError> {
     Ok(Json(state.config_repo.export_config().await?))
 }
 
 pub async fn import_config(
     State(state): State<Arc<AppState>>,
+    Query(_query): Query<ImportQuery>,
     Json(body): Json<ImportBody>,
 ) -> Result<Json<ConfigPreviewResult>, ApiError> {
     let new_config =
@@ -37,8 +45,13 @@ pub async fn import_config(
 
 pub async fn import_config_apply(
     State(state): State<Arc<AppState>>,
+    Query(query): Query<ImportQuery>,
     Json(body): Json<ImportBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    let value: serde_json::Value = serde_json::from_str(&body.json)
+        .map_err(|e| ApiError::BadRequest(format!("JSON parse error: {}", e)))?;
+    let presence = GroupPresence::detect(&value);
+
     let config = parse_config_json(&body.json, &state.gitlab_instances).map_err(|e| match e {
         ConfigError::InvalidVersion(v) => {
             ApiError::BadRequest(format!("Unsupported schemaVersion: {}", v))
@@ -65,8 +78,13 @@ pub async fn import_config_apply(
     validate_config_settings(&config)?;
     let config_repo = state.config_repo.clone();
     let db = state.db.clone();
+    let merge_mode = query.merge_mode;
     db.transaction::<_, _, repoharbor_core::error::DbError>(|txn| {
-        Box::pin(async move { config_repo.import_config_in_transaction(&config, txn).await })
+        Box::pin(async move {
+            config_repo
+                .import_config_in_transaction(&config, merge_mode, &presence, txn)
+                .await
+        })
     })
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;

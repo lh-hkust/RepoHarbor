@@ -1,4 +1,4 @@
-use crate::config::Config;
+use crate::config::{Config, GroupPresence, MergeMode};
 use crate::error::DbError;
 use crate::models::*;
 use async_trait::async_trait;
@@ -179,10 +179,17 @@ pub trait PlatformTokenRepository: Send + Sync {
 #[async_trait]
 pub trait ConfigRepository: Send + Sync {
     async fn export_config(&self) -> Result<Config, DbError>;
-    async fn import_config(&self, config: &Config) -> Result<(), DbError>;
+    async fn import_config(
+        &self,
+        config: &Config,
+        merge_mode: MergeMode,
+        presence: &GroupPresence,
+    ) -> Result<(), DbError>;
     async fn import_config_in_transaction(
         &self,
         config: &Config,
+        merge_mode: MergeMode,
+        presence: &GroupPresence,
         txn: &sea_orm::DatabaseTransaction,
     ) -> Result<(), DbError>;
     async fn create_root_directory(&self, path: &str) -> Result<RootDirectory, DbError>;
