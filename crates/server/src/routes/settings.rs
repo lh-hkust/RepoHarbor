@@ -262,6 +262,8 @@ pub async fn update_settings(
         }
     }
 
+    let db_path_changed = body.db_path.is_some();
+
     let mut batch: Vec<(String, String)> = Vec::new();
 
     if let Some(v) = body.cache_ttl_days {
@@ -497,7 +499,15 @@ pub async fn update_settings(
             timestamp: chrono::Utc::now().to_rfc3339(),
         });
     }
-    Ok(Json(serde_json::json!({"status": "ok"})))
+    if db_path_changed {
+        Ok(Json(serde_json::json!({
+            "status": "ok",
+            "requires_restart": true,
+            "message": "Database path changed. Restart required for the new path to take effect."
+        })))
+    } else {
+        Ok(Json(serde_json::json!({"status": "ok"})))
+    }
 }
 
 pub async fn restart_server(
