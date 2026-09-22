@@ -2,7 +2,7 @@
 cd /d "%~dp0"
 echo.
 echo  RepoHarbor is starting...
-echo  Open http://localhost:8427 in your browser.
+echo  Open http://localhost:8427 in your browser (or your custom port).
 echo  Close this window will NOT stop the service.
 echo  Use the tray icon to quit.
 echo.

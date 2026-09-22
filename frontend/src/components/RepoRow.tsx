@@ -106,7 +106,7 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
         {...(draggable ? listeners : {})}
         {...(draggable ? attributes : {})}
         onClick={handleRowClick}
-        onKeyDown={(e) => handleKeyDown(e, handleRowClick)}
+        onKeyDown={(e: React.KeyboardEvent) => handleKeyDown(e, handleRowClick)}
         sx={{ cursor: 'pointer', '&:hover': { backgroundColor: 'action.hover' }, ...(isDragging && { opacity: 0.5 }) }}
       >
         <TableCell padding="checkbox">

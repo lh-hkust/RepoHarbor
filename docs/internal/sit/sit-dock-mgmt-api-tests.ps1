@@ -91,7 +91,7 @@ if ($r.Success) {
     Add-Result (Next-Id "ROOTS") "/api/roots" "GET" "List root directories" "FAIL" "Error: $($r.Error)"
 }
 
-$testRootPath = "C:\Temp\SIT-DM-Root-$(Get-Random)"
+$testRootPath = "$env:TEMP\SIT-DM-Root-$(Get-Random)"
 New-Item -Path $testRootPath -ItemType Directory -Force | Out-Null
 $r = Invoke-ApiCall -Method POST -Path "/api/roots" -Body @{ path = $testRootPath }
 $createdRootId = $null
@@ -280,7 +280,7 @@ if ($createdItemId -and $siRepoId -and $createdDockId) {
 # ============================================================
 Write-Host "`n=== 5c. WS-1 Fix: Move sync item ===" -ForegroundColor "Cyan"
 
-$siDock2Path = "C:\Temp\SIT-DM-SIDock2-$(Get-Random)"
+$siDock2Path = "$env:TEMP\SIT-DM-SIDock2-$(Get-Random)"
 New-Item -Path $siDock2Path -ItemType Directory -Force | Out-Null
 $r = Invoke-ApiCall -Method POST -Path "/api/roots" -Body @{ path = $siDock2Path }
 $siRoot2Id = if ($r.Success) { $r.Data.id } else { $null }

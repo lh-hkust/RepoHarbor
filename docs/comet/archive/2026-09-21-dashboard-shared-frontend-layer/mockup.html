@@ -1,0 +1,1014 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RepoHarbor Dashboard — Track 4 Visual Mockup</title>
+<style>
+/* ========== CSS Variables ========== */
+:root {
+  --primary: #5e6ad2;
+  --primary-hover: #6b78de;
+  --primary-light: rgba(94, 106, 210, 0.08);
+  --primary-text: #4f5bc7;
+  --secondary: #dc004e;
+  --success: #4cb782;
+  --error: #e5484d;
+  --warning: #f5a623;
+  --warning-bar: #ed6c02;
+  --error-bar: #d32f2f;
+
+  /* Light mode surfaces */
+  --bg-default: #ffffff;
+  --bg-paper: #fafafa;
+  --bg-surface2: #f4f4f5;
+  --bg-surface3: #e8e8ea;
+  --text-primary: #1a1a1a;
+  --text-secondary: #6b6b6b;
+  --text-tertiary: #9b9b9b;
+  --border: #e4e4e7;
+  --border-strong: #d4d4d8;
+  --divider: #e4e4e7;
+
+  /* Current chart palette (Material Design defaults) */
+  --cur-light-0: #0288d1;
+  --cur-light-1: #388e3c;
+  --cur-light-2: #f57c00;
+  --cur-light-3: #d32f2f;
+  --cur-light-4: #7b1fa2;
+  --cur-light-5: #0097a7;
+  --cur-light-6: #689f38;
+  --cur-light-7: #e64a19;
+  --cur-dark-0: #4fc3f7;
+  --cur-dark-1: #81c784;
+  --cur-dark-2: #ffb74d;
+  --cur-dark-3: #e57373;
+  --cur-dark-4: #ba68c8;
+  --cur-dark-5: #4dd0e1;
+  --cur-dark-6: #aed581;
+  --cur-dark-7: #ff8a65;
+
+  /* Proposed chart palette (derived from #5e6ad2) */
+  --new-light-0: #5e6ad2;
+  --new-light-1: #7b6ad2;
+  --new-light-2: #5e9ad2;
+  --new-light-3: #5ed2ad;
+  --new-light-4: #8ad25e;
+  --new-light-5: #d2ad5e;
+  --new-light-6: #d27b5e;
+  --new-light-7: #d25e8a;
+  --new-dark-0: #8b8df0;
+  --new-dark-1: #9d8bf0;
+  --new-dark-2: #8bb0f0;
+  --new-dark-3: #8bf0c0;
+  --new-dark-4: #b0f08b;
+  --new-dark-5: #f0c88b;
+  --new-dark-6: #f09d8b;
+  --new-dark-7: #f08bb0;
+}
+
+body.dark {
+  --bg-default: #08090a;
+  --bg-paper: #0f0f10;
+  --bg-surface2: #161618;
+  --bg-surface3: #1c1c20;
+  --text-primary: #f7f7f7;
+  --text-secondary: #9b9b9b;
+  --text-tertiary: #5e5e5e;
+  --border: #232327;
+  --border-strong: #333338;
+  --divider: #232327;
+  --primary-text: #a4adff;
+  --primary-light: rgba(94, 106, 210, 0.12);
+}
+
+/* ========== Base ========== */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, Roboto, sans-serif;
+  background: var(--bg-default);
+  color: var(--text-primary);
+  line-height: 1.5;
+  font-size: 14px;
+  transition: background 200ms ease, color 200ms ease;
+}
+.mono { font-family: 'Geist Mono', 'JetBrains Mono', 'Fira Code', Consolas, monospace; }
+
+/* ========== Layout ========== */
+.header {
+  position: sticky; top: 0; z-index: 100;
+  background: var(--bg-paper);
+  border-bottom: 1px solid var(--border);
+  padding: 12px 24px;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.header h1 { font-size: 1.125rem; font-weight: 600; letter-spacing: -0.01em; }
+.header .controls { display: flex; gap: 12px; align-items: center; }
+.toggle-btn {
+  background: var(--bg-surface2); border: 1px solid var(--border);
+  border-radius: 6px; padding: 6px 14px; cursor: pointer;
+  font-size: 0.75rem; font-weight: 500; color: var(--text-primary);
+  transition: all 120ms ease;
+}
+.toggle-btn:hover { border-color: var(--border-strong); transform: translateY(-1px); }
+.toggle-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+
+.container { max-width: 1200px; margin: 0 auto; padding: 24px; }
+
+/* ========== Section ========== */
+.section {
+  background: var(--bg-paper);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  margin-bottom: 24px;
+  overflow: hidden;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+.section:hover { border-color: var(--border-strong); }
+.section-header {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--divider);
+  display: flex; align-items: center; justify-content: space-between;
+}
+.section-header h2 { font-size: 1rem; font-weight: 600; }
+.section-header .badge {
+  font-size: 0.625rem; font-weight: 500; text-transform: uppercase;
+  letter-spacing: 0.04em; color: var(--text-tertiary);
+  background: var(--bg-surface2); padding: 2px 8px; border-radius: 99px;
+}
+.section-body { padding: 20px; }
+.decision-row {
+  padding: 10px 20px;
+  border-top: 1px solid var(--divider);
+  display: flex; align-items: center; gap: 12px;
+  background: var(--bg-surface2);
+}
+.decision-row label { font-size: 0.75rem; color: var(--text-secondary); display: flex; align-items: center; gap: 4px; cursor: pointer; }
+.decision-row input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--primary); cursor: pointer; }
+.decision-row .note-input {
+  flex: 1; background: var(--bg-paper); border: 1px solid var(--border);
+  border-radius: 4px; padding: 4px 8px; font-size: 0.75rem; color: var(--text-primary);
+}
+.decision-row .note-input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-light); }
+
+/* ========== Comparison ========== */
+.compare { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.compare-col { }
+.compare-label {
+  font-size: 0.6875rem; font-weight: 500; text-transform: uppercase;
+  letter-spacing: 0.04em; color: var(--text-tertiary); margin-bottom: 8px;
+}
+.compare-label.proposed { color: var(--primary-text); }
+
+/* ========== Color Bars ========== */
+.color-bar {
+  display: flex; height: 32px; border-radius: 4px; overflow: hidden;
+  margin-bottom: 8px;
+}
+.color-bar > div { flex: 1; display: flex; align-items: center; justify-content: center; font-size: 0.625rem; color: #fff; font-weight: 500; }
+.color-list { display: flex; flex-direction: column; gap: 4px; }
+.color-item { display: flex; align-items: center; gap: 8px; font-size: 0.75rem; }
+.color-swatch { width: 24px; height: 24px; border-radius: 4px; border: 1px solid rgba(0,0,0,0.1); }
+.color-hex { font-family: 'Geist Mono', monospace; font-size: 0.6875rem; color: var(--text-secondary); }
+
+/* ========== Mini Bar Chart ========== */
+.mini-chart { display: flex; align-items: flex-end; gap: 4px; height: 120px; padding: 8px; background: var(--bg-default); border: 1px solid var(--border); border-radius: 4px; }
+.mini-chart .bar { flex: 1; border-radius: 2px 2px 0 0; min-height: 4px; transition: opacity 120ms; }
+.mini-chart .bar:hover { opacity: 0.8; }
+.mini-chart-labels { display: flex; gap: 4px; margin-top: 4px; }
+.mini-chart-labels span { flex: 1; text-align: center; font-size: 0.625rem; color: var(--text-tertiary); }
+
+/* ========== Card Mockup ========== */
+.mock-card {
+  background: var(--bg-paper);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+  transition: border-color 120ms ease, background 120ms ease, transform 120ms ease, box-shadow 120ms ease;
+  cursor: pointer;
+}
+.mock-card:hover {
+  background: var(--bg-surface2);
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+}
+.card-top-bar { border-radius: 6px 6px 0 0; }
+.card-top-bar.h4 { height: 4px; }
+.card-top-bar.h6 { height: 6px; }
+.card-content { padding: 16px; }
+.card-title { font-size: 0.8125rem; font-weight: 600; margin-bottom: 4px; }
+.card-caption { font-size: 0.6875rem; color: var(--text-secondary); margin-bottom: 8px; }
+.card-stats { display: flex; gap: 16px; }
+.card-stat label { font-size: 0.6875rem; color: var(--text-secondary); display: block; }
+.card-stat value { font-size: 0.8125rem; font-weight: 500; }
+
+/* Source / Release card */
+.sr-card {
+  background: var(--bg-paper);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 16px;
+  border-left: 4px solid var(--primary);
+}
+.sr-card.release { border-left-color: var(--secondary); }
+
+/* ========== Progress Bar ========== */
+.progress-row { margin-bottom: 12px; }
+.progress-row .label { display: flex; justify-content: space-between; margin-bottom: 4px; font-size: 0.75rem; }
+.progress-track {
+  height: 8px; background: var(--bg-surface3); border-radius: 4px; overflow: hidden;
+}
+.progress-fill { height: 100%; border-radius: 4px; transition: width 300ms ease; }
+
+/* ========== Error Boundary ========== */
+.error-page {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+  display: flex;
+  min-height: 300px;
+}
+.error-sidebar {
+  width: 200px; background: var(--bg-paper); border-right: 1px solid var(--border);
+  padding: 16px 12px; display: flex; flex-direction: column; gap: 4px;
+}
+.error-sidebar .nav-item { font-size: 0.75rem; padding: 6px 8px; border-radius: 4px; color: var(--text-secondary); cursor: pointer; }
+.error-sidebar .nav-item:hover { background: var(--bg-surface2); color: var(--text-primary); }
+.error-sidebar .nav-item.active { background: var(--primary-light); color: var(--primary-text); }
+.error-content { flex: 1; padding: 40px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.error-icon { width: 48px; height: 48px; margin-bottom: 16px; color: var(--error); }
+.error-title { font-size: 1.25rem; font-weight: 600; margin-bottom: 8px; }
+.error-desc { font-size: 0.8125rem; color: var(--text-secondary); margin-bottom: 20px; max-width: 320px; }
+.error-btn {
+  background: var(--primary); color: #fff; border: none; border-radius: 6px;
+  padding: 6px 16px; font-size: 0.75rem; font-weight: 500; cursor: pointer;
+  transition: background 120ms;
+}
+.error-btn:hover { background: var(--primary-hover); }
+.error-fullscreen { padding: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; min-height: 300px; }
+
+/* ========== Tooltip ========== */
+.tooltip-trigger { position: relative; display: inline-flex; align-items: center; cursor: help; }
+.tooltip-trigger .tooltip-content {
+  position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%);
+  background: var(--bg-surface3); color: var(--text-primary);
+  padding: 6px 10px; border-radius: 6px; font-size: 0.6875rem; white-space: nowrap;
+  opacity: 0; pointer-events: none; transition: opacity 150ms; z-index: 10;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+}
+.tooltip-trigger:hover .tooltip-content { opacity: 1; }
+.info-icon {
+  width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--text-tertiary);
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 0.625rem; color: var(--text-tertiary); margin-left: 4px;
+}
+
+/* ========== Emoji / Icon Table ========== */
+.icon-table { width: 100%; border-collapse: collapse; }
+.icon-table th, .icon-table td {
+  padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--divider);
+  font-size: 0.8125rem;
+}
+.icon-table th { font-size: 0.6875rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-tertiary); font-weight: 400; }
+.emoji-cell { font-size: 1.25rem; text-align: center; }
+.mui-icon { display: inline-flex; align-items: center; justify-content: center; }
+
+/* ========== Caption Comparison ========== */
+.caption-demo { background: var(--bg-default); border: 1px solid var(--border); border-radius: 4px; padding: 12px; margin-bottom: 8px; }
+.caption-11 { font-size: 11px; color: var(--text-secondary); }
+.caption-12 { font-size: 12px; color: var(--text-secondary); }
+.caption-label { font-size: 0.625rem; color: var(--text-tertiary); text-transform: uppercase; margin-bottom: 4px; }
+
+/* ========== Single Data Point ========== */
+.chart-placeholder {
+  height: 200px; border: 1px solid var(--border); border-radius: 4px;
+  background: var(--bg-default); position: relative; overflow: hidden;
+}
+.broken-chart { padding: 16px; }
+.broken-chart svg { width: 100%; height: 100%; }
+.need-data-msg {
+  display: flex; align-items: center; justify-content: center;
+  height: 100%; font-size: 0.8125rem; color: var(--text-secondary);
+}
+
+/* ========== Misc ========== */
+.row { display: flex; gap: 16px; flex-wrap: wrap; }
+.col { flex: 1; min-width: 200px; }
+.spacer { height: 16px; }
+.muted { color: var(--text-secondary); }
+.small { font-size: 0.75rem; }
+.tiny { font-size: 0.625rem; }
+
+/* SVG icon styles */
+.svg-icon { display: inline-block; vertical-align: middle; }
+.svg-icon path, .svg-icon circle, .svg-icon rect, .svg-icon polyline, .svg-icon line, .svg-icon polygon {
+  stroke: currentColor; stroke-width: 2; fill: none; stroke-linecap: round; stroke-linejoin: round;
+}
+.svg-icon.filled { fill: currentColor; stroke: none; }
+
+/* Dark mode label */
+.mode-label {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 0.6875rem; color: var(--text-tertiary);
+  text-transform: uppercase; letter-spacing: 0.04em;
+}
+
+/* Terminology section */
+.term-row {
+  display: flex; align-items: center; gap: 8px; padding: 8px 0;
+  border-bottom: 1px solid var(--divider);
+}
+.term-row:last-child { border-bottom: none; }
+.term-label { font-size: 0.8125rem; font-weight: 500; min-width: 140px; }
+.term-zh { font-size: 0.75rem; color: var(--text-secondary); min-width: 100px; }
+.term-tooltip-btn {
+  background: none; border: none; cursor: help; color: var(--text-tertiary);
+  font-size: 0.75rem; padding: 2px;
+}
+</style>
+</head>
+<body>
+
+<!-- ========== Header ========== -->
+<div class="header">
+  <h1>RepoHarbor Dashboard — Track 4: Shared Frontend Layer Mockup</h1>
+  <div class="controls">
+    <span class="mode-label" id="modeLabel">Light Mode</span>
+    <button class="toggle-btn" id="darkToggle" onclick="toggleDark()">Toggle Dark Mode</button>
+  </div>
+</div>
+
+<div class="container">
+
+<!-- ========== §A2: Chart Color Palette Comparison ========== -->
+<div class="section" id="a2">
+  <div class="section-header">
+    <h2>§A2 — Chart Color Palette Comparison</h2>
+    <span class="badge">A2</span>
+  </div>
+  <div class="section-body">
+
+    <div class="compare">
+      <!-- Current Palette -->
+      <div class="compare-col">
+        <div class="compare-label">CURRENT — Material Design Defaults</div>
+        <div class="color-bar" id="curLightBar">
+          <div style="background:var(--cur-light-0)">#0288d1</div>
+          <div style="background:var(--cur-light-1)">#388e3c</div>
+          <div style="background:var(--cur-light-2)">#f57c00</div>
+          <div style="background:var(--cur-light-3)">#d32f2f</div>
+          <div style="background:var(--cur-light-4)">#7b1fa2</div>
+          <div style="background:var(--cur-light-5)">#0097a7</div>
+          <div style="background:var(--cur-light-6)">#689f38</div>
+          <div style="background:var(--cur-light-7)">#e64a19</div>
+        </div>
+        <div class="small muted" style="margin-bottom:12px">Light mode palette — disconnected from app primary #5e6ad2</div>
+
+        <div class="compare-label" style="margin-top:12px">Sample Bar Chart (Current)</div>
+        <div class="mini-chart" id="curChart">
+          <div class="bar" style="height:60%; background:var(--cur-light-0)"></div>
+          <div class="bar" style="height:85%; background:var(--cur-light-1)"></div>
+          <div class="bar" style="height:45%; background:var(--cur-light-2)"></div>
+          <div class="bar" style="height:70%; background:var(--cur-light-3)"></div>
+          <div class="bar" style="height:55%; background:var(--cur-light-4)"></div>
+          <div class="bar" style="height:90%; background:var(--cur-light-5)"></div>
+          <div class="bar" style="height:35%; background:var(--cur-light-6)"></div>
+          <div class="bar" style="height:65%; background:var(--cur-light-7)"></div>
+        </div>
+        <div class="mini-chart-labels">
+          <span>Jan</span><span>Feb</span><span>Mar</span><span>Apr</span><span>May</span><span>Jun</span><span>Jul</span><span>Aug</span>
+        </div>
+      </div>
+
+      <!-- Proposed Palette -->
+      <div class="compare-col">
+        <div class="compare-label proposed">PROPOSED — Derived from #5e6ad2</div>
+        <div class="color-bar" id="newLightBar">
+          <div style="background:var(--new-light-0)">#5e6ad2</div>
+          <div style="background:var(--new-light-1)">#7b6ad2</div>
+          <div style="background:var(--new-light-2)">#5e9ad2</div>
+          <div style="background:var(--new-light-3)">#5ed2ad</div>
+          <div style="background:var(--new-light-4)">#8ad25e</div>
+          <div style="background:var(--new-light-5)">#d2ad5e</div>
+          <div style="background:var(--new-light-6)">#d27b5e</div>
+          <div style="background:var(--new-light-7)">#d25e8a</div>
+        </div>
+        <div class="small muted" style="margin-bottom:12px">Light mode palette — hue-rotated variants of primary color</div>
+
+        <div class="compare-label proposed" style="margin-top:12px">Sample Bar Chart (Proposed)</div>
+        <div class="mini-chart" id="newChart">
+          <div class="bar" style="height:60%; background:var(--new-light-0)"></div>
+          <div class="bar" style="height:85%; background:var(--new-light-1)"></div>
+          <div class="bar" style="height:45%; background:var(--new-light-2)"></div>
+          <div class="bar" style="height:70%; background:var(--new-light-3)"></div>
+          <div class="bar" style="height:55%; background:var(--new-light-4)"></div>
+          <div class="bar" style="height:90%; background:var(--new-light-5)"></div>
+          <div class="bar" style="height:35%; background:var(--new-light-6)"></div>
+          <div class="bar" style="height:65%; background:var(--new-light-7)"></div>
+        </div>
+        <div class="mini-chart-labels">
+          <span>Jan</span><span>Feb</span><span>Mar</span><span>Apr</span><span>May</span><span>Jun</span><span>Jul</span><span>Aug</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="spacer"></div>
+    <div class="compare-label">Dark Mode Variants</div>
+    <div class="compare" style="margin-top:8px">
+      <div class="compare-col">
+        <div class="compare-label">CURRENT (Dark)</div>
+        <div class="color-bar">
+          <div style="background:var(--cur-dark-0)">#4fc3f7</div>
+          <div style="background:var(--cur-dark-1)">#81c784</div>
+          <div style="background:var(--cur-dark-2)">#ffb74d</div>
+          <div style="background:var(--cur-dark-3)">#e57373</div>
+          <div style="background:var(--cur-dark-4)">#ba68c8</div>
+          <div style="background:var(--cur-dark-5)">#4dd0e1</div>
+          <div style="background:var(--cur-dark-6)">#aed581</div>
+          <div style="background:var(--cur-dark-7)">#ff8a65</div>
+        </div>
+      </div>
+      <div class="compare-col">
+        <div class="compare-label proposed">PROPOSED (Dark)</div>
+        <div class="color-bar">
+          <div style="background:var(--new-dark-0)">#8b8df0</div>
+          <div style="background:var(--new-dark-1)">#9d8bf0</div>
+          <div style="background:var(--new-dark-2)">#8bb0f0</div>
+          <div style="background:var(--new-dark-3)">#8bf0c0</div>
+          <div style="background:var(--new-dark-4)">#b0f08b</div>
+          <div style="background:var(--new-dark-5)">#f0c88b</div>
+          <div style="background:var(--new-dark-6)">#f09d8b</div>
+          <div style="background:var(--new-dark-7)">#f08bb0</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+  <div class="decision-row">
+    <label><input type="checkbox" id="a2-approve"> Approve</label>
+    <label><input type="checkbox" id="a2-reject"> Reject</label>
+    <input type="text" class="note-input" placeholder="Decision notes...">
+  </div>
+</div>
+
+
+<!-- ========== §A9: Card Visual Consistency ========== -->
+<div class="section" id="a9">
+  <div class="section-header">
+    <h2>§A9 — Card Visual Consistency</h2>
+    <span class="badge">A9</span>
+  </div>
+  <div class="section-body">
+
+    <div class="compare">
+      <!-- Current: 4px bar -->
+      <div class="compare-col">
+        <div class="compare-label">CURRENT — 4px Top Color Bar</div>
+        <div class="mock-card" style="cursor:default">
+          <div class="card-top-bar h4" style="background:var(--primary)"></div>
+          <div class="card-content">
+            <div class="card-title">main-dock</div>
+            <div class="card-caption mono">/data/repos/main</div>
+            <div class="card-stats">
+              <div class="card-stat"><label>Items</label><br><value>42</value></div>
+              <div class="card-stat"><label>Files</label><br><value>1,204</value></div>
+              <div class="card-stat"><label>Disk Usage</label><br><value>23.5 GB</value></div>
+            </div>
+          </div>
+        </div>
+        <div class="small muted" style="margin-top:6px">4px bar — visually thin, easily missed</div>
+      </div>
+
+      <!-- Proposed: 6px bar + hover -->
+      <div class="compare-col">
+        <div class="compare-label proposed">PROPOSED — 6px Top Color Bar + Hover Effect</div>
+        <div class="mock-card">
+          <div class="card-top-bar h6" style="background:var(--primary)"></div>
+          <div class="card-content">
+            <div class="card-title">main-dock</div>
+            <div class="card-caption mono">/data/repos/main</div>
+            <div class="card-stats">
+              <div class="card-stat"><label>Items</label><br><value>42</value></div>
+              <div class="card-stat"><label>Files</label><br><value>1,204</value></div>
+              <div class="card-stat"><label>Disk Usage</label><br><value>23.5 GB</value></div>
+            </div>
+          </div>
+        </div>
+        <div class="small muted" style="margin-top:6px">6px bar + hover: translateY(-1px) + boxShadow (hover this card)</div>
+      </div>
+    </div>
+
+    <div class="spacer"></div>
+    <div class="compare-label">Source vs Release Card — Visual Distinction</div>
+    <div class="row" style="margin-top:8px">
+      <div class="col">
+        <div class="sr-card">
+          <div class="card-title" style="color:var(--primary-text)">Source — Data Source</div>
+          <div class="card-caption">Original hosting platform of the repository</div>
+          <div class="card-stats">
+            <div class="card-stat"><label>Source Size</label><br><value>15.2 GB</value></div>
+            <div class="card-stat"><label>Count</label><br><value>28</value></div>
+          </div>
+        </div>
+        <div class="small muted" style="margin-top:4px">Left border: primary (#5e6ad2)</div>
+      </div>
+      <div class="col">
+        <div class="sr-card release">
+          <div class="card-title" style="color:var(--secondary)">Release — Release Source</div>
+          <div class="card-caption">Release mirror or sync target of the repository</div>
+          <div class="card-stats">
+            <div class="card-stat"><label>Release Size</label><br><value>8.3 GB</value></div>
+            <div class="card-stat"><label>Count</label><br><value>14</value></div>
+          </div>
+        </div>
+        <div class="small muted" style="margin-top:4px">Left border: secondary (#dc004e)</div>
+      </div>
+    </div>
+
+  </div>
+  <div class="decision-row">
+    <label><input type="checkbox" id="a9-approve"> Approve</label>
+    <label><input type="checkbox" id="a9-reject"> Reject</label>
+    <input type="text" class="note-input" placeholder="Decision notes...">
+  </div>
+</div>
+
+
+<!-- ========== §A4: Emoji to MUI Icon Replacement ========== -->
+<div class="section" id="a4">
+  <div class="section-header">
+    <h2>§A4 — Emoji to MUI Icon Replacement</h2>
+    <span class="badge">A4</span>
+  </div>
+  <div class="section-body">
+    <table class="icon-table">
+      <thead>
+        <tr>
+          <th style="width:60px">Emoji</th>
+          <th style="width:180px">MUI Icon Replacement</th>
+          <th>Usage Location</th>
+          <th>In Context</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="emoji-cell">⚠</td>
+          <td>
+            <span class="mui-icon" style="color:var(--warning)">
+              <svg class="svg-icon" width="20" height="20" viewBox="0 0 24 24"><path d="M12 2L1 21h22L12 2z"/><line x1="12" y1="9" x2="12" y2="14"/><circle cx="12" cy="17.5" r="0.5" fill="currentColor" stroke="none"/></svg>
+            </span>
+            <span class="small"> WarningIcon</span>
+          </td>
+          <td>DiskUsageBar warning, StorageStatsView expiry warning</td>
+          <td><span style="color:var(--warning)"><svg class="svg-icon" width="16" height="16" viewBox="0 0 24 24"><path d="M12 2L1 21h22L12 2z"/><line x1="12" y1="9" x2="12" y2="14"/><circle cx="12" cy="17.5" r="0.5" fill="currentColor" stroke="none"/></svg></span> <span class="small">Low disk space</span></td>
+        </tr>
+        <tr>
+          <td class="emoji-cell">📁</td>
+          <td>
+            <span class="mui-icon" style="color:var(--text-secondary)">
+              <svg class="svg-icon" width="20" height="20" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+            </span>
+            <span class="small"> FolderIcon</span>
+          </td>
+          <td>Sidebar dock list, DockCenterView</td>
+          <td><svg class="svg-icon" width="16" height="16" viewBox="0 0 24 24" style="color:var(--text-secondary)"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg> <span class="small">/data/repos/main</span></td>
+        </tr>
+        <tr>
+          <td class="emoji-cell">☀</td>
+          <td>
+            <span class="mui-icon" style="color:var(--warning)">
+              <svg class="svg-icon" width="20" height="20" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.2" y1="4.2" x2="5.6" y2="5.6"/><line x1="18.4" y1="18.4" x2="19.8" y2="19.8"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.2" y1="19.8" x2="5.6" y2="18.4"/><line x1="18.4" y1="5.6" x2="19.8" y2="4.2"/></svg>
+            </span>
+            <span class="small"> LightModeIcon</span>
+          </td>
+          <td>Sidebar theme toggle (light mode)</td>
+          <td><svg class="svg-icon" width="16" height="16" viewBox="0 0 24 24" style="color:var(--warning)"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.2" y1="4.2" x2="5.6" y2="5.6"/><line x1="18.4" y1="18.4" x2="19.8" y2="19.8"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.2" y1="19.8" x2="5.6" y2="18.4"/><line x1="18.4" y1="5.6" x2="19.8" y2="4.2"/></svg> <span class="small">Light</span></td>
+        </tr>
+        <tr>
+          <td class="emoji-cell">☾</td>
+          <td>
+            <span class="mui-icon" style="color:var(--primary-text)">
+              <svg class="svg-icon" width="20" height="20" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+            </span>
+            <span class="small"> DarkModeIcon</span>
+          </td>
+          <td>Sidebar theme toggle (dark mode)</td>
+          <td><svg class="svg-icon" width="16" height="16" viewBox="0 0 24 24" style="color:var(--primary-text)"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg> <span class="small">Dark</span></td>
+        </tr>
+        <tr>
+          <td class="emoji-cell">✓</td>
+          <td>
+            <span class="mui-icon" style="color:var(--success)">
+              <svg class="svg-icon" width="20" height="20" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+            </span>
+            <span class="small"> CheckCircleIcon</span>
+          </td>
+          <td>RepositoryView sync status, DockEditPreviewModal</td>
+          <td><svg class="svg-icon" width="16" height="16" viewBox="0 0 24 24" style="color:var(--success)"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg> <span class="small">Synced</span></td>
+        </tr>
+        <tr>
+          <td class="emoji-cell">→</td>
+          <td>
+            <span class="mui-icon" style="color:var(--text-secondary)">
+              <svg class="svg-icon" width="20" height="20" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+            </span>
+            <span class="small"> ArrowForwardIcon</span>
+          </td>
+          <td>StorageStatsView navigation, RepositoryView schedule</td>
+          <td><span class="small">View Details </span><svg class="svg-icon" width="16" height="16" viewBox="0 0 24 24" style="color:var(--text-secondary)"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="decision-row">
+    <label><input type="checkbox" id="a4-approve"> Approve</label>
+    <label><input type="checkbox" id="a4-reject"> Reject</label>
+    <input type="text" class="note-input" placeholder="Decision notes...">
+  </div>
+</div>
+
+
+<!-- ========== §A10: Progress Bar Threshold Coloring ========== -->
+<div class="section" id="a10">
+  <div class="section-header">
+    <h2>§A10 — Progress Bar Threshold Coloring</h2>
+    <span class="badge">A10</span>
+  </div>
+  <div class="section-body">
+    <div class="small muted" style="margin-bottom:12px">
+      Threshold rules: <span style="color:var(--primary)">&le;75% = primary</span> |
+      <span style="color:var(--warning-bar)">75–90% = warning</span> |
+      <span style="color:var(--error-bar)">&gt;90% = error</span>
+    </div>
+
+    <div class="progress-row">
+      <div class="label"><span>50% — Normal</span><span style="color:var(--primary)">primary</span></div>
+      <div class="progress-track"><div class="progress-fill" style="width:50%; background:var(--primary)"></div></div>
+    </div>
+    <div class="progress-row">
+      <div class="label"><span>75% — Normal (boundary)</span><span style="color:var(--primary)">primary</span></div>
+      <div class="progress-track"><div class="progress-fill" style="width:75%; background:var(--primary)"></div></div>
+    </div>
+    <div class="progress-row">
+      <div class="label"><span>80% — Warning</span><span style="color:var(--warning-bar)">warning</span></div>
+      <div class="progress-track"><div class="progress-fill" style="width:80%; background:var(--warning-bar)"></div></div>
+    </div>
+    <div class="progress-row">
+      <div class="label"><span>90% — Warning (boundary)</span><span style="color:var(--warning-bar)">warning</span></div>
+      <div class="progress-track"><div class="progress-fill" style="width:90%; background:var(--warning-bar)"></div></div>
+    </div>
+    <div class="progress-row">
+      <div class="label"><span>95% — Error</span><span style="color:var(--error-bar)">error</span></div>
+      <div class="progress-track"><div class="progress-fill" style="width:95%; background:var(--error-bar)"></div></div>
+    </div>
+    <div class="progress-row">
+      <div class="label"><span>100% — Error (full)</span><span style="color:var(--error-bar)">error</span></div>
+      <div class="progress-track"><div class="progress-fill" style="width:100%; background:var(--error-bar)"></div></div>
+    </div>
+
+    <div class="spacer"></div>
+    <div class="compare-label">Current vs Proposed (Program Data LinearProgress)</div>
+    <div class="compare" style="margin-top:8px">
+      <div class="compare-col">
+        <div class="small muted">CURRENT: always primary color</div>
+        <div class="progress-track" style="margin-top:4px"><div class="progress-fill" style="width:92%; background:var(--primary)"></div></div>
+        <div class="small muted" style="margin-top:4px">92% but still blue — misleading</div>
+      </div>
+      <div class="compare-col">
+        <div class="small" style="color:var(--primary-text)">PROPOSED: threshold-based color</div>
+        <div class="progress-track" style="margin-top:4px"><div class="progress-fill" style="width:92%; background:var(--error-bar)"></div></div>
+        <div class="small muted" style="margin-top:4px">92% → red — immediately signals danger</div>
+      </div>
+    </div>
+  </div>
+  <div class="decision-row">
+    <label><input type="checkbox" id="a10-approve"> Approve</label>
+    <label><input type="checkbox" id="a10-reject"> Reject</label>
+    <input type="text" class="note-input" placeholder="Decision notes...">
+  </div>
+</div>
+
+
+<!-- ========== §A3: Error Boundary Crash Page ========== -->
+<div class="section" id="a3">
+  <div class="section-header">
+    <h2>§A3 — Error Boundary Crash Page</h2>
+    <span class="badge">A3</span>
+  </div>
+  <div class="section-body">
+
+    <div class="compare-label">Global Error Boundary (full screen — Provider level crash)</div>
+    <div class="error-page" style="margin-top:8px; margin-bottom:20px">
+      <div class="error-fullscreen">
+        <svg class="svg-icon error-icon" width="48" height="48" viewBox="0 0 24 24" style="color:var(--error)"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+        <div class="error-title">Something went wrong</div>
+        <div class="error-desc">An unexpected error occurred. Try reloading the page.</div>
+        <button class="error-btn" onclick="void(0)">Reload</button>
+        <div class="tiny muted" style="margin-top:12px">Error: TypeError — Cannot read properties of undefined</div>
+      </div>
+    </div>
+
+    <div class="compare-label">Route-Level Error Boundary (sidebar preserved — route crash)</div>
+    <div class="error-page" style="margin-top:8px">
+      <div class="error-sidebar">
+        <div class="nav-item">Dashboard</div>
+        <div class="nav-item active">Storage Stats</div>
+        <div class="nav-item">Repositories</div>
+        <div class="nav-item">Sync Tasks</div>
+        <div class="nav-item">Settings</div>
+        <div style="flex:1"></div>
+        <div class="nav-item" style="display:flex;align-items:center;gap:4px">
+          <svg class="svg-icon" width="14" height="14" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/></svg>
+          Light
+        </div>
+      </div>
+      <div class="error-content">
+        <svg class="svg-icon error-icon" width="48" height="48" viewBox="0 0 24 24" style="color:var(--error)"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+        <div class="error-title">Something went wrong</div>
+        <div class="error-desc">An unexpected error occurred. Try reloading the page.</div>
+        <button class="error-btn" onclick="void(0)">Reload</button>
+        <div class="tiny muted" style="margin-top:12px">Sidebar remains navigable — user can switch to other routes</div>
+      </div>
+    </div>
+
+  </div>
+  <div class="decision-row">
+    <label><input type="checkbox" id="a3-approve"> Approve</label>
+    <label><input type="checkbox" id="a3-reject"> Reject</label>
+    <input type="text" class="note-input" placeholder="Decision notes...">
+  </div>
+</div>
+
+
+<!-- ========== §A5: Terminology + Tooltip Layout ========== -->
+<div class="section" id="a5">
+  <div class="section-header">
+    <h2>§A5 — Terminology + Tooltip Layout</h2>
+    <span class="badge">A5</span>
+  </div>
+  <div class="section-body">
+
+    <div class="compare-label">Storage Stats Section — Unified Terminology with Info Tooltips</div>
+    <div style="background:var(--bg-default); border:1px solid var(--border); border-radius:6px; padding:16px; margin-top:8px">
+
+      <div class="term-row">
+        <div class="term-label">Disk Usage</div>
+        <div class="term-zh">磁盘占用</div>
+        <div class="tooltip-trigger">
+          <span class="info-icon">i</span>
+          <span class="tooltip-content">渡口目录在磁盘上的实际占用大小 / Actual disk space used by the dock directory</span>
+        </div>
+        <div class="small" style="margin-left:auto">23.5 GB</div>
+      </div>
+
+      <div class="term-row">
+        <div class="term-label">Asset Size</div>
+        <div class="term-zh">资产总量</div>
+        <div class="tooltip-trigger">
+          <span class="info-icon">i</span>
+          <span class="tooltip-content">所有同步仓库的总大小 / Total size of all synced repositories</span>
+        </div>
+        <div class="small" style="margin-left:auto">18.2 GB</div>
+      </div>
+
+      <div class="term-row">
+        <div class="term-label">Sync Cache Size</div>
+        <div class="term-zh">同步缓存大小</div>
+        <div class="tooltip-trigger">
+          <span class="info-icon">i</span>
+          <span class="tooltip-content">Git 同步缓存——同步期间产生的临时克隆副本，同步完成后自动清理。 / Git sync cache — temporary clones created during sync, auto-cleaned after completion</span>
+        </div>
+        <div class="small" style="margin-left:auto">5.3 GB</div>
+      </div>
+
+      <div class="term-row">
+        <div class="term-label">Program Data</div>
+        <div class="term-zh">程序数据</div>
+        <div class="tooltip-trigger">
+          <span class="info-icon">i</span>
+          <span class="tooltip-content">渡口程序自身文件占用空间 / Disk space used by the dock program files</span>
+        </div>
+        <div class="small" style="margin-left:auto">1.2 GB</div>
+      </div>
+
+      <div class="term-row">
+        <div class="term-label">Daily Growth Rate</div>
+        <div class="term-zh">日增长率</div>
+        <div class="tooltip-trigger">
+          <span class="info-icon">i</span>
+          <span class="tooltip-content">近 24 小时的数据增长率 / Data growth rate over the last 24 hours</span>
+        </div>
+        <div class="small" style="margin-left:auto">+2.3%</div>
+      </div>
+
+      <div class="term-row">
+        <div class="term-label">Source</div>
+        <div class="term-zh">数据源</div>
+        <div class="tooltip-trigger">
+          <span class="info-icon">i</span>
+          <span class="tooltip-content">仓库的原始托管平台 / Original hosting platform of the repository</span>
+        </div>
+        <div class="small" style="margin-left:auto">GitHub, GitLab...</div>
+      </div>
+
+      <div class="term-row">
+        <div class="term-label">Release</div>
+        <div class="term-zh">发布源</div>
+        <div class="tooltip-trigger">
+          <span class="info-icon">i</span>
+          <span class="tooltip-content">仓库的发布镜像或同步目标 / Release mirror or sync target of the repository</span>
+        </div>
+        <div class="small" style="margin-left:auto">Gitea, Gitee...</div>
+      </div>
+
+    </div>
+
+    <div class="spacer"></div>
+    <div class="small muted">
+      <strong>Hover the (i) icons</strong> to see tooltips. Each label uses MUI Tooltip + InfoOutlinedIcon (size="small").
+      Terminology changes: "dock_path_size" → "Disk Usage/磁盘占用", "sync_items_size" → "Asset Size/资产总量",
+      "Cache Size" → "Sync Cache Size/同步缓存大小", "Growth Rate" → "Daily Growth Rate/日增长率".
+    </div>
+
+  </div>
+  <div class="decision-row">
+    <label><input type="checkbox" id="a5-approve"> Approve</label>
+    <label><input type="checkbox" id="a5-reject"> Reject</label>
+    <input type="text" class="note-input" placeholder="Decision notes...">
+  </div>
+</div>
+
+
+<!-- ========== §A14: Caption Font Size Comparison ========== -->
+<div class="section" id="a14">
+  <div class="section-header">
+    <h2>§A14 — Caption Font Size Comparison</h2>
+    <span class="badge">A14</span>
+  </div>
+  <div class="section-body">
+
+    <div class="compare">
+      <div class="compare-col">
+        <div class="compare-label">CURRENT — 11px (0.6875rem)</div>
+        <div class="caption-demo">
+          <div class="caption-label">Disk Usage</div>
+          <div class="caption-11">23.5 GB used of 100 GB</div>
+          <div class="caption-11" style="margin-top:4px">Last scanned: 2 minutes ago</div>
+        </div>
+        <div class="caption-demo">
+          <div class="caption-label">Source Size</div>
+          <div class="caption-11">15.2 GB — 28 repositories</div>
+          <div class="caption-11" style="margin-top:4px">Growth: +320 MB today</div>
+        </div>
+        <div class="small muted" style="margin-top:4px">11px — can be hard to read on some displays</div>
+      </div>
+
+      <div class="compare-col">
+        <div class="compare-label proposed">PROPOSED — 12px (0.75rem)</div>
+        <div class="caption-demo">
+          <div class="caption-label">Disk Usage</div>
+          <div class="caption-12">23.5 GB used of 100 GB</div>
+          <div class="caption-12" style="margin-top:4px">Last scanned: 2 minutes ago</div>
+        </div>
+        <div class="caption-demo">
+          <div class="caption-label">Source Size</div>
+          <div class="caption-12">15.2 GB — 28 repositories</div>
+          <div class="caption-12" style="margin-top:4px">Growth: +320 MB today</div>
+        </div>
+        <div class="small muted" style="margin-top:4px">12px — improved readability, closer to body text</div>
+      </div>
+    </div>
+
+    <div class="spacer"></div>
+    <div class="compare-label">In Card Context</div>
+    <div class="compare" style="margin-top:8px">
+      <div class="compare-col">
+        <div class="mock-card" style="cursor:default">
+          <div class="card-top-bar h4" style="background:var(--primary)"></div>
+          <div class="card-content">
+            <div class="card-title">main-dock</div>
+            <div class="caption-11" style="color:var(--text-secondary)">4px bar · 11px caption</div>
+          </div>
+        </div>
+      </div>
+      <div class="compare-col">
+        <div class="mock-card" style="cursor:default">
+          <div class="card-top-bar h6" style="background:var(--primary)"></div>
+          <div class="card-content">
+            <div class="card-title">main-dock</div>
+            <div class="caption-12" style="color:var(--text-secondary)">6px bar · 12px caption</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+  <div class="decision-row">
+    <label><input type="checkbox" id="a14-approve"> Approve</label>
+    <label><input type="checkbox" id="a14-reject"> Reject</label>
+    <input type="text" class="note-input" placeholder="Decision notes...">
+  </div>
+</div>
+
+
+<!-- ========== §A12: Single Data Point Chart Handling ========== -->
+<div class="section" id="a12">
+  <div class="section-header">
+    <h2>§A12 — Single Data Point Chart Handling</h2>
+    <span class="badge">A12</span>
+  </div>
+  <div class="section-body">
+
+    <div class="compare">
+      <div class="compare-col">
+        <div class="compare-label">CURRENT — Broken (1 data point renders degenerate chart)</div>
+        <div class="chart-placeholder">
+          <div class="broken-chart">
+            <svg viewBox="0 0 400 200" preserveAspectRatio="none">
+              <defs>
+                <linearGradient id="brokenGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stop-color="var(--cur-light-0)" stop-opacity="0.8"/>
+                  <stop offset="95%" stop-color="var(--cur-light-0)" stop-opacity="0.1"/>
+                </linearGradient>
+              </defs>
+              <path d="M 200 100 L 200 100" stroke="var(--cur-light-0)" stroke-width="2" fill="url(#brokenGrad)"/>
+              <circle cx="200" cy="100" r="3" fill="var(--cur-light-0)"/>
+            </svg>
+          </div>
+        </div>
+        <div class="small muted" style="margin-top:4px">Single point — AreaChart renders a degenerate line/area with no meaningful shape</div>
+      </div>
+
+      <div class="compare-col">
+        <div class="compare-label proposed">PROPOSED — "Need more data" message</div>
+        <div class="chart-placeholder">
+          <div class="need-data-msg">
+            <div style="text-align:center">
+              <svg class="svg-icon" width="32" height="32" viewBox="0 0 24 24" style="color:var(--text-tertiary); margin-bottom:8px"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+              <div>Need more data to display chart</div>
+              <div class="tiny muted" style="margin-top:4px">需要更多数据才能显示图表</div>
+            </div>
+          </div>
+        </div>
+        <div class="small muted" style="margin-top:4px">Shows friendly message when data.length &lt; 2 — no broken chart</div>
+      </div>
+    </div>
+
+  </div>
+  <div class="decision-row">
+    <label><input type="checkbox" id="a12-approve"> Approve</label>
+    <label><input type="checkbox" id="a12-reject"> Reject</label>
+    <input type="text" class="note-input" placeholder="Decision notes...">
+  </div>
+</div>
+
+</div><!-- /container -->
+
+<script>
+function toggleDark() {
+  document.body.classList.toggle('dark');
+  const isDark = document.body.classList.contains('dark');
+  document.getElementById('modeLabel').textContent = isDark ? 'Dark Mode' : 'Light Mode';
+  document.getElementById('darkToggle').classList.toggle('active', isDark);
+
+  // Swap chart palette in mini charts
+  const curChart = document.getElementById('curChart');
+  const newChart = document.getElementById('newChart');
+  if (curChart) {
+    const bars = curChart.querySelectorAll('.bar');
+    const palette = isDark
+      ? ['var(--cur-dark-0)','var(--cur-dark-1)','var(--cur-dark-2)','var(--cur-dark-3)','var(--cur-dark-4)','var(--cur-dark-5)','var(--cur-dark-6)','var(--cur-dark-7)']
+      : ['var(--cur-light-0)','var(--cur-light-1)','var(--cur-light-2)','var(--cur-light-3)','var(--cur-light-4)','var(--cur-light-5)','var(--cur-light-6)','var(--cur-light-7)'];
+    bars.forEach((bar, i) => { bar.style.background = palette[i]; });
+  }
+  if (newChart) {
+    const bars = newChart.querySelectorAll('.bar');
+    const palette = isDark
+      ? ['var(--new-dark-0)','var(--new-dark-1)','var(--new-dark-2)','var(--new-dark-3)','var(--new-dark-4)','var(--new-dark-5)','var(--new-dark-6)','var(--new-dark-7)']
+      : ['var(--new-light-0)','var(--new-light-1)','var(--new-light-2)','var(--new-light-3)','var(--new-light-4)','var(--new-light-5)','var(--new-light-6)','var(--new-light-7)'];
+    bars.forEach((bar, i) => { bar.style.background = palette[i]; });
+  }
+
+  // Swap color bars
+  const curLightBar = document.getElementById('curLightBar');
+  if (curLightBar) {
+    const cells = curLightBar.querySelectorAll('div');
+    const palette = isDark
+      ? [['var(--cur-dark-0)','#4fc3f7'],['var(--cur-dark-1)','#81c784'],['var(--cur-dark-2)','#ffb74d'],['var(--cur-dark-3)','#e57373'],['var(--cur-dark-4)','#ba68c8'],['var(--cur-dark-5)','#4dd0e1'],['var(--cur-dark-6)','#aed581'],['var(--cur-dark-7)','#ff8a65']]
+      : [['var(--cur-light-0)','#0288d1'],['var(--cur-light-1)','#388e3c'],['var(--cur-light-2)','#f57c00'],['var(--cur-light-3)','#d32f2f'],['var(--cur-light-4)','#7b1fa2'],['var(--cur-light-5)','#0097a7'],['var(--cur-light-6)','#689f38'],['var(--cur-light-7)','#e64a19']];
+    cells.forEach((cell, i) => { cell.style.background = palette[i][0]; cell.textContent = palette[i][1]; });
+  }
+  const newLightBar = document.getElementById('newLightBar');
+  if (newLightBar) {
+    const cells = newLightBar.querySelectorAll('div');
+    const palette = isDark
+      ? [['var(--new-dark-0)','#8b8df0'],['var(--new-dark-1)','#9d8bf0'],['var(--new-dark-2)','#8bb0f0'],['var(--new-dark-3)','#8bf0c0'],['var(--new-dark-4)','#b0f08b'],['var(--new-dark-5)','#f0c88b'],['var(--new-dark-6)','#f09d8b'],['var(--new-dark-7)','#f08bb0']]
+      : [['var(--new-light-0)','#5e6ad2'],['var(--new-light-1)','#7b6ad2'],['var(--new-light-2)','#5e9ad2'],['var(--new-light-3)','#5ed2ad'],['var(--new-light-4)','#8ad25e'],['var(--new-light-5)','#d2ad5e'],['var(--new-light-6)','#d27b5e'],['var(--new-light-7)','#d25e8a']];
+    cells.forEach((cell, i) => { cell.style.background = palette[i][0]; cell.textContent = palette[i][1]; });
+  }
+}
+</script>
+
+</body>
+</html>

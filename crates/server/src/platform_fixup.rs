@@ -116,6 +116,7 @@ mod tests {
             log_rotation_count: None,
             webhook_url: None,
             webhook_payload_template: None,
+            anomaly_threshold_percent: 10.0,
         };
 
         let settings_arc = Arc::new(RwLock::new(settings));
