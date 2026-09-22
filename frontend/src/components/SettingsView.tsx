@@ -1291,7 +1291,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                     {namingPreview && (
                       <Box sx={{ mt: 0.25 }}>
                         <Typography variant="caption" sx={{ opacity: 0.7 }}>{t('namingPathPreview')}: </Typography>
-                        <Box component="code" sx={{ bgcolor: 'action.hover', px: theme.spacing(0.5), py: theme.spacing(0.5), borderRadius: 0.5, fontSize: '0.875rem' }}>{namingPreview}</Box>
+                        <Box component="code" sx={{ fontFamily: 'monospace', bgcolor: 'action.hover', px: theme.spacing(0.5), py: theme.spacing(0.5), borderRadius: 0.5, fontSize: '0.875rem' }}>{namingPreview}</Box>
                         <Typography variant="caption" sx={{ opacity: 0.5, ml: 0.5 }}>({t('namingPreviewExample')})</Typography>
                       </Box>
                     )}
