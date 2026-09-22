@@ -1288,7 +1288,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 <FormField label={t('rootPath')}>
                   <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
                     <TextField size="small" fullWidth value={dockPath} onChange={e => setDockPath(e.target.value)} disabled={previewLoading} />
-                    <Button variant="outlined" onClick={() => setShowFolderPicker(true)}>{t('browse')}</Button>
+                    <Button variant="outlined" onClick={() => setShowFolderPicker(true)} startIcon={<FolderOutlined sx={{ fontSize: 20 }} />}>{t('browse')}</Button>
                   </Box>
                   {pathStatus === 'validating' && <Typography variant="caption" color="text.secondary">{t('pathValidating')}</Typography>}
                   {pathStatus === 'valid' && <Typography variant="caption" color="success.main">{t('pathAccessible')}</Typography>}
@@ -1366,7 +1366,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 <FormField label={t('dataPath')}>
                   <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
                     <TextField size="small" fullWidth value={settings.db_path || ''} onChange={e => setSettings({ ...settings, db_path: e.target.value })} placeholder={t('dataPathPlaceholder')} />
-                    <Button variant="outlined" onClick={() => setShowDataPathPicker(true)}>{t('browse')}</Button>
+                    <Button variant="outlined" onClick={() => setShowDataPathPicker(true)} startIcon={<FolderOutlined sx={{ fontSize: 20 }} />}>{t('browse')}</Button>
                     <Button variant="contained" onClick={handleDataPathSaveAndRestart} disabled={savingDataPath || restartCountdown !== null}>{savingDataPath ? t('saving') : t('saveAndRestart')}</Button>
                   </Box>
                 </FormField>
