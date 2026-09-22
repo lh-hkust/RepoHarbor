@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useParams, Navigate, useNavigate } from 'react-router-dom';
-import { Box, Typography, Select, MenuItem, TextField, Button, Switch, Tabs, Tab, Dialog, DialogContent, DialogTitle, DialogActions, Tooltip, Alert, CircularProgress, Chip, Card, CardContent, Divider, useMediaQuery, LinearProgress } from '@mui/material';
+import { Box, Typography, Select, MenuItem, TextField, Button, Switch, Tabs, Tab, Dialog, DialogContent, DialogTitle, DialogActions, Tooltip, Alert, CircularProgress, Chip, Card, CardContent, Divider, useMediaQuery, LinearProgress, Checkbox } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import type { ReactNode } from 'react';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
@@ -105,6 +105,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   const [logCleaningUp, setLogCleaningUp] = useState(false);
 
   const [platforms, setPlatforms] = useState<Platform[]>([]);
+  const [selectedPlatforms, setSelectedPlatforms] = useState<Set<string>>(new Set());
   const [platformQuotas, setPlatformQuotas] = useState<Record<string, PlatformQuota | null>>({});
   const [quotaLoading, setQuotaLoading] = useState(false);
   const [countdowns, setCountdowns] = useState<Record<string, number | null>>({});
@@ -872,6 +873,18 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     }
   };
 
+  const handleBatchToggle = async (enabled: boolean) => {
+    for (const platform of selectedPlatforms) {
+      try {
+        await api.setPlatformEnabled(platform, enabled);
+        setPlatforms(prev => prev.map(p => p.platform === platform ? { ...p, enabled } : p));
+      } catch (e) {
+        onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      }
+    }
+    setSelectedPlatforms(new Set());
+  };
+
   if (tab && !validTabs.includes(tab as TabName) && !(tab in oldTabMap)) {
     return <Navigate to="/settings/general" replace />;
   }
@@ -1040,12 +1053,26 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               <Typography variant="h5" sx={{ mb: 2, color: 'text.secondary' }}>{t('apiQuota')}</Typography>
               {platforms.length > 0 ? (
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+                  {selectedPlatforms.size > 0 && (
+                    <Box sx={{ display: 'flex', gap: 1 }}>
+                      <Button size="small" variant="outlined" onClick={() => handleBatchToggle(true)}>{t('batchEnable')}</Button>
+                      <Button size="small" variant="outlined" color="error" onClick={() => handleBatchToggle(false)}>{t('batchDisable')}</Button>
+                    </Box>
+                  )}
                   {platforms.map(p => {
                     const q = platformQuotas[p.platform];
                     const cd = countdowns[p.platform];
                     return (
                       <Box key={p.platform} sx={{ display: 'flex', flexDirection: 'column', gap: 1, p: 1, bgcolor: 'action.hover', borderRadius: 1, border: 1, borderColor: 'divider' }}>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                          <Checkbox id={`batch-select-${p.platform}`} size="small" checked={selectedPlatforms.has(p.platform)} onChange={() => {
+                            setSelectedPlatforms(prev => {
+                              const next = new Set(prev);
+                              if (next.has(p.platform)) next.delete(p.platform);
+                              else next.add(p.platform);
+                              return next;
+                            });
+                          }} />
                           <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0, fontWeight: 600 }}>{platformDisplayName(p.platform)}</Typography>
                           <Switch checked={p.enabled} onChange={e => handleTogglePlatform(p.platform, e.target.checked)} size="small" />
                           <Typography variant="caption" color="text.secondary">{p.enabled ? t('platformEnabled') : t('platformDisabled')}</Typography>
