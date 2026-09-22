@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { screen, waitFor, fireEvent } from '@testing-library/react';
+import { screen, waitFor, fireEvent, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithTheme } from '../test-utils';
 import { createAppTheme } from '../theme/index';
@@ -70,6 +70,7 @@ vi.mock('../api', () => ({
     toggleScheduler: vi.fn().mockResolvedValue({ enabled: false }),
     cleanupLogs: vi.fn().mockResolvedValue({ deleted: 0 }),
     exportConfig: vi.fn().mockResolvedValue({}),
+    previewConfig: vi.fn().mockResolvedValue({}),
     importConfig: vi.fn().mockResolvedValue({}),
   },
 }));
@@ -472,6 +473,38 @@ describe('Reset defaults button', () => {
     fireEvent.click(dialogConfirmButton);
     await waitFor(() => {
       expect(api.updateSettings).toHaveBeenCalled();
+    });
+  });
+});
+
+describe('Import/export loading state', () => {
+  it('export_button_shows_loading_during_export', async () => {
+    mockTab.value = 'advanced';
+    const { api } = await import('../api');
+    vi.mocked(api.exportConfig).mockImplementation(() => new Promise(() => {}));
+    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'factoryReset' })).toBeInTheDocument());
+    const exportButton = screen.getByRole('button', { name: 'exportConfig' });
+    fireEvent.click(exportButton);
+    await waitFor(() => expect(exportButton).toBeDisabled());
+    expect(exportButton.querySelector('.MuiCircularProgress-root')).not.toBeNull();
+  });
+
+  it('import_button_shows_loading_during_import', async () => {
+    mockTab.value = 'advanced';
+    const { api } = await import('../api');
+    vi.mocked(api.previewConfig).mockImplementation(() => new Promise(() => {}));
+    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'factoryReset' })).toBeInTheDocument());
+    const fileInput = document.getElementById('import-config-input') as HTMLInputElement;
+    const mockFile = { name: 'config.json', text: () => Promise.resolve('{}') } as unknown as File;
+    await act(async () => {
+      fireEvent.change(fileInput, { target: { files: [mockFile] } });
+    });
+    await waitFor(() => {
+      const allButtons = document.querySelectorAll('button');
+      const loadingBtn = Array.from(allButtons).find(b => b.querySelector('.MuiCircularProgress-root'));
+      expect(loadingBtn).toBeTruthy();
     });
   });
 });
