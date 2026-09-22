@@ -280,7 +280,7 @@ else { Add-Result $dts "GET roots list" "Phase1-Roots" "FAIL" "Expected >=2 root
 
 # 6b: POST create root (path must exist - create dir first)
 $dts = Next-Dts
-$newRootPath = "D:\Test\TempRoot_$(Get-Random)"
+$newRootPath = "$env:TEMP\TempRoot_$(Get-Random)"
 New-Item -Path $newRootPath -ItemType Directory -Force | Out-Null
 $newRootBody = @{ path = $newRootPath }
 $r = Invoke-ApiCall -Method POST -Path "/api/roots" -Body $newRootBody
@@ -489,19 +489,19 @@ Write-Host "`n=== Phase 1: Filesystem ===" -ForegroundColor "Cyan"
 
 # 12a: GET fs browse
 $dts = Next-Dts
-$r = Invoke-ApiCall -Method GET -Path "/api/fs/browse?path=D:\"
+$r = Invoke-ApiCall -Method GET -Path "/api/fs/browse?path=$env:TEMP"
 if ($r.Success) { Add-Result $dts "GET fs browse" "Phase1-Filesystem" "PASS" }
 else { Add-Result $dts "GET fs browse" "Phase1-Filesystem" "FAIL" "Status: $($r.StatusCode), Error: $($r.Error)" }
 
 # 12b: POST fs validate (uses query params, not JSON body)
 $dts = Next-Dts
-$r = Invoke-ApiCall -Method POST -Path "/api/fs/validate?path=D:\Test"
+$r = Invoke-ApiCall -Method POST -Path "/api/fs/validate?path=$env:TEMP"
 if ($r.Success) { Add-Result $dts "POST fs validate" "Phase1-Filesystem" "PASS" }
 else { Add-Result $dts "POST fs validate" "Phase1-Filesystem" "FAIL" "Status: $($r.StatusCode), Error: $($r.Error)" }
 
 # 12c: POST fs mkdir
 $dts = Next-Dts
-$mkdirPath = "D:\Test\SIT_MKDir_$(Get-Random)"
+$mkdirPath = "$env:TEMP\SIT_MKDir_$(Get-Random)"
 $mkdirBody = @{ path = $mkdirPath }
 $r = Invoke-ApiCall -Method POST -Path "/api/fs/mkdir" -Body $mkdirBody
 if ($r.Success) {
@@ -583,7 +583,7 @@ $($catSummary -join "`n")
 
 ## Test Environment
 
-- **Existing Roots:** $rootId1 (D:\Test\RepoHarbor), $rootId2 (D:\Test\RepoMirror)
+- **Existing Roots:** $rootId1 ($env:TEMP\RepoHarbor), $rootId2 ($env:TEMP\RepoMirror)
 - **Existing Item:** $existingItemId (octocat/Hello-World)
 - **API Base URL:** $BaseUrl
 - **Test Runner:** PowerShell Invoke-RestMethod

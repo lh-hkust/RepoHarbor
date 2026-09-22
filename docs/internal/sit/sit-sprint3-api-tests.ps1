@@ -98,7 +98,7 @@ if ($r.Success) {
 }
 
 # ROOTS-02: Create root (happy path)
-$testRootPath = "C:\Temp\SIT3-API-Root-$(Get-Random)"
+$testRootPath = "$env:TEMP\SIT3-API-Root-$(Get-Random)"
 New-Item -Path $testRootPath -ItemType Directory -Force | Out-Null
 $r = Invoke-ApiCall -Method POST -Path "/api/roots" -Body @{ path = $testRootPath }
 $createdRootId = $null
@@ -143,7 +143,7 @@ if ($r.Success) {
 # ============================================================
 Write-Host "`n=== 3. Groups ===" -ForegroundColor "Cyan"
 
-$testRootPath2 = "C:\Temp\SIT3-API-GroupRoot-$(Get-Random)"
+$testRootPath2 = "$env:TEMP\SIT3-API-GroupRoot-$(Get-Random)"
 New-Item -Path $testRootPath2 -ItemType Directory -Force | Out-Null
 $r = Invoke-ApiCall -Method POST -Path "/api/roots" -Body @{ path = $testRootPath2 }
 $groupRootId = if ($r.Success) { $r.Data.id } else { $null }
@@ -275,7 +275,7 @@ Invoke-ApiCall -Method PUT -Path "/api/settings" -RawJson $restoreJson | Out-Nul
 Write-Host "`n=== 5. Filesystem ===" -ForegroundColor "Cyan"
 
 # Create a root for filesystem tests
-$fsRootPath = "C:\Temp\SIT3-API-FSRoot-$(Get-Random)"
+$fsRootPath = "$env:TEMP\SIT3-API-FSRoot-$(Get-Random)"
 New-Item -Path $fsRootPath -ItemType Directory -Force | Out-Null
 $fsSubPath = Join-Path $fsRootPath "subdir"
 New-Item -Path $fsSubPath -ItemType Directory -Force | Out-Null
@@ -337,7 +337,7 @@ Remove-Item -Path $fsRootPath -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host "`n=== 6. Docks ===" -ForegroundColor "Cyan"
 
 # Create a root for docks
-$dockRootPath = "C:\Temp\SIT3-API-DockRoot-$(Get-Random)"
+$dockRootPath = "$env:TEMP\SIT3-API-DockRoot-$(Get-Random)"
 New-Item -Path $dockRootPath -ItemType Directory -Force | Out-Null
 $r = Invoke-ApiCall -Method POST -Path "/api/roots" -Body @{ path = $dockRootPath }
 $dockRootId = if ($r.Success) { $r.Data.id } else { $null }
@@ -457,7 +457,7 @@ Remove-Item -Path $dockRootPath -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host "`n=== 7. Sync Items ===" -ForegroundColor "Cyan"
 
 # Create prerequisite data: root, dock, repository
-$siRootPath = "C:\Temp\SIT3-API-SIRoot-$(Get-Random)"
+$siRootPath = "$env:TEMP\SIT3-API-SIRoot-$(Get-Random)"
 New-Item -Path $siRootPath -ItemType Directory -Force | Out-Null
 $r = Invoke-ApiCall -Method POST -Path "/api/roots" -Body @{ path = $siRootPath }
 $siRootId = if ($r.Success) { $r.Data.id } else { $null }
@@ -543,7 +543,7 @@ if ($createdItemId) {
 
 # SYNC-ITEMS-07: Move sync item (requires target_dock_id)
 # Create a second dock for move target
-$siDock2Path = "C:\Temp\SIT3-API-SIDock2-$(Get-Random)"
+$siDock2Path = "$env:TEMP\SIT3-API-SIDock2-$(Get-Random)"
 New-Item -Path $siDock2Path -ItemType Directory -Force | Out-Null
 $r = Invoke-ApiCall -Method POST -Path "/api/roots" -Body @{ path = $siDock2Path }
 $siRoot2Id = if ($r.Success) { $r.Data.id } else { $null }

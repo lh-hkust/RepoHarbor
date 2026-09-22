@@ -9,6 +9,7 @@ export interface ChartTheme {
   danger: string;
   warning: string;
   surface3: string;
+  getDashPattern: (index: number) => string | undefined;
 }
 
 export function useChartTheme(): ChartTheme {
@@ -17,13 +18,17 @@ export function useChartTheme(): ChartTheme {
 
   return useMemo(() => ({
     colors: isDark
-      ? ['#4fc3f7', '#81c784', '#ffb74d', '#e57373', '#ba68c8', '#4dd0e1', '#aed581', '#ff8a65']
-      : ['#0288d1', '#388e3c', '#f57c00', '#d32f2f', '#7b1fa2', '#0097a7', '#689f38', '#e64a19'],
+      ? ['#8b8df0', '#b88bf0', '#8bb0f0', '#8bf0c8', '#b0f08b', '#f0e08b', '#f09d8b', '#f08bb0']
+      : ['#5e6ad2', '#9a6ad2', '#5e9ad2', '#5ed2a6', '#8ad25e', '#d2c25e', '#d27b5e', '#d25e8a'],
     axisColor: theme.palette.text.secondary,
     gridColor: theme.palette.divider,
     textColor: theme.palette.text.primary,
     danger: theme.palette.error.main,
     warning: theme.palette.warning.main,
     surface3: (theme.palette as { custom?: { surface3?: string } }).custom?.surface3 ?? theme.palette.background.paper,
+    getDashPattern: (index: number) => {
+      const patterns = [undefined, '5 5', '2 2'];
+      return patterns[index % patterns.length];
+    },
   }), [isDark, theme]);
 }

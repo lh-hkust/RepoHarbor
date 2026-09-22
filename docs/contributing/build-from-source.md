@@ -43,8 +43,8 @@ chmod +x scripts/build-release.sh
 ./scripts/build-release.sh
 
 # Custom version and port:
-.\scripts\build-release.ps1 -Version "0.4.0" -Port 3000
-./scripts/build-release.sh --version 0.4.0 --port 3000
+.\scripts\build-release.ps1 -Version "0.5.0" -Port 3000
+./scripts/build-release.sh --version 0.5.0 --port 3000
 
 # Skip Inno Setup installer (Windows):
 .\scripts\build-release.ps1 -SkipInstaller

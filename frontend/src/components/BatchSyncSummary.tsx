@@ -101,6 +101,15 @@ export function BatchSyncSummary({ batchId, taskIds, onRetry }: BatchSyncSummary
   const overall = getOverallStatus(tasks);
   const hasFailures = failureCount > 0;
 
+  const taskStatusLabel: Record<string, string> = {
+    success: t('taskStatusSuccess'),
+    failed: t('taskStatusFailed'),
+    running: t('taskStatusRunning'),
+    pending: t('taskStatusPending'),
+    cancelled: t('taskStatusCancelled'),
+    interrupted: t('taskStatusInterrupted'),
+  };
+
   const overallColor: 'success' | 'error' | 'warning' | 'default' =
     overall === 'success' ? 'success' :
     overall === 'failed' ? 'error' :
@@ -193,7 +202,7 @@ export function BatchSyncSummary({ batchId, taskIds, onRetry }: BatchSyncSummary
                   <TableCell>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                       <StatusDot status={statusToDot(task.status)} size="small" />
-                      <Typography variant="body2">{task.status}</Typography>
+                      <Typography variant="body2">{taskStatusLabel[task.status] ?? task.status}</Typography>
                     </Box>
                   </TableCell>
                   <TableCell>
