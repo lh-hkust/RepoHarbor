@@ -9,6 +9,7 @@ import TuneOutlined from '@mui/icons-material/TuneOutlined';
 import FolderOutlined from '@mui/icons-material/FolderOutlined';
 import SyncOutlined from '@mui/icons-material/SyncOutlined';
 import SettingsOutlined from '@mui/icons-material/SettingsOutlined';
+import ContentCopyOutlined from '@mui/icons-material/ContentCopyOutlined';
 import { useConfig } from '../context/ConfigContext';
 import { useColorMode } from '../context/ColorModeContext';
 import type { FontSize } from '../theme/index';
@@ -1234,6 +1235,18 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                     }
                   }} />
                   <Box sx={{ display: 'flex', gap: 0.5 }}>
+                    <Tooltip title={t('copy')}>
+                      <span>
+                        <Button size="small" startIcon={<ContentCopyOutlined sx={{ fontSize: 18 }} />} onClick={() => {
+                          const config = JSON.stringify({ name: dock.name, path: dock.root_path, strategy: dock.naming_strategy }, null, 2);
+                          navigator.clipboard.writeText(config).then(() => {
+                            onToast({ message: t('copiedToClipboard'), type: 'success' });
+                          }).catch(() => {
+                            onToast({ message: t('copyFailed'), type: 'error' });
+                          });
+                        }}>{t('copy')}</Button>
+                      </span>
+                    </Tooltip>
                     <Button size="small" onClick={() => handleEditDock(dock)}>{t('edit')}</Button>
                     <Button size="small" variant="contained" color="error" onClick={() => setDeleteDockId(dock.id)}>{t('delete')}</Button>
                   </Box>
