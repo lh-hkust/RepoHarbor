@@ -188,7 +188,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         mapped.forEach(n => seenIds.current.add(n.id));
         setNotifications(mapped);
       })
-      .catch(e => { console.error('notification list fetch failed:', e); });
+      .catch(e => { logger.error('notification: list fetch failed:', e); });
 
     const storedSettings = loadSettingsFromStorage();
     setNotificationSettings(storedSettings);
@@ -287,22 +287,22 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
 
   const markAsRead = useCallback((id: string) => {
     setNotifications(prev => prev.map(n => (n.id === id ? { ...n, read: true } : n)));
-    api.markNotificationRead(id).catch(e => { console.error('notification mark read failed:', e); });
+    api.markNotificationRead(id).catch(e => { logger.error('notification: mark read failed:', e); });
   }, []);
 
   const markAllAsRead = useCallback(() => {
     setNotifications(prev => prev.map(n => ({ ...n, read: true })));
-    api.markAllNotificationsRead().catch(e => { console.error('notification mark all read failed:', e); });
+    api.markAllNotificationsRead().catch(e => { logger.error('notification: mark all read failed:', e); });
   }, []);
 
   const clearAll = useCallback(() => {
     setNotifications([]);
-    api.deleteAllNotifications().catch(e => { console.error('notification delete all failed:', e); });
+    api.deleteAllNotifications().catch(e => { logger.error('notification: delete all failed:', e); });
   }, []);
 
   const dismissNotification = useCallback((id: string) => {
     setNotifications(prev => prev.filter(n => n.id !== id));
-    api.deleteNotification(id).catch(e => { console.error('notification delete failed:', e); });
+    api.deleteNotification(id).catch(e => { logger.error('notification: delete failed:', e); });
   }, []);
 
   const updateSettings = useCallback((partial: Partial<NotificationSettings>) => {
