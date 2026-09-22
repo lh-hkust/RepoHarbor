@@ -96,7 +96,7 @@ fn test_mixed_scenario() {
     let tmp = tempfile::tempdir().unwrap();
     create_file(tmp.path(), "v1.0.0/keep.exe", &vec![0u8; 1000]);
     create_file(tmp.path(), "v1.0.0/update.zip", &vec![0u8; 500]);
-    create_file(tmp.path(), "v0.8.0/delete.exe", &vec![0u8; 200]);
+    create_file(tmp.path(), "v0.8.0/delete.exe", &[0u8; 200]);
 
     let expected = make_expected(&[
         ("v1.0.0/keep.exe", 1000),
@@ -126,7 +126,7 @@ fn test_secondary_confirmation_49_delete_files() {
     let tmp = tempfile::tempdir().unwrap();
     for i in 0..49 {
         let path = format!("v0.0.0/old_file_{}.bin", i);
-        create_file(tmp.path(), &path, &vec![0u8; 100]);
+        create_file(tmp.path(), &path, &[0u8; 100]);
     }
     let expected: HashMap<String, u64> = HashMap::new();
     let preview = compute_release_diff(&expected, tmp.path(), false);
@@ -139,7 +139,7 @@ fn test_secondary_confirmation_50_delete_files() {
     let tmp = tempfile::tempdir().unwrap();
     for i in 0..50 {
         let path = format!("v0.0.0/old_file_{}.bin", i);
-        create_file(tmp.path(), &path, &vec![0u8; 100]);
+        create_file(tmp.path(), &path, &[0u8; 100]);
     }
     let expected: HashMap<String, u64> = HashMap::new();
     let preview = compute_release_diff(&expected, tmp.path(), false);
@@ -152,7 +152,7 @@ fn test_secondary_confirmation_51_delete_files() {
     let tmp = tempfile::tempdir().unwrap();
     for i in 0..51 {
         let path = format!("v0.0.0/old_file_{}.bin", i);
-        create_file(tmp.path(), &path, &vec![0u8; 100]);
+        create_file(tmp.path(), &path, &[0u8; 100]);
     }
     let expected: HashMap<String, u64> = HashMap::new();
     let preview = compute_release_diff(&expected, tmp.path(), false);
@@ -210,7 +210,7 @@ fn test_delete_files_count_towards_threshold() {
     let tmp = tempfile::tempdir().unwrap();
     for i in 0..51 {
         let path = format!("v0.0.0/old_file_{}.bin", i);
-        create_file(tmp.path(), &path, &vec![0u8; 100]);
+        create_file(tmp.path(), &path, &[0u8; 100]);
     }
     let expected: HashMap<String, u64> = HashMap::new();
     let preview = compute_release_diff(&expected, tmp.path(), false);

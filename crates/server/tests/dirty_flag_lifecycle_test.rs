@@ -64,7 +64,7 @@ async fn test_config_preview_branch_change() {
 
     let req = Request::builder()
         .method("POST")
-        .uri(&format!("/api/sync-items/{}/config-preview", item_id))
+        .uri(format!("/api/sync-items/{}/config-preview", item_id))
         .header("content-type", "application/json")
         .body(Body::from(
             serde_json::json!({"branch": "develop"}).to_string(),
@@ -79,8 +79,8 @@ async fn test_config_preview_branch_change() {
         .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
 
-    assert_eq!(json["has_impact"].as_bool().unwrap(), true);
-    assert_eq!(json["path_changed"].as_bool().unwrap(), true);
+    assert!(json["has_impact"].as_bool().unwrap());
+    assert!(json["path_changed"].as_bool().unwrap());
     assert_eq!(json["change_type"].as_str().unwrap(), "path_change");
     let fields = json["dangerous_fields_changed"].as_array().unwrap();
     assert!(fields.iter().any(|f| f.as_str().unwrap() == "branch"));
@@ -95,7 +95,7 @@ async fn test_update_item_marks_dirty_on_branch_change() {
 
     let req = Request::builder()
         .method("PATCH")
-        .uri(&format!("/api/sync-items/{}", item_id))
+        .uri(format!("/api/sync-items/{}", item_id))
         .header("content-type", "application/json")
         .body(Body::from(
             serde_json::json!({"branch": "develop"}).to_string(),
@@ -113,7 +113,7 @@ async fn test_update_item_marks_dirty_on_branch_change() {
 
     let item = get_item(&state, &item_id).await;
     assert_eq!(item.branch, "develop");
-    assert_eq!(item.dirty, true);
+    assert!(item.dirty);
 }
 
 #[tokio::test]
@@ -124,7 +124,7 @@ async fn test_update_item_non_dangerous_no_dirty() {
 
     let req = Request::builder()
         .method("PATCH")
-        .uri(&format!("/api/sync-items/{}", item_id))
+        .uri(format!("/api/sync-items/{}", item_id))
         .header("content-type", "application/json")
         .body(Body::from(
             serde_json::json!({"sync_frequency": "hourly"}).to_string(),
@@ -136,7 +136,7 @@ async fn test_update_item_non_dangerous_no_dirty() {
 
     let item = get_item(&state, &item_id).await;
     assert_eq!(item.sync_frequency.as_deref(), Some("hourly"));
-    assert_eq!(item.dirty, false);
+    assert!(!item.dirty);
 }
 
 /// Waits until Phase 0 (dirty cleanup) has completed.
@@ -177,7 +177,7 @@ async fn wait_for_phase0(
 async fn create_dest_path(state: &Arc<AppState>, item: &SyncItem) -> std::path::PathBuf {
     let dock = state.dock_repo.get(&item.dock_id).await.unwrap().unwrap();
     let repo = state.git_repo.get(&item.repo_id).await.unwrap().unwrap();
-    paths::resolve_dest_path(&dock, &repo, &item)
+    paths::resolve_dest_path(&dock, &repo, item)
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -198,8 +198,8 @@ async fn test_dirty_mirror_cleanup_via_submit_clears_dirty_and_deletes_path() {
         .unwrap();
 
     let item = get_item(&state, &item_id).await;
-    assert_eq!(item.dirty, true);
-    assert_eq!(item.mirror, true);
+    assert!(item.dirty);
+    assert!(item.mirror);
 
     let mut rx = state.task_manager.subscribe();
     let task_id = state
@@ -213,8 +213,8 @@ async fn test_dirty_mirror_cleanup_via_submit_clears_dirty_and_deletes_path() {
     wait_for_phase0(&mut rx, &task_id).await;
 
     let item_after = get_item(&state, &item_id).await;
-    assert_eq!(
-        item_after.dirty, false,
+    assert!(
+        !item_after.dirty,
         "dirty should be cleared after successful cleanup"
     );
     assert!(
@@ -235,8 +235,8 @@ async fn test_dirty_non_mirror_via_submit_keeps_dirty() {
         .unwrap();
 
     let item = get_item(&state, &item_id).await;
-    assert_eq!(item.dirty, true);
-    assert_eq!(item.mirror, false);
+    assert!(item.dirty);
+    assert!(!item.mirror);
 
     let mut rx = state.task_manager.subscribe();
     let task_id = state
@@ -250,8 +250,8 @@ async fn test_dirty_non_mirror_via_submit_keeps_dirty() {
     wait_for_phase0(&mut rx, &task_id).await;
 
     let item_after = get_item(&state, &item_id).await;
-    assert_eq!(
-        item_after.dirty, true,
+    assert!(
+        item_after.dirty,
         "dirty should remain for non-mirror (KeepDirtyWarn)"
     );
 }
@@ -262,7 +262,7 @@ async fn test_not_dirty_via_submit_no_cleanup() {
     let (item_id, _) = setup_item_with_mirror(&state, true).await;
 
     let item = get_item(&state, &item_id).await;
-    assert_eq!(item.dirty, false);
+    assert!(!item.dirty);
 
     let dest_path = create_dest_path(&state, &item).await;
     std::fs::create_dir_all(&dest_path).unwrap();
@@ -281,7 +281,7 @@ async fn test_not_dirty_via_submit_no_cleanup() {
     wait_for_phase0(&mut rx, &task_id).await;
 
     let item_after = get_item(&state, &item_id).await;
-    assert_eq!(item_after.dirty, false, "dirty should remain false");
+    assert!(!item_after.dirty, "dirty should remain false");
     assert!(
         dest_path.exists(),
         "path should NOT be deleted when not dirty"
@@ -310,8 +310,8 @@ async fn test_cleanup_failure_via_submit_dirty_remains() {
         .unwrap();
 
     let item = get_item(&state, &item_id).await;
-    assert_eq!(item.dirty, true);
-    assert_eq!(item.mirror, true);
+    assert!(item.dirty);
+    assert!(item.mirror);
 
     let mut rx = state.task_manager.subscribe();
     let task_id = state
@@ -325,8 +325,8 @@ async fn test_cleanup_failure_via_submit_dirty_remains() {
     wait_for_phase0(&mut rx, &task_id).await;
 
     let item_after = get_item(&state, &item_id).await;
-    assert_eq!(
-        item_after.dirty, true,
+    assert!(
+        item_after.dirty,
         "dirty should remain when cleanup fails (path is file, not dir)"
     );
     assert!(
@@ -346,7 +346,7 @@ async fn test_complete_flow_preview_update_dirty_cleanup() {
     // Step 1: Preview branch change
     let req = Request::builder()
         .method("POST")
-        .uri(&format!("/api/sync-items/{}/config-preview", item_id))
+        .uri(format!("/api/sync-items/{}/config-preview", item_id))
         .header("content-type", "application/json")
         .body(Body::from(
             serde_json::json!({"branch": "develop"}).to_string(),
@@ -358,8 +358,8 @@ async fn test_complete_flow_preview_update_dirty_cleanup() {
         .await
         .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(json["has_impact"].as_bool().unwrap(), true);
-    assert_eq!(json["path_changed"].as_bool().unwrap(), true);
+    assert!(json["has_impact"].as_bool().unwrap());
+    assert!(json["path_changed"].as_bool().unwrap());
 
     // Step 2: Create content at OLD path (branch="main")
     let item_before = get_item(&state, &item_id).await;
@@ -371,7 +371,7 @@ async fn test_complete_flow_preview_update_dirty_cleanup() {
     // Step 3: Update item (branch change) — should mark dirty with old_path
     let req = Request::builder()
         .method("PATCH")
-        .uri(&format!("/api/sync-items/{}", item_id))
+        .uri(format!("/api/sync-items/{}", item_id))
         .header("content-type", "application/json")
         .body(Body::from(
             serde_json::json!({"branch": "develop"}).to_string(),
@@ -381,8 +381,8 @@ async fn test_complete_flow_preview_update_dirty_cleanup() {
     assert_eq!(resp.status(), StatusCode::OK);
     let item = get_item(&state, &item_id).await;
     assert_eq!(item.branch, "develop");
-    assert_eq!(
-        item.dirty, true,
+    assert!(
+        item.dirty,
         "dirty should be true after dangerous field change"
     );
     assert_eq!(
@@ -408,10 +408,7 @@ async fn test_complete_flow_preview_update_dirty_cleanup() {
 
     // Step 6: Verify OLD path is deleted (orphan cleanup)
     let item_after = get_item(&state, &item_id).await;
-    assert_eq!(
-        item_after.dirty, false,
-        "dirty should be cleared after cleanup"
-    );
+    assert!(!item_after.dirty, "dirty should be cleared after cleanup");
     assert!(
         !old_path.exists(),
         "OLD path should be deleted by orphan cleanup"
