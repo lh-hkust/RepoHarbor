@@ -1108,4 +1108,116 @@ mod tests {
     fn import_default_merge_mode_is_full() {
         assert_eq!(MergeMode::default(), MergeMode::Full);
     }
+
+    #[tokio::test]
+    async fn export_includes_all_config_settings_fields() {
+        let db = setup_test_db().await;
+        let repo = ConfigRepo::new(db.clone());
+
+        let settings = vec![
+            ("default_proxy", "http://proxy.example.com:8080"),
+            ("cache_ttl_days", "14"),
+            ("db_path", "/custom/db/path"),
+            ("pause_timeout_hours", "48"),
+            ("git_path", "/usr/bin/git"),
+            ("theme", "dark"),
+            ("language", "zh-CN"),
+            ("font_size", "large"),
+            ("log_retention_days", "60"),
+            ("log_retention_count", "2000"),
+            ("log_auto_cleanup_interval", "600"),
+            ("wizard_completed", "true"),
+            ("listen_port", "9000"),
+            ("auto_start", "true"),
+            ("scheduled_checksum_action", "verify"),
+            ("api_quota_threshold", "10"),
+            ("disk_space_threshold_gb", "5"),
+            ("default_landing_page", "dashboard"),
+            ("runtime_config_retention_days", "30"),
+            ("custom_primary_color", "#ff0000"),
+            ("custom_secondary_color", "#00ff00"),
+            ("custom_background_color", "#000000"),
+            ("max_concurrent_syncs", "8"),
+            ("sync_timeout_minutes", "120"),
+            ("max_retry_attempts", "5"),
+            ("notif_sync_events", "true"),
+            ("notif_disk_warnings", "true"),
+            ("notif_auth_events", "true"),
+            ("notif_email_digest", "true"),
+            ("scheduler_interval_secs", "60"),
+            ("log_level", "debug"),
+            ("log_file_path", "/var/log/repoharbor.log"),
+            ("log_rotation_size_mb", "50"),
+            ("log_rotation_count", "10"),
+            ("webhook_url", "https://example.com/webhook"),
+            ("webhook_payload_template", "{}"),
+        ];
+
+        for (key, value) in &settings {
+            insert_setting(&db, key, value).await;
+        }
+
+        let config = repo.export_config().await.unwrap();
+
+        assert!(config.settings.default_proxy.is_some());
+        assert_eq!(config.settings.cache_ttl_days, 14);
+        assert_eq!(config.settings.pause_timeout_hours, 48);
+        assert_eq!(config.settings.db_path.as_deref(), Some("/custom/db/path"));
+        assert_eq!(config.settings.git_path.as_deref(), Some("/usr/bin/git"));
+        assert_eq!(config.settings.theme.as_deref(), Some("dark"));
+        assert_eq!(config.settings.language.as_deref(), Some("zh-CN"));
+        assert_eq!(config.settings.font_size.as_deref(), Some("large"));
+        assert_eq!(config.settings.log_retention_days, 60);
+        assert_eq!(config.settings.log_retention_count, 2000);
+        assert_eq!(config.settings.log_auto_cleanup_interval, 600);
+        assert_eq!(config.settings.wizard_completed.as_deref(), Some("true"));
+        assert_eq!(config.settings.listen_port, Some(9000));
+        assert_eq!(config.settings.auto_start, Some(true));
+        assert_eq!(
+            config.settings.scheduled_checksum_action.as_deref(),
+            Some("verify")
+        );
+        assert_eq!(config.settings.api_quota_threshold, 10);
+        assert_eq!(config.settings.disk_space_threshold_gb, 5);
+        assert_eq!(
+            config.settings.default_landing_page.as_deref(),
+            Some("dashboard")
+        );
+        assert_eq!(config.settings.runtime_config_retention_days, 30);
+        assert_eq!(
+            config.settings.custom_primary_color.as_deref(),
+            Some("#ff0000")
+        );
+        assert_eq!(
+            config.settings.custom_secondary_color.as_deref(),
+            Some("#00ff00")
+        );
+        assert_eq!(
+            config.settings.custom_background_color.as_deref(),
+            Some("#000000")
+        );
+        assert_eq!(config.settings.max_concurrent_syncs, Some(8));
+        assert_eq!(config.settings.sync_timeout_minutes, Some(120));
+        assert_eq!(config.settings.max_retry_attempts, Some(5));
+        assert_eq!(config.settings.notif_sync_events, Some(true));
+        assert_eq!(config.settings.notif_disk_warnings, Some(true));
+        assert_eq!(config.settings.notif_auth_events, Some(true));
+        assert_eq!(config.settings.notif_email_digest, Some(true));
+        assert_eq!(config.settings.scheduler_interval_secs, Some(60));
+        assert_eq!(config.settings.log_level.as_deref(), Some("debug"));
+        assert_eq!(
+            config.settings.log_file_path.as_deref(),
+            Some("/var/log/repoharbor.log")
+        );
+        assert_eq!(config.settings.log_rotation_size_mb, Some(50));
+        assert_eq!(config.settings.log_rotation_count, Some(10));
+        assert_eq!(
+            config.settings.webhook_url.as_deref(),
+            Some("https://example.com/webhook")
+        );
+        assert_eq!(
+            config.settings.webhook_payload_template.as_deref(),
+            Some("{}")
+        );
+    }
 }
