@@ -20,12 +20,19 @@
 .PARAMETER IsccPath
     Explicit path to ISCC.exe (Inno Setup Compiler). If not provided, the script
     will try to detect it via PATH, registry, and common install paths.
+.PARAMETER AutoInstallIscc
+    Automatically install Inno Setup via winget if not found, without prompting.
+.PARAMETER PackageManager
+    Package manager to use: 'pnpm' (default) or 'npm'. If the selected manager
+    is not available, falls back to the other.
 .EXAMPLE
     .\scripts\build-release.ps1
     .\scripts\build-release.ps1 -Version "0.6.0" -Port 3000
     .\scripts\build-release.ps1 -Version "0.6.0" -SkipInstaller
     .\scripts\build-release.ps1 -SkipBuild
     .\scripts\build-release.ps1 -IsccPath "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+    .\scripts\build-release.ps1 -AutoInstallIscc
+    .\scripts\build-release.ps1 -PackageManager npm
 #>
 param(
     [string]$Version,
@@ -33,7 +40,10 @@ param(
     [string]$Target = "x86_64-pc-windows-msvc",
     [string]$IsccPath,
     [switch]$SkipInstaller,
-    [switch]$SkipBuild
+    [switch]$SkipBuild,
+    [switch]$AutoInstallIscc,
+    [ValidateSet('pnpm','npm')]
+    [string]$PackageManager = 'pnpm'
 )
 
 $ErrorActionPreference = "Stop"
@@ -73,6 +83,21 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
     exit 1
 }
 
+# Select package manager (pnpm preferred, fallback to npm)
+$usePnpm = $false
+if ($PackageManager -eq 'pnpm') {
+    if (Get-Command pnpm -ErrorAction SilentlyContinue) {
+        $usePnpm = $true
+    } else {
+        Write-Host "  pnpm not found, falling back to npm" -ForegroundColor DarkYellow
+        $PackageManager = 'npm'
+    }
+}
+if ($PackageManager -eq 'npm' -and -not (Get-Command npm -ErrorAction SilentlyContinue)) {
+    Write-Host "  ERROR: Neither pnpm nor npm is available." -ForegroundColor Red
+    exit 1
+}
+
 # Detect ISCC.exe
 if (-not $SkipInstaller) {
     if (-not $IsccPath) {
@@ -84,26 +109,36 @@ if (-not $SkipInstaller) {
 
         # b) Check registry for any Inno Setup version (5, 6, 7, etc.)
         if (-not $IsccPath) {
-            $innoKeys = Get-ChildItem "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall" -ErrorAction SilentlyContinue | Where-Object { $_.Name -match "Inno Setup" }
-            foreach ($key in $innoKeys) {
-                $installPath = (Get-ItemProperty -Path $key.PSPath -ErrorAction SilentlyContinue).InstallLocation
-                if ($installPath) {
-                    $candidate = Join-Path $installPath "ISCC.exe"
-                    if (Test-Path $candidate) {
-                        $IsccPath = $candidate
-                        break
+            $regRoots = @(
+                "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
+                "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall",
+                "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"
+            )
+            foreach ($regRoot in $regRoots) {
+                $innoKeys = Get-ChildItem $regRoot -ErrorAction SilentlyContinue | Where-Object { $_.Name -match "Inno Setup" }
+                foreach ($key in $innoKeys) {
+                    $installPath = (Get-ItemProperty -Path $key.PSPath -ErrorAction SilentlyContinue).InstallLocation
+                    if ($installPath) {
+                        $candidate = Join-Path $installPath "ISCC.exe"
+                        if (Test-Path $candidate) {
+                            $IsccPath = $candidate
+                            break
+                        }
                     }
                 }
+                if ($IsccPath) { break }
             }
         }
 
-        # c) Check common paths with wildcard for any version
+        # c) Search common install paths with wildcard for any version (5.x, 6.x, 7.x)
         if (-not $IsccPath) {
-            $innoPaths = @(
+            $searchPatterns = @(
                 "C:\Program Files (x86)\Inno Setup *\ISCC.exe",
-                "$env:LOCALAPPDATA\Programs\Inno Setup *\ISCC.exe"
+                "C:\Program Files\Inno Setup *\ISCC.exe",
+                "$env:LOCALAPPDATA\Programs\Inno Setup *\ISCC.exe",
+                "$env:ProgramData\chocolatey\bin\ISCC.exe"
             )
-            foreach ($pattern in $innoPaths) {
+            foreach ($pattern in $searchPatterns) {
                 $found = Get-Item $pattern -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
                 if ($found) {
                     $IsccPath = $found.FullName
@@ -111,16 +146,83 @@ if (-not $SkipInstaller) {
                 }
             }
         }
+
+        # d) Search via winget list
+        if (-not $IsccPath -and (Get-Command winget -ErrorAction SilentlyContinue)) {
+            $wingetResult = winget list --id JRSoftware.InnoSetup --accept-source-agreements 2>$null
+            if ($LASTEXITCODE -eq 0 -and $wingetResult -match "Inno Setup") {
+                # winget installed but we still need to find ISCC.exe path
+                # Re-check common paths after winget install
+                foreach ($pattern in $searchPatterns) {
+                    $found = Get-Item $pattern -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
+                    if ($found) {
+                        $IsccPath = $found.FullName
+                        break
+                    }
+                }
+            }
+        }
+
+        # e) Interactive prompt or auto-install
+        if (-not $IsccPath) {
+            if ($AutoInstallIscc) {
+                Write-Host "  Inno Setup not found. Auto-installing via winget..." -ForegroundColor Yellow
+                $installResult = Install-InnoSetup
+                if ($installResult) {
+                    $IsccPath = $installResult
+                }
+            } elseif (-not $SkipInstaller) {
+                Write-Host ""
+                Write-Host "  Inno Setup (ISCC.exe) was not found on this system." -ForegroundColor DarkYellow
+                Write-Host "  The setup.exe installer artifact will be skipped." -ForegroundColor DarkYellow
+                Write-Host ""
+                Write-Host "  Options:" -ForegroundColor White
+                Write-Host "    [1] Install Inno Setup now via winget (recommended)" -ForegroundColor White
+                Write-Host "    [2] Specify ISCC.exe path manually" -ForegroundColor White
+                Write-Host "    [3] Skip installer and continue with portable build only" -ForegroundColor White
+                Write-Host "    [4] Cancel build" -ForegroundColor White
+                Write-Host ""
+                $choice = Read-Host "  Select option [1-4] (default: 3)"
+
+                switch ($choice) {
+                    "1" {
+                        $installResult = Install-InnoSetup
+                        if ($installResult) {
+                            $IsccPath = $installResult
+                        } else {
+                            Write-Host "  Inno Setup installation failed. Continuing without installer." -ForegroundColor DarkYellow
+                        }
+                    }
+                    "2" {
+                        $manualPath = Read-Host "  Enter full path to ISCC.exe"
+                        if ($manualPath -and (Test-Path $manualPath)) {
+                            $IsccPath = $manualPath
+                        } else {
+                            Write-Host "  Path not valid: $manualPath" -ForegroundColor Red
+                            Write-Host "  Continuing without installer." -ForegroundColor DarkYellow
+                        }
+                    }
+                    "4" {
+                        Write-Host "  Build cancelled by user." -ForegroundColor Red
+                        exit 1
+                    }
+                    default {
+                        Write-Host "  Skipping installer." -ForegroundColor DarkYellow
+                    }
+                }
+            }
+        }
     }
 }
 
-Write-Host "  Rust:  $(rustc --version)"
-Write-Host "  Node:  $(node --version)"
-Write-Host "  Git:   $(git --version)"
-if ($isccPath) {
-    Write-Host "  ISCC:  $isccPath" -ForegroundColor Green
+Write-Host "  Rust:   $(rustc --version)"
+Write-Host "  Node:   $(node --version)"
+Write-Host "  Git:    $(git --version)"
+Write-Host "  PkgMgr: $PackageManager" -ForegroundColor Green
+if ($IsccPath) {
+    Write-Host "  ISCC:   $IsccPath" -ForegroundColor Green
 } else {
-    Write-Host "  ISCC:  not found (setup.exe will be skipped)" -ForegroundColor DarkYellow
+    Write-Host "  ISCC:   not found (setup.exe will be skipped)" -ForegroundColor DarkYellow
 }
 Write-Host ""
 
@@ -132,12 +234,27 @@ if ($SkipBuild) {
 
     Push-Location "$root/frontend"
     try {
-        Write-Host "  Installing npm dependencies (clean)..."
-        npm ci --silent
-        if ($LASTEXITCODE -ne 0) { throw "npm ci failed" }
+        if ($usePnpm) {
+            Write-Host "  Installing dependencies via pnpm (clean)..."
+            pnpm install --frozen-lockfile
+            if ($LASTEXITCODE -ne 0) {
+                Write-Host "  pnpm install failed (EBUSY symlink issue on Windows?), falling back to npm..." -ForegroundColor DarkYellow
+                Remove-Item node_modules -Recurse -Force -ErrorAction SilentlyContinue
+                npm ci --silent
+                if ($LASTEXITCODE -ne 0) { throw "npm ci failed" }
+            }
+        } else {
+            Write-Host "  Installing dependencies via npm (clean)..."
+            npm ci --silent
+            if ($LASTEXITCODE -ne 0) { throw "npm ci failed" }
+        }
         Write-Host "  Building frontend (tsc + vite)..."
-        npm run build
-        if ($LASTEXITCODE -ne 0) { throw "npm run build failed" }
+        if ($usePnpm -and (Test-Path "node_modules/.pnpm")) {
+            pnpm run build
+        } else {
+            npm run build
+        }
+        if ($LASTEXITCODE -ne 0) { throw "frontend build failed" }
         Write-Host "  Frontend built to frontend/dist/" -ForegroundColor Green
     } finally {
         Pop-Location
@@ -270,10 +387,10 @@ Write-Host "[7/8] Creating setup exe..." -ForegroundColor Yellow
 $setupExeName = "repoharbor-v$Version-windows-x64-setup.exe"
 $setupExePath = "$distDir/$setupExeName"
 
-if ($isccPath -and -not $SkipInstaller) {
+if ($IsccPath -and -not $SkipInstaller) {
     Push-Location "$root/scripts/installer"
     try {
-        & $isccPath "/DVersion=$Version" "repoharbor.iss" 2>&1 | ForEach-Object { Write-Host "  $_" }
+        & $IsccPath "/DVersion=$Version" "repoharbor.iss" 2>&1 | ForEach-Object { Write-Host "  $_" }
         if ($LASTEXITCODE -ne 0) { throw "ISCC compilation failed" }
         if (Test-Path $setupExePath) {
             $setupSize = [math]::Round((Get-Item $setupExePath).Length / 1MB, 1)
@@ -311,3 +428,44 @@ if (Test-Path $setupExePath) {
     Write-Host "    - $setupExeName ($setupSize MB)" -ForegroundColor White
 }
 Write-Host ""
+
+
+# ── Helper: Install Inno Setup ───────────────────────────────────────
+function Install-InnoSetup {
+    <#
+    .SYNOPSIS
+    Installs Inno Setup via winget and returns the path to ISCC.exe.
+    #>
+    if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+        Write-Host "  winget is not available. Please install Inno Setup manually:" -ForegroundColor Red
+        Write-Host "    https://jrsoftware.org/isdl.php" -ForegroundColor Red
+        return $null
+    }
+
+    Write-Host "  Installing Inno Setup via winget..." -ForegroundColor Yellow
+    winget install --id JRSoftware.InnoSetup --accept-package-agreements --accept-source-agreements 2>&1 | ForEach-Object { Write-Host "  $_" }
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "  winget install failed. Please install Inno Setup manually:" -ForegroundColor Red
+        Write-Host "    https://jrsoftware.org/isdl.php" -ForegroundColor Red
+        return $null
+    }
+
+    # Refresh PATH and search for ISCC.exe
+    $env:PATH = [System.Environment]::GetEnvironmentVariable("PATH", "Machine") + ";" + [System.Environment]::GetEnvironmentVariable("PATH", "User")
+
+    $searchPatterns = @(
+        "C:\Program Files (x86)\Inno Setup *\ISCC.exe",
+        "C:\Program Files\Inno Setup *\ISCC.exe",
+        "$env:LOCALAPPDATA\Programs\Inno Setup *\ISCC.exe"
+    )
+    foreach ($pattern in $searchPatterns) {
+        $found = Get-Item $pattern -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
+        if ($found) {
+            Write-Host "  Inno Setup installed: $($found.FullName)" -ForegroundColor Green
+            return $found.FullName
+        }
+    }
+
+    Write-Host "  Inno Setup installed but ISCC.exe not found in expected locations." -ForegroundColor Red
+    return $null
+}

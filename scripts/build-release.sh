@@ -17,12 +17,14 @@ set -euo pipefail
 VERSION=""
 PORT=8427
 TARGET=""
+PKG_MGR=""
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --version) VERSION="$2"; shift 2 ;;
         --port)    PORT="$2";    shift 2 ;;
         --target)  TARGET="$2";  shift 2 ;;
+        --pkg-mgr) PKG_MGR="$2"; shift 2 ;;
         *) echo "Unknown option: $1"; exit 1 ;;
     esac
 done
@@ -61,19 +63,45 @@ if ! command -v git &>/dev/null; then
     exit 1
 fi
 
-echo "  Rust:  $(rustc --version)"
-echo "  Node:  $(node --version)"
-echo "  Git:   $(git --version)"
+# Select package manager (pnpm preferred, fallback to npm)
+if [[ -z "$PKG_MGR" ]]; then
+    if command -v pnpm &>/dev/null; then
+        PKG_MGR="pnpm"
+    elif command -v npm &>/dev/null; then
+        PKG_MGR="npm"
+    else
+        echo "  ERROR: Neither pnpm nor npm is installed."
+        exit 1
+    fi
+fi
+
+echo "  Rust:   $(rustc --version)"
+echo "  Node:   $(node --version)"
+echo "  Git:    $(git --version)"
+echo "  PkgMgr: $PKG_MGR"
 echo ""
 
 # ── 2. Build frontend ───────────────────────────────────────────────
 echo "[2/7] Building frontend..."
 
 cd "$ROOT/frontend"
-echo "  Installing npm dependencies (clean)..."
-npm ci --silent
+if [[ "$PKG_MGR" == "pnpm" ]]; then
+    echo "  Installing dependencies via pnpm (clean)..."
+    if ! pnpm install --frozen-lockfile 2>&1; then
+        echo "  pnpm install failed, falling back to npm..."
+        rm -rf node_modules
+        npm ci --silent
+    fi
+else
+    echo "  Installing dependencies via npm (clean)..."
+    npm ci --silent
+fi
 echo "  Building frontend (tsc + vite)..."
-npm run build
+if [[ "$PKG_MGR" == "pnpm" && -d "node_modules/.pnpm" ]]; then
+    pnpm run build
+else
+    npm run build
+fi
 echo "  Frontend built to frontend/dist/"
 echo ""
 
