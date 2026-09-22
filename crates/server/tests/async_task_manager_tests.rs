@@ -77,10 +77,8 @@ async fn wait_for_task_completed(
     loop {
         match timeout_at(deadline, rx.recv()).await {
             Ok(Ok(event)) => {
-                if event.task_id() == task_id {
-                    if matches!(event, TaskEvent::TaskCompleted { .. }) {
-                        return event;
-                    }
+                if event.task_id() == task_id && matches!(event, TaskEvent::TaskCompleted { .. }) {
+                    return event;
                 }
             }
             Ok(Err(broadcast::error::RecvError::Lagged(_))) => continue,

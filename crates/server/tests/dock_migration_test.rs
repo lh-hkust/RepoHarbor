@@ -18,7 +18,7 @@ async fn test_safe_attribute_update_no_migration() {
 
     let req = Request::builder()
         .method("PATCH")
-        .uri(&format!("/api/docks/{}", dock.id))
+        .uri(format!("/api/docks/{}", dock.id))
         .header("content-type", "application/json")
         .body(Body::from(r#"{"name":"renamed-dock"}"#))
         .unwrap();
@@ -94,7 +94,7 @@ async fn test_root_path_change_move_files_false_resets_state() {
     let app = routes::create_router(state.clone());
     let req = Request::builder()
         .method("PATCH")
-        .uri(&format!("/api/docks/{}", dock.id))
+        .uri(format!("/api/docks/{}", dock.id))
         .header("content-type", "application/json")
         .body(Body::from(
             serde_json::json!({"root_path": new_root_path, "move_files": false}).to_string(),
@@ -136,7 +136,7 @@ async fn test_duplicate_root_path_allowed() {
     let app = routes::create_router(state);
     let req = Request::builder()
         .method("PATCH")
-        .uri(&format!("/api/docks/{}", dock1.id))
+        .uri(format!("/api/docks/{}", dock1.id))
         .header("content-type", "application/json")
         .body(Body::from(format!(
             r#"{{"root_path":"{}"}}"#,

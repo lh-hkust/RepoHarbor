@@ -453,11 +453,11 @@ mod tests {
     fn test_gitlab_fetch_releases_trait_has_token_param() {
         let platform = GitLabPlatform::new();
         let qt = QuotaTracker::new();
-        let _ = async move {
+        drop(async move {
             platform
                 .fetch_releases("owner", "repo", None, Some("tok"), &qt)
                 .await
-        };
+        });
     }
 
     #[test]
@@ -465,7 +465,7 @@ mod tests {
         let platform = GitLabPlatform::new();
         let qt = QuotaTracker::new();
         let client = reqwest::Client::new();
-        let _ = async move { platform.fetch_rate_limit(&client, &qt).await };
+        drop(async move { platform.fetch_rate_limit(&client, &qt).await });
     }
 
     #[test]

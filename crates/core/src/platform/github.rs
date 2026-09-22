@@ -476,10 +476,10 @@ mod tests {
     fn test_github_fetch_releases_trait_has_token_param() {
         let platform = GitHubPlatform;
         let qt = QuotaTracker::new();
-        let _ = async move {
+        drop(async move {
             platform
                 .fetch_releases("owner", "repo", None, Some("tok"), &qt)
                 .await
-        };
+        });
     }
 }
