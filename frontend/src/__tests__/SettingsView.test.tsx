@@ -134,6 +134,7 @@ vi.mock('../components/SortableDockList', () => ({
 }));
 
 import { SettingsView } from '../components/SettingsView';
+import { ErrorBoundary } from '../components/ErrorBoundary';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -564,6 +565,89 @@ describe('Import/export loading state', () => {
       const allButtons = document.querySelectorAll('button');
       const loadingBtn = Array.from(allButtons).find(b => b.querySelector('.MuiCircularProgress-root'));
       expect(loadingBtn).toBeTruthy();
+    });
+  });
+});
+
+describe('Error Boundary', () => {
+  it('error_boundary_catches_render_errors', () => {
+    const ThrowComponent = (): never => {
+      throw new Error('Test render error');
+    };
+
+    vi.stubEnv('NODE_ENV', 'production');
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    renderWithTheme(
+      <ErrorBoundary>
+        <ThrowComponent />
+      </ErrorBoundary>
+    );
+
+    expect(screen.getByText('Test render error')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+
+    spy.mockRestore();
+    vi.unstubAllEnvs();
+  });
+});
+
+describe('Network error retry', () => {
+  it('network_error_shows_retry_snackbar', async () => {
+    const { api } = await import('../api');
+    vi.mocked(api.getSettings)
+      .mockRejectedValueOnce(new Error('Network error'))
+      .mockResolvedValue({ ...mockSettings } as never);
+    const user = userEvent.setup();
+    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+
+    const retryButton = await screen.findByText('retry');
+    expect(retryButton).toBeInTheDocument();
+
+    await user.click(retryButton);
+
+    await waitFor(() => {
+      expect(api.getSettings).toHaveBeenCalledTimes(2);
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByText('retry')).not.toBeInTheDocument();
+    });
+  });
+});
+
+describe('Batch save state refresh', () => {
+  it('batch_save_refreshes_frontend_state', async () => {
+    mockTab.value = 'sync';
+    const { api } = await import('../api');
+    const updatedSettings = { ...mockSettings, cache_ttl_days: 14 };
+    vi.mocked(api.getSettings).mockClear();
+    vi.mocked(api.getSettings).mockResolvedValue(mockSettings);
+    vi.mocked(api.getSettings).mockResolvedValueOnce(mockSettings);
+    vi.mocked(api.getSettings).mockResolvedValueOnce(updatedSettings);
+    vi.mocked(api.updateSettings).mockClear();
+    vi.mocked(api.updateSettings).mockResolvedValue({});
+
+    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+
+    await waitFor(() => expect(screen.getByDisplayValue('7')).toBeInTheDocument());
+
+    fireEvent.keyDown(document.body, { key: 's', ctrlKey: true });
+
+    await waitFor(() => {
+      expect(api.updateSettings).toHaveBeenCalled();
+    });
+
+    await waitFor(() => {
+      expect(api.getSettings).toHaveBeenCalledTimes(2);
+    });
+
+    const updateCallOrder = vi.mocked(api.updateSettings).mock.invocationCallOrder[0];
+    const getSettingsSecondCall = vi.mocked(api.getSettings).mock.invocationCallOrder[1];
+    expect(getSettingsSecondCall).toBeGreaterThan(updateCallOrder);
+
+    await waitFor(() => {
+      expect(screen.getByDisplayValue('14')).toBeInTheDocument();
     });
   });
 });
