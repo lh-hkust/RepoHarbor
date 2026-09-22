@@ -4,7 +4,9 @@ use axum::extract::{Query, State};
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
-use repoharbor_core::config::{parse_config_json, Config, ConfigError, GroupPresence, MergeMode};
+use repoharbor_core::config::{
+    parse_config_json, Config, ConfigError, ConfigLlm, ConfigSettings, GroupPresence, MergeMode,
+};
 use repoharbor_core::models::Settings;
 use sea_orm::TransactionTrait;
 use serde::{Deserialize, Serialize};
@@ -126,6 +128,8 @@ pub async fn import_config_apply(
 pub struct ExportQuery {
     #[serde(default = "default_format")]
     pub format: String,
+    #[serde(rename = "include_groups", default)]
+    pub include_groups: Option<String>,
 }
 
 fn default_format() -> String {
@@ -137,6 +141,10 @@ pub async fn export_config(
     Query(query): Query<ExportQuery>,
 ) -> Result<Response, ApiError> {
     let config = state.config_repo.export_config().await?;
+    let config = match &query.include_groups {
+        Some(groups) if !groups.is_empty() => filter_config_by_groups(config, groups),
+        _ => config,
+    };
     match query.format.as_str() {
         "toml" => {
             let toml_str = toml::to_string(&config)
@@ -149,6 +157,40 @@ pub async fn export_config(
         }
         _ => Ok(Json(config).into_response()),
     }
+}
+
+fn filter_config_by_groups(mut config: Config, include_groups: &str) -> Config {
+    let groups: HashSet<&str> = include_groups
+        .split(',')
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .collect();
+
+    if groups.is_empty() {
+        return config;
+    }
+
+    let include_settings =
+        groups.contains("general") || groups.contains("log") || groups.contains("webhook");
+    let include_items = groups.contains("sync");
+    let include_advanced = groups.contains("advanced");
+    let include_llm = groups.contains("llm");
+
+    if !include_settings {
+        config.settings = ConfigSettings::default();
+    }
+    if !include_items {
+        config.items.clear();
+    }
+    if !include_advanced {
+        config.root_directories.clear();
+        config.folder_groups.clear();
+    }
+    if !include_llm {
+        config.llm = ConfigLlm::default();
+    }
+
+    config
 }
 
 pub async fn preview_config(
