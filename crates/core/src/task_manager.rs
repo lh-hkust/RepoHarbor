@@ -2227,7 +2227,7 @@ mod tests {
 
     #[test]
     fn test_resolve_max_retries_none_falls_back_3() {
-        let settings = Settings::from_map(&HashMap::new()).unwrap_or_default();
+        let settings = Settings::from_map(&HashMap::new()).unwrap();
         assert_eq!(resolve_max_retries(&settings), 3);
     }
 
@@ -2235,7 +2235,7 @@ mod tests {
     fn test_resolve_max_retries_zero_falls_back_3() {
         let mut map = HashMap::new();
         map.insert("max_retry_attempts".to_string(), "0".to_string());
-        let settings = Settings::from_map(&map).unwrap_or_default();
+        let settings = Settings::from_map(&map).unwrap();
         assert_eq!(resolve_max_retries(&settings), 3);
     }
 
@@ -2243,7 +2243,7 @@ mod tests {
     fn test_resolve_max_retries_5_returns_5() {
         let mut map = HashMap::new();
         map.insert("max_retry_attempts".to_string(), "5".to_string());
-        let settings = Settings::from_map(&map).unwrap_or_default();
+        let settings = Settings::from_map(&map).unwrap();
         assert_eq!(resolve_max_retries(&settings), 5);
     }
 
@@ -2251,7 +2251,7 @@ mod tests {
     fn test_resolve_disk_threshold_zero_falls_back_1() {
         let mut map = HashMap::new();
         map.insert("disk_space_threshold_gb".to_string(), "0".to_string());
-        let settings = Settings::from_map(&map).unwrap_or_default();
+        let settings = Settings::from_map(&map).unwrap();
         assert_eq!(resolve_disk_threshold_gb(&settings), 1);
     }
 
@@ -2259,7 +2259,7 @@ mod tests {
     fn test_resolve_disk_threshold_5_returns_5() {
         let mut map = HashMap::new();
         map.insert("disk_space_threshold_gb".to_string(), "5".to_string());
-        let settings = Settings::from_map(&map).unwrap_or_default();
+        let settings = Settings::from_map(&map).unwrap();
         assert_eq!(resolve_disk_threshold_gb(&settings), 5);
     }
 
@@ -2293,7 +2293,7 @@ mod tests {
 
     #[test]
     fn test_resolve_sync_timeout_none_returns_none() {
-        let settings = Settings::from_map(&HashMap::new()).unwrap_or_default();
+        let settings = Settings::from_map(&HashMap::new()).unwrap();
         assert_eq!(resolve_sync_timeout(&settings), None);
     }
 
@@ -2301,7 +2301,7 @@ mod tests {
     fn test_resolve_sync_timeout_zero_returns_none() {
         let mut map = HashMap::new();
         map.insert("sync_timeout_minutes".to_string(), "0".to_string());
-        let settings = Settings::from_map(&map).unwrap_or_default();
+        let settings = Settings::from_map(&map).unwrap();
         assert_eq!(resolve_sync_timeout(&settings), None);
     }
 
@@ -2309,7 +2309,7 @@ mod tests {
     fn test_resolve_sync_timeout_30_returns_30_minutes() {
         let mut map = HashMap::new();
         map.insert("sync_timeout_minutes".to_string(), "30".to_string());
-        let settings = Settings::from_map(&map).unwrap_or_default();
+        let settings = Settings::from_map(&map).unwrap();
         assert_eq!(
             resolve_sync_timeout(&settings),
             Some(std::time::Duration::from_secs(30 * 60))
@@ -2320,7 +2320,7 @@ mod tests {
     fn test_resolve_sync_timeout_120_returns_2_hours() {
         let mut map = HashMap::new();
         map.insert("sync_timeout_minutes".to_string(), "120".to_string());
-        let settings = Settings::from_map(&map).unwrap_or_default();
+        let settings = Settings::from_map(&map).unwrap();
         assert_eq!(
             resolve_sync_timeout(&settings),
             Some(std::time::Duration::from_secs(120 * 60))
