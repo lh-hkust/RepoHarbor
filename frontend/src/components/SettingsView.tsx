@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useParams, Navigate, useNavigate } from 'react-router-dom';
-import { Box, Typography, Select, MenuItem, TextField, Button, Switch, Tabs, Tab, Dialog, DialogContent, DialogTitle, DialogActions, Tooltip, Alert, IconButton, CircularProgress, Chip, Card, CardContent, Divider } from '@mui/material';
+import { Box, Typography, Select, MenuItem, TextField, Button, Switch, Tabs, Tab, Dialog, DialogContent, DialogTitle, DialogActions, Tooltip, Alert, IconButton, CircularProgress, Chip, Card, CardContent, Divider, useMediaQuery } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import type { ReactNode } from 'react';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
@@ -72,6 +72,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   const { t, refresh, docks, setLang, schedulerStatus, refreshScheduler, useDockBar, setUseDockBar } = useConfig();
   const { fontSize, setFontSize, setColorMode: setCtxColorMode, setCustomColors: setCtxCustomColors, clearCustomColors: clearCtxCustomColors } = useColorMode();
   const theme = useTheme();
+  const isWide = useMediaQuery(theme.breakpoints.up('md'));
   const navigate = useNavigate();
   const { tab } = useParams<{ tab: string }>();
   const validTabs: TabName[] = ['general', 'docks', 'sync', 'advanced'];
@@ -917,7 +918,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         )}
       </Box>
 
-      <Box sx={{ px: 3, borderBottom: 1, borderColor: 'divider' }}>
+      <Box sx={{ px: 3, borderBottom: 1, borderColor: 'divider', overflowX: 'auto' }}>
         <Tabs value={currentTab} onChange={(_, v: string) => {
           if (unsavedChanges && v !== currentTab) {
             setPendingTab(v);
@@ -936,7 +937,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         <TabPanel value={currentTab} index="general">
           <Card>
             <CardContent>
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600 }}>
+          <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2, maxWidth: 600 }}>
             <Box id="setting-theme" sx={highlightedSetting === 'setting-theme' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}}>
             <FormField label={t('theme')}>
               <Select size="small" value={settings.theme || ''} onChange={e => handleInstantSave('theme', e.target.value || null)}>
@@ -1121,7 +1122,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             <Divider sx={{ my: 2 }} />
             <Box>
               <Typography variant="h5" sx={{ mb: 2, color: 'text.secondary' }}>{t('tierSaveRequired')}</Typography>
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600 }}>
+              <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2, maxWidth: 600 }}>
                 <Box id="setting-scheduler-interval" sx={highlightedSetting === 'setting-scheduler-interval' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}}>
                 <FormField label={t('schedulerInterval')} helpText={t('schedulerIntervalHint')}>
                   <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
@@ -1173,7 +1174,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             <Divider sx={{ my: 2 }} />
             <Box id="setting-performance" sx={{ ...(highlightedSetting === 'setting-performance' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}) }}>
               <Typography variant="h5" sx={{ mb: 2, color: 'text.secondary' }}>{t('settingsPerformanceTuning')}</Typography>
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600 }}>
+              <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2, maxWidth: 600 }}>
                 <FormField label={t('settingsMaxConcurrentSyncs')}>
                   <Select size="small" value={performanceSettings.maxConcurrentSyncs} onChange={e => setPerformanceSettings({ ...performanceSettings, maxConcurrentSyncs: Number(e.target.value) })}>
                     <MenuItem value={1}>1</MenuItem>
@@ -1265,7 +1266,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               <Typography variant="h5" sx={{ mb: 2 }}>
                 {editingDockId ? t('editDock') : t('addDock')}
               </Typography>
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600 }}>
+              <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2, maxWidth: 600 }}>
                 <FormField label={t('dockName')}>
                   <TextField size="small" value={dockName} onChange={e => setDockName(e.target.value)} disabled={previewLoading} />
                 </FormField>
@@ -1337,7 +1338,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             <Divider sx={{ my: 2 }} />
             <Box>
               <Typography variant="h5" sx={{ mb: 2, color: 'text.secondary' }}>{t('tierRestartRequired')}</Typography>
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600 }}>
+              <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2, maxWidth: 600 }}>
                 <Box id="setting-listen-port" sx={highlightedSetting === 'setting-listen-port' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}}>
                 <FormField label={t('listenPort')}>
                   <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
@@ -1364,7 +1365,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 <Typography variant="h5" sx={{ color: 'text.secondary' }}>{t('llmSettings')}</Typography>
                 <Tooltip title={t('plannedTooltip')}><Chip color="warning" label={t('planned')} size="small" /></Tooltip>
               </Box>
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600 }}>
+              <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2, maxWidth: 600 }}>
                 <FormField label={t('llmApiFormat')} helpText={t('llmApiFormatHelp')}>
                   <Select size="small" value={settings.llm_api_format || ''} onChange={e => setSettings({ ...settings, llm_api_format: e.target.value || null })} disabled>
                     <MenuItem value="">—</MenuItem>
@@ -1387,7 +1388,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             <Divider sx={{ my: 2 }} />
             <Box>
               <Typography variant="h5" sx={{ mb: 2, color: 'text.secondary' }}>{t('logLevel')}</Typography>
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600 }}>
+              <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2, maxWidth: 600 }}>
                 <FormField label={t('logLevel')}>
                   <Select size="small" value={settings.log_level || 'info'} onChange={e => setSettings({ ...settings, log_level: e.target.value })}>
                     <MenuItem value="debug">Debug</MenuItem>
@@ -1411,7 +1412,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             <Divider sx={{ my: 2 }} />
             <Box>
               <Typography variant="h5" sx={{ mb: 2, color: 'text.secondary' }}>{t('webhookUrl')}</Typography>
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600 }}>
+              <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2, maxWidth: 600 }}>
                 <FormField label={t('webhookConfigured')}>
                   <TextField size="small" placeholder={settings.webhook_configured ? 'https://••••••••' : 'https://example.com/webhook'} value={settings.webhook_url || ''} onChange={e => setSettings({ ...settings, webhook_url: e.target.value })} />
                 </FormField>
@@ -1439,7 +1440,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             <Divider sx={{ my: 2 }} />
             <Box>
               <Typography variant="h5" sx={{ mb: 2, color: 'error.main' }}>{t('dangerousZone')}</Typography>
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600 }}>
+              <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2, maxWidth: 600 }}>
                 <Typography variant="subtitle2" sx={{ color: 'text.secondary' }}>{t('logPreviewCleanup')}</Typography>
                 <FormField label={t('dock')}>
                   <Select size="small" value={logFilter.dock_id || ''} onChange={e => setLogFilter({ ...logFilter, dock_id: e.target.value || undefined })}>
@@ -1488,7 +1489,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             <Divider sx={{ my: 2 }} />
             <Box id="setting-log-retention" sx={{ ...(highlightedSetting === 'setting-log-retention' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}) }}>
               <Typography variant="h5" sx={{ mb: 2, color: 'text.secondary' }}>{t('tierSaveRequired')}</Typography>
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600 }}>
+              <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2, maxWidth: 600 }}>
                 <FormField label={t('settingsAutoCleanupInterval')}>
                   <Select size="small" value={
                     settings.log_auto_cleanup_interval === 0 ? 'never' :
@@ -1525,7 +1526,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             <Box>
               <Typography variant="h5" sx={{ mb: 2, color: 'error.main' }}>{t('factoryReset')}</Typography>
               <Alert severity="warning" sx={{ '& .MuiAlert-message': { width: '100%' } }}>
-                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600 }}>
+                <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2, maxWidth: 600 }}>
                   <Typography variant="body2" color="text.secondary">{t('factoryResetWarning')}</Typography>
                   <Typography variant="caption" color="text.secondary">{t('factoryResetBackup')}</Typography>
                   <Box>
