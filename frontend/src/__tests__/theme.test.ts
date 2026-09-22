@@ -12,9 +12,9 @@ describe('createAppTheme', () => {
     expect(theme.palette.mode).toBe('dark');
   });
 
-  it('should have spacing of 4', () => {
+  it('should have spacing of 8', () => {
     const theme = createAppTheme('light', 'base');
-    expect(theme.spacing(1)).toBe('4px');
+    expect(theme.spacing(1)).toBe('8px');
   });
 
   it('should have borderRadius of 6', () => {
