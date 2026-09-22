@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useParams, Navigate, useNavigate } from 'react-router-dom';
-import { Box, Typography, Select, MenuItem, TextField, Button, Switch, Tabs, Tab, Dialog, DialogContent, DialogTitle, DialogActions, Tooltip, Alert, CircularProgress, Chip, Card, CardContent, Divider, useMediaQuery, LinearProgress, Checkbox } from '@mui/material';
+import { Box, Typography, Select, MenuItem, TextField, Button, Switch, Tabs, Tab, Dialog, DialogContent, DialogTitle, DialogActions, Tooltip, Alert, CircularProgress, Chip, Card, CardContent, Divider, useMediaQuery, LinearProgress, Checkbox, Skeleton } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import type { ReactNode } from 'react';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
@@ -85,6 +85,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   const currentTab: TabName = validTabs.includes(tab as TabName) ? (tab as TabName) : (oldTabMap[tab || ''] || 'general');
   const [settings, setSettings] = useState<Settings | null>(null);
   const [settingsError, setSettingsError] = useState(false);
+  const [loadingMinTime, setLoadingMinTime] = useState(true);
   const [savingSync, setSavingSync] = useState(false);
   const [savingPort, setSavingPort] = useState(false);
   const [savingDataPath, setSavingDataPath] = useState(false);
@@ -144,6 +145,11 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
       if (restartTimerRef.current) clearInterval(restartTimerRef.current);
     };
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setLoadingMinTime(false), 300);
+    return () => clearTimeout(timer);
   }, []);
 
   const [importPreview, setImportPreview] = useState<{ diff: Record<string, unknown>; json: string } | null>(null);
@@ -948,7 +954,13 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     </Box>
   );
 
-  if (!settings) return <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: 200 }}><CircularProgress /></Box>;
+  if (!settings || loadingMinTime) return (
+    <Box sx={{ px: 3, pt: 2 }}>
+      <Skeleton variant="text" width={200} height={32} />
+      <Skeleton variant="rectangular" width="100%" height={48} sx={{ mt: 2 }} />
+      <Skeleton variant="rectangular" width="100%" height={300} sx={{ mt: 2, borderRadius: 1 }} />
+    </Box>
+  );
 
   return (
     <>
