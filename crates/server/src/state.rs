@@ -127,6 +127,19 @@ fn create_repos(
     )
 }
 
+fn load_gitlab_instances() -> Vec<String> {
+    match std::env::var("REPOHARBOR_GITLAB_INSTANCES") {
+        Ok(val) => match serde_json::from_str::<Vec<String>>(&val) {
+            Ok(instances) => instances,
+            Err(e) => {
+                tracing::warn!(error = %e, "state: failed to parse REPOHARBOR_GITLAB_INSTANCES, using empty list");
+                Vec::new()
+            }
+        },
+        Err(_) => Vec::new(),
+    }
+}
+
 impl AppState {
     pub async fn new(
         shutdown_flag: Arc<AtomicBool>,
@@ -169,15 +182,7 @@ impl AppState {
             registry.register(Box::new(
                 repoharbor_core::platform::gitlab::GitLabPlatform::new(),
             ));
-            let gitlab_instances: Vec<String> = settings_map
-                .get("gitlab_instances")
-                .map(|v| {
-                    v.split(',')
-                        .map(|s| s.trim().to_string())
-                        .filter(|s| !s.is_empty())
-                        .collect()
-                })
-                .unwrap_or_default();
+            let gitlab_instances = load_gitlab_instances();
             for instance in &gitlab_instances {
                 registry.register(Box::new(
                     repoharbor_core::platform::gitlab::GitLabPlatform::with_base_url(&format!(
@@ -461,5 +466,25 @@ mod tests {
         if let Err(e) = result {
             tracing::error!(error = %e, "state: database migration failed, continuing with existing schema");
         }
+    }
+
+    #[test]
+    fn gitlab_instances_read_from_env() {
+        std::env::set_var(
+            "REPOHARBOR_GITLAB_INSTANCES",
+            r#"["gitlab.example.com","gitlab.company.local"]"#,
+        );
+        let instances = load_gitlab_instances();
+        assert_eq!(instances.len(), 2);
+        assert_eq!(instances[0], "gitlab.example.com");
+        assert_eq!(instances[1], "gitlab.company.local");
+        std::env::remove_var("REPOHARBOR_GITLAB_INSTANCES");
+    }
+
+    #[test]
+    fn gitlab_instances_default_empty() {
+        std::env::remove_var("REPOHARBOR_GITLAB_INSTANCES");
+        let instances = load_gitlab_instances();
+        assert!(instances.is_empty());
     }
 }
