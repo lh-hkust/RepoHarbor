@@ -1004,7 +1004,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             </FormField>
             <Box id="setting-auto-start" sx={highlightedSetting === 'setting-auto-start' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-              <Switch checked={settings.auto_start} onChange={handleAutoStartToggle} disabled={isLinuxServer} />
+              <Switch checked={settings.auto_start} onChange={handleAutoStartToggle} disabled={isLinuxServer} size="small" />
               <Typography variant="body2">{t('autoStart')}</Typography>
               {isLinuxServer && (
                 <Typography variant="caption" color="text.secondary">{t('platformNotSupported')}</Typography>
@@ -1031,7 +1031,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                       <Box key={p.platform} sx={{ display: 'flex', flexDirection: 'column', gap: 1, p: 1, bgcolor: 'action.hover', borderRadius: 1 }}>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
                           <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0, fontWeight: 600 }}>{platformDisplayName(p.platform)}</Typography>
-                          <Switch checked={p.enabled} onChange={e => handleTogglePlatform(p.platform, e.target.checked)} />
+                          <Switch checked={p.enabled} onChange={e => handleTogglePlatform(p.platform, e.target.checked)} size="small" />
                           <Typography variant="caption" color="text.secondary">{p.enabled ? t('platformEnabled') : t('platformDisabled')}</Typography>
                         </Box>
                         {q && q.remaining != null && q.limit != null ? (
@@ -1217,7 +1217,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                     <Typography variant="body2" color="text.secondary">{dock.root_path}</Typography>
                     <Typography variant="body2" color="text.secondary">{dock.naming_strategy}</Typography>
                   </Box>
-                  <Switch title={dock.scheduler_enabled ? t('dockSchedulerEnabled') : t('dockSchedulerDisabled')} checked={dock.scheduler_enabled} onChange={async () => {
+                  <Switch title={dock.scheduler_enabled ? t('dockSchedulerEnabled') : t('dockSchedulerDisabled')} checked={dock.scheduler_enabled} size="small" onChange={async () => {
                     try {
                       await api.updateDock(dock.id, { scheduler_enabled: !dock.scheduler_enabled });
                       await refresh();
@@ -1318,7 +1318,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             <CardContent>
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 800 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-              <Switch checked={schedulerStatus?.enabled ?? false} onChange={async (e) => {
+              <Switch checked={schedulerStatus?.enabled ?? false} size="small" onChange={async (e) => {
                 if (!schedulerStatus) return;
                 const nextEnabled = e.target.checked;
                 try {
