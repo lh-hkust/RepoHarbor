@@ -228,8 +228,7 @@ pub async fn update_settings(
         }
     }
     if let Some(ref v) = body.log_level {
-        let valid_levels = ["trace", "debug", "info", "warn", "error"];
-        if !valid_levels.contains(&v.as_str()) {
+        if !Settings::ALLOWED_LOG_LEVELS.contains(&v.as_str()) {
             return Err(ApiError::BadRequest(
                 "log_level must be one of: trace, debug, info, warn, error".to_string(),
             ));
