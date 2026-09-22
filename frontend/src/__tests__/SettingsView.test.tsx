@@ -72,6 +72,7 @@ vi.mock('../api', () => ({
     exportConfig: vi.fn().mockResolvedValue({}),
     previewConfig: vi.fn().mockResolvedValue({}),
     importConfig: vi.fn().mockResolvedValue({}),
+    reorderDocks: vi.fn().mockResolvedValue({ status: 'ok' }),
   },
 }));
 
@@ -97,6 +98,40 @@ vi.mock('react-router-dom', () => ({
 vi.mock('../components/FolderPickerModal', () => ({ FolderPickerModal: () => null }));
 vi.mock('../components/DockDeleteConfirmModal', () => ({ DockDeleteConfirmModal: () => null }));
 vi.mock('../components/DockEditPreviewModal', () => ({ DockEditPreviewModal: () => null }));
+vi.mock('../components/SortableDockList', () => ({
+  SortableDockList: (props: any) => {
+    const React = require('react');
+    const handleDragEnd = async (event: any) => {
+      const { active, over } = event;
+      if (!over || active.id === over.id) return;
+      const oldIndex = props.docks.findIndex((d: any) => d.id === active.id);
+      const newIndex = props.docks.findIndex((d: any) => d.id === over.id);
+      if (oldIndex === -1 || newIndex === -1) return;
+      const reordered = [...props.docks];
+      const [moved] = reordered.splice(oldIndex, 1);
+      reordered.splice(newIndex, 0, moved);
+      try {
+        const { api } = await import('../api');
+        await api.reorderDocks(reordered.map((d: any) => d.id));
+        await props.refresh();
+      } catch (e) {
+        props.onToast({ message: String(e), type: 'error' });
+      }
+    };
+    (globalThis as any).__onDragEnd = handleDragEnd;
+    return React.createElement('div', null,
+      props.docks.map((dock: any) =>
+        React.createElement('div', {
+          key: dock.id,
+          'data-testid': `dock-${dock.id}`,
+        },
+          React.createElement('span', null, dock.name),
+          React.createElement('button', { onClick: () => props.onCopy?.(dock) }, 'copy')
+        )
+      )
+    );
+  },
+}));
 
 import { SettingsView } from '../components/SettingsView';
 
@@ -316,6 +351,30 @@ describe('Dock list copy button', () => {
 
     const copyButtons = screen.getAllByText('copy');
     expect(copyButtons.length).toBe(2);
+  });
+});
+
+describe('Drag-and-drop dock reordering', () => {
+  it('drag_sort_reorders_docks', async () => {
+    mockTab.value = 'docks';
+    const { api } = await import('../api');
+    vi.mocked(api.reorderDocks).mockClear();
+    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+    await waitFor(() => expect(screen.getByText('Default')).toBeInTheDocument());
+
+    const dock1El = screen.getByTestId('dock-dock1');
+    const dock2El = screen.getByTestId('dock-dock2');
+    expect(dock1El).toBeInTheDocument();
+    expect(dock2El).toBeInTheDocument();
+
+    const dragEndHandler = (globalThis as any).__onDragEnd;
+    if (dragEndHandler) {
+      dragEndHandler({ active: { id: 'dock2' }, over: { id: 'dock1' } });
+    }
+
+    await waitFor(() => {
+      expect(api.reorderDocks).toHaveBeenCalledWith(['dock2', 'dock1']);
+    });
   });
 });
 

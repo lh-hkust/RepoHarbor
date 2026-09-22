@@ -24,6 +24,7 @@ pub trait DockRepository: Send + Sync {
         path_files_count: i64,
     ) -> Result<(), DbError>;
     async fn update_migration_state(&self, id: &str, state: &str) -> Result<(), DbError>;
+    async fn reorder(&self, dock_ids: Vec<String>) -> Result<(), DbError>;
 }
 
 #[async_trait]
