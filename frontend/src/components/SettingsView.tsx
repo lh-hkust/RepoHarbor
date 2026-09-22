@@ -1029,7 +1029,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                     const q = platformQuotas[p.platform];
                     const cd = countdowns[p.platform];
                     return (
-                      <Box key={p.platform} sx={{ display: 'flex', flexDirection: 'column', gap: 1, p: 1, bgcolor: 'action.hover', borderRadius: 1 }}>
+                      <Box key={p.platform} sx={{ display: 'flex', flexDirection: 'column', gap: 1, p: 1, bgcolor: 'action.hover', borderRadius: 1, border: 1, borderColor: 'divider' }}>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
                           <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0, fontWeight: 600 }}>{platformDisplayName(p.platform)}</Typography>
                           <Switch checked={p.enabled} onChange={e => handleTogglePlatform(p.platform, e.target.checked)} size="small" />
