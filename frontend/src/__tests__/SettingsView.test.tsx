@@ -210,3 +210,41 @@ describe('Settings responsive breakpoints', () => {
     expect(computedStyle.gridTemplateColumns).toBe('1fr');
   });
 });
+
+describe('SettingsView i18n', () => {
+  it('settings_view_has_no_hardcoded_strings', () => {
+    const __filename = fileURLToPath(import.meta.url);
+    const __dirname = dirname(__filename);
+    const settingsViewPath = join(__dirname, '..', 'components', 'SettingsView.tsx');
+    const source = readFileSync(settingsViewPath, 'utf-8');
+
+    // Check for hardcoded English words in JSX text content (>Word<)
+    const englishWords = [
+      'Debug', 'Info', 'Warn', 'Error',
+      'Save', 'Cancel', 'Delete', 'Browse',
+      'Create', 'Edit', 'Close', 'Confirm', 'Retry', 'Loading',
+    ];
+    const hardcoded: string[] = [];
+    for (const word of englishWords) {
+      const pattern = new RegExp(`>${word}<`, 'g');
+      if (pattern.test(source)) {
+        hardcoded.push(`Hardcoded "${word}" in JSX text`);
+      }
+    }
+
+    // Check for hardcoded string literals in placeholder/helpText attributes
+    // (should use t() calls instead)
+    const doubleQuoted = /(?:placeholder|helpText)="([^"]*)"/g;
+    let match;
+    while ((match = doubleQuoted.exec(source)) !== null) {
+      if (match[1] === 'RESET') continue;
+      hardcoded.push(`Hardcoded placeholder/helpText: "${match[1]}"`);
+    }
+    const singleQuoted = /(?:placeholder|helpText)='([^']*)'/g;
+    while ((match = singleQuoted.exec(source)) !== null) {
+      hardcoded.push(`Hardcoded placeholder/helpText (single-quoted): "${match[1]}"`);
+    }
+
+    expect(hardcoded).toEqual([]);
+  });
+});
