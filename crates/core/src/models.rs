@@ -399,6 +399,24 @@ impl Settings {
                 None => Ok(None),
             }
         };
+        let allowed_log_levels = ["trace", "debug", "info", "warn", "error"];
+        let log_level = match map.get("log_level") {
+            Some(v) => {
+                if allowed_log_levels.contains(&v.as_str()) {
+                    Some(v.clone())
+                } else {
+                    return Err(SyncException::SettingsParse {
+                        field: "log_level".to_string(),
+                        message: format!(
+                            "invalid log_level '{}', must be one of: {}",
+                            v,
+                            allowed_log_levels.join(", ")
+                        ),
+                    });
+                }
+            }
+            None => None,
+        };
 
         Ok(Settings {
             default_proxy: parse("default_proxy")?,
@@ -458,7 +476,7 @@ impl Settings {
                 }
                 None => None,
             },
-            log_level: parse("log_level")?,
+            log_level,
             log_file_path: parse("log_file_path")?,
             log_rotation_size_mb: parse_u32_opt("log_rotation_size_mb")?,
             log_rotation_count: parse_u32_opt("log_rotation_count")?,
@@ -640,6 +658,44 @@ mod settings_tests {
         assert_eq!(s.log_rotation_count, None);
         assert_eq!(s.webhook_url, None);
         assert_eq!(s.webhook_payload_template, None);
+    }
+
+    #[test]
+    fn test_from_map_invalid_log_level_returns_error() {
+        let mut map = std::collections::HashMap::new();
+        map.insert("log_level".to_string(), "invalid".to_string());
+        let result = Settings::from_map(&map);
+        assert!(result.is_err());
+        let err = result.unwrap_err();
+        assert!(
+            matches!(err, SyncException::SettingsParse { ref field, .. } if field == "log_level"),
+            "expected SettingsParse for log_level, got {:?}",
+            err
+        );
+    }
+
+    #[test]
+    fn test_from_map_valid_log_levels_accepted() {
+        for level in &["trace", "debug", "info", "warn", "error"] {
+            let mut map = std::collections::HashMap::new();
+            map.insert("log_level".to_string(), level.to_string());
+            let s = Settings::from_map(&map).unwrap();
+            assert_eq!(s.log_level.as_deref(), Some(*level));
+        }
+    }
+
+    #[test]
+    fn test_from_map_invalid_port_returns_error() {
+        let mut map = std::collections::HashMap::new();
+        map.insert("listen_port".to_string(), "abc".to_string());
+        let result = Settings::from_map(&map);
+        assert!(result.is_err());
+        let err = result.unwrap_err();
+        assert!(
+            matches!(err, SyncException::SettingsParse { ref field, .. } if field == "listen_port"),
+            "expected SettingsParse for listen_port, got {:?}",
+            err
+        );
     }
 }
 
