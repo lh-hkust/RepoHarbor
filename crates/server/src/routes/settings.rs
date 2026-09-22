@@ -261,6 +261,11 @@ pub async fn update_settings(
             });
         }
     }
+    // TOCTOU note: This port availability check is a best-effort validation, not a
+    // resource acquisition. The actual binding happens at server startup via
+    // bind_available_port(), which atomically binds+listens and falls back to
+    // alternative ports. The window between this check and server restart is too
+    // large for a Mutex to provide meaningful protection. See design doc D17.
     if let Some(port) = body.listen_port {
         let current = state
             .settings
