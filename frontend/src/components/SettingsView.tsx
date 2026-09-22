@@ -1113,10 +1113,10 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   <Button size="small" onClick={fetchPlatformsAndQuotas} disabled={quotaLoading}>{quotaLoading ? t('loading') : t('refresh')}</Button>
                 </Box>
               ) : (
-                <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-                  <Typography variant="caption" color="text.secondary">{t('quotaUnknown')}</Typography>
-                  <Button size="small" onClick={fetchPlatformsAndQuotas} disabled={quotaLoading}>{quotaLoading ? t('loading') : t('refresh')}</Button>
-                </Box>
+                <EmptyState
+                  title={t('quotaUnknown')}
+                  action={<Button size="small" onClick={fetchPlatformsAndQuotas} disabled={quotaLoading}>{quotaLoading ? t('loading') : t('refresh')}</Button>}
+                />
               )}
             </Box>
 
