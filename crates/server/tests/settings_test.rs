@@ -172,3 +172,21 @@ async fn put_settings_batch_uses_transaction() {
         "set should not be called for simple key-value fields"
     );
 }
+
+#[tokio::test]
+async fn put_settings_invalid_log_level_returns_400() {
+    let state = common::setup_test_state_with_data().await;
+    let app = routes::create_router(state);
+
+    let req = Request::builder()
+        .method("PUT")
+        .uri("/api/settings")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({"log_level": "invalid_level"}).to_string(),
+        ))
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+}

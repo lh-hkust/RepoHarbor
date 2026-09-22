@@ -340,6 +340,8 @@ fn default_runtime_config_retention_days() -> u32 {
 }
 
 impl Settings {
+    pub const ALLOWED_LOG_LEVELS: &[&str] = &["trace", "debug", "info", "warn", "error"];
+
     pub fn from_map(
         map: &std::collections::HashMap<String, String>,
     ) -> Result<Self, SyncException> {
@@ -399,10 +401,9 @@ impl Settings {
                 None => Ok(None),
             }
         };
-        let allowed_log_levels = ["trace", "debug", "info", "warn", "error"];
         let log_level = match map.get("log_level") {
             Some(v) => {
-                if allowed_log_levels.contains(&v.as_str()) {
+                if Self::ALLOWED_LOG_LEVELS.contains(&v.as_str()) {
                     Some(v.clone())
                 } else {
                     return Err(SyncException::SettingsParse {
@@ -410,7 +411,7 @@ impl Settings {
                         message: format!(
                             "invalid log_level '{}', must be one of: {}",
                             v,
-                            allowed_log_levels.join(", ")
+                            Self::ALLOWED_LOG_LEVELS.join(", ")
                         ),
                     });
                 }
