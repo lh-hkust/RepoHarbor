@@ -142,3 +142,38 @@ describe('Settings spacing', () => {
     expect(theme.spacing(1)).toBe('8px');
   });
 });
+
+describe('Settings Card layout', () => {
+  it('settings tabs have card container', async () => {
+    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+    await waitFor(() => expect(screen.getByText('navSettings')).toBeInTheDocument());
+    const cards = document.querySelectorAll('.MuiCard-root');
+    expect(cards.length).toBeGreaterThan(0);
+  });
+
+  it('each tab panel has exactly one card', async () => {
+    const user = userEvent.setup();
+    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+    await waitFor(() => expect(screen.getByText('navSettings')).toBeInTheDocument());
+
+    const tabs = ['settingsTabGeneral', 'settingsTabSync', 'settingsTabDocks', 'settingsTabAdvanced'];
+    for (const tabLabel of tabs) {
+      await user.click(screen.getByText(tabLabel));
+      const tabpanel = document.querySelector('[role="tabpanel"]:not([hidden])');
+      expect(tabpanel).not.toBeNull();
+      const cards = tabpanel!.querySelectorAll('.MuiCard-root');
+      expect(cards.length).toBe(1);
+    }
+  });
+
+  it('no nested cards inside tab panels', async () => {
+    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+    await waitFor(() => expect(screen.getByText('navSettings')).toBeInTheDocument());
+    const tabpanel = document.querySelector('[role="tabpanel"]:not([hidden])');
+    const cards = tabpanel!.querySelectorAll('.MuiCard-root');
+    cards.forEach(card => {
+      const nested = card.querySelectorAll('.MuiCard-root');
+      expect(nested.length).toBe(0);
+    });
+  });
+});
