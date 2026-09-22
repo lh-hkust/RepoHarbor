@@ -236,6 +236,78 @@ pub enum ConfigError {
     Validation(String),
     #[error("JSON parse error: {0}")]
     Json(#[from] serde_json::Error),
+    #[error("SSRF check failed: {0}")]
+    Ssrf(String),
+}
+
+pub async fn validate_webhook_url(url: &str) -> Result<(), ConfigError> {
+    if url.is_empty() {
+        return Ok(());
+    }
+
+    let parsed =
+        reqwest::Url::parse(url).map_err(|e| ConfigError::Ssrf(format!("Invalid URL: {}", e)))?;
+
+    match parsed.scheme() {
+        "http" | "https" => {}
+        other => {
+            return Err(ConfigError::Ssrf(format!(
+                "URL scheme '{}' not allowed, only http/https",
+                other
+            )))
+        }
+    }
+
+    let host = parsed
+        .host_str()
+        .ok_or_else(|| ConfigError::Ssrf("URL missing host".to_string()))?;
+
+    if host == "localhost" {
+        return Err(ConfigError::Ssrf("localhost is not allowed".to_string()));
+    }
+
+    if let Ok(ip) = host.parse::<std::net::IpAddr>() {
+        let canonical = ip.to_canonical();
+        if is_blocked_ip(&canonical) {
+            return Err(ConfigError::Ssrf(format!(
+                "Private/reserved IP address {} is not allowed",
+                canonical
+            )));
+        }
+        return Ok(());
+    }
+
+    let port = parsed.port_or_known_default().unwrap_or(80);
+    let addr_str = format!("{}:{}", host, port);
+    let resolved = tokio::net::lookup_host(&addr_str)
+        .await
+        .map_err(|e| ConfigError::Ssrf(format!("DNS resolution failed for {}: {}", host, e)))?;
+
+    for socket_addr in resolved {
+        let ip = socket_addr.ip().to_canonical();
+        if is_blocked_ip(&ip) {
+            return Err(ConfigError::Ssrf(format!(
+                "Domain {} resolves to private IP {}",
+                host, ip
+            )));
+        }
+    }
+
+    Ok(())
+}
+
+fn is_blocked_ip(ip: &std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v4) => {
+            v4.is_loopback() || v4.is_private() || v4.is_link_local() || v4.is_unspecified()
+        }
+        std::net::IpAddr::V6(v6) => {
+            v6.is_loopback()
+                || v6.is_unspecified()
+                || (v6.octets()[0] == 0xfc || v6.octets()[0] == 0xfd)
+                || (v6.octets()[0] == 0xfe && (v6.octets()[1] & 0xc0) == 0x80)
+        }
+    }
 }
 
 pub fn parse_config_json(
@@ -635,5 +707,68 @@ mod tests {
         assert!(json.contains("\"logRotationCount\""));
         assert!(json.contains("\"webhookUrl\""));
         assert!(json.contains("\"webhookPayloadTemplate\""));
+    }
+
+    #[tokio::test]
+    async fn validate_webhook_url_rejects_private_ipv4() {
+        assert!(validate_webhook_url("http://10.0.0.1/webhook")
+            .await
+            .is_err());
+        assert!(validate_webhook_url("http://172.16.0.1/webhook")
+            .await
+            .is_err());
+        assert!(validate_webhook_url("http://192.168.1.1/webhook")
+            .await
+            .is_err());
+        assert!(validate_webhook_url("http://127.0.0.1/webhook")
+            .await
+            .is_err());
+        assert!(validate_webhook_url("http://0.0.0.0/webhook")
+            .await
+            .is_err());
+        assert!(validate_webhook_url("http://169.254.1.1/webhook")
+            .await
+            .is_err());
+    }
+
+    #[tokio::test]
+    async fn validate_webhook_url_rejects_private_ipv6() {
+        assert!(validate_webhook_url("http://[::1]/webhook").await.is_err());
+        assert!(validate_webhook_url("http://[fc00::1]/webhook")
+            .await
+            .is_err());
+        assert!(validate_webhook_url("http://[fe80::1]/webhook")
+            .await
+            .is_err());
+        assert!(validate_webhook_url("http://[::]/webhook").await.is_err());
+    }
+
+    #[tokio::test]
+    async fn validate_webhook_url_rejects_localhost() {
+        assert!(validate_webhook_url("http://localhost/webhook")
+            .await
+            .is_err());
+    }
+
+    #[tokio::test]
+    async fn validate_webhook_url_allows_public_url() {
+        assert!(validate_webhook_url("https://example.com/webhook")
+            .await
+            .is_ok());
+        assert!(validate_webhook_url("http://example.com/webhook")
+            .await
+            .is_ok());
+    }
+
+    #[tokio::test]
+    async fn validate_webhook_url_skips_empty() {
+        assert!(validate_webhook_url("").await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn validate_webhook_url_rejects_invalid_scheme() {
+        assert!(validate_webhook_url("ftp://example.com/webhook")
+            .await
+            .is_err());
     }
 }
