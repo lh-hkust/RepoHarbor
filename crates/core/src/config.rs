@@ -731,37 +731,27 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn validate_webhook_url_rejects_private_ipv4() {
-        assert!(validate_webhook_url("http://10.0.0.1/webhook")
-            .await
-            .is_err());
-        assert!(validate_webhook_url("http://172.16.0.1/webhook")
-            .await
-            .is_err());
-        assert!(validate_webhook_url("http://192.168.1.1/webhook")
-            .await
-            .is_err());
-        assert!(validate_webhook_url("http://127.0.0.1/webhook")
-            .await
-            .is_err());
-        assert!(validate_webhook_url("http://0.0.0.0/webhook")
-            .await
-            .is_err());
-        assert!(validate_webhook_url("http://169.254.1.1/webhook")
-            .await
-            .is_err());
-    }
-
-    #[tokio::test]
-    async fn validate_webhook_url_rejects_private_ipv6() {
-        assert!(validate_webhook_url("http://[::1]/webhook").await.is_err());
-        assert!(validate_webhook_url("http://[fc00::1]/webhook")
-            .await
-            .is_err());
-        assert!(validate_webhook_url("http://[fe80::1]/webhook")
-            .await
-            .is_err());
-        assert!(validate_webhook_url("http://[::]/webhook").await.is_err());
+    async fn ssrf_rejects_all_private_addresses() {
+        let private_urls = [
+            "http://0.0.0.0/webhook",
+            "http://10.0.0.1/webhook",
+            "http://172.16.0.1/webhook",
+            "http://192.168.1.1/webhook",
+            "http://127.0.0.1/webhook",
+            "http://169.254.1.1/webhook",
+            "http://[::1]/webhook",
+            "http://[fc00::1]/webhook",
+            "http://[fe80::1]/webhook",
+            "http://[::]/webhook",
+            "http://[::ffff:127.0.0.1]/webhook",
+        ];
+        for url in private_urls {
+            assert!(
+                validate_webhook_url(url).await.is_err(),
+                "SSRF check should reject private address: {}",
+                url
+            );
+        }
     }
 
     #[tokio::test]
