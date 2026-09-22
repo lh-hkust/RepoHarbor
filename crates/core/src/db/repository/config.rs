@@ -273,7 +273,189 @@ impl ConfigRepo {
             .exec(conn)
             .await?;
 
+        cleanup_orphan_sync_items(conn).await?;
+
         Ok(())
+    }
+}
+
+async fn cleanup_orphan_sync_items<C: ConnectionTrait>(conn: &C) -> Result<(), DbError> {
+    conn.execute_unprepared(
+        "DELETE FROM sync_items WHERE repo_id IS NOT NULL AND repo_id NOT IN (SELECT id FROM git_repositories)",
+    )
+    .await
+    .map_err(DbError::SeaOrm)?;
+
+    conn.execute_unprepared(
+        "DELETE FROM sync_items WHERE dock_id IS NOT NULL AND dock_id NOT IN (SELECT id FROM docks)",
+    )
+    .await
+    .map_err(DbError::SeaOrm)?;
+
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::migration::Migrator;
+    use sea_orm_migration::MigratorTrait;
+
+    async fn setup_test_db() -> DatabaseConnection {
+        let db = Database::connect("sqlite::memory:").await.unwrap();
+        Migrator::up(&db, None).await.unwrap();
+        db
+    }
+
+    async fn insert_sync_item(
+        db: &DatabaseConnection,
+        id: &str,
+        repo_id: Option<&str>,
+        dock_id: Option<&str>,
+    ) {
+        let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
+        let active = sync_item::ActiveModel {
+            id: Set(id.to_string()),
+            source_url: Set("https://example.com/repo.git".to_string()),
+            repo_url: Set("https://example.com/repo.git".to_string()),
+            branch: Set("main".to_string()),
+            source_path: Set("".to_string()),
+            item_type: Set("source".to_string()),
+            mirror: Set(false),
+            proxy: Set(None),
+            exclude_patterns: Set("[]".to_string()),
+            release_filter: Set(None),
+            last_status: Set(None),
+            last_synced_at: Set(None),
+            last_commit: Set(None),
+            dock_id: Set(dock_id.map(|s| s.to_string())),
+            repo_id: Set(repo_id.map(|s| s.to_string())),
+            local_path_override: Set(None),
+            sync_frequency: Set(None),
+            updated_at: Set(None),
+            current_state: Set("idle".to_string()),
+            created_at: Set(now),
+            dirty: Set(false),
+            dirty_old_path: Set(None),
+            storage_size: Set(0),
+            paused: Set(false),
+            priority: Set(0),
+            last_commit_date: Set(None),
+            latest_release_date: Set(None),
+        };
+        sync_item::Entity::insert(active).exec(db).await.unwrap();
+    }
+
+    async fn insert_git_repo(db: &DatabaseConnection, id: &str) {
+        let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
+        let active = git_repository::ActiveModel {
+            id: Set(id.to_string()),
+            url: Set("https://example.com/repo.git".to_string()),
+            protocol: Set("https".to_string()),
+            platform: Set("github".to_string()),
+            owner: Set("owner".to_string()),
+            repo: Set("repo".to_string()),
+            repo_created_at: Set(None),
+            repo_updated_at: Set(None),
+            created_at: Set(now),
+            license: Set(None),
+            description: Set(None),
+            default_branch: Set(None),
+        };
+        git_repository::Entity::insert(active)
+            .exec(db)
+            .await
+            .unwrap();
+    }
+
+    async fn insert_dock(db: &DatabaseConnection, id: &str) {
+        let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
+        let active = crate::db::entity::dock::ActiveModel {
+            id: Set(id.to_string()),
+            name: Set("test-dock".to_string()),
+            root_path: Set("/tmp/dock".to_string()),
+            naming_strategy: Set("flat".to_string()),
+            default_proxy: Set(None),
+            default_sync_frequency: Set(None),
+            scheduler_enabled: Set(false),
+            path_size: Set(None),
+            path_files_count: Set(None),
+            group_name: Set(None),
+            migration_state: Set("none".to_string()),
+            created_at: Set(now),
+        };
+        crate::db::entity::dock::Entity::insert(active)
+            .exec(db)
+            .await
+            .unwrap();
+    }
+
+    async fn count_sync_items(db: &DatabaseConnection) -> u64 {
+        sync_item::Entity::find().count(db).await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn orphan_cleanup_removes_dangling_sync_items() {
+        let db = setup_test_db().await;
+
+        insert_git_repo(&db, "repo-1").await;
+        insert_dock(&db, "dock-1").await;
+
+        insert_sync_item(&db, "valid-repo", Some("repo-1"), None).await;
+        insert_sync_item(&db, "valid-dock", None, Some("dock-1")).await;
+        insert_sync_item(&db, "orphan-repo", Some("nonexistent-repo"), None).await;
+        insert_sync_item(&db, "orphan-dock", None, Some("nonexistent-dock")).await;
+        insert_sync_item(&db, "orphan-both", Some("bad-repo"), Some("bad-dock")).await;
+
+        assert_eq!(count_sync_items(&db).await, 5);
+
+        cleanup_orphan_sync_items(&db).await.unwrap();
+
+        assert_eq!(count_sync_items(&db).await, 2);
+
+        let remaining: Vec<String> = sync_item::Entity::find()
+            .all(&db)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|m| m.id)
+            .collect();
+        assert!(remaining.contains(&"valid-repo".to_string()));
+        assert!(remaining.contains(&"valid-dock".to_string()));
+        assert!(!remaining.contains(&"orphan-repo".to_string()));
+        assert!(!remaining.contains(&"orphan-dock".to_string()));
+        assert!(!remaining.contains(&"orphan-both".to_string()));
+    }
+
+    #[tokio::test]
+    async fn orphan_cleanup_preserves_valid_records() {
+        let db = setup_test_db().await;
+
+        insert_git_repo(&db, "repo-1").await;
+        insert_dock(&db, "dock-1").await;
+
+        insert_sync_item(&db, "valid-repo-id", Some("repo-1"), None).await;
+        insert_sync_item(&db, "valid-dock-id", None, Some("dock-1")).await;
+        insert_sync_item(&db, "valid-both", Some("repo-1"), Some("dock-1")).await;
+        insert_sync_item(&db, "null-both", None, None).await;
+
+        assert_eq!(count_sync_items(&db).await, 4);
+
+        cleanup_orphan_sync_items(&db).await.unwrap();
+
+        assert_eq!(count_sync_items(&db).await, 4);
+
+        let remaining: Vec<String> = sync_item::Entity::find()
+            .all(&db)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|m| m.id)
+            .collect();
+        assert!(remaining.contains(&"valid-repo-id".to_string()));
+        assert!(remaining.contains(&"valid-dock-id".to_string()));
+        assert!(remaining.contains(&"valid-both".to_string()));
+        assert!(remaining.contains(&"null-both".to_string()));
     }
 }
 
