@@ -1072,6 +1072,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                           <TextField
                             size="small"
                             type="password"
+                            fullWidth
                             placeholder={tokenStatuses[p.platform] ? '••••••••' : t('platformTokenHint').replace('{platform}', platformDisplayName(p.platform))}
                             value={tokenInputs[p.platform] || ''}
                             onChange={e => setTokenInputs({ ...tokenInputs, [p.platform]: e.target.value })}
@@ -1144,16 +1145,16 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 </FormField>
               </Box>
                 <FormField label={t('cacheTtl')}>
-                  <TextField size="small" type="number" value={settings.cache_ttl_days} onChange={e => setSettings({ ...settings, cache_ttl_days: Number(e.target.value) })} />
+                  <TextField size="small" type="number" sx={{ width: '120px' }} value={settings.cache_ttl_days} onChange={e => setSettings({ ...settings, cache_ttl_days: Number(e.target.value) })} />
                 </FormField>
                 <FormField label={t('pauseTimeout')}>
-                  <TextField size="small" type="number" value={settings.pause_timeout_hours} onChange={e => setSettings({ ...settings, pause_timeout_hours: Number(e.target.value) })} />
+                  <TextField size="small" type="number" sx={{ width: '120px' }} value={settings.pause_timeout_hours} onChange={e => setSettings({ ...settings, pause_timeout_hours: Number(e.target.value) })} />
                 </FormField>
                 <FormField label={t('gitPath')} helpText={t('gitPathHint')}>
-                  <TextField size="small" placeholder={t('gitPathHint')} value={settings.git_path || ''} onChange={e => setSettings({ ...settings, git_path: e.target.value })} />
+                  <TextField size="small" fullWidth placeholder={t('gitPathHint')} value={settings.git_path || ''} onChange={e => setSettings({ ...settings, git_path: e.target.value })} />
                 </FormField>
                 <FormField label={t('defaultProxy')} helpText="http://127.0.0.1:7890">
-                  <TextField size="small" placeholder="http://127.0.0.1:7890" value={settings.default_proxy || ''} onChange={e => setSettings({ ...settings, default_proxy: e.target.value })} />
+                  <TextField size="small" fullWidth placeholder="http://127.0.0.1:7890" value={settings.default_proxy || ''} onChange={e => setSettings({ ...settings, default_proxy: e.target.value })} />
                 </FormField>
                 <FormField label={t('scheduledChecksumAction')} helpText={t('scheduledChecksumActionHint')}>
                   <Select size="small" value={settings.scheduled_checksum_action || 'skip_mismatched'} onChange={e => setSettings({ ...settings, scheduled_checksum_action: e.target.value })}>
@@ -1163,7 +1164,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   </Select>
                 </FormField>
                 <FormField label={t('diskSpaceThreshold')} helpText={t('diskSpaceThresholdHint')}>
-                  <TextField size="small" type="number" inputProps={{ min: 1 }} value={settings.disk_space_threshold_gb ?? 1} onChange={e => setSettings({ ...settings, disk_space_threshold_gb: Number(e.target.value) })} />
+                  <TextField size="small" type="number" sx={{ width: '120px' }} inputProps={{ min: 1 }} value={settings.disk_space_threshold_gb ?? 1} onChange={e => setSettings({ ...settings, disk_space_threshold_gb: Number(e.target.value) })} />
                 </FormField>
                 <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
                   <Button variant="contained" onClick={handleProgramSave} disabled={savingSync}>{savingSync ? t('saving') : t('save')}</Button>
@@ -1192,7 +1193,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   </Select>
                 </FormField>
                 <FormField label={t('settingsMaxRetryAttempts')}>
-                  <TextField size="small" type="number" value={performanceSettings.maxRetryAttempts} onChange={e => setPerformanceSettings({ ...performanceSettings, maxRetryAttempts: Number(e.target.value) })} />
+                  <TextField size="small" type="number" sx={{ width: '120px' }} value={performanceSettings.maxRetryAttempts} onChange={e => setPerformanceSettings({ ...performanceSettings, maxRetryAttempts: Number(e.target.value) })} />
                 </FormField>
                 <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
                   <Button variant="contained" onClick={handlePerformanceSave} disabled={savingPerformance}>{savingPerformance ? t('saving') : t('save')}</Button>
@@ -1268,11 +1269,11 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               </Typography>
               <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2, maxWidth: 600 }}>
                 <FormField label={t('dockName')}>
-                  <TextField size="small" value={dockName} onChange={e => setDockName(e.target.value)} disabled={previewLoading} />
+                  <TextField size="small" fullWidth value={dockName} onChange={e => setDockName(e.target.value)} disabled={previewLoading} />
                 </FormField>
                 <FormField label={t('rootPath')}>
                   <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-                    <TextField size="small" value={dockPath} onChange={e => setDockPath(e.target.value)} disabled={previewLoading} />
+                    <TextField size="small" fullWidth value={dockPath} onChange={e => setDockPath(e.target.value)} disabled={previewLoading} />
                     <Button variant="outlined" onClick={() => setShowFolderPicker(true)}>...</Button>
                   </Box>
                   {pathStatus === 'validating' && <Typography variant="caption" color="text.secondary">{t('pathValidating')}</Typography>}
@@ -1283,7 +1284,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 </FormField>
                 <FormField label={t('namingStrategy')} helpText={t('namingStrategyHint')}>
                   <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-                    <TextField size="small" value={dockStrategy} onChange={e => setDockStrategy(e.target.value)} placeholder="{owner}/{repo}/{type}" disabled={previewLoading} />
+                    <TextField size="small" fullWidth value={dockStrategy} onChange={e => setDockStrategy(e.target.value)} placeholder="{owner}/{repo}/{type}" disabled={previewLoading} />
                     {namingWarnings.length > 0 && namingWarnings.map(v => {
                       if (v === 'separator') return <Typography key={v} variant="caption" color="warning.main">{t('namingStrategySeparator')}</Typography>;
                       if (v === 'too_long') return <Typography key={v} variant="caption" color="error.main">{t('namingStrategyTooLong')}</Typography>;
@@ -1299,7 +1300,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   </Box>
                 </FormField>
                 <FormField label={t('dockGroupName')} helpText={t('dockGroupNameHint')}>
-                  <TextField size="small" value={dockGroupName} onChange={e => setDockGroupName(e.target.value)} disabled={previewLoading} />
+                  <TextField size="small" fullWidth value={dockGroupName} onChange={e => setDockGroupName(e.target.value)} disabled={previewLoading} />
                 </FormField>
                 <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
                   {editingDockId && <Button variant="outlined" onClick={() => { setEditingDockId(null); setDockName(''); setDockPath(''); setDockStrategy('{owner}/{repo}/{type}'); setDockGroupName(''); setUnsavedChanges(false); initialEditRef.current = null; }}>{t('cancel')}</Button>}
@@ -1350,7 +1351,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 <Box id="setting-db-path" sx={highlightedSetting === 'setting-db-path' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}}>
                 <FormField label={t('dataPath')}>
                   <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-                    <TextField size="small" value={settings.db_path || ''} onChange={e => setSettings({ ...settings, db_path: e.target.value })} placeholder={t('dataPathPlaceholder')} />
+                    <TextField size="small" fullWidth value={settings.db_path || ''} onChange={e => setSettings({ ...settings, db_path: e.target.value })} placeholder={t('dataPathPlaceholder')} />
                     <Button variant="outlined" onClick={() => setShowDataPathPicker(true)}>{t('browse')}</Button>
                     <Button variant="contained" onClick={handleDataPathSaveAndRestart} disabled={savingDataPath || restartCountdown !== null}>{savingDataPath ? t('saving') : t('saveAndRestart')}</Button>
                   </Box>
@@ -1374,13 +1375,13 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   </Select>
                 </FormField>
                 <FormField label={t('llmEndpoint')} helpText={t('llmEndpointHelp')}>
-                  <TextField size="small" placeholder="https://api.openai.com/v1" value={settings.llm_endpoint || ''} onChange={e => setSettings({ ...settings, llm_endpoint: e.target.value })} disabled />
+                  <TextField size="small" fullWidth placeholder="https://api.openai.com/v1" value={settings.llm_endpoint || ''} onChange={e => setSettings({ ...settings, llm_endpoint: e.target.value })} disabled />
                 </FormField>
                 <FormField label={t('llmModel')}>
-                  <TextField size="small" placeholder="gpt-4o" value={settings.llm_model || ''} onChange={e => setSettings({ ...settings, llm_model: e.target.value })} disabled />
+                  <TextField size="small" fullWidth placeholder="gpt-4o" value={settings.llm_model || ''} onChange={e => setSettings({ ...settings, llm_model: e.target.value })} disabled />
                 </FormField>
                 <FormField label={t('llmApiKey')} helpText={t('llmApiKeyHelp')}>
-                  <TextField size="small" type="password" placeholder={t('llmApiKeyPlaceholder')} value={settings.llm_api_key || ''} onChange={e => setSettings({ ...settings, llm_api_key: e.target.value })} disabled />
+                  <TextField size="small" fullWidth type="password" placeholder={t('llmApiKeyPlaceholder')} value={settings.llm_api_key || ''} onChange={e => setSettings({ ...settings, llm_api_key: e.target.value })} disabled />
                 </FormField>
               </Box>
             </Box>
@@ -1398,13 +1399,13 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   </Select>
                 </FormField>
                 <FormField label={t('logFilePath')}>
-                  <TextField size="small" placeholder="/var/log/repoharbor" value={settings.log_file_path || ''} onChange={e => setSettings({ ...settings, log_file_path: e.target.value })} />
+                  <TextField size="small" fullWidth placeholder="/var/log/repoharbor" value={settings.log_file_path || ''} onChange={e => setSettings({ ...settings, log_file_path: e.target.value })} />
                 </FormField>
                 <FormField label={t('logRotationSize')}>
-                  <TextField size="small" type="number" inputProps={{ min: 1, max: 1024 }} value={settings.log_rotation_size_mb ?? 10} onChange={e => setSettings({ ...settings, log_rotation_size_mb: Number(e.target.value) })} />
+                  <TextField size="small" type="number" sx={{ width: '120px' }} inputProps={{ min: 1, max: 1024 }} value={settings.log_rotation_size_mb ?? 10} onChange={e => setSettings({ ...settings, log_rotation_size_mb: Number(e.target.value) })} />
                 </FormField>
                 <FormField label={t('logRotationCount')}>
-                  <TextField size="small" type="number" inputProps={{ min: 1, max: 100 }} value={settings.log_rotation_count ?? 5} onChange={e => setSettings({ ...settings, log_rotation_count: Number(e.target.value) })} />
+                  <TextField size="small" type="number" sx={{ width: '120px' }} inputProps={{ min: 1, max: 100 }} value={settings.log_rotation_count ?? 5} onChange={e => setSettings({ ...settings, log_rotation_count: Number(e.target.value) })} />
                 </FormField>
               </Box>
             </Box>
@@ -1414,10 +1415,10 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               <Typography variant="h5" sx={{ mb: 2, color: 'text.secondary' }}>{t('webhookUrl')}</Typography>
               <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2, maxWidth: 600 }}>
                 <FormField label={t('webhookConfigured')}>
-                  <TextField size="small" placeholder={settings.webhook_configured ? 'https://••••••••' : 'https://example.com/webhook'} value={settings.webhook_url || ''} onChange={e => setSettings({ ...settings, webhook_url: e.target.value })} />
+                  <TextField size="small" fullWidth placeholder={settings.webhook_configured ? 'https://••••••••' : 'https://example.com/webhook'} value={settings.webhook_url || ''} onChange={e => setSettings({ ...settings, webhook_url: e.target.value })} />
                 </FormField>
                 <FormField label={t('webhookPayloadTemplate')}>
-                  <TextField size="small" placeholder='{"event_type":"{event_type}","timestamp":"{timestamp}","data":{data}}' value={settings.webhook_payload_template || ''} onChange={e => setSettings({ ...settings, webhook_payload_template: e.target.value })} />
+                  <TextField size="small" fullWidth placeholder='{"event_type":"{event_type}","timestamp":"{timestamp}","data":{data}}' value={settings.webhook_payload_template || ''} onChange={e => setSettings({ ...settings, webhook_payload_template: e.target.value })} />
                 </FormField>
               </Box>
             </Box>
@@ -1449,10 +1450,10 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   </Select>
                 </FormField>
                 <FormField label={t('dateFrom')}>
-                  <TextField size="small" type="date" value={logFilter.start_date || ''} onChange={e => setLogFilter({ ...logFilter, start_date: e.target.value || undefined })} />
+                  <TextField size="small" fullWidth type="date" value={logFilter.start_date || ''} onChange={e => setLogFilter({ ...logFilter, start_date: e.target.value || undefined })} />
                 </FormField>
                 <FormField label={t('dateTo')}>
-                  <TextField size="small" type="date" value={logFilter.end_date || ''} onChange={e => setLogFilter({ ...logFilter, end_date: e.target.value || undefined })} />
+                  <TextField size="small" fullWidth type="date" value={logFilter.end_date || ''} onChange={e => setLogFilter({ ...logFilter, end_date: e.target.value || undefined })} />
                 </FormField>
                 <FormField label={t('status')}>
                   <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
@@ -1508,10 +1509,10 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   </Select>
                 </FormField>
                 <FormField label={t('settingsMaxLogAge')}>
-                  <TextField size="small" type="number" value={settings.log_retention_days ?? 30} onChange={e => setSettings({ ...settings, log_retention_days: Number(e.target.value) })} />
+                  <TextField size="small" type="number" sx={{ width: '120px' }} value={settings.log_retention_days ?? 30} onChange={e => setSettings({ ...settings, log_retention_days: Number(e.target.value) })} />
                 </FormField>
                 <FormField label={t('settingsMaxTaskRecords')}>
-                  <TextField size="small" type="number" value={settings.log_retention_count ?? 1000} onChange={e => setSettings({ ...settings, log_retention_count: Number(e.target.value) })} />
+                  <TextField size="small" type="number" sx={{ width: '120px' }} value={settings.log_retention_count ?? 1000} onChange={e => setSettings({ ...settings, log_retention_count: Number(e.target.value) })} />
                 </FormField>
                 <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', mt: 1 }}>
                   <Button variant="contained" onClick={handleLogSettingsSave} disabled={savingLog}>{savingLog ? t('saving') : t('save')}</Button>
