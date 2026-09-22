@@ -250,9 +250,11 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       setSettingsError(false);
     }).catch((e) => {
       logger.error('settings: failed to load settings:', e);
+      setSettingsError(true);
       setRetryAction(() => async () => {
         const s = await api.getSettings();
         applySettings(s);
+        setSettingsError(false);
         setRetryAction(null);
       });
     });
@@ -738,21 +740,25 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
           if (prev === null) return null;
           if (prev <= 1) {
             clearInterval(timer);
+            restartTimerRef.current = null;
             const url = window.location.origin;
             const pollInterval = setInterval(async () => {
               try {
                 await fetch(`${url}/api/settings`);
                 clearInterval(pollInterval);
+                pollIntervalRef.current = null;
                 window.location.href = url;
               } catch {
                 // Still restarting
               }
             }, 1000);
+            pollIntervalRef.current = pollInterval;
             return 0;
           }
           return prev - 1;
         });
       }, 1000);
+      restartTimerRef.current = timer;
     } catch (err) {
       onToast({ message: `${err instanceof Error ? err.message : String(err)}`, type: 'error' });
     }
@@ -999,7 +1005,15 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   if (!settings && settingsError) return (
     <Box>
       <Alert severity="error" sx={{ mb: 2 }}
-        action={<Button color="inherit" variant="outlined" size="small" onClick={() => { setSettingsError(false); window.location.reload(); }}>{t('retry')}</Button>}>
+        action={<Button color="inherit" variant="outlined" size="small" onClick={async () => {
+          if (retryAction) {
+            await retryAction();
+            setRetryAction(null);
+          } else {
+            setSettingsError(false);
+            window.location.reload();
+          }
+        }}>{t('retry')}</Button>}>
         {t('dashboardError')}
       </Alert>
     </Box>
@@ -1010,18 +1024,6 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       <Skeleton variant="text" width={200} height={32} />
       <Skeleton variant="rectangular" width="100%" height={48} sx={{ mt: 2 }} />
       <Skeleton variant="rectangular" width="100%" height={300} sx={{ mt: 2, borderRadius: 1 }} />
-      <Snackbar open={!!retryAction} autoHideDuration={6000} onClose={() => setRetryAction(null)}>
-        <Alert severity="error" action={
-          <Button color="inherit" size="small" onClick={async () => {
-            await retryAction?.();
-            setRetryAction(null);
-          }}>
-            {t('retry')}
-          </Button>
-        }>
-          {t('networkError')}
-        </Alert>
-      </Snackbar>
     </Box>
   );
 
