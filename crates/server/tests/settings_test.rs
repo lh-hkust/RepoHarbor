@@ -333,6 +333,97 @@ async fn auto_start_db_failure_rolls_back_registry() {
 }
 
 #[tokio::test]
+async fn set_db_path_returns_restart_hint() {
+    let state = common::setup_test_state_with_data().await;
+    let app = routes::create_router(state);
+
+    let req = Request::builder()
+        .method("PUT")
+        .uri("/api/settings")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({"db_path": "/new/db/path"}).to_string(),
+        ))
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["status"].as_str().unwrap(), "ok");
+    assert_eq!(
+        json["requires_restart"].as_bool(),
+        Some(true),
+        "requires_restart must be true when db_path is modified"
+    );
+    assert!(
+        json["message"]
+            .as_str()
+            .unwrap()
+            .contains("Restart required"),
+        "message must mention restart requirement"
+    );
+}
+
+#[tokio::test]
+async fn set_db_path_does_not_migrate() {
+    let state = common::setup_test_state_with_data().await;
+    let app = routes::create_router(state);
+
+    let req = Request::builder()
+        .method("PUT")
+        .uri("/api/settings")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({"db_path": "/another/db/path"}).to_string(),
+        ))
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(
+        resp.status(),
+        StatusCode::OK,
+        "endpoint must succeed without migration errors"
+    );
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["status"].as_str().unwrap(), "ok");
+    assert!(
+        json.get("error").is_none(),
+        "no error field should be present"
+    );
+}
+
+#[tokio::test]
+async fn update_without_db_path_has_no_restart_hint() {
+    let state = common::setup_test_state_with_data().await;
+    let app = routes::create_router(state);
+
+    let req = Request::builder()
+        .method("PUT")
+        .uri("/api/settings")
+        .header("content-type", "application/json")
+        .body(Body::from(serde_json::json!({"theme": "dark"}).to_string()))
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["status"].as_str().unwrap(), "ok");
+    assert!(
+        json.get("requires_restart").is_none(),
+        "requires_restart should not be present when db_path is not modified"
+    );
+}
+
+#[tokio::test]
 async fn auto_start_registry_failure_no_db_write() {
     let mock_autostart = Arc::new(MockAutostartManager::new());
     mock_autostart.set_fail_enable(true);
