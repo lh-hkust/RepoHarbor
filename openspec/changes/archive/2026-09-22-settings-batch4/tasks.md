@@ -1,0 +1,154 @@
+## 1. 后端：配置架构修复（C13）
+
+- [ ] 1.1 在 `SettingsRepository` trait 中新增 `batch_set(items: &[(String, String)])` 方法，使用 SQLite 事务包裹批量写入，验证：`cargo test batch_set` 通过 <!-- comet-task:e6c3050a-8d9a-4cd1-bfad-d212c066817c -->
+- [ ] 1.2 修改 `PUT /api/settings` 路由，在接收多个设置项时调用 `batch_set()` 而非循环 `set()`，验证：`cargo test settings_api` 通过 <!-- comet-task:257915dc-3a29-4645-9204-26e6fdef8d2c -->
+- [ ] 1.3 from_map() 签名变更与调用方适配 <!-- comet-task:394bf6bb-ff5b-4d71-808f-f1267eaf074c -->
+  - Change `from_map(map) -> Self` to `from_map(map) -> Result<Self, SyncException>`
+  - Update all 11 calling sites to propagate errors with `?`
+  - Add field validation in `from_map()`: return Err on invalid values
+  - Remove non-existent `unwrap_or_else(|e| Settings::default())` pattern
+  - Files: `crates/core/src/settings/models.rs`, all 11 call sites
+- [ ] 1.4 在 `ConfigSettings` 结构体中补全缺失字段：`log_level`、`log_file_path`、`log_rotation_size_mb`、`log_rotation_count`、`webhook_url`、`webhook_payload_template`；更新 `config_to_settings()` 映射所有新字段（SHALL NOT 硬编码 `None`）；更新 `export_config()` 包含新字段；重构 `do_import()` 支持增量导入，验证：`cargo build` 无编译错误 <!-- comet-task:2eea1666-f055-4a21-a092-60ac6aecf237 -->
+- [ ] 1.5 新增 `ALLOWED_LOG_LEVELS` 常量（`["trace", "debug", "info", "warn", "error"]`），在 `from_map()` 和 `PUT /api/settings` 中验证 `log_level` 值，验证：`cargo test log_level_validation` 通过 <!-- comet-task:390a61d0-0385-4615-82af-65600c0a103f -->
+- [ ] 1.6 auto_start 读取逻辑与写入顺序修正 <!-- comet-task:4e486080-0047-42b2-983d-50427c8a5edf -->
+  - 查询状态时读取 OS 注册表而非数据库，数据库仅作缓存
+  - Write registry/plist FIRST, then DB
+  - If DB write fails, rollback registry change (compensating action)
+  - If registry write fails, return error without touching DB
+  - Files: `crates/core/src/platform/`, `crates/core/src/settings/`
+- [ ] 1.7 修改 `db_path` 设置行为：标记为 Tier 3 需重启生效，保存时仅写入设置表并提示用户重启，SHALL NOT 在运行时执行迁移，验证：`cargo test db_path` 通过 <!-- comet-task:2e9d217f-7c11-483d-96f1-e031e2f4262a -->
+- [ ] 1.8 在配置导入完成后检查并清理孤立同步项（sync_items 存在但 destinations 无对应记录），增量导入时仅清理被导入组相关孤儿，验证：`cargo test orphan_cleanup` 通过 <!-- comet-task:b3430152-eef4-4f58-9c58-67e3626a19e9 -->
+- [ ] 1.9 导入 API 新增 `merge_mode` 参数（`full`/`incremental`），重构 `do_import()` 从全量 wipe-and-replace 改为按组选择性写入，增量模式保留未导入组的现有数据，验证：`cargo test incremental_import` 通过 <!-- comet-task:d02f296c-cdef-4b40-ab93-4b0afa496256 -->
+- [ ] 1.10 修改设置更新 API，遇到无效值时返回 HTTP 400 错误（包含字段名和错误原因），而非静默回退，验证：`cargo test settings_error_propagation` 通过 <!-- comet-task:74478aae-1116-474e-8dd1-39004743652a -->
+- [ ] 1.11 在端口检查与绑定之间加锁，防止 TOCTOU 竞态，验证：`cargo test toctou` 通过 <!-- comet-task:aa69576a-1c8f-4913-9719-1012aafa8a96 -->
+- [ ] 1.12 清理配置模块死代码（unreachable code、unused functions、dead imports），验证：`cargo clippy -- -D warnings` 无 dead_code 警告 <!-- comet-task:e9ecddac-a862-47ff-bc4c-73e6d214b3e5 -->
+- [ ] 1.16 PERSIST-001: 导入配置后刷新内存缓存 <!-- comet-task:2828277f-3c3a-45a3-8b58-e3f672889379 -->
+  - After `import_config()` succeeds, call `settings_store.write().await` to update `Arc<RwLock<Settings>>`
+  - Add integration test: import config → GET /api/settings returns new values
+  - Files: `crates/core/src/settings/store.rs`, `crates/server/src/routes/config.rs`
+- [ ] 1.17 PERSIST-010/ERR-014: 数据库迁移失败降级处理 <!-- comet-task:99cff0be-a6db-40b8-8fa0-ec157ee2a751 -->
+  - On migration failure, fall back to `Settings::default()` instead of panic/restart loop
+  - Log error with `tracing::error!` and continue with defaults
+  - Add test: simulate migration failure → app starts with defaults
+  - Files: `crates/core/src/db/repository/config.rs`, `crates/server/src/main.rs`
+- [ ] 1.18 ERR-007: 导入错误消息用户友好化 <!-- comet-task:492aab0a-428b-441a-b3fa-92c61949be9c -->
+  - Map database errors to user-friendly messages
+  - Map format errors to "配置文件格式不正确"
+  - Map permission errors to "没有写入权限"
+  - Keep detailed errors in server logs only
+  - Files: `crates/server/src/routes/config.rs`, `crates/core/src/settings/errors.rs`
+- [ ] 1.19 CFG-011: gitlab_instances 移至环境变量 <!-- comet-task:bac2abaf-ea50-4b77-988e-6245a595e4ff -->
+  - Move `gitlab_instances` from Settings DB to env var `REPOHARBOR_GITLAB_INSTANCES` (JSON array)
+  - Read at startup, default to empty array if not set
+  - Remove from Settings UI
+  - Files: `crates/core/src/settings/models.rs`, `crates/server/src/main.rs`
+- [ ] 1.20 import_config() 事务保护 <!-- comet-task:bde14fbf-a5f9-4e61-9ea9-895f1bef7162 -->
+  - Wrap import in `db.transaction::<_, _, _>(|txn| { ... }).await`
+  - All field writes within transaction
+  - Auto-rollback on failure
+  - Refresh in-memory cache after successful commit (PERSIST-001)
+  - Files: `crates/core/src/db/repository/config.rs`
+
+## 2. 后端：导出增强（F15）
+
+- [ ] 2.1 在 `Cargo.toml` 中添加 `toml = "0.8"` 依赖，验证：`cargo build` 成功 <!-- comet-task:08945d5c-7b13-4e36-9471-e9863b7cb3fe -->
+- [ ] 2.2 导出 API 新增 `format` 参数（`json`/`toml`），TOML 格式使用嵌套表结构，验证：`cargo test toml_export` 通过 <!-- comet-task:28917c86-5e57-420b-92ae-074ad37dc6f7 -->
+- [ ] 2.3 导出 API 新增 `include_groups` 参数，支持选择性导出（general/sync/advanced/log/webhook），验证：`cargo test selective_export` 通过 <!-- comet-task:b01d8ab9-b409-45ff-9917-00565d41677d -->
+- [ ] 2.4 补全导出字段，确保导出包含所有 ConfigSettings 字段（与 1.4 联动），验证：导出 JSON 包含所有字段 <!-- comet-task:0fc2c3af-c791-406b-b761-b5de2b1b50d1 -->
+- [ ] 2.5 新增 `validate_webhook_url()` 函数，拒绝内网私有 IP（IPv4: 10/172.16/192.168/127/0.0.0.0；IPv6: fc00::/7/fe80::/10/::1/::）、localhost 和 DNS rebinding 的 Webhook URL，验证：`cargo test webhook_validation` 通过 <!-- comet-task:958dbfce-a61f-4cab-a9e6-49cd03ab5ef3 -->
+- [ ] 2.6 导出响应设置 `Content-Disposition: attachment` 头和默认文件名 `repoharbor-config-{date}.{ext}`，验证：`cargo test export_headers` 通过 <!-- comet-task:37022daf-471a-4782-bf04-59395d2f10b6 -->
+- [ ] 2.7 导入时自动检测文件格式（JSON/TOML），验证：`cargo test import_format_detection` 通过 <!-- comet-task:a5d60d4c-06ae-4418-80fc-e3ec7cabacb1 -->
+
+## 3. 前端：视觉一致性打磨（C11）
+
+- [ ] 3.1 统一设置界面间距为 8px 网格（允许 4px 微调），将硬编码像素值替换为 `theme.spacing()`，验证：`npm run build` 成功且无硬编码间距 <!-- comet-task:86b8df16-ca15-47d0-8b9e-f013cb75ac3f -->
+- [ ] 3.2 为每个设置 Tab 页面（general/sync/advanced/log）添加 Card 包裹作为顶层容器，Tab 内子区域使用 Box+Divider 分隔（SHALL NOT 嵌套 Card），验证：`npm test` 通过且视觉检查有 Card 容器 <!-- comet-task:a5e7d696-6b46-4a74-b432-ff9a48b7a4e8 -->
+- [ ] 3.3 统一标题级别：分区标题用 `h5`，子区域用 `subtitle2`，验证：`npm run build` 成功 <!-- comet-task:13058fb4-4393-4584-9663-3d5b4750a6b1 -->
+- [ ] 3.4 为 Tab 栏每个 Tab 添加 Outlined 风格图标（20px 尺寸），验证：`npm test` 通过 <!-- comet-task:c91bd33c-b209-47fb-9a86-029b9fe4f6ba -->
+- [ ] 3.5 危险区使用 `Alert severity="error"` 作为视觉容器，验证：`npm test` 通过 <!-- comet-task:8ae08d3e-7d1f-47c4-9998-fe9c23e8294e -->
+- [ ] 3.6 统一 Switch 组件尺寸，验证：`npm run build` 成功 <!-- comet-task:445f1316-c72f-402f-b9d3-2c389581fbb5 -->
+- [ ] 3.7 命名策略预览使用显式 `monospace` 字体族，验证：`npm run build` 成功 <!-- comet-task:0b9e45f9-fe9d-40fe-8515-64b9ec0d8038 -->
+- [ ] 3.8 添加响应式断点（xs/sm/md），小屏幕单列布局，验证：`npm run build` 成功 <!-- comet-task:0273891b-70a7-4598-82f4-fbd542608892 -->
+- [ ] 3.9 移除 `ConfigContext.tsx` 中所有 `!important` 声明（约 13 处），通过 MUI `createTheme()` 的 `components.styleOverrides` 覆盖默认样式，或使用 `sx` prop 嵌套选择器，验证：`npm run build` 成功且无 `!important` <!-- comet-task:4a2c82bf-b2d6-47ff-9053-58e89e9f9023 -->
+- [ ] 3.10 统一表单控件宽度（文本输入 100%，数字输入 120px），搜索框豁免为 400px，验证：`npm run build` 成功 <!-- comet-task:5413ae86-cfd0-4e93-963b-b91ff8b84cc6 -->
+- [ ] 3.11 平台配额卡片添加视觉边框，验证：`npm run build` 成功 <!-- comet-task:ea289e68-ee39-4b2e-b6cf-003ad3938174 -->
+- [ ] 3.12 移除设置界面所有硬编码英文字符串，替换为 i18n 翻译键，验证：`npm run build` 成功且 `i18n.ts` 包含对应翻译 <!-- comet-task:d4b3bb78-5da7-4c64-99b3-b7e61574a8e8 -->
+- [ ] 3.13 空状态统一使用 `EmptyState` 组件（已有部分实现需统一），验证：`npm test` 通过 <!-- comet-task:280e99a6-572c-43da-90dd-6badbb66e26b -->
+- [ ] 3.14 统一 `maxWidth` 值为 600px（表单）或 800px（面板），搜索框豁免为 400px，验证：`npm run build` 成功 <!-- comet-task:15975cf0-9a4a-44a6-9ed3-3a3d77d2dd47 -->
+- [ ] 3.15 将主题颜色选择器从原生 `<input type="color">` 升级为 MUI 组件，支持手动输入十六进制值，验证：`npm run build` 成功 <!-- comet-task:77f6a27e-dd8f-4716-9af5-4afe5566e136 -->
+- [ ] 3.16 统一浏览按钮标签和图标（`Browse`/`浏览` + Folder Outlined 图标），验证：`npm run build` 成功 <!-- comet-task:cf77f449-1be5-437b-aad8-82cca6b50d54 -->
+- [ ] 3.17 令牌验证按钮统一定位在令牌输入框右侧，验证后显示结果反馈，验证：`npm run build` 成功 <!-- comet-task:7014a1a7-1a45-4c83-934e-7666dffd4398 -->
+
+## 4. 前端：效率增强（C12）
+
+- [ ] 4.1 添加键盘快捷键：Enter 仅在单行文本框触发保存（多行文本框不触发）、Esc 恢复当前焦点字段、Ctrl+S 拦截并保存，验证：`npm test keyboard_shortcuts` 通过 <!-- comet-task:588d4b9a-a4a3-4c26-bc0e-dfd6c60823da -->
+- [ ] 4.2 为所有缺失字段补全 `helpText` 帮助文本（cache_ttl_days、pause_timeout_hours、listen_port、db_path、log_level、log_file_path、log_rotation_*、webhook_url、webhook_payload_template），验证：`npm run build` 成功且帮助文本可见 <!-- comet-task:ba0dfec2-1e31-4b62-be4d-7c470f1eca68 -->
+- [ ] 4.3 设置加载状态使用 MUI `Skeleton` 组件替代 `CircularProgress`，最小显示时间 300ms 避免闪烁，验证：`npm test skeleton_loading` 通过 <!-- comet-task:15661724-6d2c-4477-9f40-0a7ae1b75db7 -->
+- [ ] 4.4 设置页渡口列表添加复制按钮，验证：`npm test` 通过 <!-- comet-task:763c0cc2-4668-4138-b082-411c6066df6c -->
+- [ ] 4.5 在 sync/advanced/log 分区添加"恢复默认值"按钮，需用户确认后执行，验证：`npm test reset_defaults` 通过 <!-- comet-task:bb0afc06-ff30-4106-929a-ab7eea2c0b92 -->
+- [ ] 4.6 拖拽排序实现 <!-- comet-task:47bac2e9-99d3-40da-9cfb-ca3c5d254280 -->
+  - Install `@dnd-kit/sortable` AND `@dnd-kit/core` (peer dependency)
+  - Add DragHandle, sortable list, optimistic update + failure rollback
+  - Single-item list (≤1) hides drag handle
+  - Component unmount during drag: cancel API via AbortController
+  - Files: `frontend/package.json`, `frontend/src/components/SettingsView.tsx`
+- [ ] 4.7 使用 `@dnd-kit/sortable` 实现渡口列表拖拽排序（带可见拖拽手柄），排序持久化到数据库，验证：`npm test drag_sort` 通过 <!-- comet-task:7be1eaa3-4002-4f46-a86f-768a9b3a6a49 -->
+- [ ] 4.8 平台开关批量管理功能，验证：`npm test` 通过 <!-- comet-task:156da873-77bb-4396-aeb4-729608a8a7a1 -->
+- [ ] 4.9 重启倒计时添加进度指示器（LinearProgress 或 CircularProgress，显示剩余秒数），验证：`npm run build` 成功 <!-- comet-task:ca51e48a-a253-4266-8c97-5a90cd1a1fc9 -->
+- [ ] 4.11 FBR-006: 导入/导出加载状态 <!-- comet-task:3a2479f7-b290-4e3d-809c-0d7f5fe20472 -->
+  - Show spinner on import/export buttons during operation
+  - Disable all Settings page interactions during import/export
+  - Use `useState` for `isImporting` / `isExporting`
+  - Files: `frontend/src/components/SettingsView.tsx`
+- [ ] 4.12 PERSIST-008: 批量保存后刷新前端状态 <!-- comet-task:8eeb482e-97c6-47af-b416-ad094edc8466 -->
+  - After `batch_set()` succeeds, call `GET /api/settings` to fetch latest server state
+  - Update frontend state with server response, not just submitted form data
+  - Use `useEffect` after successful save to trigger fetch
+  - Files: `frontend/src/components/SettingsView.tsx`
+- [ ] 4.13 非保存类前端异常处理 <!-- comet-task:28ebfa9f-1fcd-487c-bac0-88e2a788c84a -->
+  - Add React Error Boundary around Settings page
+  - Catch render errors from color picker, drag-drop, skeleton, etc.
+  - Display fallback UI with error message and "重试" button
+  - Files: `frontend/src/components/SettingsView.tsx`, `frontend/src/components/ErrorBoundary.tsx`
+- [ ] 4.14 ERR-009: 网络错误可重试提示 <!-- comet-task:567922d0-39d0-4c7e-9bc4-f8cb4202d41b -->
+  - On API network error, show SnackBar with "重试" button
+  - Retry the failed operation
+  - Files: `frontend/src/components/SettingsView.tsx`
+
+## 5. 集成测试与验证
+
+- [ ] 5.1 运行 `cargo fmt --check && cargo clippy -- -D warnings`，验证：无格式和 lint 错误 <!-- comet-task:80201c60-489d-4e23-89a0-013860e5c90d -->
+- [ ] 5.2 运行 `cargo test`，验证：全部 Rust 测试通过 <!-- comet-task:776b6a01-14dd-4d9d-a263-d9cfedf87a03 -->
+- [ ] 5.3 运行 `cd frontend && npm run build`，验证：前端构建成功 <!-- comet-task:810452a3-f8fb-400d-9eb1-6a7f79eadc70 -->
+- [ ] 5.4 运行 `cd frontend && npm test`，验证：全部前端测试通过 <!-- comet-task:567633bb-72c0-409d-98f7-d648bbd09cb1 -->
+- [ ] 5.5 验证导出导入往返一致性：导出 JSON → 导入 → 比较设置值，验证：值一致 <!-- comet-task:7cf1cb00-529c-4e0f-a455-f15f22f93fd5 -->
+- [ ] 5.6 前端单元测试补充 <!-- comet-task:fc3094ce-d4be-4fb8-b7e7-98f508c6d614 -->
+  - Keyboard shortcut: single-line Enter submit, multi-line Ctrl+Enter, Esc cancel
+  - Drag-drop: optimistic update, failure rollback, single-item hide
+  - Color picker: hex validation, invalid value error
+  - Skeleton: 300ms min display, error transition
+  - Responsive: narrow/wide screen layout
+  - Files: `frontend/src/__tests__/SettingsView.test.tsx`
+- [ ] 5.7 后端单元测试补充 <!-- comet-task:4f59e791-29b2-4613-a257-73b5e4f423ae -->
+  - `from_map()` signature change: error propagation for all 11 call sites
+  - `batch_set()` transaction: rollback on per-item failure
+  - `import_config()` transaction: atomicity verification
+  - SSRF: 0.0.0.0, IPv6, DNS rebinding, empty webhook_url
+  - `auto_start` write order: registry-first, DB-rollback
+  - Files: `crates/core/src/settings/`, `crates/server/src/routes/`
+- [ ] 5.8 Round 2 P1 验证 <!-- comet-task:67302851-2b96-4a8e-a626-9d192250978e -->
+  - FBR-003: Verify skeleton shows on first load (already in Task 4.x, verify)
+  - FBR-004: Verify SnackBar shows on save success (already in Task 4.x, verify)
+  - FBR-005: Verify SnackBar shows on save failure (already in Task 4.x, verify)
+  - FBR-006: Import/export loading state (Task 4.11)
+  - ERR-007: Import error messages (Task 1.18)
+  - ERR-009: Network error retry prompt (Task 4.14)
+  - PERSIST-001: Cache refresh after import (Task 1.16)
+  - PERSIST-008: Frontend refresh after save (Task 4.12)
+  - PERSIST-010: Migration failure degradation (Task 1.17)
+  - CFG-011: gitlab_instances to env (Task 1.19)
+  - TOCTOU: Not applicable to current code (document in design)
+- [ ] 5.9 验证 TOML 导出导入往返：导出 TOML → 导入 → 比较设置值，验证：值一致 <!-- comet-task:af40f141-f5b7-45d0-9a92-7b4162ce4494 -->
+- [ ] 5.10 验证选择性导出：指定 `include_groups=general` 导出，验证：仅包含 general 组设置 <!-- comet-task:0febe44d-a750-4dbb-8b55-35b2608d6ebe -->
+- [ ] 5.11 验证批量设置事务：提交多个设置项其中一个无效，验证：全部回滚无部分写入 <!-- comet-task:938b780a-2240-4b8b-a8ef-d6f2755d1499 -->
+- [ ] 5.12 验证 SSRF 防护：测试 0.0.0.0、IPv6 私有地址、DNS rebinding 场景，验证：全部拒绝 <!-- comet-task:0782c6f8-6245-4a02-9b90-c697fb51f324 -->
