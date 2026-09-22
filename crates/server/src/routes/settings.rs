@@ -676,7 +676,7 @@ mod tests {
     #[test]
     fn test_webhook_configured_false_when_no_url() {
         let s = Settings::default();
-        assert!(!s.webhook_url.is_some());
+        assert!(s.webhook_url.is_none());
         let resp = SettingsResponse {
             webhook_configured: s.webhook_url.is_some(),
             ..default_response_fields()

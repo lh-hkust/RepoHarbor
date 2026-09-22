@@ -326,6 +326,347 @@ async fn cleanup_orphan_sync_items<C: ConnectionTrait>(conn: &C) -> Result<(), D
     Ok(())
 }
 
+#[async_trait]
+impl ConfigRepository for ConfigRepo {
+    async fn export_config(&self) -> Result<Config, DbError> {
+        let roots = root_directory::Entity::find()
+            .order_by_asc(root_directory::Column::Path)
+            .all(&self.db)
+            .await?;
+        let all_folder_groups = folder_group::Entity::find().all(&self.db).await?;
+        let all_settings = setting::Entity::find().all(&self.db).await?;
+        let settings_map: HashMap<String, String> =
+            all_settings.into_iter().map(|s| (s.key, s.value)).collect();
+        let items = sync_item::Entity::find()
+            .order_by_desc(sync_item::Column::CreatedAt)
+            .all(&self.db)
+            .await?;
+        let all_dests = destination::Entity::find().all(&self.db).await?;
+        let dests_by_item: HashMap<String, Vec<destination::Model>> =
+            all_dests.into_iter().fold(HashMap::new(), |mut acc, d| {
+                acc.entry(d.item_id.clone()).or_default().push(d);
+                acc
+            });
+        let all_repos = git_repository::Entity::find().all(&self.db).await?;
+        let repo_urls: HashMap<String, String> =
+            all_repos.into_iter().map(|r| (r.id, r.url)).collect();
+
+        let root_dirs: Vec<ConfigRootDirectory> = roots
+            .iter()
+            .map(|r| ConfigRootDirectory {
+                id: r.id.clone(),
+                path: r.path.clone(),
+            })
+            .collect();
+        let folder_groups: Vec<ConfigFolderGroup> = all_folder_groups
+            .iter()
+            .map(|fg| ConfigFolderGroup {
+                root_id: fg.root_id.clone(),
+                path: fg.path.clone(),
+            })
+            .collect();
+
+        let mut config_items = Vec::new();
+        for item in &items {
+            let repo_id = item.repo_id.clone().unwrap_or_default();
+            let repo_url = repo_urls.get(&repo_id).cloned().unwrap_or_default();
+            if repo_url.is_empty() {
+                continue;
+            }
+            let dests = dests_by_item.get(&item.id).cloned().unwrap_or_default();
+            let config_dests: Vec<ConfigDestination> = dests
+                .iter()
+                .map(|d| ConfigDestination {
+                    root_id: d.root_id.clone(),
+                    folder_group: d.folder_group.clone(),
+                    destination_name: d.destination_name.clone(),
+                    mode: d.mode.clone(),
+                })
+                .collect();
+            let exclude_patterns: Vec<String> =
+                serde_json::from_str(&item.exclude_patterns).unwrap_or_default();
+            let release_filter = item
+                .release_filter
+                .as_ref()
+                .filter(|s| !s.is_empty())
+                .and_then(|s| match serde_json::from_str(s) {
+                    Ok(val) => Some(val),
+                    Err(e) => {
+                        tracing::warn!(
+                            error = %e,
+                            raw_value = %s,
+                            "db: failed to deserialize release_filter"
+                        );
+                        None
+                    }
+                });
+            config_items.push(ConfigItem {
+                source_url: repo_url.clone(),
+                repo_url,
+                branch: if item.item_type == "release" {
+                    String::new()
+                } else {
+                    item.branch.clone()
+                },
+                source_path: if item.item_type == "release" {
+                    String::new()
+                } else {
+                    item.source_path.clone()
+                },
+                item_type: item.item_type.clone(),
+                mirror: item.mirror,
+                proxy: item.proxy.clone(),
+                exclude_patterns,
+                release_filter,
+                destinations: config_dests,
+                schedule: None,
+            });
+        }
+
+        let cache_ttl = settings_map
+            .get("cache_ttl_days")
+            .and_then(|v| match v.parse() {
+                Ok(val) => Some(val),
+                Err(e) => {
+                    tracing::warn!(
+                        error = %e,
+                        raw_value = %v,
+                        "db: failed to parse cache_ttl_days setting"
+                    );
+                    None
+                }
+            })
+            .unwrap_or(7);
+        let pause_timeout = settings_map
+            .get("pause_timeout_hours")
+            .and_then(|v| match v.parse() {
+                Ok(val) => Some(val),
+                Err(e) => {
+                    tracing::warn!(
+                        error = %e,
+                        raw_value = %v,
+                        "db: failed to parse pause_timeout_hours setting"
+                    );
+                    None
+                }
+            })
+            .unwrap_or(24);
+
+        let default_proxy_raw = settings_map.get("default_proxy").cloned();
+        let default_proxy_masked = default_proxy_raw.as_ref().map(|p| redact_credentials(p));
+
+        let raw_api_key = settings_map.get("llm_api_key").cloned();
+        let masked_api_key = raw_api_key.as_deref().map(Self::mask_api_key);
+
+        Ok(Config {
+            schema_version: 4,
+            settings: ConfigSettings {
+                default_proxy: default_proxy_masked,
+                cache_ttl_days: cache_ttl,
+                db_path: settings_map.get("db_path").cloned(),
+                pause_timeout_hours: pause_timeout,
+                git_path: settings_map.get("git_path").cloned(),
+                theme: settings_map.get("theme").cloned(),
+                language: settings_map.get("language").cloned(),
+                font_size: settings_map.get("font_size").cloned(),
+                log_retention_days: settings_map
+                    .get("log_retention_days")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(30),
+                log_retention_count: settings_map
+                    .get("log_retention_count")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(1000),
+                log_auto_cleanup_interval: settings_map
+                    .get("log_auto_cleanup_interval")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(300),
+                wizard_completed: settings_map.get("wizard_completed").cloned(),
+                listen_port: settings_map.get("listen_port").and_then(|v| v.parse().ok()),
+                auto_start: settings_map.get("auto_start").map(|v| v == "true"),
+                scheduled_checksum_action: settings_map.get("scheduled_checksum_action").cloned(),
+                api_quota_threshold: settings_map
+                    .get("api_quota_threshold")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(5),
+                disk_space_threshold_gb: settings_map
+                    .get("disk_space_threshold_gb")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(1),
+                default_landing_page: settings_map.get("default_landing_page").cloned(),
+                runtime_config_retention_days: settings_map
+                    .get("runtime_config_retention_days")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(14),
+                custom_primary_color: settings_map.get("custom_primary_color").cloned(),
+                custom_secondary_color: settings_map.get("custom_secondary_color").cloned(),
+                custom_background_color: settings_map.get("custom_background_color").cloned(),
+                max_concurrent_syncs: settings_map
+                    .get("max_concurrent_syncs")
+                    .and_then(|v| v.parse().ok()),
+                sync_timeout_minutes: settings_map
+                    .get("sync_timeout_minutes")
+                    .and_then(|v| v.parse().ok()),
+                max_retry_attempts: settings_map
+                    .get("max_retry_attempts")
+                    .and_then(|v| v.parse().ok()),
+                notif_sync_events: settings_map.get("notif_sync_events").map(|v| v == "true"),
+                notif_disk_warnings: settings_map.get("notif_disk_warnings").map(|v| v == "true"),
+                notif_auth_events: settings_map.get("notif_auth_events").map(|v| v == "true"),
+                notif_email_digest: settings_map.get("notif_email_digest").map(|v| v == "true"),
+                scheduler_interval_secs: settings_map
+                    .get("scheduler_interval_secs")
+                    .and_then(|v| v.parse().ok()),
+                log_level: settings_map.get("log_level").cloned(),
+                log_file_path: settings_map.get("log_file_path").cloned(),
+                log_rotation_size_mb: settings_map
+                    .get("log_rotation_size_mb")
+                    .and_then(|v| v.parse().ok()),
+                log_rotation_count: settings_map
+                    .get("log_rotation_count")
+                    .and_then(|v| v.parse().ok()),
+                webhook_url: settings_map.get("webhook_url").cloned(),
+                webhook_payload_template: settings_map.get("webhook_payload_template").cloned(),
+            },
+            root_directories: root_dirs,
+            folder_groups,
+            items: config_items,
+            llm: ConfigLlm {
+                api_key: masked_api_key,
+                model: settings_map.get("llm_model").cloned(),
+                endpoint: settings_map.get("llm_endpoint").cloned(),
+                api_format: settings_map.get("llm_api_format").cloned(),
+            },
+            exported_at: Some(chrono::Utc::now().to_rfc3339()),
+        })
+    }
+
+    async fn import_config(
+        &self,
+        config: &Config,
+        merge_mode: MergeMode,
+        presence: &GroupPresence,
+    ) -> Result<(), DbError> {
+        let _lock = self._import_lock.lock().await;
+
+        self.db
+            .execute_unprepared("BEGIN")
+            .await
+            .map_err(DbError::SeaOrm)?;
+
+        let result = Self::do_import(&self.db, config, merge_mode, presence).await;
+
+        match result {
+            Ok(()) => {
+                self.db
+                    .execute_unprepared("COMMIT")
+                    .await
+                    .map_err(DbError::SeaOrm)?;
+                Ok(())
+            }
+            Err(e) => {
+                let _ = self.db.execute_unprepared("ROLLBACK").await;
+                Err(e)
+            }
+        }
+    }
+
+    async fn import_config_in_transaction(
+        &self,
+        config: &Config,
+        merge_mode: MergeMode,
+        presence: &GroupPresence,
+        txn: &sea_orm::DatabaseTransaction,
+    ) -> Result<(), DbError> {
+        Self::do_import(txn, config, merge_mode, presence).await
+    }
+
+    async fn create_root_directory(&self, path: &str) -> Result<RootDirectory, DbError> {
+        let id = uuid::Uuid::new_v4().to_string();
+        let active = root_directory::ActiveModel {
+            id: Set(id.clone()),
+            path: Set(path.to_string()),
+            created_at: Set(chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string()),
+        };
+        root_directory::Entity::insert(active)
+            .exec(&self.db)
+            .await?;
+        Ok(RootDirectory {
+            id,
+            path: path.to_string(),
+        })
+    }
+
+    async fn delete_root_directory(&self, id: &str) -> Result<(), DbError> {
+        root_directory::Entity::delete_many()
+            .filter(root_directory::Column::Id.eq(id))
+            .exec(&self.db)
+            .await?;
+        Ok(())
+    }
+
+    async fn list_root_directories(&self) -> Result<Vec<RootDirectory>, DbError> {
+        let rows = root_directory::Entity::find()
+            .order_by_asc(root_directory::Column::Path)
+            .all(&self.db)
+            .await?;
+        Ok(rows
+            .into_iter()
+            .map(|m| RootDirectory {
+                id: m.id,
+                path: m.path,
+            })
+            .collect())
+    }
+
+    async fn get_root_directory(&self, id: &str) -> Result<Option<RootDirectory>, DbError> {
+        let row = root_directory::Entity::find()
+            .filter(root_directory::Column::Id.eq(id))
+            .one(&self.db)
+            .await?;
+        Ok(row.map(|m| RootDirectory {
+            id: m.id,
+            path: m.path,
+        }))
+    }
+
+    async fn create_folder_group(&self, root_id: &str, path: &str) -> Result<(), DbError> {
+        let id = uuid::Uuid::new_v4().to_string();
+        let active = folder_group::ActiveModel {
+            id: Set(id),
+            root_id: Set(root_id.to_string()),
+            path: Set(path.to_string()),
+            created_at: Set(chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string()),
+        };
+        folder_group::Entity::insert(active).exec(&self.db).await?;
+        Ok(())
+    }
+
+    async fn delete_folder_group(&self, root_id: &str, path: &str) -> Result<(), DbError> {
+        folder_group::Entity::delete_many()
+            .filter(folder_group::Column::RootId.eq(root_id))
+            .filter(folder_group::Column::Path.eq(path))
+            .exec(&self.db)
+            .await?;
+        Ok(())
+    }
+
+    async fn list_folder_groups_by_root(&self, root_id: &str) -> Result<Vec<FolderGroup>, DbError> {
+        let rows = folder_group::Entity::find()
+            .filter(folder_group::Column::RootId.eq(root_id))
+            .order_by_asc(folder_group::Column::Path)
+            .all(&self.db)
+            .await?;
+        Ok(rows
+            .into_iter()
+            .map(|m| FolderGroup {
+                root_id: m.root_id,
+                path: m.path,
+            })
+            .collect())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -666,346 +1007,5 @@ mod tests {
     #[test]
     fn import_default_merge_mode_is_full() {
         assert_eq!(MergeMode::default(), MergeMode::Full);
-    }
-}
-
-#[async_trait]
-impl ConfigRepository for ConfigRepo {
-    async fn export_config(&self) -> Result<Config, DbError> {
-        let roots = root_directory::Entity::find()
-            .order_by_asc(root_directory::Column::Path)
-            .all(&self.db)
-            .await?;
-        let all_folder_groups = folder_group::Entity::find().all(&self.db).await?;
-        let all_settings = setting::Entity::find().all(&self.db).await?;
-        let settings_map: HashMap<String, String> =
-            all_settings.into_iter().map(|s| (s.key, s.value)).collect();
-        let items = sync_item::Entity::find()
-            .order_by_desc(sync_item::Column::CreatedAt)
-            .all(&self.db)
-            .await?;
-        let all_dests = destination::Entity::find().all(&self.db).await?;
-        let dests_by_item: HashMap<String, Vec<destination::Model>> =
-            all_dests.into_iter().fold(HashMap::new(), |mut acc, d| {
-                acc.entry(d.item_id.clone()).or_default().push(d);
-                acc
-            });
-        let all_repos = git_repository::Entity::find().all(&self.db).await?;
-        let repo_urls: HashMap<String, String> =
-            all_repos.into_iter().map(|r| (r.id, r.url)).collect();
-
-        let root_dirs: Vec<ConfigRootDirectory> = roots
-            .iter()
-            .map(|r| ConfigRootDirectory {
-                id: r.id.clone(),
-                path: r.path.clone(),
-            })
-            .collect();
-        let folder_groups: Vec<ConfigFolderGroup> = all_folder_groups
-            .iter()
-            .map(|fg| ConfigFolderGroup {
-                root_id: fg.root_id.clone(),
-                path: fg.path.clone(),
-            })
-            .collect();
-
-        let mut config_items = Vec::new();
-        for item in &items {
-            let repo_id = item.repo_id.clone().unwrap_or_default();
-            let repo_url = repo_urls.get(&repo_id).cloned().unwrap_or_default();
-            if repo_url.is_empty() {
-                continue;
-            }
-            let dests = dests_by_item.get(&item.id).cloned().unwrap_or_default();
-            let config_dests: Vec<ConfigDestination> = dests
-                .iter()
-                .map(|d| ConfigDestination {
-                    root_id: d.root_id.clone(),
-                    folder_group: d.folder_group.clone(),
-                    destination_name: d.destination_name.clone(),
-                    mode: d.mode.clone(),
-                })
-                .collect();
-            let exclude_patterns: Vec<String> =
-                serde_json::from_str(&item.exclude_patterns).unwrap_or_default();
-            let release_filter = item
-                .release_filter
-                .as_ref()
-                .filter(|s| !s.is_empty())
-                .and_then(|s| match serde_json::from_str(s) {
-                    Ok(val) => Some(val),
-                    Err(e) => {
-                        tracing::warn!(
-                            error = %e,
-                            raw_value = %s,
-                            "db: failed to deserialize release_filter"
-                        );
-                        None
-                    }
-                });
-            config_items.push(ConfigItem {
-                source_url: repo_url.clone(),
-                repo_url,
-                branch: if item.item_type == "release" {
-                    String::new()
-                } else {
-                    item.branch.clone()
-                },
-                source_path: if item.item_type == "release" {
-                    String::new()
-                } else {
-                    item.source_path.clone()
-                },
-                item_type: item.item_type.clone(),
-                mirror: item.mirror,
-                proxy: item.proxy.clone(),
-                exclude_patterns,
-                release_filter,
-                destinations: config_dests,
-                schedule: None,
-            });
-        }
-
-        let cache_ttl = settings_map
-            .get("cache_ttl_days")
-            .and_then(|v| match v.parse() {
-                Ok(val) => Some(val),
-                Err(e) => {
-                    tracing::warn!(
-                        error = %e,
-                        raw_value = %v,
-                        "db: failed to parse cache_ttl_days setting"
-                    );
-                    None
-                }
-            })
-            .unwrap_or(7);
-        let pause_timeout = settings_map
-            .get("pause_timeout_hours")
-            .and_then(|v| match v.parse() {
-                Ok(val) => Some(val),
-                Err(e) => {
-                    tracing::warn!(
-                        error = %e,
-                        raw_value = %v,
-                        "db: failed to parse pause_timeout_hours setting"
-                    );
-                    None
-                }
-            })
-            .unwrap_or(24);
-
-        let default_proxy_raw = settings_map.get("default_proxy").cloned();
-        let default_proxy_masked = default_proxy_raw.as_ref().map(|p| redact_credentials(p));
-
-        let raw_api_key = settings_map.get("llm_api_key").cloned();
-        let masked_api_key = raw_api_key.as_deref().map(Self::mask_api_key);
-
-        Ok(Config {
-            schema_version: 4,
-            settings: ConfigSettings {
-                default_proxy: default_proxy_masked,
-                cache_ttl_days: cache_ttl,
-                db_path: settings_map.get("db_path").cloned(),
-                pause_timeout_hours: pause_timeout,
-                git_path: settings_map.get("git_path").cloned(),
-                theme: settings_map.get("theme").cloned(),
-                language: settings_map.get("language").cloned(),
-                font_size: settings_map.get("font_size").cloned(),
-                log_retention_days: settings_map
-                    .get("log_retention_days")
-                    .and_then(|v| v.parse().ok())
-                    .unwrap_or(30),
-                log_retention_count: settings_map
-                    .get("log_retention_count")
-                    .and_then(|v| v.parse().ok())
-                    .unwrap_or(1000),
-                log_auto_cleanup_interval: settings_map
-                    .get("log_auto_cleanup_interval")
-                    .and_then(|v| v.parse().ok())
-                    .unwrap_or(300),
-                wizard_completed: settings_map.get("wizard_completed").cloned(),
-                listen_port: settings_map.get("listen_port").and_then(|v| v.parse().ok()),
-                auto_start: settings_map.get("auto_start").map(|v| v == "true"),
-                scheduled_checksum_action: settings_map.get("scheduled_checksum_action").cloned(),
-                api_quota_threshold: settings_map
-                    .get("api_quota_threshold")
-                    .and_then(|v| v.parse().ok())
-                    .unwrap_or(5),
-                disk_space_threshold_gb: settings_map
-                    .get("disk_space_threshold_gb")
-                    .and_then(|v| v.parse().ok())
-                    .unwrap_or(1),
-                default_landing_page: settings_map.get("default_landing_page").cloned(),
-                runtime_config_retention_days: settings_map
-                    .get("runtime_config_retention_days")
-                    .and_then(|v| v.parse().ok())
-                    .unwrap_or(14),
-                custom_primary_color: settings_map.get("custom_primary_color").cloned(),
-                custom_secondary_color: settings_map.get("custom_secondary_color").cloned(),
-                custom_background_color: settings_map.get("custom_background_color").cloned(),
-                max_concurrent_syncs: settings_map
-                    .get("max_concurrent_syncs")
-                    .and_then(|v| v.parse().ok()),
-                sync_timeout_minutes: settings_map
-                    .get("sync_timeout_minutes")
-                    .and_then(|v| v.parse().ok()),
-                max_retry_attempts: settings_map
-                    .get("max_retry_attempts")
-                    .and_then(|v| v.parse().ok()),
-                notif_sync_events: settings_map.get("notif_sync_events").map(|v| v == "true"),
-                notif_disk_warnings: settings_map.get("notif_disk_warnings").map(|v| v == "true"),
-                notif_auth_events: settings_map.get("notif_auth_events").map(|v| v == "true"),
-                notif_email_digest: settings_map.get("notif_email_digest").map(|v| v == "true"),
-                scheduler_interval_secs: settings_map
-                    .get("scheduler_interval_secs")
-                    .and_then(|v| v.parse().ok()),
-                log_level: settings_map.get("log_level").cloned(),
-                log_file_path: settings_map.get("log_file_path").cloned(),
-                log_rotation_size_mb: settings_map
-                    .get("log_rotation_size_mb")
-                    .and_then(|v| v.parse().ok()),
-                log_rotation_count: settings_map
-                    .get("log_rotation_count")
-                    .and_then(|v| v.parse().ok()),
-                webhook_url: settings_map.get("webhook_url").cloned(),
-                webhook_payload_template: settings_map.get("webhook_payload_template").cloned(),
-            },
-            root_directories: root_dirs,
-            folder_groups,
-            items: config_items,
-            llm: ConfigLlm {
-                api_key: masked_api_key,
-                model: settings_map.get("llm_model").cloned(),
-                endpoint: settings_map.get("llm_endpoint").cloned(),
-                api_format: settings_map.get("llm_api_format").cloned(),
-            },
-            exported_at: Some(chrono::Utc::now().to_rfc3339()),
-        })
-    }
-
-    async fn import_config(
-        &self,
-        config: &Config,
-        merge_mode: MergeMode,
-        presence: &GroupPresence,
-    ) -> Result<(), DbError> {
-        let _lock = self._import_lock.lock().await;
-
-        self.db
-            .execute_unprepared("BEGIN")
-            .await
-            .map_err(DbError::SeaOrm)?;
-
-        let result = Self::do_import(&self.db, config, merge_mode, presence).await;
-
-        match result {
-            Ok(()) => {
-                self.db
-                    .execute_unprepared("COMMIT")
-                    .await
-                    .map_err(DbError::SeaOrm)?;
-                Ok(())
-            }
-            Err(e) => {
-                let _ = self.db.execute_unprepared("ROLLBACK").await;
-                Err(e)
-            }
-        }
-    }
-
-    async fn import_config_in_transaction(
-        &self,
-        config: &Config,
-        merge_mode: MergeMode,
-        presence: &GroupPresence,
-        txn: &sea_orm::DatabaseTransaction,
-    ) -> Result<(), DbError> {
-        Self::do_import(txn, config, merge_mode, presence).await
-    }
-
-    async fn create_root_directory(&self, path: &str) -> Result<RootDirectory, DbError> {
-        let id = uuid::Uuid::new_v4().to_string();
-        let active = root_directory::ActiveModel {
-            id: Set(id.clone()),
-            path: Set(path.to_string()),
-            created_at: Set(chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string()),
-        };
-        root_directory::Entity::insert(active)
-            .exec(&self.db)
-            .await?;
-        Ok(RootDirectory {
-            id,
-            path: path.to_string(),
-        })
-    }
-
-    async fn delete_root_directory(&self, id: &str) -> Result<(), DbError> {
-        root_directory::Entity::delete_many()
-            .filter(root_directory::Column::Id.eq(id))
-            .exec(&self.db)
-            .await?;
-        Ok(())
-    }
-
-    async fn list_root_directories(&self) -> Result<Vec<RootDirectory>, DbError> {
-        let rows = root_directory::Entity::find()
-            .order_by_asc(root_directory::Column::Path)
-            .all(&self.db)
-            .await?;
-        Ok(rows
-            .into_iter()
-            .map(|m| RootDirectory {
-                id: m.id,
-                path: m.path,
-            })
-            .collect())
-    }
-
-    async fn get_root_directory(&self, id: &str) -> Result<Option<RootDirectory>, DbError> {
-        let row = root_directory::Entity::find()
-            .filter(root_directory::Column::Id.eq(id))
-            .one(&self.db)
-            .await?;
-        Ok(row.map(|m| RootDirectory {
-            id: m.id,
-            path: m.path,
-        }))
-    }
-
-    async fn create_folder_group(&self, root_id: &str, path: &str) -> Result<(), DbError> {
-        let id = uuid::Uuid::new_v4().to_string();
-        let active = folder_group::ActiveModel {
-            id: Set(id),
-            root_id: Set(root_id.to_string()),
-            path: Set(path.to_string()),
-            created_at: Set(chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string()),
-        };
-        folder_group::Entity::insert(active).exec(&self.db).await?;
-        Ok(())
-    }
-
-    async fn delete_folder_group(&self, root_id: &str, path: &str) -> Result<(), DbError> {
-        folder_group::Entity::delete_many()
-            .filter(folder_group::Column::RootId.eq(root_id))
-            .filter(folder_group::Column::Path.eq(path))
-            .exec(&self.db)
-            .await?;
-        Ok(())
-    }
-
-    async fn list_folder_groups_by_root(&self, root_id: &str) -> Result<Vec<FolderGroup>, DbError> {
-        let rows = folder_group::Entity::find()
-            .filter(folder_group::Column::RootId.eq(root_id))
-            .order_by_asc(folder_group::Column::Path)
-            .all(&self.db)
-            .await?;
-        Ok(rows
-            .into_iter()
-            .map(|m| FolderGroup {
-                root_id: m.root_id,
-                path: m.path,
-            })
-            .collect())
     }
 }
