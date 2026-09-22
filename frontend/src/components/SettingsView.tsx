@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useParams, Navigate, useNavigate } from 'react-router-dom';
-import { Box, Typography, Select, MenuItem, TextField, Button, Switch, Tabs, Tab, Dialog, DialogContent, DialogTitle, DialogActions, Tooltip, Alert, IconButton, CircularProgress, Chip, Card, CardContent, Divider, useMediaQuery } from '@mui/material';
+import { Box, Typography, Select, MenuItem, TextField, Button, Switch, Tabs, Tab, Dialog, DialogContent, DialogTitle, DialogActions, Tooltip, Alert, CircularProgress, Chip, Card, CardContent, Divider, useMediaQuery } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import type { ReactNode } from 'react';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
@@ -1081,46 +1081,36 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                             <Typography variant="caption" color="text.secondary">{t('quotaUnknown')}</Typography>
                           </Box>
                         )}
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                          <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('platformToken')}</Typography>
-                          <TextField
-                            size="small"
-                            type="password"
-                            fullWidth
-                            placeholder={tokenStatuses[p.platform] ? '••••••••' : t('platformTokenHint').replace('{platform}', platformDisplayName(p.platform))}
-                            value={tokenInputs[p.platform] || ''}
-                            onChange={e => setTokenInputs({ ...tokenInputs, [p.platform]: e.target.value })}
-                          />
-                          <Button size="small" variant="contained" onClick={() => handleSaveToken(p.platform)} disabled={!tokenInputs[p.platform]}>{t('save')}</Button>
-                          {tokenStatuses[p.platform] && (
-                            <Button size="small" variant="contained" color="error" onClick={() => handleDeleteToken(p.platform)}>{t('delete')}</Button>
-                          )}
-                          <IconButton
-                            size="small"
-                            onClick={() => validateToken(p.platform)}
-                            disabled={!!tokenValidating[p.platform]}
-                            title={t('validateToken')}
-                          >
-                            {tokenValidating[p.platform] ? (
-                              <CircularProgress size={18} />
-                            ) : tokenValidationMessage[p.platform] ? (
-                              tokenStatuses[p.platform] ? (
-                                <CheckCircleIcon color="success" fontSize="small" />
-                              ) : (
-                                <ErrorIcon color="error" fontSize="small" />
-                              )
-                            ) : (
-                              <Typography variant="caption">{t('validateToken')}</Typography>
-                            )}
-                          </IconButton>
-                        </Box>
-                        {tokenValidationMessage[p.platform] && (
-                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 1 }}>
-                            <Typography variant="caption" color={tokenStatuses[p.platform] ? 'success.main' : 'error.main'}>
-                              {tokenValidationMessage[p.platform]}
-                            </Typography>
+                        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, mb: 1 }}>
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                            <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0 }}>{t('platformToken')}</Typography>
+                            <TextField
+                              size="small"
+                              type="password"
+                              fullWidth
+                              placeholder={tokenStatuses[p.platform] ? '••••••••' : t('platformTokenHint').replace('{platform}', platformDisplayName(p.platform))}
+                              value={tokenInputs[p.platform] || ''}
+                              onChange={e => setTokenInputs({ ...tokenInputs, [p.platform]: e.target.value })}
+                            />
+                            <Button size="small" variant="outlined" onClick={() => validateToken(p.platform)} disabled={!!tokenValidating[p.platform]}>
+                              {tokenValidating[p.platform] ? <CircularProgress size={18} /> : t('validateToken')}
+                            </Button>
                           </Box>
-                        )}
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                            <Button size="small" variant="contained" onClick={() => handleSaveToken(p.platform)} disabled={!tokenInputs[p.platform]}>{t('save')}</Button>
+                            {tokenStatuses[p.platform] && (
+                              <Button size="small" variant="contained" color="error" onClick={() => handleDeleteToken(p.platform)}>{t('delete')}</Button>
+                            )}
+                            {tokenValidationMessage[p.platform] && (
+                              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                                {tokenStatuses[p.platform] ? <CheckCircleIcon color="success" fontSize="small" /> : <ErrorIcon color="error" fontSize="small" />}
+                                <Typography variant="caption" color={tokenStatuses[p.platform] ? 'success.main' : 'error.main'}>
+                                  {tokenValidationMessage[p.platform]}
+                                </Typography>
+                              </Box>
+                            )}
+                          </Box>
+                        </Box>
                       </Box>
                     );
                   })}
