@@ -1524,15 +1524,17 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             <Divider sx={{ my: 2 }} />
             <Box>
               <Typography variant="h5" sx={{ mb: 2, color: 'error.main' }}>{t('factoryReset')}</Typography>
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600 }}>
-                <Typography variant="body2" color="text.secondary">{t('factoryResetWarning')}</Typography>
-                <Typography variant="caption" color="text.secondary">{t('factoryResetBackup')}</Typography>
-                <Box>
-                  <Button variant="contained" color="error" onClick={() => { setFactoryResetOpen(true); setFactoryResetStep(0); setFactoryResetInput(''); }}>
-                    {t('factoryReset')}
-                  </Button>
+              <Alert severity="warning" sx={{ '& .MuiAlert-message': { width: '100%' } }}>
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600 }}>
+                  <Typography variant="body2" color="text.secondary">{t('factoryResetWarning')}</Typography>
+                  <Typography variant="caption" color="text.secondary">{t('factoryResetBackup')}</Typography>
+                  <Box>
+                    <Button variant="contained" color="error" onClick={() => { setFactoryResetOpen(true); setFactoryResetStep(0); setFactoryResetInput(''); }}>
+                      {t('factoryReset')}
+                    </Button>
+                  </Box>
                 </Box>
-              </Box>
+              </Alert>
             </Box>
           </Box>
             </CardContent>
