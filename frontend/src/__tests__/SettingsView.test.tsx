@@ -20,8 +20,12 @@ function mockMatchMedia() {
   })));
 }
 
-const { mockSettings, mockDocks, mockTab } = vi.hoisted(() => ({
+const { mockSettings, mockDocks, mockTab, mockPlatforms } = vi.hoisted(() => ({
   mockTab: { value: 'general' },
+  mockPlatforms: [
+    { platform: 'github', enabled: true },
+    { platform: 'gitee', enabled: false },
+  ],
   mockSettings: {
     default_proxy: null,
     cache_ttl_days: 7,
@@ -56,9 +60,10 @@ vi.mock('../api', () => ({
   api: {
     getSettings: vi.fn().mockResolvedValue(mockSettings),
     updateSettings: vi.fn().mockResolvedValue({}),
-    getPlatforms: vi.fn().mockResolvedValue([]),
+    getPlatforms: vi.fn().mockResolvedValue(mockPlatforms),
     getPlatformQuota: vi.fn().mockResolvedValue({}),
     getPlatformToken: vi.fn().mockResolvedValue({ configured: false }),
+    setPlatformEnabled: vi.fn().mockResolvedValue({}),
     systemValidate: vi.fn().mockResolvedValue({ valid: true, exists: false, is_dir: false }),
     systemBrowse: vi.fn().mockResolvedValue([]),
     restartServer: vi.fn().mockResolvedValue({ status: 'ok' }),
@@ -310,5 +315,30 @@ describe('Dock list copy button', () => {
 
     const copyButtons = screen.getAllByText('copy');
     expect(copyButtons.length).toBe(2);
+  });
+});
+
+describe('Batch platform toggle', () => {
+  it('batch_toggle_platforms', async () => {
+    mockTab.value = 'sync';
+    const user = userEvent.setup();
+    const { api } = await import('../api');
+    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+    await waitFor(() => expect(screen.getByText('navSettings')).toBeInTheDocument());
+
+    await waitFor(() => {
+      expect(screen.getByText('GitHub')).toBeInTheDocument();
+      expect(screen.getByText('Gitee')).toBeInTheDocument();
+    });
+
+    await user.click(document.getElementById('batch-select-github') as HTMLInputElement);
+    await user.click(document.getElementById('batch-select-gitee') as HTMLInputElement);
+
+    await user.click(screen.getByText('batchDisable'));
+
+    await waitFor(() => {
+      expect(api.setPlatformEnabled).toHaveBeenCalledWith('github', false);
+      expect(api.setPlatformEnabled).toHaveBeenCalledWith('gitee', false);
+    });
   });
 });

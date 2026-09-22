@@ -480,6 +480,8 @@ export const translations = {
     platformTokenDeleted: 'Token removed',
     platformEnabled: 'Enabled',
     platformDisabled: 'Disabled',
+    batchEnable: 'Batch Enable',
+    batchDisable: 'Batch Disable',
     pathConflictDetected: 'Path Conflict Detected',
     pathConflictHint: 'Multiple repositories would resolve to the same local path. Please use a different naming strategy or dock.',
 
@@ -1654,6 +1656,8 @@ wizardNamingStrategy: 'Naming strategy',
     platformTokenDeleted: '令牌已删除',
     platformEnabled: '已启用',
     platformDisabled: '已禁用',
+    batchEnable: '批量启用',
+    batchDisable: '批量禁用',
     pathConflictDetected: '检测到路径冲突',
     pathConflictHint: '多个仓库将解析到相同的本地路径。请使用不同的命名策略或停靠。',
 
