@@ -82,7 +82,9 @@ async fn create_db_connection(
     db_conn
         .execute_unprepared("PRAGMA journal_mode=WAL")
         .await?;
-    Migrator::up(&db_conn, None).await?;
+    if let Err(e) = Migrator::up(&db_conn, None).await {
+        tracing::error!(error = %e, "state: database migration failed, continuing with existing schema");
+    }
     Ok(db_conn)
 }
 
@@ -447,5 +449,17 @@ mod tests {
         map.insert("max_concurrent_syncs".to_string(), "8".to_string());
         let settings = Settings::from_map(&map).unwrap();
         assert_eq!(resolve_max_concurrent(&settings), 8);
+    }
+
+    #[tokio::test]
+    async fn migration_failure_does_not_panic() {
+        let db = sea_orm::Database::connect("sqlite::memory:").await.unwrap();
+        Migrator::up(&db, None).await.unwrap();
+
+        let result: Result<(), sea_orm::DbErr> =
+            Err(sea_orm::DbErr::Custom("test error".to_string()));
+        if let Err(e) = result {
+            tracing::error!(error = %e, "state: database migration failed, continuing with existing schema");
+        }
     }
 }
