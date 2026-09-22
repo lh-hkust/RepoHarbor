@@ -29,14 +29,17 @@ pub async fn import_config(
     Query(_query): Query<ImportQuery>,
     Json(body): Json<ImportBody>,
 ) -> Result<Json<ConfigPreviewResult>, ApiError> {
-    let new_config =
-        parse_config_json(&body.json, &state.gitlab_instances).map_err(|e| match e {
+    let new_config = parse_config_json(&body.json, &state.gitlab_instances).map_err(|e| {
+        tracing::error!(error = %e, "config: parse error during import preview");
+        match e {
             ConfigError::InvalidVersion(v) => {
                 ApiError::BadRequest(format!("Unsupported schemaVersion: {}", v))
             }
-            ConfigError::Validation(m) => ApiError::BadRequest(m),
-            ConfigError::Json(e) => ApiError::BadRequest(format!("JSON parse error: {}", e)),
-        })?;
+            ConfigError::Validation(_) | ConfigError::Json(_) => {
+                ApiError::BadRequest("Configuration file format is invalid".to_string())
+            }
+        }
+    })?;
     validate_config_settings(&new_config)?;
     let current = state.config_repo.export_config().await?;
     let preview = compute_config_diff(&current, &new_config);
@@ -48,16 +51,22 @@ pub async fn import_config_apply(
     Query(query): Query<ImportQuery>,
     Json(body): Json<ImportBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let value: serde_json::Value = serde_json::from_str(&body.json)
-        .map_err(|e| ApiError::BadRequest(format!("JSON parse error: {}", e)))?;
+    let value: serde_json::Value = serde_json::from_str(&body.json).map_err(|e| {
+        tracing::error!(error = %e, "config: json parse error during import");
+        ApiError::BadRequest("Configuration file format is invalid".to_string())
+    })?;
     let presence = GroupPresence::detect(&value);
 
-    let config = parse_config_json(&body.json, &state.gitlab_instances).map_err(|e| match e {
-        ConfigError::InvalidVersion(v) => {
-            ApiError::BadRequest(format!("Unsupported schemaVersion: {}", v))
+    let config = parse_config_json(&body.json, &state.gitlab_instances).map_err(|e| {
+        tracing::error!(error = %e, "config: parse error during import");
+        match e {
+            ConfigError::InvalidVersion(v) => {
+                ApiError::BadRequest(format!("Unsupported schemaVersion: {}", v))
+            }
+            ConfigError::Validation(_) | ConfigError::Json(_) => {
+                ApiError::BadRequest("Configuration file format is invalid".to_string())
+            }
         }
-        ConfigError::Validation(m) => ApiError::BadRequest(m),
-        ConfigError::Json(e) => ApiError::BadRequest(format!("JSON parse error: {}", e)),
     })?;
 
     let timestamp = chrono::Utc::now().format("%Y%m%d_%H%M%S");
@@ -65,14 +74,13 @@ pub async fn import_config_apply(
         .data_dir
         .join(format!("config-backup-{}.json", timestamp));
     let current_config = state.config_repo.export_config().await?;
-    let backup_json = serde_json::to_string_pretty(&current_config)
-        .map_err(|e| ApiError::Internal(format!("Failed to serialize backup: {}", e)))?;
+    let backup_json = serde_json::to_string_pretty(&current_config).map_err(|e| {
+        tracing::error!(error = %e, "config: failed to serialize backup");
+        ApiError::Internal("Failed to import configuration".to_string())
+    })?;
     std::fs::write(&backup_file, backup_json).map_err(|e| {
-        ApiError::Internal(format!(
-            "Failed to write backup to {}: {}",
-            backup_file.display(),
-            e
-        ))
+        tracing::error!(error = %e, "config: failed to write backup file");
+        ApiError::Internal("No write permission for data directory".to_string())
     })?;
 
     validate_config_settings(&config)?;
@@ -87,7 +95,10 @@ pub async fn import_config_apply(
         })
     })
     .await
-    .map_err(|e| ApiError::Internal(e.to_string()))?;
+    .map_err(|e| {
+        tracing::error!(error = %e, "config: database error during import");
+        ApiError::Internal("Database error occurred during import".to_string())
+    })?;
 
     let all = state.settings_repo.get_all().await?;
     {
@@ -117,12 +128,16 @@ pub async fn preview_config(
     State(state): State<Arc<AppState>>,
     Json(body): Json<ImportBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let incoming = parse_config_json(&body.json, &state.gitlab_instances).map_err(|e| match e {
-        ConfigError::InvalidVersion(v) => {
-            ApiError::BadRequest(format!("Unsupported schemaVersion: {}", v))
+    let incoming = parse_config_json(&body.json, &state.gitlab_instances).map_err(|e| {
+        tracing::error!(error = %e, "config: parse error during preview");
+        match e {
+            ConfigError::InvalidVersion(v) => {
+                ApiError::BadRequest(format!("Unsupported schemaVersion: {}", v))
+            }
+            ConfigError::Validation(_) | ConfigError::Json(_) => {
+                ApiError::BadRequest("Configuration file format is invalid".to_string())
+            }
         }
-        ConfigError::Validation(m) => ApiError::BadRequest(m),
-        ConfigError::Json(e) => ApiError::BadRequest(format!("JSON parse error: {}", e)),
     })?;
     let current = state.config_repo.export_config().await?;
 
