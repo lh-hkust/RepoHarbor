@@ -5,6 +5,10 @@ import { useTheme } from '@mui/material/styles';
 import type { ReactNode } from 'react';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import ErrorIcon from '@mui/icons-material/Error';
+import TuneOutlined from '@mui/icons-material/TuneOutlined';
+import FolderOutlined from '@mui/icons-material/FolderOutlined';
+import SyncOutlined from '@mui/icons-material/SyncOutlined';
+import SettingsOutlined from '@mui/icons-material/SettingsOutlined';
 import { useConfig } from '../context/ConfigContext';
 import { useColorMode } from '../context/ColorModeContext';
 import type { FontSize } from '../theme/index';
@@ -921,10 +925,10 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             navigate(`/settings/${v}`);
           }
         }}>
-          <Tab value="general" label={t('settingsTabGeneral')} />
-          <Tab value="docks" label={t('settingsTabDocks')} />
-          <Tab value="sync" label={t('settingsTabSync')} />
-          <Tab value="advanced" label={t('settingsTabAdvanced')} />
+          <Tab value="general" label={t('settingsTabGeneral')} icon={<TuneOutlined sx={{ fontSize: 20 }} />} iconPosition="start" />
+          <Tab value="docks" label={t('settingsTabDocks')} icon={<FolderOutlined sx={{ fontSize: 20 }} />} iconPosition="start" />
+          <Tab value="sync" label={t('settingsTabSync')} icon={<SyncOutlined sx={{ fontSize: 20 }} />} iconPosition="start" />
+          <Tab value="advanced" label={t('settingsTabAdvanced')} icon={<SettingsOutlined sx={{ fontSize: 20 }} />} iconPosition="start" />
         </Tabs>
       </Box>
 
