@@ -1153,8 +1153,8 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 <FormField label={t('gitPath')} helpText={t('gitPathHint')}>
                   <TextField size="small" fullWidth placeholder={t('gitPathHint')} value={settings.git_path || ''} onChange={e => setSettings({ ...settings, git_path: e.target.value })} />
                 </FormField>
-                <FormField label={t('defaultProxy')} helpText="http://127.0.0.1:7890">
-                  <TextField size="small" fullWidth placeholder="http://127.0.0.1:7890" value={settings.default_proxy || ''} onChange={e => setSettings({ ...settings, default_proxy: e.target.value })} />
+                <FormField label={t('defaultProxy')} helpText={t('settingsHelpDefaultProxy')}>
+                  <TextField size="small" fullWidth placeholder={t('settingsPlaceholderDefaultProxy')} value={settings.default_proxy || ''} onChange={e => setSettings({ ...settings, default_proxy: e.target.value })} />
                 </FormField>
                 <FormField label={t('scheduledChecksumAction')} helpText={t('scheduledChecksumActionHint')}>
                   <Select size="small" value={settings.scheduled_checksum_action || 'skip_mismatched'} onChange={e => setSettings({ ...settings, scheduled_checksum_action: e.target.value })}>
@@ -1274,7 +1274,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 <FormField label={t('rootPath')}>
                   <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
                     <TextField size="small" fullWidth value={dockPath} onChange={e => setDockPath(e.target.value)} disabled={previewLoading} />
-                    <Button variant="outlined" onClick={() => setShowFolderPicker(true)}>...</Button>
+                    <Button variant="outlined" onClick={() => setShowFolderPicker(true)}>{t('browse')}</Button>
                   </Box>
                   {pathStatus === 'validating' && <Typography variant="caption" color="text.secondary">{t('pathValidating')}</Typography>}
                   {pathStatus === 'valid' && <Typography variant="caption" color="success.main">{t('pathAccessible')}</Typography>}
@@ -1284,7 +1284,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 </FormField>
                 <FormField label={t('namingStrategy')} helpText={t('namingStrategyHint')}>
                   <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-                    <TextField size="small" fullWidth value={dockStrategy} onChange={e => setDockStrategy(e.target.value)} placeholder="{owner}/{repo}/{type}" disabled={previewLoading} />
+                    <TextField size="small" fullWidth value={dockStrategy} onChange={e => setDockStrategy(e.target.value)} placeholder={t('settingsPlaceholderNamingStrategy')} disabled={previewLoading} />
                     {namingWarnings.length > 0 && namingWarnings.map(v => {
                       if (v === 'separator') return <Typography key={v} variant="caption" color="warning.main">{t('namingStrategySeparator')}</Typography>;
                       if (v === 'too_long') return <Typography key={v} variant="caption" color="error.main">{t('namingStrategyTooLong')}</Typography>;
@@ -1375,10 +1375,10 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   </Select>
                 </FormField>
                 <FormField label={t('llmEndpoint')} helpText={t('llmEndpointHelp')}>
-                  <TextField size="small" fullWidth placeholder="https://api.openai.com/v1" value={settings.llm_endpoint || ''} onChange={e => setSettings({ ...settings, llm_endpoint: e.target.value })} disabled />
+                  <TextField size="small" fullWidth placeholder={t('settingsPlaceholderLlmEndpoint')} value={settings.llm_endpoint || ''} onChange={e => setSettings({ ...settings, llm_endpoint: e.target.value })} disabled />
                 </FormField>
                 <FormField label={t('llmModel')}>
-                  <TextField size="small" fullWidth placeholder="gpt-4o" value={settings.llm_model || ''} onChange={e => setSettings({ ...settings, llm_model: e.target.value })} disabled />
+                  <TextField size="small" fullWidth placeholder={t('settingsPlaceholderLlmModel')} value={settings.llm_model || ''} onChange={e => setSettings({ ...settings, llm_model: e.target.value })} disabled />
                 </FormField>
                 <FormField label={t('llmApiKey')} helpText={t('llmApiKeyHelp')}>
                   <TextField size="small" fullWidth type="password" placeholder={t('llmApiKeyPlaceholder')} value={settings.llm_api_key || ''} onChange={e => setSettings({ ...settings, llm_api_key: e.target.value })} disabled />
@@ -1392,14 +1392,14 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2, maxWidth: 600 }}>
                 <FormField label={t('logLevel')}>
                   <Select size="small" value={settings.log_level || 'info'} onChange={e => setSettings({ ...settings, log_level: e.target.value })}>
-                    <MenuItem value="debug">Debug</MenuItem>
-                    <MenuItem value="info">Info</MenuItem>
-                    <MenuItem value="warn">Warn</MenuItem>
-                    <MenuItem value="error">Error</MenuItem>
+                    <MenuItem value="debug">{t('settingsLogLevelDebug')}</MenuItem>
+                    <MenuItem value="info">{t('settingsLogLevelInfo')}</MenuItem>
+                    <MenuItem value="warn">{t('settingsLogLevelWarn')}</MenuItem>
+                    <MenuItem value="error">{t('settingsLogLevelError')}</MenuItem>
                   </Select>
                 </FormField>
                 <FormField label={t('logFilePath')}>
-                  <TextField size="small" fullWidth placeholder="/var/log/repoharbor" value={settings.log_file_path || ''} onChange={e => setSettings({ ...settings, log_file_path: e.target.value })} />
+                  <TextField size="small" fullWidth placeholder={t('settingsPlaceholderLogFilePath')} value={settings.log_file_path || ''} onChange={e => setSettings({ ...settings, log_file_path: e.target.value })} />
                 </FormField>
                 <FormField label={t('logRotationSize')}>
                   <TextField size="small" type="number" sx={{ width: '120px' }} inputProps={{ min: 1, max: 1024 }} value={settings.log_rotation_size_mb ?? 10} onChange={e => setSettings({ ...settings, log_rotation_size_mb: Number(e.target.value) })} />
@@ -1415,10 +1415,10 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               <Typography variant="h5" sx={{ mb: 2, color: 'text.secondary' }}>{t('webhookUrl')}</Typography>
               <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2, maxWidth: 600 }}>
                 <FormField label={t('webhookConfigured')}>
-                  <TextField size="small" fullWidth placeholder={settings.webhook_configured ? 'https://••••••••' : 'https://example.com/webhook'} value={settings.webhook_url || ''} onChange={e => setSettings({ ...settings, webhook_url: e.target.value })} />
+                  <TextField size="small" fullWidth placeholder={settings.webhook_configured ? t('settingsPlaceholderWebhookUrlConfigured') : t('settingsPlaceholderWebhookUrl')} value={settings.webhook_url || ''} onChange={e => setSettings({ ...settings, webhook_url: e.target.value })} />
                 </FormField>
                 <FormField label={t('webhookPayloadTemplate')}>
-                  <TextField size="small" fullWidth placeholder='{"event_type":"{event_type}","timestamp":"{timestamp}","data":{data}}' value={settings.webhook_payload_template || ''} onChange={e => setSettings({ ...settings, webhook_payload_template: e.target.value })} />
+                  <TextField size="small" fullWidth placeholder={t('settingsPlaceholderWebhookPayloadTemplate')} value={settings.webhook_payload_template || ''} onChange={e => setSettings({ ...settings, webhook_payload_template: e.target.value })} />
                 </FormField>
               </Box>
             </Box>
