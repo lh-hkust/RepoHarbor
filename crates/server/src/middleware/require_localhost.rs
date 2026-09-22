@@ -8,7 +8,8 @@ pub async fn require_localhost(req: Request<axum::body::Body>, next: Next) -> Re
         .get("host")
         .and_then(|h| h.to_str().ok())
         .unwrap_or("");
-    if !host.starts_with("localhost") && !host.starts_with("127.0.0.1") {
+    let hostname = host.split(':').next().unwrap_or("");
+    if hostname != "localhost" && hostname != "127.0.0.1" {
         return (StatusCode::FORBIDDEN, "Only localhost requests are allowed").into_response();
     }
     next.run(req).await

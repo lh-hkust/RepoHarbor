@@ -173,7 +173,7 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
 
   const setFontSize = useCallback((size: FontSize) => {
     setFontSizeState(size);
-    api.updateSettings({ font_size: size }).catch(console.error);
+    api.updateSettings({ font_size: size }).catch(e => logger.error('config: failed to update font size:', e));
   }, []);
 
   const setCustomColors = useCallback((colors: CustomColors) => {
@@ -190,7 +190,7 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
   const toggleColorMode = useCallback(() => {
     setColorModeState((prev) => {
       const next = prev === 'dark' ? 'light' : 'dark';
-      api.updateSettings({ theme: next }).catch(console.error);
+      api.updateSettings({ theme: next }).catch(e => logger.error('config: failed to update theme:', e));
       removeCustomThemeColors();
       setCustomColorsState(null);
       return next;
@@ -311,7 +311,7 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
   }, [refreshSyncTasks]);
 
   useEffect(() => {
-    refresh().catch((e) => console.error('Initial refresh failed:', e));
+    refresh().catch(e => logger.error('config: initial refresh failed:', e));
   }, []);
 
   const value = useMemo(() => ({
