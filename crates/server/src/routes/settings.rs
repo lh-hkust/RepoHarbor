@@ -168,10 +168,10 @@ pub async fn update_settings(
     Json(body): Json<UpdateSettingsBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     if let Some(v) = body.scheduler_interval_secs {
-        if !(1..=86400).contains(&v) {
+        if !(60..=86400).contains(&v) {
             return Err(ApiError::BadRequestField {
                 field: "scheduler_interval_secs".to_string(),
-                reason: "must be between 1 and 86400".to_string(),
+                reason: "must be between 60 and 86400".to_string(),
             });
         }
     }
