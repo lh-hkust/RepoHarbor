@@ -478,6 +478,80 @@ async fn put_settings_valid_value_returns_200() {
 }
 
 #[tokio::test]
+async fn import_config_refreshes_memory_cache() {
+    let state = common::setup_test_state_with_data().await;
+    std::fs::create_dir_all(&state.data_dir).unwrap();
+
+    let initial_cache_ttl = state.settings.read().unwrap().cache_ttl_days;
+    assert_eq!(
+        initial_cache_ttl, 7,
+        "initial cache_ttl_days should be default 7"
+    );
+
+    let app = routes::create_router(state.clone());
+
+    let config_json = serde_json::json!({
+        "schemaVersion": 4,
+        "settings": {
+            "cacheTtlDays": 30,
+            "pauseTimeoutHours": 48,
+            "logRetentionDays": 60
+        },
+        "rootDirectories": [],
+        "folderGroups": [],
+        "items": [],
+        "llm": {}
+    });
+
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/config/import/apply")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({ "json": config_json.to_string() }).to_string(),
+        ))
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK, "import apply should succeed");
+
+    let app2 = routes::create_router(state.clone());
+    let req = Request::builder()
+        .method("GET")
+        .uri("/api/settings")
+        .body(Body::empty())
+        .unwrap();
+
+    let resp = app2.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(
+        json["cache_ttl_days"].as_u64(),
+        Some(30),
+        "GET /api/settings should reflect imported cache_ttl_days"
+    );
+    assert_eq!(
+        json["pause_timeout_hours"].as_u64(),
+        Some(48),
+        "GET /api/settings should reflect imported pause_timeout_hours"
+    );
+    assert_eq!(
+        json["log_retention_days"].as_u64(),
+        Some(60),
+        "GET /api/settings should reflect imported log_retention_days"
+    );
+
+    let cached = state.settings.read().unwrap();
+    assert_eq!(
+        cached.cache_ttl_days, 30,
+        "in-memory cache should reflect imported value"
+    );
+}
+
+#[tokio::test]
 async fn auto_start_registry_failure_no_db_write() {
     let mock_autostart = Arc::new(MockAutostartManager::new());
     mock_autostart.set_fail_enable(true);
