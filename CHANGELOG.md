@@ -7,6 +7,60 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-09-22
+
+### Added
+
+- Runtime settings system with structured key-value storage (log level, log file path, log rotation, webhook URL, webhook payload template)
+- Config import/export with JSON and TOML format support, selective group filtering, and preview-before-apply workflow
+- Keyring-based credential management for secure token storage (GitHub/GitLab access tokens)
+- Webhook notification system with configurable payload templates and event triggers
+- Notification persistence layer with SQLite-backed notification history
+- Event broadcaster and event bridge for real-time SSE notification delivery
+- Drag-and-drop dock reordering via `@dnd-kit/sortable` with optimistic updates and rollback
+- Error Boundary component with route-level error isolation and retry support
+- Network error retry Snackbar with one-click retry action for failed API calls
+- `require_localhost` middleware for admin-only endpoints (factory reset, config import/apply)
+- SSRF protection for all private address ranges (loopback, private, link-local, unique local)
+- `sort_order` field on docks with database migration `m20260922_dock_sort_order`
+- `notifications` database migration `m20260917_notifications`
+- `dock_sort_order` database migration with `add_column_if_not_exists` pattern
+- Batch save refresh (PERSIST-008): frontend state refresh after batch settings save
+- Settings API: `scheduler_interval_secs` validation (min 60, max 86400)
+- Settings API: `include_groups` validation for config export (valid group names only)
+- Comprehensive test suites: export roundtrip (JSON/TOML), selective export, batch_set rollback, SSRF protection
+- 4 Comet Native workflow archives for settings optimization series (batch1-4)
+- Bilingual i18n keys for all new settings fields (log level, log file, webhook, error boundary, retry)
+
+### Changed
+
+- Settings UI redesigned with 4 tabs (General, Docks, Sync, Advanced) and collapsible sections
+- Settings API refactored to use `batch_set` transactional pattern for atomic updates
+- `ConfigSettings` struct extended with `log_level`, `log_file_path`, `log_rotation_size_mb`, `log_rotation_count`, `webhook_url`, `webhook_payload_template`
+- `SettingsResponse` and `UpdateSettingsBody` extended with all new settings fields
+- Factory reset now cleans keyring credentials in addition to database reset
+- Frontend error handling: `settingsError` state now set on API failure with retry action
+- Frontend logging: replaced `console.error` with `logger.error` in ConfigContext and NotificationContext
+- Merged settings-optimization branch series (batch1-4) into main
+
+### Fixed
+
+- SQL injection vulnerability in notifications route (parameterized queries via `Statement::from_sql_and_values`)
+- Host header bypass in `require_localhost` middleware (precise `localhost`/`127.0.0.1` matching instead of `starts_with`)
+- `anomaly_threshold_percent` missing from `build_settings_pairs()` in config repository
+- `scheduler_interval_secs` minimum validation inconsistency (unified to 60 seconds minimum)
+- `include_groups` silently ignoring invalid group names (now returns 400 Bad Request)
+- Memory leak in factory reset timers (timers now cleared on component unmount)
+- Frontend test for network error retry Snackbar (consolidated retry logic into error block)
+- Unused `Snackbar` import in SettingsView after retry logic consolidation
+
+### Security
+
+- Parameterized SQL queries in notifications route to prevent injection attacks
+- Strict localhost validation in `require_localhost` middleware to prevent host header bypass
+- SSRF protection covering all private IP address ranges (not just loopback)
+- Keyring credential cleanup on factory reset to prevent stale token leakage
+
 ## [0.5.0] - 2026-09-21
 
 ### Added
@@ -243,7 +297,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Repository design document and Git conventions guide
 - OpenSpec change workflow for core sync engine
 
-[Unreleased]: https://github.com/l00511986/RepoHarbor/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/l00511986/RepoHarbor/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/l00511986/RepoHarbor/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/l00511986/RepoHarbor/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/l00511986/RepoHarbor/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/l00511986/RepoHarbor/compare/v0.2.0...v0.3.0
