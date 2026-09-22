@@ -164,6 +164,90 @@ async fn export_with_include_groups_filters_output() {
 }
 
 #[tokio::test]
+async fn selective_export_general_only() {
+    let state = common::setup_test_state_with_data().await;
+
+    state
+        .settings_repo
+        .set("default_proxy", "http://proxy.example.com:8080")
+        .await
+        .unwrap();
+    state.settings_repo.set("theme", "dark").await.unwrap();
+    state
+        .settings_repo
+        .set("log_retention_days", "30")
+        .await
+        .unwrap();
+
+    let app = routes::create_router(state.clone());
+
+    let req = Request::builder()
+        .method("GET")
+        .uri("/api/config/export?include_groups=general")
+        .body(Body::empty())
+        .unwrap();
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let body_bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let body_str = String::from_utf8(body_bytes.to_vec()).unwrap();
+    let config: serde_json::Value = serde_json::from_str(&body_str).unwrap();
+
+    let settings = config
+        .get("settings")
+        .expect("settings section should be present with include_groups=general");
+    assert_eq!(
+        settings.get("defaultProxy").and_then(|v| v.as_str()),
+        Some("http://proxy.example.com:8080"),
+        "general settings should contain the set defaultProxy value"
+    );
+    assert_eq!(
+        settings.get("theme").and_then(|v| v.as_str()),
+        Some("dark"),
+        "general settings should contain the set theme"
+    );
+    assert_eq!(
+        settings.get("logRetentionDays").and_then(|v| v.as_u64()),
+        Some(30),
+        "general settings should contain the set logRetentionDays"
+    );
+
+    let items = config.get("items").and_then(|v| v.as_array());
+    assert!(
+        items.map(|a| a.is_empty()).unwrap_or(true),
+        "items (sync group) should be empty or absent"
+    );
+
+    let roots = config.get("rootDirectories").and_then(|v| v.as_array());
+    assert!(
+        roots.map(|a| a.is_empty()).unwrap_or(true),
+        "rootDirectories (advanced group) should be empty or absent"
+    );
+
+    let folder_groups = config.get("folderGroups").and_then(|v| v.as_array());
+    assert!(
+        folder_groups.map(|a| a.is_empty()).unwrap_or(true),
+        "folderGroups (advanced group) should be empty or absent"
+    );
+
+    let llm = config.get("llm").and_then(|v| v.as_object());
+    if let Some(llm_obj) = llm {
+        assert!(
+            llm_obj.get("model").is_none()
+                || llm_obj.get("model") == Some(&serde_json::Value::Null),
+            "llm model should be null (llm group not included)"
+        );
+        assert!(
+            llm_obj.get("endpoint").is_none()
+                || llm_obj.get("endpoint") == Some(&serde_json::Value::Null),
+            "llm endpoint should be null (llm group not included)"
+        );
+    }
+}
+
+#[tokio::test]
 async fn export_without_include_groups_includes_all() {
     let state = common::setup_test_state_with_data().await;
     let app = routes::create_router(state.clone());
