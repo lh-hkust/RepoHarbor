@@ -104,7 +104,18 @@ pub fn resolve_cache_dir(settings: &Settings) -> PathBuf {
 
 pub fn resolve_dest_path(dock: &Dock, repo: &GitRepository, item: &SyncItem) -> PathBuf {
     if let Some(ref override_path) = item.local_path_override {
-        return PathBuf::from(override_path);
+        let resolved = PathBuf::from(override_path);
+        let dock_root = PathBuf::from(&dock.root_path);
+        if !is_path_descendant(&resolved, &dock_root) {
+            tracing::warn!(
+                override_path = %resolved.display(),
+                dock_root = %dock_root.display(),
+                item_id = %item.id,
+                "paths: local_path_override is outside dock root_path, rejecting override"
+            );
+            return dock_root.join("override_rejected");
+        }
+        return resolved;
     }
     let type_name = match item.item_type.as_str() {
         "repo" => "source",
@@ -864,22 +875,22 @@ mod tests {
 
     #[test]
     fn test_local_path_override_cross_dock() {
-        let dock1 = make_dock("d1", "dock1", "/data1", "{owner}/{repo}");
-        let dock2 = make_dock("d2", "dock2", "/data2", "{owner}/{repo}");
+        let dock1 = make_dock("d1", "dock1", "/data", "{owner}/{repo}");
+        let dock2 = make_dock("d2", "dock2", "/data", "{owner}/{repo}");
         let repo1 = make_repo("r1", "https://github.com/owner/repo", "github");
         let repo2 = make_repo("r2", "https://gitlab.com/owner/repo", "gitlab");
         let mut item1 = make_item("i1", "r1", "d1");
-        item1.local_path_override = Some("/shared/path".into());
+        item1.local_path_override = Some("/data/shared".into());
         let mut item2 = make_item("i2", "r2", "d2");
-        item2.local_path_override = Some("/shared/path".into());
+        item2.local_path_override = Some("/data/shared".into());
         let conflicts = detect_path_conflicts(&[dock1, dock2], &[repo1, repo2], &[item1, item2]);
         assert_eq!(conflicts.len(), 2);
         assert!(conflicts
             .iter()
-            .any(|c| c.dock_id.as_deref() == Some("d1") && c.resolved_path == "/shared/path"));
+            .any(|c| c.dock_id.as_deref() == Some("d1") && c.resolved_path == "/data/shared"));
         assert!(conflicts
             .iter()
-            .any(|c| c.dock_id.as_deref() == Some("d2") && c.resolved_path == "/shared/path"));
+            .any(|c| c.dock_id.as_deref() == Some("d2") && c.resolved_path == "/data/shared"));
     }
 
     #[test]
