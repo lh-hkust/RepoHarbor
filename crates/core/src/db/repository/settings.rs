@@ -421,4 +421,96 @@ mod tests {
             .unwrap();
         assert_eq!(inserted_count, 1);
     }
+
+    #[tokio::test]
+    async fn factory_reset_clears_all_settings() {
+        let db = setup_test_db().await;
+        let repo = SettingsRepo::new(db.clone());
+
+        repo.set("theme", "dark").await.unwrap();
+        repo.set("language", "en").await.unwrap();
+        repo.set("custom_key", "custom_value").await.unwrap();
+
+        let before_count = repo.get_all().await.unwrap().len();
+        assert!(before_count >= 3);
+
+        repo.factory_reset().await.unwrap();
+
+        let all = repo.get_all().await.unwrap();
+        assert!(all.is_empty(), "all settings should be cleared after factory_reset");
+    }
+
+    #[tokio::test]
+    async fn batch_set_duplicate_keys_last_value_wins() {
+        let db = setup_test_db().await;
+        let repo = SettingsRepo::new(db.clone());
+
+        let items = vec![
+            ("dup_key".to_string(), "first".to_string()),
+            ("dup_key".to_string(), "second".to_string()),
+            ("dup_key".to_string(), "third".to_string()),
+        ];
+        repo.batch_set(&items).await.unwrap();
+
+        let val = repo.get("dup_key").await.unwrap();
+        assert_eq!(val, Some("third".to_string()), "last value should win for duplicate keys");
+
+        let count = setting::Entity::find()
+            .filter(setting::Column::Key.eq("dup_key"))
+            .count(&db)
+            .await
+            .unwrap();
+        assert_eq!(count, 1, "only one row should exist for duplicate keys");
+    }
+
+    #[tokio::test]
+    async fn batch_set_large_batch() {
+        let db = setup_test_db().await;
+        let repo = SettingsRepo::new(db.clone());
+
+        let items: Vec<(String, String)> = (0..200)
+            .map(|i| (format!("key_{i}"), format!("value_{i}")))
+            .collect();
+
+        repo.batch_set(&items).await.unwrap();
+
+        for i in 0..200 {
+            assert_eq!(
+                repo.get(&format!("key_{i}")).await.unwrap(),
+                Some(format!("value_{i}")),
+                "key_{i} should have correct value"
+            );
+        }
+
+        let all = repo.get_all().await.unwrap();
+        assert!(all.len() >= 200, "should have at least 200 settings, got {}", all.len());
+    }
+
+    #[tokio::test]
+    async fn batch_set_special_characters_in_keys() {
+        let db = setup_test_db().await;
+        let repo = SettingsRepo::new(db.clone());
+
+        let items = vec![
+            ("key with spaces".to_string(), "value1".to_string()),
+            ("key/with/slashes".to_string(), "value2".to_string()),
+            ("key.with.dots".to_string(), "value3".to_string()),
+            ("key-with-dashes".to_string(), "value4".to_string()),
+            ("key_with_underscores".to_string(), "value5".to_string()),
+            ("key:with:colons".to_string(), "value6".to_string()),
+            ("key@with@at".to_string(), "value7".to_string()),
+            ("日本語キー".to_string(), "value8".to_string()),
+        ];
+
+        repo.batch_set(&items).await.unwrap();
+
+        for (key, expected) in &items {
+            let actual = repo.get(key).await.unwrap();
+            assert_eq!(
+                actual.as_deref(),
+                Some(expected.as_str()),
+                "key '{key}' should have correct value"
+            );
+        }
+    }
 }

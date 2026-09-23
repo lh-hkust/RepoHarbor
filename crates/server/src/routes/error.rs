@@ -67,7 +67,12 @@ impl IntoResponse for ApiError {
                 let error = match &e {
                     SyncError::ApiRateLimit { reset_at } => match reset_at {
                         Some(t) => {
-                            let remaining = (*t - chrono::Utc::now()).num_seconds();
+                            let now = chrono::Utc::now();
+                            let remaining = if *t > now {
+                                (*t - now).num_seconds()
+                            } else {
+                                0
+                            };
                             let remaining = remaining.max(1);
                             format!(
                                 "API rate limit exceeded, resets at {} (in {} seconds)",

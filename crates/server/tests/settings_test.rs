@@ -886,3 +886,128 @@ async fn update_settings_invalid_default_landing_page_returns_400() {
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(json["field"].as_str().unwrap(), "default_landing_page");
 }
+
+#[tokio::test]
+async fn auto_start_disable_calls_registry_disable() {
+    let mock_autostart = Arc::new(MockAutostartManager::new());
+    let state = common::setup_test_state_with_autostart(mock_autostart.clone()).await;
+
+    state.settings_repo.set("auto_start", "true").await.unwrap();
+
+    let app = routes::create_router(state.clone());
+
+    let req = Request::builder()
+        .method("PUT")
+        .uri("/api/settings")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({"auto_start": false}).to_string(),
+        ))
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let calls = mock_autostart.calls();
+    assert!(
+        calls.iter().any(|c| matches!(c, AutostartCall::Disable)),
+        "disable should be called when auto_start set to false"
+    );
+
+    let val = state.settings_repo.get("auto_start").await.unwrap();
+    assert_eq!(
+        val.as_deref(),
+        Some("false"),
+        "auto_start should be persisted as false"
+    );
+}
+
+#[tokio::test]
+async fn delete_db_path_sends_null() {
+    let state = common::setup_test_state_with_data().await;
+    let app = routes::create_router(state.clone());
+
+    state.settings_repo.set("db_path", "/some/path").await.unwrap();
+
+    let req = Request::builder()
+        .method("PUT")
+        .uri("/api/settings")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({"db_path": null}).to_string(),
+        ))
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let val = state.settings_repo.get("db_path").await.unwrap();
+    assert!(val.is_none() || val.as_deref() == Some(""), "db_path should be cleared");
+}
+
+#[tokio::test]
+async fn delete_log_file_path_sends_null() {
+    let state = common::setup_test_state_with_data().await;
+    let app = routes::create_router(state.clone());
+
+    state.settings_repo.set("log_file_path", "/var/log/app.log").await.unwrap();
+
+    let req = Request::builder()
+        .method("PUT")
+        .uri("/api/settings")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({"log_file_path": null}).to_string(),
+        ))
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let val = state.settings_repo.get("log_file_path").await.unwrap();
+    assert!(val.is_none() || val.as_deref() == Some(""), "log_file_path should be cleared");
+}
+
+#[tokio::test]
+async fn delete_webhook_url_sends_null() {
+    let state = common::setup_test_state_with_data().await;
+    let app = routes::create_router(state.clone());
+
+    state.settings_repo.set("webhook_url", "https://example.com/hook").await.unwrap();
+
+    let req = Request::builder()
+        .method("PUT")
+        .uri("/api/settings")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({"webhook_url": null}).to_string(),
+        ))
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let val = state.settings_repo.get("webhook_url").await.unwrap();
+    assert!(val.is_none() || val.as_deref() == Some(""), "webhook_url should be cleared");
+}
+
+#[tokio::test]
+async fn webhook_url_accepts_valid_https() {
+    let state = common::setup_test_state_with_data().await;
+    let app = routes::create_router(state.clone());
+
+    let req = Request::builder()
+        .method("PUT")
+        .uri("/api/settings")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({"webhook_url": "https://8.8.8.8/webhook"}).to_string(),
+        ))
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let val = state.settings_repo.get("webhook_url").await.unwrap();
+    assert_eq!(val.as_deref(), Some("https://8.8.8.8/webhook"));
+}

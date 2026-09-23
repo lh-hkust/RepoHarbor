@@ -134,6 +134,8 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [schedulerStatus, setSchedulerStatus] = useState<SchedulerStatus | null>(null);
   const [selectedRepo, setSelectedRepo] = useState<string | null>(null);
+  const selectedRepoRef = useRef<string | null>(null);
+  selectedRepoRef.current = selectedRepo;
   const hasInitiallySelectedRepo = useRef(false);
   const [selectedSyncItem, setSelectedSyncItem] = useState<string | null>(null);
   const [useDockBar, setUseDockBarState] = useState(() => safeLocalStorageGet('useDockBar') === 'true');
@@ -256,7 +258,7 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
     try {
       const repos = await api.listRepositories();
       setRepositories(repos);
-      if (repos.length > 0 && !selectedRepo && !hasInitiallySelectedRepo.current) {
+      if (repos.length > 0 && !selectedRepoRef.current && !hasInitiallySelectedRepo.current) {
         hasInitiallySelectedRepo.current = true;
         setSelectedRepo(repos[0].id);
         await refreshSyncItems(repos[0].id);
@@ -265,12 +267,17 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
       logger.error('config: failed to refresh repositories:', e);
       setRepositories([]);
     }
-  }, [selectedRepo, refreshSyncItems]);
+  }, [refreshSyncItems]);
 
   const refresh = useCallback(async () => {
-    try {
-      const [d, s] = await Promise.all([api.listDocks(), api.getSettings()]);
-      setDocks(d);
+    const [docksResult, settingsResult] = await Promise.allSettled([api.listDocks(), api.getSettings()]);
+    if (docksResult.status === 'fulfilled') {
+      setDocks(docksResult.value);
+    } else {
+      logger.error('config: failed to refresh docks:', docksResult.reason);
+    }
+    if (settingsResult.status === 'fulfilled') {
+      const s = settingsResult.value;
       setSettings(s);
       if (s.language) {
         const l = s.language as AppLang;
@@ -297,11 +304,10 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
         applyCustomThemeColors(colors);
       }
       setFontSizeState(normalizeFontSize(s.font_size));
-      await Promise.all([refreshRepositories(), refreshScheduler()]);
-    } catch (e) {
-      logger.error('config: refresh failed:', e);
-      throw e;
+    } else {
+      logger.error('config: failed to refresh settings:', settingsResult.reason);
     }
+    await Promise.allSettled([refreshRepositories(), refreshScheduler()]);
   }, [refreshRepositories, refreshScheduler]);
 
   const setLang = useCallback((l: AppLang) => {
@@ -337,9 +343,12 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
     if (id) refreshSyncTasks(id);
   }, [refreshSyncTasks]);
 
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
+
   useEffect(() => {
-    refresh().catch(e => logger.error('config: initial refresh failed:', e));
-  }, [refresh]);
+    refreshRef.current().catch(e => logger.error('config: initial refresh failed:', e));
+  }, []);
 
   const value = useMemo(() => ({
     docks, repositories, syncItems, allSyncItems, allSyncItemsLoading, allSyncItemsError, syncTasks, settings, schedulerStatus,
