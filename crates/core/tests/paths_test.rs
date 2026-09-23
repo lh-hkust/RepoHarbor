@@ -1,6 +1,7 @@
 use chrono::Utc;
 use repoharbor_core::models::{Dock, GitRepository, SyncItem};
 use repoharbor_core::paths::resolve_dest_path;
+use std::path::PathBuf;
 
 fn make_dock() -> Dock {
     Dock {
@@ -73,21 +74,9 @@ fn test_resolve_dest_path_repo() {
     let repo = make_repo();
     let item = make_item("repo");
     let path = resolve_dest_path(&dock, &repo, &item);
-    let path_str = path.to_string_lossy().to_string();
-    assert!(
-        path_str.contains("source"),
-        "Expected 'source' in path: {}",
-        path_str
-    );
-    assert!(
-        path_str.contains("octocat"),
-        "Expected 'octocat' in path: {}",
-        path_str
-    );
-    assert!(
-        path_str.contains("hello-world"),
-        "Expected 'hello-world' in path: {}",
-        path_str
+    assert_eq!(
+        path,
+        PathBuf::from("/data/mirror/github.com/octocat/hello-world/source")
     );
 }
 
@@ -97,11 +86,9 @@ fn test_resolve_dest_path_release() {
     let repo = make_repo();
     let item = make_item("release");
     let path = resolve_dest_path(&dock, &repo, &item);
-    let path_str = path.to_string_lossy().to_string();
-    assert!(
-        path_str.contains("releases"),
-        "Expected 'releases' in path: {}",
-        path_str
+    assert_eq!(
+        path,
+        PathBuf::from("/data/mirror/github.com/octocat/hello-world/releases")
     );
 }
 
@@ -110,9 +97,22 @@ fn test_resolve_dest_path_override() {
     let dock = make_dock();
     let repo = make_repo();
     let mut item = make_item("repo");
+    item.local_path_override = Some("/data/mirror/custom".to_string());
+    let path = resolve_dest_path(&dock, &repo, &item);
+    assert_eq!(path, std::path::PathBuf::from("/data/mirror/custom"));
+}
+
+#[test]
+fn test_resolve_dest_path_override_outside_dock_rejected() {
+    let dock = make_dock();
+    let repo = make_repo();
+    let mut item = make_item("repo");
     item.local_path_override = Some("/custom/override/path".to_string());
     let path = resolve_dest_path(&dock, &repo, &item);
-    assert_eq!(path, std::path::PathBuf::from("/custom/override/path"));
+    assert_eq!(
+        path,
+        std::path::PathBuf::from("/data/mirror").join("override_rejected")
+    );
 }
 
 #[test]
@@ -122,12 +122,7 @@ fn test_resolve_dest_path_owner_repo_only() {
     let repo = make_repo();
     let item = make_item("repo");
     let path = resolve_dest_path(&dock, &repo, &item);
-    let path_str = path.to_string_lossy().to_string();
-    assert!(
-        path_str.contains("octocat/hello-world"),
-        "Expected 'octocat/hello-world' in path: {}",
-        path_str
-    );
+    assert_eq!(path, PathBuf::from("/data/mirror/octocat/hello-world"));
 }
 
 #[test]
@@ -137,11 +132,9 @@ fn test_resolve_dest_path_type_owner_repo() {
     let repo = make_repo();
     let item = make_item("repo");
     let path = resolve_dest_path(&dock, &repo, &item);
-    let path_str = path.to_string_lossy().to_string();
-    assert!(
-        path_str.contains("source/octocat/hello-world"),
-        "Expected 'source/octocat/hello-world' in path: {}",
-        path_str
+    assert_eq!(
+        path,
+        PathBuf::from("/data/mirror/source/octocat/hello-world")
     );
 }
 
@@ -153,11 +146,9 @@ fn test_resolve_dest_path_with_branch() {
     let mut item = make_item("repo");
     item.branch = "develop".to_string();
     let path = resolve_dest_path(&dock, &repo, &item);
-    let path_str = path.to_string_lossy().to_string();
-    assert!(
-        path_str.contains("develop"),
-        "Expected 'develop' in path: {}",
-        path_str
+    assert_eq!(
+        path,
+        PathBuf::from("/data/mirror/octocat/hello-world/develop")
     );
 }
 
@@ -168,11 +159,9 @@ fn test_resolve_dest_path_release_without_type_placeholder() {
     let repo = make_repo();
     let item = make_item("release");
     let path = resolve_dest_path(&dock, &repo, &item);
-    let path_str = path.to_string_lossy().to_string();
-    assert!(
-        path_str.contains("-releases"),
-        "Expected '-releases' suffix for release item without {{type}}: {}",
-        path_str
+    assert_eq!(
+        path,
+        PathBuf::from("/data/mirror/octocat/hello-world-releases")
     );
 }
 
@@ -183,10 +172,8 @@ fn test_resolve_dest_path_host_placeholder() {
     let repo = make_repo();
     let item = make_item("repo");
     let path = resolve_dest_path(&dock, &repo, &item);
-    let path_str = path.to_string_lossy().to_string();
-    assert!(
-        path_str.contains("github.com"),
-        "Expected 'github.com' in path: {}",
-        path_str
+    assert_eq!(
+        path,
+        PathBuf::from("/data/mirror/github.com/octocat/hello-world")
     );
 }
