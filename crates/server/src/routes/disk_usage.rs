@@ -90,7 +90,11 @@ pub async fn get_disk_usage(
     let mut disk_tasks = tokio::task::JoinSet::new();
     for dock in &docks {
         let dock_path = PathBuf::from(&dock.root_path);
-        disk_tasks.spawn(async move { disk_space::get_disk_usage(&dock_path) });
+        disk_tasks.spawn(async move {
+            tokio::task::spawn_blocking(move || disk_space::get_disk_usage(&dock_path))
+                .await
+                .unwrap_or_default()
+        });
     }
     let mut disk_results: Vec<disk_space::DiskUsage> = Vec::new();
     while let Some(res) = disk_tasks.join_next().await {
@@ -201,7 +205,11 @@ pub async fn check_global_disk_space(
     let mut disk_tasks = tokio::task::JoinSet::new();
     for (_, _, path) in &dock_paths {
         let path = path.clone();
-        disk_tasks.spawn(async move { disk_space::get_disk_usage(&path) });
+        disk_tasks.spawn(async move {
+            tokio::task::spawn_blocking(move || disk_space::get_disk_usage(&path))
+                .await
+                .unwrap_or_default()
+        });
     }
 
     let mut results = Vec::new();

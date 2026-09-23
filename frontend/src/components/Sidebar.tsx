@@ -13,6 +13,7 @@ import StorageOutlined from '@mui/icons-material/StorageOutlined';
 import FolderOutlined from '@mui/icons-material/FolderOutlined';
 import SyncOutlined from '@mui/icons-material/SyncOutlined';
 import SyncAltOutlined from '@mui/icons-material/SyncAltOutlined';
+import DockOutlined from '@mui/icons-material/DockOutlined';
 import SettingsOutlined from '@mui/icons-material/SettingsOutlined';
 import NotificationsOutlined from '@mui/icons-material/NotificationsOutlined';
 import KeyboardOutlined from '@mui/icons-material/KeyboardOutlined';
@@ -161,6 +162,7 @@ export function Sidebar({ hideDockList = false }: { hideDockList?: boolean } = {
 
   const navItems = [
     { icon: <DashboardOutlined fontSize="small" />, label: t('navDashboard'), to: '/dashboard' },
+    { icon: <DockOutlined fontSize="small" />, label: t('navDocks'), to: '/docks' },
     { icon: <StorageOutlined fontSize="small" />, label: t('navStorageStats'), to: '/storage-stats' },
     { icon: <FolderOutlined fontSize="small" />, label: t('navRepositories'), to: '/repositories' },
     { icon: <SyncAltOutlined fontSize="small" />, label: t('navSyncItems'), to: '/sync-items' },
