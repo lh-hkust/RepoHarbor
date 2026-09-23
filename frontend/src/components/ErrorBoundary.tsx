@@ -1,8 +1,8 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { Box, Typography, Button, Alert, Collapse, Container } from '@mui/material';
 import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useConfig } from '../context/ConfigContext';
 import { logger } from '../utils/logger';
 
@@ -15,15 +15,18 @@ interface ErrorBoundaryProps {
 interface ErrorBoundaryState {
   hasError: boolean;
   error: Error | null;
+  retryCount: number;
 }
+
+const MAX_RETRIES = 3;
 
 class ErrorBoundaryInner extends React.Component<ErrorBoundaryProps, ErrorBoundaryState> {
   constructor(props: ErrorBoundaryProps) {
     super(props);
-    this.state = { hasError: false, error: null };
+    this.state = { hasError: false, error: null, retryCount: 0 };
   }
 
-  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
+  static getDerivedStateFromError(error: Error): Partial<ErrorBoundaryState> {
     return { hasError: true, error };
   }
 
@@ -31,30 +34,68 @@ class ErrorBoundaryInner extends React.Component<ErrorBoundaryProps, ErrorBounda
     logger.error('error boundary: caught render error:', error, errorInfo);
   }
 
+  resetError = () => {
+    this.setState({ hasError: false, error: null });
+  };
+
   render() {
     if (this.state.hasError) {
-      return <ErrorFallback error={this.state.error} routeLevel={this.props.routeLevel} onRetry={this.props.onRetry} />;
+      return <ErrorFallback error={this.state.error} routeLevel={this.props.routeLevel} onRetry={this.props.onRetry} retryCount={this.state.retryCount} onResetError={this.resetError} />;
     }
     return this.props.children;
   }
 }
 
-function ErrorFallback({ error, routeLevel, onRetry }: { error: Error | null; routeLevel?: boolean; onRetry?: () => void }) {
+function ErrorFallback({ error, routeLevel, onRetry, retryCount, onResetError }: { error: Error | null; routeLevel?: boolean; onRetry?: () => void; retryCount: number; onResetError: () => void }) {
   const [showDetails, setShowDetails] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
   const { t } = useConfig();
 
+  const prevPathRef = useRef(location.pathname);
+  useEffect(() => {
+    if (prevPathRef.current !== location.pathname) {
+      prevPathRef.current = location.pathname;
+      onResetError();
+    }
+  }, [location.pathname, onResetError]);
+
+  useEffect(() => {
+    const handleUnhandledRejection = (e: PromiseRejectionEvent) => {
+      logger.error('error boundary: unhandled promise rejection:', e.reason);
+    };
+    const handleError = (e: ErrorEvent) => {
+      logger.error('error boundary: unhandled error:', e.error ?? e.message);
+    };
+    window.addEventListener('unhandledrejection', handleUnhandledRejection);
+    window.addEventListener('error', handleError);
+    return () => {
+      window.removeEventListener('unhandledrejection', handleUnhandledRejection);
+      window.removeEventListener('error', handleError);
+    };
+  }, []);
+
   const handleGoHome = useCallback(() => {
-    navigate('/');
+    try {
+      navigate('/');
+    } catch {
+      window.location.href = '/';
+    }
   }, [navigate]);
 
   const handleRetry = useCallback(() => {
     if (onRetry) {
       onRetry();
     } else {
+      if (retryCount >= MAX_RETRIES) {
+        window.location.href = window.location.pathname;
+        return;
+      }
       window.location.reload();
     }
-  }, [onRetry]);
+  }, [onRetry, retryCount]);
+
+  const stackTrace = import.meta.env.DEV ? (error?.stack ? '\n\n' + error.stack : '') : '';
 
   if (routeLevel) {
     return (
@@ -87,7 +128,7 @@ function ErrorFallback({ error, routeLevel, onRetry }: { error: Error | null; ro
             <Box sx={{ mt: 1, p: 1, bgcolor: 'background.paper', borderRadius: 1, overflow: 'auto' }}>
               <Typography variant="caption" component="pre" sx={{ whiteSpace: 'pre-wrap' }}>
                 {error?.message}
-                {error?.stack ? '\n\n' + error.stack : ''}
+                {stackTrace}
               </Typography>
             </Box>
           </Collapse>
@@ -124,7 +165,7 @@ function ErrorFallback({ error, routeLevel, onRetry }: { error: Error | null; ro
             <Box sx={{ mt: 1, p: 1, bgcolor: 'background.paper', borderRadius: 1, overflow: 'auto' }}>
               <Typography variant="caption" component="pre" sx={{ whiteSpace: 'pre-wrap' }}>
                 {error?.message}
-                {error?.stack ? '\n\n' + error.stack : ''}
+                {stackTrace}
               </Typography>
             </Box>
           </Collapse>
