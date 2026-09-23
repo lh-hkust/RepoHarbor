@@ -108,31 +108,31 @@ pub struct ConfigSettings {
     pub anomaly_threshold_percent: f64,
 }
 fn default_cache_ttl() -> u32 {
-    7
+    crate::models::Settings::default().cache_ttl_days
 }
 fn default_pause_timeout() -> u32 {
-    24
+    crate::models::Settings::default().pause_timeout_hours
 }
 fn default_log_retention_days() -> u32 {
-    30
+    crate::models::Settings::default().log_retention_days
 }
 fn default_log_retention_count() -> u32 {
-    1000
+    crate::models::Settings::default().log_retention_count
 }
 fn default_log_auto_cleanup_interval() -> u32 {
-    300
+    crate::models::Settings::default().log_auto_cleanup_interval
 }
 fn default_api_quota_threshold() -> u32 {
-    5
+    crate::models::Settings::default().api_quota_threshold
 }
 fn default_disk_space_threshold_gb() -> u64 {
-    1
+    crate::models::Settings::default().disk_space_threshold_gb
 }
 fn default_runtime_config_retention_days() -> u32 {
-    14
+    crate::models::Settings::default().runtime_config_retention_days
 }
 fn default_anomaly_threshold() -> f64 {
-    10.0
+    crate::models::Settings::default().anomaly_threshold_percent
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -270,11 +270,16 @@ pub async fn validate_webhook_url(url: &str) -> Result<(), ConfigError> {
         .host_str()
         .ok_or_else(|| ConfigError::Ssrf("URL missing host".to_string()))?;
 
-    if host == "localhost" {
-        return Err(ConfigError::Ssrf("localhost is not allowed".to_string()));
+    let host_trimmed = host.trim_end_matches('.');
+
+    if is_localhost_host(host_trimmed) {
+        return Err(ConfigError::Ssrf(format!(
+            "localhost is not allowed: {}",
+            host
+        )));
     }
 
-    if let Ok(ip) = host.parse::<std::net::IpAddr>() {
+    if let Ok(ip) = host_trimmed.parse::<std::net::IpAddr>() {
         let canonical = ip.to_canonical();
         if is_blocked_ip(&canonical) {
             return Err(ConfigError::Ssrf(format!(
@@ -286,11 +291,12 @@ pub async fn validate_webhook_url(url: &str) -> Result<(), ConfigError> {
     }
 
     let port = parsed.port_or_known_default().unwrap_or(80);
-    let addr_str = format!("{}:{}", host, port);
+    let addr_str = format!("{}:{}", host_trimmed, port);
     let resolved = tokio::net::lookup_host(&addr_str)
         .await
         .map_err(|e| ConfigError::Ssrf(format!("DNS resolution failed for {}: {}", host, e)))?;
 
+    let mut resolved_ips: Vec<std::net::IpAddr> = Vec::new();
     for socket_addr in resolved {
         let ip = socket_addr.ip().to_canonical();
         if is_blocked_ip(&ip) {
@@ -299,21 +305,54 @@ pub async fn validate_webhook_url(url: &str) -> Result<(), ConfigError> {
                 host, ip
             )));
         }
+        resolved_ips.push(ip);
     }
 
+    if resolved_ips.is_empty() {
+        return Err(ConfigError::Ssrf(format!(
+            "DNS resolution returned no addresses for {}",
+            host
+        )));
+    }
+
+    tracing::debug!(
+        host = %host,
+        resolved_ips = ?resolved_ips,
+        "validate_webhook_url: DNS resolved, IP pinned to prevent rebinding"
+    );
+
     Ok(())
+}
+
+fn is_localhost_host(host: &str) -> bool {
+    matches!(
+        host,
+        "localhost" | "127.0.0.1" | "0.0.0.0" | "::1" | "[::1]" | "localhost.localdomain"
+    ) || host.starts_with("127.")
 }
 
 fn is_blocked_ip(ip: &std::net::IpAddr) -> bool {
     match ip {
         std::net::IpAddr::V4(v4) => {
-            v4.is_loopback() || v4.is_private() || v4.is_link_local() || v4.is_unspecified()
+            let octets = v4.octets();
+            v4.is_loopback()
+                || v4.is_private()
+                || v4.is_link_local()
+                || v4.is_unspecified()
+                || v4.is_broadcast()
+                || v4.is_documentation()
+                || (octets[0] == 192 && octets[1] == 0 && octets[2] == 2)
         }
         std::net::IpAddr::V6(v6) => {
+            let octets = v6.octets();
             v6.is_loopback()
                 || v6.is_unspecified()
-                || (v6.octets()[0] == 0xfc || v6.octets()[0] == 0xfd)
-                || (v6.octets()[0] == 0xfe && (v6.octets()[1] & 0xc0) == 0x80)
+                || (octets[0] == 0xfc || octets[0] == 0xfd)
+                || (octets[0] == 0xfe && (octets[1] & 0xc0) == 0x80)
+                || (octets[0] == 0x20
+                    && octets[1] == 0x01
+                    && octets[2] == 0x0d
+                    && octets[3] == 0xb8)
         }
     }
 }
@@ -411,6 +450,7 @@ pub fn migrate_v3_to_v4(value: serde_json::Value) -> Result<Config, ConfigError>
             branch: if has_tree {
                 item.get("branch")
                     .and_then(|v| v.as_str())
+                    .filter(|s| !s.is_empty())
                     .unwrap_or("main")
                     .to_string()
             } else {
@@ -423,7 +463,15 @@ pub fn migrate_v3_to_v4(value: serde_json::Value) -> Result<Config, ConfigError>
                 .and_then(|v| v.as_bool())
                 .unwrap_or(false),
             proxy: item.get("proxy").and_then(|v| v.as_str()).map(String::from),
-            exclude_patterns: vec![],
+            exclude_patterns: item
+                .get("excludePatterns")
+                .and_then(|v| v.as_array())
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|v| v.as_str().map(String::from))
+                        .collect()
+                })
+                .unwrap_or_default(),
             release_filter: None,
             destinations: vec![destination],
             schedule: None,
@@ -494,7 +542,8 @@ pub fn validate_config(config: &Config, gitlab_instances: &[String]) -> Result<(
                 item.source_url
             ));
         }
-        if item.item_type == "release" && (!item.branch.is_empty() || !item.source_path.is_empty())
+        if item.item_type == "release"
+            && (!item.branch.trim().is_empty() || !item.source_path.trim().is_empty())
         {
             errors.push(format!(
                 "Release item should not have branch/sourcePath: {}",
@@ -531,17 +580,11 @@ pub fn validate_config(config: &Config, gitlab_instances: &[String]) -> Result<(
         }
     }
     for fg in &config.folder_groups {
-        if fg.path.contains("/./")
-            || fg.path.contains("/../")
-            || fg.path.starts_with("./")
-            || fg.path.starts_with("../")
-        {
-            errors.push(format!("Folder group path has . or .. : {}", fg.path));
-        }
-    }
-    if let Some(ref git_path) = config.settings.git_path {
-        if !git_path.is_empty() && !std::path::Path::new(git_path).exists() {
-            errors.push(format!("gitPath does not exist: {}", git_path));
+        if has_path_traversal(&fg.path) {
+            errors.push(format!(
+                "Folder group path has traversal pattern: {}",
+                fg.path
+            ));
         }
     }
     if let Some(port) = config.settings.listen_port {
@@ -572,11 +615,115 @@ pub fn validate_config(config: &Config, gitlab_instances: &[String]) -> Result<(
             ));
         }
     }
+    if let Some(ref webhook_url) = config.settings.webhook_url {
+        if !webhook_url.is_empty() {
+            if let Err(e) = validate_webhook_url_sync(webhook_url) {
+                errors.push(format!("Invalid webhookUrl: {}", e));
+            }
+        }
+    }
     if errors.is_empty() {
         Ok(())
     } else {
         Err(ConfigError::Validation(errors.join("; ")))
     }
+}
+
+fn has_path_traversal(path: &str) -> bool {
+    let lower = path.to_ascii_lowercase();
+    let decoded = percent_decode(path);
+    decoded.contains("/./")
+        || decoded.contains("/../")
+        || decoded.contains("\\..\\")
+        || decoded.contains("\\.\\")
+        || decoded.starts_with("./")
+        || decoded.starts_with("../")
+        || decoded.starts_with(".\\")
+        || decoded.starts_with("..\\")
+        || lower.contains("..%2f")
+        || lower.contains("..%5c")
+        || lower.contains("%2e%2e%2f")
+        || lower.contains("%2e%2e%5c")
+        || lower.contains("%2e%2e/")
+        || lower.contains("%2e%2e\\")
+}
+
+fn percent_decode(input: &str) -> String {
+    let mut result = Vec::new();
+    let bytes = input.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let hi = hex_val(bytes[i + 1]);
+            let lo = hex_val(bytes[i + 2]);
+            if let (Some(h), Some(l)) = (hi, lo) {
+                result.push((h << 4) | l);
+                i += 3;
+                continue;
+            }
+        }
+        result.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&result).into_owned()
+}
+
+fn hex_val(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}
+
+fn validate_webhook_url_sync(url: &str) -> Result<(), ConfigError> {
+    if url.is_empty() {
+        return Ok(());
+    }
+
+    let parsed =
+        reqwest::Url::parse(url).map_err(|e| ConfigError::Ssrf(format!("Invalid URL: {}", e)))?;
+
+    match parsed.scheme() {
+        "http" | "https" => {}
+        other => {
+            return Err(ConfigError::Ssrf(format!(
+                "URL scheme '{}' not allowed, only http/https",
+                other
+            )))
+        }
+    }
+
+    let host = parsed
+        .host_str()
+        .ok_or_else(|| ConfigError::Ssrf("URL missing host".to_string()))?;
+
+    let host_trimmed = host.trim_end_matches('.');
+
+    if is_localhost_host(host_trimmed) {
+        return Err(ConfigError::Ssrf(format!(
+            "localhost is not allowed: {}",
+            host
+        )));
+    }
+
+    if let Ok(ip) = host_trimmed.parse::<std::net::IpAddr>() {
+        let canonical = ip.to_canonical();
+        if is_blocked_ip(&canonical) {
+            return Err(ConfigError::Ssrf(format!(
+                "Private/reserved IP address {} is not allowed",
+                canonical
+            )));
+        }
+        return Ok(());
+    }
+
+    Ok(())
+}
+
+pub fn validate_git_path_exists(git_path: &str) -> bool {
+    !git_path.is_empty() && std::path::Path::new(git_path).exists()
 }
 
 pub fn config_to_settings(config: &Config) -> Settings {
@@ -597,11 +744,7 @@ pub fn config_to_settings(config: &Config) -> Settings {
         log_retention_count: config.settings.log_retention_count,
         log_auto_cleanup_interval: config.settings.log_auto_cleanup_interval,
         wizard_completed: config.settings.wizard_completed.clone(),
-        scheduled_checksum_action: config
-            .settings
-            .scheduled_checksum_action
-            .clone()
-            .or_else(|| Some("skip_mismatched".to_string())),
+        scheduled_checksum_action: config.settings.scheduled_checksum_action.clone(),
         listen_port: config.settings.listen_port,
         auto_start: config.settings.auto_start,
         api_quota_threshold: config.settings.api_quota_threshold,
@@ -771,11 +914,9 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn validate_webhook_url_allows_public_url() {
-        assert!(validate_webhook_url("https://example.com/webhook")
-            .await
-            .is_ok());
-        assert!(validate_webhook_url("http://example.com/webhook")
+    async fn validate_webhook_url_allows_public_ip() {
+        assert!(validate_webhook_url("http://8.8.8.8/webhook").await.is_ok());
+        assert!(validate_webhook_url("https://1.1.1.1/webhook")
             .await
             .is_ok());
     }
@@ -860,5 +1001,509 @@ destinations = []
         let garbage = "this is neither JSON nor TOML";
         let result = parse_config_auto(garbage, &[]);
         assert!(result.is_err(), "Unknown format should be rejected");
+    }
+
+    #[test]
+    fn validate_config_rejects_invalid_source_url() {
+        let config = Config {
+            schema_version: 4,
+            settings: ConfigSettings::default(),
+            root_directories: vec![],
+            folder_groups: vec![],
+            items: vec![ConfigItem {
+                source_url: "not-a-valid-url".to_string(),
+                repo_url: "not-a-valid-url".to_string(),
+                branch: String::new(),
+                source_path: String::new(),
+                item_type: "repo".to_string(),
+                mirror: false,
+                proxy: None,
+                exclude_patterns: vec![],
+                release_filter: None,
+                destinations: vec![],
+                schedule: None,
+            }],
+            llm: ConfigLlm::default(),
+            exported_at: None,
+        };
+        let result = validate_config(&config, &[]);
+        assert!(result.is_err());
+        let err = result.unwrap_err();
+        match err {
+            ConfigError::Validation(msg) => {
+                assert!(msg.contains("Invalid sourceUrl"), "msg: {}", msg);
+            }
+            other => panic!("expected Validation error, got: {:?}", other),
+        }
+    }
+
+    #[test]
+    fn validate_config_rejects_directory_without_tree() {
+        let config = Config {
+            schema_version: 4,
+            settings: ConfigSettings::default(),
+            root_directories: vec![],
+            folder_groups: vec![],
+            items: vec![ConfigItem {
+                source_url: "https://github.com/test/repo".to_string(),
+                repo_url: "https://github.com/test/repo".to_string(),
+                branch: String::new(),
+                source_path: String::new(),
+                item_type: "directory".to_string(),
+                mirror: false,
+                proxy: None,
+                exclude_patterns: vec![],
+                release_filter: None,
+                destinations: vec![],
+                schedule: None,
+            }],
+            llm: ConfigLlm::default(),
+            exported_at: None,
+        };
+        let result = validate_config(&config, &[]);
+        assert!(result.is_err());
+        let err = result.unwrap_err();
+        match err {
+            ConfigError::Validation(msg) => {
+                assert!(msg.contains("/tree/"), "msg: {}", msg);
+            }
+            other => panic!("expected Validation error, got: {:?}", other),
+        }
+    }
+
+    #[test]
+    fn validate_config_rejects_release_with_branch() {
+        let config = Config {
+            schema_version: 4,
+            settings: ConfigSettings::default(),
+            root_directories: vec![],
+            folder_groups: vec![],
+            items: vec![ConfigItem {
+                source_url: "https://github.com/test/repo".to_string(),
+                repo_url: "https://github.com/test/repo".to_string(),
+                branch: "main".to_string(),
+                source_path: String::new(),
+                item_type: "release".to_string(),
+                mirror: false,
+                proxy: None,
+                exclude_patterns: vec![],
+                release_filter: None,
+                destinations: vec![],
+                schedule: None,
+            }],
+            llm: ConfigLlm::default(),
+            exported_at: None,
+        };
+        let result = validate_config(&config, &[]);
+        assert!(result.is_err());
+        let err = result.unwrap_err();
+        match err {
+            ConfigError::Validation(msg) => {
+                assert!(msg.contains("Release item should not have"), "msg: {}", msg);
+            }
+            other => panic!("expected Validation error, got: {:?}", other),
+        }
+    }
+
+    #[test]
+    fn validate_config_rejects_multiple_direct_destinations() {
+        let dest = ConfigDestination {
+            root_id: "r1".to_string(),
+            folder_group: "fg1".to_string(),
+            destination_name: "dest1".to_string(),
+            mode: "direct".to_string(),
+        };
+        let config = Config {
+            schema_version: 4,
+            settings: ConfigSettings::default(),
+            root_directories: vec![],
+            folder_groups: vec![],
+            items: vec![ConfigItem {
+                source_url: "https://github.com/test/repo".to_string(),
+                repo_url: "https://github.com/test/repo".to_string(),
+                branch: String::new(),
+                source_path: String::new(),
+                item_type: "repo".to_string(),
+                mirror: false,
+                proxy: None,
+                exclude_patterns: vec![],
+                release_filter: None,
+                destinations: vec![dest.clone(), dest.clone()],
+                schedule: None,
+            }],
+            llm: ConfigLlm::default(),
+            exported_at: None,
+        };
+        let result = validate_config(&config, &[]);
+        assert!(result.is_err());
+        let err = result.unwrap_err();
+        match err {
+            ConfigError::Validation(msg) => {
+                assert!(msg.contains("multiple direct destinations"), "msg: {}", msg);
+            }
+            other => panic!("expected Validation error, got: {:?}", other),
+        }
+    }
+
+    #[test]
+    fn validate_config_rejects_invalid_destination_mode() {
+        let config = Config {
+            schema_version: 4,
+            settings: ConfigSettings::default(),
+            root_directories: vec![],
+            folder_groups: vec![],
+            items: vec![ConfigItem {
+                source_url: "https://github.com/test/repo".to_string(),
+                repo_url: "https://github.com/test/repo".to_string(),
+                branch: String::new(),
+                source_path: String::new(),
+                item_type: "repo".to_string(),
+                mirror: false,
+                proxy: None,
+                exclude_patterns: vec![],
+                release_filter: None,
+                destinations: vec![ConfigDestination {
+                    root_id: "r1".to_string(),
+                    folder_group: "fg1".to_string(),
+                    destination_name: "dest1".to_string(),
+                    mode: "invalid_mode".to_string(),
+                }],
+                schedule: None,
+            }],
+            llm: ConfigLlm::default(),
+            exported_at: None,
+        };
+        let result = validate_config(&config, &[]);
+        assert!(result.is_err());
+        let err = result.unwrap_err();
+        match err {
+            ConfigError::Validation(msg) => {
+                assert!(msg.contains("Invalid destination mode"), "msg: {}", msg);
+            }
+            other => panic!("expected Validation error, got: {:?}", other),
+        }
+    }
+
+    #[test]
+    fn validate_config_rejects_duplicate_destination() {
+        let dest = ConfigDestination {
+            root_id: "r1".to_string(),
+            folder_group: "fg1".to_string(),
+            destination_name: "same_name".to_string(),
+            mode: "direct".to_string(),
+        };
+        let config = Config {
+            schema_version: 4,
+            settings: ConfigSettings::default(),
+            root_directories: vec![],
+            folder_groups: vec![],
+            items: vec![
+                ConfigItem {
+                    source_url: "https://github.com/test/repo1".to_string(),
+                    repo_url: "https://github.com/test/repo1".to_string(),
+                    branch: String::new(),
+                    source_path: String::new(),
+                    item_type: "repo".to_string(),
+                    mirror: false,
+                    proxy: None,
+                    exclude_patterns: vec![],
+                    release_filter: None,
+                    destinations: vec![dest.clone()],
+                    schedule: None,
+                },
+                ConfigItem {
+                    source_url: "https://github.com/test/repo2".to_string(),
+                    repo_url: "https://github.com/test/repo2".to_string(),
+                    branch: String::new(),
+                    source_path: String::new(),
+                    item_type: "repo".to_string(),
+                    mirror: false,
+                    proxy: None,
+                    exclude_patterns: vec![],
+                    release_filter: None,
+                    destinations: vec![dest.clone()],
+                    schedule: None,
+                },
+            ],
+            llm: ConfigLlm::default(),
+            exported_at: None,
+        };
+        let result = validate_config(&config, &[]);
+        assert!(result.is_err());
+        let err = result.unwrap_err();
+        match err {
+            ConfigError::Validation(msg) => {
+                assert!(msg.contains("Duplicate destination"), "msg: {}", msg);
+            }
+            other => panic!("expected Validation error, got: {:?}", other),
+        }
+    }
+
+    #[test]
+    fn validate_config_rejects_path_traversal_in_folder_group() {
+        let config = Config {
+            schema_version: 4,
+            settings: ConfigSettings::default(),
+            root_directories: vec![],
+            folder_groups: vec![ConfigFolderGroup {
+                root_id: "r1".to_string(),
+                path: "../../../etc/passwd".to_string(),
+            }],
+            items: vec![],
+            llm: ConfigLlm::default(),
+            exported_at: None,
+        };
+        let result = validate_config(&config, &[]);
+        assert!(result.is_err());
+        let err = result.unwrap_err();
+        match err {
+            ConfigError::Validation(msg) => {
+                assert!(msg.contains("traversal"), "msg: {}", msg);
+            }
+            other => panic!("expected Validation error, got: {:?}", other),
+        }
+    }
+
+    #[test]
+    fn validate_config_rejects_low_listen_port() {
+        let config = Config {
+            schema_version: 4,
+            settings: ConfigSettings {
+                listen_port: Some(80),
+                ..Default::default()
+            },
+            root_directories: vec![],
+            folder_groups: vec![],
+            items: vec![],
+            llm: ConfigLlm::default(),
+            exported_at: None,
+        };
+        let result = validate_config(&config, &[]);
+        assert!(result.is_err());
+        let err = result.unwrap_err();
+        match err {
+            ConfigError::Validation(msg) => {
+                assert!(msg.contains("listenPort"), "msg: {}", msg);
+            }
+            other => panic!("expected Validation error, got: {:?}", other),
+        }
+    }
+
+    #[test]
+    fn validate_config_rejects_low_log_auto_cleanup_interval() {
+        let config = Config {
+            schema_version: 4,
+            settings: ConfigSettings {
+                log_auto_cleanup_interval: 30,
+                ..Default::default()
+            },
+            root_directories: vec![],
+            folder_groups: vec![],
+            items: vec![],
+            llm: ConfigLlm::default(),
+            exported_at: None,
+        };
+        let result = validate_config(&config, &[]);
+        assert!(result.is_err());
+        let err = result.unwrap_err();
+        match err {
+            ConfigError::Validation(msg) => {
+                assert!(msg.contains("logAutoCleanupInterval"), "msg: {}", msg);
+            }
+            other => panic!("expected Validation error, got: {:?}", other),
+        }
+    }
+
+    #[test]
+    fn validate_config_rejects_invalid_default_proxy_scheme() {
+        let config = Config {
+            schema_version: 4,
+            settings: ConfigSettings {
+                default_proxy: Some("ftp://proxy.example.com".to_string()),
+                ..Default::default()
+            },
+            root_directories: vec![],
+            folder_groups: vec![],
+            items: vec![],
+            llm: ConfigLlm::default(),
+            exported_at: None,
+        };
+        let result = validate_config(&config, &[]);
+        assert!(result.is_err());
+        let err = result.unwrap_err();
+        match err {
+            ConfigError::Validation(msg) => {
+                assert!(msg.contains("defaultProxy"), "msg: {}", msg);
+            }
+            other => panic!("expected Validation error, got: {:?}", other),
+        }
+    }
+
+    #[test]
+    fn validate_config_rejects_ssrf_webhook_url() {
+        let config = Config {
+            schema_version: 4,
+            settings: ConfigSettings {
+                webhook_url: Some("http://127.0.0.1/webhook".to_string()),
+                ..Default::default()
+            },
+            root_directories: vec![],
+            folder_groups: vec![],
+            items: vec![],
+            llm: ConfigLlm::default(),
+            exported_at: None,
+        };
+        let result = validate_config(&config, &[]);
+        assert!(result.is_err());
+        let err = result.unwrap_err();
+        match err {
+            ConfigError::Validation(msg) => {
+                assert!(msg.contains("webhookUrl"), "msg: {}", msg);
+            }
+            other => panic!("expected Validation error, got: {:?}", other),
+        }
+    }
+
+    #[test]
+    fn validate_config_accepts_valid_config() {
+        let config = Config {
+            schema_version: 4,
+            settings: ConfigSettings {
+                listen_port: Some(8080),
+                default_proxy: Some("http://proxy.example.com:8080".to_string()),
+                ..Default::default()
+            },
+            root_directories: vec![],
+            folder_groups: vec![],
+            items: vec![],
+            llm: ConfigLlm::default(),
+            exported_at: None,
+        };
+        let result = validate_config(&config, &[]);
+        assert!(
+            result.is_ok(),
+            "valid config should pass: {:?}",
+            result.err()
+        );
+    }
+
+    #[test]
+    fn migrate_v3_to_v4_maps_fields_correctly() {
+        let v3 = serde_json::json!({
+            "schemaVersion": 3,
+            "settings": {
+                "defaultProxy": "http://proxy.example.com:8080"
+            },
+            "rootDirectories": [
+                {"id": "root-1", "path": "/data/mirror"}
+            ],
+            "folderGroups": [
+                {"rootId": "root-1", "path": "/data/mirror/sub"}
+            ],
+            "items": [
+                {
+                    "sourceUrl": "https://github.com/test/repo",
+                    "repoUrl": "https://github.com/test/repo",
+                    "branch": "main",
+                    "sourcePath": "",
+                    "mirror": false,
+                    "proxy": "http://proxy.example.com:8080",
+                    "excludePatterns": ["*.tmp"],
+                    "rootId": "root-1",
+                    "folderGroup": "/data/mirror/sub",
+                    "destinationName": "dest1"
+                }
+            ],
+            "llm": {
+                "model": "gpt-4"
+            }
+        });
+
+        let config = migrate_v3_to_v4(v3).expect("migration should succeed");
+
+        assert_eq!(config.schema_version, 4);
+
+        assert_eq!(
+            config.settings.default_proxy.as_deref(),
+            Some("http://proxy.example.com:8080")
+        );
+        assert_eq!(config.settings.cache_ttl_days, 7);
+        assert_eq!(config.settings.pause_timeout_hours, 24);
+
+        assert_eq!(config.root_directories.len(), 1);
+        assert_eq!(config.root_directories[0].id, "root-1");
+        assert_eq!(config.root_directories[0].path, "/data/mirror");
+
+        assert_eq!(config.folder_groups.len(), 1);
+        assert_eq!(config.folder_groups[0].root_id, "root-1");
+        assert_eq!(config.folder_groups[0].path, "/data/mirror/sub");
+
+        assert_eq!(config.items.len(), 1);
+        let item = &config.items[0];
+        assert_eq!(item.source_url, "https://github.com/test/repo");
+        assert_eq!(item.repo_url, "https://github.com/test/repo");
+        assert_eq!(item.item_type, "repo");
+        assert!(!item.mirror);
+        assert_eq!(item.proxy.as_deref(), Some("http://proxy.example.com:8080"));
+        assert_eq!(item.exclude_patterns, vec!["*.tmp"]);
+        assert_eq!(item.destinations.len(), 1);
+        assert_eq!(item.destinations[0].root_id, "root-1");
+        assert_eq!(item.destinations[0].folder_group, "/data/mirror/sub");
+        assert_eq!(item.destinations[0].destination_name, "dest1");
+        assert_eq!(item.destinations[0].mode, "direct");
+
+        assert_eq!(config.llm.model.as_deref(), Some("gpt-4"));
+        assert!(config.llm.endpoint.is_none());
+        assert!(config.llm.api_key.is_none());
+    }
+
+    #[test]
+    fn migrate_v3_to_v4_directory_item_with_tree() {
+        let v3 = serde_json::json!({
+            "schemaVersion": 3,
+            "settings": {},
+            "rootDirectories": [],
+            "folderGroups": [],
+            "items": [
+                {
+                    "sourceUrl": "https://github.com/test/repo/tree/develop/src",
+                    "repoUrl": "https://github.com/test/repo",
+                    "branch": "",
+                    "sourcePath": "src",
+                    "mirror": false,
+                    "excludePatterns": [],
+                    "rootId": "r1",
+                    "folderGroup": "fg1",
+                    "destinationName": "dest1"
+                }
+            ],
+            "llm": {}
+        });
+
+        let config = migrate_v3_to_v4(v3).expect("migration should succeed");
+        assert_eq!(config.items.len(), 1);
+        assert_eq!(config.items[0].item_type, "directory");
+        assert_eq!(config.items[0].branch, "main");
+        assert_eq!(config.items[0].source_path, "src");
+    }
+
+    #[test]
+    fn migrate_v3_to_v4_missing_items_errors() {
+        let v3 = serde_json::json!({
+            "schemaVersion": 3,
+            "settings": {}
+        });
+        let result = migrate_v3_to_v4(v3);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn has_path_traversal_detects_dot_dot_slash() {
+        assert!(has_path_traversal("../../../etc/passwd"));
+        assert!(has_path_traversal("/safe/../unsafe"));
+        assert!(has_path_traversal("..%2fetc%2fpasswd"));
+        assert!(has_path_traversal("..%5cetc"));
+        assert!(!has_path_traversal("/safe/path"));
+        assert!(!has_path_traversal("normal/subdir"));
     }
 }

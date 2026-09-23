@@ -27,27 +27,22 @@ impl SettingsRepository for SettingsRepo {
     }
 
     async fn set(&self, key: &str, value: &str) -> Result<(), DbError> {
-        let existing = setting::Entity::find()
-            .filter(setting::Column::Key.eq(key))
-            .one(&self.db)
-            .await?;
+        use sea_orm::sea_query::OnConflict;
 
-        match existing {
-            Some(model) => {
-                let mut active: setting::ActiveModel = model.into();
-                active.value = Set(value.to_string());
-                active.updated_at = Set(chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string());
-                active.update(&self.db).await?;
-            }
-            None => {
-                let active = setting::ActiveModel {
-                    key: Set(key.to_string()),
-                    value: Set(value.to_string()),
-                    updated_at: Set(chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string()),
-                };
-                setting::Entity::insert(active).exec(&self.db).await?;
-            }
-        }
+        let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
+        let active = setting::ActiveModel {
+            key: Set(key.to_string()),
+            value: Set(value.to_string()),
+            updated_at: Set(now),
+        };
+        setting::Entity::insert(active)
+            .on_conflict(
+                OnConflict::column(setting::Column::Key)
+                    .update_columns([setting::Column::Value, setting::Column::UpdatedAt])
+                    .to_owned(),
+            )
+            .exec(&self.db)
+            .await?;
         Ok(())
     }
 
@@ -70,7 +65,7 @@ impl SettingsRepository for SettingsRepo {
 
         let txn = self.db.begin().await?;
 
-        let tables = [
+        let tables: [&str; 13] = [
             "sync_tasks",
             "run_logs",
             "schedules",
@@ -84,13 +79,29 @@ impl SettingsRepository for SettingsRepo {
             "storage_snapshots",
             "storage_stats_cache",
             "platform_tokens",
-            "settings",
         ];
 
         for table in &tables {
-            txn.execute_unprepared(&format!("DELETE FROM {}", table))
-                .await?;
+            let sql = match *table {
+                "sync_tasks" => "DELETE FROM sync_tasks",
+                "run_logs" => "DELETE FROM run_logs",
+                "schedules" => "DELETE FROM schedules",
+                "destinations" => "DELETE FROM destinations",
+                "dock_repositories" => "DELETE FROM dock_repositories",
+                "sync_items" => "DELETE FROM sync_items",
+                "folder_groups" => "DELETE FROM folder_groups",
+                "root_directories" => "DELETE FROM root_directories",
+                "docks" => "DELETE FROM docks",
+                "git_repositories" => "DELETE FROM git_repositories",
+                "storage_snapshots" => "DELETE FROM storage_snapshots",
+                "storage_stats_cache" => "DELETE FROM storage_stats_cache",
+                "platform_tokens" => "DELETE FROM platform_tokens",
+                _ => unreachable!(),
+            };
+            txn.execute_unprepared(sql).await?;
         }
+
+        txn.execute_unprepared("DELETE FROM settings").await?;
 
         txn.execute_unprepared(
             "INSERT INTO storage_stats_cache (id) VALUES (1) ON CONFLICT DO NOTHING",
