@@ -315,10 +315,23 @@ pub async fn validate_webhook_url(url: &str) -> Result<(), ConfigError> {
         )));
     }
 
+    let second_resolved = tokio::net::lookup_host(&addr_str)
+        .await
+        .map_err(|e| ConfigError::Ssrf(format!("DNS rebinding check failed for {}: {}", host, e)))?;
+    for socket_addr in second_resolved {
+        let ip = socket_addr.ip().to_canonical();
+        if is_blocked_ip(&ip) {
+            return Err(ConfigError::Ssrf(format!(
+                "Domain {} resolves to private IP {} on second resolution (possible DNS rebinding)",
+                host, ip
+            )));
+        }
+    }
+
     tracing::debug!(
         host = %host,
         resolved_ips = ?resolved_ips,
-        "validate_webhook_url: DNS resolved, IP pinned to prevent rebinding"
+        "validate_webhook_url: DNS resolved and rebinding check passed"
     );
 
     Ok(())
@@ -417,7 +430,10 @@ pub fn migrate_v3_to_v4(value: serde_json::Value) -> Result<Config, ConfigError>
             .and_then(|v| v.as_str())
             .unwrap_or("");
         let has_tree = source_url.contains("/tree/");
-        let item_type = if source_path.is_empty() && !has_tree {
+        let v3_type = item.get("type").and_then(|v| v.as_str()).unwrap_or("");
+        let item_type = if v3_type == "release" {
+            "release"
+        } else if source_path.is_empty() && !has_tree {
             "repo"
         } else {
             "directory"
@@ -530,6 +546,12 @@ pub fn migrate_v3_to_v4(value: serde_json::Value) -> Result<Config, ConfigError>
 
 pub fn validate_config(config: &Config, gitlab_instances: &[String]) -> Result<(), ConfigError> {
     let mut errors = Vec::new();
+    if config.schema_version != 4 {
+        errors.push(format!(
+            "Unsupported schema version: {} (expected 4)",
+            config.schema_version
+        ));
+    }
     for item in &config.items {
         if crate::platform::detection::detect_platform(&item.source_url, gitlab_instances).is_err()
         {
@@ -588,7 +610,8 @@ pub fn validate_config(config: &Config, gitlab_instances: &[String]) -> Result<(
         }
     }
     if let Some(port) = config.settings.listen_port {
-        if port < 1024 {
+        let port_val = port as u32;
+        if !(1024..=65535).contains(&port_val) {
             errors.push(format!(
                 "listenPort must be between 1024 and 65535, got: {}",
                 port
@@ -717,6 +740,23 @@ fn validate_webhook_url_sync(url: &str) -> Result<(), ConfigError> {
             )));
         }
         return Ok(());
+    }
+
+    let port = parsed.port_or_known_default().unwrap_or(80);
+    let addr_str = format!("{}:{}", host_trimmed, port);
+    use std::net::ToSocketAddrs;
+    let resolved = addr_str.to_socket_addrs().map_err(|e| {
+        ConfigError::Ssrf(format!("DNS resolution failed for {}: {}", host, e))
+    })?;
+
+    for socket_addr in resolved {
+        let ip = socket_addr.ip().to_canonical();
+        if is_blocked_ip(&ip) {
+            return Err(ConfigError::Ssrf(format!(
+                "Domain {} resolves to private IP {}",
+                host, ip
+            )));
+        }
     }
 
     Ok(())
@@ -1505,5 +1545,295 @@ destinations = []
         assert!(has_path_traversal("..%5cetc"));
         assert!(!has_path_traversal("/safe/path"));
         assert!(!has_path_traversal("normal/subdir"));
+    }
+
+    #[test]
+    fn config_to_settings_maps_additional_fields() {
+        let config = make_config_with_settings(ConfigSettings {
+            cache_ttl_days: 14,
+            pause_timeout_hours: 48,
+            listen_port: Some(9090),
+            auto_start: Some(true),
+            api_quota_threshold: 90,
+            disk_space_threshold_gb: 5,
+            default_landing_page: Some("settings".to_string()),
+            max_concurrent_syncs: Some(8),
+            sync_timeout_minutes: Some(120),
+            max_retry_attempts: Some(5),
+            scheduler_interval_secs: Some(60),
+            log_retention_days: 60,
+            log_retention_count: 500,
+            custom_primary_color: Some("#ff0000".to_string()),
+            custom_secondary_color: Some("#00ff00".to_string()),
+            custom_background_color: Some("#000000".to_string()),
+            ..Default::default()
+        });
+
+        let settings = config_to_settings(&config);
+
+        assert_eq!(settings.cache_ttl_days, 14);
+        assert_eq!(settings.pause_timeout_hours, 48);
+        assert_eq!(settings.listen_port, Some(9090));
+        assert_eq!(settings.auto_start, Some(true));
+        assert_eq!(settings.api_quota_threshold, 90);
+        assert_eq!(settings.disk_space_threshold_gb, 5);
+        assert_eq!(settings.default_landing_page.as_deref(), Some("settings"));
+        assert_eq!(settings.max_concurrent_syncs, Some(8));
+        assert_eq!(settings.sync_timeout_minutes, Some(120));
+        assert_eq!(settings.max_retry_attempts, Some(5));
+        assert_eq!(settings.scheduler_interval_secs, Some(60));
+        assert_eq!(settings.log_retention_days, 60);
+        assert_eq!(settings.log_retention_count, 500);
+        assert_eq!(settings.custom_primary_color.as_deref(), Some("#ff0000"));
+        assert_eq!(settings.custom_secondary_color.as_deref(), Some("#00ff00"));
+        assert_eq!(settings.custom_background_color.as_deref(), Some("#000000"));
+    }
+
+    #[test]
+    fn validate_config_rejects_high_listen_port() {
+        let config = Config {
+            schema_version: 4,
+            settings: ConfigSettings {
+                listen_port: Some(0),
+                ..Default::default()
+            },
+            root_directories: vec![],
+            folder_groups: vec![],
+            items: vec![],
+            llm: ConfigLlm::default(),
+            exported_at: None,
+        };
+        let result = validate_config(&config, &[]);
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            ConfigError::Validation(msg) => {
+                assert!(msg.contains("listenPort"), "msg: {}", msg);
+            }
+            other => panic!("expected Validation error, got: {:?}", other),
+        }
+    }
+
+    #[test]
+    fn validate_config_rejects_empty_source_url() {
+        let config = Config {
+            schema_version: 4,
+            settings: ConfigSettings::default(),
+            root_directories: vec![],
+            folder_groups: vec![],
+            items: vec![ConfigItem {
+                source_url: String::new(),
+                repo_url: String::new(),
+                branch: String::new(),
+                source_path: String::new(),
+                item_type: "repo".to_string(),
+                mirror: false,
+                proxy: None,
+                exclude_patterns: vec![],
+                release_filter: None,
+                destinations: vec![],
+                schedule: None,
+            }],
+            llm: ConfigLlm::default(),
+            exported_at: None,
+        };
+        let result = validate_config(&config, &[]);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn validate_config_rejects_unsupported_schema_version() {
+        let config = Config {
+            schema_version: 99,
+            settings: ConfigSettings::default(),
+            root_directories: vec![],
+            folder_groups: vec![],
+            items: vec![],
+            llm: ConfigLlm::default(),
+            exported_at: None,
+        };
+        let result = validate_config(&config, &[]);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn migrate_v3_to_v4_preserves_exclude_patterns() {
+        let v3 = serde_json::json!({
+            "schemaVersion": 3,
+            "settings": {},
+            "rootDirectories": [],
+            "folderGroups": [],
+            "items": [
+                {
+                    "sourceUrl": "https://github.com/test/repo",
+                    "repoUrl": "https://github.com/test/repo",
+                    "branch": "main",
+                    "sourcePath": "",
+                    "mirror": false,
+                    "excludePatterns": ["*.tmp", "*.log", "build/"],
+                    "rootId": "r1",
+                    "folderGroup": "fg1",
+                    "destinationName": "dest1"
+                }
+            ],
+            "llm": {}
+        });
+
+        let config = migrate_v3_to_v4(v3).expect("migration should succeed");
+        assert_eq!(config.items.len(), 1);
+        assert_eq!(
+            config.items[0].exclude_patterns,
+            vec!["*.tmp", "*.log", "build/"]
+        );
+    }
+
+    #[test]
+    fn migrate_v3_to_v4_release_item_no_branch() {
+        let v3 = serde_json::json!({
+            "schemaVersion": 3,
+            "settings": {},
+            "rootDirectories": [],
+            "folderGroups": [],
+            "items": [
+                {
+                    "sourceUrl": "https://github.com/test/repo",
+                    "repoUrl": "https://github.com/test/repo",
+                    "branch": "",
+                    "sourcePath": "",
+                    "mirror": false,
+                    "excludePatterns": [],
+                    "type": "release",
+                    "rootId": "r1",
+                    "folderGroup": "fg1",
+                    "destinationName": "dest1"
+                }
+            ],
+            "llm": {}
+        });
+
+        let config = migrate_v3_to_v4(v3).expect("migration should succeed");
+        assert_eq!(config.items.len(), 1);
+        assert_eq!(config.items[0].item_type, "release");
+        assert!(config.items[0].branch.is_empty());
+    }
+
+    #[test]
+    fn config_to_settings_maps_notification_fields() {
+        let config = make_config_with_settings(ConfigSettings {
+            notif_sync_events: Some(true),
+            notif_disk_warnings: Some(false),
+            notif_auth_events: Some(true),
+            notif_email_digest: Some(false),
+            runtime_config_retention_days: 14,
+            anomaly_threshold_percent: 50.0,
+            ..Default::default()
+        });
+
+        let settings = config_to_settings(&config);
+
+        assert_eq!(settings.notif_sync_events, Some(true));
+        assert_eq!(settings.notif_disk_warnings, Some(false));
+        assert_eq!(settings.notif_auth_events, Some(true));
+        assert_eq!(settings.notif_email_digest, Some(false));
+        assert_eq!(settings.runtime_config_retention_days, 14);
+        assert_eq!(settings.anomaly_threshold_percent, 50.0);
+    }
+
+    #[test]
+    fn validate_webhook_url_sync_rejects_localhost_variants() {
+        assert!(validate_webhook_url_sync("http://localhost./webhook").is_err());
+        assert!(validate_webhook_url_sync("http://localhost/webhook").is_err());
+    }
+
+    #[test]
+    fn validate_webhook_url_sync_rejects_non_http_scheme() {
+        assert!(validate_webhook_url_sync("gopher://example.com").is_err());
+        assert!(validate_webhook_url_sync("file:///etc/passwd").is_err());
+    }
+
+    #[test]
+    fn validate_webhook_url_sync_accepts_empty() {
+        assert!(validate_webhook_url_sync("").is_ok());
+    }
+
+    #[test]
+    fn validate_webhook_url_sync_accepts_public_ip() {
+        assert!(validate_webhook_url_sync("http://8.8.8.8/webhook").is_ok());
+        assert!(validate_webhook_url_sync("https://1.1.1.1/hook").is_ok());
+    }
+
+    #[test]
+    fn has_path_traversal_detects_backslash_variants() {
+        assert!(has_path_traversal("..\\..\\windows"));
+        assert!(has_path_traversal("%2e%2e/"));
+        assert!(has_path_traversal("%2e%2e\\"));
+    }
+
+    #[test]
+    fn has_path_traversal_rejects_safe_paths() {
+        assert!(!has_path_traversal("/data/mirror/repo"));
+        assert!(!has_path_traversal("repo/branch/main"));
+        assert!(!has_path_traversal("/a/b/c"));
+    }
+
+    #[test]
+    fn validate_webhook_url_sync_rejects_ipv4_mapped_ipv6() {
+        assert!(validate_webhook_url_sync("http://[::ffff:127.0.0.1]/webhook").is_err());
+        assert!(validate_webhook_url_sync("http://[::ffff:10.0.0.1]/webhook").is_err());
+    }
+
+    #[test]
+    fn validate_webhook_url_sync_rejects_ipv6_ula() {
+        assert!(validate_webhook_url_sync("http://[fc00::1]/webhook").is_err());
+        assert!(validate_webhook_url_sync("http://[fd12:3456::1]/webhook").is_err());
+    }
+
+    #[test]
+    fn validate_webhook_url_sync_rejects_ipv6_link_local() {
+        assert!(validate_webhook_url_sync("http://[fe80::1]/webhook").is_err());
+    }
+
+    #[test]
+    fn validate_webhook_url_sync_rejects_broadcast_address() {
+        assert!(validate_webhook_url_sync("http://255.255.255.255/webhook").is_err());
+    }
+
+    #[test]
+    fn validate_webhook_url_sync_rejects_zero_address() {
+        assert!(validate_webhook_url_sync("http://0.0.0.0/webhook").is_err());
+    }
+
+    #[test]
+    fn validate_webhook_url_sync_accepts_https_with_port() {
+        assert!(validate_webhook_url_sync("https://8.8.8.8:8443/webhook").is_ok());
+    }
+
+    #[test]
+    fn redact_credentials_removes_webhook_url() {
+        use crate::utils::redact_credentials;
+        let url = "https://user:secret@example.com/webhook";
+        let redacted = redact_credentials(url);
+        assert!(!redacted.contains("user:secret"), "credentials should be redacted from webhook URL");
+        assert!(redacted.contains("***@"), "redacted URL should contain ***@ placeholder");
+        assert!(redacted.contains("example.com/webhook"), "non-credential part should be preserved");
+    }
+
+    #[test]
+    fn redact_credentials_removes_llm_api_key() {
+        use crate::utils::redact_credentials;
+        let url = "https://api-key:sk-secret@openai.com/v1/chat";
+        let redacted = redact_credentials(url);
+        assert!(!redacted.contains("sk-secret"), "API key should be redacted");
+        assert!(redacted.contains("***@"), "redacted URL should contain ***@ placeholder");
+    }
+
+    #[test]
+    fn redact_credentials_preserves_non_secret_fields() {
+        use crate::utils::redact_credentials;
+        let url = "https://example.com/webhook";
+        let redacted = redact_credentials(url);
+        assert_eq!(redacted, url, "URL without credentials should be unchanged");
+
+        let plain = "/data/repos/mirror";
+        assert_eq!(redact_credentials(plain), plain, "plain path should be unchanged");
     }
 }

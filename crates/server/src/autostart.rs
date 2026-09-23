@@ -64,12 +64,16 @@ impl AutostartManager for StubAutostartManager {
         &self,
         _exe_path: &str,
     ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-        tracing::info!("autostart: not supported on this platform");
+        tracing::warn!(
+            "autostart: enable requested but autostart is not supported on this platform"
+        );
         Ok(())
     }
 
     async fn disable(&self) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-        tracing::info!("autostart: not supported on this platform");
+        tracing::warn!(
+            "autostart: disable requested but autostart is not supported on this platform"
+        );
         Ok(())
     }
 
