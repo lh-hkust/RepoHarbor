@@ -795,6 +795,8 @@ export const translations = {
     lastSyncedLabel: 'Last synced:',
     copiedToClipboard: 'Copied to clipboard',
     copyFailed: 'Failed to copy',
+    fileTooLarge: 'File too large (max 10MB)',
+    invalidPortRange: 'Port must be between 1 and 65535',
     scheduleSaved: 'Schedule saved successfully',
     scheduleSaveFailed: 'Failed to save schedule',
     deleted: 'Deleted',
@@ -2052,6 +2054,8 @@ export const translations = {
     lastSyncedLabel: '最近同步：',
     copiedToClipboard: '已复制到剪贴板',
     copyFailed: '复制失败',
+    fileTooLarge: '文件过大（最大10MB）',
+    invalidPortRange: '端口必须在1到65535之间',
     scheduleSaved: '计划保存成功',
     scheduleSaveFailed: '保存计划失败',
     deleted: '已删除',
@@ -2516,7 +2520,7 @@ export const translations = {
   },
 } as const;
 
-export type TranslationKey = keyof typeof translations.en;
+export type TranslationKey = keyof typeof translations.en & keyof typeof translations.zh;
 
 export function getTranslator(lang: Lang) {
   return (key: TranslationKey): string => translations[lang][key] ?? translations.en[key] ?? key;

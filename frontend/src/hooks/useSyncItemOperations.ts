@@ -1,12 +1,12 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { api } from '../api';
-import type { SyncItem, TaskEvent, ChecksumMismatch, ChecksumAction, ReleaseSyncPreview, DockListItem } from '../domain';
+import type { SyncItem, SyncItemState, TaskEvent, ChecksumMismatch, ChecksumAction, ReleaseSyncPreview, DockListItem } from '../domain';
 import type { TranslationKey } from '../i18n';
 
 interface UseSyncItemOperationsParams {
   refreshFn: () => Promise<void>;
   onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void;
-  updateSyncItemState: (itemId: string, currentState: string) => void;
+  updateSyncItemState: (itemId: string, currentState: SyncItemState) => void;
   t: (key: TranslationKey) => string;
   docks: DockListItem[];
   registerActiveTask: (itemId: string, taskId: string) => void;
@@ -23,7 +23,7 @@ export function useSyncItemOperations({
 }: UseSyncItemOperationsParams) {
   const [taskProgress, setTaskProgress] = useState<Map<string, TaskEvent>>(new Map());
   const [activeTaskIds, setActiveTaskIds] = useState<Map<string, string>>(new Map());
-  const eventSourceRefs = useRef<Map<string, EventSource>>(new Map());
+  const eventSourceRefs = useRef<Map<string, () => void>>(new Map());
   const [showMoveMenu, setShowMoveMenu] = useState<string | null>(null);
   const [targetDockId, setTargetDockId] = useState('');
   const [moveMode, setMoveMode] = useState<'item-only' | 'with-files'>('item-only');
@@ -37,7 +37,7 @@ export function useSyncItemOperations({
   const [editSyncItem, setEditSyncItem] = useState<SyncItem | null>(null);
 
   const cleanupAllEventSources = useCallback(() => {
-    eventSourceRefs.current.forEach(es => es.close());
+    eventSourceRefs.current.forEach(es => es());
     eventSourceRefs.current.clear();
     setActiveTaskIds(new Map());
     setTaskProgress(new Map());
@@ -70,7 +70,7 @@ export function useSyncItemOperations({
         if (event.type === 'phase_change') {
           setTaskProgress(prev => { const m = new Map(prev); m.set(item.id, event); return m; });
         } else if (event.type === 'task_completed') {
-          eventSourceRefs.current.get(item.id)?.close();
+          eventSourceRefs.current.get(item.id)?.();
           eventSourceRefs.current.delete(item.id);
           setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; }); unregisterActiveTask(item.id);
           setTaskProgress(prev => { const m = new Map(prev); m.delete(item.id); return m; }); unregisterActiveTask(item.id);
@@ -78,7 +78,7 @@ export function useSyncItemOperations({
         }
       }, () => {
         if (!eventSourceRefs.current.has(item.id)) return;
-        eventSourceRefs.current.get(item.id)?.close();
+        eventSourceRefs.current.get(item.id)?.();
         eventSourceRefs.current.delete(item.id);
         setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; }); unregisterActiveTask(item.id);
         setTaskProgress(prev => { const m = new Map(prev); m.delete(item.id); return m; }); unregisterActiveTask(item.id);
@@ -170,7 +170,7 @@ export function useSyncItemOperations({
     if (!taskId) return;
     try {
       await api.cancelTask(taskId);
-      eventSourceRefs.current.get(itemId)?.close();
+      eventSourceRefs.current.get(itemId)?.();
       eventSourceRefs.current.delete(itemId);
       setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; }); unregisterActiveTask(itemId);
       setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; }); unregisterActiveTask(itemId);
@@ -245,7 +245,7 @@ export function useSyncItemOperations({
         if (event.type === 'phase_change') {
           setTaskProgress(prev => { const m = new Map(prev); m.set(itemId, event); return m; });
         } else if (event.type === 'task_completed') {
-          eventSourceRefs.current.get(itemId)?.close();
+          eventSourceRefs.current.get(itemId)?.();
           eventSourceRefs.current.delete(itemId);
           setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; }); unregisterActiveTask(itemId);
           setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; }); unregisterActiveTask(itemId);
@@ -258,7 +258,7 @@ export function useSyncItemOperations({
         }
       }, () => {
         if (!eventSourceRefs.current.has(itemId)) return;
-        eventSourceRefs.current.get(itemId)?.close();
+        eventSourceRefs.current.get(itemId)?.();
         eventSourceRefs.current.delete(itemId);
         setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; }); unregisterActiveTask(itemId);
         setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; }); unregisterActiveTask(itemId);
@@ -288,7 +288,7 @@ export function useSyncItemOperations({
         if (event.type === 'phase_change') {
           setTaskProgress(prev => { const m = new Map(prev); m.set(itemId, event); return m; });
         } else if (event.type === 'task_completed') {
-          eventSourceRefs.current.get(itemId)?.close();
+          eventSourceRefs.current.get(itemId)?.();
           eventSourceRefs.current.delete(itemId);
           setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; }); unregisterActiveTask(itemId);
           setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; }); unregisterActiveTask(itemId);
@@ -306,7 +306,7 @@ export function useSyncItemOperations({
         }
       }, () => {
         if (!eventSourceRefs.current.has(itemId)) return;
-        eventSourceRefs.current.get(itemId)?.close();
+        eventSourceRefs.current.get(itemId)?.();
         eventSourceRefs.current.delete(itemId);
         setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; }); unregisterActiveTask(itemId);
         setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; }); unregisterActiveTask(itemId);

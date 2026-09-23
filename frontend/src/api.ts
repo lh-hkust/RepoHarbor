@@ -29,22 +29,32 @@ export class ApiRequestError extends Error {
   }
 }
 
-async function req<T>(path: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, {
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    ...options,
-  });
-  if (!res.ok) {
-    const err = await res
-      .json()
-      .catch(() => ({ error: res.statusText, error_category: undefined }));
-    throw new ApiRequestError(
-      err.error || res.statusText,
-      err.error_category,
-      res.status,
-    );
+const DEFAULT_TIMEOUT_MS = 30_000;
+
+async function req<T>(path: string, options?: RequestInit & { timeoutMs?: number }): Promise<T> {
+  const { timeoutMs, ...restOptions } = options ?? {};
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs ?? DEFAULT_TIMEOUT_MS);
+  try {
+    const res = await fetch(`${BASE}${path}`, {
+      headers: { 'Content-Type': 'application/json', ...restOptions?.headers },
+      ...restOptions,
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      const contentType = res.headers.get('content-type') || '';
+      if (contentType.includes('application/json')) {
+        const err = await res.json().catch(() => ({ error: res.statusText, error_category: undefined }));
+        throw new ApiRequestError(err.error || res.statusText, err.error_category, res.status);
+      } else {
+        const text = await res.text().catch(() => '');
+        throw new ApiRequestError(text || res.statusText, undefined, res.status);
+      }
+    }
+    return res.json();
+  } finally {
+    clearTimeout(timeoutId);
   }
-  return res.json();
 }
 
 export const api = {
@@ -65,7 +75,7 @@ export const api = {
   dockEditPreview: (id: string, root_path?: string, naming_strategy?: string) =>
     req<DockEditPreview>(`/docks/${id}/edit-preview`, { method: 'POST', body: JSON.stringify({ root_path, naming_strategy }) }),
   deleteDock: (id: string, deleteFiles?: boolean) =>
-    req(`/docks/${id}?${deleteFiles ? 'delete_files=true' : ''}`, { method: 'DELETE' }),
+    req(`/docks/${id}${deleteFiles ? '?delete_files=true' : ''}`, { method: 'DELETE' }),
   dockDeletionPreview: (id: string) =>
     req<DockDeletionPreview>(`/docks/${id}/deletion-preview`),
   getDockOverlaps: (id: string) =>
@@ -118,7 +128,7 @@ export const api = {
   getSyncItem: (id: string) => req<SyncItem>(`/sync-items/${id}`),
   updateSyncItem: (id: string, patch: ItemPatch) => req<SyncItem>(`/sync-items/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   deleteSyncItem: (id: string, deleteFiles?: boolean) =>
-    req(`/sync-items/${id}?${deleteFiles ? 'delete_files=true' : ''}`, { method: 'DELETE' }),
+    req(`/sync-items/${id}${deleteFiles ? '?delete_files=true' : ''}`, { method: 'DELETE' }),
   itemDeletionPreview: (id: string) =>
     req<ItemDeletionPreview>(`/sync-items/${id}/deletion-preview`),
   moveSyncItem: (id: string, target_dock_id: string, move_files: boolean) =>
@@ -178,7 +188,9 @@ export const api = {
       }
     };
     if (onError) es.onerror = onError;
-    return es;
+    return () => {
+      es.close();
+    };
   },
 
   // Releases
@@ -189,7 +201,7 @@ export const api = {
 
   // Settings (unchanged)
   getSettings: () => req<Settings>('/settings'),
-  updateSettings: (settings: Partial<Settings>) => req('/settings', { method: 'PUT', body: JSON.stringify(settings) }),
+  updateSettings: (settings: Partial<Settings>) => req<Settings>('/settings', { method: 'PUT', body: JSON.stringify(settings) }),
   restartServer: () => req<{ status: string }>('/settings/restart', { method: 'POST' }),
 
   // Platform management
@@ -248,22 +260,7 @@ export const api = {
     return req<StorageTopRepoItem[]>(`/stats/storage-top-repos${query ? `?${query}` : ''}`);
   },
 
-  triggerStorageSnapshot: async () => {
-    const res = await fetch(`${BASE}/stats/storage-snapshot`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-    });
-    if (!res.ok) {
-      const err = await res
-        .json()
-        .catch(() => ({ error: res.statusText, error_category: undefined }));
-      throw new ApiRequestError(
-        err.error || res.statusText,
-        err.error_category,
-        res.status,
-      );
-    }
-  },
+  triggerStorageSnapshot: () => req<void>('/stats/storage-snapshot', { method: 'POST' }),
 
   // Disk usage
   getDiskUsage: (dockId?: string) => {

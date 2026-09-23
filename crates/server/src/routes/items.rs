@@ -38,15 +38,39 @@ pub async fn create_item(
         ));
     }
 
+    let valid_item_types = ["repo", "release", "wiki", "gist"];
+    if !valid_item_types.contains(&req.item_type.as_str()) {
+        return Err(ApiError::BadRequest(format!(
+            "Invalid item_type: {}. Must be one of: {}",
+            req.item_type,
+            valid_item_types.join(", ")
+        )));
+    }
+
+    if let Some(ref sp) = req.source_path {
+        if !sp.is_empty() {
+            let normalized = std::path::Path::new(sp);
+            for component in normalized.components() {
+                if matches!(
+                    component,
+                    std::path::Component::ParentDir | std::path::Component::RootDir
+                ) {
+                    return Err(ApiError::BadRequest(
+                        "source_path must not contain absolute paths or parent directory references".into(),
+                    ));
+                }
+            }
+        }
+    }
+
+    let repo = GitRepoRepository::get(&*state.git_repo, &req.repo_id)
+        .await?
+        .ok_or_else(|| ApiError::NotFound(format!("Repository {} not found", req.repo_id)))?;
+
     let item_type = req.item_type.clone();
     let branch = match &req.branch {
         Some(b) if !b.is_empty() => b.clone(),
         _ => {
-            let repo = GitRepoRepository::get(&*state.git_repo, &req.repo_id)
-                .await?
-                .ok_or_else(|| {
-                    ApiError::NotFound(format!("Repository {} not found", req.repo_id))
-                })?;
             let token = state
                 .platform_token_repo
                 .get_token(&repo.platform)
@@ -202,6 +226,10 @@ pub async fn update_item(
     if has_dangerous {
         if let Err(e) = db.mark_dirty(&id, old_path).await {
             tracing::error!(item_id = %id, error = %e, "items: failed to mark dirty after update");
+            return Err(ApiError::Internal(format!(
+                "Item updated but failed to mark dirty: {}. Manual intervention required.",
+                e
+            )));
         }
         updated.dirty = true;
     }
@@ -220,7 +248,6 @@ pub async fn delete_item(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let item_repo = &*state.sync_item_repo;
     let task_repo = &*state.sync_task_repo;
-    let dest_repo = &*state.destination_repo;
     let dock_repo = &*state.dock_repo;
     let git_repo = &*state.git_repo;
     let task_mgr = &state.task_manager;
@@ -236,13 +263,6 @@ pub async fn delete_item(
     }
 
     let local_path = compute_local_path(dock_repo, git_repo, &item).await.ok();
-
-    SyncTaskRepository::delete_by_item(task_repo, &id)
-        .await
-        .unwrap_or(0);
-    let dest_count = dest_repo.count_direct(&id).await.unwrap_or(0);
-    let _ = dest_count;
-    SyncItemRepository::delete(item_repo, &id).await?;
 
     if q.delete_files.unwrap_or(false) {
         if let Some(ref path_str) = local_path {
@@ -267,6 +287,14 @@ pub async fn delete_item(
             }
         }
     }
+
+    let _task_count = SyncTaskRepository::delete_by_item(task_repo, &id)
+        .await
+        .unwrap_or_else(|e| {
+            tracing::warn!(item_id = %id, error = %e, "items: failed to delete task records");
+            0
+        });
+    SyncItemRepository::delete(item_repo, &id).await?;
 
     Ok(Json(serde_json::json!({"status": "ok"})))
 }

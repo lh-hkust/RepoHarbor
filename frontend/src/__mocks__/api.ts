@@ -43,11 +43,7 @@ export function createMockApi() {
     syncReleases: vi.fn().mockResolvedValue({}),
     previewReleaseSync: vi.fn().mockResolvedValue({}),
 
-    subscribeTaskEvents: vi.fn().mockReturnValue({
-      close: vi.fn(),
-      onmessage: null,
-      onerror: null,
-    }),
+    subscribeTaskEvents: vi.fn().mockReturnValue(() => {}),
 
     listReleases: vi.fn().mockResolvedValue([]),
     classifyReleases: vi.fn().mockResolvedValue({}),
