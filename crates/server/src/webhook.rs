@@ -3,14 +3,17 @@ use repoharbor_core::models::Settings;
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 use tokio::sync::broadcast;
+use tokio::sync::Semaphore;
 
 const MAX_RETRIES: u32 = 3;
 const REQUEST_TIMEOUT_SECS: u64 = 10;
 const BACKOFF_BASE_SECS: u64 = 1;
+const MAX_CONCURRENT_DISPATCHES: usize = 8;
 
 pub struct WebhookDispatcher {
     client: reqwest::Client,
     settings: Arc<RwLock<Settings>>,
+    semaphore: Arc<Semaphore>,
 }
 
 impl WebhookDispatcher {
@@ -19,16 +22,24 @@ impl WebhookDispatcher {
             .timeout(Duration::from_secs(REQUEST_TIMEOUT_SECS))
             .build()
             .expect("Failed to build webhook HTTP client");
-        Self { client, settings }
+        Self {
+            client,
+            settings,
+            semaphore: Arc::new(Semaphore::new(MAX_CONCURRENT_DISPATCHES)),
+        }
     }
 
     pub fn start(self, broadcaster: &EventBroadcaster) {
         let mut rx = broadcaster.subscribe();
+        let semaphore = self.semaphore.clone();
         tokio::spawn(async move {
             loop {
                 match rx.recv().await {
                     Ok(event) => {
-                        let settings = self.settings.read().unwrap_or_else(|e| e.into_inner());
+                        let settings = self.settings.read().unwrap_or_else(|e| {
+                            tracing::warn!("webhook: settings RwLock poisoned, recovering");
+                            e.into_inner()
+                        });
                         let url = match &settings.webhook_url {
                             Some(u) => u.clone(),
                             None => continue,
@@ -38,6 +49,7 @@ impl WebhookDispatcher {
 
                         let dispatcher = WebhookDispatchRunner {
                             client: self.client.clone(),
+                            semaphore: semaphore.clone(),
                         };
                         tokio::spawn(async move {
                             dispatcher.dispatch(&url, &event, template.as_deref()).await;
@@ -57,9 +69,14 @@ impl WebhookDispatcher {
 
     pub fn build_payload(event: &SystemEvent, template: Option<&str>) -> serde_json::Value {
         if let Some(tmpl) = template {
+            let event_type_json = serde_json::Value::String(event.event_type.clone());
+            let timestamp_json = serde_json::Value::String(event.timestamp.clone());
             let json = tmpl
-                .replace("{event_type}", &event.event_type)
-                .replace("{timestamp}", &event.timestamp)
+                .replace(
+                    "{event_type}",
+                    event_type_json.to_string().trim_matches('"'),
+                )
+                .replace("{timestamp}", timestamp_json.to_string().trim_matches('"'))
                 .replace("{data}", &event.data.to_string());
             if let Ok(v) = serde_json::from_str::<serde_json::Value>(&json) {
                 return v;
@@ -75,12 +92,33 @@ impl WebhookDispatcher {
 
 struct WebhookDispatchRunner {
     client: reqwest::Client,
+    semaphore: Arc<Semaphore>,
 }
 
 impl WebhookDispatchRunner {
     async fn dispatch(&self, url: &str, event: &SystemEvent, template: Option<&str>) {
+        if let Err(e) = repoharbor_core::config::validate_webhook_url(url).await {
+            tracing::warn!(
+                url = %sanitize_url(url),
+                error = %e,
+                "webhook: URL failed validation, skipping dispatch"
+            );
+            return;
+        }
+
         let payload = WebhookDispatcher::build_payload(event, template);
         let sanitized_url = sanitize_url(url);
+
+        let _permit = match self.semaphore.acquire().await {
+            Ok(permit) => permit,
+            Err(e) => {
+                tracing::error!(
+                    error = %e,
+                    "webhook: failed to acquire semaphore permit"
+                );
+                return;
+            }
+        };
 
         for attempt in 0..MAX_RETRIES {
             let result = self
@@ -135,10 +173,23 @@ impl WebhookDispatchRunner {
 }
 
 fn sanitize_url(url: &str) -> String {
-    if let Some(idx) = url.find('?') {
-        format!("{}?key=***", &url[..idx])
+    let without_creds = if let Some(scheme_end) = url.find("://") {
+        let after_scheme = &url[scheme_end + 3..];
+        if let Some(at_pos) = after_scheme.find('@') {
+            let before = &url[..scheme_end + 3];
+            let after = &after_scheme[at_pos + 1..];
+            format!("{}***@{}", before, after)
+        } else {
+            url.to_string()
+        }
     } else {
         url.to_string()
+    };
+
+    if let Some(idx) = without_creds.find('?') {
+        format!("{}?key=***", &without_creds[..idx])
+    } else {
+        without_creds
     }
 }
 
@@ -163,12 +214,29 @@ pub fn validate_webhook_url(url: &str) -> Result<(), String> {
     }
 
     if let Ok(ip) = host.parse::<std::net::IpAddr>() {
-        let blocked = match ip {
-            std::net::IpAddr::V4(v4) => v4.is_loopback() || v4.is_private() || v4.is_link_local(),
-            std::net::IpAddr::V6(v6) => v6.is_loopback(),
+        let canonical = ip.to_canonical();
+        let blocked = match canonical {
+            std::net::IpAddr::V4(v4) => {
+                v4.is_loopback()
+                    || v4.is_private()
+                    || v4.is_link_local()
+                    || v4.is_unspecified()
+                    || v4.is_broadcast()
+                    || v4.is_documentation()
+            }
+            std::net::IpAddr::V6(v6) => {
+                let octets = v6.octets();
+                v6.is_loopback()
+                    || v6.is_unspecified()
+                    || (octets[0] == 0xfc || octets[0] == 0xfd)
+                    || (octets[0] == 0xfe && (octets[1] & 0xc0) == 0x80)
+            }
         };
         if blocked {
-            return Err(format!("Private/reserved IP address {} is not allowed", ip));
+            return Err(format!(
+                "Private/reserved IP address {} is not allowed",
+                canonical
+            ));
         }
     }
 
@@ -259,6 +327,18 @@ mod tests {
         assert_eq!(
             sanitize_url("https://example.com/hook"),
             "https://example.com/hook"
+        );
+    }
+
+    #[test]
+    fn test_url_sanitization_with_credentials() {
+        assert_eq!(
+            sanitize_url("https://user:pass@example.com/hook?token=secret"),
+            "https://***@example.com/hook?key=***"
+        );
+        assert_eq!(
+            sanitize_url("https://token@example.com/hook"),
+            "https://***@example.com/hook"
         );
     }
 }

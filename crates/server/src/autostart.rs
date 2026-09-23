@@ -17,6 +17,10 @@ impl AutostartManager for RegistryAutostartManager {
     async fn enable(&self, exe_path: &str) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         use winreg::enums::*;
         use winreg::RegKey;
+        let path = std::path::Path::new(exe_path);
+        if !path.exists() {
+            return Err(format!("Executable path does not exist: {}", exe_path).into());
+        }
         let hkcu = RegKey::predef(HKEY_CURRENT_USER);
         let run = hkcu.open_subkey_with_flags(
             r"Software\Microsoft\Windows\CurrentVersion\Run",
@@ -60,10 +64,12 @@ impl AutostartManager for StubAutostartManager {
         &self,
         _exe_path: &str,
     ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        tracing::info!("autostart: not supported on this platform");
         Ok(())
     }
 
     async fn disable(&self) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        tracing::info!("autostart: not supported on this platform");
         Ok(())
     }
 

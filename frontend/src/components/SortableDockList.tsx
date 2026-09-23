@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, memo } from 'react';
 import { Box, Typography, Tooltip, Switch, Button, Alert } from '@mui/material';
 import DragIndicator from '@mui/icons-material/DragIndicator';
 import ContentCopyOutlined from '@mui/icons-material/ContentCopyOutlined';
@@ -73,7 +73,7 @@ function SortableDockItem({
     <Box ref={setNodeRef} style={style} sx={{ display: 'flex', flexDirection: 'column', gap: 1, py: 1, borderBottom: 1, borderColor: 'divider' }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
         {showDragHandle && (
-          <Box {...attributes} {...listeners} sx={{ cursor: 'grab', display: 'flex', alignItems: 'center', color: 'text.secondary' }}>
+          <Box {...attributes} {...listeners} role="button" aria-label={t('dragToReorder')} sx={{ cursor: 'grab', display: 'flex', alignItems: 'center', color: 'text.secondary' }}>
             <DragIndicator />
           </Box>
         )}
@@ -118,7 +118,7 @@ function SortableDockItem({
   );
 }
 
-export function SortableDockList({
+export const SortableDockList = memo(function SortableDockList({
   docks,
   onEdit,
   onDelete,
@@ -130,19 +130,11 @@ export function SortableDockList({
   refresh,
 }: SortableDockListProps) {
   const [localDocks, setLocalDocks] = useState(docks);
-  const abortControllerRef = useRef<AbortController | null>(null);
+  const inFlightRef = useRef(false);
 
   useEffect(() => {
     setLocalDocks(docks);
   }, [docks]);
-
-  useEffect(() => {
-    return () => {
-      if (abortControllerRef.current) {
-        abortControllerRef.current.abort();
-      }
-    };
-  }, []);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -153,6 +145,7 @@ export function SortableDockList({
   const handleDragEnd = async (event: DragEndEvent) => {
     const { active, over } = event;
     if (!over || active.id === over.id) return;
+    if (inFlightRef.current) return;
 
     const oldIndex = localDocks.findIndex(d => d.id === active.id);
     const newIndex = localDocks.findIndex(d => d.id === over.id);
@@ -164,21 +157,17 @@ export function SortableDockList({
     const previousDocks = localDocks;
     setLocalDocks(reordered);
 
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-    }
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
+    inFlightRef.current = true;
 
     try {
       await api.reorderDocks(reordered.map(d => d.id));
       await refresh();
     } catch (e) {
-      if (!controller.signal.aborted) {
-        logger.error('sortable-dock-list: reorder failed:', e);
-        setLocalDocks(previousDocks);
-        onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
-      }
+      logger.error('sortable-dock-list: reorder failed:', e);
+      setLocalDocks(previousDocks);
+      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+    } finally {
+      inFlightRef.current = false;
     }
   };
 
@@ -201,4 +190,4 @@ export function SortableDockList({
       </SortableContext>
     </DndContext>
   );
-}
+});

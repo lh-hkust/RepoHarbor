@@ -174,7 +174,20 @@ impl DockRepository for DockRepo {
     }
 
     async fn reorder(&self, dock_ids: Vec<String>) -> Result<(), DbError> {
+        if dock_ids.is_empty() {
+            return Ok(());
+        }
         let txn = self.db.begin().await?;
+        let existing_count = dock::Entity::find()
+            .filter(dock::Column::Id.is_in(dock_ids.clone()))
+            .count(&txn)
+            .await?;
+        if existing_count != dock_ids.len() as u64 {
+            txn.rollback().await?;
+            return Err(DbError::NotFound(
+                "one or more dock IDs not found".to_string(),
+            ));
+        }
         for (idx, id) in dock_ids.iter().enumerate() {
             dock::Entity::update_many()
                 .col_expr(dock::Column::SortOrder, Expr::value(idx as i32))

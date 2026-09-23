@@ -94,7 +94,7 @@ async fn export_default_format_is_json() {
 }
 
 #[tokio::test]
-async fn export_unknown_format_defaults_to_json() {
+async fn export_unknown_format_returns_bad_request() {
     let state = common::setup_test_state_with_data().await;
     let app = routes::create_router(state.clone());
 
@@ -104,18 +104,10 @@ async fn export_unknown_format_defaults_to_json() {
         .body(Body::empty())
         .unwrap();
     let resp = app.oneshot(req).await.unwrap();
-    assert_eq!(resp.status(), StatusCode::OK);
-
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .unwrap()
-        .to_str()
-        .unwrap();
-    assert!(
-        content_type.contains("json"),
-        "unknown format should default to json, got: {}",
-        content_type
+    assert_eq!(
+        resp.status(),
+        StatusCode::BAD_REQUEST,
+        "unknown format should return 400 Bad Request"
     );
 }
 
@@ -349,5 +341,176 @@ async fn export_filename_includes_date() {
         date_part.chars().all(|c| c.is_ascii_digit()),
         "date part should be 8 digits, got: {}",
         date_part
+    );
+}
+
+#[tokio::test]
+async fn preview_config_detects_changes() {
+    let state = common::setup_test_state_with_data().await;
+    let app = routes::create_router(state.clone());
+
+    let config_json = serde_json::json!({
+        "schemaVersion": 4,
+        "settings": {
+            "cacheTtlDays": 30,
+            "theme": "light"
+        },
+        "rootDirectories": [],
+        "folderGroups": [],
+        "items": [],
+        "llm": {}
+    });
+
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/config/preview")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({ "json": config_json.to_string() }).to_string(),
+        ))
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert!(
+        json["hasChanges"].as_bool().unwrap_or(false),
+        "preview should detect changes, got: {}",
+        json
+    );
+    assert!(
+        json.get("diff").is_some(),
+        "preview should include diff object"
+    );
+}
+
+#[tokio::test]
+async fn preview_config_no_changes_returns_false() {
+    let state = common::setup_test_state_with_data().await;
+    let app = routes::create_router(state.clone());
+
+    let current_config = state.config_repo.export_config().await.unwrap();
+    let config_json = serde_json::to_string(&current_config).unwrap();
+
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/config/preview")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({ "json": config_json }).to_string(),
+        ))
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert!(
+        !json["hasChanges"].as_bool().unwrap_or(true),
+        "preview with identical config should report no changes"
+    );
+}
+
+#[tokio::test]
+async fn import_config_preview_returns_diff() {
+    let state = common::setup_test_state_with_data().await;
+    let app = routes::create_router(state.clone());
+
+    let config_json = serde_json::json!({
+        "schemaVersion": 4,
+        "settings": {
+            "cacheTtlDays": 99
+        },
+        "rootDirectories": [],
+        "folderGroups": [],
+        "items": [],
+        "llm": {}
+    });
+
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/config/import")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({ "json": config_json.to_string() }).to_string(),
+        ))
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert!(
+        json.get("changed_settings").is_some(),
+        "import preview should return changed_settings"
+    );
+    let changed = json["changed_settings"].as_object().unwrap();
+    assert!(
+        changed.contains_key("cache_ttl_days"),
+        "changed_settings should include cache_ttl_days"
+    );
+}
+
+#[tokio::test]
+async fn preview_then_apply_flow() {
+    let state = common::setup_test_state_with_data().await;
+    std::fs::create_dir_all(&state.data_dir).unwrap();
+
+    let config_json = serde_json::json!({
+        "schemaVersion": 4,
+        "settings": {
+            "cacheTtlDays": 42,
+            "pauseTimeoutHours": 12
+        },
+        "rootDirectories": [],
+        "folderGroups": [],
+        "items": [],
+        "llm": {}
+    });
+
+    let app = routes::create_router(state.clone());
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/config/preview")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({ "json": config_json.to_string() }).to_string(),
+        ))
+        .unwrap();
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let app2 = routes::create_router(state.clone());
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/config/import/apply")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({ "json": config_json.to_string() }).to_string(),
+        ))
+        .unwrap();
+    let resp = app2.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK, "import apply should succeed");
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["status"].as_str().unwrap(), "ok");
+
+    let cached = state.settings.read().unwrap();
+    assert_eq!(
+        cached.cache_ttl_days, 42,
+        "in-memory cache should reflect imported value after apply"
+    );
+    assert_eq!(
+        cached.pause_timeout_hours, 12,
+        "pause_timeout_hours should reflect imported value"
     );
 }

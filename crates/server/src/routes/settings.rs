@@ -23,7 +23,7 @@ pub struct SettingsResponse {
     pub pause_timeout_hours: u32,
     pub git_path: Option<String>,
     pub theme: Option<String>,
-    pub llm_api_key: String,
+    pub llm_api_key_set: bool,
     pub llm_model: Option<String>,
     pub llm_endpoint: Option<String>,
     pub llm_api_format: Option<String>,
@@ -79,7 +79,7 @@ pub async fn get_settings(
         pause_timeout_hours: s.pause_timeout_hours,
         git_path: s.git_path,
         theme: s.theme,
-        llm_api_key: String::new(),
+        llm_api_key_set: keyring::get_credential("llm_api_key").is_ok(),
         llm_model: s.llm_model,
         llm_endpoint: s.llm_endpoint,
         llm_api_format: s.llm_api_format,
@@ -168,10 +168,10 @@ pub async fn update_settings(
     Json(body): Json<UpdateSettingsBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     if let Some(v) = body.scheduler_interval_secs {
-        if !(60..=86400).contains(&v) {
+        if !(1..=86400).contains(&v) {
             return Err(ApiError::BadRequestField {
                 field: "scheduler_interval_secs".to_string(),
-                reason: "must be between 60 and 86400".to_string(),
+                reason: "must be between 1 and 86400".to_string(),
             });
         }
     }
@@ -273,7 +273,10 @@ pub async fn update_settings(
         let current = state
             .settings
             .read()
-            .unwrap_or_else(|e| e.into_inner())
+            .unwrap_or_else(|e| {
+                tracing::warn!("settings: settings RwLock poisoned, recovering");
+                e.into_inner()
+            })
             .listen_port;
         if current != Some(port) && std::net::TcpListener::bind(("127.0.0.1", port)).is_err() {
             return Err(ApiError::BadRequestField {
@@ -318,12 +321,12 @@ pub async fn update_settings(
         batch.push(("theme".to_string(), v));
     }
     if let Some(v) = body.default_proxy {
-        if !v.is_empty() && !v.contains("***@") {
+        if !v.is_empty() && !is_redacted_url(&v) {
             if let Some(credential) = extract_proxy_credential(&v) {
                 if let Err(e) = keyring::store_credential("proxy_credential", &credential) {
                     tracing::warn!(
-                        "Failed to store proxy credential in keyring: {}, falling back to database",
-                        e
+                        error = %e,
+                        "settings: failed to store proxy credential in keyring, falling back to database"
                     );
                 }
                 let sanitized = redact_credentials(&v);
@@ -337,12 +340,13 @@ pub async fn update_settings(
     if let Some(ref git_path) = body.git_path {
         batch.push(("git_path".to_string(), git_path.clone()));
     }
+    let mut post_batch_deletes: Vec<&str> = Vec::new();
     match body.db_path {
         Some(Some(v)) => {
             batch.push(("db_path".to_string(), v));
         }
         Some(None) => {
-            state.settings_repo.delete("db_path").await?;
+            post_batch_deletes.push("db_path");
         }
         None => {}
     }
@@ -350,8 +354,8 @@ pub async fn update_settings(
         if !v.is_empty() {
             if let Err(e) = keyring::store_credential("llm_api_key", &v) {
                 tracing::warn!(
-                    "Failed to store llm_api_key in keyring: {}, falling back to database",
-                    e
+                    error = %e,
+                    "settings: failed to store llm_api_key in keyring, falling back to database"
                 );
                 batch.push(("llm_api_key".to_string(), v));
             }
@@ -444,7 +448,7 @@ pub async fn update_settings(
             batch.push(("log_file_path".to_string(), v));
         }
         Some(None) => {
-            state.settings_repo.delete("log_file_path").await?;
+            post_batch_deletes.push("log_file_path");
         }
         None => {}
     }
@@ -464,15 +468,17 @@ pub async fn update_settings(
                 })?;
             if let Err(e) = keyring::store_credential("webhook_url", &v) {
                 tracing::warn!(
-                    "Failed to store webhook_url in keyring: {}, falling back to database",
-                    e
+                    error = %e,
+                    "settings: failed to store webhook_url in keyring, falling back to database"
                 );
+                batch.push(("webhook_url".to_string(), v));
+            } else {
+                batch.push(("webhook_url_set".to_string(), "true".to_string()));
             }
-            batch.push(("webhook_url".to_string(), v));
         }
         Some(None) => {
             let _ = keyring::delete_credential("webhook_url");
-            state.settings_repo.delete("webhook_url").await?;
+            batch.push(("webhook_url_set".to_string(), "false".to_string()));
         }
         None => {}
     }
@@ -484,33 +490,37 @@ pub async fn update_settings(
     }
 
     if let Some(v) = autostart_enable {
+        batch.push(("auto_start".to_string(), v.to_string()));
+    }
+
+    if let Some(v) = autostart_enable {
         if v {
             let exe = std::env::current_exe()
                 .map_err(|e| ApiError::Internal(format!("Cannot determine exe path: {}", e)))?;
-            state
-                .autostart_manager
-                .enable(&exe.to_string_lossy())
-                .await
-                .map_err(|e| ApiError::Internal(format!("Failed to enable autostart: {}", e)))?;
+            if let Err(e) = state.autostart_manager.enable(&exe.to_string_lossy()).await {
+                tracing::error!(error = %e, "settings: failed to enable autostart");
+                return Err(ApiError::Internal(format!(
+                    "Failed to enable autostart: {}",
+                    e
+                )));
+            }
         } else {
-            state
-                .autostart_manager
-                .disable()
-                .await
-                .map_err(|e| ApiError::Internal(format!("Failed to disable autostart: {}", e)))?;
+            if let Err(e) = state.autostart_manager.disable().await {
+                tracing::error!(error = %e, "settings: failed to disable autostart");
+                return Err(ApiError::Internal(format!(
+                    "Failed to disable autostart: {}",
+                    e
+                )));
+            }
         }
-        batch.push(("auto_start".to_string(), v.to_string()));
     }
 
     if !batch.is_empty() {
         if let Err(e) = state.settings_repo.batch_set(&batch).await {
             if let Some(v) = autostart_enable {
                 if v {
-                    if let Err(rollback_err) = state.autostart_manager.disable().await {
-                        tracing::error!(
-                            error = %rollback_err,
-                            "settings: failed to rollback autostart after DB write failure"
-                        );
+                    if let Err(rb_err) = state.autostart_manager.disable().await {
+                        tracing::error!(error = %rb_err, "settings: failed to rollback autostart after DB error");
                     }
                 }
             }
@@ -518,9 +528,18 @@ pub async fn update_settings(
         }
     }
 
+    for key in &post_batch_deletes {
+        if let Err(e) = state.settings_repo.delete(key).await {
+            tracing::warn!(key = %key, error = %e, "settings: failed to delete key after batch_set");
+        }
+    }
+
     let all = state.settings_repo.get_all().await?;
     {
-        let mut settings = state.settings.write().unwrap_or_else(|e| e.into_inner());
+        let mut settings = state.settings.write().unwrap_or_else(|e| {
+            tracing::warn!("settings: settings RwLock poisoned, recovering");
+            e.into_inner()
+        });
         *settings = Settings::from_map(&all).map_err(|e| match e {
             repoharbor_core::error::SyncException::SettingsParse { field, message } => {
                 ApiError::BadRequestField {
@@ -537,12 +556,12 @@ pub async fn update_settings(
             level
         ))
         .unwrap_or_else(|_| {
-            tracing::warn!("Invalid log_level '{}', falling back to info", level);
+            tracing::warn!(level = %level, "settings: invalid log_level, falling back to info");
             tracing_subscriber::EnvFilter::new("repoharbor_server=debug,tower_http=debug,info")
         });
         if let Some(ref handle) = state.log_filter_handle {
             handle.reload(new_filter).map_err(|e| {
-                tracing::error!("Failed to reload log filter: {}", e);
+                tracing::error!(error = %e, "settings: failed to reload log filter");
                 ApiError::Internal(format!("Failed to reload log level: {}", e))
             })?;
         }
@@ -555,6 +574,7 @@ pub async fn update_settings(
             timestamp: chrono::Utc::now().to_rfc3339(),
         });
     }
+
     if db_path_changed {
         Ok(Json(serde_json::json!({
             "status": "ok",
@@ -571,13 +591,21 @@ pub async fn restart_server(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let exe = std::env::current_exe()
         .map_err(|e| ApiError::Internal(format!("Cannot determine exe path: {}", e)))?;
-    std::process::Command::new(exe)
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let child = std::process::Command::new(exe)
+        .args(&args)
         .spawn()
         .map_err(|e| ApiError::Internal(format!("Failed to spawn new process: {}", e)))?;
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    tracing::info!(pid = child.id(), "settings: new server process spawned");
     state
         .shutdown_flag
         .store(true, std::sync::atomic::Ordering::SeqCst);
     Ok(Json(serde_json::json!({"status": "restarting"})))
+}
+
+fn is_redacted_url(s: &str) -> bool {
+    s.contains("://***@") || s.contains("://***%40")
 }
 
 fn extract_proxy_credential(proxy_url: &str) -> Option<String> {
@@ -623,7 +651,9 @@ pub async fn factory_reset(
 
     let exe = std::env::current_exe()
         .map_err(|e| ApiError::Internal(format!("Cannot determine exe path: {}", e)))?;
+    let args: Vec<String> = std::env::args().skip(1).collect();
     std::process::Command::new(exe)
+        .args(&args)
         .spawn()
         .map_err(|e| ApiError::Internal(format!("Failed to spawn new process: {}", e)))?;
     state
@@ -649,7 +679,7 @@ mod tests {
             pause_timeout_hours: 24,
             git_path: None,
             theme: None,
-            llm_api_key: String::new(),
+            llm_api_key_set: false,
             llm_model: None,
             llm_endpoint: None,
             llm_api_format: None,

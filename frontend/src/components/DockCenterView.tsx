@@ -36,7 +36,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
   const [dockSyncItems, setDockSyncItems] = useState<SyncItem[]>([]);
   const [taskProgress, setTaskProgress] = useState<Map<string, TaskEvent>>(new Map());
   const [activeTaskIds, setActiveTaskIds] = useState<Map<string, string>>(new Map());
-  const eventSourceRefs = useRef<Map<string, EventSource>>(new Map());
+  const eventSourceRefs = useRef<Map<string, () => void>>(new Map());
   const pollIntervalRef = useRef<Map<string, ReturnType<typeof setInterval>>>(new Map());
   const [showMoveMenu, setShowMoveMenu] = useState<string | null>(null);
   const [targetDockId, setTargetDockId] = useState('');
@@ -106,7 +106,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
 
   useEffect(() => {
     return () => {
-      eventSourceRefs.current.forEach(es => es.close());
+      eventSourceRefs.current.forEach(es => es());
       pollIntervalRef.current.forEach(interval => clearInterval(interval));
     };
   }, []);
@@ -272,7 +272,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
           results.forEach((result, idx) => {
             const item = sourceItems[idx];
             updateSyncItemState(item.id, 'syncing');
-            eventSourceRefs.current.get(item.id)?.close();
+            eventSourceRefs.current.get(item.id)?.();
             setActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, result.task_id); return m; });
             registerActiveTask(item.id, result.task_id);
 
@@ -280,7 +280,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
               if (event.type === 'phase_change') {
                 setTaskProgress(prev => { const m = new Map(prev); m.set(item.id, event); return m; });
               } else if (event.type === 'task_completed') {
-                eventSourceRefs.current.get(item.id)?.close();
+                eventSourceRefs.current.get(item.id)?.();
                 eventSourceRefs.current.delete(item.id);
                 setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; });
                 unregisterActiveTask(item.id);
@@ -292,7 +292,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
                     registerActiveTask(item.id, execResult.task_id);
                     const execEs = api.subscribeTaskEvents(execResult.task_id, (execEvent) => {
                       if (execEvent.type === 'task_completed') {
-                        eventSourceRefs.current.get(item.id)?.close();
+                        eventSourceRefs.current.get(item.id)?.();
                         eventSourceRefs.current.delete(item.id);
                         setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; });
                         unregisterActiveTask(item.id);
@@ -306,7 +306,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
                       }
                     }, () => {
                       if (!eventSourceRefs.current.has(item.id)) return;
-                      eventSourceRefs.current.get(item.id)?.close();
+                      eventSourceRefs.current.get(item.id)?.();
                       eventSourceRefs.current.delete(item.id);
                       startRestPolling(item.id, execResult.task_id);
                     });
@@ -326,7 +326,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
               }
             }, () => {
               if (!eventSourceRefs.current.has(item.id)) return;
-              eventSourceRefs.current.get(item.id)?.close();
+              eventSourceRefs.current.get(item.id)?.();
               eventSourceRefs.current.delete(item.id);
               startRestPolling(item.id, result.task_id);
             });
@@ -356,7 +356,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
           }
           await Promise.all(tasksToCancel.map(({ itemId, taskId }) =>
             api.cancelTask(taskId).then(() => {
-              eventSourceRefs.current.get(itemId)?.close();
+              eventSourceRefs.current.get(itemId)?.();
               eventSourceRefs.current.delete(itemId);
               const iv = pollIntervalRef.current.get(itemId);
               if (iv) { clearInterval(iv); pollIntervalRef.current.delete(itemId); releasePollSlot(); }
@@ -461,7 +461,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
         if (event.type === 'phase_change') {
           setTaskProgress(prev => { const m = new Map(prev); m.set(item.id, event); return m; });
         } else if (event.type === 'task_completed') {
-          eventSourceRefs.current.get(item.id)?.close();
+          eventSourceRefs.current.get(item.id)?.();
           eventSourceRefs.current.delete(item.id);
           setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; });
           unregisterActiveTask(item.id);
@@ -470,7 +470,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
         }
       }, () => {
         if (!eventSourceRefs.current.has(item.id)) return;
-        eventSourceRefs.current.get(item.id)?.close();
+        eventSourceRefs.current.get(item.id)?.();
         eventSourceRefs.current.delete(item.id);
         startRestPolling(item.id, taskId);
       });
@@ -596,7 +596,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
     if (!taskId) return;
     try {
       await api.cancelTask(taskId);
-      eventSourceRefs.current.get(itemId)?.close();
+      eventSourceRefs.current.get(itemId)?.();
       eventSourceRefs.current.delete(itemId);
       const iv = pollIntervalRef.current.get(itemId);
       if (iv) { clearInterval(iv); pollIntervalRef.current.delete(itemId); releasePollSlot(); }
@@ -711,7 +711,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
     await Promise.all(entries.map(async ([itemId, taskId]) => {
       try {
         await api.cancelTask(taskId);
-        eventSourceRefs.current.get(itemId)?.close();
+        eventSourceRefs.current.get(itemId)?.();
         eventSourceRefs.current.delete(itemId);
         const iv = pollIntervalRef.current.get(itemId);
         if (iv) { clearInterval(iv); pollIntervalRef.current.delete(itemId); releasePollSlot(); }
