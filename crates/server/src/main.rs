@@ -56,12 +56,19 @@ pub fn resolve_tick_secs(settings: &repoharbor_core::models::Settings) -> u64 {
 async fn cleanup_tasks(state: &AppState, wait_for_running: bool) {
     if wait_for_running {
         let task_mgr = state.task_manager.clone();
-        let _ = tokio::time::timeout(Duration::from_secs(30), async {
+        let result = tokio::time::timeout(Duration::from_secs(30), async {
             while task_mgr.running_count().await > 0 {
                 tokio::time::sleep(Duration::from_millis(500)).await;
             }
         })
         .await;
+        if result.is_err() {
+            let running = state.task_manager.running_count().await;
+            tracing::warn!(
+                running = running,
+                "cleanup_tasks: timed out waiting for running tasks after 30s"
+            );
+        }
     }
 }
 
@@ -103,6 +110,9 @@ fn check_single_instance() -> bool {
         if GetLastError() == ERROR_ALREADY_EXISTS {
             return false;
         }
+        // The mutex handle is intentionally held for the lifetime of the process
+        // to prevent other instances from starting. It is automatically released
+        // by the OS when the process exits.
     }
     true
 }
@@ -116,7 +126,11 @@ fn check_single_instance() -> bool {
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     std::panic::set_hook(Box::new(|panic_info| {
         let backtrace = std::backtrace::Backtrace::force_capture();
-        tracing::error!(panic = %panic_info, backtrace = %backtrace, "panic: handler invoked");
+        if cfg!(debug_assertions) {
+            tracing::error!(panic = %panic_info, backtrace = %backtrace, "panic: handler invoked");
+        } else {
+            tracing::error!(panic = %panic_info, "panic: handler invoked");
+        }
     }));
 
     let default_filter =
@@ -144,14 +158,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .unwrap_or_else(|e| e.into_inner())
         .log_level
     {
-        let new_filter = tracing_subscriber::EnvFilter::new(format!(
-            "repoharbor_server=debug,tower_http=debug,{}",
-            level
-        ));
-        if let Some(ref handle) = state.log_filter_handle {
-            if let Err(e) = handle.reload(new_filter) {
-                tracing::warn!("Failed to apply saved log level '{}': {}", level, e);
+        let allowed = ["trace", "debug", "info", "warn", "error"];
+        if allowed.contains(&level.as_str()) {
+            let new_filter = tracing_subscriber::EnvFilter::new(format!(
+                "repoharbor_server=debug,tower_http=debug,{}",
+                level
+            ));
+            if let Some(ref handle) = state.log_filter_handle {
+                if let Err(e) = handle.reload(new_filter) {
+                    tracing::warn!("Failed to apply saved log level '{}': {}", level, e);
+                }
             }
+        } else {
+            tracing::warn!("Invalid log_level '{}' in settings, ignoring", level);
         }
     }
     let port = resolve_port(
@@ -277,7 +296,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 continue;
                             }
                         };
-                        match std::process::Command::new(&exe).spawn() {
+                        let args: Vec<String> = std::env::args().skip(1).collect();
+                        match std::process::Command::new(&exe).args(&args).spawn() {
                             Ok(_child) => {
                                 shutdown_clone.store(true, Ordering::SeqCst);
                             }
@@ -386,10 +406,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             axum::http::Method::DELETE,
             axum::http::Method::PATCH,
         ])
-        .allow_headers(tower_http::cors::Any)
+        .allow_headers([
+            axum::http::header::CONTENT_TYPE,
+            axum::http::header::AUTHORIZATION,
+            axum::http::header::ACCEPT,
+        ])
         .allow_origin(AllowOrigin::predicate(|origin, _| {
             if let Ok(s) = origin.to_str() {
-                s.starts_with("http://localhost") || s.starts_with("http://127.0.0.1")
+                s == "http://localhost"
+                    || s.starts_with("http://localhost:")
+                    || s == "http://127.0.0.1"
+                    || s.starts_with("http://127.0.0.1:")
             } else {
                 false
             }
@@ -452,7 +479,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 {
                     let _ = notify_rust::Notification::new()
                         .summary("RepoHarbor")
-                        .body("RepoHarbor 已启动并最小化到系统托盘。点击任务栏右下角的 ^ 图标找到 RepoHarbor。")
+                        .body("RepoHarbor has started and minimized to the system tray. Click the ^ icon in the taskbar to find RepoHarbor.")
                         .app_id("com.repoharbor.RepoHarbor")
                         .show();
                 }
@@ -465,12 +492,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let pause_flag = is_paused.clone();
         let shutdown = shutdown_flag.clone();
 
-        let serve_fut = axum::serve(listener, app).with_graceful_shutdown(async move {
+        let serve_fut = axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+        )
+        .with_graceful_shutdown(async move {
             loop {
                 if shutdown.load(Ordering::SeqCst) || pause_flag.load(Ordering::SeqCst) {
                     return;
                 }
-                tokio::time::sleep(Duration::from_millis(100)).await;
+                tokio::time::sleep(Duration::from_millis(50)).await;
             }
         });
 
