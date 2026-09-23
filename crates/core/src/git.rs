@@ -19,6 +19,8 @@ impl GitCommand {
         let mut cmd = Command::new(&self.git_path);
         cmd.env("GIT_TERMINAL_PROMPT", "0");
         cmd.kill_on_drop(true);
+        #[cfg(windows)]
+        cmd.creation_flags(0x08000000);
         if let Some(d) = dir {
             cmd.current_dir(d);
         }
@@ -157,6 +159,11 @@ impl GitCommand {
         );
         let mut cmd = std::process::Command::new(&self.git_path);
         cmd.env("GIT_TERMINAL_PROMPT", "0");
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x08000000);
+        }
         cmd.current_dir(repo_path);
         cmd.args(["log", "-1", "--format=%cI"]);
         let output = cmd.output().map_err(|e| {

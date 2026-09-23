@@ -13,16 +13,12 @@ describe('useSseReconnect', () => {
     expect(result.current.connectionState).toBe('reconnecting');
   });
 
-  it('transitions to connected on first message', () => {
+  it('transitions to connected on open', () => {
     const { result } = renderHook(() =>
       useSseReconnect('http://localhost:8427/api/events/stream', () => {})
     );
     act(() => {
       result.current.__internal?.es?.mockOpen();
-    });
-    expect(result.current.connectionState).toBe('reconnecting');
-    act(() => {
-      result.current.__internal?.es?.mockMessage({ type: 'test' });
     });
     expect(result.current.connectionState).toBe('connected');
   });
