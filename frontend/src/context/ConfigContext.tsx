@@ -2,10 +2,11 @@ import { createContext, useContext, useState, useEffect, useCallback, useMemo } 
 import type { ReactNode } from 'react';
 import { api } from '../api';
 import { logger } from '../utils/logger';
-import type { DockListItem, RepositoryListItem, SyncItem, SyncTask, Settings, SchedulerStatus } from '../domain';
+import type { DockListItem, RepositoryListItem, SyncItem, SyncItemState, SyncTask, Settings, SchedulerStatus } from '../domain';
 import type { Lang, TranslationKey } from '../i18n';
 import { getTranslator } from '../i18n';
 import type { ColorMode, FontSize } from '../theme/index';
+import { isValidColorValue } from '../theme/index';
 
 export type View = 'dashboard' | 'repositories' | 'sync-items' | 'tasks' | 'settings';
 
@@ -40,7 +41,7 @@ export interface ConfigState {
   refreshAllSyncItems: () => Promise<void>;
   refreshSyncTasks: (itemId: string) => Promise<void>;
   refreshScheduler: () => Promise<void>;
-  updateSyncItemState: (itemId: string, currentState: string) => void;
+  updateSyncItemState: (itemId: string, currentState: SyncItemState) => void;
 
   lang: AppLang;
   setLang: (lang: AppLang) => void;
@@ -71,6 +72,7 @@ function normalizeFontSize(value: string | undefined | null): FontSize {
 }
 
 function isLightColor(hex: string): boolean {
+  if (!/^#[0-9A-Fa-f]{6}$/.test(hex)) return false;
   const r = parseInt(hex.slice(1, 3), 16);
   const g = parseInt(hex.slice(3, 5), 16);
   const b = parseInt(hex.slice(5, 7), 16);
@@ -81,9 +83,9 @@ function isLightColor(hex: string): boolean {
 function applyCustomThemeColors(colors: CustomColors) {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
-  root.style.setProperty('--custom-primary', colors.primary);
-  root.style.setProperty('--custom-secondary', colors.secondary);
-  root.style.setProperty('--custom-background', colors.background);
+  if (isValidColorValue(colors.primary)) root.style.setProperty('--custom-primary', colors.primary);
+  if (isValidColorValue(colors.secondary)) root.style.setProperty('--custom-secondary', colors.secondary);
+  if (isValidColorValue(colors.background)) root.style.setProperty('--custom-background', colors.background);
 }
 
 function removeCustomThemeColors() {
@@ -169,10 +171,12 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
 
   const setColorMode = useCallback((mode: ColorMode) => {
     setColorModeState(mode);
+    safeLocalStorageSet('theme', mode);
   }, []);
 
   const setFontSize = useCallback((size: FontSize) => {
     setFontSizeState(size);
+    safeLocalStorageSet('font_size', size);
     api.updateSettings({ font_size: size }).catch(e => logger.error('config: failed to update font size:', e));
   }, []);
 
@@ -190,6 +194,7 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
   const toggleColorMode = useCallback(() => {
     setColorModeState((prev) => {
       const next = prev === 'dark' ? 'light' : 'dark';
+      safeLocalStorageSet('theme', next);
       api.updateSettings({ theme: next }).catch(e => logger.error('config: failed to update theme:', e));
       removeCustomThemeColors();
       setCustomColorsState(null);
@@ -211,20 +216,25 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refreshSyncTasks = useCallback(async (itemId: string) => {
-    const tasks = await api.listSyncTasks(itemId);
-    setSyncTasks(tasks);
+    try {
+      const tasks = await api.listSyncTasks(itemId);
+      setSyncTasks(tasks);
+    } catch (e) {
+      logger.error('config: failed to refresh sync tasks:', e);
+    }
   }, []);
 
   const refreshScheduler = useCallback(async () => {
     try {
       const status = await api.getSchedulerStatus();
       setSchedulerStatus(status);
-    } catch {
+    } catch (e) {
+      logger.warn('config: failed to refresh scheduler:', e);
       setSchedulerStatus(null);
     }
   }, []);
 
-  const updateSyncItemState = useCallback((itemId: string, currentState: string) => {
+  const updateSyncItemState = useCallback((itemId: string, currentState: SyncItemState) => {
     setSyncItems(prev => prev.map(si => si.id === itemId ? { ...si, current_state: currentState } : si));
     setAllSyncItems(prev => prev.map(si => si.id === itemId ? { ...si, current_state: currentState } : si));
   }, []);
@@ -232,49 +242,64 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
   const refreshSyncItems = useCallback(async (repoId?: string) => {
     const rId = repoId || selectedRepo || undefined;
     if (!rId) { setSyncItems([]); return; }
-    const items = await api.listSyncItems({ repo_id: rId });
-    setSyncItems(items);
+    try {
+      const items = await api.listSyncItems({ repo_id: rId });
+      setSyncItems(items);
+    } catch (e) {
+      logger.error('config: failed to refresh sync items:', e);
+      setSyncItems([]);
+    }
   }, [selectedRepo]);
 
   const refreshRepositories = useCallback(async () => {
-    const repos = await api.listRepositories();
-    setRepositories(repos);
-    if (repos.length > 0 && !selectedRepo) {
-      setSelectedRepo(repos[0].id);
-      await refreshSyncItems(repos[0].id);
+    try {
+      const repos = await api.listRepositories();
+      setRepositories(repos);
+      if (repos.length > 0 && !selectedRepo) {
+        setSelectedRepo(repos[0].id);
+        await refreshSyncItems(repos[0].id);
+      }
+    } catch (e) {
+      logger.error('config: failed to refresh repositories:', e);
+      setRepositories([]);
     }
   }, [selectedRepo, refreshSyncItems]);
 
   const refresh = useCallback(async () => {
-    const [d, s] = await Promise.all([api.listDocks(), api.getSettings()]);
-    setDocks(d);
-    setSettings(s);
-    if (s.language) {
-      const l = s.language as AppLang;
-      setLangState(l);
-      safeLocalStorageSet('lang', s.language);
-      if (l === 'auto') {
-        setResolvedLang(detectSystemLang());
-      } else {
-        setResolvedLang(l as 'en' | 'zh');
+    try {
+      const [d, s] = await Promise.all([api.listDocks(), api.getSettings()]);
+      setDocks(d);
+      setSettings(s);
+      if (s.language) {
+        const l = s.language as AppLang;
+        setLangState(l);
+        safeLocalStorageSet('lang', s.language);
+        if (l === 'auto') {
+          setResolvedLang(detectSystemLang());
+        } else {
+          setResolvedLang(l as 'en' | 'zh');
+        }
       }
+      if (s.theme === 'light' || s.theme === 'dark') {
+        setColorModeState(s.theme as ColorMode);
+        removeCustomThemeColors();
+        setCustomColorsState(null);
+      } else if (s.theme === 'custom') {
+        const colors: CustomColors = {
+          primary: s.custom_primary_color || '#1976d2',
+          secondary: s.custom_secondary_color || '#dc004e',
+          background: s.custom_background_color || '#ffffff',
+        };
+        setCustomColorsState(colors);
+        setColorModeState(isLightColor(colors.background) ? 'light' : 'dark');
+        applyCustomThemeColors(colors);
+      }
+      setFontSizeState(normalizeFontSize(s.font_size));
+      await Promise.all([refreshRepositories(), refreshScheduler()]);
+    } catch (e) {
+      logger.error('config: refresh failed:', e);
+      throw e;
     }
-    if (s.theme === 'light' || s.theme === 'dark') {
-      setColorModeState(s.theme as ColorMode);
-      removeCustomThemeColors();
-      setCustomColorsState(null);
-    } else if (s.theme === 'custom') {
-      const colors: CustomColors = {
-        primary: s.custom_primary_color || '#1976d2',
-        secondary: s.custom_secondary_color || '#dc004e',
-        background: s.custom_background_color || '#ffffff',
-      };
-      setCustomColorsState(colors);
-      setColorModeState(isLightColor(colors.background) ? 'light' : 'dark');
-      applyCustomThemeColors(colors);
-    }
-    setFontSizeState(normalizeFontSize(s.font_size));
-    await Promise.all([refreshRepositories(), refreshScheduler()]);
   }, [refreshRepositories, refreshScheduler]);
 
   const setLang = useCallback((l: AppLang) => {
@@ -312,7 +337,7 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     refresh().catch(e => logger.error('config: initial refresh failed:', e));
-  }, []);
+  }, [refresh]);
 
   const value = useMemo(() => ({
     docks, repositories, syncItems, allSyncItems, allSyncItemsLoading, allSyncItemsError, syncTasks, settings, schedulerStatus,

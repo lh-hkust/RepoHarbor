@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useParams, Navigate, useNavigate } from 'react-router-dom';
 import { Box, Typography, Select, MenuItem, TextField, Button, Switch, Tabs, Tab, Dialog, DialogContent, DialogTitle, DialogActions, Tooltip, Alert, CircularProgress, Chip, Card, CardContent, Divider, useMediaQuery, LinearProgress, Checkbox, Skeleton } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
@@ -39,6 +39,7 @@ function TabPanel({ children, value, index }: { children: ReactNode; value: stri
 }
 
 function isLightColor(hex: string): boolean {
+  if (!/^#[0-9A-Fa-f]{6}$/.test(hex)) return false;
   const r = parseInt(hex.slice(1, 3), 16);
   const g = parseInt(hex.slice(3, 5), 16);
   const b = parseInt(hex.slice(5, 7), 16);
@@ -49,6 +50,13 @@ function isLightColor(hex: string): boolean {
 function isValidHex(hex: string): boolean {
   return /^#[0-9A-Fa-f]{6}$/.test(hex);
 }
+
+function safeNumber(value: string | number, fallback: number): number {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+const MAX_IMPORT_FILE_SIZE = 10 * 1024 * 1024;
 
 const SETTING_SYNONYMS: Record<string, string[]> = {
   'scheduler_interval': ['interval', '间隔', '调度', 'scheduler'],
@@ -213,10 +221,13 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     return results;
   }, [searchQuery, t]);
 
+  const searchScrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const handleSearchClick = (tab: TabName, elementId: string) => {
     navigate(`/settings/${tab}`);
     setSearchQuery('');
-    setTimeout(() => {
+    if (searchScrollTimerRef.current) clearTimeout(searchScrollTimerRef.current);
+    searchScrollTimerRef.current = setTimeout(() => {
       const el = document.getElementById(elementId);
       if (el) {
         el.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -225,6 +236,12 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       }
     }, 100);
   };
+
+  useEffect(() => {
+    return () => {
+      if (searchScrollTimerRef.current) clearTimeout(searchScrollTimerRef.current);
+    };
+  }, []);
 
   const applySettings = (s: Settings) => {
     setSettings(s);
@@ -271,7 +288,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     return map[p] || p.charAt(0).toUpperCase() + p.slice(1);
   };
 
-  const fetchPlatformsAndQuotas = async () => {
+  const fetchPlatformsAndQuotas = useCallback(async () => {
     setQuotaLoading(true);
     try {
       const ps = await api.getPlatforms();
@@ -302,13 +319,13 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       setPlatforms([]);
     }
     setQuotaLoading(false);
-  };
+  }, []);
 
   useEffect(() => {
     fetchPlatformsAndQuotas();
     const interval = setInterval(fetchPlatformsAndQuotas, 60_000);
     return () => clearInterval(interval);
-  }, []);
+  }, [fetchPlatformsAndQuotas]);
 
   useEffect(() => {
     const newCountdowns: Record<string, number | null> = {};
@@ -370,8 +387,10 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     pollIntervalRef.current = setInterval(async () => {
       attempts++;
       if (attempts > 30) {
-        clearInterval(pollIntervalRef.current!);
-        pollIntervalRef.current = null;
+        if (pollIntervalRef.current) {
+          clearInterval(pollIntervalRef.current);
+          pollIntervalRef.current = null;
+        }
         setRestartCountdown(null);
         setRestartStatus('timeout');
         onToast({ message: t('restartTimeout'), type: 'error' });
@@ -380,8 +399,10 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       try {
         const res = await fetch(`${url}/api/settings`);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        clearInterval(pollIntervalRef.current!);
-        pollIntervalRef.current = null;
+        if (pollIntervalRef.current) {
+          clearInterval(pollIntervalRef.current);
+          pollIntervalRef.current = null;
+        }
         setRestartCountdown(null);
         setRestartStatus('success');
         onToast({ message: t('restartSuccess'), type: 'success' });
@@ -399,8 +420,10 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       setRestartCountdown(prev => {
         if (prev === null) return null;
         if (prev <= 1) {
-          clearInterval(restartTimerRef.current!);
-          restartTimerRef.current = null;
+          if (restartTimerRef.current) {
+            clearInterval(restartTimerRef.current);
+            restartTimerRef.current = null;
+          }
           api.restartServer().then(() => {
             const url = newPort ? `http://localhost:${newPort}` : window.location.origin;
             pollForRestart(url);
@@ -419,6 +442,10 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   const handlePortSaveAndRestart = async () => {
     if (!settings) return;
     const newPort = settings.listen_port || 8427;
+    if (newPort < 1 || newPort > 65535) {
+      onToast({ message: t('invalidPortRange'), type: 'error' });
+      return;
+    }
     setSavingPort(true);
     try {
       await api.updateSettings({ listen_port: newPort });
@@ -588,7 +615,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         log_rotation_count: settings.log_rotation_count,
         webhook_url: settings.webhook_url,
         webhook_payload_template: settings.webhook_payload_template,
-      } as any);
+      } as Partial<Settings>);
       await refresh();
       const updated = await api.getSettings();
       applySettings(updated);
@@ -695,6 +722,11 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > MAX_IMPORT_FILE_SIZE) {
+      onToast({ message: t('fileTooLarge'), type: 'error' });
+      e.target.value = '';
+      return;
+    }
     setImportFile(file);
     e.target.value = '';
     setIsImporting(true);
@@ -742,17 +774,31 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             clearInterval(timer);
             restartTimerRef.current = null;
             const url = window.location.origin;
+            let pollAttempts = 0;
+            const maxPollAttempts = 30;
             const pollInterval = setInterval(async () => {
-              try {
-                await fetch(`${url}/api/settings`);
+              pollAttempts++;
+              if (pollAttempts > maxPollAttempts) {
                 clearInterval(pollInterval);
                 pollIntervalRef.current = null;
-                window.location.href = url;
+                setRestartStatus('timeout');
+                onToast({ message: t('restartTimeout'), type: 'error' });
+                return;
+              }
+              try {
+                const res = await fetch(`${url}/api/settings`);
+                if (res.ok) {
+                  clearInterval(pollInterval);
+                  pollIntervalRef.current = null;
+                  setRestartStatus('success');
+                  window.location.href = url;
+                }
               } catch {
                 // Still restarting
               }
             }, 1000);
             pollIntervalRef.current = pollInterval;
+            setRestartStatus('polling');
             return 0;
           }
           return prev - 1;
@@ -798,7 +844,10 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   const doCreateDock = async () => {
     setCreating(true);
     try {
-      await api.createDock(dockName, dockPath, dockStrategy);
+      const created = await api.createDock(dockName, dockPath, dockStrategy);
+      if (dockGroupName && created.id) {
+        await api.updateDock(created.id, { group_name: dockGroupName });
+      }
       await refresh();
       onToast({ message: t('dockCreated'), type: 'success' });
     } catch (e) {
@@ -931,28 +980,34 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   };
 
   const handleTogglePlatform = async (platform: string, enabled: boolean) => {
+    const prevPlatforms = platforms;
+    setPlatforms(prev => prev.map(p => p.platform === platform ? { ...p, enabled } : p));
     try {
       await api.setPlatformEnabled(platform, enabled);
-      setPlatforms(prev => prev.map(p => p.platform === platform ? { ...p, enabled } : p));
     } catch (e) {
+      setPlatforms(prevPlatforms);
       onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
     }
   };
 
   const handleBatchToggle = async (enabled: boolean) => {
-    for (const platform of selectedPlatforms) {
-      try {
-        await api.setPlatformEnabled(platform, enabled);
-        setPlatforms(prev => prev.map(p => p.platform === platform ? { ...p, enabled } : p));
-      } catch (e) {
-        onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
-      }
+    const prevPlatforms = platforms;
+    setPlatforms(prev => prev.map(p => selectedPlatforms.has(p.platform) ? { ...p, enabled } : p));
+    try {
+      await Promise.all(
+        [...selectedPlatforms].map(platform => api.setPlatformEnabled(platform, enabled))
+      );
+    } catch (e) {
+      setPlatforms(prevPlatforms);
+      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
     }
     setSelectedPlatforms(new Set());
   };
 
-  isDialogOpenRef.current = !!(restartStatus || showFolderPicker || showDataPathPicker || deleteDockId || editPreview || confirmNonEmpty || importPreview || factoryResetOpen || pendingTab || importPreviewLoading || resetDefaultsOpen);
-  saveHandlerRef.current = currentTab === 'sync' ? handleProgramSave : currentTab === 'advanced' ? handleAdvancedSave : null;
+  useEffect(() => {
+    isDialogOpenRef.current = !!(restartStatus || showFolderPicker || showDataPathPicker || deleteDockId || editPreview || confirmNonEmpty || importPreview || factoryResetOpen || pendingTab || importPreviewLoading || resetDefaultsOpen);
+    saveHandlerRef.current = currentTab === 'sync' ? handleProgramSave : currentTab === 'advanced' ? handleAdvancedSave : null;
+  });
 
   useEffect(() => {
     const handleFocus = (e: FocusEvent) => {
@@ -1046,8 +1101,11 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             {searchResults.map(r => (
               <Box
                 key={r.key}
+                role="button"
+                tabIndex={0}
                 onClick={() => handleSearchClick(r.tab, r.elementId)}
-                sx={{ py: 0.5, px: 1, cursor: 'pointer', borderRadius: 0.5, '&:hover': { bgcolor: 'action.hover' } }}
+                onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleSearchClick(r.tab, r.elementId); } }}
+                sx={{ py: 0.5, px: 1, cursor: 'pointer', borderRadius: 0.5, '&:hover': { bgcolor: 'action.hover' }, '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', bgcolor: 'action.hover' } }}
               >
                 <Typography variant="body2">{r.label}</Typography>
               </Box>
@@ -1197,7 +1255,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                               return next;
                             });
                           }} />
-                          <Typography component="label" variant="body2" sx={{ minWidth: 120, flexShrink: 0, fontWeight: 600 }}>{platformDisplayName(p.platform)}</Typography>
+                          <Typography component="label" htmlFor={`batch-select-${p.platform}`} variant="body2" sx={{ minWidth: 120, flexShrink: 0, fontWeight: 600 }}>{platformDisplayName(p.platform)}</Typography>
                           <Switch checked={p.enabled} onChange={e => handleTogglePlatform(p.platform, e.target.checked)} size="small" />
                           <Typography variant="caption" color="text.secondary">{p.enabled ? t('platformEnabled') : t('platformDisabled')}</Typography>
                         </Box>
@@ -1289,7 +1347,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                       inputProps={{ min: 60 }}
                       sx={{ width: '120px' }}
                       value={schedulerInterval}
-                      onChange={e => setSchedulerInterval(Number(e.target.value))}
+                      onChange={e => setSchedulerInterval(safeNumber(e.target.value, 60))}
                       onBlur={() => {
                         if (schedulerInterval < 60) {
                           onToast({ message: t('syncIntervalWarning'), type: 'warning' });
@@ -1301,10 +1359,10 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 </FormField>
               </Box>
                 <FormField label={t('cacheTtl')} helpText={t('settingsHelpCacheTtlDays')}>
-                  <TextField size="small" type="number" sx={{ width: '120px' }} value={settings.cache_ttl_days} onChange={e => setSettings({ ...settings, cache_ttl_days: Number(e.target.value) })} />
+                  <TextField size="small" type="number" sx={{ width: '120px' }} value={settings.cache_ttl_days} onChange={e => setSettings({ ...settings, cache_ttl_days: safeNumber(e.target.value, settings.cache_ttl_days) })} />
                 </FormField>
                 <FormField label={t('pauseTimeout')} helpText={t('settingsHelpPauseTimeoutHours')}>
-                  <TextField size="small" type="number" sx={{ width: '120px' }} value={settings.pause_timeout_hours} onChange={e => setSettings({ ...settings, pause_timeout_hours: Number(e.target.value) })} />
+                  <TextField size="small" type="number" sx={{ width: '120px' }} value={settings.pause_timeout_hours} onChange={e => setSettings({ ...settings, pause_timeout_hours: safeNumber(e.target.value, settings.pause_timeout_hours) })} />
                 </FormField>
                 <FormField label={t('gitPath')} helpText={t('gitPathHint')}>
                   <TextField size="small" fullWidth placeholder={t('gitPathHint')} value={settings.git_path || ''} onChange={e => setSettings({ ...settings, git_path: e.target.value })} />
@@ -1320,7 +1378,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   </Select>
                 </FormField>
                 <FormField label={t('diskSpaceThreshold')} helpText={t('diskSpaceThresholdHint')}>
-                  <TextField size="small" type="number" sx={{ width: '120px' }} inputProps={{ min: 1 }} value={settings.disk_space_threshold_gb ?? 1} onChange={e => setSettings({ ...settings, disk_space_threshold_gb: Number(e.target.value) })} />
+                  <TextField size="small" type="number" sx={{ width: '120px' }} inputProps={{ min: 1 }} value={settings.disk_space_threshold_gb ?? 1} onChange={e => setSettings({ ...settings, disk_space_threshold_gb: safeNumber(e.target.value, settings.disk_space_threshold_gb ?? 1) })} />
                 </FormField>
                 <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
                   <Button variant="contained" onClick={handleProgramSave} disabled={savingSync}>{savingSync ? t('saving') : t('save')}</Button>
@@ -1334,7 +1392,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               <Typography variant="h5" sx={{ mb: 2, color: 'text.secondary' }}>{t('settingsPerformanceTuning')}</Typography>
               <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2, maxWidth: 600 }}>
                 <FormField label={t('settingsMaxConcurrentSyncs')}>
-                  <Select size="small" value={performanceSettings.maxConcurrentSyncs} onChange={e => setPerformanceSettings({ ...performanceSettings, maxConcurrentSyncs: Number(e.target.value) })}>
+                  <Select size="small" value={performanceSettings.maxConcurrentSyncs} onChange={e => setPerformanceSettings({ ...performanceSettings, maxConcurrentSyncs: safeNumber(e.target.value, performanceSettings.maxConcurrentSyncs) })}>
                     <MenuItem value={1}>1</MenuItem>
                     <MenuItem value={2}>2</MenuItem>
                     <MenuItem value={4}>4</MenuItem>
@@ -1342,7 +1400,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   </Select>
                 </FormField>
                 <FormField label={t('settingsSyncTimeoutMinutes')}>
-                  <Select size="small" value={performanceSettings.syncTimeoutMinutes} onChange={e => setPerformanceSettings({ ...performanceSettings, syncTimeoutMinutes: Number(e.target.value) })}>
+                  <Select size="small" value={performanceSettings.syncTimeoutMinutes} onChange={e => setPerformanceSettings({ ...performanceSettings, syncTimeoutMinutes: safeNumber(e.target.value, performanceSettings.syncTimeoutMinutes) })}>
                     <MenuItem value={5}>5</MenuItem>
                     <MenuItem value={10}>10</MenuItem>
                     <MenuItem value={30}>30</MenuItem>
@@ -1350,7 +1408,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   </Select>
                 </FormField>
                 <FormField label={t('settingsMaxRetryAttempts')}>
-                  <TextField size="small" type="number" sx={{ width: '120px' }} value={performanceSettings.maxRetryAttempts} onChange={e => setPerformanceSettings({ ...performanceSettings, maxRetryAttempts: Number(e.target.value) })} />
+                  <TextField size="small" type="number" sx={{ width: '120px' }} value={performanceSettings.maxRetryAttempts} onChange={e => setPerformanceSettings({ ...performanceSettings, maxRetryAttempts: safeNumber(e.target.value, performanceSettings.maxRetryAttempts) })} />
                 </FormField>
                 <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
                   <Button variant="contained" onClick={handlePerformanceSave} disabled={savingPerformance}>{savingPerformance ? t('saving') : t('save')}</Button>
@@ -1382,11 +1440,25 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               }}
               onCopy={(dock) => {
                 const config = JSON.stringify({ name: dock.name, path: dock.root_path, strategy: dock.naming_strategy }, null, 2);
-                navigator.clipboard.writeText(config).then(() => {
-                  onToast({ message: t('copiedToClipboard'), type: 'success' });
-                }).catch(() => {
-                  onToast({ message: t('copyFailed'), type: 'error' });
-                });
+                const fallbackCopy = (text: string) => {
+                  const textarea = document.createElement('textarea');
+                  textarea.value = text;
+                  textarea.style.position = 'fixed';
+                  textarea.style.opacity = '0';
+                  document.body.appendChild(textarea);
+                  textarea.select();
+                  try { document.execCommand('copy'); } catch { /* noop */ }
+                  document.body.removeChild(textarea);
+                };
+                if (navigator.clipboard?.writeText) {
+                  navigator.clipboard.writeText(config).then(() => {
+                    onToast({ message: t('copiedToClipboard'), type: 'success' });
+                  }).catch(() => {
+                    try { fallbackCopy(config); onToast({ message: t('copiedToClipboard'), type: 'success' }); } catch { onToast({ message: t('copyFailed'), type: 'error' }); }
+                  });
+                } else {
+                  try { fallbackCopy(config); onToast({ message: t('copiedToClipboard'), type: 'success' }); } catch { onToast({ message: t('copyFailed'), type: 'error' }); }
+                }
               }}
               pathOverlaps={pathOverlaps}
               t={t as (key: string) => string}
@@ -1481,7 +1553,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 <Box id="setting-listen-port" sx={highlightedSetting === 'setting-listen-port' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}}>
                 <FormField label={t('listenPort')} helpText={t('settingsHelpListenPort')}>
                   <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-                    <TextField size="small" type="number" inputProps={{ min: 1, max: 65535 }} sx={{ width: '120px' }} value={settings.listen_port ?? 8427} onChange={e => setSettings({ ...settings, listen_port: Number(e.target.value) })} />
+                    <TextField size="small" type="number" inputProps={{ min: 1, max: 65535 }} sx={{ width: '120px' }} value={settings.listen_port ?? 8427} onChange={e => setSettings({ ...settings, listen_port: safeNumber(e.target.value, settings.listen_port ?? 8427) })} />
                     <Button variant="contained" onClick={handlePortSaveAndRestart} disabled={savingPort || restartCountdown !== null}>{savingPort ? t('saving') : t('saveAndRestart')}</Button>
                   </Box>
                 </FormField>
@@ -1540,10 +1612,10 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   <TextField size="small" fullWidth placeholder={t('settingsPlaceholderLogFilePath')} value={settings.log_file_path || ''} onChange={e => setSettings({ ...settings, log_file_path: e.target.value })} />
                 </FormField>
                 <FormField label={t('logRotationSize')} helpText={t('settingsHelpLogRotationSize')}>
-                  <TextField size="small" type="number" sx={{ width: '120px' }} inputProps={{ min: 1, max: 1024 }} value={settings.log_rotation_size_mb ?? 10} onChange={e => setSettings({ ...settings, log_rotation_size_mb: Number(e.target.value) })} />
+                  <TextField size="small" type="number" sx={{ width: '120px' }} inputProps={{ min: 1, max: 1024 }} value={settings.log_rotation_size_mb ?? 10} onChange={e => setSettings({ ...settings, log_rotation_size_mb: safeNumber(e.target.value, settings.log_rotation_size_mb ?? 10) })} />
                 </FormField>
                 <FormField label={t('logRotationCount')} helpText={t('settingsHelpLogRotationCount')}>
-                  <TextField size="small" type="number" sx={{ width: '120px' }} inputProps={{ min: 1, max: 100 }} value={settings.log_rotation_count ?? 5} onChange={e => setSettings({ ...settings, log_rotation_count: Number(e.target.value) })} />
+                  <TextField size="small" type="number" sx={{ width: '120px' }} inputProps={{ min: 1, max: 100 }} value={settings.log_rotation_count ?? 5} onChange={e => setSettings({ ...settings, log_rotation_count: safeNumber(e.target.value, settings.log_rotation_count ?? 5) })} />
                 </FormField>
               </Box>
             </Box>
@@ -1648,10 +1720,10 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   </Select>
                 </FormField>
                 <FormField label={t('settingsMaxLogAge')}>
-                  <TextField size="small" type="number" sx={{ width: '120px' }} value={settings.log_retention_days ?? 30} onChange={e => setSettings({ ...settings, log_retention_days: Number(e.target.value) })} />
+                  <TextField size="small" type="number" sx={{ width: '120px' }} value={settings.log_retention_days ?? 30} onChange={e => setSettings({ ...settings, log_retention_days: safeNumber(e.target.value, settings.log_retention_days ?? 30) })} />
                 </FormField>
                 <FormField label={t('settingsMaxTaskRecords')}>
-                  <TextField size="small" type="number" sx={{ width: '120px' }} value={settings.log_retention_count ?? 1000} onChange={e => setSettings({ ...settings, log_retention_count: Number(e.target.value) })} />
+                  <TextField size="small" type="number" sx={{ width: '120px' }} value={settings.log_retention_count ?? 1000} onChange={e => setSettings({ ...settings, log_retention_count: safeNumber(e.target.value, settings.log_retention_count ?? 1000) })} />
                 </FormField>
                 <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', mt: 1 }}>
                   <Button variant="contained" onClick={handleLogSettingsSave} disabled={savingLog}>{savingLog ? t('saving') : t('save')}</Button>
