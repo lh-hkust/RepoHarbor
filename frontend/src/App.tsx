@@ -214,15 +214,15 @@ function AppInner() {
     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
       <Box sx={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden' }}>
         <ConnectionBanner state={connectionState} onRetry={() => window.location.reload()} />
-        <Box sx={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
+        <Box sx={{ display: 'flex', flex: 1, overflow: 'hidden', minHeight: 0 }}>
         <Sidebar hideDockList={useDockBar} />
-        <Box component="main" sx={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', ...(useDockBar && { pb: '72px' }) }}>
+        <Box component="main" sx={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minHeight: 0, ...(useDockBar && { pb: '72px' }) }}>
           {pollingFailed && (
             <Alert severity="warning" sx={{ borderRadius: 0 }}>
               {t('pollingFailedBanner')}
             </Alert>
           )}
-          <Box sx={{ flex: 1, overflowY: 'auto' }}>
+          <Box sx={{ flex: 1, overflowY: 'auto', minHeight: 0 }}>
             <Routes>
               <Route path="/" element={<RootRedirect />} />
               <Route path="/dashboard" element={<ErrorBoundary routeLevel><DashboardView onToast={addToast} /></ErrorBoundary>} />

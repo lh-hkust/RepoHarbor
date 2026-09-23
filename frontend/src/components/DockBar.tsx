@@ -124,16 +124,26 @@ export function DockBar({ docks, t }: DockBarProps) {
   const navigate = useNavigate();
   const isDesktop = useMediaQuery(theme.breakpoints.up('md'));
   const isLargeScreen = useMediaQuery(theme.breakpoints.up('lg'));
+  const isDark = theme.palette.mode === 'dark';
   const [expanded, setExpanded] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchAnchor, setSearchAnchor] = useState<HTMLButtonElement | null>(null);
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { active } = useDndContext();
+  const wasDragActiveRef = useRef(false);
+  const { setNodeRef: setDropZoneRef } = useDroppable({
+    id: 'dock-bar-drop-zone',
+    data: { type: 'dock' as const },
+  });
 
   useEffect(() => {
     if (active) {
+      wasDragActiveRef.current = true;
       setExpanded(true);
       if (hoverTimer.current) clearTimeout(hoverTimer.current);
+    } else if (wasDragActiveRef.current) {
+      wasDragActiveRef.current = false;
+      setExpanded(false);
     }
   }, [active]);
 
@@ -171,8 +181,9 @@ export function DockBar({ docks, t }: DockBarProps) {
 
   const handleMouseLeave = useCallback(() => {
     if (hoverTimer.current) clearTimeout(hoverTimer.current);
+    if (active) return;
     hoverTimer.current = setTimeout(() => setExpanded(false), 300);
-  }, []);
+  }, [active]);
 
   const toggleExpand = useCallback(() => {
     setExpanded(prev => !prev);
@@ -184,6 +195,7 @@ export function DockBar({ docks, t }: DockBarProps) {
 
   return (
     <Box
+      ref={setDropZoneRef}
       sx={{
         position: 'fixed',
         bottom: 0,
@@ -203,13 +215,13 @@ export function DockBar({ docks, t }: DockBarProps) {
         ...(expanded && isLargeScreen
           ? {
               backdropFilter: 'blur(20px)',
-              bgcolor: 'rgba(30, 30, 30, 0.7)',
+              bgcolor: isDark ? 'rgba(30, 30, 30, 0.7)' : 'rgba(255, 255, 255, 0.7)',
               '@supports not (backdrop-filter: blur(20px))': {
-                bgcolor: 'rgba(30, 30, 30, 0.95)',
+                bgcolor: isDark ? 'rgba(30, 30, 30, 0.95)' : 'rgba(255, 255, 255, 0.95)',
               },
             }
           : {
-              bgcolor: 'rgba(30, 30, 30, 0.9)',
+              bgcolor: isDark ? 'rgba(30, 30, 30, 0.9)' : 'rgba(255, 255, 255, 0.9)',
             }),
       }}
       onMouseEnter={handleMouseEnter}
@@ -228,7 +240,7 @@ export function DockBar({ docks, t }: DockBarProps) {
         </Box>
       )}
 
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flex: 1, overflow: 'hidden' }}>
+      <Box sx={{ display: 'flex', alignItems: 'flex-end', gap: 1, flex: 1, overflow: 'hidden' }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flex: 1, overflowX: expanded ? 'hidden' : 'auto', overflowY: 'hidden', flexWrap: expanded ? 'wrap' : 'nowrap' }}>
           {filteredGrouped.map(([groupKey, groupDocks], groupIdx) => (
             <Box key={groupKey} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>

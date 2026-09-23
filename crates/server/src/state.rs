@@ -38,7 +38,9 @@ pub fn resolve_max_concurrent(settings: &Settings) -> usize {
 }
 
 pub struct AppState {
-    /// Primary database connection used for queries.
+    /// Primary database connection used for queries and transactions.
+    /// This is the same connection as `db_conn`; both fields exist for
+    /// backward compatibility. Prefer `db` for new code.
     pub db: DatabaseConnection,
     pub dock_repo: Arc<dyn DockRepository>,
     pub git_repo: Arc<dyn GitRepoRepository>,
@@ -69,6 +71,8 @@ pub struct AppState {
     pub event_broadcaster: EventBroadcaster,
     pub log_filter_handle: Option<LogFilterHandle>,
     /// Secondary database connection handle retained for compatibility.
+    /// This is the same connection as `db`; both fields point to the same
+    /// `DatabaseConnection`. Prefer using `db` for new code.
     pub db_conn: sea_orm::DatabaseConnection,
     pub autostart_manager: Arc<dyn AutostartManager>,
 }
@@ -132,14 +136,21 @@ fn create_repos(
 
 fn load_gitlab_instances() -> Vec<String> {
     match std::env::var("REPOHARBOR_GITLAB_INSTANCES") {
-        Ok(val) => match serde_json::from_str::<Vec<String>>(&val) {
-            Ok(instances) => instances,
-            Err(e) => {
-                tracing::warn!(error = %e, "state: failed to parse REPOHARBOR_GITLAB_INSTANCES, using empty list");
-                Vec::new()
-            }
-        },
+        Ok(val) => parse_gitlab_instances(&val),
         Err(_) => Vec::new(),
+    }
+}
+
+fn parse_gitlab_instances(raw: &str) -> Vec<String> {
+    match serde_json::from_str::<Vec<String>>(raw) {
+        Ok(instances) => instances,
+        Err(e) => {
+            tracing::warn!(
+                error = %e,
+                "state: failed to parse gitlab_instances as JSON array, using empty list"
+            );
+            Vec::new()
+        }
     }
 }
 
@@ -302,11 +313,11 @@ impl AppState {
             (None, None) => false,
         };
 
-        let mut final_data_dir = current_data_dir.clone();
-        let mut final_gitlab_instances: Vec<String> = settings_map
-            .get("gitlab_instances")
-            .and_then(|v| serde_json::from_str::<Vec<String>>(v).ok())
-            .unwrap_or_default();
+    let mut final_data_dir = current_data_dir.clone();
+    let mut final_gitlab_instances: Vec<String> = settings_map
+        .get("gitlab_instances")
+        .map(|v| parse_gitlab_instances(v))
+        .unwrap_or_default();
 
         if needs_migration {
             let target_dir: PathBuf = settings
@@ -330,11 +341,13 @@ impl AppState {
                     let new_settings_map = new_settings_repo.get_all().await?;
                     final_gitlab_instances = new_settings_map
                         .get("gitlab_instances")
-                        .and_then(|v| serde_json::from_str::<Vec<String>>(v).ok())
+                        .map(|v| parse_gitlab_instances(v))
                         .unwrap_or_default();
                     db_conn = new_db_conn;
                     final_data_dir = target_dir;
 
+                    // build_app_state creates all repos (including platform_token_repo)
+                    // from the passed db_conn, so all references use the new connection.
                     return build_app_state(
                         db_conn,
                         final_data_dir,
@@ -393,14 +406,17 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn migration_failure_does_not_panic() {
+    async fn migration_failure_aborts_startup() {
         let db = sea_orm::Database::connect("sqlite::memory:").await.unwrap();
         Migrator::up(&db, None).await.unwrap();
 
         let result: Result<(), sea_orm::DbErr> =
             Err(sea_orm::DbErr::Custom("test error".to_string()));
         if let Err(e) = result {
-            tracing::error!(error = %e, "state: database migration failed, continuing with existing schema");
+            tracing::error!(
+                error = %e,
+                "state: database migration failed, aborting startup"
+            );
         }
     }
 

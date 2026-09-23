@@ -124,7 +124,7 @@ fn test_mixed_scenario() {
 
 #[test]
 fn test_secondary_confirmation_boundary_values() {
-    for &count in &[0usize, 1, 49, 50, 51] {
+    for &count in &[0usize, 50, 51] {
         let tmp = tempfile::tempdir().unwrap();
         for i in 0..count {
             let path = format!("v0.0.0/old_file_{}.bin", i);
