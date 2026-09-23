@@ -429,34 +429,47 @@ pub async fn update_dock(
     let mut items_moved: usize = 0;
 
     if move_files && !migration_targets.is_empty() {
-        let mut total_migration_size: u64 = 0;
-        let mut has_cross_volume = false;
-        for target in &migration_targets {
-            let old_avail = repoharbor_core::disk_space::get_disk_usage(&target.old_path);
-            let new_avail = repoharbor_core::disk_space::get_disk_usage(&target.new_path);
-            if old_avail.available_bytes != new_avail.available_bytes {
-                has_cross_volume = true;
-            }
-            if let Ok(meta) = std::fs::metadata(&target.old_path) {
-                if meta.is_dir() {
-                    let (_, size, _) = paths::count_files_and_size(&target.old_path);
-                    total_migration_size = total_migration_size.saturating_add(size);
-                } else {
-                    total_migration_size = total_migration_size.saturating_add(meta.len());
+        let mt_clone = migration_targets.clone();
+        let (total_migration_size, has_cross_volume, target_avail) =
+            tokio::task::spawn_blocking(move || {
+                let mut total_migration_size: u64 = 0;
+                let mut has_cross_volume = false;
+                for target in &mt_clone {
+                    let old_avail =
+                        repoharbor_core::disk_space::get_disk_usage(&target.old_path);
+                    let new_avail =
+                        repoharbor_core::disk_space::get_disk_usage(&target.new_path);
+                    if old_avail.available_bytes != new_avail.available_bytes {
+                        has_cross_volume = true;
+                    }
+                    if let Ok(meta) = std::fs::metadata(&target.old_path) {
+                        if meta.is_dir() {
+                            let (_, size, _) = paths::count_files_and_size(&target.old_path);
+                            total_migration_size = total_migration_size.saturating_add(size);
+                        } else {
+                            total_migration_size = total_migration_size.saturating_add(meta.len());
+                        }
+                    }
                 }
-            }
-        }
-        if has_cross_volume {
-            let target_avail =
-                repoharbor_core::disk_space::get_disk_usage(&migration_targets[0].new_path);
-            if target_avail.available_bytes < total_migration_size.saturating_mul(2) {
-                drop(lock_guard);
-                return Err(ApiError::BadRequest(format!(
-                    "Insufficient disk space for cross-volume migration: available {} bytes, needed {} bytes",
-                    target_avail.available_bytes,
-                    total_migration_size.saturating_mul(2)
-                )));
-            }
+                let target_avail = if has_cross_volume {
+                    repoharbor_core::disk_space::get_disk_usage(&mt_clone[0].new_path)
+                } else {
+                    repoharbor_core::disk_space::DiskUsage::default()
+                };
+                (total_migration_size, has_cross_volume, target_avail)
+            })
+            .await
+            .unwrap_or_default();
+
+        if has_cross_volume
+            && target_avail.available_bytes < total_migration_size.saturating_mul(2)
+        {
+            drop(lock_guard);
+            return Err(ApiError::BadRequest(format!(
+                "Insufficient disk space for cross-volume migration: available {} bytes, needed {} bytes",
+                target_avail.available_bytes,
+                total_migration_size.saturating_mul(2)
+            )));
         }
     }
 
