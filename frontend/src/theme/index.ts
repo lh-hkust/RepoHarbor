@@ -68,6 +68,10 @@ const fontSizeClamp = {
 export type ColorMode = 'light' | 'dark';
 export type FontSize = 'small' | 'base' | 'large';
 
+export function isValidColorValue(value: string): boolean {
+  return /^#[0-9A-Fa-f]{3,8}$/.test(value) || /^rgba?\([^)]+\)$/.test(value);
+}
+
 export function createAppTheme(colorMode: ColorMode, fontSize: FontSize): Theme {
   const isDark = colorMode === 'dark';
   const rootFontSize = fontSizeClamp[fontSize];

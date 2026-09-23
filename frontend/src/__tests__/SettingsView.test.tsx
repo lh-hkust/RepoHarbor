@@ -59,7 +59,7 @@ const { mockSettings, mockDocks, mockTab, mockPlatforms } = vi.hoisted(() => ({
 vi.mock('../api', () => ({
   api: {
     getSettings: vi.fn().mockResolvedValue(mockSettings),
-    updateSettings: vi.fn().mockResolvedValue({}),
+    updateSettings: vi.fn().mockResolvedValue(mockSettings),
     getPlatforms: vi.fn().mockResolvedValue(mockPlatforms),
     getPlatformQuota: vi.fn().mockResolvedValue({}),
     getPlatformToken: vi.fn().mockResolvedValue({ configured: false }),
@@ -92,6 +92,7 @@ vi.mock('../context/ConfigContext', () => ({
 vi.mock('react-router-dom', () => ({
   useParams: () => ({ tab: mockTab.value }),
   useNavigate: () => vi.fn(),
+  useLocation: () => ({ pathname: '/' }),
   Navigate: () => null,
 }));
 
@@ -626,7 +627,7 @@ describe('Batch save state refresh', () => {
     vi.mocked(api.getSettings).mockResolvedValueOnce(mockSettings);
     vi.mocked(api.getSettings).mockResolvedValueOnce(updatedSettings);
     vi.mocked(api.updateSettings).mockClear();
-    vi.mocked(api.updateSettings).mockResolvedValue({});
+    vi.mocked(api.updateSettings).mockResolvedValue(mockSettings);
 
     renderWithTheme(<SettingsView onToast={vi.fn()} />);
 

@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useCallback, useEffect, useRef } from 'react';
+import { createContext, useContext, useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import type { ReactNode } from 'react';
 import { api } from '../api';
 import { getTranslator } from '../i18n';
@@ -152,7 +152,12 @@ function saveSettingsToStorage(settings: NotificationSettings): void {
   }
 }
 
-function mapApiItem(item: NotificationItem): Notification {
+const VALID_NOTIFICATION_TYPES = new Set<string>(Object.keys(severityMap));
+const VALID_SEVERITIES = new Set<string>(['success', 'error', 'info', 'warning']);
+
+function mapApiItem(item: NotificationItem): Notification | null {
+  if (!VALID_NOTIFICATION_TYPES.has(item.event_type)) return null;
+  if (!VALID_SEVERITIES.has(item.severity)) return null;
   return {
     id: item.id,
     type: item.event_type as NotificationType,
@@ -184,7 +189,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     api.listNotifications({ limit: LOAD_LIMIT })
       .then(items => {
-        const mapped = items.map(mapApiItem);
+        const mapped = items.map(mapApiItem).filter((n): n is Notification => n !== null);
         mapped.forEach(n => seenIds.current.add(n.id));
         setNotifications(mapped);
       })
@@ -317,8 +322,8 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       } else {
         sessionStorage.removeItem(ACTIVE_TASKS_KEY);
       }
-    } catch {
-      // graceful degradation
+    } catch (e) {
+      logger.warn('notification: failed to persist active tasks:', e);
     }
   }, []);
 
@@ -370,11 +375,14 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     [addNotification]
   );
 
-  const unreadCount = notifications.filter(n => !n.read).length;
+  const unreadCount = useMemo(() => notifications.filter(n => !n.read).length, [notifications]);
 
   const handleSseMessage = useCallback((data: unknown) => {
     try {
-      const event = data as { type: string; data: any };
+      if (typeof data !== 'object' || data === null) return;
+      const event = data as { type?: unknown; data?: unknown };
+      if (typeof event.type !== 'string' || typeof event.data !== 'object' || event.data === null) return;
+      const eventData = event.data as Record<string, unknown>;
       if (event.type && event.data) {
         if (pollingFailed) {
           setPollingFailed(false);
@@ -384,7 +392,9 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         }
         const nType = event.type as NotificationType;
         if (severityMap[nType]) {
-          const eventId = event.data.id ?? event.data.event_id ?? `${event.type}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+          const eventId = typeof eventData.id === 'string' ? eventData.id :
+            typeof eventData.event_id === 'string' ? eventData.event_id :
+            `${event.type}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
           if (seenIds.current.has(eventId)) {
             return;
           }
@@ -392,13 +402,21 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
           const action = actionMap[nType];
           const t = getTranslator(detectLang());
           const severity = getSeverity(nType);
+          const title = typeof eventData.item_name === 'string' ? eventData.item_name :
+            typeof eventData.dock_name === 'string' ? eventData.dock_name :
+            typeof eventData.path === 'string' ? eventData.path :
+            typeof eventData.repository === 'string' ? eventData.repository :
+            'System';
+          const message = typeof eventData.error === 'string' ? eventData.error :
+            typeof eventData.message === 'string' ? eventData.message :
+            nType;
           setNotifications(prev =>
             [{
               id: eventId,
               type: nType,
               severity,
-              title: event.data.item_name || event.data.dock_name || event.data.path || event.data.repository || 'System',
-              message: event.data.error || event.data.message || nType,
+              title,
+              message,
               timestamp: new Date().toISOString(),
               read: false,
               actionLabel: action ? t(action.labelKey) : undefined,
@@ -407,7 +425,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
           );
         }
         if (event.type === 'sync_completed' || event.type === 'sync_failed' || event.type === 'sync_partial') {
-          syncEventCallbacks.current.forEach(cb => cb(event.type));
+          syncEventCallbacks.current.forEach(cb => cb(event.type as string));
         }
       }
     } catch (e) {

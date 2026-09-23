@@ -1,11 +1,13 @@
 mod common;
 
 use axum::body::Body;
+use axum::extract::State;
 use axum::http::{Request, StatusCode};
 use repoharbor_core::error::DbError;
 use repoharbor_core::repository::SettingsRepository;
 use repoharbor_server::autostart::{AutostartCall, MockAutostartManager};
 use repoharbor_server::routes;
+use repoharbor_server::routes::settings;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -126,12 +128,10 @@ async fn put_settings_batch_uses_transaction() {
     use sea_orm::{ConnectionTrait, Database};
     use sea_orm_migration::MigratorTrait;
 
-    let tmp = tempfile::NamedTempFile::new().unwrap();
-    let path = tmp.path().to_str().unwrap().to_string();
-    std::mem::forget(tmp);
-    let db_conn = Database::connect(&format!("sqlite://{}?mode=rwc", path))
-        .await
-        .unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let db_path = tmp.path().join("test.db");
+    let db_url = format!("sqlite://{}?mode=rwc", db_path.to_str().unwrap());
+    let db_conn = Database::connect(&db_url).await.unwrap();
     db_conn
         .execute_unprepared("PRAGMA journal_mode=WAL")
         .await
@@ -655,4 +655,234 @@ async fn import_validation_error_returns_friendly_message() {
         msg.contains("Unsupported schemaVersion"),
         "unsupported version should still return the version-specific message"
     );
+}
+
+#[tokio::test]
+async fn factory_reset_succeeds_and_clears_settings() {
+    let state = common::setup_test_state_with_data().await;
+    std::fs::create_dir_all(&state.data_dir).unwrap();
+
+    state.settings_repo.set("theme", "dark").await.unwrap();
+    state.settings_repo.set("log_level", "debug").await.unwrap();
+    state
+        .settings_repo
+        .set("custom_key", "custom_value")
+        .await
+        .unwrap();
+
+    let result = settings::factory_reset(State(state.clone())).await;
+    assert!(
+        result.is_ok(),
+        "factory_reset should succeed: {:?}",
+        result.err()
+    );
+    let json = result.unwrap();
+    assert_eq!(json["status"].as_str().unwrap(), "resetting");
+    assert!(
+        json["backup_file"].as_str().is_some(),
+        "response should include backup_file"
+    );
+
+    let all = state.settings_repo.get_all().await.unwrap();
+    assert!(
+        all.is_empty(),
+        "settings should be empty after factory reset, got: {:?}",
+        all
+    );
+
+    let entries: Vec<_> = std::fs::read_dir(&state.data_dir)
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .filter(|e| {
+            e.file_name()
+                .to_string_lossy()
+                .starts_with("factory-reset-backup-")
+        })
+        .collect();
+    assert!(!entries.is_empty(), "backup file should exist in data_dir");
+
+    assert!(
+        state.shutdown_flag.load(Ordering::SeqCst),
+        "shutdown_flag should be set after factory reset"
+    );
+}
+
+#[tokio::test]
+async fn restart_server_sets_shutdown_flag() {
+    let state = common::setup_test_state_with_data().await;
+
+    let result = settings::restart_server(State(state.clone())).await;
+    assert!(
+        result.is_ok(),
+        "restart_server should succeed: {:?}",
+        result.err()
+    );
+    let json = result.unwrap();
+    assert_eq!(json["status"].as_str().unwrap(), "restarting");
+
+    assert!(
+        state.shutdown_flag.load(Ordering::SeqCst),
+        "shutdown_flag should be set after restart"
+    );
+}
+
+#[tokio::test]
+async fn update_settings_invalid_listen_port_returns_400() {
+    let state = common::setup_test_state_with_data().await;
+    let app = routes::create_router(state);
+
+    let req = Request::builder()
+        .method("PUT")
+        .uri("/api/settings")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({"listen_port": 99999}).to_string(),
+        ))
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert!(
+        resp.status() == StatusCode::BAD_REQUEST
+            || resp.status() == StatusCode::UNPROCESSABLE_ENTITY,
+        "invalid listen_port should return 400 or 422, got: {}",
+        resp.status()
+    );
+}
+
+#[tokio::test]
+async fn update_settings_nonexistent_git_path_returns_400() {
+    let state = common::setup_test_state_with_data().await;
+    let app = routes::create_router(state);
+
+    let req = Request::builder()
+        .method("PUT")
+        .uri("/api/settings")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({"git_path": "/nonexistent/git/path/12345"}).to_string(),
+        ))
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["field"].as_str().unwrap(), "git_path");
+}
+
+#[tokio::test]
+async fn update_settings_ssrf_webhook_url_returns_400() {
+    let state = common::setup_test_state_with_data().await;
+    let app = routes::create_router(state);
+
+    let req = Request::builder()
+        .method("PUT")
+        .uri("/api/settings")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({"webhook_url": "http://127.0.0.1/webhook"}).to_string(),
+        ))
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["field"].as_str().unwrap(), "webhook_url");
+}
+
+#[tokio::test]
+async fn update_settings_invalid_max_concurrent_syncs_returns_400() {
+    let state = common::setup_test_state_with_data().await;
+    let app = routes::create_router(state);
+
+    let req = Request::builder()
+        .method("PUT")
+        .uri("/api/settings")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({"max_concurrent_syncs": 0}).to_string(),
+        ))
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["field"].as_str().unwrap(), "max_concurrent_syncs");
+}
+
+#[tokio::test]
+async fn update_settings_invalid_sync_timeout_returns_400() {
+    let state = common::setup_test_state_with_data().await;
+    let app = routes::create_router(state);
+
+    let req = Request::builder()
+        .method("PUT")
+        .uri("/api/settings")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({"sync_timeout_minutes": 0}).to_string(),
+        ))
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["field"].as_str().unwrap(), "sync_timeout_minutes");
+}
+
+#[tokio::test]
+async fn update_settings_invalid_log_rotation_size_returns_400() {
+    let state = common::setup_test_state_with_data().await;
+    let app = routes::create_router(state);
+
+    let req = Request::builder()
+        .method("PUT")
+        .uri("/api/settings")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({"log_rotation_size_mb": 0}).to_string(),
+        ))
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["field"].as_str().unwrap(), "log_rotation_size_mb");
+}
+
+#[tokio::test]
+async fn update_settings_invalid_default_landing_page_returns_400() {
+    let state = common::setup_test_state_with_data().await;
+    let app = routes::create_router(state);
+
+    let req = Request::builder()
+        .method("PUT")
+        .uri("/api/settings")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({"default_landing_page": "invalid_page"}).to_string(),
+        ))
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["field"].as_str().unwrap(), "default_landing_page");
 }

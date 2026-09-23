@@ -282,7 +282,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
           results.forEach((result, idx) => {
             const item = sourceItems[idx];
             updateSyncItemState(item.id, 'syncing');
-            ops.eventSourceRefs.current.get(item.id)?.close();
+            ops.eventSourceRefs.current.get(item.id)?.();
             ops.setActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, result.task_id); return m; });
             registerActiveTask(item.id, result.task_id);
 
@@ -290,7 +290,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
               if (event.type === 'phase_change') {
                 ops.setTaskProgress(prev => { const m = new Map(prev); m.set(item.id, event); return m; });
               } else if (event.type === 'task_completed') {
-                ops.eventSourceRefs.current.get(item.id)?.close();
+                ops.eventSourceRefs.current.get(item.id)?.();
                 ops.eventSourceRefs.current.delete(item.id);
                 ops.setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; });
                 unregisterActiveTask(item.id);
@@ -302,7 +302,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                     registerActiveTask(item.id, execResult.task_id);
                     const execEs = api.subscribeTaskEvents(execResult.task_id, (execEvent) => {
                       if (execEvent.type === 'task_completed') {
-                        ops.eventSourceRefs.current.get(item.id)?.close();
+                        ops.eventSourceRefs.current.get(item.id)?.();
                         ops.eventSourceRefs.current.delete(item.id);
                         ops.setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; });
                         unregisterActiveTask(item.id);
@@ -317,7 +317,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                       }
                     }, () => {
                       if (!ops.eventSourceRefs.current.has(item.id)) return;
-                      ops.eventSourceRefs.current.get(item.id)?.close();
+                      ops.eventSourceRefs.current.get(item.id)?.();
                       ops.eventSourceRefs.current.delete(item.id);
                       startRestPolling(item.id, execResult.task_id);
                     });
@@ -338,7 +338,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
               }
             }, () => {
               if (!ops.eventSourceRefs.current.has(item.id)) return;
-              ops.eventSourceRefs.current.get(item.id)?.close();
+              ops.eventSourceRefs.current.get(item.id)?.();
               ops.eventSourceRefs.current.delete(item.id);
               startRestPolling(item.id, result.task_id);
             });
@@ -370,7 +370,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
 
           await Promise.all(tasksToCancel.map(({ itemId, taskId }) =>
             api.cancelTask(taskId).then(() => {
-              ops.eventSourceRefs.current.get(itemId)?.close();
+              ops.eventSourceRefs.current.get(itemId)?.();
               ops.eventSourceRefs.current.delete(itemId);
               ops.setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
               unregisterActiveTask(itemId);

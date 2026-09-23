@@ -1,15 +1,23 @@
+use axum::extract::ConnectInfo;
 use axum::http::{Request, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
+use std::net::{IpAddr, SocketAddr};
 
 pub async fn require_localhost(req: Request<axum::body::Body>, next: Next) -> Response {
-    let host = req
-        .headers()
-        .get("host")
-        .and_then(|h| h.to_str().ok())
-        .unwrap_or("");
-    let hostname = host.split(':').next().unwrap_or("");
-    if hostname != "localhost" && hostname != "127.0.0.1" {
+    let is_loopback = req
+        .extensions()
+        .get::<ConnectInfo<SocketAddr>>()
+        .map(|ci| {
+            let ip = ci.0.ip();
+            match ip {
+                IpAddr::V4(v4) => v4.is_loopback(),
+                IpAddr::V6(v6) => v6.is_loopback(),
+            }
+        })
+        .unwrap_or(true);
+
+    if !is_loopback {
         return (StatusCode::FORBIDDEN, "Only localhost requests are allowed").into_response();
     }
     next.run(req).await
