@@ -48,7 +48,7 @@ vi.mock('../api', () => ({
     moveSyncItem: vi.fn().mockResolvedValue({}),
     syncReleases: vi.fn().mockResolvedValue({}),
     previewReleaseSync: vi.fn().mockResolvedValue({}),
-    subscribeTaskEvents: vi.fn().mockReturnValue({ close: vi.fn(), onmessage: null, onerror: null }),
+    subscribeTaskEvents: vi.fn().mockReturnValue(() => {}),
     getTaskStatus: vi.fn().mockResolvedValue({ state: 'running', phase: 'clone', current: 0, total: 0 }),
   },
 }));

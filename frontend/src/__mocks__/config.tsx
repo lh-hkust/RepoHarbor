@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react';
 import type { ReactNode } from 'react';
 import { vi } from 'vitest';
-import type { DockListItem, RepositoryListItem, SyncItem, SyncTask, Settings, SchedulerStatus } from '../domain';
+import type { DockListItem, RepositoryListItem, SyncItem, SyncItemState, SyncTask, Settings, SchedulerStatus } from '../domain';
 import type { Lang, TranslationKey } from '../i18n';
 import type { ColorMode, FontSize } from '../theme/index';
 import { ConfigContext } from '../context/ConfigContext';
@@ -53,7 +53,7 @@ interface MockConfigContextValue extends MockConfigData {
   refreshAllSyncItems: () => Promise<void>;
   refreshSyncTasks: (itemId: string) => Promise<void>;
   refreshScheduler: () => Promise<void>;
-  updateSyncItemState: (itemId: string, currentState: string) => void;
+  updateSyncItemState: (itemId: string, currentState: SyncItemState) => void;
   setLang: (lang: Lang) => void;
   t: (key: TranslationKey) => string;
 }

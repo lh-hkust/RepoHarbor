@@ -24,6 +24,7 @@ describe('req() core function (via api methods)', () => {
     vi.mocked(fetch).mockResolvedValue({
       ok: false,
       statusText: 'Internal Server Error',
+      headers: new Headers({ 'content-type': 'application/json' }),
       json: () => Promise.resolve({ error: 'Database locked' }),
     } as unknown as Response);
 
@@ -35,6 +36,7 @@ describe('req() core function (via api methods)', () => {
     vi.mocked(fetch).mockResolvedValue({
       ok: false,
       statusText: 'Not Found',
+      headers: new Headers({ 'content-type': 'application/json' }),
       json: () => Promise.resolve({}),
     } as unknown as Response);
 
@@ -46,6 +48,7 @@ describe('req() core function (via api methods)', () => {
     vi.mocked(fetch).mockResolvedValue({
       ok: false,
       statusText: 'Bad Gateway',
+      headers: new Headers({ 'content-type': 'application/json' }),
       json: () => Promise.reject(new Error('parse error')),
     } as unknown as Response);
 
