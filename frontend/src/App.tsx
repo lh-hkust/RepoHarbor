@@ -212,8 +212,9 @@ function AppInner() {
 
   return (
     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
-      <Box sx={{ display: 'flex', height: '100vh', overflow: 'hidden' }}>
+      <Box sx={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden' }}>
         <ConnectionBanner state={connectionState} onRetry={() => window.location.reload()} />
+        <Box sx={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
         <Sidebar hideDockList={useDockBar} />
         <Box component="main" sx={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', ...(useDockBar && { pb: '72px' }) }}>
           {pollingFailed && (
@@ -239,6 +240,7 @@ function AppInner() {
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </Box>
+        </Box>
         </Box>
         {useDockBar && (
           <DockBar docks={docks} t={t} />
