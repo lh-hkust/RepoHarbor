@@ -395,7 +395,11 @@ impl ConfigRepository for ConfigRepo {
         let mut skipped_count = 0u64;
         for item in &items {
             let repo_id = item.repo_id.clone().unwrap_or_default();
-            let repo_url = repo_urls.get(&repo_id).cloned().unwrap_or_default();
+            let repo_url = repo_urls
+                .get(&repo_id)
+                .cloned()
+                .filter(|u| !u.is_empty())
+                .unwrap_or_else(|| item.repo_url.clone());
             if repo_url.is_empty() {
                 skipped_count += 1;
                 continue;
@@ -1168,11 +1172,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn import_default_merge_mode_is_full() {
-        assert_eq!(MergeMode::default(), MergeMode::Full);
-    }
-
     #[tokio::test]
     async fn export_import_json_roundtrip() {
         let db = setup_test_db().await;
@@ -1675,5 +1674,105 @@ mod tests {
             theme.value, "dark",
             "original setting should be preserved after rollback"
         );
+    }
+
+    #[tokio::test]
+    async fn import_then_export_preserves_items_with_destinations() {
+        let db = setup_test_db().await;
+        let repo = ConfigRepo::new(db.clone());
+
+        insert_root_directory(&db, "root-1", "/data/repos").await;
+        insert_folder_group(&db, "root-1", "group-a").await;
+        insert_git_repo(&db, "repo-1").await;
+
+        let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
+        let active = sync_item::ActiveModel {
+            id: Set("item-persist-1".to_string()),
+            source_url: Set("https://example.com/repo.git".to_string()),
+            repo_url: Set("https://example.com/repo.git".to_string()),
+            branch: Set("main".to_string()),
+            source_path: Set("".to_string()),
+            item_type: Set("source".to_string()),
+            mirror: Set(false),
+            proxy: Set(None),
+            exclude_patterns: Set(serde_json::to_string(&vec!["*.log".to_string()]).unwrap()),
+            release_filter: Set(None),
+            last_status: Set(None),
+            last_synced_at: Set(None),
+            last_commit: Set(None),
+            dock_id: Set(None),
+            repo_id: Set(Some("repo-1".to_string())),
+            local_path_override: Set(None),
+            sync_frequency: Set(None),
+            updated_at: Set(None),
+            current_state: Set("idle".to_string()),
+            created_at: Set(now),
+            dirty: Set(false),
+            dirty_old_path: Set(None),
+            storage_size: Set(0),
+            paused: Set(false),
+            priority: Set(0),
+            last_commit_date: Set(None),
+            latest_release_date: Set(None),
+        };
+        sync_item::Entity::insert(active).exec(&db).await.unwrap();
+
+        insert_destination(
+            &db, "dest-persist-1", "item-persist-1", "root-1", "group-a", "repo", "direct",
+        )
+        .await;
+
+        let config1 = repo.export_config().await.unwrap();
+
+        let db2 = setup_test_db().await;
+        let repo2 = ConfigRepo::new(db2.clone());
+        repo2
+            .import_config(&config1, MergeMode::Full, &GroupPresence::all_true())
+            .await
+            .unwrap();
+
+        let config2 = repo2.export_config().await.unwrap();
+
+        assert_eq!(config2.items.len(), 1, "items should persist through export-import cycle");
+        let item = &config2.items[0];
+        assert_eq!(item.source_url, "https://example.com/repo.git");
+        assert_eq!(item.branch, "main");
+        assert_eq!(item.exclude_patterns, vec!["*.log".to_string()]);
+        assert_eq!(
+            item.destinations.len(), 1,
+            "destinations should persist through export-import cycle"
+        );
+        assert_eq!(item.destinations[0].root_id, "root-1");
+        assert_eq!(item.destinations[0].folder_group, "group-a");
+        assert_eq!(item.destinations[0].destination_name, "repo");
+        assert_eq!(item.destinations[0].mode, "direct");
+    }
+
+    #[tokio::test]
+    async fn import_default_merge_mode_is_full() {
+        let db = setup_test_db().await;
+        let repo = ConfigRepo::new(db.clone());
+
+        insert_setting(&db, "theme", "dark").await;
+
+        let config = Config {
+            schema_version: 4,
+            settings: ConfigSettings {
+                cache_ttl_days: 30,
+                ..Default::default()
+            },
+            root_directories: vec![],
+            folder_groups: vec![],
+            items: vec![],
+            llm: ConfigLlm::default(),
+            exported_at: None,
+        };
+
+        repo.import_config(&config, MergeMode::Full, &GroupPresence::all_true())
+            .await
+            .unwrap();
+
+        let exported = repo.export_config().await.unwrap();
+        assert_eq!(exported.settings.cache_ttl_days, 30);
     }
 }

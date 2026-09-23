@@ -194,7 +194,7 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
                 <StopIcon />
               </IconButton>
             ) : (
-              <IconButton size="small" aria-label={t('syncAll')} onClick={(e) => { e.stopPropagation(); onAction('sync', repo); }}>
+              <IconButton size="small" aria-label={t('syncAll')} disabled={repo.sync_item_count === 0} onClick={(e) => { e.stopPropagation(); onAction('sync', repo); }}>
                 <SyncIcon />
               </IconButton>
             )}
