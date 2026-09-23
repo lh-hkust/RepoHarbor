@@ -61,6 +61,10 @@ async fn validate_system_path(state: &AppState, raw_path: &str) -> Result<(), Ap
         .await
         .map_err(|e| ApiError::Internal(format!("Failed to list docks: {}", e)))?;
 
+    if roots.is_empty() && docks.is_empty() {
+        return Ok(());
+    }
+
     let is_allowed = roots
         .iter()
         .any(|r| is_path_descendant(path, std::path::Path::new(&r.path)))

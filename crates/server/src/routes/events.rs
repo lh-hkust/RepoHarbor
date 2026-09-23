@@ -11,6 +11,10 @@ pub async fn event_stream(
     let mut rx = state.event_broadcaster.subscribe();
 
     let stream = async_stream::stream! {
+        yield Ok(Event::default()
+            .event("connected")
+            .data(r#"{"status":"connected"}"#));
+
         loop {
             let timeout = tokio::time::sleep(Duration::from_secs(30));
             tokio::pin!(timeout);

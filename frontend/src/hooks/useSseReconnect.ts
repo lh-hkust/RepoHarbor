@@ -24,7 +24,10 @@ export function useSseReconnect(
     const hasReceivedMessage = { current: false };
 
     const attachListeners = (r: ReconnectingEventSource) => {
-      r.on('open', () => { /* connected set on first message, not open */ });
+      r.on('open', () => {
+        hasReceivedMessage.current = true;
+        setConnectionState('connected');
+      });
       r.on('reconnecting', () => {
         hasReceivedMessage.current = false;
         setConnectionState('reconnecting');
