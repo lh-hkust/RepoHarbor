@@ -4,6 +4,15 @@ use crate::quota::QuotaTracker;
 use reqwest::header::HeaderMap;
 use std::path::Path;
 
+fn url_encode(s: &str) -> String {
+    s.chars()
+        .map(|c| match c {
+            'A'..='Z' | 'a'..='z' | '0'..='9' | '-' | '.' | '_' | '~' => c.to_string(),
+            _ => format!("%{:02X}", c as u8),
+        })
+        .collect()
+}
+
 pub struct GitHubPlatform;
 
 #[async_trait::async_trait]
@@ -23,7 +32,8 @@ impl GitPlatform for GitHubPlatform {
         let client = build_client(proxy)?;
         let url = format!(
             "https://api.github.com/repos/{}/{}/releases?per_page=100",
-            owner, repo
+            url_encode(owner),
+            url_encode(repo)
         );
         let builder = client
             .get(&url)
@@ -113,7 +123,11 @@ impl GitPlatform for GitHubPlatform {
         quota_tracker: &QuotaTracker,
     ) -> Result<RepoInfo, SyncError> {
         let client = build_client(proxy)?;
-        let url = format!("https://api.github.com/repos/{}/{}", owner, repo);
+        let url = format!(
+            "https://api.github.com/repos/{}/{}",
+            url_encode(owner),
+            url_encode(repo)
+        );
         let builder = client
             .get(&url)
             .header("User-Agent", "RepoHarbor")
@@ -208,7 +222,8 @@ impl GitPlatform for GitHubPlatform {
         let client = build_client(proxy)?;
         let url = format!(
             "https://api.github.com/repos/{}/{}/branches?per_page=100",
-            owner, repo
+            url_encode(owner),
+            url_encode(repo)
         );
         let builder = client
             .get(&url)
@@ -286,7 +301,7 @@ impl GitPlatform for GitHubPlatform {
             );
             SyncError::Other(anyhow::anyhow!("Failed to parse branches: {}", e))
         })?;
-        let truncated = branches_raw.len() >= 100;
+        let truncated = branches_raw.len() > 100;
         Ok(BranchInfo {
             branches: branches_raw.into_iter().map(|b| b.name).collect(),
             default_branch: None,
@@ -330,15 +345,15 @@ impl GitPlatform for GitHubPlatform {
         proxy: Option<&str>,
         token: Option<&str>,
     ) -> Result<(), SyncError> {
-        let auth_headers: Option<reqwest::header::HeaderMap> = token.map(|t| {
+        let auth_headers: Option<reqwest::header::HeaderMap> = token.and_then(|t| {
             let mut headers = reqwest::header::HeaderMap::new();
-            headers.insert(
-                "Authorization",
-                format!("Bearer {}", t)
-                    .parse()
-                    .unwrap_or_else(|_| "".parse().unwrap()),
-            );
-            headers
+            match format!("Bearer {}", t).parse() {
+                Ok(val) => {
+                    headers.insert("Authorization", val);
+                    Some(headers)
+                }
+                Err(_) => None,
+            }
         });
         crate::releases::download_asset_internal(url, dest, proxy, auth_headers.as_ref()).await
     }

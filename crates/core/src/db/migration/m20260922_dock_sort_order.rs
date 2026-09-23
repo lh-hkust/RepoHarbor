@@ -26,7 +26,13 @@ impl MigrationTrait for M20260922DockSortOrder {
                     )
                     .to_owned(),
             )
+            .await?;
+
+        manager
+            .get_connection()
+            .execute_unprepared("UPDATE docks SET sort_order = 0 WHERE sort_order IS NULL")
             .await
+            .map(|_| ())
     }
 
     async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {

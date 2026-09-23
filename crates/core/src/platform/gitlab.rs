@@ -4,6 +4,29 @@ use crate::quota::QuotaTracker;
 use reqwest::header::HeaderMap;
 use std::path::Path;
 
+fn url_encode(s: &str) -> String {
+    s.chars()
+        .map(|c| match c {
+            'A'..='Z' | 'a'..='z' | '0'..='9' | '-' | '.' | '_' | '~' => c.to_string(),
+            _ => format!("%{:02X}", c as u8),
+        })
+        .collect()
+}
+
+fn gitlab_project_id(owner: &str, repo: &str) -> String {
+    format!("{}%2F{}", url_encode(owner), url_encode(repo))
+}
+
+fn parse_reset_at_from_headers(headers: &HeaderMap) -> Option<chrono::DateTime<chrono::Utc>> {
+    headers
+        .get("ratelimit-reset")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.parse::<i64>().ok())
+        .and_then(|ts| {
+            chrono::DateTime::from_timestamp(ts, 0).map(|dt| dt.with_timezone(&chrono::Utc))
+        })
+}
+
 pub struct GitLabPlatform {
     base_url: String,
 }
@@ -43,7 +66,7 @@ impl GitPlatform for GitLabPlatform {
         quota_tracker: &QuotaTracker,
     ) -> Result<Vec<Release>, SyncError> {
         let client = build_client(proxy)?;
-        let project_id = format!("{}%2F{}", owner, repo);
+        let project_id = gitlab_project_id(owner, repo);
         let url = format!(
             "{}/api/v4/projects/{}/releases?per_page=100",
             self.base_url, project_id
@@ -71,11 +94,16 @@ impl GitPlatform for GitLabPlatform {
                 owner, repo
             )));
         }
-        if status.as_u16() == 429 || status.as_u16() == 403 {
+        if status.as_u16() == 429 {
             self.update_from_headers(quota_tracker, resp.headers());
-            return Err(SyncError::Other(anyhow::anyhow!(
-                "GitLab API rate limit exceeded: {}",
-                status
+            let reset_at = parse_reset_at_from_headers(resp.headers());
+            return Err(SyncError::ApiRateLimit { reset_at });
+        }
+        if status.as_u16() == 403 {
+            self.update_from_headers(quota_tracker, resp.headers());
+            return Err(SyncError::Auth(format!(
+                "GitLab API 403: {}/{}",
+                owner, repo
             )));
         }
         if !status.is_success() {
@@ -116,7 +144,7 @@ impl GitPlatform for GitLabPlatform {
         quota_tracker: &QuotaTracker,
     ) -> Result<RepoInfo, SyncError> {
         let client = build_client(proxy)?;
-        let project_id = format!("{}%2F{}", owner, repo);
+        let project_id = gitlab_project_id(owner, repo);
         let url = format!("{}/api/v4/projects/{}", self.base_url, project_id);
         let builder = client.get(&url).header("Accept", "application/json");
         let builder = if let Some(t) = token {
@@ -141,11 +169,16 @@ impl GitPlatform for GitLabPlatform {
                 owner, repo
             )));
         }
-        if status.as_u16() == 429 || status.as_u16() == 403 {
+        if status.as_u16() == 429 {
             self.update_from_headers(quota_tracker, resp.headers());
-            return Err(SyncError::Other(anyhow::anyhow!(
-                "GitLab API rate limit exceeded: {}",
-                status
+            let reset_at = parse_reset_at_from_headers(resp.headers());
+            return Err(SyncError::ApiRateLimit { reset_at });
+        }
+        if status.as_u16() == 403 {
+            self.update_from_headers(quota_tracker, resp.headers());
+            return Err(SyncError::Auth(format!(
+                "GitLab API 403: {}/{}",
+                owner, repo
             )));
         }
         if !status.is_success() {
@@ -190,7 +223,7 @@ impl GitPlatform for GitLabPlatform {
         quota_tracker: &QuotaTracker,
     ) -> Result<BranchInfo, SyncError> {
         let client = build_client(proxy)?;
-        let project_id = format!("{}%2F{}", owner, repo);
+        let project_id = gitlab_project_id(owner, repo);
         let url = format!(
             "{}/api/v4/projects/{}/repository/branches?per_page=100",
             self.base_url, project_id
@@ -218,11 +251,16 @@ impl GitPlatform for GitLabPlatform {
                 owner, repo
             )));
         }
-        if status.as_u16() == 429 || status.as_u16() == 403 {
+        if status.as_u16() == 429 {
             self.update_from_headers(quota_tracker, resp.headers());
-            return Err(SyncError::Other(anyhow::anyhow!(
-                "GitLab API rate limit exceeded: {}",
-                status
+            let reset_at = parse_reset_at_from_headers(resp.headers());
+            return Err(SyncError::ApiRateLimit { reset_at });
+        }
+        if status.as_u16() == 403 {
+            self.update_from_headers(quota_tracker, resp.headers());
+            return Err(SyncError::Auth(format!(
+                "GitLab API 403: {}/{}",
+                owner, repo
             )));
         }
         if !status.is_success() {
@@ -251,7 +289,7 @@ impl GitPlatform for GitLabPlatform {
             );
             SyncError::Other(anyhow::anyhow!("Failed to parse branches: {}", e))
         })?;
-        let truncated = branches_raw.len() >= 100;
+        let truncated = branches_raw.len() > 100;
         Ok(BranchInfo {
             branches: branches_raw.into_iter().map(|b| b.name).collect(),
             default_branch: None,
