@@ -35,7 +35,15 @@ fn parse_created_at(s: &str) -> chrono::DateTime<chrono::Utc> {
 fn entity_to_sync_task(m: sync_task::Model) -> SyncTask {
     let started_at = chrono::DateTime::parse_from_rfc3339(&m.started_at)
         .map(|dt| dt.with_timezone(&chrono::Utc))
-        .unwrap_or_else(|_| chrono::Utc::now());
+        .unwrap_or_else(|e| {
+            tracing::warn!(
+                error = %e,
+                task_id = %m.id,
+                raw_value = %m.started_at,
+                "db: failed to parse started_at, falling back to now"
+            );
+            chrono::Utc::now()
+        });
     let finished_at = m
         .finished_at
         .as_ref()

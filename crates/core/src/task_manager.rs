@@ -1,7 +1,6 @@
 use crate::error::DbError;
 use crate::git::GitCommand;
 use crate::models::*;
-use crate::platform::GitPlatform;
 use crate::quota::QuotaTracker;
 use crate::repository::{
     DockRepository, GitRepoRepository, SyncItemRepository, SyncTaskRepository,
@@ -21,6 +20,15 @@ pub fn resolve_max_retries(settings: &Settings) -> u32 {
         Some(v) if v > 0 => v as u32,
         _ => 3,
     }
+}
+
+fn read_settings_poison_aware(
+    settings: &Arc<std::sync::RwLock<Settings>>,
+) -> std::sync::RwLockReadGuard<'_, Settings> {
+    settings.read().unwrap_or_else(|e| {
+        tracing::warn!("task_manager: settings RwLock was poisoned, recovering");
+        e.into_inner()
+    })
 }
 
 /// Resolve disk space threshold in GB from settings, defaulting to 1.
@@ -324,57 +332,37 @@ impl InMemoryTaskManager {
             .ok_or_else(|| TaskError::NotFound(format!("Item {} not found", item_id)))?;
 
         {
-            let locks = self
-                .dock_migration_locks
-                .lock()
-                .unwrap_or_else(|e| e.into_inner());
+            let locks = self.dock_migration_locks.lock().unwrap_or_else(|e| {
+                tracing::warn!("task_manager: dock_migration_locks Mutex was poisoned, recovering");
+                e.into_inner()
+            });
             if locks.contains(&item.dock_id) {
                 return Err(TaskError::DockMigrationInProgress(item.dock_id.clone()));
             }
         }
 
         let source_str = source.to_string();
-        let task_db: &dyn SyncTaskRepository = &*self.task_repo;
-        let task = task_db
-            .create(NewSyncTask {
-                sync_item_id: item_id.clone(),
-                dock_id: Some(item.dock_id.clone()),
-                status: "pending".to_string(),
-                commit: None,
-                files_added: 0,
-                files_modified: 0,
-                files_deleted: 0,
-                error_message: None,
-                error_category: None,
-                source: source_str,
-            })
-            .await?;
         let cancel_token = CancellationToken::new();
-        {
+        let task = {
             let mut running = self.running.lock().await;
             if running.values().any(|t| t.item_id == item_id) {
-                if let Err(e) = task_db
-                    .update_task_status(
-                        &task.id,
-                        "cancelled",
-                        None,
-                        None,
-                        None,
-                        None,
-                        None,
-                        None,
-                        None,
-                    )
-                    .await
-                {
-                    tracing::warn!(
-                        error = %e,
-                        task_id = %task.id,
-                        "task_manager: failed to cancel task in db during duplicate submit"
-                    );
-                }
                 return Err(TaskError::AlreadyRunning(item_id));
             }
+            let task_db: &dyn SyncTaskRepository = &*self.task_repo;
+            let task = task_db
+                .create(NewSyncTask {
+                    sync_item_id: item_id.clone(),
+                    dock_id: Some(item.dock_id.clone()),
+                    status: "pending".to_string(),
+                    commit: None,
+                    files_added: 0,
+                    files_modified: 0,
+                    files_deleted: 0,
+                    error_message: None,
+                    error_category: None,
+                    source: source_str,
+                })
+                .await?;
             running.insert(
                 task.id.clone(),
                 RunningTask {
@@ -387,7 +375,8 @@ impl InMemoryTaskManager {
                     backoff_retry_count: 0,
                 },
             );
-        }
+            task
+        };
         item_db.update_current_state(&item_id, "queued").await?;
 
         let tm_ref = self.clone_for_spawn();
@@ -403,8 +392,18 @@ impl InMemoryTaskManager {
             }
             impl Drop for CleanupGuard {
                 fn drop(&mut self) {
-                    if let Ok(mut running) = self.tm_ref.running.try_lock() {
-                        running.remove(&self.task_id);
+                    match self.tm_ref.running.try_lock() {
+                        Ok(mut running) => {
+                            running.remove(&self.task_id);
+                        }
+                        Err(_) => {
+                            let tm_ref = self.tm_ref.clone();
+                            let task_id = self.task_id.clone();
+                            tokio::spawn(async move {
+                                let mut running = tm_ref.running.lock().await;
+                                running.remove(&task_id);
+                            });
+                        }
                     }
                 }
             }
@@ -739,11 +738,11 @@ impl InMemoryTaskManagerRef {
         };
         let dest = crate::paths::resolve_dest_path(&dock, &repo, &item);
         let (_, size) = match tokio::task::spawn_blocking(move || {
-            crate::paths::count_files_and_size_unbounded(&dest)
+            crate::paths::count_files_and_size(&dest)
         })
         .await
         {
-            Ok(result) => result,
+            Ok((_, size, _)) => (0u64, size),
             Err(e) => {
                 tracing::warn!(error = %e, item_id = %item_id, "task_manager: spawn_blocking panicked during storage size calculation");
                 (0, 0)
@@ -764,7 +763,7 @@ impl InMemoryTaskManagerRef {
 
         let started_at = self.get_started_at(&task_id).await;
         let max_retries = {
-            let settings = self.settings.read().unwrap_or_else(|e| e.into_inner());
+            let settings = read_settings_poison_aware(&self.settings);
             resolve_max_retries(&settings)
         };
         let result = self
@@ -774,7 +773,10 @@ impl InMemoryTaskManagerRef {
             .await;
         let is_cancelled = cancel_token.is_cancelled();
         let finished_at = chrono::Utc::now();
-        let duration = finished_at.signed_duration_since(started_at).num_seconds() as u64;
+        let duration = finished_at
+            .signed_duration_since(started_at)
+            .num_seconds()
+            .max(0) as u64;
 
         match &result {
             Ok(sync_result) => {
@@ -848,11 +850,11 @@ impl InMemoryTaskManagerRef {
         let token_clone = token.clone();
         let platform_clone = repo.platform.clone();
         let git_path = {
-            let settings = self.settings.read().unwrap_or_else(|e| e.into_inner());
+            let settings = read_settings_poison_aware(&self.settings);
             settings.git_path.clone()
         };
         let sync_timeout = {
-            let settings = self.settings.read().unwrap_or_else(|e| e.into_inner());
+            let settings = read_settings_poison_aware(&self.settings);
             resolve_sync_timeout(&settings)
         };
         let params = crate::sync::PrepareSourceParams {
@@ -913,10 +915,7 @@ impl InMemoryTaskManagerRef {
             })?
             .ok_or_else(|| crate::error::SyncError::Other(anyhow::anyhow!("dock not found")))?;
 
-        let default_proxy = self
-            .settings
-            .read()
-            .unwrap_or_else(|e| e.into_inner())
+        let default_proxy = read_settings_poison_aware(&self.settings)
             .default_proxy
             .clone()
             .map(|p| {
@@ -942,8 +941,11 @@ impl InMemoryTaskManagerRef {
             DirtyCleanupAction::DeletePath => {
                 let old_path = item.dirty_old_path.clone();
                 let item_id = item.id.clone();
-                let cleanup_result =
-                    tokio::task::spawn_blocking(move || perform_dirty_path_cleanup(old_path)).await;
+                let base_dir = std::path::PathBuf::from(&dock.root_path);
+                let cleanup_result = tokio::task::spawn_blocking(move || {
+                    perform_dirty_path_cleanup(old_path, &base_dir)
+                })
+                .await;
                 match cleanup_result {
                     Ok(Ok(())) => {
                         if let Err(e) = item_db.clear_dirty(&item_id).await {
@@ -974,7 +976,7 @@ impl InMemoryTaskManagerRef {
 
         // Disk space check — clone phase
         let threshold = {
-            let settings = self.settings.read().unwrap_or_else(|e| e.into_inner());
+            let settings = read_settings_poison_aware(&self.settings);
             resolve_disk_threshold_gb(&settings)
         }
         .saturating_mul(1_073_741_824);
@@ -996,29 +998,32 @@ impl InMemoryTaskManagerRef {
         .await
         .unwrap_or_default();
 
-        let platform = crate::platform::github::GitHubPlatform;
-        match platform
-            .fetch_repo_info(&repo.owner, &repo.repo, proxy, None, &self.quota_tracker)
-            .await
-        {
-            Ok(info) => {
-                crate::disk_space::check_disk_space(
-                    cache_usage.available_bytes,
-                    info.size,
-                    threshold,
-                )?;
+        if let Some(platform) = crate::platform::create_platform(&repo.platform, None) {
+            match platform
+                .fetch_repo_info(&repo.owner, &repo.repo, proxy, None, &self.quota_tracker)
+                .await
+            {
+                Ok(info) => {
+                    crate::disk_space::check_disk_space(
+                        cache_usage.available_bytes,
+                        info.size,
+                        threshold,
+                    )?;
+                }
+                Err(crate::error::SyncError::ApiRateLimit { .. }) => {
+                    tracing::warn!(item_id = %item.id, "API rate limited, skipping clone disk space check");
+                }
+                Err(e) => {
+                    tracing::warn!(item_id = %item.id, error = %e, "Failed to fetch repo size, skipping clone disk space check");
+                }
             }
-            Err(crate::error::SyncError::ApiRateLimit { .. }) => {
-                tracing::warn!(item_id = %item.id, "API rate limited, skipping clone disk space check");
-            }
-            Err(e) => {
-                tracing::warn!(item_id = %item.id, error = %e, "Failed to fetch repo size, skipping clone disk space check");
-            }
+        } else {
+            tracing::debug!(item_id = %item.id, platform = %repo.platform, "Unknown platform, skipping clone disk space check");
         }
 
         // Cache TTL check — clean up expired cache before clone
         let cache_ttl_days = {
-            let settings = self.settings.read().unwrap_or_else(|e| e.into_inner());
+            let settings = read_settings_poison_aware(&self.settings);
             settings.cache_ttl_days
         };
         let item_cache_dir = self.cache_dir.join(&item.id);
@@ -1056,37 +1061,36 @@ impl InMemoryTaskManagerRef {
                     tokio::task::spawn_blocking(move || std::fs::remove_dir_all(&dir_to_remove))
                         .await;
             }
-            let platform =
-                crate::platform::create_platform(&repo.platform, None).ok_or_else(|| {
-                    crate::error::SyncError::Other(anyhow::anyhow!(
-                        "Unknown platform: {}",
-                        repo.platform
-                    ))
-                })?;
-            match platform
-                .fetch_repo_info(
-                    &repo.owner,
-                    &repo.repo,
-                    proxy,
-                    token.as_deref(),
-                    &self.quota_tracker,
-                )
-                .await
-            {
-                Ok(repo_info) => {
-                    last_activity_at = repo_info.last_activity_at.clone();
-                    crate::disk_space::check_disk_space(
-                        cache_usage.available_bytes,
-                        repo_info.size,
-                        threshold,
-                    )?;
+        }
+        {
+            if let Some(platform) = crate::platform::create_platform(&repo.platform, None) {
+                match platform
+                    .fetch_repo_info(
+                        &repo.owner,
+                        &repo.repo,
+                        proxy,
+                        token.as_deref(),
+                        &self.quota_tracker,
+                    )
+                    .await
+                {
+                    Ok(repo_info) => {
+                        last_activity_at = repo_info.last_activity_at.clone();
+                        crate::disk_space::check_disk_space(
+                            cache_usage.available_bytes,
+                            repo_info.size,
+                            threshold,
+                        )?;
+                    }
+                    Err(crate::error::SyncError::ApiRateLimit { .. }) => {
+                        tracing::warn!(item_id = %item.id, "task_manager: api rate limited, skipping clone disk space check");
+                    }
+                    Err(e) => {
+                        tracing::warn!(item_id = %item.id, error = %e, "task_manager: failed to fetch repo size, skipping clone disk space check");
+                    }
                 }
-                Err(crate::error::SyncError::ApiRateLimit { .. }) => {
-                    tracing::warn!(item_id = %item.id, "task_manager: github api rate limited, skipping clone disk space check");
-                }
-                Err(e) => {
-                    tracing::warn!(item_id = %item.id, error = %e, "task_manager: failed to fetch repo size, skipping clone disk space check");
-                }
+            } else {
+                tracing::debug!(item_id = %item.id, platform = %repo.platform, "task_manager: unknown platform, skipping clone disk space check");
             }
         }
 
@@ -1232,17 +1236,20 @@ impl InMemoryTaskManagerRef {
         item_id: String,
         cancel_token: CancellationToken,
     ) {
-        let _permit = self.semaphore.acquire().await;
-        self.set_running_status(&task_id, &item_id).await;
-        tracing::info!(task_id = %task_id, item_id = %item_id, "task_manager: preview worker started");
-
+        let result = {
+            let _permit = self.semaphore.acquire().await;
+            self.set_running_status(&task_id, &item_id).await;
+            tracing::info!(task_id = %task_id, item_id = %item_id, "task_manager: preview worker started");
+            self.execute_preview_phases(&task_id, &item_id, &cancel_token)
+                .await
+        };
         let started_at = self.get_started_at(&task_id).await;
-        let result = self
-            .execute_preview_phases(&task_id, &item_id, &cancel_token)
-            .await;
         let is_cancelled = cancel_token.is_cancelled();
         let finished_at = chrono::Utc::now();
-        let duration = finished_at.signed_duration_since(started_at).num_seconds() as u64;
+        let duration = finished_at
+            .signed_duration_since(started_at)
+            .num_seconds()
+            .max(0) as u64;
 
         match &result {
             Ok((preview_id, preview_json, changes, exceptions, commit, source_dir)) => {
@@ -1360,10 +1367,7 @@ impl InMemoryTaskManagerRef {
             })?
             .ok_or_else(|| crate::error::SyncError::Other(anyhow::anyhow!("dock not found")))?;
 
-        let default_proxy = self
-            .settings
-            .read()
-            .unwrap_or_else(|e| e.into_inner())
+        let default_proxy = read_settings_poison_aware(&self.settings)
             .default_proxy
             .clone()
             .map(|p| {
@@ -1376,6 +1380,7 @@ impl InMemoryTaskManagerRef {
             });
         let proxy = item.proxy.as_deref().or(default_proxy.as_deref());
 
+        // Phase 1: Clone
         tracing::debug!(task_id = %task_id, item_id = %item_id, phase = "clone", "task_manager: entering clone phase");
         let _ = self.progress_tx.send(TaskEvent::PhaseChange {
             task_id: task_id.to_string(),
@@ -1554,7 +1559,7 @@ impl InMemoryTaskManagerRef {
 
         let started_at = self.get_started_at(&task_id).await;
         let max_retries = {
-            let settings = self.settings.read().unwrap_or_else(|e| e.into_inner());
+            let settings = read_settings_poison_aware(&self.settings);
             resolve_max_retries(&settings)
         };
         let result = self
@@ -1564,7 +1569,10 @@ impl InMemoryTaskManagerRef {
             .await;
         let is_cancelled = cancel_token.is_cancelled();
         let finished_at = chrono::Utc::now();
-        let duration = finished_at.signed_duration_since(started_at).num_seconds() as u64;
+        let duration = finished_at
+            .signed_duration_since(started_at)
+            .num_seconds()
+            .max(0) as u64;
 
         match &result {
             Ok((preview_id, release_preview)) => {
@@ -1673,10 +1681,7 @@ impl InMemoryTaskManagerRef {
             })?
             .ok_or_else(|| crate::error::SyncError::Other(anyhow::anyhow!("dock not found")))?;
 
-        let default_proxy = self
-            .settings
-            .read()
-            .unwrap_or_else(|e| e.into_inner())
+        let default_proxy = read_settings_poison_aware(&self.settings)
             .default_proxy
             .clone()
             .map(|p| {
@@ -1774,7 +1779,7 @@ impl InMemoryTaskManagerRef {
 
         let started_at = self.get_started_at(&task_id).await;
         let max_retries = {
-            let settings = self.settings.read().unwrap_or_else(|e| e.into_inner());
+            let settings = read_settings_poison_aware(&self.settings);
             resolve_max_retries(&settings)
         };
         let result = self
@@ -1789,7 +1794,10 @@ impl InMemoryTaskManagerRef {
             .await;
         let is_cancelled = cancel_token.is_cancelled();
         let finished_at = chrono::Utc::now();
-        let duration = finished_at.signed_duration_since(started_at).num_seconds() as u64;
+        let duration = finished_at
+            .signed_duration_since(started_at)
+            .num_seconds()
+            .max(0) as u64;
 
         match &result {
             Ok(sync_result) => {
@@ -1885,10 +1893,7 @@ impl InMemoryTaskManagerRef {
             })?
             .ok_or_else(|| crate::error::SyncError::Other(anyhow::anyhow!("dock not found")))?;
 
-        let default_proxy = self
-            .settings
-            .read()
-            .unwrap_or_else(|e| e.into_inner())
+        let default_proxy = read_settings_poison_aware(&self.settings)
             .default_proxy
             .clone()
             .map(|p| {
@@ -1902,7 +1907,7 @@ impl InMemoryTaskManagerRef {
         let proxy = item.proxy.as_deref().or(default_proxy.as_deref());
 
         let effective_action = {
-            let settings_guard = self.settings.read().unwrap_or_else(|e| e.into_inner());
+            let settings_guard = read_settings_poison_aware(&self.settings);
             let scheduled = settings_guard.scheduled_checksum_action.as_deref();
             resolve_checksum_action(checksum_action, scheduled)
         };
@@ -2009,11 +2014,24 @@ fn decide_dirty_cleanup(dirty: bool, mirror: bool) -> DirtyCleanupAction {
     }
 }
 
-fn perform_dirty_path_cleanup(old_path: Option<String>) -> std::io::Result<()> {
+fn perform_dirty_path_cleanup(
+    old_path: Option<String>,
+    base_dir: &std::path::Path,
+) -> std::io::Result<()> {
     match old_path {
         Some(path) => {
             let p = std::path::Path::new(&path);
             if p.exists() {
+                let normalized = crate::paths::normalize_path(p);
+                let normalized_base = crate::paths::normalize_path(base_dir);
+                if !crate::paths::is_path_descendant(&normalized, &normalized_base) {
+                    tracing::warn!(
+                        path = %p.display(),
+                        base = %base_dir.display(),
+                        "task_manager: refusing to remove dirty path outside base directory"
+                    );
+                    return Ok(());
+                }
                 std::fs::remove_dir_all(p)
             } else {
                 Ok(())
@@ -2134,7 +2152,8 @@ mod tests {
         std::fs::create_dir(&test_dir).unwrap();
         std::fs::write(test_dir.join("file.txt"), "content").unwrap();
 
-        perform_dirty_path_cleanup(Some(test_dir.to_string_lossy().to_string())).unwrap();
+        perform_dirty_path_cleanup(Some(test_dir.to_string_lossy().to_string()), tmp.path())
+            .unwrap();
         assert!(!test_dir.exists());
     }
 
@@ -2143,7 +2162,8 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let non_existent = tmp.path().join("does_not_exist");
 
-        perform_dirty_path_cleanup(Some(non_existent.to_string_lossy().to_string())).unwrap();
+        perform_dirty_path_cleanup(Some(non_existent.to_string_lossy().to_string()), tmp.path())
+            .unwrap();
     }
 
     #[test]
@@ -2152,14 +2172,30 @@ mod tests {
         let file_path = tmp.path().join("not_a_dir.txt");
         std::fs::write(&file_path, "hello").unwrap();
 
-        let result = perform_dirty_path_cleanup(Some(file_path.to_string_lossy().to_string()));
+        let result =
+            perform_dirty_path_cleanup(Some(file_path.to_string_lossy().to_string()), tmp.path());
         assert!(result.is_err());
     }
 
     #[test]
     fn test_perform_dirty_path_cleanup_none_skips() {
-        let result = perform_dirty_path_cleanup(None);
+        let tmp = tempfile::tempdir().unwrap();
+        let result = perform_dirty_path_cleanup(None, tmp.path());
         assert!(result.is_ok());
+    }
+
+    #[test]
+    fn test_perform_dirty_path_cleanup_refuses_outside_base() {
+        let tmp = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let test_dir = outside.path().join("cleanup_target");
+        std::fs::create_dir(&test_dir).unwrap();
+        std::fs::write(test_dir.join("file.txt"), "content").unwrap();
+
+        perform_dirty_path_cleanup(Some(test_dir.to_string_lossy().to_string()), tmp.path())
+            .unwrap();
+        assert!(test_dir.exists());
+        std::fs::remove_dir_all(outside.path()).ok();
     }
 
     #[test]
