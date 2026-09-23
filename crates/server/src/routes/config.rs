@@ -43,7 +43,7 @@ pub async fn import_config(
                 ApiError::BadRequest("Configuration file format is invalid".to_string())
             }
             ConfigError::Ssrf(_) => {
-                ApiError::BadRequest("Configuration file format is invalid".to_string())
+                ApiError::BadRequest("Configuration contains blocked or unsafe URLs".to_string())
             }
         }
     })?;
@@ -58,10 +58,13 @@ pub async fn import_config_apply(
     Query(query): Query<ImportQuery>,
     Json(body): Json<ImportBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let value: serde_json::Value = match serde_json::from_str(&body.json) {
-        Ok(v) => v,
+    let (value, is_json) = match serde_json::from_str::<serde_json::Value>(&body.json) {
+        Ok(v) => (v, true),
         Err(_) => match toml::from_str::<toml::Value>(&body.json) {
-            Ok(tv) => serde_json::to_value(&tv).unwrap_or(serde_json::Value::Null),
+            Ok(tv) => (
+                serde_json::to_value(&tv).unwrap_or(serde_json::Value::Null),
+                false,
+            ),
             Err(e) => {
                 tracing::error!(error = %e, "config: parse error during import");
                 return Err(ApiError::BadRequest(
@@ -72,7 +75,12 @@ pub async fn import_config_apply(
     };
     let presence = GroupPresence::detect(&value);
 
-    let config = parse_config_auto(&body.json, &state.gitlab_instances).map_err(|e| {
+    let config = if is_json {
+        repoharbor_core::config::parse_config_json(&body.json, &state.gitlab_instances)
+    } else {
+        parse_config_auto(&body.json, &state.gitlab_instances)
+    }
+    .map_err(|e| {
         tracing::error!(error = %e, "config: parse error during import");
         match e {
             ConfigError::InvalidVersion(v) => {
@@ -82,21 +90,17 @@ pub async fn import_config_apply(
                 ApiError::BadRequest("Configuration file format is invalid".to_string())
             }
             ConfigError::Ssrf(_) => {
-                ApiError::BadRequest("Configuration file format is invalid".to_string())
+                ApiError::BadRequest("Configuration contains blocked or unsafe URLs".to_string())
             }
         }
     })?;
-
-    let timestamp = chrono::Utc::now().format("%Y%m%d_%H%M%S");
-    let backup_file = state
-        .data_dir
-        .join(format!("config-backup-{}.json", timestamp));
-    let current_config = state.config_repo.export_config().await?;
-    let backup_json = serde_json::to_string_pretty(&current_config).map_err(|e| {
-        tracing::error!(error = %e, "config: failed to serialize backup");
-        ApiError::Internal("Failed to import configuration".to_string())
-    })?;
-    std::fs::write(&backup_file, backup_json).map_err(|e| {
+    let backup_json = serde_json::to_string_pretty(&state.config_repo.export_config().await?)
+        .map_err(|e| {
+            tracing::error!(error = %e, "config: failed to serialize backup");
+            ApiError::Internal("Failed to create backup".to_string())
+        })?;
+    let backup_file = state.data_dir.join("config-backup.json");
+    std::fs::write(&backup_file, &backup_json).map_err(|e| {
         tracing::error!(error = %e, "config: failed to write backup file");
         ApiError::Internal("No write permission for data directory".to_string())
     })?;
@@ -120,7 +124,10 @@ pub async fn import_config_apply(
 
     let all = state.settings_repo.get_all().await?;
     {
-        let mut settings = state.settings.write().unwrap_or_else(|e| e.into_inner());
+        let mut settings = state.settings.write().unwrap_or_else(|e| {
+            tracing::warn!("config: settings RwLock poisoned, recovering");
+            e.into_inner()
+        });
         *settings = Settings::from_map(&all).map_err(|e| match e {
             repoharbor_core::error::SyncException::SettingsParse { field, message } => {
                 ApiError::BadRequestField {
@@ -134,7 +141,7 @@ pub async fn import_config_apply(
 
     Ok(Json(serde_json::json!({
         "status": "ok",
-        "backup": backup_file.to_string_lossy().to_string()
+        "backup_created": true
     })))
 }
 
@@ -193,7 +200,7 @@ pub async fn export_config(
             )
                 .into_response())
         }
-        _ => {
+        "json" => {
             let filename = format!("repoharbor-config-{}.json", date);
             let mut resp = Json(config).into_response();
             resp.headers_mut().insert(
@@ -203,6 +210,10 @@ pub async fn export_config(
             );
             Ok(resp)
         }
+        other => Err(ApiError::BadRequest(format!(
+            "Unknown export format: '{}'. Supported formats: json, toml",
+            other
+        ))),
     }
 }
 
@@ -254,7 +265,7 @@ pub async fn preview_config(
                 ApiError::BadRequest("Configuration file format is invalid".to_string())
             }
             ConfigError::Ssrf(_) => {
-                ApiError::BadRequest("Configuration file format is invalid".to_string())
+                ApiError::BadRequest("Configuration contains blocked or unsafe URLs".to_string())
             }
         }
     })?;
@@ -305,11 +316,29 @@ pub async fn preview_config(
     if incoming_items != current_items {
         let incoming_arr = incoming_items.as_array().cloned().unwrap_or_default();
         let current_arr = current_items.as_array().cloned().unwrap_or_default();
+        let incoming_urls: HashSet<String> = incoming_arr
+            .iter()
+            .filter_map(|i| {
+                i.get("repoUrl")
+                    .and_then(|u| u.as_str())
+                    .map(|s| s.to_string())
+            })
+            .collect();
+        let current_urls: HashSet<String> = current_arr
+            .iter()
+            .filter_map(|i| {
+                i.get("repoUrl")
+                    .and_then(|u| u.as_str())
+                    .map(|s| s.to_string())
+            })
+            .collect();
+        let added = incoming_urls.difference(&current_urls).count();
+        let removed = current_urls.difference(&incoming_urls).count();
         diff.insert(
             "items".to_string(),
             serde_json::json!({
-                "added": incoming_arr.len().saturating_sub(current_arr.len()),
-                "removed": current_arr.len().saturating_sub(incoming_arr.len()),
+                "added": added,
+                "removed": removed,
                 "incoming": incoming_items,
                 "current": current_items,
             }),
@@ -323,11 +352,21 @@ pub async fn preview_config(
     if incoming_roots != current_roots {
         let incoming_arr = incoming_roots.as_array().cloned().unwrap_or_default();
         let current_arr = current_roots.as_array().cloned().unwrap_or_default();
+        let incoming_ids: HashSet<String> = incoming_arr
+            .iter()
+            .filter_map(|r| r.get("id").and_then(|v| v.as_str()).map(|s| s.to_string()))
+            .collect();
+        let current_ids: HashSet<String> = current_arr
+            .iter()
+            .filter_map(|r| r.get("id").and_then(|v| v.as_str()).map(|s| s.to_string()))
+            .collect();
+        let added = incoming_ids.difference(&current_ids).count();
+        let removed = current_ids.difference(&incoming_ids).count();
         diff.insert(
             "rootDirectories".to_string(),
             serde_json::json!({
-                "added": incoming_arr.len().saturating_sub(current_arr.len()),
-                "removed": current_arr.len().saturating_sub(incoming_arr.len()),
+                "added": added,
+                "removed": removed,
                 "incoming": incoming_roots,
                 "current": current_roots,
             }),
@@ -341,11 +380,29 @@ pub async fn preview_config(
     if incoming_fgs != current_fgs {
         let incoming_arr = incoming_fgs.as_array().cloned().unwrap_or_default();
         let current_arr = current_fgs.as_array().cloned().unwrap_or_default();
+        let incoming_keys: HashSet<String> = incoming_arr
+            .iter()
+            .filter_map(|fg| {
+                let root_id = fg.get("rootId").and_then(|v| v.as_str())?;
+                let path = fg.get("path").and_then(|v| v.as_str())?;
+                Some(format!("{}/{}", root_id, path))
+            })
+            .collect();
+        let current_keys: HashSet<String> = current_arr
+            .iter()
+            .filter_map(|fg| {
+                let root_id = fg.get("rootId").and_then(|v| v.as_str())?;
+                let path = fg.get("path").and_then(|v| v.as_str())?;
+                Some(format!("{}/{}", root_id, path))
+            })
+            .collect();
+        let added = incoming_keys.difference(&current_keys).count();
+        let removed = current_keys.difference(&incoming_keys).count();
         diff.insert(
             "folderGroups".to_string(),
             serde_json::json!({
-                "added": incoming_arr.len().saturating_sub(current_arr.len()),
-                "removed": current_arr.len().saturating_sub(incoming_arr.len()),
+                "added": added,
+                "removed": removed,
                 "incoming": incoming_fgs,
                 "current": current_fgs,
             }),
@@ -422,6 +479,81 @@ fn validate_config_settings(config: &Config) -> Result<(), ApiError> {
                 "Max retry attempts must be between 0 and 100".to_string(),
             ));
         }
+    }
+    if s.cache_ttl_days > 365 {
+        return Err(ApiError::BadRequest(
+            "Cache TTL days must be between 0 and 365".to_string(),
+        ));
+    }
+    if s.pause_timeout_hours > 720 {
+        return Err(ApiError::BadRequest(
+            "Pause timeout hours must be between 0 and 720".to_string(),
+        ));
+    }
+    if let Some(v) = s.max_concurrent_syncs {
+        if !(1..=100).contains(&v) {
+            return Err(ApiError::BadRequest(
+                "Max concurrent syncs must be between 1 and 100".to_string(),
+            ));
+        }
+    }
+    if let Some(v) = s.sync_timeout_minutes {
+        if !(1..=1440).contains(&v) {
+            return Err(ApiError::BadRequest(
+                "Sync timeout minutes must be between 1 and 1440".to_string(),
+            ));
+        }
+    }
+    if s.disk_space_threshold_gb > 10000 {
+        return Err(ApiError::BadRequest(
+            "Disk space threshold GB must be between 0 and 10000".to_string(),
+        ));
+    }
+    if s.log_auto_cleanup_interval != 0 && s.log_auto_cleanup_interval < 60 {
+        return Err(ApiError::BadRequest(
+            "Log auto cleanup interval must be 0 (disabled) or at least 60 seconds".to_string(),
+        ));
+    }
+    if let Some(ref v) = s.log_level {
+        let allowed = ["trace", "debug", "info", "warn", "error"];
+        if !allowed.contains(&v.as_str()) {
+            return Err(ApiError::BadRequest(
+                "Log level must be one of: trace, debug, info, warn, error".to_string(),
+            ));
+        }
+    }
+    if let Some(v) = s.log_rotation_size_mb {
+        if !(1..=1024).contains(&v) {
+            return Err(ApiError::BadRequest(
+                "Log rotation size MB must be between 1 and 1024".to_string(),
+            ));
+        }
+    }
+    if let Some(v) = s.log_rotation_count {
+        if !(1..=100).contains(&v) {
+            return Err(ApiError::BadRequest(
+                "Log rotation count must be between 1 and 100".to_string(),
+            ));
+        }
+    }
+    if let Some(ref v) = s.default_landing_page {
+        let valid_pages = ["dashboard", "repositories", "tasks", "settings"];
+        if !valid_pages.contains(&v.as_str()) {
+            return Err(ApiError::BadRequest(
+                "Default landing page must be one of: dashboard, repositories, tasks, settings"
+                    .to_string(),
+            ));
+        }
+    }
+    if s.anomaly_threshold_percent <= 0.0 || !s.anomaly_threshold_percent.is_finite() {
+        return Err(ApiError::BadRequest(
+            "Anomaly threshold percent must be a positive finite number".to_string(),
+        ));
+    }
+    if s.anomaly_threshold_percent > 1000.0 {
+        return Err(ApiError::BadRequest(
+            "Anomaly threshold percent must not exceed 1000".to_string(),
+        ));
     }
     Ok(())
 }

@@ -47,7 +47,7 @@ pub async fn list_notifications(
         )
     };
     let rows = state
-        .db_conn
+        .db
         .query_all_raw(stmt)
         .await
         .map_err(|e| ApiError::Internal(format!("Failed to query notifications: {}", e)))?;
@@ -83,7 +83,7 @@ pub async fn mark_as_read(
         [id.into()],
     );
     let result = state
-        .db_conn
+        .db
         .execute_raw(stmt)
         .await
         .map_err(|e| ApiError::Internal(format!("Failed to mark notification: {}", e)))?;
@@ -98,21 +98,39 @@ pub async fn mark_as_read(
 pub async fn mark_all_as_read(
     State(state): State<Arc<AppState>>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    let stmt = Statement::from_sql_and_values(
+        DatabaseBackend::Sqlite,
+        "UPDATE notifications SET read = 1 WHERE read = 0",
+        [],
+    );
     state
-        .db_conn
-        .execute_unprepared("UPDATE notifications SET read = 1 WHERE read = 0")
+        .db
+        .execute_raw(stmt)
         .await
         .map_err(|e| ApiError::Internal(format!("Failed to mark all: {}", e)))?;
 
     Ok(Json(serde_json::json!({"status": "ok"})))
 }
 
+#[derive(Deserialize)]
+pub struct DeleteAllQuery {
+    pub confirm: Option<bool>,
+}
+
 pub async fn delete_all_notifications(
     State(state): State<Arc<AppState>>,
+    Query(q): Query<DeleteAllQuery>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    if q.confirm != Some(true) {
+        return Err(ApiError::BadRequest(
+            "Confirmation required: pass confirm=true to delete all notifications".into(),
+        ));
+    }
+    let stmt =
+        Statement::from_sql_and_values(DatabaseBackend::Sqlite, "DELETE FROM notifications", []);
     state
-        .db_conn
-        .execute_unprepared("DELETE FROM notifications")
+        .db
+        .execute_raw(stmt)
         .await
         .map_err(|e| ApiError::Internal(format!("Failed to clear notifications: {}", e)))?;
 
@@ -129,7 +147,7 @@ pub async fn delete_notification(
         [id.into()],
     );
     let result = state
-        .db_conn
+        .db
         .execute_raw(stmt)
         .await
         .map_err(|e| ApiError::Internal(format!("Failed to delete notification: {}", e)))?;

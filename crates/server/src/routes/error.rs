@@ -38,7 +38,7 @@ impl IntoResponse for ApiError {
                 DbError::Validation(m) => (StatusCode::BAD_REQUEST, m, "validation", None, None),
                 _ => (
                     StatusCode::INTERNAL_SERVER_ERROR,
-                    e.to_string(),
+                    "Internal database error".to_string(),
                     "server",
                     None,
                     None,
@@ -68,15 +68,12 @@ impl IntoResponse for ApiError {
                     SyncError::ApiRateLimit { reset_at } => match reset_at {
                         Some(t) => {
                             let remaining = (*t - chrono::Utc::now()).num_seconds();
-                            if remaining > 0 {
-                                format!(
-                                    "API rate limit exceeded, resets at {} (in {} seconds)",
-                                    t.to_rfc3339(),
-                                    remaining
-                                )
-                            } else {
-                                "API rate limit exceeded, reset time has passed".to_string()
-                            }
+                            let remaining = remaining.max(1);
+                            format!(
+                                "API rate limit exceeded, resets at {} (in {} seconds)",
+                                t.to_rfc3339(),
+                                remaining
+                            )
                         }
                         None => "API rate limit exceeded, reset time unknown".to_string(),
                     },
