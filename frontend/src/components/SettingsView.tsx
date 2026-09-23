@@ -850,6 +850,10 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       }
       await refresh();
       onToast({ message: t('dockCreated'), type: 'success' });
+      setDockName('');
+      setDockPath('');
+      setDockStrategy('{owner}/{repo}/{type}');
+      setDockGroupName('');
     } catch (e) {
       onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
     } finally {
@@ -1514,7 +1518,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 </FormField>
                 <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
                   {editingDockId && <Button variant="outlined" onClick={() => { setEditingDockId(null); setDockName(''); setDockPath(''); setDockStrategy('{owner}/{repo}/{type}'); setDockGroupName(''); setUnsavedChanges(false); initialEditRef.current = null; }}>{t('cancel')}</Button>}
-                  <Button variant="contained" onClick={handleCreateDock} disabled={!dockName || !dockPath || creating || previewLoading || pathStatus === 'invalid' || pathStatus === 'drive_not_exist' || pathStatus === 'validating' || pathStatus === 'idle' || namingWarnings.some(w => w !== 'separator' && w !== 'too_long')}>
+                  <Button variant="contained" onClick={handleCreateDock} disabled={!dockName || !dockPath || creating || previewLoading || pathStatus === 'invalid' || pathStatus === 'drive_not_exist' || pathStatus === 'validating' || namingWarnings.some(w => w !== 'separator' && w !== 'too_long')}>
                     {creating ? <CircularProgress size={20} color="inherit" /> : previewLoading ? <CircularProgress size={20} color="inherit" /> : editingDockId ? (dockPath !== editingDock?.root_path || dockStrategy !== editingDock?.naming_strategy ? t('previewChanges') : t('save')) : t('create')}
                   </Button>
                 </Box>
