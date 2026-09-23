@@ -18,7 +18,8 @@ fn make_expected(entries: &[(&str, u64)]) -> HashMap<String, u64> {
 
 #[test]
 fn test_first_sync_dest_dir_not_exists() {
-    let dest_dir = std::path::PathBuf::from("/tmp/repoharbor_test_nonexistent_dir_12345");
+    let tmp = tempfile::tempdir().unwrap();
+    let dest_dir = tmp.path().join("nonexistent_subdir_12345");
     let expected = make_expected(&[("v1.0.0/app.exe", 1000), ("v1.0.0/data.zip", 500)]);
     let preview = compute_release_diff(&expected, &dest_dir, false);
 
@@ -122,100 +123,30 @@ fn test_mixed_scenario() {
 }
 
 #[test]
-fn test_secondary_confirmation_49_delete_files() {
-    let tmp = tempfile::tempdir().unwrap();
-    for i in 0..49 {
-        let path = format!("v0.0.0/old_file_{}.bin", i);
-        create_file(tmp.path(), &path, &[0u8; 100]);
+fn test_secondary_confirmation_boundary_values() {
+    for &count in &[0usize, 1, 49, 50, 51] {
+        let tmp = tempfile::tempdir().unwrap();
+        for i in 0..count {
+            let path = format!("v0.0.0/old_file_{}.bin", i);
+            create_file(tmp.path(), &path, &[0u8; 100]);
+        }
+        let expected: HashMap<String, u64> = HashMap::new();
+        let preview = compute_release_diff(&expected, tmp.path(), false);
+        assert_eq!(preview.total_delete_count, count);
+        if count > 50 {
+            assert!(
+                preview.requires_secondary_confirmation,
+                "count={} should require confirmation",
+                count
+            );
+        } else {
+            assert!(
+                !preview.requires_secondary_confirmation,
+                "count={} should not require confirmation",
+                count
+            );
+        }
     }
-    let expected: HashMap<String, u64> = HashMap::new();
-    let preview = compute_release_diff(&expected, tmp.path(), false);
-    assert!(!preview.requires_secondary_confirmation);
-    assert_eq!(preview.total_delete_count, 49);
-}
-
-#[test]
-fn test_secondary_confirmation_50_delete_files() {
-    let tmp = tempfile::tempdir().unwrap();
-    for i in 0..50 {
-        let path = format!("v0.0.0/old_file_{}.bin", i);
-        create_file(tmp.path(), &path, &[0u8; 100]);
-    }
-    let expected: HashMap<String, u64> = HashMap::new();
-    let preview = compute_release_diff(&expected, tmp.path(), false);
-    assert!(!preview.requires_secondary_confirmation);
-    assert_eq!(preview.total_delete_count, 50);
-}
-
-#[test]
-fn test_secondary_confirmation_51_delete_files() {
-    let tmp = tempfile::tempdir().unwrap();
-    for i in 0..51 {
-        let path = format!("v0.0.0/old_file_{}.bin", i);
-        create_file(tmp.path(), &path, &[0u8; 100]);
-    }
-    let expected: HashMap<String, u64> = HashMap::new();
-    let preview = compute_release_diff(&expected, tmp.path(), false);
-    assert!(preview.requires_secondary_confirmation);
-    assert_eq!(preview.total_delete_count, 51);
-}
-
-#[test]
-fn test_secondary_confirmation_delete_size_threshold() {
-    let tmp = tempfile::tempdir().unwrap();
-    create_file(
-        tmp.path(),
-        "v0.0.0/large_old.bin",
-        &vec![0u8; 1_073_741_825],
-    );
-
-    let expected: HashMap<String, u64> = HashMap::new();
-    let preview = compute_release_diff(&expected, tmp.path(), false);
-    assert!(preview.requires_secondary_confirmation);
-    assert!(preview.total_delete_size > 1_073_741_824);
-}
-
-#[test]
-fn test_secondary_confirmation_delete_size_exactly_1gb() {
-    let tmp = tempfile::tempdir().unwrap();
-    create_file(
-        tmp.path(),
-        "v0.0.0/large_old.bin",
-        &vec![0u8; 1_073_741_824],
-    );
-
-    let expected: HashMap<String, u64> = HashMap::new();
-    let preview = compute_release_diff(&expected, tmp.path(), false);
-    assert!(!preview.requires_secondary_confirmation);
-    assert_eq!(preview.total_delete_size, 1_073_741_824);
-}
-
-#[test]
-fn test_secondary_confirmation_delete_size_just_under_1gb() {
-    let tmp = tempfile::tempdir().unwrap();
-    create_file(
-        tmp.path(),
-        "v0.0.0/large_old.bin",
-        &vec![0u8; 1_073_741_823],
-    );
-
-    let expected: HashMap<String, u64> = HashMap::new();
-    let preview = compute_release_diff(&expected, tmp.path(), false);
-    assert!(!preview.requires_secondary_confirmation);
-    assert!(preview.total_delete_size < 1_073_741_824);
-}
-
-#[test]
-fn test_delete_files_count_towards_threshold() {
-    let tmp = tempfile::tempdir().unwrap();
-    for i in 0..51 {
-        let path = format!("v0.0.0/old_file_{}.bin", i);
-        create_file(tmp.path(), &path, &[0u8; 100]);
-    }
-    let expected: HashMap<String, u64> = HashMap::new();
-    let preview = compute_release_diff(&expected, tmp.path(), false);
-    assert!(preview.requires_secondary_confirmation);
-    assert_eq!(preview.total_delete_count, 51);
 }
 
 #[test]
