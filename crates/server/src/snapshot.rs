@@ -391,6 +391,10 @@ pub async fn spawn_stats_cache_task(
     shutdown_flag: Arc<std::sync::atomic::AtomicBool>,
     is_paused: Arc<std::sync::atomic::AtomicBool>,
 ) {
+    tokio::select! {
+        _ = tokio::time::sleep(Duration::from_secs(5)) => {}
+        _ = wait_for_shutdown_or_pause(&shutdown_flag, &is_paused) => { return; }
+    }
     collect_stats_cache(&state).await;
 
     let mut interval = tokio::time::interval(Duration::from_secs(1800));
