@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { api } from '../api';
 import { logger } from '../utils/logger';
@@ -134,6 +134,7 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [schedulerStatus, setSchedulerStatus] = useState<SchedulerStatus | null>(null);
   const [selectedRepo, setSelectedRepo] = useState<string | null>(null);
+  const hasInitiallySelectedRepo = useRef(false);
   const [selectedSyncItem, setSelectedSyncItem] = useState<string | null>(null);
   const [useDockBar, setUseDockBarState] = useState(() => safeLocalStorageGet('useDockBar') === 'true');
   const [dockBarPromptShown, setDockBarPromptShownState] = useState(() => safeLocalStorageGet('dockBarPromptShown') === 'true');
@@ -255,7 +256,8 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
     try {
       const repos = await api.listRepositories();
       setRepositories(repos);
-      if (repos.length > 0 && !selectedRepo) {
+      if (repos.length > 0 && !selectedRepo && !hasInitiallySelectedRepo.current) {
+        hasInitiallySelectedRepo.current = true;
         setSelectedRepo(repos[0].id);
         await refreshSyncItems(repos[0].id);
       }
