@@ -53,22 +53,19 @@ fn validate_root_path(root_path: &str) -> Result<PathBuf, ApiError> {
         }
     }
     let metadata = std::fs::metadata(root_path)
-        .map_err(|_| ApiError::BadRequest(format!("Root path does not exist: {}", root_path)))?;
+        .map_err(|_| ApiError::BadRequest("Root path does not exist".into()))?;
     if !metadata.is_dir() {
-        return Err(ApiError::BadRequest(format!(
-            "Root path is not a directory: {}",
-            root_path
-        )));
+        return Err(ApiError::BadRequest("Root path is not a directory".into()));
     }
     let canonical = std::fs::canonicalize(root_path)
-        .map_err(|_| ApiError::BadRequest(format!("Root path does not exist: {}", root_path)))?;
+        .map_err(|_| ApiError::BadRequest("Root path does not exist".into()))?;
     if canonical.parent().is_none() {
         return Err(ApiError::BadRequest(
             "Root path must not be filesystem root".into(),
         ));
     }
     let symlink_meta = std::fs::symlink_metadata(root_path)
-        .map_err(|_| ApiError::BadRequest(format!("Root path does not exist: {}", root_path)))?;
+        .map_err(|_| ApiError::BadRequest("Root path does not exist".into()))?;
     if symlink_meta.file_type().is_symlink() {
         return Err(ApiError::BadRequest(
             "Root path must not be a symlink".into(),
@@ -78,12 +75,27 @@ fn validate_root_path(root_path: &str) -> Result<PathBuf, ApiError> {
 }
 
 fn validate_naming_strategy(naming: &str) -> Result<(), ApiError> {
+    if naming.contains('\0') {
+        return Err(ApiError::BadRequest(
+            "Naming strategy must not contain null bytes".into(),
+        ));
+    }
     let test_path = naming
         .replace("{owner}", "testowner")
         .replace("{repo}", "testrepo")
         .replace("{branch}", "testbranch")
         .replace("{type}", "source")
         .replace("{host}", "testhost");
+    if test_path.starts_with('/') || test_path.starts_with('\\') {
+        return Err(ApiError::BadRequest(
+            "Naming strategy must not produce absolute paths".into(),
+        ));
+    }
+    if test_path.len() >= 2 && test_path.as_bytes()[1] == b':' {
+        return Err(ApiError::BadRequest(
+            "Naming strategy must not produce Windows drive letter paths".into(),
+        ));
+    }
     for component in std::path::Path::new(&test_path).components() {
         if matches!(component, Component::ParentDir) {
             return Err(ApiError::BadRequest(
@@ -107,7 +119,7 @@ pub async fn create_dock(
         .naming_strategy
         .unwrap_or_else(|| "{owner}/{repo}/{type}".to_string());
 
-    let mut warnings: Vec<String> = Vec::new();
+    let warnings: Vec<String> = Vec::new();
 
     let all_docks = db.list().await?;
     for d in &all_docks {
@@ -115,23 +127,22 @@ pub async fn create_dock(
             .map(|p| paths::strip_verbatim_prefix(&p))
             .unwrap_or_else(|_| PathBuf::from(&d.root_path));
         if existing_canonical == canonical_path {
-            warnings.push(format!(
-                "Root path '{}' is already used by dock '{}'",
-                canonical_str, d.name
-            ));
-            break;
+            return Err(ApiError::BadRequest(format!(
+                "Root path is already used by dock '{}'",
+                d.name
+            )));
         }
         if paths::is_path_descendant(&canonical_path, &existing_canonical) {
-            warnings.push(format!(
-                "Root path '{}' is a subdirectory of dock '{}' path '{}'",
-                canonical_str, d.name, d.root_path
-            ));
+            return Err(ApiError::BadRequest(format!(
+                "Root path is a subdirectory of dock '{}'",
+                d.name
+            )));
         }
         if paths::is_path_descendant(&existing_canonical, &canonical_path) {
-            warnings.push(format!(
-                "Root path '{}' is a parent directory of dock '{}' path '{}'",
-                canonical_str, d.name, d.root_path
-            ));
+            return Err(ApiError::BadRequest(format!(
+                "Root path is a parent directory of dock '{}'",
+                d.name
+            )));
         }
     }
 
@@ -330,10 +341,6 @@ pub async fn update_dock(
         ..existing.clone()
     };
 
-    let all_repos = GitRepoRepository::list(git_repo).await?;
-    let repo_map: std::collections::HashMap<String, GitRepository> =
-        all_repos.into_iter().map(|r| (r.id.clone(), r)).collect();
-
     #[derive(Clone)]
     struct MigrationTarget {
         item_id: String,
@@ -342,48 +349,11 @@ pub async fn update_dock(
         new_path: std::path::PathBuf,
     }
 
-    let mut migration_targets: Vec<MigrationTarget> = Vec::new();
-    for item in &items {
-        if item.local_path_override.is_some() {
-            continue;
-        }
-        let repo = match repo_map.get(&item.repo_id) {
-            Some(r) => r,
-            None => continue,
-        };
-        let old_path = paths::resolve_dest_path(&existing, repo, item);
-        let new_path = paths::resolve_dest_path(&new_dock, repo, item);
-        if old_path == new_path || !old_path.exists() {
-            continue;
-        }
-        if new_path.exists() {
-            return Err(ApiError::BadRequest(format!(
-                "Target path already exists: '{}'",
-                new_path.display()
-            )));
-        }
-        if paths::is_path_descendant(&new_path, &old_path)
-            || paths::is_path_descendant(&old_path, &new_path)
-        {
-            return Err(ApiError::BadRequest(format!(
-                "Path overlap detected: '{}' and '{}' overlap",
-                old_path.display(),
-                new_path.display()
-            )));
-        }
-        migration_targets.push(MigrationTarget {
-            item_id: item.id.clone(),
-            repo_full_name: format!("{}/{}", repo.owner, repo.repo),
-            old_path,
-            new_path,
-        });
-    }
-
     {
-        let mut locks = state
-            .dock_migration_locks
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
+        let mut locks = state.dock_migration_locks.lock().unwrap_or_else(|e| {
+            tracing::warn!("docks: migration locks mutex poisoned, recovering");
+            e.into_inner()
+        });
         if locks.contains(&id) {
             return Err(ApiError::Conflict(
                 "Dock is already being migrated by another request".into(),
@@ -409,6 +379,49 @@ pub async fn update_dock(
             running_item_ids.len(),
             running_item_ids.join(", ")
         )));
+    }
+
+    let all_repos = GitRepoRepository::list(git_repo).await?;
+    let repo_map: std::collections::HashMap<String, GitRepository> =
+        all_repos.into_iter().map(|r| (r.id.clone(), r)).collect();
+
+    let mut migration_targets: Vec<MigrationTarget> = Vec::new();
+    for item in &items {
+        if item.local_path_override.is_some() {
+            continue;
+        }
+        let repo = match repo_map.get(&item.repo_id) {
+            Some(r) => r,
+            None => continue,
+        };
+        let old_path = paths::resolve_dest_path(&existing, repo, item);
+        let new_path = paths::resolve_dest_path(&new_dock, repo, item);
+        if old_path == new_path || !old_path.exists() {
+            continue;
+        }
+        if new_path.exists() {
+            drop(lock_guard);
+            return Err(ApiError::BadRequest(format!(
+                "Target path already exists: '{}'",
+                new_path.display()
+            )));
+        }
+        if paths::is_path_descendant(&new_path, &old_path)
+            || paths::is_path_descendant(&old_path, &new_path)
+        {
+            drop(lock_guard);
+            return Err(ApiError::BadRequest(format!(
+                "Path overlap detected: '{}' and '{}' overlap",
+                old_path.display(),
+                new_path.display()
+            )));
+        }
+        migration_targets.push(MigrationTarget {
+            item_id: item.id.clone(),
+            repo_full_name: format!("{}/{}", repo.owner, repo.repo),
+            old_path,
+            new_path,
+        });
     }
 
     let move_files = patch.move_files.unwrap_or(false);
@@ -717,8 +730,14 @@ struct MigrationLockGuard {
 
 impl Drop for MigrationLockGuard {
     fn drop(&mut self) {
-        if let Ok(mut locks) = self.state.dock_migration_locks.lock() {
-            locks.remove(&self.dock_id);
+        match self.state.dock_migration_locks.lock() {
+            Ok(mut locks) => {
+                locks.remove(&self.dock_id);
+            }
+            Err(e) => {
+                tracing::warn!(dock_id = %self.dock_id, error = %e, "docks: migration locks mutex poisoned during drop, recovering");
+                e.into_inner().remove(&self.dock_id);
+            }
         }
     }
 }
@@ -954,18 +973,6 @@ pub async fn delete_dock(
         )));
     }
 
-    let task_count = SyncTaskRepository::delete_by_dock(task_repo, &id)
-        .await
-        .unwrap_or(0);
-    let item_count = SyncItemRepository::delete_by_dock(item_repo, &id)
-        .await
-        .unwrap_or(0);
-    dock_repo.remove_all_repos(&id).await?;
-    DockRepository::delete(dock_repo, &id).await?;
-    state
-        .event_broadcaster
-        .broadcast_dock_deleted(&dock.id, &dock.name);
-
     if q.delete_files.unwrap_or(false) {
         let git_repo = &*state.git_repo;
         let all_repos = GitRepoRepository::list(git_repo).await?;
@@ -1000,6 +1007,18 @@ pub async fn delete_dock(
             }
         }
     }
+
+    let task_count = SyncTaskRepository::delete_by_dock(task_repo, &id)
+        .await
+        .unwrap_or(0);
+    let item_count = SyncItemRepository::delete_by_dock(item_repo, &id)
+        .await
+        .unwrap_or(0);
+    dock_repo.remove_all_repos(&id).await?;
+    DockRepository::delete(dock_repo, &id).await?;
+    state
+        .event_broadcaster
+        .broadcast_dock_deleted(&dock.id, &dock.name);
 
     Ok(Json(serde_json::json!({
         "status": "ok",
@@ -1231,7 +1250,17 @@ pub async fn remove_repo_from_dock(
     Path(params): Path<(String, String)>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let (dock_id, repo_id) = params;
+    let dock_db = &*state.dock_repo;
     let repo_db = &*state.git_repo;
+
+    DockRepository::get(dock_db, &dock_id)
+        .await?
+        .ok_or_else(|| ApiError::NotFound(format!("Dock {} not found", dock_id)))?;
+    repo_db
+        .get(&repo_id)
+        .await?
+        .ok_or_else(|| ApiError::NotFound(format!("Repository {} not found", repo_id)))?;
+
     repo_db.remove_from_dock(&dock_id, &repo_id).await?;
     Ok(Json(serde_json::json!({"status": "ok"})))
 }
@@ -1245,6 +1274,15 @@ pub async fn reorder_docks(
     State(state): State<Arc<AppState>>,
     Json(req): Json<ReorderDocksRequest>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    state.dock_repo.reorder(req.dock_ids).await?;
+    let db = &*state.dock_repo;
+    let existing_docks = db.list().await?;
+    let existing_ids: std::collections::HashSet<&str> =
+        existing_docks.iter().map(|d| d.id.as_str()).collect();
+    for id in &req.dock_ids {
+        if !existing_ids.contains(id.as_str()) {
+            return Err(ApiError::NotFound(format!("Dock {} not found", id)));
+        }
+    }
+    db.reorder(req.dock_ids).await?;
     Ok(Json(serde_json::json!({"status": "ok"})))
 }

@@ -110,6 +110,8 @@ export interface LogsStats {
   by_status: { success: number; failed: number; running: number };
 }
 
+export type SyncItemState = 'idle' | 'running' | 'success' | 'failed' | 'cancelled' | 'interrupted' | 'pending' | 'queued' | 'syncing' | 'error' | 'paused';
+
 export interface SyncItem {
   id: string; repo_id: string; dock_id: string; item_type: 'source' | 'release';
   branch: string; source_path: string; mirror: boolean;
@@ -118,7 +120,7 @@ export interface SyncItem {
   local_path_override: string | null; sync_frequency: string | null;
   last_status: 'success' | 'failed' | 'pending' | null; last_synced_at: string | null;
   last_commit: string | null;
-  current_state: string;
+  current_state: SyncItemState;
   dirty: boolean;
   storage_size: number;
   paused: boolean;
@@ -159,7 +161,7 @@ export interface Settings {
   default_proxy: string | null; cache_ttl_days: number;
   db_path: string | null; pause_timeout_hours: number;
   git_path: string | null; theme: string | null;
-  llm_api_key: string; llm_model: string | null;
+  llm_api_key: string | null; llm_model: string | null;
   llm_endpoint: string | null; llm_api_format: string | null;
   language: string | null; font_size: string | null;
   log_retention_days: number; log_retention_count: number;

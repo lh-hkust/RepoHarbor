@@ -125,7 +125,15 @@ fn parse_created_at(s: &str) -> chrono::DateTime<chrono::Utc> {
 
 fn entity_to_sync_item(m: sync_item::Model) -> SyncItem {
     let exclude_patterns: Vec<String> =
-        serde_json::from_str(&m.exclude_patterns).unwrap_or_default();
+        serde_json::from_str(&m.exclude_patterns).unwrap_or_else(|e| {
+            tracing::warn!(
+                error = %e,
+                item_id = %m.id,
+                raw_value = %m.exclude_patterns,
+                "db: failed to deserialize exclude_patterns"
+            );
+            Vec::new()
+        });
     let release_filter: Option<ReleaseFilter> = m
         .release_filter
         .filter(|s| !s.is_empty())
@@ -447,7 +455,7 @@ impl SyncItemRepository for SyncItemRepo {
         if status == "success" {
             active.last_synced_at = Set(Some(now));
             active.last_commit = Set(commit.map(|c| c.to_string()));
-        } else {
+        } else if status == "failed" {
             active.last_commit = Set(None);
         }
 

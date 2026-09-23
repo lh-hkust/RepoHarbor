@@ -14,26 +14,21 @@ use crate::db::entity::{
 use crate::error::DbError;
 use crate::models::{FolderGroup, RootDirectory};
 use crate::repository::ConfigRepository;
-use crate::utils::redact_credentials;
+
+fn is_truthy(v: &str) -> bool {
+    matches!(v.to_ascii_lowercase().as_str(), "true" | "1" | "yes")
+}
 
 pub struct ConfigRepo {
     db: DatabaseConnection,
-    _import_lock: Mutex<()>,
+    import_lock: Mutex<()>,
 }
 
 impl ConfigRepo {
     pub fn new(db: DatabaseConnection) -> Self {
         Self {
             db,
-            _import_lock: Mutex::new(()),
-        }
-    }
-
-    fn mask_api_key(key: &str) -> String {
-        if key.len() <= 4 {
-            "***".to_string()
-        } else {
-            format!("{}***", &key[..4])
+            import_lock: Mutex::new(()),
         }
     }
 
@@ -78,11 +73,16 @@ impl ConfigRepo {
 
             for item in &config.items {
                 let id = uuid::Uuid::new_v4().to_string();
-                let excludes = serde_json::to_string(&item.exclude_patterns).unwrap_or_default();
-                let release_filter = item
-                    .release_filter
-                    .as_ref()
-                    .map(|f| serde_json::to_string(f).unwrap_or_default());
+                let excludes = serde_json::to_string(&item.exclude_patterns).unwrap_or_else(|e| {
+                    tracing::warn!(error = %e, "import: failed to serialize exclude_patterns, using empty array");
+                    "[]".to_string()
+                });
+                let release_filter = item.release_filter.as_ref().map(|f| {
+                    serde_json::to_string(f).unwrap_or_else(|e| {
+                        tracing::warn!(error = %e, "import: failed to serialize release_filter");
+                        "{}".to_string()
+                    })
+                });
                 let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
 
                 let active = sync_item::ActiveModel {
@@ -129,10 +129,21 @@ impl ConfigRepo {
                     };
                     destination::Entity::insert(dest_active).exec(conn).await?;
                 }
+
+                if let Some(ref schedule) = item.schedule {
+                    let schedule_active = schedule::ActiveModel {
+                        item_id: Set(id.clone()),
+                        cron: Set(schedule.cron.clone()),
+                        enabled: Set(schedule.enabled),
+                        created_at: Set(chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string()),
+                    };
+                    schedule::Entity::insert(schedule_active).exec(conn).await?;
+                }
             }
         }
 
         if is_full {
+            tracing::warn!("config: full import will delete run_log, dock_repository, and git_repository tables");
             run_log::Entity::delete_many().exec(conn).await?;
             dock_repository::Entity::delete_many().exec(conn).await?;
             git_repository::Entity::delete_many().exec(conn).await?;
@@ -180,7 +191,11 @@ impl ConfigRepo {
                 .await?;
         }
 
-        cleanup_orphan_sync_items(conn).await?;
+        let items_modified = is_full || presence.items;
+
+        if items_modified {
+            cleanup_orphan_sync_items(conn).await?;
+        }
 
         Ok(())
     }
@@ -355,6 +370,12 @@ impl ConfigRepository for ConfigRepo {
         let repo_urls: HashMap<String, String> =
             all_repos.into_iter().map(|r| (r.id, r.url)).collect();
 
+        let all_schedules = schedule::Entity::find().all(&self.db).await?;
+        let schedules_by_item: HashMap<String, schedule::Model> = all_schedules
+            .into_iter()
+            .map(|s| (s.item_id.clone(), s))
+            .collect();
+
         let root_dirs: Vec<ConfigRootDirectory> = roots
             .iter()
             .map(|r| ConfigRootDirectory {
@@ -371,10 +392,12 @@ impl ConfigRepository for ConfigRepo {
             .collect();
 
         let mut config_items = Vec::new();
+        let mut skipped_count = 0u64;
         for item in &items {
             let repo_id = item.repo_id.clone().unwrap_or_default();
             let repo_url = repo_urls.get(&repo_id).cloned().unwrap_or_default();
             if repo_url.is_empty() {
+                skipped_count += 1;
                 continue;
             }
             let dests = dests_by_item.get(&item.id).cloned().unwrap_or_default();
@@ -387,8 +410,18 @@ impl ConfigRepository for ConfigRepo {
                     mode: d.mode.clone(),
                 })
                 .collect();
-            let exclude_patterns: Vec<String> =
-                serde_json::from_str(&item.exclude_patterns).unwrap_or_default();
+            let exclude_patterns: Vec<String> = match serde_json::from_str(&item.exclude_patterns) {
+                Ok(val) => val,
+                Err(e) => {
+                    tracing::warn!(
+                        error = %e,
+                        item_id = %item.id,
+                        raw_value = %item.exclude_patterns,
+                        "db: failed to deserialize exclude_patterns"
+                    );
+                    Vec::new()
+                }
+            };
             let release_filter = item
                 .release_filter
                 .as_ref()
@@ -403,6 +436,12 @@ impl ConfigRepository for ConfigRepo {
                         );
                         None
                     }
+                });
+            let schedule = schedules_by_item
+                .get(&item.id)
+                .map(|s| crate::config::ConfigSchedule {
+                    cron: s.cron.clone(),
+                    enabled: s.enabled,
                 });
             config_items.push(ConfigItem {
                 source_url: repo_url.clone(),
@@ -423,8 +462,14 @@ impl ConfigRepository for ConfigRepo {
                 exclude_patterns,
                 release_filter,
                 destinations: config_dests,
-                schedule: None,
+                schedule,
             });
+        }
+        if skipped_count > 0 {
+            tracing::warn!(
+                skipped_count = skipped_count,
+                "export: skipped items with empty repo_url"
+            );
         }
 
         let cache_ttl = settings_map
@@ -457,15 +502,13 @@ impl ConfigRepository for ConfigRepo {
             .unwrap_or(24);
 
         let default_proxy_raw = settings_map.get("default_proxy").cloned();
-        let default_proxy_masked = default_proxy_raw.as_ref().map(|p| redact_credentials(p));
 
         let raw_api_key = settings_map.get("llm_api_key").cloned();
-        let masked_api_key = raw_api_key.as_deref().map(Self::mask_api_key);
 
         Ok(Config {
             schema_version: 4,
             settings: ConfigSettings {
-                default_proxy: default_proxy_masked,
+                default_proxy: default_proxy_raw,
                 cache_ttl_days: cache_ttl,
                 db_path: settings_map.get("db_path").cloned(),
                 pause_timeout_hours: pause_timeout,
@@ -487,7 +530,7 @@ impl ConfigRepository for ConfigRepo {
                     .unwrap_or(300),
                 wizard_completed: settings_map.get("wizard_completed").cloned(),
                 listen_port: settings_map.get("listen_port").and_then(|v| v.parse().ok()),
-                auto_start: settings_map.get("auto_start").map(|v| v == "true"),
+                auto_start: settings_map.get("auto_start").map(|v| is_truthy(v)),
                 scheduled_checksum_action: settings_map.get("scheduled_checksum_action").cloned(),
                 api_quota_threshold: settings_map
                     .get("api_quota_threshold")
@@ -514,10 +557,22 @@ impl ConfigRepository for ConfigRepo {
                 max_retry_attempts: settings_map
                     .get("max_retry_attempts")
                     .and_then(|v| v.parse().ok()),
-                notif_sync_events: settings_map.get("notif_sync_events").map(|v| v == "true"),
-                notif_disk_warnings: settings_map.get("notif_disk_warnings").map(|v| v == "true"),
-                notif_auth_events: settings_map.get("notif_auth_events").map(|v| v == "true"),
-                notif_email_digest: settings_map.get("notif_email_digest").map(|v| v == "true"),
+                notif_sync_events: settings_map
+                    .get("notif_sync_events")
+                    .map(|v| is_truthy(v))
+                    .or(Some(true)),
+                notif_disk_warnings: settings_map
+                    .get("notif_disk_warnings")
+                    .map(|v| is_truthy(v))
+                    .or(Some(true)),
+                notif_auth_events: settings_map
+                    .get("notif_auth_events")
+                    .map(|v| is_truthy(v))
+                    .or(Some(true)),
+                notif_email_digest: settings_map
+                    .get("notif_email_digest")
+                    .map(|v| is_truthy(v))
+                    .or(Some(false)),
                 scheduler_interval_secs: settings_map
                     .get("scheduler_interval_secs")
                     .and_then(|v| v.parse().ok()),
@@ -540,7 +595,7 @@ impl ConfigRepository for ConfigRepo {
             folder_groups,
             items: config_items,
             llm: ConfigLlm {
-                api_key: masked_api_key,
+                api_key: raw_api_key,
                 model: settings_map.get("llm_model").cloned(),
                 endpoint: settings_map.get("llm_endpoint").cloned(),
                 api_format: settings_map.get("llm_api_format").cloned(),
@@ -555,7 +610,7 @@ impl ConfigRepository for ConfigRepo {
         merge_mode: MergeMode,
         presence: &GroupPresence,
     ) -> Result<(), DbError> {
-        let _lock = self._import_lock.lock().await;
+        let _lock = self.import_lock.lock().await;
 
         let config = config.clone();
         let presence = presence.clone();
@@ -1415,6 +1470,210 @@ mod tests {
         assert_eq!(
             config.settings.webhook_payload_template.as_deref(),
             Some("{}")
+        );
+    }
+
+    async fn insert_destination(
+        db: &DatabaseConnection,
+        id: &str,
+        item_id: &str,
+        root_id: &str,
+        folder_group: &str,
+        destination_name: &str,
+        mode: &str,
+    ) {
+        let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
+        let active = destination::ActiveModel {
+            id: Set(id.to_string()),
+            item_id: Set(item_id.to_string()),
+            root_id: Set(root_id.to_string()),
+            folder_group: Set(folder_group.to_string()),
+            destination_name: Set(destination_name.to_string()),
+            mode: Set(mode.to_string()),
+            created_at: Set(now),
+        };
+        destination::Entity::insert(active).exec(db).await.unwrap();
+    }
+
+    async fn insert_schedule(db: &DatabaseConnection, item_id: &str, cron: &str, enabled: bool) {
+        let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
+        let active = schedule::ActiveModel {
+            item_id: Set(item_id.to_string()),
+            cron: Set(cron.to_string()),
+            enabled: Set(enabled),
+            created_at: Set(now),
+        };
+        schedule::Entity::insert(active).exec(db).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn export_includes_destinations_schedules_and_release_filters() {
+        let db = setup_test_db().await;
+        let repo = ConfigRepo::new(db.clone());
+
+        insert_root_directory(&db, "root-1", "/data/repos").await;
+        insert_folder_group(&db, "root-1", "group-a").await;
+        insert_git_repo(&db, "repo-1").await;
+
+        let release_filter = crate::models::ReleaseFilter {
+            platforms: vec!["linux".to_string(), "windows".to_string()],
+            architectures: vec!["x86_64".to_string()],
+            formats: vec![".tar.gz".to_string()],
+            keep_versions: 5,
+            include_patterns: vec!["v*".to_string()],
+            exclude_patterns: vec!["*-rc*".to_string()],
+            checksum_protection: true,
+        };
+        let release_filter_json = serde_json::to_string(&release_filter).unwrap();
+
+        let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
+        let active = sync_item::ActiveModel {
+            id: Set("item-1".to_string()),
+            source_url: Set("https://example.com/repo.git".to_string()),
+            repo_url: Set("https://example.com/repo.git".to_string()),
+            branch: Set("main".to_string()),
+            source_path: Set("".to_string()),
+            item_type: Set("source".to_string()),
+            mirror: Set(false),
+            proxy: Set(None),
+            exclude_patterns: Set(serde_json::to_string(&vec!["*.log".to_string()]).unwrap()),
+            release_filter: Set(Some(release_filter_json)),
+            last_status: Set(None),
+            last_synced_at: Set(None),
+            last_commit: Set(None),
+            dock_id: Set(None),
+            repo_id: Set(Some("repo-1".to_string())),
+            local_path_override: Set(None),
+            sync_frequency: Set(None),
+            updated_at: Set(None),
+            current_state: Set("idle".to_string()),
+            created_at: Set(now),
+            dirty: Set(false),
+            dirty_old_path: Set(None),
+            storage_size: Set(0),
+            paused: Set(false),
+            priority: Set(0),
+            last_commit_date: Set(None),
+            latest_release_date: Set(None),
+        };
+        sync_item::Entity::insert(active).exec(&db).await.unwrap();
+
+        insert_destination(
+            &db, "dest-1", "item-1", "root-1", "group-a", "repo", "direct",
+        )
+        .await;
+        insert_schedule(&db, "item-1", "0 * * * *", true).await;
+
+        let config = repo.export_config().await.unwrap();
+
+        assert_eq!(config.root_directories.len(), 1);
+        assert_eq!(config.root_directories[0].id, "root-1");
+        assert_eq!(config.root_directories[0].path, "/data/repos");
+
+        assert_eq!(config.folder_groups.len(), 1);
+        assert_eq!(config.folder_groups[0].root_id, "root-1");
+        assert_eq!(config.folder_groups[0].path, "group-a");
+
+        assert_eq!(config.items.len(), 1);
+        let item = &config.items[0];
+        assert_eq!(item.source_url, "https://example.com/repo.git");
+        assert_eq!(item.repo_url, "https://example.com/repo.git");
+        assert_eq!(item.branch, "main");
+        assert_eq!(item.item_type, "source");
+        assert!(!item.mirror);
+        assert_eq!(item.exclude_patterns, vec!["*.log".to_string()]);
+
+        assert!(item.release_filter.is_some());
+        let rf = item.release_filter.as_ref().unwrap();
+        assert_eq!(
+            rf.platforms,
+            vec!["linux".to_string(), "windows".to_string()]
+        );
+        assert_eq!(rf.architectures, vec!["x86_64".to_string()]);
+        assert_eq!(rf.formats, vec![".tar.gz".to_string()]);
+        assert_eq!(rf.keep_versions, 5);
+        assert_eq!(rf.include_patterns, vec!["v*".to_string()]);
+        assert_eq!(rf.exclude_patterns, vec!["*-rc*".to_string()]);
+        assert!(rf.checksum_protection);
+
+        assert_eq!(item.destinations.len(), 1);
+        assert_eq!(item.destinations[0].root_id, "root-1");
+        assert_eq!(item.destinations[0].folder_group, "group-a");
+        assert_eq!(item.destinations[0].destination_name, "repo");
+        assert_eq!(item.destinations[0].mode, "direct");
+
+        assert!(item.schedule.is_some());
+        let sched = item.schedule.as_ref().unwrap();
+        assert_eq!(sched.cron, "0 * * * *");
+        assert!(sched.enabled);
+    }
+
+    #[tokio::test]
+    async fn import_config_in_transaction_rolls_back_on_error() {
+        let db = setup_test_db().await;
+        let repo = ConfigRepo::new(db.clone());
+
+        insert_root_directory(&db, "root-original", "/original/path").await;
+        insert_setting(&db, "theme", "dark").await;
+
+        assert_eq!(root_directory::Entity::find().count(&db).await.unwrap(), 1);
+
+        let config = Config {
+            schema_version: 4,
+            settings: ConfigSettings::default(),
+            root_directories: vec![
+                ConfigRootDirectory {
+                    id: "dup-1".to_string(),
+                    path: "/dup/path".to_string(),
+                },
+                ConfigRootDirectory {
+                    id: "dup-2".to_string(),
+                    path: "/dup/path".to_string(),
+                },
+            ],
+            folder_groups: vec![],
+            items: vec![],
+            llm: ConfigLlm::default(),
+            exported_at: None,
+        };
+
+        let txn = db.begin().await.unwrap();
+
+        let result = repo
+            .import_config_in_transaction(
+                &config,
+                MergeMode::Full,
+                &GroupPresence::all_true(),
+                &txn,
+            )
+            .await;
+
+        assert!(result.is_err(), "import should fail on duplicate path");
+
+        txn.rollback().await.unwrap();
+
+        assert_eq!(
+            root_directory::Entity::find().count(&db).await.unwrap(),
+            1,
+            "original root_directory should be preserved after rollback"
+        );
+        let root = root_directory::Entity::find()
+            .one(&db)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(root.id, "root-original");
+        assert_eq!(root.path, "/original/path");
+
+        let theme = setting::Entity::find()
+            .filter(setting::Column::Key.eq("theme"))
+            .one(&db)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            theme.value, "dark",
+            "original setting should be preserved after rollback"
         );
     }
 }

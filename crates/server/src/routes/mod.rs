@@ -44,7 +44,7 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         .route("/api/config/import", post(config::import_config))
         .route(
             "/api/config/import/apply",
-            post(config::import_config_apply),
+            post(config::import_config_apply).layer(DefaultBodyLimit::max(50 * 1024 * 1024)),
         )
         .route("/api/config/export", get(config::export_config))
         .route("/api/config/preview", post(config::preview_config))
@@ -106,6 +106,7 @@ pub fn create_router(state: Arc<AppState>) -> Router {
             "/api/docks",
             get(docks::list_docks).post(docks::create_dock),
         )
+        .route("/api/docks/reorder", put(docks::reorder_docks))
         .route(
             "/api/docks/:id",
             get(docks::get_dock)
@@ -113,7 +114,6 @@ pub fn create_router(state: Arc<AppState>) -> Router {
                 .delete(docks::delete_dock),
         )
         .route("/api/docks/:id/overlaps", get(docks::get_dock_overlaps))
-        .route("/api/docks/reorder", put(docks::reorder_docks))
         .route(
             "/api/docks/:id/deletion-preview",
             get(docks::dock_deletion_preview),
@@ -231,6 +231,9 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         )
         .nest("/api/server", server::router())
         .layer(DefaultBodyLimit::max(10 * 1024 * 1024))
+        .layer(axum::middleware::from_fn(
+            crate::middleware::rate_limit::rate_limit,
+        ))
         .fallback(crate::embed::serve_static)
         .with_state(state)
 }
