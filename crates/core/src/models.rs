@@ -211,14 +211,28 @@ pub struct FolderGroup {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ReleaseFilter {
+    #[serde(default)]
     pub platforms: Vec<String>,
     #[serde(default)]
     pub architectures: Vec<String>,
+    #[serde(default)]
     pub formats: Vec<String>,
+    #[serde(default = "default_keep_versions")]
     pub keep_versions: u32,
+    #[serde(default)]
     pub include_patterns: Vec<String>,
+    #[serde(default)]
     pub exclude_patterns: Vec<String>,
+    #[serde(default = "default_checksum_protection")]
     pub checksum_protection: bool,
+}
+
+fn default_keep_versions() -> u32 {
+    3
+}
+
+fn default_checksum_protection() -> bool {
+    true
 }
 
 impl Default for ReleaseFilter {
@@ -355,6 +369,10 @@ fn default_anomaly_threshold() -> f64 {
     10.0
 }
 
+fn is_truthy_str(v: &str) -> bool {
+    matches!(v.to_ascii_lowercase().as_str(), "true" | "1" | "yes")
+}
+
 impl Settings {
     pub const ALLOWED_LOG_LEVELS: &[&str] = &["trace", "debug", "info", "warn", "error"];
 
@@ -453,9 +471,9 @@ impl Settings {
             log_auto_cleanup_interval: parse_u32("log_auto_cleanup_interval", 300)?,
             wizard_completed: parse("wizard_completed")?,
             scheduled_checksum_action: parse("scheduled_checksum_action")?
-                .or_else(|| Some("skip_mismatched".to_string())),
+                .or(Some("skip_mismatched".to_string())),
             listen_port: parse_u16("listen_port")?,
-            auto_start: map.get("auto_start").map(|v| v == "true"),
+            auto_start: map.get("auto_start").map(|v| is_truthy_str(v)),
             api_quota_threshold: parse_u32("api_quota_threshold", 5)?,
             disk_space_threshold_gb: parse_u64("disk_space_threshold_gb", 1)?,
             default_landing_page: parse("default_landing_page")?,
@@ -468,19 +486,19 @@ impl Settings {
             max_retry_attempts: parse_i64("max_retry_attempts")?,
             notif_sync_events: map
                 .get("notif_sync_events")
-                .map(|v| v == "true")
+                .map(|v| is_truthy_str(v))
                 .or(Some(true)),
             notif_disk_warnings: map
                 .get("notif_disk_warnings")
-                .map(|v| v == "true")
+                .map(|v| is_truthy_str(v))
                 .or(Some(true)),
             notif_auth_events: map
                 .get("notif_auth_events")
-                .map(|v| v == "true")
+                .map(|v| is_truthy_str(v))
                 .or(Some(true)),
             notif_email_digest: map
                 .get("notif_email_digest")
-                .map(|v| v == "true")
+                .map(|v| is_truthy_str(v))
                 .or(Some(false)),
             scheduler_interval_secs: match map.get("scheduler_interval_secs") {
                 Some(v) => {
