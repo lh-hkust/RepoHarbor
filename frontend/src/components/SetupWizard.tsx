@@ -9,12 +9,26 @@ import { FormField } from './shared';
 import { generateNamingPreview } from '../utils/namingPreview';
 import { usePathValidation } from '../hooks/usePathValidation';
 
+function getPlatform(): string {
+  const nav = navigator as Navigator & { userAgentData?: { platform: string } };
+  return nav.userAgentData?.platform || navigator.platform || '';
+}
+
+function isWindowsPlatform(): boolean {
+  return getPlatform().toLowerCase().includes('win');
+}
+
+function getPathSeparator(): string {
+  return isWindowsPlatform() ? '\\' : '/';
+}
+
 function getDefaultRepoPath(): string {
-  return navigator.platform.startsWith('Win') ? 'C:\\RepoMirror' : '~/RepoMirror';
+  return isWindowsPlatform() ? 'C:\\RepoMirror' : '~/RepoMirror';
 }
 
 function getDefaultDockPath(): string {
-  return navigator.platform.startsWith('Win') ? 'C:\\RepoMirror\\default' : '~/RepoMirror/default';
+  const sep = getPathSeparator();
+  return isWindowsPlatform() ? `C:\\RepoMirror${sep}default` : `~/RepoMirror${sep}default`;
 }
 
 function WizardStepIcon(props: StepIconProps) {
@@ -195,7 +209,7 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
                   <Button variant="outlined" onClick={() => setStep(0)}>{t('wizardBack')}</Button>
                   <Button variant="contained" onClick={() => {
                     if (!dockPath || dockPath === getDefaultDockPath()) {
-                      setDockPath(storagePath + '\\default');
+                      setDockPath(storagePath + getPathSeparator() + 'default');
                     }
                     setStep(2);
                   }} disabled={!storagePath.trim()}>{t('wizardNext')}</Button>
