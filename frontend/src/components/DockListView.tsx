@@ -16,6 +16,7 @@ import AddOutlined from '@mui/icons-material/AddOutlined';
 import InboxOutlined from '@mui/icons-material/InboxOutlined';
 import { StatusDot } from './shared/StatusDot';
 import { EmptyState } from './shared/EmptyState';
+import { DockFormModal } from './DockFormModal';
 import { formatSize } from '../utils/format';
 import { logger } from '../utils/logger';
 import type { DockListItem } from '../domain';
@@ -34,6 +35,7 @@ export function DockListView() {
   const [page, setPage] = useState(0);
   const [deleteDockId, setDeleteDockId] = useState<string | null>(null);
   const [togglingDockId, setTogglingDockId] = useState<string | null>(null);
+  const [dockFormOpen, setDockFormOpen] = useState(false);
 
   const filteredDocks = useMemo(() => {
     let result = [...docks];
@@ -102,11 +104,12 @@ export function DockListView() {
           title={t('noDocksEmptyTitle')}
           description={t('noDocksEmptyDesc')}
           action={
-            <Button variant="contained" startIcon={<AddOutlined />} onClick={() => navigate('/settings')}>
+            <Button variant="contained" startIcon={<AddOutlined />} onClick={() => setDockFormOpen(true)}>
               {t('addDock')}
             </Button>
           }
         />
+        <DockFormModal open={dockFormOpen} onClose={() => setDockFormOpen(false)} onCreated={() => setDockFormOpen(false)} />
       </Box>
     );
   }
@@ -136,6 +139,9 @@ export function DockListView() {
         </TextField>
         <Button size="small" onClick={() => setSortOrder(prev => prev === 'asc' ? 'desc' : 'asc')}>
           {sortOrder === 'asc' ? '↑' : '↓'}
+        </Button>
+        <Button variant="contained" startIcon={<AddOutlined />} onClick={() => setDockFormOpen(true)}>
+          {t('addDock')}
         </Button>
       </Box>
 
@@ -200,6 +206,8 @@ export function DockListView() {
           <Button onClick={handleDelete} color="error" variant="contained">{t('delete')}</Button>
         </DialogActions>
       </Dialog>
+
+      <DockFormModal open={dockFormOpen} onClose={() => setDockFormOpen(false)} onCreated={() => setDockFormOpen(false)} />
     </Box>
   );
 }
