@@ -1,8 +1,9 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import { Box, Typography, Autocomplete, TextField, CircularProgress, Alert, Button, Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Checkbox, Toolbar, Select, MenuItem, Collapse } from '@mui/material';
 import PauseIcon from '@mui/icons-material/Pause';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
+import SyncOutlined from '@mui/icons-material/SyncOutlined';
 import { useConfig } from '../context/ConfigContext';
 import { useNotifications } from '../context/NotificationContext';
 import { useSyncItemOperations } from '../hooks/useSyncItemOperations';
@@ -20,6 +21,7 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
   const { t, allSyncItems, allSyncItemsLoading, allSyncItemsError, refreshAllSyncItems, repositories, docks, updateSyncItemState, selectedRepo, setSelectedRepo, refreshSyncItems } = useConfig();
   const { registerActiveTask, unregisterActiveTask } = useNotifications();
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
 
   const [filterRepoId, setFilterRepoId] = useState<string | null>(null);
   const [filterDockId, setFilterDockId] = useState<string | null>(null);
@@ -170,7 +172,12 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
       )}
 
       {showEmpty && (
-        <EmptyState title={t('syncItemsEmptyHint')} />
+        <EmptyState
+          illustration={<SyncOutlined sx={{ fontSize: 64, color: 'text.disabled' }} />}
+          title={t('emptyStateSyncItemsTitle')}
+          description={t('emptyStateSyncItemsDesc')}
+          action={<Button variant="contained" onClick={() => navigate('/repositories')}>{t('goToRepositories')}</Button>}
+        />
       )}
 
       {showList && (

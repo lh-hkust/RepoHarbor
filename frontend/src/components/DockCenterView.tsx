@@ -6,11 +6,12 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import StopIcon from '@mui/icons-material/Stop';
 import AddOutlined from '@mui/icons-material/AddOutlined';
+import SyncOutlined from '@mui/icons-material/SyncOutlined';
 import { useConfig } from '../context/ConfigContext';
 import { useNotifications } from '../context/NotificationContext';
 import { api } from '../api';
 import { logger } from '../utils/logger';
-import { PageHeader } from './shared';
+import { PageHeader, EmptyState } from './shared';
 import { RepoTable } from './RepoTable';
 import { SyncItemRow } from './SyncItemRow';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
@@ -1032,10 +1033,12 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
             <Skeleton variant="rectangular" width="100%" height={80} />
           </Box>
         ) : sortedFilteredSyncItems.length === 0 ? (
-          <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1, py: 4 }}>
-            <Typography variant="body1">{t('noSyncItems')}</Typography>
-            <Typography variant="body2" color="text.secondary">{t('noSyncItemsHint')}</Typography>
-          </Box>
+          <EmptyState
+            illustration={<SyncOutlined sx={{ fontSize: 64, color: 'text.disabled' }} />}
+            title={t('noSyncItems')}
+            description={t('noSyncItemsHint')}
+            action={<Button variant="contained" startIcon={<AddOutlined />} onClick={() => setShowRepoSelector(true)}>{t('addSyncItem')}</Button>}
+          />
         ) : (
           <>
             {selectedSyncItemIds.length > 0 && (
