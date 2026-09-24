@@ -651,11 +651,21 @@ async fn selective_export_sync_group() {
     );
 
     assert!(
-        settings.as_ref().unwrap().get("cacheTtlDays").is_some() || settings.as_ref().unwrap().get("cache_ttl_days").is_some(),
+        settings.as_ref().unwrap().get("cacheTtlDays").is_some()
+            || settings.as_ref().unwrap().get("cache_ttl_days").is_some(),
         "sync-related settings should be present"
     );
     assert!(
-        settings.as_ref().unwrap().get("maxConcurrentSyncs").is_some() || settings.as_ref().unwrap().get("max_concurrent_syncs").is_some(),
+        settings
+            .as_ref()
+            .unwrap()
+            .get("maxConcurrentSyncs")
+            .is_some()
+            || settings
+                .as_ref()
+                .unwrap()
+                .get("max_concurrent_syncs")
+                .is_some(),
         "max_concurrent_syncs should be present in sync group export"
     );
 }
