@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-09-24
+
+### Added
+
+- Per-item configurable sync timeout for release sync items (`sync_timeout_seconds` field)
+- Database migration `m20260924_sync_item_timeout` adding `sync_timeout_seconds` column to `sync_items` table
+- Timeout input field (in minutes) in AddSyncItemModal for release-type sync items
+- i18n translations for sync timeout field (English + Chinese)
+- `GitPlatform` trait methods (`fetch_releases`, `download_asset`, `fetch_repo_info`) now accept an optional `timeout_seconds` parameter
+- `build_client()` in `releases.rs`, `github.rs`, `gitlab.rs` uses configurable timeout with 600-second default
+
+### Changed
+
+- `sync_releases()` now passes `item.sync_timeout_seconds` through the call chain to platform HTTP client
+- `CreateItemRequest` API schema extended with optional `sync_timeout_seconds` field
+- `ItemPatch` supports updating `sync_timeout_seconds` via PATCH endpoint with `double_option` serde attribute
+
+## [0.6.1] - 2026-09-23
+
+### Fixed
+
+- Drag-and-drop collision detection triggering 422 errors on non-dock drops (switched from `closestCenter` to `pointerWithin`)
+- Status/Size Popover not dismissing on outside click (migrated from MUI Popover to Popper + ClickAwayListener)
+- Storage dashboard chart showing raw `{count}` placeholder instead of computed value (i18n template fix)
+- Filesystem browse API returning 403 for system-level paths (removed `validate_system_path` from system endpoints)
+- Duplicate copy buttons in repository drawer (removed standalone buttons, kept InteractiveUrl built-in copy)
+- Release sync timeout too short for large assets (30s overall → 30s connect + 600s overall, now configurable)
+- Notification 404 on read endpoint due to ID mismatch between SSE broadcast and persistence (unified `SystemEvent.id`)
+- DragOverlay z-index below DockBar during drag operations (raised to 1400)
+- Reconnect banner overlaying page content instead of pushing layout down (removed Collapse wrapper)
+- Repository list auto-opening first repository drawer on page load (removed auto-selection)
+- Copy button tooltip showing "click to open link" instead of "copy to clipboard" (separated tooltips)
+- Repository URL tooltip positioning incorrect (fixed placement to top)
+
 ## [0.6.0] - 2026-09-22
 
 ### Added
@@ -297,7 +331,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Repository design document and Git conventions guide
 - OpenSpec change workflow for core sync engine
 
-[Unreleased]: https://github.com/l00511986/RepoHarbor/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/l00511986/RepoHarbor/compare/v0.6.2...HEAD
+[0.6.2]: https://github.com/l00511986/RepoHarbor/compare/v0.6.1...v0.6.2
+[0.6.1]: https://github.com/l00511986/RepoHarbor/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/l00511986/RepoHarbor/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/l00511986/RepoHarbor/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/l00511986/RepoHarbor/compare/v0.3.0...v0.4.0
