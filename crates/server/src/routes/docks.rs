@@ -307,8 +307,7 @@ pub async fn update_dock(
                     ..Default::default()
                 },
             )
-            .await
-            .unwrap_or_default();
+            .await?;
             for item in &items {
                 if let Some(task_id) = task_mgr.get_running_task_id_for_item(&item.id).await {
                     if let Err(e) = task_mgr.cancel(&task_id).await {
@@ -640,7 +639,7 @@ pub async fn update_dock(
             fail_patch.migration_state = Some("migration_failed".to_string());
             fail_patch.root_path = None;
             fail_patch.naming_strategy = None;
-            DockRepository::update(dock_repo, &id, fail_patch).await?;
+            let failed_dock = DockRepository::update(dock_repo, &id, fail_patch).await?;
             drop(lock_guard);
             let summary = MigrationSummary {
                 items_moved: 0,
@@ -649,7 +648,7 @@ pub async fn update_dock(
                 errors: migration_errors,
             };
             return Ok(Json(DockUpdateResponse {
-                dock: existing,
+                dock: failed_dock,
                 migration_summary: Some(summary),
             }));
         } else {
@@ -1055,11 +1054,9 @@ pub async fn delete_dock(
     }
 
     let task_count = SyncTaskRepository::delete_by_dock(task_repo, &id)
-        .await
-        .unwrap_or(0);
+        .await?;
     let item_count = SyncItemRepository::delete_by_dock(item_repo, &id)
-        .await
-        .unwrap_or(0);
+        .await?;
     dock_repo.remove_all_repos(&id).await?;
     DockRepository::delete(dock_repo, &id).await?;
     state
@@ -1222,7 +1219,7 @@ pub async fn add_repo_to_dock(
             .await?
             .is_none()
     {
-        let _ = item_db
+        item_db
             .create(NewSyncItem {
                 repo_id: req.repo_id.clone(),
                 dock_id: dock_id.clone(),
@@ -1238,7 +1235,11 @@ pub async fn add_repo_to_dock(
                 dirty: false,
                 dirty_old_path: None,
             })
-            .await;
+            .await
+            .map_err(|e| {
+                tracing::error!(error = %e, "docks: failed to create default sync item");
+                ApiError::Internal("failed to create default sync item".into())
+            })?;
     }
     Ok(Json(serde_json::json!({"status": "ok"})))
 }
