@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Popover, Box, Typography, Chip } from '@mui/material';
+import { Popper, Box, Typography, Chip, ClickAwayListener, Paper } from '@mui/material';
 import { api } from '../api';
 import type { SyncItem } from '../domain';
 import { useConfig } from '../context/ConfigContext';
@@ -38,50 +38,53 @@ export function SizePopover({ repoId, anchorRef, onClose, initialItems, onItemsL
   const typeText = (tp: string) => tp === 'source' ? t('source') : t('releases');
 
   return (
-    <Popover
+    <Popper
       open
       anchorEl={anchorRef.current}
-      onClose={onClose}
-      anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
-      transformOrigin={{ vertical: 'top', horizontal: 'left' }}
-      slotProps={{ paper: { onClick: (e: React.MouseEvent) => e.stopPropagation(), sx: { width: 320 } } }}
+      placement="bottom-start"
+      style={{ zIndex: 1300 }}
+      onClick={(e) => e.stopPropagation()}
     >
-      <Box sx={{ p: 1.5, borderBottom: 1, borderColor: 'divider' }}>
-        <Typography variant="subtitle2">{t('sizeBreakdown')}</Typography>
-      </Box>
-      <Box sx={{ p: 1.5, maxHeight: 300, overflowY: 'auto' }}>
-        {loading ? (
-          <Typography variant="body2" color="text.secondary">{t('loading')}</Typography>
-        ) : error ? (
-          <Typography variant="body2" color="error">{error}</Typography>
-        ) : items && items.length > 0 ? (
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-            {items.map((item) => {
-              const pct = total > 0 ? (item.storage_size / total * 100).toFixed(1) : '0.0';
-              return (
-                <Box key={item.id} sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-                    <Chip size="small" label={typeText(item.item_type)} variant="outlined" />
-                    <Typography variant="body2">{item.branch || '-'}</Typography>
-                  </Box>
-                  <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }} role="group" aria-label={t('size')}>
-                    <Typography variant="body2" color="text.secondary">{formatSize(item.storage_size)}</Typography>
-                    <Typography variant="caption" color="text.disabled">{pct}%</Typography>
-                  </Box>
-                </Box>
-              );
-            })}
+      <ClickAwayListener onClickAway={onClose}>
+        <Paper sx={{ width: 320 }} elevation={8} onClick={(e) => e.stopPropagation()}>
+          <Box sx={{ p: 1.5, borderBottom: 1, borderColor: 'divider' }}>
+            <Typography variant="subtitle2">{t('sizeBreakdown')}</Typography>
           </Box>
-        ) : (
-          <Typography variant="body2" color="text.secondary">{t('noSyncItems')}</Typography>
-        )}
-      </Box>
-      {items && items.length > 0 && (
-        <Box sx={{ p: 1, borderTop: 1, borderColor: 'divider', display: 'flex', justifyContent: 'space-between' }}>
-          <Typography variant="body2" sx={{ fontWeight: 500 }}>{t('total')}</Typography>
-          <Typography variant="body2" sx={{ fontWeight: 500 }}>{formatSize(total)}</Typography>
-        </Box>
-      )}
-    </Popover>
+          <Box sx={{ p: 1.5, maxHeight: 300, overflowY: 'auto' }}>
+            {loading ? (
+              <Typography variant="body2" color="text.secondary">{t('loading')}</Typography>
+            ) : error ? (
+              <Typography variant="body2" color="error">{error}</Typography>
+            ) : items && items.length > 0 ? (
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+                {items.map((item) => {
+                  const pct = total > 0 ? (item.storage_size / total * 100).toFixed(1) : '0.0';
+                  return (
+                    <Box key={item.id} sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                        <Chip size="small" label={typeText(item.item_type)} variant="outlined" />
+                        <Typography variant="body2">{item.branch || '-'}</Typography>
+                      </Box>
+                      <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }} role="group" aria-label={t('size')}>
+                        <Typography variant="body2" color="text.secondary">{formatSize(item.storage_size)}</Typography>
+                        <Typography variant="caption" color="text.disabled">{pct}%</Typography>
+                      </Box>
+                    </Box>
+                  );
+                })}
+              </Box>
+            ) : (
+              <Typography variant="body2" color="text.secondary">{t('noSyncItems')}</Typography>
+            )}
+          </Box>
+          {items && items.length > 0 && (
+            <Box sx={{ p: 1, borderTop: 1, borderColor: 'divider', display: 'flex', justifyContent: 'space-between' }}>
+              <Typography variant="body2" sx={{ fontWeight: 500 }}>{t('total')}</Typography>
+              <Typography variant="body2" sx={{ fontWeight: 500 }}>{formatSize(total)}</Typography>
+            </Box>
+          )}
+        </Paper>
+      </ClickAwayListener>
+    </Popper>
   );
 }
