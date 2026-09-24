@@ -5,7 +5,7 @@ import { api } from '../api';
 import {
   Drawer, List, ListItem, ListItemButton, ListItemIcon, ListItemText,
   IconButton, Tooltip, Box, Typography, Badge,
-  Switch, Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions, Button,
+  Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions, Button,
   Menu, MenuItem, Divider, Snackbar, Alert, useMediaQuery, useTheme,
 } from '@mui/material';
 import DashboardOutlined from '@mui/icons-material/DashboardOutlined';
@@ -42,6 +42,13 @@ export function Sidebar({ hideDockList = false }: { hideDockList?: boolean } = {
   const [notifOpen, setNotifOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [userCollapsed, setUserCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem('repoharbor:sidebar-collapsed') === 'true';
+    } catch {
+      return false;
+    }
+  });
 
   const [schedulerEnabled, setSchedulerEnabled] = useState(schedulerStatus?.enabled ?? false);
   const [confirmDisableOpen, setConfirmDisableOpen] = useState(false);
@@ -63,7 +70,17 @@ export function Sidebar({ hideDockList = false }: { hideDockList?: boolean } = {
   const isSmallScreen = useMediaQuery(theme.breakpoints.down('md'));
   const isMediumScreen = useMediaQuery(theme.breakpoints.down('lg'));
   const isMediumOnly = isMediumScreen && !isSmallScreen;
-  const isCollapsed = isMediumOnly && !expanded;
+  const isCollapsed = (isMediumOnly && !expanded) || userCollapsed;
+
+  const handleToggleCollapse = () => {
+    const next = !userCollapsed;
+    setUserCollapsed(next);
+    try {
+      localStorage.setItem('repoharbor:sidebar-collapsed', String(next));
+    } catch {
+      // ignore localStorage errors
+    }
+  };
 
   const handleToggleScheduler = async (_e: React.ChangeEvent<HTMLInputElement>, checked: boolean) => {
     if (!schedulerStatus) return;
@@ -222,12 +239,27 @@ export function Sidebar({ hideDockList = false }: { hideDockList?: boolean } = {
       <Box sx={{ px: 1, py: 1, mt: 'auto', borderTop: 1, borderColor: 'custom.borderSubtle' }}>
         {schedulerStatus && (
           <ListItem disablePadding sx={{ pl: 2 }}>
-            <Tooltip title={`${t('schedulerItemsScheduled').replace('{count}', String(schedulerStatus.items_with_schedule))}`}>
-              <Box sx={{ display: 'flex', alignItems: 'center', width: '100%', gap: 1, py: 0.5 }}>
-                <Switch
-                  size="small"
-                  checked={schedulerEnabled}
-                  onChange={handleToggleScheduler}
+            <Tooltip title={t('schedulerToggleTooltip')}>
+              <Box
+                onClick={() => handleToggleScheduler({} as React.ChangeEvent<HTMLInputElement>, !schedulerEnabled)}
+                sx={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: 0.5,
+                  py: 0.5,
+                  cursor: 'pointer',
+                  width: '100%',
+                }}
+              >
+                <Box
+                  sx={{
+                    width: 12,
+                    height: 12,
+                    borderRadius: '50%',
+                    bgcolor: schedulerEnabled ? 'success.main' : 'text.disabled',
+                    flexShrink: 0,
+                  }}
                 />
                 {!isCollapsed && (
                   <Typography variant="caption">
@@ -262,6 +294,15 @@ export function Sidebar({ hideDockList = false }: { hideDockList?: boolean } = {
             </Tooltip>
           </IconButton>
         </Box>
+        {!isSmallScreen && (
+          <Box sx={{ display: 'flex', justifyContent: isCollapsed ? 'center' : 'flex-end', px: 1, pb: 1 }}>
+            <Tooltip title={userCollapsed ? t('expandSidebar') : t('collapseSidebar')} placement={isCollapsed ? 'right' : 'top'}>
+              <IconButton size="small" onClick={handleToggleCollapse}>
+                {userCollapsed ? <ChevronRight /> : <ChevronLeft />}
+              </IconButton>
+            </Tooltip>
+          </Box>
+        )}
       </Box>
 
       {/* §2 A7: Confirm disable scheduler dialog */}
