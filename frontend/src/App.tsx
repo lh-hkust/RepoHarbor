@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
-import { DndContext, DragOverlay, PointerSensor, useSensor, useSensors, closestCenter } from '@dnd-kit/core';
+import { DndContext, DragOverlay, PointerSensor, useSensor, useSensors, pointerWithin } from '@dnd-kit/core';
 import type { DragStartEvent, DragEndEvent } from '@dnd-kit/core';
 import { Box, Dialog, DialogTitle, DialogContent, DialogActions, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Typography, IconButton, Snackbar, Alert, Button, useMediaQuery, useTheme, Chip, RadioGroup, Radio, FormControlLabel } from '@mui/material';
 import { Close } from '@mui/icons-material';
@@ -119,7 +119,7 @@ function AppInner() {
     if (!over) return;
     const activeData = active.data.current as ActiveDragData;
     const overData = over.data.current as ActiveDragData;
-    if (activeData?.type === 'repo' && overData?.type === 'dock') {
+    if (activeData?.type === 'repo' && overData?.type === 'dock' && overData.dockId) {
       const repoId = activeData.repoId!;
       const dockId = overData.dockId!;
       const dockName = docks.find(d => d.id === dockId)?.name ?? dockId;
@@ -211,7 +211,7 @@ function AppInner() {
   }, [shouldShowWizard, showWizard]);
 
   return (
-    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
+    <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
       <Box sx={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden' }}>
         <ConnectionBanner state={connectionState} onRetry={() => window.location.reload()} />
         <Box sx={{ display: 'flex', flex: 1, overflow: 'hidden', minHeight: 0 }}>
