@@ -27,8 +27,8 @@
     is not available, falls back to the other.
 .EXAMPLE
     .\scripts\build-release.ps1
-    .\scripts\build-release.ps1 -Version "0.6.1" -Port 3000
-    .\scripts\build-release.ps1 -Version "0.6.1" -SkipInstaller
+    .\scripts\build-release.ps1 -Version "0.6.2" -Port 3000
+    .\scripts\build-release.ps1 -Version "0.6.2" -SkipInstaller
     .\scripts\build-release.ps1 -SkipBuild
     .\scripts\build-release.ps1 -IsccPath "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
     .\scripts\build-release.ps1 -AutoInstallIscc
@@ -54,7 +54,7 @@ if (-not $Version) {
     try {
         $defaultVersion = (cargo metadata --no-deps --format-version 1 2>$null | ConvertFrom-Json).packages | Where-Object { $_.name -eq "repoharbor-server" } | Select-Object -ExpandProperty version
     } catch { $defaultVersion = $null }
-    if (-not $defaultVersion) { $defaultVersion = "0.6.1" }
+    if (-not $defaultVersion) { $defaultVersion = "0.6.2" }
     [string]$Version = $defaultVersion
 }
 
