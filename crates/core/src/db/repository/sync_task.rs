@@ -705,6 +705,7 @@ mod tests {
             priority: 0,
             last_commit_date: None,
             latest_release_date: None,
+            sync_timeout_seconds: None,
         };
         let snapshot = build_runtime_config_snapshot(&dock, &item);
         assert!(snapshot.is_some());

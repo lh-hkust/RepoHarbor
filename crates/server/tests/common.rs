@@ -178,6 +178,7 @@ pub async fn create_standard_test_data(state: &Arc<AppState>) {
             sync_frequency: None,
             dirty: false,
             dirty_old_path: None,
+            sync_timeout_seconds: None,
         })
         .await
         .unwrap();
