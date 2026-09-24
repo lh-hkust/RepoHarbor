@@ -442,6 +442,10 @@ export const translations = {
     errorDetails: 'Error Details',
     snapshotExpired: 'Config Expired',
     copy: 'Copy',
+    copyUrl: 'Copy URL',
+    tableFile: 'File',
+    tableOs: 'OS',
+    tableArch: 'Arch',
 
     // Config preview
     configPreviewTitle: 'Configuration Change Preview',
@@ -1017,6 +1021,10 @@ export const translations = {
     filterByDock: 'Filter by dock',
     allRepositories: 'All repositories',
     syncItemsEmptyHint: 'No sync items yet. Add some from a repository drawer.',
+    emptyStateSyncItemsTitle: 'No Sync Items',
+    emptyStateSyncItemsDesc: 'Sync items link repositories to docks and perform synchronization. Please add a repository first, then create a sync item.',
+    emptyStateTasksTitle: 'No Tasks',
+    emptyStateTasksDesc: 'Tasks are generated automatically during synchronization. Please add a repository and create a sync item, then run synchronization.',
     allSyncItemsLoadError: 'Failed to load sync items',
 
     // SSE reconnection
@@ -1701,6 +1709,10 @@ export const translations = {
     errorDetails: '错误详情',
     snapshotExpired: '配置已过期',
     copy: '复制',
+    copyUrl: '复制地址',
+    tableFile: '文件',
+    tableOs: '系统',
+    tableArch: '架构',
 
     // 配置变更预览
     configPreviewTitle: '配置变更预览',
@@ -2276,6 +2288,10 @@ export const translations = {
     filterByDock: '按渡口筛选',
     allRepositories: '所有仓库',
     syncItemsEmptyHint: '暂无同步项，请在仓库抽屉中添加。',
+    emptyStateSyncItemsTitle: '暂无同步项',
+    emptyStateSyncItemsDesc: '同步项是链接仓库到渡口并执行同步的配置。请先添加仓库，再创建同步项。',
+    emptyStateTasksTitle: '暂无任务',
+    emptyStateTasksDesc: '任务在同步时自动生成。请添加仓库并创建同步项后执行同步。',
     allSyncItemsLoadError: '加载同步项失败',
 
     // SSE 重连

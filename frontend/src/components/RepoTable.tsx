@@ -1,7 +1,9 @@
 import type { RepositoryListItem } from '../domain';
 import { useConfig } from '../context/ConfigContext';
 import { RepoRow } from './RepoRow';
-import { TableContainer, Table, TableHead, TableBody, TableRow, TableCell, TableSortLabel, Box, Typography, Checkbox, Select, MenuItem, FormControl, InputLabel } from '@mui/material';
+import { EmptyState } from './shared';
+import FolderOffOutlined from '@mui/icons-material/FolderOffOutlined';
+import { TableContainer, Table, TableHead, TableBody, TableRow, TableCell, TableSortLabel, Box, Checkbox, Select, MenuItem, FormControl, InputLabel } from '@mui/material';
 
 type SortColumn = 'name' | 'dock' | 'status' | 'size';
 type SizeRangeFilter = 'all' | 'lt1gb' | '1to10gb' | 'gt10gb';
@@ -81,10 +83,11 @@ export function RepoTable({ repos, sortBy, sortOrder, onSort, onOpenDrawer, onAc
             {repos.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={6}>
-                  <Box sx={{ textAlign: 'center', py: 4 }}>
-                    <Typography variant="body1">{t('noRepos')}</Typography>
-                    <Typography variant="body2" color="text.secondary">{t('noReposHint')}</Typography>
-                  </Box>
+                  <EmptyState
+                    illustration={<FolderOffOutlined sx={{ fontSize: 64, color: 'text.disabled' }} />}
+                    title={t('noRepos')}
+                    description={t('noReposHint')}
+                  />
                 </TableCell>
               </TableRow>
             ) : (
