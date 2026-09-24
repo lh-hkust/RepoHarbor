@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useSearchParams, useNavigate, Link as RouterLink } from 'react-router-dom';
 import { Box, Typography, Select, MenuItem, TextField, Button, Alert, CircularProgress, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, FormControl, InputLabel } from '@mui/material';
 import DownloadIcon from '@mui/icons-material/Download';
 import HistoryOutlined from '@mui/icons-material/HistoryOutlined';
@@ -86,7 +86,7 @@ export function TaskHistoryView() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [statusFilter, setStatusFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState(searchParams.get('filter') ?? '');
   const [errorCategoryFilter, setErrorCategoryFilter] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
@@ -209,7 +209,7 @@ export function TaskHistoryView() {
               {tasks.map((task) => (
                 <TableRow key={task.id} sx={taskId === task.id ? { bgcolor: 'action.selected' } : {}}>
                   <TableCell><StatusCell status={task.status} /></TableCell>
-                  <TableCell>{task.repo_name || '—'}</TableCell>
+                  <TableCell>{task.repo_name ? <RouterLink to={`/repositories?search=${encodeURIComponent(task.repo_name)}`} style={{ color: 'inherit', textDecoration: 'none' }}>{task.repo_name}</RouterLink> : '—'}</TableCell>
                   <TableCell>{task.source || t('manual')}</TableCell>
                   <TableCell><FileChangesCell added={task.files_added} modified={task.files_modified} deleted={task.files_deleted} /></TableCell>
                   <TableCell><ErrorCell message={task.error_message} category={task.error_category} /></TableCell>
