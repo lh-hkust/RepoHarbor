@@ -2,7 +2,6 @@ import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Box, Typography, Button, IconButton, Chip, Dialog, DialogTitle, DialogContent, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Drawer, Tabs, Tab, CircularProgress, FormControl, InputLabel, Select, MenuItem, TextField, Divider } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
-import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import AddOutlined from '@mui/icons-material/AddOutlined';
 import { useConfig } from '../context/ConfigContext';
 import { useNotifications } from '../context/NotificationContext';
@@ -425,14 +424,6 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
     setSelectedSyncItem(id);
   }, [setSelectedSyncItem]);
 
-  const handleCopyUrl = useCallback((url: string) => {
-    navigator.clipboard.writeText(url).then(() => {
-      onToast({ message: t('copiedToClipboard'), type: 'success' });
-    }).catch(() => {
-      onToast({ message: t('copyFailed'), type: 'error' });
-    });
-  }, [onToast, t]);
-
   const handleSaveSchedule = async () => {
     if (!selectedRepo || syncItems.length === 0) return;
     let freqValue: string | null = null;
@@ -515,9 +506,6 @@ selectedRepoIds={[]}
                   <Typography variant="h4">{selectedRepoObj.repo}</Typography>
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                     <InteractiveUrl url={selectedRepoObj.url} />
-                    <IconButton size="small" onClick={() => handleCopyUrl(selectedRepoObj.url)} aria-label="Copy URL">
-                      <ContentCopyIcon fontSize="small" />
-                    </IconButton>
                   </Box>
                 </Box>
                 <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
@@ -541,9 +529,6 @@ selectedRepoIds={[]}
                       <Typography variant="body2" color="text.secondary">{t('repoFieldUrl')}</Typography>
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                         <InteractiveUrl url={selectedRepoObj.url} />
-                        <IconButton size="small" onClick={() => handleCopyUrl(selectedRepoObj.url)} aria-label="Copy URL">
-                          <ContentCopyIcon fontSize="small" />
-                        </IconButton>
                       </Box>
                     </Box>
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
