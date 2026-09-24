@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import ErrorIcon from '@mui/icons-material/Error';
 import TuneOutlined from '@mui/icons-material/TuneOutlined';
+import AddOutlined from '@mui/icons-material/AddOutlined';
 import FolderOutlined from '@mui/icons-material/FolderOutlined';
 import SyncOutlined from '@mui/icons-material/SyncOutlined';
 import SettingsOutlined from '@mui/icons-material/SettingsOutlined';
@@ -132,6 +133,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   const [dockStrategy, setDockStrategy] = useState('{owner}/{repo}/{type}');
   const [dockGroupName, setDockGroupName] = useState('');
   const [editingDockId, setEditingDockId] = useState<string | null>(null);
+  const [showDockForm, setShowDockForm] = useState(false);
   const { status: pathStatus } = usePathValidation(dockPath);
   const [namingWarnings, setNamingWarnings] = useState<string[]>([]);
   const [confirmNonEmpty, setConfirmNonEmpty] = useState<string | null>(null);
@@ -860,6 +862,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       setDockPath('');
       setDockStrategy('{owner}/{repo}/{type}');
       setDockGroupName('');
+      setShowDockForm(false);
     } catch (e) {
       onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
     } finally {
@@ -888,6 +891,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         await api.updateDock(editingDockId, { name: dockName, root_path: dockPath, naming_strategy: dockStrategy, group_name: dockGroupName || null });
         await refresh();
         setDockName(''); setDockPath(''); setDockStrategy('{owner}/{repo}/{type}'); setDockGroupName(''); setEditingDockId(null);
+        setShowDockForm(false);
         onToast({ message: t('dockUpdated'), type: 'success' });
       } catch (e) {
         onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
@@ -904,6 +908,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   const handleEditPreviewDone = () => {
     setEditPreview(null);
     setDockName(''); setDockPath(''); setDockStrategy('{owner}/{repo}/{type}'); setDockGroupName(''); setEditingDockId(null);
+    setShowDockForm(false);
     refresh();
     onToast({ message: t('dockUpdated'), type: 'success' });
   };
@@ -915,6 +920,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     setDockStrategy(dock.naming_strategy);
     setDockGroupName(dock.group_name || '');
     initialEditRef.current = { name: dock.name, path: dock.root_path, strategy: dock.naming_strategy, groupName: dock.group_name || '' };
+    setShowDockForm(true);
   };
 
   const [deleteDockId, setDeleteDockId] = useState<string | null>(null);
@@ -1094,12 +1100,11 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
 
   return (
     <ErrorBoundary>
-      <Box sx={{ px: { xs: 2, sm: 3 }, pt: 2 }}>
+      <Box sx={{ px: 3, pt: 2 }}>
         <PageHeader title={t('navSettings')} />
       </Box>
 
-      <PageContainer>
-      <Box sx={{ pb: 1 }}>
+      <Box sx={{ px: 3, pb: 1 }}>
         <TextField
           size="small"
           placeholder={t('searchSettings')}
@@ -1130,7 +1135,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         )}
       </Box>
 
-      <Box sx={{ borderBottom: 1, borderColor: 'divider', overflowX: 'auto' }}>
+      <Box sx={{ px: 3, borderBottom: 1, borderColor: 'divider', overflowX: 'auto' }}>
         <Tabs value={currentTab} onChange={(_, v: string) => {
           if (unsavedChanges && v !== currentTab) {
             setPendingTab(v);
@@ -1145,9 +1150,9 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         </Tabs>
       </Box>
 
-      <Box sx={{ py: 3 }}>
+      <PageContainer>
         <TabPanel value={currentTab} index="general">
-          <Card sx={{ transition: 'none', '&:hover': { transform: 'none' } }}>
+          <Card>
             <CardContent>
           <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2 }}>
             <Box id="setting-theme" sx={highlightedSetting === 'setting-theme' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}}>
@@ -1239,7 +1244,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         </TabPanel>
 
         <TabPanel value={currentTab} index="sync">
-          <Card sx={{ transition: 'none', '&:hover': { transform: 'none' } }}>
+          <Card>
             <CardContent>
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             <Box>
@@ -1434,7 +1439,6 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         <TabPanel value={currentTab} index="docks">
           <Card sx={{ transition: 'none', '&:hover': { transform: 'none' } }}>
             <CardContent>
-          <Box>
             <SortableDockList
               docks={docks}
               onEdit={(dock) => handleEditDock(dock)}
@@ -1483,61 +1487,70 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               />
             )}
 
-            <Divider sx={{ my: 2 }} />
-            <Box>
-              <Typography variant="h5" sx={{ mb: 2 }}>
-                {editingDockId ? t('editDock') : t('addDock')}
-              </Typography>
-              <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2 }}>
-                <FormField label={t('dockName')}>
-                  <TextField size="small" fullWidth value={dockName} onChange={e => setDockName(e.target.value)} disabled={previewLoading} />
-                </FormField>
-                <FormField label={t('rootPath')}>
-                  <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-                    <TextField size="small" fullWidth value={dockPath} onChange={e => setDockPath(e.target.value)} disabled={previewLoading} />
-                    <Button variant="outlined" onClick={() => setShowFolderPicker(true)} startIcon={<FolderOutlined sx={{ fontSize: 20 }} />}>{t('browse')}</Button>
-                  </Box>
-                  {pathStatus === 'validating' && <Typography variant="caption" color="text.secondary">{t('pathValidating')}</Typography>}
-                  {pathStatus === 'valid' && <Typography variant="caption" color="success.main">{t('pathAccessible')}</Typography>}
-                  {pathStatus === 'invalid' && <Typography variant="caption" color="error.main">{t('pathInvalid')}</Typography>}
-                  {pathStatus === 'drive_not_exist' && <Typography variant="caption" color="error.main">{t('pathDriveNotExist')}</Typography>}
-                  {pathStatus === 'non_empty' && <Typography variant="caption" color="warning.main">{t('directoryNotEmpty')}</Typography>}
-                </FormField>
-                <FormField label={t('namingStrategy')} helpText={t('namingStrategyHint')}>
-                  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-                    <TextField size="small" fullWidth value={dockStrategy} onChange={e => setDockStrategy(e.target.value)} placeholder={t('settingsPlaceholderNamingStrategy')} disabled={previewLoading} />
-                    {namingWarnings.length > 0 && namingWarnings.map(v => {
-                      if (v === 'separator') return <Typography key={v} variant="caption" color="warning.main">{t('namingStrategySeparator')}</Typography>;
-                      if (v === 'too_long') return <Typography key={v} variant="caption" color="error.main">{t('namingStrategyTooLong')}</Typography>;
-                      return <Typography key={v} variant="caption" color="warning.main">{t('namingStrategyUnknownVar').replace('{var}', `{${v}}`)}</Typography>;
-                    })}
-                    {namingPreview && (
-                      <Box sx={{ mt: 0.25 }}>
-                        <Typography variant="caption" sx={{ opacity: 0.7 }}>{t('namingPathPreview')}: </Typography>
-                        <Box component="code" sx={{ fontFamily: 'monospace', bgcolor: 'action.hover', px: theme.spacing(0.5), py: theme.spacing(0.5), borderRadius: 0.5, fontSize: '0.875rem' }}>{namingPreview}</Box>
-                        <Typography variant="caption" sx={{ opacity: 0.5, ml: 0.5 }}>({t('namingPreviewExample')})</Typography>
+            <Box sx={{ mt: 3 }}>
+              {!showDockForm && (
+                <Button variant="contained" startIcon={<AddOutlined />} onClick={() => setShowDockForm(true)}>
+                  {t('addDock')}
+                </Button>
+              )}
+              {showDockForm && (
+                <Card sx={{ bgcolor: 'action.hover' }}>
+                  <CardContent>
+                    <Typography variant="h5" sx={{ mb: 2 }}>
+                      {editingDockId ? t('editDock') : t('addDock')}
+                    </Typography>
+                    <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2 }}>
+                      <FormField label={t('dockName')}>
+                        <TextField size="small" fullWidth value={dockName} onChange={e => setDockName(e.target.value)} disabled={previewLoading} />
+                      </FormField>
+                      <FormField label={t('rootPath')}>
+                        <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                          <TextField size="small" fullWidth value={dockPath} onChange={e => setDockPath(e.target.value)} disabled={previewLoading} />
+                          <Button variant="outlined" onClick={() => setShowFolderPicker(true)} startIcon={<FolderOutlined sx={{ fontSize: 20 }} />}>{t('browse')}</Button>
+                        </Box>
+                        {pathStatus === 'validating' && <Typography variant="caption" color="text.secondary">{t('pathValidating')}</Typography>}
+                        {pathStatus === 'valid' && <Typography variant="caption" color="success.main">{t('pathAccessible')}</Typography>}
+                        {pathStatus === 'invalid' && <Typography variant="caption" color="error.main">{t('pathInvalid')}</Typography>}
+                        {pathStatus === 'drive_not_exist' && <Typography variant="caption" color="error.main">{t('pathDriveNotExist')}</Typography>}
+                        {pathStatus === 'non_empty' && <Typography variant="caption" color="warning.main">{t('directoryNotEmpty')}</Typography>}
+                      </FormField>
+                      <FormField label={t('namingStrategy')} helpText={t('namingStrategyHint')}>
+                        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+                          <TextField size="small" fullWidth value={dockStrategy} onChange={e => setDockStrategy(e.target.value)} placeholder={t('settingsPlaceholderNamingStrategy')} disabled={previewLoading} />
+                          {namingWarnings.length > 0 && namingWarnings.map(v => {
+                            if (v === 'separator') return <Typography key={v} variant="caption" color="warning.main">{t('namingStrategySeparator')}</Typography>;
+                            if (v === 'too_long') return <Typography key={v} variant="caption" color="error.main">{t('namingStrategyTooLong')}</Typography>;
+                            return <Typography key={v} variant="caption" color="warning.main">{t('namingStrategyUnknownVar').replace('{var}', `{${v}}`)}</Typography>;
+                          })}
+                          {namingPreview && (
+                            <Box sx={{ mt: 0.25 }}>
+                              <Typography variant="caption" sx={{ opacity: 0.7 }}>{t('namingPathPreview')}: </Typography>
+                              <Box component="code" sx={{ fontFamily: 'monospace', bgcolor: 'action.hover', px: theme.spacing(0.5), py: theme.spacing(0.5), borderRadius: 0.5, fontSize: '0.875rem' }}>{namingPreview}</Box>
+                              <Typography variant="caption" sx={{ opacity: 0.5, ml: 0.5 }}>({t('namingPreviewExample')})</Typography>
+                            </Box>
+                          )}
+                        </Box>
+                      </FormField>
+                      <FormField label={t('dockGroupName')} helpText={t('dockGroupNameHint')}>
+                        <TextField size="small" fullWidth value={dockGroupName} onChange={e => setDockGroupName(e.target.value)} disabled={previewLoading} />
+                      </FormField>
+                      <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
+                        <Button variant="outlined" onClick={() => { setEditingDockId(null); setDockName(''); setDockPath(''); setDockStrategy('{owner}/{repo}/{type}'); setDockGroupName(''); setUnsavedChanges(false); initialEditRef.current = null; setShowDockForm(false); }}>{t('cancel')}</Button>
+                        <Button variant="contained" onClick={handleCreateDock} disabled={!dockName || !dockPath || creating || previewLoading || pathStatus === 'invalid' || pathStatus === 'drive_not_exist' || pathStatus === 'validating' || namingWarnings.some(w => w !== 'separator' && w !== 'too_long')}>
+                          {creating ? <CircularProgress size={20} color="inherit" /> : previewLoading ? <CircularProgress size={20} color="inherit" /> : editingDockId ? (dockPath !== editingDock?.root_path || dockStrategy !== editingDock?.naming_strategy ? t('previewChanges') : t('save')) : t('create')}
+                        </Button>
                       </Box>
-                    )}
-                  </Box>
-                </FormField>
-                <FormField label={t('dockGroupName')} helpText={t('dockGroupNameHint')}>
-                  <TextField size="small" fullWidth value={dockGroupName} onChange={e => setDockGroupName(e.target.value)} disabled={previewLoading} />
-                </FormField>
-                <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
-                  {editingDockId && <Button variant="outlined" onClick={() => { setEditingDockId(null); setDockName(''); setDockPath(''); setDockStrategy('{owner}/{repo}/{type}'); setDockGroupName(''); setUnsavedChanges(false); initialEditRef.current = null; }}>{t('cancel')}</Button>}
-                  <Button variant="contained" onClick={handleCreateDock} disabled={!dockName || !dockPath || creating || previewLoading || pathStatus === 'invalid' || pathStatus === 'drive_not_exist' || pathStatus === 'validating' || namingWarnings.some(w => w !== 'separator' && w !== 'too_long')}>
-                    {creating ? <CircularProgress size={20} color="inherit" /> : previewLoading ? <CircularProgress size={20} color="inherit" /> : editingDockId ? (dockPath !== editingDock?.root_path || dockStrategy !== editingDock?.naming_strategy ? t('previewChanges') : t('save')) : t('create')}
-                  </Button>
-                </Box>
-              </Box>
+                    </Box>
+                  </CardContent>
+                </Card>
+              )}
             </Box>
-          </Box>
             </CardContent>
           </Card>
         </TabPanel>
 
         <TabPanel value={currentTab} index="advanced">
-          <Card sx={{ transition: 'none', '&:hover': { transform: 'none' } }}>
+          <Card>
             <CardContent>
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -1563,7 +1576,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2 }}>
                 <Box id="setting-listen-port" sx={highlightedSetting === 'setting-listen-port' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}}>
                 <FormField label={t('listenPort')} helpText={t('settingsHelpListenPort')}>
-                  <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
                     <TextField size="small" type="number" inputProps={{ min: 1, max: 65535 }} sx={{ width: '120px' }} value={settings.listen_port ?? 8427} onChange={e => { const port = safeNumber(e.target.value, settings.listen_port ?? 8427); setSettings({ ...settings, listen_port: port >= 1 && port <= 65535 ? port : settings.listen_port ?? 8427 }); }} />
                     <Button variant="contained" onClick={handlePortSaveAndRestart} disabled={savingPort || restartCountdown !== null}>{savingPort ? t('saving') : t('saveAndRestart')}</Button>
                   </Box>
@@ -1571,7 +1584,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               </Box>
                 <Box id="setting-db-path" sx={highlightedSetting === 'setting-db-path' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}}>
                 <FormField label={t('dataPath')} helpText={t('settingsHelpDbPath')}>
-                  <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
                     <TextField size="small" fullWidth value={settings.db_path || ''} onChange={e => setSettings({ ...settings, db_path: e.target.value })} placeholder={t('dataPathPlaceholder')} />
                     <Button variant="outlined" onClick={() => setShowDataPathPicker(true)} startIcon={<FolderOutlined sx={{ fontSize: 20 }} />}>{t('browse')}</Button>
                     <Button variant="contained" onClick={handleDataPathSaveAndRestart} disabled={savingDataPath || restartCountdown !== null}>{savingDataPath ? t('saving') : t('saveAndRestart')}</Button>
@@ -1764,7 +1777,6 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             </CardContent>
           </Card>
         </TabPanel>
-      </Box>
       </PageContainer>
 
       <Dialog open={restartStatus !== null} maxWidth="sm" fullWidth>
