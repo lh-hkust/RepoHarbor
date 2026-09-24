@@ -61,7 +61,7 @@ export interface DockPatch {
 
 export interface SyncTask {
   id: string; sync_item_id: string; dock_id: string | null;
-  status: 'running' | 'success' | 'failed' | 'cancelled' | 'interrupted'; commit: string | null;
+  status: SyncStatus; commit: string | null;
   files_added: number; files_modified: number; files_deleted: number;
   error_message: string | null; error_category: string | null;
   started_at: string; finished_at: string | null; created_at: string;
@@ -110,7 +110,9 @@ export interface LogsStats {
   by_status: { success: number; failed: number; running: number };
 }
 
-export type SyncItemState = 'idle' | 'running' | 'success' | 'failed' | 'cancelled' | 'interrupted' | 'pending' | 'queued' | 'syncing' | 'error' | 'paused';
+export type SyncStatus = 'running' | 'success' | 'failed' | 'cancelled' | 'interrupted';
+
+export type SyncItemState = SyncStatus | 'idle' | 'pending' | 'queued' | 'syncing' | 'error' | 'paused';
 
 export interface SyncItem {
   id: string; repo_id: string; dock_id: string; item_type: 'source' | 'release';

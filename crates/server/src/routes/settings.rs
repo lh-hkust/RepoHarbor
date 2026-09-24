@@ -552,12 +552,12 @@ pub async fn update_settings(
     }
     if let Some(ref level) = body.log_level {
         let new_filter = tracing_subscriber::EnvFilter::try_new(format!(
-            "repoharbor_server=debug,tower_http=debug,{}",
-            level
+            "repoharbor_server={},tower_http={}",
+            level, level
         ))
         .unwrap_or_else(|_| {
             tracing::warn!(level = %level, "settings: invalid log_level, falling back to info");
-            tracing_subscriber::EnvFilter::new("repoharbor_server=debug,tower_http=debug,info")
+            tracing_subscriber::EnvFilter::new("repoharbor_server=info,tower_http=info")
         });
         if let Some(ref handle) = state.log_filter_handle {
             handle.reload(new_filter).map_err(|e| {
@@ -596,8 +596,36 @@ pub async fn restart_server(
         .args(&args)
         .spawn()
         .map_err(|e| ApiError::Internal(format!("Failed to spawn new process: {}", e)))?;
-    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-    tracing::info!(pid = child.id(), "settings: new server process spawned");
+
+    let port = state
+        .settings
+        .read()
+        .unwrap_or_else(|e| {
+            tracing::warn!("settings: settings RwLock poisoned, recovering");
+            e.into_inner()
+        })
+        .listen_port
+        .unwrap_or(8427);
+
+    let mut ready = false;
+    for _ in 0..10 {
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        if tokio::net::TcpStream::connect(("127.0.0.1", port)).await.is_ok() {
+            ready = true;
+            break;
+        }
+    }
+
+    if ready {
+        tracing::info!(pid = child.id(), "settings: new server process is ready");
+    } else {
+        tracing::warn!(
+            pid = child.id(),
+            port = port,
+            "settings: new server process did not become ready within 5 seconds"
+        );
+    }
+
     state
         .shutdown_flag
         .store(true, std::sync::atomic::Ordering::SeqCst);
@@ -605,7 +633,14 @@ pub async fn restart_server(
 }
 
 fn is_redacted_url(s: &str) -> bool {
-    s.contains("://***@") || s.contains("://***%40")
+    if let Some(scheme_end) = s.find("://") {
+        let after_scheme = &s[scheme_end + 3..];
+        if let Some(at_pos) = after_scheme.find('@') {
+            let credentials = &after_scheme[..at_pos];
+            return credentials.contains("***");
+        }
+    }
+    false
 }
 
 fn extract_proxy_credential(proxy_url: &str) -> Option<String> {
@@ -644,9 +679,16 @@ pub async fn factory_reset(
 
     state.settings_repo.factory_reset().await?;
 
+    let mut cache_warning = false;
     if state.cache_dir.exists() {
-        std::fs::remove_dir_all(&state.cache_dir).ok();
-        std::fs::create_dir_all(&state.cache_dir).ok();
+        if let Err(e) = std::fs::remove_dir_all(&state.cache_dir) {
+            tracing::warn!(error = %e, "settings: failed to remove cache directory during factory reset");
+            cache_warning = true;
+        }
+        if let Err(e) = std::fs::create_dir_all(&state.cache_dir) {
+            tracing::warn!(error = %e, "settings: failed to recreate cache directory during factory reset");
+            cache_warning = true;
+        }
     }
 
     let exe = std::env::current_exe()
@@ -663,7 +705,7 @@ pub async fn factory_reset(
     Ok(Json(serde_json::json!({
         "status": "resetting",
         "backup_file": backup_name,
-        "backup_path": backup_path.to_string_lossy().to_string()
+        "cache_cleared": !cache_warning
     })))
 }
 
@@ -756,14 +798,14 @@ mod tests {
     #[test]
     fn test_log_level_fallback() {
         let valid_filter =
-            tracing_subscriber::EnvFilter::new("repoharbor_server=debug,tower_http=debug,info");
+            tracing_subscriber::EnvFilter::new("repoharbor_server=info,tower_http=info");
         assert!(valid_filter.max_level_hint().is_some());
 
         let fallback_filter = tracing_subscriber::EnvFilter::try_new(
-            "repoharbor_server=debug,tower_http=debug,INVALID_LEVEL",
+            "repoharbor_server=INVALID_LEVEL,tower_http=INVALID_LEVEL",
         )
         .unwrap_or_else(|_| {
-            tracing_subscriber::EnvFilter::new("repoharbor_server=debug,tower_http=debug,info")
+            tracing_subscriber::EnvFilter::new("repoharbor_server=info,tower_http=info")
         });
         assert!(fallback_filter.max_level_hint().is_some());
     }
