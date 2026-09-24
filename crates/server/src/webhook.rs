@@ -275,6 +275,7 @@ mod tests {
     #[test]
     fn test_payload_serialization_default() {
         let event = SystemEvent {
+            id: uuid::Uuid::new_v4().to_string(),
             event_type: "sync_completed".to_string(),
             data: serde_json::json!({"dock_id": "test"}),
             timestamp: "2026-01-01T00:00:00Z".to_string(),
@@ -288,6 +289,7 @@ mod tests {
     #[test]
     fn test_payload_serialization_template() {
         let event = SystemEvent {
+            id: uuid::Uuid::new_v4().to_string(),
             event_type: "sync_failed".to_string(),
             data: serde_json::json!({"error": "timeout"}),
             timestamp: "2026-01-01T00:00:00Z".to_string(),
@@ -301,6 +303,7 @@ mod tests {
     #[test]
     fn test_payload_serialization_template_with_data() {
         let event = SystemEvent {
+            id: uuid::Uuid::new_v4().to_string(),
             event_type: "sync_completed".to_string(),
             data: serde_json::json!({"dock_id": "test", "count": 42}),
             timestamp: "2026-01-01T00:00:00Z".to_string(),
@@ -316,6 +319,7 @@ mod tests {
     #[test]
     fn test_payload_serialization_invalid_template_falls_back() {
         let event = SystemEvent {
+            id: uuid::Uuid::new_v4().to_string(),
             event_type: "test".to_string(),
             data: serde_json::json!({}),
             timestamp: "2026-01-01T00:00:00Z".to_string(),

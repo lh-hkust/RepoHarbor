@@ -86,7 +86,9 @@ fn parse_reset_at_from_headers(headers: &HeaderMap) -> Option<DateTime<Utc>> {
 }
 
 fn build_client(proxy: Option<&str>) -> Result<reqwest::Client, SyncError> {
-    let mut builder = reqwest::Client::builder().timeout(std::time::Duration::from_secs(30));
+    let mut builder = reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(30))
+        .timeout(std::time::Duration::from_secs(600));
     if let Some(p) = proxy {
         if !p.is_empty() {
             builder = builder.proxy(
