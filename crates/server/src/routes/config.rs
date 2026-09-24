@@ -109,7 +109,9 @@ pub async fn import_config_apply(
             ));
         }
         None => {
-            tracing::warn!("config: apply requested without preview_token — TOCTOU protection disabled");
+            tracing::warn!(
+                "config: apply requested without preview_token — TOCTOU protection disabled"
+            );
         }
         _ => {}
     }

@@ -1,4 +1,4 @@
-import { Alert, Button, Collapse, CircularProgress, IconButton, Box, Typography } from '@mui/material';
+import { Alert, Button, CircularProgress, IconButton, Box, Typography } from '@mui/material';
 import CloseOutlined from '@mui/icons-material/CloseOutlined';
 import { useState, useEffect } from 'react';
 import type { ConnectionState } from '../hooks/useSseReconnect';
@@ -74,30 +74,29 @@ sx={{ position: 'relative', zIndex: 1300, flexShrink: 0 }}
     }
 
     return (
-      <Collapse in={!collapsed} sx={{ position: 'relative', zIndex: 1300, flexShrink: 0 }}>
-        <Alert
-          severity="warning"
-          icon={<CircularProgress size={20} />}
-          action={
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-              {showRetry && (
-                <Button color="inherit" size="small" onClick={onRetry}>
-                  {t('retryNow')}
-                </Button>
-              )}
-              <IconButton
-                size="small"
-                color="inherit"
-                onClick={() => setCollapsed(true)}
-              >
-                <CloseOutlined fontSize="small" />
-              </IconButton>
-            </Box>
-          }
-        >
-          {t('reconnecting')}
-        </Alert>
-      </Collapse>
+      <Alert
+        severity="warning"
+        icon={<CircularProgress size={20} />}
+        sx={{ position: 'relative', zIndex: 1300, flexShrink: 0 }}
+        action={
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            {showRetry && (
+              <Button color="inherit" size="small" onClick={onRetry}>
+                {t('retryNow')}
+              </Button>
+            )}
+            <IconButton
+              size="small"
+              color="inherit"
+              onClick={() => setCollapsed(true)}
+            >
+              <CloseOutlined fontSize="small" />
+            </IconButton>
+          </Box>
+        }
+      >
+        {t('reconnecting')}
+      </Alert>
     );
   }
 
