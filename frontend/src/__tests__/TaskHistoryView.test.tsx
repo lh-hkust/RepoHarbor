@@ -46,6 +46,7 @@ vi.mock('../api', () => ({
 
 vi.mock('react-router-dom', () => ({
   useSearchParams: () => [new URLSearchParams(), vi.fn()],
+  useNavigate: () => vi.fn(),
 }));
 
 vi.mock('../context/ConfigContext', () => ({
