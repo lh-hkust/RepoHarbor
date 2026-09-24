@@ -56,6 +56,7 @@ async fn test_sync_item_crud() {
             sync_frequency: None,
             dirty: false,
             dirty_old_path: None,
+            sync_timeout_seconds: None,
         })
         .await
         .unwrap();
@@ -118,6 +119,7 @@ async fn test_destination_direct_count() {
             sync_frequency: None,
             dirty: false,
             dirty_old_path: None,
+            sync_timeout_seconds: None,
         })
         .await
         .unwrap();
@@ -189,6 +191,7 @@ async fn test_cascade_delete() {
             sync_frequency: None,
             dirty: false,
             dirty_old_path: None,
+            sync_timeout_seconds: None,
         })
         .await
         .unwrap();
@@ -243,6 +246,7 @@ async fn setup_item(db: &TestDb) -> (Dock, GitRepository, SyncItem) {
             sync_frequency: None,
             dirty: false,
             dirty_old_path: None,
+            sync_timeout_seconds: None,
         })
         .await
         .unwrap();
@@ -419,6 +423,7 @@ async fn test_cleanup_tasks_with_filter_by_dock() {
             sync_frequency: None,
             dirty: false,
             dirty_old_path: None,
+            sync_timeout_seconds: None,
         })
         .await
         .unwrap();
@@ -609,6 +614,7 @@ async fn test_new_sync_item_dirty_defaults_false() {
             sync_frequency: None,
             dirty: false,
             dirty_old_path: None,
+            sync_timeout_seconds: None,
         })
         .await
         .unwrap();

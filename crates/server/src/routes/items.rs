@@ -21,6 +21,8 @@ pub struct CreateItemRequest {
     pub branch: Option<String>,
     pub source_path: Option<String>,
     pub sync_frequency: Option<String>,
+    #[serde(default)]
+    pub sync_timeout_seconds: Option<i64>,
 }
 
 pub async fn create_item(
@@ -85,6 +87,7 @@ pub async fn create_item(
                         None,
                         token.as_deref(),
                         &state.quota_tracker,
+                        None,
                     )
                     .await
                     .ok()
@@ -115,6 +118,7 @@ pub async fn create_item(
             release_filter: None,
             local_path_override: None,
             sync_frequency: req.sync_frequency,
+            sync_timeout_seconds: req.sync_timeout_seconds,
             dirty: false,
             dirty_old_path: None,
         })
@@ -661,6 +665,7 @@ mod tests {
             release_filter: None,
             local_path_override: None,
             sync_frequency: None,
+            sync_timeout_seconds: None,
             last_status: None,
             last_synced_at: None,
             last_commit: None,
