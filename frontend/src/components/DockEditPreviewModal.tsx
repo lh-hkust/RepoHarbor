@@ -27,7 +27,7 @@ import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 interface Props {
   preview: DockEditPreview;
   dockId: string;
-  patch: { name?: string; root_path?: string; naming_strategy?: string; default_proxy?: string | null; default_sync_frequency?: string | null };
+  patch: { name?: string; root_path?: string; naming_strategy?: string; default_proxy?: string | null; default_sync_frequency?: string | null; group_name?: string | null };
   onDone: () => void;
   onClose: () => void;
 }
