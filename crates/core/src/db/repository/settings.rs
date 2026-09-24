@@ -437,7 +437,10 @@ mod tests {
         repo.factory_reset().await.unwrap();
 
         let all = repo.get_all().await.unwrap();
-        assert!(all.is_empty(), "all settings should be cleared after factory_reset");
+        assert!(
+            all.is_empty(),
+            "all settings should be cleared after factory_reset"
+        );
     }
 
     #[tokio::test]
@@ -453,7 +456,11 @@ mod tests {
         repo.batch_set(&items).await.unwrap();
 
         let val = repo.get("dup_key").await.unwrap();
-        assert_eq!(val, Some("third".to_string()), "last value should win for duplicate keys");
+        assert_eq!(
+            val,
+            Some("third".to_string()),
+            "last value should win for duplicate keys"
+        );
 
         let count = setting::Entity::find()
             .filter(setting::Column::Key.eq("dup_key"))
@@ -483,7 +490,11 @@ mod tests {
         }
 
         let all = repo.get_all().await.unwrap();
-        assert!(all.len() >= 200, "should have at least 200 settings, got {}", all.len());
+        assert!(
+            all.len() >= 200,
+            "should have at least 200 settings, got {}",
+            all.len()
+        );
     }
 
     #[tokio::test]
