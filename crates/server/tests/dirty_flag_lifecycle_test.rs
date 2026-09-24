@@ -148,7 +148,7 @@ async fn wait_for_phase0(
     rx: &mut tokio::sync::broadcast::Receiver<repoharbor_core::task_manager::TaskEvent>,
     task_id: &str,
 ) {
-    let deadline = tokio::time::Instant::now() + tokio::time::Duration::from_secs(5);
+    let deadline = tokio::time::Instant::now() + tokio::time::Duration::from_secs(15);
     loop {
         match tokio::time::timeout_at(deadline, rx.recv()).await {
             Ok(Ok(event)) => {
@@ -167,7 +167,6 @@ async fn wait_for_phase0(
             }
             Ok(Err(_)) => continue,
             Err(_) => {
-                tokio::time::sleep(tokio::time::Duration::from_secs(2)).await;
                 return;
             }
         }

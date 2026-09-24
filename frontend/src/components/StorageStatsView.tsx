@@ -89,7 +89,7 @@ function DockCard({
 
   return (
     <Card sx={{ cursor: onClick ? 'pointer' : 'default', '&:hover': { transform: 'translateY(-1px)' } }} onClick={onClick}>
-      <Box sx={{ height: 6, bgcolor: `${barColor}.main`, borderRadius: '6px 6px 0 0' }} />
+      <Box sx={{ height: 6, bgcolor: 'divider', borderRadius: '6px 6px 0 0' }} />
       <CardContent sx={{ p: 2 }}>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
           <MuiTooltip title={t('storageRoot')}>
@@ -230,8 +230,8 @@ function OverviewTab({
   const topReposToShow = showAllRepos ? topRepos : topRepos.slice(0, 5);
   const docksToShow = showAllDocks ? stats.docks : stats.docks.slice(0, 5);
 
-  const cacheBarColor = cacheUsedPercent > 90 ? 'error' : cacheUsedPercent > 75 ? 'warning' : 'primary';
-  const programDataBarColor = programDataPercent > 90 ? 'error' : programDataPercent > 75 ? 'warning' : 'primary';
+  const cacheBarColor = cacheUsedPercent > 90 ? 'error' : cacheUsedPercent > 75 ? 'warning' : 'info';
+  const programDataBarColor = programDataPercent > 90 ? 'error' : programDataPercent > 75 ? 'warning' : 'info';
 
   return (
     <>
@@ -363,7 +363,7 @@ function OverviewTab({
       </Box>
 
       <Box sx={{ display: 'flex', gap: 2, mb: 2 }}>
-        <Card sx={{ flex: 1, borderLeft: `3px solid ${theme.colors[0]}` }}>
+        <Card sx={{ flex: 1, borderLeft: `3px solid ${theme.gridColor}` }}>
           <CardContent sx={{ p: 2 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
               <Box component="span" sx={{ width: 8, height: 8, borderRadius: '50%', display: 'inline-block', bgcolor: theme.colors[0] }} />
@@ -373,7 +373,7 @@ function OverviewTab({
             <Typography variant="caption" color="text.secondary">{t('storageSourceCount')}: {stats.sync_items_size.source_count}</Typography>
           </CardContent>
         </Card>
-        <Card sx={{ flex: 1, borderLeft: `3px solid ${theme.colors[1]}` }}>
+        <Card sx={{ flex: 1, borderLeft: `3px solid ${theme.gridColor}` }}>
           <CardContent sx={{ p: 2 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
               <Box component="span" sx={{ width: 8, height: 8, borderRadius: '50%', display: 'inline-block', bgcolor: theme.colors[1] }} />

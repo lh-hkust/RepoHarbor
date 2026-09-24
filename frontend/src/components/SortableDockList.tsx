@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, memo } from 'react';
+import { useState, useEffect, useRef, useMemo, memo } from 'react';
 import { Box, Typography, Tooltip, Switch, Button, Alert } from '@mui/material';
 import DragIndicator from '@mui/icons-material/DragIndicator';
 import ContentCopyOutlined from '@mui/icons-material/ContentCopyOutlined';
@@ -132,9 +132,13 @@ export const SortableDockList = memo(function SortableDockList({
   const [localDocks, setLocalDocks] = useState(docks);
   const inFlightRef = useRef(false);
 
-  useEffect(() => {
-    setLocalDocks(docks);
+  const sortedDocks = useMemo(() => {
+    return [...docks];
   }, [docks]);
+
+  useEffect(() => {
+    setLocalDocks(sortedDocks);
+  }, [sortedDocks]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -145,7 +149,10 @@ export const SortableDockList = memo(function SortableDockList({
   const handleDragEnd = async (event: DragEndEvent) => {
     const { active, over } = event;
     if (!over || active.id === over.id) return;
-    if (inFlightRef.current) return;
+    if (inFlightRef.current) {
+      onToast({ message: t('dragDockHint'), type: 'warning' });
+      return;
+    }
 
     const oldIndex = localDocks.findIndex(d => d.id === active.id);
     const newIndex = localDocks.findIndex(d => d.id === over.id);
@@ -161,7 +168,11 @@ export const SortableDockList = memo(function SortableDockList({
 
     try {
       await api.reorderDocks(reordered.map(d => d.id));
-      await refresh();
+      try {
+        await refresh();
+      } catch (refreshErr) {
+        logger.warn('sortable-dock-list: reorder succeeded but refresh failed:', refreshErr);
+      }
     } catch (e) {
       logger.error('sortable-dock-list: reorder failed:', e);
       setLocalDocks(previousDocks);

@@ -50,7 +50,7 @@ export function AddSyncItemModal({
 }) {
   const { t } = useConfig();
   const isEdit = !!editItem;
-  const [itemType, setItemType] = useState(editItem?.item_type || 'repo');
+  const [itemType, setItemType] = useState(editItem?.item_type || 'source');
   const [branch, setBranch] = useState(editItem?.branch || 'main');
   const [dockId, setDockId] = useState(editItem?.dock_id || defaultDockId || '');
   const [subdirectory, setSubdirectory] = useState(editItem?.source_path || '');
@@ -129,7 +129,7 @@ export function AddSyncItemModal({
     try {
       if (isEdit && editItem) {
         const patch: Record<string, any> = {};
-        if (itemType === 'repo') {
+        if (itemType === 'source') {
           if (branch !== editItem.branch) patch.branch = branch;
           if (subdirectory !== (editItem.source_path || '')) patch.source_path = subdirectory;
         }
@@ -162,7 +162,7 @@ export function AddSyncItemModal({
           repoId,
           dockId,
           itemType,
-          itemType === 'repo' ? branch : undefined,
+          itemType === 'source' ? branch : undefined,
           subdirectory || undefined,
         );
         if (syncFrequency) {
@@ -216,7 +216,7 @@ export function AddSyncItemModal({
     setPreviewPatch(null);
   };
 
-  const showDockSelector = !defaultDockId && !isEdit;
+  const showDockSelector = !isEdit;
 
   const applyClassifyResult = (result: ClassifyResponse) => {
     const detectedPlatforms = result.summary.platforms;
@@ -263,15 +263,15 @@ export function AddSyncItemModal({
           <Box sx={{ mb: 2 }}>
             <FormField label={t('type')}>
               <FormControl fullWidth>
-                <Select value={itemType} onChange={e => setItemType(e.target.value)} disabled={isEdit}>
-                  <MenuItem value="repo">{t('source')}</MenuItem>
+                <Select value={itemType} onChange={e => setItemType(e.target.value as 'source' | 'release')} disabled={isEdit}>
+                  <MenuItem value="source">{t('source')}</MenuItem>
                   <MenuItem value="release">{t('releases')}</MenuItem>
                 </Select>
               </FormControl>
             </FormField>
           </Box>
 
-          {itemType === 'repo' && (
+          {itemType === 'source' && (
             <Box sx={{ mb: 2 }}>
               <Autocomplete
                 freeSolo
@@ -296,7 +296,7 @@ export function AddSyncItemModal({
             </Box>
           )}
 
-          {itemType === 'repo' && (
+          {itemType === 'source' && (
             <Box sx={{ mb: 2 }}>
               <FormField label={t('subdirectory')} helpText={t('subdirectoryHint')}>
                 <TextField fullWidth placeholder="src/" value={subdirectory} onChange={e => setSubdirectory(e.target.value)} />

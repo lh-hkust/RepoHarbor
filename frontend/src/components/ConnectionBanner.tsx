@@ -38,9 +38,9 @@ export function ConnectionBanner({ state, onRetry }: Props) {
     return (
       <Alert
         severity="info"
-        sx={{ position: 'relative', zIndex: 1300 }}
-      >
-        {t('servicePaused')}
+sx={{ position: 'relative', zIndex: 1300, flexShrink: 0 }}
+    >
+      {t('servicePaused')}
       </Alert>
     );
   }
@@ -74,7 +74,7 @@ export function ConnectionBanner({ state, onRetry }: Props) {
     }
 
     return (
-      <Collapse in={!collapsed} sx={{ position: 'relative', zIndex: 1300 }}>
+      <Collapse in={!collapsed} sx={{ position: 'relative', zIndex: 1300, flexShrink: 0 }}>
         <Alert
           severity="warning"
           icon={<CircularProgress size={20} />}
@@ -105,12 +105,12 @@ export function ConnectionBanner({ state, onRetry }: Props) {
   return (
     <Alert
       severity="error"
-      sx={{ position: 'relative', zIndex: 1300 }}
-      action={
-        <Button color="inherit" size="small" onClick={onRetry}>
-          {t('retryNow')}
-        </Button>
-      }
+sx={{ position: 'relative', zIndex: 1300, flexShrink: 0 }}
+    action={
+      <Button color="inherit" size="small" onClick={onRetry}>
+        {t('retryNow')}
+      </Button>
+    }
     >
       {t('serviceUnavailable')}
     </Alert>

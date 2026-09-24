@@ -21,7 +21,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 use tokio::sync::Mutex;
 
-async fn create_db_connection() -> DatabaseConnection {
+async fn create_db_connection() -> (DatabaseConnection, tempfile::TempDir) {
     let tmp = tempfile::tempdir().unwrap();
     let db_path = tmp.path().join("test.db");
     let db_url = format!("sqlite://{}?mode=rwc", db_path.to_str().unwrap());
@@ -31,8 +31,7 @@ async fn create_db_connection() -> DatabaseConnection {
         .await
         .unwrap();
     Migrator::up(&db_conn, None).await.unwrap();
-    let _ = tmp.keep();
-    db_conn
+    (db_conn, tmp)
 }
 
 fn build_state_from_conn(
@@ -126,8 +125,9 @@ async fn setup_with_params(
     autostart_manager: Arc<dyn AutostartManager>,
     max_concurrent: usize,
 ) -> Arc<AppState> {
-    let db = create_db_connection().await;
-    let db_conn = Database::connect("sqlite::memory:").await.unwrap();
+    let (db, db_tmp) = create_db_connection().await;
+    let _ = db_tmp.keep();
+    let db_conn = db.clone();
     build_state_from_conn(
         db,
         db_conn,

@@ -39,7 +39,7 @@ function TabPanel({ children, value, index }: { children: ReactNode; value: stri
 }
 
 function isLightColor(hex: string): boolean {
-  if (!/^#[0-9A-Fa-f]{6}$/.test(hex)) return false;
+  if (!isValidHex(hex)) return false;
   const r = parseInt(hex.slice(1, 3), 16);
   const g = parseInt(hex.slice(3, 5), 16);
   const b = parseInt(hex.slice(5, 7), 16);
@@ -52,6 +52,7 @@ function isValidHex(hex: string): boolean {
 }
 
 function safeNumber(value: string | number, fallback: number): number {
+  if (typeof value === 'string' && value.trim() === '') return fallback;
   const n = Number(value);
   return Number.isFinite(n) ? n : fallback;
 }
@@ -767,6 +768,10 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       setFactoryResetStep(0);
       setFactoryResetInput('');
       setRestartCountdown(5);
+      if (restartTimerRef.current) {
+        clearInterval(restartTimerRef.current);
+        restartTimerRef.current = null;
+      }
       const timer = setInterval(() => {
         setRestartCountdown(prev => {
           if (prev === null) return null;
@@ -830,7 +835,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       webhook_payload_template: '',
     };
     try {
-      await api.updateSettings(defaults as any);
+      await api.updateSettings(defaults);
       await refresh();
       const updated = await api.getSettings();
       applySettings(updated);
@@ -1557,7 +1562,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 <Box id="setting-listen-port" sx={highlightedSetting === 'setting-listen-port' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}}>
                 <FormField label={t('listenPort')} helpText={t('settingsHelpListenPort')}>
                   <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-                    <TextField size="small" type="number" inputProps={{ min: 1, max: 65535 }} sx={{ width: '120px' }} value={settings.listen_port ?? 8427} onChange={e => setSettings({ ...settings, listen_port: safeNumber(e.target.value, settings.listen_port ?? 8427) })} />
+                    <TextField size="small" type="number" inputProps={{ min: 1, max: 65535 }} sx={{ width: '120px' }} value={settings.listen_port ?? 8427} onChange={e => { const port = safeNumber(e.target.value, settings.listen_port ?? 8427); setSettings({ ...settings, listen_port: port >= 1 && port <= 65535 ? port : settings.listen_port ?? 8427 }); }} />
                     <Button variant="contained" onClick={handlePortSaveAndRestart} disabled={savingPort || restartCountdown !== null}>{savingPort ? t('saving') : t('saveAndRestart')}</Button>
                   </Box>
                 </FormField>
