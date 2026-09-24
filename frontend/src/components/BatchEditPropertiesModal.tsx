@@ -16,28 +16,49 @@ import {
 } from '@mui/material';
 import { useConfig } from '../context/ConfigContext';
 
+const FREQUENCY_CRON_PRESETS = [
+  { value: '0 * * * *', labelKey: 'frequencyEveryHour' as const },
+  { value: '0 */6 * * *', labelKey: 'frequencyEvery6Hours' as const },
+  { value: '0 0 * * *', labelKey: 'frequencyDaily' as const },
+  { value: '0 0 * * 0', labelKey: 'frequencyWeekly' as const },
+];
+
+const OLD_TO_CRON_MAPPING: Record<string, string> = {
+  'every-hour': '0 * * * *',
+  'every-6-hours': '0 */6 * * *',
+  'daily': '0 0 * * *',
+  'weekly': '0 0 * * 0',
+};
+
+const PRIORITY_OPTIONS = [
+  { value: 0, labelKey: 'priorityNormal' as const },
+  { value: 1, labelKey: 'priorityHigh' as const },
+  { value: 2, labelKey: 'priorityMedium' as const },
+  { value: 3, labelKey: 'priorityLow' as const },
+];
+
+const OLD_PRIORITY_MAPPING: Record<number, number> = {
+  1: 0,
+  2: 1,
+  3: 2,
+  4: 2,
+  5: 3,
+};
+
+export function migrateOldFrequency(oldKey: string): string | null {
+  return OLD_TO_CRON_MAPPING[oldKey] || null;
+}
+
+export function migrateOldPriority(oldValue: number): number {
+  return OLD_PRIORITY_MAPPING[oldValue] ?? 0;
+}
+
 interface BatchEditPropertiesModalProps {
   open: boolean;
   onClose: () => void;
   syncItemIds: string[];
   onApply: (updates: Partial<{ frequency: string; priority: number; proxy: string }>) => Promise<void>;
 }
-
-const FREQUENCY_OPTION_VALUES = [
-  'every-hour',
-  'every-6-hours',
-  'daily',
-  'weekly',
-] as const;
-
-const FREQUENCY_LABEL_KEYS: Record<string, string> = {
-  'every-hour': 'frequencyEveryHour',
-  'every-6-hours': 'frequencyEvery6Hours',
-  'daily': 'frequencyDaily',
-  'weekly': 'frequencyWeekly',
-};
-
-const PRIORITY_OPTIONS = [1, 2, 3, 4, 5];
 
 export function BatchEditPropertiesModal({
   open,
@@ -103,8 +124,8 @@ export function BatchEditPropertiesModal({
               <MenuItem value="">
                 <em>{t('batchEditNoChange')}</em>
               </MenuItem>
-              {FREQUENCY_OPTION_VALUES.map(val => (
-                <MenuItem key={val} value={val}>{t(FREQUENCY_LABEL_KEYS[val] as any)}</MenuItem>
+              {FREQUENCY_CRON_PRESETS.map(p => (
+                <MenuItem key={p.value} value={p.value}>{t(p.labelKey)}</MenuItem>
               ))}
             </Select>
             <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5 }}>
@@ -122,8 +143,8 @@ export function BatchEditPropertiesModal({
               <MenuItem value="">
                 <em>{t('batchEditNoChange')}</em>
               </MenuItem>
-              {PRIORITY_OPTIONS.map(p => (
-                <MenuItem key={p} value={String(p)}>P{p}</MenuItem>
+              {PRIORITY_OPTIONS.map(opt => (
+                <MenuItem key={opt.value} value={String(opt.value)}>{t(opt.labelKey)}</MenuItem>
               ))}
             </Select>
             <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5 }}>
