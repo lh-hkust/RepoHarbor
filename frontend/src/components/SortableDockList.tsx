@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo, memo } from 'react';
-import { Box, Typography, Tooltip, Switch, Button, Alert } from '@mui/material';
+import { Box, Typography, Tooltip, Switch, Button, Alert, Card } from '@mui/material';
 import DragIndicator from '@mui/icons-material/DragIndicator';
 import ContentCopyOutlined from '@mui/icons-material/ContentCopyOutlined';
 import {
@@ -70,7 +70,7 @@ function SortableDockItem({
   };
 
   return (
-    <Box ref={setNodeRef} style={style} sx={{ display: 'flex', flexDirection: 'column', gap: 1, py: 1, borderBottom: 1, borderColor: 'divider' }}>
+    <Card ref={setNodeRef} style={style} sx={{ display: 'flex', flexDirection: 'column', gap: 1, p: 1.5, mb: 1, opacity: isDragging ? 0.5 : 1 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
         {showDragHandle && (
           <Box {...attributes} {...listeners} role="button" aria-label={t('dragToReorder')} sx={{ cursor: 'grab', display: 'flex', alignItems: 'center', color: 'text.secondary' }}>
@@ -79,7 +79,7 @@ function SortableDockItem({
         )}
         <Box sx={{ flex: 1 }}>
           <Tooltip title={t('storageRoot')}>
-            <Typography variant="h5">{dock.name}</Typography>
+            <Typography variant="h6">{dock.name}</Typography>
           </Tooltip>
           <Typography variant="body2" color="text.secondary">{dock.root_path}</Typography>
           <Typography variant="body2" color="text.secondary">{dock.naming_strategy}</Typography>
@@ -114,7 +114,7 @@ function SortableDockItem({
           )}
         </Alert>
       ))}
-    </Box>
+    </Card>
   );
 }
 
