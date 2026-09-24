@@ -32,6 +32,8 @@ export interface ItemPatch {
   proxy?: string | null;
   exclude_patterns?: string[];
   release_filter?: ReleaseFilter | null;
+  mirror?: boolean;
+  local_path_override?: string | null;
 }
 
 export interface Dock {
