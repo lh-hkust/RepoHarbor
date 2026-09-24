@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import { Box, Typography, Select, MenuItem, TextField, Button, Alert, CircularProgress, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, FormControl, InputLabel } from '@mui/material';
 import DownloadIcon from '@mui/icons-material/Download';
+import HistoryOutlined from '@mui/icons-material/HistoryOutlined';
 import { EmptyState } from './shared';
 import { api } from '../api';
 import { useConfig } from '../context/ConfigContext';
@@ -79,6 +80,7 @@ function exportToCsv(tasks: SyncTask[], filename: string) {
 export function TaskHistoryView() {
   const { t } = useConfig();
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const taskId = searchParams.get('task_id');
   const [tasks, setTasks] = useState<SyncTask[]>([]);
   const [total, setTotal] = useState(0);
@@ -183,7 +185,12 @@ export function TaskHistoryView() {
       {loading ? (
         <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><CircularProgress /></Box>
       ) : tasks.length === 0 ? (
-        <EmptyState title={t('noTasks')} />
+        <EmptyState
+          illustration={<HistoryOutlined sx={{ fontSize: 64, color: 'text.disabled' }} />}
+          title={t('emptyStateTasksTitle')}
+          description={t('emptyStateTasksDesc')}
+          action={<Button variant="contained" onClick={() => navigate('/repositories')}>{t('goToRepositories')}</Button>}
+        />
       ) : (
         <TableContainer sx={{ border: 1, borderColor: 'divider', borderRadius: 1 }}>
           <Table size="small" sx={{ '& .MuiTableCell-head': { fontWeight: 600 } }}>
