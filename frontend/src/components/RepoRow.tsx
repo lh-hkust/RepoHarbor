@@ -94,8 +94,10 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
     try {
       await api.removeRepoFromDock(dockId, repo.id);
       await refreshRepositories();
-    } catch {
-      // silent - parent will handle refresh
+    } catch (err) {
+      window.dispatchEvent(new CustomEvent('repoharbor-toast', {
+        detail: { message: t('removeFromDockFailed'), type: 'error' },
+      }));
     }
   };
 

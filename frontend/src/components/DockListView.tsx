@@ -92,6 +92,9 @@ export function DockListView() {
       }));
     } catch (err) {
       logger.error('dock-list-view: failed to delete dock:', err);
+      window.dispatchEvent(new CustomEvent('repoharbor-toast', {
+        detail: { message: t('deleteFailed'), type: 'error' },
+      }));
     }
     setDeleteDockId(null);
   };

@@ -169,8 +169,9 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
             onToast({ message: `${t('syncFailed')}: ${status.state}`, type: 'error' });
           }
         }
-      } catch (e: any) {
-        if (e.message?.includes('404') || e.status === 404) {
+      } catch (e: unknown) {
+        const msg = e instanceof Error ? e.message : String(e);
+        if (msg.includes('404')) {
           clearInterval(interval);
           pollIntervalRef.current.delete(itemId);
           releasePollSlot();
