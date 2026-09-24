@@ -1100,11 +1100,12 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
 
   return (
     <ErrorBoundary>
-      <Box sx={{ px: 3, pt: 2 }}>
-        <PageHeader title={t('navSettings')} />
-      </Box>
+    <PageContainer>
+    <Box sx={{ pt: 2 }}>
+      <PageHeader title={t('navSettings')} />
+    </Box>
 
-      <Box sx={{ px: 3, pb: 1 }}>
+      <Box sx={{ pb: 1 }}>
         <TextField
           size="small"
           placeholder={t('searchSettings')}
@@ -1135,7 +1136,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         )}
       </Box>
 
-      <Box sx={{ px: 3, borderBottom: 1, borderColor: 'divider', overflowX: 'auto' }}>
+      <Box sx={{ borderBottom: 1, borderColor: 'divider', overflowX: 'auto' }}>
         <Tabs value={currentTab} onChange={(_, v: string) => {
           if (unsavedChanges && v !== currentTab) {
             setPendingTab(v);
@@ -1150,9 +1151,8 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         </Tabs>
       </Box>
 
-      <PageContainer>
         <TabPanel value={currentTab} index="general">
-          <Card>
+          <Card sx={{ transition: 'none', '&:hover': { transform: 'none' } }}>
             <CardContent>
           <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2 }}>
             <Box id="setting-theme" sx={highlightedSetting === 'setting-theme' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}}>
@@ -1244,7 +1244,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         </TabPanel>
 
         <TabPanel value={currentTab} index="sync">
-          <Card>
+          <Card sx={{ transition: 'none', '&:hover': { transform: 'none' } }}>
             <CardContent>
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             <Box>
@@ -1550,7 +1550,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         </TabPanel>
 
         <TabPanel value={currentTab} index="advanced">
-          <Card>
+          <Card sx={{ transition: 'none', '&:hover': { transform: 'none' } }}>
             <CardContent>
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
