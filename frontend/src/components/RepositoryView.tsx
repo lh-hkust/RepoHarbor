@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, Link as RouterLink, useNavigate } from 'react-router-dom';
 import { Box, Typography, Button, IconButton, Chip, Dialog, DialogTitle, DialogContent, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Drawer, Tabs, Tab, CircularProgress, FormControl, InputLabel, Select, MenuItem, TextField, Divider } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
@@ -52,7 +52,9 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
   const { t, repositories, syncItems, selectedRepo, setSelectedRepo, selectedSyncItem, setSelectedSyncItem, refreshSyncItems, refreshAllSyncItems, refreshRepositories, updateSyncItemState, docks } = useConfig();
   const { registerActiveTask, unregisterActiveTask, acquirePollSlot, releasePollSlot } = useNotifications();
   const pollIntervalRef = useRef<Map<string, ReturnType<typeof setInterval>>>(new Map());
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const [searchQuery, setSearchQuery] = useState(searchParams.get('search') ?? '');
   const [selectedDock, setSelectedDock] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState<'name' | 'dock' | 'status' | 'size'>('size');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
@@ -68,7 +70,6 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
   const [scheduleDayOfWeek, setScheduleDayOfWeek] = useState<string>('1');
   const [scheduleSaving, setScheduleSaving] = useState(false);
 
-  const [searchParams] = useSearchParams();
   const filter = searchParams.get('filter');
 
   const refreshFn = useCallback(async () => {
@@ -557,7 +558,18 @@ selectedRepoIds={[]}
                     </Box>
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <Typography variant="body2" color="text.secondary">{t('docks')}</Typography>
-                      <Typography variant="body2">{selectedRepoObj.dock_names?.join(', ') || '—'}</Typography>
+                      <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                        {selectedRepoObj.dock_names?.map(name => {
+                          const dock = docks.find(d => d.name === name);
+                          return dock ? (
+                            <RouterLink key={name} to={`/docks/${encodeURIComponent(dock.id)}`} style={{ color: 'inherit', textDecoration: 'none' }}>
+                              <Chip size="small" label={name} variant="outlined" clickable />
+                            </RouterLink>
+                          ) : (
+                            <Chip key={name} size="small" label={name} variant="outlined" />
+                          );
+                        }) || <Typography variant="body2">—</Typography>}
+                      </Box>
                     </Box>
                     {selectedRepoObj.dock_names && selectedRepoObj.dock_names.length > 0 && (
                       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, mt: 1 }}>
@@ -565,7 +577,7 @@ selectedRepoIds={[]}
                           const dock = docks.find(d => d.name === name);
                           return (
                             <Box key={name} sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                              <Typography variant="body2" color="text.secondary">{name}</Typography>
+                              <Typography variant="body2" color="text.secondary" sx={dock ? { cursor: 'pointer', '&:hover': { color: 'primary.main' } } : undefined} component={dock ? RouterLink : 'p'} to={dock ? `/docks/${encodeURIComponent(dock.id)}` : undefined}>{name}</Typography>
                               <Typography variant="body2">{dock ? formatSize(dock.total_size) : '—'}</Typography>
                             </Box>
                           );
@@ -774,7 +786,7 @@ selectedRepoIds={[]}
                               ? Math.round((new Date(task.finished_at).getTime() - new Date(task.started_at).getTime()) / 1000)
                               : null;
                             return (
-                              <TableRow key={task.id}>
+                              <TableRow key={task.id} sx={{ cursor: 'pointer', '&:hover': { bgcolor: 'action.hover' } }} onClick={() => navigate(`/tasks?task_id=${encodeURIComponent(task.id)}`)}>
                                 <TableCell>
                                   <Chip size="small" label={task.status} variant="outlined" />
                                 </TableCell>
