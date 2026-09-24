@@ -245,7 +245,7 @@ function AppInner() {
         {useDockBar && (
           <DockBar docks={docks} t={t} />
         )}
-        <DragOverlay>
+        <DragOverlay style={{ zIndex: 1400 }}>
           {activeDragItem?.type === 'repo' && (
             <Box sx={{ p: 1.5, borderRadius: 1, bgcolor: 'background.paper', boxShadow: 3, display: 'flex', alignItems: 'center', gap: 1, maxWidth: 300 }}>
               <Chip label={activeDragItem.platform} size="small" sx={{ bgcolor: 'action.selected', fontWeight: 500 }} />
