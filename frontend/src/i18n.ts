@@ -1280,6 +1280,11 @@ export const translations = {
     repoExpandedSyncItems: 'Sync Items',
     repoExpandedScheduler: 'Scheduler',
     noSyncItemsInRepo: 'No sync items',
+
+    // A22-A28: Cross-entity navigation
+    manageDocks: 'Manage Docks',
+    viewAllRepositories: 'View All Repositories',
+    viewTaskDetails: 'View Task Details',
   },
 
   zh: {
@@ -2561,6 +2566,11 @@ export const translations = {
     repoExpandedSyncItems: '同步项',
     repoExpandedScheduler: '调度器',
     noSyncItemsInRepo: '无同步项',
+
+    // A22-A28: Cross-entity navigation
+    manageDocks: '管理渡口',
+    viewAllRepositories: '查看全部仓库',
+    viewTaskDetails: '查看任务详情',
   },
 } as const;
 
