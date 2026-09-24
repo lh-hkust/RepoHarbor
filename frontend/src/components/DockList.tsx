@@ -21,6 +21,7 @@ import type { DockListItem } from '../domain';
 import type { TranslationKey } from '../i18n';
 import { StatusDot } from './shared/StatusDot';
 import { EmptyState } from './shared/EmptyState';
+import { DockFormModal } from './DockFormModal';
 import { formatSize } from '../utils/format';
 import { api } from '../api';
 import { logger } from '../utils/logger';
@@ -124,7 +125,7 @@ function DockListDropItem({ dock, isCollapsed, onContextMenu, onNavigate, t, sho
   );
 }
 
-export function DockList({ docks, isCollapsed, onNavigate, onContextMenu, t, navigate, onRefresh }: DockListProps) {
+export function DockList({ docks, isCollapsed, onNavigate, onContextMenu, t, onRefresh }: DockListProps) {
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
   const [renameDialogOpen, setRenameDialogOpen] = useState(false);
   const [renamingGroup, setRenamingGroup] = useState<string | null>(null);
@@ -132,6 +133,7 @@ export function DockList({ docks, isCollapsed, onNavigate, onContextMenu, t, nav
   const [groupMenuAnchor, setGroupMenuAnchor] = useState<HTMLElement | null>(null);
   const [groupMenuKey, setGroupMenuKey] = useState<string | null>(null);
   const [showCoachmark, setShowCoachmark] = useState(false);
+  const [dockFormOpen, setDockFormOpen] = useState(false);
 
   useEffect(() => {
     if (isCollapsed || docks.length === 0) return;
@@ -244,10 +246,17 @@ export function DockList({ docks, isCollapsed, onNavigate, onContextMenu, t, nav
     <Box sx={{ mt: 2 }}>
       {!isCollapsed && (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, px: 1 }}>
-          <Typography variant="overline" sx={{ color: 'text.disabled' }}>{t('docksSection')}</Typography>
+          <Typography variant="overline" sx={{ color: 'text.disabled', flex: 1 }}>{t('docksSection')}</Typography>
           <Tooltip title={t('dockConceptExplainer')}>
             <InfoOutlined sx={{ fontSize: 14, color: 'text.disabled' }} />
           </Tooltip>
+          {docks.length > 0 && (
+            <Tooltip title={t('addDock')}>
+              <IconButton size="small" onClick={() => setDockFormOpen(true)} sx={{ p: 0.25 }}>
+                <AddOutlined sx={{ fontSize: 16 }} />
+              </IconButton>
+            </Tooltip>
+          )}
         </Box>
       )}
       {docks.length === 0 ? (
@@ -257,7 +266,7 @@ export function DockList({ docks, isCollapsed, onNavigate, onContextMenu, t, nav
             title={t('noDocksEmptyTitle')}
             description={t('noDocksEmptyDesc')}
             action={
-              <Button size="small" startIcon={<AddOutlined />} onClick={() => navigate('/settings')}>
+              <Button size="small" startIcon={<AddOutlined />} onClick={() => setDockFormOpen(true)}>
                 {t('addDock')}
               </Button>
             }
@@ -389,6 +398,8 @@ export function DockList({ docks, isCollapsed, onNavigate, onContextMenu, t, nav
           <Button variant="contained" onClick={handleConfirmRename}>{t('renameGroupConfirm')}</Button>
         </DialogActions>
       </Dialog>
+
+      <DockFormModal open={dockFormOpen} onClose={() => setDockFormOpen(false)} onCreated={() => setDockFormOpen(false)} />
     </Box>
   );
 }
