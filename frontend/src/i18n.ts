@@ -1281,10 +1281,14 @@ export const translations = {
     repoExpandedScheduler: 'Scheduler',
     noSyncItemsInRepo: 'No sync items',
 
-    // A17-A21: Sidebar collapse & scheduler dot
+// A17-A21: Sidebar collapse & scheduler dot
     collapseSidebar: 'Collapse sidebar',
     expandSidebar: 'Expand sidebar',
     schedulerToggleTooltip: 'Toggle scheduler on/off',
+    // A22-A28: Cross-entity navigation
+    manageDocks: 'Manage Docks',
+    viewAllRepositories: 'View All Repositories',
+    viewTaskDetails: 'View Task Details',
   },
 
   zh: {
@@ -2567,10 +2571,14 @@ export const translations = {
     repoExpandedScheduler: '调度器',
     noSyncItemsInRepo: '无同步项',
 
-    // A17-A21: 侧边栏收起 & 调度器状态点
+// A17-A21: 侧边栏收起 & 调度器状态点
     collapseSidebar: '收起侧边栏',
     expandSidebar: '展开侧边栏',
     schedulerToggleTooltip: '开启/关闭调度器',
+    // A22-A28: Cross-entity navigation
+    manageDocks: '管理渡口',
+    viewAllRepositories: '查看全部仓库',
+    viewTaskDetails: '查看任务详情',
   },
 } as const;
 
