@@ -45,6 +45,7 @@ async fn setup_item_with_mirror(state: &Arc<AppState>, mirror: bool) -> (String,
             sync_frequency: None,
             dirty: false,
             dirty_old_path: None,
+            sync_timeout_seconds: None,
         })
         .await
         .unwrap();

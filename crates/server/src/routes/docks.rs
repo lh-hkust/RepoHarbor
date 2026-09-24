@@ -1192,6 +1192,7 @@ pub async fn add_repo_to_dock(
             priority: 0,
             last_commit_date: None,
             latest_release_date: None,
+            sync_timeout_seconds: None,
         });
     }
 
@@ -1228,6 +1229,7 @@ pub async fn add_repo_to_dock(
                 release_filter: None,
                 local_path_override: None,
                 sync_frequency: None,
+                sync_timeout_seconds: None,
                 dirty: false,
                 dirty_old_path: None,
             })

@@ -245,6 +245,7 @@ async fn setup_storage_test_data(state: &Arc<AppState>) -> (String, String) {
             sync_frequency: None,
             dirty: false,
             dirty_old_path: None,
+            sync_timeout_seconds: None,
         })
         .await
         .unwrap();
@@ -270,6 +271,7 @@ async fn setup_storage_test_data(state: &Arc<AppState>) -> (String, String) {
             sync_frequency: None,
             dirty: false,
             dirty_old_path: None,
+            sync_timeout_seconds: None,
         })
         .await
         .unwrap();

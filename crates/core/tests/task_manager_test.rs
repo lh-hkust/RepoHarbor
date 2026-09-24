@@ -240,6 +240,7 @@ async fn test_storage_size_updated_after_sync_success() {
             sync_frequency: None,
             dirty: false,
             dirty_old_path: None,
+            sync_timeout_seconds: None,
         })
         .await
         .unwrap();
