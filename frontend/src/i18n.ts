@@ -1277,6 +1277,11 @@ export const translations = {
     repoExpandedSyncItems: 'Sync Items',
     repoExpandedScheduler: 'Scheduler',
     noSyncItemsInRepo: 'No sync items',
+
+    // A17-A21: Sidebar collapse & scheduler dot
+    collapseSidebar: 'Collapse sidebar',
+    expandSidebar: 'Expand sidebar',
+    schedulerToggleTooltip: 'Toggle scheduler on/off',
   },
 
   zh: {
@@ -2555,6 +2560,11 @@ export const translations = {
     repoExpandedSyncItems: '同步项',
     repoExpandedScheduler: '调度器',
     noSyncItemsInRepo: '无同步项',
+
+    // A17-A21: 侧边栏收起 & 调度器状态点
+    collapseSidebar: '收起侧边栏',
+    expandSidebar: '展开侧边栏',
+    schedulerToggleTooltip: '开启/关闭调度器',
   },
 } as const;
 
