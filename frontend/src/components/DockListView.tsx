@@ -1,41 +1,157 @@
-import { useState, useMemo, useCallback } from 'react';
+import { useState, useMemo, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
 import {
-  Box, Card, CardContent, CardActions, Typography, IconButton, Tooltip,
-  Grid, TextField, MenuItem, Button, Dialog, DialogTitle, DialogContent,
-  DialogContentText, DialogActions,
+  Box, List, ListItem, ListItemText, ListItemIcon, IconButton, Tooltip,
+  Switch, TextField, Button, Dialog, DialogTitle, DialogContent,
+  DialogContentText, DialogActions, Typography, Paper,
 } from '@mui/material';
 import StorageOutlined from '@mui/icons-material/StorageOutlined';
 import EditOutlined from '@mui/icons-material/EditOutlined';
 import DeleteOutlined from '@mui/icons-material/DeleteOutlined';
-import SyncOutlined from '@mui/icons-material/SyncOutlined';
 import SearchOutlined from '@mui/icons-material/SearchOutlined';
 import AddOutlined from '@mui/icons-material/AddOutlined';
 import InboxOutlined from '@mui/icons-material/InboxOutlined';
-import { StatusDot } from './shared/StatusDot';
+import DragIndicator from '@mui/icons-material/DragIndicator';
+import {
+  DndContext,
+  closestCenter,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core';
+import {
+  SortableContext,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 import { EmptyState } from './shared/EmptyState';
 import { DockFormModal } from './DockFormModal';
-import { formatSize } from '../utils/format';
 import { logger } from '../utils/logger';
 import type { DockListItem } from '../domain';
+import type { TranslationKey } from '../i18n';
 
-const PAGE_SIZE = 20;
+interface SortableDockRowProps {
+  dock: DockListItem;
+  repoCount: number;
+  globalSchedulerEnabled: boolean;
+  onEdit: (dock: DockListItem) => void;
+  onDelete: (id: string) => void;
+  onToggleScheduler: (dock: DockListItem) => void;
+  onNavigate: (dockId: string) => void;
+  toggling: boolean;
+  t: (key: TranslationKey) => string;
+  showDragHandle: boolean;
+}
 
-type SortBy = 'name' | 'total_size' | 'scheduler_enabled';
-type SortOrder = 'asc' | 'desc';
+function SortableDockRow({
+  dock, repoCount, globalSchedulerEnabled,
+  onEdit, onDelete, onToggleScheduler, onNavigate,
+  toggling, t, showDragHandle,
+}: SortableDockRowProps) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: dock.id,
+  });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+  };
+
+  return (
+    <ListItem
+      ref={setNodeRef}
+      style={style}
+      sx={{
+        border: 1,
+        borderColor: 'divider',
+        borderRadius: 1,
+        mb: 1,
+        '&:hover': { bgcolor: 'action.hover' },
+      }}
+      secondaryAction={
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Tooltip title={globalSchedulerEnabled ? t('toggleSchedulerMenu') : t('schedulerDisabledTooltip')}>
+            <span>
+              <Switch
+                size="small"
+                checked={dock.scheduler_enabled}
+                disabled={!globalSchedulerEnabled || toggling}
+                onChange={() => onToggleScheduler(dock)}
+              />
+            </span>
+          </Tooltip>
+          <Tooltip title={t('editDockButton')}>
+            <IconButton size="small" onClick={() => onEdit(dock)}>
+              <EditOutlined fontSize="small" />
+            </IconButton>
+          </Tooltip>
+          <Tooltip title={t('deleteDock')}>
+            <IconButton size="small" onClick={() => onDelete(dock.id)}>
+              <DeleteOutlined fontSize="small" />
+            </IconButton>
+          </Tooltip>
+        </Box>
+      }
+    >
+      {showDragHandle && (
+        <ListItemIcon sx={{ cursor: 'grab' }} {...attributes} {...listeners}>
+          <DragIndicator />
+        </ListItemIcon>
+      )}
+      <ListItemIcon>
+        <StorageOutlined color="action" />
+      </ListItemIcon>
+      <ListItemText
+        primary={
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Typography
+              component="span"
+              variant="body1"
+              sx={{ cursor: 'pointer', fontWeight: 500, '&:hover': { color: 'primary.main' } }}
+              onClick={() => onNavigate(dock.id)}
+            >
+              {dock.name}
+            </Typography>
+            <Typography component="span" variant="caption" color="text.secondary">
+              {t('dockInfoRepoCount')}: {repoCount}
+            </Typography>
+          </Box>
+        }
+        secondary={
+          <Typography component="span" variant="body2" color="text.secondary" sx={{ wordBreak: 'break-all' }}>
+            {dock.root_path}
+          </Typography>
+        }
+      />
+    </ListItem>
+  );
+}
 
 export function DockListView() {
-  const { t, docks, refresh } = useConfig();
+  const { t, docks, repositories, refresh, schedulerStatus } = useConfig();
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
-  const [sortBy, setSortBy] = useState<SortBy>('name');
-  const [sortOrder, setSortOrder] = useState<SortOrder>('asc');
-  const [page, setPage] = useState(0);
   const [deleteDockId, setDeleteDockId] = useState<string | null>(null);
   const [togglingDockId, setTogglingDockId] = useState<string | null>(null);
   const [dockFormOpen, setDockFormOpen] = useState(false);
+  const [editDock, setEditDock] = useState<DockListItem | null>(null);
+  const inFlightRef = useRef(false);
+
+  const globalSchedulerEnabled = schedulerStatus?.enabled ?? false;
+
+  const repoCountMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const dock of docks) {
+      const count = repositories.filter(r => (r.dock_names || []).includes(dock.name)).length;
+      map.set(dock.id, count);
+    }
+    return map;
+  }, [docks, repositories]);
 
   const filteredDocks = useMemo(() => {
     let result = [...docks];
@@ -43,18 +159,40 @@ export function DockListView() {
       const lower = search.toLowerCase();
       result = result.filter(d => d.name.toLowerCase().includes(lower));
     }
-    result.sort((a, b) => {
-      let cmp = 0;
-      if (sortBy === 'name') cmp = a.name.localeCompare(b.name);
-      else if (sortBy === 'total_size') cmp = a.total_size - b.total_size;
-      else if (sortBy === 'scheduler_enabled') cmp = Number(a.scheduler_enabled) - Number(b.scheduler_enabled);
-      return sortOrder === 'asc' ? cmp : -cmp;
-    });
     return result;
-  }, [docks, search, sortBy, sortOrder]);
+  }, [docks, search]);
 
-  const totalPages = Math.ceil(filteredDocks.length / PAGE_SIZE);
-  const pageDocks = filteredDocks.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+  );
+
+  const showDragHandle = filteredDocks.length > 1;
+
+  const handleDragEnd = useCallback(async (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    if (inFlightRef.current) return;
+
+    const oldIndex = filteredDocks.findIndex(d => d.id === active.id);
+    const newIndex = filteredDocks.findIndex(d => d.id === over.id);
+    if (oldIndex === -1 || newIndex === -1) return;
+
+    const reordered = [...filteredDocks];
+    const [moved] = reordered.splice(oldIndex, 1);
+    reordered.splice(newIndex, 0, moved);
+    inFlightRef.current = true;
+    try {
+      await api.reorderDocks(reordered.map(d => d.id));
+      await refresh();
+    } catch (e) {
+      logger.error('dock-list-view: reorder failed:', e);
+      window.dispatchEvent(new CustomEvent('repoharbor-toast', {
+        detail: { message: e instanceof Error ? e.message : String(e), type: 'error' },
+      }));
+    } finally {
+      inFlightRef.current = false;
+    }
+  }, [filteredDocks, refresh]);
 
   const handleToggleScheduler = useCallback(async (dock: DockListItem) => {
     setTogglingDockId(dock.id);
@@ -99,6 +237,21 @@ export function DockListView() {
     setDeleteDockId(null);
   };
 
+  const handleEditDock = (dock: DockListItem) => {
+    setEditDock(dock);
+    setDockFormOpen(true);
+  };
+
+  const handleAddDock = () => {
+    setEditDock(null);
+    setDockFormOpen(true);
+  };
+
+  const handleCloseDockForm = () => {
+    setDockFormOpen(false);
+    setEditDock(null);
+  };
+
   if (docks.length === 0) {
     return (
       <Box sx={{ p: 3 }}>
@@ -107,12 +260,12 @@ export function DockListView() {
           title={t('noDocksEmptyTitle')}
           description={t('noDocksEmptyDesc')}
           action={
-            <Button variant="contained" startIcon={<AddOutlined />} onClick={() => setDockFormOpen(true)}>
+            <Button variant="contained" startIcon={<AddOutlined />} onClick={handleAddDock}>
               {t('addDock')}
             </Button>
           }
         />
-        <DockFormModal open={dockFormOpen} onClose={() => setDockFormOpen(false)} onCreated={() => setDockFormOpen(false)} />
+        <DockFormModal open={dockFormOpen} onClose={handleCloseDockForm} onCreated={handleCloseDockForm} editDock={editDock} />
       </Box>
     );
   }
@@ -124,80 +277,38 @@ export function DockListView() {
           size="small"
           placeholder={t('searchDocks')}
           value={search}
-          onChange={(e) => { setSearch(e.target.value); setPage(0); }}
-          InputProps={{ startAdornment: <SearchOutlined sx={{ mr: 1, color: 'text.disabled' }} /> }}
+          onChange={(e) => setSearch(e.target.value)}
+          slotProps={{ input: { startAdornment: <SearchOutlined sx={{ mr: 1, color: 'text.disabled' }} /> } }}
           sx={{ flexGrow: 1, minWidth: 200 }}
         />
-        <TextField
-          select
-          size="small"
-          label={t('filters')}
-          value={sortBy}
-          onChange={(e) => setSortBy(e.target.value as SortBy)}
-          sx={{ minWidth: 120 }}
-        >
-          <MenuItem value="name">{t('dockName')}</MenuItem>
-          <MenuItem value="total_size">{t('dockStorageSize')}</MenuItem>
-          <MenuItem value="scheduler_enabled">{t('scheduler')}</MenuItem>
-        </TextField>
-        <Button size="small" onClick={() => setSortOrder(prev => prev === 'asc' ? 'desc' : 'asc')}>
-          {sortOrder === 'asc' ? '↑' : '↓'}
-        </Button>
-        <Button variant="contained" startIcon={<AddOutlined />} onClick={() => setDockFormOpen(true)}>
+        <Button variant="contained" startIcon={<AddOutlined />} onClick={handleAddDock}>
           {t('addDock')}
         </Button>
       </Box>
 
-      <Grid container spacing={2}>
-        {pageDocks.map(d => (
-          <Grid item xs={12} sm={6} md={4} key={d.id}>
-            <Card sx={{ display: 'flex', flexDirection: 'column' }}>
-              <CardContent sx={{ flex: 1 }}>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                  <StorageOutlined color="action" />
-                  <Typography variant="h6" component="div" noWrap sx={{ flex: 1 }}>
-                    {d.name}
-                  </Typography>
-                  <StatusDot status={d.scheduler_enabled ? 'synced' : 'idle'} size="small" />
-                </Box>
-                <Typography variant="body2" color="text.secondary">
-                  {formatSize(d.total_size)}
-                </Typography>
-                <Typography variant="caption" color="text.disabled">
-                  {d.scheduler_enabled ? t('schedulerEnabledToast') : t('schedulerDisabledToast')}
-                </Typography>
-              </CardContent>
-              <CardActions sx={{ justifyContent: 'flex-end' }}>
-                <Tooltip title={t('editDock')}>
-                  <IconButton size="small" onClick={() => navigate(`/docks/${d.id}`)}>
-                    <EditOutlined fontSize="small" />
-                  </IconButton>
-                </Tooltip>
-                <Tooltip title={t('deleteDock')}>
-                  <IconButton size="small" onClick={() => setDeleteDockId(d.id)}>
-                    <DeleteOutlined fontSize="small" />
-                  </IconButton>
-                </Tooltip>
-                <Tooltip title={t('toggleSchedulerMenu')}>
-                  <IconButton size="small" onClick={() => handleToggleScheduler(d)} disabled={togglingDockId === d.id}>
-                    <SyncOutlined fontSize="small" />
-                  </IconButton>
-                </Tooltip>
-              </CardActions>
-            </Card>
-          </Grid>
-        ))}
-      </Grid>
-
-      {totalPages > 1 && (
-        <Box sx={{ display: 'flex', justifyContent: 'center', gap: 1, mt: 3 }}>
-          <Button size="small" disabled={page === 0} onClick={() => setPage(p => p - 1)}>←</Button>
-          <Typography variant="body2" sx={{ alignSelf: 'center' }}>
-            {page + 1} / {totalPages}
-          </Typography>
-          <Button size="small" disabled={page >= totalPages - 1} onClick={() => setPage(p => p + 1)}>→</Button>
-        </Box>
-      )}
+      <Paper variant="outlined">
+        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+          <SortableContext items={filteredDocks.map(d => d.id)} strategy={verticalListSortingStrategy}>
+            <List sx={{ p: 1 }}>
+              {filteredDocks.map(d => (
+                <SortableDockRow
+                  key={d.id}
+                  dock={d}
+                  repoCount={repoCountMap.get(d.id) ?? 0}
+                  globalSchedulerEnabled={globalSchedulerEnabled}
+                  onEdit={handleEditDock}
+                  onDelete={(id) => setDeleteDockId(id)}
+                  onToggleScheduler={handleToggleScheduler}
+                  onNavigate={(dockId) => navigate(`/docks/${dockId}`)}
+                  toggling={togglingDockId === d.id}
+                  t={t}
+                  showDragHandle={showDragHandle}
+                />
+              ))}
+            </List>
+          </SortableContext>
+        </DndContext>
+      </Paper>
 
       <Dialog open={!!deleteDockId} onClose={() => setDeleteDockId(null)} maxWidth="xs" fullWidth>
         <DialogTitle>{t('deleteDock')}</DialogTitle>
@@ -210,7 +321,7 @@ export function DockListView() {
         </DialogActions>
       </Dialog>
 
-      <DockFormModal open={dockFormOpen} onClose={() => setDockFormOpen(false)} onCreated={() => setDockFormOpen(false)} />
+      <DockFormModal open={dockFormOpen} onClose={handleCloseDockForm} onCreated={handleCloseDockForm} editDock={editDock} />
     </Box>
   );
 }
