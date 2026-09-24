@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { Box, Typography, Autocomplete, TextField, CircularProgress, Alert, Button, Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Checkbox, Toolbar, Select, MenuItem, Collapse } from '@mui/material';
 import PauseIcon from '@mui/icons-material/Pause';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
@@ -22,7 +22,6 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
   const { t, allSyncItems, allSyncItemsLoading, allSyncItemsError, refreshAllSyncItems, repositories, docks, updateSyncItemState, selectedRepo, setSelectedRepo, refreshSyncItems } = useConfig();
   const { registerActiveTask, unregisterActiveTask } = useNotifications();
   const [searchParams] = useSearchParams();
-  const navigate = useNavigate();
 
   const [filterRepoId, setFilterRepoId] = useState<string | null>(null);
   const [filterDockId, setFilterDockId] = useState<string | null>(null);
@@ -36,6 +35,8 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
   const [batchLoading, setBatchLoading] = useState(false);
   const [confirmDialog, setConfirmDialog] = useState<{ open: boolean; action: 'pause' | 'resume' | null }>({ open: false, action: null });
   const [showFilters, setShowFilters] = useState(false);
+  const [showAddSyncItem, setShowAddSyncItem] = useState(false);
+  const [selectedRepoForAdd, setSelectedRepoForAdd] = useState<string | null>(null);
 
   useEffect(() => {
     refreshAllSyncItems();
@@ -156,7 +157,7 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
     <Box sx={{ p: 3 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 2 }}>
         <Typography variant="h5">{t('syncItemManagementTitle')}</Typography>
-        <Button variant="contained" startIcon={<AddOutlined />} onClick={() => navigate('/repositories')}>
+        <Button variant="contained" startIcon={<AddOutlined />} onClick={() => setShowAddSyncItem(true)}>
           {t('addSyncItem')}
         </Button>
       </Box>
@@ -182,7 +183,7 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
           illustration={<SyncOutlined sx={{ fontSize: 64, color: 'text.disabled' }} />}
           title={t('emptyStateSyncItemsTitle')}
           description={t('emptyStateSyncItemsDesc')}
-          action={<Button variant="contained" startIcon={<AddOutlined />} onClick={() => navigate('/repositories')}>{t('goToRepositories')}</Button>}
+          action={<Button variant="contained" startIcon={<AddOutlined />} onClick={() => setShowAddSyncItem(true)}>{t('addSyncItem')}</Button>}
         />
       )}
 
@@ -373,6 +374,23 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
         </>
       )}
 
+      {showAddSyncItem && (
+        <AddSyncItemModal
+          repoId={selectedRepoForAdd || undefined}
+          owner={repositories.find(r => r.id === selectedRepoForAdd)?.owner || ''}
+          repo={repositories.find(r => r.id === selectedRepoForAdd)?.repo || ''}
+          docks={docks}
+          repositories={repositories}
+          onRepoChange={(repoId) => setSelectedRepoForAdd(repoId)}
+          onClose={() => { setShowAddSyncItem(false); setSelectedRepoForAdd(null); }}
+          onToast={onToast}
+          onCreated={async () => {
+            await refreshAllSyncItems();
+            if (selectedRepo) await refreshSyncItems(selectedRepo);
+          }}
+        />
+      )}
+
       {ops.editSyncItem && (
         <AddSyncItemModal
           repoId={ops.editSyncItem.repo_id}
@@ -380,6 +398,8 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
           repo={repositories.find(r => r.id === ops.editSyncItem!.repo_id)?.repo || ''}
           docks={docks}
           editItem={ops.editSyncItem}
+          repositories={repositories}
+          onRepoChange={(repoId) => setSelectedRepo(repoId)}
           onClose={() => ops.setEditSyncItem(null)}
           onToast={onToast}
           onCreated={async () => {

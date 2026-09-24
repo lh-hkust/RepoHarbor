@@ -1164,6 +1164,8 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
           repo={repositories.find(r => r.id === selectedRepoForSyncItem)?.repo || ''}
           docks={docks}
           defaultDockId={dockId}
+          repositories={repositories}
+          onRepoChange={(repoId) => setSelectedRepoForSyncItem(repoId)}
           onClose={() => { setShowAddSyncItem(false); setSelectedRepoForSyncItem(null); }}
           onToast={onToast}
           onCreated={async () => {
@@ -1178,6 +1180,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
           repo={repositories.find(r => r.id === editSyncItem.repo_id)?.repo || ''}
           docks={docks}
           editItem={editSyncItem}
+          repositories={repositories}
           onClose={() => setEditSyncItem(null)}
           onToast={onToast}
           onCreated={async () => {
