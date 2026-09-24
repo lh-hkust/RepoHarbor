@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
-import { useParams, useNavigate, Link as RouterLink } from 'react-router-dom';
+import { useParams, Link as RouterLink } from 'react-router-dom';
 import { Box, Typography, Button, TextField, InputAdornment, IconButton, Skeleton, Chip, Breadcrumbs, Link as MuiLink, CircularProgress, TableSortLabel, Select, MenuItem, FormControl, InputLabel, Dialog, DialogTitle, DialogContent, DialogActions, RadioGroup, FormControlLabel, Radio } from '@mui/material';
 import SearchIcon from '@mui/icons-material/Search';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
@@ -27,7 +27,6 @@ import type { SyncItem, TaskEvent, RepositoryListItem, ItemPatch, SyncException,
 
 export function DockCenterView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void }) {
   const { dockId } = useParams<{ dockId: string }>();
-  const navigate = useNavigate();
   const { t, docks, repositories, refreshRepositories, updateSyncItemState } = useConfig();
   const { registerActiveTask, unregisterActiveTask, acquirePollSlot, releasePollSlot } = useNotifications();
 
@@ -901,7 +900,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
     return (
       <Box sx={{ p: 3 }}>
         <Typography variant="h6">{t('dockNotFound')}</Typography>
-        <Button onClick={() => navigate(-1)}>{t('backToRepositories')}</Button>
+        <Button component={RouterLink} to="/docks">{t('backToRepositories')}</Button>
       </Box>
     );
   }
@@ -927,7 +926,10 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
           subtitle={dock.root_path}
           actions={
             <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-              <IconButton onClick={() => navigate(-1)} aria-label={t('close')}>
+              <Button size="small" variant="outlined" component={RouterLink} to="/repositories">
+                {t('viewAllRepositories')}
+              </Button>
+              <IconButton component={RouterLink} to="/docks" aria-label={t('close')}>
                 <ArrowBackIcon />
               </IconButton>
 <IconButton onClick={() => refreshDockSyncItems()} aria-label={t('refreshNow')}>

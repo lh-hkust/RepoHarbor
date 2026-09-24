@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef, useId } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link as RouterLink } from 'react-router-dom';
 import {
   PieChart, Pie, Cell, Tooltip, Legend,
   AreaChart, Area, XAxis, YAxis, CartesianGrid,
@@ -1083,6 +1083,9 @@ function DockDrillDown({
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2, flexWrap: 'wrap' }}>
         <Button variant="outlined" size="small" startIcon={<ArrowBackIcon />} onClick={onBack}>
           {t('storageBackToOverview')}
+        </Button>
+        <Button variant="outlined" size="small" component={RouterLink} to={`/docks/${encodeURIComponent(dockId)}`}>
+          {t('manageDocks')}
         </Button>
         <Typography variant="h6">
           <MuiTooltip title={t('storageRoot')}>
