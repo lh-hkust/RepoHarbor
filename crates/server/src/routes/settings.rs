@@ -565,14 +565,13 @@ pub async fn update_settings(
                 ApiError::Internal(format!("Failed to reload log level: {}", e))
             })?;
         }
-        state.event_broadcaster.broadcast(SystemEvent {
-            event_type: "settings_changed".to_string(),
-            data: serde_json::json!({
+        state.event_broadcaster.broadcast(SystemEvent::new(
+            "settings_changed",
+            serde_json::json!({
                 "field": "log_level",
                 "new_value": level,
             }),
-            timestamp: chrono::Utc::now().to_rfc3339(),
-        });
+        ));
     }
 
     if db_path_changed {

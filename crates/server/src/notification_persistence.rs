@@ -33,7 +33,7 @@ async fn persist_event(
     db_conn: &sea_orm::DatabaseConnection,
     event: &crate::event_broadcaster::SystemEvent,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let id = uuid::Uuid::new_v4().to_string();
+    let id = event.id.clone();
     let severity = event_severity(&event.event_type);
     let title = event_title(&event.event_type);
     let message = serde_json::to_string(&event.data).unwrap_or_default();
@@ -145,6 +145,7 @@ mod tests {
             .unwrap();
 
         let event = crate::event_broadcaster::SystemEvent {
+            id: uuid::Uuid::new_v4().to_string(),
             event_type: "sync_completed".to_string(),
             data: json!({"item": "test"}),
             timestamp: chrono::Utc::now().to_rfc3339(),
