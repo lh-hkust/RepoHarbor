@@ -1178,6 +1178,9 @@ export const translations = {
     expand: 'Expand',
     parentDirectory: 'Up one level',
     selectDrive: 'Drive',
+    driveAvailableSpace: 'Available',
+    drivesLoadError: 'Failed to load drives. Enter path manually.',
+    manualInputPlaceholder: 'Enter path manually...',
 
     // A29 & A31: Connection banner + polling failure
     reconnectingCollapsed: 'Reconnecting...',
@@ -2445,6 +2448,9 @@ export const translations = {
     expand: '展开',
     parentDirectory: '上一级',
     selectDrive: '驱动器',
+    driveAvailableSpace: '可用空间',
+    drivesLoadError: '加载驱动器列表失败，请手动输入路径。',
+    manualInputPlaceholder: '手动输入路径...',
 
     // A29 & A31: Connection banner + polling failure
     reconnectingCollapsed: '重连中...',

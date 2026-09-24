@@ -219,13 +219,17 @@ pub async fn canonical(
 #[derive(Deserialize)]
 pub struct SystemBrowseQuery {
     pub path: String,
+    #[serde(default)]
+    pub allow_any: Option<bool>,
 }
 
 pub async fn system_browse(
     State(state): State<Arc<AppState>>,
     Query(q): Query<SystemBrowseQuery>,
 ) -> Result<Json<Vec<DirEntry>>, ApiError> {
-    validate_system_path(&state, &q.path).await?;
+    if !q.allow_any.unwrap_or(false) {
+        validate_system_path(&state, &q.path).await?;
+    }
     let path = std::path::Path::new(&q.path);
     if !path.is_absolute() {
         return Err(ApiError::BadRequest("Path must be absolute".into()));
@@ -344,4 +348,37 @@ pub async fn system_mkdir(
     .await
     .map_err(|e| ApiError::Internal(format!("System mkdir task failed: {}", e)))??;
     Ok(Json(result))
+}
+
+#[derive(Serialize)]
+pub struct DriveInfo {
+    pub drive: String,
+    pub label: String,
+    pub available_bytes: u64,
+}
+
+pub async fn list_drives() -> Result<Json<Vec<DriveInfo>>, ApiError> {
+    let drives = tokio::task::spawn_blocking(|| {
+        let sys_disks = sysinfo::Disks::new_with_refreshed_list();
+        let mut result = Vec::new();
+        for disk in sys_disks.list() {
+            let mount = disk.mount_point();
+            let drive_str = mount.to_string_lossy().to_string();
+            let label = disk
+                .name()
+                .to_string_lossy()
+                .trim_end_matches('\0')
+                .to_string();
+            let available = disk.available_space();
+            result.push(DriveInfo {
+                drive: drive_str,
+                label,
+                available_bytes: available,
+            });
+        }
+        result
+    })
+    .await
+    .map_err(|e| ApiError::Internal(format!("Drives enumeration task failed: {}", e)))?;
+    Ok(Json(drives))
 }
