@@ -30,6 +30,7 @@ fn make_item(sync_frequency: Option<&str>, last_synced_at: Option<DateTime<Utc>>
         priority: 0,
         last_commit_date: None,
         latest_release_date: None,
+        sync_timeout_seconds: None,
     }
 }
 

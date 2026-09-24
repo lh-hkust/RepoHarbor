@@ -65,6 +65,7 @@ fn make_item(item_type: &str, now: DateTime<Utc>) -> SyncItem {
         priority: 0,
         last_commit_date: None,
         latest_release_date: None,
+        sync_timeout_seconds: None,
     }
 }
 

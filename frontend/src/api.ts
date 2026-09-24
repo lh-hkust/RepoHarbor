@@ -126,8 +126,8 @@ export const api = {
     const query = qs.toString();
     return req<SyncItem[]>(query ? `/sync-items?${query}` : '/sync-items');
   },
-  createSyncItem: (repo_id: string, dock_id: string, item_type: string, branch?: string, source_path?: string) =>
-    req<SyncItem>('/sync-items', { method: 'POST', body: JSON.stringify({ repo_id, dock_id, item_type, branch, source_path }) }),
+  createSyncItem: (repo_id: string, dock_id: string, item_type: string, branch?: string, source_path?: string, sync_timeout_seconds?: number | null) =>
+    req<SyncItem>('/sync-items', { method: 'POST', body: JSON.stringify({ repo_id, dock_id, item_type, branch, source_path, sync_timeout_seconds }) }),
   getSyncItem: (id: string) => req<SyncItem>(`/sync-items/${id}`),
   updateSyncItem: (id: string, patch: ItemPatch) => req<SyncItem>(`/sync-items/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   deleteSyncItem: (id: string, deleteFiles?: boolean) =>

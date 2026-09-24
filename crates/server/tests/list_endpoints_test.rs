@@ -53,6 +53,7 @@ async fn setup_docks_with_sizes(state: &Arc<AppState>) -> (String, String) {
             sync_frequency: None,
             dirty: false,
             dirty_old_path: None,
+            sync_timeout_seconds: None,
         })
         .await
         .unwrap();
@@ -78,6 +79,7 @@ async fn setup_docks_with_sizes(state: &Arc<AppState>) -> (String, String) {
             sync_frequency: None,
             dirty: false,
             dirty_old_path: None,
+            sync_timeout_seconds: None,
         })
         .await
         .unwrap();
@@ -130,6 +132,7 @@ async fn setup_repos_with_sizes(state: &Arc<AppState>) -> (String, String) {
             sync_frequency: None,
             dirty: false,
             dirty_old_path: None,
+            sync_timeout_seconds: None,
         })
         .await
         .unwrap();
@@ -155,6 +158,7 @@ async fn setup_repos_with_sizes(state: &Arc<AppState>) -> (String, String) {
             sync_frequency: None,
             dirty: false,
             dirty_old_path: None,
+            sync_timeout_seconds: None,
         })
         .await
         .unwrap();
@@ -483,6 +487,7 @@ async fn test_list_items_sort_by_size_desc() {
             sync_frequency: None,
             dirty: false,
             dirty_old_path: None,
+            sync_timeout_seconds: None,
         })
         .await
         .unwrap();
@@ -508,6 +513,7 @@ async fn test_list_items_sort_by_size_desc() {
             sync_frequency: None,
             dirty: false,
             dirty_old_path: None,
+            sync_timeout_seconds: None,
         })
         .await
         .unwrap();
@@ -575,6 +581,7 @@ async fn test_list_items_size_filter() {
             sync_frequency: None,
             dirty: false,
             dirty_old_path: None,
+            sync_timeout_seconds: None,
         })
         .await
         .unwrap();
@@ -600,6 +607,7 @@ async fn test_list_items_size_filter() {
             sync_frequency: None,
             dirty: false,
             dirty_old_path: None,
+            sync_timeout_seconds: None,
         })
         .await
         .unwrap();
@@ -666,6 +674,7 @@ async fn test_list_items_size_filter_max() {
             sync_frequency: None,
             dirty: false,
             dirty_old_path: None,
+            sync_timeout_seconds: None,
         })
         .await
         .unwrap();
@@ -691,6 +700,7 @@ async fn test_list_items_size_filter_max() {
             sync_frequency: None,
             dirty: false,
             dirty_old_path: None,
+            sync_timeout_seconds: None,
         })
         .await
         .unwrap();
@@ -784,6 +794,7 @@ async fn test_list_items_sort_by_size_asc() {
             sync_frequency: None,
             dirty: false,
             dirty_old_path: None,
+            sync_timeout_seconds: None,
         })
         .await
         .unwrap();
@@ -809,6 +820,7 @@ async fn test_list_items_sort_by_size_asc() {
             sync_frequency: None,
             dirty: false,
             dirty_old_path: None,
+            sync_timeout_seconds: None,
         })
         .await
         .unwrap();

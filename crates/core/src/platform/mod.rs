@@ -46,6 +46,7 @@ pub trait GitPlatform: Send + Sync {
         proxy: Option<&str>,
         token: Option<&str>,
         quota_tracker: &QuotaTracker,
+        timeout_seconds: Option<i64>,
     ) -> Result<Vec<Release>, SyncError>;
     async fn fetch_repo_info(
         &self,
@@ -54,6 +55,7 @@ pub trait GitPlatform: Send + Sync {
         _proxy: Option<&str>,
         _token: Option<&str>,
         _quota_tracker: &QuotaTracker,
+        _timeout_seconds: Option<i64>,
     ) -> Result<RepoInfo, SyncError> {
         Err(SyncError::Other(anyhow::anyhow!(
             "fetch_repo_info not implemented"
@@ -84,6 +86,7 @@ pub trait GitPlatform: Send + Sync {
         dest: &std::path::Path,
         proxy: Option<&str>,
         token: Option<&str>,
+        timeout_seconds: Option<i64>,
     ) -> Result<(), SyncError>;
     fn authenticate(
         &self,
@@ -155,6 +158,7 @@ mod tests {
             _: Option<&str>,
             _: Option<&str>,
             _: &QuotaTracker,
+            _: Option<i64>,
         ) -> Result<Vec<Release>, SyncError> {
             Ok(vec![])
         }
@@ -175,6 +179,7 @@ mod tests {
             _: &std::path::Path,
             _: Option<&str>,
             _: Option<&str>,
+            _: Option<i64>,
         ) -> Result<(), SyncError> {
             Ok(())
         }

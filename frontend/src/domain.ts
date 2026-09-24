@@ -29,6 +29,7 @@ export interface ItemPatch {
   branch?: string;
   source_path?: string;
   sync_frequency?: string | null;
+  sync_timeout_seconds?: number | null;
   proxy?: string | null;
   exclude_patterns?: string[];
   release_filter?: ReleaseFilter | null;
@@ -120,6 +121,7 @@ export interface SyncItem {
   proxy: string | null; exclude_patterns: string[];
   release_filter: ReleaseFilter | null;
   local_path_override: string | null; sync_frequency: string | null;
+  sync_timeout_seconds?: number | null;
   last_status: 'success' | 'failed' | 'pending' | null; last_synced_at: string | null;
   last_commit: string | null;
   current_state: SyncItemState;
