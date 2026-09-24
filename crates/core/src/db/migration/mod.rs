@@ -18,6 +18,7 @@ pub mod m20260918_sync_item_dates;
 pub mod m20260920_add_migration_state;
 pub mod m20260920_drop_unique_root_path;
 pub mod m20260922_dock_sort_order;
+pub mod m20260924_sync_item_timeout;
 
 pub use m20250902_initial::M20250902Initial;
 pub use m20250904_dirty::M20250904Dirty;
@@ -37,6 +38,7 @@ pub use m20260918_sync_item_dates::M20260918SyncItemDates;
 pub use m20260920_add_migration_state::M20260920AddMigrationState;
 pub use m20260920_drop_unique_root_path::M20260920DropUniqueRootPath;
 pub use m20260922_dock_sort_order::M20260922DockSortOrder;
+pub use m20260924_sync_item_timeout::M20260924SyncItemTimeout;
 
 use sea_orm_migration::prelude::*;
 
@@ -63,6 +65,7 @@ impl MigratorTrait for Migrator {
             Box::new(M20260920DropUniqueRootPath),
             Box::new(M20260920AddMigrationState),
             Box::new(M20260922DockSortOrder),
+            Box::new(M20260924SyncItemTimeout),
         ]
     }
 }

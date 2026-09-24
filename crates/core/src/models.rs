@@ -276,6 +276,7 @@ pub struct SyncItem {
     pub priority: i32,
     pub last_commit_date: Option<DateTime<Utc>>,
     pub latest_release_date: Option<DateTime<Utc>>,
+    pub sync_timeout_seconds: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -756,6 +757,8 @@ pub struct NewSyncItem {
     pub dirty: bool,
     #[serde(default)]
     pub dirty_old_path: Option<String>,
+    #[serde(default)]
+    pub sync_timeout_seconds: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -848,6 +851,8 @@ pub struct ItemPatch {
     pub sync_frequency: Option<String>,
     pub paused: Option<bool>,
     pub priority: Option<i32>,
+    #[serde(default, with = "double_option")]
+    pub sync_timeout_seconds: Option<Option<i64>>,
 }
 
 impl ItemPatch {

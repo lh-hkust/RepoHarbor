@@ -63,6 +63,9 @@ export function AddSyncItemModal({
   const [checksumProtection, setChecksumProtection] = useState(editItem?.release_filter?.checksum_protection ?? false);
   const [architectures, setArchitectures] = useState(editItem?.release_filter?.architectures?.join(', ') || '');
   const [priority, setPriority] = useState(editItem?.priority ?? 0);
+  const [syncTimeoutMinutes, setSyncTimeoutMinutes] = useState<string>(
+    editItem?.sync_timeout_seconds ? String(Math.round(editItem.sync_timeout_seconds / 60)) : ''
+  );
   const [classifyLoading, setClassifyLoading] = useState(false);
   const [classifyResult, setClassifyResult] = useState<ClassifyResponse | null>(null);
   const [classifyError, setClassifyError] = useState<string | null>(null);
@@ -146,6 +149,11 @@ export function AddSyncItemModal({
             checksum_protection: checksumProtection,
           };
           patch.release_filter = filter;
+          const newTimeout = syncTimeoutMinutes ? parseInt(syncTimeoutMinutes, 10) * 60 : null;
+          const origTimeout = editItem.sync_timeout_seconds ?? null;
+          if (newTimeout !== origTimeout) {
+            patch.sync_timeout_seconds = newTimeout;
+          }
         }
         if (Object.keys(patch).length > 0) {
           const preview = await api.configPreviewSyncItem(editItem.id, patch);
@@ -164,6 +172,9 @@ export function AddSyncItemModal({
           itemType,
           itemType === 'source' ? branch : undefined,
           subdirectory || undefined,
+          itemType === 'release' && syncTimeoutMinutes
+            ? parseInt(syncTimeoutMinutes, 10) * 60
+            : undefined,
         );
         if (syncFrequency) {
           await api.updateSyncItem(item.id, { sync_frequency: syncFrequency });
@@ -397,6 +408,11 @@ export function AddSyncItemModal({
                   label={t('releaseChecksumProtection')}
                 />
                 <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>{t('releaseChecksumProtectionHint')}</Typography>
+              </Box>
+              <Box sx={{ mb: 2 }}>
+                <FormField label={t('releaseSyncTimeout')} helpText={t('releaseSyncTimeoutHint')}>
+                  <TextField fullWidth type="number" slotProps={{ htmlInput: { min: 1 } }} placeholder="10" value={syncTimeoutMinutes} onChange={e => setSyncTimeoutMinutes(e.target.value)} />
+                </FormField>
               </Box>
             </>
           )}
