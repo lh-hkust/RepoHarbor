@@ -22,6 +22,7 @@ import { ErrorBoundary } from './ErrorBoundary';
 import { PageHeader } from './shared/PageHeader';
 import { FormField } from './shared/FormField';
 import { EmptyState } from './shared/EmptyState';
+import { PageContainer } from './shared/PageContainer';
 import { detectPathOverlaps } from '../utils/pathOverlap';
 import { generateNamingPreview } from '../utils/namingPreview';
 import { usePathValidation } from '../hooks/usePathValidation';
@@ -1093,11 +1094,12 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
 
   return (
     <ErrorBoundary>
-      <Box sx={{ px: 3, pt: 2 }}>
+      <Box sx={{ px: { xs: 2, sm: 3 }, pt: 2 }}>
         <PageHeader title={t('navSettings')} />
       </Box>
 
-      <Box sx={{ px: 3, pb: 1 }}>
+      <PageContainer>
+      <Box sx={{ pb: 1 }}>
         <TextField
           size="small"
           placeholder={t('searchSettings')}
@@ -1128,7 +1130,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         )}
       </Box>
 
-      <Box sx={{ px: 3, borderBottom: 1, borderColor: 'divider', overflowX: 'auto' }}>
+      <Box sx={{ borderBottom: 1, borderColor: 'divider', overflowX: 'auto' }}>
         <Tabs value={currentTab} onChange={(_, v: string) => {
           if (unsavedChanges && v !== currentTab) {
             setPendingTab(v);
@@ -1143,11 +1145,11 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         </Tabs>
       </Box>
 
-      <Box sx={{ p: 3, maxWidth: 800, mx: 'auto' }}>
+      <Box sx={{ py: 3 }}>
         <TabPanel value={currentTab} index="general">
-          <Card>
+          <Card sx={{ transition: 'none', '&:hover': { transform: 'none' } }}>
             <CardContent>
-          <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2, maxWidth: 600 }}>
+          <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2 }}>
             <Box id="setting-theme" sx={highlightedSetting === 'setting-theme' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}}>
             <FormField label={t('theme')}>
               <Select size="small" value={settings.theme || ''} onChange={e => handleInstantSave('theme', e.target.value || null)}>
@@ -1158,7 +1160,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               </Select>
             </FormField>
           </Box>
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 600, pl: 2, borderLeft: 1, borderColor: 'divider', opacity: settings.theme === 'custom' ? 1 : 0.5 }}>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pl: 2, borderLeft: 1, borderColor: 'divider', opacity: settings.theme === 'custom' ? 1 : 0.5 }}>
               <Typography variant="subtitle2" color="text.secondary">{t('settingsThemeEditor')}</Typography>
               <FormField label={t('settingsPrimaryColor')}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -1237,9 +1239,9 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         </TabPanel>
 
         <TabPanel value={currentTab} index="sync">
-          <Card>
+          <Card sx={{ transition: 'none', '&:hover': { transform: 'none' } }}>
             <CardContent>
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 800 }}>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             <Box>
               <Typography variant="h5" sx={{ mb: 2, color: 'text.secondary' }}>{t('apiQuota')}</Typography>
               {platforms.length > 0 ? (
@@ -1346,7 +1348,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             <Divider sx={{ my: 2 }} />
             <Box>
               <Typography variant="h5" sx={{ mb: 2, color: 'text.secondary' }}>{t('tierSaveRequired')}</Typography>
-              <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2, maxWidth: 600 }}>
+              <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2 }}>
                 <Box id="setting-scheduler-interval" sx={highlightedSetting === 'setting-scheduler-interval' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}}>
                 <FormField label={t('schedulerInterval')} helpText={t('schedulerIntervalHint')}>
                   <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
@@ -1399,7 +1401,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             <Divider sx={{ my: 2 }} />
             <Box id="setting-performance" sx={{ ...(highlightedSetting === 'setting-performance' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}) }}>
               <Typography variant="h5" sx={{ mb: 2, color: 'text.secondary' }}>{t('settingsPerformanceTuning')}</Typography>
-              <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2, maxWidth: 600 }}>
+              <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2 }}>
                 <FormField label={t('settingsMaxConcurrentSyncs')}>
                   <Select size="small" value={performanceSettings.maxConcurrentSyncs} onChange={e => setPerformanceSettings({ ...performanceSettings, maxConcurrentSyncs: safeNumber(e.target.value, performanceSettings.maxConcurrentSyncs) })}>
                     <MenuItem value={1}>1</MenuItem>
@@ -1430,7 +1432,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         </TabPanel>
 
         <TabPanel value={currentTab} index="docks">
-          <Card>
+          <Card sx={{ transition: 'none', '&:hover': { transform: 'none' } }}>
             <CardContent>
           <Box>
             <SortableDockList
@@ -1486,7 +1488,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               <Typography variant="h5" sx={{ mb: 2 }}>
                 {editingDockId ? t('editDock') : t('addDock')}
               </Typography>
-              <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2, maxWidth: 600 }}>
+              <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2 }}>
                 <FormField label={t('dockName')}>
                   <TextField size="small" fullWidth value={dockName} onChange={e => setDockName(e.target.value)} disabled={previewLoading} />
                 </FormField>
@@ -1535,9 +1537,9 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         </TabPanel>
 
         <TabPanel value={currentTab} index="advanced">
-          <Card>
+          <Card sx={{ transition: 'none', '&:hover': { transform: 'none' } }}>
             <CardContent>
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 800 }}>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
               <Switch checked={schedulerStatus?.enabled ?? false} size="small" onChange={async (e) => {
                 if (!schedulerStatus) return;
@@ -1558,10 +1560,10 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             <Divider sx={{ my: 2 }} />
             <Box>
               <Typography variant="h5" sx={{ mb: 2, color: 'text.secondary' }}>{t('tierRestartRequired')}</Typography>
-              <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2, maxWidth: 600 }}>
+              <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2 }}>
                 <Box id="setting-listen-port" sx={highlightedSetting === 'setting-listen-port' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}}>
                 <FormField label={t('listenPort')} helpText={t('settingsHelpListenPort')}>
-                  <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                  <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
                     <TextField size="small" type="number" inputProps={{ min: 1, max: 65535 }} sx={{ width: '120px' }} value={settings.listen_port ?? 8427} onChange={e => { const port = safeNumber(e.target.value, settings.listen_port ?? 8427); setSettings({ ...settings, listen_port: port >= 1 && port <= 65535 ? port : settings.listen_port ?? 8427 }); }} />
                     <Button variant="contained" onClick={handlePortSaveAndRestart} disabled={savingPort || restartCountdown !== null}>{savingPort ? t('saving') : t('saveAndRestart')}</Button>
                   </Box>
@@ -1569,7 +1571,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               </Box>
                 <Box id="setting-db-path" sx={highlightedSetting === 'setting-db-path' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}}>
                 <FormField label={t('dataPath')} helpText={t('settingsHelpDbPath')}>
-                  <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                  <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
                     <TextField size="small" fullWidth value={settings.db_path || ''} onChange={e => setSettings({ ...settings, db_path: e.target.value })} placeholder={t('dataPathPlaceholder')} />
                     <Button variant="outlined" onClick={() => setShowDataPathPicker(true)} startIcon={<FolderOutlined sx={{ fontSize: 20 }} />}>{t('browse')}</Button>
                     <Button variant="contained" onClick={handleDataPathSaveAndRestart} disabled={savingDataPath || restartCountdown !== null}>{savingDataPath ? t('saving') : t('saveAndRestart')}</Button>
@@ -1585,7 +1587,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 <Typography variant="h5" sx={{ color: 'text.secondary' }}>{t('llmSettings')}</Typography>
                 <Tooltip title={t('plannedTooltip')}><Chip color="warning" label={t('planned')} size="small" /></Tooltip>
               </Box>
-              <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2, maxWidth: 600 }}>
+              <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2 }}>
                 <FormField label={t('llmApiFormat')} helpText={t('llmApiFormatHelp')}>
                   <Select size="small" value={settings.llm_api_format || ''} onChange={e => setSettings({ ...settings, llm_api_format: e.target.value || null })} disabled>
                     <MenuItem value="">—</MenuItem>
@@ -1608,7 +1610,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             <Divider sx={{ my: 2 }} />
             <Box>
               <Typography variant="h5" sx={{ mb: 2, color: 'text.secondary' }}>{t('logLevel')}</Typography>
-              <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2, maxWidth: 600 }}>
+              <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2 }}>
                 <FormField label={t('logLevel')} helpText={t('settingsHelpLogLevel')}>
                   <Select size="small" value={settings.log_level || 'info'} onChange={e => setSettings({ ...settings, log_level: e.target.value })}>
                     <MenuItem value="debug">{t('settingsLogLevelDebug')}</MenuItem>
@@ -1632,7 +1634,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             <Divider sx={{ my: 2 }} />
             <Box>
               <Typography variant="h5" sx={{ mb: 2, color: 'text.secondary' }}>{t('webhookUrl')}</Typography>
-              <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2, maxWidth: 600 }}>
+              <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2 }}>
                 <FormField label={t('webhookConfigured')} helpText={t('settingsHelpWebhookUrl')}>
                   <TextField size="small" fullWidth placeholder={settings.webhook_configured ? t('settingsPlaceholderWebhookUrlConfigured') : t('settingsPlaceholderWebhookUrl')} value={settings.webhook_url || ''} onChange={e => setSettings({ ...settings, webhook_url: e.target.value })} />
                 </FormField>
@@ -1661,7 +1663,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             <Divider sx={{ my: 2 }} />
             <Box>
               <Typography variant="h5" sx={{ mb: 2, color: 'error.main' }}>{t('dangerousZone')}</Typography>
-              <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2, maxWidth: 600 }}>
+              <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2 }}>
                 <Typography variant="subtitle2" sx={{ color: 'text.secondary' }}>{t('logPreviewCleanup')}</Typography>
                 <FormField label={t('dock')}>
                   <Select size="small" value={logFilter.dock_id || ''} onChange={e => setLogFilter({ ...logFilter, dock_id: e.target.value || undefined })}>
@@ -1710,7 +1712,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             <Divider sx={{ my: 2 }} />
             <Box id="setting-log-retention" sx={{ ...(highlightedSetting === 'setting-log-retention' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}) }}>
               <Typography variant="h5" sx={{ mb: 2, color: 'text.secondary' }}>{t('tierSaveRequired')}</Typography>
-              <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2, maxWidth: 600 }}>
+              <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2 }}>
                 <FormField label={t('settingsAutoCleanupInterval')}>
                   <Select size="small" value={
                     settings.log_auto_cleanup_interval === 0 ? 'never' :
@@ -1747,7 +1749,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             <Box>
               <Typography variant="h5" sx={{ mb: 2, color: 'error.main' }}>{t('factoryReset')}</Typography>
               <Alert severity="warning" sx={{ '& .MuiAlert-message': { width: '100%' } }}>
-                <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2, maxWidth: 600 }}>
+                <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2 }}>
                   <Typography variant="body2" color="text.secondary">{t('factoryResetWarning')}</Typography>
                   <Typography variant="caption" color="text.secondary">{t('factoryResetBackup')}</Typography>
                   <Box>
@@ -1763,6 +1765,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
           </Card>
         </TabPanel>
       </Box>
+      </PageContainer>
 
       <Dialog open={restartStatus !== null} maxWidth="sm" fullWidth>
         <DialogContent sx={{ textAlign: 'center' }}>
