@@ -804,6 +804,8 @@ selectedRepoIds={[]}
           repo={repositories.find(r => r.id === selectedRepo)?.repo || ''}
           docks={docks}
           defaultDockId={syncItems.find(si => si.repo_id === selectedRepo)?.dock_id}
+          repositories={repositories}
+          onRepoChange={(repoId) => setSelectedRepo(repoId)}
           onClose={() => setShowAddSyncItem(false)}
           onToast={onToast}
           onCreated={async () => {
@@ -821,6 +823,8 @@ selectedRepoIds={[]}
           repo={repositories.find(r => r.id === editItem.repo_id)?.repo || ''}
           docks={docks}
           editItem={editItem}
+          repositories={repositories}
+          onRepoChange={(repoId) => setSelectedRepo(repoId)}
           onClose={() => ops.setEditSyncItem(null)}
           onToast={onToast}
           onCreated={async () => {
