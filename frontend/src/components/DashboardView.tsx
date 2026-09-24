@@ -8,6 +8,7 @@ import WarningIcon from '@mui/icons-material/Warning';
 import AssessmentIcon from '@mui/icons-material/Assessment';
 import SyncIcon from '@mui/icons-material/Sync';
 import PowerSettingsNewIcon from '@mui/icons-material/PowerSettingsNew';
+import { PageContainer } from './shared/PageContainer';
 import RocketLaunchIcon from '@mui/icons-material/RocketLaunch';
 import { PieChart, Pie, Cell, ResponsiveContainer, LineChart, Line } from 'recharts';
 import { api } from '../api';
@@ -229,7 +230,7 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
   const visibleTasks = recentTasks.slice(0, 5);
 
   return (
-    <Box sx={{ maxWidth: 1200, mx: 'auto' }}>
+    <PageContainer>
       {/* Header with refresh button + timestamp (2-2, 2-3) */}
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 3 }}>
         <Typography variant="h1">{t('dashboardTitle')}</Typography>
@@ -452,6 +453,6 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
           </Box>
         </>
       )}
-    </Box>
+    </PageContainer>
   );
 }
