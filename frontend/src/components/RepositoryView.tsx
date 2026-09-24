@@ -271,16 +271,16 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
       case 'sync': {
         try {
           const items = await api.listSyncItems({ repo_id: repo.id });
-          const sourceItems = items.filter(i => i.item_type === 'source');
-          if (sourceItems.length === 0) {
-            onToast({ message: t('noSyncItems'), type: 'error' });
+          const syncableItems = items.filter(i => i.item_type === 'source' || i.item_type === 'release');
+          if (syncableItems.length === 0) {
+            onToast({ message: t('noSyncItems'), type: 'info' });
             return;
           }
-          const itemIds = sourceItems.map(i => i.id);
+          const itemIds = syncableItems.map(i => i.id);
           const results = await api.preview(itemIds);
 
           results.forEach((result, idx) => {
-            const item = sourceItems[idx];
+            const item = syncableItems[idx];
             updateSyncItemState(item.id, 'syncing');
             ops.eventSourceRefs.current.get(item.id)?.();
             ops.setActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, result.task_id); return m; });

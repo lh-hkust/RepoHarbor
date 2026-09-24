@@ -514,3 +514,151 @@ async fn preview_then_apply_flow() {
         "pause_timeout_hours should reflect imported value"
     );
 }
+
+#[tokio::test]
+async fn import_toml_auto_detected() {
+    let state = common::setup_test_state_with_data().await;
+    std::fs::create_dir_all(&state.data_dir).unwrap();
+
+    let toml_content = r#"
+schemaVersion = 4
+
+[settings]
+cacheTtlDays = 50
+pauseTimeoutHours = 36
+
+[llm]
+"#;
+
+    let app = routes::create_router(state.clone());
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/config/import/apply")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({ "json": toml_content }).to_string(),
+        ))
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK, "TOML import should succeed");
+
+    let cached = state.settings.read().unwrap();
+    assert_eq!(cached.cache_ttl_days, 50, "cache_ttl_days should reflect TOML import");
+    assert_eq!(cached.pause_timeout_hours, 36, "pause_timeout_hours should reflect TOML import");
+}
+
+#[tokio::test]
+async fn import_with_merge_mode_skip_preserves_existing() {
+    let state = common::setup_test_state_with_data().await;
+    std::fs::create_dir_all(&state.data_dir).unwrap();
+
+    state.settings_repo.set("theme", "dark").await.unwrap();
+
+    let config_json = serde_json::json!({
+        "schemaVersion": 4,
+        "settings": {
+            "cacheTtlDays": 99
+        },
+        "rootDirectories": [],
+        "folderGroups": [],
+        "items": [],
+        "llm": {}
+    });
+
+    let app = routes::create_router(state.clone());
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/config/import/apply?merge_mode=skip")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({ "json": config_json.to_string() }).to_string(),
+        ))
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let theme = state.settings_repo.get("theme").await.unwrap();
+    assert_eq!(theme.as_deref(), Some("dark"), "existing theme should be preserved with merge_mode=skip");
+}
+
+#[tokio::test]
+async fn export_with_invalid_include_groups_returns_400() {
+    let state = common::setup_test_state_with_data().await;
+    let app = routes::create_router(state.clone());
+
+    let req = Request::builder()
+        .method("GET")
+        .uri("/api/config/export?include_groups=invalid_group_name")
+        .body(Body::empty())
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(
+        resp.status(),
+        StatusCode::BAD_REQUEST,
+        "invalid include_groups should return 400"
+    );
+}
+
+#[tokio::test]
+async fn selective_export_sync_group() {
+    let state = common::setup_test_state_with_data().await;
+
+    state.settings_repo.set("cache_ttl_days", "14").await.unwrap();
+    state.settings_repo.set("max_concurrent_syncs", "8").await.unwrap();
+
+    let app = routes::create_router(state.clone());
+
+    let req = Request::builder()
+        .method("GET")
+        .uri("/api/config/export?include_groups=sync")
+        .body(Body::empty())
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let body_bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let body_str = String::from_utf8(body_bytes.to_vec()).unwrap();
+    let config: serde_json::Value = serde_json::from_str(&body_str).unwrap();
+
+    let settings = config.get("settings");
+    assert!(settings.is_some(), "settings should be present with include_groups=sync");
+
+    assert!(
+        settings!.get("cacheTtlDays").is_some() || settings!.get("cache_ttl_days").is_some(),
+        "sync-related settings should be present"
+    );
+    assert!(
+        settings!.get("maxConcurrentSyncs").is_some() || settings!.get("max_concurrent_syncs").is_some(),
+        "max_concurrent_syncs should be present in sync group export"
+    );
+}
+
+#[tokio::test]
+async fn selective_export_docks_group() {
+    let state = common::setup_test_state_with_data().await;
+    let app = routes::create_router(state.clone());
+
+    let req = Request::builder()
+        .method("GET")
+        .uri("/api/config/export?include_groups=docks")
+        .body(Body::empty())
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let body_bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let body_str = String::from_utf8(body_bytes.to_vec()).unwrap();
+    let config: serde_json::Value = serde_json::from_str(&body_str).unwrap();
+
+    let roots = config.get("rootDirectories").and_then(|v| v.as_array());
+    assert!(roots.is_some(), "rootDirectories should be present with include_groups=docks");
+}

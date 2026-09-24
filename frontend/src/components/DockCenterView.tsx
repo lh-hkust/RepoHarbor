@@ -260,17 +260,17 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
       case 'sync': {
         try {
           const items = await api.listSyncItems({ repo_id: repo.id, dock_id: dockId });
-          const sourceItems = items.filter(i => i.item_type === 'source');
-          if (sourceItems.length === 0) {
-            onToast({ message: t('noSyncItems'), type: 'error' });
+          const syncableItems = items.filter(i => i.item_type === 'source' || i.item_type === 'release');
+          if (syncableItems.length === 0) {
+            onToast({ message: t('noSyncItems'), type: 'info' });
             return;
           }
-          onToast({ message: t('repoActionImpact').replace('{count}', String(sourceItems.length)), type: 'info' });
-          const itemIds = sourceItems.map(i => i.id);
+          onToast({ message: t('repoActionImpact').replace('{count}', String(syncableItems.length)), type: 'info' });
+          const itemIds = syncableItems.map(i => i.id);
           const results = await api.preview(itemIds);
 
           results.forEach((result, idx) => {
-            const item = sourceItems[idx];
+            const item = syncableItems[idx];
             updateSyncItemState(item.id, 'syncing');
             eventSourceRefs.current.get(item.id)?.();
             setActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, result.task_id); return m; });

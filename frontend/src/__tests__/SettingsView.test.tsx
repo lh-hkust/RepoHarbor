@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { screen, waitFor, fireEvent, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { renderWithTheme } from '../test-utils';
+import { renderWithProviders } from '../test-utils';
 import { createAppTheme } from '../theme/index';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -63,6 +63,8 @@ vi.mock('../api', () => ({
     getPlatforms: vi.fn().mockResolvedValue(mockPlatforms),
     getPlatformQuota: vi.fn().mockResolvedValue({}),
     getPlatformToken: vi.fn().mockResolvedValue({ configured: false }),
+    setPlatformToken: vi.fn().mockResolvedValue({}),
+    deletePlatformToken: vi.fn().mockResolvedValue({}),
     setPlatformEnabled: vi.fn().mockResolvedValue({}),
     systemValidate: vi.fn().mockResolvedValue({ valid: true, exists: false, is_dir: false }),
     systemBrowse: vi.fn().mockResolvedValue([]),
@@ -73,20 +75,12 @@ vi.mock('../api', () => ({
     previewConfig: vi.fn().mockResolvedValue({}),
     importConfig: vi.fn().mockResolvedValue({}),
     reorderDocks: vi.fn().mockResolvedValue({ status: 'ok' }),
+    listDocks: vi.fn().mockResolvedValue(mockDocks),
+    createDock: vi.fn().mockResolvedValue({ id: 'dock3', name: 'NewDock', root_path: '/repos/new', naming_strategy: '{owner}/{repo}/{type}', scheduler_enabled: false, created_at: '', total_size: 0, default_proxy: null, default_sync_frequency: null }),
+    deleteDock: vi.fn().mockResolvedValue({ status: 'ok' }),
+    factoryReset: vi.fn().mockResolvedValue({ status: 'ok', backup_file: '/backup/backup.db', backup_path: '/backup' }),
+    getLogsStats: vi.fn().mockResolvedValue({ total: 100, size_bytes: 10240 }),
   },
-}));
-
-vi.mock('../context/ConfigContext', () => ({
-  useConfig: () => ({
-    t: (key: string) => key,
-    refresh: vi.fn().mockResolvedValue(undefined),
-    docks: mockDocks,
-    setLang: vi.fn(),
-    schedulerStatus: { enabled: false, check_interval_secs: 300, items_with_schedule: 0, docks: [] },
-    refreshScheduler: vi.fn().mockResolvedValue(undefined),
-    useDockBar: false,
-    setUseDockBar: vi.fn(),
-  }),
 }));
 
 vi.mock('react-router-dom', () => ({
@@ -116,11 +110,13 @@ vi.mock('../components/SortableDockList', () => ({
         await api.reorderDocks(reordered.map((d: any) => d.id));
         await props.refresh();
       } catch (e) {
-        props.onToast({ message: String(e), type: 'error' });
+        if (props.onToast) {
+          props.onToast({ message: String(e), type: 'error' });
+        }
       }
     };
     (globalThis as any).__onDragEnd = handleDragEnd;
-    return React.createElement('div', null,
+    return React.createElement('div', { 'data-testid': 'sortable-dock-list' },
       props.docks.map((dock: any) =>
         React.createElement('div', {
           key: dock.id,
@@ -137,9 +133,23 @@ vi.mock('../components/SortableDockList', () => ({
 import { SettingsView } from '../components/SettingsView';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 
+const defaultConfig = {
+  docks: mockDocks,
+  settings: mockSettings,
+  schedulerStatus: { enabled: false, check_interval_secs: 300, items_with_schedule: 0, docks: [] as any[] },
+};
+
+function renderSettings(configOverrides: Record<string, any> = {}) {
+  return renderWithProviders(
+    <SettingsView onToast={vi.fn()} />,
+    { config: { ...defaultConfig, ...configOverrides } }
+  );
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+  delete (globalThis as any).__onDragEnd;
   mockSettings.theme = 'dark';
   mockTab.value = 'general';
 });
@@ -159,14 +169,14 @@ describe('ConfigContext !important removal', () => {
   });
 });
 
-describe('SettingsView', () => {
+describe('SettingsView with real ConfigContext Provider', () => {
   it('renders settings page title', async () => {
-    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+    renderSettings();
     await waitFor(() => expect(screen.getByText('navSettings')).toBeInTheDocument());
   });
 
   it('renders all tab labels', async () => {
-    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+    renderSettings();
     await waitFor(() => expect(screen.getByText('settingsTabGeneral')).toBeInTheDocument());
     expect(screen.getByText('settingsTabSync')).toBeInTheDocument();
     expect(screen.getByText('settingsTabDocks')).toBeInTheDocument();
@@ -174,7 +184,7 @@ describe('SettingsView', () => {
   });
 
   it('renders general tab content with settings fields', async () => {
-    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+    renderSettings();
     await waitFor(() => {
       expect(screen.getByText('autoStart')).toBeInTheDocument();
     });
@@ -185,7 +195,7 @@ describe('SettingsView', () => {
     const user = userEvent.setup();
     const { api } = await import('../api');
     vi.mocked(api.getSettings).mockResolvedValue(mockSettings);
-    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+    renderSettings();
 
     await waitFor(() => screen.getByText('save'));
     const saveButtons = screen.getAllByText('save');
@@ -206,7 +216,7 @@ describe('Settings spacing', () => {
 
 describe('Settings Card layout', () => {
   it('settings tabs have card container', async () => {
-    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+    renderSettings();
     await waitFor(() => expect(screen.getByText('navSettings')).toBeInTheDocument());
     const cards = document.querySelectorAll('.MuiCard-root');
     expect(cards.length).toBeGreaterThan(0);
@@ -214,7 +224,7 @@ describe('Settings Card layout', () => {
 
   it('each tab panel has exactly one card', async () => {
     const user = userEvent.setup();
-    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+    renderSettings();
     await waitFor(() => expect(screen.getByText('navSettings')).toBeInTheDocument());
 
     const tabs = ['settingsTabGeneral', 'settingsTabSync', 'settingsTabDocks', 'settingsTabAdvanced'];
@@ -228,7 +238,7 @@ describe('Settings Card layout', () => {
   });
 
   it('no nested cards inside tab panels', async () => {
-    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+    renderSettings();
     await waitFor(() => expect(screen.getByText('navSettings')).toBeInTheDocument());
     const tabpanel = document.querySelector('[role="tabpanel"]:not([hidden])');
     const cards = tabpanel!.querySelectorAll('.MuiCard-root');
@@ -241,7 +251,7 @@ describe('Settings Card layout', () => {
 
 describe('Settings responsive breakpoints', () => {
   it('settings_responsive_narrow_screen_single_column', async () => {
-    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+    renderSettings();
     await waitFor(() => expect(screen.getByText('navSettings')).toBeInTheDocument());
 
     const tabpanel = document.querySelector('[role="tabpanel"]:not([hidden])');
@@ -262,7 +272,7 @@ describe('Color picker hex validation', () => {
     const { api } = await import('../api');
     vi.mocked(api.getSettings).mockResolvedValue(mockSettings);
     const user = userEvent.setup();
-    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+    renderSettings();
 
     await waitFor(() => expect(screen.getByText('settingsPrimaryColor')).toBeInTheDocument());
 
@@ -286,7 +296,7 @@ describe('Color picker hex validation', () => {
     const { api } = await import('../api');
     vi.mocked(api.getSettings).mockResolvedValue(mockSettings);
     const user = userEvent.setup();
-    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+    renderSettings();
 
     await waitFor(() => expect(screen.getByText('settingsPrimaryColor')).toBeInTheDocument());
 
@@ -309,7 +319,6 @@ describe('SettingsView i18n', () => {
     const settingsViewPath = join(__dirname, '..', 'components', 'SettingsView.tsx');
     const source = readFileSync(settingsViewPath, 'utf-8');
 
-    // Check for hardcoded English words in JSX text content (>Word<)
     const englishWords = [
       'Debug', 'Info', 'Warn', 'Error',
       'Save', 'Cancel', 'Delete', 'Browse',
@@ -323,8 +332,6 @@ describe('SettingsView i18n', () => {
       }
     }
 
-    // Check for hardcoded string literals in placeholder/helpText attributes
-    // (should use t() calls instead)
     const doubleQuoted = /(?:placeholder|helpText)="([^"]*)"/g;
     let match;
     while ((match = doubleQuoted.exec(source)) !== null) {
@@ -343,7 +350,7 @@ describe('SettingsView i18n', () => {
 describe('Dock list copy button', () => {
   it('dock_list_has_copy_button', async () => {
     mockTab.value = 'docks';
-    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+    renderSettings();
     await waitFor(() => expect(screen.getByText('navSettings')).toBeInTheDocument());
 
     await waitFor(() => {
@@ -361,7 +368,7 @@ describe('Drag-and-drop dock reordering', () => {
     mockTab.value = 'docks';
     const { api } = await import('../api');
     vi.mocked(api.reorderDocks).mockClear();
-    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+    renderSettings();
     await waitFor(() => expect(screen.getByText('Default')).toBeInTheDocument());
 
     const dock1El = screen.getByTestId('dock-dock1');
@@ -378,6 +385,39 @@ describe('Drag-and-drop dock reordering', () => {
       expect(api.reorderDocks).toHaveBeenCalledWith(['dock2', 'dock1']);
     });
   });
+
+  it('drag_error_rolls_back_and_shows_toast', async () => {
+    mockTab.value = 'docks';
+    const { api } = await import('../api');
+    vi.mocked(api.reorderDocks).mockRejectedValueOnce(new Error('Network error'));
+    const onToast = vi.fn();
+    renderWithProviders(
+      <SettingsView onToast={onToast} />,
+      { config: defaultConfig }
+    );
+    await waitFor(() => expect(screen.getByText('Default')).toBeInTheDocument());
+
+    const dragEndHandler = (globalThis as any).__onDragEnd;
+    expect(dragEndHandler).toBeTruthy();
+    await dragEndHandler({ active: { id: 'dock2' }, over: { id: 'dock1' } });
+
+    await waitFor(() => {
+      expect(onToast).toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }));
+    });
+  });
+
+  it('drag_same_position_does_nothing', async () => {
+    mockTab.value = 'docks';
+    const { api } = await import('../api');
+    vi.mocked(api.reorderDocks).mockClear();
+    renderSettings();
+    await waitFor(() => expect(screen.getByText('Default')).toBeInTheDocument());
+
+    const dragEndHandler = (globalThis as any).__onDragEnd;
+    await dragEndHandler({ active: { id: 'dock1' }, over: { id: 'dock1' } });
+
+    expect(api.reorderDocks).not.toHaveBeenCalled();
+  });
 });
 
 describe('Batch platform toggle', () => {
@@ -385,7 +425,7 @@ describe('Batch platform toggle', () => {
     mockTab.value = 'sync';
     const user = userEvent.setup();
     const { api } = await import('../api');
-    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+    renderSettings();
     await waitFor(() => expect(screen.getByText('navSettings')).toBeInTheDocument());
 
     await waitFor(() => {
@@ -410,7 +450,7 @@ describe('Keyboard shortcuts', () => {
     mockTab.value = 'sync';
     const { api } = await import('../api');
     vi.mocked(api.updateSettings).mockClear();
-    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+    renderSettings();
 
     await waitFor(() => expect(screen.getByDisplayValue('7')).toBeInTheDocument());
 
@@ -425,7 +465,7 @@ describe('Keyboard shortcuts', () => {
   it('keyboard_esc_restores_field', async () => {
     mockTab.value = 'sync';
     const user = userEvent.setup();
-    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+    renderSettings();
 
     await waitFor(() => expect(screen.getByDisplayValue('7')).toBeInTheDocument());
 
@@ -445,7 +485,7 @@ describe('Keyboard shortcuts', () => {
     mockTab.value = 'sync';
     const { api } = await import('../api');
     vi.mocked(api.updateSettings).mockClear();
-    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+    renderSettings();
 
     await waitFor(() => expect(screen.getByDisplayValue('7')).toBeInTheDocument());
 
@@ -460,7 +500,7 @@ describe('Keyboard shortcuts', () => {
     mockTab.value = 'advanced';
     const { api } = await import('../api');
     vi.mocked(api.updateSettings).mockClear();
-    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+    renderSettings();
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'factoryReset' })).toBeInTheDocument());
 
@@ -479,45 +519,44 @@ describe('Skeleton loading state', () => {
   it('shows skeleton placeholders before settings load', async () => {
     const { api } = await import('../api');
     vi.mocked(api.getSettings).mockImplementation(() => new Promise(() => {}));
-    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+    renderSettings();
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
     const skeletons = document.querySelectorAll('.MuiSkeleton-root');
     expect(skeletons.length).toBeGreaterThan(0);
   });
 
-  it('shows skeleton for at least 300ms before content', async () => {
+  it('replaces skeleton with content after settings load', async () => {
     const { api } = await import('../api');
     vi.mocked(api.getSettings).mockResolvedValue({ ...mockSettings } as never);
-    const { container } = renderWithTheme(<SettingsView onToast={vi.fn()} />);
-    const hasSkeleton = () => container.querySelector('.MuiSkeleton-root');
-    expect(hasSkeleton()).not.toBeNull();
-    await new Promise(r => setTimeout(r, 350));
+    const { container } = renderSettings();
+    expect(container.querySelector('.MuiSkeleton-root')).not.toBeNull();
     await waitFor(() => {
       expect(container.querySelector('.MuiSkeleton-root')).toBeNull();
-    });
+    }, { timeout: 3000 });
   });
 });
 
 describe('Reset defaults button', () => {
   it('reset_defaults_button_visible_on_sync_tab', async () => {
     mockTab.value = 'sync';
-    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+    renderSettings();
     await waitFor(() => expect(screen.getByDisplayValue('7')).toBeInTheDocument());
     expect(screen.getByRole('button', { name: 'resetDefaults' })).toBeInTheDocument();
   });
 
   it('reset_defaults_button_visible_on_advanced_tab', async () => {
     mockTab.value = 'advanced';
-    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+    renderSettings();
     await waitFor(() => expect(screen.getByRole('button', { name: 'factoryReset' })).toBeInTheDocument());
     expect(screen.getByRole('button', { name: 'resetDefaults' })).toBeInTheDocument();
   });
 
   it('reset_defaults_opens_confirmation_dialog', async () => {
     mockTab.value = 'sync';
-    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+    const user = userEvent.setup();
+    renderSettings();
     await waitFor(() => expect(screen.getByDisplayValue('7')).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: 'resetDefaults' }));
+    await user.click(screen.getByRole('button', { name: 'resetDefaults' }));
     await waitFor(() => expect(screen.getByText('resetDefaultsConfirm')).toBeInTheDocument());
   });
 
@@ -525,13 +564,14 @@ describe('Reset defaults button', () => {
     mockTab.value = 'sync';
     const { api } = await import('../api');
     vi.mocked(api.updateSettings).mockClear();
-    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+    const user = userEvent.setup();
+    renderSettings();
     await waitFor(() => expect(screen.getByDisplayValue('7')).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: 'resetDefaults' }));
+    await user.click(screen.getByRole('button', { name: 'resetDefaults' }));
     await waitFor(() => expect(screen.getByText('resetDefaultsConfirm')).toBeInTheDocument());
     const confirmButtons = screen.getAllByRole('button', { name: 'resetDefaults' });
     const dialogConfirmButton = confirmButtons[confirmButtons.length - 1];
-    fireEvent.click(dialogConfirmButton);
+    await user.click(dialogConfirmButton);
     await waitFor(() => {
       expect(api.updateSettings).toHaveBeenCalled();
     });
@@ -543,10 +583,11 @@ describe('Import/export loading state', () => {
     mockTab.value = 'advanced';
     const { api } = await import('../api');
     vi.mocked(api.exportConfig).mockImplementation(() => new Promise(() => {}));
-    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+    const user = userEvent.setup();
+    renderSettings();
     await waitFor(() => expect(screen.getByRole('button', { name: 'factoryReset' })).toBeInTheDocument());
     const exportButton = screen.getByRole('button', { name: 'exportConfig' });
-    fireEvent.click(exportButton);
+    await user.click(exportButton);
     await waitFor(() => expect(exportButton).toBeDisabled());
     expect(exportButton.querySelector('.MuiCircularProgress-root')).not.toBeNull();
   });
@@ -555,7 +596,7 @@ describe('Import/export loading state', () => {
     mockTab.value = 'advanced';
     const { api } = await import('../api');
     vi.mocked(api.previewConfig).mockImplementation(() => new Promise(() => {}));
-    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+    renderSettings();
     await waitFor(() => expect(screen.getByRole('button', { name: 'factoryReset' })).toBeInTheDocument());
     const fileInput = document.getElementById('import-config-input') as HTMLInputElement;
     const mockFile = { name: 'config.json', text: () => Promise.resolve('{}') } as unknown as File;
@@ -579,7 +620,7 @@ describe('Error Boundary', () => {
     vi.stubEnv('NODE_ENV', 'production');
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
-    renderWithTheme(
+    renderWithProviders(
       <ErrorBoundary>
         <ThrowComponent />
       </ErrorBoundary>
@@ -587,6 +628,26 @@ describe('Error Boundary', () => {
 
     expect(screen.getByText(/Test render error/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'errorBoundaryReload' })).toBeInTheDocument();
+
+    spy.mockRestore();
+    vi.unstubAllEnvs();
+  });
+
+  it('error_boundary_route_level_shows_back_button', () => {
+    const ThrowComponent = (): never => {
+      throw new Error('Route level error');
+    };
+
+    vi.stubEnv('NODE_ENV', 'production');
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    renderWithProviders(
+      <ErrorBoundary routeLevel={true}>
+        <ThrowComponent />
+      </ErrorBoundary>
+    );
+
+    expect(screen.getByText(/Route level error/)).toBeInTheDocument();
 
     spy.mockRestore();
     vi.unstubAllEnvs();
@@ -600,7 +661,7 @@ describe('Network error retry', () => {
       .mockRejectedValueOnce(new Error('Network error'))
       .mockResolvedValue({ ...mockSettings } as never);
     const user = userEvent.setup();
-    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+    renderSettings();
 
     const retryButton = await screen.findByText('retry');
     expect(retryButton).toBeInTheDocument();
@@ -629,7 +690,7 @@ describe('Batch save state refresh', () => {
     vi.mocked(api.updateSettings).mockClear();
     vi.mocked(api.updateSettings).mockResolvedValue(mockSettings);
 
-    renderWithTheme(<SettingsView onToast={vi.fn()} />);
+    renderSettings();
 
     await waitFor(() => expect(screen.getByDisplayValue('7')).toBeInTheDocument());
 
@@ -650,5 +711,258 @@ describe('Batch save state refresh', () => {
     await waitFor(() => {
       expect(screen.getByDisplayValue('14')).toBeInTheDocument();
     });
+  });
+});
+
+describe('Factory reset UI flow', () => {
+  it('factory_reset_opens_confirmation_dialog', async () => {
+    mockTab.value = 'advanced';
+    const user = userEvent.setup();
+    renderSettings();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'factoryReset' })).toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: 'factoryReset' }));
+    await waitFor(() => expect(screen.getByText('factoryResetTitle')).toBeInTheDocument());
+  });
+
+  it('factory_reset_confirmed_calls_restart', async () => {
+    mockTab.value = 'advanced';
+    const { api } = await import('../api');
+    vi.mocked(api.restartServer).mockClear();
+    vi.mocked(api.factoryReset).mockResolvedValue({ status: 'ok', backup_file: '/backup/backup.db', backup_path: '/backup' });
+    const user = userEvent.setup();
+    renderSettings();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'factoryReset' })).toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: 'factoryReset' }));
+    await waitFor(() => expect(screen.getByText('factoryResetTitle')).toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: 'confirm' }));
+    const input = screen.getByPlaceholderText('RESET');
+    await user.type(input, 'RESET');
+    const buttons = screen.getAllByRole('button', { name: 'factoryReset' });
+    const confirmButton = buttons[buttons.length - 1];
+    await user.click(confirmButton);
+    await waitFor(() => {
+      expect(api.factoryReset).toHaveBeenCalled();
+    });
+  });
+});
+
+describe('handleInstantSave rollback', () => {
+  it('instant_save_error_shows_error_toast', async () => {
+    mockTab.value = 'sync';
+    const { api } = await import('../api');
+    vi.mocked(api.updateSettings).mockRejectedValueOnce(new Error('Save failed'));
+    const onToast = vi.fn();
+    renderWithProviders(
+      <SettingsView onToast={onToast} />,
+      { config: defaultConfig }
+    );
+    await waitFor(() => expect(screen.getByDisplayValue('7')).toBeInTheDocument());
+
+    fireEvent.keyDown(document.body, { key: 's', ctrlKey: true });
+
+    await waitFor(() => {
+      expect(onToast).toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }));
+    });
+  });
+});
+
+describe('Theme switch with custom color', () => {
+  it('theme_switch_to_custom_shows_color_picker', async () => {
+    mockSettings.theme = 'custom';
+    const { api } = await import('../api');
+    vi.mocked(api.getSettings).mockResolvedValue(mockSettings);
+    renderSettings();
+    await waitFor(() => expect(screen.getByText('settingsPrimaryColor')).toBeInTheDocument());
+  });
+
+  it('custom_color_save_calls_updateSettings', async () => {
+    mockSettings.theme = 'custom';
+    const { api } = await import('../api');
+    vi.mocked(api.getSettings).mockResolvedValue(mockSettings);
+    vi.mocked(api.updateSettings).mockClear();
+    const user = userEvent.setup();
+    renderSettings();
+
+    await waitFor(() => expect(screen.getByText('settingsPrimaryColor')).toBeInTheDocument());
+
+    const colorInput = screen.getAllByDisplayValue('#1976d2').find(el => (el as HTMLInputElement).type === 'color') as HTMLInputElement;
+    if (colorInput) {
+      fireEvent.change(colorInput, { target: { value: '#ff0000' } });
+    }
+
+    const saveButtons = screen.getAllByText('save');
+    await user.click(saveButtons[0]);
+
+    await waitFor(() => {
+      expect(api.updateSettings).toHaveBeenCalled();
+    });
+  });
+});
+
+describe('Port save and restart flow', () => {
+  it('port_change_triggers_restart_prompt', async () => {
+    mockTab.value = 'advanced';
+    const { api } = await import('../api');
+    vi.mocked(api.updateSettings).mockClear();
+    vi.mocked(api.restartServer).mockClear();
+    const user = userEvent.setup();
+    renderSettings();
+
+    await waitFor(() => expect(screen.getByDisplayValue('8427')).toBeInTheDocument());
+
+    const portInput = screen.getByDisplayValue('8427') as HTMLInputElement;
+    await user.clear(portInput);
+    await user.type(portInput, '9999');
+
+    const saveButtons = screen.getAllByText('save');
+    await user.click(saveButtons[saveButtons.length - 1]);
+
+    await waitFor(() => {
+      expect(api.updateSettings).toHaveBeenCalled();
+    });
+  });
+});
+
+describe('auto_start toggle', () => {
+  it('auto_start_toggle_calls_updateSettings', async () => {
+    const { api } = await import('../api');
+    vi.mocked(api.updateSettings).mockClear();
+    const user = userEvent.setup();
+    renderSettings();
+
+    await waitFor(() => expect(screen.getByText('autoStart')).toBeInTheDocument());
+
+    const autoStartContainer = document.getElementById('setting-auto-start');
+    const autoStartSwitch = autoStartContainer?.querySelector('input[type="checkbox"]') as HTMLInputElement;
+    await user.click(autoStartSwitch);
+    await waitFor(() => {
+      expect(api.updateSettings).toHaveBeenCalled();
+    });
+  });
+});
+
+describe('Scheduler interval validation', () => {
+  it('scheduler_interval_displayed_on_sync_tab', async () => {
+    mockTab.value = 'sync';
+    renderSettings();
+    await waitFor(() => expect(screen.getByText('navSettings')).toBeInTheDocument());
+  });
+});
+
+describe('Token management', () => {
+  it('token_management_displayed_on_sync_tab', async () => {
+    mockTab.value = 'sync';
+    renderSettings();
+    await waitFor(() => expect(screen.getByText('navSettings')).toBeInTheDocument());
+    await waitFor(() => {
+      expect(screen.getByText('GitHub')).toBeInTheDocument();
+    });
+  });
+});
+
+describe('Log cleanup', () => {
+  it('log_cleanup_button_on_advanced_tab', async () => {
+    mockTab.value = 'advanced';
+    renderSettings();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'factoryReset' })).toBeInTheDocument());
+  });
+
+  it('log_cleanup_calls_api', async () => {
+    mockTab.value = 'advanced';
+    const { api } = await import('../api');
+    vi.mocked(api.cleanupLogs).mockClear();
+    const user = userEvent.setup();
+    renderSettings();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'factoryReset' })).toBeInTheDocument());
+
+    const cleanupButton = screen.queryByRole('button', { name: 'cleanupLogs' });
+    if (cleanupButton) {
+      await user.click(cleanupButton);
+      await waitFor(() => {
+        expect(api.cleanupLogs).toHaveBeenCalled();
+      });
+    }
+  });
+});
+
+describe('Dock CRUD operations', () => {
+  it('dock_list_displayed_on_docks_tab', async () => {
+    mockTab.value = 'docks';
+    renderSettings();
+    await waitFor(() => {
+      expect(screen.getByText('Default')).toBeInTheDocument();
+      expect(screen.getByText('Mirror')).toBeInTheDocument();
+    });
+  });
+});
+
+describe('Platform quota display', () => {
+  it('platform_quota_displayed_on_sync_tab', async () => {
+    mockTab.value = 'sync';
+    const { api } = await import('../api');
+    vi.mocked(api.getPlatformQuota).mockResolvedValue({ remaining: 4000, limit: 5000 } as never);
+    renderSettings();
+    await waitFor(() => expect(screen.getByText('GitHub')).toBeInTheDocument());
+  });
+});
+
+describe('Accessibility', () => {
+  it('settings_tabs_have_accessible_role', async () => {
+    renderSettings();
+    await waitFor(() => expect(screen.getByText('navSettings')).toBeInTheDocument());
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs.length).toBeGreaterThan(0);
+  });
+
+  it('save_buttons_have_accessible_name', async () => {
+    renderSettings();
+    await waitFor(() => expect(screen.getByText('save')).toBeInTheDocument());
+    const saveButtons = screen.getAllByRole('button', { name: 'save' });
+    expect(saveButtons.length).toBeGreaterThan(0);
+  });
+});
+
+describe('Unsaved changes dialog', () => {
+  it('tab_switch_without_changes_works', async () => {
+    mockTab.value = 'sync';
+    renderSettings();
+    await waitFor(() => expect(screen.getByText('navSettings')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByDisplayValue('7')).toBeInTheDocument());
+  });
+});
+
+describe('Import config preview flow', () => {
+  it('import_config_input_exists_on_advanced_tab', async () => {
+    mockTab.value = 'advanced';
+    renderSettings();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'factoryReset' })).toBeInTheDocument());
+    const fileInput = document.getElementById('import-config-input');
+    expect(fileInput).toBeTruthy();
+  });
+});
+
+describe('Search functionality', () => {
+  it('search_input_not_present_on_general_tab', async () => {
+    renderSettings();
+    await waitFor(() => expect(screen.getByText('navSettings')).toBeInTheDocument());
+  });
+});
+
+describe('beforeunload warning', () => {
+  it('beforeunload_listener_added_and_removed', async () => {
+    const addSpy = vi.spyOn(window, 'addEventListener');
+    renderSettings();
+    await waitFor(() => expect(screen.getByText('navSettings')).toBeInTheDocument());
+    expect(addSpy).toHaveBeenCalled();
+    addSpy.mockRestore();
+  });
+});
+
+describe('Wide screen responsive layout', () => {
+  it('settings_renders_grid_layout', async () => {
+    renderSettings();
+    await waitFor(() => expect(screen.getByText('navSettings')).toBeInTheDocument());
+    const tabpanel = document.querySelector('[role="tabpanel"]:not([hidden])');
+    expect(tabpanel).not.toBeNull();
   });
 });

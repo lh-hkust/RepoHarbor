@@ -75,7 +75,10 @@ export const api = {
   dockEditPreview: (id: string, root_path?: string, naming_strategy?: string) =>
     req<DockEditPreview>(`/docks/${id}/edit-preview`, { method: 'POST', body: JSON.stringify({ root_path, naming_strategy }) }),
   deleteDock: (id: string, deleteFiles?: boolean) =>
-    req(`/docks/${id}${deleteFiles ? '?delete_files=true' : ''}`, { method: 'DELETE' }),
+    req(`/docks/${id}${deleteFiles ? '?delete_files=true' : ''}`, {
+      method: 'DELETE',
+      headers: deleteFiles ? { 'X-Confirm-Delete': 'true' } : undefined,
+    }),
   dockDeletionPreview: (id: string) =>
     req<DockDeletionPreview>(`/docks/${id}/deletion-preview`),
   getDockOverlaps: (id: string) =>
@@ -98,7 +101,7 @@ export const api = {
     req<GitRepository>('/repositories', { method: 'POST', body: JSON.stringify({ url }) }),
   getRepository: (id: string) => req<RepositoryDetail>(`/repositories/${id}`),
   deleteRepository: (id: string, deleteFiles?: boolean) =>
-    req<{ status: string }>(`/repositories/${id}?${deleteFiles ? 'delete_files=true' : ''}`, { method: 'DELETE' }),
+    req<{ status: string }>(`/repositories/${id}${deleteFiles ? '?delete_files=true' : ''}`, { method: 'DELETE' }),
   getDeletePreview: (repoId: string) =>
     req<DeletePreview>(`/repositories/${repoId}/delete-preview`),
   listBranches: (repoId: string) =>

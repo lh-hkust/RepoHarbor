@@ -56,8 +56,18 @@ pub fn resolve_tick_secs(settings: &repoharbor_core::models::Settings) -> u64 {
 async fn cleanup_tasks(state: &AppState, wait_for_running: bool) {
     if wait_for_running {
         let task_mgr = state.task_manager.clone();
-        let result = tokio::time::timeout(Duration::from_secs(30), async {
+        let timeout_secs = 60;
+        let result = tokio::time::timeout(Duration::from_secs(timeout_secs), async {
+            let mut warned = false;
             while task_mgr.running_count().await > 0 {
+                if !warned {
+                    let running = task_mgr.running_count().await;
+                    tracing::info!(
+                        running = running,
+                        "cleanup_tasks: waiting for running tasks to finish"
+                    );
+                    warned = true;
+                }
                 tokio::time::sleep(Duration::from_millis(500)).await;
             }
         })
@@ -66,7 +76,8 @@ async fn cleanup_tasks(state: &AppState, wait_for_running: bool) {
             let running = state.task_manager.running_count().await;
             tracing::warn!(
                 running = running,
-                "cleanup_tasks: timed out waiting for running tasks after 30s"
+                timeout_secs = timeout_secs,
+                "cleanup_tasks: timed out waiting for running tasks, proceeding with shutdown"
             );
         }
     }
@@ -93,11 +104,26 @@ async fn wait_for_unix_signal(shutdown_flag: Arc<AtomicBool>) {
 
 #[cfg(all(target_os = "windows", not(feature = "headless")))]
 fn check_single_instance() -> bool {
-    use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
+    use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HANDLE};
     use windows_sys::Win32::System::Threading::CreateMutexW;
 
     fn wide_str(s: &str) -> Vec<u16> {
         s.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    struct MutexGuard(HANDLE);
+
+    unsafe impl Send for MutexGuard {}
+    unsafe impl Sync for MutexGuard {}
+
+    impl Drop for MutexGuard {
+        fn drop(&mut self) {
+            if !self.0.is_null() {
+                unsafe {
+                    CloseHandle(self.0);
+                }
+            }
+        }
     }
 
     let name = wide_str("Global\\RepoHarbor-SingleInstance");
@@ -108,11 +134,14 @@ fn check_single_instance() -> bool {
             return true;
         }
         if GetLastError() == ERROR_ALREADY_EXISTS {
+            CloseHandle(handle);
             return false;
         }
-        // The mutex handle is intentionally held for the lifetime of the process
-        // to prevent other instances from starting. It is automatically released
-        // by the OS when the process exits.
+        // Safety: handle is valid (non-null, not ERROR_ALREADY_EXISTS).
+        // We intentionally hold the mutex for the process lifetime via static
+        // to prevent concurrent instances. The OS releases it on process exit.
+        static SINGLE_INSTANCE: std::sync::OnceLock<MutexGuard> = std::sync::OnceLock::new();
+        let _ = SINGLE_INSTANCE.set(MutexGuard(handle));
     }
     true
 }
