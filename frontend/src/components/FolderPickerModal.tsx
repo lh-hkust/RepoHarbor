@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   Dialog,
   DialogTitle,
@@ -18,6 +18,7 @@ import {
   Select,
   MenuItem,
   FormControl,
+  CircularProgress,
 } from '@mui/material';
 import ArrowUpwardOutlined from '@mui/icons-material/ArrowUpwardOutlined';
 import { useConfig } from '../context/ConfigContext';
@@ -25,19 +26,58 @@ import { api } from '../api';
 import type { DirEntry } from '../domain';
 import { logger } from '../utils/logger';
 
-function getDefaultBrowsePath(): string {
-  return navigator.platform.startsWith('Win') ? 'C:\\' : '~';
+interface DriveInfo {
+  drive: string;
+  label: string;
+  available_bytes: number;
 }
 
-export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: string) => void; onClose: () => void }) {
+function getPlatform(): string {
+  const nav = navigator as Navigator & { userAgentData?: { platform: string } };
+  return nav.userAgentData?.platform || navigator.platform || '';
+}
+
+function isWindowsPlatform(): boolean {
+  return getPlatform().toLowerCase().includes('win');
+}
+
+function getPathSeparator(): string {
+  return isWindowsPlatform() ? '\\' : '/';
+}
+
+function getDefaultBrowsePath(): string {
+  return isWindowsPlatform() ? 'C:\\' : '/';
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes === 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  const i = Math.floor(Math.log(bytes) / Math.log(1024));
+  return `${(bytes / Math.pow(1024, i)).toFixed(1)} ${units[i]}`;
+}
+
+export function FolderPickerModal({
+  onSelect,
+  onClose,
+  allowAny = true,
+}: {
+  onSelect: (path: string) => void;
+  onClose: () => void;
+  allowAny?: boolean;
+}) {
   const { t } = useConfig();
   const [path, setPath] = useState(getDefaultBrowsePath());
   const [entries, setEntries] = useState<DirEntry[]>([]);
   const [notExist, setNotExist] = useState(false);
   const [driveNotExist, setDriveNotExist] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [drives, setDrives] = useState<DriveInfo[]>([]);
+  const [drivesError, setDrivesError] = useState(false);
+  const [drivesLoading, setDrivesLoading] = useState(false);
+  const [showManualInput, setShowManualInput] = useState(false);
+  const nativePickerAttempted = useRef(false);
 
-  const isWindows = typeof navigator !== 'undefined' && navigator.platform.toLowerCase().includes('win');
+  const isWindows = isWindowsPlatform();
 
   const normalizePath = (p: string): string => {
     const isWin = /^[A-Za-z]:[\\/]/.test(p);
@@ -62,7 +102,7 @@ export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: stri
     const winMatch = p.match(/^([A-Za-z]:[\\/])/);
     const root = winMatch ? winMatch[1] : '/';
     try {
-      await api.systemBrowse(root);
+      await api.systemBrowse(root, allowAny);
       return true;
     } catch (e) {
       logger.warn('folder picker: drive existence check failed:', e);
@@ -73,7 +113,7 @@ export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: stri
   const loadDir = async (p: string) => {
     const normalized = normalizePath(p);
     try {
-      const e = await api.systemBrowse(normalized);
+      const e = await api.systemBrowse(normalized, allowAny);
       setEntries(e.filter((x) => x.is_dir));
       const canonical = await canonicalizePath(normalized);
       setPath(canonical);
@@ -88,7 +128,56 @@ export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: stri
     }
   };
 
-  useEffect(() => { loadDir(path); }, []);
+  const loadDrives = async () => {
+    setDrivesLoading(true);
+    setDrivesError(false);
+    try {
+      const result = await api.listDrives();
+      setDrives(result);
+    } catch (e) {
+      logger.warn('folder picker: failed to load drives:', e);
+      setDrivesError(true);
+      setShowManualInput(true);
+    }
+    setDrivesLoading(false);
+  };
+
+  const tryNativePicker = async (): Promise<boolean> => {
+    if (nativePickerAttempted.current) return false;
+    nativePickerAttempted.current = true;
+    try {
+      const w = window as Window & {
+        showDirectoryPicker?: () => Promise<{ name?: string }>;
+      };
+      if (typeof w.showDirectoryPicker === 'function') {
+        const handle = await w.showDirectoryPicker();
+        const selectedPath = handle?.name || '';
+        if (selectedPath) {
+          const sep = getPathSeparator();
+          const fullPath = isWindows ? `${selectedPath}${sep}` : `${sep}${selectedPath}`;
+          onSelect(fullPath);
+          onClose();
+          return true;
+        }
+      }
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') {
+        nativePickerAttempted.current = false;
+        return true;
+      }
+      logger.warn('folder picker: native picker failed, falling back to modal:', e);
+    }
+    return false;
+  };
+
+  useEffect(() => {
+    loadDrives();
+    tryNativePicker().then((used) => {
+      if (!used) {
+        loadDir(path);
+      }
+    });
+  }, []);
 
   const getPathSegments = (p: string): { label: string; path: string }[] => {
     const isWin = /^[A-Za-z]:[\\/]/.test(p);
@@ -153,7 +242,7 @@ export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: stri
   const handleSelect = async () => {
     const normalized = normalizePath(path);
     try {
-      await api.systemBrowse(normalized);
+      await api.systemBrowse(normalized, allowAny);
       const canonical = await canonicalizePath(normalized);
       onSelect(canonical);
       onClose();
@@ -168,27 +257,44 @@ export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: stri
 
   const segments = getPathSegments(path);
   const parentPath = getParentPath(path);
-  const driveLetters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
-  const currentDrive = /^[A-Za-z]:/.test(path) ? path.charAt(0).toUpperCase() : 'C';
+  const currentDrive = (() => {
+    if (!isWindows || drives.length === 0) return '';
+    const match = path.match(/^([A-Za-z]:[\\/])/);
+    if (match) return match[1];
+    return drives[0]?.drive || 'C:\\';
+  })();
 
   return (
     <Dialog open={true} onClose={onClose} maxWidth="md" fullWidth>
       <DialogTitle>{t('selectFolder')}</DialogTitle>
       <DialogContent>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-          {isWindows && (
-            <FormControl size="small" sx={{ minWidth: 70 }}>
+          {isWindows && drives.length > 0 && (
+            <FormControl size="small" sx={{ minWidth: 120 }}>
               <Select
                 value={currentDrive}
-                onChange={e => { const letter = e.target.value as string; loadDir(letter + ':\\'); }}
+                onChange={e => { const drive = e.target.value as string; loadDir(drive); }}
                 aria-label={t('selectDrive')}
+                renderValue={(value) => {
+                  const d = drives.find(dr => dr.drive === value || dr.drive.startsWith(value.charAt(0)));
+                  if (d) {
+                    return `${d.drive} (${formatBytes(d.available_bytes)})`;
+                  }
+                  return value;
+                }}
               >
-                {driveLetters.map(letter => (
-                  <MenuItem key={letter} value={letter}>{letter}:</MenuItem>
+                {drives.map(d => (
+                  <MenuItem key={d.drive} value={d.drive}>
+                    <ListItemText
+                      primary={d.drive}
+                      secondary={d.label ? `${d.label} - ${t('driveAvailableSpace')}: ${formatBytes(d.available_bytes)}` : `${t('driveAvailableSpace')}: ${formatBytes(d.available_bytes)}`}
+                    />
+                  </MenuItem>
                 ))}
               </Select>
             </FormControl>
           )}
+          {isWindows && drivesLoading && <CircularProgress size={20} />}
           <IconButton
             size="small"
             disabled={parentPath === null}
@@ -217,7 +323,13 @@ export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: stri
           value={path}
           onChange={e => { setPath(e.target.value); setNotExist(false); setDriveNotExist(false); }}
           onKeyDown={e => { if (e.key === 'Enter') loadDir(path); }}
+          placeholder={showManualInput ? t('manualInputPlaceholder') : ''}
         />
+        {drivesError && (
+          <Box sx={{ mt: 1, p: 1, bgcolor: 'custom.surface2', borderRadius: 1 }}>
+            <Typography variant="body2" color="text.secondary">{t('drivesLoadError')}</Typography>
+          </Box>
+        )}
         {driveNotExist && (
           <Box sx={{ mt: 1, p: 1, bgcolor: 'custom.surface2', borderRadius: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
             <Typography variant="body2" color="text.secondary">{t('driveNotExist')}</Typography>

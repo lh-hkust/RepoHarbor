@@ -60,11 +60,15 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         .route("/api/roots/:id", delete(roots::delete_root))
         .route(
             "/api/groups",
-            post(groups::create_group).delete(groups::delete_group).layer(small),
+            post(groups::create_group)
+                .delete(groups::delete_group)
+                .layer(small),
         )
         .route(
             "/api/settings",
-            get(settings::get_settings).put(settings::update_settings).layer(medium),
+            get(settings::get_settings)
+                .put(settings::update_settings)
+                .layer(medium),
         )
         .route(
             "/api/settings/restart",
@@ -83,8 +87,15 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         .route("/api/fs/mkdir", post(filesystem::mkdir).layer(small))
         .route("/api/fs/canonical", get(filesystem::canonical))
         .route("/api/fs/system-browse", get(filesystem::system_browse))
-        .route("/api/fs/system-validate", post(filesystem::system_validate).layer(small))
-        .route("/api/fs/system-mkdir", post(filesystem::system_mkdir).layer(small))
+        .route("/api/fs/drives", get(filesystem::list_drives))
+        .route(
+            "/api/fs/system-validate",
+            post(filesystem::system_validate).layer(small),
+        )
+        .route(
+            "/api/fs/system-mkdir",
+            post(filesystem::system_mkdir).layer(small),
+        )
         .route(
             "/api/fs/system-canonical",
             get(filesystem::system_canonical),
@@ -105,12 +116,18 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         .route("/api/sync/preview", post(sync::preview).layer(medium))
         .route("/api/sync/execute", post(sync::execute).layer(medium))
         .route("/api/releases/list", get(releases::list_releases))
-        .route("/api/releases/sync", post(releases::sync_releases).layer(medium))
+        .route(
+            "/api/releases/sync",
+            post(releases::sync_releases).layer(medium),
+        )
         .route(
             "/api/releases/preview",
             post(releases::preview_release_sync).layer(medium),
         )
-        .route("/api/releases/classify", post(releases::classify).layer(small))
+        .route(
+            "/api/releases/classify",
+            post(releases::classify).layer(small),
+        )
         .route(
             "/api/docks",
             get(docks::list_docks).post(docks::create_dock).layer(small),
@@ -132,7 +149,10 @@ pub fn create_router(state: Arc<AppState>) -> Router {
             "/api/docks/:id/edit-preview",
             post(docks::dock_edit_preview).layer(small),
         )
-        .route("/api/docks/:id/repositories", post(docks::add_repo_to_dock).layer(small))
+        .route(
+            "/api/docks/:id/repositories",
+            post(docks::add_repo_to_dock).layer(small),
+        )
         .route(
             "/api/docks/:id/repositories/:repo_id",
             delete(docks::remove_repo_from_dock),
@@ -156,7 +176,10 @@ pub fn create_router(state: Arc<AppState>) -> Router {
             get(repositories::list_branches),
         )
         .route("/api/sync-tasks", get(tasks::list_tasks))
-        .route("/api/tasks/:id/cancel", post(task_events::cancel_task).layer(small))
+        .route(
+            "/api/tasks/:id/cancel",
+            post(task_events::cancel_task).layer(small),
+        )
         .route("/api/tasks/:id/events", get(task_events::task_events))
         .route("/api/tasks/:id/status", get(task_events::get_task_status))
         .route("/api/events/stream", get(events::event_stream))
@@ -177,7 +200,10 @@ pub fn create_router(state: Arc<AppState>) -> Router {
             "/api/sync-items/:id/deletion-preview",
             get(items::item_deletion_preview),
         )
-        .route("/api/sync-items/:id/move", post(items::move_item).layer(small))
+        .route(
+            "/api/sync-items/:id/move",
+            post(items::move_item).layer(small),
+        )
         .route(
             "/api/sync-items/:id/config-preview",
             post(items::config_preview).layer(small),
@@ -191,7 +217,10 @@ pub fn create_router(state: Arc<AppState>) -> Router {
             "/api/stats/storage-overview",
             get(stats::get_storage_overview),
         )
-        .route("/api/stats/storage-snapshot", post(stats::trigger_snapshot).layer(small))
+        .route(
+            "/api/stats/storage-snapshot",
+            post(stats::trigger_snapshot).layer(small),
+        )
         .route("/api/stats/storage-trend", get(stats::get_storage_trend))
         .route(
             "/api/stats/storage-by-platform",
@@ -202,7 +231,10 @@ pub fn create_router(state: Arc<AppState>) -> Router {
             get(stats::get_storage_top_repos),
         )
         .route("/api/scheduler/status", get(scheduler::get_status))
-        .route("/api/scheduler/toggle", post(scheduler::toggle).layer(small))
+        .route(
+            "/api/scheduler/toggle",
+            post(scheduler::toggle).layer(small),
+        )
         .route("/api/platforms", get(platforms::list_platforms))
         .route(
             "/api/platforms/:platform/enabled",
