@@ -12,6 +12,33 @@ curl -X POST http://localhost:8427/api/sync-items \
   -d '{"repo_id": "...", "dock_id": "...", "item_type": "release"}'
 ```
 
+## 配置同步超时
+
+每个 Release 同步项可以单独指定 HTTP 超时时间（秒），用于 Release 制品下载。对于制品体积较大、下载时间可能超过默认超时的仓库，此功能非常有用。
+
+- **默认超时：** 600 秒（10 分钟）
+- **字段：** `sync_timeout_seconds`（可选，可为空）
+- **界面：** 在创建或编辑 Release 同步项时，输入超时时间（分钟）。留空使用默认值。
+
+通过 API 设置：
+
+```bash
+# 创建时设置 30 分钟超时
+curl -X POST http://localhost:8427/api/sync-items \
+  -H "Content-Type: application/json" \
+  -d '{"repo_id": "...", "dock_id": "...", "item_type": "release", "sync_timeout_seconds": 1800}'
+
+# 更新已有同步项的超时
+curl -X PATCH http://localhost:8427/api/sync-items/:id \
+  -H "Content-Type: application/json" \
+  -d '{"sync_timeout_seconds": 3600}'
+
+# 重置为默认值（null = 使用 600 秒默认值）
+curl -X PATCH http://localhost:8427/api/sync-items/:id \
+  -H "Content-Type: application/json" \
+  -d '{"sync_timeout_seconds": null}'
+```
+
 ## 配置制品过滤
 
 通过 API 更新 `release_filter`，支持：
