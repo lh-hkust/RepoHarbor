@@ -260,8 +260,6 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
       setRepositories(repos);
       if (repos.length > 0 && !selectedRepoRef.current && !hasInitiallySelectedRepo.current) {
         hasInitiallySelectedRepo.current = true;
-        setSelectedRepo(repos[0].id);
-        await refreshSyncItems(repos[0].id);
       }
     } catch (e) {
       logger.error('config: failed to refresh repositories:', e);

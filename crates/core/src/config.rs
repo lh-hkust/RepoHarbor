@@ -315,9 +315,9 @@ pub async fn validate_webhook_url(url: &str) -> Result<(), ConfigError> {
         )));
     }
 
-    let second_resolved = tokio::net::lookup_host(&addr_str)
-        .await
-        .map_err(|e| ConfigError::Ssrf(format!("DNS rebinding check failed for {}: {}", host, e)))?;
+    let second_resolved = tokio::net::lookup_host(&addr_str).await.map_err(|e| {
+        ConfigError::Ssrf(format!("DNS rebinding check failed for {}: {}", host, e))
+    })?;
     for socket_addr in second_resolved {
         let ip = socket_addr.ip().to_canonical();
         if is_blocked_ip(&ip) {
@@ -745,9 +745,9 @@ fn validate_webhook_url_sync(url: &str) -> Result<(), ConfigError> {
     let port = parsed.port_or_known_default().unwrap_or(80);
     let addr_str = format!("{}:{}", host_trimmed, port);
     use std::net::ToSocketAddrs;
-    let resolved = addr_str.to_socket_addrs().map_err(|e| {
-        ConfigError::Ssrf(format!("DNS resolution failed for {}: {}", host, e))
-    })?;
+    let resolved = addr_str
+        .to_socket_addrs()
+        .map_err(|e| ConfigError::Ssrf(format!("DNS resolution failed for {}: {}", host, e)))?;
 
     for socket_addr in resolved {
         let ip = socket_addr.ip().to_canonical();
@@ -1812,9 +1812,18 @@ destinations = []
         use crate::utils::redact_credentials;
         let url = "https://user:secret@example.com/webhook";
         let redacted = redact_credentials(url);
-        assert!(!redacted.contains("user:secret"), "credentials should be redacted from webhook URL");
-        assert!(redacted.contains("***@"), "redacted URL should contain ***@ placeholder");
-        assert!(redacted.contains("example.com/webhook"), "non-credential part should be preserved");
+        assert!(
+            !redacted.contains("user:secret"),
+            "credentials should be redacted from webhook URL"
+        );
+        assert!(
+            redacted.contains("***@"),
+            "redacted URL should contain ***@ placeholder"
+        );
+        assert!(
+            redacted.contains("example.com/webhook"),
+            "non-credential part should be preserved"
+        );
     }
 
     #[test]
@@ -1822,8 +1831,14 @@ destinations = []
         use crate::utils::redact_credentials;
         let url = "https://api-key:sk-secret@openai.com/v1/chat";
         let redacted = redact_credentials(url);
-        assert!(!redacted.contains("sk-secret"), "API key should be redacted");
-        assert!(redacted.contains("***@"), "redacted URL should contain ***@ placeholder");
+        assert!(
+            !redacted.contains("sk-secret"),
+            "API key should be redacted"
+        );
+        assert!(
+            redacted.contains("***@"),
+            "redacted URL should contain ***@ placeholder"
+        );
     }
 
     #[test]
@@ -1834,6 +1849,10 @@ destinations = []
         assert_eq!(redacted, url, "URL without credentials should be unchanged");
 
         let plain = "/data/repos/mirror";
-        assert_eq!(redact_credentials(plain), plain, "plain path should be unchanged");
+        assert_eq!(
+            redact_credentials(plain),
+            plain,
+            "plain path should be unchanged"
+        );
     }
 }
