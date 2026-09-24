@@ -125,8 +125,9 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
             onToast({ message: `${t('syncFailed')}: ${status.state}`, type: 'error' });
           }
         }
-      } catch (e: any) {
-        if (e.message?.includes('404') || e.status === 404) {
+      } catch (e: unknown) {
+        const msg = e instanceof Error ? e.message : String(e);
+        if (msg.includes('404')) {
           clearInterval(interval);
           pollIntervalRef.current.delete(itemId);
           releasePollSlot();
@@ -515,7 +516,7 @@ selectedRepoIds={[]}
                   <Typography variant="h4">{selectedRepoObj.repo}</Typography>
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                     <InteractiveUrl url={selectedRepoObj.url} />
-                    <IconButton size="small" onClick={() => handleCopyUrl(selectedRepoObj.url)} aria-label="Copy URL">
+                    <IconButton size="small" onClick={() => handleCopyUrl(selectedRepoObj.url)} aria-label={t('copyUrl')}>
                       <ContentCopyIcon fontSize="small" />
                     </IconButton>
                   </Box>
@@ -541,7 +542,7 @@ selectedRepoIds={[]}
                       <Typography variant="body2" color="text.secondary">{t('repoFieldUrl')}</Typography>
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                         <InteractiveUrl url={selectedRepoObj.url} />
-                        <IconButton size="small" onClick={() => handleCopyUrl(selectedRepoObj.url)} aria-label="Copy URL">
+                        <IconButton size="small" onClick={() => handleCopyUrl(selectedRepoObj.url)} aria-label={t('copyUrl')}>
                           <ContentCopyIcon fontSize="small" />
                         </IconButton>
                       </Box>

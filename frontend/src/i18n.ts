@@ -442,6 +442,10 @@ export const translations = {
     errorDetails: 'Error Details',
     snapshotExpired: 'Config Expired',
     copy: 'Copy',
+    copyUrl: 'Copy URL',
+    tableFile: 'File',
+    tableOs: 'OS',
+    tableArch: 'Arch',
 
     // Config preview
     configPreviewTitle: 'Configuration Change Preview',
@@ -1705,6 +1709,10 @@ export const translations = {
     errorDetails: '错误详情',
     snapshotExpired: '配置已过期',
     copy: '复制',
+    copyUrl: '复制地址',
+    tableFile: '文件',
+    tableOs: '系统',
+    tableArch: '架构',
 
     // 配置变更预览
     configPreviewTitle: '配置变更预览',
