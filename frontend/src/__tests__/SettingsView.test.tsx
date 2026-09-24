@@ -78,7 +78,7 @@ vi.mock('../api', () => ({
     listDocks: vi.fn().mockResolvedValue(mockDocks),
     createDock: vi.fn().mockResolvedValue({ id: 'dock3', name: 'NewDock', root_path: '/repos/new', naming_strategy: '{owner}/{repo}/{type}', scheduler_enabled: false, created_at: '', total_size: 0, default_proxy: null, default_sync_frequency: null }),
     deleteDock: vi.fn().mockResolvedValue({ status: 'ok' }),
-    factoryReset: vi.fn().mockResolvedValue({ backup_path: '/backup' }),
+    factoryReset: vi.fn().mockResolvedValue({ status: 'ok', backup_file: '/backup/backup.db', backup_path: '/backup' }),
     getLogsStats: vi.fn().mockResolvedValue({ total: 100, size_bytes: 10240 }),
   },
 }));
@@ -728,7 +728,7 @@ describe('Factory reset UI flow', () => {
     mockTab.value = 'advanced';
     const { api } = await import('../api');
     vi.mocked(api.restartServer).mockClear();
-    vi.mocked(api.factoryReset).mockResolvedValue({ backup_path: '/backup' });
+    vi.mocked(api.factoryReset).mockResolvedValue({ status: 'ok', backup_file: '/backup/backup.db', backup_path: '/backup' });
     const user = userEvent.setup();
     renderSettings();
     await waitFor(() => expect(screen.getByRole('button', { name: 'factoryReset' })).toBeInTheDocument());
