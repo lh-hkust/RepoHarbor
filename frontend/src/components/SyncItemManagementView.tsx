@@ -4,7 +4,7 @@ import { Box, Typography, Autocomplete, TextField, CircularProgress, Alert, Butt
 import PauseIcon from '@mui/icons-material/Pause';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import AddOutlined from '@mui/icons-material/AddOutlined';
-import InboxOutlined from '@mui/icons-material/InboxOutlined';
+import SyncOutlined from '@mui/icons-material/SyncOutlined';
 import { useConfig } from '../context/ConfigContext';
 import { useNotifications } from '../context/NotificationContext';
 import { useSyncItemOperations } from '../hooks/useSyncItemOperations';
@@ -179,13 +179,10 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
 
       {showEmpty && (
         <EmptyState
-          icon={<InboxOutlined sx={{ fontSize: 48, color: 'text.disabled' }} />}
-          title={t('syncItemsEmptyHint')}
-          action={
-            <Button variant="contained" startIcon={<AddOutlined />} onClick={() => navigate('/repositories')}>
-              {t('addSyncItem')}
-            </Button>
-          }
+          illustration={<SyncOutlined sx={{ fontSize: 64, color: 'text.disabled' }} />}
+          title={t('emptyStateSyncItemsTitle')}
+          description={t('emptyStateSyncItemsDesc')}
+          action={<Button variant="contained" startIcon={<AddOutlined />} onClick={() => navigate('/repositories')}>{t('goToRepositories')}</Button>}
         />
       )}
 
