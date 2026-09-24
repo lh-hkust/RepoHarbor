@@ -172,11 +172,15 @@ impl ConfigRepo {
         }
 
         if !settings_to_upsert.is_empty() {
-            let keys: Vec<String> = settings_to_upsert.iter().map(|(k, _)| k.clone()).collect();
-            setting::Entity::delete_many()
-                .filter(setting::Column::Key.is_in(keys))
-                .exec(conn)
-                .await?;
+            if is_full {
+                setting::Entity::delete_many().exec(conn).await?;
+            } else {
+                let keys: Vec<String> = settings_to_upsert.iter().map(|(k, _)| k.clone()).collect();
+                setting::Entity::delete_many()
+                    .filter(setting::Column::Key.is_in(keys))
+                    .exec(conn)
+                    .await?;
+            }
 
             let active_models: Vec<setting::ActiveModel> = settings_to_upsert
                 .into_iter()
