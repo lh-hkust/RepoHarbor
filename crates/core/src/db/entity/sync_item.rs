@@ -31,6 +31,7 @@ pub struct Model {
     pub priority: i32,
     pub last_commit_date: Option<String>,
     pub latest_release_date: Option<String>,
+    pub sync_timeout_seconds: Option<i64>,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

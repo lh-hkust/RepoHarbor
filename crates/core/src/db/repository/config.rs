@@ -113,6 +113,7 @@ impl ConfigRepo {
                     priority: Set(0),
                     last_commit_date: Set(None),
                     latest_release_date: Set(None),
+                    sync_timeout_seconds: Set(None),
                 };
                 sync_item::Entity::insert(active).exec(conn).await?;
 
@@ -773,6 +774,7 @@ mod tests {
             priority: Set(0),
             last_commit_date: Set(None),
             latest_release_date: Set(None),
+            sync_timeout_seconds: Set(None),
         };
         sync_item::Entity::insert(active).exec(db).await.unwrap();
     }
@@ -1554,6 +1556,7 @@ mod tests {
             priority: Set(0),
             last_commit_date: Set(None),
             latest_release_date: Set(None),
+            sync_timeout_seconds: Set(None),
         };
         sync_item::Entity::insert(active).exec(&db).await.unwrap();
 
@@ -1714,6 +1717,7 @@ mod tests {
             priority: Set(0),
             last_commit_date: Set(None),
             latest_release_date: Set(None),
+            sync_timeout_seconds: Set(None),
         };
         sync_item::Entity::insert(active).exec(&db).await.unwrap();
 

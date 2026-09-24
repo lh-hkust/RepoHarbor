@@ -28,8 +28,9 @@ impl GitPlatform for GitHubPlatform {
         proxy: Option<&str>,
         token: Option<&str>,
         quota_tracker: &QuotaTracker,
+        timeout_seconds: Option<i64>,
     ) -> Result<Vec<Release>, SyncError> {
-        let client = build_client(proxy)?;
+        let client = build_client(proxy, timeout_seconds)?;
         let url = format!(
             "https://api.github.com/repos/{}/{}/releases?per_page=100",
             url_encode(owner),
@@ -121,8 +122,9 @@ impl GitPlatform for GitHubPlatform {
         proxy: Option<&str>,
         token: Option<&str>,
         quota_tracker: &QuotaTracker,
+        timeout_seconds: Option<i64>,
     ) -> Result<RepoInfo, SyncError> {
-        let client = build_client(proxy)?;
+        let client = build_client(proxy, timeout_seconds)?;
         let url = format!(
             "https://api.github.com/repos/{}/{}",
             url_encode(owner),
@@ -219,7 +221,7 @@ impl GitPlatform for GitHubPlatform {
         token: Option<&str>,
         quota_tracker: &QuotaTracker,
     ) -> Result<BranchInfo, SyncError> {
-        let client = build_client(proxy)?;
+        let client = build_client(proxy, None)?;
         let url = format!(
             "https://api.github.com/repos/{}/{}/branches?per_page=100",
             url_encode(owner),
@@ -344,6 +346,7 @@ impl GitPlatform for GitHubPlatform {
         dest: &Path,
         proxy: Option<&str>,
         token: Option<&str>,
+        timeout_seconds: Option<i64>,
     ) -> Result<(), SyncError> {
         let auth_headers: Option<reqwest::header::HeaderMap> = token.and_then(|t| {
             let mut headers = reqwest::header::HeaderMap::new();
@@ -355,7 +358,14 @@ impl GitPlatform for GitHubPlatform {
                 Err(_) => None,
             }
         });
-        crate::releases::download_asset_internal(url, dest, proxy, auth_headers.as_ref()).await
+        crate::releases::download_asset_internal(
+            url,
+            dest,
+            proxy,
+            auth_headers.as_ref(),
+            timeout_seconds,
+        )
+        .await
     }
 
     fn authenticate(
@@ -435,10 +445,14 @@ fn parse_reset_at_from_headers(headers: &HeaderMap) -> Option<chrono::DateTime<c
         })
 }
 
-fn build_client(proxy: Option<&str>) -> Result<reqwest::Client, SyncError> {
+fn build_client(
+    proxy: Option<&str>,
+    timeout_seconds: Option<i64>,
+) -> Result<reqwest::Client, SyncError> {
+    let timeout = std::time::Duration::from_secs(timeout_seconds.unwrap_or(600) as u64);
     let mut builder = reqwest::Client::builder()
         .connect_timeout(std::time::Duration::from_secs(30))
-        .timeout(std::time::Duration::from_secs(600));
+        .timeout(timeout);
     if let Some(p) = proxy {
         if !p.is_empty() {
             builder = builder.proxy(
@@ -495,7 +509,7 @@ mod tests {
         let qt = QuotaTracker::new();
         drop(async move {
             platform
-                .fetch_releases("owner", "repo", None, Some("tok"), &qt)
+                .fetch_releases("owner", "repo", None, Some("tok"), &qt, None)
                 .await
         });
     }
