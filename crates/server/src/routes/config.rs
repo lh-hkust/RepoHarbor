@@ -16,6 +16,8 @@ use std::sync::Arc;
 #[derive(Deserialize)]
 pub struct ImportBody {
     pub json: String,
+    #[serde(default)]
+    pub preview_token: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -33,6 +35,13 @@ pub async fn import_config(
     Query(_query): Query<ImportQuery>,
     Json(body): Json<ImportBody>,
 ) -> Result<Json<ConfigPreviewResult>, ApiError> {
+    const MAX_IMPORT_SIZE: usize = 10 * 1024 * 1024;
+    if body.json.len() > MAX_IMPORT_SIZE {
+        return Err(ApiError::BadRequest(format!(
+            "Import payload exceeds maximum size of {} bytes",
+            MAX_IMPORT_SIZE
+        )));
+    }
     let new_config = parse_config_auto(&body.json, &state.gitlab_instances).map_err(|e| {
         tracing::error!(error = %e, "config: parse error during import preview");
         match e {
@@ -50,7 +59,18 @@ pub async fn import_config(
     validate_config_settings(&new_config)?;
     let current = state.config_repo.export_config().await?;
     let preview = compute_config_diff(&current, &new_config);
-    Ok(Json(preview))
+    let token = compute_preview_token(&new_config);
+    Ok(Json(ConfigPreviewResult {
+        added_root_directories: preview.added_root_directories,
+        removed_root_directories: preview.removed_root_directories,
+        added_folder_groups: preview.added_folder_groups,
+        removed_folder_groups: preview.removed_folder_groups,
+        added_items: preview.added_items,
+        removed_items: preview.removed_items,
+        modified_items: preview.modified_items,
+        changed_settings: preview.changed_settings,
+        preview_token: token,
+    }))
 }
 
 pub async fn import_config_apply(
@@ -58,29 +78,15 @@ pub async fn import_config_apply(
     Query(query): Query<ImportQuery>,
     Json(body): Json<ImportBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let (value, is_json) = match serde_json::from_str::<serde_json::Value>(&body.json) {
-        Ok(v) => (v, true),
-        Err(_) => match toml::from_str::<toml::Value>(&body.json) {
-            Ok(tv) => (
-                serde_json::to_value(&tv).unwrap_or(serde_json::Value::Null),
-                false,
-            ),
-            Err(e) => {
-                tracing::error!(error = %e, "config: parse error during import");
-                return Err(ApiError::BadRequest(
-                    "Configuration file format is invalid".to_string(),
-                ));
-            }
-        },
-    };
-    let presence = GroupPresence::detect(&value);
-
-    let config = if is_json {
-        repoharbor_core::config::parse_config_json(&body.json, &state.gitlab_instances)
-    } else {
-        parse_config_auto(&body.json, &state.gitlab_instances)
+    const MAX_IMPORT_SIZE: usize = 10 * 1024 * 1024;
+    if body.json.len() > MAX_IMPORT_SIZE {
+        return Err(ApiError::BadRequest(format!(
+            "Import payload exceeds maximum size of {} bytes",
+            MAX_IMPORT_SIZE
+        )));
     }
-    .map_err(|e| {
+
+    let config = parse_config_auto(&body.json, &state.gitlab_instances).map_err(|e| {
         tracing::error!(error = %e, "config: parse error during import");
         match e {
             ConfigError::InvalidVersion(v) => {
@@ -94,6 +100,28 @@ pub async fn import_config_apply(
             }
         }
     })?;
+
+    let expected_token = compute_preview_token(&config);
+    match &body.preview_token {
+        Some(provided_token) if provided_token != &expected_token => {
+            return Err(ApiError::BadRequest(
+                "Preview token mismatch: the configuration has changed since preview".to_string(),
+            ));
+        }
+        None => {
+            tracing::warn!("config: apply requested without preview_token — TOCTOU protection disabled");
+        }
+        _ => {}
+    }
+
+    let value: serde_json::Value = serde_json::from_str(&body.json)
+        .or_else(|_| {
+            toml::from_str::<toml::Value>(&body.json)
+                .map(|tv| serde_json::to_value(&tv).unwrap_or(serde_json::Value::Null))
+        })
+        .unwrap_or(serde_json::Value::Null);
+    let presence = GroupPresence::detect(&value);
+
     let backup_json = serde_json::to_string_pretty(&state.config_repo.export_config().await?)
         .map_err(|e| {
             tracing::error!(error = %e, "config: failed to serialize backup");
@@ -255,6 +283,13 @@ pub async fn preview_config(
     State(state): State<Arc<AppState>>,
     Json(body): Json<ImportBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    const MAX_IMPORT_SIZE: usize = 10 * 1024 * 1024;
+    if body.json.len() > MAX_IMPORT_SIZE {
+        return Err(ApiError::BadRequest(format!(
+            "Import payload exceeds maximum size of {} bytes",
+            MAX_IMPORT_SIZE
+        )));
+    }
     let incoming = parse_config_auto(&body.json, &state.gitlab_instances).map_err(|e| {
         tracing::error!(error = %e, "config: parse error during preview");
         match e {
@@ -462,6 +497,15 @@ pub struct ConfigPreviewResult {
     pub removed_items: Vec<String>,
     pub modified_items: Vec<String>,
     pub changed_settings: HashMap<String, String>,
+    pub preview_token: String,
+}
+
+fn compute_preview_token(config: &Config) -> String {
+    use std::hash::{Hash, Hasher};
+    let json = serde_json::to_string(config).unwrap_or_default();
+    let mut hasher = std::hash::DefaultHasher::new();
+    json.hash(&mut hasher);
+    format!("{:016x}", hasher.finish())
 }
 
 fn validate_config_settings(config: &Config) -> Result<(), ApiError> {
@@ -732,5 +776,6 @@ fn compute_config_diff(current: &Config, new: &Config) -> ConfigPreviewResult {
         removed_items,
         modified_items,
         changed_settings,
+        preview_token: String::new(),
     }
 }

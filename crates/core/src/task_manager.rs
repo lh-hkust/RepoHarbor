@@ -1236,14 +1236,18 @@ impl InMemoryTaskManagerRef {
         item_id: String,
         cancel_token: CancellationToken,
     ) {
-        let result = {
-            let _permit = self.semaphore.acquire().await;
-            self.set_running_status(&task_id, &item_id).await;
-            tracing::info!(task_id = %task_id, item_id = %item_id, "task_manager: preview worker started");
-            self.execute_preview_phases(&task_id, &item_id, &cancel_token)
-                .await
-        };
+        self.set_running_status(&task_id, &item_id).await;
+        tracing::info!(task_id = %task_id, item_id = %item_id, "task_manager: preview worker started");
         let started_at = self.get_started_at(&task_id).await;
+        let max_retries = {
+            let settings = read_settings_poison_aware(&self.settings);
+            resolve_max_retries(&settings)
+        };
+        let result = self
+            .with_backoff_retry(&task_id, &cancel_token, max_retries, || {
+                self.execute_preview_phases(&task_id, &item_id, &cancel_token)
+            })
+            .await;
         let is_cancelled = cancel_token.is_cancelled();
         let finished_at = chrono::Utc::now();
         let duration = finished_at
