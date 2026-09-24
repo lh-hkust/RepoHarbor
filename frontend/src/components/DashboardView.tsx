@@ -377,7 +377,7 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.5 }}>
                           <Typography variant="caption" color="text.secondary">{t('dashboardDaysUntilFull')}:</Typography>
                           <Typography variant="caption" fontWeight={600} color={daysUntilFull < 30 ? 'error.main' : daysUntilFull < 90 ? 'warning.main' : 'text.secondary'}>
-                            {t('dashboardEstDays').replace('{{count}}', String(daysUntilFull))}
+                            {t('dashboardEstDays').replace('{count}', String(daysUntilFull))}
                           </Typography>
                           {daysUntilFull < 30 && <WarningIcon sx={{ fontSize: 14, color: 'error.main' }} />}
                         </Box>

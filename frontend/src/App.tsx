@@ -126,9 +126,7 @@ function AppInner() {
       try {
         const allItems = await api.listSyncItems({ repo_id: repoId });
         const itemsToMove = allItems.filter(item => item.dock_id !== dockId);
-        for (const item of itemsToMove) {
-          await api.moveSyncItem(item.id, dockId, false);
-        }
+        await Promise.all(itemsToMove.map(item => api.moveSyncItem(item.id, dockId, false)));
         await refresh();
         window.dispatchEvent(new CustomEvent('repoharbor-toast', {
           detail: { message: t('movedItemsToast').replace('{count}', String(itemsToMove.length)).replace('{dockName}', dockName), type: 'success' },

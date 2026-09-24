@@ -329,9 +329,9 @@ export function AddSyncItemModal({
                         <Table size="small" sx={{ width: '100%' }}>
                           <TableHead>
                             <TableRow>
-                              <TableCell>File</TableCell>
-                              <TableCell align="center">OS</TableCell>
-                              <TableCell align="center">Arch</TableCell>
+                              <TableCell>{t('tableFile')}</TableCell>
+                              <TableCell align="center">{t('tableOs')}</TableCell>
+                              <TableCell align="center">{t('tableArch')}</TableCell>
                             </TableRow>
                           </TableHead>
                           <TableBody>
