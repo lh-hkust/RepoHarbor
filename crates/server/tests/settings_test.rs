@@ -927,22 +927,27 @@ async fn delete_db_path_sends_null() {
     let state = common::setup_test_state_with_data().await;
     let app = routes::create_router(state.clone());
 
-    state.settings_repo.set("db_path", "/some/path").await.unwrap();
+    state
+        .settings_repo
+        .set("db_path", "/some/path")
+        .await
+        .unwrap();
 
     let req = Request::builder()
         .method("PUT")
         .uri("/api/settings")
         .header("content-type", "application/json")
-        .body(Body::from(
-            serde_json::json!({"db_path": null}).to_string(),
-        ))
+        .body(Body::from(serde_json::json!({"db_path": null}).to_string()))
         .unwrap();
 
     let resp = app.oneshot(req).await.unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
 
     let val = state.settings_repo.get("db_path").await.unwrap();
-    assert!(val.is_none() || val.as_deref() == Some(""), "db_path should be cleared");
+    assert!(
+        val.is_none() || val.as_deref() == Some(""),
+        "db_path should be cleared"
+    );
 }
 
 #[tokio::test]
@@ -950,7 +955,11 @@ async fn delete_log_file_path_sends_null() {
     let state = common::setup_test_state_with_data().await;
     let app = routes::create_router(state.clone());
 
-    state.settings_repo.set("log_file_path", "/var/log/app.log").await.unwrap();
+    state
+        .settings_repo
+        .set("log_file_path", "/var/log/app.log")
+        .await
+        .unwrap();
 
     let req = Request::builder()
         .method("PUT")
@@ -965,7 +974,10 @@ async fn delete_log_file_path_sends_null() {
     assert_eq!(resp.status(), StatusCode::OK);
 
     let val = state.settings_repo.get("log_file_path").await.unwrap();
-    assert!(val.is_none() || val.as_deref() == Some(""), "log_file_path should be cleared");
+    assert!(
+        val.is_none() || val.as_deref() == Some(""),
+        "log_file_path should be cleared"
+    );
 }
 
 #[tokio::test]
@@ -973,7 +985,11 @@ async fn delete_webhook_url_sends_null() {
     let state = common::setup_test_state_with_data().await;
     let app = routes::create_router(state.clone());
 
-    state.settings_repo.set("webhook_url", "https://example.com/hook").await.unwrap();
+    state
+        .settings_repo
+        .set("webhook_url", "https://example.com/hook")
+        .await
+        .unwrap();
 
     let req = Request::builder()
         .method("PUT")
@@ -988,7 +1004,10 @@ async fn delete_webhook_url_sends_null() {
     assert_eq!(resp.status(), StatusCode::OK);
 
     let val = state.settings_repo.get("webhook_url").await.unwrap();
-    assert!(val.is_none() || val.as_deref() == Some(""), "webhook_url should be cleared");
+    assert!(
+        val.is_none() || val.as_deref() == Some(""),
+        "webhook_url should be cleared"
+    );
 }
 
 #[tokio::test]
