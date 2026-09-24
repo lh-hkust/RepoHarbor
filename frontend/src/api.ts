@@ -220,10 +220,11 @@ export const api = {
   validate: (path: string, dockId: string) => req<ValidateResponse>('/fs/validate', { method: 'POST', body: JSON.stringify({ path, dock_id: dockId }) }),
   mkdir: (path: string, dockId: string) => req<{ status: string }>('/fs/mkdir', { method: 'POST', body: JSON.stringify({ path, dock_id: dockId }) }),
   canonicalize: (path: string, dockId: string) => req<{ path: string }>(`/fs/canonical?path=${encodeURIComponent(path)}&dock_id=${encodeURIComponent(dockId)}`),
-  systemBrowse: (path: string) => req<DirEntry[]>(`/fs/system-browse?path=${encodeURIComponent(path)}`),
+  systemBrowse: (path: string, allowAny?: boolean) => req<DirEntry[]>(`/fs/system-browse?path=${encodeURIComponent(path)}${allowAny ? '&allow_any=true' : ''}`),
   systemValidate: (path: string) => req<ValidateResponse>('/fs/system-validate', { method: 'POST', body: JSON.stringify({ path }) }),
   systemMkdir: (path: string) => req<{ status: string }>('/fs/system-mkdir', { method: 'POST', body: JSON.stringify({ path }) }),
   systemCanonical: (path: string) => req<{ path: string }>(`/fs/system-canonical?path=${encodeURIComponent(path)}`),
+  listDrives: () => req<{ drive: string; label: string; available_bytes: number }[]>('/fs/drives'),
 
   // Storage stats
   getStorageStats: (dockId?: string) => {
