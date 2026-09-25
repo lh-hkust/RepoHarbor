@@ -24,7 +24,7 @@ import {
 } from '@mui/material';
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
-import type { Dock, ReleaseFilter, SyncItem, ClassifyResponse, ConfigPreviewResult, BranchInfo } from '../domain';
+import type { Dock, ReleaseFilter, SyncItem, ClassifyResponse, ConfigPreviewResult, BranchInfo, ItemPatch } from '../domain';
 import { FormField } from './shared/FormField';
 
 export function AddSyncItemModal({
@@ -68,7 +68,7 @@ export function AddSyncItemModal({
   const [classifyError, setClassifyError] = useState<string | null>(null);
   const [showClassifyResults, setShowClassifyResults] = useState(false);
   const [previewResult, setPreviewResult] = useState<ConfigPreviewResult | null>(null);
-  const [previewPatch, setPreviewPatch] = useState<Record<string, any> | null>(null);
+  const [previewPatch, setPreviewPatch] = useState<Partial<ItemPatch> | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [branches, setBranches] = useState<string[]>([]);
   const [defaultBranch, setDefaultBranch] = useState<string | null>(null);
@@ -128,7 +128,7 @@ export function AddSyncItemModal({
     setSubmitting(true);
     try {
       if (isEdit && editItem) {
-        const patch: Record<string, any> = {};
+        const patch: Partial<ItemPatch> = {};
         if (itemType === 'source') {
           if (branch !== editItem.branch) patch.branch = branch;
           if (subdirectory !== (editItem.source_path || '')) patch.source_path = subdirectory;

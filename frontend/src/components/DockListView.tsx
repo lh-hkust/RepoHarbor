@@ -1,5 +1,5 @@
 import { useState, useMemo, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
 import {
@@ -29,6 +29,8 @@ type SortOrder = 'asc' | 'desc';
 export function DockListView() {
   const { t, docks, refresh } = useConfig();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const groupFilter = searchParams.get('group');
   const [search, setSearch] = useState('');
   const [sortBy, setSortBy] = useState<SortBy>('name');
   const [sortOrder, setSortOrder] = useState<SortOrder>('asc');
@@ -39,6 +41,9 @@ export function DockListView() {
 
   const filteredDocks = useMemo(() => {
     let result = [...docks];
+    if (groupFilter) {
+      result = result.filter(d => (d.group_name || '') === groupFilter);
+    }
     if (search) {
       const lower = search.toLowerCase();
       result = result.filter(d => d.name.toLowerCase().includes(lower));
@@ -51,7 +56,7 @@ export function DockListView() {
       return sortOrder === 'asc' ? cmp : -cmp;
     });
     return result;
-  }, [docks, search, sortBy, sortOrder]);
+  }, [docks, search, sortBy, sortOrder, groupFilter]);
 
   const totalPages = Math.ceil(filteredDocks.length / PAGE_SIZE);
   const pageDocks = filteredDocks.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
@@ -65,6 +70,7 @@ export function DockListView() {
           window.dispatchEvent(new CustomEvent('repoharbor-toast', {
             detail: { message: t('confirmDisableSchedulerMsg').replace('{count}', String(resp.total)), type: 'warning' },
           }));
+          setTogglingDockId(null);
           return;
         }
       }
@@ -140,8 +146,8 @@ export function DockListView() {
           <MenuItem value="total_size">{t('dockStorageSize')}</MenuItem>
           <MenuItem value="scheduler_enabled">{t('scheduler')}</MenuItem>
         </TextField>
-        <Button size="small" onClick={() => setSortOrder(prev => prev === 'asc' ? 'desc' : 'asc')}>
-          {sortOrder === 'asc' ? '↑' : '↓'}
+        <Button size="small" aria-label={sortOrder === 'asc' ? t('sortDesc') : t('sortAsc')} onClick={() => setSortOrder(prev => prev === 'asc' ? 'desc' : 'asc')}>
+          {sortOrder === 'asc' ? '\u2191' : '\u2193'}
         </Button>
         <Button variant="contained" startIcon={<AddOutlined />} onClick={() => setDockFormOpen(true)}>
           {t('addDock')}
@@ -191,11 +197,11 @@ export function DockListView() {
 
       {totalPages > 1 && (
         <Box sx={{ display: 'flex', justifyContent: 'center', gap: 1, mt: 3 }}>
-          <Button size="small" disabled={page === 0} onClick={() => setPage(p => p - 1)}>←</Button>
+          <Button size="small" aria-label={t('prevPage')} disabled={page === 0} onClick={() => setPage(p => p - 1)}>{'\u2190'}</Button>
           <Typography variant="body2" sx={{ alignSelf: 'center' }}>
             {page + 1} / {totalPages}
           </Typography>
-          <Button size="small" disabled={page >= totalPages - 1} onClick={() => setPage(p => p + 1)}>→</Button>
+          <Button size="small" aria-label={t('nextPage')} disabled={page >= totalPages - 1} onClick={() => setPage(p => p + 1)}>{'\u2192'}</Button>
         </Box>
       )}
 

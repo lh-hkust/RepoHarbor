@@ -1297,7 +1297,7 @@ export const translations = {
     searchRepos: '搜索仓库...',
     addRepo: '添加仓库',
     noRepos: '暂无仓库',
-    noReposHint: '添加 Git 仓库地址以开始镜像。如果还没有创建停靠，请先创建一个。',
+    noReposHint: '添加 Git 仓库地址以开始镜像。如果还没有创建渡口，请先创建一个。',
     noSyncItems: '此仓库暂无同步项',
     noSyncItemsHint: '创建同步项以开始镜像',
     addSyncItem: '添加同步项',
@@ -1311,7 +1311,7 @@ export const translations = {
     lastSynced: '上次同步',
     notSynced: '未同步',
     taskHistory: '任务历史',
-    dock: '停靠',
+    dock: '渡口',
     repo: '仓库',
     type: '类型',
     source: '源码',
@@ -1322,23 +1322,23 @@ export const translations = {
     confirm: '确认',
     delete: '删除',
     confirmDelete: '确定删除吗？',
-    deleteDock: '删除停靠',
+    deleteDock: '删除渡口',
     deleteSyncItem: '删除同步项',
     loading: '加载中...',
     cannotDeleteRunning: '无法删除：仍有同步任务运行中，请先取消。',
     previewFetchFailed: '加载删除预览失败，请关闭后重试。',
     willDeleteItems: '将删除 {count} 个同步项。',
     willDeleteTasks: '将删除 {count} 条任务记录。',
-    emptyDock: '此停靠为空。',
+    emptyDock: '此渡口为空。',
     noTaskRecords: '无任务记录需要删除。',
     alsoDeleteFiles: '同时删除本地文件',
-    dockDeleteConfirmTitle: '删除停靠',
-    dockDeleteConfirmMessage: '这将删除停靠及其所有同步项。此操作不可撤销。',
+    dockDeleteConfirmTitle: '删除渡口',
+    dockDeleteConfirmMessage: '这将删除渡口及其所有同步项。此操作不可撤销。',
     dockDeleteItems: '{count} 个同步项',
     dockDeleteTasks: '{count} 条任务记录',
-    dockDeleteOverlapWarning: '警告：此停靠的路径与其他 {count} 个停靠重叠。共享文件可能受影响。',
+    dockDeleteOverlapWarning: '警告：此渡口的路径与其他 {count} 个渡口重叠。共享文件可能受影响。',
     dockDeleteAlsoDeleteFiles: '同时删除本地文件',
-    dockDeleteEmpty: '此停靠为空，可以安全删除。',
+    dockDeleteEmpty: '此渡口为空，可以安全删除。',
     move: '移动',
     excludePatterns: '排除规则',
     localPathOverride: '本地路径覆盖',
@@ -1372,11 +1372,11 @@ export const translations = {
 
     // Settings
     settingsGeneral: '常规',
-    settingsDocks: '停靠',
+    settingsDocks: '渡口',
     settingsAdvanced: '高级',
     settingsTabGeneral: '常规',
     settingsSync: '同步与平台',
-    settingsTabDocks: '停靠',
+    settingsTabDocks: '渡口',
     settingsTabSync: '同步',
     settingsTabAdvanced: '高级',
     dangerousZone: '危险操作区',
@@ -1422,7 +1422,7 @@ export const translations = {
     dockSchedulerUpdated: '渡口调度器已更新',
 
     // Dock management
-    dockName: '停靠名称',
+    dockName: '渡口名称',
     rootPath: '根目录',
     namingStrategy: '命名策略',
     namingStrategyHint: '可用变量：{owner} {repo} {branch} {type} {host}。{type} 映射为 source/releases。不含 {type} 时，Release 项自动追加 -releases 后缀。',
@@ -1436,13 +1436,13 @@ export const translations = {
     pathValidating: '验证中...',
     pathAccessible: '路径有效',
     directoryNotEmpty: '此目录非空。首次同步将进行增量对比。',
-    addDock: '添加停靠',
-    editDock: '编辑停靠',
-    noDocks: '暂无停靠',
-    noDocksHint: '创建停靠以组织仓库',
+    addDock: '添加渡口',
+    editDock: '编辑渡口',
+    noDocks: '暂无渡口',
+    noDocksHint: '创建渡口以组织仓库',
 
     // Modals
-    createDock: '创建停靠',
+    createDock: '创建渡口',
     addRepository: '添加仓库',
     repositoryUrl: '仓库地址',
     create: '创建',
@@ -1466,7 +1466,7 @@ export const translations = {
     // Status labels
     statusSuccess: '成功',
     statusFailed: '失败',
-    statusPending: '进行中',
+    statusPending: '等待中',
     statusRunning: '运行中',
     statusNever: '未执行',
 
@@ -1479,9 +1479,9 @@ export const translations = {
     chinese: '中文',
 
     // Issue 3: Dock selection
-    selectDock: '选择停靠',
-    selectDockHint: '选择关联到此仓库的停靠',
-    noDocksAvailable: '暂无可用停靠，请先在设置中创建。',
+    selectDock: '选择渡口',
+    selectDockHint: '选择关联到此仓库的渡口',
+    noDocksAvailable: '暂无可用渡口，请先在设置中创建。',
 
     // Issue 5: Add sync item modal
     addSyncItemTitle: '添加同步项',
@@ -1535,15 +1535,15 @@ export const translations = {
     syncItems: '同步项',
 
     // Issue 9: Move to dock
-    moveToDock: '移至停靠',
-    selectTargetDock: '目标停靠',
+    moveToDock: '移至渡口',
+    selectTargetDock: '目标渡口',
     moveSuccess: '移动成功',
     moveFailed: '移动失败',
 
     // Issue 10: Move options
     moveItemOnly: '仅移动同步项',
     moveWithFiles: '移动同步项 + 本地文件',
-    moveItemOnlyHint: '仅更改停靠关联',
+    moveItemOnlyHint: '仅更改渡口关联',
     moveWithFilesHint: '同时物理移动本地文件',
 
     // Issue 13: Settings reorganization
@@ -1556,9 +1556,9 @@ export const translations = {
     fontSizeLarge: '大',
 
     // Issue 12: Drag and drop
-    dragRepoToDock: '拖拽仓库到停靠',
+    dragRepoToDock: '拖拽仓库到渡口',
     dropToDock: '拖至 {name}',
-    docksSection: '停靠',
+    docksSection: '渡口',
 
     // Scheduler
     schedulerRunning: '调度器运行中',
@@ -1611,23 +1611,23 @@ export const translations = {
 
     // Wizard
     wizardWelcome: '欢迎使用 RepoHarbor',
-    wizardWelcomeDesc: 'RepoHarbor 帮助您在本地镜像和同步 Git 仓库。让我们创建第一个停靠来开始。',
+    wizardWelcomeDesc: 'RepoHarbor 帮助您在本地镜像和同步 Git 仓库。让我们创建第一个渡口来开始。',
     wizardStoragePath: '默认存储路径',
-    wizardCreateDock: '创建您的第一个停靠',
+    wizardCreateDock: '创建您的第一个渡口',
     wizardGetStarted: '开始使用！',
-    wizardDockName: '停靠名称',
-    wizardDockPath: '停靠根目录',
+    wizardDockName: '渡口名称',
+    wizardDockPath: '渡口根目录',
     wizardNext: '下一步',
     wizardBack: '上一步',
-    wizardInvalidName: '停靠名称包含无效字符: <>:"/\\|?*',
+    wizardInvalidName: '渡口名称包含无效字符: <>:"/\\|?*',
     wizardStepWelcome: '欢迎',
     wizardStepStorage: '存储',
-    wizardStepDock: '停靠',
+    wizardStepDock: '渡口',
     wizardStepDone: '就绪',
-    wizardWelcomeHelp: 'RepoHarbor 从 GitHub、GitLab 等平台镜像 Git 仓库。此向导将设置您的存储和首个停靠。',
+    wizardWelcomeHelp: 'RepoHarbor 从 GitHub、GitLab 等平台镜像 Git 仓库。此向导将设置您的存储和首个渡口。',
     wizardStoragePathHelp: '这是所有镜像仓库的根存储目录。请选择有足够空间的磁盘。',
-    wizardDockNameHelp: '停靠是同步仓库的容器。请起一个描述性名称，如"主仓库"或"发布仓库"。',
-    wizardDockPathHelp: '此停靠的仓库存储文件夹。通常是存储路径的子目录。',
+    wizardDockNameHelp: '渡口是同步仓库的容器。请起一个描述性名称，如"主仓库"或"发布仓库"。',
+    wizardDockPathHelp: '此渡口的仓库存储文件夹。通常是存储路径的子目录。',
     wizardNamingHelp: '定义仓库文件夹的命名方式。{owner}/{repo}/{type} 会创建如：github.com/user/repo/mirror 的目录结构',
     wizardSkip: '稍后配置',
     wizardSkippedTitle: '设置未完成',
@@ -1635,7 +1635,7 @@ export const translations = {
     wizardErrorFailed: '设置失败',
     wizardErrorRetry: '重试',
     wizardErrorSkip: '跳过',
-    wizardErrorHelp: '您可以稍后在设置中完成配置。如果错误持续，请检查路径是否可访问且停靠名称有效。',
+    wizardErrorHelp: '您可以稍后在设置中完成配置。如果错误持续，请检查路径是否可访问且渡口名称有效。',
 
     // Release sync preview
     releaseSyncPreviewTitle: 'Release 同步预览',
@@ -1665,15 +1665,15 @@ export const translations = {
     itemsSkipped: '已跳过',
     itemsFailed: '失败',
     migrationResult: '迁移结果',
-    dockUpdatedNoMigration: '停靠已更新（无迁移）',
+    dockUpdatedNoMigration: '渡口已更新（无迁移）',
     runningTaskWarning: '检测到运行中的任务，请先取消再编辑。',
     noAffectedItems: '没有受此变更影响的项。',
     oldPath: '旧路径',
     newPath: '新路径',
     files: '文件',
     size: '大小',
-    pathMayDiffer: '路径可能不同（历史停靠配置不可用）',
-    dockSnapshot: '任务时的停靠配置',
+    pathMayDiffer: '路径可能不同（历史渡口配置不可用）',
+    dockSnapshot: '任务时的渡口配置',
     // Runtime settings
     runtimeSettings: '运行时设置',
     listenPort: '监听端口',
@@ -1697,7 +1697,7 @@ export const translations = {
     logAutoCleanupInterval: '自动清理间隔（秒）',
     logWouldDelete: '将删除 {count} 条日志',
     logCleanedUp: '已清理 {count} 条日志',
-    logAllDocks: '全部停靠',
+    logAllDocks: '全部渡口',
     logAllSources: '全部来源',
     logSourceManual: '手动',
     logSourceScheduler: '调度器',
@@ -1754,16 +1754,16 @@ export const translations = {
     batchEnable: '批量启用',
     batchDisable: '批量禁用',
     pathConflictDetected: '检测到路径冲突',
-    pathConflictHint: '多个仓库将解析到相同的本地路径。请使用不同的命名策略或停靠。',
+    pathConflictHint: '多个仓库将解析到相同的本地路径。请使用不同的命名策略或渡口。',
 
     // 存储统计
     navStorageStats: '存储统计',
     storageStatsTitle: '存储统计',
-    storageTotalDocks: '停靠数',
+    storageTotalDocks: '渡口数',
     storageTotalFiles: '总文件数',
     storageTotalSize: '总占用',
     storageCacheSize: '缓存占用',
-    storageNoDocks: '暂无停靠',
+    storageNoDocks: '暂无渡口',
     sourceSize: '源码占用',
     releaseSize: '制品占用',
     sourceCount: '源码项数',
@@ -1775,7 +1775,7 @@ export const translations = {
     sortDesc: '降序',
     sizeRange: '大小区间',
     allSizes: '全部',
-    storageNoDocksHint: '创建停靠以查看存储统计',
+    storageNoDocksHint: '创建渡口以查看存储统计',
     storageOverview: '存储概览',
     storageKeyStats: '关键统计',
     storageDiskUsage: '磁盘使用',
@@ -1800,7 +1800,7 @@ export const translations = {
     storageTabOverview: '概览',
     storageTabTrend: '趋势',
     storageTabPlatform: '平台',
-    storageDockPathSize: '停靠路径占用',
+    storageDockPathSize: '渡口路径占用',
     storageSyncItemsSize: '同步项占用',
     storageTotalRepos: '仓库总数',
     storageTotalSyncItems: '同步项',
@@ -1818,9 +1818,9 @@ export const translations = {
     storageTopRepos: '仓库排名',
     storageTopRepoSearch: '搜索仓库...',
     storageTopRepoPlatform: '平台',
-    storageTopRepoDock: '停靠',
+    storageTopRepoDock: '渡口',
     storageAllPlatforms: '全部平台',
-    storageAllDocks: '全部停靠',
+    storageAllDocks: '全部渡口',
     storageSnapshot: '快照',
     storageSnapshotTriggered: '快照已触发',
     storageNoData: '暂无数据',
@@ -1852,11 +1852,11 @@ export const translations = {
     storagePlatformClickHint: '点击平台查看仓库',
 
     // 仓库列表 UX
-    allDocks: '全部停靠',
+    allDocks: '全部渡口',
     syncItemCount: '{count} 项',
     syncHistory: '同步任务历史',
     sizeBreakdown: '大小明细',
-    syncAll: '同步全部停靠',
+    syncAll: '同步全部渡口',
     stopAll: '停止同步',
     pauseSchedule: '暂停调度',
     resumeSchedule: '恢复调度',
@@ -1874,7 +1874,7 @@ export const translations = {
     syncItemsLabel: '同步项数',
     platform: '平台',
     totalSize: '总大小',
-    docks: '停靠',
+    docks: '渡口',
     noActiveTasks: '无运行中任务',
 
     // 概览
@@ -1961,11 +1961,11 @@ export const translations = {
     storageTrendDailyAvg: '日均增长',
     storageTrendPerDay: '/天',
     storageTrendGlobal: '全局',
-    storageTrendByDock: '按停靠',
+    storageTrendByDock: '按渡口',
     storageTrendByRepo: '按仓库',
     storageTrendSizeTitle: '存储大小趋势',
     storageTrendCountTitle: '数量趋势',
-    storageTrendSelectDock: '选择停靠',
+    storageTrendSelectDock: '选择渡口',
     storagePartitionRatio: '占同分区比例',
     storageDataSource: '数据来源',
     storageDataSourceDB: '数据库',
@@ -1995,7 +1995,7 @@ export const translations = {
     storageRoot: '存储根目录',
 
     pathOverlapWarning: '检测到路径重叠',
-    pathOverlapDetail: '停靠 "{otherDock}" 的路径 "{otherPath}" {relation}此停靠的路径。文件可能共享。',
+    pathOverlapDetail: '渡口 "{otherDock}" 的路径 "{otherPath}" {relation}此渡口的路径。文件可能共享。',
     pathOverlapRelationParent: '包含',
     pathOverlapRelationChild: '包含于',
 
@@ -2014,7 +2014,7 @@ export const translations = {
 
     dockGroupUngrouped: '未分组',
     dockGroupName: '分组名称',
-    dockGroupNameHint: '可选。相同分组名称的停靠将显示在一起。',
+    dockGroupNameHint: '可选。相同分组名称的渡口将显示在一起。',
 
     priority: '优先级',
     priorityNormal: '默认',
@@ -2176,8 +2176,8 @@ export const translations = {
     webhookConfigured: 'Webhook 已配置',
     webhookPayloadTemplate: 'Webhook 负载模板',
 
-    // 停靠中心视图
-    dockNotFound: '未找到停靠',
+    // 渡口中心视图
+    dockNotFound: '未找到渡口',
     backToRepositories: '返回仓库列表',
 
     // 概览扩展

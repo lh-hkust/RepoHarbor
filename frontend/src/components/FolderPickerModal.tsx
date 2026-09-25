@@ -36,6 +36,7 @@ export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: stri
   const [notExist, setNotExist] = useState(false);
   const [driveNotExist, setDriveNotExist] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [selecting, setSelecting] = useState(false);
 
   const isWindows = typeof navigator !== 'undefined' && navigator.platform.toLowerCase().includes('win');
 
@@ -152,6 +153,7 @@ export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: stri
 
   const handleSelect = async () => {
     const normalized = normalizePath(path);
+    setSelecting(true);
     try {
       await api.systemBrowse(normalized);
       const canonical = await canonicalizePath(normalized);
@@ -163,6 +165,8 @@ export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: stri
       setNotExist(driveOk);
       setDriveNotExist(!driveOk);
       setEntries([]);
+    } finally {
+      setSelecting(false);
     }
   };
 
@@ -245,7 +249,7 @@ export function FolderPickerModal({ onSelect, onClose }: { onSelect: (path: stri
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>{t('cancel')}</Button>
-        <Button variant="contained" onClick={handleSelect}>{t('selectFolder')}</Button>
+        <Button variant="contained" onClick={handleSelect} disabled={selecting}>{t('selectFolder')}</Button>
       </DialogActions>
     </Dialog>
   );
