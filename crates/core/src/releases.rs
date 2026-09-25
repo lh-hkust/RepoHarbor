@@ -34,7 +34,7 @@ pub async fn fetch_repo_size(
 ) -> Result<u64, SyncError> {
     let platform = crate::platform::github::GitHubPlatform;
     let info = platform
-        .fetch_repo_info(owner, repo, proxy, None, &quota_tracker)
+        .fetch_repo_info(owner, repo, proxy, None, &quota_tracker, None)
         .await?;
     Ok(info.size)
 }
@@ -73,7 +73,7 @@ pub async fn fetch_releases(
 ) -> Result<Vec<GitHubRelease>, SyncError> {
     let platform = crate::platform::github::GitHubPlatform;
     platform
-        .fetch_releases(owner, repo, proxy, None, &quota_tracker)
+        .fetch_releases(owner, repo, proxy, None, &quota_tracker, None)
         .await
 }
 
@@ -85,8 +85,14 @@ fn parse_reset_at_from_headers(headers: &HeaderMap) -> Option<DateTime<Utc>> {
         .and_then(|ts| DateTime::from_timestamp(ts, 0).map(|dt| dt.with_timezone(&Utc)))
 }
 
-fn build_client(proxy: Option<&str>) -> Result<reqwest::Client, SyncError> {
-    let mut builder = reqwest::Client::builder().timeout(std::time::Duration::from_secs(30));
+fn build_client(
+    proxy: Option<&str>,
+    timeout_seconds: Option<i64>,
+) -> Result<reqwest::Client, SyncError> {
+    let timeout = std::time::Duration::from_secs(timeout_seconds.unwrap_or(600) as u64);
+    let mut builder = reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(30))
+        .timeout(timeout);
     if let Some(p) = proxy {
         if !p.is_empty() {
             builder = builder.proxy(
@@ -223,8 +229,9 @@ pub async fn download_asset_internal(
     dest: &Path,
     proxy: Option<&str>,
     auth_headers: Option<&reqwest::header::HeaderMap>,
+    timeout_seconds: Option<i64>,
 ) -> Result<(), SyncError> {
-    let client = build_client(proxy)?;
+    let client = build_client(proxy, timeout_seconds)?;
     tracing::debug!(url = %url, dest = %dest.display(), "releases: starting asset download");
     let mut req = client.get(url).header("User-Agent", "RepoHarbor");
     if let Some(headers) = auth_headers {
@@ -424,11 +431,12 @@ pub async fn sync_releases(
     platform_name: &str,
     base_url: Option<&str>,
     token: Option<&str>,
+    timeout_seconds: Option<i64>,
 ) -> Result<ReleaseSyncResult, SyncError> {
     let platform = crate::platform::create_platform(platform_name, base_url)
         .ok_or_else(|| SyncError::Other(anyhow::anyhow!("Unknown platform: {}", platform_name)))?;
     let releases = platform
-        .fetch_releases(owner, repo, proxy, token, &quota_tracker)
+        .fetch_releases(owner, repo, proxy, token, &quota_tracker, timeout_seconds)
         .await?;
     let filtered = filter_releases(releases, filter);
     let mut result = SyncResult {
@@ -469,7 +477,13 @@ pub async fn sync_releases(
                         "releases: starting asset download (checksum protection)"
                     );
                     if let Err(e) = platform
-                        .download_asset(&asset.download_url, &temp_path, proxy, token)
+                        .download_asset(
+                            &asset.download_url,
+                            &temp_path,
+                            proxy,
+                            token,
+                            timeout_seconds,
+                        )
                         .await
                     {
                         if let Err(rm_err) = std::fs::remove_file(&temp_path) {
@@ -579,7 +593,13 @@ pub async fn sync_releases(
                         "releases: starting asset download"
                     );
                     platform
-                        .download_asset(&asset.download_url, &asset_path, proxy, token)
+                        .download_asset(
+                            &asset.download_url,
+                            &asset_path,
+                            proxy,
+                            token,
+                            timeout_seconds,
+                        )
                         .await?;
                     tracing::debug!(
                         release_tag = %release.tag_name,
@@ -704,7 +724,7 @@ pub async fn plan_release_sync(
     let platform = crate::platform::create_platform(platform_name, base_url)
         .ok_or_else(|| SyncError::Other(anyhow::anyhow!("Unknown platform: {}", platform_name)))?;
     let releases = platform
-        .fetch_releases(owner, repo, proxy, token, &quota_tracker)
+        .fetch_releases(owner, repo, proxy, token, &quota_tracker, None)
         .await?;
     let filtered = filter_releases(releases, filter);
 
@@ -818,6 +838,7 @@ mod tests {
         let result = download_asset_internal(
             "http://invalid-url-test.local/file.zip",
             std::path::Path::new("/tmp/test_download"),
+            None,
             None,
             None,
         )

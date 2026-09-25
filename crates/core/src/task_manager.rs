@@ -1000,7 +1000,14 @@ impl InMemoryTaskManagerRef {
 
         if let Some(platform) = crate::platform::create_platform(&repo.platform, None) {
             match platform
-                .fetch_repo_info(&repo.owner, &repo.repo, proxy, None, &self.quota_tracker)
+                .fetch_repo_info(
+                    &repo.owner,
+                    &repo.repo,
+                    proxy,
+                    None,
+                    &self.quota_tracker,
+                    None,
+                )
                 .await
             {
                 Ok(info) => {
@@ -1071,6 +1078,7 @@ impl InMemoryTaskManagerRef {
                         proxy,
                         token.as_deref(),
                         &self.quota_tracker,
+                        None,
                     )
                     .await
                 {
@@ -1950,6 +1958,7 @@ impl InMemoryTaskManagerRef {
             &repo.platform,
             base_url.as_deref(),
             token.as_deref(),
+            item.sync_timeout_seconds,
         )
         .await?;
 

@@ -272,6 +272,7 @@ async fn test_execute_release_item_with_checksum_action() {
             sync_frequency: None,
             dirty: false,
             dirty_old_path: None,
+            sync_timeout_seconds: None,
         })
         .await
         .unwrap();

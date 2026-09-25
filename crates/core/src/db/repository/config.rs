@@ -113,6 +113,7 @@ impl ConfigRepo {
                     priority: Set(0),
                     last_commit_date: Set(None),
                     latest_release_date: Set(None),
+                    sync_timeout_seconds: Set(None),
                 };
                 sync_item::Entity::insert(active).exec(conn).await?;
 
@@ -777,6 +778,7 @@ mod tests {
             priority: Set(0),
             last_commit_date: Set(None),
             latest_release_date: Set(None),
+            sync_timeout_seconds: Set(None),
         };
         sync_item::Entity::insert(active).exec(db).await.unwrap();
     }
@@ -1558,6 +1560,7 @@ mod tests {
             priority: Set(0),
             last_commit_date: Set(None),
             latest_release_date: Set(None),
+            sync_timeout_seconds: Set(None),
         };
         sync_item::Entity::insert(active).exec(&db).await.unwrap();
 
@@ -1718,11 +1721,18 @@ mod tests {
             priority: Set(0),
             last_commit_date: Set(None),
             latest_release_date: Set(None),
+            sync_timeout_seconds: Set(None),
         };
         sync_item::Entity::insert(active).exec(&db).await.unwrap();
 
         insert_destination(
-            &db, "dest-persist-1", "item-persist-1", "root-1", "group-a", "repo", "direct",
+            &db,
+            "dest-persist-1",
+            "item-persist-1",
+            "root-1",
+            "group-a",
+            "repo",
+            "direct",
         )
         .await;
 
@@ -1737,13 +1747,18 @@ mod tests {
 
         let config2 = repo2.export_config().await.unwrap();
 
-        assert_eq!(config2.items.len(), 1, "items should persist through export-import cycle");
+        assert_eq!(
+            config2.items.len(),
+            1,
+            "items should persist through export-import cycle"
+        );
         let item = &config2.items[0];
         assert_eq!(item.source_url, "https://example.com/repo.git");
         assert_eq!(item.branch, "main");
         assert_eq!(item.exclude_patterns, vec!["*.log".to_string()]);
         assert_eq!(
-            item.destinations.len(), 1,
+            item.destinations.len(),
+            1,
             "destinations should persist through export-import cycle"
         );
         assert_eq!(item.destinations[0].root_id, "root-1");

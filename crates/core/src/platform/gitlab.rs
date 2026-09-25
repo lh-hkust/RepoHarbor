@@ -64,8 +64,9 @@ impl GitPlatform for GitLabPlatform {
         proxy: Option<&str>,
         token: Option<&str>,
         quota_tracker: &QuotaTracker,
+        timeout_seconds: Option<i64>,
     ) -> Result<Vec<Release>, SyncError> {
-        let client = build_client(proxy)?;
+        let client = build_client(proxy, timeout_seconds)?;
         let project_id = gitlab_project_id(owner, repo);
         let url = format!(
             "{}/api/v4/projects/{}/releases?per_page=100",
@@ -142,8 +143,9 @@ impl GitPlatform for GitLabPlatform {
         proxy: Option<&str>,
         token: Option<&str>,
         quota_tracker: &QuotaTracker,
+        timeout_seconds: Option<i64>,
     ) -> Result<RepoInfo, SyncError> {
-        let client = build_client(proxy)?;
+        let client = build_client(proxy, timeout_seconds)?;
         let project_id = gitlab_project_id(owner, repo);
         let url = format!("{}/api/v4/projects/{}", self.base_url, project_id);
         let builder = client.get(&url).header("Accept", "application/json");
@@ -222,7 +224,7 @@ impl GitPlatform for GitLabPlatform {
         token: Option<&str>,
         quota_tracker: &QuotaTracker,
     ) -> Result<BranchInfo, SyncError> {
-        let client = build_client(proxy)?;
+        let client = build_client(proxy, None)?;
         let project_id = gitlab_project_id(owner, repo);
         let url = format!(
             "{}/api/v4/projects/{}/repository/branches?per_page=100",
@@ -351,6 +353,7 @@ impl GitPlatform for GitLabPlatform {
         dest: &Path,
         proxy: Option<&str>,
         token: Option<&str>,
+        timeout_seconds: Option<i64>,
     ) -> Result<(), SyncError> {
         let auth_headers: Option<reqwest::header::HeaderMap> = token.map(|t| {
             let mut headers = reqwest::header::HeaderMap::new();
@@ -360,7 +363,14 @@ impl GitPlatform for GitLabPlatform {
             );
             headers
         });
-        crate::releases::download_asset_internal(url, dest, proxy, auth_headers.as_ref()).await
+        crate::releases::download_asset_internal(
+            url,
+            dest,
+            proxy,
+            auth_headers.as_ref(),
+            timeout_seconds,
+        )
+        .await
     }
 
     fn authenticate(
@@ -435,8 +445,14 @@ impl From<GitLabReleaseRaw> for Release {
     }
 }
 
-fn build_client(proxy: Option<&str>) -> Result<reqwest::Client, SyncError> {
-    let mut builder = reqwest::Client::builder().timeout(std::time::Duration::from_secs(30));
+fn build_client(
+    proxy: Option<&str>,
+    timeout_seconds: Option<i64>,
+) -> Result<reqwest::Client, SyncError> {
+    let timeout = std::time::Duration::from_secs(timeout_seconds.unwrap_or(600) as u64);
+    let mut builder = reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(30))
+        .timeout(timeout);
     if let Some(p) = proxy {
         if !p.is_empty() {
             builder = builder.proxy(
@@ -493,7 +509,7 @@ mod tests {
         let qt = QuotaTracker::new();
         drop(async move {
             platform
-                .fetch_releases("owner", "repo", None, Some("tok"), &qt)
+                .fetch_releases("owner", "repo", None, Some("tok"), &qt, None)
                 .await
         });
     }

@@ -565,14 +565,13 @@ pub async fn update_settings(
                 ApiError::Internal(format!("Failed to reload log level: {}", e))
             })?;
         }
-        state.event_broadcaster.broadcast(SystemEvent {
-            event_type: "settings_changed".to_string(),
-            data: serde_json::json!({
+        state.event_broadcaster.broadcast(SystemEvent::new(
+            "settings_changed",
+            serde_json::json!({
                 "field": "log_level",
                 "new_value": level,
             }),
-            timestamp: chrono::Utc::now().to_rfc3339(),
-        });
+        ));
     }
 
     if db_path_changed {
@@ -610,7 +609,10 @@ pub async fn restart_server(
     let mut ready = false;
     for _ in 0..10 {
         tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-        if tokio::net::TcpStream::connect(("127.0.0.1", port)).await.is_ok() {
+        if tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .is_ok()
+        {
             ready = true;
             break;
         }

@@ -52,13 +52,15 @@ fn validate_root_path(root_path: &str) -> Result<PathBuf, ApiError> {
             ));
         }
     }
-    let metadata = std::fs::metadata(root_path)
-        .map_err(|_| ApiError::BadRequest("Root path does not exist or is not accessible".into()))?;
+    let metadata = std::fs::metadata(root_path).map_err(|_| {
+        ApiError::BadRequest("Root path does not exist or is not accessible".into())
+    })?;
     if !metadata.is_dir() {
         return Err(ApiError::BadRequest("Root path is not a directory".into()));
     }
-    let canonical = std::fs::canonicalize(root_path)
-        .map_err(|_| ApiError::BadRequest("Root path does not exist or is not accessible".into()))?;
+    let canonical = std::fs::canonicalize(root_path).map_err(|_| {
+        ApiError::BadRequest("Root path does not exist or is not accessible".into())
+    })?;
     if canonical.parent().is_none() {
         return Err(ApiError::BadRequest(
             "Root path must not be filesystem root".into(),
@@ -434,10 +436,8 @@ pub async fn update_dock(
                 let mut total_migration_size: u64 = 0;
                 let mut has_cross_volume = false;
                 for target in &mt_clone {
-                    let old_avail =
-                        repoharbor_core::disk_space::get_disk_usage(&target.old_path);
-                    let new_avail =
-                        repoharbor_core::disk_space::get_disk_usage(&target.new_path);
+                    let old_avail = repoharbor_core::disk_space::get_disk_usage(&target.old_path);
+                    let new_avail = repoharbor_core::disk_space::get_disk_usage(&target.new_path);
                     if old_avail.available_bytes != new_avail.available_bytes {
                         has_cross_volume = true;
                     }
@@ -460,8 +460,7 @@ pub async fn update_dock(
             .await
             .unwrap_or_default();
 
-        if has_cross_volume
-            && target_avail.available_bytes < total_migration_size.saturating_mul(2)
+        if has_cross_volume && target_avail.available_bytes < total_migration_size.saturating_mul(2)
         {
             drop(lock_guard);
             return Err(ApiError::BadRequest(format!(
@@ -488,17 +487,17 @@ pub async fn update_dock(
 
         let mut moved: usize = 0;
         let mut errors: Vec<MigrationError> = Vec::new();
-        let mut completed: Vec<(String, String, PathBuf, PathBuf, MigrationMethod)> =
-            Vec::new();
+        let mut completed: Vec<(String, String, PathBuf, PathBuf, MigrationMethod)> = Vec::new();
 
         for target in &migration_targets {
             if let Some(parent) = target.new_path.parent() {
                 let parent = parent.to_path_buf();
-                let create_result = tokio::task::spawn_blocking(move || {
-                    std::fs::create_dir_all(&parent)
-                })
-                .await
-                .map_err(|e| ApiError::Internal(format!("create_dir task panicked: {}", e)))?;
+                let create_result =
+                    tokio::task::spawn_blocking(move || std::fs::create_dir_all(&parent))
+                        .await
+                        .map_err(|e| {
+                            ApiError::Internal(format!("create_dir task panicked: {}", e))
+                        })?;
                 if let Err(e) = create_result {
                     errors.push(MigrationError {
                         item_id: target.item_id.clone(),
@@ -526,18 +525,18 @@ pub async fn update_dock(
                     tracing::warn!(error = %e, old_path = %target.old_path.display(), new_path = %target.new_path.display(), "docks: rename failed, trying copy_dir_recursive");
                     let old = target.old_path.clone();
                     let new = target.new_path.clone();
-                    let copy_result = tokio::task::spawn_blocking(move || {
-                        paths::copy_dir_recursive(&old, &new)
-                    })
-                    .await
-                    .map_err(|e| ApiError::Internal(format!("copy task panicked: {}", e)))?;
+                    let copy_result =
+                        tokio::task::spawn_blocking(move || paths::copy_dir_recursive(&old, &new))
+                            .await
+                            .map_err(|e| {
+                                ApiError::Internal(format!("copy task panicked: {}", e))
+                            })?;
                     match copy_result {
                         Ok(()) => {
                             let old = target.old_path.clone();
-                            if let Err(e2) = tokio::task::spawn_blocking(move || {
-                                std::fs::remove_dir_all(&old)
-                            })
-                            .await
+                            if let Err(e2) =
+                                tokio::task::spawn_blocking(move || std::fs::remove_dir_all(&old))
+                                    .await
                             {
                                 tracing::warn!(error = %e2, old_path = %target.old_path.display(), "docks: failed to remove source after copy");
                             }
@@ -570,22 +569,16 @@ pub async fn update_dock(
         let mut rollback_failed = false;
         if !errors.is_empty() && !completed.is_empty() {
             tracing::warn!(dock_id = %dock_id_for_log, completed = completed.len(), errors = errors.len(), "docks: migration had errors, rolling back completed moves");
-            for (item_id, _repo_full_name, old_path, new_path, method) in
-                completed.iter().rev()
-            {
+            for (item_id, _repo_full_name, old_path, new_path, method) in completed.iter().rev() {
                 let old = old_path.clone();
                 let new = new_path.clone();
                 let method = *method;
-                let rollback_result = tokio::task::spawn_blocking(move || {
-                    match method {
-                        MigrationMethod::Rename => std::fs::rename(&new, &old),
-                        MigrationMethod::CopyDelete => {
-                            match paths::copy_dir_recursive(&new, &old) {
-                                Ok(()) => std::fs::remove_dir_all(&new),
-                                Err(e) => Err(e),
-                            }
-                        }
-                    }
+                let rollback_result = tokio::task::spawn_blocking(move || match method {
+                    MigrationMethod::Rename => std::fs::rename(&new, &old),
+                    MigrationMethod::CopyDelete => match paths::copy_dir_recursive(&new, &old) {
+                        Ok(()) => std::fs::remove_dir_all(&new),
+                        Err(e) => Err(e),
+                    },
                 })
                 .await;
                 match rollback_result {
@@ -1196,6 +1189,7 @@ pub async fn add_repo_to_dock(
             priority: 0,
             last_commit_date: None,
             latest_release_date: None,
+            sync_timeout_seconds: None,
         });
     }
 
@@ -1232,6 +1226,7 @@ pub async fn add_repo_to_dock(
                 release_filter: None,
                 local_path_override: None,
                 sync_frequency: None,
+                sync_timeout_seconds: None,
                 dirty: false,
                 dirty_old_path: None,
             })
