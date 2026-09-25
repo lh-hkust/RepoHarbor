@@ -389,7 +389,7 @@ export function DockList({ docks, isCollapsed, onNavigate, onContextMenu, t, onR
             value={renameValue}
             onChange={(e) => setRenameValue(e.target.value)}
             label={t('groupNameInput')}
-            onKeyPress={(e) => { if (e.key === 'Enter') handleConfirmRename(); }}
+            onKeyDown={(e) => { if (e.key === 'Enter') handleConfirmRename(); }}
             sx={{ mt: 1 }}
           />
         </DialogContent>
