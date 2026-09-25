@@ -1,12 +1,11 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { useParams, Navigate, useNavigate } from 'react-router-dom';
-import { Box, Typography, Select, MenuItem, TextField, Button, Switch, Tabs, Tab, Dialog, DialogContent, DialogTitle, DialogActions, Tooltip, Alert, CircularProgress, Chip, Card, CardContent, Divider, useMediaQuery, LinearProgress, Checkbox, Skeleton } from '@mui/material';
+import { useParams, Navigate, useNavigate, Link as RouterLink } from 'react-router-dom';
+import { Box, Typography, Select, MenuItem, TextField, Button, Switch, Tabs, Tab, Dialog, DialogContent, DialogTitle, DialogActions, Tooltip, Alert, AlertTitle, Link as MuiLink, CircularProgress, Chip, Card, CardContent, Divider, useMediaQuery, LinearProgress, Checkbox, Skeleton } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import type { ReactNode } from 'react';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import ErrorIcon from '@mui/icons-material/Error';
 import TuneOutlined from '@mui/icons-material/TuneOutlined';
-import AddOutlined from '@mui/icons-material/AddOutlined';
 import FolderOutlined from '@mui/icons-material/FolderOutlined';
 import SyncOutlined from '@mui/icons-material/SyncOutlined';
 import SettingsOutlined from '@mui/icons-material/SettingsOutlined';
@@ -14,19 +13,14 @@ import { useConfig } from '../context/ConfigContext';
 import { useColorMode } from '../context/ColorModeContext';
 import type { FontSize } from '../theme/index';
 import { api } from '../api';
-import type { Settings, Dock, DockEditPreview, LogCleanupFilter, PlatformQuota, Platform } from '../domain';
+import type { Settings, LogCleanupFilter, PlatformQuota, Platform } from '../domain';
 import { FolderPickerModal } from './FolderPickerModal';
-import { DockDeleteConfirmModal } from './DockDeleteConfirmModal';
-import { DockEditPreviewModal } from './DockEditPreviewModal';
-import { SortableDockList } from './SortableDockList';
 import { ErrorBoundary } from './ErrorBoundary';
 import { PageHeader } from './shared/PageHeader';
 import { FormField } from './shared/FormField';
 import { EmptyState } from './shared/EmptyState';
 import { PageContainer } from './shared/PageContainer';
 import { detectPathOverlaps } from '../utils/pathOverlap';
-import { generateNamingPreview } from '../utils/namingPreview';
-import { usePathValidation } from '../hooks/usePathValidation';
 import { logger } from '../utils/logger';
 
 type TabName = 'general' | 'sync' | 'docks' | 'advanced';
@@ -109,7 +103,6 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   const [restartStatus, setRestartStatus] = useState<null | 'counting' | 'polling' | 'success' | 'timeout'>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [highlightedSetting, setHighlightedSetting] = useState<string | null>(null);
-  const [showFolderPicker, setShowFolderPicker] = useState(false);
   const [restartCountdown, setRestartCountdown] = useState<number | null>(null);
   const [showDataPathPicker, setShowDataPathPicker] = useState(false);
 
@@ -128,19 +121,9 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   const [tokenValidating, setTokenValidating] = useState<Record<string, boolean>>({});
   const [tokenValidationMessage, setTokenValidationMessage] = useState<Record<string, string>>({});
 
-  const [dockName, setDockName] = useState('');
-  const [dockPath, setDockPath] = useState('');
-  const [dockStrategy, setDockStrategy] = useState('{owner}/{repo}/{type}');
-  const [dockGroupName, setDockGroupName] = useState('');
-  const [editingDockId, setEditingDockId] = useState<string | null>(null);
-  const [showDockForm, setShowDockForm] = useState(false);
-  const { status: pathStatus } = usePathValidation(dockPath);
-  const [namingWarnings, setNamingWarnings] = useState<string[]>([]);
-  const [confirmNonEmpty, setConfirmNonEmpty] = useState<string | null>(null);
   const [importFile, setImportFile] = useState<File | null>(null);
   const [unsavedChanges, setUnsavedChanges] = useState(false);
   const [pendingTab, setPendingTab] = useState<string | null>(null);
-  const initialEditRef = useRef<{ name: string; path: string; strategy: string; groupName: string } | null>(null);
   const [schedulerInterval, setSchedulerInterval] = useState<number>(60);
 
   const [customColors, setCustomColors] = useState({ primary: '#1976d2', secondary: '#dc004e', background: '#ffffff' });
@@ -176,8 +159,6 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   const [resetDefaultsOpen, setResetDefaultsOpen] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
-
-  const KNOWN_VARS = ['owner', 'repo', 'branch', 'type', 'host'];
 
   const pathOverlaps = useMemo(() => detectPathOverlaps(docks), [docks]);
 
@@ -353,37 +334,11 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   }, [platformQuotas, platforms]);
 
   useEffect(() => {
-    if (!dockStrategy) { setNamingWarnings([]); return; }
-    const warnings: string[] = [];
-    const matches = dockStrategy.match(/\{(\w+)\}/g) || [];
-    const unknown = matches.map(m => m.slice(1, -1)).filter(v => !KNOWN_VARS.includes(v)).filter((v, i, arr) => arr.indexOf(v) === i);
-    warnings.push(...unknown);
-    if (/[\\]/.test(dockStrategy)) warnings.push('separator');
-    if (dockStrategy.length > 200) warnings.push('too_long');
-    setNamingWarnings(warnings);
-  }, [dockStrategy]);
-
-  useEffect(() => {
-    if (!editingDockId) { setUnsavedChanges(false); return; }
-    const initial = initialEditRef.current;
-    if (!initial) return;
-    const dirty = dockName !== initial.name || dockPath !== initial.path || dockStrategy !== initial.strategy || dockGroupName !== initial.groupName;
-    setUnsavedChanges(dirty);
-  }, [editingDockId, dockName, dockPath, dockStrategy, dockGroupName]);
-
-  useEffect(() => {
     if (!unsavedChanges) return;
     const handler = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
     window.addEventListener('beforeunload', handler);
     return () => window.removeEventListener('beforeunload', handler);
   }, [unsavedChanges]);
-
-  const namingPreview = (() => {
-    if (!dockStrategy) return '';
-    return generateNamingPreview(dockStrategy, dockPath || undefined);
-  })();
-
-  const editingDock = editingDockId ? docks.find(d => d.id === editingDockId) : undefined;
 
   const pollForRestart = (url: string) => {
     let attempts = 0;
@@ -849,98 +804,6 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     setResetDefaultsOpen(false);
   };
 
-  const doCreateDock = async () => {
-    setCreating(true);
-    try {
-      const created = await api.createDock(dockName, dockPath, dockStrategy);
-      if (dockGroupName && created.id) {
-        await api.updateDock(created.id, { group_name: dockGroupName });
-      }
-      await refresh();
-      onToast({ message: t('dockCreated'), type: 'success' });
-      setDockName('');
-      setDockPath('');
-      setDockStrategy('{owner}/{repo}/{type}');
-      setDockGroupName('');
-      setShowDockForm(false);
-    } catch (e) {
-      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
-    } finally {
-      setCreating(false);
-    }
-  };
-
-  const handleCreateDock = async () => {
-    if (editingDockId) {
-      if (editingDock) {
-        const rootChanged = dockPath !== editingDock.root_path;
-        const namingChanged = dockStrategy !== editingDock.naming_strategy;
-        if (rootChanged || namingChanged) {
-          setPreviewLoading(true);
-          try {
-            const preview = await api.dockEditPreview(editingDockId, dockPath, dockStrategy);
-            setEditPreview(preview);
-          } catch (e) {
-            onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
-          }
-          setPreviewLoading(false);
-          return;
-        }
-      }
-      try {
-        await api.updateDock(editingDockId, { name: dockName, root_path: dockPath, naming_strategy: dockStrategy, group_name: dockGroupName || null });
-        await refresh();
-        setDockName(''); setDockPath(''); setDockStrategy('{owner}/{repo}/{type}'); setDockGroupName(''); setEditingDockId(null);
-        setShowDockForm(false);
-        onToast({ message: t('dockUpdated'), type: 'success' });
-      } catch (e) {
-        onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
-      }
-    } else {
-      if (pathStatus === 'non_empty') {
-        setConfirmNonEmpty(dockPath);
-        return;
-      }
-      await doCreateDock();
-    }
-  };
-
-  const handleEditPreviewDone = () => {
-    setEditPreview(null);
-    setDockName(''); setDockPath(''); setDockStrategy('{owner}/{repo}/{type}'); setDockGroupName(''); setEditingDockId(null);
-    setShowDockForm(false);
-    refresh();
-    onToast({ message: t('dockUpdated'), type: 'success' });
-  };
-
-  const handleEditDock = (dock: Dock) => {
-    setEditingDockId(dock.id);
-    setDockName(dock.name);
-    setDockPath(dock.root_path);
-    setDockStrategy(dock.naming_strategy);
-    setDockGroupName(dock.group_name || '');
-    initialEditRef.current = { name: dock.name, path: dock.root_path, strategy: dock.naming_strategy, groupName: dock.group_name || '' };
-    setShowDockForm(true);
-  };
-
-  const [deleteDockId, setDeleteDockId] = useState<string | null>(null);
-  const [editPreview, setEditPreview] = useState<DockEditPreview | null>(null);
-  const [previewLoading, setPreviewLoading] = useState(false);
-  const [creating, setCreating] = useState(false);
-
-  const handleDeleteDock = async (deleteFiles: boolean) => {
-    if (!deleteDockId) return;
-    try {
-      await api.deleteDock(deleteDockId, deleteFiles);
-      setDeleteDockId(null);
-      await refresh();
-      onToast({ message: t('dockDeleted'), type: 'success' });
-    } catch (e) {
-      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
-      setDeleteDockId(null);
-    }
-  };
-
   const handleSaveToken = async (platform: string) => {
     const token = tokenInputs[platform];
     if (!token) return;
@@ -1021,7 +884,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   };
 
   useEffect(() => {
-    isDialogOpenRef.current = !!(restartStatus || showFolderPicker || showDataPathPicker || deleteDockId || editPreview || confirmNonEmpty || importPreview || factoryResetOpen || pendingTab || importPreviewLoading || resetDefaultsOpen);
+    isDialogOpenRef.current = !!(restartStatus || showDataPathPicker || importPreview || factoryResetOpen || pendingTab || importPreviewLoading || resetDefaultsOpen);
     saveHandlerRef.current = currentTab === 'sync' ? handleProgramSave : currentTab === 'advanced' ? handleAdvancedSave : null;
   });
 
@@ -1439,112 +1302,29 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         <TabPanel value={currentTab} index="docks">
           <Card sx={{ transition: 'none', '&:hover': { transform: 'none' } }}>
             <CardContent>
-            <SortableDockList
-              docks={docks}
-              onEdit={(dock) => handleEditDock(dock)}
-              onDelete={(id) => setDeleteDockId(id)}
-              onToggleScheduler={async (dock) => {
-                try {
-                  await api.updateDock(dock.id, { scheduler_enabled: !dock.scheduler_enabled });
-                  await refresh();
-                  onToast({ message: t('dockSchedulerUpdated'), type: 'success' });
-                } catch (e) {
-                  onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
-                  await refresh();
-                }
-              }}
-              onCopy={(dock) => {
-                const config = JSON.stringify({ name: dock.name, path: dock.root_path, strategy: dock.naming_strategy }, null, 2);
-                const fallbackCopy = (text: string) => {
-                  const textarea = document.createElement('textarea');
-                  textarea.value = text;
-                  textarea.style.position = 'fixed';
-                  textarea.style.opacity = '0';
-                  document.body.appendChild(textarea);
-                  textarea.select();
-                  try { document.execCommand('copy'); } catch { /* noop */ }
-                  document.body.removeChild(textarea);
-                };
-                if (navigator.clipboard?.writeText) {
-                  navigator.clipboard.writeText(config).then(() => {
-                    onToast({ message: t('copiedToClipboard'), type: 'success' });
-                  }).catch(() => {
-                    try { fallbackCopy(config); onToast({ message: t('copiedToClipboard'), type: 'success' }); } catch { onToast({ message: t('copyFailed'), type: 'error' }); }
-                  });
-                } else {
-                  try { fallbackCopy(config); onToast({ message: t('copiedToClipboard'), type: 'success' }); } catch { onToast({ message: t('copyFailed'), type: 'error' }); }
-                }
-              }}
-              pathOverlaps={pathOverlaps}
-              t={t as (key: string) => string}
-              onToast={onToast}
-              refresh={refresh}
-            />
-            {docks.length === 0 && (
-              <EmptyState
-                title={t('noDocks')}
-                description={t('noDocksHint')}
-              />
-            )}
+            <Alert severity="info" sx={{ mb: 3 }}>
+              <AlertTitle>{t('dockMigratedAlert')}</AlertTitle>
+              <MuiLink component={RouterLink} to="/docks" underline="hover">
+                {t('goToDocksPage')}
+              </MuiLink>
+            </Alert>
 
-            <Box sx={{ mt: 3 }}>
-              {!showDockForm && (
-                <Button variant="contained" startIcon={<AddOutlined />} onClick={() => setShowDockForm(true)}>
-                  {t('addDock')}
-                </Button>
-              )}
-              {showDockForm && (
-                <Card sx={{ bgcolor: 'action.hover' }}>
-                  <CardContent>
-                    <Typography variant="h5" sx={{ mb: 2 }}>
-                      {editingDockId ? t('editDock') : t('addDock')}
-                    </Typography>
-                    <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2 }}>
-                      <FormField label={t('dockName')}>
-                        <TextField size="small" fullWidth value={dockName} onChange={e => setDockName(e.target.value)} disabled={previewLoading} />
-                      </FormField>
-                      <FormField label={t('rootPath')}>
-                        <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-                          <TextField size="small" fullWidth value={dockPath} onChange={e => setDockPath(e.target.value)} disabled={previewLoading} />
-                          <Button variant="outlined" onClick={() => setShowFolderPicker(true)} startIcon={<FolderOutlined sx={{ fontSize: 20 }} />}>{t('browse')}</Button>
-                        </Box>
-                        {pathStatus === 'validating' && <Typography variant="caption" color="text.secondary">{t('pathValidating')}</Typography>}
-                        {pathStatus === 'valid' && <Typography variant="caption" color="success.main">{t('pathAccessible')}</Typography>}
-                        {pathStatus === 'invalid' && <Typography variant="caption" color="error.main">{t('pathInvalid')}</Typography>}
-                        {pathStatus === 'drive_not_exist' && <Typography variant="caption" color="error.main">{t('pathDriveNotExist')}</Typography>}
-                        {pathStatus === 'non_empty' && <Typography variant="caption" color="warning.main">{t('directoryNotEmpty')}</Typography>}
-                      </FormField>
-                      <FormField label={t('namingStrategy')} helpText={t('namingStrategyHint')}>
-                        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-                          <TextField size="small" fullWidth value={dockStrategy} onChange={e => setDockStrategy(e.target.value)} placeholder={t('settingsPlaceholderNamingStrategy')} disabled={previewLoading} />
-                          {namingWarnings.length > 0 && namingWarnings.map(v => {
-                            if (v === 'separator') return <Typography key={v} variant="caption" color="warning.main">{t('namingStrategySeparator')}</Typography>;
-                            if (v === 'too_long') return <Typography key={v} variant="caption" color="error.main">{t('namingStrategyTooLong')}</Typography>;
-                            return <Typography key={v} variant="caption" color="warning.main">{t('namingStrategyUnknownVar').replace('{var}', `{${v}}`)}</Typography>;
-                          })}
-                          {namingPreview && (
-                            <Box sx={{ mt: 0.25 }}>
-                              <Typography variant="caption" sx={{ opacity: 0.7 }}>{t('namingPathPreview')}: </Typography>
-                              <Box component="code" sx={{ fontFamily: 'monospace', bgcolor: 'action.hover', px: theme.spacing(0.5), py: theme.spacing(0.5), borderRadius: 0.5, fontSize: '0.875rem' }}>{namingPreview}</Box>
-                              <Typography variant="caption" sx={{ opacity: 0.5, ml: 0.5 }}>({t('namingPreviewExample')})</Typography>
-                            </Box>
-                          )}
-                        </Box>
-                      </FormField>
-                      <FormField label={t('dockGroupName')} helpText={t('dockGroupNameHint')}>
-                        <TextField size="small" fullWidth value={dockGroupName} onChange={e => setDockGroupName(e.target.value)} disabled={previewLoading} />
-                      </FormField>
-                      <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
-                        <Button variant="outlined" onClick={() => { setEditingDockId(null); setDockName(''); setDockPath(''); setDockStrategy('{owner}/{repo}/{type}'); setDockGroupName(''); setUnsavedChanges(false); initialEditRef.current = null; setShowDockForm(false); }}>{t('cancel')}</Button>
-                        <Button variant="contained" onClick={handleCreateDock} disabled={!dockName || !dockPath || creating || previewLoading || pathStatus === 'invalid' || pathStatus === 'drive_not_exist' || pathStatus === 'validating' || namingWarnings.some(w => w !== 'separator' && w !== 'too_long')}>
-                          {creating ? <CircularProgress size={20} color="inherit" /> : previewLoading ? <CircularProgress size={20} color="inherit" /> : editingDockId ? (dockPath !== editingDock?.root_path || dockStrategy !== editingDock?.naming_strategy ? t('previewChanges') : t('save')) : t('create')}
-                        </Button>
-                      </Box>
-                    </Box>
-                  </CardContent>
-                </Card>
-              )}
-            </Box>
+            <Typography variant="h5" sx={{ mb: 2, color: 'text.secondary' }}>{t('pathOverlapDiagnostics')}</Typography>
+            {pathOverlaps.size === 0 ? (
+              <Alert severity="success">{t('noPathOverlaps')}</Alert>
+            ) : (
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+                {[...pathOverlaps.entries()].map(([dockId, overlaps]) => (
+                  <Box key={dockId}>
+                    {overlaps.map((overlap, idx) => (
+                      <Alert key={idx} severity="warning" sx={{ mb: 0.5 }}>
+                        {docks.find(d => d.id === dockId)?.name} ↔ {overlap.dockName} ({overlap.dockPath}) — {overlap.relation}
+                      </Alert>
+                    ))}
+                  </Box>
+                ))}
+              </Box>
+            )}
             </CardContent>
           </Card>
         </TabPanel>
@@ -1825,58 +1605,12 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         </DialogContent>
       </Dialog>
 
-      {showFolderPicker && (
-        <FolderPickerModal
-          onSelect={setDockPath}
-          onClose={() => setShowFolderPicker(false)}
-        />
-      )}
-
       {showDataPathPicker && (
         <FolderPickerModal
           onSelect={(path) => { setSettings({ ...settings, db_path: path }); setShowDataPathPicker(false); }}
           onClose={() => setShowDataPathPicker(false)}
         />
       )}
-
-      {deleteDockId && (
-        <DockDeleteConfirmModal
-          dockId={deleteDockId}
-          onConfirm={handleDeleteDock}
-          onClose={() => setDeleteDockId(null)}
-        />
-      )}
-
-      {editPreview && editingDockId && (
-        <DockEditPreviewModal
-          preview={editPreview}
-          dockId={editingDockId}
-          patch={{ name: dockName, root_path: dockPath, naming_strategy: dockStrategy }}
-          onDone={handleEditPreviewDone}
-          onClose={() => setEditPreview(null)}
-        />
-      )}
-
-      <Dialog open={confirmNonEmpty !== null} onClose={() => setConfirmNonEmpty(null)} maxWidth="sm" fullWidth>
-        <DialogTitle>{t('nonEmptyConfirmTitle')}</DialogTitle>
-        <DialogContent>
-          <Alert severity="warning" sx={{ mb: 2 }}>
-            {t('nonEmptyConfirmMessage').replace('{path}', confirmNonEmpty || '')}
-          </Alert>
-          {namingWarnings.length > 0 && namingWarnings.map(v => {
-            if (v === 'separator') return <Alert key={v} severity="warning" sx={{ mb: 1 }}>{t('namingStrategySeparator')}</Alert>;
-            if (v === 'too_long') return <Alert key={v} severity="error" sx={{ mb: 1 }}>{t('namingStrategyTooLong')}</Alert>;
-            return <Alert key={v} severity="warning" sx={{ mb: 1 }}>{t('namingStrategyUnknownVar').replace('{var}', `{${v}}`)}</Alert>;
-          })}
-          <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end', mt: 1 }}>
-            <Button onClick={() => setConfirmNonEmpty(null)}>{t('cancel')}</Button>
-            <Button variant="contained" onClick={async () => {
-              setConfirmNonEmpty(null);
-              await doCreateDock();
-            }}>{t('confirm')}</Button>
-          </Box>
-        </DialogContent>
-      </Dialog>
 
       <Dialog open={importPreview !== null} onClose={() => setImportPreview(null)} maxWidth="md" fullWidth>
         <DialogContent>
@@ -1946,13 +1680,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
           <Button variant="contained" color="warning" onClick={() => {
             if (pendingTab) navigate(`/settings/${pendingTab}`);
             setPendingTab(null);
-            setEditingDockId(null);
-            setDockName('');
-            setDockPath('');
-            setDockStrategy('{owner}/{repo}/{type}');
-            setDockGroupName('');
             setUnsavedChanges(false);
-            initialEditRef.current = null;
           }}>{t('unsavedChangesLeave')}</Button>
         </DialogActions>
       </Dialog>

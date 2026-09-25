@@ -64,6 +64,10 @@ export function createMockApi() {
     mkdir: vi.fn().mockResolvedValue({ status: 'ok' }),
     canonicalize: vi.fn().mockResolvedValue({ path: '' }),
     systemBrowse: vi.fn().mockResolvedValue([]),
+    listDrives: vi.fn().mockResolvedValue([
+      { drive: 'C:\\', label: 'System', available_bytes: 107374182400 },
+      { drive: 'D:\\', label: 'Data', available_bytes: 53687091200 },
+    ]),
     systemValidate: vi.fn().mockResolvedValue({ valid: true }),
     systemMkdir: vi.fn().mockResolvedValue({ status: 'ok' }),
     systemCanonical: vi.fn().mockResolvedValue({ path: '' }),
