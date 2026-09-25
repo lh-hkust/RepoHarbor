@@ -313,11 +313,11 @@ impl AppState {
             (None, None) => false,
         };
 
-    let mut final_data_dir = current_data_dir.clone();
-    let mut final_gitlab_instances: Vec<String> = settings_map
-        .get("gitlab_instances")
-        .map(|v| parse_gitlab_instances(v))
-        .unwrap_or_default();
+        let mut final_data_dir = current_data_dir.clone();
+        let mut final_gitlab_instances: Vec<String> = settings_map
+            .get("gitlab_instances")
+            .map(|v| parse_gitlab_instances(v))
+            .unwrap_or_default();
 
         if needs_migration {
             let target_dir: PathBuf = settings

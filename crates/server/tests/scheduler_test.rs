@@ -45,6 +45,7 @@ async fn setup_scheduler_test_state(
             sync_frequency: Some("1d".to_string()),
             dirty: false,
             dirty_old_path: None,
+            sync_timeout_seconds: None,
         })
         .await
         .unwrap();

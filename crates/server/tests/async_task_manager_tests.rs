@@ -47,6 +47,7 @@ async fn create_extra_item(state: &Arc<AppState>, branch: &str) -> String {
             sync_frequency: None,
             dirty: false,
             dirty_old_path: None,
+            sync_timeout_seconds: None,
         })
         .await
         .unwrap();
