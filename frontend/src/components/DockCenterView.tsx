@@ -584,7 +584,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       setSyncPhases(prev => { const m = new Map(prev); m.delete(item.id); return m; });
-      if (msg.includes('正在同步中') || msg.includes('already running')) {
+      if (msg.includes('already running') || msg.includes('sync in progress')) {
         onToast({ message: t('syncInProgress'), type: 'error' });
       } else {
         onToast({ message: `${t('syncFailed')}: ${msg}`, type: 'error' });
@@ -927,7 +927,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
           subtitle={dock.root_path}
           actions={
             <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-              <IconButton onClick={() => navigate(-1)} aria-label={t('close')}>
+              <IconButton onClick={() => navigate(-1)} aria-label="Back">
                 <ArrowBackIcon />
               </IconButton>
 <IconButton onClick={() => refreshDockSyncItems()} aria-label={t('refreshNow')}>
