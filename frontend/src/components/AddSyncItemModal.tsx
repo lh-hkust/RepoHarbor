@@ -1,16 +1,20 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import Dialog from '@mui/material/Dialog';
 import DialogTitle from '@mui/material/DialogTitle';
 import DialogContent from '@mui/material/DialogContent';
 import DialogActions from '@mui/material/DialogActions';
+import DialogContentText from '@mui/material/DialogContentText';
 import {
   Alert,
   Autocomplete,
   Box,
   Button,
   Checkbox,
+  Chip,
   FormControl,
   FormControlLabel,
+  IconButton,
+  InputAdornment,
   MenuItem,
   Select,
   Table,
@@ -22,10 +26,30 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
+import AddOutlined from '@mui/icons-material/AddOutlined';
+import FolderOpenOutlined from '@mui/icons-material/FolderOpenOutlined';
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
-import type { Dock, ReleaseFilter, SyncItem, ClassifyResponse, ConfigPreviewResult, BranchInfo, ItemPatch } from '../domain';
+import type { ReleaseFilter, SyncItem, ClassifyResponse, ConfigPreviewResult, BranchInfo, RepositoryListItem, DockListItem, ItemPatch } from '../domain';
 import { FormField } from './shared/FormField';
+import { FolderPickerModal } from './FolderPickerModal';
+import { migrateOldFrequency, migrateOldPriority } from './BatchEditPropertiesModal';
+
+const FREQUENCY_PRESETS: { value: string; labelKey: 'frequencyEveryHour' | 'frequencyEvery6Hours' | 'frequencyDaily' | 'frequencyWeekly' }[] = [
+  { value: '0 * * * *', labelKey: 'frequencyEveryHour' },
+  { value: '0 */6 * * *', labelKey: 'frequencyEvery6Hours' },
+  { value: '0 0 * * *', labelKey: 'frequencyDaily' },
+  { value: '0 0 * * 0', labelKey: 'frequencyWeekly' },
+];
+
+const CUSTOM_CRON_VALUE = '__custom__';
+
+const PRIORITY_OPTIONS = [
+  { value: 0, labelKey: 'priorityNormal' as const },
+  { value: 1, labelKey: 'priorityHigh' as const },
+  { value: 2, labelKey: 'priorityMedium' as const },
+  { value: 3, labelKey: 'priorityLow' as const },
+];
 
 export function AddSyncItemModal({
   repoId,
@@ -37,24 +61,30 @@ export function AddSyncItemModal({
   onClose,
   onToast,
   onCreated,
+  onRepoChange,
+  repositories,
 }: {
-  repoId: string;
+  repoId?: string;
   owner: string;
   repo: string;
-  docks: Dock[];
+  docks: DockListItem[];
   defaultDockId?: string;
   editItem?: SyncItem;
   onClose: () => void;
-  onToast: (t: { message: string; type: 'success' | 'error' }) => void;
+  onToast: (t: { message: string; type: 'success' | 'error' | 'warning' }) => void;
   onCreated: () => Promise<void>;
+  onRepoChange?: (repoId: string | null) => void;
+  repositories?: RepositoryListItem[];
 }) {
   const { t } = useConfig();
   const isEdit = !!editItem;
+  const [selectedRepoId, setSelectedRepoId] = useState<string | null>(repoId || null);
   const [itemType, setItemType] = useState(editItem?.item_type || 'source');
   const [branch, setBranch] = useState(editItem?.branch || 'main');
   const [dockId, setDockId] = useState(editItem?.dock_id || defaultDockId || '');
   const [subdirectory, setSubdirectory] = useState(editItem?.source_path || '');
-  const [syncFrequency, setSyncFrequency] = useState(editItem?.sync_frequency || '');
+  const [syncFrequencyMode, setSyncFrequencyMode] = useState<string>(CUSTOM_CRON_VALUE);
+  const [customCron, setCustomCron] = useState('');
   const [keepVersions, setKeepVersions] = useState(editItem?.release_filter?.keep_versions ?? 3);
   const [platforms, setPlatforms] = useState(editItem?.release_filter?.platforms.join(', ') || '');
   const [formats, setFormats] = useState(editItem?.release_filter?.formats.join(', ') || '');
@@ -62,10 +92,16 @@ export function AddSyncItemModal({
   const [excludePatterns, setExcludePatterns] = useState(editItem?.release_filter?.exclude_patterns.join('\n') || '');
   const [checksumProtection, setChecksumProtection] = useState(editItem?.release_filter?.checksum_protection ?? false);
   const [architectures, setArchitectures] = useState(editItem?.release_filter?.architectures?.join(', ') || '');
-  const [priority, setPriority] = useState(editItem?.priority ?? 0);
+  const [priority, setPriority] = useState(editItem?.priority != null ? migrateOldPriority(editItem.priority) : 0);
   const [syncTimeoutMinutes, setSyncTimeoutMinutes] = useState<string>(
     editItem?.sync_timeout_seconds ? String(Math.round(editItem.sync_timeout_seconds / 60)) : ''
   );
+  const [proxy, setProxy] = useState(editItem?.proxy || '');
+  const [sourceExcludePatterns, setSourceExcludePatterns] = useState<string[]>(editItem?.exclude_patterns || []);
+  const [sourceExcludeInput, setSourceExcludeInput] = useState('');
+  const [mirror, setMirror] = useState(editItem?.mirror ?? false);
+  const [localPathOverride, setLocalPathOverride] = useState(editItem?.local_path_override || '');
+  const [showFolderPicker, setShowFolderPicker] = useState(false);
   const [classifyLoading, setClassifyLoading] = useState(false);
   const [classifyResult, setClassifyResult] = useState<ClassifyResponse | null>(null);
   const [classifyError, setClassifyError] = useState<string | null>(null);
@@ -78,6 +114,7 @@ export function AddSyncItemModal({
   const [truncated, setTruncated] = useState(false);
   const [branchLoading, setBranchLoading] = useState(false);
   const [branchError, setBranchError] = useState(false);
+  const [typeChangeDialog, setTypeChangeDialog] = useState<{ newType: 'source' | 'release'; oldType: 'source' | 'release' } | null>(null);
 
   const platformList = platforms.split(',').map(s => s.trim()).filter(Boolean);
 
@@ -93,6 +130,14 @@ export function AddSyncItemModal({
     setArchitectures(next.join(', '));
   };
 
+  const selectedDock = useMemo(() => docks.find(d => d.id === dockId), [docks, dockId]);
+
+  useEffect(() => {
+    if (!editItem && selectedDock?.default_proxy) {
+      setProxy(selectedDock.default_proxy);
+    }
+  }, [selectedDock, editItem]);
+
   useEffect(() => {
     if (!dockId && (defaultDockId || docks.length > 0)) {
       setDockId(defaultDockId || docks[0].id);
@@ -100,11 +145,24 @@ export function AddSyncItemModal({
   }, [docks, defaultDockId]);
 
   useEffect(() => {
-    if (!repoId) return;
+    const rawFreq = editItem?.sync_frequency || '';
+    const migratedFreq = migrateOldFrequency(rawFreq) || rawFreq;
+    const presetMatch = FREQUENCY_PRESETS.find(p => p.value === migratedFreq);
+    if (presetMatch) {
+      setSyncFrequencyMode(migratedFreq);
+      setCustomCron('');
+    } else {
+      setSyncFrequencyMode(CUSTOM_CRON_VALUE);
+      setCustomCron(migratedFreq);
+    }
+  }, [editItem?.sync_frequency]);
+
+  useEffect(() => {
+    if (!selectedRepoId) return;
     let cancelled = false;
     setBranchLoading(true);
     setBranchError(false);
-    api.listBranches(repoId)
+    api.listBranches(selectedRepoId)
       .then((result: BranchInfo) => {
         if (cancelled) return;
         setBranches(result.branches);
@@ -120,41 +178,107 @@ export function AddSyncItemModal({
       .catch(() => { if (!cancelled) setBranchError(true); })
       .finally(() => { if (!cancelled) setBranchLoading(false); });
     return () => { cancelled = true; };
-  }, [repoId, editItem?.branch]);
+  }, [selectedRepoId, editItem?.branch]);
+
+  const handleRepoChange = (_: any, value: RepositoryListItem | null) => {
+    const newRepoId = value?.id || null;
+    setSelectedRepoId(newRepoId);
+    if (onRepoChange) onRepoChange(newRepoId);
+  };
+
+  const handleItemTypeChange = (newType: 'source' | 'release') => {
+    if (isEdit && newType !== itemType) {
+      setTypeChangeDialog({ newType, oldType: itemType });
+    } else {
+      setItemType(newType);
+    }
+  };
+
+  const confirmTypeChange = () => {
+    if (!typeChangeDialog) return;
+    setItemType(typeChangeDialog.newType);
+    setSourceExcludePatterns([]);
+    setMirror(false);
+    setKeepVersions(3);
+    setPlatforms('');
+    setFormats('');
+    setIncludePatterns('');
+    setExcludePatterns('');
+    setArchitectures('');
+    setChecksumProtection(false);
+    setTypeChangeDialog(null);
+  };
+
+  const handleSourceExcludeAdd = () => {
+    const trimmed = sourceExcludeInput.trim();
+    if (trimmed && !sourceExcludePatterns.includes(trimmed)) {
+      setSourceExcludePatterns([...sourceExcludePatterns, trimmed]);
+    }
+    setSourceExcludeInput('');
+  };
+
+  const handleSourceExcludeDelete = (pattern: string) => {
+    setSourceExcludePatterns(sourceExcludePatterns.filter(p => p !== pattern));
+  };
+
+  const getFrequencyValue = (): string => {
+    if (syncFrequencyMode === CUSTOM_CRON_VALUE) {
+      return customCron;
+    }
+    return syncFrequencyMode;
+  };
+
+  const buildPatch = (): Partial<ItemPatch> => {
+    const patch: Partial<ItemPatch> = {};
+    const freqValue = getFrequencyValue();
+
+    if (itemType === 'source') {
+      if (branch !== (editItem?.branch || '')) patch.branch = branch;
+      if (subdirectory !== (editItem?.source_path || '')) patch.source_path = subdirectory;
+    }
+    const migratedEditFreq = editItem?.sync_frequency ? (migrateOldFrequency(editItem.sync_frequency) || editItem.sync_frequency) : '';
+    if (freqValue !== migratedEditFreq) patch.sync_frequency = freqValue || null;
+    if (priority !== (editItem?.priority != null ? migrateOldPriority(editItem.priority) : 0)) patch.priority = priority;
+    if (proxy !== (editItem?.proxy || '')) patch.proxy = proxy || null;
+    if (localPathOverride !== (editItem?.local_path_override || '')) patch.local_path_override = localPathOverride || null;
+
+    if (itemType === 'source') {
+      if (mirror !== (editItem?.mirror ?? false)) patch.mirror = mirror;
+      const currentExclude = editItem?.exclude_patterns || [];
+      if (JSON.stringify(sourceExcludePatterns) !== JSON.stringify(currentExclude)) {
+        patch.exclude_patterns = sourceExcludePatterns;
+      }
+    }
+
+    if (itemType === 'release') {
+      const filter: ReleaseFilter = {
+        platforms: platforms.split(',').map(s => s.trim()).filter(Boolean),
+        architectures: architectures.split(',').map(s => s.trim()).filter(Boolean),
+        formats: formats.split(',').map(s => s.trim()).filter(Boolean),
+        keep_versions: keepVersions,
+        include_patterns: includePatterns.split('\n').map(s => s.trim()).filter(Boolean),
+        exclude_patterns: excludePatterns.split('\n').map(s => s.trim()).filter(Boolean),
+        checksum_protection: checksumProtection,
+      };
+      patch.release_filter = filter;
+    }
+    return patch;
+  };
 
   const handleSubmit = async () => {
     if (!dockId) {
       onToast({ message: t('noDocksAvailable'), type: 'error' });
       return;
     }
+    if (!selectedRepoId) {
+      onToast({ message: t('selectRepoForSyncItem'), type: 'error' });
+      return;
+    }
     if (submitting) return;
     setSubmitting(true);
     try {
       if (isEdit && editItem) {
-        const patch: Partial<ItemPatch> = {};
-        if (itemType === 'source') {
-          if (branch !== editItem.branch) patch.branch = branch;
-          if (subdirectory !== (editItem.source_path || '')) patch.source_path = subdirectory;
-        }
-        if (syncFrequency !== (editItem.sync_frequency || '')) patch.sync_frequency = syncFrequency || null;
-        if (priority !== (editItem.priority ?? 0)) patch.priority = priority;
-        if (itemType === 'release') {
-          const filter: ReleaseFilter = {
-            platforms: platforms.split(',').map(s => s.trim()).filter(Boolean),
-            architectures: architectures.split(',').map(s => s.trim()).filter(Boolean),
-            formats: formats.split(',').map(s => s.trim()).filter(Boolean),
-            keep_versions: keepVersions,
-            include_patterns: includePatterns.split('\n').map(s => s.trim()).filter(Boolean),
-            exclude_patterns: excludePatterns.split('\n').map(s => s.trim()).filter(Boolean),
-            checksum_protection: checksumProtection,
-          };
-          patch.release_filter = filter;
-          const newTimeout = syncTimeoutMinutes ? parseInt(syncTimeoutMinutes, 10) * 60 : null;
-          const origTimeout = editItem.sync_timeout_seconds ?? null;
-          if (newTimeout !== origTimeout) {
-            patch.sync_timeout_seconds = newTimeout;
-          }
-        }
+const patch = buildPatch();
         if (Object.keys(patch).length > 0) {
           const preview = await api.configPreviewSyncItem(editItem.id, patch);
           if (preview.has_impact) {
@@ -163,11 +287,11 @@ export function AddSyncItemModal({
             setSubmitting(false);
             return;
           }
-          await api.updateSyncItem(editItem.id, patch);
+          await api.updateSyncItem(editItem.id, patch as ItemPatch);
         }
       } else {
         const item = await api.createSyncItem(
-          repoId,
+          selectedRepoId,
           dockId,
           itemType,
           itemType === 'source' ? branch : undefined,
@@ -176,14 +300,21 @@ export function AddSyncItemModal({
             ? parseInt(syncTimeoutMinutes, 10) * 60
             : undefined,
         );
-        if (syncFrequency) {
-          await api.updateSyncItem(item.id, { sync_frequency: syncFrequency });
+
+        const patch: ItemPatch = {};
+        const freqValue = getFrequencyValue();
+        if (freqValue) patch.sync_frequency = freqValue;
+        if (priority !== 0) patch.priority = priority;
+        if (proxy) patch.proxy = proxy;
+        if (localPathOverride) patch.local_path_override = localPathOverride;
+
+        if (itemType === 'source') {
+          if (mirror) patch.mirror = mirror;
+          if (sourceExcludePatterns.length > 0) patch.exclude_patterns = sourceExcludePatterns;
         }
-        if (priority !== 0) {
-          await api.updateSyncItem(item.id, { priority });
-        }
+
         if (itemType === 'release') {
-          const filter: ReleaseFilter = {
+          patch.release_filter = {
             platforms: platforms.split(',').map(s => s.trim()).filter(Boolean),
             architectures: architectures.split(',').map(s => s.trim()).filter(Boolean),
             formats: formats.split(',').map(s => s.trim()).filter(Boolean),
@@ -192,7 +323,17 @@ export function AddSyncItemModal({
             exclude_patterns: excludePatterns.split('\n').map(s => s.trim()).filter(Boolean),
             checksum_protection: checksumProtection,
           };
-          await api.updateSyncItem(item.id, { release_filter: filter });
+        }
+
+        if (Object.keys(patch).length > 0) {
+          try {
+            await api.updateSyncItem(item.id, patch);
+          } catch (updateErr) {
+            onToast({ message: t('createSyncItemPartialWarning'), type: 'warning' });
+            setSubmitting(false);
+            await onCreated();
+            return;
+          }
         }
       }
       await onCreated();
@@ -209,7 +350,7 @@ export function AddSyncItemModal({
     if (!editItem || !previewPatch) return;
     setSubmitting(true);
     try {
-      await api.updateSyncItem(editItem.id, previewPatch);
+      await api.updateSyncItem(editItem.id, previewPatch as ItemPatch);
       setPreviewResult(null);
       setPreviewPatch(null);
       await onCreated();
@@ -226,8 +367,6 @@ export function AddSyncItemModal({
     setPreviewResult(null);
     setPreviewPatch(null);
   };
-
-  const showDockSelector = !isEdit;
 
   const applyClassifyResult = (result: ClassifyResponse) => {
     const detectedPlatforms = result.summary.platforms;
@@ -266,15 +405,49 @@ export function AddSyncItemModal({
     }
   };
 
+  const repoOptions = repositories || [];
+  const selectedRepoObj = repoOptions.find(r => r.id === selectedRepoId) || null;
+
   return (
     <>
       <Dialog open={true} onClose={onClose} maxWidth="md" fullWidth>
         <DialogTitle>{isEdit ? t('editSyncItemTitle') : t('addSyncItemTitle')}</DialogTitle>
         <DialogContent>
           <Box sx={{ mb: 2 }}>
+            <FormField label={t('repository')}>
+              <Autocomplete
+                options={repoOptions}
+                getOptionLabel={(option: RepositoryListItem) => `${option.owner}/${option.repo}`}
+                value={selectedRepoObj}
+                onChange={handleRepoChange}
+                isOptionEqualToValue={(option, value) => option.id === value.id}
+                renderInput={(params) => (
+                  <TextField
+                    {...params}
+                    placeholder={t('selectRepoForSyncItem')}
+                  />
+                )}
+              />
+            </FormField>
+          </Box>
+
+          <Box sx={{ mb: 2 }}>
+            <FormField label={t('selectDock')} helpText={t('selectDockHint')}>
+              <FormControl fullWidth>
+                <Select value={dockId} onChange={e => setDockId(e.target.value)}>
+                  {docks.map(d => <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>)}
+                </Select>
+              </FormControl>
+            </FormField>
+          </Box>
+
+          <Box sx={{ mb: 2 }}>
             <FormField label={t('type')}>
               <FormControl fullWidth>
-                <Select value={itemType} onChange={e => setItemType(e.target.value as 'source' | 'release')} disabled={isEdit}>
+                <Select
+                  value={itemType}
+                  onChange={e => handleItemTypeChange(e.target.value as 'source' | 'release')}
+                >
                   <MenuItem value="source">{t('source')}</MenuItem>
                   <MenuItem value="release">{t('releases')}</MenuItem>
                 </Select>
@@ -312,6 +485,58 @@ export function AddSyncItemModal({
               <FormField label={t('subdirectory')} helpText={t('subdirectoryHint')}>
                 <TextField fullWidth placeholder="src/" value={subdirectory} onChange={e => setSubdirectory(e.target.value)} />
               </FormField>
+            </Box>
+          )}
+
+          {itemType === 'source' && (
+            <Box sx={{ mb: 2 }}>
+              <FormField label={t('excludePatterns')} helpText={t('sourceExcludePatternsHint')}>
+                <TextField
+                  fullWidth
+                  placeholder="*.log, node_modules/"
+                  value={sourceExcludeInput}
+                  onChange={e => setSourceExcludeInput(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleSourceExcludeAdd();
+                    }
+                  }}
+                  slotProps={{
+                    input: {
+                      endAdornment: (
+                        <InputAdornment position="end">
+                          <IconButton onClick={handleSourceExcludeAdd} edge="end" size="small">
+                            <AddOutlined />
+                          </IconButton>
+                        </InputAdornment>
+                      ),
+                    },
+                  }}
+                />
+                {sourceExcludePatterns.length > 0 && (
+                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mt: 1 }}>
+                    {sourceExcludePatterns.map((pattern, i) => (
+                      <Chip
+                        key={i}
+                        label={pattern}
+                        size="small"
+                        onDelete={() => handleSourceExcludeDelete(pattern)}
+                      />
+                    ))}
+                  </Box>
+                )}
+              </FormField>
+            </Box>
+          )}
+
+          {itemType === 'source' && (
+            <Box sx={{ mb: 2 }}>
+              <FormControlLabel
+                control={<Checkbox checked={mirror} onChange={e => setMirror(e.target.checked)} />}
+                label={t('mirrorMode')}
+              />
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>{t('mirrorModeHint')}</Typography>
             </Box>
           )}
 
@@ -417,21 +642,66 @@ export function AddSyncItemModal({
             </>
           )}
 
-          {showDockSelector && (
-            <Box sx={{ mb: 2 }}>
-              <FormField label={t('selectDock')} helpText={t('selectDockHint')}>
-                <FormControl fullWidth>
-                  <Select value={dockId} onChange={e => setDockId(e.target.value)}>
-                    {docks.map(d => <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>)}
-                  </Select>
-                </FormControl>
-              </FormField>
-            </Box>
-          )}
+          <Box sx={{ mb: 2 }}>
+            <FormField label={t('proxyField')} helpText={t('proxyFieldHint')}>
+              <TextField
+                fullWidth
+                placeholder="http://127.0.0.1:7890"
+                value={proxy}
+                onChange={e => setProxy(e.target.value)}
+              />
+            </FormField>
+          </Box>
 
           <Box sx={{ mb: 2 }}>
-            <FormField label={t('syncFrequency')} helpText={t('syncFrequencyHint')}>
-              <TextField fullWidth placeholder={t('syncFrequencyPlaceholder')} value={syncFrequency} onChange={e => setSyncFrequency(e.target.value)} />
+            <FormField label={t('localPathOverride')} helpText={t('localPathOverrideHint')}>
+              <TextField
+                fullWidth
+                placeholder=""
+                value={localPathOverride}
+                onChange={e => setLocalPathOverride(e.target.value)}
+                slotProps={{
+                  input: {
+                    endAdornment: (
+                      <InputAdornment position="end">
+                        <IconButton onClick={() => setShowFolderPicker(true)} edge="end" size="small">
+                          <FolderOpenOutlined />
+                        </IconButton>
+                      </InputAdornment>
+                    ),
+                  },
+                }}
+              />
+            </FormField>
+          </Box>
+
+          <Box sx={{ mb: 2 }}>
+            <FormField label={t('syncFrequency')} helpText={t('syncFrequencyCronHint')}>
+              <FormControl fullWidth>
+                <Select
+                  value={syncFrequencyMode}
+                  onChange={e => {
+                    const val = e.target.value;
+                    setSyncFrequencyMode(val);
+                  }}
+                >
+                  {FREQUENCY_PRESETS.map(p => (
+                    <MenuItem key={p.value} value={p.value}>{t(p.labelKey)}</MenuItem>
+                  ))}
+                  <MenuItem value={CUSTOM_CRON_VALUE}>{t('frequencyCustom')}</MenuItem>
+                </Select>
+              </FormControl>
+              {syncFrequencyMode === CUSTOM_CRON_VALUE && (
+                <TextField
+                  fullWidth
+                  sx={{ mt: 1 }}
+                  placeholder="0 * * * *"
+                  value={customCron}
+                  onChange={e => {
+                    setCustomCron(e.target.value);
+                  }}
+                />
+              )}
             </FormField>
           </Box>
 
@@ -439,10 +709,9 @@ export function AddSyncItemModal({
             <FormField label={t('priority')} helpText={t('priorityHint')}>
               <FormControl fullWidth>
                 <Select value={priority} onChange={e => setPriority(Number(e.target.value))}>
-                  <MenuItem value={0}>{t('priorityNormal')}</MenuItem>
-                  <MenuItem value={1}>{t('priorityHigh')}</MenuItem>
-                  <MenuItem value={2}>{t('priorityMedium')}</MenuItem>
-                  <MenuItem value={3}>{t('priorityLow')}</MenuItem>
+                  {PRIORITY_OPTIONS.map(opt => (
+                    <MenuItem key={opt.value} value={opt.value}>{t(opt.labelKey)}</MenuItem>
+                  ))}
                 </Select>
               </FormControl>
             </FormField>
@@ -450,7 +719,30 @@ export function AddSyncItemModal({
         </DialogContent>
         <DialogActions>
           <Button onClick={onClose}>{t('cancel')}</Button>
-          <Button variant="contained" onClick={handleSubmit} disabled={!dockId || submitting}>{isEdit ? t('save') : t('add')}</Button>
+          <Button variant="contained" onClick={handleSubmit} disabled={!dockId || !selectedRepoId || submitting}>{isEdit ? t('save') : t('add')}</Button>
+        </DialogActions>
+      </Dialog>
+
+      {showFolderPicker && (
+        <FolderPickerModal
+          onSelect={(path) => {
+            setLocalPathOverride(path);
+            setShowFolderPicker(false);
+          }}
+          onClose={() => setShowFolderPicker(false)}
+        />
+      )}
+
+      <Dialog open={!!typeChangeDialog} onClose={() => setTypeChangeDialog(null)} maxWidth="sm" fullWidth>
+        <DialogTitle>{t('changeTypeConfirmTitle')}</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            {t('changeTypeConfirmMessage')}
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setTypeChangeDialog(null)}>{t('cancel')}</Button>
+          <Button variant="contained" onClick={confirmTypeChange}>{t('confirm')}</Button>
         </DialogActions>
       </Dialog>
 

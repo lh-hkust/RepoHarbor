@@ -77,6 +77,17 @@ export const translations = {
     localPathOverride: 'Local Path Override',
     syncFrequency: 'Sync Frequency',
     proxy: 'Proxy',
+    proxyField: 'Proxy',
+    proxyFieldHint: 'Override the dock default proxy (e.g. http://proxy:8080). Leave empty to use dock default.',
+    mirrorMode: 'Mirror Mode',
+    mirrorModeHint: 'Store a full mirror of the repository instead of a shallow copy.',
+    localPathOverrideHint: 'Override the local storage path for this sync item.',
+    syncFrequencyCronHint: 'Cron expression for sync schedule (e.g. 0 * * * * for hourly).',
+    frequencyCustom: 'Custom Cron',
+    sourceExcludePatternsHint: 'Glob patterns to exclude from sync (e.g. *.md, docs/). Press Enter to add.',
+    changeTypeConfirmTitle: 'Change Item Type',
+    changeTypeConfirmMessage: 'Changing the item type will reset type-specific fields. Are you sure?',
+    createSyncItemPartialWarning: 'Sync item created but failed to apply all settings. Please edit the item to complete configuration.',
 
     // Task history view
     taskId: 'Task ID',
@@ -109,9 +120,18 @@ export const translations = {
     settingsAdvanced: 'Advanced',
     settingsTabGeneral: 'General',
     settingsSync: 'Sync & Platforms',
-    settingsTabDocks: 'Docks',
+    settingsTabDocks: 'Dock Defaults',
     settingsTabSync: 'Sync',
     settingsTabAdvanced: 'Advanced',
+    dockMigratedAlert: 'Dock management has moved to /docks page. Only default configurations are kept here.',
+    goToDocksPage: 'Go to Docks',
+    editDockButton: 'Edit Dock',
+    schedulerDisabledTooltip: 'Global scheduler is disabled. Please enable global scheduler first.',
+    defaultNamingStrategy: 'Default Naming Strategy',
+    defaultSyncFrequency: 'Default Sync Frequency',
+    pathOverlapDiagnostics: 'Path Overlap Diagnostics',
+    noPathOverlaps: 'No path overlaps detected.',
+    dragToReorder: 'Drag to reorder',
     dangerousZone: 'Dangerous Zone',
     defaultProxy: 'Default Proxy',
     cacheTtl: 'Cache TTL (days)',
@@ -1180,6 +1200,9 @@ export const translations = {
     expand: 'Expand',
     parentDirectory: 'Up one level',
     selectDrive: 'Drive',
+    driveAvailableSpace: 'Available',
+    drivesLoadError: 'Failed to load drives. Enter path manually.',
+    manualInputPlaceholder: 'Enter path manually...',
 
     // A29 & A31: Connection banner + polling failure
     reconnectingCollapsed: 'Reconnecting...',
@@ -1268,6 +1291,15 @@ export const translations = {
     repoExpandedSyncItems: 'Sync Items',
     repoExpandedScheduler: 'Scheduler',
     noSyncItemsInRepo: 'No sync items',
+
+// A17-A21: Sidebar collapse & scheduler dot
+    collapseSidebar: 'Collapse sidebar',
+    expandSidebar: 'Expand sidebar',
+    schedulerToggleTooltip: 'Toggle scheduler on/off',
+    // A22-A28: Cross-entity navigation
+    manageDocks: 'Manage Docks',
+    viewAllRepositories: 'View All Repositories',
+    viewTaskDetails: 'View Task Details',
   },
 
   zh: {
@@ -1346,6 +1378,17 @@ export const translations = {
     localPathOverride: '本地路径覆盖',
     syncFrequency: '同步频率',
     proxy: '代理',
+    proxyField: '代理',
+    proxyFieldHint: '覆盖渡口默认代理（如 http://proxy:8080）。留空则使用渡口默认值。',
+    mirrorMode: '镜像模式',
+    mirrorModeHint: '存储仓库的完整镜像而非浅拷贝。',
+    localPathOverrideHint: '覆盖此同步项的本地存储路径。',
+    syncFrequencyCronHint: '同步调度的 Cron 表达式（如 0 * * * * 表示每小时）。',
+    frequencyCustom: '自定义 Cron',
+    sourceExcludePatternsHint: '要从同步中排除的 glob 规则（如 *.md, docs/）。按回车键添加。',
+    changeTypeConfirmTitle: '更改项目类型',
+    changeTypeConfirmMessage: '更改项目类型将重置类型相关的字段。确定要继续吗？',
+    createSyncItemPartialWarning: '同步项已创建但部分设置未能应用。请编辑该同步项以完成配置。',
 
     // Task history view
     taskId: '任务 ID',
@@ -1378,9 +1421,18 @@ export const translations = {
     settingsAdvanced: '高级',
     settingsTabGeneral: '常规',
     settingsSync: '同步与平台',
-    settingsTabDocks: '渡口',
+settingsTabDocks: '渡口默认值',
     settingsTabSync: '同步',
     settingsTabAdvanced: '高级',
+    dockMigratedAlert: '渡口管理已迁移到 /docks 页面。此处仅保留默认配置。',
+    goToDocksPage: '前往渡口',
+    editDockButton: '编辑渡口',
+    schedulerDisabledTooltip: '全局调度器已禁用。请先启用全局调度器。',
+    defaultNamingStrategy: '默认命名策略',
+    defaultSyncFrequency: '默认同步频率',
+    pathOverlapDiagnostics: '路径重叠诊断',
+    noPathOverlaps: '未检测到路径重叠。',
+    dragToReorder: '拖拽排序',
     dangerousZone: '危险操作区',
     defaultProxy: '默认代理',
     cacheTtl: '缓存保留（天）',
@@ -2449,6 +2501,9 @@ export const translations = {
     expand: '展开',
     parentDirectory: '上一级',
     selectDrive: '驱动器',
+    driveAvailableSpace: '可用空间',
+    drivesLoadError: '加载驱动器列表失败，请手动输入路径。',
+    manualInputPlaceholder: '手动输入路径...',
 
     // A29 & A31: Connection banner + polling failure
     reconnectingCollapsed: '重连中...',
@@ -2537,6 +2592,15 @@ export const translations = {
     repoExpandedSyncItems: '同步项',
     repoExpandedScheduler: '调度器',
     noSyncItemsInRepo: '无同步项',
+
+// A17-A21: 侧边栏收起 & 调度器状态点
+    collapseSidebar: '收起侧边栏',
+    expandSidebar: '展开侧边栏',
+    schedulerToggleTooltip: '开启/关闭调度器',
+    // A22-A28: Cross-entity navigation
+    manageDocks: '管理渡口',
+    viewAllRepositories: '查看全部仓库',
+    viewTaskDetails: '查看任务详情',
   },
 } as const;
 

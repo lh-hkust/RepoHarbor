@@ -1,12 +1,13 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
-import { useParams, useNavigate, Link as RouterLink } from 'react-router-dom';
-import { Box, Typography, Button, TextField, InputAdornment, IconButton, Skeleton, Chip, Breadcrumbs, Link as MuiLink, CircularProgress, TableSortLabel, Select, MenuItem, FormControl, InputLabel, Dialog, DialogTitle, DialogContent, DialogActions, RadioGroup, FormControlLabel, Radio } from '@mui/material';
+import { useParams, Link as RouterLink } from 'react-router-dom';
+import { Box, Typography, Button, TextField, InputAdornment, IconButton, Skeleton, Chip, Breadcrumbs, Link as MuiLink, CircularProgress, TableSortLabel, Select, MenuItem, FormControl, InputLabel, Dialog, DialogTitle, DialogContent, DialogActions, RadioGroup, FormControlLabel, Radio, Tooltip } from '@mui/material';
 import SearchIcon from '@mui/icons-material/Search';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import StopIcon from '@mui/icons-material/Stop';
 import AddOutlined from '@mui/icons-material/AddOutlined';
 import SyncOutlined from '@mui/icons-material/SyncOutlined';
+import EditOutlined from '@mui/icons-material/EditOutlined';
 import { useConfig } from '../context/ConfigContext';
 import { useNotifications } from '../context/NotificationContext';
 import { api } from '../api';
@@ -21,13 +22,13 @@ import { BatchAddReposModal } from './BatchAddReposModal';
 import { BatchDeleteConfirmModal } from './BatchDeleteConfirmModal';
 import { BatchEditPropertiesModal } from './BatchEditPropertiesModal';
 import { BatchProgressDialog, type BatchFailedItem } from './BatchProgressDialog';
+import { DockFormModal } from './DockFormModal';
 import { SIZE_RANGES, formatSize } from '../utils/format';
 import { formatRelativeTime } from '../utils/relativeTime';
-import type { SyncItem, TaskEvent, RepositoryListItem, ItemPatch, SyncException, DockStorageStats } from '../domain';
+import type { SyncItem, TaskEvent, RepositoryListItem, ItemPatch, SyncException, DockStorageStats, DockListItem } from '../domain';
 
 export function DockCenterView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void }) {
   const { dockId } = useParams<{ dockId: string }>();
-  const navigate = useNavigate();
   const { t, docks, repositories, refreshRepositories, updateSyncItemState } = useConfig();
   const { registerActiveTask, unregisterActiveTask, acquirePollSlot, releasePollSlot } = useNotifications();
 
@@ -60,6 +61,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
   const [showBatchAddRepos, setShowBatchAddRepos] = useState(false);
   const [batchDeleteRepos, setBatchDeleteRepos] = useState<RepositoryListItem[]>([]);
   const [showBatchEdit, setShowBatchEdit] = useState(false);
+  const [editDockOpen, setEditDockOpen] = useState(false);
 
   // Fix 2: expandedRepoId for repo row expand/collapse (tracking only, RepoRow manages internal state)
   const [, setExpandedRepoId] = useState<string | null>(null);
@@ -901,7 +903,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
     return (
       <Box sx={{ p: 3 }}>
         <Typography variant="h6">{t('dockNotFound')}</Typography>
-        <Button onClick={() => navigate(-1)}>{t('backToRepositories')}</Button>
+        <Button component={RouterLink} to="/docks">{t('backToRepositories')}</Button>
       </Box>
     );
   }
@@ -927,7 +929,15 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
           subtitle={dock.root_path}
           actions={
             <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-              <IconButton onClick={() => navigate(-1)} aria-label="Back">
+<Button size="small" variant="outlined" component={RouterLink} to="/repositories">
+                {t('viewAllRepositories')}
+              </Button>
+              <Tooltip title={t('editDockButton')}>
+                <Button size="small" variant="outlined" startIcon={<EditOutlined />} onClick={() => setEditDockOpen(true)}>
+                  {t('editDockButton')}
+                </Button>
+              </Tooltip>
+              <IconButton component={RouterLink} to="/docks" aria-label="Back">
                 <ArrowBackIcon />
               </IconButton>
 <IconButton onClick={() => refreshDockSyncItems()} aria-label={t('refreshNow')}>
@@ -1164,6 +1174,8 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
           repo={repositories.find(r => r.id === selectedRepoForSyncItem)?.repo || ''}
           docks={docks}
           defaultDockId={dockId}
+          repositories={repositories}
+          onRepoChange={(repoId) => setSelectedRepoForSyncItem(repoId)}
           onClose={() => { setShowAddSyncItem(false); setSelectedRepoForSyncItem(null); }}
           onToast={onToast}
           onCreated={async () => {
@@ -1178,6 +1190,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
           repo={repositories.find(r => r.id === editSyncItem.repo_id)?.repo || ''}
           docks={docks}
           editItem={editSyncItem}
+          repositories={repositories}
           onClose={() => setEditSyncItem(null)}
           onToast={onToast}
           onCreated={async () => {
@@ -1263,6 +1276,12 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
           </DialogActions>
         </Dialog>
       )}
+      <DockFormModal
+        open={editDockOpen}
+        onClose={() => setEditDockOpen(false)}
+        onCreated={() => { setEditDockOpen(false); refreshDockSyncItems(); }}
+        editDock={dock as DockListItem | null}
+      />
     </Box>
   );
 }
