@@ -544,8 +544,14 @@ pauseTimeoutHours = 36
     assert_eq!(resp.status(), StatusCode::OK, "TOML import should succeed");
 
     let cached = state.settings.read().unwrap();
-    assert_eq!(cached.cache_ttl_days, 50, "cache_ttl_days should reflect TOML import");
-    assert_eq!(cached.pause_timeout_hours, 36, "pause_timeout_hours should reflect TOML import");
+    assert_eq!(
+        cached.cache_ttl_days, 50,
+        "cache_ttl_days should reflect TOML import"
+    );
+    assert_eq!(
+        cached.pause_timeout_hours, 36,
+        "pause_timeout_hours should reflect TOML import"
+    );
 }
 
 #[tokio::test]
@@ -580,7 +586,11 @@ async fn import_with_merge_mode_skip_preserves_existing() {
     assert_eq!(resp.status(), StatusCode::OK);
 
     let theme = state.settings_repo.get("theme").await.unwrap();
-    assert_eq!(theme.as_deref(), Some("dark"), "existing theme should be preserved with merge_mode=skip");
+    assert_eq!(
+        theme.as_deref(),
+        Some("dark"),
+        "existing theme should be preserved with merge_mode=skip"
+    );
 }
 
 #[tokio::test]
@@ -606,8 +616,16 @@ async fn export_with_invalid_include_groups_returns_400() {
 async fn selective_export_sync_group() {
     let state = common::setup_test_state_with_data().await;
 
-    state.settings_repo.set("cache_ttl_days", "14").await.unwrap();
-    state.settings_repo.set("max_concurrent_syncs", "8").await.unwrap();
+    state
+        .settings_repo
+        .set("cache_ttl_days", "14")
+        .await
+        .unwrap();
+    state
+        .settings_repo
+        .set("max_concurrent_syncs", "8")
+        .await
+        .unwrap();
 
     let app = routes::create_router(state.clone());
 
@@ -627,14 +645,27 @@ async fn selective_export_sync_group() {
     let config: serde_json::Value = serde_json::from_str(&body_str).unwrap();
 
     let settings = config.get("settings");
-    assert!(settings.is_some(), "settings should be present with include_groups=sync");
+    assert!(
+        settings.is_some(),
+        "settings should be present with include_groups=sync"
+    );
 
     assert!(
-        settings!.get("cacheTtlDays").is_some() || settings!.get("cache_ttl_days").is_some(),
+        settings.as_ref().unwrap().get("cacheTtlDays").is_some()
+            || settings.as_ref().unwrap().get("cache_ttl_days").is_some(),
         "sync-related settings should be present"
     );
     assert!(
-        settings!.get("maxConcurrentSyncs").is_some() || settings!.get("max_concurrent_syncs").is_some(),
+        settings
+            .as_ref()
+            .unwrap()
+            .get("maxConcurrentSyncs")
+            .is_some()
+            || settings
+                .as_ref()
+                .unwrap()
+                .get("max_concurrent_syncs")
+                .is_some(),
         "max_concurrent_syncs should be present in sync group export"
     );
 }
@@ -660,5 +691,8 @@ async fn selective_export_docks_group() {
     let config: serde_json::Value = serde_json::from_str(&body_str).unwrap();
 
     let roots = config.get("rootDirectories").and_then(|v| v.as_array());
-    assert!(roots.is_some(), "rootDirectories should be present with include_groups=docks");
+    assert!(
+        roots.is_some(),
+        "rootDirectories should be present with include_groups=docks"
+    );
 }

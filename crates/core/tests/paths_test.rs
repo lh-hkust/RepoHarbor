@@ -65,6 +65,7 @@ fn make_item(item_type: &str, now: DateTime<Utc>) -> SyncItem {
         priority: 0,
         last_commit_date: None,
         latest_release_date: None,
+        sync_timeout_seconds: None,
     }
 }
 
@@ -195,10 +196,7 @@ fn test_resolve_dest_path_unknown_placeholder_ignored() {
     let repo = make_repo(now);
     let item = make_item("repo", now);
     let path = resolve_dest_path(&dock, &repo, &item);
-    assert_eq!(
-        path,
-        PathBuf::from("/data/mirror/octocat/hello-world")
-    );
+    assert_eq!(path, PathBuf::from("/data/mirror/octocat/hello-world"));
 }
 
 #[test]

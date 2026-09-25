@@ -51,8 +51,8 @@ export function InteractiveUrl({ url }: { url: string }) {
   };
 
   return (
-    <Tooltip title={t('urlOpenTooltip')}>
-      <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.25 }}>
+    <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.25 }}>
+      <Tooltip title={t('urlOpenTooltip')} placement="top">
         <Typography
           component="span"
           role="link"
@@ -69,6 +69,8 @@ export function InteractiveUrl({ url }: { url: string }) {
         >
           {url}
         </Typography>
+      </Tooltip>
+      <Tooltip title={t('copiedToClipboard')} placement="top">
         <IconButton
           size="small"
           onClick={handleCopy}
@@ -77,7 +79,7 @@ export function InteractiveUrl({ url }: { url: string }) {
         >
           <ContentCopyIcon fontSize="small" />
         </IconButton>
-      </Box>
-    </Tooltip>
+      </Tooltip>
+    </Box>
   );
 }

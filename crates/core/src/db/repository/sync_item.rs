@@ -228,6 +228,7 @@ fn entity_to_sync_item(m: sync_item::Model) -> SyncItem {
         priority: m.priority,
         last_commit_date,
         latest_release_date,
+        sync_timeout_seconds: m.sync_timeout_seconds,
     }
 }
 
@@ -270,6 +271,7 @@ impl SyncItemRepository for SyncItemRepo {
             priority: Set(0),
             last_commit_date: Set(None),
             latest_release_date: Set(None),
+            sync_timeout_seconds: Set(item.sync_timeout_seconds),
         };
         sync_item::Entity::insert(active).exec(&self.db).await?;
 
@@ -362,6 +364,9 @@ impl SyncItemRepository for SyncItemRepo {
             .unwrap_or(item.local_path_override);
         let sync_frequency = patch.sync_frequency.or(item.sync_frequency);
         let paused = patch.paused.unwrap_or(item.paused);
+        let sync_timeout_seconds = patch
+            .sync_timeout_seconds
+            .unwrap_or(item.sync_timeout_seconds);
         let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
 
         let mut active: sync_item::ActiveModel = existing.into();
@@ -373,6 +378,7 @@ impl SyncItemRepository for SyncItemRepo {
         active.local_path_override = Set(local_path_override);
         active.sync_frequency = Set(sync_frequency);
         active.paused = Set(paused);
+        active.sync_timeout_seconds = Set(sync_timeout_seconds);
         if let Some(p) = patch.priority {
             active.priority = Set(p);
         }
@@ -1122,6 +1128,7 @@ mod tests {
             release_filter: None,
             local_path_override: None,
             sync_frequency: None,
+            sync_timeout_seconds: None,
             dirty: false,
             dirty_old_path: None,
         }
@@ -1475,6 +1482,7 @@ mod tests {
             release_filter: None,
             local_path_override: None,
             sync_frequency: None,
+            sync_timeout_seconds: None,
             paused: Some(true),
             priority: None,
         };
@@ -1505,6 +1513,7 @@ mod tests {
             release_filter: None,
             local_path_override: None,
             sync_frequency: None,
+            sync_timeout_seconds: None,
             paused: Some(true),
             priority: None,
         };

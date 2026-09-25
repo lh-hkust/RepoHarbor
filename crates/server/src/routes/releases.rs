@@ -45,7 +45,14 @@ pub async fn list_releases(
         .await
         .map_err(ApiError::Db)?;
     let releases = platform
-        .fetch_releases(&q.owner, &q.repo, proxy, token.as_deref(), &quota_tracker)
+        .fetch_releases(
+            &q.owner,
+            &q.repo,
+            proxy,
+            token.as_deref(),
+            &quota_tracker,
+            None,
+        )
         .await
         .map_err(ApiError::from)?;
     let repo_full = format!("{}/{}", q.owner, q.repo);
@@ -208,6 +215,7 @@ pub async fn classify(
             proxy,
             token.as_deref(),
             &quota_tracker,
+            None,
         )
         .await
         .map_err(ApiError::from)?;
