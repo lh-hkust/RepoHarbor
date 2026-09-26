@@ -42,6 +42,8 @@ export function DockFormModal({ open, onClose, onCreated, editDock }: DockFormMo
   const [dockPath, setDockPath] = useState('');
   const [dockStrategy, setDockStrategy] = useState('{owner}/{repo}/{type}');
   const [dockGroupName, setDockGroupName] = useState('');
+  const [dockDefaultProxy, setDockDefaultProxy] = useState('');
+  const [dockDefaultSyncFrequency, setDockDefaultSyncFrequency] = useState('');
   const [showFolderPicker, setShowFolderPicker] = useState(false);
   const [creating, setCreating] = useState(false);
   const [confirmNonEmpty, setConfirmNonEmpty] = useState<string | null>(null);
@@ -60,11 +62,15 @@ export function DockFormModal({ open, onClose, onCreated, editDock }: DockFormMo
         setDockPath(editDock.root_path);
         setDockStrategy(editDock.naming_strategy);
         setDockGroupName(editDock.group_name || '');
+        setDockDefaultProxy(editDock.default_proxy || '');
+        setDockDefaultSyncFrequency(editDock.default_sync_frequency || '');
       } else {
         setDockName('');
         setDockPath('');
         setDockStrategy('{owner}/{repo}/{type}');
         setDockGroupName('');
+        setDockDefaultProxy('');
+        setDockDefaultSyncFrequency('');
       }
       setConfirmNonEmpty(null);
       setNamingWarnings([]);
@@ -91,7 +97,7 @@ export function DockFormModal({ open, onClose, onCreated, editDock }: DockFormMo
   const doCreateDock = async () => {
     setCreating(true);
     try {
-      const created = await api.createDock(dockName, dockPath, dockStrategy);
+      const created = await api.createDock(dockName, dockPath, dockStrategy, dockDefaultProxy, dockDefaultSyncFrequency);
       if (dockGroupName && created.id) {
         await api.updateDock(created.id, { group_name: dockGroupName });
       }
@@ -120,6 +126,8 @@ export function DockFormModal({ open, onClose, onCreated, editDock }: DockFormMo
         root_path: dockPath,
         naming_strategy: dockStrategy,
         group_name: dockGroupName || null,
+        default_proxy: dockDefaultProxy || null,
+        default_sync_frequency: dockDefaultSyncFrequency || null,
       });
       await refresh();
       window.dispatchEvent(new CustomEvent('repoharbor-toast', {
@@ -217,6 +225,12 @@ export function DockFormModal({ open, onClose, onCreated, editDock }: DockFormMo
             <FormField label={t('dockGroupName')} helpText={t('dockGroupNameHint')}>
               <TextField size="small" fullWidth value={dockGroupName} onChange={e => setDockGroupName(e.target.value)} disabled={creating || previewLoading} />
             </FormField>
+            <FormField label={t('dockDefaultProxy')}>
+              <TextField size="small" fullWidth value={dockDefaultProxy} onChange={e => setDockDefaultProxy(e.target.value)} placeholder={t('dockDefaultProxyPlaceholder')} disabled={creating || previewLoading} />
+            </FormField>
+            <FormField label={t('dockDefaultSyncFrequency')} helpText={t('dockDefaultSyncFrequencyHint')}>
+              <TextField size="small" fullWidth value={dockDefaultSyncFrequency} onChange={e => setDockDefaultSyncFrequency(e.target.value)} disabled={creating || previewLoading} />
+            </FormField>
           </Box>
         </DialogContent>
         <DialogActions>
@@ -252,7 +266,7 @@ export function DockFormModal({ open, onClose, onCreated, editDock }: DockFormMo
         <DockEditPreviewModal
           preview={editPreview}
           dockId={editDock.id}
-          patch={{ name: dockName, root_path: dockPath, naming_strategy: dockStrategy, group_name: dockGroupName || null }}
+          patch={{ name: dockName, root_path: dockPath, naming_strategy: dockStrategy, group_name: dockGroupName || null, default_proxy: dockDefaultProxy || null, default_sync_frequency: dockDefaultSyncFrequency || null }}
           onDone={handleEditPreviewDone}
           onClose={() => setEditPreview(null)}
         />

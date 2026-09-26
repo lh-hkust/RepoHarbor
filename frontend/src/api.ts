@@ -68,8 +68,8 @@ export const api = {
     const query = qs.toString();
     return req<DockListItem[]>(`/docks${query ? `?${query}` : ''}`);
   },
-  createDock: (name: string, root_path: string, naming_strategy?: string) =>
-    req<Dock>('/docks', { method: 'POST', body: JSON.stringify({ name, root_path, naming_strategy }) }),
+  createDock: (name: string, root_path: string, naming_strategy?: string, default_proxy?: string, default_sync_frequency?: string) =>
+    req<Dock>('/docks', { method: 'POST', body: JSON.stringify({ name, root_path, naming_strategy, default_proxy: default_proxy || null, default_sync_frequency: default_sync_frequency || null }) }),
   getDock: (id: string) => req<Dock>(`/docks/${id}`),
   updateDock: (id: string, patch: DockPatch) => req<DockUpdateResponse>(`/docks/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   dockEditPreview: (id: string, root_path?: string, naming_strategy?: string) =>
