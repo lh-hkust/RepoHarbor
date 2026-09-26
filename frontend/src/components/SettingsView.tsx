@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useParams, Navigate, useNavigate, Link as RouterLink } from 'react-router-dom';
-import { Box, Typography, Select, MenuItem, TextField, Button, Switch, Tabs, Tab, Dialog, DialogContent, DialogTitle, DialogActions, Tooltip, Alert, AlertTitle, Link as MuiLink, CircularProgress, Chip, Card, CardContent, Divider, useMediaQuery, LinearProgress, Checkbox, Skeleton, ListItemButton } from '@mui/material';
+import { Box, Typography, Select, MenuItem, TextField, Button, Switch, Tabs, Tab, Dialog, DialogContent, DialogTitle, DialogActions, Alert, AlertTitle, Link as MuiLink, CircularProgress, Card, CardContent, Divider, useMediaQuery, LinearProgress, Checkbox, Skeleton, ListItemButton } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import type { ReactNode } from 'react';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
@@ -486,7 +486,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
 
   const handleProgramSave = async () => {
     if (!settings) return;
-    if (schedulerInterval < 60) {
+    if (schedulerInterval < 10) {
       onToast({ message: t('syncIntervalWarning'), type: 'warning' });
       return;
     }
@@ -1221,19 +1221,19 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               <Typography variant="h5" sx={{ mb: 2, color: 'text.secondary' }}>{t('tierSaveRequired')}</Typography>
               <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2 }}>
                 <Box id="setting-scheduler-interval" sx={highlightedSetting === 'setting-scheduler-interval' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}}>
-                <FormField label={t('schedulerInterval')} helpText={t('schedulerIntervalHint')}>
+                <FormField label={t('schedulerInterval')} helpText={schedulerInterval < 60 ? t('schedulerIntervalLowWarning') : t('schedulerIntervalHint')}>
                   <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
                     <TextField
                       size="small"
                       type="number"
-                      inputProps={{ min: 60 }}
+                      inputProps={{ min: 10 }}
                       sx={{ width: '120px' }}
                       value={schedulerInterval}
                       onChange={e => setSchedulerInterval(safeNumber(e.target.value, 60))}
                       onBlur={() => {
-                        if (schedulerInterval < 60) {
+                        if (schedulerInterval < 10) {
                           onToast({ message: t('syncIntervalWarning'), type: 'warning' });
-                          setSchedulerInterval(60);
+                          setSchedulerInterval(10);
                         }
                       }}
                     />
@@ -1274,20 +1274,38 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               <Typography variant="h5" sx={{ mb: 2, color: 'text.secondary' }}>{t('settingsPerformanceTuning')}</Typography>
               <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2 }}>
                 <FormField label={t('settingsMaxConcurrentSyncs')}>
-                  <Select size="small" value={performanceSettings.maxConcurrentSyncs} onChange={e => setPerformanceSettings({ ...performanceSettings, maxConcurrentSyncs: safeNumber(e.target.value, performanceSettings.maxConcurrentSyncs) })}>
-                    <MenuItem value={1}>1</MenuItem>
-                    <MenuItem value={2}>2</MenuItem>
-                    <MenuItem value={4}>4</MenuItem>
-                    <MenuItem value={8}>8</MenuItem>
-                  </Select>
+                  <TextField
+                    size="small"
+                    type="number"
+                    sx={{ width: '120px' }}
+                    inputProps={{ min: 1, max: 32 }}
+                    value={performanceSettings.maxConcurrentSyncs}
+                    onChange={e => {
+                      const v = safeNumber(e.target.value, performanceSettings.maxConcurrentSyncs);
+                      setPerformanceSettings({ ...performanceSettings, maxConcurrentSyncs: Math.max(1, Math.min(32, v)) });
+                    }}
+                  />
                 </FormField>
-                <FormField label={t('settingsSyncTimeoutMinutes')}>
-                  <Select size="small" value={performanceSettings.syncTimeoutMinutes} onChange={e => setPerformanceSettings({ ...performanceSettings, syncTimeoutMinutes: safeNumber(e.target.value, performanceSettings.syncTimeoutMinutes) })}>
-                    <MenuItem value={5}>5</MenuItem>
-                    <MenuItem value={10}>10</MenuItem>
-                    <MenuItem value={30}>30</MenuItem>
-                    <MenuItem value={60}>60</MenuItem>
-                  </Select>
+                <FormField label={t('settingsSyncTimeoutMinutes')}
+                  helpText={(() => {
+                    const mins = performanceSettings.syncTimeoutMinutes;
+                    if (mins < 60) return t('syncTimeoutHumanReadable').replace('{value}', String(mins));
+                    const hours = Math.floor(mins / 60);
+                    const minutes = mins % 60;
+                    return (hours === 1 ? t('syncTimeoutHumanReadableHour') : t('syncTimeoutHumanReadableHours')).replace('{hours}', String(hours)).replace('{minutes}', String(minutes));
+                  })()}
+                >
+                  <TextField
+                    size="small"
+                    type="number"
+                    sx={{ width: '120px' }}
+                    inputProps={{ min: 1, max: 1440 }}
+                    value={performanceSettings.syncTimeoutMinutes}
+                    onChange={e => {
+                      const v = safeNumber(e.target.value, performanceSettings.syncTimeoutMinutes);
+                      setPerformanceSettings({ ...performanceSettings, syncTimeoutMinutes: Math.max(1, Math.min(1440, v)) });
+                    }}
+                  />
                 </FormField>
                 <FormField label={t('settingsMaxRetryAttempts')}>
                   <TextField size="small" type="number" sx={{ width: '120px' }} value={performanceSettings.maxRetryAttempts} onChange={e => setPerformanceSettings({ ...performanceSettings, maxRetryAttempts: safeNumber(e.target.value, performanceSettings.maxRetryAttempts) })} />
@@ -1378,27 +1396,27 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             </Box>
 
             <Divider sx={{ my: 2 }} />
-            <Box id="setting-llm" sx={{ opacity: 0.5, ...(highlightedSetting === 'setting-llm' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}) }}>
+            <Box id="setting-llm" sx={{ ...(highlightedSetting === 'setting-llm' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}) }}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
                 <Typography variant="h5" sx={{ color: 'text.secondary' }}>{t('llmSettings')}</Typography>
-                <Tooltip title={t('plannedTooltip')}><Chip color="warning" label={t('planned')} size="small" /></Tooltip>
               </Box>
+              <Alert severity="info" sx={{ mb: 2 }}>{t('llmExperimentalAlert')}</Alert>
               <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2 }}>
                 <FormField label={t('llmApiFormat')} helpText={t('llmApiFormatHelp')}>
-                  <Select size="small" value={settings.llm_api_format || ''} onChange={e => setSettings({ ...settings, llm_api_format: e.target.value || null })} disabled>
+                  <Select size="small" value={settings.llm_api_format || ''} onChange={e => setSettings({ ...settings, llm_api_format: e.target.value || null })}>
                     <MenuItem value="">—</MenuItem>
                     <MenuItem value="openai">OpenAI</MenuItem>
                     <MenuItem value="anthropic">Anthropic</MenuItem>
                   </Select>
                 </FormField>
                 <FormField label={t('llmEndpoint')} helpText={t('llmEndpointHelp')}>
-                  <TextField size="small" fullWidth placeholder={t('settingsPlaceholderLlmEndpoint')} value={settings.llm_endpoint || ''} onChange={e => setSettings({ ...settings, llm_endpoint: e.target.value })} disabled />
+                  <TextField size="small" fullWidth placeholder={t('settingsPlaceholderLlmEndpoint')} value={settings.llm_endpoint || ''} onChange={e => setSettings({ ...settings, llm_endpoint: e.target.value })} />
                 </FormField>
                 <FormField label={t('llmModel')}>
-                  <TextField size="small" fullWidth placeholder={t('settingsPlaceholderLlmModel')} value={settings.llm_model || ''} onChange={e => setSettings({ ...settings, llm_model: e.target.value })} disabled />
+                  <TextField size="small" fullWidth placeholder={t('settingsPlaceholderLlmModel')} value={settings.llm_model || ''} onChange={e => setSettings({ ...settings, llm_model: e.target.value })} />
                 </FormField>
                 <FormField label={t('llmApiKey')} helpText={t('llmApiKeyHelp')}>
-                  <TextField size="small" fullWidth type="password" placeholder={t('llmApiKeyPlaceholder')} value={settings.llm_api_key || ''} onChange={e => setSettings({ ...settings, llm_api_key: e.target.value })} disabled />
+                  <TextField size="small" fullWidth type="password" placeholder={t('llmApiKeyPlaceholder')} value={settings.llm_api_key || ''} onChange={e => setSettings({ ...settings, llm_api_key: e.target.value })} />
                 </FormField>
               </Box>
             </Box>

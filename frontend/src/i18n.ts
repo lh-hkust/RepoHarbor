@@ -1301,8 +1301,7 @@ export const translations = {
     viewAllRepositories: 'View All Repositories',
     viewTaskDetails: 'View Task Details',
 
-    // ONB: Wizard enhancements
-    wizardClose: 'Close',
+wizardClose: 'Close',
     wizardSuccess: 'Setup complete! You are ready to start syncing.',
     wizardWorkflowTitle: 'How RepoHarbor Works',
     wizardWorkflowDock: 'Dock',
@@ -1316,12 +1315,21 @@ export const translations = {
     wizardStoragePreview: 'Preview',
     wizardStoragePreviewDock: 'Dock: {name}',
 
-    // ONB: Getting Started checklist
     gettingStartedTitle: 'Getting Started',
     gettingStartedCreateDock: 'Create a dock',
     gettingStartedAddRepo: 'Add a repository',
     gettingStartedCreateSyncItem: 'Create a sync item',
     gettingStartedFirstSync: 'Run your first sync',
+
+    llmExperimentalAlert: 'This feature is experimental',
+    schedulerIntervalLowWarning: 'Values below 60 seconds may increase server load',
+    syncTimeoutHumanReadable: '{value} minutes',
+    syncTimeoutHumanReadableHour: '{hours} hour {minutes} minutes',
+    syncTimeoutHumanReadableHours: '{hours} hours {minutes} minutes',
+    dockDefaultProxy: 'Default Proxy',
+    dockDefaultProxyPlaceholder: 'http://proxy:8080',
+    dockDefaultSyncFrequency: 'Default Sync Frequency',
+    dockDefaultSyncFrequencyHint: 'Cron expression or interval like \'30m\', \'1h\', \'daily\'',
   },
 
   zh: {
@@ -2624,8 +2632,7 @@ settingsTabDocks: '渡口默认值',
     viewAllRepositories: '查看全部仓库',
     viewTaskDetails: '查看任务详情',
 
-    // ONB: 向导增强
-    wizardClose: '关闭',
+wizardClose: '关闭',
     wizardSuccess: '设置完成！您可以开始同步了。',
     wizardWorkflowTitle: 'RepoHarbor 工作流程',
     wizardWorkflowDock: '渡口',
@@ -2639,12 +2646,21 @@ settingsTabDocks: '渡口默认值',
     wizardStoragePreview: '预览',
     wizardStoragePreviewDock: '渡口: {name}',
 
-    // ONB: 新手引导清单
     gettingStartedTitle: '新手引导',
     gettingStartedCreateDock: '创建渡口',
     gettingStartedAddRepo: '添加仓库',
     gettingStartedCreateSyncItem: '创建同步项',
     gettingStartedFirstSync: '执行首次同步',
+
+    llmExperimentalAlert: '此功能为实验性功能',
+    schedulerIntervalLowWarning: '低于 60 秒的值可能增加服务器负载',
+    syncTimeoutHumanReadable: '{value} 分钟',
+    syncTimeoutHumanReadableHour: '{hours} 小时 {minutes} 分钟',
+    syncTimeoutHumanReadableHours: '{hours} 小时 {minutes} 分钟',
+    dockDefaultProxy: '默认代理',
+    dockDefaultProxyPlaceholder: 'http://proxy:8080',
+    dockDefaultSyncFrequency: '默认同步频率',
+    dockDefaultSyncFrequencyHint: 'Cron 表达式或间隔，如 \'30m\'、\'1h\'、\'daily\'',
   },
 } as const;
 
