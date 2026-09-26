@@ -8,6 +8,8 @@ import WarningOutlined from '@mui/icons-material/WarningOutlined';
 import AssessmentOutlined from '@mui/icons-material/AssessmentOutlined';
 import SyncOutlined from '@mui/icons-material/SyncOutlined';
 import PowerSettingsNewOutlined from '@mui/icons-material/PowerSettingsNewOutlined';
+import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked';
+import ListItemIcon from '@mui/material/ListItemIcon';
 import { PageContainer } from './shared/PageContainer';
 import RocketLaunchOutlined from '@mui/icons-material/RocketLaunchOutlined';
 import { PieChart, Pie, Cell, ResponsiveContainer, LineChart, Line } from 'recharts';
@@ -51,7 +53,7 @@ function getHealthTooltipParts(schedulerRunning: boolean, diskUsagePercent: numb
 }
 
 export function DashboardView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void }) {
-  const { t, settings, docks, repositories, schedulerStatus, refreshScheduler } = useConfig();
+  const { t, settings, docks, repositories, allSyncItems, schedulerStatus, refreshScheduler } = useConfig();
   const { onSyncEvent } = useNotifications();
   const navigate = useNavigate();
   const theme = useTheme();
@@ -267,6 +269,32 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
           action={<Button color="inherit" variant="outlined" size="small" onClick={() => navigate(healthConfig[healthLevel].path)}>{t('dashboardViewDetails')}</Button>}>
           {healthConfig[healthLevel].label}
         </Alert>
+      )}
+
+      {/* Getting Started checklist (ONB-019) */}
+      {settings?.wizard_completed === 'true' && !(docks.length > 0 && repositories.length > 0 && allSyncItems.length > 0 && data.status_counts.total > 0) && (
+        <Card sx={{ mb: 3 }}>
+          <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
+            <Typography variant="h2" sx={{ mb: 1 }}>{t('gettingStartedTitle')}</Typography>
+            <List>
+              {[
+                { label: t('gettingStartedCreateDock'), done: docks.length > 0 },
+                { label: t('gettingStartedAddRepo'), done: repositories.length > 0 },
+                { label: t('gettingStartedCreateSyncItem'), done: allSyncItems.length > 0 },
+                { label: t('gettingStartedFirstSync'), done: data.status_counts.total > 0 },
+              ].map((item, idx) => (
+                <ListItem key={idx}>
+                  <ListItemIcon sx={{ minWidth: 36 }}>
+                    {item.done ? <CheckCircleOutlined color="success" /> : <RadioButtonUncheckedIcon color="disabled" />}
+                  </ListItemIcon>
+                  <Typography variant="body2" sx={{ textDecoration: item.done ? 'line-through' : 'none', color: item.done ? 'text.secondary' : 'text.primary' }}>
+                    {item.label}
+                  </Typography>
+                </ListItem>
+              ))}
+            </List>
+          </CardContent>
+        </Card>
       )}
 
       {/* Empty state for fresh install (2-15) */}

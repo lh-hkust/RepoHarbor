@@ -1300,6 +1300,28 @@ export const translations = {
     manageDocks: 'Manage Docks',
     viewAllRepositories: 'View All Repositories',
     viewTaskDetails: 'View Task Details',
+
+    // ONB: Wizard enhancements
+    wizardClose: 'Close',
+    wizardSuccess: 'Setup complete! You are ready to start syncing.',
+    wizardWorkflowTitle: 'How RepoHarbor Works',
+    wizardWorkflowDock: 'Dock',
+    wizardWorkflowDockDesc: 'Container for repositories',
+    wizardWorkflowRepo: 'Repository',
+    wizardWorkflowRepoDesc: 'Git repo to mirror',
+    wizardWorkflowSyncItem: 'Sync Item',
+    wizardWorkflowSyncItemDesc: 'What and how to sync',
+    wizardWorkflowTask: 'Task',
+    wizardWorkflowTaskDesc: 'Sync execution result',
+    wizardStoragePreview: 'Preview',
+    wizardStoragePreviewDock: 'Dock: {name}',
+
+    // ONB: Getting Started checklist
+    gettingStartedTitle: 'Getting Started',
+    gettingStartedCreateDock: 'Create a dock',
+    gettingStartedAddRepo: 'Add a repository',
+    gettingStartedCreateSyncItem: 'Create a sync item',
+    gettingStartedFirstSync: 'Run your first sync',
   },
 
   zh: {
@@ -2601,6 +2623,28 @@ settingsTabDocks: '渡口默认值',
     manageDocks: '管理渡口',
     viewAllRepositories: '查看全部仓库',
     viewTaskDetails: '查看任务详情',
+
+    // ONB: 向导增强
+    wizardClose: '关闭',
+    wizardSuccess: '设置完成！您可以开始同步了。',
+    wizardWorkflowTitle: 'RepoHarbor 工作流程',
+    wizardWorkflowDock: '渡口',
+    wizardWorkflowDockDesc: '仓库的容器',
+    wizardWorkflowRepo: '仓库',
+    wizardWorkflowRepoDesc: '要镜像的 Git 仓库',
+    wizardWorkflowSyncItem: '同步项',
+    wizardWorkflowSyncItemDesc: '同步的内容和方式',
+    wizardWorkflowTask: '任务',
+    wizardWorkflowTaskDesc: '同步执行结果',
+    wizardStoragePreview: '预览',
+    wizardStoragePreviewDock: '渡口: {name}',
+
+    // ONB: 新手引导清单
+    gettingStartedTitle: '新手引导',
+    gettingStartedCreateDock: '创建渡口',
+    gettingStartedAddRepo: '添加仓库',
+    gettingStartedCreateSyncItem: '创建同步项',
+    gettingStartedFirstSync: '执行首次同步',
   },
 } as const;
 
