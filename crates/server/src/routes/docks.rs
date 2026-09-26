@@ -1046,10 +1046,8 @@ pub async fn delete_dock(
         }
     }
 
-    let task_count = SyncTaskRepository::delete_by_dock(task_repo, &id)
-        .await?;
-    let item_count = SyncItemRepository::delete_by_dock(item_repo, &id)
-        .await?;
+    let task_count = SyncTaskRepository::delete_by_dock(task_repo, &id).await?;
+    let item_count = SyncItemRepository::delete_by_dock(item_repo, &id).await?;
     dock_repo.remove_all_repos(&id).await?;
     DockRepository::delete(dock_repo, &id).await?;
     state
