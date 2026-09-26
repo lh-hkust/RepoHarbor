@@ -25,7 +25,7 @@ import { BatchProgressDialog, type BatchFailedItem } from './BatchProgressDialog
 import { DockFormModal } from './DockFormModal';
 import { SIZE_RANGES, formatSize } from '../utils/format';
 import { formatRelativeTime } from '../utils/relativeTime';
-import type { SyncItem, TaskEvent, RepositoryListItem, ItemPatch, SyncException, DockStorageStats, DockListItem } from '../domain';
+import type { SyncItem, TaskEvent, RepositoryListItem, ItemPatch, SyncException, DockStorageStats } from '../domain';
 
 export function DockCenterView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void }) {
   const { dockId } = useParams<{ dockId: string }>();
@@ -451,7 +451,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
       default:
         typeLabel = kind;
     }
-    const desc = (exception.description as string) || (exception.message as string) || '';
+    const desc = (typeof exception.description === 'string' ? exception.description : '') || (typeof exception.message === 'string' ? exception.message : '') || '';
     return desc ? `${typeLabel}: ${desc}` : typeLabel;
   };
 
@@ -932,13 +932,11 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
 <Button size="small" variant="outlined" component={RouterLink} to="/repositories">
                 {t('viewAllRepositories')}
               </Button>
-              <Tooltip title={t('editDockButton')}>
-                <Button size="small" variant="outlined" startIcon={<EditOutlined />} onClick={() => setEditDockOpen(true)}>
-                  {t('editDockButton')}
-                </Button>
-              </Tooltip>
+              <Button size="small" variant="outlined" startIcon={<EditOutlined />} onClick={() => setEditDockOpen(true)}>
+                {t('editDockButton')}
+              </Button>
               <Tooltip title={t('backToRepositories')}>
-                <IconButton component={RouterLink} to="/docks" aria-label="Back">
+                <IconButton component={RouterLink} to="/docks" aria-label={t('backToRepositories')}>
                   <ArrowBackOutlined />
                 </IconButton>
               </Tooltip>
@@ -1284,7 +1282,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
         open={editDockOpen}
         onClose={() => setEditDockOpen(false)}
         onCreated={() => { setEditDockOpen(false); refreshDockSyncItems(); }}
-        editDock={dock as DockListItem | null}
+        editDock={dock ?? null}
       />
     </Box>
   );
