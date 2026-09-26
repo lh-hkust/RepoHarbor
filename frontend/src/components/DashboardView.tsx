@@ -8,7 +8,7 @@ import WarningOutlined from '@mui/icons-material/WarningOutlined';
 import AssessmentOutlined from '@mui/icons-material/AssessmentOutlined';
 import SyncOutlined from '@mui/icons-material/SyncOutlined';
 import PowerSettingsNewOutlined from '@mui/icons-material/PowerSettingsNewOutlined';
-import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked';
+import RadioButtonUncheckedOutlined from '@mui/icons-material/RadioButtonUncheckedOutlined';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import { PageContainer } from './shared/PageContainer';
 import RocketLaunchOutlined from '@mui/icons-material/RocketLaunchOutlined';
@@ -283,9 +283,9 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
                 { label: t('gettingStartedCreateSyncItem'), done: allSyncItems.length > 0 },
                 { label: t('gettingStartedFirstSync'), done: data.status_counts.total > 0 },
               ].map((item, idx) => (
-                <ListItem key={idx}>
+                <ListItem key={idx} aria-label={`${item.label} ${item.done ? t('completedState') : t('notCompletedState')}`}>
                   <ListItemIcon sx={{ minWidth: 36 }}>
-                    {item.done ? <CheckCircleOutlined color="success" /> : <RadioButtonUncheckedIcon color="disabled" />}
+                    {item.done ? <CheckCircleOutlined color="success" /> : <RadioButtonUncheckedOutlined color="disabled" />}
                   </ListItemIcon>
                   <Typography variant="body2" sx={{ textDecoration: item.done ? 'line-through' : 'none', color: item.done ? 'text.secondary' : 'text.primary' }}>
                     {item.label}

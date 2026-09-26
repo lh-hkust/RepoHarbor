@@ -246,7 +246,7 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
                 <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{t('wizardWelcomeDesc')}</Typography>
                 <Box sx={{ mb: 3, p: 2, borderRadius: 1, backgroundColor: 'action.hover' }}>
                   <Typography variant="subtitle2" sx={{ mb: 1.5, textAlign: 'center' }}>{t('wizardWorkflowTitle')}</Typography>
-                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5, flexWrap: 'wrap' }}>
+                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5, flexWrap: 'wrap', overflowX: 'auto' }}>
                     {workflowSteps.map((ws, idx) => (
                       <Box key={idx} sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                         <WorkflowStep icon={ws.icon} label={ws.label} desc={ws.desc} />
