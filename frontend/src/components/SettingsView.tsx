@@ -3,8 +3,8 @@ import { useParams, Navigate, useNavigate, Link as RouterLink } from 'react-rout
 import { Box, Typography, Select, MenuItem, TextField, Button, Switch, Tabs, Tab, Dialog, DialogContent, DialogTitle, DialogActions, Alert, AlertTitle, Link as MuiLink, CircularProgress, Card, CardContent, Divider, useMediaQuery, LinearProgress, Checkbox, Skeleton, ListItemButton } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import type { ReactNode } from 'react';
-import CheckCircleIcon from '@mui/icons-material/CheckCircle';
-import ErrorIcon from '@mui/icons-material/Error';
+import CheckCircleOutlined from '@mui/icons-material/CheckCircleOutlined';
+import ErrorOutlined from '@mui/icons-material/ErrorOutlined';
 import TuneOutlined from '@mui/icons-material/TuneOutlined';
 import FolderOutlined from '@mui/icons-material/FolderOutlined';
 import SyncOutlined from '@mui/icons-material/SyncOutlined';
@@ -982,6 +982,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               <ListItemButton
                 key={r.key}
                 onClick={() => handleSearchClick(r.tab, r.elementId)}
+                aria-label={r.label}
                 sx={{ py: 0.5, px: 1, borderRadius: 0.5 }}
               >
                 <Typography variant="body2">{r.label}</Typography>
@@ -1030,7 +1031,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               <FormField label={t('settingsPrimaryColor')}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                   <Box sx={{ width: 40, height: 40, borderRadius: 1, border: 1, borderColor: 'divider', overflow: 'hidden', flexShrink: 0 }}>
-                    <input type="color" value={customColors.primary} onChange={e => setCustomColors({ ...customColors, primary: e.target.value })} disabled={settings.theme !== 'custom'} style={{ width: '100%', height: '100%', border: 'none', cursor: 'pointer', padding: 0 }} />
+                    <input type="color" aria-label={t('settingsPrimaryColor')} value={customColors.primary} onChange={e => setCustomColors({ ...customColors, primary: e.target.value })} disabled={settings.theme !== 'custom'} style={{ width: '100%', height: '100%', border: 'none', cursor: 'pointer', padding: 0 }} />
                   </Box>
                   <TextField size="small" value={customColors.primary} onChange={e => setCustomColors({ ...customColors, primary: e.target.value })} disabled={settings.theme !== 'custom'} error={!isValidHex(customColors.primary)} helperText={!isValidHex(customColors.primary) ? t('invalidHexFormat') : ''} />
                 </Box>
@@ -1038,7 +1039,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               <FormField label={t('settingsSecondaryColor')}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                   <Box sx={{ width: 40, height: 40, borderRadius: 1, border: 1, borderColor: 'divider', overflow: 'hidden', flexShrink: 0 }}>
-                    <input type="color" value={customColors.secondary} onChange={e => setCustomColors({ ...customColors, secondary: e.target.value })} disabled={settings.theme !== 'custom'} style={{ width: '100%', height: '100%', border: 'none', cursor: 'pointer', padding: 0 }} />
+                    <input type="color" aria-label={t('settingsSecondaryColor')} value={customColors.secondary} onChange={e => setCustomColors({ ...customColors, secondary: e.target.value })} disabled={settings.theme !== 'custom'} style={{ width: '100%', height: '100%', border: 'none', cursor: 'pointer', padding: 0 }} />
                   </Box>
                   <TextField size="small" value={customColors.secondary} onChange={e => setCustomColors({ ...customColors, secondary: e.target.value })} disabled={settings.theme !== 'custom'} error={!isValidHex(customColors.secondary)} helperText={!isValidHex(customColors.secondary) ? t('invalidHexFormat') : ''} />
                 </Box>
@@ -1046,7 +1047,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               <FormField label={t('settingsBackgroundColor')}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                   <Box sx={{ width: 40, height: 40, borderRadius: 1, border: 1, borderColor: 'divider', overflow: 'hidden', flexShrink: 0 }}>
-                    <input type="color" value={customColors.background} onChange={e => setCustomColors({ ...customColors, background: e.target.value })} disabled={settings.theme !== 'custom'} style={{ width: '100%', height: '100%', border: 'none', cursor: 'pointer', padding: 0 }} />
+                    <input type="color" aria-label={t('settingsBackgroundColor')} value={customColors.background} onChange={e => setCustomColors({ ...customColors, background: e.target.value })} disabled={settings.theme !== 'custom'} style={{ width: '100%', height: '100%', border: 'none', cursor: 'pointer', padding: 0 }} />
                   </Box>
                   <TextField size="small" value={customColors.background} onChange={e => setCustomColors({ ...customColors, background: e.target.value })} disabled={settings.theme !== 'custom'} error={!isValidHex(customColors.background)} helperText={!isValidHex(customColors.background) ? t('invalidHexFormat') : ''} />
                 </Box>
@@ -1195,7 +1196,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                             )}
                             {tokenValidationMessage[p.platform] && (
                               <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                                {tokenStatuses[p.platform] ? <CheckCircleIcon color="success" fontSize="small" /> : <ErrorIcon color="error" fontSize="small" />}
+                                {tokenStatuses[p.platform] ? <CheckCircleOutlined color="success" fontSize="small" /> : <ErrorOutlined color="error" fontSize="small" />}
                                 <Typography variant="caption" color={tokenStatuses[p.platform] ? 'success.main' : 'error.main'}>
                                   {tokenValidationMessage[p.platform]}
                                 </Typography>
@@ -1607,13 +1608,13 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
           )}
           {restartStatus === 'success' && (
             <>
-              <CheckCircleIcon color="success" sx={{ fontSize: 40, mb: 1 }} />
+              <CheckCircleOutlined color="success" sx={{ fontSize: 40, mb: 1 }} />
               <Typography variant="h6">{t('restartSuccess')}</Typography>
             </>
           )}
           {restartStatus === 'timeout' && (
             <>
-              <ErrorIcon color="error" sx={{ fontSize: 40, mb: 1 }} />
+              <ErrorOutlined color="error" sx={{ fontSize: 40, mb: 1 }} />
               <Typography variant="h6" color="error.main" sx={{ mb: 1 }}>{t('restartTimeout')}</Typography>
               <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
                 {t('reconnectFailed')}
