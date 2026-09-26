@@ -1,12 +1,16 @@
-import { useState } from 'react';
-import { Dialog, DialogContent, Typography, Box, TextField, Button, Stepper, Step, StepLabel, LinearProgress, Alert, Fade, useTheme } from '@mui/material';
+import { useState, useEffect, useRef } from 'react';
+import { Dialog, DialogContent, DialogTitle, Typography, Box, TextField, Button, Stepper, Step, StepLabel, LinearProgress, Alert, Fade, IconButton, useTheme } from '@mui/material';
 import type { StepIconProps } from '@mui/material/StepIcon';
 import CheckIcon from '@mui/icons-material/Check';
+import CloseIcon from '@mui/icons-material/Close';
+import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
+import FolderOutlined from '@mui/icons-material/FolderOutlined';
+import SyncAltOutlined from '@mui/icons-material/SyncAltOutlined';
+import AssignmentOutlined from '@mui/icons-material/AssignmentOutlined';
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
 import { FolderPickerModal } from './FolderPickerModal';
 import { FormField } from './shared';
-import { generateNamingPreview } from '../utils/namingPreview';
 import { usePathValidation } from '../hooks/usePathValidation';
 
 function getPlatform(): string {
@@ -99,6 +103,22 @@ function WizardStepIcon(props: StepIconProps) {
   );
 }
 
+function WorkflowStep({ icon, label, desc }: { icon: React.ReactNode; label: string; desc: string }) {
+  const theme = useTheme();
+  return (
+    <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', minWidth: 70 }}>
+      <Box sx={{
+        width: 40, height: 40, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center',
+        backgroundColor: theme.palette.primary.main, color: theme.palette.primary.contrastText, mb: 0.5,
+      }}>
+        {icon}
+      </Box>
+      <Typography variant="caption" fontWeight={600}>{label}</Typography>
+      <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.65rem', lineHeight: 1.2 }}>{desc}</Typography>
+    </Box>
+  );
+}
+
 export function SetupWizard({ onComplete }: { onComplete: () => void }) {
   const { t } = useConfig();
   const [step, setStep] = useState(0);
@@ -112,9 +132,10 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
   const [skippedSteps, setSkippedSteps] = useState<Set<number>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [errorDetails, setErrorDetails] = useState<string | null>(null);
-  const [namingStrategy, setNamingStrategy] = useState('{owner}/{repo}/{type}');
+  const [namingStrategy] = useState('{owner}/{repo}/{type}');
 
   const { status: pathStatus, validating: pathValidating } = usePathValidation(dockPath);
+  const pathRetriggerRef = useRef(false);
 
   const INVALID_NAME_CHARS = /[<>:"/\\|?*]/;
 
@@ -132,6 +153,15 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
     setStep(prev => prev + 1);
   };
 
+  const handleClose = async () => {
+    try {
+      await api.updateSettings({ wizard_completed: 'true' });
+    } catch {
+      // ignore
+    }
+    onComplete();
+  };
+
   const handleFinish = async () => {
     setCreating(true);
     setError(null);
@@ -141,7 +171,12 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
         await api.createDock(dockName, dockPath, namingStrategy);
       }
       await api.updateSettings({ wizard_completed: 'true' });
-      onComplete();
+      window.dispatchEvent(new CustomEvent('repoharbor-toast', {
+        detail: { message: t('wizardSuccess'), type: 'success' },
+      }));
+      setTimeout(() => {
+        onComplete();
+      }, 1500);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       setError(t('wizardErrorFailed'));
@@ -167,12 +202,34 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
     }
   };
 
+  useEffect(() => {
+    if (step === 2 && pathStatus === 'idle' && !pathValidating && !pathRetriggerRef.current) {
+      pathRetriggerRef.current = true;
+      setDockPath(prev => {
+        const sep = getPathSeparator();
+        return prev.endsWith(sep) ? prev.slice(0, -1) : prev + sep;
+      });
+    }
+  }, [step, pathStatus, pathValidating]);
+
   const progress = (step / 3) * 100;
+
+  const workflowSteps = [
+    { icon: <FolderOutlined sx={{ fontSize: 20 }} />, label: t('wizardWorkflowDock'), desc: t('wizardWorkflowDockDesc') },
+    { icon: <FolderOutlined sx={{ fontSize: 20 }} />, label: t('wizardWorkflowRepo'), desc: t('wizardWorkflowRepoDesc') },
+    { icon: <SyncAltOutlined sx={{ fontSize: 20 }} />, label: t('wizardWorkflowSyncItem'), desc: t('wizardWorkflowSyncItemDesc') },
+    { icon: <AssignmentOutlined sx={{ fontSize: 20 }} />, label: t('wizardWorkflowTask'), desc: t('wizardWorkflowTaskDesc') },
+  ];
 
   return (
     <>
-      <Dialog open={true} onClose={() => {}} disableEscapeKeyDown maxWidth="sm" fullWidth>
-        <DialogContent sx={{ p: 3 }}>
+      <Dialog open={true} onClose={(_, reason) => { if (reason === 'backdropClick') return; handleClose(); }} disableEscapeKeyDown={false} maxWidth="sm" fullWidth>
+        <DialogTitle sx={{ display: 'flex', justifyContent: 'flex-end', pb: 0, pt: 1, pr: 1 }}>
+          <IconButton size="small" onClick={handleClose} aria-label={t('wizardClose')}>
+            <CloseIcon />
+          </IconButton>
+        </DialogTitle>
+        <DialogContent sx={{ p: 3, pt: 1 }}>
           <Stepper activeStep={step} sx={{ mb: 2, '& .MuiStepLabel-label': { fontSize: '0.75rem' } }}>
             <Step><StepLabel StepIconComponent={WizardStepIcon}>{t('wizardStepWelcome')}</StepLabel></Step>
             <Step><StepLabel StepIconComponent={WizardStepIcon}>{t('wizardStepStorage')}</StepLabel></Step>
@@ -186,7 +243,18 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
               <Box>
                 <Typography variant="h6" sx={{ mb: 1 }}>{t('wizardWelcome')}</Typography>
                 <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{t('wizardWelcomeHelp')}</Typography>
-                <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>{t('wizardWelcomeDesc')}</Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{t('wizardWelcomeDesc')}</Typography>
+                <Box sx={{ mb: 3, p: 2, borderRadius: 1, backgroundColor: 'action.hover' }}>
+                  <Typography variant="subtitle2" sx={{ mb: 1.5, textAlign: 'center' }}>{t('wizardWorkflowTitle')}</Typography>
+                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5, flexWrap: 'wrap' }}>
+                    {workflowSteps.map((ws, idx) => (
+                      <Box key={idx} sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                        <WorkflowStep icon={ws.icon} label={ws.label} desc={ws.desc} />
+                        {idx < workflowSteps.length - 1 && <ArrowForwardIcon sx={{ fontSize: 16, color: 'text.secondary', mb: 2 }} />}
+                      </Box>
+                    ))}
+                  </Box>
+                </Box>
                 <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end' }}>
                   <Button variant="text" onClick={handleSkip}>{t('wizardSkip')}</Button>
                   <Button variant="contained" onClick={() => setStep(1)}>{t('wizardNext')}</Button>
@@ -203,6 +271,20 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
                 <Box sx={{ display: 'flex', gap: 1, mb: 2 }}>
                   <TextField size="small" value={storagePath} onChange={e => setStoragePath(e.target.value)} />
                   <Button variant="outlined" onClick={() => setShowFolderPicker(true)}>...</Button>
+                </Box>
+                <Box sx={{ mb: 2, p: 1.5, borderRadius: 1, backgroundColor: 'action.hover' }}>
+                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>{t('wizardStoragePreview')}</Typography>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                    <FolderOutlined sx={{ fontSize: 16, color: 'primary.main' }} />
+                    <Typography variant="body2" sx={{ fontWeight: 500 }}>{storagePath || getDefaultRepoPath()}{getPathSeparator()}</Typography>
+                  </Box>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, ml: 2.5, mt: 0.5 }}>
+                    <Box component="span" sx={{ color: 'text.secondary' }}>└──</Box>
+                    <FolderOutlined sx={{ fontSize: 14, color: 'text.secondary' }} />
+                    <Typography variant="body2" color="text.secondary">
+                      {t('wizardStoragePreviewDock').replace('{name}', dockName || 'default')} → {(storagePath || getDefaultRepoPath()) + getPathSeparator() + (dockName || 'default').toLowerCase()}
+                    </Typography>
+                  </Box>
                 </Box>
                 <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end' }}>
                   <Button variant="text" onClick={handleSkip}>{t('wizardSkip')}</Button>
@@ -223,22 +305,6 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
               <Box>
                 <Typography variant="h6" sx={{ mb: 1 }}>{t('wizardCreateDock')}</Typography>
                 <Alert severity="info" sx={{ mb: 2 }}>{t('wizardDockIllustration')}</Alert>
-                <Box sx={{ mb: 2 }}>
-                  <FormField
-                    label={t('wizardNamingStrategy')}
-                    helpText={t('wizardNamingStrategyHelp')}
-                  >
-                    <TextField
-                      size="small"
-                      value={namingStrategy}
-                      onChange={e => setNamingStrategy(e.target.value)}
-                      placeholder="{owner}/{repo}/{type}"
-                    />
-                  </FormField>
-                  <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: 'block' }}>
-                    {t('wizardNamingPreview')}: <code>{generateNamingPreview(namingStrategy)}</code>
-                  </Typography>
-                </Box>
                 <Box sx={{ mb: 2 }}>
                   <FormField
                     label={t('wizardDockName')}
@@ -287,7 +353,7 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
                 <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end' }}>
                   <Button variant="text" onClick={handleSkip}>{t('wizardSkip')}</Button>
                   <Button variant="outlined" onClick={() => setStep(1)}>{t('wizardBack')}</Button>
-                  <Button variant="contained" onClick={() => setStep(3)} disabled={!dockName || !dockPath || !!dockNameError || pathStatus === 'invalid' || pathStatus === 'drive_not_exist' || pathStatus === 'validating' || pathStatus === 'idle'}>{t('wizardNext')}</Button>
+                  <Button variant="contained" onClick={() => setStep(3)} disabled={!dockName || !dockPath || !!dockNameError || pathStatus === 'invalid' || pathStatus === 'drive_not_exist' || pathStatus === 'validating'}>{t('wizardNext')}</Button>
                 </Box>
               </Box>
             </Fade>
