@@ -1,10 +1,10 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { useParams, Link as RouterLink } from 'react-router-dom';
 import { Box, Typography, Button, TextField, InputAdornment, IconButton, Skeleton, Chip, Breadcrumbs, Link as MuiLink, CircularProgress, TableSortLabel, Select, MenuItem, FormControl, InputLabel, Dialog, DialogTitle, DialogContent, DialogActions, RadioGroup, FormControlLabel, Radio, Tooltip } from '@mui/material';
-import SearchIcon from '@mui/icons-material/Search';
-import ArrowBackIcon from '@mui/icons-material/ArrowBack';
-import RefreshIcon from '@mui/icons-material/Refresh';
-import StopIcon from '@mui/icons-material/Stop';
+import SearchOutlined from '@mui/icons-material/SearchOutlined';
+import ArrowBackOutlined from '@mui/icons-material/ArrowBackOutlined';
+import RefreshOutlined from '@mui/icons-material/RefreshOutlined';
+import StopOutlined from '@mui/icons-material/StopOutlined';
 import AddOutlined from '@mui/icons-material/AddOutlined';
 import SyncOutlined from '@mui/icons-material/SyncOutlined';
 import EditOutlined from '@mui/icons-material/EditOutlined';
@@ -937,18 +937,22 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
                   {t('editDockButton')}
                 </Button>
               </Tooltip>
-              <IconButton component={RouterLink} to="/docks" aria-label="Back">
-                <ArrowBackIcon />
-              </IconButton>
-<IconButton onClick={() => refreshDockSyncItems()} aria-label={t('refreshNow')}>
-                <RefreshIcon />
-              </IconButton>
+              <Tooltip title={t('backToRepositories')}>
+                <IconButton component={RouterLink} to="/docks" aria-label="Back">
+                  <ArrowBackOutlined />
+                </IconButton>
+              </Tooltip>
+              <Tooltip title={t('refreshNow')}>
+                <IconButton onClick={() => refreshDockSyncItems()} aria-label={t('refreshNow')}>
+                  <RefreshOutlined />
+                </IconButton>
+              </Tooltip>
               {lastRefresh && (
                 <Typography variant="caption" color="text.secondary">
                   {t('lastRefreshLabel')}: {formatLastRefresh(lastRefresh)}
                 </Typography>
               )}
-              <Button size="small" variant="outlined" color="error" startIcon={stoppingAll ? <CircularProgress size={16} /> : <StopIcon />} onClick={handleStopAll} disabled={activeTaskIds.size === 0 || stoppingAll}>
+              <Button size="small" variant="outlined" color="error" startIcon={stoppingAll ? <CircularProgress size={16} /> : <StopOutlined />} onClick={handleStopAll} disabled={activeTaskIds.size === 0 || stoppingAll}>
                 {t('stopAllTasks')}
               </Button>
               <Button size="small" variant="outlined" onClick={() => setShowBatchAddRepos(true)}>
@@ -984,7 +988,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           sx={{ flex: 1, minWidth: 200 }}
-          slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> } }}
+          slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchOutlined /></InputAdornment> } }}
           aria-label={t('searchRepos')}
         />
       </Box>

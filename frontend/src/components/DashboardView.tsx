@@ -1,15 +1,15 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Box, Card, CardActionArea, CardContent, Typography, Button, IconButton, LinearProgress, List, ListItemButton, ListItem, Avatar, Alert, CircularProgress, Skeleton, Tooltip, useTheme } from '@mui/material';
-import RefreshIcon from '@mui/icons-material/Refresh';
-import CheckCircleIcon from '@mui/icons-material/CheckCircle';
-import ErrorIcon from '@mui/icons-material/Error';
-import WarningIcon from '@mui/icons-material/Warning';
-import AssessmentIcon from '@mui/icons-material/Assessment';
-import SyncIcon from '@mui/icons-material/Sync';
-import PowerSettingsNewIcon from '@mui/icons-material/PowerSettingsNew';
+import RefreshOutlined from '@mui/icons-material/RefreshOutlined';
+import CheckCircleOutlined from '@mui/icons-material/CheckCircleOutlined';
+import ErrorOutlined from '@mui/icons-material/ErrorOutlined';
+import WarningOutlined from '@mui/icons-material/WarningOutlined';
+import AssessmentOutlined from '@mui/icons-material/AssessmentOutlined';
+import SyncOutlined from '@mui/icons-material/SyncOutlined';
+import PowerSettingsNewOutlined from '@mui/icons-material/PowerSettingsNewOutlined';
 import { PageContainer } from './shared/PageContainer';
-import RocketLaunchIcon from '@mui/icons-material/RocketLaunch';
+import RocketLaunchOutlined from '@mui/icons-material/RocketLaunchOutlined';
 import { PieChart, Pie, Cell, ResponsiveContainer, LineChart, Line } from 'recharts';
 import { api } from '../api';
 import { useConfig } from '../context/ConfigContext';
@@ -196,16 +196,16 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
   };
 
   const statCards = [
-    { label: t('dashboardFailedLabel'), value: data.status_counts.failed, color: 'error.main' as const, path: '/repositories?filter=failed', icon: <ErrorIcon sx={{ color: 'error.main', fontSize: 20 }} /> },
-    { label: t('dashboardTotalLabel'), value: data.status_counts.total, color: undefined, path: '/repositories', icon: <AssessmentIcon sx={{ fontSize: 20 }} /> },
-    { label: t('dashboardSuccessLabel'), value: data.status_counts.success, color: 'success.main' as const, path: '/repositories?filter=success', icon: <CheckCircleIcon sx={{ color: 'success.main', fontSize: 20 }} /> },
-    { label: t('dashboardInProgressLabel'), value: data.status_counts.in_progress, color: undefined, path: '/tasks', icon: <SyncIcon sx={{ color: 'info.main', fontSize: 20 }} /> },
+    { label: t('dashboardFailedLabel'), value: data.status_counts.failed, color: 'error.main' as const, path: '/repositories?filter=failed', icon: <ErrorOutlined sx={{ color: 'error.main', fontSize: 20 }} /> },
+    { label: t('dashboardTotalLabel'), value: data.status_counts.total, color: undefined, path: '/repositories', icon: <AssessmentOutlined sx={{ fontSize: 20 }} /> },
+    { label: t('dashboardSuccessLabel'), value: data.status_counts.success, color: 'success.main' as const, path: '/repositories?filter=success', icon: <CheckCircleOutlined sx={{ color: 'success.main', fontSize: 20 }} /> },
+    { label: t('dashboardInProgressLabel'), value: data.status_counts.in_progress, color: undefined, path: '/tasks', icon: <SyncOutlined sx={{ color: 'info.main', fontSize: 20 }} /> },
   ];
 
-  const healthConfig: Record<HealthLevel, { icon: typeof CheckCircleIcon; color: string; bg: string; label: string; path: string }> = {
-    good: { icon: CheckCircleIcon, color: 'success.main', bg: 'success.light', label: t('dashboardHealthGood'), path: '/tasks' },
-    warning: { icon: WarningIcon, color: 'warning.main', bg: 'warning.light', label: t('dashboardHealthWarning'), path: hasFailedTasks ? '/tasks?filter=failed' : '/tasks' },
-    critical: { icon: ErrorIcon, color: 'error.main', bg: 'error.light', label: t('dashboardHealthCritical'), path: '/tasks?filter=failed' },
+  const healthConfig: Record<HealthLevel, { icon: typeof CheckCircleOutlined; color: string; bg: string; label: string; path: string }> = {
+    good: { icon: CheckCircleOutlined, color: 'success.main', bg: 'success.light', label: t('dashboardHealthGood'), path: '/tasks' },
+    warning: { icon: WarningOutlined, color: 'warning.main', bg: 'warning.light', label: t('dashboardHealthWarning'), path: hasFailedTasks ? '/tasks?filter=failed' : '/tasks' },
+    critical: { icon: ErrorOutlined, color: 'error.main', bg: 'error.light', label: t('dashboardHealthCritical'), path: '/tasks?filter=failed' },
   };
   const HealthIcon = healthConfig[healthLevel].icon;
   const healthTooltipParts = getHealthTooltipParts(schedulerRunning, diskUsagePercent, data.status_counts.failed, t);
@@ -241,7 +241,7 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
             </Typography>
           )}
           <IconButton size="small" aria-label="refresh" onClick={fetchData} disabled={refreshing}>
-            {refreshing ? <CircularProgress size={20} /> : <RefreshIcon />}
+            {refreshing ? <CircularProgress size={20} /> : <RefreshOutlined />}
           </IconButton>
         </Box>
       </Box>
@@ -272,7 +272,7 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
       {/* Empty state for fresh install (2-15) */}
       {isEmpty ? (
         <EmptyState
-          icon={<RocketLaunchIcon sx={{ fontSize: 48, color: 'primary.main' }} />}
+          icon={<RocketLaunchOutlined sx={{ fontSize: 48, color: 'primary.main' }} />}
           title={t('dashboardNoReposTitle')}
           description={t('dashboardNoReposDescription')}
           action={<Button variant="contained" onClick={() => navigate('/repositories')}>{t('dashboardAddFirstRepo')}</Button>}
@@ -379,7 +379,7 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
                           <Typography variant="caption" fontWeight={600} color={daysUntilFull < 30 ? 'error.main' : daysUntilFull < 90 ? 'warning.main' : 'text.secondary'}>
                             {t('dashboardEstDays').replace('{count}', String(daysUntilFull))}
                           </Typography>
-                          {daysUntilFull < 30 && <WarningIcon sx={{ fontSize: 14, color: 'error.main' }} />}
+                          {daysUntilFull < 30 && <WarningOutlined sx={{ fontSize: 14, color: 'error.main' }} />}
                         </Box>
                       )}
 
@@ -441,7 +441,7 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
               size="small"
               onClick={handleToggleScheduler}
               disabled={togglingScheduler}
-              startIcon={togglingScheduler ? <CircularProgress size={16} /> : <PowerSettingsNewIcon />}
+              startIcon={togglingScheduler ? <CircularProgress size={16} /> : <PowerSettingsNewOutlined />}
             >
               {schedulerRunning ? t('dashboardSchedulerRunning') : t('dashboardSchedulerStopped')}
             </Button>
