@@ -89,7 +89,7 @@ describe('req() core function (via api methods)', () => {
       '/api/docks',
       expect.objectContaining({
         method: 'POST',
-        body: JSON.stringify({ name: 'MyDock', root_path: '/path/to/dock', naming_strategy: undefined }),
+        body: JSON.stringify({ name: 'MyDock', root_path: '/path/to/dock', naming_strategy: undefined, default_proxy: null, default_sync_frequency: null }),
       }),
     );
   });

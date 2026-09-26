@@ -88,6 +88,10 @@ vi.mock('react-router-dom', () => ({
   useNavigate: () => vi.fn(),
   useLocation: () => ({ pathname: '/' }),
   Navigate: () => null,
+  Link: ({ children, to }: { children: any; to: string }) => <a href={to}>{children}</a>,
+  useSearchParams: () => [new URLSearchParams(), vi.fn()],
+  Outlet: () => null,
+  RouterProvider: () => null,
 }));
 
 vi.mock('../components/FolderPickerModal', () => ({ FolderPickerModal: () => null }));
