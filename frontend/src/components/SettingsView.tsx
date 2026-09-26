@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useParams, Navigate, useNavigate, Link as RouterLink } from 'react-router-dom';
-import { Box, Typography, Select, MenuItem, TextField, Button, Switch, Tabs, Tab, Dialog, DialogContent, DialogTitle, DialogActions, Tooltip, Alert, AlertTitle, Link as MuiLink, CircularProgress, Chip, Card, CardContent, Divider, useMediaQuery, LinearProgress, Checkbox, Skeleton } from '@mui/material';
+import { Box, Typography, Select, MenuItem, TextField, Button, Switch, Tabs, Tab, Dialog, DialogContent, DialogTitle, DialogActions, Tooltip, Alert, AlertTitle, Link as MuiLink, CircularProgress, Chip, Card, CardContent, Divider, useMediaQuery, LinearProgress, Checkbox, Skeleton, ListItemButton } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import type { ReactNode } from 'react';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
@@ -979,16 +979,13 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         {searchQuery.trim() && searchResults.length > 0 && (
           <Box sx={{ mt: 1, p: 1, bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: 1, maxWidth: 400 }}>
             {searchResults.map(r => (
-              <Box
+              <ListItemButton
                 key={r.key}
-                role="button"
-                tabIndex={0}
                 onClick={() => handleSearchClick(r.tab, r.elementId)}
-                onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleSearchClick(r.tab, r.elementId); } }}
-                sx={{ py: 0.5, px: 1, cursor: 'pointer', borderRadius: 0.5, '&:hover': { bgcolor: 'action.hover' }, '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', bgcolor: 'action.hover' } }}
+                sx={{ py: 0.5, px: 1, borderRadius: 0.5 }}
               >
                 <Typography variant="body2">{r.label}</Typography>
-              </Box>
+              </ListItemButton>
             ))}
           </Box>
         )}
@@ -1032,19 +1029,25 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               <Typography variant="subtitle2" color="text.secondary">{t('settingsThemeEditor')}</Typography>
               <FormField label={t('settingsPrimaryColor')}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                  <input type="color" value={customColors.primary} onChange={e => setCustomColors({ ...customColors, primary: e.target.value })} disabled={settings.theme !== 'custom'} style={{ width: 40, height: 40, border: 'none', cursor: 'pointer', padding: 0, background: 'none' }} />
+                  <Box sx={{ width: 40, height: 40, borderRadius: 1, border: 1, borderColor: 'divider', overflow: 'hidden', flexShrink: 0 }}>
+                    <input type="color" value={customColors.primary} onChange={e => setCustomColors({ ...customColors, primary: e.target.value })} disabled={settings.theme !== 'custom'} style={{ width: '100%', height: '100%', border: 'none', cursor: 'pointer', padding: 0 }} />
+                  </Box>
                   <TextField size="small" value={customColors.primary} onChange={e => setCustomColors({ ...customColors, primary: e.target.value })} disabled={settings.theme !== 'custom'} error={!isValidHex(customColors.primary)} helperText={!isValidHex(customColors.primary) ? t('invalidHexFormat') : ''} />
                 </Box>
               </FormField>
               <FormField label={t('settingsSecondaryColor')}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                  <input type="color" value={customColors.secondary} onChange={e => setCustomColors({ ...customColors, secondary: e.target.value })} disabled={settings.theme !== 'custom'} style={{ width: 40, height: 40, border: 'none', cursor: 'pointer', padding: 0, background: 'none' }} />
+                  <Box sx={{ width: 40, height: 40, borderRadius: 1, border: 1, borderColor: 'divider', overflow: 'hidden', flexShrink: 0 }}>
+                    <input type="color" value={customColors.secondary} onChange={e => setCustomColors({ ...customColors, secondary: e.target.value })} disabled={settings.theme !== 'custom'} style={{ width: '100%', height: '100%', border: 'none', cursor: 'pointer', padding: 0 }} />
+                  </Box>
                   <TextField size="small" value={customColors.secondary} onChange={e => setCustomColors({ ...customColors, secondary: e.target.value })} disabled={settings.theme !== 'custom'} error={!isValidHex(customColors.secondary)} helperText={!isValidHex(customColors.secondary) ? t('invalidHexFormat') : ''} />
                 </Box>
               </FormField>
               <FormField label={t('settingsBackgroundColor')}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                  <input type="color" value={customColors.background} onChange={e => setCustomColors({ ...customColors, background: e.target.value })} disabled={settings.theme !== 'custom'} style={{ width: 40, height: 40, border: 'none', cursor: 'pointer', padding: 0, background: 'none' }} />
+                  <Box sx={{ width: 40, height: 40, borderRadius: 1, border: 1, borderColor: 'divider', overflow: 'hidden', flexShrink: 0 }}>
+                    <input type="color" value={customColors.background} onChange={e => setCustomColors({ ...customColors, background: e.target.value })} disabled={settings.theme !== 'custom'} style={{ width: '100%', height: '100%', border: 'none', cursor: 'pointer', padding: 0 }} />
+                  </Box>
                   <TextField size="small" value={customColors.background} onChange={e => setCustomColors({ ...customColors, background: e.target.value })} disabled={settings.theme !== 'custom'} error={!isValidHex(customColors.background)} helperText={!isValidHex(customColors.background) ? t('invalidHexFormat') : ''} />
                 </Box>
               </FormField>
