@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RepoHarbor 跨实体导航 Mockup</title>
+<style>
+  :root {
+    --primary: #1976d2;
+    --primary-light: #42a5f5;
+    --primary-bg: rgba(25,118,210,0.08);
+    --bg-paper: #1e1e1e;
+    --bg-card: #252525;
+    --bg-hover: rgba(255,255,255,0.08);
+    --bg-selected: rgba(25,118,210,0.16);
+    --text-primary: rgba(255,255,255,0.87);
+    --text-secondary: rgba(255,255,255,0.6);
+    --text-disabled: rgba(255,255,255,0.38);
+    --border: rgba(255,255,255,0.12);
+    --success: #4caf50;
+    --warning: #ff9800;
+    --error: #f44336;
+    --link: var(--primary-light);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Roboto', 'Segoe UI', sans-serif;
+    background: #0d0d0d;
+    color: var(--text-primary);
+    padding: 24px;
+  }
+
+  .section-title {
+    font-size: 1.25rem;
+    font-weight: 500;
+    margin: 24px 0 12px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  /* === Table === */
+  .table-container {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    margin: 12px 0;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+  th {
+    text-align: left;
+    padding: 8px 12px;
+    font-weight: 600;
+    background: rgba(255,255,255,0.04);
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+  }
+  td {
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  tr:hover td { background: var(--bg-hover); }
+
+  /* Link styles */
+  .nav-link {
+    color: var(--link);
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .nav-link:hover { text-decoration: underline; }
+
+  /* Status chips */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 0.75rem;
+    border: 1px solid var(--border);
+  }
+  .chip-success { color: var(--success); border-color: var(--success); }
+  .chip-failed { color: var(--error); border-color: var(--error); }
+  .chip-running { color: var(--warning); border-color: var(--warning); }
+
+  /* === Drawer === */
+  .drawer {
+    background: var(--bg-paper);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    max-width: 600px;
+    margin: 12px 0;
+  }
+  .drawer-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 24px;
+    border-bottom: 1px solid var(--border);
+  }
+  .drawer-header h4 { font-size: 1.125rem; }
+  .drawer-header .url { color: var(--text-secondary); font-size: 0.875rem; margin-top: 4px; }
+  .drawer-tabs {
+    display: flex;
+    gap: 0;
+    padding: 0 24px;
+    border-bottom: 1px solid var(--border);
+  }
+  .tab {
+    padding: 12px 16px;
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    transition: all 0.2s;
+  }
+  .tab.active { color: var(--primary-light); border-bottom-color: var(--primary); }
+  .tab:hover { color: var(--text-primary); }
+  .drawer-body { padding: 24px; }
+
+  /* Detail rows */
+  .detail-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 0;
+  }
+  .detail-label { color: var(--text-secondary); font-size: 0.875rem; }
+  .detail-value { font-size: 0.875rem; }
+
+  /* Dock link list */
+  .dock-link-list { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+  .dock-link-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 4px 0;
+  }
+
+  /* === DockCard === */
+  .dock-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    max-width: 400px;
+    margin: 12px 0;
+    position: relative;
+  }
+  .dock-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 16px;
+  }
+  .dock-card-header .name { font-weight: 500; font-size: 0.875rem; }
+  .dock-card-body { padding: 0 16px 12px; }
+  .dock-card .manage-btn {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    background: none;
+    border: none;
+    color: var(--text-disabled);
+    cursor: pointer;
+    padding: 4px;
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .dock-card .manage-btn:hover { background: var(--bg-hover); color: var(--text-secondary); }
+
+  /* === DockCenter breadcrumb === */
+  .breadcrumbs {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-bottom: 8px;
+    font-size: 0.875rem;
+  }
+  .breadcrumb-link {
+    color: var(--text-secondary);
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .breadcrumb-link:hover { text-decoration: underline; color: var(--text-primary); }
+  .breadcrumb-sep { color: var(--text-disabled); }
+  .breadcrumb-current { color: var(--text-primary); }
+
+  /* === Page header === */
+  .page-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
+  }
+  .page-header h2 { font-size: 1.5rem; font-weight: 500; }
+  .page-header .actions { display: flex; gap: 8px; align-items: center; }
+
+  .btn {
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-size: 0.8125rem;
+    cursor: pointer;
+    border: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    transition: background 0.2s;
+  }
+  .btn-text { background: transparent; color: var(--primary-light); }
+  .btn-text:hover { background: var(--primary-bg); }
+  .btn-outlined { background: transparent; color: var(--text-primary); border: 1px solid var(--border); }
+  .btn-outlined:hover { background: var(--bg-hover); }
+  .btn-contained { background: var(--primary); color: white; }
+  .btn-icon { background: transparent; color: var(--text-secondary); padding: 6px; border-radius: 50%; }
+  .btn-icon:hover { background: var(--bg-hover); }
+
+  /* Section label with action */
+  .section-label {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin: 16px 0 8px;
+  }
+  .section-label .title {
+    font-size: 0.6875rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-disabled);
+  }
+
+  /* === Expandable row === */
+  .expandable-row { cursor: pointer; }
+  .expanded-detail {
+    background: rgba(255,255,255,0.02);
+    padding: 12px 24px 12px 48px;
+    border-bottom: 1px solid var(--border);
+  }
+  .expanded-detail .detail-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 24px;
+  }
+  .expanded-detail .detail-item { display: flex; flex-direction: column; gap: 2px; }
+  .expanded-detail .detail-item .label { font-size: 0.75rem; color: var(--text-disabled); }
+  .expanded-detail .detail-item .value { font-size: 0.8125rem; }
+
+  /* === Annotation === */
+  .annotation {
+    background: rgba(25,118,210,0.1);
+    border-left: 3px solid var(--primary);
+    padding: 12px 16px;
+    margin: 16px 0;
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+    border-radius: 0 4px 4px 0;
+  }
+  .annotation strong { color: var(--primary-light); }
+  .annotation ul { margin-top: 8px; padding-left: 20px; }
+  .annotation li { margin: 4px 0; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 0.75rem; margin-left: 4px; }
+  .badge-green { background: rgba(76,175,80,0.2); color: var(--success); }
+  .badge-yellow { background: rgba(255,152,0,0.2); color: var(--warning); }
+  .badge-red { background: rgba(244,67,54,0.2); color: var(--error); }
+
+  .svg-icon-sm { width: 18px; height: 18px; fill: currentColor; }
+
+  .mockup-wrapper {
+    background: var(--bg-paper);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px;
+    margin: 12px 0;
+  }
+  .mockup-label {
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+    margin-bottom: 8px;
+    font-weight: 500;
+  }
+</style>
+</head>
+<body>
+
+<div class="section-title">Change 8 (Cross-entity Nav) 跨实体导航设计审视</div>
+
+<!-- ====== A22: TaskHistoryView repo_name 可点击 ====== -->
+<div class="mockup-label">A22 — TaskHistoryView repo_name 可点击导航 <span class="badge badge-green">合理</span></div>
+<div class="mockup-wrapper">
+  <div class="table-container">
+    <table>
+      <thead>
+        <tr>
+          <th>状态</th>
+          <th>仓库名称</th>
+          <th>来源</th>
+          <th>文件变更</th>
+          <th>错误</th>
+          <th>开始时间</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="chip chip-success">success</span></td>
+          <td><a class="nav-link" href="#">torvalds/linux</a></td>
+          <td>手动</td>
+          <td>+12 -3</td>
+          <td>—</td>
+          <td>2026-09-24 14:30</td>
+        </tr>
+        <tr>
+          <td><span class="chip chip-failed">failed</span></td>
+          <td><a class="nav-link" href="#">golang/go</a></td>
+          <td>调度器</td>
+          <td>+0 -0</td>
+          <td>auth: 401</td>
+          <td>2026-09-24 13:15</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+<div class="annotation">
+  <strong>A22 评估</strong>：repo_name 渲染为 Link 合理。
+  <ul>
+    <li>✅ 导航到 <code>/repositories</code> 比 <code>/sync-items?repo_id=xxx</code> 更直觉——用户想"查看这个仓库"，而非"查看同步项"</li>
+    <li>✅ 当前代码 <code>task.repo_name</code> 已有仓库名，但 <strong>SyncTask 类型可能没有 repo_id</strong>——需确认</li>
+    <li>💡 建议：如果 task 有 repo_id，导航到 <code>/repositories?repo_id=xxx</code> 并高亮该仓库；否则导航到 <code>/repositories</code></li>
+    <li>⚠️ 当前 TaskHistoryView.tsx 第 212 行 <code>{task.repo_name || '—'}</code> 是纯文本，改为 <code>&lt;Link&gt;</code> 即可</li>
+  </ul>
+</div>
+
+<!-- ====== A23: URL filter 参数 ====== -->
+<div class="mockup-label">A23 — URL filter 参数初始化 statusFilter <span class="badge badge-yellow">需调整</span></div>
+<div class="annotation">
+  <strong>A23 评估</strong>：filter 参数命名需对齐。
+  <ul>
+    <li>⚠️ Spec 中 filter 值 <code>completed</code> 与代码中的 status 值 <code>success</code> 不一致</li>
+    <li>⚠️ Spec 中 filter 值 <code>all</code> 与代码中的空字符串 <code>''</code> 不一致</li>
+    <li>✅ 当前代码已使用 <code>useSearchParams</code> 读取 <code>task_id</code>，扩展读取 <code>filter</code> 参数简单</li>
+    <li>💡 <strong>建议</strong>：Spec 中 filter 值改为与 API 一致：<code>failed</code>, <code>pending</code>, <code>running</code>, <code>success</code>, <code>all</code>（而非 <code>completed</code>）</li>
+    <li>💡 或在前端添加映射：<code>completed → success</code>, <code>all → ''</code></li>
+  </ul>
+</div>
+
+<!-- ====== A24: RepositoryView dock_names 可点击 ====== -->
+<div class="mockup-label">A24 — RepositoryView 抽屉 dock_names 可点击 <span class="badge badge-green">合理</span></div>
+<div class="mockup-wrapper">
+  <div class="drawer">
+    <div class="drawer-header">
+      <div>
+        <h4>torvalds/linux</h4>
+        <div class="url">https://github.com/torvalds/linux.git</div>
+      </div>
+      <button class="btn-icon">
+        <svg class="svg-icon-sm" viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+      </button>
+    </div>
+    <div class="drawer-tabs">
+      <div class="tab active">概览</div>
+      <div class="tab">同步项</div>
+      <div class="tab">任务</div>
+    </div>
+    <div class="drawer-body">
+      <div class="detail-row">
+        <span class="detail-label">渡口</span>
+      </div>
+      <div class="dock-link-list">
+        <div class="dock-link-row">
+          <a class="nav-link" href="#">main-dock</a>
+          <span class="detail-value">12.4 GB</span>
+        </div>
+        <div class="dock-link-row">
+          <a class="nav-link" href="#">mirror-dock</a>
+          <span class="detail-value">3.2 GB</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="annotation">
+  <strong>A24 评估</strong>：dock_names 渲染为 Link 合理。
+  <ul>
+    <li>✅ 当前代码已能通过 <code>docks.find(d => d.name === name)</code> 获取 dock.id</li>
+    <li>✅ 保持现有垂直列表布局（名称 + 大小）优于 Chip——保留大小信息</li>
+    <li>✅ 每个渡口名称独立可点击，导航到 <code>/docks/:dockId</code></li>
+    <li>⚠️ 当前 RepositoryView.tsx 第 560 行 <code>{selectedRepoObj.dock_names?.join(', ') || '—'}</code> 需拆分为独立 Link</li>
+    <li>⚠️ 第 564-573 行已有循环渲染逻辑，只需将 <code>Typography</code> 改为 <code>Link component={RouterLink}</code></li>
+  </ul>
+</div>
+
+<!-- ====== A25: 任务行可点击 ====== -->
+<div class="mockup-label">A25 — RepositoryView Tasks tab 任务行可点击展开 <span class="badge badge-green">合理</span></div>
+<div class="mockup-wrapper">
+  <div class="table-container">
+    <table>
+      <thead>
+        <tr>
+          <th>状态</th>
+          <th>日期</th>
+          <th>耗时</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr class="expandable-row">
+          <td><span class="chip chip-failed">failed</span></td>
+          <td>2026-09-24 14:30</td>
+          <td>45s</td>
+        </tr>
+        <tr>
+          <td colspan="3" style="padding: 0;">
+            <div class="expanded-detail">
+              <div class="detail-grid">
+                <div class="detail-item">
+                  <span class="label">开始时间</span>
+                  <span class="value">2026-09-24 14:30:15</span>
+                </div>
+                <div class="detail-item">
+                  <span class="label">结束时间</span>
+                  <span class="value">2026-09-24 14:31:00</span>
+                </div>
+                <div class="detail-item">
+                  <span class="label">错误类别</span>
+                  <span class="value">auth</span>
+                </div>
+                <div class="detail-item">
+                  <span class="label">文件变更</span>
+                  <span class="value">+0 -0</span>
+                </div>
+                <div class="detail-item" style="grid-column: 1 / -1;">
+                  <span class="label">错误信息</span>
+                  <span class="value" style="color: var(--error);">401 Unauthorized: token expired</span>
+                </div>
+              </div>
+            </div>
+          </td>
+        </tr>
+        <tr class="expandable-row">
+          <td><span class="chip chip-success">success</span></td>
+          <td>2026-09-24 10:00</td>
+          <td>120s</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+<div class="annotation">
+  <strong>A25 评估</strong>：展开详情优于导航。
+  <ul>
+    <li>✅ 展开详情（MUI Collapse）优于导航到 <code>/tasks?task_id=xxx</code>——用户留在抽屉上下文中</li>
+    <li>✅ 展开内容：状态、开始/结束时间、错误信息、错误类别、文件变更、配置快照</li>
+    <li>⚠️ 当前 RepositoryView.tsx 第 762-791 行的 Tasks tab 表格很简单（3 列），需添加行点击展开</li>
+    <li>💡 建议使用 MUI <code>Collapse</code> 组件，点击行切换展开/折叠状态</li>
+    <li>💡 展开内容使用 grid 布局展示，比表格更适合多字段详情</li>
+  </ul>
+</div>
+
+<!-- ====== A26: StorageStatsView 管理渡口链接 ====== -->
+<div class="mockup-label">A26 — StorageStatsView DockCard 添加管理渡口链接 <span class="badge badge-green">合理</span></div>
+<div class="mockup-wrapper">
+  <div class="dock-card">
+    <div class="dock-card-header">
+      <span class="name">main-dock</span>
+      <span style="font-size: 0.75rem; color: var(--text-disabled);">2026-09-24</span>
+    </div>
+    <div class="dock-card-body">
+      <div style="display: flex; gap: 16px; margin-bottom: 8px;">
+        <div>
+          <div style="font-size: 0.75rem; color: var(--text-disabled);">同步项</div>
+          <div style="font-size: 0.875rem;">15</div>
+        </div>
+        <div>
+          <div style="font-size: 0.75rem; color: var(--text-disabled);">文件数</div>
+          <div style="font-size: 0.875rem;">8,234</div>
+        </div>
+        <div>
+          <div style="font-size: 0.75rem; color: var(--text-disabled);">总大小</div>
+          <div style="font-size: 0.875rem;">12.4 GB</div>
+        </div>
+      </div>
+      <div style="height: 6px; background: var(--border); border-radius: 3px; overflow: hidden;">
+        <div style="width: 65%; height: 100%; background: var(--primary);"></div>
+      </div>
+    </div>
+    <!-- 管理渡口按钮：右上角图标按钮 -->
+    <button class="manage-btn" title="管理渡口 / Manage Dock">
+      <svg style="width:16px;height:16px;fill:currentColor;" viewBox="0 0 24 24"><path d="M3 5v14h18V5H3zm16 12H5V7h14v10zM7 9h10v2H7zm0 4h7v2H7z"/></svg>
+    </button>
+  </div>
+</div>
+<div class="annotation">
+  <strong>A26 评估</strong>：管理渡口链接放在 DockCard 右上角合理。
+  <ul>
+    <li>✅ 放在 DockCard 右上角作为 IconButton，不干扰卡片主体的存储信息展示</li>
+    <li>✅ 不应放在渡口名称上——名称区域用于查看存储详情（点击进入 drill-down）</li>
+    <li>✅ Tooltip "管理渡口 / Manage Dock" 清晰</li>
+    <li>⚠️ 当前 DockCard 组件（StorageStatsView.tsx 第 76-157 行）没有管理按钮，需添加</li>
+    <li>💡 建议使用 <code>EditOutlined</code> 或 <code>SettingsOutlined</code> 图标，与 DockListView 的编辑图标一致</li>
+  </ul>
+</div>
+
+<!-- ====== A27: DockCenterView 返回按钮 ====== -->
+<div class="mockup-label">A27 — DockCenterView 返回按钮使用确定性链接 <span class="badge badge-green">合理</span></div>
+<div class="mockup-wrapper">
+  <div class="breadcrumbs">
+    <a class="breadcrumb-link">渡口</a>
+    <span class="breadcrumb-sep">/</span>
+    <a class="breadcrumb-link">生产环境</a>
+    <span class="breadcrumb-sep">/</span>
+    <span class="breadcrumb-current">main-dock</span>
+  </div>
+  <div class="page-header">
+    <div>
+      <h2>main-dock</h2>
+      <div style="color: var(--text-secondary); font-size: 0.875rem;">D:\repos\main-dock</div>
+    </div>
+    <div class="actions">
+      <a class="btn btn-outlined" href="/docks">
+        <svg class="svg-icon-sm" viewBox="0 0 24 24"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg>
+        返回渡口列表
+      </a>
+      <button class="btn btn-outlined">刷新</button>
+      <button class="btn btn-outlined" style="color: var(--error);">停止全部</button>
+      <button class="btn btn-contained">添加同步项</button>
+    </div>
+  </div>
+</div>
+<div class="annotation">
+  <strong>A27 评估</strong>：使用 <code>&lt;Link to="/docks"&gt;</code> 替代 <code>navigate(-1)</code> 合理。
+  <ul>
+    <li>✅ 面包屑导航已存在（DockCenterView.tsx 第 912-924 行），包含 <code>渡口 / 分组 / 当前渡口</code></li>
+    <li>✅ 返回按钮改为 <code>Link to="/docks"</code> 简单直接</li>
+    <li>⚠️ 当前代码第 930 行 <code>onClick={() => navigate(-1)}</code> 需改为 <code>component={Link} to="/docks"</code></li>
+    <li>⚠️ 第 904 行的 "dockNotFound" 状态也有 <code>navigate(-1)</code>，需同样修改</li>
+    <li>💡 不需要额外面包屑——已有面包屑足够</li>
+  </ul>
+</div>
+
+<!-- ====== A28: 查看全部仓库链接 ====== -->
+<div class="mockup-label">A28 — DockCenterView 添加"查看全部仓库"链接 <span class="badge badge-green">合理</span></div>
+<div class="mockup-wrapper">
+  <div class="section-label">
+    <span class="title">仓库 (8)</span>
+    <a class="btn btn-text" href="/repositories" style="font-size: 0.75rem;">查看全部仓库 →</a>
+  </div>
+  <div style="border: 1px solid var(--border); border-radius: 4px; padding: 8px; color: var(--text-disabled); font-size: 0.875rem;">
+    [仓库表格区域]
+  </div>
+
+  <div style="margin-top: 24px;"></div>
+
+  <div class="section-label">
+    <span class="title">同步项 (15)</span>
+  </div>
+  <div style="border: 1px solid var(--border); border-radius: 4px; padding: 8px; color: var(--text-disabled); font-size: 0.875rem;">
+    [同步项列表区域]
+  </div>
+</div>
+<div class="annotation">
+  <strong>A28 评估</strong>：放在仓库列表区头右侧合理。
+  <ul>
+    <li>✅ 放在 "仓库 (count)" 标题右侧，用户看到仓库列表时自然发现链接</li>
+    <li>✅ <code>Button variant="text" size="small"</code> 样式低调，不干扰主体操作</li>
+    <li>⚠️ 当前代码 DockCenterView.tsx 第 983-985 行 <code>Typography variant="overline"</code> 是纯文本标题</li>
+    <li>💡 建议将 <code>Typography</code> 改为 <code>Box display="flex" justifyContent="space-between"</code>，右侧放链接</li>
+    <li>✅ 不需要放在页面顶部——仓库列表区头更上下文相关</li>
+  </ul>
+</div>
+
+</body>
+</html>
