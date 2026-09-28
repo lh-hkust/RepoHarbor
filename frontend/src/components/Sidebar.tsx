@@ -237,39 +237,38 @@ export function Sidebar({ hideDockList = false }: { hideDockList?: boolean } = {
       </List>
 
       <Box sx={{ px: 1, py: 1, mt: 'auto', borderTop: 1, borderColor: 'custom.borderSubtle' }}>
-        {schedulerStatus && (
-          <ListItem disablePadding sx={{ pl: 2 }}>
-            <Tooltip title={t('schedulerToggleTooltip')}>
+        <ListItem disablePadding sx={{ pl: 2 }}>
+          <Tooltip title={t('schedulerToggleTooltip')}>
+            <Box
+              onClick={() => schedulerStatus && handleToggleScheduler({} as React.ChangeEvent<HTMLInputElement>, !schedulerEnabled)}
+              sx={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: 0.5,
+                py: 0.5,
+                cursor: schedulerStatus ? 'pointer' : 'default',
+                width: '100%',
+                opacity: schedulerStatus ? 1 : 0.5,
+              }}
+            >
               <Box
-                onClick={() => handleToggleScheduler({} as React.ChangeEvent<HTMLInputElement>, !schedulerEnabled)}
                 sx={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  gap: 0.5,
-                  py: 0.5,
-                  cursor: 'pointer',
-                  width: '100%',
+                  width: 12,
+                  height: 12,
+                  borderRadius: '50%',
+                  bgcolor: schedulerEnabled ? 'success.main' : 'text.disabled',
+                  flexShrink: 0,
                 }}
-              >
-                <Box
-                  sx={{
-                    width: 12,
-                    height: 12,
-                    borderRadius: '50%',
-                    bgcolor: schedulerEnabled ? 'success.main' : 'text.disabled',
-                    flexShrink: 0,
-                  }}
-                />
-                {!isCollapsed && (
-                  <Typography variant="caption">
-                    {t('scheduler')}
-                  </Typography>
-                )}
-              </Box>
-            </Tooltip>
-          </ListItem>
-        )}
+              />
+              {!isCollapsed && (
+                <Typography variant="caption">
+                  {t('scheduler')}
+                </Typography>
+              )}
+            </Box>
+          </Tooltip>
+        </ListItem>
         <Box sx={{ display: 'flex', flexDirection: isCollapsed ? 'column' : 'row', gap: 0.5, mt: 1, px: 0.5, alignItems: 'center' }}>
           <IconButton size="small" onClick={() => setNotifOpen(true)}>
             <Tooltip title={t('notifications')}>

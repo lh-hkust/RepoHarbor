@@ -240,8 +240,8 @@ export function AddSyncItemModal({
     const migratedEditFreq = editItem?.sync_frequency ? (migrateOldFrequency(editItem.sync_frequency) || editItem.sync_frequency) : '';
     if (freqValue !== migratedEditFreq) patch.sync_frequency = freqValue || null;
     if (priority !== (editItem?.priority != null ? migrateOldPriority(editItem.priority) : 0)) patch.priority = priority;
-    if (proxy !== (editItem?.proxy || '')) patch.proxy = proxy || null;
-    if (localPathOverride !== (editItem?.local_path_override || '')) patch.local_path_override = localPathOverride || null;
+    if (proxy !== (editItem?.proxy || '')) patch.proxy = proxy.trim() || null;
+    if (localPathOverride !== (editItem?.local_path_override || '')) patch.local_path_override = localPathOverride.trim() || null;
     if ((syncTimeoutMinutes ? parseInt(syncTimeoutMinutes, 10) * 60 : null) !== (editItem?.sync_timeout_seconds ?? null)) patch.sync_timeout_seconds = syncTimeoutMinutes ? parseInt(syncTimeoutMinutes, 10) * 60 : null;
 
     if (itemType === 'source') {
@@ -310,8 +310,8 @@ const patch = buildPatch();
         const freqValue = getFrequencyValue();
         if (freqValue) patch.sync_frequency = freqValue;
         if (priority !== 0) patch.priority = priority;
-        if (proxy) patch.proxy = proxy;
-        if (localPathOverride) patch.local_path_override = localPathOverride;
+        if (proxy) patch.proxy = proxy.trim();
+        if (localPathOverride) patch.local_path_override = localPathOverride.trim();
 
         if (itemType === 'source') {
           if (mirror) patch.mirror = mirror;

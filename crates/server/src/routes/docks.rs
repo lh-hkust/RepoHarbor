@@ -123,31 +123,6 @@ pub async fn create_dock(
 
     let warnings: Vec<String> = Vec::new();
 
-    let all_docks = db.list().await?;
-    for d in &all_docks {
-        let existing_canonical = std::fs::canonicalize(&d.root_path)
-            .map(|p| paths::strip_verbatim_prefix(&p))
-            .unwrap_or_else(|_| PathBuf::from(&d.root_path));
-        if existing_canonical == canonical_path {
-            return Err(ApiError::BadRequest(format!(
-                "Root path is already used by dock '{}'",
-                d.name
-            )));
-        }
-        if paths::is_path_descendant(&canonical_path, &existing_canonical) {
-            return Err(ApiError::BadRequest(format!(
-                "Root path is a subdirectory of dock '{}'",
-                d.name
-            )));
-        }
-        if paths::is_path_descendant(&existing_canonical, &canonical_path) {
-            return Err(ApiError::BadRequest(format!(
-                "Root path is a parent directory of dock '{}'",
-                d.name
-            )));
-        }
-    }
-
     let dock = db.create(&req.name, &canonical_str, &naming).await?;
     state
         .event_broadcaster
