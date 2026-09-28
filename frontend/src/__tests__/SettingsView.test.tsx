@@ -97,42 +97,6 @@ vi.mock('react-router-dom', () => ({
 vi.mock('../components/FolderPickerModal', () => ({ FolderPickerModal: () => null }));
 vi.mock('../components/DockDeleteConfirmModal', () => ({ DockDeleteConfirmModal: () => null }));
 vi.mock('../components/DockEditPreviewModal', () => ({ DockEditPreviewModal: () => null }));
-vi.mock('../components/SortableDockList', () => ({
-  SortableDockList: (props: any) => {
-    const React = require('react');
-    const handleDragEnd = async (event: any) => {
-      const { active, over } = event;
-      if (!over || active.id === over.id) return;
-      const oldIndex = props.docks.findIndex((d: any) => d.id === active.id);
-      const newIndex = props.docks.findIndex((d: any) => d.id === over.id);
-      if (oldIndex === -1 || newIndex === -1) return;
-      const reordered = [...props.docks];
-      const [moved] = reordered.splice(oldIndex, 1);
-      reordered.splice(newIndex, 0, moved);
-      try {
-        const { api } = await import('../api');
-        await api.reorderDocks(reordered.map((d: any) => d.id));
-        await props.refresh();
-      } catch (e) {
-        if (props.onToast) {
-          props.onToast({ message: String(e), type: 'error' });
-        }
-      }
-    };
-    (globalThis as any).__onDragEnd = handleDragEnd;
-    return React.createElement('div', { 'data-testid': 'sortable-dock-list' },
-      props.docks.map((dock: any) =>
-        React.createElement('div', {
-          key: dock.id,
-          'data-testid': `dock-${dock.id}`,
-        },
-          React.createElement('span', null, dock.name),
-          React.createElement('button', { onClick: () => props.onCopy?.(dock) }, 'copy')
-        )
-      )
-    );
-  },
-}));
 
 import { SettingsView } from '../components/SettingsView';
 import { ErrorBoundary } from '../components/ErrorBoundary';
@@ -153,7 +117,6 @@ function renderSettings(configOverrides: Record<string, any> = {}) {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
-  delete (globalThis as any).__onDragEnd;
   mockSettings.theme = 'dark';
   mockTab.value = 'general';
 });
@@ -355,72 +318,32 @@ describe('Dock list copy button', () => {
   it('dock_list_has_copy_button', async () => {
     mockTab.value = 'docks';
     renderSettings();
-    await waitFor(() => expect(screen.getByText('navSettings')).toBeInTheDocument());
-
-    await waitFor(() => {
-      expect(screen.getByText('Default')).toBeInTheDocument();
-      expect(screen.getByText('Mirror')).toBeInTheDocument();
-    });
-
-    const copyButtons = screen.getAllByText('copy');
-    expect(copyButtons.length).toBe(2);
+    await waitFor(() => expect(screen.getByText('dockMigratedAlert')).toBeInTheDocument());
+    expect(screen.getByText('goToDocksPage')).toBeInTheDocument();
   });
 });
 
-describe('Drag-and-drop dock reordering', () => {
-  it('drag_sort_reorders_docks', async () => {
+describe('Docks tab migration', () => {
+  it('docks_tab_shows_migration_alert_and_path_diagnostics', async () => {
     mockTab.value = 'docks';
-    const { api } = await import('../api');
-    vi.mocked(api.reorderDocks).mockClear();
     renderSettings();
-    await waitFor(() => expect(screen.getByText('Default')).toBeInTheDocument());
-
-    const dock1El = screen.getByTestId('dock-dock1');
-    const dock2El = screen.getByTestId('dock-dock2');
-    expect(dock1El).toBeInTheDocument();
-    expect(dock2El).toBeInTheDocument();
-
-    const dragEndHandler = (globalThis as any).__onDragEnd;
-    if (dragEndHandler) {
-      dragEndHandler({ active: { id: 'dock2' }, over: { id: 'dock1' } });
-    }
-
-    await waitFor(() => {
-      expect(api.reorderDocks).toHaveBeenCalledWith(['dock2', 'dock1']);
-    });
+    await waitFor(() => expect(screen.getByText('dockMigratedAlert')).toBeInTheDocument());
+    expect(screen.getByText('pathOverlapDiagnostics')).toBeInTheDocument();
+    expect(screen.getByText('noPathOverlaps')).toBeInTheDocument();
   });
 
-  it('drag_error_rolls_back_and_shows_toast', async () => {
+  it('docks_tab_shows_migration_alert_and_link', async () => {
     mockTab.value = 'docks';
-    const { api } = await import('../api');
-    vi.mocked(api.reorderDocks).mockRejectedValueOnce(new Error('Network error'));
-    const onToast = vi.fn();
-    renderWithProviders(
-      <SettingsView onToast={onToast} />,
-      { config: defaultConfig }
-    );
-    await waitFor(() => expect(screen.getByText('Default')).toBeInTheDocument());
-
-    const dragEndHandler = (globalThis as any).__onDragEnd;
-    expect(dragEndHandler).toBeTruthy();
-    await dragEndHandler({ active: { id: 'dock2' }, over: { id: 'dock1' } });
-
-    await waitFor(() => {
-      expect(onToast).toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }));
-    });
+    renderSettings();
+    await waitFor(() => expect(screen.getByText('dockMigratedAlert')).toBeInTheDocument());
+    expect(screen.getByText('goToDocksPage')).toBeInTheDocument();
   });
 
-  it('drag_same_position_does_nothing', async () => {
+  it('docks_tab_shows_path_overlap_section', async () => {
     mockTab.value = 'docks';
-    const { api } = await import('../api');
-    vi.mocked(api.reorderDocks).mockClear();
     renderSettings();
-    await waitFor(() => expect(screen.getByText('Default')).toBeInTheDocument());
-
-    const dragEndHandler = (globalThis as any).__onDragEnd;
-    await dragEndHandler({ active: { id: 'dock1' }, over: { id: 'dock1' } });
-
-    expect(api.reorderDocks).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByText('dockMigratedAlert')).toBeInTheDocument());
+    expect(screen.getByText('pathOverlapDiagnostics')).toBeInTheDocument();
   });
 });
 
@@ -890,12 +813,12 @@ describe('Log cleanup', () => {
 });
 
 describe('Dock CRUD operations', () => {
-  it('dock_list_displayed_on_docks_tab', async () => {
+  it('docks_tab_shows_migration_alert', async () => {
     mockTab.value = 'docks';
     renderSettings();
     await waitFor(() => {
-      expect(screen.getByText('Default')).toBeInTheDocument();
-      expect(screen.getByText('Mirror')).toBeInTheDocument();
+      expect(screen.getByText('dockMigratedAlert')).toBeInTheDocument();
+      expect(screen.getByText('goToDocksPage')).toBeInTheDocument();
     });
   });
 });

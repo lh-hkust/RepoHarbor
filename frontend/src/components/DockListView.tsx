@@ -29,6 +29,7 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { EmptyState } from './shared/EmptyState';
+import { PageContainer } from './shared/PageContainer';
 import { DockFormModal } from './DockFormModal';
 import { logger } from '../utils/logger';
 import type { DockListItem } from '../domain';
@@ -260,7 +261,7 @@ export function DockListView() {
 
   if (docks.length === 0) {
     return (
-      <Box sx={{ p: 3 }}>
+      <PageContainer sx={{ py: 3 }}>
         <EmptyState
           icon={<InboxOutlined sx={{ fontSize: 48, color: 'text.disabled' }} />}
           title={t('noDocksEmptyTitle')}
@@ -272,12 +273,12 @@ export function DockListView() {
           }
         />
         <DockFormModal open={dockFormOpen} onClose={handleCloseDockForm} onCreated={handleCloseDockForm} editDock={editDock} />
-      </Box>
+      </PageContainer>
     );
   }
 
   return (
-    <Box sx={{ p: 3 }}>
+    <PageContainer sx={{ py: 3 }}>
       <Box sx={{ display: 'flex', gap: 2, mb: 3, alignItems: 'center', flexWrap: 'wrap' }}>
         <TextField
           size="small"
@@ -292,7 +293,7 @@ export function DockListView() {
         </Button>
       </Box>
 
-<Paper variant="outlined">
+        <Paper variant="outlined">
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
           <SortableContext items={filteredDocks.map(d => d.id)} strategy={verticalListSortingStrategy}>
             <List sx={{ p: 1 }}>
@@ -328,6 +329,6 @@ export function DockListView() {
       </Dialog>
 
       <DockFormModal open={dockFormOpen} onClose={handleCloseDockForm} onCreated={handleCloseDockForm} editDock={editDock} />
-    </Box>
+    </PageContainer>
   );
 }
