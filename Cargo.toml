@@ -20,7 +20,7 @@ uuid = { version = "1", features = ["v4", "serde"] }
 chrono = { version = "0.4", features = ["serde"] }
 walkdir = "2"
 tempfile = "3"
-dirs = "5"
+dirs = "6"
 rust-embed = "8"
 async-trait = "0.1"
 mime_guess = "2"
