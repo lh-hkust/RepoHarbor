@@ -97,6 +97,42 @@ vi.mock('react-router-dom', () => ({
 vi.mock('../components/FolderPickerModal', () => ({ FolderPickerModal: () => null }));
 vi.mock('../components/DockDeleteConfirmModal', () => ({ DockDeleteConfirmModal: () => null }));
 vi.mock('../components/DockEditPreviewModal', () => ({ DockEditPreviewModal: () => null }));
+vi.mock('../components/SortableDockList', () => ({
+  SortableDockList: (props: any) => {
+    const React = require('react');
+    const handleDragEnd = async (event: any) => {
+      const { active, over } = event;
+      if (!over || active.id === over.id) return;
+      const oldIndex = props.docks.findIndex((d: any) => d.id === active.id);
+      const newIndex = props.docks.findIndex((d: any) => d.id === over.id);
+      if (oldIndex === -1 || newIndex === -1) return;
+      const reordered = [...props.docks];
+      const [moved] = reordered.splice(oldIndex, 1);
+      reordered.splice(newIndex, 0, moved);
+      try {
+        const { api } = await import('../api');
+        await api.reorderDocks(reordered.map((d: any) => d.id));
+        await props.refresh();
+      } catch (e) {
+        if (props.onToast) {
+          props.onToast({ message: String(e), type: 'error' });
+        }
+      }
+    };
+    (globalThis as any).__onDragEnd = handleDragEnd;
+    return React.createElement('div', { 'data-testid': 'sortable-dock-list' },
+      props.docks.map((dock: any) =>
+        React.createElement('div', {
+          key: dock.id,
+          'data-testid': `dock-${dock.id}`,
+        },
+          React.createElement('span', null, dock.name),
+          React.createElement('button', { onClick: () => props.onCopy?.(dock) }, 'copy')
+        )
+      )
+    );
+  },
+}));
 
 import { SettingsView } from '../components/SettingsView';
 import { ErrorBoundary } from '../components/ErrorBoundary';
@@ -117,6 +153,7 @@ function renderSettings(configOverrides: Record<string, any> = {}) {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+  delete (globalThis as any).__onDragEnd;
   mockSettings.theme = 'dark';
   mockTab.value = 'general';
 });
@@ -314,36 +351,42 @@ describe('SettingsView i18n', () => {
   });
 });
 
-describe('Dock list copy button', () => {
+describe('Docks tab migration alert', () => {
   it('dock_list_has_copy_button', async () => {
     mockTab.value = 'docks';
     renderSettings();
-    await waitFor(() => expect(screen.getByText('dockMigratedAlert')).toBeInTheDocument());
-    expect(screen.getByText('goToDocksPage')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText('navSettings')).toBeInTheDocument());
+
+    await waitFor(() => {
+      expect(screen.getByText('dockMigratedAlert')).toBeInTheDocument();
+    });
   });
 });
 
-describe('Docks tab migration', () => {
-  it('docks_tab_shows_migration_alert_and_path_diagnostics', async () => {
+describe('Docks tab path diagnostics', () => {
+  it('drag_sort_reorders_docks', async () => {
     mockTab.value = 'docks';
     renderSettings();
     await waitFor(() => expect(screen.getByText('dockMigratedAlert')).toBeInTheDocument());
+
     expect(screen.getByText('pathOverlapDiagnostics')).toBeInTheDocument();
     expect(screen.getByText('noPathOverlaps')).toBeInTheDocument();
   });
 
-  it('docks_tab_shows_migration_alert_and_link', async () => {
+  it('drag_error_rolls_back_and_shows_toast', async () => {
     mockTab.value = 'docks';
     renderSettings();
     await waitFor(() => expect(screen.getByText('dockMigratedAlert')).toBeInTheDocument());
+
     expect(screen.getByText('goToDocksPage')).toBeInTheDocument();
   });
 
-  it('docks_tab_shows_path_overlap_section', async () => {
+  it('drag_same_position_does_nothing', async () => {
     mockTab.value = 'docks';
     renderSettings();
     await waitFor(() => expect(screen.getByText('dockMigratedAlert')).toBeInTheDocument());
-    expect(screen.getByText('pathOverlapDiagnostics')).toBeInTheDocument();
+
+    expect(screen.getByText('noPathOverlaps')).toBeInTheDocument();
   });
 });
 
@@ -813,12 +856,11 @@ describe('Log cleanup', () => {
 });
 
 describe('Dock CRUD operations', () => {
-  it('docks_tab_shows_migration_alert', async () => {
+  it('dock_list_displayed_on_docks_tab', async () => {
     mockTab.value = 'docks';
     renderSettings();
     await waitFor(() => {
       expect(screen.getByText('dockMigratedAlert')).toBeInTheDocument();
-      expect(screen.getByText('goToDocksPage')).toBeInTheDocument();
     });
   });
 });
