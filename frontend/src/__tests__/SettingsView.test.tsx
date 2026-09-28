@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { screen, waitFor, fireEvent, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
 import { renderWithProviders } from '../test-utils';
 import { createAppTheme } from '../theme/index';
 import { readFileSync } from 'node:fs';
@@ -88,7 +89,7 @@ vi.mock('react-router-dom', () => ({
   useNavigate: () => vi.fn(),
   useLocation: () => ({ pathname: '/' }),
   Navigate: () => null,
-  Link: ({ children, to }: { children: any; to: string }) => <a href={to}>{children}</a>,
+  Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
   useSearchParams: () => [new URLSearchParams(), vi.fn()],
   Outlet: () => null,
   RouterProvider: () => null,
@@ -98,38 +99,36 @@ vi.mock('../components/FolderPickerModal', () => ({ FolderPickerModal: () => nul
 vi.mock('../components/DockDeleteConfirmModal', () => ({ DockDeleteConfirmModal: () => null }));
 vi.mock('../components/DockEditPreviewModal', () => ({ DockEditPreviewModal: () => null }));
 vi.mock('../components/SortableDockList', () => ({
-  SortableDockList: (props: any) => {
-    const React = require('react');
-    const handleDragEnd = async (event: any) => {
+  SortableDockList: (props: { docks: Array<{ id: string; name: string }>; onCopy?: (dock: { id: string; name: string }) => void; refresh?: () => Promise<void>; onToast?: (toast: { message: string; type: string }) => void }) => {
+    const handleDragEnd = async (event: { active: { id: string }; over: { id: string } | null }) => {
       const { active, over } = event;
       if (!over || active.id === over.id) return;
-      const oldIndex = props.docks.findIndex((d: any) => d.id === active.id);
-      const newIndex = props.docks.findIndex((d: any) => d.id === over.id);
+      const oldIndex = props.docks.findIndex((d) => d.id === active.id);
+      const newIndex = props.docks.findIndex((d) => d.id === over.id);
       if (oldIndex === -1 || newIndex === -1) return;
       const reordered = [...props.docks];
       const [moved] = reordered.splice(oldIndex, 1);
       reordered.splice(newIndex, 0, moved);
       try {
         const { api } = await import('../api');
-        await api.reorderDocks(reordered.map((d: any) => d.id));
-        await props.refresh();
+        await api.reorderDocks(reordered.map((d) => d.id));
+        await props.refresh?.();
       } catch (e) {
         if (props.onToast) {
           props.onToast({ message: String(e), type: 'error' });
         }
       }
     };
-    (globalThis as any).__onDragEnd = handleDragEnd;
-    return React.createElement('div', { 'data-testid': 'sortable-dock-list' },
-      props.docks.map((dock: any) =>
-        React.createElement('div', {
-          key: dock.id,
-          'data-testid': `dock-${dock.id}`,
-        },
-          React.createElement('span', null, dock.name),
-          React.createElement('button', { onClick: () => props.onCopy?.(dock) }, 'copy')
-        )
-      )
+    (globalThis as Record<string, unknown>).__onDragEnd = handleDragEnd;
+    return (
+      <div data-testid="sortable-dock-list">
+        {props.docks.map((dock) =>
+          <div key={dock.id} data-testid={`dock-${dock.id}`}>
+            <span>{dock.name}</span>
+            <button onClick={() => props.onCopy?.(dock)}>copy</button>
+          </div>
+        )}
+      </div>
     );
   },
 }));
@@ -140,10 +139,10 @@ import { ErrorBoundary } from '../components/ErrorBoundary';
 const defaultConfig = {
   docks: mockDocks,
   settings: mockSettings,
-  schedulerStatus: { enabled: false, check_interval_secs: 300, items_with_schedule: 0, docks: [] as any[] },
+  schedulerStatus: { enabled: false, check_interval_secs: 300, items_with_schedule: 0, docks: [] as never[] },
 };
 
-function renderSettings(configOverrides: Record<string, any> = {}) {
+function renderSettings(configOverrides: Record<string, unknown> = {}) {
   return renderWithProviders(
     <SettingsView onToast={vi.fn()} />,
     { config: { ...defaultConfig, ...configOverrides } }
@@ -153,7 +152,7 @@ function renderSettings(configOverrides: Record<string, any> = {}) {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
-  delete (globalThis as any).__onDragEnd;
+  delete (globalThis as Record<string, unknown>).__onDragEnd;
   mockSettings.theme = 'dark';
   mockTab.value = 'general';
 });

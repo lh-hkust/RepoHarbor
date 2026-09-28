@@ -47,6 +47,8 @@ function parseFrequencyDuration(freq: string): number | null {
   return totalMs > 0 ? totalMs : null;
 }
 
+const STATUS_PRIORITY: Record<string, number> = { synced: 0, partial: 1, failed: 2, not_synced: 3 };
+
 export function RepositoryView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void }) {
   const { t, repositories, syncItems, selectedRepo, setSelectedRepo, selectedSyncItem, setSelectedSyncItem, refreshSyncItems, refreshAllSyncItems, refreshRepositories, updateSyncItemState, docks } = useConfig();
   const { registerActiveTask, unregisterActiveTask, acquirePollSlot, releasePollSlot } = useNotifications();
@@ -142,8 +144,9 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
   };
 
   useEffect(() => {
+    const intervals = pollIntervalRef.current;
     return () => {
-      pollIntervalRef.current.forEach(interval => clearInterval(interval));
+      intervals.forEach(interval => clearInterval(interval));
     };
   }, []);
 
@@ -246,15 +249,13 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
     return result;
   }, [repositories, searchQuery, selectedDock, docks, filter]);
 
-  const statusPriority: Record<string, number> = { synced: 0, partial: 1, failed: 2, not_synced: 3 };
-
   const sortedRepos = useMemo(() => {
     return [...filteredRepos].sort((a, b) => {
       let cmp = 0;
       switch (sortBy) {
         case 'name': cmp = a.repo.localeCompare(b.repo); break;
         case 'dock': cmp = (a.dock_names[0] || '').localeCompare(b.dock_names[0] || ''); break;
-        case 'status': cmp = (statusPriority[a.aggregated_status] ?? 4) - (statusPriority[b.aggregated_status] ?? 4); break;
+        case 'status': cmp = (STATUS_PRIORITY[a.aggregated_status] ?? 4) - (STATUS_PRIORITY[b.aggregated_status] ?? 4); break;
         case 'size': cmp = a.total_size - b.total_size; break;
       }
       return sortOrder === 'asc' ? cmp : -cmp;
@@ -534,21 +535,21 @@ selectedRepoIds={[]}
                 {activeTab === 0 && (
                   <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <Typography variant="body2" color="text.secondary">{t('repoFieldUrl')}</Typography>
+                      <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>{t('repoFieldUrl')}</Typography>
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                         <InteractiveUrl url={selectedRepoObj.url} />
                       </Box>
                     </Box>
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <Typography variant="body2" color="text.secondary">{t('platform')}</Typography>
+                      <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>{t('platform')}</Typography>
                       <Chip size="small" label={selectedRepoObj.platform} variant="outlined" />
                     </Box>
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <Typography variant="body2" color="text.secondary">{t('owner')}</Typography>
+                      <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>{t('owner')}</Typography>
                       <Typography variant="body2">{selectedRepoObj.owner}</Typography>
                     </Box>
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <Typography variant="body2" color="text.secondary">{t('docks')}</Typography>
+                      <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>{t('docks')}</Typography>
                       <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                         {selectedRepoObj.dock_names?.map(name => {
                           const dock = docks.find(d => d.name === name);
@@ -576,38 +577,38 @@ selectedRepoIds={[]}
                       </Box>
                     )}
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <Typography variant="body2" color="text.secondary">{t('status')}</Typography>
+                      <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>{t('status')}</Typography>
                       <Chip size="small" label={selectedRepoObj.aggregated_status} variant="outlined" />
                     </Box>
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <Typography variant="body2" color="text.secondary">{t('totalSize')}</Typography>
+                      <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>{t('totalSize')}</Typography>
                       <Typography variant="body2">{formatSize(selectedRepoObj.total_size)}</Typography>
                     </Box>
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <Typography variant="body2" color="text.secondary">{t('syncItemsLabel')}</Typography>
+                      <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>{t('syncItemsLabel')}</Typography>
                       <Typography variant="body2">{selectedRepoObj.sync_item_count}</Typography>
                     </Box>
                     {repoDetail?.license && (
                       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <Typography variant="body2" color="text.secondary">{t('license')}</Typography>
+                        <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>{t('license')}</Typography>
                         <Chip size="small" label={repoDetail.license} variant="outlined" />
                       </Box>
                     )}
                     {repoDetail?.default_branch && (
                       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <Typography variant="body2" color="text.secondary">{t('defaultBranch')}</Typography>
+                        <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>{t('defaultBranch')}</Typography>
                         <Typography variant="body2">{repoDetail.default_branch}</Typography>
                       </Box>
                     )}
                     {repoDetail?.description && (
                       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-                        <Typography variant="body2" color="text.secondary">{t('description')}</Typography>
+                        <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>{t('description')}</Typography>
                         <Typography variant="body2" sx={{ wordBreak: 'break-word' }}>{repoDetail.description}</Typography>
                       </Box>
                     )}
                     {taskHistory.length > 0 && (
                       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <Typography variant="body2" color="text.secondary">{t('lastSync')}</Typography>
+                        <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>{t('lastSync')}</Typography>
                         <Typography variant="body2">{new Date(taskHistory[0].started_at).toLocaleString()}</Typography>
                       </Box>
                     )}
@@ -670,7 +671,7 @@ selectedRepoIds={[]}
                         const lastSynced = firstItem?.last_synced_at;
                         if (!freq || freq === 'manual') {
                           return (
-                            <Typography variant="body2" color="text.secondary">
+                            <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
                               {t('currentScheduleManual')}
                             </Typography>
                           );
@@ -685,11 +686,11 @@ selectedRepoIds={[]}
                               : freq;
                         return (
                           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-                            <Typography variant="body2" color="text.secondary">
+                            <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
                               {t('currentSchedule')} {scheduleLabel}
                             </Typography>
                             {lastSynced && (
-                              <Typography variant="body2" color="text.secondary">
+                              <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
                                 {t('lastSyncedLabel')} {new Date(lastSynced).toLocaleString()}
                               </Typography>
                             )}
@@ -715,7 +716,7 @@ selectedRepoIds={[]}
                               }
                               if (!parsed) return null;
                               return (
-                                <Typography variant="body2" color="text.secondary">
+                                <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
                                   {t('nextRun')} {next.toLocaleString()}
                                 </Typography>
                               );

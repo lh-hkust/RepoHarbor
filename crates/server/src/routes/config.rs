@@ -194,7 +194,9 @@ pub async fn export_config(
     let config = state.config_repo.export_config().await?;
     let config = match &query.include_groups {
         Some(groups) if !groups.is_empty() => {
-            let valid_groups = ["general", "sync", "advanced", "llm", "log", "webhook"];
+            let valid_groups = [
+                "general", "sync", "advanced", "llm", "log", "webhook", "docks",
+            ];
             for g in groups
                 .split(',')
                 .map(|s| s.trim())
@@ -261,7 +263,7 @@ fn filter_config_by_groups(mut config: Config, include_groups: &str) -> Config {
     let include_settings =
         groups.contains("general") || groups.contains("log") || groups.contains("webhook");
     let include_items = groups.contains("sync");
-    let include_advanced = groups.contains("advanced");
+    let include_advanced = groups.contains("advanced") || groups.contains("docks");
     let include_llm = groups.contains("llm");
 
     if !include_settings {

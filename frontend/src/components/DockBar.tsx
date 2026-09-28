@@ -32,6 +32,17 @@ const PRESET_COLOR_KEYS = [
   ['error', 'dark'],
 ] as const;
 
+const PRESET_COLOR_FALLBACKS: Record<string, string> = {
+  'primary.main': '#1976d2',
+  'primary.dark': '#11529e',
+  'secondary.main': '#dc004e',
+  'success.main': '#2e7d32',
+  'success.dark': '#1b5e20',
+  'warning.main': '#ed6c02',
+  'error.main': '#d32f2f',
+  'error.dark': '#9a0007',
+};
+
 function colorHash(name: string, theme: Theme): string {
   if (!name) return theme.palette.primary.main;
   let hash = 0;
@@ -40,7 +51,9 @@ function colorHash(name: string, theme: Theme): string {
   }
   const idx = Math.abs(hash) % PRESET_COLOR_KEYS.length;
   const [paletteKey, colorKey] = PRESET_COLOR_KEYS[idx];
-  return (theme.palette as unknown as Record<string, Record<string, string>>)[paletteKey][colorKey];
+  const fallbackKey = `${paletteKey}.${colorKey}`;
+  const palette = (theme.palette as unknown as Record<string, Record<string, string>>)[paletteKey];
+  return palette?.[colorKey] ?? PRESET_COLOR_FALLBACKS[fallbackKey] ?? theme.palette.primary.main;
 }
 
 function getDockIconText(dock: DockListItem, allDocks: DockListItem[]): { text: string | null; useIcon: boolean } {
@@ -113,7 +126,7 @@ function DockBarItem({ dock, expanded, docks, isLargeScreen, t, navigate, isDrag
           height: expanded ? 56 : 40,
           borderRadius: '30%',
           backgroundColor: bgColor,
-          color: theme.palette.common.white,
+          color: theme.palette.getContrastText(bgColor),
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',

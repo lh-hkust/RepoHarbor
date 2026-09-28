@@ -35,6 +35,7 @@ export interface ItemPatch {
   release_filter?: ReleaseFilter | null;
   mirror?: boolean;
   local_path_override?: string | null;
+  item_type?: 'source' | 'release';
 }
 
 export interface Dock {

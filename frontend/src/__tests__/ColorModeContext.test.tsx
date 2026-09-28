@@ -22,9 +22,11 @@ vi.mock('../api', () => ({
 }));
 
 function createWrapper() {
-  return ({ children }: { children: ReactNode }) => (
+  const Wrapper = ({ children }: { children: ReactNode }) => (
     <ConfigProvider>{children}</ConfigProvider>
   );
+  Wrapper.displayName = 'Wrapper';
+  return Wrapper;
 }
 
 function mockMatchMedia(prefersLight: boolean) {
@@ -50,7 +52,7 @@ afterEach(() => {
 
 beforeEach(() => {
   mockMatchMedia(false);
-  vi.mocked(api.getSettings).mockResolvedValue({} as any);
+  vi.mocked(api.getSettings).mockResolvedValue({} as never);
   vi.mocked(api.updateSettings).mockClear();
 });
 

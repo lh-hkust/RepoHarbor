@@ -190,7 +190,7 @@ export function Sidebar({ hideDockList = false }: { hideDockList?: boolean } = {
   const renderNavItem = (item: { icon: React.ReactNode; label: string; to: string }) => (
     <ListItem disablePadding>
       {isCollapsed ? (
-        <Tooltip title={item.label} placement="right">
+        <Tooltip title={item.label} placement="right" enterDelay={300}>
           <ListItemButton component={NavLink} to={item.to} onClick={handleNavClick} sx={{ pl: 2 }}>
             <ListItemIcon sx={{ minWidth: 32 }}>{item.icon}</ListItemIcon>
           </ListItemButton>

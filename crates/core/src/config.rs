@@ -6,10 +6,11 @@ pub struct Config {
     #[serde(rename = "schemaVersion")]
     pub schema_version: u32,
     pub settings: ConfigSettings,
-    #[serde(rename = "rootDirectories")]
+    #[serde(rename = "rootDirectories", default)]
     pub root_directories: Vec<ConfigRootDirectory>,
-    #[serde(rename = "folderGroups")]
+    #[serde(rename = "folderGroups", default)]
     pub folder_groups: Vec<ConfigFolderGroup>,
+    #[serde(default)]
     pub items: Vec<ConfigItem>,
     pub llm: ConfigLlm,
     #[serde(
@@ -203,6 +204,7 @@ pub enum MergeMode {
     #[default]
     Full,
     Incremental,
+    Skip,
 }
 
 #[derive(Debug, Clone, Default)]

@@ -207,6 +207,19 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     }).catch((e) => { logger.warn('notification: settings fetch failed:', e); });
   }, []);
 
+  const persistActiveTasks = useCallback(() => {
+    try {
+      const ids = [...activeTaskIds.current.values()];
+      if (ids.length > 0) {
+        sessionStorage.setItem(ACTIVE_TASKS_KEY, JSON.stringify(ids));
+      } else {
+        sessionStorage.removeItem(ACTIVE_TASKS_KEY);
+      }
+    } catch (e) {
+      logger.warn('notification: failed to persist active tasks:', e);
+    }
+  }, []);
+
   useEffect(() => {
     try {
       const stored = sessionStorage.getItem(ACTIVE_TASKS_KEY);
@@ -253,11 +266,12 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       // graceful degradation
     }
 
+    const timers = pollTimers.current;
     return () => {
-      pollTimers.current.forEach(timer => clearInterval(timer));
-      pollTimers.current.clear();
+      timers.forEach(timer => clearInterval(timer));
+      timers.clear();
     };
-  }, []);
+  }, [persistActiveTasks]);
 
   useEffect(() => {
     saveSettingsToStorage(notificationSettings);
@@ -312,19 +326,6 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
 
   const updateSettings = useCallback((partial: Partial<NotificationSettings>) => {
     setNotificationSettings(prev => ({ ...prev, ...partial }));
-  }, []);
-
-  const persistActiveTasks = useCallback(() => {
-    try {
-      const ids = [...activeTaskIds.current.values()];
-      if (ids.length > 0) {
-        sessionStorage.setItem(ACTIVE_TASKS_KEY, JSON.stringify(ids));
-      } else {
-        sessionStorage.removeItem(ACTIVE_TASKS_KEY);
-      }
-    } catch (e) {
-      logger.warn('notification: failed to persist active tasks:', e);
-    }
   }, []);
 
   const registerActiveTask = useCallback((itemId: string, taskId: string) => {
@@ -431,7 +432,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     } catch (e) {
       logger.error('notification: sse message parse failed:', e);
     }
-  }, [createNotification, pollingFailed]);
+  }, [pollingFailed]);
 
   const onSyncEvent = useCallback((callback: (eventType: string) => void) => {
     syncEventCallbacks.current.add(callback);
