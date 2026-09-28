@@ -81,11 +81,22 @@ CLAUDE.md
 # Temporary mockups (repo root only)
 /dashboard-mockup.html
 
-# Comet Native runtime artifacts (root-level, not in .comet/)
+# Comet/OpenSpec workflow artifacts (root-level)
 /acceptance-details.json
-/builder-handoff*.json
+/builder-*.json
+/checks-*.json
 /dispatch-verifier*.json
-/verifier-response*.json
+/integrate-*.json
+/runner-input-*.json
+/verifier-*.json
+/verify-*.json
+
+# Comet/OpenSpec workflow artifacts in docs/comet/
+docs/comet/archive/**/*.json
+docs/comet/changes/**/*.json
+
+# OpenSpec .comet/ state directories
+openspec/changes/**/.comet/
 
 # >>> Comet managed project state >>>
 !/.comet/
