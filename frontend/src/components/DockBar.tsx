@@ -6,6 +6,8 @@ import {
   Box, Tooltip, IconButton, Popover, TextField, InputAdornment,
   Divider, useMediaQuery, useTheme, Typography,
 } from '@mui/material';
+import { alpha } from '@mui/material/styles';
+import type { Theme } from '@mui/material/styles';
 import SearchOutlined from '@mui/icons-material/SearchOutlined';
 import StorageOutlined from '@mui/icons-material/StorageOutlined';
 import ExpandMore from '@mui/icons-material/ExpandMore';
@@ -19,13 +21,26 @@ interface DockBarProps {
   t: (key: TranslationKey) => string;
 }
 
-function colorHash(name: string): string {
+const PRESET_COLOR_KEYS = [
+  ['primary', 'main'],
+  ['primary', 'dark'],
+  ['secondary', 'main'],
+  ['success', 'main'],
+  ['success', 'dark'],
+  ['warning', 'main'],
+  ['error', 'main'],
+  ['error', 'dark'],
+] as const;
+
+function colorHash(name: string, theme: Theme): string {
+  if (!name) return theme.palette.primary.main;
   let hash = 0;
   for (let i = 0; i < name.length; i++) {
     hash = name.charCodeAt(i) + ((hash << 5) - hash);
   }
-  const hue = Math.abs(hash) % 360;
-  return `hsl(${hue}, 55%, 40%)`;
+  const idx = Math.abs(hash) % PRESET_COLOR_KEYS.length;
+  const [paletteKey, colorKey] = PRESET_COLOR_KEYS[idx];
+  return (theme.palette as unknown as Record<string, Record<string, string>>)[paletteKey][colorKey];
 }
 
 function getDockIconText(dock: DockListItem, allDocks: DockListItem[]): { text: string | null; useIcon: boolean } {
@@ -54,6 +69,7 @@ function DockBarItem({ dock, expanded, docks, isLargeScreen, t, navigate, isDrag
   navigate: (path: string) => void;
   isDragActive: boolean;
 }) {
+  const theme = useTheme();
   const { attributes, listeners, setNodeRef: setDragRef, isDragging } = useDraggable({
     id: `dock-drag-${dock.id}`,
     data: { type: 'dock' as const, dockId: dock.id, dockName: dock.name, dockSize: dock.total_size },
@@ -69,7 +85,7 @@ function DockBarItem({ dock, expanded, docks, isLargeScreen, t, navigate, isDrag
   }, [setDragRef, setDropRef]);
 
   const iconInfo = getDockIconText(dock, docks);
-  const bgColor = colorHash(dock.name);
+  const bgColor = colorHash(dock.name, theme);
   const tooltipText = `${dock.name} · ${formatSize(dock.total_size)} · ${dock.scheduler_enabled ? t('schedulerEnabledToast') : t('schedulerDisabledToast')}`;
 
   const scale = isLargeScreen
@@ -84,7 +100,11 @@ function DockBarItem({ dock, expanded, docks, isLargeScreen, t, navigate, isDrag
         ref={setRefs}
         {...attributes}
         {...listeners}
+        role="button"
+        tabIndex={0}
+        aria-label={dock.name}
         onClick={() => navigate(`/docks/${dock.id}`)}
+        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navigate(`/docks/${dock.id}`); } }}
         animate={{ scale }}
         transition={{ type: 'spring', stiffness: 300, damping: 20 }}
         style={{
@@ -93,7 +113,7 @@ function DockBarItem({ dock, expanded, docks, isLargeScreen, t, navigate, isDrag
           height: expanded ? 56 : 40,
           borderRadius: '30%',
           backgroundColor: bgColor,
-          color: '#fff',
+          color: theme.palette.common.white,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
@@ -103,10 +123,10 @@ function DockBarItem({ dock, expanded, docks, isLargeScreen, t, navigate, isDrag
           touchAction: 'none',
           ...(isOver && {
             outline: '2px solid',
-            outlineColor: 'var(--mui-palette-primary-main, #1976d2)',
+            outlineColor: theme.palette.primary.main,
           }),
           ...(snapGlow && {
-            boxShadow: '0 0 12px 3px rgba(25, 118, 210, 0.6)',
+            boxShadow: '0 0 12px 3px ' + alpha(theme.palette.primary.main, 0.6),
           }),
           ...(isDragging && {
             opacity: 0.5,
@@ -124,7 +144,6 @@ export function DockBar({ docks, t }: DockBarProps) {
   const navigate = useNavigate();
   const isDesktop = useMediaQuery(theme.breakpoints.up('md'));
   const isLargeScreen = useMediaQuery(theme.breakpoints.up('lg'));
-  const isDark = theme.palette.mode === 'dark';
   const [expanded, setExpanded] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchAnchor, setSearchAnchor] = useState<HTMLButtonElement | null>(null);
@@ -215,13 +234,13 @@ export function DockBar({ docks, t }: DockBarProps) {
         ...(expanded && isLargeScreen
           ? {
               backdropFilter: 'blur(20px)',
-              bgcolor: isDark ? 'rgba(30, 30, 30, 0.7)' : 'rgba(255, 255, 255, 0.7)',
+              bgcolor: alpha(theme.palette.background.paper, 0.7),
               '@supports not (backdrop-filter: blur(20px))': {
-                bgcolor: isDark ? 'rgba(30, 30, 30, 0.95)' : 'rgba(255, 255, 255, 0.95)',
+                bgcolor: alpha(theme.palette.background.paper, 0.95),
               },
             }
           : {
-              bgcolor: isDark ? 'rgba(30, 30, 30, 0.9)' : 'rgba(255, 255, 255, 0.9)',
+              bgcolor: alpha(theme.palette.background.paper, 0.9),
             }),
       }}
       onMouseEnter={handleMouseEnter}

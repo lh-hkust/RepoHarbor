@@ -13,6 +13,7 @@ import { useNotifications } from '../context/NotificationContext';
 import { api } from '../api';
 import { logger } from '../utils/logger';
 import { PageHeader, EmptyState } from './shared';
+import { PageContainer } from './shared/PageContainer';
 import { RepoTable } from './RepoTable';
 import { SyncItemRow } from './SyncItemRow';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
@@ -901,15 +902,15 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
 
   if (!dockId || !dock) {
     return (
-      <Box sx={{ p: 3 }}>
+      <PageContainer sx={{ py: 3 }}>
         <Typography variant="h6">{t('dockNotFound')}</Typography>
         <Button component={RouterLink} to="/docks">{t('backToRepositories')}</Button>
-      </Box>
+      </PageContainer>
     );
   }
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
+    <PageContainer sx={{ maxWidth: '100%', height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden', px: 0 }}>
       <Box sx={{ p: 2, pb: 0 }}>
         <Breadcrumbs sx={{ mb: 1 }}>
           {/* Fix 1: breadcrumb link to /docks instead of /repositories */}
@@ -1284,6 +1285,6 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
         onCreated={() => { setEditDockOpen(false); refreshDockSyncItems(); }}
         editDock={dock ?? null}
       />
-    </Box>
+    </PageContainer>
   );
 }
