@@ -59,11 +59,9 @@ function formatBytes(bytes: number): string {
 export function FolderPickerModal({
   onSelect,
   onClose,
-  allowAny = true,
 }: {
   onSelect: (path: string) => void;
   onClose: () => void;
-  allowAny?: boolean;
 }) {
   const { t } = useConfig();
   const [path, setPath] = useState(getDefaultBrowsePath());
@@ -103,7 +101,7 @@ const [selecting, setSelecting] = useState(false);
     const winMatch = p.match(/^([A-Za-z]:[\\/])/);
     const root = winMatch ? winMatch[1] : '/';
     try {
-      await api.systemBrowse(root, allowAny);
+      await api.systemBrowse(root);
       return true;
     } catch (e) {
       logger.warn('folder picker: drive existence check failed:', e);
@@ -114,7 +112,7 @@ const [selecting, setSelecting] = useState(false);
   const loadDir = async (p: string) => {
     const normalized = normalizePath(p);
     try {
-      const e = await api.systemBrowse(normalized, allowAny);
+      const e = await api.systemBrowse(normalized);
       setEntries(e.filter((x) => x.is_dir));
       const canonical = await canonicalizePath(normalized);
       setPath(canonical);
@@ -244,7 +242,7 @@ const [selecting, setSelecting] = useState(false);
     const normalized = normalizePath(path);
     setSelecting(true);
     try {
-      await api.systemBrowse(normalized, allowAny);
+      await api.systemBrowse(normalized);
       const canonical = await canonicalizePath(normalized);
       onSelect(canonical);
       onClose();

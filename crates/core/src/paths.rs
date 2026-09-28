@@ -128,15 +128,28 @@ pub fn resolve_dest_path(dock: &Dock, repo: &GitRepository, item: &SyncItem) -> 
         .or_else(|| repo.url.strip_prefix("http://"))
         .and_then(|u| u.split('/').next())
         .unwrap_or("unknown");
-    let sub_path = dock
-        .naming_strategy
+    let naming_strategy = if dock.naming_strategy.is_empty() {
+        "{type}"
+    } else {
+        &dock.naming_strategy
+    };
+    let sub_path = naming_strategy
         .replace("{owner}", &repo.owner)
         .replace("{repo}", &repo.repo)
         .replace("{branch}", &item.branch)
         .replace("{type}", type_name)
         .replace("{host}", host);
-    let path = PathBuf::from(&dock.root_path).join(&sub_path);
-    if !dock.naming_strategy.contains("{type}") && item.item_type == "release" {
+    let cleaned: String = sub_path
+        .split('/')
+        .filter(|s| !s.is_empty() && !s.contains('{') && !s.contains('}'))
+        .collect::<Vec<_>>()
+        .join("/");
+    let path = if cleaned.is_empty() {
+        PathBuf::from(&dock.root_path)
+    } else {
+        PathBuf::from(&dock.root_path).join(&cleaned)
+    };
+    if !naming_strategy.contains("{type}") && item.item_type == "release" {
         let last = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
         if !last.is_empty() {
             let with_suffix = format!("{}-releases", last);
