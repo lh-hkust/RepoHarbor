@@ -242,6 +242,10 @@ export function AddSyncItemModal({
     if (proxy !== (editItem?.proxy || '')) patch.proxy = proxy || null;
     if (localPathOverride !== (editItem?.local_path_override || '')) patch.local_path_override = localPathOverride || null;
 
+    const currentTimeoutSeconds = syncTimeoutMinutes ? parseInt(syncTimeoutMinutes, 10) * 60 : null;
+    const originalTimeoutSeconds = editItem?.sync_timeout_seconds ?? null;
+    if (currentTimeoutSeconds !== originalTimeoutSeconds) patch.sync_timeout_seconds = currentTimeoutSeconds;
+
     if (itemType === 'source') {
       if (mirror !== (editItem?.mirror ?? false)) patch.mirror = mirror;
       const currentExclude = editItem?.exclude_patterns || [];
@@ -260,7 +264,10 @@ export function AddSyncItemModal({
         exclude_patterns: excludePatterns.split('\n').map(s => s.trim()).filter(Boolean),
         checksum_protection: checksumProtection,
       };
-      patch.release_filter = filter;
+      const originalFilter = editItem?.release_filter ?? null;
+      if (JSON.stringify(filter) !== JSON.stringify(originalFilter)) {
+        patch.release_filter = filter;
+      }
     }
     return patch;
   };
@@ -421,6 +428,7 @@ const patch = buildPatch();
                 value={selectedRepoObj}
                 onChange={handleRepoChange}
                 isOptionEqualToValue={(option, value) => option.id === value.id}
+                disabled={isEdit}
                 renderInput={(params) => (
                   <TextField
                     {...params}
@@ -434,7 +442,7 @@ const patch = buildPatch();
           <Box sx={{ mb: 2 }}>
             <FormField label={t('selectDock')} helpText={t('selectDockHint')}>
               <FormControl fullWidth>
-                <Select value={dockId} onChange={e => setDockId(e.target.value)}>
+                <Select value={dockId} onChange={e => setDockId(e.target.value)} disabled={isEdit}>
                   {docks.map(d => <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>)}
                 </Select>
               </FormControl>
