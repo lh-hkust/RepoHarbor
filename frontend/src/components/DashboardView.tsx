@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Box, Card, CardActionArea, CardContent, Typography, Button, IconButton, LinearProgress, List, ListItemButton, ListItem, Avatar, Alert, CircularProgress, Skeleton, Tooltip, useTheme } from '@mui/material';
+import { Box, Card, CardActionArea, CardContent, Typography, Button, IconButton, LinearProgress, List, ListItemButton, ListItem, Avatar, Alert, CircularProgress, Skeleton, Tooltip, useTheme, Dialog, DialogTitle, DialogContent, DialogActions } from '@mui/material';
 import RefreshOutlined from '@mui/icons-material/RefreshOutlined';
 import CheckCircleOutlined from '@mui/icons-material/CheckCircleOutlined';
 import ErrorOutlined from '@mui/icons-material/ErrorOutlined';
@@ -9,6 +9,7 @@ import AssessmentOutlined from '@mui/icons-material/AssessmentOutlined';
 import SyncOutlined from '@mui/icons-material/SyncOutlined';
 import PowerSettingsNewOutlined from '@mui/icons-material/PowerSettingsNewOutlined';
 import RadioButtonUncheckedOutlined from '@mui/icons-material/RadioButtonUncheckedOutlined';
+import CloseOutlined from '@mui/icons-material/CloseOutlined';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import { PageContainer } from './shared/PageContainer';
 import RocketLaunchOutlined from '@mui/icons-material/RocketLaunchOutlined';
@@ -70,6 +71,10 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
   const [, forceTick] = useState(0);
   const [togglingScheduler, setTogglingScheduler] = useState(false);
+  const [showSchedulerConfirm, setShowSchedulerConfirm] = useState(false);
+  const [checklistDismissed, setChecklistDismissed] = useState(() => {
+    try { return localStorage.getItem('repoharbor_checklist_dismissed') === 'true'; } catch { return false; }
+  });
   const inFlight = useRef(false);
 
   const fetchData = useCallback(async () => {
@@ -132,8 +137,19 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
     return unsubscribe;
   }, [onSyncEvent, fetchData]);
 
+  useEffect(() => {
+    if (docks.length > 0 && repositories.length > 0 && allSyncItems.length > 0 && (data?.status_counts.total ?? 0) > 0) {
+      setChecklistDismissed(true);
+      try { localStorage.setItem('repoharbor_checklist_dismissed', 'true'); } catch { /* ignore */ }
+    }
+  }, [docks.length, repositories.length, allSyncItems.length, data?.status_counts.total]);
+
   const handleToggleScheduler = useCallback(async () => {
     const currentEnabled = schedulerStatus?.enabled ?? false;
+    if (currentEnabled && data && data.status_counts.in_progress > 0) {
+      setShowSchedulerConfirm(true);
+      return;
+    }
     setTogglingScheduler(true);
     try {
       await api.toggleScheduler(!currentEnabled);
@@ -145,7 +161,22 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
     } finally {
       setTogglingScheduler(false);
     }
-  }, [schedulerStatus, fetchData, refreshScheduler, onToast, t]);
+  }, [schedulerStatus, fetchData, refreshScheduler, onToast, t, data]);
+
+  const handleConfirmDisableScheduler = useCallback(async () => {
+    setShowSchedulerConfirm(false);
+    setTogglingScheduler(true);
+    try {
+      await api.toggleScheduler(false);
+      await fetchData();
+      refreshScheduler();
+    } catch (e) {
+      logger.error('dashboard: scheduler toggle failed:', e);
+      onToast({ message: t('dashboardSchedulerToggleFailed'), type: 'error' });
+    } finally {
+      setTogglingScheduler(false);
+    }
+  }, [fetchData, refreshScheduler, onToast, t]);
 
   if (loading) return (
     <Box>
@@ -256,7 +287,7 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
       {/* Wizard skipped banner */}
       {settings?.wizard_completed === 'true' && docks.length === 0 && !wizardBannerDismissed && (
         <Alert severity="info" sx={{ mb: 3 }} onClose={() => setWizardBannerDismissed(true)}
-          action={<Button color="inherit" variant="outlined" size="small" onClick={() => navigate('/docks')}>{t('settingsDocks')}</Button>}>
+          action={<Button color="inherit" variant="outlined" size="small" onClick={() => navigate('/docks')}>{t('docks')}</Button>}>
           {t('wizardSkippedBanner')}
         </Alert>
       )}
@@ -272,10 +303,18 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
       )}
 
       {/* Getting Started checklist (ONB-019) */}
-      {settings?.wizard_completed === 'true' && !(docks.length > 0 && repositories.length > 0 && allSyncItems.length > 0 && data.status_counts.total > 0) && (
+      {settings?.wizard_completed === 'true' && !checklistDismissed && !(docks.length > 0 && repositories.length > 0 && allSyncItems.length > 0 && data.status_counts.total > 0) && (
         <Card sx={{ mb: 3 }}>
           <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
-            <Typography variant="h2" sx={{ mb: 1 }}>{t('gettingStartedTitle')}</Typography>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
+              <Typography variant="h2">{t('gettingStartedTitle')}</Typography>
+              <IconButton size="small" aria-label={t('close')} onClick={() => {
+                setChecklistDismissed(true);
+                try { localStorage.setItem('repoharbor_checklist_dismissed', 'true'); } catch { /* ignore */ }
+              }}>
+                <CloseOutlined />
+              </IconButton>
+            </Box>
             <List>
               {[
                 { label: t('gettingStartedCreateDock'), done: docks.length > 0 },
@@ -481,6 +520,16 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
           </Box>
         </>
       )}
+      <Dialog open={showSchedulerConfirm} onClose={() => setShowSchedulerConfirm(false)}>
+        <DialogTitle>{t('confirmDisableScheduler')}</DialogTitle>
+        <DialogContent>
+          <Typography>{t('confirmDisableSchedulerMsg').replace('{count}', String(data?.status_counts.in_progress ?? 0))}</Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setShowSchedulerConfirm(false)}>{t('cancel')}</Button>
+          <Button color="error" variant="contained" onClick={handleConfirmDisableScheduler}>{t('confirmDisableScheduler')}</Button>
+        </DialogActions>
+      </Dialog>
     </PageContainer>
   );
 }

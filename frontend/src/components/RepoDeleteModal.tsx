@@ -36,7 +36,7 @@ export function RepoDeleteModal({ repo, onClose, onDeleted }: RepoDeleteModalPro
       setLoading(false);
     });
     return () => { mounted = false; };
-  }, [repo.id]);
+  }, [repo.id, t]);
 
   const handleConfirm = async () => {
     setConfirming(true);

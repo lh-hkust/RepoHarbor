@@ -32,7 +32,7 @@ export function SizePopover({ repoId, anchorRef, onClose, initialItems, onItemsL
       setLoading(false);
     });
     return () => { mounted = false; };
-  }, [repoId]);
+  }, [repoId, onItemsLoaded, t]);
 
   const total = items?.reduce((sum, i) => sum + i.storage_size, 0) ?? 0;
   const typeText = (tp: string) => tp === 'source' ? t('source') : t('releases');

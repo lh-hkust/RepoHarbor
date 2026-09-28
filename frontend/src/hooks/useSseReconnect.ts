@@ -5,7 +5,7 @@ export type ConnectionState = 'connected' | 'reconnecting' | 'lost' | 'paused';
 
 export interface UseSseReconnectResult {
   connectionState: ConnectionState;
-  __internal?: { es: any };
+  __internal?: { es: unknown };
 }
 
 export function useSseReconnect(
@@ -63,8 +63,8 @@ export function useSseReconnect(
   return {
     connectionState,
     __internal: {
-      get es(): any {
-        return (rtsRef.current as any)?.['es'];
+      get es(): unknown {
+        return (rtsRef.current as unknown as { es?: unknown })?.es;
       }
     },
   };

@@ -25,7 +25,7 @@ export function renderWithProviders(
   ui: ReactElement,
   options?: { mocks?: Partial<MockApi>; config?: Partial<MockConfigData> } & Omit<RenderOptions, 'wrapper'>
 ) {
-  const { mocks, config, ...renderOptions } = options ?? {};
+  const { config, ...renderOptions } = options ?? {};
   return render(ui, {
     wrapper: ({ children }) => (
       <ThemeProvider theme={theme}>

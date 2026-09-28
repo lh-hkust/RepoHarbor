@@ -165,7 +165,7 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
       }));
       setTimeout(() => {
         onComplete();
-      }, 1500);
+      }, 3000);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       setError(t('wizardErrorFailed'));
@@ -235,11 +235,11 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
                 <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{t('wizardWelcomeDesc')}</Typography>
                 <Box sx={{ mb: 3, p: 2, borderRadius: 1, backgroundColor: 'action.hover' }}>
                   <Typography variant="subtitle2" sx={{ mb: 1.5, textAlign: 'center' }}>{t('wizardWorkflowTitle')}</Typography>
-                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5, flexWrap: 'wrap', overflowX: 'auto' }}>
+                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 2, flexWrap: 'wrap', overflowX: 'auto' }}>
                     {workflowSteps.map((ws, idx) => (
-                      <Box key={idx} sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                      <Box key={idx} sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
                         <WorkflowStep icon={ws.icon} label={ws.label} desc={ws.desc} />
-                        {idx < workflowSteps.length - 1 && <ArrowForwardIcon sx={{ fontSize: 16, color: 'text.secondary', mb: 2 }} />}
+                        {idx < workflowSteps.length - 1 && <ArrowForwardIcon sx={{ fontSize: 16, color: 'text.secondary' }} />}
                       </Box>
                     ))}
                   </Box>
@@ -292,7 +292,7 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
                     <FolderOutlined sx={{ fontSize: 16, color: 'primary.main' }} />
                     <Typography variant="body2" sx={{ fontWeight: 500 }}>{storagePath || getDefaultRepoPath()}{getPathSeparator()}</Typography>
                   </Box>
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, ml: 2.5, mt: 0.5 }}>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, pl: '20px', mt: 0.5 }}>
                     <Box component="span" sx={{ color: 'text.secondary' }}>└──</Box>
                     <FolderOutlined sx={{ fontSize: 14, color: 'text.secondary' }} />
                     <Typography variant="body2" color="text.secondary">

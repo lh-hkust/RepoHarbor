@@ -142,7 +142,7 @@ export function AddSyncItemModal({
     if (!dockId && (defaultDockId || docks.length > 0)) {
       setDockId(defaultDockId || docks[0].id);
     }
-  }, [docks, defaultDockId]);
+  }, [docks, defaultDockId, dockId]);
 
   useEffect(() => {
     const rawFreq = editItem?.sync_frequency || '';
@@ -180,7 +180,7 @@ export function AddSyncItemModal({
     return () => { cancelled = true; };
   }, [selectedRepoId, editItem?.branch]);
 
-  const handleRepoChange = (_: any, value: RepositoryListItem | null) => {
+  const handleRepoChange = (_: unknown, value: RepositoryListItem | null) => {
     const newRepoId = value?.id || null;
     setSelectedRepoId(newRepoId);
     if (onRepoChange) onRepoChange(newRepoId);
@@ -232,6 +232,7 @@ export function AddSyncItemModal({
     const patch: Partial<ItemPatch> = {};
     const freqValue = getFrequencyValue();
 
+    if (itemType !== (editItem?.item_type || 'source')) patch.item_type = itemType;
     if (itemType === 'source') {
       if (branch !== (editItem?.branch || '')) patch.branch = branch;
       if (subdirectory !== (editItem?.source_path || '')) patch.source_path = subdirectory;
@@ -241,10 +242,7 @@ export function AddSyncItemModal({
     if (priority !== (editItem?.priority != null ? migrateOldPriority(editItem.priority) : 0)) patch.priority = priority;
     if (proxy !== (editItem?.proxy || '')) patch.proxy = proxy || null;
     if (localPathOverride !== (editItem?.local_path_override || '')) patch.local_path_override = localPathOverride || null;
-
-    const currentTimeoutSeconds = syncTimeoutMinutes ? parseInt(syncTimeoutMinutes, 10) * 60 : null;
-    const originalTimeoutSeconds = editItem?.sync_timeout_seconds ?? null;
-    if (currentTimeoutSeconds !== originalTimeoutSeconds) patch.sync_timeout_seconds = currentTimeoutSeconds;
+    if ((syncTimeoutMinutes ? parseInt(syncTimeoutMinutes, 10) * 60 : null) !== (editItem?.sync_timeout_seconds ?? null)) patch.sync_timeout_seconds = syncTimeoutMinutes ? parseInt(syncTimeoutMinutes, 10) * 60 : null;
 
     if (itemType === 'source') {
       if (mirror !== (editItem?.mirror ?? false)) patch.mirror = mirror;
@@ -335,7 +333,7 @@ const patch = buildPatch();
         if (Object.keys(patch).length > 0) {
           try {
             await api.updateSyncItem(item.id, patch);
-          } catch (updateErr) {
+          } catch {
             onToast({ message: t('createSyncItemPartialWarning'), type: 'warning' });
             setSubmitting(false);
             await onCreated();

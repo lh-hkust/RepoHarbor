@@ -32,7 +32,7 @@ export function StatusPopover({ repoId, anchorRef, onClose, initialItems, onItem
       setLoading(false);
     });
     return () => { mounted = false; };
-  }, [repoId]);
+  }, [repoId, onItemsLoaded, t]);
 
   const statusColor = (s: string | null) => s === 'success' ? 'success.main' : s === 'failed' ? 'error.main' : s === 'pending' ? 'warning.main' : 'text.disabled';
   const statusText = (s: string | null) => s === 'success' ? t('statusSuccess') : s === 'failed' ? t('statusFailed') : s === 'pending' ? t('statusPending') : t('statusNever');
