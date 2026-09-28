@@ -88,11 +88,10 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
     onOpenDrawer(repo.id);
   };
 
-  const handleRemoveFromDock = async () => {
+  const handleRemoveFromDock = async (targetDockId: string) => {
     setActionMenuAnchor(null);
-    if (!dockId) return;
     try {
-      await api.removeRepoFromDock(dockId, repo.id);
+      await api.removeRepoFromDock(targetDockId, repo.id);
       await refreshRepositories();
     } catch {
       window.dispatchEvent(new CustomEvent('repoharbor-toast', {
@@ -241,10 +240,37 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
               onClose={() => setActionMenuAnchor(null)}
               onClick={(e) => e.stopPropagation()}
             >
-              <MenuItem onClick={handleRemoveFromDock}>
-                <RemoveCircleOutlineIcon fontSize="small" sx={{ mr: 1 }} />
-                {t('removeFromDockAction')}
-              </MenuItem>
+              {dockId ? (
+                <MenuItem onClick={() => handleRemoveFromDock(dockId)}>
+                  <RemoveCircleOutlineIcon fontSize="small" sx={{ mr: 1 }} />
+                  {t('removeFromDockAction')}
+                </MenuItem>
+              ) : dockNames.length === 1 ? (
+                (() => {
+                  const dock = docks.find(d => d.name === dockNames[0]);
+                  return (
+                    <MenuItem onClick={() => dock && handleRemoveFromDock(dock.id)}>
+                      <RemoveCircleOutlineIcon fontSize="small" sx={{ mr: 1 }} />
+                      {t('removeFromDockAction')}
+                    </MenuItem>
+                  );
+                })()
+              ) : dockNames.length > 1 ? (
+                dockNames.map(name => {
+                  const dock = docks.find(d => d.name === name);
+                  return (
+                    <MenuItem key={name} onClick={() => dock && handleRemoveFromDock(dock.id)}>
+                      <RemoveCircleOutlineIcon fontSize="small" sx={{ mr: 1 }} />
+                      {t('removeFromDockAction')} — {name}
+                    </MenuItem>
+                  );
+                })
+              ) : (
+                <MenuItem disabled>
+                  <RemoveCircleOutlineIcon fontSize="small" sx={{ mr: 1 }} />
+                  {t('removeFromDockAction')}
+                </MenuItem>
+              )}
               <MenuItem onClick={() => { setActionMenuAnchor(null); onAction('delete', repo); }}>
                 <DeleteOutline fontSize="small" sx={{ mr: 1 }} />
                 {t('deleteRepoAction')}

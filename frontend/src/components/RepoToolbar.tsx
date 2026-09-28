@@ -10,9 +10,10 @@ interface RepoToolbarProps {
   onDockChange: (dockId: string | null) => void;
   onSearchChange: (query: string) => void;
   onAddRepo: () => void;
+  onBatchAddRepo: () => void;
 }
 
-export function RepoToolbar({ docks, selectedDock, searchQuery, onDockChange, onSearchChange, onAddRepo }: RepoToolbarProps) {
+export function RepoToolbar({ docks, selectedDock, searchQuery, onDockChange, onSearchChange, onAddRepo, onBatchAddRepo }: RepoToolbarProps) {
   const { t } = useConfig();
   return (
     <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'center', px: 2, py: 1.5, flexWrap: 'wrap' }}>
@@ -38,6 +39,9 @@ export function RepoToolbar({ docks, selectedDock, searchQuery, onDockChange, on
       </FormControl>
       <Button size="small" variant="contained" onClick={onAddRepo} sx={{ flexShrink: 0, whiteSpace: 'nowrap' }}>
         {t('addRepo')}
+      </Button>
+      <Button size="small" variant="outlined" onClick={onBatchAddRepo} sx={{ flexShrink: 0, whiteSpace: 'nowrap' }}>
+        {t('batchAddRepos')}
       </Button>
     </Box>
   );

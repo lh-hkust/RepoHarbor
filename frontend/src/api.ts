@@ -101,7 +101,10 @@ export const api = {
     req<GitRepository>('/repositories', { method: 'POST', body: JSON.stringify({ url }) }),
   getRepository: (id: string) => req<RepositoryDetail>(`/repositories/${id}`),
   deleteRepository: (id: string, deleteFiles?: boolean) =>
-    req<{ status: string }>(`/repositories/${id}${deleteFiles ? '?delete_files=true' : ''}`, { method: 'DELETE' }),
+    req<{ status: string }>(`/repositories/${id}${deleteFiles ? '?delete_files=true' : ''}`, {
+      method: 'DELETE',
+      headers: deleteFiles ? { 'X-Confirm-Delete': 'true' } : undefined,
+    }),
   getDeletePreview: (repoId: string) =>
     req<DeletePreview>(`/repositories/${repoId}/delete-preview`),
   listBranches: (repoId: string) =>

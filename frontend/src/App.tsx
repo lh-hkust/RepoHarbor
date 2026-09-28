@@ -214,7 +214,7 @@ function AppInner() {
         <ConnectionBanner state={connectionState} onRetry={() => window.location.reload()} />
         <Box sx={{ display: 'flex', flex: 1, overflow: 'hidden', minHeight: 0 }}>
         <Sidebar hideDockList={useDockBar} />
-        <Box component="main" sx={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minHeight: 0, ...(useDockBar && { pb: '72px' }) }}>
+        <Box component="main" sx={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minHeight: 0 }}>
           {pollingFailed && (
             <Alert severity="warning" sx={{ borderRadius: 0 }}>
               {t('pollingFailedBanner')}
@@ -238,11 +238,11 @@ function AppInner() {
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </Box>
+          {useDockBar && (
+            <DockBar docks={docks} t={t} />
+          )}
         </Box>
         </Box>
-        {useDockBar && (
-          <DockBar docks={docks} t={t} />
-        )}
         <DragOverlay style={{ zIndex: 1400 }}>
           {activeDragItem?.type === 'repo' && (
             <Box sx={{ p: 1.5, borderRadius: 1, bgcolor: 'background.paper', boxShadow: 3, display: 'flex', alignItems: 'center', gap: 1, maxWidth: 300 }}>
@@ -267,7 +267,7 @@ function AppInner() {
         <Snackbar
           open={showDockBarPrompt}
           anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-          sx={{ bottom: useDockBar ? 72 : 24 }}
+          sx={{ bottom: 24 }}
         >
           <Alert
             severity="info"

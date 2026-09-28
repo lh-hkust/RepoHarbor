@@ -82,13 +82,13 @@ function SyncItemTableRowImpl({
         />
       </TableCell>
 
-      <TableCell>
+      <TableCell sx={{ maxWidth: 200, overflow: 'hidden' }}>
         {repo ? (
           <Tooltip title={repo.url} placement="top">
-            <Typography variant="body2" sx={{ cursor: 'help' }}>{repoLabel}</Typography>
+            <Typography variant="body2" noWrap sx={{ cursor: 'help', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{repoLabel}</Typography>
           </Tooltip>
         ) : (
-          <Typography variant="body2" color="text.secondary">{repoLabel}</Typography>
+          <Typography variant="body2" color="text.secondary" noWrap sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{repoLabel}</Typography>
         )}
       </TableCell>
 
@@ -143,8 +143,8 @@ function SyncItemTableRowImpl({
         )}
       </TableCell>
 
-      <TableCell>
-        <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>
+      <TableCell sx={{ whiteSpace: 'nowrap' }}>
+        <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center', whiteSpace: 'nowrap', flexShrink: 0 }}>
           <Button
             size="small"
             variant="contained"
