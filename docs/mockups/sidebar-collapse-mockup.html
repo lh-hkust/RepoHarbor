@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RepoHarbor 侧边栏折叠增强 Mockup</title>
+<style>
+  :root {
+    --primary: #1976d2;
+    --primary-light: #42a5f5;
+    --bg-dark: #1e1e1e;
+    --bg-darker: #121212;
+    --bg-paper: #1e1e1e;
+    --bg-hover: rgba(255,255,255,0.08);
+    --bg-selected: rgba(25,118,210,0.16);
+    --text-primary: rgba(255,255,255,0.87);
+    --text-secondary: rgba(255,255,255,0.6);
+    --text-disabled: rgba(255,255,255,0.38);
+    --border-subtle: rgba(255,255,255,0.12);
+    --success: #4caf50;
+    --warning: #ff9800;
+    --error: #f44336;
+    --sidebar-width: 240px;
+    --sidebar-collapsed: 64px;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Roboto', 'Segoe UI', sans-serif;
+    background: #0d0d0d;
+    color: var(--text-primary);
+    display: flex;
+    min-height: 100vh;
+  }
+
+  /* === Sidebar Common === */
+  .sidebar {
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-paper);
+    border-right: 1px solid var(--border-subtle);
+    transition: width 0.2s ease;
+    flex-shrink: 0;
+    height: 100vh;
+    position: sticky;
+    top: 0;
+  }
+  .sidebar.expanded { width: var(--sidebar-width); }
+  .sidebar.collapsed { width: var(--sidebar-collapsed); }
+
+  /* === Header === */
+  .sidebar-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px;
+    min-height: 64px;
+  }
+  .sidebar.collapsed .sidebar-header {
+    justify-content: center;
+    padding: 16px 8px;
+  }
+  .app-title { display: flex; flex-direction: column; }
+  .app-title h6 { font-size: 1.25rem; font-weight: 500; letter-spacing: -0.02em; }
+  .app-title small { font-size: 0.75rem; color: var(--text-disabled); }
+  .sidebar.collapsed .app-title { display: none; }
+
+  .collapse-btn {
+    background: none;
+    border: none;
+    color: var(--text-secondary);
+    cursor: pointer;
+    padding: 8px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.2s;
+  }
+  .collapse-btn:hover { background: var(--bg-hover); }
+  .sidebar.collapsed .collapse-btn {
+    position: absolute;
+    right: -12px;
+    top: 20px;
+    background: var(--bg-paper);
+    border: 1px solid var(--border-subtle);
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    padding: 0;
+    z-index: 10;
+  }
+
+  /* === Nav Items === */
+  .nav-list {
+    flex: 1;
+    padding: 4px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    overflow-y: auto;
+  }
+  .nav-item {
+    display: flex;
+    align-items: center;
+    padding: 8px 16px;
+    border-radius: 8px;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: background 0.2s;
+    text-decoration: none;
+    min-height: 40px;
+  }
+  .nav-item:hover { background: var(--bg-hover); }
+  .nav-item.active { background: var(--bg-selected); color: var(--primary-light); }
+  .nav-item .icon { min-width: 32px; display: flex; justify-content: center; }
+  .nav-item .label { font-size: 0.875rem; margin-left: 0; }
+  .sidebar.collapsed .nav-item { justify-content: center; padding: 8px; }
+  .sidebar.collapsed .nav-item .label { display: none; }
+
+  /* === Dock Section === */
+  .dock-section-header {
+    display: flex;
+    align-items: center;
+    padding: 0 8px;
+    margin-top: 16px;
+  }
+  .dock-section-header .title {
+    font-size: 0.625rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-disabled);
+    flex: 1;
+  }
+  .dock-section-header .add-btn {
+    background: none; border: none; color: var(--text-disabled);
+    cursor: pointer; padding: 2px; border-radius: 4px;
+  }
+  .dock-section-header .add-btn:hover { background: var(--bg-hover); }
+  .sidebar.collapsed .dock-section-header { display: none; }
+
+  .dock-item {
+    display: flex;
+    align-items: center;
+    padding: 6px 16px;
+    border-radius: 8px;
+    cursor: pointer;
+    min-height: 36px;
+    transition: background 0.2s;
+  }
+  .dock-item:hover { background: var(--bg-hover); }
+  .dock-item .icon { min-width: 28px; display: flex; justify-content: center; color: var(--text-secondary); }
+  .dock-item .name { font-size: 0.875rem; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dock-item .status-dot { width: 8px; height: 8px; border-radius: 50%; }
+  .dock-item .status-dot.enabled { background: var(--success); }
+  .dock-item .status-dot.disabled { background: var(--text-disabled); }
+  .sidebar.collapsed .dock-item { justify-content: center; padding: 6px 8px; }
+  .sidebar.collapsed .dock-item .name { display: none; }
+  .sidebar.collapsed .dock-item .status-dot { display: none; }
+
+  /* === Bottom Area === */
+  .sidebar-bottom {
+    padding: 8px;
+    margin-top: auto;
+    border-top: 1px solid var(--border-subtle);
+  }
+  .scheduler-row {
+    display: flex;
+    align-items: center;
+    padding: 4px 8px;
+    gap: 8px;
+    min-height: 32px;
+  }
+  .sidebar.collapsed .scheduler-row {
+    justify-content: center;
+    padding: 4px;
+  }
+  .scheduler-switch {
+    width: 36px; height: 20px;
+    background: var(--text-disabled);
+    border-radius: 10px;
+    position: relative;
+    cursor: pointer;
+    transition: background 0.2s;
+    flex-shrink: 0;
+  }
+  .scheduler-switch.on { background: var(--primary); }
+  .scheduler-switch::after {
+    content: '';
+    position: absolute;
+    width: 16px; height: 16px;
+    border-radius: 50%;
+    background: white;
+    top: 2px; left: 2px;
+    transition: left 0.2s;
+  }
+  .scheduler-switch.on::after { left: 18px; }
+  .scheduler-label { font-size: 0.75rem; color: var(--text-secondary); }
+  .sidebar.collapsed .scheduler-label { display: none; }
+
+  /* Collapsed: status dot alternative */
+  .scheduler-status-dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    cursor: pointer;
+    display: none;
+  }
+  .scheduler-status-dot.on { background: var(--success); box-shadow: 0 0 4px var(--success); }
+  .scheduler-status-dot.off { background: var(--text-disabled); }
+  .sidebar.collapsed .scheduler-status-dot { display: block; }
+  .sidebar.collapsed .scheduler-switch { display: none; }
+
+  .bottom-buttons {
+    display: flex;
+    gap: 4px;
+    margin-top: 8px;
+    padding: 0 4px;
+    align-items: center;
+  }
+  .sidebar.collapsed .bottom-buttons {
+    flex-direction: column;
+    gap: 4px;
+  }
+  .icon-btn {
+    background: none;
+    border: none;
+    color: var(--text-secondary);
+    cursor: pointer;
+    padding: 8px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.2s;
+    position: relative;
+  }
+  .icon-btn:hover { background: var(--bg-hover); }
+  .icon-btn .badge {
+    position: absolute;
+    top: 2px; right: 2px;
+    background: var(--error);
+    color: white;
+    font-size: 0.625rem;
+    min-width: 16px;
+    height: 16px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 4px;
+  }
+
+  /* Language switch - text version (recommended) */
+  .lang-btn {
+    background: none;
+    border: none;
+    color: var(--text-secondary);
+    cursor: pointer;
+    padding: 6px 8px;
+    border-radius: 4px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    min-width: 32px;
+  }
+  .lang-btn:hover { background: var(--bg-hover); }
+
+  /* Tooltip simulation */
+  .tooltip {
+    position: absolute;
+    left: 100%;
+    margin-left: 8px;
+    background: #616161;
+    color: white;
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 0.75rem;
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.15s;
+    z-index: 100;
+  }
+  .icon-btn:hover .tooltip,
+  .nav-item:hover .tooltip,
+  .dock-item:hover .tooltip,
+  .lang-btn:hover .tooltip,
+  .scheduler-status-dot:hover .tooltip {
+    opacity: 1;
+  }
+
+  /* === Main Content === */
+  .main-content {
+    flex: 1;
+    padding: 24px;
+    overflow-x: hidden;
+  }
+  .main-content h1 { font-size: 1.5rem; margin-bottom: 16px; }
+
+  /* === Layout containers === */
+  .mockup-container {
+    display: flex;
+    gap: 32px;
+    flex-wrap: wrap;
+  }
+  .mockup-wrapper {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .mockup-label {
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+    text-align: center;
+  }
+  .mockup-label .badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 0.75rem;
+    margin-left: 4px;
+  }
+  .badge-green { background: rgba(76,175,80,0.2); color: var(--success); }
+  .badge-yellow { background: rgba(255,152,0,0.2); color: var(--warning); }
+  .badge-red { background: rgba(244,67,54,0.2); color: var(--error); }
+
+  /* SVG icons */
+  .svg-icon { width: 20px; height: 20px; fill: currentColor; }
+  .svg-icon-sm { width: 18px; height: 18px; fill: currentColor; }
+
+  .annotation {
+    background: rgba(25,118,210,0.1);
+    border-left: 3px solid var(--primary);
+    padding: 12px 16px;
+    margin: 16px 0;
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+    border-radius: 0 4px 4px 0;
+  }
+  .annotation strong { color: var(--primary-light); }
+  .annotation ul { margin-top: 8px; padding-left: 20px; }
+  .annotation li { margin: 4px 0; }
+
+  .section-title {
+    font-size: 1.125rem;
+    font-weight: 500;
+    margin: 24px 0 12px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+</style>
+</head>
+<body>
+
+<!-- ====== EXPANDED SIDEBAR ====== -->
+<div class="mockup-wrapper">
+  <div class="mockup-label">展开状态 (240px) <span class="badge badge-green">A17 合理</span></div>
+  <div class="sidebar expanded">
+    <!-- Header -->
+    <div class="sidebar-header">
+      <div class="app-title">
+        <h6>RepoHarbor</h6>
+        <small>Git 仓库镜像工具</small>
+      </div>
+      <button class="collapse-btn" title="折叠侧边栏">
+        <svg class="svg-icon-sm" viewBox="0 0 24 24"><path d="M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></svg>
+      </button>
+    </div>
+
+    <!-- Nav Items -->
+    <div class="nav-list">
+      <a class="nav-item">
+        <span class="icon"><svg class="svg-icon-sm" viewBox="0 0 24 24"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg></span>
+        <span class="label">仪表盘</span>
+      </a>
+      <a class="nav-item active">
+        <span class="icon"><svg class="svg-icon-sm" viewBox="0 0 24 24"><path d="M12 2L2 12h3v8h6v-6h2v6h6v-8h3L12 2z"/></svg></span>
+        <span class="label">渡口</span>
+      </a>
+      <a class="nav-item">
+        <span class="icon"><svg class="svg-icon-sm" viewBox="0 0 24 24"><path d="M4 6h18V4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h4v-2H4V6zm16 4h-8c-1.1 0-2 .9-2 2v8c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2v-8c0-1.1-.9-2-2-2zm-8 10v-8h8v8h-8z"/></svg></span>
+        <span class="label">存储统计</span>
+      </a>
+      <a class="nav-item">
+        <span class="icon"><svg class="svg-icon-sm" viewBox="0 0 24 24"><path d="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg></span>
+        <span class="label">仓库</span>
+      </a>
+      <a class="nav-item">
+        <span class="icon"><svg class="svg-icon-sm" viewBox="0 0 24 24"><path d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46C19.54 15.03 20 13.57 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74C4.46 8.97 4 10.43 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z"/></svg></span>
+        <span class="label">同步项</span>
+      </a>
+      <a class="nav-item">
+        <span class="icon"><svg class="svg-icon-sm" viewBox="0 0 24 24"><path d="M13 3c-4.97 0-9 4.03-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42C8.27 19.99 10.51 21 13 21c4.97 0 9-4.03 9-9s-4.03-9-9-9zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></svg></span>
+        <span class="label">任务</span>
+      </a>
+      <a class="nav-item">
+        <span class="icon"><svg class="svg-icon-sm" viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg></span>
+        <span class="label">设置</span>
+      </a>
+
+      <!-- Dock Section -->
+      <div class="dock-section-header">
+        <span class="title">渡口列表</span>
+        <button class="add-btn">+</button>
+      </div>
+      <div class="dock-item">
+        <span class="icon"><svg class="svg-icon-sm" viewBox="0 0 24 24"><path d="M4 6h18V4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h4v-2H4V6zm16 4h-8c-1.1 0-2 .9-2 2v8c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2v-8c0-1.1-.9-2-2-2zm-8 10v-8h8v8h-8z"/></svg></span>
+        <span class="name">main-dock</span>
+        <span class="status-dot enabled"></span>
+      </div>
+      <div class="dock-item">
+        <span class="icon"><svg class="svg-icon-sm" viewBox="0 0 24 24"><path d="M4 6h18V4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h4v-2H4V6zm16 4h-8c-1.1 0-2 .9-2 2v8c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2v-8c0-1.1-.9-2-2-2zm-8 10v-8h8v8h-8z"/></svg></span>
+        <span class="name">mirror-dock</span>
+        <span class="status-dot disabled"></span>
+      </div>
+    </div>
+
+    <!-- Bottom -->
+    <div class="sidebar-bottom">
+      <div class="scheduler-row">
+        <div class="scheduler-switch on"></div>
+        <span class="scheduler-label">调度器</span>
+      </div>
+      <div class="bottom-buttons">
+        <button class="icon-btn">
+          <svg class="svg-icon-sm" viewBox="0 0 24 24"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></svg>
+          <span class="badge">3</span>
+        </button>
+        <button class="icon-btn">
+          <svg class="svg-icon-sm" viewBox="0 0 24 24"><path d="M20 5H4c-1.1 0-1.99.9-1.99 2L2 17c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 12H4l4-4 3 3 4-4 5 5V17z"/></svg>
+        </button>
+        <button class="lang-btn">中</button>
+        <button class="icon-btn">
+          <svg class="svg-icon-sm" viewBox="0 0 24 24"><path d="M12 3c-4.97 0-9 4.03-9 9s4.03 9 9 9 9-4.03 9-9-4.03-9-9-9zm0 1c3.87 0 7 3.13 7 7 0 .51-.06 1.01-.16 1.49L15 9l-3 3-2-2-4 4.33C5.39 14.27 5 13.18 5 12c0-3.87 3.13-7 7-7z"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ====== COLLAPSED SIDEBAR ====== -->
+<div class="mockup-wrapper">
+  <div class="mockup-label">折叠状态 (64px) <span class="badge badge-yellow">A17/A21 需调整</span></div>
+  <div class="sidebar collapsed">
+    <!-- Header -->
+    <div class="sidebar-header">
+      <button class="collapse-btn" title="展开侧边栏">
+        <svg class="svg-icon-sm" viewBox="0 0 24 24"><path d="M8.59 16.59L13.17 12 8.59 7.41 10 6l6 6-6 6-1.41-1.41z"/></svg>
+      </button>
+    </div>
+
+    <!-- Nav Items -->
+    <div class="nav-list">
+      <a class="nav-item">
+        <span class="icon"><svg class="svg-icon-sm" viewBox="0 0 24 24"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg></span>
+        <span class="tooltip">仪表盘</span>
+      </a>
+      <a class="nav-item active">
+        <span class="icon"><svg class="svg-icon-sm" viewBox="0 0 24 24"><path d="M12 2L2 12h3v8h6v-6h2v6h6v-8h3L12 2z"/></svg></span>
+        <span class="tooltip">渡口</span>
+      </a>
+      <a class="nav-item">
+        <span class="icon"><svg class="svg-icon-sm" viewBox="0 0 24 24"><path d="M4 6h18V4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h4v-2H4V6zm16 4h-8c-1.1 0-2 .9-2 2v8c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2v-8c0-1.1-.9-2-2-2zm-8 10v-8h8v8h-8z"/></svg></span>
+        <span class="tooltip">存储统计</span>
+      </a>
+      <a class="nav-item">
+        <span class="icon"><svg class="svg-icon-sm" viewBox="0 0 24 24"><path d="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg></span>
+        <span class="tooltip">仓库</span>
+      </a>
+      <a class="nav-item">
+        <span class="icon"><svg class="svg-icon-sm" viewBox="0 0 24 24"><path d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46C19.54 15.03 20 13.57 20 12c0-4.42-3.58-8-8-8z"/></svg></span>
+        <span class="tooltip">同步项</span>
+      </a>
+      <a class="nav-item">
+        <span class="icon"><svg class="svg-icon-sm" viewBox="0 0 24 24"><path d="M13 3c-4.97 0-9 4.03-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42C8.27 19.99 10.51 21 13 21c4.97 0 9-4.03 9-9s-4.03-9-9-9z"/></svg></span>
+        <span class="tooltip">任务</span>
+      </a>
+      <a class="nav-item">
+        <span class="icon"><svg class="svg-icon-sm" viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg></span>
+        <span class="tooltip">设置</span>
+      </a>
+
+      <!-- Dock items (collapsed: icon only) -->
+      <a class="dock-item">
+        <span class="icon"><svg class="svg-icon-sm" viewBox="0 0 24 24"><path d="M4 6h18V4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h4v-2H4V6zm16 4h-8c-1.1 0-2 .9-2 2v8c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2v-8c0-1.1-.9-2-2-2zm-8 10v-8h8v8h-8z"/></svg></span>
+        <span class="tooltip">main-dock · 12.4 GB · 调度器已启用</span>
+      </a>
+      <a class="dock-item">
+        <span class="icon"><svg class="svg-icon-sm" viewBox="0 0 24 24"><path d="M4 6h18V4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h4v-2H4V6zm16 4h-8c-1.1 0-2 .9-2 2v8c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2v-8c0-1.1-.9-2-2-2zm-8 10v-8h8v8h-8z"/></svg></span>
+        <span class="tooltip">mirror-dock · 3.2 GB · 调度器已暂停</span>
+      </a>
+    </div>
+
+    <!-- Bottom -->
+    <div class="sidebar-bottom">
+      <!-- Scheduler as status dot (A21 recommendation) -->
+      <div class="scheduler-row">
+        <div class="scheduler-status-dot on">
+          <span class="tooltip">启用调度器</span>
+        </div>
+      </div>
+      <div class="bottom-buttons">
+        <button class="icon-btn">
+          <svg class="svg-icon-sm" viewBox="0 0 24 24"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></svg>
+          <span class="badge">3</span>
+          <span class="tooltip">通知</span>
+        </button>
+        <button class="icon-btn">
+          <svg class="svg-icon-sm" viewBox="0 0 24 24"><path d="M20 5H4c-1.1 0-1.99.9-1.99 2L2 17c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 12H4l4-4 3 3 4-4 5 5V17z"/></svg>
+          <span class="tooltip">快捷键</span>
+        </button>
+        <!-- Language: keep text "中" even in collapsed mode (A19 recommendation) -->
+        <button class="lang-btn">中
+          <span class="tooltip">切换语言 / Switch Language</span>
+        </button>
+        <button class="icon-btn">
+          <svg class="svg-icon-sm" viewBox="0 0 24 24"><path d="M12 3c-4.97 0-9 4.03-9 9s4.03 9 9 9 9-4.03 9-9-4.03-9-9-9zm0 1c3.87 0 7 3.13 7 7 0 .51-.06 1.01-.16 1.49L15 9l-3 3-2-2-4 4.33C5.39 14.27 5 13.18 5 12c0-3.87 3.13-7 7-7z"/></svg>
+          <span class="tooltip">切换主题</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ====== ANNOTATIONS ====== -->
+<div style="width: 100%; max-width: 800px; margin-top: 32px;">
+
+  <div class="section-title">Change 7 (Sidebar Collapse) 设计审视</div>
+
+  <div class="annotation">
+    <strong>A17 — 折叠开关位置</strong>：放在顶部右侧合理（与 VS Code/GitHub 模式一致）。ChevronLeft（展开时指向左=折叠）和 ChevronRight（折叠时指向右=展开）直觉清晰。
+    <ul>
+      <li>✅ 顶部位置优于底部——用户视线先到顶部，发现性更好</li>
+      <li>✅ 64px 折叠宽度足够展示所有图标（MUI 图标 24px + padding）</li>
+      <li>⚠️ 当前代码仅在 isMediumOnly 时显示开关，需新增手动折叠状态用于 lg+ 屏幕</li>
+      <li>💡 建议：折叠按钮在折叠状态下使用 absolute 定位悬浮在边缘，方便点击</li>
+    </ul>
+  </div>
+
+  <div class="annotation">
+    <strong>A18 — localStorage 持久化</strong>：key 命名 <code>repoharbor:sidebar-collapsed</code> 合理，遵循 app:feature 命名规范。首次访问默认展开正确。
+    <ul>
+      <li>✅ Key 名称清晰，有应用前缀避免冲突</li>
+      <li>✅ 默认展开对新用户友好（需要看到标签学习导航）</li>
+      <li>✅ 值使用 "true"/"false" 字符串简单可靠</li>
+    </ul>
+  </div>
+
+  <div class="annotation">
+    <strong>A19 — 语言切换图标化</strong>：<span class="badge badge-red">需调整</span>
+    <ul>
+      <li>❌ 将"中/EN"文字改为 LanguageOutlined 图标会丢失当前语言状态信息</li>
+      <li>✅ <strong>建议保留"中/EN"文字</strong>——它直接显示目标语言，比通用图标更直觉</li>
+      <li>💡 "中"字在 64px 宽度内完全可容纳（仅需 ~24px），不需要图标化</li>
+      <li>💡 如必须图标化，建议保留语言代码作为 Badge 标记在图标右上角</li>
+    </ul>
+  </div>
+
+  <div class="annotation">
+    <strong>A20 — 调度器 Switch</strong>：<span class="badge badge-yellow">需调整</span>
+    <ul>
+      <li>⚠️ MUI Switch size="small" 宽度约 44px，在 64px 侧边栏内可用但偏挤</li>
+      <li>✅ <strong>建议方案：折叠时用状态色圆点替代 Switch</strong>——绿色圆点=启用，灰色=禁用，点击切换</li>
+      <li>✅ Tooltip 改为操作描述（"启用调度器"/"禁用调度器"）合理</li>
+      <li>💡 状态圆点直径 10px，视觉占用极小，比 Switch 更适合 64px 宽度</li>
+    </ul>
+  </div>
+
+  <div class="annotation">
+    <strong>A21 — 底部布局优化</strong>：<span class="badge badge-yellow">需调整</span>
+    <ul>
+      <li>✅ 垂直排列 + gap: 0.5 在 64px 宽度内合理</li>
+      <li>✅ 调度器改为状态色指示（见 A20）后，底部仅剩 4 个按钮：通知、快捷键、语言、主题</li>
+      <li>⚠️ 不建议将调度器移到 DockList 区头——全局调度器与渡口级调度器是不同概念，移到 DockList 会造成混淆</li>
+      <li>✅ 4 个按钮垂直排列在 64px 宽度内舒适</li>
+    </ul>
+  </div>
+
+  <div class="annotation">
+    <strong>关键问题 — 折叠状态 DockList</strong>：<span class="badge badge-green">合理</span>
+    <ul>
+      <li>✅ 仅显示渡口图标（StorageOutlined）是标准模式</li>
+      <li>✅ Tooltip 提供渡口名称、大小、调度器状态——信息充分</li>
+      <li>✅ 分组名称隐藏正确——64px 无法展示分组，且图标模式下分组意义不大</li>
+      <li>✅ 当前 DockList.tsx 已实现折叠模式（isCollapsed ? icon-only : full）</li>
+    </ul>
+  </div>
+</div>
+
+</body>
+</html>

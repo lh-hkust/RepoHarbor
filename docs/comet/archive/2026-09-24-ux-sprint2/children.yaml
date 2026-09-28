@@ -1,0 +1,120 @@
+schema: comet.native.children.v2
+acceptance_index:
+  A1:
+    source: brief.md
+    text: 'A1: AddSyncItemModal 添加仓库 Autocomplete 选择器作为第一个字段，repoId 从必填 prop 变为可选。当从仓库抽屉打开时预选仓库，从 /sync-items 打开时允许独立选择。'
+  A2:
+    source: brief.md
+    text: 'A2: AddSyncItemModal 始终显示渡口选择器，预选 defaultDockId 但允许修改。移除 showDockSelector = !defaultDockId && !isEdit 的隐藏逻辑。'
+  A3:
+    source: brief.md
+    text: 'A3: AddSyncItemModal 编辑模式允许修改 item type（source/release），修改时弹出确认对话框提示将丢失当前类型相关配置。'
+  A4:
+    source: brief.md
+    text: 'A4: AddSyncItemModal 添加 per-item proxy 字段（TextField），预填 dock 的 default_proxy 值。'
+  A5:
+    source: brief.md
+    text: 'A5: AddSyncItemModal 为 source 类型添加 exclude_patterns 字段，使用 chip 输入模式（从多行文本改为 chip）。'
+  A6:
+    source: brief.md
+    text: 'A6: AddSyncItemModal 为 source 类型添加"镜像模式 (bare clone)"复选框，对应 SyncItem.mirror 字段。'
+  A7:
+    source: brief.md
+    text: 'A7: AddSyncItemModal 添加可选"自定义本地路径"字段（local_path_override），为空时使用命名策略生成的路径。'
+  A8:
+    source: brief.md
+    text: 'A8: AddSyncItemModal 同步频率替换为预设下拉（每小时/每6小时/每天/每周）+ "自定义 cron"选项，统一 BatchEditPropertiesModal 的预设值格式。'
+  A9:
+    source: brief.md
+    text: 'A9: AddSyncItemModal 和 BatchEditPropertiesModal 优先级刻度统一为 0-3（Normal/High/Medium/Low），BatchEditPropertiesModal 从 1-5 迁移到 0-3。'
+  A10:
+    source: brief.md
+    text: 'A10: ItemPatch 类型添加 mirror 和 local_path_override 字段，确保前端类型与后端 PATCH 接口一致。'
+  A11:
+    source: brief.md
+    text: 'A11: SyncItemManagementView 的"添加同步项"按钮（Sprint 1 已添加）打开增强后的 AddSyncItemModal，可独立选择仓库和渡口创建同步项。'
+  A12:
+    source: brief.md
+    text: 'A12: FolderPickerModal 优先使用 window.showDirectoryPicker()（Chromium 环境），不支持时降级到改进后的 modal。调用方（DockFormModal、SettingsView、SetupWizard）适配新的 API。'
+  A13:
+    source: brief.md
+    text: 'A13: 后端新增 GET /api/fs/drives 端点，返回实际可用驱动器列表（盘符 + 可用空间），用于 FolderPickerModal 降级模式。'
+  A14:
+    source: brief.md
+    text: 'A14: FolderPickerModal 降级模式使用 GET /api/fs/drives 返回的实际驱动器列表替代硬编码 A-Z。'
+  A15:
+    source: brief.md
+    text: 'A15: system-browse API 在设置/向导场景（无 dock 上下文或 FolderPickerModal 用于 dock 路径选择时）允许浏览文件系统任意路径，不受已有 dock root 限制。'
+  A16:
+    source: brief.md
+    text: 'A16: SetupWizard 路径分隔符使用 navigator.userAgentData?.platform（fallback navigator.platform）确定而非硬编码 `\\`，Linux/macOS 使用 `/`。'
+  A17:
+    source: brief.md
+    text: 'A17: 侧边栏大屏 (lg+) 添加手动折叠/展开开关（ChevronLeft/Right 按钮），折叠状态对所有屏幕尺寸可用。'
+  A18:
+    source: brief.md
+    text: 'A18: 折叠状态持久化到 localStorage，页面刷新后恢复。'
+  A19:
+    source: brief.md
+    text: 'A19: 折叠后底部按钮统一为图标+Tooltip，但语言切换保留"中"/"EN"文字（不改为图标），避免丢失当前语言状态信息。'
+  A20:
+    source: brief.md
+    text: 'A20: 折叠时调度器 Switch 的 Tooltip 改为明确操作描述（如"启用/禁用调度器"），或用图标替代裸 Switch。'
+  A21:
+    source: brief.md
+    text: 'A21: 折叠时底部按钮布局优化，减少 64px 宽内的拥挤感。调度器 Switch 改为状态色圆点（绿色=启用、灰色=禁用），点击切换。'
+  A22:
+    source: brief.md
+    text: 'A22: TaskHistoryView 的 repo_name 单元格可点击，导航到 /repositories（或 /sync-items?repo_id=xxx）。'
+  A23:
+    source: brief.md
+    text: 'A23: TaskHistoryView 读取 URL filter 参数（如 ?filter=failed）初始化 statusFilter，使 Dashboard"查看失败"按钮正确筛选。'
+  A24:
+    source: brief.md
+    text: 'A24: RepositoryView 抽屉中 dock_names 可点击，导航到 /docks/:dockId。'
+  A25:
+    source: brief.md
+    text: 'A25: RepositoryView Tasks tab 的任务行可点击，展开详情或导航到 /tasks?task_id=xxx。'
+  A26:
+    source: brief.md
+    text: 'A26: StorageStatsView 添加"管理渡口"链接，导航到 /docks/:dockId。'
+  A27:
+    source: brief.md
+    text: 'A27: DockCenterView 返回按钮使用确定性链接到 /docks 而非 navigate(-1)，直接访问（书签）时不会退出应用。'
+  A28:
+    source: brief.md
+    text: 'A28: DockCenterView 添加"查看全部仓库"链接到 /repositories。'
+  A29:
+    source: brief.md
+    text: 'A29: Settings > Docks tab 移除 SortableDockList 和内联创建/编辑表单，仅保留渡口配置项（默认命名策略、默认代理、默认同步频率、路径重叠诊断）。'
+  A30:
+    source: brief.md
+    text: 'A30: DockListView 增强为渡口 CRUD 中心：列表 + 创建（DockFormModal）+ 删除 + 调度开关 + 拖拽排序（从 Settings 迁移）。'
+  A31:
+    source: brief.md
+    text: 'A31: DockCenterView 增强渡口属性编辑能力：在渡口详情页可编辑渡口名称、根路径、命名策略、分组名称（通过 DockFormModal 编辑模式或 inline 编辑）。'
+  A32:
+    source: brief.md
+    text: 'A32: 调度器开关统一位置：全局开关仅在侧边栏底部；按渡口开关仅在 /docks DockListView 列表行 Switch。移除 Settings > Docks 中的 SortableDockList 调度开关。全局开关关闭时，各渡口 Switch 禁用并显示 Tooltip 提示。'
+  A33:
+    source: brief.md
+    text: 'A33: Settings tab 命名"Docks"重命名为"渡口默认值"或类似配置导向名称，反映其仅保留配置的定位。'
+  A34:
+    source: brief.md
+    text: 'A34: DockEditPreviewModal（路径/命名预览）保留在 DockCenterView 或 DockFormModal 编辑流程中，不从系统中移除。'
+children:
+  - name: add-sync-item-modal
+    depends_on: []
+    covers: [A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11]
+  - name: folder-picker-modal
+    depends_on: []
+    covers: [A12, A13, A14, A15, A16]
+  - name: sidebar-collapse
+    depends_on: []
+    covers: [A17, A18, A19, A20, A21]
+  - name: cross-entity-nav
+    depends_on: []
+    covers: [A22, A23, A24, A25, A26, A27, A28]
+  - name: dock-mgmt-unification
+    depends_on: [sidebar-collapse, cross-entity-nav]
+    covers: [A29, A30, A31, A32, A33, A34]
