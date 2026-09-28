@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AddSyncItemModal 重构 Mockup</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Roboto', 'Segoe UI', sans-serif; background: rgba(0,0,0,0.5); display: flex; justify-content: center; align-items: flex-start; padding: 40px 20px; min-height: 100vh; }
+  .modal-overlay { background: #fff; border-radius: 8px; width: 100%; max-width: 640px; box-shadow: 0 4px 20px rgba(0,0,0,0.15); overflow: hidden; }
+  .modal-header { padding: 16px 24px; border-bottom: 1px solid #e0e0e0; display: flex; justify-content: space-between; align-items: center; }
+  .modal-title { font-size: 1.25rem; font-weight: 500; color: rgba(0,0,0,0.87); }
+  .modal-body { padding: 24px; max-height: 70vh; overflow-y: auto; }
+  .modal-footer { padding: 8px 24px; border-top: 1px solid #e0e0e0; display: flex; justify-content: flex-end; gap: 8px; }
+  .field-group { margin-bottom: 16px; }
+  .field-label { display: block; font-size: 0.875rem; color: rgba(0,0,0,0.6); margin-bottom: 4px; font-weight: 500; }
+  .field-hint { font-size: 0.75rem; color: rgba(0,0,0,0.45); margin-top: 2px; }
+  .text-field { width: 100%; padding: 10px 12px; border: 1px solid #ccc; border-radius: 4px; font-size: 0.875rem; outline: none; transition: border-color 0.2s; }
+  .text-field:focus { border-color: #1976d2; border-width: 2px; padding: 9px 11px; }
+  .select-field { width: 100%; padding: 10px 12px; border: 1px solid #ccc; border-radius: 4px; font-size: 0.875rem; background: #fff; cursor: pointer; appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='%23666'%3E%3Cpath d='M7 10l5 5 5-5z'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 8px center; }
+  .autocomplete-container { position: relative; }
+  .autocomplete-input { width: 100%; padding: 10px 12px; border: 1px solid #ccc; border-radius: 4px; font-size: 0.875rem; }
+  .autocomplete-dropdown { position: absolute; top: 100%; left: 0; right: 0; background: #fff; border: 1px solid #e0e0e0; border-radius: 4px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); max-height: 200px; overflow-y: auto; z-index: 10; }
+  .autocomplete-option { padding: 8px 12px; cursor: pointer; font-size: 0.875rem; }
+  .autocomplete-option:hover { background: #f5f5f5; }
+  .autocomplete-option .repo-name { font-weight: 500; }
+  .autocomplete-option .repo-path { font-size: 0.75rem; color: rgba(0,0,0,0.45); }
+  .checkbox-row { display: flex; align-items: center; gap: 8px; }
+  .checkbox { width: 18px; height: 18px; accent-color: #1976d2; }
+  .checkbox-label { font-size: 0.875rem; color: rgba(0,0,0,0.87); }
+  .chip-container { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; border: 1px solid #ccc; border-radius: 4px; min-height: 42px; align-items: center; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; background: #e3f2fd; color: #1565c0; border-radius: 16px; padding: 4px 8px; font-size: 0.8125rem; }
+  .chip-close { cursor: pointer; font-size: 16px; line-height: 1; opacity: 0.6; }
+  .chip-close:hover { opacity: 1; }
+  .chip-input { border: none; outline: none; flex: 1; min-width: 120px; font-size: 0.875rem; padding: 4px; }
+  .btn { padding: 6px 16px; border: none; border-radius: 4px; font-size: 0.875rem; cursor: pointer; font-weight: 500; text-transform: uppercase; letter-spacing: 0.5px; }
+  .btn-text { background: transparent; color: #1976d2; }
+  .btn-contained { background: #1976d2; color: #fff; }
+  .btn-outlined { background: transparent; color: #1976d2; border: 1px solid #1976d2; }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .field-row { display: flex; gap: 12px; }
+  .field-row > .field-group { flex: 1; }
+  .browse-btn { padding: 8px 12px; border: 1px solid #1976d2; background: transparent; color: #1976d2; border-radius: 4px; cursor: pointer; font-size: 0.875rem; white-space: nowrap; }
+  .section-divider { border-top: 1px solid #f0f0f0; margin: 16px 0; }
+  .section-title { font-size: 0.8125rem; font-weight: 600; color: rgba(0,0,0,0.6); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; }
+  .confirm-dialog-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.4); display: flex; justify-content: center; align-items: center; z-index: 100; }
+  .confirm-dialog { background: #fff; border-radius: 8px; width: 100%; max-width: 400px; box-shadow: 0 4px 20px rgba(0,0,0,0.15); overflow: hidden; }
+  .confirm-dialog-header { padding: 16px 24px; font-size: 1.125rem; font-weight: 500; }
+  .confirm-dialog-body { padding: 0 24px 16px; font-size: 0.875rem; color: rgba(0,0,0,0.7); }
+  .confirm-dialog-footer { padding: 8px 24px; display: flex; justify-content: flex-end; gap: 8px; }
+  .annotation { background: #fff3e0; border-left: 4px solid #ff9800; padding: 8px 12px; margin: 8px 0; font-size: 0.8125rem; color: #e65100; border-radius: 0 4px 4px 0; }
+  .annotation-blue { background: #e3f2fd; border-left: 4px solid #2196f3; padding: 8px 12px; margin: 8px 0; font-size: 0.8125rem; color: #1565c0; border-radius: 0 4px 4px 0; }
+  .annotation-green { background: #e8f5e9; border-left: 4px solid #4caf50; padding: 8px 12px; margin: 8px 0; font-size: 0.8125rem; color: #2e7d32; border-radius: 0 4px 4px 0; }
+  .type-specific { background: #fafafa; border: 1px solid #f0f0f0; border-radius: 4px; padding: 12px; margin: 8px 0; }
+  .label-badge { display: inline-block; background: #e0e0e0; color: #424242; border-radius: 10px; padding: 2px 8px; font-size: 0.6875rem; font-weight: 600; margin-left: 4px; }
+  .label-badge.new { background: #4caf50; color: #fff; }
+  .label-badge.changed { background: #ff9800; color: #fff; }
+</style>
+</head>
+<body>
+<div class="modal-overlay">
+  <div class="modal-header">
+    <div class="modal-title">添加同步项 / Add Sync Item</div>
+  </div>
+  <div class="modal-body">
+
+    <!-- A1: 仓库 Autocomplete 选择器 (NEW) -->
+    <div class="field-group">
+      <label class="field-label">仓库 / Repository <span class="label-badge new">NEW</span></label>
+      <div class="autocomplete-container">
+        <input class="autocomplete-input" placeholder="搜索或选择仓库..." value="facebook/react">
+        <div class="autocomplete-dropdown">
+          <div class="autocomplete-option">
+            <div class="repo-name">facebook/react</div>
+            <div class="repo-path">https://github.com/facebook/react</div>
+          </div>
+          <div class="autocomplete-option">
+            <div class="repo-name">vuejs/core</div>
+            <div class="repo-path">https://github.com/vuejs/core</div>
+          </div>
+        </div>
+      </div>
+      <div class="field-hint">从仓库抽屉打开时预选当前仓库，从 /sync-items 打开时需手动选择</div>
+    </div>
+    <div class="annotation-green">
+      ✅ A1 评估：合理。Autocomplete 模式已在 branch 选择器中使用（line 276），模式成熟。repositories 列表通过 ConfigContext 可获取。从仓库抽屉打开时预选，从 /sync-items 打开时空白，交互直觉。
+    </div>
+
+    <div class="field-row">
+      <!-- A2: 渡口选择器 (始终显示) -->
+      <div class="field-group">
+        <label class="field-label">渡口 / Dock <span class="label-badge changed">CHANGED</span></label>
+        <select class="select-field">
+          <option>Default (C:\RepoMirror\default)</option>
+          <option>Secondary (D:\RepoMirror\secondary)</option>
+        </select>
+        <div class="field-hint">预选 defaultDockId，可修改</div>
+      </div>
+
+      <!-- Item Type -->
+      <div class="field-group">
+        <label class="field-label">类型 / Type</label>
+        <select class="select-field">
+          <option>Source (源码)</option>
+          <option>Release (发布)</option>
+        </select>
+        <div class="field-hint">编辑模式下修改将弹出确认对话框</div>
+      </div>
+    </div>
+    <div class="annotation-green">
+      ✅ A2 评估：合理。当前 showDockSelector = !isEdit 在编辑模式隐藏渡口选择器，不合理 — 编辑模式可能需要迁移到其他渡口。始终显示更直觉。
+    </div>
+
+    <!-- Source 类型专属字段 -->
+    <div class="type-specific">
+      <div class="section-title">Source 类型字段</div>
+
+      <!-- Branch -->
+      <div class="field-group">
+        <label class="field-label">分支 / Branch</label>
+        <input class="text-field" value="main">
+      </div>
+
+      <!-- Subdirectory -->
+      <div class="field-group">
+        <label class="field-label">子目录 / Subdirectory</label>
+        <input class="text-field" placeholder="src/" value="">
+      </div>
+
+      <!-- A5: exclude_patterns (chip 输入) -->
+      <div class="field-group">
+        <label class="field-label">排除模式 / Exclude Patterns <span class="label-badge new">NEW</span></label>
+        <div class="chip-container">
+          <span class="chip">*.log <span class="chip-close">×</span></span>
+          <span class="chip">node_modules/ <span class="chip-close">×</span></span>
+          <span class="chip">.git/ <span class="chip-close">×</span></span>
+          <input class="chip-input" placeholder="输入模式后回车...">
+        </div>
+        <div class="field-hint">仅 source 类型显示。chip 输入适合短模式</div>
+      </div>
+
+      <!-- A6: mirror 复选框 -->
+      <div class="field-group">
+        <div class="checkbox-row">
+          <input type="checkbox" class="checkbox" id="mirror">
+          <label for="mirror" class="checkbox-label">镜像模式 (bare clone) / Mirror Mode</label>
+        </div>
+        <div class="field-hint">使用 bare clone 方式同步，对应 SyncItem.mirror 字段</div>
+      </div>
+    </div>
+
+    <div class="annotation">
+      ⚠️ A5 评估：需调整。exclude_patterns 在 source 类型用 chip 输入合理，但 release 类型的 exclude_patterns 当前用多行文本（line 390-392）。建议统一交互模式：source 用 chip（短模式），release 保持多行文本（正则表达式较长）。spec 应明确两种类型的差异。
+    </div>
+    <div class="annotation-green">
+      ✅ A6 评估：合理。mirror 复选框放在 source 类型专属字段区域内，紧邻 exclude_patterns，逻辑分组清晰。
+    </div>
+
+    <div class="section-divider"></div>
+
+    <!-- 通用字段区 -->
+    <div class="section-title">通用配置</div>
+
+    <!-- A4: proxy 字段 -->
+    <div class="field-group">
+      <label class="field-label">代理服务器 / Proxy <span class="label-badge new">NEW</span></label>
+      <input class="text-field" placeholder="http://127.0.0.1:7890" value="http://127.0.0.1:7890">
+      <div class="field-hint">预填渡口 default_proxy 值，为空表示不使用代理</div>
+    </div>
+
+    <!-- A7: local_path_override -->
+    <div class="field-group">
+      <label class="field-label">自定义本地路径 / Local Path Override <span class="label-badge new">NEW</span></label>
+      <div style="display: flex; gap: 8px;">
+        <input class="text-field" placeholder="留空使用命名策略生成的路径" style="flex: 1;">
+        <button class="browse-btn">浏览...</button>
+      </div>
+      <div class="field-hint">覆盖渡口命名策略生成的路径</div>
+    </div>
+
+    <!-- A8: 同步频率预设下拉 -->
+    <div class="field-group">
+      <label class="field-label">同步频率 / Sync Frequency <span class="label-badge changed">CHANGED</span></label>
+      <select class="select-field">
+        <option>每小时 (0 * * * *)</option>
+        <option selected>每6小时 (0 */6 * * *)</option>
+        <option>每天 (0 0 * * *)</option>
+        <option>每周 (0 0 * * 0)</option>
+        <option>自定义 cron...</option>
+      </select>
+      <!-- 选择"自定义 cron"时显示 -->
+      <input class="text-field" style="margin-top: 8px;" placeholder="输入 cron 表达式..." value="">
+      <div class="field-hint">选择"自定义 cron"时显示输入框</div>
+    </div>
+
+    <!-- A9: 优先级 0-3 -->
+    <div class="field-group">
+      <label class="field-label">优先级 / Priority</label>
+      <select class="select-field">
+        <option value="0">Normal (0)</option>
+        <option value="1" selected>High (1)</option>
+        <option value="2">Medium (2)</option>
+        <option value="3">Low (3)</option>
+      </select>
+      <div class="field-hint">AddSyncItemModal 已使用 0-3 刻度，BatchEditPropertiesModal 需从 1-5 迁移</div>
+    </div>
+
+    <div class="annotation-green">
+      ✅ A8 评估：合理。预设下拉 + 自定义 cron 选项交互直觉。但需注意 BatchEditPropertiesModal 当前使用字符串 key（'every-hour' 等），spec 要求统一为 cron 表达式。迁移时需处理已有数据的兼容性。
+    </div>
+    <div class="annotation-green">
+      ✅ A9 评估：合理。AddSyncItemModal 已使用 0-3（line 425-430），映射关系清晰。BatchEditPropertiesModal 从 P1-P5 迁移到 0-3，P3/P4 合并为 Medium(2) 可能导致已有数据语义变化，但影响可接受。
+    </div>
+
+    <div class="annotation-blue">
+      ℹ️ A10 评估：技术可行。ItemPatch（domain.ts line 26-35）需添加 mirror?: boolean 和 local_path_override?: string | null。SyncItem 已有这两个字段（line 119, 122）。后端 PATCH 接口需验证是否已支持这两个字段。
+    </div>
+
+    <div class="annotation">
+      ⚠️ 两步创建流程风险评估：createSyncItem 成功后 updateSyncItem 失败会导致同步项以部分配置创建。建议：
+      1. 错误 toast 明确提示"同步项已创建但配置更新失败"
+      2. 提供"重试配置更新"操作
+      3. 或考虑扩展 createSyncItem API 一次性接受所有字段（但 spec D4 明确不修改 createSyncItem 签名）
+    </div>
+
+  </div>
+  <div class="modal-footer">
+    <button class="btn btn-text">取消</button>
+    <button class="btn btn-contained" disabled>添加</button>
+  </div>
+</div>
+
+<!-- A3: Item Type 修改确认对话框 -->
+<div style="margin-top: 40px; width: 100%; max-width: 640px;">
+  <h3 style="margin-bottom: 16px; color: #333;">A3: Item Type 修改确认对话框（编辑模式）</h3>
+  <div class="confirm-dialog-overlay" style="position: relative; background: transparent; display: block;">
+    <div class="confirm-dialog" style="margin: 0 auto;">
+      <div class="confirm-dialog-header">确认修改类型</div>
+      <div class="confirm-dialog-body">
+        修改类型将从 source 切换到 release，当前类型相关配置（exclude_patterns、mirror 等）将被清空。确定要继续吗？
+      </div>
+      <div class="confirm-dialog-footer">
+        <button class="btn btn-text">取消（恢复原值）</button>
+        <button class="btn btn-contained">确认修改</button>
+      </div>
+    </div>
+  </div>
+  <div class="annotation-green">
+    ✅ A3 评估：合理。确认对话框模式已在 previewResult 中使用（line 441-494），模式成熟。提示文案明确说明了将丢失的配置项。
+  </div>
+</div>
+</body>
+</html>

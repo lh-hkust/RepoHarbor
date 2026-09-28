@@ -1,0 +1,1015 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Change 9 渡口管理架构统一 — 交互 Mockup</title>
+<style>
+  /* === MUI-like Material Design CSS === */
+  :root {
+    --md-primary: #1976d2;
+    --md-primary-dark: #115293;
+    --md-primary-light: #4791db;
+    --md-secondary: #dc004e;
+    --md-bg: #f5f5f5;
+    --md-surface: #ffffff;
+    --md-text-primary: rgba(0,0,0,0.87);
+    --md-text-secondary: rgba(0,0,0,0.6);
+    --md-text-disabled: rgba(0,0,0,0.38);
+    --md-divider: rgba(0,0,0,0.12);
+    --md-error: #d32f2f;
+    --md-warning: #ed6c02;
+    --md-success: #2e7d32;
+    --md-action-hover: rgba(0,0,0,0.04);
+    --md-shadow-1: 0 2px 4px -1px rgba(0,0,0,0.2), 0 4px 5px 0 rgba(0,0,0,0.14), 0 1px 10px 0 rgba(0,0,0,0.12);
+    --md-shadow-2: 0 3px 5px -1px rgba(0,0,0,0.2), 0 6px 10px 0 rgba(0,0,0,0.14), 0 1px 18px 0 rgba(0,0,0,0.12);
+    --md-radius: 4px;
+    --md-radius-lg: 8px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Roboto', 'Segoe UI', 'Microsoft YaHei', sans-serif;
+    background: var(--md-bg);
+    color: var(--md-text-primary);
+    line-height: 1.5;
+    padding: 24px;
+  }
+
+  .mockup-section {
+    background: var(--md-surface);
+    border-radius: var(--md-radius-lg);
+    box-shadow: var(--md-shadow-1);
+    margin-bottom: 32px;
+    overflow: hidden;
+  }
+
+  .mockup-header {
+    background: var(--md-primary);
+    color: white;
+    padding: 12px 20px;
+    font-size: 14px;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .mockup-header .badge {
+    background: rgba(255,255,255,0.2);
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 11px;
+  }
+
+  .mockup-body { padding: 20px; }
+
+  .annotation {
+    background: #e3f2fd;
+    border-left: 4px solid var(--md-primary);
+    padding: 8px 12px;
+    margin: 8px 0;
+    font-size: 13px;
+    color: var(--md-text-primary);
+    border-radius: 0 var(--md-radius) var(--md-radius) 0;
+  }
+
+  .annotation.warn {
+    background: #fff3e0;
+    border-left-color: var(--md-warning);
+  }
+
+  .annotation.error {
+    background: #ffebee;
+    border-left-color: var(--md-error);
+  }
+
+  /* === MUI Card === */
+  .card {
+    background: var(--md-surface);
+    border-radius: var(--md-radius-lg);
+    box-shadow: var(--md-shadow-1);
+    overflow: hidden;
+    transition: box-shadow 0.2s;
+  }
+  .card:hover { box-shadow: var(--md-shadow-2); }
+  .card-content { padding: 16px; }
+  .card-actions { padding: 8px 16px; display: flex; justify-content: flex-end; gap: 4px; }
+
+  /* === MUI Button === */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 16px;
+    border: none;
+    border-radius: var(--md-radius);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    transition: background 0.2s, box-shadow 0.2s;
+  }
+  .btn-contained { background: var(--md-primary); color: white; }
+  .btn-contained:hover { background: var(--md-primary-dark); box-shadow: var(--md-shadow-1); }
+  .btn-outlined { background: transparent; color: var(--md-primary); border: 1px solid var(--md-primary); }
+  .btn-outlined:hover { background: var(--md-action-hover); }
+  .btn-text { background: transparent; color: var(--md-primary); }
+  .btn-text:hover { background: var(--md-action-hover); }
+  .btn-error { background: var(--md-error); color: white; }
+  .btn-error:hover { background: #b71c1c; }
+  .btn-sm { padding: 4px 10px; font-size: 12px; }
+  .btn-icon {
+    padding: 6px;
+    border-radius: 50%;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    color: var(--md-text-secondary);
+    font-size: 18px;
+  }
+  .btn-icon:hover { background: var(--md-action-hover); }
+
+  /* === MUI Switch === */
+  .switch {
+    position: relative;
+    width: 36px;
+    height: 20px;
+    border-radius: 10px;
+    background: var(--md-text-disabled);
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+  .switch.on { background: var(--md-primary); }
+  .switch::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: white;
+    transition: transform 0.2s;
+    box-shadow: 0 2px 1px rgba(0,0,0,0.2);
+  }
+  .switch.on::after { transform: translateX(16px); }
+
+  /* === MUI Chip === */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 10px;
+    border-radius: 16px;
+    font-size: 12px;
+    background: var(--md-action-hover);
+    color: var(--md-text-primary);
+  }
+  .chip.success { background: #e8f5e9; color: var(--md-success); }
+  .chip.warning { background: #fff3e0; color: var(--md-warning); }
+  .chip.outlined { background: transparent; border: 1px solid var(--md-divider); }
+
+  /* === Layout === */
+  .toolbar {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+  }
+
+  .input {
+    padding: 8px 12px;
+    border: 1px solid var(--md-divider);
+    border-radius: var(--md-radius);
+    font-size: 14px;
+    background: var(--md-surface);
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .input:focus { border-color: var(--md-primary); border-width: 2px; }
+  .input-sm { padding: 4px 8px; font-size: 13px; }
+  .input::before { content: '\1F50D'; margin-right: 6px; opacity: 0.4; }
+
+  .select {
+    padding: 8px 28px 8px 12px;
+    border: 1px solid var(--md-divider);
+    border-radius: var(--md-radius);
+    font-size: 14px;
+    background: var(--md-surface) url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="%23666"><path d="M7 10l5 5 5-5z"/></svg>') no-repeat right 8px center;
+    appearance: none;
+    cursor: pointer;
+    outline: none;
+  }
+
+  /* === Grid === */
+  .grid { display: grid; gap: 16px; }
+  .grid-3 { grid-template-columns: repeat(3, 1fr); }
+  .grid-2 { grid-template-columns: repeat(2, 1fr); }
+  @media (max-width: 900px) { .grid-3, .grid-2 { grid-template-columns: 1fr; } }
+
+  /* === Drag Handle === */
+  .drag-handle {
+    cursor: grab;
+    color: var(--md-text-disabled);
+    font-size: 20px;
+    padding: 4px;
+    user-select: none;
+  }
+  .drag-handle:active { cursor: grabbing; }
+
+  .dock-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    border: 1px solid var(--md-divider);
+    border-radius: var(--md-radius);
+    margin-bottom: 8px;
+    background: var(--md-surface);
+    transition: box-shadow 0.2s, border-color 0.2s;
+  }
+  .dock-row:hover { box-shadow: var(--md-shadow-1); border-color: var(--md-primary-light); }
+  .dock-row.dragging { opacity: 0.5; border-style: dashed; }
+
+  .dock-info { flex: 1; }
+  .dock-name { font-weight: 500; font-size: 15px; }
+  .dock-path { font-size: 13px; color: var(--md-text-secondary); font-family: monospace; }
+  .dock-meta { font-size: 12px; color: var(--md-text-disabled); }
+
+  .dock-actions { display: flex; gap: 4px; align-items: center; }
+
+  .status-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    display: inline-block;
+  }
+  .status-dot.green { background: var(--md-success); }
+  .status-dot.gray { background: var(--md-text-disabled); }
+
+  /* === Tabs === */
+  .tabs {
+    display: flex;
+    gap: 0;
+    border-bottom: 2px solid var(--md-divider);
+    margin-bottom: 16px;
+  }
+  .tab {
+    padding: 10px 20px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--md-text-secondary);
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -2px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    transition: color 0.2s, border-color 0.2s;
+  }
+  .tab:hover { color: var(--md-text-primary); }
+  .tab.active { color: var(--md-primary); border-bottom-color: var(--md-primary); }
+
+  /* === Dialog === */
+  .dialog-overlay {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0,0,0,0.5);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+    margin: -24px;
+    margin-top: 0;
+  }
+  .dialog {
+    background: var(--md-surface);
+    border-radius: var(--md-radius-lg);
+    box-shadow: var(--md-shadow-2);
+    width: 90%;
+    max-width: 400px;
+    overflow: hidden;
+  }
+  .dialog-title { padding: 16px 20px; font-size: 16px; font-weight: 500; }
+  .dialog-content { padding: 8px 20px 16px; }
+  .dialog-actions { padding: 8px 20px 16px; display: flex; justify-content: flex-end; gap: 8px; }
+
+  /* === Form === */
+  .form-field { margin-bottom: 16px; }
+  .form-label { font-size: 13px; color: var(--md-text-secondary); margin-bottom: 4px; display: block; }
+  .form-hint { font-size: 12px; color: var(--md-text-disabled); margin-top: 2px; }
+
+  /* === Breadcrumbs === */
+  .breadcrumbs { display: flex; align-items: center; gap: 4px; font-size: 13px; color: var(--md-text-secondary); margin-bottom: 8px; }
+  .breadcrumbs a { color: var(--md-primary); text-decoration: none; }
+  .breadcrumbs a:hover { text-decoration: underline; }
+  .breadcrumbs .sep { color: var(--md-text-disabled); }
+
+  /* === Page Header === */
+  .page-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+  .page-title { font-size: 22px; font-weight: 500; }
+  .page-subtitle { font-size: 14px; color: var(--md-text-secondary); }
+  .page-actions { display: flex; gap: 8px; align-items: center; }
+
+  /* === Empty State === */
+  .empty-state { text-align: center; padding: 40px 20px; }
+  .empty-state .icon { font-size: 48px; color: var(--md-text-disabled); margin-bottom: 12px; }
+  .empty-state .title { font-size: 18px; margin-bottom: 8px; }
+  .empty-state .desc { font-size: 14px; color: var(--md-text-secondary); margin-bottom: 16px; }
+
+  /* === Divider === */
+  .divider { height: 1px; background: var(--md-divider); margin: 16px 0; }
+
+  /* === Alert === */
+  .alert {
+    padding: 8px 12px;
+    border-radius: var(--md-radius);
+    font-size: 13px;
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .alert.info { background: #e3f2fd; color: #0d47a1; }
+  .alert.warning { background: #fff3e0; color: #e65100; }
+  .alert.error { background: #ffebee; color: #b71c1c; }
+
+  /* === Tooltip mock === */
+  .tooltip-mock {
+    position: relative;
+  }
+  .tooltip-mock:hover::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    bottom: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0,0,0,0.87);
+    color: white;
+    padding: 4px 8px;
+    border-radius: var(--md-radius);
+    font-size: 11px;
+    white-space: nowrap;
+    margin-bottom: 4px;
+    z-index: 100;
+  }
+
+  .label-tag {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: var(--md-radius);
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .label-new { background: #e8f5e9; color: var(--md-success); }
+  .label-moved { background: #e3f2fd; color: var(--md-primary); }
+  .label-removed { background: #ffebee; color: var(--md-error); }
+  .label-kept { background: var(--md-action-hover); color: var(--md-text-secondary); }
+
+  .config-item {
+    padding: 12px;
+    border: 1px solid var(--md-divider);
+    border-radius: var(--md-radius);
+    margin-bottom: 12px;
+  }
+  .config-item .label { font-size: 13px; color: var(--md-text-secondary); margin-bottom: 6px; }
+</style>
+</head>
+<body>
+
+<h1 style="font-size: 24px; margin-bottom: 24px;">Change 9: 渡口管理架构统一 — 交互 Mockup</h1>
+
+<!-- ============================================================ -->
+<!-- Section 1: DockListView 增强后的完整 CRUD 界面 -->
+<!-- ============================================================ -->
+<div class="mockup-section">
+  <div class="mockup-header">
+    1. DockListView 增强 — 渡口 CRUD 中心 (A30)
+    <span class="badge">/docks</span>
+  </div>
+  <div class="mockup-body">
+
+    <div class="annotation">
+      <strong>设计决策：</strong>从 Settings > Docks 迁移 SortableDockList 的拖拽排序逻辑到 DockListView。
+      DockListView 当前已有创建（DockFormModal）、删除（确认对话框）、调度开关（IconButton 触发）。
+      <strong>需新增：</strong>拖拽手柄（DragIndicator）、行内 Switch 替代 IconButton 调度开关、删除确认增强（提示同步项数量）。
+    </div>
+
+    <div class="annotation warn">
+      <strong>需调整：</strong>当前 DockListView 的调度开关用 IconButton + SyncOutlined 图标，spec 要求改为 Switch 组件。
+      同时当前 DockListView 是卡片网格布局（Grid），而 SortableDockList 是垂直列表布局。迁移时需从 Grid 切换为垂直列表，或保持 Grid 但在卡片内添加拖拽手柄。
+      <strong>建议保持垂直列表</strong>，因为拖拽排序在垂直列表中更直觉。
+    </div>
+
+    <!-- Toolbar -->
+    <div class="toolbar">
+      <input class="input" style="flex: 1; min-width: 200px;" placeholder="搜索渡口..." />
+      <select class="select">
+        <option>名称</option>
+        <option>存储大小</option>
+        <option>调度状态</option>
+      </select>
+      <button class="btn btn-outlined btn-sm">↑↓</button>
+      <button class="btn btn-contained btn-sm">＋ 添加渡口</button>
+    </div>
+
+    <!-- Dock List (Vertical, with drag handles) -->
+    <div style="max-width: 800px;">
+
+      <!-- Dock Row 1 -->
+      <div class="dock-row" id="dock-row-1">
+        <span class="drag-handle" title="拖拽排序">⠿</span>
+        <span class="status-dot green" title="调度已启用"></span>
+        <div class="dock-info">
+          <div class="dock-name">GitHub 镜像站</div>
+          <div class="dock-path">D:\repos\github-mirror</div>
+          <div class="dock-meta">{owner}/{repo}/{type} · 3.2 GB · 42 个仓库</div>
+        </div>
+        <div class="dock-actions">
+          <div class="switch on tooltip-mock" data-tooltip="调度器已启用"></div>
+          <button class="btn-icon tooltip-mock" data-tooltip="编辑渡口" onclick="window.location.href='#dock-center'">✏️</button>
+          <button class="btn-icon tooltip-mock" data-tooltip="删除渡口">🗑️</button>
+        </div>
+      </div>
+
+      <!-- Dock Row 2 (Dragging state) -->
+      <div class="dock-row dragging" id="dock-row-2">
+        <span class="drag-handle" title="拖拽排序">⠿</span>
+        <span class="status-dot gray" title="调度已禁用"></span>
+        <div class="dock-info">
+          <div class="dock-name">GitLab 备份</div>
+          <div class="dock-path">/mnt/backup/gitlab</div>
+          <div class="dock-meta">{owner}/{repo}/{type} · 12.8 GB · 128 个仓库</div>
+        </div>
+        <div class="dock-actions">
+          <div class="switch tooltip-mock" data-tooltip="调度器已禁用"></div>
+          <button class="btn-icon tooltip-mock" data-tooltip="编辑渡口">✏️</button>
+          <button class="btn-icon tooltip-mock" data-tooltip="删除渡口">🗑️</button>
+        </div>
+      </div>
+
+      <!-- Dock Row 3 -->
+      <div class="dock-row" id="dock-row-3">
+        <span class="drag-handle" title="拖拽排序">⠿</span>
+        <span class="status-dot green" title="调度已启用"></span>
+        <div class="dock-info">
+          <div class="dock-name">Release 归档</div>
+          <div class="dock-path">D:\archive\releases</div>
+          <div class="dock-meta">{owner}/{repo}/releases · 8.5 GB · 56 个仓库</div>
+        </div>
+        <div class="dock-actions">
+          <div class="switch on tooltip-mock" data-tooltip="调度器已启用"></div>
+          <button class="btn-icon tooltip-mock" data-tooltip="编辑渡口">✏️</button>
+          <button class="btn-icon tooltip-mock" data-tooltip="删除渡口">🗑️</button>
+        </div>
+      </div>
+
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="annotation">
+      <strong>删除确认对话框增强：</strong>当前删除确认只显示通用消息。建议增强为显示该渡口下的同步项数量和仓库数量，帮助用户评估删除影响。
+    </div>
+
+    <!-- Delete Confirm Dialog Mockup -->
+    <div style="position: relative; max-width: 400px; margin: 0 auto;">
+      <div class="card" style="box-shadow: var(--md-shadow-2);">
+        <div style="padding: 16px 20px; border-bottom: 1px solid var(--md-divider); font-weight: 500;">
+          删除渡口
+        </div>
+        <div style="padding: 16px 20px;">
+          <div class="alert warning">
+            ⚠️ 确定要删除渡口「GitLab 备份」吗？
+          </div>
+          <div style="font-size: 13px; color: var(--md-text-secondary); margin-top: 8px;">
+            该渡口下有 <strong>128 个仓库</strong> 和 <strong>156 个同步项</strong>。<br>
+            删除后，同步项配置将被移除。本地文件可选择保留或一并删除。
+          </div>
+          <div style="margin-top: 12px;">
+            <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer;">
+              <input type="checkbox" /> 同时删除本地文件（不可恢复）
+            </label>
+          </div>
+        </div>
+        <div style="padding: 8px 20px 16px; display: flex; justify-content: flex-end; gap: 8px;">
+          <button class="btn btn-outlined btn-sm">取消</button>
+          <button class="btn btn-error btn-sm">删除</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- Section 2: Settings > Docks 精简后布局 -->
+<!-- ============================================================ -->
+<div class="mockup-section">
+  <div class="mockup-header">
+    2. Settings > 渡口默认值 — 精简后布局 (A29, A33)
+    <span class="badge">/settings/dock-defaults</span>
+  </div>
+  <div class="mockup-body">
+
+    <div class="annotation">
+      <strong>设计决策：</strong>移除 SortableDockList 和内联创建/编辑表单，仅保留配置项。
+      Tab 重命名为「渡口默认值」(Dock Defaults)，反映其仅保留配置的定位。
+    </div>
+
+    <div class="annotation warn">
+      <strong>需调整：</strong>精简后仅剩 4 个配置项，页面可能显得空旷。建议在顶部添加引导提示，引导用户到 /docks 管理渡口。
+      同时保留路径重叠诊断（因为它需要在多个渡口之间比较，适合放在 Settings）。
+    </div>
+
+    <!-- Tabs -->
+    <div class="tabs">
+      <div class="tab">⚙️ 常规</div>
+      <div class="tab active">📁 渡口默认值</div>
+      <div class="tab">🔄 同步</div>
+      <div class="tab">🔧 高级</div>
+    </div>
+
+    <!-- Guidance Alert -->
+    <div class="alert info">
+      💡 渡口的创建、编辑、删除和排序已迁移到<a href="#dock-list" style="color: var(--md-primary);">渡口管理页面</a>。此处仅保留新建渡口时的默认配置。
+    </div>
+
+    <!-- Config Items -->
+    <div style="max-width: 600px;">
+
+      <div class="config-item">
+        <div class="label">默认命名策略 <span class="label-tag label-kept">保留</span></div>
+        <input class="input" style="width: 100%;" value="{owner}/{repo}/{type}" />
+        <div class="form-hint">新建渡口时使用的默认命名策略模板</div>
+      </div>
+
+      <div class="config-item">
+        <div class="label">默认代理 <span class="label-tag label-kept">保留</span></div>
+        <input class="input" style="width: 100%;" placeholder="http://127.0.0.1:7890" />
+        <div class="form-hint">新建渡口时使用的默认代理地址</div>
+      </div>
+
+      <div class="config-item">
+        <div class="label">默认同步频率 <span class="label-tag label-kept">保留</span></div>
+        <select class="select" style="width: 100%;">
+          <option>每小时</option>
+          <option>每 6 小时</option>
+          <option>每天</option>
+          <option>每周</option>
+          <option>自定义 cron</option>
+        </select>
+        <div class="form-hint">新建渡口时同步项的默认同步频率</div>
+      </div>
+
+      <div class="config-item">
+        <div class="label">路径重叠诊断 <span class="label-tag label-kept">保留</span></div>
+        <div class="alert warning" style="margin-top: 8px;">
+          ⚠️ 检测到路径重叠：渡口「GitHub 镜像站」的路径是渡口「Release 归档」的父目录
+        </div>
+        <div class="form-hint">检测多个渡口根路径之间的包含关系，防止文件冲突</div>
+      </div>
+
+      <div style="display: flex; gap: 8px; margin-top: 16px;">
+        <button class="btn btn-contained">保存</button>
+      </div>
+
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="annotation error">
+      <strong>问题：</strong>Spec 中提到「全局调度器开关在 Settings > Advanced 或侧边栏」。
+      当前 Settings > Advanced 已有全局调度器 Switch（SettingsView.tsx:1557-1571）。
+      Spec 中说 Settings > Docks tab 中不再有全局调度器开关 — 但当前 Settings > Docks tab 中的调度开关是 SortableDockList 里的<strong>按渡口</strong>开关，不是全局开关。
+      <strong>结论：</strong>移除 SortableDockList 后，按渡口开关自然消失，全局开关不受影响。Spec 描述准确。
+    </div>
+
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- Section 3: DockCenterView 编辑能力增强 -->
+<!-- ============================================================ -->
+<div class="mockup-section" id="dock-center">
+  <div class="mockup-header">
+    3. DockCenterView — 渡口属性编辑增强 (A31, A34)
+    <span class="badge">/docks/:dockId</span>
+  </div>
+  <div class="mockup-body">
+
+    <div class="annotation">
+      <strong>设计决策：</strong>在 DockCenterView 页面顶部操作栏添加「编辑渡口」按钮，点击打开 DockFormModal 编辑模式。
+      DockFormModal 当前只有创建模式（DockFormModal.tsx），<strong>需要扩展为支持编辑模式</strong>：
+      接受可选的 editDock prop，预填渡口信息，修改后调用 updateDock API。
+    </div>
+
+    <div class="annotation warn">
+      <strong>交互选择：</strong>使用 DockFormModal 编辑模式（Modal 弹窗）而非 inline 编辑。
+      理由：(1) 与创建流程一致，用户认知成本低；(2) DockCenterView 页面已经很复杂（仓库列表 + 同步项列表 + 批量操作），inline 编辑会增加页面复杂度；
+      (3) DockEditPreviewModal 已在 SettingsView 的编辑流程中使用，迁移到 DockFormModal 编辑模式后可复用。
+    </div>
+
+    <!-- Breadcrumbs -->
+    <div class="breadcrumbs">
+      <a href="#dock-list">渡口列表</a>
+      <span class="sep">/</span>
+      <a href="#">备份组</a>
+      <span class="sep">/</span>
+      <span>GitHub 镜像站</span>
+    </div>
+
+    <!-- Page Header with Edit Button -->
+    <div class="page-header">
+      <div>
+        <div class="page-title">GitHub 镜像站</div>
+        <div class="page-subtitle">D:\repos\github-mirror</div>
+      </div>
+      <div class="page-actions">
+        <button class="btn btn-outlined btn-sm">← 返回</button>
+        <button class="btn btn-outlined btn-sm">🔄 刷新</button>
+        <button class="btn btn-outlined btn-sm">⏹ 停止全部</button>
+        <button class="btn btn-outlined btn-sm">＋ 批量添加仓库</button>
+        <button class="btn btn-contained btn-sm">✏️ 编辑渡口</button>
+        <button class="btn btn-contained btn-sm">＋ 添加同步项</button>
+      </div>
+    </div>
+
+    <!-- Chips showing dock info -->
+    <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px;">
+      <span class="chip">命名策略: {owner}/{repo}/{type}</span>
+      <span class="chip">存储大小: 3.2 GB</span>
+      <span class="chip">仓库数: 42</span>
+      <span class="chip">同步项: 56</span>
+      <span class="chip success">调度器: 运行中</span>
+    </div>
+
+    <div class="annotation">
+      <strong>A34 DockEditPreviewModal 保留：</strong>当用户在 DockFormModal 编辑模式中修改了根路径或命名策略时，
+      调用 dockEditPreview API 获取预览，弹出 DockEditPreviewModal 展示受影响的文件列表和迁移选项。
+      当前 SettingsView 中已有此流程（SettingsView.tsx:873-914），需迁移到 DockFormModal 编辑模式中。
+    </div>
+
+    <!-- Edit Dock Button Detail -->
+    <div class="divider"></div>
+
+    <div class="annotation">
+      <strong>编辑按钮位置：</strong>放在页面顶部操作栏（PageHeader actions 区域），与「添加同步项」按钮并列。
+      这符合用户预期 — 页面顶部是全局操作区，底部是内容区。
+    </div>
+
+    <!-- DockFormModal Edit Mode Mockup -->
+    <div style="max-width: 500px; margin: 16px auto;">
+      <div class="card" style="box-shadow: var(--md-shadow-2);">
+        <div style="padding: 16px 20px; border-bottom: 1px solid var(--md-divider); font-weight: 500; display: flex; justify-content: space-between; align-items: center;">
+          编辑渡口
+          <button class="btn-icon" style="font-size: 14px;">✕</button>
+        </div>
+        <div style="padding: 20px;">
+          <div class="grid grid-2">
+            <div class="form-field">
+              <div class="form-label">渡口名称</div>
+              <input class="input" style="width: 100%;" value="GitHub 镜像站" />
+            </div>
+            <div class="form-field">
+              <div class="form-label">根路径</div>
+              <div style="display: flex; gap: 8px;">
+                <input class="input" style="flex: 1;" value="D:\repos\github-mirror" />
+                <button class="btn btn-outlined btn-sm">📁 浏览</button>
+              </div>
+              <div style="font-size: 12px; color: var(--md-success); margin-top: 2px;">✓ 路径可访问</div>
+            </div>
+            <div class="form-field">
+              <div class="form-label">命名策略</div>
+              <input class="input" style="width: 100%;" value="{owner}/{repo}/{type}" />
+              <div class="form-hint">预览: github-mirror/owner/repo/source</div>
+            </div>
+            <div class="form-field">
+              <div class="form-label">分组名称</div>
+              <input class="input" style="width: 100%;" value="备份组" />
+            </div>
+          </div>
+        </div>
+        <div style="padding: 8px 20px 16px; display: flex; justify-content: flex-end; gap: 8px;">
+          <button class="btn btn-outlined btn-sm">取消</button>
+          <button class="btn btn-contained btn-sm">预览变更</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="annotation warn">
+      <strong>注意：</strong>编辑模式下，当根路径或命名策略发生变化时，按钮文案从「保存」变为「预览变更」，
+      点击后先调用 dockEditPreview API，弹出 DockEditPreviewModal 展示影响范围，确认后再调用 updateDock。
+      这个流程已在 SettingsView.tsx:873-914 中实现，可直接迁移。
+    </div>
+
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- Section 4: 调度器开关统一位置 -->
+<!-- ============================================================ -->
+<div class="mockup-section">
+  <div class="mockup-header">
+    4. 调度器开关统一位置 (A32)
+    <span class="badge">全局 vs 按渡口</span>
+  </div>
+  <div class="mockup-body">
+
+    <div class="annotation">
+      <strong>设计决策：</strong>调度器开关分为两层：全局开关和按渡口开关。
+    </div>
+
+    <div class="grid grid-2">
+
+      <!-- Global Scheduler Switch -->
+      <div>
+        <h3 style="font-size: 16px; margin-bottom: 12px;">全局调度器开关</h3>
+        <div class="annotation">
+          <strong>位置 1：</strong>侧边栏底部（Sidebar.tsx:223-239）— 已存在，sidebar-collapse Change 7 会优化折叠后的 Tooltip。
+        </div>
+        <div class="annotation">
+          <strong>位置 2：</strong>Settings > Advanced tab（SettingsView.tsx:1557-1571）— 已存在。
+        </div>
+
+        <div class="card" style="max-width: 300px;">
+          <div class="card-content" style="display: flex; align-items: center; gap: 12px;">
+            <div class="switch on"></div>
+            <div>
+              <div style="font-size: 14px; font-weight: 500;">调度器运行中</div>
+              <div style="font-size: 12px; color: var(--md-text-secondary);">12 个同步项已排程</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Per-Dock Scheduler Switch -->
+      <div>
+        <h3 style="font-size: 16px; margin-bottom: 12px;">按渡口调度器开关</h3>
+        <div class="annotation">
+          <strong>位置 1：</strong>/docks 页面 — DockListView 列表行内 Switch（需新增，当前是 IconButton）。
+        </div>
+        <div class="annotation">
+          <strong>位置 2：</strong>/docks/:dockId — DockCenterView Chip 区域显示调度状态（已有 Chip，可考虑添加 Switch）。
+        </div>
+
+        <div class="card" style="max-width: 300px;">
+          <div class="card-content" style="display: flex; align-items: center; gap: 12px;">
+            <div class="switch on"></div>
+            <div>
+              <div style="font-size: 14px; font-weight: 500;">GitHub 镜像站 — 调度已启用</div>
+              <div style="font-size: 12px; color: var(--md-text-secondary);">42 个仓库 · 56 个同步项</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="annotation warn">
+      <strong>潜在混淆：</strong>用户可能在两个地方找同一个开关。
+      <strong>缓解措施：</strong>(1) 在侧边栏全局开关旁添加 Tooltip「全局调度器 — 控制所有渡口的调度」；
+      (2) 在 /docks 按渡口开关旁添加 Tooltip「渡口调度器 — 仅控制此渡口的调度」；
+      (3) 全局开关关闭时，按渡口开关应显示为禁用状态并 Tooltip「全局调度器已关闭」。
+    </div>
+
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- Section 5: 文件冲突风险分析 -->
+<!-- ============================================================ -->
+<div class="mockup-section">
+  <div class="mockup-header">
+    5. 依赖关系与文件冲突风险分析
+    <span class="badge">Change 7 + 8 + 9</span>
+  </div>
+  <div class="mockup-body">
+
+    <div class="annotation">
+      <strong>依赖链：</strong>Change 9 依赖 Change 7 (sidebar-collapse) 和 Change 8 (cross-entity-nav)。
+      三者共享以下文件：
+    </div>
+
+    <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+      <thead>
+        <tr style="border-bottom: 2px solid var(--md-divider);">
+          <th style="text-align: left; padding: 8px;">文件</th>
+          <th style="text-align: left; padding: 8px;">Change 7</th>
+          <th style="text-align: left; padding: 8px;">Change 8</th>
+          <th style="text-align: left; padding: 8px;">Change 9</th>
+          <th style="text-align: left; padding: 8px;">冲突风险</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr style="border-bottom: 1px solid var(--md-divider);">
+          <td style="padding: 8px;">Sidebar.tsx</td>
+          <td style="padding: 8px;">折叠开关、底部按钮</td>
+          <td style="padding: 8px;">—</td>
+          <td style="padding: 8px;">调度器开关位置确认</td>
+          <td style="padding: 8px;"><span class="chip success">低</span></td>
+        </tr>
+        <tr style="border-bottom: 1px solid var(--md-divider);">
+          <td style="padding: 8px;">DockCenterView.tsx</td>
+          <td style="padding: 8px;">—</td>
+          <td style="padding: 8px;">返回按钮 Link、查看全部仓库链接</td>
+          <td style="padding: 8px;">编辑渡口按钮、调度器 Chip</td>
+          <td style="padding: 8px;"><span class="chip warning">中</span></td>
+        </tr>
+        <tr style="border-bottom: 1px solid var(--md-divider);">
+          <td style="padding: 8px;">SettingsView.tsx</td>
+          <td style="padding: 8px;">—</td>
+          <td style="padding: 8px;">—</td>
+          <td style="padding: 8px;">移除 SortableDockList、精简 Docks tab</td>
+          <td style="padding: 8px;"><span class="chip success">低</span></td>
+        </tr>
+        <tr style="border-bottom: 1px solid var(--md-divider);">
+          <td style="padding: 8px;">DockListView.tsx</td>
+          <td style="padding: 8px;">—</td>
+          <td style="padding: 8px;">—</td>
+          <td style="padding: 8px;">增强 CRUD、拖拽排序迁移</td>
+          <td style="padding: 8px;"><span class="chip success">低</span></td>
+        </tr>
+        <tr style="border-bottom: 1px solid var(--md-divider);">
+          <td style="padding: 8px;">DockFormModal.tsx</td>
+          <td style="padding: 8px;">—</td>
+          <td style="padding: 8px;">—</td>
+          <td style="padding: 8px;">新增编辑模式</td>
+          <td style="padding: 8px;"><span class="chip success">低</span></td>
+        </tr>
+        <tr>
+          <td style="padding: 8px;">SortableDockList.tsx</td>
+          <td style="padding: 8px;">—</td>
+          <td style="padding: 8px;">—</td>
+          <td style="padding: 8px;">拖拽逻辑迁移到 DockListView</td>
+          <td style="padding: 8px;"><span class="chip success">低</span></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="annotation warn" style="margin-top: 16px;">
+      <strong>DockCenterView.tsx 冲突风险中等：</strong>Change 8 在 DockCenterView 添加返回按钮 Link 和查看全部仓库链接，
+      Change 9 在同一文件添加编辑渡口按钮。两者修改的代码区域不同（Change 8 修改 Breadcrumbs/PageHeader actions，
+      Change 9 也在 PageHeader actions 添加按钮），但可能在同一 actions Box 内产生合并冲突。
+      <strong>建议：</strong>Change 9 实现时先 merge Change 8 的代码，再在 actions Box 中追加编辑按钮。
+    </div>
+
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- Section 6: 技术可行性评估 -->
+<!-- ============================================================ -->
+<div class="mockup-section">
+  <div class="mockup-header">
+    6. 技术可行性评估
+    <span class="badge">Code Analysis</span>
+  </div>
+  <div class="mockup-body">
+
+    <h3 style="font-size: 16px; margin-bottom: 12px;">A29: Settings > Docks 精简</h3>
+    <div class="annotation">
+      <strong>可行性：高。</strong>SettingsView.tsx:1439-1550 包含 SortableDockList 和内联表单。
+      移除后，Docks tab 仅保留配置项。当前 SettingsView 中有大量与渡口 CRUD 相关的 state（dockName, dockPath, dockStrategy, dockGroupName, editingDockId, showDockForm, editPreview, previewLoading, creating 等），
+      这些 state 和相关函数（handleCreateDock, handleEditDock, handleEditPreviewDone, doCreateDock 等）可一并移除，大幅简化 SettingsView。
+    </div>
+
+    <div class="divider"></div>
+
+    <h3 style="font-size: 16px; margin-bottom: 12px;">A30: DockListView 增强为 CRUD 中心</h3>
+    <div class="annotation">
+      <strong>创建能力：</strong>Sprint 1 已实现。DockListView.tsx:146-148 有「添加渡口」按钮，打开 DockFormModal。
+    </div>
+    <div class="annotation">
+      <strong>删除能力：</strong>已实现。DockListView.tsx:85-100 有 handleDelete 函数，调用 api.deleteDock。
+      确认对话框在 DockListView.tsx:202-211。但当前确认对话框内容简单，<strong>建议增强</strong>显示同步项数量。
+    </div>
+    <div class="annotation">
+      <strong>调度开关：</strong>已实现但用 IconButton 而非 Switch。DockListView.tsx:59-83 有 handleToggleScheduler，
+      调用 api.updateDock(dock.id, { scheduler_enabled: !dock.scheduler_enabled })。
+      <strong>需改为 Switch 组件</strong>，直接放在渡口行中。
+    </div>
+    <div class="annotation">
+      <strong>拖拽排序：</strong>需迁移。SortableDockList.tsx 使用 @dnd-kit/sortable（已在 package.json 中）。
+      拖拽逻辑（handleDragEnd, useSortable, DndContext）可直接迁移到 DockListView。
+      API 已支持：api.reorderDocks(dockIds: string[])（api.ts:86）。
+    </div>
+    <div class="annotation warn">
+      <strong>布局冲突：</strong>当前 DockListView 使用 Grid 卡片布局，SortableDockList 使用垂直列表。
+      迁移时需决定：保持 Grid 卡片 + 在卡片内添加拖拽手柄，还是切换为垂直列表。
+      <strong>建议切换为垂直列表</strong>，因为 @dnd-kit/sortable 的 verticalListSortingStrategy 对垂直列表效果最佳。
+      但需保留卡片式信息展示（名称、路径、大小、调度状态）。
+    </div>
+
+    <div class="divider"></div>
+
+    <h3 style="font-size: 16px; margin-bottom: 12px;">A31: DockCenterView 编辑能力</h3>
+    <div class="annotation">
+      <strong>DockFormModal 编辑模式：</strong>当前 DockFormModal.tsx 只有创建模式。
+      Props 接口（DockFormModalProps）只有 open, onClose, onCreated，没有 editDock 或 editingDock。
+      <strong>需扩展：</strong>添加可选的 editDock?: Dock prop，当传入时预填表单数据，提交时调用 api.updateDock 而非 api.createDock。
+    </div>
+    <div class="annotation">
+      <strong>编辑流程已有参考：</strong>SettingsView.tsx:873-914 的 handleCreateDock 函数已实现编辑流程：
+      当 editingDockId 存在时，检查根路径和命名策略是否变化，变化则先调用 api.dockEditPreview 获取预览，
+      弹出 DockEditPreviewModal，确认后调用 api.updateDock。这个逻辑可直接迁移到 DockFormModal。
+    </div>
+    <div class="annotation">
+      <strong>API 支持：</strong>api.updateDock(id, patch: DockPatch) 已存在（api.ts:74）。
+      DockPatch 类型（domain.ts:54-60）支持 name, root_path, naming_strategy, group_name, scheduler_enabled, move_files 等字段。
+      api.dockEditPreview(id, root_path, naming_strategy) 已存在（api.ts:75-76）。
+    </div>
+
+    <div class="divider"></div>
+
+    <h3 style="font-size: 16px; margin-bottom: 12px;">A32: 调度器开关统一</h3>
+    <div class="annotation">
+      <strong>全局开关：</strong>已在 Sidebar.tsx:223-239 和 SettingsView.tsx:1557-1571 中存在。
+      api.toggleScheduler(enabled: boolean) 已存在（api.ts:159）。
+    </div>
+    <div class="annotation">
+      <strong>按渡口开关：</strong>已在 DockListView.tsx:59-83 中实现（handleToggleScheduler）。
+      api.updateDock(dock.id, { scheduler_enabled: !dock.scheduler_enabled }) 已支持。
+      DockPatch 类型包含 scheduler_enabled?: boolean。
+    </div>
+
+    <div class="divider"></div>
+
+    <h3 style="font-size: 16px; margin-bottom: 12px;">A33: Tab 重命名</h3>
+    <div class="annotation">
+      <strong>可行性：高。</strong>SettingsView.tsx:1148 的 Tab label 当前使用 t('settingsTabDocks')。
+      只需更新 i18n key 的值为「渡口默认值」/ "Dock Defaults" 即可。
+    </div>
+
+    <div class="divider"></div>
+
+    <h3 style="font-size: 16px; margin-bottom: 12px;">A34: DockEditPreviewModal 保留</h3>
+    <div class="annotation">
+      <strong>可行性：高。</strong>DockEditPreviewModal.tsx 是独立组件，不依赖 SettingsView。
+      只要 DockFormModal 编辑模式中正确调用 api.dockEditPreview 并渲染 DockEditPreviewModal 即可。
+      当前 DockEditPreviewModal 的 Props 接受 preview, dockId, patch, onDone, onClose — 接口稳定。
+    </div>
+
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- Section 7: Spec 调整建议 -->
+<!-- ============================================================ -->
+<div class="mockup-section">
+  <div class="mockup-header">
+    7. Spec 调整建议
+    <span class="badge">Recommendations</span>
+  </div>
+  <div class="mockup-body">
+
+    <div class="annotation error">
+      <strong>建议 1：</strong>Spec §2 A30 应明确 DockListView 从 Grid 卡片布局切换为垂直列表布局，以适配 @dnd-kit/sortable 的 verticalListSortingStrategy。
+      当前 Spec 只说「迁移拖拽排序逻辑」，没有提及布局变更。
+    </div>
+
+    <div class="annotation warn">
+      <strong>建议 2：</strong>Spec §2 A30 的「调度开关」应明确从 IconButton 改为 Switch 组件，与 SortableDockList 中的 Switch 一致。
+      当前 DockListView 用 IconButton + SyncOutlined 图标触发 handleToggleScheduler，不是直观的 Switch。
+    </div>
+
+    <div class="annotation warn">
+      <strong>建议 3：</strong>Spec §3 A31 应明确 DockFormModal 需要扩展 Props 接口，添加 editDock?: Dock 可选 prop。
+      当前 Spec 只说「打开 DockFormModal 编辑模式」，但 DockFormModal 当前不支持编辑模式，需要新增。
+    </div>
+
+    <div class="annotation warn">
+      <strong>建议 4：</strong>Spec §1 A29 应添加引导提示要求：在 Settings > 渡口默认值 tab 顶部添加 Alert/InfoBox，
+      引导用户到 /docks 管理渡口。否则用户可能困惑「渡口去哪了」。
+    </div>
+
+    <div class="annotation">
+      <strong>建议 5：</strong>Spec §2 A30 的删除确认对话框应增强为显示该渡口下的同步项数量和仓库数量。
+      当前 DockListView 的删除确认只显示通用消息 t('dockDeleteConfirmMessage')。
+      建议调用 api.listSyncItems({ dock_id }) 获取数量，在确认对话框中展示。
+    </div>
+
+    <div class="annotation">
+      <strong>建议 6：</strong>Spec §4 A32 应添加全局开关和按渡口开关的联动逻辑：
+      当全局开关关闭时，按渡口开关应显示为禁用状态。
+      当所有按渡口开关都关闭时，全局开关是否自动关闭（可选，不强制）。
+    </div>
+
+    <div class="annotation">
+      <strong>建议 7：</strong>Spec §3 A31 应明确 DockCenterView 的调度器 Chip 是否需要改为可交互的 Switch。
+      当前 DockCenterView:967 只显示调度状态的 Chip（不可交互），如果按渡口开关也在 DockCenterView 提供，
+      应将 Chip 改为 Switch 或在 Chip 旁添加 Switch。
+    </div>
+
+  </div>
+</div>
+
+</body>
+</html>
