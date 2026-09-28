@@ -12,19 +12,7 @@ import { api } from '../api';
 import { FolderPickerModal } from './FolderPickerModal';
 import { FormField } from './shared';
 import { usePathValidation } from '../hooks/usePathValidation';
-
-function getPlatform(): string {
-  const nav = navigator as Navigator & { userAgentData?: { platform: string } };
-  return nav.userAgentData?.platform || navigator.platform || '';
-}
-
-function isWindowsPlatform(): boolean {
-  return getPlatform().toLowerCase().includes('win');
-}
-
-function getPathSeparator(): string {
-  return isWindowsPlatform() ? '\\' : '/';
-}
+import { isWindowsPlatform, getPathSeparator } from '../utils/platform';
 
 function getDefaultRepoPath(): string {
   return isWindowsPlatform() ? 'C:\\RepoMirror' : '~/RepoMirror';
@@ -135,6 +123,7 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
   const [namingStrategy] = useState('{owner}/{repo}/{type}');
 
   const { status: pathStatus, validating: pathValidating } = usePathValidation(dockPath);
+  const { status: storageStatus, validating: storageValidating } = usePathValidation(storagePath);
   const pathRetriggerRef = useRef(false);
 
   const INVALID_NAME_CHARS = /[<>:"/\\|?*]/;
@@ -272,6 +261,31 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
                   <TextField size="small" value={storagePath} onChange={e => setStoragePath(e.target.value)} />
                   <Button variant="outlined" onClick={() => setShowFolderPicker(true)}>...</Button>
                 </Box>
+                {storageValidating && (
+                  <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: 'block', mb: 2 }}>
+                    {t('wizardPathValidating')}
+                  </Typography>
+                )}
+                {storageStatus === 'valid' && (
+                  <Typography variant="caption" color="success.main" sx={{ mt: 0.5, display: 'block', mb: 2 }}>
+                    {t('wizardPathValid')}
+                  </Typography>
+                )}
+                {storageStatus === 'invalid' && (
+                  <Typography variant="caption" color="error.main" sx={{ mt: 0.5, display: 'block', mb: 2 }}>
+                    {t('wizardPathInvalid')}
+                  </Typography>
+                )}
+                {storageStatus === 'drive_not_exist' && (
+                  <Typography variant="caption" color="error.main" sx={{ mt: 0.5, display: 'block', mb: 2 }}>
+                    {t('wizardPathDriveNotExist')}
+                  </Typography>
+                )}
+                {storageStatus === 'non_empty' && (
+                  <Typography variant="caption" color="warning.main" sx={{ mt: 0.5, display: 'block', mb: 2 }}>
+                    {t('wizardPathNonEmpty')}
+                  </Typography>
+                )}
                 <Box sx={{ mb: 2, p: 1.5, borderRadius: 1, backgroundColor: 'action.hover' }}>
                   <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>{t('wizardStoragePreview')}</Typography>
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
