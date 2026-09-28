@@ -179,8 +179,6 @@ pub async fn canonical(
 #[derive(Deserialize)]
 pub struct SystemBrowseQuery {
     pub path: String,
-    #[serde(default)]
-    pub allow_any: Option<bool>,
 }
 
 pub async fn system_browse(
