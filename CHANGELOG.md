@@ -7,6 +7,106 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-09-28
+
+### Added
+
+- PageContainer shared component for responsive maxWidth and unified padding across SettingsView and DashboardView
+- DockFormModal inline creation modal for docks (replaces navigation to settings)
+- EmptyState component enhancement with optional illustration prop, maxWidth prop, and optimized spacing
+- Entry points for dock creation in DockListView, Sidebar DockList section header, and SyncItemManagementView
+- AddSyncItemModal warehouse Autocomplete selector (repoId now optional)
+- Per-item proxy, exclude_patterns (chip input), mirror mode, and local_path_override fields in AddSyncItemModal
+- Sync frequency presets dropdown (hourly/every-6h/daily/weekly + custom cron)
+- Priority scale unified to 0-3 (Normal/High/Medium/Low) across AddSyncItemModal and BatchEditPropertiesModal
+- Backend GET /api/fs/drives endpoint returning actual available drives
+- FolderPickerModal using real drive list from API instead of hardcoded A-Z
+- Sidebar collapse toggle for all screen sizes with localStorage persistence
+- Collapsed sidebar scheduler status dot (green=enabled, gray=disabled)
+- Cross-entity navigation: TaskHistoryView repo_name clickable, RepositoryView dock_names clickable, StorageStatsView dock link, DockCenterView deterministic back button and "view all repositories" link
+- Dock management architecture unification: Settings > Docks config-only, DockListView as CRUD center, DockCenterView inline editing
+- Scheduler toggle unified: global in sidebar, per-dock in DockListView; Settings > Docks SortableDockList scheduler removed
+- Batch add repos modal with dock selection from RepoToolbar
+- Repository URL input validation (rejects newlines and invalid formats)
+- Getting Started checklist persistence in DashboardView via localStorage
+- TabPanel Fade transition with mountOnEnter/unmountOnExit in SettingsView
+- FormHelperText standardization for DockFormModal validation messages
+- FolderPickerModal list item hover feedback and breadcrumb last segment bold styling
+- DockListView drag handle visual feedback (SwapVert icon, border color change)
+- UX audit sprint summary document categorizing all Sprint 1-4 changes by defects and enhancements
+- Comet archive entries for Sprint 3 (verification fixes) and Sprint 4 (round 2 fixes)
+- 20+ new i18n keys (en + zh-CN) for confirmation dialogs, validation messages, and UI labels
+
+### Changed
+
+- SettingsView outer Box maxWidth 800 removed, replaced with PageContainer; inner tab panel maxWidth 600 removed
+- SettingsView double padding optimized to single padding layer
+- SettingsView search field and tab bar unified inside PageContainer
+- Theme Card hover effect disabled in SettingsView form pages to prevent jitter
+- SortableDockList items changed from borderBottom Box to Card style
+- Dock name typography from h5 to h6, section title retains h5 for hierarchy
+- Dock add/edit form defaults to collapsed state in Settings > Docks
+- AddSyncItemModal always shows dock selector (removed conditional hiding logic)
+- Edit mode allows changing item type (source/release) with confirmation dialog
+- system-browse API allows browsing any path in settings/wizard context (no dock root restriction)
+- SetupWizard path separator uses navigator.userAgentData?.platform detection
+- DockCenterView back button uses deterministic Link to /docks instead of navigate(-1)
+- Settings tab "Docks" renamed to config-oriented name
+- DockBar repositioned from fixed to sticky, moved inside main content area, centered with justifyContent
+- DockBar returns null when no active drag (reduces unnecessary rendering)
+- Sidebar scheduler toggle always renders (50% opacity when not loaded, removed conditional wrapper)
+- SyncItemTableRow repository cell maxWidth 200 with ellipsis, actions cell nowrap
+- RepoRow remove-from-dock uses repo.dock_ids for dynamic per-dock menu
+- Delete repository sends X-Confirm-Delete header when deleteFiles=true
+- EmptyState illustration color set to text.secondary
+- SetupWizard toast timeout increased from 1500ms to 3000ms
+- SetupWizard workflow step gap increased from 0.5 to 2
+- RepositoryView labels use whiteSpace: nowrap to prevent overflow
+- Sidebar collapsed Tooltip enterDelay set to 300ms
+- DockBar preset color text uses getContrastText() for proper contrast
+- DockBar colorHash handles undefined preset name with PRESET_COLOR_FALLBACKS map
+
+### Fixed
+
+- Export test failures: missing serde defaults on Config fields (root_directories, folder_groups, items), missing MergeMode::Skip variant, missing "docks" in valid_groups for config export
+- AddSyncItemModal buildPatch not sending item_type diff in edit mode
+- Scheduler toggle switching without confirmation when running tasks exist (DashboardView, SettingsView)
+- "Stop All" button executing without confirmation dialog (DockCenterView)
+- Batch delete/move operations without confirmation dialogs (DockCenterView)
+- DashboardView and StorageStatsView using wrong i18n key `settingsDocks` instead of `docks`
+- RepoRow dock_names not clickable for navigation to /docks/:dockId
+- AddSyncItemModal sync_timeout_seconds validation inconsistent with other fields
+- ESLint errors reduced from 3 errors + 56 warnings to 0 errors + 6 warnings
+- DockBar colorHash not handling undefined preset name
+- EmptyState illustration color incorrect
+- SetupWizard workflow step spacing too small
+- SetupWizard dock subfolder indentation inconsistent
+- DashboardView Getting Started checklist not persisted to localStorage
+- FolderPickerModal list items no hover feedback
+- FolderPickerModal breadcrumb last segment not distinguishable
+- DockListView drag handle no visual feedback
+- DockFormModal validation messages using Typography instead of FormHelperText
+- DockCenterView sync item list spacing insufficient
+- Sidebar collapsed Tooltip no enter delay
+- RepositoryView label text overflow
+- SettingsView TabPanel no transition animation
+- DockBar preset color text contrast insufficient
+- Root path uniqueness constraint preventing docks with same root path (removed check loop)
+- Delete repository returning 403 error (missing X-Confirm-Delete header)
+- Remove-from-dock not working (using URL param instead of repo.dock_ids)
+- Batch add repos entry point missing from RepoToolbar
+- Repository URL input allowing newlines and invalid formats
+- Sync item URL display issues (invalid URLs causing layout deformation)
+- Sidebar scheduler toggle not visible (conditional rendering hiding it when unloaded)
+- DockBar not centered, showing globally, overlapping sidebar (fixed→sticky, moved to main content)
+
+### Removed
+
+- Native showDirectoryPicker() call from FolderPickerModal (replaced with pure custom modal)
+- Hardcoded A-Z drive list in FolderPickerModal (replaced with API-driven list)
+- Root path uniqueness check loop in create_dock (duplicate path, subdirectory, parent directory checks)
+- Stale `docs/comet/changes/ux-sprint2/` directory (already archived in `docs/comet/archive/2026-09-24-ux-sprint2/`)
+
 ## [0.6.2] - 2026-09-24
 
 ### Added
@@ -331,7 +431,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Repository design document and Git conventions guide
 - OpenSpec change workflow for core sync engine
 
-[Unreleased]: https://github.com/l00511986/RepoHarbor/compare/v0.6.2...HEAD
+[Unreleased]: https://github.com/l00511986/RepoHarbor/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/l00511986/RepoHarbor/compare/v0.6.2...v0.7.0
 [0.6.2]: https://github.com/l00511986/RepoHarbor/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/l00511986/RepoHarbor/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/l00511986/RepoHarbor/compare/v0.5.0...v0.6.0
