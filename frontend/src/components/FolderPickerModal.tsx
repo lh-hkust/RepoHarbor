@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Dialog,
   DialogTitle,
@@ -25,7 +25,7 @@ import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
 import type { DirEntry } from '../domain';
 import { logger } from '../utils/logger';
-import { isWindowsPlatform, getPathSeparator } from '../utils/platform';
+import { isWindowsPlatform } from '../utils/platform';
 
 interface DriveInfo {
   drive: string;
@@ -61,8 +61,6 @@ const [selecting, setSelecting] = useState(false);
   const [drives, setDrives] = useState<DriveInfo[]>([]);
   const [drivesError, setDrivesError] = useState(false);
   const [drivesLoading, setDrivesLoading] = useState(false);
-  const [showManualInput, setShowManualInput] = useState(false);
-  const nativePickerAttempted = useRef(false);
 
   const isWindows = isWindowsPlatform();
 
@@ -124,49 +122,13 @@ const [selecting, setSelecting] = useState(false);
     } catch (e) {
       logger.warn('folder picker: failed to load drives:', e);
       setDrivesError(true);
-      setShowManualInput(true);
     }
     setDrivesLoading(false);
   };
 
-  const tryNativePicker = async (): Promise<boolean> => {
-    if (nativePickerAttempted.current) return false;
-    nativePickerAttempted.current = true;
-    try {
-      const w = window as Window & {
-        showDirectoryPicker?: () => Promise<{ name?: string }>;
-      };
-      if (typeof w.showDirectoryPicker === 'function') {
-        const handle = await w.showDirectoryPicker();
-        const folderName = handle?.name || '';
-        if (folderName) {
-          const sep = getPathSeparator();
-          const basePath = getDefaultBrowsePath();
-          const suggestedPath = basePath.endsWith(sep)
-            ? `${basePath}${folderName}`
-            : `${basePath}${sep}${folderName}`;
-          setPath(suggestedPath);
-          await loadDir(suggestedPath);
-          return true;
-        }
-      }
-    } catch (e) {
-      if (e instanceof DOMException && e.name === 'AbortError') {
-        nativePickerAttempted.current = false;
-        return false;
-      }
-      logger.warn('folder picker: native picker failed, falling back to modal:', e);
-    }
-    return false;
-  };
-
   useEffect(() => {
     loadDrives();
-    tryNativePicker().then((used) => {
-      if (!used) {
-        loadDir(path);
-      }
-    });
+    loadDir(path);
   }, []);
 
   const getPathSegments = (p: string): { label: string; path: string }[] => {
@@ -316,7 +278,7 @@ const [selecting, setSelecting] = useState(false);
           value={path}
           onChange={e => { setPath(e.target.value); setNotExist(false); setDriveNotExist(false); }}
           onKeyDown={e => { if (e.key === 'Enter') loadDir(path); }}
-          placeholder={showManualInput ? t('manualInputPlaceholder') : ''}
+          placeholder=""
         />
         {drivesError && (
           <Box sx={{ mt: 1, p: 1, bgcolor: 'custom.surface2', borderRadius: 1 }}>
