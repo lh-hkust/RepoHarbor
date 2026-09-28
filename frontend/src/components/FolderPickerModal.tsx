@@ -25,24 +25,12 @@ import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
 import type { DirEntry } from '../domain';
 import { logger } from '../utils/logger';
+import { isWindowsPlatform, getPathSeparator } from '../utils/platform';
 
 interface DriveInfo {
   drive: string;
   label: string;
   available_bytes: number;
-}
-
-function getPlatform(): string {
-  const nav = navigator as Navigator & { userAgentData?: { platform: string } };
-  return nav.userAgentData?.platform || navigator.platform || '';
-}
-
-function isWindowsPlatform(): boolean {
-  return getPlatform().toLowerCase().includes('win');
-}
-
-function getPathSeparator(): string {
-  return isWindowsPlatform() ? '\\' : '/';
 }
 
 function getDefaultBrowsePath(): string {
@@ -150,19 +138,22 @@ const [selecting, setSelecting] = useState(false);
       };
       if (typeof w.showDirectoryPicker === 'function') {
         const handle = await w.showDirectoryPicker();
-        const selectedPath = handle?.name || '';
-        if (selectedPath) {
+        const folderName = handle?.name || '';
+        if (folderName) {
           const sep = getPathSeparator();
-          const fullPath = isWindows ? `${selectedPath}${sep}` : `${sep}${selectedPath}`;
-          onSelect(fullPath);
-          onClose();
+          const basePath = getDefaultBrowsePath();
+          const suggestedPath = basePath.endsWith(sep)
+            ? `${basePath}${folderName}`
+            : `${basePath}${sep}${folderName}`;
+          setPath(suggestedPath);
+          await loadDir(suggestedPath);
           return true;
         }
       }
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') {
         nativePickerAttempted.current = false;
-        return true;
+        return false;
       }
       logger.warn('folder picker: native picker failed, falling back to modal:', e);
     }
