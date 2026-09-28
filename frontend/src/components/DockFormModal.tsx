@@ -10,6 +10,7 @@ import {
   TextField,
   Alert,
   CircularProgress,
+  FormHelperText,
   useMediaQuery,
   useTheme,
 } from '@mui/material';
@@ -199,19 +200,19 @@ export function DockFormModal({ open, onClose, onCreated, editDock }: DockFormMo
                 <TextField size="small" fullWidth value={dockPath} onChange={e => setDockPath(e.target.value)} disabled={creating || previewLoading} />
                 <Button variant="outlined" onClick={() => setShowFolderPicker(true)} startIcon={<FolderOutlined sx={{ fontSize: 20 }} />} disabled={creating || previewLoading}>{t('browse')}</Button>
               </Box>
-              {pathStatus === 'validating' && <Typography variant="caption" color="text.secondary">{t('pathValidating')}</Typography>}
-              {pathStatus === 'valid' && <Typography variant="caption" color="success.main">{t('pathAccessible')}</Typography>}
-              {pathStatus === 'invalid' && <Typography variant="caption" color="error.main">{t('pathInvalid')}</Typography>}
-              {pathStatus === 'drive_not_exist' && <Typography variant="caption" color="error.main">{t('pathDriveNotExist')}</Typography>}
-              {pathStatus === 'non_empty' && <Typography variant="caption" color="warning.main">{t('directoryNotEmpty')}</Typography>}
+              {pathStatus === 'validating' && <FormHelperText>{t('pathValidating')}</FormHelperText>}
+              {pathStatus === 'valid' && <FormHelperText sx={{ color: 'success.main' }}>{t('pathAccessible')}</FormHelperText>}
+              {pathStatus === 'invalid' && <FormHelperText error>{t('pathInvalid')}</FormHelperText>}
+              {pathStatus === 'drive_not_exist' && <FormHelperText error>{t('pathDriveNotExist')}</FormHelperText>}
+              {pathStatus === 'non_empty' && <FormHelperText sx={{ color: 'warning.main' }}>{t('directoryNotEmpty')}</FormHelperText>}
             </FormField>
             <FormField label={t('namingStrategy')} helpText={t('namingStrategyHint')}>
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
                 <TextField size="small" fullWidth value={dockStrategy} onChange={e => setDockStrategy(e.target.value)} placeholder={t('settingsPlaceholderNamingStrategy')} disabled={creating || previewLoading} />
                 {namingWarnings.length > 0 && namingWarnings.map(v => {
-                  if (v === 'separator') return <Typography key={v} variant="caption" color="warning.main">{t('namingStrategySeparator')}</Typography>;
-                  if (v === 'too_long') return <Typography key={v} variant="caption" color="error.main">{t('namingStrategyTooLong')}</Typography>;
-                  return <Typography key={v} variant="caption" color="warning.main">{t('namingStrategyUnknownVar').replace('{var}', `{${v}}`)}</Typography>;
+                  if (v === 'separator') return <FormHelperText key={v} sx={{ color: 'warning.main' }}>{t('namingStrategySeparator')}</FormHelperText>;
+                  if (v === 'too_long') return <FormHelperText key={v} error>{t('namingStrategyTooLong')}</FormHelperText>;
+                  return <FormHelperText key={v} sx={{ color: 'warning.main' }}>{t('namingStrategyUnknownVar').replace('{var}', `{${v}}`)}</FormHelperText>;
                 })}
                 {namingPreview && (
                   <Box sx={{ mt: 0.25 }}>

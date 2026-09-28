@@ -30,7 +30,7 @@ export class MockEventSource {
     this.onopen?.();
   }
 
-  mockMessage(data: any): void {
+  mockMessage(data: unknown): void {
     const event = new MessageEvent('message', { data: JSON.stringify(data) });
     this.onmessage?.(event);
   }
@@ -39,7 +39,7 @@ export class MockEventSource {
     this.onerror?.(new Event('error'));
   }
 
-  mockNamedEvent(type: string, data: any): void {
+  mockNamedEvent(type: string, data: unknown): void {
     const event = new MessageEvent(type, { data: JSON.stringify(data) });
     this.listeners.get(type)?.forEach(h => h(event));
   }

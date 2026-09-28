@@ -265,7 +265,7 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
       logger.error('config: failed to refresh repositories:', e);
       setRepositories([]);
     }
-  }, [refreshSyncItems]);
+  }, []);
 
   const refresh = useCallback(async () => {
     const [docksResult, settingsResult] = await Promise.allSettled([api.listDocks(), api.getSettings()]);

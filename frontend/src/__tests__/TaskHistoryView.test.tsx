@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
 import { renderWithTheme } from '../test-utils';
 
 function mockMatchMedia() {
@@ -47,7 +48,7 @@ vi.mock('../api', () => ({
 vi.mock('react-router-dom', () => ({
   useSearchParams: () => [new URLSearchParams(), vi.fn()],
   useNavigate: () => vi.fn(),
-  Link: ({ children, to }: { children: any; to: string }) => <a href={to}>{children}</a>,
+  Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
   useParams: () => ({}),
   useLocation: () => ({ pathname: '/', search: '', hash: '', state: null }),
   Navigate: ({ to }: { to: string }) => <div>Redirect to {to}</div>,

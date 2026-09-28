@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useSearchParams, useNavigate, Link as RouterLink } from 'react-router-dom';
 import { Box, Typography, Select, MenuItem, TextField, Button, Alert, CircularProgress, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, FormControl, InputLabel } from '@mui/material';
 import DownloadIcon from '@mui/icons-material/Download';
@@ -95,7 +95,7 @@ export function TaskHistoryView() {
   const [offset, setOffset] = useState(0);
   const limit = 20;
 
-  const loadTasks = async (newOffset = 0) => {
+  const loadTasks = useCallback(async (newOffset = 0) => {
     setLoading(true);
     setError(null);
     try {
@@ -118,9 +118,9 @@ export function TaskHistoryView() {
       setTotal(0);
     }
     setLoading(false);
-  };
+  }, [statusFilter, errorCategoryFilter, dateFrom, dateTo, sortBy, sortDir]);
 
-  useEffect(() => { loadTasks(0); }, [statusFilter, errorCategoryFilter, dateFrom, dateTo, sortBy, sortDir]);
+  useEffect(() => { loadTasks(0); }, [loadTasks]);
 
   const handleSort = (field: string) => {
     if (sortBy === field) {

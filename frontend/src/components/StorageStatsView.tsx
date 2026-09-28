@@ -33,7 +33,7 @@ import type {
 import type { TranslationKey } from '../i18n';
 import { logger } from '../utils/logger';
 
-type Tab = 'overview' | 'trend';
+type StatsTab = 'overview' | 'trend';
 
 function getChartTooltipStyle(theme: ReturnType<typeof useChartTheme>) {
   return {
@@ -645,7 +645,7 @@ function OverviewTab({
       ) : (
         <Box>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
-            <Typography variant="h6">{t('settingsDocks')}</Typography>
+            <Typography variant="h6">{t('docks')}</Typography>
             {stats.docks.length > 5 && (
               <Button variant="outlined" size="small" onClick={() => setShowAllDocks(!showAllDocks)}>
                 {showAllDocks ? t('storageCollapseAll') : t('storageExpandAll')}
@@ -1150,7 +1150,7 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
   const { t } = useConfig();
   const theme = useChartTheme();
   const navigate = useNavigate();
-  const [tab, setTab] = useState<Tab>('overview');
+  const [tab, setTab] = useState<StatsTab>('overview');
   const [stats, setStats] = useState<StorageStats | null>(null);
   const [overview, setOverview] = useState<StorageOverview | null>(null);
   const [diskUsage, setDiskUsage] = useState<DiskUsageResponse | null>(null);
@@ -1432,7 +1432,7 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
         )}
       </Breadcrumbs>
 
-      <Tabs value={tab} onChange={(_, v: Tab) => setTab(v)}>
+      <Tabs value={tab} onChange={(_, v: StatsTab) => setTab(v)}>
         <Tab value="overview" label={t('storageTabOverview')} />
         <Tab value="trend" label={t('storageTabTrend')} />
       </Tabs>

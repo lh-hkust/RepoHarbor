@@ -147,7 +147,7 @@ export function SyncItemListView({
       setBatchLoading(false);
       setConfirmDialog({ open: false, action: null });
     }
-  }, [confirmDialog.action, selectedIds, onToast, onRefresh, clearSelection]);
+  }, [confirmDialog.action, selectedIds, onToast, onRefresh, clearSelection, t]);
 
   const allSelected = filteredItems.length > 0 && selectedIds.size === filteredItems.length;
   const someSelected = selectedIds.size > 0 && selectedIds.size < filteredItems.length;

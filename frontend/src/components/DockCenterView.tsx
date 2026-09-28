@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { useParams, Link as RouterLink } from 'react-router-dom';
-import { Box, Typography, Button, TextField, InputAdornment, IconButton, Skeleton, Chip, Breadcrumbs, Link as MuiLink, CircularProgress, TableSortLabel, Select, MenuItem, FormControl, InputLabel, Dialog, DialogTitle, DialogContent, DialogActions, RadioGroup, FormControlLabel, Radio, Tooltip } from '@mui/material';
+import { Box, Typography, Button, TextField, InputAdornment, IconButton, Skeleton, Chip, Breadcrumbs, Link as MuiLink, CircularProgress, TableSortLabel, Select, MenuItem, FormControl, InputLabel, Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions, RadioGroup, FormControlLabel, Radio, Tooltip } from '@mui/material';
 import SearchOutlined from '@mui/icons-material/SearchOutlined';
 import ArrowBackOutlined from '@mui/icons-material/ArrowBackOutlined';
 import RefreshOutlined from '@mui/icons-material/RefreshOutlined';
@@ -27,6 +27,8 @@ import { DockFormModal } from './DockFormModal';
 import { SIZE_RANGES, formatSize } from '../utils/format';
 import { formatRelativeTime } from '../utils/relativeTime';
 import type { SyncItem, TaskEvent, RepositoryListItem, ItemPatch, SyncException, DockStorageStats } from '../domain';
+
+const STATUS_PRIORITY: Record<string, number> = { synced: 0, partial: 1, failed: 2, not_synced: 3 };
 
 export function DockCenterView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void }) {
   const { dockId } = useParams<{ dockId: string }>();
@@ -78,6 +80,9 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
 
   // Fix 8: stoppingAll state
   const [stoppingAll, setStoppingAll] = useState(false);
+  const [confirmStopAllOpen, setConfirmStopAllOpen] = useState(false);
+  const [confirmBatchDeleteOpen, setConfirmBatchDeleteOpen] = useState(false);
+  const [confirmBatchMoveOpen, setConfirmBatchMoveOpen] = useState(false);
 
   // Fix 9: batch move sync items
   const [showBatchMoveSyncItems, setShowBatchMoveSyncItems] = useState(false);
@@ -109,9 +114,11 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
   }, [refreshDockSyncItems]);
 
   useEffect(() => {
+    const eventSources = eventSourceRefs.current;
+    const pollIntervals = pollIntervalRef.current;
     return () => {
-      eventSourceRefs.current.forEach(es => es());
-      pollIntervalRef.current.forEach(interval => clearInterval(interval));
+      eventSources.forEach(es => es());
+      pollIntervals.forEach(interval => clearInterval(interval));
     };
   }, []);
 
@@ -218,15 +225,13 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
     );
   }, [dockRepos, searchQuery]);
 
-  const statusPriority: Record<string, number> = { synced: 0, partial: 1, failed: 2, not_synced: 3 };
-
   const sortedRepos = useMemo(() => {
     return [...filteredRepos].sort((a, b) => {
       let cmp = 0;
       switch (sortBy) {
         case 'name': cmp = a.repo.localeCompare(b.repo); break;
         case 'dock': cmp = (a.dock_names[0] || '').localeCompare(b.dock_names[0] || ''); break;
-        case 'status': cmp = (statusPriority[a.aggregated_status] ?? 4) - (statusPriority[b.aggregated_status] ?? 4); break;
+        case 'status': cmp = (STATUS_PRIORITY[a.aggregated_status] ?? 4) - (STATUS_PRIORITY[b.aggregated_status] ?? 4); break;
         case 'size': cmp = a.total_size - b.total_size; break;
       }
       return sortOrder === 'asc' ? cmp : -cmp;
@@ -594,7 +599,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
       }
       await refreshAll();
     }
-  }, [refreshDockSyncItems, updateSyncItemState, onToast, t]);
+  }, [refreshDockSyncItems, updateSyncItemState, onToast, t, getExceptionMessage, registerActiveTask, startRestPolling, unregisterActiveTask]);
 
   const handleCancel = useCallback(async (itemId: string) => {
     const taskId = activeTaskIds.get(itemId);
@@ -810,7 +815,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
     }));
     setSelectedSyncItemIds([]);
     await refreshDockSyncItems();
-  }, [selectedSyncItemIds, updateSyncItemState, onToast, t, dockSyncItems, refreshDockSyncItems]);
+  }, [selectedSyncItemIds, updateSyncItemState, t, dockSyncItems, refreshDockSyncItems]);
 
   const handleBatchResumeSyncItems = useCallback(async () => {
     // Fix 6: use BatchProgressDialog
@@ -832,7 +837,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
     }));
     setSelectedSyncItemIds([]);
     await refreshDockSyncItems();
-  }, [selectedSyncItemIds, updateSyncItemState, onToast, t, dockSyncItems, refreshDockSyncItems]);
+  }, [selectedSyncItemIds, updateSyncItemState, t, dockSyncItems, refreshDockSyncItems]);
 
   const handleBatchSyncSyncItems = useCallback(() => {
     const items = sortedFilteredSyncItems.filter(item => selectedSyncItemIds.includes(item.id));
@@ -858,7 +863,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
     }));
     setSelectedSyncItemIds([]);
     await refreshDockSyncItems();
-  }, [selectedSyncItemIds, refreshDockSyncItems, onToast, t, dockSyncItems]);
+  }, [selectedSyncItemIds, refreshDockSyncItems, t, dockSyncItems]);
 
   // Fix 9: batch move sync items
   const handleBatchMoveSyncItems = useCallback(async () => {
@@ -882,7 +887,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
     setShowBatchMoveSyncItems(false);
     setBatchMoveTargetDockId('');
     await refreshDockSyncItems();
-  }, [selectedSyncItemIds, batchMoveTargetDockId, batchMoveMode, refreshDockSyncItems, onToast, t, dockSyncItems]);
+  }, [selectedSyncItemIds, batchMoveTargetDockId, batchMoveMode, refreshDockSyncItems, t, dockSyncItems]);
 
   const handleBatchEditApply = useCallback(async (updates: Partial<{ frequency: string; priority: number; proxy: string }>) => {
     try {
@@ -951,7 +956,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
                   {t('lastRefreshLabel')}: {formatLastRefresh(lastRefresh)}
                 </Typography>
               )}
-              <Button size="small" variant="outlined" color="error" startIcon={stoppingAll ? <CircularProgress size={16} /> : <StopOutlined />} onClick={handleStopAll} disabled={activeTaskIds.size === 0 || stoppingAll}>
+              <Button size="small" variant="outlined" color="error" startIcon={stoppingAll ? <CircularProgress size={16} /> : <StopOutlined />} onClick={() => setConfirmStopAllOpen(true)} disabled={activeTaskIds.size === 0 || stoppingAll}>
                 {t('stopAllTasks')}
               </Button>
               <Button size="small" variant="outlined" onClick={() => setShowBatchAddRepos(true)}>
@@ -1064,7 +1069,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
                 onPauseSyncItems={handleBatchPauseSyncItems}
                 onResumeSyncItems={handleBatchResumeSyncItems}
                 onMoveSyncItems={() => setShowBatchMoveSyncItems(true)}
-                onDeleteSyncItems={handleBatchDeleteSyncItems}
+                onDeleteSyncItems={() => setConfirmBatchDeleteOpen(true)}
               />
             )}
             {selectedSyncItemIds.length > 0 && (
@@ -1104,32 +1109,34 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
                 </Select>
               </FormControl>
             </Box>
-            {sortedFilteredSyncItems.map(item => (
-              <SyncItemRow
-                key={item.id}
-                item={item}
-                isSelected={selectedSyncItemIds.includes(item.id)}
-                isMoveMenuOpen={showMoveMenu === item.id}
-                taskProgress={taskProgress.get(item.id)}
-                syncPhase={syncPhases.get(item.id)}
-                docks={docks}
-                targetDockId={targetDockId}
-                moveMode={moveMode}
-                moveMenuRef={moveMenuRef}
-                expanded={expandedSyncItemId === item.id}
-                moving={movingItemId === item.id}
-                onSelect={handleSelectSyncItem}
-                onSync={handleSync}
-                onCancel={handleCancel}
-                onEdit={handleEditSyncItem}
-                onToggleMoveMenu={handleToggleMoveMenu}
-                onSetTargetDockId={setTargetDockId}
-                onSetMoveMode={setMoveMode}
-                onMoveItem={handleMoveItem}
-                onDelete={handleDeleteSyncItemClick}
-                onToggleExpand={() => setExpandedSyncItemId(prev => prev === item.id ? null : item.id)}
-              />
-            ))}
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+              {sortedFilteredSyncItems.map(item => (
+                <SyncItemRow
+                  key={item.id}
+                  item={item}
+                  isSelected={selectedSyncItemIds.includes(item.id)}
+                  isMoveMenuOpen={showMoveMenu === item.id}
+                  taskProgress={taskProgress.get(item.id)}
+                  syncPhase={syncPhases.get(item.id)}
+                  docks={docks}
+                  targetDockId={targetDockId}
+                  moveMode={moveMode}
+                  moveMenuRef={moveMenuRef}
+                  expanded={expandedSyncItemId === item.id}
+                  moving={movingItemId === item.id}
+                  onSelect={handleSelectSyncItem}
+                  onSync={handleSync}
+                  onCancel={handleCancel}
+                  onEdit={handleEditSyncItem}
+                  onToggleMoveMenu={handleToggleMoveMenu}
+                  onSetTargetDockId={setTargetDockId}
+                  onSetMoveMode={setMoveMode}
+                  onMoveItem={handleMoveItem}
+                  onDelete={handleDeleteSyncItemClick}
+                  onToggleExpand={() => setExpandedSyncItemId(prev => prev === item.id ? null : item.id)}
+                />
+              ))}
+            </Box>
           </>
         )}
       </Box>
@@ -1275,7 +1282,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
           </DialogContent>
           <DialogActions>
             <Button onClick={() => setShowBatchMoveSyncItems(false)}>{t('cancel')}</Button>
-            <Button variant="contained" disabled={!batchMoveTargetDockId} onClick={handleBatchMoveSyncItems}>{t('move')}</Button>
+            <Button variant="contained" disabled={!batchMoveTargetDockId} onClick={() => setConfirmBatchMoveOpen(true)}>{t('move')}</Button>
           </DialogActions>
         </Dialog>
       )}
@@ -1285,6 +1292,48 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
         onCreated={() => { setEditDockOpen(false); refreshDockSyncItems(); }}
         editDock={dock ?? null}
       />
+      <Dialog open={confirmStopAllOpen} onClose={() => setConfirmStopAllOpen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle>{t('confirmStopAllTitle')}</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            {t('confirmStopAllMessage').replace('{count}', String(activeTaskIds.size))}
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setConfirmStopAllOpen(false)}>{t('cancel')}</Button>
+          <Button variant="contained" color="error" onClick={() => { setConfirmStopAllOpen(false); handleStopAll(); }}>
+            {t('stopAllTasks')}
+          </Button>
+        </DialogActions>
+      </Dialog>
+      <Dialog open={confirmBatchDeleteOpen} onClose={() => setConfirmBatchDeleteOpen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle>{t('confirmBatchDeleteSyncItemsTitle')}</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            {t('confirmBatchDeleteSyncItemsMessage').replace('{count}', String(selectedSyncItemIds.length))}
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setConfirmBatchDeleteOpen(false)}>{t('cancel')}</Button>
+          <Button variant="contained" color="error" onClick={() => { setConfirmBatchDeleteOpen(false); handleBatchDeleteSyncItems(); }}>
+            {t('delete')}
+          </Button>
+        </DialogActions>
+      </Dialog>
+      <Dialog open={confirmBatchMoveOpen} onClose={() => setConfirmBatchMoveOpen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle>{t('confirmBatchMoveSyncItemsTitle')}</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            {t('confirmBatchMoveSyncItemsMessage').replace('{count}', String(selectedSyncItemIds.length))}
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setConfirmBatchMoveOpen(false)}>{t('cancel')}</Button>
+          <Button variant="contained" onClick={() => { setConfirmBatchMoveOpen(false); handleBatchMoveSyncItems(); }}>
+            {t('move')}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </PageContainer>
   );
 }

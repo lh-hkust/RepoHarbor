@@ -259,18 +259,28 @@ const [selecting, setSelecting] = useState(false);
             <ArrowUpwardOutlined />
           </IconButton>
           <Breadcrumbs sx={{ flex: 1, overflow: 'hidden' }}>
-            {segments.map((seg, i) => (
-              <Link
-                key={i}
-                component="button"
-                type="button"
-                underline="hover"
-                onClick={() => loadDir(seg.path)}
-                sx={{ whiteSpace: 'nowrap' }}
-              >
-                {seg.label}
-              </Link>
-            ))}
+            {segments.map((seg, i) => {
+              const isLast = i === segments.length - 1;
+              if (isLast) {
+                return (
+                  <Typography key={i} sx={{ whiteSpace: 'nowrap', fontWeight: 600, color: 'primary.main' }}>
+                    {seg.label}
+                  </Typography>
+                );
+              }
+              return (
+                <Link
+                  key={i}
+                  component="button"
+                  type="button"
+                  underline="hover"
+                  onClick={() => loadDir(seg.path)}
+                  sx={{ whiteSpace: 'nowrap' }}
+                >
+                  {seg.label}
+                </Link>
+              );
+            })}
           </Breadcrumbs>
         </Box>
         <TextField
@@ -302,7 +312,19 @@ const [selecting, setSelecting] = useState(false);
           <List>
             {entries.map((e) => (
               <ListItem key={e.name} disablePadding>
-                <ListItemButton onClick={() => { const sep = /^[A-Za-z]:[\\/]/.test(path) ? '\\' : '/'; const newPath = path.endsWith('\\') || path.endsWith('/') ? path + e.name : path + sep + e.name; loadDir(newPath); }}>
+                <ListItemButton
+                  sx={{
+                    cursor: 'pointer',
+                    borderLeft: 3,
+                    borderColor: 'transparent',
+                    '&:hover': {
+                      bgcolor: 'action.hover',
+                      borderColor: 'primary.main',
+                    },
+                    '&:hover .MuiListItemText-primary': { color: 'primary.main' },
+                  }}
+                  onClick={() => { const sep = /^[A-Za-z]:[\\/]/.test(path) ? '\\' : '/'; const newPath = path.endsWith('\\') || path.endsWith('/') ? path + e.name : path + sep + e.name; loadDir(newPath); }}
+                >
                   <ListItemText primary={e.name} />
                 </ListItemButton>
               </ListItem>

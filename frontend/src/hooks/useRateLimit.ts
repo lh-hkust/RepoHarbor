@@ -40,8 +40,9 @@ export function useRateLimit() {
   }, [rateLimitedPlatforms]);
 
   useEffect(() => {
+    const timers = timersRef.current;
     return () => {
-      timersRef.current.forEach(t => clearTimeout(t));
+      timers.forEach(t => clearTimeout(t));
     };
   }, []);
 

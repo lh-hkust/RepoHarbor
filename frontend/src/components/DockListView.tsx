@@ -14,6 +14,7 @@ import SearchOutlined from '@mui/icons-material/SearchOutlined';
 import AddOutlined from '@mui/icons-material/AddOutlined';
 import InboxOutlined from '@mui/icons-material/InboxOutlined';
 import DragIndicator from '@mui/icons-material/DragIndicator';
+import SwapVert from '@mui/icons-material/SwapVert';
 import {
   DndContext,
   closestCenter,
@@ -69,10 +70,11 @@ function SortableDockRow({
       style={style}
       sx={{
         border: 1,
-        borderColor: 'divider',
+        borderColor: isDragging ? 'primary.main' : 'divider',
         borderRadius: 1,
         mb: 1,
         '&:hover': { bgcolor: 'action.hover' },
+        transition: 'border-color 0.15s ease, background-color 0.15s ease',
       }}
       secondaryAction={
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -100,7 +102,15 @@ function SortableDockRow({
       }
     >
       {showDragHandle && (
-        <ListItemIcon sx={{ cursor: 'grab' }} {...attributes} {...listeners}>
+        <ListItemIcon
+          sx={{
+            cursor: 'grab',
+            '&:hover': { color: 'primary.main' },
+            '&:active': { cursor: 'grabbing' },
+          }}
+          {...attributes}
+          {...listeners}
+        >
           <DragIndicator />
         </ListItemIcon>
       )}
@@ -288,7 +298,14 @@ export function DockListView() {
           slotProps={{ input: { startAdornment: <SearchOutlined sx={{ mr: 1, color: 'text.disabled' }} /> } }}
           sx={{ flexGrow: 1, minWidth: 200 }}
         />
-<Button variant="contained" startIcon={<AddOutlined />} onClick={handleAddDock}>
+        {showDragHandle && (
+          <Tooltip title={t('dockInfoRepoCount')}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, color: 'text.secondary' }}>
+              <SwapVert fontSize="small" />
+            </Box>
+          </Tooltip>
+        )}
+        <Button variant="contained" startIcon={<AddOutlined />} onClick={handleAddDock}>
           {t('addDock')}
         </Button>
       </Box>

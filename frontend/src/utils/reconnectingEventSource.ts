@@ -10,7 +10,7 @@ const DEFAULT_PORTS = Array.from({ length: 100 }, (_, i) => 8427 + i);
 export type ReconnectingEventType =
   | 'message' | 'open' | 'error' | 'reconnecting' | 'lost' | 'service_pausing' | 'paused';
 
-type Handler = (data?: any) => void;
+type Handler = (data?: unknown) => void;
 
 interface ReconnectingEventSourceOptions {
   maxAttempts?: number;
@@ -53,7 +53,7 @@ export class ReconnectingEventSource {
     this.listeners.get(event)?.delete(handler);
   }
 
-  private emit(event: ReconnectingEventType, data?: any): void {
+  private emit(event: ReconnectingEventType, data?: unknown): void {
     this.listeners.get(event)?.forEach(h => h(data));
   }
 
@@ -109,7 +109,7 @@ export class ReconnectingEventSource {
     };
   }
 
-  private handleServicePausing(data: any): void {
+  private handleServicePausing(data: unknown): void {
     this.emit('service_pausing', data);
     this.isServicePausing = true;
     this.lastPauseTime = Date.now();

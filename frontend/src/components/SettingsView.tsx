@@ -1,8 +1,8 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useParams, Navigate, useNavigate, Link as RouterLink } from 'react-router-dom';
-import { Box, Typography, Select, MenuItem, TextField, Button, Switch, Tabs, Tab, Dialog, DialogContent, DialogTitle, DialogActions, Alert, AlertTitle, Link as MuiLink, CircularProgress, Card, CardContent, Divider, useMediaQuery, LinearProgress, Checkbox, Skeleton, ListItemButton } from '@mui/material';
+import { Box, Typography, Select, MenuItem, TextField, Button, Switch, Tabs, Tab, Dialog, DialogContent, DialogTitle, DialogActions, Alert, AlertTitle, Link as MuiLink, CircularProgress, Card, CardContent, Divider, useMediaQuery, LinearProgress, Checkbox, Skeleton, ListItemButton, Fade } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
-import type { ReactNode } from 'react';
+import type { ReactNode, ReactElement } from 'react';
 import CheckCircleOutlined from '@mui/icons-material/CheckCircleOutlined';
 import ErrorOutlined from '@mui/icons-material/ErrorOutlined';
 import TuneOutlined from '@mui/icons-material/TuneOutlined';
@@ -29,7 +29,7 @@ function TabPanel({ children, value, index }: { children: ReactNode; value: stri
   const hidden = value !== index;
   return (
     <div role="tabpanel" hidden={hidden} id={`tabpanel-${index}`} aria-labelledby={`tab-${index}`}>
-      {!hidden && children}
+      {!hidden && <Fade in={true} timeout={250} mountOnEnter unmountOnExit>{children as ReactElement}</Fade>}
     </div>
   );
 }
@@ -125,6 +125,8 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   const [unsavedChanges, setUnsavedChanges] = useState(false);
   const [pendingTab, setPendingTab] = useState<string | null>(null);
   const [schedulerInterval, setSchedulerInterval] = useState<number>(60);
+  const [schedulerConfirmOpen, setSchedulerConfirmOpen] = useState(false);
+  const [schedulerRunningCount, setSchedulerRunningCount] = useState(0);
 
   const [customColors, setCustomColors] = useState({ primary: '#1976d2', secondary: '#dc004e', background: '#ffffff' });
   const hasInvalidHex = !isValidHex(customColors.primary) || !isValidHex(customColors.secondary) || !isValidHex(customColors.background);
@@ -908,7 +910,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   };
 
   useEffect(() => {
-    isDialogOpenRef.current = !!(restartStatus || showDataPathPicker || importPreview || factoryResetOpen || pendingTab || importPreviewLoading || resetDefaultsOpen);
+    isDialogOpenRef.current = !!(restartStatus || showDataPathPicker || importPreview || factoryResetOpen || pendingTab || importPreviewLoading || resetDefaultsOpen || schedulerConfirmOpen);
     saveHandlerRef.current = currentTab === 'sync' ? handleProgramSave : currentTab === 'advanced' ? handleAdvancedSave : null;
   });
 
@@ -1400,6 +1402,18 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               <Switch checked={schedulerStatus?.enabled ?? false} size="small" onChange={async (e) => {
                 if (!schedulerStatus) return;
                 const nextEnabled = e.target.checked;
+                if (!nextEnabled) {
+                  try {
+                    const summary = await api.getDashboardSummary();
+                    if (summary.status_counts.in_progress > 0) {
+                      setSchedulerRunningCount(summary.status_counts.in_progress);
+                      setSchedulerConfirmOpen(true);
+                      return;
+                    }
+                  } catch (err) {
+                    logger.warn('settings: failed to check running tasks before scheduler toggle:', err);
+                  }
+                }
                 try {
                   await api.toggleScheduler(nextEnabled);
                   await refreshScheduler();
@@ -1412,6 +1426,27 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               }} />
               <Typography variant="body2">{t('schedulerRunning')}</Typography>
             </Box>
+            <Dialog open={schedulerConfirmOpen} onClose={() => setSchedulerConfirmOpen(false)}>
+              <DialogTitle>{t('confirmDisableScheduler')}</DialogTitle>
+              <DialogContent>
+                <Typography>{t('confirmDisableSchedulerMsg').replace('{count}', String(schedulerRunningCount))}</Typography>
+              </DialogContent>
+              <DialogActions>
+                <Button onClick={() => setSchedulerConfirmOpen(false)}>{t('cancel')}</Button>
+                <Button color="error" variant="contained" onClick={async () => {
+                  setSchedulerConfirmOpen(false);
+                  try {
+                    await api.toggleScheduler(false);
+                    await refreshScheduler();
+                    onToast({ message: t('schedulerDisabledToast'), type: 'success' });
+                  } catch (err) {
+                    logger.error('settings: failed to toggle scheduler:', err);
+                    await refreshScheduler();
+                    onToast({ message: t('schedulerToggleFailed'), type: 'error' });
+                  }
+                }}>{t('confirmDisableScheduler')}</Button>
+              </DialogActions>
+            </Dialog>
 
             <Divider sx={{ my: 2 }} />
             <Box>

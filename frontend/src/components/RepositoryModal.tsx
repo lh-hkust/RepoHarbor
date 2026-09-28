@@ -16,7 +16,7 @@ export function RepositoryModal({ onClose, onToast }: { onClose: () => void; onT
 
   useEffect(() => {
     if (docks.length > 0 && !selectedDockId) setSelectedDockId(docks[0].id);
-  }, [docks]);
+  }, [docks, selectedDockId]);
 
   useEffect(() => { setPathConflictError(null); }, [url]);
 
