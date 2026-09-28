@@ -197,6 +197,9 @@ export interface Settings {
   webhook_configured?: boolean;
   webhook_url?: string | null;
   webhook_payload_template?: string | null;
+  default_dock_naming_strategy?: string | null;
+  default_dock_proxy?: string | null;
+  default_dock_sync_frequency?: string | null;
 }
 export type ChangeKind = 'Add' | 'Modify' | 'Delete'
 export interface PreviewChange { path: string; kind: ChangeKind }

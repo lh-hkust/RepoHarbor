@@ -214,7 +214,7 @@ export function Sidebar({ hideDockList = false }: { hideDockList?: boolean } = {
           </Box>
         )}
         {isMediumOnly && (
-          <IconButton onClick={() => setExpanded(!expanded)} size="small" aria-label="Toggle sidebar">
+          <IconButton onClick={() => setExpanded(!expanded)} size="small" aria-label={t('ariaToggleSidebar')}>
             {expanded ? <ChevronLeft /> : <ChevronRight />}
           </IconButton>
         )}
@@ -401,7 +401,7 @@ export function Sidebar({ hideDockList = false }: { hideDockList?: boolean } = {
         <IconButton
           onClick={() => setMobileOpen(true)}
           sx={{ position: 'fixed', top: 8, left: 8, zIndex: theme.zIndex.drawer + 1, bgcolor: 'background.paper' }}
-          aria-label="Open menu"
+          aria-label={t('ariaOpenMenu')}
         >
           <MenuIcon />
         </IconButton>
