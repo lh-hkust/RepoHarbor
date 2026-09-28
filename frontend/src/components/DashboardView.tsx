@@ -242,7 +242,7 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
               {t('dashboardLastUpdated')}: {formatRelativeTime(lastUpdated, t)}
             </Typography>
           )}
-          <IconButton size="small" aria-label="refresh" onClick={fetchData} disabled={refreshing}>
+          <IconButton size="small" aria-label={t('ariaRefresh')} onClick={fetchData} disabled={refreshing}>
             {refreshing ? <CircularProgress size={20} /> : <RefreshOutlined />}
           </IconButton>
         </Box>
@@ -303,7 +303,7 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
           icon={<RocketLaunchOutlined sx={{ fontSize: 48, color: 'primary.main' }} />}
           title={t('dashboardNoReposTitle')}
           description={t('dashboardNoReposDescription')}
-          action={<Button variant="contained" onClick={() => navigate('/repositories')}>{t('dashboardAddFirstRepo')}</Button>}
+          action={docks.length === 0 ? <Button variant="contained" onClick={() => navigate('/docks')}>{t('createDock')}</Button> : <Button variant="contained" onClick={() => navigate('/repositories')}>{t('addRepo')}</Button>}
         />
       ) : (
         <>

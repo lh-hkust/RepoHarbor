@@ -219,6 +219,12 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
   const filteredRepos = useMemo(() => {
     let result = repositories;
 
+    if (filter === 'failed') {
+      result = result.filter(r => r.aggregated_status === 'failed');
+    } else if (filter === 'success') {
+      result = result.filter(r => r.aggregated_status === 'synced');
+    }
+
     if (searchQuery) {
       const q = searchQuery.toLowerCase();
       result = result.filter(r =>
@@ -238,7 +244,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
     }
 
     return result;
-  }, [repositories, searchQuery, selectedDock, docks]);
+  }, [repositories, searchQuery, selectedDock, docks, filter]);
 
   const statusPriority: Record<string, number> = { synced: 0, partial: 1, failed: 2, not_synced: 3 };
 

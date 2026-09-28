@@ -3,7 +3,8 @@ import { useConfig } from '../context/ConfigContext';
 import { RepoRow } from './RepoRow';
 import { EmptyState } from './shared';
 import FolderOffOutlined from '@mui/icons-material/FolderOffOutlined';
-import { TableContainer, Table, TableHead, TableBody, TableRow, TableCell, TableSortLabel, Box, Checkbox, Select, MenuItem, FormControl, InputLabel } from '@mui/material';
+import { TableContainer, Table, TableHead, TableBody, TableRow, TableCell, TableSortLabel, Box, Checkbox, Select, MenuItem, FormControl, InputLabel, Button } from '@mui/material';
+import { Link as RouterLink } from 'react-router-dom';
 
 type SortColumn = 'name' | 'dock' | 'status' | 'size';
 type SizeRangeFilter = 'all' | 'lt1gb' | '1to10gb' | 'gt10gb';
@@ -87,6 +88,7 @@ export function RepoTable({ repos, sortBy, sortOrder, onSort, onOpenDrawer, onAc
                     illustration={<FolderOffOutlined sx={{ fontSize: 64, color: 'text.disabled' }} />}
                     title={t('noRepos')}
                     description={t('noReposHint')}
+                    action={<Button variant="contained" component={RouterLink} to="/repositories">{t('addRepo')}</Button>}
                   />
                 </TableCell>
               </TableRow>

@@ -930,8 +930,8 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
           subtitle={dock.root_path}
           actions={
             <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-<Button size="small" variant="outlined" component={RouterLink} to="/repositories">
-                {t('viewAllRepositories')}
+              <Button size="small" variant="outlined" component={RouterLink} to="/repositories">
+                {t('viewAllRepositoriesInDock')}
               </Button>
               <Button size="small" variant="outlined" startIcon={<EditOutlined />} onClick={() => setEditDockOpen(true)}>
                 {t('editDockButton')}

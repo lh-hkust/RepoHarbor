@@ -116,7 +116,7 @@ export const translations = {
 
     // Settings
     settingsGeneral: 'General',
-    settingsDocks: 'Docks',
+    settingsDocks: 'Dock Defaults',
     settingsAdvanced: 'Advanced',
     settingsTabGeneral: 'General',
     settingsSync: 'Sync & Platforms',
@@ -322,7 +322,7 @@ export const translations = {
     dockSchedulerEnabled: 'Scheduler',
     dockSchedulerDisabled: 'Scheduler paused',
     schedulerInterval: 'Scheduler Interval (sec)',
-    schedulerIntervalHint: 'Minimum 60 seconds',
+    schedulerIntervalHint: 'Minimum 10 seconds',
     syncIntervalWarning: 'Sync interval must be at least 10 seconds.',
     nonEmptyConfirmTitle: 'Directory Not Empty',
     nonEmptyConfirmMessage: "The directory '{path}' is not empty. Files in this directory may be managed by RepoHarbor. Continue?",
@@ -1299,6 +1299,7 @@ export const translations = {
     // A22-A28: Cross-entity navigation
     manageDocks: 'Manage Docks',
     viewAllRepositories: 'View All Repositories',
+    viewAllRepositoriesInDock: 'View All Repositories in This Dock',
     viewTaskDetails: 'View Task Details',
 
 wizardClose: 'Close',
@@ -1332,6 +1333,12 @@ wizardClose: 'Close',
     dockDefaultProxyPlaceholder: 'http://proxy:8080',
     dockDefaultSyncFrequency: 'Default Sync Frequency',
     dockDefaultSyncFrequencyHint: 'Cron expression or interval like \'30m\', \'1h\', \'daily\'',
+    ariaToggleSidebar: 'Toggle sidebar',
+    ariaOpenMenu: 'Open menu',
+    ariaRefresh: 'Refresh',
+    dockDefaultsSectionTitle: 'Default Dock Configuration',
+    dockDefaultsSectionDescription: 'These defaults are used when creating new docks.',
+    dockDefaultNamingStrategy: 'Default Naming Strategy',
   },
 
   zh: {
@@ -1449,7 +1456,7 @@ wizardClose: 'Close',
 
     // Settings
     settingsGeneral: '常规',
-    settingsDocks: '渡口',
+    settingsDocks: '渡口默认值',
     settingsAdvanced: '高级',
     settingsTabGeneral: '常规',
     settingsSync: '同步与平台',
@@ -1655,7 +1662,7 @@ settingsTabDocks: '渡口默认值',
     dockSchedulerEnabled: '调度',
     dockSchedulerDisabled: '调度已暂停',
     schedulerInterval: '调度器间隔（秒）',
-    schedulerIntervalHint: '最小 60 秒',
+    schedulerIntervalHint: '最小 10 秒',
     syncIntervalWarning: '同步间隔不能少于 10 秒。',
     nonEmptyConfirmTitle: '目录非空',
     nonEmptyConfirmMessage: "目录 '{path}' 非空。此目录中的文件可能由 RepoHarbor 管理。是否继续？",
@@ -2632,6 +2639,7 @@ settingsTabDocks: '渡口默认值',
     // A22-A28: Cross-entity navigation
     manageDocks: '管理渡口',
     viewAllRepositories: '查看全部仓库',
+    viewAllRepositoriesInDock: '查看此渡口的所有仓库',
     viewTaskDetails: '查看任务详情',
 
 wizardClose: '关闭',
@@ -2665,6 +2673,12 @@ wizardClose: '关闭',
     dockDefaultProxyPlaceholder: 'http://proxy:8080',
     dockDefaultSyncFrequency: '默认同步频率',
     dockDefaultSyncFrequencyHint: 'Cron 表达式或间隔，如 \'30m\'、\'1h\'、\'daily\'',
+    ariaToggleSidebar: '切换侧边栏',
+    ariaOpenMenu: '打开菜单',
+    ariaRefresh: '刷新',
+    dockDefaultsSectionTitle: '默认渡口配置',
+    dockDefaultsSectionDescription: '创建新渡口时使用这些默认值。',
+    dockDefaultNamingStrategy: '默认命名策略',
   },
 } as const;
 

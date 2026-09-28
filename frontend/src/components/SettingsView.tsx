@@ -129,6 +129,8 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   const [customColors, setCustomColors] = useState({ primary: '#1976d2', secondary: '#dc004e', background: '#ffffff' });
   const hasInvalidHex = !isValidHex(customColors.primary) || !isValidHex(customColors.secondary) || !isValidHex(customColors.background);
   const [performanceSettings, setPerformanceSettings] = useState({ maxConcurrentSyncs: 2, syncTimeoutMinutes: 10, maxRetryAttempts: 3 });
+  const [dockDefaults, setDockDefaults] = useState({ namingStrategy: '', proxy: '', syncFrequency: '' });
+  const [savingDockDefaults, setSavingDockDefaults] = useState(false);
   const [cleanupLoading, setCleanupLoading] = useState(false);
 
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -244,6 +246,11 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         maxRetryAttempts: s.max_retry_attempts ?? 3,
       });
     }
+    setDockDefaults({
+      namingStrategy: s.default_dock_naming_strategy || '',
+      proxy: s.default_dock_proxy || '',
+      syncFrequency: s.default_dock_sync_frequency || '',
+    });
   };
 
   useEffect(() => {
@@ -658,6 +665,23 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
     }
     setSavingPerformance(false);
+  };
+
+  const handleDockDefaultsSave = async () => {
+    setSavingDockDefaults(true);
+    try {
+      await api.updateSettings({
+        default_dock_naming_strategy: dockDefaults.namingStrategy || null,
+        default_dock_proxy: dockDefaults.proxy || null,
+        default_dock_sync_frequency: dockDefaults.syncFrequency || null,
+      });
+      const updated = await api.getSettings();
+      applySettings(updated);
+      onToast({ message: t('settingsSaved'), type: 'success' });
+    } catch (e) {
+      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+    }
+    setSavingDockDefaults(false);
   };
 
   const handleExport = async () => {
@@ -1330,6 +1354,23 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 {t('goToDocksPage')}
               </MuiLink>
             </Alert>
+
+            <Typography variant="h5" sx={{ mb: 1 }}>{t('dockDefaultsSectionTitle')}</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{t('dockDefaultsSectionDescription')}</Typography>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mb: 3, maxWidth: 600 }}>
+              <FormField label={t('dockDefaultNamingStrategy')}>
+                <TextField size="small" fullWidth value={dockDefaults.namingStrategy} onChange={e => setDockDefaults({ ...dockDefaults, namingStrategy: e.target.value })} placeholder={t('settingsPlaceholderNamingStrategy')} />
+              </FormField>
+              <FormField label={t('dockDefaultProxy')}>
+                <TextField size="small" fullWidth value={dockDefaults.proxy} onChange={e => setDockDefaults({ ...dockDefaults, proxy: e.target.value })} placeholder={t('dockDefaultProxyPlaceholder')} />
+              </FormField>
+              <FormField label={t('dockDefaultSyncFrequency')} helpText={t('dockDefaultSyncFrequencyHint')}>
+                <TextField size="small" fullWidth value={dockDefaults.syncFrequency} onChange={e => setDockDefaults({ ...dockDefaults, syncFrequency: e.target.value })} />
+              </FormField>
+              <Box>
+                <Button variant="contained" onClick={handleDockDefaultsSave} disabled={savingDockDefaults}>{savingDockDefaults ? t('saving') : t('save')}</Button>
+              </Box>
+            </Box>
 
             <Typography variant="h5" sx={{ mb: 2, color: 'text.secondary' }}>{t('pathOverlapDiagnostics')}</Typography>
             {pathOverlaps.size === 0 ? (
