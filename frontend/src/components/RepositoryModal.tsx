@@ -13,21 +13,37 @@ export function RepositoryModal({ onClose, onToast }: { onClose: () => void; onT
   const [url, setUrl] = useState('');
   const [selectedDockId, setSelectedDockId] = useState('');
   const [pathConflictError, setPathConflictError] = useState<string | null>(null);
+  const [urlError, setUrlError] = useState<string | null>(null);
+
+  function validateUrl(value: string): string | null {
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    if (/\s/.test(trimmed)) return t('urlNoNewlines');
+    if (!/^(https?:\/\/|git@)/.test(trimmed)) return t('urlInvalidFormat');
+    return null;
+  }
 
   useEffect(() => {
     if (docks.length > 0 && !selectedDockId) setSelectedDockId(docks[0].id);
   }, [docks, selectedDockId]);
 
   useEffect(() => { setPathConflictError(null); }, [url]);
+  useEffect(() => { setUrlError(null); }, [url]);
 
   const handleAdd = async () => {
     if (!url) return;
+    const error = validateUrl(url);
+    if (error) {
+      setUrlError(error);
+      return;
+    }
+    const trimmedUrl = url.trim();
     if (!selectedDockId) {
       onToast({ message: t('noDocksAvailable'), type: 'error' });
       return;
     }
     try {
-      const repo = await api.createRepository(url);
+      const repo = await api.createRepository(trimmedUrl);
       await api.addRepoToDock(selectedDockId, repo.id, true);
       await refreshRepositories();
       onToast({ message: t('syncCompleted'), type: 'success' });
@@ -52,8 +68,10 @@ export function RepositoryModal({ onClose, onToast }: { onClose: () => void; onT
             label={t('repositoryUrl')}
             placeholder="https://github.com/owner/repo 或 https://gitlab.com/owner/repo"
             value={url}
-            onChange={e => setUrl(e.target.value)}
+            onChange={e => { setUrl(e.target.value); setUrlError(null); }}
             onKeyDown={e => { if (e.key === 'Enter' && url) handleAdd(); }}
+            error={!!urlError}
+            helperText={urlError ?? undefined}
           />
         </Box>
         <Box sx={{ mb: 2 }}>
@@ -89,7 +107,7 @@ export function RepositoryModal({ onClose, onToast }: { onClose: () => void; onT
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>{t('cancel')}</Button>
-        <Button variant="contained" onClick={handleAdd} disabled={!url || !selectedDockId}>{t('add')}</Button>
+        <Button variant="contained" onClick={handleAdd} disabled={!url || !selectedDockId || !!urlError}>{t('add')}</Button>
       </DialogActions>
     </Dialog>
   );

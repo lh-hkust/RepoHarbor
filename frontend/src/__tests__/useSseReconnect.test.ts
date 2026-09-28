@@ -5,6 +5,8 @@ import { MockEventSource } from '../__mocks__/MockEventSource';
 
 vi.stubGlobal('EventSource', MockEventSource);
 
+const getEs = (es: unknown): MockEventSource => es as MockEventSource;
+
 describe('useSseReconnect', () => {
   it('starts in reconnecting state', () => {
     const { result } = renderHook(() =>
@@ -18,7 +20,7 @@ describe('useSseReconnect', () => {
       useSseReconnect('http://localhost:8427/api/events/stream', () => {})
     );
     act(() => {
-      result.current.__internal?.es?.mockOpen();
+      getEs(result.current.__internal?.es).mockOpen();
     });
     expect(result.current.connectionState).toBe('connected');
   });
@@ -29,7 +31,7 @@ describe('useSseReconnect', () => {
       useSseReconnect('http://localhost:8427/api/events/stream', onMessage)
     );
     act(() => {
-      result.current.__internal?.es?.mockMessage({ type: 'test' });
+      getEs(result.current.__internal?.es).mockMessage({ type: 'test' });
     });
     expect(onMessage).toHaveBeenCalledWith({ type: 'test' });
   });
@@ -41,7 +43,7 @@ describe('useSseReconnect', () => {
     );
     for (let i = 0; i < 60; i++) {
       act(() => {
-        result.current.__internal?.es?.mockError();
+        getEs(result.current.__internal?.es).mockError();
       });
       await vi.advanceTimersByTimeAsync(30000);
     }

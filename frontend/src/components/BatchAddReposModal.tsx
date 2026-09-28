@@ -57,6 +57,9 @@ export function BatchAddReposModal({ open, onClose, dockId, onAdded }: BatchAddR
       }
       return parts[0] || url;
     } catch {
+      if (url.length > 40) {
+        return `${url.slice(0, 37)}...`;
+      }
       return url;
     }
   };

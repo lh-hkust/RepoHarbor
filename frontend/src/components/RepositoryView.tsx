@@ -9,6 +9,7 @@ import { api } from '../api';
 import type { RepositoryListItem, RepositoryDetail, SyncTask } from '../domain';
 import type { TranslationKey } from '../i18n';
 import { RepositoryModal } from './RepositoryModal';
+import { BatchAddReposModal } from './BatchAddReposModal';
 import { AddSyncItemModal } from './AddSyncItemModal';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 import { ReleaseSyncPreviewModal } from './ReleaseSyncPreviewModal';
@@ -61,6 +62,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
   const [deleteRepo, setDeleteRepo] = useState<RepositoryListItem | null>(null);
   const [showRepoModal, setShowRepoModal] = useState(false);
+  const [showBatchAddRepos, setShowBatchAddRepos] = useState(false);
   const [showAddSyncItem, setShowAddSyncItem] = useState(false);
   const [activeTab, setActiveTab] = useState(0);
   const [taskHistory, setTaskHistory] = useState<SyncTask[]>([]);
@@ -476,6 +478,13 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
         onDockChange={setSelectedDock}
         onSearchChange={setSearchQuery}
         onAddRepo={() => setShowRepoModal(true)}
+        onBatchAddRepo={() => {
+          if (!selectedDock) {
+            onToast({ message: t('selectDockFirst'), type: 'warning' });
+            return;
+          }
+          setShowBatchAddRepos(true);
+        }}
       />
       <Box sx={{ p: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', position: 'relative', flex: 1 }}>
         <RepoTable
@@ -801,6 +810,16 @@ selectedRepoIds={[]}
       </Box>
 
       {showRepoModal && <RepositoryModal onClose={() => setShowRepoModal(false)} onToast={onToast} />}
+      {showBatchAddRepos && selectedDock && (
+        <BatchAddReposModal
+          open={showBatchAddRepos}
+          onClose={() => setShowBatchAddRepos(false)}
+          dockId={selectedDock}
+          onAdded={async () => {
+            await refreshRepositories();
+          }}
+        />
+      )}
       {showAddSyncItem && selectedRepo && (
         <AddSyncItemModal
           repoId={selectedRepo}
