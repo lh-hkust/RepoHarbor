@@ -256,7 +256,7 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
       {/* Wizard skipped banner */}
       {settings?.wizard_completed === 'true' && docks.length === 0 && !wizardBannerDismissed && (
         <Alert severity="info" sx={{ mb: 3 }} onClose={() => setWizardBannerDismissed(true)}
-          action={<Button color="inherit" variant="outlined" size="small" onClick={() => navigate('/settings/docks')}>{t('settingsDocks')}</Button>}>
+          action={<Button color="inherit" variant="outlined" size="small" onClick={() => navigate('/docks')}>{t('settingsDocks')}</Button>}>
           {t('wizardSkippedBanner')}
         </Alert>
       )}
@@ -311,7 +311,7 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
           <Box sx={{ display: 'flex', gap: 2, mb: 3, flexWrap: { xs: 'wrap', md: 'nowrap' } }}>
             <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', flex: { xs: '1 1 100%', md: '1 1 auto' } }}>
               {statCards.map(card => (
-                <Card key={card.label} sx={{ minWidth: 120, flex: '1 1 120px', '&:hover': { boxShadow: 3 } }}>
+                <Card key={card.label} sx={{ minWidth: 120, flex: { xs: '1 1 100%', md: '1 1 150px' }, minHeight: 100, '&:hover': { boxShadow: 3 } }}>
                   <CardActionArea onClick={() => navigate(card.path)}>
                     <CardContent sx={{ p: 2, '&:last-child': { pb: 2 }, display: 'flex', alignItems: 'center', gap: 1 }}>
                       {card.icon}
@@ -326,7 +326,7 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
             </Box>
             {/* Health card (2-7: good = inline, warning/critical = banner above) */}
             {healthLevel === 'good' && (
-              <Card sx={{ flex: { xs: '1 1 100%', md: '0 0 280px' }, '&:hover': { boxShadow: 3 } }}>
+              <Card sx={{ flex: { xs: '1 1 100%', md: '0 0 280px' }, minHeight: 100, '&:hover': { boxShadow: 3 } }}>
                 <Tooltip title={healthTooltipParts.join(' · ')}>
                   <CardActionArea onClick={() => navigate(healthConfig[healthLevel].path)} sx={{ height: '100%' }}>
                     <CardContent sx={{ p: 2, '&:last-child': { pb: 2 }, display: 'flex', alignItems: 'center', gap: 1.5, height: '100%' }}>

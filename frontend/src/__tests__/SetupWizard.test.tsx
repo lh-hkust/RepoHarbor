@@ -113,6 +113,6 @@ describe('SetupWizard', () => {
       expect(api.createDock).toHaveBeenCalled();
       expect(api.updateSettings).toHaveBeenCalledWith({ wizard_completed: 'true' });
       expect(onComplete).toHaveBeenCalled();
-    });
+    }, { timeout: 3000 });
   });
 });

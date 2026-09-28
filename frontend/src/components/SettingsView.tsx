@@ -1016,7 +1016,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
           <Card sx={{ transition: 'none', '&:hover': { transform: 'none' } }}>
             <CardContent>
           <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2 }}>
-            <Box id="setting-theme" sx={highlightedSetting === 'setting-theme' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}}>
+            <Box id="setting-theme" sx={highlightedSetting === 'setting-theme' ? { boxShadow: '0 0 0 2px ' + theme.palette.primary.main, borderRadius: 1 } : {}}>
             <FormField label={t('theme')}>
               <Select size="small" value={settings.theme || ''} onChange={e => handleInstantSave('theme', e.target.value || null)}>
                 <MenuItem value="">{t('themeSystem')}</MenuItem>
@@ -1058,7 +1058,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               </Box>
             </Box>
             <Divider sx={{ my: 2 }} />
-            <Box id="setting-language" sx={highlightedSetting === 'setting-language' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}}>
+            <Box id="setting-language" sx={highlightedSetting === 'setting-language' ? { boxShadow: '0 0 0 2px ' + theme.palette.primary.main, borderRadius: 1 } : {}}>
             <FormField label={t('language')}>
               <Select size="small" value={settings.language || 'en'} onChange={e => handleInstantSave('language', e.target.value)}>
                 <MenuItem value="en">{t('english')}</MenuItem>
@@ -1066,7 +1066,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               </Select>
             </FormField>
           </Box>
-          <Box id="setting-font-size" sx={highlightedSetting === 'setting-font-size' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}}>
+          <Box id="setting-font-size" sx={highlightedSetting === 'setting-font-size' ? { boxShadow: '0 0 0 2px ' + theme.palette.primary.main, borderRadius: 1 } : {}}>
             <FormField label={t('fontSize')}>
               <Select size="small" value={fontSize} onChange={e => handleInstantSave('font_size', e.target.value)}>
                 <MenuItem value="small">{t('fontSizeSmall')}</MenuItem>
@@ -1096,7 +1096,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 <MenuItem value="settings">{t('navSettings')}</MenuItem>
               </Select>
             </FormField>
-            <Box id="setting-auto-start" sx={highlightedSetting === 'setting-auto-start' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}}>
+            <Box id="setting-auto-start" sx={highlightedSetting === 'setting-auto-start' ? { boxShadow: '0 0 0 2px ' + theme.palette.primary.main, borderRadius: 1 } : {}}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
               <Switch checked={settings.auto_start} onChange={handleAutoStartToggle} disabled={isLinuxServer} size="small" />
               <Typography variant="body2">{t('autoStart')}</Typography>
@@ -1221,7 +1221,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             <Box>
               <Typography variant="h5" sx={{ mb: 2, color: 'text.secondary' }}>{t('tierSaveRequired')}</Typography>
               <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2 }}>
-                <Box id="setting-scheduler-interval" sx={highlightedSetting === 'setting-scheduler-interval' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}}>
+                <Box id="setting-scheduler-interval" sx={highlightedSetting === 'setting-scheduler-interval' ? { boxShadow: '0 0 0 2px ' + theme.palette.primary.main, borderRadius: 1 } : {}}>
                 <FormField label={t('schedulerInterval')} helpText={schedulerInterval < 60 ? t('schedulerIntervalLowWarning') : t('schedulerIntervalHint')}>
                   <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
                     <TextField
@@ -1271,7 +1271,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             </Box>
 
             <Divider sx={{ my: 2 }} />
-            <Box id="setting-performance" sx={{ ...(highlightedSetting === 'setting-performance' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}) }}>
+            <Box id="setting-performance" sx={{ ...(highlightedSetting === 'setting-performance' ? { boxShadow: '0 0 0 2px ' + theme.palette.primary.main, borderRadius: 1 } : {}) }}>
               <Typography variant="h5" sx={{ mb: 2, color: 'text.secondary' }}>{t('settingsPerformanceTuning')}</Typography>
               <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2 }}>
                 <FormField label={t('settingsMaxConcurrentSyncs')}>
@@ -1376,7 +1376,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             <Box>
               <Typography variant="h5" sx={{ mb: 2, color: 'text.secondary' }}>{t('tierRestartRequired')}</Typography>
               <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2 }}>
-                <Box id="setting-listen-port" sx={highlightedSetting === 'setting-listen-port' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}}>
+                <Box id="setting-listen-port" sx={highlightedSetting === 'setting-listen-port' ? { boxShadow: '0 0 0 2px ' + theme.palette.primary.main, borderRadius: 1 } : {}}>
                 <FormField label={t('listenPort')} helpText={t('settingsHelpListenPort')}>
                   <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
                     <TextField size="small" type="number" inputProps={{ min: 1, max: 65535 }} sx={{ width: '120px' }} value={settings.listen_port ?? 8427} onChange={e => { const port = safeNumber(e.target.value, settings.listen_port ?? 8427); setSettings({ ...settings, listen_port: port >= 1 && port <= 65535 ? port : settings.listen_port ?? 8427 }); }} />
@@ -1384,7 +1384,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   </Box>
                 </FormField>
               </Box>
-                <Box id="setting-db-path" sx={highlightedSetting === 'setting-db-path' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}}>
+                <Box id="setting-db-path" sx={highlightedSetting === 'setting-db-path' ? { boxShadow: '0 0 0 2px ' + theme.palette.primary.main, borderRadius: 1 } : {}}>
                 <FormField label={t('dataPath')} helpText={t('settingsHelpDbPath')}>
                   <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
                     <TextField size="small" fullWidth value={settings.db_path || ''} onChange={e => setSettings({ ...settings, db_path: e.target.value })} placeholder={t('dataPathPlaceholder')} />
@@ -1397,7 +1397,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             </Box>
 
             <Divider sx={{ my: 2 }} />
-            <Box id="setting-llm" sx={{ ...(highlightedSetting === 'setting-llm' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}) }}>
+            <Box id="setting-llm" sx={{ ...(highlightedSetting === 'setting-llm' ? { boxShadow: '0 0 0 2px ' + theme.palette.primary.main, borderRadius: 1 } : {}) }}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
                 <Typography variant="h5" sx={{ color: 'text.secondary' }}>{t('llmSettings')}</Typography>
               </Box>
@@ -1525,7 +1525,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             </Box>
 
             <Divider sx={{ my: 2 }} />
-            <Box id="setting-log-retention" sx={{ ...(highlightedSetting === 'setting-log-retention' ? { boxShadow: '0 0 0 2px #1976d2', borderRadius: 1 } : {}) }}>
+            <Box id="setting-log-retention" sx={{ ...(highlightedSetting === 'setting-log-retention' ? { boxShadow: '0 0 0 2px ' + theme.palette.primary.main, borderRadius: 1 } : {}) }}>
               <Typography variant="h5" sx={{ mb: 2, color: 'text.secondary' }}>{t('tierSaveRequired')}</Typography>
               <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2 }}>
                 <FormField label={t('settingsAutoCleanupInterval')}>
