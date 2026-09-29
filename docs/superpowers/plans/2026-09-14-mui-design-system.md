@@ -13,7 +13,7 @@ base-ref: 89e52cb65fc2b792973883e14bf99d6c545ddb92
 
 ## Global Constraints
 
-- 工作目录：`D:\GitRepo\l00511986\RepoHarbor\.worktrees\mui-design-system\frontend`
+- 工作目录：`D:\GitRepo\lh-hkust\RepoHarbor\.worktrees\mui-design-system\frontend`
 - 分支：`comet/mui-design-system`
 - 构建命令：`npm run build`（tsc + vite build�?- 测试命令：`npx vitest run`
 - TypeScript strict 模式：`noUnusedLocals: true`, `noUnusedParameters: true`

@@ -17,7 +17,7 @@ archived-with: 2026-09-10-git-platform-abstraction
 
 - 语言: zh-CN
 - Rust 工具�? 1.94.0
-- 工作�? `D:\GitRepo\l00511986\RepoMirror\.worktrees\git-platform-abstraction`
+- 工作�? `D:\GitRepo\lh-hkust\RepoMirror\.worktrees\git-platform-abstraction`
 - 分支: `comet/git-platform-abstraction`
 - 现有测试 305 个必须保持通过（回归测试）
 - 前端构建: `npm run build`

@@ -72,7 +72,7 @@ pub fn detect_platform(url: &str) -> String {
         "github.com" => "github",
         "gitee.com" => "gitee",
         "gitlab.com" => "gitlab",
-        "codehub-g.huawei.com" => "codehub",
+        "codehub.example.com" => "codehub",
         "gitee.com" => "gitee",
         _ => "unknown",
     }

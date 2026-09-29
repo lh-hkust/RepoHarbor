@@ -805,7 +805,7 @@ base-ref: 974c734fbb8baeadc339c7dbc49bb2969674251e
 
 ## 全局注意事项
 
-1. **所有代码修改在 worktree 中进行**：`D:\GitRepo\l00511986\RepoMirror\.worktrees\storage-space-analysis`
+1. **所有代码修改在 worktree 中进行**：`D:\GitRepo\lh-hkust\RepoMirror\.worktrees\storage-space-analysis`
 2. **每个 Task 完成后**：勾选 `tasks.md` 中的对应项 + 提交
 3. **编译验证**：后端 `cargo build`，前端 `npx tsc --noEmit` + `npm run build`
 4. **ItemFilter Default**：`ItemFilter` 已有 `#[derive(Default)]`，新增字段自动为 `None`

@@ -300,4 +300,4 @@
 - [浏览器 UI 测试报告](browser-test-report.md)
 - [验证报告](../../superpowers/reports/2026-08-26-release-checksum-protection-verify.md)
 - [实现计划](../../superpowers/plans/2026-08-25-release-checksum-protection.md)
-- [Issue #5: Settings page missing scheduled_checksum_action UI control](https://codehub-g.huawei.com/l00511986/RepoHarbor/issues/5)
+- [Issue #5: Settings page missing scheduled_checksum_action UI control](https://github.com/lh-hkust/RepoHarbor/issues/5)

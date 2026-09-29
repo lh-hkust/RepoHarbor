@@ -21,7 +21,7 @@ status: final
 - Icons: inline SVG only (Feather/Lucide style: `stroke="currentColor"`, `strokeWidth="2"`, `aria-hidden="true"`, `focusable="false"`)
 - No emoji in icons
 - CSS variables: use actual names from theme.css (`--success`, `--danger`, `--warning`, `--text-tertiary`, `--border`, `--surface-2`, `--surface-3`, `--space-2`, `--space-3`, `--radius-sm`, `--font-mono`, `--font-size-sm`)
-- Worktree: `D:\GitRepo\l00511986\RepoHarbor\.worktrees\task-history-ux-optimization`
+- Worktree: `D:\GitRepo\lh-hkust\RepoHarbor\.worktrees\task-history-ux-optimization`
 - Backend tests: `cargo test -p repoharbor-core`
 - Frontend tests: `npx vitest run` (from `frontend/` dir)
 
@@ -199,7 +199,7 @@ Expected: All 5 new tests PASS
 - [ ] **Step 7: Commit**
 
 ```bash
-cd "D:\GitRepo\l00511986\RepoHarbor\.worktrees\task-history-ux-optimization"
+cd "D:\GitRepo\lh-hkust\RepoHarbor\.worktrees\task-history-ux-optimization"
 git add crates/core/src/models.rs
 git commit -m "feat: replace DockSnapshot with RuntimeConfigSnapshot, add repo_name and runtime_config_retention_days"
 ```
@@ -409,7 +409,7 @@ Expected: No errors
 - [ ] **Step 5: Commit**
 
 ```bash
-cd "D:\GitRepo\l00511986\RepoHarbor\.worktrees\task-history-ux-optimization"
+cd "D:\GitRepo\lh-hkust\RepoHarbor\.worktrees\task-history-ux-optimization"
 git add crates/core/src/db/migration/m20260912_rename_dock_snapshot.rs crates/core/src/db/migration/m20260913_add_repo_name.rs crates/core/src/db/migration/mod.rs
 git commit -m "feat: add migrations to rename dock_snapshot and add repo_name column"
 ```
@@ -510,7 +510,7 @@ Expected: PASS
 - [ ] **Step 6: Commit**
 
 ```bash
-cd "D:\GitRepo\l00511986\RepoHarbor\.worktrees\task-history-ux-optimization"
+cd "D:\GitRepo\lh-hkust\RepoHarbor\.worktrees\task-history-ux-optimization"
 git add crates/core/src/db/entity/sync_task.rs crates/core/src/db/repository/sync_task.rs
 git commit -m "feat: update entity model and entity_to_sync_task for runtime_config_snapshot and repo_name"
 ```
@@ -721,7 +721,7 @@ Expected: All tests PASS (including existing `test_disk_space_category` and `tes
 - [ ] **Step 5: Commit**
 
 ```bash
-cd "D:\GitRepo\l00511986\RepoHarbor\.worktrees\task-history-ux-optimization"
+cd "D:\GitRepo\lh-hkust\RepoHarbor\.worktrees\task-history-ux-optimization"
 git add crates/core/src/error.rs
 git commit -m "feat: rule-based error classification with exclusion patterns and clone_with_message"
 ```
@@ -904,7 +904,7 @@ Expected: PASS
 - [ ] **Step 6: Commit**
 
 ```bash
-cd "D:\GitRepo\l00511986\RepoHarbor\.worktrees\task-history-ux-optimization"
+cd "D:\GitRepo\lh-hkust\RepoHarbor\.worktrees\task-history-ux-optimization"
 git add crates/core/src/db/repository/sync_task.rs
 git commit -m "feat: snapshot collection with transaction-protected Dock/SyncItem/GitRepository fetch"
 ```
@@ -1084,7 +1084,7 @@ Expected: All tests PASS
 - [ ] **Step 8: Commit**
 
 ```bash
-cd "D:\GitRepo\l00511986\RepoHarbor\.worktrees\task-history-ux-optimization"
+cd "D:\GitRepo\lh-hkust\RepoHarbor\.worktrees\task-history-ux-optimization"
 git add crates/core/src/repository.rs crates/core/src/db/repository/sync_task.rs crates/server/src/scheduler_loop.rs
 git commit -m "feat: layered cleanup with runtime_config_snapshots and running task exclusion"
 ```
@@ -1200,7 +1200,7 @@ Expected: All tests PASS
 - [ ] **Step 5: Commit**
 
 ```bash
-cd "D:\GitRepo\l00511986\RepoHarbor\.worktrees\task-history-ux-optimization"
+cd "D:\GitRepo\lh-hkust\RepoHarbor\.worktrees\task-history-ux-optimization"
 git add crates/core/src/db/repository/sync_task.rs
 git commit -m "refactor: remove app-layer sort, use SQL ORDER BY for repo_name and source"
 ```
@@ -1371,7 +1371,7 @@ Expected: No errors
 - [ ] **Step 7: Commit**
 
 ```bash
-cd "D:\GitRepo\l00511986\RepoHarbor\.worktrees\task-history-ux-optimization"
+cd "D:\GitRepo\lh-hkust\RepoHarbor\.worktrees\task-history-ux-optimization"
 git add frontend/package.json frontend/package-lock.json frontend/vitest.config.ts frontend/src/test-setup.ts frontend/src/App.tsx frontend/src/styles/theme.css frontend/src/i18n.ts
 git commit -m "feat: add Radix UI, vitest, CSS classes, and i18n keys for task history"
 ```
@@ -1481,7 +1481,7 @@ Expected: PASS
 - [ ] **Step 7: Commit**
 
 ```bash
-cd "D:\GitRepo\l00511986\RepoHarbor\.worktrees\task-history-ux-optimization"
+cd "D:\GitRepo\lh-hkust\RepoHarbor\.worktrees\task-history-ux-optimization"
 git add frontend/src/domain.ts frontend/src/__tests__/domain.test.ts
 git commit -m "feat: update SyncTask interface and add RuntimeConfigSnapshot"
 ```
@@ -1791,7 +1791,7 @@ Expected: All tests PASS
 - [ ] **Step 10: Commit**
 
 ```bash
-cd "D:\GitRepo\l00511986\RepoHarbor\.worktrees\task-history-ux-optimization"
+cd "D:\GitRepo\lh-hkust\RepoHarbor\.worktrees\task-history-ux-optimization"
 git add frontend/src/components/StatusCell.tsx frontend/src/components/FileChangesCell.tsx frontend/src/components/ErrorCell.tsx frontend/src/components/SortableHeader.tsx frontend/src/components/ConfigSnapshotCell.tsx frontend/src/__tests__/StatusCell.test.tsx
 git commit -m "feat: create StatusCell, FileChangesCell, ErrorCell, SortableHeader, ConfigSnapshotCell"
 ```
@@ -2011,7 +2011,7 @@ Expected: No errors
 - [ ] **Step 6: Commit**
 
 ```bash
-cd "D:\GitRepo\l00511986\RepoHarbor\.worktrees\task-history-ux-optimization"
+cd "D:\GitRepo\lh-hkust\RepoHarbor\.worktrees\task-history-ux-optimization"
 git add frontend/src/components/TaskHistoryView.tsx frontend/src/__tests__/TaskHistoryView.test.tsx
 git commit -m "feat: refactor TaskHistoryView with sub-components, pagination, and error states"
 ```
