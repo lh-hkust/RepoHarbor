@@ -6,7 +6,7 @@
 
 ## Source coverage
 
-来源：`D:\Onebox\知识管理\ai-coding\ai-coding-proj\RepoHarbor\audit\dock-management-audit-report.md`，"WS-2: 渡口 CRUD 安全与概念清晰化" 章节（第 1176-1205 行）。
+来源：`audit/dock-management-audit-report.md`，"WS-2: 渡口 CRUD 安全与概念清晰化" 章节（第 1176-1205 行）。
 
 | 来源条目与位置 | 读取状态 | 需要保留的内容 | Spec 位置 | 验收 ID | 覆盖状态 | 理由 |
 | --- | --- | --- | --- | --- | --- | --- |

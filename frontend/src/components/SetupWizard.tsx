@@ -15,12 +15,12 @@ import { usePathValidation } from '../hooks/usePathValidation';
 import { isWindowsPlatform, getPathSeparator } from '../utils/platform';
 
 function getDefaultRepoPath(): string {
-  return isWindowsPlatform() ? 'C:\\RepoMirror' : '~/RepoMirror';
+  return isWindowsPlatform() ? `${process.env.SystemDrive || 'C:'}\\RepoMirror` : '~/RepoMirror';
 }
 
 function getDefaultDockPath(): string {
   const sep = getPathSeparator();
-  return isWindowsPlatform() ? `C:\\RepoMirror${sep}default` : `~/RepoMirror${sep}default`;
+  return isWindowsPlatform() ? `${process.env.SystemDrive || 'C:'}\\RepoMirror${sep}default` : `~/RepoMirror${sep}default`;
 }
 
 function WizardStepIcon(props: StepIconProps) {

@@ -59,7 +59,7 @@ RepoHarbor uses **bilingual documentation** (English + Chinese):
 | Artifact Type | Committed? | Location |
 |---------------|-----------|----------|
 | Test case definitions | Yes | `docs/integration-tests/**/sit-cases-*.md`, `e2e-test-cases.md` |
-| Test execution reports | **No** | `docs/integration-tests/**/*-report*.md`, `round*.md`, `test-report.md` |
+| Test execution reports | **No** | `docs/integration-tests/**/*-report*.md`, `round*.md`, `test-report*.md` |
 | Test utility scripts | Yes | `docs/internal/sit/*.ps1` |
 | Test runtime logs | **No** | `*.log`, `*.log.err`, `*.csv` |
 | Internal test reports | **No** | `docs/internal/test-report-*.md`, `docs/internal/test-reports/`, `docs/internal/sit/**/*report*.md` |
@@ -69,9 +69,9 @@ RepoHarbor uses **bilingual documentation** (English + Chinese):
 1. Run `cargo fmt --check && cargo clippy -- -D warnings` (enforced by pre-commit hook)
 2. Run `cargo test` (manual — run before PR)
 3. Run `cd frontend && npm ci && npm run build` (manual — if frontend changed)
-4. Verify commit message is in English — rejects CJK characters (enforced by commit-msg hook)
+4. Verify commit message format and English-only rule — conventional format + no CJK + no trailing period (enforced by commit-msg hook)
 5. Stage specific files only: `git add <file1> <file2>` — never `git add .`
-6. Check `git diff --staged` for secrets, debug statements, commented-out code, `console.log` / `dbg!` / `println!`
+6. Check `git diff --staged` for secrets, debug statements, commented-out code, `console.log` / `dbg!` / `println!` / `eprintln!`
 
 See: docs/contributing/contributing.md#pre-commit-checklist for the canonical version.
 

@@ -8,8 +8,8 @@
 
 来源文档（用户提供本地路径）：
 
-1. `D:\Onebox\知识管理\ai-coding\ai-coding-proj\RepoHarbor\audit\dashboard-cross-audit-report.zh-CN.md` — 124 条审计发现，9 组（A-I），14 个交叉维度热点
-2. `D:\Onebox\知识管理\ai-coding\ai-coding-proj\RepoHarbor\audit\dashboard-phase-plan.zh-CN.md` — 5 个 Track，Track 2 定义 23 个工作项（2-1 至 2-23）
+1. `audit/dashboard-cross-audit-report.zh-CN.md` — 124 条审计发现，9 组（A-I），14 个交叉维度热点
+2. `audit/dashboard-phase-plan.zh-CN.md` — 5 个 Track，Track 2 定义 23 个工作项（2-1 至 2-23）
 
 来源单元覆盖映射：
 

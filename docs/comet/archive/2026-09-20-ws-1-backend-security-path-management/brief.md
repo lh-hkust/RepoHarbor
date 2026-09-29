@@ -6,7 +6,7 @@
 
 ## Source coverage
 
-来源文件：`D:\Onebox\知识管理\ai-coding\ai-coding-proj\RepoHarbor\audit\dock-management-audit-report.md`，"WS-1: 后端安全与路径管理"章节（行 1141-1173）及其引用的全部审计发现。
+来源文件：`audit/dock-management-audit-report.md`，"WS-1: 后端安全与路径管理"章节（行 1141-1173）及其引用的全部审计发现。
 
 | 来源条目与位置 | 读取状态 | 需要保留的内容 | Spec 位置 | 验收 ID | 覆盖状态 | 理由或替代关系 |
 | --- | --- | --- | --- | --- | --- | --- |

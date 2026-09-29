@@ -2,7 +2,7 @@
 
 **Date:** 2026-08-20  
 **Scope:** Scenarios that could not be automated via browser testing tools  
-**Prerequisite:** Server running at `http://localhost:8080` with at least 2 docks and 1 repository with sync items
+**Prerequisite:** Server running at `http://localhost:8427` with at least 2 docks and 1 repository with sync items
 
 ---
 

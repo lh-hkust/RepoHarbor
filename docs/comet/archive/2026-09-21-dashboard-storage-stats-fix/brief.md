@@ -9,8 +9,8 @@
 ## Source coverage
 
 来源文档：
-- `D:\Onebox\知识管理\ai-coding\ai-coding-proj\RepoHarbor\audit\dashboard-cross-audit-report.zh-CN.md`（交叉审计报告，124 条发现）
-- `D:\Onebox\知识管理\ai-coding\ai-coding-proj\RepoHarbor\audit\dashboard-phase-plan.zh-CN.md`（并行交付规划，Track 3 部分）
+- `audit/dashboard-cross-audit-report.zh-CN.md`（交叉审计报告，124 条发现）
+- `audit/dashboard-phase-plan.zh-CN.md`（并行交付规划，Track 3 部分）
 
 | 来源单元 | 覆盖状态 | 对应 Spec 位置 | 验收 ID | 说明 |
 |----------|---------|---------------|---------|------|
