@@ -93,7 +93,7 @@ CLAUDE.md
 /verify-*.json
 
 # Comet/OpenSpec workflow artifacts in docs/comet/
-docs/comet/archive/**/*.json
+docs/comet/archive/
 docs/comet/changes/**/*.json
 
 # OpenSpec .comet/ state directories

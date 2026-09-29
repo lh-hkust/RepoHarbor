@@ -105,7 +105,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Native showDirectoryPicker() call from FolderPickerModal (replaced with pure custom modal)
 - Hardcoded A-Z drive list in FolderPickerModal (replaced with API-driven list)
 - Root path uniqueness check loop in create_dock (duplicate path, subdirectory, parent directory checks)
-- Stale `docs/comet/changes/ux-sprint2/` directory (already archived in `docs/comet/archive/2026-09-24-ux-sprint2/`)
+- Stale `docs/comet/changes/ux-sprint2/` directory (archived, since removed from tracking)
 
 ## [0.6.2] - 2026-09-24
 

@@ -161,14 +161,7 @@ This document reorganizes all changes from Sprint 1–4 by category (Defect Fixe
 
 ---
 
-## Sprint Archive Index
-
-| Sprint | Archive Location | Commit | Status |
-| --- | --- | --- | --- |
-| Sprint 1 | `docs/comet/archive/2026-09-28-ux-sprint1/` | Multiple (squash merged) | Archived |
-| Sprint 2 | `docs/comet/archive/2026-09-24-ux-sprint2/` | Multiple (squash merged) | Archived |
-| Sprint 3 | `docs/comet/archive/2026-09-28-ux-sprint3/` | `81890ac` (squash merged) | Archived |
-| Sprint 4 | `docs/comet/archive/2026-09-28-ux-sprint4/` | `ad9d02e` (squash merged) | Archived |
+Archived specs have been removed from git tracking. Historical records are available in git history.
 
 ## Spec Locations
 
