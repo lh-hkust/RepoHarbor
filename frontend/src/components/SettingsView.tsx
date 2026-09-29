@@ -270,10 +270,13 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     setDirtyTabs(prev => {
       const next = new Set(prev);
       next.delete(tabName);
-      if (next.size === 0) setUnsavedChanges(false);
       return next;
     });
   }, []);
+
+  useEffect(() => {
+    setUnsavedChanges(dirtyTabs.size > 0);
+  }, [dirtyTabs]);
 
   useEffect(() => {
     api.getSettings().then(s => {
@@ -513,11 +516,11 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     }
   };
 
-  const handleProgramSave = async () => {
-    if (!settings) return;
+  const handleProgramSave = async (): Promise<boolean> => {
+    if (!settings) return false;
     if (schedulerInterval < 10) {
       onToast({ message: t('syncIntervalWarning'), type: 'warning' });
-      return;
+      return false;
     }
     setSavingSync(true);
     try {
@@ -534,11 +537,13 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       const updated = await api.getSettings();
       applySettings(updated);
       onToast({ message: t('settingsSaved'), type: 'success' });
-      clearDirty('sync');
+      return true;
     } catch (e) {
       onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      return false;
+    } finally {
+      setSavingSync(false);
     }
-    setSavingSync(false);
   };
 
   const buildLogFilter = (): LogCleanupFilter => ({
@@ -570,8 +575,8 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     setLogCleaningUp(false);
   };
 
-  const handleLogSettingsSave = async () => {
-    if (!settings) return;
+  const handleLogSettingsSave = async (): Promise<boolean> => {
+    if (!settings) return false;
     setSavingLog(true);
     try {
       await api.updateSettings({
@@ -583,15 +588,17 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       const updated = await api.getSettings();
       applySettings(updated);
       onToast({ message: t('settingsSaved'), type: 'success' });
-      clearDirty('advanced');
+      return true;
     } catch (e) {
       onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      return false;
+    } finally {
+      setSavingLog(false);
     }
-    setSavingLog(false);
   };
 
-  const handleAdvancedSave = async () => {
-    if (!settings) return;
+  const handleAdvancedSave = async (): Promise<boolean> => {
+    if (!settings) return false;
     setSavingLLM(true);
     try {
       await api.updateSettings({
@@ -610,15 +617,17 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       const updated = await api.getSettings();
       applySettings(updated);
       onToast({ message: t('settingsSaved'), type: 'success' });
-      clearDirty('advanced');
+      return true;
     } catch (e) {
       onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      return false;
+    } finally {
+      setSavingLLM(false);
     }
-    setSavingLLM(false);
   };
 
-  const handleThemeColorSave = async () => {
-    if (!settings) return;
+  const handleThemeColorSave = async (): Promise<boolean> => {
+    if (!settings) return false;
     setSavingTheme(true);
     try {
       await api.updateSettings({
@@ -634,11 +643,13 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       });
       setCtxCustomColors(customColors);
       onToast({ message: t('settingsSaved'), type: 'success' });
-      clearDirty('general');
+      return true;
     } catch (e) {
       onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      return false;
+    } finally {
+      setSavingTheme(false);
     }
-    setSavingTheme(false);
   };
 
   const handleThemeColorReset = async () => {
@@ -677,7 +688,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     setCleanupLoading(false);
   };
 
-  const handlePerformanceSave = async () => {
+  const handlePerformanceSave = async (): Promise<boolean> => {
     setSavingPerformance(true);
     try {
       await api.updateSettings({
@@ -688,14 +699,16 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       const updated = await api.getSettings();
       applySettings(updated);
       onToast({ message: t('settingsSaved'), type: 'success' });
-      clearDirty('sync');
+      return true;
     } catch (e) {
       onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      return false;
+    } finally {
+      setSavingPerformance(false);
     }
-    setSavingPerformance(false);
   };
 
-  const handleDockDefaultsSave = async () => {
+  const handleDockDefaultsSave = async (): Promise<boolean> => {
     setSavingDockDefaults(true);
     try {
       await api.updateSettings({
@@ -706,42 +719,63 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       const updated = await api.getSettings();
       applySettings(updated);
       onToast({ message: t('settingsSaved'), type: 'success' });
-      clearDirty('docks');
+      return true;
     } catch (e) {
       onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      return false;
+    } finally {
+      setSavingDockDefaults(false);
     }
-    setSavingDockDefaults(false);
   };
 
-  const handleSaveAll = async () => {
-    if (savingRef.current) return;
+  const handleSaveAll = async (): Promise<boolean> => {
+    if (savingRef.current) return false;
     savingRef.current = true;
     setSavingSync(true); setSavingPerformance(true); setSavingDockDefaults(true);
     setSavingLLM(true); setSavingLog(true); setSavingTheme(true);
 
     try {
-      const promises: Promise<void>[] = [];
+      const promises: Promise<boolean>[] = [];
+      const promiseTabs: TabName[] = [];
+
       if (dirtyTabs.has('sync')) {
-        promises.push(handleProgramSave());
-        promises.push(handlePerformanceSave());
+        promises.push(handleProgramSave()); promiseTabs.push('sync');
+        promises.push(handlePerformanceSave()); promiseTabs.push('sync');
       }
       if (dirtyTabs.has('docks')) {
-        promises.push(handleDockDefaultsSave());
+        promises.push(handleDockDefaultsSave()); promiseTabs.push('docks');
       }
       if (dirtyTabs.has('advanced')) {
-        promises.push(handleAdvancedSave());
-        promises.push(handleLogSettingsSave());
+        promises.push(handleAdvancedSave()); promiseTabs.push('advanced');
+        promises.push(handleLogSettingsSave()); promiseTabs.push('advanced');
       }
       if (dirtyTabs.has('general')) {
-        promises.push(handleThemeColorSave());
+        promises.push(handleThemeColorSave()); promiseTabs.push('general');
       }
-      await Promise.allSettled(promises);
 
-      setDirtyTabs(new Set());
-      setUnsavedChanges(false);
-      onToast({ message: t('saveAllSuccess'), type: 'success' });
-    } catch (e) {
-      onToast({ message: t('saveAllFailed'), type: 'error' });
+      const results = await Promise.allSettled(promises);
+
+      const failedTabs = new Set<TabName>();
+      for (let i = 0; i < results.length; i++) {
+        const r = results[i];
+        if (r.status !== 'fulfilled' || !r.value) {
+          failedTabs.add(promiseTabs[i]);
+        }
+      }
+
+      for (const tab of dirtyTabs) {
+        if (!failedTabs.has(tab)) {
+          clearDirty(tab);
+        }
+      }
+
+      if (failedTabs.size === 0) {
+        onToast({ message: t('saveAllSuccess'), type: 'success' });
+        return true;
+      } else {
+        onToast({ message: t('saveAllFailed'), type: 'error' });
+        return false;
+      }
     } finally {
       savingRef.current = false;
       setSavingSync(false); setSavingPerformance(false); setSavingDockDefaults(false);
@@ -1148,7 +1182,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 </Box>
               </FormField>
               <Box sx={{ display: 'flex', gap: 1 }}>
-                <Button variant={unsavedChanges ? "outlined" : "contained"} onClick={handleThemeColorSave} disabled={savingTheme || settings.theme !== 'custom' || hasInvalidHex}>{savingTheme ? t('saving') : t('save')}</Button>
+                <Button variant={unsavedChanges ? "outlined" : "contained"} onClick={async () => { if (await handleThemeColorSave()) clearDirty('general'); }} disabled={savingTheme || settings.theme !== 'custom' || hasInvalidHex}>{savingTheme ? t('saving') : t('save')}</Button>
                 <Button variant="outlined" onClick={handleThemeColorReset} disabled={settings.theme !== 'custom'}>{t('settingsResetToDefault')}</Button>
               </Box>
             </Box>
@@ -1359,7 +1393,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   <TextField size="small" type="number" sx={{ width: '120px' }} inputProps={{ min: 1 }} value={settings.disk_space_threshold_gb ?? 1} onChange={e => { setSettings({ ...settings, disk_space_threshold_gb: safeNumber(e.target.value, settings.disk_space_threshold_gb ?? 1) }); markDirty('sync'); }} />
                 </FormField>
                 <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
-                  <Button variant={unsavedChanges ? "outlined" : "contained"} onClick={handleProgramSave} disabled={savingSync}>{savingSync ? t('saving') : t('save')}</Button>
+                  <Button variant={unsavedChanges ? "outlined" : "contained"} onClick={async () => { if (await handleProgramSave()) clearDirty('sync'); }} disabled={savingSync}>{savingSync ? t('saving') : t('save')}</Button>
                   <Button variant="outlined" onClick={() => setResetDefaultsOpen(true)}>{t('resetDefaults')}</Button>
                 </Box>
               </Box>
@@ -1409,7 +1443,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   <TextField size="small" type="number" sx={{ width: '120px' }} value={performanceSettings.maxRetryAttempts} onChange={e => { setPerformanceSettings({ ...performanceSettings, maxRetryAttempts: safeNumber(e.target.value, performanceSettings.maxRetryAttempts) }); markDirty('sync'); }} />
                 </FormField>
                 <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
-                  <Button variant={unsavedChanges ? "outlined" : "contained"} onClick={handlePerformanceSave} disabled={savingPerformance}>{savingPerformance ? t('saving') : t('save')}</Button>
+                  <Button variant={unsavedChanges ? "outlined" : "contained"} onClick={async () => { if (await handlePerformanceSave()) clearDirty('sync'); }} disabled={savingPerformance}>{savingPerformance ? t('saving') : t('save')}</Button>
                 </Box>
               </Box>
             </Box>
@@ -1441,7 +1475,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 <TextField size="small" fullWidth value={dockDefaults.syncFrequency} onChange={e => { setDockDefaults({ ...dockDefaults, syncFrequency: e.target.value }); markDirty('docks'); }} />
               </FormField>
               <Box>
-                <Button variant={unsavedChanges ? "outlined" : "contained"} onClick={handleDockDefaultsSave} disabled={savingDockDefaults}>{savingDockDefaults ? t('saving') : t('save')}</Button>
+                <Button variant={unsavedChanges ? "outlined" : "contained"} onClick={async () => { if (await handleDockDefaultsSave()) clearDirty('docks'); }} disabled={savingDockDefaults}>{savingDockDefaults ? t('saving') : t('save')}</Button>
               </Box>
             </Box>
 
@@ -1526,7 +1560,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 <Box id="setting-listen-port" sx={highlightedSetting === 'setting-listen-port' ? { boxShadow: '0 0 0 2px ' + theme.palette.primary.main, borderRadius: 1 } : {}}>
                 <FormField label={t('listenPort')} helpText={t('settingsHelpListenPort')}>
                   <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-                    <TextField size="small" type="number" inputProps={{ min: 1, max: 65535 }} sx={{ width: '120px' }} value={settings.listen_port ?? 8427} onChange={e => { const port = safeNumber(e.target.value, settings.listen_port ?? 8427); setSettings({ ...settings, listen_port: port >= 1 && port <= 65535 ? port : settings.listen_port ?? 8427 }); }} />
+                    <TextField size="small" type="number" inputProps={{ min: 1, max: 65535 }} sx={{ width: '120px' }} value={settings.listen_port ?? 8427} onChange={e => { const port = safeNumber(e.target.value, settings.listen_port ?? 8427); setSettings({ ...settings, listen_port: port >= 1 && port <= 65535 ? port : settings.listen_port ?? 8427 }); markDirty('advanced'); }} />
                     <Button variant="contained" onClick={handlePortSaveAndRestart} disabled={savingPort || restartCountdown !== null}>{savingPort ? t('saving') : t('saveAndRestart')}</Button>
                   </Box>
                 </FormField>
@@ -1534,7 +1568,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 <Box id="setting-db-path" sx={highlightedSetting === 'setting-db-path' ? { boxShadow: '0 0 0 2px ' + theme.palette.primary.main, borderRadius: 1 } : {}}>
                 <FormField label={t('dataPath')} helpText={t('settingsHelpDbPath')}>
                   <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-                    <TextField size="small" fullWidth value={settings.db_path || ''} onChange={e => setSettings({ ...settings, db_path: e.target.value })} placeholder={t('dataPathPlaceholder')} />
+                    <TextField size="small" fullWidth value={settings.db_path || ''} onChange={e => { setSettings({ ...settings, db_path: e.target.value }); markDirty('advanced'); }} placeholder={t('dataPathPlaceholder')} />
                     <Button variant="outlined" onClick={() => setShowDataPathPicker(true)} startIcon={<FolderOutlined sx={{ fontSize: 20 }} />}>{t('browse')}</Button>
                     <Button variant="contained" onClick={handleDataPathSaveAndRestart} disabled={savingDataPath || restartCountdown !== null}>{savingDataPath ? t('saving') : t('saveAndRestart')}</Button>
                   </Box>
@@ -1617,7 +1651,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 </Button>
               </Box>
               <Box sx={{ display: 'flex', gap: 1, mt: 2 }}>
-                <Button variant={unsavedChanges ? "outlined" : "contained"} onClick={handleAdvancedSave} disabled={savingLLM}>{savingLLM ? t('saving') : t('save')}</Button>
+                <Button variant={unsavedChanges ? "outlined" : "contained"} onClick={async () => { if (await handleAdvancedSave()) clearDirty('advanced'); }} disabled={savingLLM}>{savingLLM ? t('saving') : t('save')}</Button>
                 <Button variant="outlined" onClick={() => setResetDefaultsOpen(true)}>{t('resetDefaults')}</Button>
               </Box>
             </Box>
@@ -1700,7 +1734,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   <TextField size="small" type="number" sx={{ width: '120px' }} value={settings.log_retention_count ?? 1000} onChange={e => { setSettings({ ...settings, log_retention_count: safeNumber(e.target.value, settings.log_retention_count ?? 1000) }); markDirty('advanced'); }} />
                 </FormField>
                 <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', mt: 1 }}>
-                  <Button variant={unsavedChanges ? "outlined" : "contained"} onClick={handleLogSettingsSave} disabled={savingLog}>{savingLog ? t('saving') : t('save')}</Button>
+                  <Button variant={unsavedChanges ? "outlined" : "contained"} onClick={async () => { if (await handleLogSettingsSave()) clearDirty('advanced'); }} disabled={savingLog}>{savingLog ? t('saving') : t('save')}</Button>
                   <Button variant="outlined" size="small" onClick={handleRunCleanupNow} disabled={cleanupLoading}>
                     {cleanupLoading ? <CircularProgress size={20} /> : t('settingsRunCleanupNow')}
                   </Button>
@@ -1795,7 +1829,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
 
       {showDataPathPicker && (
         <FolderPickerModal
-          onSelect={(path) => { setSettings({ ...settings, db_path: path }); setShowDataPathPicker(false); }}
+          onSelect={(path) => { setSettings({ ...settings, db_path: path }); markDirty('advanced'); setShowDataPathPicker(false); }}
           onClose={() => setShowDataPathPicker(false)}
         />
       )}
@@ -1869,9 +1903,9 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             {t('unsavedChangesLeave')}
           </Button>
           <Button variant="contained" onClick={async () => {
-            await handleSaveAll();
+            const ok = await handleSaveAll();
             setPendingTab(null);
-            if (pendingTab) navigate(`/settings/${pendingTab}`);
+            if (ok && pendingTab) navigate(`/settings/${pendingTab}`);
           }}>
             {t('unsavedChangesSaveAll')}
           </Button>

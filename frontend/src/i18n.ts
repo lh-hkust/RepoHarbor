@@ -328,8 +328,8 @@ export const translations = {
     nonEmptyConfirmMessage: "The directory '{path}' is not empty. Files in this directory may be managed by RepoHarbor. Continue?",
 
     // Sync frequency
-    syncFrequencyHint: 'Accepted: hourly, daily, weekly, 1d, 12h, 30m, 1h30m',
-    syncFrequencyError: 'Invalid format. Use: hourly, daily, weekly, or duration like 1d, 12h, 30m',
+    syncFrequencyHint: 'Accepted: hourly, daily, daily:HH:MM, weekly, weekly:D:HH:MM, 1d, 12h, 30m, 1h30m',
+    syncFrequencyError: 'Invalid format. Use: hourly, daily, weekly, daily:HH:MM, weekly:D:HH:MM, or duration like 1d, 12h, 30m, 1h30m',
     syncFrequencyPlaceholder: '1d, 12h, 30m, 1h30m',
 
     // Log settings
@@ -1342,7 +1342,7 @@ wizardClose: 'Close',
     dockDefaultProxy: 'Default Proxy',
     dockDefaultProxyPlaceholder: 'http://proxy:8080',
     dockDefaultSyncFrequency: 'Default Sync Frequency',
-    dockDefaultSyncFrequencyHint: 'Cron expression or interval like \'30m\', \'1h\', \'daily\'',
+    dockDefaultSyncFrequencyHint: 'Interval like \'30m\', \'1h\', \'1d\', or named: \'hourly\', \'daily\', \'weekly\'',
     ariaToggleSidebar: 'Toggle sidebar',
     ariaOpenMenu: 'Open menu',
     ariaRefresh: 'Refresh',
@@ -1708,8 +1708,8 @@ settingsTabDocks: '渡口默认值',
     nonEmptyConfirmMessage: "目录 '{path}' 非空。此目录中的文件可能由 RepoHarbor 管理。是否继续？",
 
     // Sync frequency
-    syncFrequencyHint: '支持格式：hourly, daily, weekly, 1d, 12h, 30m, 1h30m',
-    syncFrequencyError: '格式无效。请使用：hourly, daily, weekly 或时长如 1d, 12h, 30m',
+    syncFrequencyHint: '支持格式：hourly, daily, daily:HH:MM, weekly, weekly:D:HH:MM, 1d, 12h, 30m, 1h30m',
+    syncFrequencyError: '格式无效。请使用：hourly, daily, weekly, daily:HH:MM, weekly:D:HH:MM 或时长如 1d, 12h, 30m, 1h30m',
     syncFrequencyPlaceholder: '1d, 12h, 30m, 1h30m',
 
     // Log settings
@@ -2722,7 +2722,7 @@ wizardClose: '关闭',
     dockDefaultProxy: '默认代理',
     dockDefaultProxyPlaceholder: 'http://proxy:8080',
     dockDefaultSyncFrequency: '默认同步频率',
-    dockDefaultSyncFrequencyHint: 'Cron 表达式或间隔，如 \'30m\'、\'1h\'、\'daily\'',
+    dockDefaultSyncFrequencyHint: '间隔如 \'30m\'、\'1h\'、\'1d\'，或命名：\'hourly\'、\'daily\'、\'weekly\'',
     ariaToggleSidebar: '切换侧边栏',
     ariaOpenMenu: '打开菜单',
     ariaRefresh: '刷新',

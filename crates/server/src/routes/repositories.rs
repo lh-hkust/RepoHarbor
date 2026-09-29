@@ -54,8 +54,9 @@ pub async fn create_repository(
             "Repository URL exceeds maximum length of 2048 characters".to_string(),
         ));
     }
-    if !url.starts_with("https://") && !url.starts_with("http://") {
-        if url.starts_with("git@") {
+    let url_lower = url.to_lowercase();
+    if !url_lower.starts_with("https://") && !url_lower.starts_with("http://") {
+        if url_lower.starts_with("git@") {
             return Err(ApiError::BadRequest(
                 "SSH URLs are not yet supported. Please use HTTPS URLs.".to_string(),
             ));
@@ -257,7 +258,7 @@ pub async fn list_branches(
                 "default_branch": null,
                 "truncated": false,
                 "error": true,
-                "error_category": "unknown",
+                "error_category": "not_found",
                 "error_message": "Repository not found"
             }));
         }

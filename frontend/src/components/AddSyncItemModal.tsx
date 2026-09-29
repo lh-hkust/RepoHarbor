@@ -156,6 +156,8 @@ export function AddSyncItemModal({
     } else {
       setSyncFrequencyMode(CUSTOM_FREQUENCY_VALUE);
       setCustomCron(migratedFreq);
+      const validPattern = /^(hourly|daily(?::\d{1,2}:\d{2})?|weekly(?::\d:\d{1,2}:\d{2})?|([1-9]\d*[dhm])+)$/i;
+      setCustomCronError(migratedFreq.trim() !== '' && !validPattern.test(migratedFreq.trim()));
     }
   }, [editItem?.sync_frequency]);
 
@@ -724,7 +726,7 @@ const patch = buildPatch();
                   onChange={e => {
                     const val = e.target.value;
                     setCustomCron(val);
-                    const validPattern = /^(hourly|daily|weekly|(\d+(d|h|m))+)$/;
+                    const validPattern = /^(hourly|daily(?::\d{1,2}:\d{2})?|weekly(?::\d:\d{1,2}:\d{2})?|([1-9]\d*[dhm])+)$/i;
                     setCustomCronError(val.trim() !== '' && !validPattern.test(val.trim()));
                   }}
                   helperText={customCronError ? t('syncFrequencyError') : t('syncFrequencyHint')}

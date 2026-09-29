@@ -19,7 +19,7 @@ export function RepositoryModal({ onClose, onToast }: { onClose: () => void; onT
     const trimmed = value.trim();
     if (!trimmed) return null;
     if (/\s/.test(trimmed)) return t('urlNoNewlines');
-    if (!/^(https?:\/\/|git@)/.test(trimmed)) return t('urlInvalidFormat');
+    if (!/^(https?:\/\/|git@)/i.test(trimmed)) return t('urlInvalidFormat');
     return null;
   }
 

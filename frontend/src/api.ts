@@ -32,9 +32,13 @@ export class ApiRequestError extends Error {
 const DEFAULT_TIMEOUT_MS = 30_000;
 
 async function req<T>(path: string, options?: RequestInit & { timeoutMs?: number }): Promise<T> {
-  const { timeoutMs, ...restOptions } = options ?? {};
+  const { timeoutMs, signal: externalSignal, ...restOptions } = options ?? {};
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs ?? DEFAULT_TIMEOUT_MS);
+  if (externalSignal) {
+    if (externalSignal.aborted) controller.abort();
+    else externalSignal.addEventListener('abort', () => controller.abort(), { once: true });
+  }
   try {
     const res = await fetch(`${BASE}${path}`, {
       headers: { 'Content-Type': 'application/json', ...restOptions?.headers },
@@ -97,8 +101,8 @@ export const api = {
     const query = qs.toString();
     return req<RepositoryListItem[]>(`/repositories${query ? `?${query}` : ''}`);
   },
-  createRepository: (url: string) =>
-    req<GitRepository>('/repositories', { method: 'POST', body: JSON.stringify({ url }) }),
+  createRepository: (url: string, signal?: AbortSignal) =>
+    req<GitRepository>('/repositories', { method: 'POST', body: JSON.stringify({ url }), signal }),
   getRepository: (id: string) => req<RepositoryDetail>(`/repositories/${id}`),
   deleteRepository: (id: string, deleteFiles?: boolean) =>
     req<{ status: string }>(`/repositories/${id}${deleteFiles ? '?delete_files=true' : ''}`, {
@@ -111,8 +115,8 @@ export const api = {
     req<BranchInfo>(`/repositories/${repoId}/branches`),
 
   // Dock-Repository association
-  addRepoToDock: (dockId: string, repoId: string, createDefaultSyncItems?: boolean) =>
-    req(`/docks/${dockId}/repositories`, { method: 'POST', body: JSON.stringify({ repo_id: repoId, create_default_sync_items: createDefaultSyncItems }) }),
+  addRepoToDock: (dockId: string, repoId: string, createDefaultSyncItems?: boolean, signal?: AbortSignal) =>
+    req(`/docks/${dockId}/repositories`, { method: 'POST', body: JSON.stringify({ repo_id: repoId, create_default_sync_items: createDefaultSyncItems }), signal }),
   removeRepoFromDock: (dockId: string, repoId: string) =>
     req(`/docks/${dockId}/repositories/${repoId}`, { method: 'DELETE' }),
 

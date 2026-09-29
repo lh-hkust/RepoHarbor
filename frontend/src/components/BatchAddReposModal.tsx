@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import {
   Dialog,
   DialogTitle,
@@ -54,6 +54,15 @@ export function BatchAddReposModal({ open, onClose, dockId, onAdded }: BatchAddR
   const [addComplete, setAddComplete] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
+  useEffect(() => {
+    return () => {
+      if (abortRef.current) {
+        abortRef.current.abort();
+        abortRef.current = null;
+      }
+    };
+  }, []);
+
   const parseRepoName = (url: string): string => {
     try {
       const parsed = new URL(url);
@@ -79,6 +88,49 @@ export function BatchAddReposModal({ open, onClose, dockId, onAdded }: BatchAddR
     }
   };
 
+  const normalizeUrl = (url: string): string => {
+    return url.trim().replace(/\/+$/, '').toLowerCase();
+  };
+
+  const buildPreviewRows = useCallback((urlList: string[]): { rows: PreviewRow[]; dupCount: number } => {
+    const seen = new Set<string>();
+    const uniqueUrls: string[] = [];
+    let dupCount = 0;
+    for (const url of urlList) {
+      const normalized = normalizeUrl(url);
+      if (seen.has(normalized)) {
+        dupCount++;
+        continue;
+      }
+      seen.add(normalized);
+      uniqueUrls.push(url);
+    }
+
+    const rows: PreviewRow[] = uniqueUrls.map(url => {
+      if (!isValidGitUrl(url)) {
+        return {
+          url,
+          name: '—',
+          targetPath: '—',
+          conflict: true,
+          conflictStatus: t('batchAddUrlInvalid').replace('{url}', url),
+          addStatus: 'pending' as const,
+        };
+      }
+      const name = parseRepoName(url);
+      return {
+        url,
+        name,
+        targetPath: `${dockId}/${name}`,
+        conflict: false,
+        conflictStatus: t('batchAddNoConflict'),
+        addStatus: 'pending' as const,
+      };
+    });
+
+    return { rows, dupCount };
+  }, [dockId, t]);
+
   const handlePreview = useCallback(async () => {
     const urlList = urls.split('\n').map(u => u.trim()).filter(Boolean);
     if (urlList.length === 0) return;
@@ -89,44 +141,10 @@ export function BatchAddReposModal({ open, onClose, dockId, onAdded }: BatchAddR
     setAddComplete(false);
 
     try {
-      const seen = new Set<string>();
-      const uniqueUrls: string[] = [];
-      let dupCount = 0;
-      for (const url of urlList) {
-        const lower = url.toLowerCase();
-        if (seen.has(lower)) {
-          dupCount++;
-          continue;
-        }
-        seen.add(lower);
-        uniqueUrls.push(url);
-      }
+      const { rows, dupCount } = buildPreviewRows(urlList);
       if (dupCount > 0) {
         setError(t('batchAddDuplicateRemoved').replace('{count}', String(dupCount)));
       }
-
-      const rows: PreviewRow[] = uniqueUrls.map(url => {
-        if (!isValidGitUrl(url)) {
-          return {
-            url,
-            name: '—',
-            targetPath: '—',
-            conflict: true,
-            conflictStatus: t('batchAddUrlInvalid').replace('{url}', url),
-            addStatus: 'pending' as const,
-          };
-        }
-        const name = parseRepoName(url);
-        return {
-          url,
-          name,
-          targetPath: `${dockId}/${name}`,
-          conflict: false,
-          conflictStatus: t('batchAddNoConflict'),
-          addStatus: 'pending' as const,
-        };
-      });
-
       setPreviewRows(rows);
     } catch (e) {
       logger.error('batch add repos: preview failed:', e);
@@ -134,43 +152,42 @@ export function BatchAddReposModal({ open, onClose, dockId, onAdded }: BatchAddR
     } finally {
       setPreviewing(false);
     }
-  }, [urls, dockId, t]);
+  }, [urls, buildPreviewRows, t]);
 
   const handleAddAll = useCallback(async () => {
     const urlList = urls.split('\n').map(u => u.trim()).filter(Boolean);
     if (urlList.length === 0) return;
 
-    const seen = new Set<string>();
-    const uniqueUrls: string[] = [];
-    let dupCount = 0;
-    for (const url of urlList) {
-      const lower = url.toLowerCase();
-      if (seen.has(lower)) {
-        dupCount++;
-        continue;
-      }
-      seen.add(lower);
-      uniqueUrls.push(url);
-    }
-    if (dupCount > 0) {
-      setError(t('batchAddDuplicateRemoved').replace('{count}', String(dupCount)));
-    }
+    const { rows, dupCount } = buildPreviewRows(urlList);
+
+    const hasExistingPreview = previewRows.length > 0 && previewRows.length === rows.length;
+    const effectiveRows = hasExistingPreview
+      ? previewRows.map(r => r.conflict ? r : { ...r, addStatus: 'pending' as const, addError: undefined, addErrorCategory: undefined })
+      : rows;
 
     setAdding(true);
-    setError(null);
     setAddComplete(false);
-    setAddProgress({ done: 0, total: uniqueUrls.length });
+    setAddProgress({ done: 0, total: effectiveRows.filter(r => !r.conflict).length });
 
-    setPreviewRows(prev => prev.map(r => ({ ...r, addStatus: 'pending' as const })));
+    if (dupCount > 0) {
+      setError(t('batchAddDuplicateRemoved').replace('{count}', String(dupCount)));
+    } else {
+      setError(null);
+    }
+    setPreviewRows(effectiveRows);
 
     const abortController = new AbortController();
     abortRef.current = abortController;
 
+    const validRows = effectiveRows.filter(r => !r.conflict);
     const MAX_CONCURRENT = 5;
     let completedCount = 0;
     let successCount = 0;
     let failCount = 0;
-    const queue = [...uniqueUrls.map((url, i) => ({ url, index: i }))];
+    const queue = [...validRows.map((row) => {
+      const originalIndex = effectiveRows.indexOf(row);
+      return { url: row.url, index: originalIndex };
+    })];
 
     async function processQueue() {
       while (queue.length > 0 && !abortController.signal.aborted) {
@@ -178,11 +195,14 @@ export function BatchAddReposModal({ open, onClose, dockId, onAdded }: BatchAddR
         setPreviewRows(prev => prev.map((r, idx) => idx === item.index ? { ...r, addStatus: 'adding' as const } : r));
 
         try {
-          const repo = await api.createRepository(item.url);
-          await api.addRepoToDock(dockId, repo.id, true);
+          const repo = await api.createRepository(item.url, abortController.signal);
+          await api.addRepoToDock(dockId, repo.id, true, abortController.signal);
           successCount++;
-          setPreviewRows(prev => prev.map((r, idx) => idx === item.index ? { ...r, addStatus: 'success' as const } : r));
+          if (!abortController.signal.aborted) {
+            setPreviewRows(prev => prev.map((r, idx) => idx === item.index ? { ...r, addStatus: 'success' as const } : r));
+          }
         } catch (e) {
+          if (abortController.signal.aborted) break;
           failCount++;
           const errorCategory = (e as any)?.errorCategory || 'unknown';
           const errorMsg = e instanceof Error ? e.message : String(e);
@@ -190,23 +210,28 @@ export function BatchAddReposModal({ open, onClose, dockId, onAdded }: BatchAddR
         }
 
         completedCount++;
-        setAddProgress({ done: completedCount, total: uniqueUrls.length });
+        if (!abortController.signal.aborted) {
+          setAddProgress({ done: completedCount, total: validRows.length });
+        }
       }
     }
 
-    const workers = Array.from({ length: Math.min(MAX_CONCURRENT, uniqueUrls.length) }, () => processQueue());
+    const workers = Array.from({ length: Math.min(MAX_CONCURRENT, validRows.length) }, () => processQueue());
     await Promise.all(workers);
 
     if (abortController.signal.aborted) {
+      setAdding(false);
+      setAddComplete(true);
+      abortRef.current = null;
       return;
     }
 
     if (failCount === 0) {
-      createNotification('dock_created', t('batchAddComplete'), `${successCount}/${uniqueUrls.length} ${t('batchAddSuccessCount')}`);
+      createNotification('dock_created', t('batchAddComplete'), `${successCount}/${validRows.length} ${t('batchAddSuccessCount')}`);
     } else if (successCount === 0) {
       createNotification('dock_created', t('batchAddComplete'), t('batchAddAllFailed'));
     } else {
-      createNotification('dock_created', t('batchAddComplete'), `${successCount}/${uniqueUrls.length} ${t('batchAddSuccessCount')}, ${failCount} ${t('batchAddFailedCount')}`);
+      createNotification('dock_created', t('batchAddComplete'), `${successCount}/${validRows.length} ${t('batchAddSuccessCount')}, ${failCount} ${t('batchAddFailedCount')}`);
     }
 
     if (failCount === 0) {
@@ -218,7 +243,7 @@ export function BatchAddReposModal({ open, onClose, dockId, onAdded }: BatchAddR
     setAddComplete(true);
     setAdding(false);
     abortRef.current = null;
-  }, [urls, dockId, onAdded, onClose, createNotification, t]);
+  }, [urls, previewRows, dockId, buildPreviewRows, onAdded, onClose, createNotification, t]);
 
   const handleRetryFailed = useCallback(async () => {
     const failedIndices = previewRows
@@ -233,7 +258,7 @@ export function BatchAddReposModal({ open, onClose, dockId, onAdded }: BatchAddR
     setAddComplete(false);
     setAddProgress({ done: 0, total: failedIndices.length });
 
-    setPreviewRows(prev => prev.map(r => r.addStatus === 'failed' ? { ...r, addStatus: 'pending' as const } : r));
+    setPreviewRows(prev => prev.map(r => r.addStatus === 'failed' ? { ...r, addStatus: 'pending' as const, addError: undefined, addErrorCategory: undefined } : r));
 
     const abortController = new AbortController();
     abortRef.current = abortController;
@@ -242,7 +267,8 @@ export function BatchAddReposModal({ open, onClose, dockId, onAdded }: BatchAddR
     let completedCount = 0;
     let successCount = 0;
     let failCount = 0;
-    const queue = [...failedIndices.map(index => ({ url: previewRows[index].url, index }))];
+    const retryUrls = failedIndices.map(i => previewRows[i].url);
+    const queue = [...failedIndices.map((index, i) => ({ url: retryUrls[i], index }))];
 
     async function processQueue() {
       while (queue.length > 0 && !abortController.signal.aborted) {
@@ -250,11 +276,14 @@ export function BatchAddReposModal({ open, onClose, dockId, onAdded }: BatchAddR
         setPreviewRows(prev => prev.map((r, idx) => idx === item.index ? { ...r, addStatus: 'adding' as const } : r));
 
         try {
-          const repo = await api.createRepository(item.url);
-          await api.addRepoToDock(dockId, repo.id, true);
+          const repo = await api.createRepository(item.url, abortController.signal);
+          await api.addRepoToDock(dockId, repo.id, true, abortController.signal);
           successCount++;
-          setPreviewRows(prev => prev.map((r, idx) => idx === item.index ? { ...r, addStatus: 'success' as const } : r));
+          if (!abortController.signal.aborted) {
+            setPreviewRows(prev => prev.map((r, idx) => idx === item.index ? { ...r, addStatus: 'success' as const } : r));
+          }
         } catch (e) {
+          if (abortController.signal.aborted) break;
           failCount++;
           const errorCategory = (e as any)?.errorCategory || 'unknown';
           const errorMsg = e instanceof Error ? e.message : String(e);
@@ -262,7 +291,9 @@ export function BatchAddReposModal({ open, onClose, dockId, onAdded }: BatchAddR
         }
 
         completedCount++;
-        setAddProgress({ done: completedCount, total: failedIndices.length });
+        if (!abortController.signal.aborted) {
+          setAddProgress({ done: completedCount, total: failedIndices.length });
+        }
       }
     }
 
@@ -270,9 +301,14 @@ export function BatchAddReposModal({ open, onClose, dockId, onAdded }: BatchAddR
     await Promise.all(workers);
 
     if (abortController.signal.aborted) {
+      setAdding(false);
+      setAddComplete(true);
+      abortRef.current = null;
       return;
     }
 
+    const totalFail = failCount;
+    const totalSuccess = successCount;
     if (failCount === 0) {
       createNotification('dock_created', t('batchAddComplete'), `${successCount}/${failedIndices.length} ${t('batchAddSuccessCount')}`);
       setUrls('');
@@ -280,9 +316,7 @@ export function BatchAddReposModal({ open, onClose, dockId, onAdded }: BatchAddR
       onAdded();
       onClose();
     } else {
-      const totalFail = previewRows.filter(r => r.addStatus === 'failed').length;
-      const totalSuccess = previewRows.filter(r => r.addStatus === 'success').length;
-      createNotification('dock_created', t('batchAddComplete'), `${totalSuccess}/${previewRows.length} ${t('batchAddSuccessCount')}, ${totalFail} ${t('batchAddFailedCount')}`);
+      createNotification('dock_created', t('batchAddComplete'), `${totalSuccess}/${failedIndices.length} ${t('batchAddSuccessCount')}, ${totalFail} ${t('batchAddFailedCount')}`);
     }
 
     setAddComplete(true);
@@ -353,8 +387,8 @@ export function BatchAddReposModal({ open, onClose, dockId, onAdded }: BatchAddR
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {previewRows.map((row, idx) => (
-                    <TableRow key={idx}>
+                  {previewRows.map((row) => (
+                    <TableRow key={row.url}>
                       <TableCell sx={{ wordBreak: 'break-all' }}>{row.url}</TableCell>
                       <TableCell>{row.name}</TableCell>
                       <TableCell sx={{ wordBreak: 'break-all' }}>{row.targetPath}</TableCell>
