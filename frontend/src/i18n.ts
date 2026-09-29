@@ -328,7 +328,8 @@ export const translations = {
     nonEmptyConfirmMessage: "The directory '{path}' is not empty. Files in this directory may be managed by RepoHarbor. Continue?",
 
     // Sync frequency
-    syncFrequencyHint: 'Interval format: 1d, 12h, 30m, 1h30m',
+    syncFrequencyHint: 'Accepted: hourly, daily, weekly, 1d, 12h, 30m, 1h30m',
+    syncFrequencyError: 'Invalid format. Use: hourly, daily, weekly, or duration like 1d, 12h, 30m',
     syncFrequencyPlaceholder: '1d, 12h, 30m, 1h30m',
 
     // Log settings
@@ -1707,7 +1708,8 @@ settingsTabDocks: '渡口默认值',
     nonEmptyConfirmMessage: "目录 '{path}' 非空。此目录中的文件可能由 RepoHarbor 管理。是否继续？",
 
     // Sync frequency
-    syncFrequencyHint: '间隔格式：1d, 12h, 30m, 1h30m',
+    syncFrequencyHint: '支持格式：hourly, daily, weekly, 1d, 12h, 30m, 1h30m',
+    syncFrequencyError: '格式无效。请使用：hourly, daily, weekly 或时长如 1d, 12h, 30m',
     syncFrequencyPlaceholder: '1d, 12h, 30m, 1h30m',
 
     // Log settings

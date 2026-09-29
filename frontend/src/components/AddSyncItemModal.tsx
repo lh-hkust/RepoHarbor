@@ -85,6 +85,7 @@ export function AddSyncItemModal({
   const [subdirectory, setSubdirectory] = useState(editItem?.source_path || '');
   const [syncFrequencyMode, setSyncFrequencyMode] = useState<string>(CUSTOM_FREQUENCY_VALUE);
   const [customCron, setCustomCron] = useState('');
+  const [customCronError, setCustomCronError] = useState(false);
   const [keepVersions, setKeepVersions] = useState(editItem?.release_filter?.keep_versions ?? 3);
   const [platforms, setPlatforms] = useState(editItem?.release_filter?.platforms.join(', ') || '');
   const [formats, setFormats] = useState(editItem?.release_filter?.formats.join(', ') || '');
@@ -284,6 +285,11 @@ export function AddSyncItemModal({
       onToast({ message: t('selectRepoForSyncItem'), type: 'error' });
       return;
     }
+    if (syncFrequencyMode === CUSTOM_FREQUENCY_VALUE && !customCron.trim()) {
+      setCustomCronError(true);
+      return;
+    }
+    if (customCronError) return;
     if (submitting) return;
     setSubmitting(true);
     try {
@@ -712,12 +718,16 @@ const patch = buildPatch();
                 <TextField
                   fullWidth
                   sx={{ mt: 1 }}
-                  placeholder="1d, 12h, 30m, hourly, daily"
+                  placeholder="hourly, daily, weekly, 1d, 12h, 30m"
                   value={customCron}
+                  error={customCronError}
                   onChange={e => {
-                    setCustomCron(e.target.value);
+                    const val = e.target.value;
+                    setCustomCron(val);
+                    const validPattern = /^(hourly|daily|weekly|(\d+(d|h|m))+)$/;
+                    setCustomCronError(val.trim() !== '' && !validPattern.test(val.trim()));
                   }}
-                  helperText={t('syncFrequencyHint')}
+                  helperText={customCronError ? t('syncFrequencyError') : t('syncFrequencyHint')}
                 />
               )}
             </FormField>
