@@ -4,6 +4,7 @@ target/
 # Node.js / Frontend
 node_modules/
 dist/
+pnpm-lock.yaml
 
 *.log
 *.csv
@@ -36,6 +37,7 @@ Thumbs.db
 .pi/
 .codegraph/
 .worktrees/
+.worktree/
 .comet/
 .superpowers/
 .openspec/
@@ -44,25 +46,24 @@ Thumbs.db
 # Test data and logs
 .test-data/
 
+# Broader runtime log patterns
+*.log.err
+*_stderr.txt
+*_stdout.txt
+
 # Test execution reports (not committed — ephemeral)
 docs/integration-tests/**/*-report*.md
 docs/integration-tests/**/round*.md
 docs/internal/sit/**/*.log
 docs/internal/sit/**/*.csv
 docs/internal/sit/test-results.*
-
-# Broader runtime log patterns
-*.log.err
-*_stderr.txt
-*_stdout.txt
-
-# Test execution reports
-docs/internal/test-report-*.md
+docs/internal/sit/**/round*.md
+docs/internal/test-report*.md
 docs/internal/test-reports/
 docs/internal/sit/**/*report*.md
 
 # Comet workflow state files
-**/.comet.yaml
+**/comet-state.yaml
 **/.openspec.yaml
 
 # OpenSpec verification reports
@@ -92,7 +93,7 @@ CLAUDE.md
 /verify-*.json
 
 # Comet/OpenSpec workflow artifacts in docs/comet/
-docs/comet/archive/**/*.json
+docs/comet/archive/
 docs/comet/changes/**/*.json
 
 # OpenSpec .comet/ state directories

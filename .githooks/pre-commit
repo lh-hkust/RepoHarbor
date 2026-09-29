@@ -1,8 +1,31 @@
 #!/bin/sh
-# pre-commit hook: formatting and lint checks
+# pre-commit hook: formatting, lint checks, and artifact protection
 
 echo "Running pre-commit checks..."
 
+# --- 1. Prevent Comet runtime artifacts from being committed ---
+STAGED=$(git diff --cached --name-only --diff-filter=A 2>/dev/null)
+if [ -n "$STAGED" ]; then
+    COMET_ARTIFACTS=$(echo "$STAGED" | grep -E '^(builder-result-|builder-sidebar|checks-|integrate-|runner-input-|verifier-final|verifier-result-|verify-).*\.json$' || true)
+    if [ -n "$COMET_ARTIFACTS" ]; then
+        echo "ERROR: Comet runtime artifacts detected in staging area:" >&2
+        echo "$COMET_ARTIFACTS" | sed 's/^/  /' >&2
+        echo "These files should NOT be committed. They are in .gitignore." >&2
+        echo "If already tracked, run: git rm --cached <file>" >&2
+        exit 1
+    fi
+
+    # Check for .gitignore bypass (force-added files)
+    for file in $STAGED; do
+        if git check-ignore -q "$file" 2>/dev/null; then
+            echo "ERROR: File '$file' is in .gitignore but was force-added." >&2
+            echo "Remove from staging: git reset HEAD $file" >&2
+            exit 1
+        fi
+    done
+fi
+
+# --- 2. Rust formatting ---
 if command -v cargo >/dev/null 2>&1; then
     cargo fmt --check
     if [ $? -ne 0 ]; then
@@ -11,6 +34,7 @@ if command -v cargo >/dev/null 2>&1; then
     fi
 fi
 
+# --- 3. Rust lint ---
 if command -v cargo >/dev/null 2>&1; then
     cargo clippy -- -D warnings 2>/dev/null
     if [ $? -ne 0 ]; then

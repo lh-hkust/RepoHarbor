@@ -133,8 +133,8 @@ if (-not $SkipInstaller) {
         # c) Search common install paths with wildcard for any version (5.x, 6.x, 7.x)
         if (-not $IsccPath) {
             $searchPatterns = @(
-                "C:\Program Files (x86)\Inno Setup *\ISCC.exe",
-                "C:\Program Files\Inno Setup *\ISCC.exe",
+                "${env:ProgramFiles(x86)}\Inno Setup *\ISCC.exe",
+                "$env:ProgramFiles\Inno Setup *\ISCC.exe",
                 "$env:LOCALAPPDATA\Programs\Inno Setup *\ISCC.exe",
                 "$env:ProgramData\chocolatey\bin\ISCC.exe"
             )
@@ -454,8 +454,8 @@ function Install-InnoSetup {
     $env:PATH = [System.Environment]::GetEnvironmentVariable("PATH", "Machine") + ";" + [System.Environment]::GetEnvironmentVariable("PATH", "User")
 
     $searchPatterns = @(
-        "C:\Program Files (x86)\Inno Setup *\ISCC.exe",
-        "C:\Program Files\Inno Setup *\ISCC.exe",
+        "${env:ProgramFiles(x86)}\Inno Setup *\ISCC.exe",
+        "$env:ProgramFiles\Inno Setup *\ISCC.exe",
         "$env:LOCALAPPDATA\Programs\Inno Setup *\ISCC.exe"
     )
     foreach ($pattern in $searchPatterns) {

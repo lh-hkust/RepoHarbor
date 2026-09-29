@@ -1,3 +1,5 @@
+// Note: This is a standalone CLI utility script. eprintln! is used for
+// progress output per docs/contributing/logging-standard.md exception for CLI tools.
 use chrono::{Duration, Local, NaiveDate};
 use clap::Parser;
 use rand::rngs::StdRng;

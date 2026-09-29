@@ -29,7 +29,7 @@ The following features were implemented in the scheduler-and-logs change and hav
 | Step | Action | Expected Result |
 |------|--------|-----------------|
 | 1 | Start the server (`cargo run -p repoharbor-server`) | Server starts without error |
-| 2 | Open `http://localhost:8080` in browser | Setup Wizard appears (4-step: Welcome → Storage Path → Create Dock → Get Started) |
+| 2 | Open `http://localhost:8427` in browser | Setup Wizard appears (4-step: Welcome → Storage Path → Create Dock → Get Started) |
 | 3 | Click "Next" on Welcome step | Storage Path step appears |
 | 4 | Enter a valid local path (e.g., `D:\mirrors`) | Path is accepted |
 | 5 | Click "Next" | Create Dock step appears |
