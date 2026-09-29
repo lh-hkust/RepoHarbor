@@ -5,6 +5,7 @@ use axum::{
     http::HeaderMap,
     Json,
 };
+use repoharbor_core::error::SyncError;
 use repoharbor_core::models::{self, *};
 use repoharbor_core::paths;
 use repoharbor_core::repository::{
@@ -42,11 +43,33 @@ pub async fn create_repository(
     State(state): State<Arc<AppState>>,
     Json(req): Json<CreateRepoRequest>,
 ) -> Result<Json<GitRepository>, ApiError> {
+    let url = req.url.trim();
+    if url.is_empty() {
+        return Err(ApiError::BadRequest(
+            "Invalid repository URL format".to_string(),
+        ));
+    }
+    if url.len() > 2048 {
+        return Err(ApiError::BadRequest(
+            "Repository URL exceeds maximum length of 2048 characters".to_string(),
+        ));
+    }
+    if !url.starts_with("https://") && !url.starts_with("http://") {
+        if url.starts_with("git@") {
+            return Err(ApiError::BadRequest(
+                "SSH URLs are not yet supported. Please use HTTPS URLs.".to_string(),
+            ));
+        }
+        return Err(ApiError::BadRequest(
+            "Invalid repository URL format".to_string(),
+        ));
+    }
+
     let db = &*state.git_repo;
-    if let Some(existing) = db.find_by_url(&req.url).await? {
+    if let Some(existing) = db.find_by_url(url).await? {
         return Ok(Json(existing));
     }
-    Ok(Json(db.create(&req.url, &state.gitlab_instances).await?))
+    Ok(Json(db.create(url, &state.gitlab_instances).await?))
 }
 
 pub async fn list_repositories(
@@ -233,7 +256,9 @@ pub async fn list_branches(
                 "branches": [],
                 "default_branch": null,
                 "truncated": false,
-                "error": true
+                "error": true,
+                "error_category": "unknown",
+                "error_message": "Repository not found"
             }));
         }
     };
@@ -245,7 +270,9 @@ pub async fn list_branches(
                 "branches": [],
                 "default_branch": null,
                 "truncated": false,
-                "error": true
+                "error": true,
+                "error_category": "unknown",
+                "error_message": format!("Platform {} not registered", repo.platform)
             }));
         }
     };
@@ -275,11 +302,20 @@ pub async fn list_branches(
         })),
         Err(e) => {
             tracing::warn!(repo_id = %id, error = %e, "repositories: failed to fetch branches");
+            let (category, message) = match &e {
+                SyncError::Auth(m) => ("auth", m.clone()),
+                SyncError::NotFound(m) => ("not_found", m.clone()),
+                SyncError::Network(m) => ("network", m.clone()),
+                SyncError::ApiRateLimit { .. } => ("rate_limit", e.to_string()),
+                _ => ("unknown", e.to_string()),
+            };
             Json(serde_json::json!({
                 "branches": [],
                 "default_branch": null,
                 "truncated": false,
-                "error": true
+                "error": true,
+                "error_category": category,
+                "error_message": message
             }))
         }
     }
