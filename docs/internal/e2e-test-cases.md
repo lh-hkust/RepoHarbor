@@ -30,10 +30,10 @@ cargo test
 ### 启动服务器
 
 ```bash
-cargo run --release -p repoharbor-server -- --port 8080
+cargo run --release -p repoharbor-server -- --port 8427
 ```
 
-确认终端输出 `repoharbor-server listening on http://0.0.0.0:8080`。
+确认终端输出 `repoharbor-server listening on http://0.0.0.0:8427`。
 
 ---
 
@@ -43,12 +43,12 @@ cargo run --release -p repoharbor-server -- --port 8080
 
 | 步骤 | 操作 | 预期结果 |
 |------|------|----------|
-| 1.1 | 浏览器打开 `http://localhost:8080` | 页面加载 RepoHarbor Web UI，显示侧边栏和主内容区 |
+| 1.1 | 浏览器打开 `http://localhost:8427` | 页面加载 RepoHarbor Web UI，显示侧边栏和主内容区 |
 | 1.2 | 检查页面标题 | 标题显示 "RepoHarbor" 或类似 |
 | 1.3 | 打开浏览器开发者工具 → Network | 确认 `index.html`、JS bundle、CSS bundle 均返回 200 |
-| 1.4 | 直接访问 `http://localhost:8080/api/roots` | 返回 `[]`（空数组，JSON 格式） |
-| 1.5 | 直接访问 `http://localhost:8080/api/settings` | 返回包含 `cache_ttl_days: 7`、`pause_timeout_hours: 24` 等默认设置的 JSON |
-| 1.6 | 访问不存在的路径 `http://localhost:8080/nonexistent` | 返回前端 SPA（fallback 到 `index.html`），而非 404 |
+| 1.4 | 直接访问 `http://localhost:8427/api/roots` | 返回 `[]`（空数组，JSON 格式） |
+| 1.5 | 直接访问 `http://localhost:8427/api/settings` | 返回包含 `cache_ttl_days: 7`、`pause_timeout_hours: 24` 等默认设置的 JSON |
+| 1.6 | 访问不存在的路径 `http://localhost:8427/nonexistent` | 返回前端 SPA（fallback 到 `index.html`），而非 404 |
 
 **通过标准：** 所有步骤均返回预期结果。
 

@@ -44,7 +44,7 @@
 **功能范围：** 验证当 GitHub Release 资产文件校验和发生变化时，系统能正确检测并展示不匹配 Modal，用户可选择不同处理策略。
 
 **前置条件：**
-1. RepoHarbor 服务器运行中（`http://localhost:8080`）
+1. RepoHarbor 服务器运行中（`http://localhost:8427`）
 2. 已创建至少一个渡口和仓库
 3. 已创建一个 Release 类型同步项，关联到一个有 Release 资产的 GitHub 仓库（如 `octocat/Hello-World`）
 4. 该同步项的 `release_filter.checksum_protection` 设置为 `true`
@@ -247,7 +247,7 @@
 
 1. **启动 SSE 监听：**
    ```bash
-   curl -N http://localhost:8080/api/tasks/{task_id}/events
+   curl -N http://localhost:8427/api/tasks/{task_id}/events
    ```
    （先触发同步获取 task_id，再监听）
 

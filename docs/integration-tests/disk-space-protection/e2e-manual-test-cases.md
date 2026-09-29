@@ -2,7 +2,7 @@
 
 **Date:** 2026-09-05
 **Branch:** `comet/filesystem-path-guard`
-**Prerequisite:** Server running at http://localhost:8080
+**Prerequisite:** Server running at http://localhost:8427
 
 ## 功能范围说明
 
@@ -25,7 +25,7 @@
 **功能**: FolderPickerModal 输入框按 Enter 键自动导航到输入路径
 
 **步骤**:
-1. 打开 http://localhost:8080 → Settings → Docks
+1. 打开 http://localhost:8427 → Settings → Docks
 2. 点击 "Add Dock" 或编辑已有 Dock
 3. 点击 root_path 旁边的文件夹按钮打开 FolderPickerModal
 4. 在输入框中输入 `C:\Windows`

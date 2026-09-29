@@ -34,7 +34,7 @@ interface DriveInfo {
 }
 
 function getDefaultBrowsePath(): string {
-  return isWindowsPlatform() ? 'C:\\' : '/';
+  return isWindowsPlatform() ? `${process.env.SystemDrive || 'C:'}\\` : '/';
 }
 
 function formatBytes(bytes: number): string {
@@ -216,7 +216,7 @@ const [selecting, setSelecting] = useState(false);
     if (!isWindows || drives.length === 0) return '';
     const match = path.match(/^([A-Za-z]:[\\/])/);
     if (match) return match[1];
-    return drives[0]?.drive || 'C:\\';
+    return drives[0]?.drive || `${process.env.SystemDrive || 'C:'}\\`;
   })();
 
   return (

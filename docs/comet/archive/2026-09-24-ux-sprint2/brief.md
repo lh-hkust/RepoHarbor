@@ -8,7 +8,7 @@
 
 来源文档（用户提供本地路径）：
 
-`D:\Onebox\知识管理\ai-coding\ai-coding-proj\RepoHarbor\audit\RepoHarbor-UX-Audit-fix-v0.6.0-20260923.md` — 120 条审计发现，10 个交叉热点，Sprint 2 包含 5 个 Change
+`audit/RepoHarbor-UX-Audit-fix-v0.6.0-20260923.md` — 120 条审计发现，10 个交叉热点，Sprint 2 包含 5 个 Change
 
 ### Sprint 2 来源条目覆盖映射
 

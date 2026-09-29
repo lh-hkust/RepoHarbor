@@ -6,7 +6,7 @@
 
 ## Source coverage
 
-来源文件：`D:\Onebox\知识管理\ai-coding\ai-coding-proj\RepoHarbor\audit\dock-management-audit-report.md` WS-4 章节（行 1261-1332），含 51 个步骤（4-A~4-YY）。
+来源文件：`audit/dock-management-audit-report.md` WS-4 章节（行 1261-1332），含 51 个步骤（4-A~4-YY）。
 
 | 来源条目与位置 | 读取状态 | 需要保留的内容 | Spec 位置 | 验收 ID | 覆盖状态 | 理由或替代关系 |
 |---|---|---|---|---|---|---|

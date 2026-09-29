@@ -54,6 +54,7 @@ RepoHarbor 遵循 [Conventional Commits 1.0.0](https://www.conventionalcommits.o
 | `docs` | `docs/`、`README*.md` | 文档 |
 | `deps` | — | 依赖更新（Cargo.lock、package-lock.json） |
 | `ui` | `frontend/src/` | 跨切面 UI/UX 变更 |
+| `mui` | `frontend/src/` | Material UI 组件变更 |
 | `installer` | `scripts/installer/` | 打包和安装脚本 |
 | `stats` | `crates/server/src/routes/stats.rs` | 统计和仪表盘路由 |
 | `workflow` | `.github/`、`.githooks/` | CI/CD 和开发工作流 |
@@ -341,7 +342,7 @@ function parseSource(url: string, rootId: string): SyncItem {
 
 ## 6. Git 配置
 
-See [.gitignore](../../.gitignore) for the complete list of ignored files.
+完整的忽略文件列表请参见 [.gitignore](../../.gitignore)。
 
 ### Git Hooks（强制）
 
