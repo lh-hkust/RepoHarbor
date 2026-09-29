@@ -36,13 +36,13 @@ import { FolderPickerModal } from './FolderPickerModal';
 import { migrateOldFrequency, migrateOldPriority } from './BatchEditPropertiesModal';
 
 const FREQUENCY_PRESETS: { value: string; labelKey: 'frequencyEveryHour' | 'frequencyEvery6Hours' | 'frequencyDaily' | 'frequencyWeekly' }[] = [
-  { value: '0 * * * *', labelKey: 'frequencyEveryHour' },
-  { value: '0 */6 * * *', labelKey: 'frequencyEvery6Hours' },
-  { value: '0 0 * * *', labelKey: 'frequencyDaily' },
-  { value: '0 0 * * 0', labelKey: 'frequencyWeekly' },
+  { value: 'hourly', labelKey: 'frequencyEveryHour' },
+  { value: '6h', labelKey: 'frequencyEvery6Hours' },
+  { value: 'daily', labelKey: 'frequencyDaily' },
+  { value: 'weekly', labelKey: 'frequencyWeekly' },
 ];
 
-const CUSTOM_CRON_VALUE = '__custom__';
+const CUSTOM_FREQUENCY_VALUE = '__custom__';
 
 const PRIORITY_OPTIONS = [
   { value: 0, labelKey: 'priorityNormal' as const },
@@ -83,7 +83,7 @@ export function AddSyncItemModal({
   const [branch, setBranch] = useState(editItem?.branch || 'main');
   const [dockId, setDockId] = useState(editItem?.dock_id || defaultDockId || '');
   const [subdirectory, setSubdirectory] = useState(editItem?.source_path || '');
-  const [syncFrequencyMode, setSyncFrequencyMode] = useState<string>(CUSTOM_CRON_VALUE);
+  const [syncFrequencyMode, setSyncFrequencyMode] = useState<string>(CUSTOM_FREQUENCY_VALUE);
   const [customCron, setCustomCron] = useState('');
   const [keepVersions, setKeepVersions] = useState(editItem?.release_filter?.keep_versions ?? 3);
   const [platforms, setPlatforms] = useState(editItem?.release_filter?.platforms.join(', ') || '');
@@ -114,6 +114,7 @@ export function AddSyncItemModal({
   const [truncated, setTruncated] = useState(false);
   const [branchLoading, setBranchLoading] = useState(false);
   const [branchError, setBranchError] = useState(false);
+  const [branchErrorCategory, setBranchErrorCategory] = useState<string | null>(null);
   const [typeChangeDialog, setTypeChangeDialog] = useState<{ newType: 'source' | 'release'; oldType: 'source' | 'release' } | null>(null);
 
   const platformList = platforms.split(',').map(s => s.trim()).filter(Boolean);
@@ -152,7 +153,7 @@ export function AddSyncItemModal({
       setSyncFrequencyMode(migratedFreq);
       setCustomCron('');
     } else {
-      setSyncFrequencyMode(CUSTOM_CRON_VALUE);
+      setSyncFrequencyMode(CUSTOM_FREQUENCY_VALUE);
       setCustomCron(migratedFreq);
     }
   }, [editItem?.sync_frequency]);
@@ -162,6 +163,7 @@ export function AddSyncItemModal({
     let cancelled = false;
     setBranchLoading(true);
     setBranchError(false);
+    setBranchErrorCategory(null);
     api.listBranches(selectedRepoId)
       .then((result: BranchInfo) => {
         if (cancelled) return;
@@ -169,13 +171,16 @@ export function AddSyncItemModal({
         setDefaultBranch(result.default_branch);
         setTruncated(result.truncated);
         setBranchError(result.error);
+        if (result.error && result.error_category) {
+          setBranchErrorCategory(result.error_category);
+        }
         if (result.default_branch && !editItem?.branch) {
           setBranch(result.default_branch);
         } else if (result.branches.length > 0 && !editItem?.branch) {
           setBranch(result.branches[0]);
         }
       })
-      .catch(() => { if (!cancelled) setBranchError(true); })
+      .catch(() => { if (!cancelled) { setBranchError(true); setBranchErrorCategory('network'); } })
       .finally(() => { if (!cancelled) setBranchLoading(false); });
     return () => { cancelled = true; };
   }, [selectedRepoId, editItem?.branch]);
@@ -222,7 +227,7 @@ export function AddSyncItemModal({
   };
 
   const getFrequencyValue = (): string => {
-    if (syncFrequencyMode === CUSTOM_CRON_VALUE) {
+    if (syncFrequencyMode === CUSTOM_FREQUENCY_VALUE) {
       return customCron;
     }
     return syncFrequencyMode;
@@ -477,7 +482,13 @@ const patch = buildPatch();
                     label={t('branch')}
                     placeholder={defaultBranch || 'main'}
                     helperText={
-                      branchError ? t('branchListUnavailable') :
+                      branchError ? (
+                        branchErrorCategory === 'auth' ? t('branchErrorAuth') :
+                        branchErrorCategory === 'not_found' ? t('branchErrorNotFound') :
+                        branchErrorCategory === 'rate_limit' ? t('branchErrorRateLimit') :
+                        branchErrorCategory === 'network' ? t('branchErrorNetwork') :
+                        t('branchErrorUnknown')
+                      ) :
                       truncated ? t('branchListTruncated') : undefined
                     }
                   />
@@ -682,7 +693,7 @@ const patch = buildPatch();
           </Box>
 
           <Box sx={{ mb: 2 }}>
-            <FormField label={t('syncFrequency')} helpText={t('syncFrequencyCronHint')}>
+            <FormField label={t('syncFrequency')} helpText={t('syncFrequencyHint')}>
               <FormControl fullWidth>
                 <Select
                   value={syncFrequencyMode}
@@ -694,18 +705,19 @@ const patch = buildPatch();
                   {FREQUENCY_PRESETS.map(p => (
                     <MenuItem key={p.value} value={p.value}>{t(p.labelKey)}</MenuItem>
                   ))}
-                  <MenuItem value={CUSTOM_CRON_VALUE}>{t('frequencyCustom')}</MenuItem>
+                  <MenuItem value={CUSTOM_FREQUENCY_VALUE}>{t('frequencyCustom')}</MenuItem>
                 </Select>
               </FormControl>
-              {syncFrequencyMode === CUSTOM_CRON_VALUE && (
+              {syncFrequencyMode === CUSTOM_FREQUENCY_VALUE && (
                 <TextField
                   fullWidth
                   sx={{ mt: 1 }}
-                  placeholder="0 * * * *"
+                  placeholder="1d, 12h, 30m, hourly, daily"
                   value={customCron}
                   onChange={e => {
                     setCustomCron(e.target.value);
                   }}
+                  helperText={t('syncFrequencyHint')}
                 />
               )}
             </FormField>

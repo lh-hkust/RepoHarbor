@@ -66,7 +66,7 @@ export function RepositoryModal({ onClose, onToast }: { onClose: () => void; onT
           <TextField
             fullWidth
             label={t('repositoryUrl')}
-            placeholder="https://github.com/owner/repo 或 https://gitlab.com/owner/repo"
+            placeholder={t('repositoryUrlPlaceholder')}
             value={url}
             onChange={e => { setUrl(e.target.value); setUrlError(null); }}
             onKeyDown={e => { if (e.key === 'Enter' && url) handleAdd(); }}

@@ -16,18 +16,18 @@ import {
 } from '@mui/material';
 import { useConfig } from '../context/ConfigContext';
 
-const FREQUENCY_CRON_PRESETS = [
-  { value: '0 * * * *', labelKey: 'frequencyEveryHour' as const },
-  { value: '0 */6 * * *', labelKey: 'frequencyEvery6Hours' as const },
-  { value: '0 0 * * *', labelKey: 'frequencyDaily' as const },
-  { value: '0 0 * * 0', labelKey: 'frequencyWeekly' as const },
+const FREQUENCY_PRESETS = [
+  { value: 'hourly', labelKey: 'frequencyEveryHour' as const },
+  { value: '6h', labelKey: 'frequencyEvery6Hours' as const },
+  { value: 'daily', labelKey: 'frequencyDaily' as const },
+  { value: 'weekly', labelKey: 'frequencyWeekly' as const },
 ];
 
-const OLD_TO_CRON_MAPPING: Record<string, string> = {
-  'every-hour': '0 * * * *',
-  'every-6-hours': '0 */6 * * *',
-  'daily': '0 0 * * *',
-  'weekly': '0 0 * * 0',
+const OLD_TO_NEW_MAPPING: Record<string, string> = {
+  'every-hour': 'hourly',
+  'every-6-hours': '6h',
+  'daily': 'daily',
+  'weekly': 'weekly',
 };
 
 const PRIORITY_OPTIONS = [
@@ -46,7 +46,7 @@ const OLD_PRIORITY_MAPPING: Record<number, number> = {
 };
 
 export function migrateOldFrequency(oldKey: string): string | null {
-  return OLD_TO_CRON_MAPPING[oldKey] || null;
+  return OLD_TO_NEW_MAPPING[oldKey] || null;
 }
 
 export function migrateOldPriority(oldValue: number): number {
@@ -124,7 +124,7 @@ export function BatchEditPropertiesModal({
               <MenuItem value="">
                 <em>{t('batchEditNoChange')}</em>
               </MenuItem>
-              {FREQUENCY_CRON_PRESETS.map(p => (
+              {FREQUENCY_PRESETS.map(p => (
                 <MenuItem key={p.value} value={p.value}>{t(p.labelKey)}</MenuItem>
               ))}
             </Select>

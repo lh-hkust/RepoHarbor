@@ -142,6 +142,8 @@ export interface BranchInfo {
   default_branch: string | null;
   truncated: boolean;
   error: boolean;
+  error_category?: string;
+  error_message?: string;
 }
 
 // Keep RootDirectory and FolderGroup for backward compatibility
