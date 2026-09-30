@@ -10,7 +10,7 @@ import SyncOutlined from '@mui/icons-material/SyncOutlined';
 import EditOutlined from '@mui/icons-material/EditOutlined';
 import { useConfig } from '../context/ConfigContext';
 import { useNotifications } from '../context/NotificationContext';
-import { api } from '../api';
+import { api, ApiRequestError } from '../api';
 import { logger } from '../utils/logger';
 import { PageHeader, EmptyState } from './shared';
 import { PageContainer } from './shared/PageContainer';
@@ -592,7 +592,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       setSyncPhases(prev => { const m = new Map(prev); m.delete(item.id); return m; });
-      if (msg.includes('already running') || msg.includes('sync in progress')) {
+      if (e instanceof ApiRequestError && e.errorCategory === 'conflict') {
         onToast({ message: t('syncInProgress'), type: 'error' });
       } else {
         onToast({ message: `${t('syncFailed')}: ${msg}`, type: 'error' });

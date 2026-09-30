@@ -211,11 +211,13 @@ export function AddSyncItemModal({
   useEffect(() => {
     const itemId = editItem?.id || createdItemId;
     if (!itemId) return;
+    let cancelled = false;
     setDestLoading(true);
     api.listDestinations(itemId)
-      .then(setDestinations)
-      .catch(() => setDestError(t('destinationFetchError')))
-      .finally(() => setDestLoading(false));
+      .then(d => { if (!cancelled) setDestinations(d); })
+      .catch(() => { if (!cancelled) setDestError(t('destinationFetchError')); })
+      .finally(() => { if (!cancelled) setDestLoading(false); });
+    return () => { cancelled = true; };
   }, [editItem?.id, createdItemId, t]);
 
   const handleRepoChange = (_: unknown, value: RepositoryListItem | null) => {
@@ -349,7 +351,7 @@ export function AddSyncItemModal({
             : undefined,
         );
         setCreatedItemId(item.id);
-        onToast({ message: t('destinationCreatedHint'), type: 'success' });
+        onToast({ message: t('syncItemCreated'), type: 'success' });
 
         const patch: ItemPatch = {};
         const freqValue = getFrequencyValue();

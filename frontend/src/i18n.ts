@@ -1386,7 +1386,7 @@ wizardClose: 'Close',
     wizardCloseConfirmDesc: 'You haven\'t completed the setup. Are you sure you want to close?',
 
     // Change 6: Git check
-    wizardGitCheckWarning: 'Git is not installed. RepoHarbor requires Git for syncing. Download from https://git-scm.com/downloads',
+    wizardGitCheckWarning: 'Git is not installed. RepoHarbor requires Git for syncing. Download from {url}.',
     wizardGitCheckSuccess: 'Git {version} detected',
 
     // Change 7: Error messages
@@ -1403,6 +1403,7 @@ wizardClose: 'Close',
     destinationFolderGroup: 'Folder Group',
     destinationDeleted: 'Destination deleted',
     destinationCreated: 'Destination created',
+    syncItemCreated: 'Sync item created successfully',
     destinationUpdated: 'Destination updated',
     destinationEmpty: 'No destinations configured',
     destinationSaveFirst: 'Save the sync item first to add destinations.',
@@ -1802,7 +1803,7 @@ settingsTabDocks: '渡口默认值',
     wizardNamingHelp: '定义仓库文件夹的命名方式。{owner}/{repo}/{type} 会创建如：github.com/user/repo/mirror 的目录结构',
     wizardSkip: '稍后配置',
     wizardSkippedTitle: '设置未完成',
-    wizardSkippedBanner: '您跳过了部分设置步骤。请先创建一个 dock。',
+    wizardSkippedBanner: '您跳过了部分设置步骤。请先创建一个渡口。',
     wizardErrorFailed: '设置失败',
     wizardErrorRetry: '重试',
     wizardErrorSkip: '跳过',
@@ -2801,7 +2802,7 @@ wizardClose: '关闭',
     wizardCloseConfirmDesc: '您尚未完成设置。确定要关闭吗？',
 
     // Change 6: Git 检测
-    wizardGitCheckWarning: '未检测到 Git。RepoHarbor 同步需要 Git。请从 https://git-scm.com/downloads 下载',
+    wizardGitCheckWarning: '未检测到 Git。RepoHarbor 同步需要 Git。请从 {url} 下载',
     wizardGitCheckSuccess: '已检测到 Git {version}',
 
     // Change 7: 错误消息
@@ -2818,6 +2819,7 @@ wizardClose: '关闭',
     destinationFolderGroup: '文件夹组',
     destinationDeleted: '目标路径已删除',
     destinationCreated: '目标路径已创建',
+    syncItemCreated: '同步项创建成功',
     destinationUpdated: '目标路径已更新',
     destinationEmpty: '未配置目标路径',
     destinationSaveFirst: '请先保存同步项，然后添加目标路径。',

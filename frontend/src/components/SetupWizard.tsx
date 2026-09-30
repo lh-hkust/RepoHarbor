@@ -250,8 +250,9 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
                 <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{t('wizardWelcomeDesc')}</Typography>
                 {gitCheck?.available === false && (
                   <Alert severity="warning" sx={{ mb: 2 }}>
-                    {t('wizardGitCheckWarning').split('https://')[0]}
+                    {t('wizardGitCheckWarning').split('{url}')[0]}
                     <Link href="https://git-scm.com/downloads" target="_blank" rel="noopener noreferrer">https://git-scm.com/downloads</Link>
+                    {t('wizardGitCheckWarning').split('{url}')[1]}
                   </Alert>
                 )}
                 {gitCheck?.available === true && (
