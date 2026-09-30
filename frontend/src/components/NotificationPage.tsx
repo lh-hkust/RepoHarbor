@@ -1,4 +1,4 @@
-import { Box, Typography, Button, IconButton, List, ListItem, ListItemButton, ListItemText, Chip, Divider, ListItemIcon, Tabs, Tab, Badge, FormControlLabel, Switch, Collapse, Paper } from '@mui/material';
+import { Box, Typography, Button, IconButton, List, ListItem, ListItemButton, ListItemText, Chip, Divider, ListItemIcon, Tabs, Tab, Badge, FormControlLabel, Switch, Collapse, Paper, Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions } from '@mui/material';
 import DoneAllIcon from '@mui/icons-material/DoneAll';
 import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
@@ -59,9 +59,10 @@ function getNotificationCategory(type: NotificationType): 'sync' | 'disk' | 'aut
 
 export function NotificationPage() {
   const { t } = useConfig();
-  const { notifications, markAsRead, markAllAsRead, dismissNotification, notificationSettings, updateSettings, filter, setFilter, unreadCount } = useNotifications();
+  const { notifications, markAsRead, markAllAsRead, clearAll, dismissNotification, notificationSettings, updateSettings, filter, setFilter, unreadCount } = useNotifications();
   const navigate = useNavigate();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [showClearConfirm, setShowClearConfirm] = useState(false);
 
   const handleNotificationClick = (id: string, actionRoute?: string) => {
     markAsRead(id);
@@ -105,6 +106,9 @@ export function NotificationPage() {
         <Box sx={{ display: 'flex', gap: 1, mb: 2 }}>
           <Button size="small" startIcon={<DoneAllIcon />} onClick={markAllAsRead}>
             {t('notificationMarkAllRead')}
+          </Button>
+          <Button size="small" color="error" onClick={() => setShowClearConfirm(true)}>
+            {t('notificationClearAll')}
           </Button>
           <IconButton size="small" onClick={() => setSettingsOpen(prev => !prev)}>
             <SettingsIcon fontSize="small" />
@@ -227,6 +231,18 @@ export function NotificationPage() {
           />
         </Paper>
       </Collapse>
+      <Dialog open={showClearConfirm} onClose={() => setShowClearConfirm(false)}>
+        <DialogTitle>{t('notificationClearConfirm')}</DialogTitle>
+        <DialogContent>
+          <DialogContentText>{t('notificationClearConfirmDesc')}</DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setShowClearConfirm(false)}>{t('cancel')}</Button>
+          <Button color="error" onClick={() => { clearAll(); setShowClearConfirm(false); }}>
+            {t('notificationClearAll')}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </PageContainer>
   );
 }

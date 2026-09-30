@@ -50,7 +50,7 @@ function SyncItemTableRowImpl({
   onDelete,
 }: SyncItemTableRowProps) {
   const { t } = useConfig();
-  const [moveAnchor, setMoveAnchor] = useState<HTMLButtonElement | null>(null);
+  const [moveAnchor, setMoveAnchor] = useState<HTMLElement | null>(null);
   const [menuAnchor, setMenuAnchor] = useState<null | HTMLElement>(null);
 
   const handleMenuOpen = (e: React.MouseEvent<HTMLElement>) => setMenuAnchor(e.currentTarget);
@@ -170,7 +170,7 @@ function SyncItemTableRowImpl({
             <MenuItem onClick={() => { handleMenuClose(); onEdit(item); }}>
               {t('edit')}
             </MenuItem>
-            <MenuItem onClick={() => { handleMenuClose(); setMoveAnchor(null); onToggleMoveMenu(item.id); }}>
+            <MenuItem onClick={(e) => { handleMenuClose(); setMoveAnchor(e.currentTarget); onToggleMoveMenu(item.id); }}>
               {t('moveToDock')}
             </MenuItem>
             <MenuItem color="error" onClick={() => { handleMenuClose(); onDelete(item.id); }} sx={{ color: 'error.main' }}>
