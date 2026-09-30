@@ -21,6 +21,39 @@ GitHub 是仓库的海洋，RepoHarbor 是你本地的港湾。
 2. **无凭据：** 使用系统已有 Git 认证，不存储任何 token
 3. **低资源：** 目标 15-25MB 内存，适合长期后台运行
 4. **跨平台：** Windows、Linux、macOS 全平台支持
+5. **功能可选：** 非核心功能可在运行时关闭以降低资源消耗——见下方[功能分类](#功能分类)
+
+## 功能分类
+
+RepoHarbor 将所有功能分为四个层级。新功能必须使用[功能准入检查清单](../contributing/contributing.zh-CN.md#功能开关开发规范)进行分类。
+
+| 层级 | 控制方式 | 示例 |
+|------|---------|------|
+| **Level 0: 核心基础设施** | 始终启用，不可配置 | SQLite、Axum 服务器、AppState DI 容器、GitBackend、设置持久化、日志 |
+| **Level 1: 核心特征** | 始终编译，UI 可隐藏，运行时不可关闭 | Dock/Repo/SyncItem 模型、git 同步引擎、预览确认流程、调度器、PlatformRegistry、EventBroadcaster、SSE |
+| **Level 2: 可选特征** | 运行时可切换，关闭后有明确资源节省 | 存储统计看板、通知系统、自动启动、版本检查、CSV 导出 |
+| **Level 3: 增强特征** | 构建时可选，UI 可隐藏 | 主题切换、字体大小、DockBar、键盘快捷键、国际化 |
+
+### 资源预算
+
+总 RSS 目标：15-25MB（硬性上限 30MB）。
+
+| 预算 | 分配 |
+|------|------|
+| Level 0 | ~8MB（SQLite + Axum + SeaORM + tracing） |
+| Level 1 | ~10MB（同步引擎 + 调度器 + 事件 + 嵌入前端） |
+| Level 2 | ~5MB（托盘 + webhook + 快照 + 统计） |
+| Level 3 | ~2MB（主题 + i18n + UX 细节） |
+
+任何使 Level 2+3 超过 7MB 的新功能**必须**为 Level 2（运行时可关闭）。
+
+### 港湾边界
+
+> RepoHarbor 是一个港湾，不是一个港口城市。
+
+港湾提供：停泊位（Dock）、货物装卸（Sync）、货物检查（Preview）、潮汐调度（Scheduler）、港湾日志（SyncTask）。港湾不提供：市政府（用户管理）、商业区（分析仪表盘——可选）、灯塔（浏览器扩展——独立产品）。
+
+完整的 VOC 分析详见[功能可选化分析报告](../internal/analysis/2026-09-30-modular-features-voc-analysis.md)。
 
 ## 端口号：8427
 

@@ -297,7 +297,77 @@ See [.gitignore](../../.gitignore) for the complete list of ignored files.
 
 ---
 
-## 7. Documentation Guidelines
+## 7. Feature Flag Development Guidelines
+
+When adding a new feature, determine its classification using the [Feature Admission Checklist](#feature-admission-checklist) below. See the [Design Philosophy](../explanation/design-philosophy.md#feature-classification) for the four-level classification system.
+
+### Feature Admission Checklist
+
+Answer these questions in order when proposing a new feature:
+
+1. **Can the app start without it?** → If no: **Level 0** (core infrastructure, always-on)
+2. **Does it constitute core value?** (sync, preview, platform, scheduling) → If yes: **Level 1** (core feature, always compiled, UI hideable)
+3. **Does disabling it save clear resources?** Is it for a specific user subset? → If yes: **Level 2** (optional, runtime toggleable)
+4. **Is it a nice-to-have with minimal impact?** → **Level 3** (enhancement, build-time optional, UI hideable)
+
+### Resource Impact Assessment
+
+| Dimension | Threshold for Level 2+ |
+|-----------|----------------------|
+| Memory (RSS) | >5MB new resident memory |
+| CPU | New background thread/timer |
+| Database | New table or high-frequency writes |
+| Network | New persistent outbound requests |
+| Bundle size | >100KB new frontend dependency |
+| Binary size | >1MB new Rust dependency |
+
+RepoHarbor's hard constraint: total RSS must stay within 15-25MB (30MB max). Any feature pushing Level 2+3 beyond 7MB **must** be Level 2.
+
+### Trait Abstraction Guidelines
+
+RepoHarbor has 15 existing traits for DI (see [Architecture](../explanation/architecture.md#dependency-injection-architecture)). Follow these rules:
+
+**Abstract when:**
+- Multiple implementations exist or are planned (e.g., `GitPlatform` → GitHub + GitLab)
+- The abstraction enables feature toggling (conditionally register in `AppState`)
+- A `PlatformRegistry`-style dynamic registration pattern is needed
+
+**Do NOT abstract when:**
+- Only a single implementation exists with no plans for a second (e.g., `SyncEngine`)
+- Free functions are already testable (e.g., `disk_space.rs` pure functions)
+- The trait would add indirection without eliminating duplication
+
+**Rule of thumb:** "Abstract at the third implementation, not the first."
+
+### PlatformRegistry Consistency
+
+When adding a new `GitPlatform` implementation:
+1. Implement the `GitPlatform` trait in `crates/core/src/platform/`
+2. Register it in `AppState::new()` via `platform_registry.register(Box::new(...))`
+3. **Never** call `create_platform()` directly — always use `state.platform_registry.get()`
+4. Platform-specific logic (e.g., token injection) belongs in the trait implementation, not in `if platform == "gitlab"` conditionals
+
+### Frontend Feature Gating
+
+When adding a Level 2 feature:
+1. Add a `feature_<name>: Option<bool>` field to the `Settings` struct in `crates/core/src/models.rs`
+2. Expose it in `SettingsResponse` in `crates/server/src/routes/settings.rs`
+3. Gate the backend behavior: conditionally start background tasks, return 404 from API routes
+4. Gate the frontend: filter nav items in `Sidebar.tsx`, wrap routes in a `FeatureRoute` component
+5. Use `React.lazy()` for any heavy dependencies (e.g., recharts) so disabled features don't load
+
+### Feature Toggle Granularity
+
+- **Maximum 8 user-facing toggles** (5 main + 3 sub-toggles)
+- Group related toggles under a parent (e.g., trend charts under storage stats)
+- Provide presets (Minimal / Standard / Full / Silent) to reduce cognitive burden
+- Each toggle must have a one-line impact description and expandable details
+
+See the [full VOC analysis](../internal/analysis/2026-09-30-modular-features-voc-analysis.md) for the complete feature toggle design.
+
+---
+
+## 8. Documentation Guidelines
 
 ### Diátaxis Framework
 
@@ -359,7 +429,7 @@ When updating README.md (English) or README.zh-CN.md (Chinese):
 
 ---
 
-## 8. Quick Reference
+## 9. Quick Reference
 
 See [AGENTS.md](../../AGENTS.md) for the full quick reference, including build commands, default port, do-not-commit list, logging standard, commit message rules, i18n policy, test artifacts policy, and pre-commit checklist.
 

@@ -28,6 +28,18 @@
 | `default_landing_page` | none | Default landing page after login |
 | `runtime_config_retention_days` | 14 | Runtime config retention period in days |
 
+### Planned: Feature Flags
+
+The following feature flag fields are planned for the runtime feature toggle system (see [VOC analysis](../internal/analysis/2026-09-30-modular-features-voc-analysis.md)):
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `feature_storage_stats` | true | Storage statistics dashboard and background snapshot/cache tasks |
+| `feature_notifications` | true | Event broadcasting, webhook dispatch, notification persistence |
+| `feature_auto_start` | true | OS auto-start and system tray |
+| `feature_version_check` | true | Automatic GitHub release version checking |
+| `feature_csv_export` | true | Task history CSV export button |
+
 ## Data Locations
 
 | Platform | Database | Cache |

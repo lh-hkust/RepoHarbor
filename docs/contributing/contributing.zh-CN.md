@@ -364,7 +364,77 @@ sh scripts/setup-hooks.sh
 
 ---
 
-## 7. 文档指南
+## 7. 功能开关开发规范
+
+添加新功能时，使用下方[功能准入检查清单](#功能准入检查清单)确定其分类。四级分类体系详见[设计理念](../explanation/design-philosophy.zh-CN.md#功能分类)。
+
+### 功能准入检查清单
+
+提出新功能时，按顺序回答以下问题：
+
+1. **应用能否在没有它的情况下启动？** → 否：**Level 0**（核心基础设施，始终启用）
+2. **是否构成核心价值？**（同步、预览、平台、调度） → 是：**Level 1**（核心特征，始终编译，UI 可隐藏）
+3. **关闭后是否有明确资源节省？面向特定用户子集？** → 是：**Level 2**（可选，运行时可切换）
+4. **是锦上添花且影响极小？** → **Level 3**（增强，构建时可选，UI 可隐藏）
+
+### 资源影响评估
+
+| 维度 | Level 2+ 阈值 |
+|------|--------------|
+| 内存 (RSS) | 新增常驻内存 >5MB |
+| CPU | 新增常驻线程/定时器 |
+| 数据库 | 新增表或高频写入 |
+| 网络 | 新增常驻出站请求 |
+| Bundle 大小 | 新增前端依赖 >100KB |
+| 二进制大小 | 新增 Rust 依赖 >1MB |
+
+RepoHarbor 硬性约束：总 RSS 须在 15-25MB（上限 30MB）。任何使 Level 2+3 超过 7MB 的功能**必须**为 Level 2。
+
+### Trait 抽象指南
+
+RepoHarbor 已有 15 个 Trait 用于 DI（详见[架构](../explanation/architecture.zh-CN.md#依赖注入架构)）。遵循以下规则：
+
+**应当抽象的场景：**
+- 存在多个实现或有计划新增第二实现（如 `GitPlatform` → GitHub + GitLab）
+- 抽象能支持功能开关（在 `AppState` 中按条件注册）
+- 需要 `PlatformRegistry` 式的动态注册模式
+
+**不应抽象的场景：**
+- 只有单一实现且无计划新增第二实现（如 `SyncEngine`）
+- 自由函数已经足够可测试（如 `disk_space.rs` 纯函数）
+- Trait 会增加间接层但不消除重复代码
+
+**经验法则：** "第三种实现时才抽象，而非第一种。"
+
+### PlatformRegistry 一致性
+
+新增 `GitPlatform` 实现时：
+1. 在 `crates/core/src/platform/` 中实现 `GitPlatform` trait
+2. 在 `AppState::new()` 中通过 `platform_registry.register(Box::new(...))` 注册
+3. **禁止**直接调用 `create_platform()`——始终使用 `state.platform_registry.get()`
+4. 平台特定逻辑（如 token 注入）属于 trait 实现，不属于 `if platform == "gitlab"` 条件分支
+
+### 前端特性门控
+
+新增 Level 2 功能时：
+1. 在 `crates/core/src/models.rs` 的 `Settings` 结构体中新增 `feature_<name>: Option<bool>` 字段
+2. 在 `crates/server/src/routes/settings.rs` 的 `SettingsResponse` 中暴露
+3. 门控后端行为：按条件启动后台任务，API 路由返回 404
+4. 门控前端：在 `Sidebar.tsx` 中过滤导航项，用 `FeatureRoute` 组件包裹路由
+5. 对重依赖（如 recharts）使用 `React.lazy()`，禁用的功能不加载代码
+
+### 功能开关粒度
+
+- **用户可见开关上限 8 个**（5 主 + 3 子）
+- 将相关开关归组到父功能下（如趋势图表归入存储统计）
+- 提供预设（极简 / 标准 / 完整 / 静默）降低认知负担
+- 每个开关必须有一句话影响说明和可展开详情
+
+完整的 VOC 分析详见[功能可选化分析报告](../internal/analysis/2026-09-30-modular-features-voc-analysis.md)。
+
+---
+
+## 8. 文档指南
 
 ### Diátaxis 框架
 
@@ -426,7 +496,7 @@ RepoHarbor 使用**双语文档**（英文 + 中文）：
 
 ---
 
-## 8. 快速参考
+## 9. 快速参考
 
 ### 提交消息模板
 

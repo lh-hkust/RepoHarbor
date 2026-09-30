@@ -34,6 +34,9 @@ Branch dropdown with Autocomplete freeSolo in AddSyncItemModal (fetches branches
 
 | Priority | ID | Item | Status | Notes |
 |----------|----|------|--------|-------|
+| **P1** | FF-1 | Feature flag system — Settings fields + backend conditional startup | Planned | Runtime toggle for Level 2 features; see [VOC analysis](../internal/analysis/2026-09-30-modular-features-voc-analysis.md) |
+| **P1** | FF-2 | PlatformRegistry consistency fix | Planned | Replace `create_platform()` calls with registry; prerequisite for platform-level toggles |
+| **P1** | FF-3 | Frontend lazy loading + route gating | Planned | `React.lazy()` for heavy views; `FeatureRoute` wrapper for disabled features |
 | **P2** | C2b | Release asset naming pattern matching — LLM fallback | Blocked by Phase 4 | Depends on Phase 4 (LLM Intelligence) completion |
 | **P2** | SD-1 | Storage dashboard activity feed tab | Pending proposal | Add Activity Tab, real-time display of push/pull/GC events, reuse SSE pattern |
 | **P2** | SD-2 | Sidebar responsive collapse and mobile adaptation | Pending proposal | Replace fixed 240px sidebar with responsive, auto-collapse on narrow screens |

@@ -28,6 +28,18 @@
 | `default_landing_page` | 无 | 登录后默认着陆页 |
 | `runtime_config_retention_days` | 14 | 运行时配置保留天数 |
 
+### 规划中：特性标志
+
+以下特性标志字段为运行时功能开关系统规划内容（详见 [VOC 分析](../internal/analysis/2026-09-30-modular-features-voc-analysis.md)）：
+
+| 设置项 | 默认值 | 说明 |
+|---------|---------|-------------|
+| `feature_storage_stats` | true | 存储统计看板及后台快照/缓存任务 |
+| `feature_notifications` | true | 事件广播、Webhook 推送、通知持久化 |
+| `feature_auto_start` | true | 操作系统自启动和系统托盘 |
+| `feature_version_check` | true | 自动检查 GitHub Release 新版本 |
+| `feature_csv_export` | true | 任务历史 CSV 导出按钮 |
+
 ## 数据位置
 
 | 平台 | 数据库 | 缓存 |

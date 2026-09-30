@@ -34,6 +34,9 @@ AddSyncItemModal 分支下拉支持 Autocomplete freeSolo（通过 `GET /api/rep
 
 | 优先级 | ID | 项目 | 状态 | 说明 |
 |--------|----|----|------|------|
+| **P1** | FF-1 | 特性标志系统 — Settings 字段 + 后端条件启动 | 已规划 | Level 2 功能运行时开关；详见 [VOC 分析](../internal/analysis/2026-09-30-modular-features-voc-analysis.md) |
+| **P1** | FF-2 | PlatformRegistry 一致性修复 | 已规划 | 将 `create_platform()` 调用替换为 registry；平台级开关的前置条件 |
+| **P1** | FF-3 | 前端懒加载 + 路由门控 | 已规划 | 重视图使用 `React.lazy()`；禁用功能用 `FeatureRoute` 包裹 |
 | **P2** | C2b | Release 资产命名模式匹配 — LLM 兜底 | 阻塞于 Phase 4 | 依赖 Phase 4（LLM Intelligence）完成 |
 | **P2** | SD-1 | 存储仪表盘活动流标签页 | 待提案 | 新增 Activity Tab，实时展示推送/拉取/GC 事件，复用 SSE 模式 |
 | **P2** | SD-2 | 侧边栏响应式收起与移动端适配 | 待提案 | 固定 240px 侧边栏改为响应式，窄屏自动收起 |
