@@ -17,6 +17,7 @@ import { DashboardView } from './components/DashboardView';
 import { StorageStatsView } from './components/StorageStatsView';
 import { DockListView } from './components/DockListView';
 import { SetupWizard } from './components/SetupWizard';
+import { NotificationPage } from './components/NotificationPage';
 import { ToastQueue } from './components/Toast';
 import type { ToastItem, ToastType } from './components/Toast';
 import { useKeyboardShortcuts } from './hooks';
@@ -234,6 +235,7 @@ function AppInner() {
               <Route path="/docks" element={<ErrorBoundary routeLevel><DockListView /></ErrorBoundary>} />
               <Route path="/docks/:dockId" element={<ErrorBoundary routeLevel><DockCenterView onToast={addToast} /></ErrorBoundary>} />
               <Route path="/tasks" element={<ErrorBoundary routeLevel><TaskHistoryView /></ErrorBoundary>} />
+              <Route path="/notifications" element={<ErrorBoundary routeLevel><NotificationPage /></ErrorBoundary>} />
               <Route path="/settings" element={<ErrorBoundary routeLevel><SettingsView onToast={addToast} /></ErrorBoundary>}>
                 <Route path=":tab" element={null} />
               </Route>

@@ -24,6 +24,7 @@ import { BatchDeleteConfirmModal } from './BatchDeleteConfirmModal';
 import { BatchEditPropertiesModal } from './BatchEditPropertiesModal';
 import { BatchProgressDialog, type BatchFailedItem } from './BatchProgressDialog';
 import { DockFormModal } from './DockFormModal';
+import { RepositoryModal } from './RepositoryModal';
 import { SIZE_RANGES, formatSize } from '../utils/format';
 import { formatRelativeTime } from '../utils/relativeTime';
 import type { SyncItem, TaskEvent, RepositoryListItem, ItemPatch, SyncException, DockStorageStats } from '../domain';
@@ -65,6 +66,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
   const [batchDeleteRepos, setBatchDeleteRepos] = useState<RepositoryListItem[]>([]);
   const [showBatchEdit, setShowBatchEdit] = useState(false);
   const [editDockOpen, setEditDockOpen] = useState(false);
+  const [showRepoModal, setShowRepoModal] = useState(false);
 
   // Fix 2: expandedRepoId for repo row expand/collapse (tracking only, RepoRow manages internal state)
   const [, setExpandedRepoId] = useState<string | null>(null);
@@ -1037,6 +1039,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
               onSelectAllRepos={handleSelectAllRepos}
               sizeRangeFilter={sizeRangeFilter}
               onSizeRangeChange={setSizeRangeFilter}
+              onAddRepo={() => setShowRepoModal(true)}
             />
           </>
         )}
@@ -1285,6 +1288,9 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
             <Button variant="contained" disabled={!batchMoveTargetDockId} onClick={() => setConfirmBatchMoveOpen(true)}>{t('move')}</Button>
           </DialogActions>
         </Dialog>
+      )}
+      {showRepoModal && (
+        <RepositoryModal onClose={() => setShowRepoModal(false)} onToast={onToast} />
       )}
       <DockFormModal
         open={editDockOpen}

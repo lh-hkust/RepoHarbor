@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { Box, Typography, Autocomplete, TextField, CircularProgress, Alert, Button, Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Checkbox, Toolbar, Select, MenuItem, Collapse } from '@mui/material';
+import { useSearchParams, Link as RouterLink } from 'react-router-dom';
+import { Box, Typography, Autocomplete, TextField, CircularProgress, Alert, Button, Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Checkbox, Toolbar, Select, MenuItem, Collapse, TableSortLabel, Breadcrumbs, Link } from '@mui/material';
 import PauseIcon from '@mui/icons-material/Pause';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import AddOutlined from '@mui/icons-material/AddOutlined';
@@ -14,6 +14,8 @@ import { AddSyncItemModal } from './AddSyncItemModal';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 import { ReleaseSyncPreviewModal } from './ReleaseSyncPreviewModal';
 import { EmptyState } from './shared';
+import { PageHeader } from './shared/PageHeader';
+import { PageContainer } from './shared/PageContainer';
 import { SIZE_RANGES } from '../utils/format';
 import { logger } from '../utils/logger';
 import type { RepositoryListItem, DockListItem } from '../domain';
@@ -126,6 +128,15 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
 
   const clearSelection = useCallback(() => setSelectedIds(new Set()), []);
 
+  const handleSortChange = useCallback((column: 'size' | 'name') => {
+    if (syncSortBy === column) {
+      setSyncSortOrder(prev => prev === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSyncSortBy(column);
+      setSyncSortOrder('asc');
+    }
+  }, [syncSortBy, setSyncSortBy, setSyncSortOrder]);
+
   const handleBatchAction = useCallback(async () => {
     const action = confirmDialog.action;
     if (!action) return;
@@ -154,13 +165,19 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
   const showList = !allSyncItemsLoading && !allSyncItemsError && allSyncItems.length > 0;
 
   return (
-    <Box sx={{ p: 3 }}>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 2 }}>
-        <Typography variant="h5">{t('syncItemManagementTitle')}</Typography>
-        <Button variant="contained" startIcon={<AddOutlined />} onClick={() => setShowAddSyncItem(true)}>
-          {t('addSyncItem')}
-        </Button>
-      </Box>
+    <PageContainer>
+      <Breadcrumbs sx={{ mb: 2 }}>
+        <Link component={RouterLink} to="/dashboard" underline="hover">{t('breadcrumbDashboard')}</Link>
+        <Typography color="text.primary">{t('navSyncConfigurations')}</Typography>
+      </Breadcrumbs>
+      <PageHeader
+        title={t('syncItemManagementTitle')}
+        actions={
+          <Button variant="contained" startIcon={<AddOutlined />} onClick={() => setShowAddSyncItem(true)}>
+            {t('addSyncItem')}
+          </Button>
+        }
+      />
 
       {allSyncItemsLoading && (
         <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
@@ -228,20 +245,6 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
             </Button>
             <Collapse in={showFilters} sx={{ width: '100%' }}>
               <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center', pt: 1 }}>
-                <Button
-                  size="small"
-                  variant="outlined"
-                  onClick={() => setSyncSortBy(syncSortBy === 'size' ? 'name' : 'size')}
-                >
-                  {syncSortBy === 'size' ? t('sortBySize') : t('sortByName')}
-                </Button>
-                <Button
-                  size="small"
-                  variant="outlined"
-                  onClick={() => setSyncSortOrder(syncSortOrder === 'asc' ? 'desc' : 'asc')}
-                >
-                  {syncSortOrder === 'asc' ? t('sortAsc') : t('sortDesc')}
-                </Button>
                 <Typography component="span" variant="caption" color="text.disabled">{t('sizeRange')}:</Typography>
                 {SIZE_RANGES.map((range, idx) => (
                   <Button
@@ -336,9 +339,25 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
                   <TableCell>{t('repository')}</TableCell>
                   <TableCell>{t('dock')}</TableCell>
                   <TableCell>{t('type')}</TableCell>
-                  <TableCell>{t('branch')}</TableCell>
+                  <TableCell sortDirection={syncSortBy === 'name' ? syncSortOrder : false}>
+                    <TableSortLabel
+                      active={syncSortBy === 'name'}
+                      direction={syncSortBy === 'name' ? syncSortOrder : 'asc'}
+                      onClick={() => handleSortChange('name')}
+                    >
+                      {t('branch')}
+                    </TableSortLabel>
+                  </TableCell>
                   <TableCell>{t('status')}</TableCell>
-                  <TableCell>{t('size')}</TableCell>
+                  <TableCell sortDirection={syncSortBy === 'size' ? syncSortOrder : false}>
+                    <TableSortLabel
+                      active={syncSortBy === 'size'}
+                      direction={syncSortBy === 'size' ? syncSortOrder : 'asc'}
+                      onClick={() => handleSortChange('size')}
+                    >
+                      {t('size')}
+                    </TableSortLabel>
+                  </TableCell>
                   <TableCell>{t('lastSynced')}</TableCell>
                   <TableCell>{t('actions')}</TableCell>
                 </TableRow>
@@ -490,6 +509,6 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
           </Button>
         </DialogActions>
       </Dialog>
-    </Box>
+    </PageContainer>
   );
 }

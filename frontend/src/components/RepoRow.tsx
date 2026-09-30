@@ -11,12 +11,15 @@ import MoreVertIcon from '@mui/icons-material/MoreVert';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import RemoveCircleOutlineIcon from '@mui/icons-material/RemoveCircleOutline';
+import DragIndicator from '@mui/icons-material/DragIndicator';
 import type { RepositoryListItem, SyncItem } from '../domain';
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
 import { formatSize } from '../utils/format';
 import { StatusPopover } from './StatusPopover';
 import { SizePopover } from './SizePopover';
+import { StatusDot } from './shared/StatusDot';
+import type { StatusDotStatus } from './shared/StatusDot';
 
 interface RepoRowProps {
   repo: RepositoryListItem;
@@ -29,18 +32,11 @@ interface RepoRowProps {
   draggable?: boolean;
 }
 
-const statusMap: Record<string, { dot: string; key: 'statusSynced' | 'statusPartial' | 'statusFailed' | 'statusNotSynced' }> = {
-  synced: { dot: 'success', key: 'statusSynced' },
+const statusMap: Record<string, { dot: StatusDotStatus; key: 'statusSynced' | 'statusPartial' | 'statusFailed' | 'statusNotSynced' }> = {
+  synced: { dot: 'synced', key: 'statusSynced' },
   partial: { dot: 'pending', key: 'statusPartial' },
-  failed: { dot: 'failed', key: 'statusFailed' },
-  not_synced: { dot: 'never', key: 'statusNotSynced' },
-};
-
-const statusColorMap: Record<string, string> = {
-  success: 'success.main',
-  pending: 'warning.main',
-  failed: 'error.main',
-  never: 'text.disabled',
+  failed: { dot: 'error', key: 'statusFailed' },
+  not_synced: { dot: 'idle', key: 'statusNotSynced' },
 };
 
 export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused, isSelected, onSelectRepo, draggable }: RepoRowProps) {
@@ -104,12 +100,17 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
     <>
       <TableRow
         ref={setNodeRef}
-        {...(draggable ? listeners : {})}
-        {...(draggable ? attributes : {})}
         onClick={handleRowClick}
         onKeyDown={(e: React.KeyboardEvent) => handleKeyDown(e, handleRowClick)}
         sx={{ cursor: 'pointer', '&:hover': { backgroundColor: 'action.hover' }, ...(isDragging && { opacity: 0.5 }) }}
       >
+        {draggable && (
+          <TableCell padding="none" sx={{ width: 40 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center' }} {...(draggable ? listeners : {})} {...(draggable ? attributes : {})}>
+              <DragIndicator sx={{ cursor: 'grab' }} fontSize="small" />
+            </Box>
+          </TableCell>
+        )}
         <TableCell padding="checkbox">
           <Box sx={{ display: 'flex', alignItems: 'center' }}>
             <IconButton size="small" onClick={(e) => { e.stopPropagation(); setExpanded(prev => !prev); }} aria-label={expanded ? t('collapse') : t('expand')}>
@@ -164,10 +165,10 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
           tabIndex={0}
           onClick={handleStatusClick}
           onKeyDown={(e) => handleKeyDown(e, () => { setShowSizePopover(false); setShowStatusPopover(v => !v); })}
-          sx={{ cursor: 'pointer' }}
+          sx={{ cursor: 'pointer', '&:hover': { bgcolor: 'action.hover' } }}
         >
           <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>
-            <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: statusColorMap[statusInfo.dot] }} />
+            <StatusDot status={statusInfo.dot} size="medium" />
             <Typography variant="caption">{t(statusInfo.key)}</Typography>
             {isPaused && <Chip label={t('paused')} size="small" variant="outlined" />}
             {repo.has_dirty_items && (
@@ -189,7 +190,7 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
           tabIndex={0}
           onClick={handleSizeClick}
           onKeyDown={(e) => handleKeyDown(e, () => { setShowStatusPopover(false); setShowSizePopover(v => !v); })}
-          sx={{ cursor: 'pointer' }}
+          sx={{ cursor: 'pointer', '&:hover': { bgcolor: 'action.hover' } }}
         >
           <Typography variant="body2" sx={{ color: repo.total_size === 0 ? 'text.disabled' : 'text.primary' }}>
             {formatSize(repo.total_size)}
@@ -281,7 +282,7 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
       </TableRow>
       {expanded && (
         <TableRow>
-          <TableCell colSpan={6} sx={{ borderBottom: 1, borderColor: 'divider', bgcolor: 'background.default' }}>
+          <TableCell colSpan={draggable ? 7 : 6} sx={{ borderBottom: 1, borderColor: 'divider', bgcolor: 'background.default' }}>
             <Box sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 1 }}>
               <Typography variant="body2">
                 <strong>{t('repoExpandedPath')}:</strong> {repo.url}

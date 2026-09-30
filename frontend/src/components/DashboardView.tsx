@@ -12,6 +12,7 @@ import RadioButtonUncheckedOutlined from '@mui/icons-material/RadioButtonUncheck
 import CloseOutlined from '@mui/icons-material/CloseOutlined';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import { PageContainer } from './shared/PageContainer';
+import { PageHeader } from './shared/PageHeader';
 import RocketLaunchOutlined from '@mui/icons-material/RocketLaunchOutlined';
 import { PieChart, Pie, Cell, ResponsiveContainer, LineChart, Line } from 'recharts';
 import { api } from '../api';
@@ -260,7 +261,7 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
   const trendGrowth = trend.length >= 2
     ? trend[trend.length - 1].total_dock_path_size - trend[0].total_dock_path_size
     : 0;
-  const storageColors = [theme.palette.primary.main, theme.palette.grey[200] ?? '#eeeeee'];
+  const storageColors = [theme.palette.primary.main, theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.08)'];
   const sparklineData = trend.map((p, i) => ({ x: i, y: p.total_dock_path_size }));
 
   const recentTasks = data.recent_tasks;
@@ -269,19 +270,21 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
   return (
     <PageContainer>
       {/* Header with refresh button + timestamp (2-2, 2-3) */}
-      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 3 }}>
-        <Typography variant="h1">{t('dashboardTitle')}</Typography>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-          {lastUpdated && (
-            <Typography variant="caption" color="text.secondary">
-              {t('dashboardLastUpdated')}: {formatRelativeTime(lastUpdated, t)}
-            </Typography>
-          )}
-          <IconButton size="small" aria-label={t('ariaRefresh')} onClick={fetchData} disabled={refreshing}>
-            {refreshing ? <CircularProgress size={20} /> : <RefreshOutlined />}
-          </IconButton>
-        </Box>
-      </Box>
+      <PageHeader
+        title={t('dashboardTitle')}
+        actions={
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            {lastUpdated && (
+              <Typography variant="caption" color="text.secondary">
+                {t('dashboardLastUpdated')}: {formatRelativeTime(lastUpdated, t)}
+              </Typography>
+            )}
+            <IconButton size="small" aria-label={t('ariaRefresh')} onClick={fetchData} disabled={refreshing}>
+              {refreshing ? <CircularProgress size={20} /> : <RefreshOutlined />}
+            </IconButton>
+          </Box>
+        }
+      />
 
       {/* Background tab return banner (2-4) */}
       {showRefreshBanner && (
@@ -356,7 +359,7 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
       {/* Empty state for fresh install (2-15) */}
       {setupStage === 0 ? (
         <EmptyState
-          icon={<RocketLaunchOutlined sx={{ fontSize: 48, color: 'primary.main' }} />}
+          icon={<RocketLaunchOutlined sx={{ fontSize: 64, color: 'primary.main' }} />}
           title={t('dashboardNoReposTitle')}
           description={t('dashboardNoReposDescription')}
           action={<Button variant="contained" onClick={() => navigate('/docks')}>{t('createDock')}</Button>}
@@ -413,6 +416,12 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
                 </Tooltip>
               </Card>
             )}
+          </Box>
+
+          <Box sx={{ mb: 2 }}>
+            <Typography variant="body2" color={schedulerRunning ? 'success.main' : 'warning.main'}>
+              {t('schedulerStatus')}: {schedulerRunning ? t('schedulerActive') : t('schedulerPaused')}
+            </Typography>
           </Box>
 
           {/* Storage summary (2-8: above recent tasks, 2-1: donut, 2-18: platform labels, 2-21: sparkline, 2-22: sync rate, 2-23: days until full) */}

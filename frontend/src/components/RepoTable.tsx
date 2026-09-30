@@ -24,16 +24,17 @@ selectedRepoIds: string[];
   sizeRangeFilter: SizeRangeFilter;
   onSizeRangeChange: (filter: SizeRangeFilter) => void;
   draggable?: boolean;
+  onAddRepo?: () => void;
 }
 
 const columns: { key: SortColumn; labelKey: 'repo' | 'dock' | 'syncStatus' | 'size'; width: string }[] = [
   { key: 'name', labelKey: 'repo', width: '28%' },
-  { key: 'dock', labelKey: 'dock', width: '18%' },
-  { key: 'status', labelKey: 'syncStatus', width: '16%' },
-  { key: 'size', labelKey: 'size', width: '12%' },
+  { key: 'dock', labelKey: 'dock', width: '16%' },
+  { key: 'status', labelKey: 'syncStatus', width: '14%' },
+  { key: 'size', labelKey: 'size', width: '14%' },
 ];
 
-export function RepoTable({ repos, sortBy, sortOrder, onSort, onOpenDrawer, onAction, getHasActiveTasks, getIsPaused, selectedRepoIds, onSelectRepo, onSelectAllRepos, sizeRangeFilter, onSizeRangeChange, draggable }: RepoTableProps) {
+export function RepoTable({ repos, sortBy, sortOrder, onSort, onOpenDrawer, onAction, getHasActiveTasks, getIsPaused, selectedRepoIds, onSelectRepo, onSelectAllRepos, sizeRangeFilter, onSizeRangeChange, draggable, onAddRepo }: RepoTableProps) {
   const { t } = useConfig();
   const allSelected = repos.length > 0 && selectedRepoIds.length === repos.length;
   const someSelected = selectedRepoIds.length > 0 && selectedRepoIds.length < repos.length;
@@ -59,6 +60,7 @@ export function RepoTable({ repos, sortBy, sortOrder, onSort, onOpenDrawer, onAc
         <Table>
           <TableHead>
             <TableRow>
+              {draggable && <TableCell padding="none" sx={{ width: 40 }} />}
               <TableCell padding="checkbox">
                 <Checkbox
                   indeterminate={someSelected}
@@ -77,18 +79,18 @@ export function RepoTable({ repos, sortBy, sortOrder, onSort, onOpenDrawer, onAc
                   </TableSortLabel>
                 </TableCell>
               ))}
-              <TableCell sx={{ width: '26%' }}>{t('actions')}</TableCell>
+              <TableCell sx={{ width: '20%' }}>{t('actions')}</TableCell>
             </TableRow>
 </TableHead>
           <TableBody>
             {repos.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={6}>
+                <TableCell colSpan={draggable ? 7 : 6}>
                   <EmptyState
                     illustration={<FolderOffOutlined sx={{ fontSize: 64, color: 'text.disabled' }} />}
                     title={t('noRepos')}
                     description={t('noReposHint')}
-                    action={<Button variant="contained" component={RouterLink} to="/repositories">{t('addRepo')}</Button>}
+                    action={<Button variant="contained" {...(onAddRepo ? { onClick: onAddRepo } : { component: RouterLink, to: '/repositories' })}>{t('addRepo')}</Button>}
                   />
                 </TableCell>
               </TableRow>

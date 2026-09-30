@@ -4,7 +4,7 @@ import { useColorMode } from '../context/ColorModeContext';
 import { api } from '../api';
 import {
   Drawer, List, ListItem, ListItemButton, ListItemIcon, ListItemText,
-  IconButton, Tooltip, Box, Typography, Badge,
+  IconButton, Tooltip, Box, Typography, Badge, Switch,
   Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions, Button,
   Menu, MenuItem, Divider, Snackbar, Alert, useMediaQuery, useTheme,
 } from '@mui/material';
@@ -180,10 +180,10 @@ export function Sidebar({ hideDockList = false }: { hideDockList?: boolean } = {
   const navItems = [
     { icon: <DashboardOutlined fontSize="small" />, label: t('navDashboard'), to: '/dashboard' },
     { icon: <DockOutlined fontSize="small" />, label: t('navDocks'), to: '/docks' },
-    { icon: <StorageOutlined fontSize="small" />, label: t('navStorageStats'), to: '/storage-stats' },
     { icon: <FolderOutlined fontSize="small" />, label: t('navRepositories'), to: '/repositories' },
-    { icon: <SyncAltOutlined fontSize="small" />, label: t('navSyncItems'), to: '/sync-items' },
-    { icon: <SyncOutlined fontSize="small" />, label: t('navTasks'), to: '/tasks' },
+    { icon: <SyncAltOutlined fontSize="small" />, label: t('navSyncConfigurations'), to: '/sync-items' },
+    { icon: <SyncOutlined fontSize="small" />, label: t('navTaskHistory'), to: '/tasks' },
+    { icon: <StorageOutlined fontSize="small" />, label: t('navStorageStats'), to: '/storage-stats' },
     { icon: <SettingsOutlined fontSize="small" />, label: t('navSettings'), to: '/settings' },
   ];
 
@@ -229,6 +229,7 @@ export function Sidebar({ hideDockList = false }: { hideDockList?: boolean } = {
             isCollapsed={isCollapsed}
             onNavigate={handleNavClick}
             onContextMenu={handleContextMenu}
+            onKebabClick={handleContextMenu}
             t={t}
             navigate={navigate}
             onRefresh={refresh}
@@ -240,30 +241,25 @@ export function Sidebar({ hideDockList = false }: { hideDockList?: boolean } = {
         <ListItem disablePadding sx={{ pl: 2 }}>
           <Tooltip title={t('schedulerToggleTooltip')}>
             <Box
-              onClick={() => schedulerStatus && handleToggleScheduler({} as React.ChangeEvent<HTMLInputElement>, !schedulerEnabled)}
               sx={{
                 display: 'flex',
-                flexDirection: 'column',
+                flexDirection: 'row',
                 alignItems: 'center',
-                gap: 0.5,
+                gap: 1,
                 py: 0.5,
-                cursor: schedulerStatus ? 'pointer' : 'default',
                 width: '100%',
                 opacity: schedulerStatus ? 1 : 0.5,
               }}
             >
-              <Box
-                sx={{
-                  width: 12,
-                  height: 12,
-                  borderRadius: '50%',
-                  bgcolor: schedulerEnabled ? 'success.main' : 'text.disabled',
-                  flexShrink: 0,
-                }}
+              <Switch
+                size="small"
+                checked={schedulerEnabled}
+                onChange={(e) => schedulerStatus && handleToggleScheduler(e, e.target.checked)}
+                disabled={!schedulerStatus}
               />
               {!isCollapsed && (
                 <Typography variant="caption">
-                  {t('scheduler')}
+                  {t('schedulerStatus')}
                 </Typography>
               )}
             </Box>

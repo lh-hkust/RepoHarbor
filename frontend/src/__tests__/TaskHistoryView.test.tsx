@@ -57,6 +57,7 @@ vi.mock('react-router-dom', () => ({
 
 vi.mock('../context/ConfigContext', () => ({
   useConfig: () => ({
+    docks: [{ id: 'dock1', name: 'Dock One' }],
     t: (key: string) => {
       const map: Record<string, string> = {
         taskHistory: 'Task History',
@@ -82,6 +83,9 @@ vi.mock('../context/ConfigContext', () => ({
         config: 'Config',
         startedAt: 'Started',
         errorCategory: 'Error Category',
+        dockColumn: 'Dock',
+        breadcrumbDashboard: 'Dashboard',
+        navTaskHistory: 'Task History',
       };
       return map[key] || key;
     },
@@ -102,7 +106,7 @@ beforeEach(() => {
 describe('TaskHistoryView', () => {
   it('renders task history title', async () => {
     renderWithTheme(<TaskHistoryView />);
-    await waitFor(() => expect(screen.getByText('Task History')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Task History' })).toBeInTheDocument());
   });
 
   it('renders task data in table', async () => {
@@ -177,6 +181,6 @@ describe('TaskHistoryView', () => {
 
   it('shows loading state initially', async () => {
     renderWithTheme(<TaskHistoryView />);
-    await waitFor(() => expect(screen.getByText('Task History')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Task History' })).toBeInTheDocument());
   });
 });

@@ -1,5 +1,6 @@
 import { memo, useState } from 'react';
-import { TableRow, TableCell, Box, Typography, Button, Chip, Checkbox, Select, MenuItem, Tooltip, Popover, RadioGroup, Radio, FormControlLabel } from '@mui/material';
+import { TableRow, TableCell, Box, Typography, Button, Chip, Checkbox, Select, MenuItem, Tooltip, Popover, RadioGroup, Radio, FormControlLabel, IconButton, Menu } from '@mui/material';
+import MoreVert from '@mui/icons-material/MoreVert';
 import type { SyncItem, TaskEvent, DockListItem, RepositoryListItem } from '../domain';
 import { useConfig } from '../context/ConfigContext';
 import { formatSize } from '../utils/format';
@@ -50,6 +51,10 @@ function SyncItemTableRowImpl({
 }: SyncItemTableRowProps) {
   const { t } = useConfig();
   const [moveAnchor, setMoveAnchor] = useState<HTMLButtonElement | null>(null);
+  const [menuAnchor, setMenuAnchor] = useState<null | HTMLElement>(null);
+
+  const handleMenuOpen = (e: React.MouseEvent<HTMLElement>) => setMenuAnchor(e.currentTarget);
+  const handleMenuClose = () => setMenuAnchor(null);
 
   const getStateBadge = () => {
     switch (item.current_state) {
@@ -158,23 +163,20 @@ function SyncItemTableRowImpl({
               {t('cancel')}
             </Button>
           )}
-          <Button size="small" variant="outlined" onClick={(e) => { e.stopPropagation(); onEdit(item); }}>
-            {t('edit')}
-          </Button>
-          <Button
-            size="small"
-            variant="outlined"
-            onClick={(e) => {
-              e.stopPropagation();
-              setMoveAnchor(e.currentTarget as HTMLButtonElement);
-              onToggleMoveMenu(item.id);
-            }}
-          >
-            {t('moveToDock')}
-          </Button>
-          <Button size="small" variant="contained" color="error" onClick={(e) => { e.stopPropagation(); onDelete(item.id); }}>
-            {t('delete')}
-          </Button>
+          <IconButton size="small" onClick={(e) => { e.stopPropagation(); handleMenuOpen(e); }} aria-label={t('moreActions')}>
+            <MoreVert />
+          </IconButton>
+          <Menu anchorEl={menuAnchor} open={!!menuAnchor} onClose={handleMenuClose} onClick={(e) => e.stopPropagation()}>
+            <MenuItem onClick={() => { handleMenuClose(); onEdit(item); }}>
+              {t('edit')}
+            </MenuItem>
+            <MenuItem onClick={() => { handleMenuClose(); setMoveAnchor(null); onToggleMoveMenu(item.id); }}>
+              {t('moveToDock')}
+            </MenuItem>
+            <MenuItem color="error" onClick={() => { handleMenuClose(); onDelete(item.id); }} sx={{ color: 'error.main' }}>
+              {t('delete')}
+            </MenuItem>
+          </Menu>
         </Box>
         <Popover
           open={isMoveMenuOpen}
