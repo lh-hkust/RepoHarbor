@@ -11,7 +11,21 @@ use chrono::{DateTime, Utc};
 use reqwest::header::HeaderMap;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+const MAX_CONCURRENT_ASSET_DOWNLOADS: usize = 3;
+
+struct AssetDownloadTask {
+    rel_key: String,
+    asset_path: PathBuf,
+    temp_path: Option<PathBuf>,
+    download_url: String,
+    asset_size: u64,
+    release_tag: String,
+    asset_name: String,
+    old_entry: Option<ManifestEntry>,
+}
 
 pub type GitHubRelease = Release;
 pub type GitHubAsset = ReleaseAsset;
@@ -454,6 +468,7 @@ pub async fn sync_releases(
 
     let mut downloaded: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut mismatch_paths: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut download_tasks: Vec<AssetDownloadTask> = Vec::new();
 
     for (release, assets) in &filtered {
         let release_dir = dest_dir.join(&release.tag_name);
@@ -466,152 +481,232 @@ pub async fn sync_releases(
                 Err(_) => true,
             };
 
-            if filter.checksum_protection {
-                let old_entry = manifest.files.iter().find(|e| e.path == rel_key).cloned();
-                if need_download {
-                    let temp_path = asset_path.with_extension("repoharbor_tmp");
-                    tracing::debug!(
-                        release_tag = %release.tag_name,
-                        asset_name = %asset.name,
-                        url = %asset.download_url,
-                        "releases: starting asset download (checksum protection)"
-                    );
-                    if let Err(e) = platform
-                        .download_asset(
-                            &asset.download_url,
-                            &temp_path,
-                            proxy,
-                            token,
-                            timeout_seconds,
-                        )
-                        .await
-                    {
-                        if let Err(rm_err) = std::fs::remove_file(&temp_path) {
-                            tracing::warn!(
-                                error = %rm_err,
-                                path = %temp_path.display(),
-                                release_tag = %release.tag_name,
-                                asset_name = %asset.name,
-                                "releases: failed to clean up temp file after download error"
-                            );
-                        }
-                        return Err(e);
-                    }
-                    let new_hash = compute_sha256(&temp_path).unwrap_or_default();
-                    let mut is_mismatch = false;
-                    if let Some(old) = &old_entry {
-                        if new_hash != old.sha256 {
-                            is_mismatch = true;
-                            result.checksum_mismatches.push(ChecksumMismatch {
-                                path: rel_key.clone(),
-                                old_checksum: old.sha256.clone(),
-                                new_checksum: new_hash.clone(),
-                            });
-                            mismatch_paths.insert(rel_key.clone());
-                            tracing::warn!(
-                                path = %rel_key,
-                                old_checksum = %old.sha256,
-                                new_checksum = %new_hash,
-                                release_tag = %release.tag_name,
-                                asset_name = %asset.name,
-                                "releases: checksum mismatch detected during release sync"
-                            );
-                        }
-                    }
+            if !need_download {
+                if filter.checksum_protection {
+                    update_manifest_entry(&mut manifest, &rel_key, &asset_path).await;
+                }
+                continue;
+            }
 
-                    let preserve_old = is_mismatch
-                        && matches!(
-                            action,
-                            Some(ChecksumAction::KeepExisting)
-                                | Some(ChecksumAction::SkipMismatched)
+            let temp_path = if filter.checksum_protection {
+                Some(asset_path.with_extension("repoharbor_tmp"))
+            } else {
+                None
+            };
+
+            let old_entry = if filter.checksum_protection {
+                manifest.files.iter().find(|e| e.path == rel_key).cloned()
+            } else {
+                None
+            };
+
+            download_tasks.push(AssetDownloadTask {
+                rel_key,
+                asset_path,
+                temp_path,
+                download_url: asset.download_url.clone(),
+                asset_size: asset.size,
+                release_tag: release.tag_name.clone(),
+                asset_name: asset.name.clone(),
+                old_entry,
+            });
+        }
+    }
+
+    if !download_tasks.is_empty() {
+        let total_download_size: u64 = download_tasks.iter().map(|t| t.asset_size).sum();
+        let dest_dir_buf = dest_dir.to_path_buf();
+        let dest_usage =
+            tokio::task::spawn_blocking(move || crate::disk_space::get_disk_usage(&dest_dir_buf))
+                .await
+                .unwrap_or_default();
+        crate::disk_space::check_disk_space(dest_usage.available_bytes, total_download_size, 0)?;
+    }
+
+    let mut join_set = tokio::task::JoinSet::new();
+    let semaphore = Arc::new(tokio::sync::Semaphore::new(MAX_CONCURRENT_ASSET_DOWNLOADS));
+
+    for task in download_tasks {
+        let proxy_owned = proxy.map(|s| s.to_string());
+        let token_owned = token.map(|s| s.to_string());
+        let platform_name_owned = platform_name.to_string();
+        let base_url_owned = base_url.map(|s| s.to_string());
+        let sem = semaphore.clone();
+
+        join_set.spawn(async move {
+            let _permit = sem.acquire().await;
+            let download_path = task.temp_path.as_ref().unwrap_or(&task.asset_path);
+
+            tracing::debug!(
+                release_tag = %task.release_tag,
+                asset_name = %task.asset_name,
+                url = %task.download_url,
+                "releases: starting parallel asset download"
+            );
+
+            let platform =
+                crate::platform::create_platform(&platform_name_owned, base_url_owned.as_deref());
+            let download_result = match platform {
+                Some(p) => {
+                    p.download_asset(
+                        &task.download_url,
+                        download_path,
+                        proxy_owned.as_deref(),
+                        token_owned.as_deref(),
+                        timeout_seconds,
+                    )
+                    .await
+                }
+                None => Err(SyncError::Other(anyhow::anyhow!(
+                    "Unknown platform: {}",
+                    platform_name_owned
+                ))),
+            };
+
+            if let Err(e) = &download_result {
+                if let Some(temp_path) = &task.temp_path {
+                    if let Err(rm_err) = std::fs::remove_file(temp_path) {
+                        tracing::warn!(
+                            error = %rm_err,
+                            path = %temp_path.display(),
+                            release_tag = %task.release_tag,
+                            asset_name = %task.asset_name,
+                            "releases: failed to clean up temp file after download error"
                         );
-                    if preserve_old {
-                        if let Err(e) = std::fs::remove_file(&temp_path) {
-                            tracing::warn!(
-                                error = %e,
-                                path = %temp_path.display(),
-                                release_tag = %release.tag_name,
-                                asset_name = %asset.name,
-                                "releases: failed to clean up temp file"
-                            );
-                        }
-                    } else {
-                        if let Err(e) = std::fs::remove_file(&asset_path) {
-                            tracing::warn!(
-                                error = %e,
-                                path = %asset_path.display(),
-                                release_tag = %release.tag_name,
-                                asset_name = %asset.name,
-                                "releases: failed to remove old asset file before rename"
-                            );
-                        }
-                        if let Err(e) = std::fs::rename(&temp_path, &asset_path) {
-                            if let Err(copy_err) = std::fs::copy(&temp_path, &asset_path) {
-                                if let Err(rm_err) = std::fs::remove_file(&temp_path) {
-                                    tracing::warn!(
-                                        error = %rm_err,
-                                        path = %temp_path.display(),
-                                        release_tag = %release.tag_name,
-                                        asset_name = %asset.name,
-                                        "releases: failed to clean up temp file after copy failure"
-                                    );
-                                }
-                                return Err(SyncError::Other(anyhow::anyhow!(
-                                    "failed to move downloaded file: rename: {}, copy: {}",
-                                    e,
-                                    copy_err
-                                )));
-                            }
-                            if let Err(rm_err) = std::fs::remove_file(&temp_path) {
+                    }
+                }
+                tracing::warn!(
+                    error = %e,
+                    path = %task.rel_key,
+                    release_tag = %task.release_tag,
+                    asset_name = %task.asset_name,
+                    "releases: asset download failed"
+                );
+            }
+
+            (task, download_result)
+        });
+    }
+
+    let mut download_errors: Vec<String> = Vec::new();
+
+    while let Some(join_result) = join_set.join_next().await {
+        match join_result {
+            Ok((task, download_result)) => match download_result {
+                Err(e) => {
+                    download_errors.push(format!("{}: {}", task.rel_key, e));
+                }
+                Ok(()) => {
+                    if filter.checksum_protection {
+                        let temp_path = task.temp_path.as_ref().unwrap();
+                        let new_hash = compute_sha256(temp_path).unwrap_or_default();
+                        let mut is_mismatch = false;
+                        if let Some(old) = &task.old_entry {
+                            if new_hash != old.sha256 {
+                                is_mismatch = true;
+                                result.checksum_mismatches.push(ChecksumMismatch {
+                                    path: task.rel_key.clone(),
+                                    old_checksum: old.sha256.clone(),
+                                    new_checksum: new_hash.clone(),
+                                });
+                                mismatch_paths.insert(task.rel_key.clone());
                                 tracing::warn!(
-                                    error = %rm_err,
-                                    path = %temp_path.display(),
-                                    release_tag = %release.tag_name,
-                                    asset_name = %asset.name,
-                                    "releases: failed to clean up temp file after copy"
+                                    path = %task.rel_key,
+                                    old_checksum = %old.sha256,
+                                    new_checksum = %new_hash,
+                                    release_tag = %task.release_tag,
+                                    asset_name = %task.asset_name,
+                                    "releases: checksum mismatch detected during release sync"
                                 );
                             }
                         }
-                        if std::fs::metadata(&asset_path).map(|m| m.len()).unwrap_or(0)
-                            == asset.size
+
+                        let preserve_old = is_mismatch
+                            && matches!(
+                                action,
+                                Some(ChecksumAction::KeepExisting)
+                                    | Some(ChecksumAction::SkipMismatched)
+                            );
+                        if preserve_old {
+                            if let Err(e) = std::fs::remove_file(temp_path) {
+                                tracing::warn!(
+                                    error = %e,
+                                    path = %temp_path.display(),
+                                    release_tag = %task.release_tag,
+                                    asset_name = %task.asset_name,
+                                    "releases: failed to clean up temp file"
+                                );
+                            }
+                        } else {
+                            if let Err(e) = std::fs::remove_file(&task.asset_path) {
+                                tracing::warn!(
+                                    error = %e,
+                                    path = %task.asset_path.display(),
+                                    release_tag = %task.release_tag,
+                                    asset_name = %task.asset_name,
+                                    "releases: failed to remove old asset file before rename"
+                                );
+                            }
+                            if let Err(e) = std::fs::rename(temp_path, &task.asset_path) {
+                                if let Err(copy_err) = std::fs::copy(temp_path, &task.asset_path) {
+                                    if let Err(rm_err) = std::fs::remove_file(temp_path) {
+                                        tracing::warn!(
+                                            error = %rm_err,
+                                            path = %temp_path.display(),
+                                            release_tag = %task.release_tag,
+                                            asset_name = %task.asset_name,
+                                            "releases: failed to clean up temp file after copy failure"
+                                        );
+                                    }
+                                    download_errors.push(format!(
+                                        "{}: failed to move downloaded file: rename: {}, copy: {}",
+                                        task.rel_key, e, copy_err
+                                    ));
+                                    continue;
+                                }
+                                if let Err(rm_err) = std::fs::remove_file(temp_path) {
+                                    tracing::warn!(
+                                        error = %rm_err,
+                                        path = %temp_path.display(),
+                                        release_tag = %task.release_tag,
+                                        asset_name = %task.asset_name,
+                                        "releases: failed to clean up temp file after copy"
+                                    );
+                                }
+                            }
+                            if std::fs::metadata(&task.asset_path)
+                                .map(|m| m.len())
+                                .unwrap_or(0)
+                                == task.asset_size
+                            {
+                                result.files_added += 1;
+                            } else {
+                                result.files_modified += 1;
+                            }
+                            update_manifest_entry(&mut manifest, &task.rel_key, &task.asset_path)
+                                .await;
+                        }
+                    } else {
+                        tracing::debug!(
+                            release_tag = %task.release_tag,
+                            asset_name = %task.asset_name,
+                            "releases: asset download completed"
+                        );
+                        if std::fs::metadata(&task.asset_path)
+                            .map(|m| m.len())
+                            .unwrap_or(0)
+                            == task.asset_size
                         {
                             result.files_added += 1;
                         } else {
                             result.files_modified += 1;
                         }
-                        update_manifest_entry(&mut manifest, &rel_key, &asset_path).await;
-                    }
-                } else {
-                    update_manifest_entry(&mut manifest, &rel_key, &asset_path).await;
-                }
-            } else {
-                if need_download {
-                    tracing::debug!(
-                        release_tag = %release.tag_name,
-                        asset_name = %asset.name,
-                        url = %asset.download_url,
-                        "releases: starting asset download"
-                    );
-                    platform
-                        .download_asset(
-                            &asset.download_url,
-                            &asset_path,
-                            proxy,
-                            token,
-                            timeout_seconds,
-                        )
-                        .await?;
-                    tracing::debug!(
-                        release_tag = %release.tag_name,
-                        asset_name = %asset.name,
-                        "releases: asset download completed"
-                    );
-                    if std::fs::metadata(&asset_path).map(|m| m.len()).unwrap_or(0) == asset.size {
-                        result.files_added += 1;
-                    } else {
-                        result.files_modified += 1;
                     }
                 }
+            },
+            Err(join_err) => {
+                tracing::error!(error = %join_err, "releases: parallel download task panicked");
+                download_errors.push(format!("task panic: {}", join_err));
             }
         }
     }
@@ -630,6 +725,13 @@ pub async fn sync_releases(
 
     if filter.checksum_protection {
         save_manifest(dest_dir, &manifest);
+    }
+
+    if !download_errors.is_empty() {
+        return Err(SyncError::Other(anyhow::anyhow!(
+            "asset download failures: {}",
+            download_errors.join("; ")
+        )));
     }
 
     let latest_release_date = filtered.iter().filter_map(|(r, _)| r.published_at).max();
