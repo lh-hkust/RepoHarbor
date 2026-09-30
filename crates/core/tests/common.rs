@@ -25,14 +25,10 @@ pub struct TestDb {
     pub destination_repo: Arc<dyn DestinationRepository>,
     pub settings_repo: Arc<dyn SettingsRepository>,
     pub platform_token_repo: Arc<dyn PlatformTokenRepository>,
-    _tmp: tempfile::TempDir,
 }
 
 pub async fn setup_test_db() -> TestDb {
-    let tmp = tempfile::tempdir().unwrap();
-    let db_path = tmp.path().join("test.db");
-    let db_url = format!("sqlite://{}?mode=rwc", db_path.to_str().unwrap());
-    let db_conn = Database::connect(&db_url).await.unwrap();
+    let db_conn = Database::connect("sqlite::memory:").await.unwrap();
     db_conn
         .execute_unprepared("PRAGMA journal_mode=WAL")
         .await
@@ -47,7 +43,6 @@ pub async fn setup_test_db() -> TestDb {
         destination_repo: Arc::new(DestinationRepo::new(db_conn.clone())),
         settings_repo: Arc::new(SettingsRepo::new(db_conn.clone())),
         platform_token_repo: Arc::new(PlatformTokenRepo::new(db_conn)),
-        _tmp: tmp,
     }
 }
 

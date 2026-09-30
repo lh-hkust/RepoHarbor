@@ -1,4 +1,3 @@
-mod common;
 use repoharbor_core::models::*;
 
 #[test]
@@ -64,8 +63,8 @@ fn setup_manifest_with_entry(dest_dir: &std::path::Path, rel_key: &str, sha256: 
     std::fs::write(&manifest_path, json).unwrap();
 }
 
-#[tokio::test]
-async fn test_detect_mismatches_finds_checksum_mismatch() {
+#[test]
+fn test_detect_mismatches_finds_checksum_mismatch() {
     let dest_dir = tempfile::TempDir::new().unwrap();
     let old_hash = "0000000000000000000000000000000000000000000000000000000000000000";
     setup_manifest_with_entry(dest_dir.path(), "v1.0/test.txt", old_hash);
@@ -81,8 +80,8 @@ async fn test_detect_mismatches_finds_checksum_mismatch() {
     assert_ne!(mismatches[0].new_checksum, old_hash);
 }
 
-#[tokio::test]
-async fn test_detect_mismatches_returns_empty_when_checksum_matches() {
+#[test]
+fn test_detect_mismatches_returns_empty_when_checksum_matches() {
     let dest_dir = tempfile::TempDir::new().unwrap();
     let release_dir = dest_dir.path().join("v1.0");
     std::fs::create_dir_all(&release_dir).unwrap();

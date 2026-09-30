@@ -18,6 +18,7 @@ function mockMatchMedia(prefersLight: boolean = false) {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.clearAllMocks();
 });
 
 beforeEach(() => {

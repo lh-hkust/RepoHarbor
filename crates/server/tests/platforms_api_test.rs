@@ -150,6 +150,7 @@ async fn test_set_platform_enabled() {
 
     let req_body = serde_json::json!({"enabled": false}).to_string();
     let response = app
+        .clone()
         .oneshot(
             Request::builder()
                 .method("PUT")
@@ -167,6 +168,31 @@ async fn test_set_platform_enabled() {
         .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(json["status"], "ok");
+
+    let verify_response = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/platforms")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(verify_response.status(), StatusCode::OK);
+    let verify_body = axum::body::to_bytes(verify_response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let verify_json: serde_json::Value = serde_json::from_slice(&verify_body).unwrap();
+    let arr = verify_json.as_array().unwrap();
+    let github = arr
+        .iter()
+        .find(|p| p["platform"].as_str() == Some("github"))
+        .expect("github platform should be in the list");
+    assert_eq!(
+        github["enabled"].as_bool(),
+        Some(false),
+        "github platform should be disabled after API call"
+    );
 }
 
 #[tokio::test]

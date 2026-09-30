@@ -31,7 +31,7 @@ async fn test_create_repository_valid_https_url() {
         .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert!(json["id"].is_string(), "response should contain an id");
-    assert!(json["id"].as_str().unwrap().len() > 0);
+    assert!(!json["id"].as_str().unwrap().is_empty());
     assert_eq!(
         json["url"].as_str().unwrap(),
         "https://github.com/octocat/hello-world"
@@ -270,11 +270,11 @@ async fn test_list_branches_non_existent_repo() {
         .await
         .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(json["error"].as_bool().unwrap(), true);
+    assert!(json["error"].as_bool().unwrap());
     assert_eq!(json["error_category"].as_str().unwrap(), "not_found");
     assert_eq!(json["branches"].as_array().unwrap().len(), 0);
     assert!(json["default_branch"].is_null());
-    assert_eq!(json["truncated"].as_bool().unwrap(), false);
+    assert!(!json["truncated"].as_bool().unwrap());
 }
 
 #[tokio::test]
@@ -378,7 +378,7 @@ async fn test_list_branches_unknown_platform() {
         .await
         .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(json["error"].as_bool().unwrap(), true);
+    assert!(json["error"].as_bool().unwrap());
     assert_eq!(json["error_category"].as_str().unwrap(), "unknown");
     assert_eq!(json["branches"].as_array().unwrap().len(), 0);
 }

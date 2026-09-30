@@ -111,7 +111,7 @@ async fn test_manual_source_sync_e2e() {
         .await
         .unwrap();
 
-    let event = wait_for_task_completed(&mut rx, &task_id, 60).await;
+    let event = wait_for_task_completed(&mut rx, &task_id, 10).await;
     match event {
         TaskEvent::TaskCompleted { status, .. } => {
             assert_eq!(status, "failed", "task should fail (fake repo URL)");
@@ -142,7 +142,7 @@ async fn test_manual_release_sync_e2e() {
         .await
         .unwrap();
 
-    let event = wait_for_task_completed(&mut rx, &task_id, 60).await;
+    let event = wait_for_task_completed(&mut rx, &task_id, 10).await;
     match event {
         TaskEvent::TaskCompleted { status, .. } => {
             assert_eq!(status, "failed", "task should fail (fake repo URL)");

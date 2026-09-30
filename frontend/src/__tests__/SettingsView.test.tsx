@@ -151,14 +151,41 @@ function renderSettings(configOverrides: Record<string, unknown> = {}) {
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  vi.clearAllMocks();
+  vi.resetAllMocks();
   delete (globalThis as Record<string, unknown>).__onDragEnd;
   mockSettings.theme = 'dark';
   mockTab.value = 'general';
 });
 
-beforeEach(() => {
+async function setupDefaultMocks() {
+  const { api } = await import('../api');
+  vi.mocked(api.getSettings).mockResolvedValue(mockSettings);
+  vi.mocked(api.updateSettings).mockResolvedValue(mockSettings);
+  vi.mocked(api.getPlatforms).mockResolvedValue(mockPlatforms);
+  vi.mocked(api.getPlatformQuota).mockResolvedValue({});
+  vi.mocked(api.getPlatformToken).mockResolvedValue({ configured: false });
+  vi.mocked(api.setPlatformToken).mockResolvedValue({});
+  vi.mocked(api.deletePlatformToken).mockResolvedValue({});
+  vi.mocked(api.setPlatformEnabled).mockResolvedValue({});
+  vi.mocked(api.systemValidate).mockResolvedValue({ valid: true, exists: false, is_dir: false });
+  vi.mocked(api.systemBrowse).mockResolvedValue([]);
+  vi.mocked(api.restartServer).mockResolvedValue({ status: 'ok' });
+  vi.mocked(api.toggleScheduler).mockResolvedValue({ enabled: false });
+  vi.mocked(api.cleanupLogs).mockResolvedValue({ deleted: 0 });
+  vi.mocked(api.exportConfig).mockResolvedValue({});
+  vi.mocked(api.previewConfig).mockResolvedValue({});
+  vi.mocked(api.importConfig).mockResolvedValue({});
+  vi.mocked(api.reorderDocks).mockResolvedValue({ status: 'ok' });
+  vi.mocked(api.listDocks).mockResolvedValue(mockDocks);
+  vi.mocked(api.createDock).mockResolvedValue({ id: 'dock3', name: 'NewDock', root_path: '/repos/new', naming_strategy: '{owner}/{repo}/{type}', scheduler_enabled: false, created_at: '', total_size: 0, default_proxy: null, default_sync_frequency: null });
+  vi.mocked(api.deleteDock).mockResolvedValue({ status: 'ok' });
+  vi.mocked(api.factoryReset).mockResolvedValue({ status: 'ok', backup_file: '/backup/backup.db', backup_path: '/backup' });
+  vi.mocked(api.getLogsStats).mockResolvedValue({ total: 100, size_bytes: 10240 });
+}
+
+beforeEach(async () => {
   mockMatchMedia();
+  await setupDefaultMocks();
 });
 
 describe('ConfigContext !important removal', () => {

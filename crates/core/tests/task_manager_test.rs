@@ -96,7 +96,8 @@ fn test_task_event_task_completed_serialization() {
 
 async fn setup_manager(max_concurrent: usize) -> InMemoryTaskManager {
     let db = setup_test_db().await;
-    let cache_dir = tempfile::tempdir().unwrap().keep();
+    let cache_dir_tmp = tempfile::tempdir().unwrap();
+    let cache_dir = cache_dir_tmp.path().to_path_buf();
     let settings = Arc::new(RwLock::new(Settings::default()));
     let preview_cache = Arc::new(Mutex::new(HashMap::new()));
     let dock_migration_locks = Arc::new(std::sync::Mutex::new(HashSet::new()));
@@ -204,8 +205,10 @@ fn test_settings_default_scheduled_checksum_action_is_skip_mismatched() {
 #[tokio::test]
 async fn test_storage_size_updated_after_sync_success() {
     let db = setup_test_db().await;
-    let cache_dir = tempfile::tempdir().unwrap().keep();
-    let dock_root = tempfile::tempdir().unwrap().keep();
+    let cache_dir_tmp = tempfile::tempdir().unwrap();
+    let cache_dir = cache_dir_tmp.path().to_path_buf();
+    let dock_root_tmp = tempfile::tempdir().unwrap();
+    let dock_root = dock_root_tmp.path().to_path_buf();
 
     // Create a source git repo with some files
     let source_repo = create_test_git_repo();
@@ -269,13 +272,13 @@ async fn test_storage_size_updated_after_sync_success() {
         .await
         .expect("submit should succeed");
 
-    // Poll for completion (up to 30 seconds)
+    // Poll for completion (up to 10 seconds)
     let mut waited = 0u64;
     loop {
-        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-        waited += 200;
-        if waited > 30_000 {
-            panic!("sync did not complete within 30 seconds");
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        waited += 50;
+        if waited > 10_000 {
+            panic!("sync did not complete within 10 seconds");
         }
         let updated = db.sync_item_repo.get(&item.id).await.unwrap().unwrap();
         if updated.current_state == "idle" || updated.current_state == "error" {
@@ -295,7 +298,4 @@ async fn test_storage_size_updated_after_sync_success() {
         "storage_size should be > 0 after successful sync, got {}",
         updated.storage_size
     );
-
-    // Clean up
-    let _ = std::fs::remove_dir_all(&dock_root);
 }

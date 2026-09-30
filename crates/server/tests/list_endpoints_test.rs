@@ -8,8 +8,10 @@ use repoharbor_server::state::AppState;
 use std::sync::Arc;
 use tower::ServiceExt;
 
-async fn setup_docks_with_sizes(state: &Arc<AppState>) -> (String, String) {
-    let dock_dir1 = tempfile::tempdir().unwrap();
+async fn setup_docks_with_sizes(
+    state: &Arc<AppState>,
+) -> (String, String, tempfile::TempDir, tempfile::TempDir) {
+    let dock_dir1 = tempfile::tempdir().expect("failed to create temp dir for test");
     let dock1 = state
         .dock_repo
         .create(
@@ -20,7 +22,7 @@ async fn setup_docks_with_sizes(state: &Arc<AppState>) -> (String, String) {
         .await
         .unwrap();
 
-    let dock_dir2 = tempfile::tempdir().unwrap();
+    let dock_dir2 = tempfile::tempdir().expect("failed to create temp dir for test");
     let dock2 = state
         .dock_repo
         .create(
@@ -89,11 +91,11 @@ async fn setup_docks_with_sizes(state: &Arc<AppState>) -> (String, String) {
         .await
         .unwrap();
 
-    (dock1.id, dock2.id)
+    (dock1.id, dock2.id, dock_dir1, dock_dir2)
 }
 
-async fn setup_repos_with_sizes(state: &Arc<AppState>) -> (String, String) {
-    let dock_dir = tempfile::tempdir().unwrap();
+async fn setup_repos_with_sizes(state: &Arc<AppState>) -> (String, String, tempfile::TempDir) {
+    let dock_dir = tempfile::tempdir().expect("failed to create temp dir for test");
     let dock = state
         .dock_repo
         .create(
@@ -168,7 +170,7 @@ async fn setup_repos_with_sizes(state: &Arc<AppState>) -> (String, String) {
         .await
         .unwrap();
 
-    (git_repo1.id, git_repo2.id)
+    (git_repo1.id, git_repo2.id, dock_dir)
 }
 
 // === DOCKS ===
@@ -176,7 +178,7 @@ async fn setup_repos_with_sizes(state: &Arc<AppState>) -> (String, String) {
 #[tokio::test]
 async fn test_list_docks_returns_total_size() {
     let state = common::setup_test_state().await;
-    setup_docks_with_sizes(&state).await;
+    let (_, _, _guard1, _guard2) = setup_docks_with_sizes(&state).await;
 
     let app = routes::create_router(state);
     let response = app
@@ -205,7 +207,7 @@ async fn test_list_docks_returns_total_size() {
 #[tokio::test]
 async fn test_list_docks_sort_by_size_desc() {
     let state = common::setup_test_state().await;
-    setup_docks_with_sizes(&state).await;
+    let (_, _, _guard1, _guard2) = setup_docks_with_sizes(&state).await;
 
     let app = routes::create_router(state);
     let response = app
@@ -234,7 +236,7 @@ async fn test_list_docks_sort_by_size_desc() {
 #[tokio::test]
 async fn test_list_docks_sort_by_size_asc() {
     let state = common::setup_test_state().await;
-    setup_docks_with_sizes(&state).await;
+    let (_, _, _guard1, _guard2) = setup_docks_with_sizes(&state).await;
 
     let app = routes::create_router(state);
     let response = app
@@ -261,7 +263,7 @@ async fn test_list_docks_sort_by_size_asc() {
 #[tokio::test]
 async fn test_list_docks_size_filter_min() {
     let state = common::setup_test_state().await;
-    setup_docks_with_sizes(&state).await;
+    let (_, _, _guard1, _guard2) = setup_docks_with_sizes(&state).await;
 
     let app = routes::create_router(state);
     let response = app
@@ -287,7 +289,7 @@ async fn test_list_docks_size_filter_min() {
 #[tokio::test]
 async fn test_list_docks_size_filter_max() {
     let state = common::setup_test_state().await;
-    setup_docks_with_sizes(&state).await;
+    let (_, _, _guard1, _guard2) = setup_docks_with_sizes(&state).await;
 
     let app = routes::create_router(state);
     let response = app
@@ -315,7 +317,7 @@ async fn test_list_docks_size_filter_max() {
 #[tokio::test]
 async fn test_list_repositories_returns_total_size() {
     let state = common::setup_test_state().await;
-    setup_repos_with_sizes(&state).await;
+    let (_, _, _guard) = setup_repos_with_sizes(&state).await;
 
     let app = routes::create_router(state);
     let response = app
@@ -344,7 +346,7 @@ async fn test_list_repositories_returns_total_size() {
 #[tokio::test]
 async fn test_list_repositories_sort_by_size_desc() {
     let state = common::setup_test_state().await;
-    setup_repos_with_sizes(&state).await;
+    let (_, _, _guard) = setup_repos_with_sizes(&state).await;
 
     let app = routes::create_router(state);
     let response = app
@@ -373,7 +375,7 @@ async fn test_list_repositories_sort_by_size_desc() {
 #[tokio::test]
 async fn test_list_repositories_sort_by_size_asc() {
     let state = common::setup_test_state().await;
-    setup_repos_with_sizes(&state).await;
+    let (_, _, _guard) = setup_repos_with_sizes(&state).await;
 
     let app = routes::create_router(state);
     let response = app
@@ -400,7 +402,7 @@ async fn test_list_repositories_sort_by_size_asc() {
 #[tokio::test]
 async fn test_list_repositories_size_filter_min() {
     let state = common::setup_test_state().await;
-    setup_repos_with_sizes(&state).await;
+    let (_, _, _guard) = setup_repos_with_sizes(&state).await;
 
     let app = routes::create_router(state);
     let response = app
@@ -426,7 +428,7 @@ async fn test_list_repositories_size_filter_min() {
 #[tokio::test]
 async fn test_list_repositories_size_filter_max() {
     let state = common::setup_test_state().await;
-    setup_repos_with_sizes(&state).await;
+    let (_, _, _guard) = setup_repos_with_sizes(&state).await;
 
     let app = routes::create_router(state);
     let response = app
@@ -734,7 +736,7 @@ async fn test_list_items_size_filter_max() {
 #[tokio::test]
 async fn test_list_docks_sort_by_size_default_order() {
     let state = common::setup_test_state().await;
-    setup_docks_with_sizes(&state).await;
+    let (_, _, _guard1, _guard2) = setup_docks_with_sizes(&state).await;
 
     let app = routes::create_router(state);
     let response = app

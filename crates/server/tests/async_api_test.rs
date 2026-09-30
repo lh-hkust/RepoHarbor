@@ -5,7 +5,6 @@ use axum::http::{Request, StatusCode};
 use repoharbor_core::models::{CachedPreview, ItemFilter, NewSyncItem};
 use repoharbor_server::routes;
 use repoharbor_server::state::AppState;
-use std::path::PathBuf;
 use std::sync::Arc;
 use tower::ServiceExt;
 use uuid::Uuid;
@@ -193,7 +192,9 @@ async fn insert_test_preview(state: &Arc<AppState>, item_id: &str) -> Uuid {
         preview_id,
         item_id: item_id.to_string(),
         commit: "test-commit".to_string(),
-        cache_dir: PathBuf::from("/tmp/test"),
+        cache_dir: tempfile::tempdir()
+            .expect("failed to create temp dir for test")
+            .keep(),
         changes: vec![],
         exceptions: vec![],
         created_at: now,

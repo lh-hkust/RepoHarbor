@@ -13,9 +13,10 @@ async fn setup_scheduler_test_state(
     let state = common::setup_test_state_with_concurrency(max_concurrent).await;
     *state.scheduler_enabled.write().unwrap() = scheduler_enabled;
 
+    let dock_dir = tempfile::tempdir().expect("failed to create temp dir for test");
     let dock = state
         .dock_repo
-        .create("test-dock", "C:/tmp/test", "flat")
+        .create("test-dock", dock_dir.path().to_str().unwrap(), "flat")
         .await
         .unwrap();
     let repo = state

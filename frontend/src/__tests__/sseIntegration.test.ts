@@ -1,8 +1,6 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ReconnectingEventSource } from '../utils/reconnectingEventSource';
 import { MockEventSource } from '../__mocks__/MockEventSource';
-
-vi.stubGlobal('EventSource', MockEventSource);
 
 function internals(rts: ReconnectingEventSource) {
   return rts as unknown as {
@@ -14,6 +12,16 @@ function internals(rts: ReconnectingEventSource) {
 }
 
 describe('SSE Integration', () => {
+  beforeEach(() => {
+    vi.stubGlobal('EventSource', MockEventSource);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+    vi.useRealTimers();
+  });
+
   it('full reconnection cycle: error → reconnecting → open → stable reset', async () => {
     vi.useFakeTimers();
     vi.spyOn(Math, 'random').mockReturnValue(0.5);

@@ -65,6 +65,13 @@ async fn export_json_returns_valid_json() {
         "content-type should contain json, got: {}",
         content_type
     );
+
+    let body_bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let body_str = String::from_utf8(body_bytes.to_vec()).unwrap();
+    let _json: serde_json::Value = serde_json::from_str(&body_str)
+        .unwrap_or_else(|_| panic!("response should be valid JSON: {body_str}"));
 }
 
 #[tokio::test]
@@ -91,6 +98,13 @@ async fn export_default_format_is_json() {
         "default format should be json, got: {}",
         content_type
     );
+
+    let body_bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let body_str = String::from_utf8(body_bytes.to_vec()).unwrap();
+    let _json: serde_json::Value = serde_json::from_str(&body_str)
+        .unwrap_or_else(|_| panic!("response should be valid JSON: {body_str}"));
 }
 
 #[tokio::test]

@@ -21,13 +21,11 @@ use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 use tokio::sync::Mutex;
 
-thread_local! {
-    static TEMP_DIRS: std::cell::RefCell<Vec<tempfile::TempDir>> = const { std::cell::RefCell::new(Vec::new()) };
-}
+static TEMP_DIRS: std::sync::Mutex<Vec<tempfile::TempDir>> = std::sync::Mutex::new(Vec::new());
 
 fn keep_temp_dir(dir: tempfile::TempDir) -> std::path::PathBuf {
     let path = dir.path().to_path_buf();
-    TEMP_DIRS.with(|dirs| dirs.borrow_mut().push(dir));
+    TEMP_DIRS.lock().unwrap().push(dir);
     path
 }
 
