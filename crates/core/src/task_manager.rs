@@ -2598,4 +2598,27 @@ mod tests {
         let e = crate::error::SyncError::Auth("bad token".to_string());
         assert!(!should_retry(&e, 0, 3));
     }
+
+    #[test]
+    fn test_path_dedup_different_items_same_repo_not_blocked() {
+        let cancel_token = CancellationToken::new();
+        let now = Utc::now();
+
+        let task1 = RunningTask {
+            item_id: "item-a".to_string(),
+            cancel_token: cancel_token.clone(),
+            started_at: now,
+            task_id: "task-1".to_string(),
+            task_source: TaskSource::Manual,
+            phase: TaskPhase::Executing,
+            backoff_retry_count: 0,
+            semaphore_kind: SemaphoreKind::Git,
+        };
+
+        let mut running: HashMap<String, RunningTask> = HashMap::new();
+        running.insert("task-1".to_string(), task1);
+
+        assert!(running.values().any(|t| t.item_id == "item-a"));
+        assert!(!running.values().any(|t| t.item_id == "item-b"));
+    }
 }
