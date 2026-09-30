@@ -142,6 +142,8 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   const focusedFieldRef = useRef<{ element: HTMLInputElement | HTMLTextAreaElement; value: string } | null>(null);
   const isDialogOpenRef = useRef(false);
   const saveHandlerRef = useRef<(() => void) | null>(null);
+  const savedPortRef = useRef<number | null>(null);
+  const savedDbPathRef = useRef<string | null>(null);
 
   useEffect(() => {
     return () => {
@@ -236,6 +238,8 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
 
   const applySettings = (s: Settings) => {
     setSettings(s);
+    savedPortRef.current = s.listen_port ?? 8427;
+    savedDbPathRef.current = s.db_path ?? null;
     if (s.custom_primary_color || s.custom_secondary_color || s.custom_background_color) {
       setCustomColors({
         primary: s.custom_primary_color || '#1976d2',
@@ -440,6 +444,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     setSavingPort(true);
     try {
       await api.updateSettings({ listen_port: newPort });
+      savedPortRef.current = newPort;
       await startRestartFlow(newPort);
     } catch (e) {
       onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
@@ -465,6 +470,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     setSavingDataPath(true);
     try {
       await api.updateSettings({ db_path: settings.db_path });
+      savedDbPathRef.current = settings.db_path;
       await startRestartFlow();
     } catch (e) {
       onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
@@ -731,8 +737,10 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   const handleSaveAll = async (): Promise<boolean> => {
     if (savingRef.current) return false;
     savingRef.current = true;
-    setSavingSync(true); setSavingPerformance(true); setSavingDockDefaults(true);
-    setSavingLLM(true); setSavingLog(true); setSavingTheme(true);
+    if (dirtyTabs.has('sync')) { setSavingSync(true); setSavingPerformance(true); }
+    if (dirtyTabs.has('docks')) { setSavingDockDefaults(true); }
+    if (dirtyTabs.has('advanced')) { setSavingLLM(true); setSavingLog(true); }
+    if (dirtyTabs.has('general')) { setSavingTheme(true); }
 
     try {
       const promises: Promise<boolean>[] = [];
@@ -765,6 +773,14 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
 
       for (const tab of dirtyTabs) {
         if (!failedTabs.has(tab)) {
+          if (tab === 'advanced') {
+            const portChanged = settings?.listen_port !== savedPortRef.current;
+            const dataPathChanged = settings?.db_path !== savedDbPathRef.current;
+            if (portChanged || dataPathChanged) {
+              onToast({ message: t('saveAllPortDataPathWarning'), type: 'warning' });
+              continue;
+            }
+          }
           clearDirty(tab);
         }
       }

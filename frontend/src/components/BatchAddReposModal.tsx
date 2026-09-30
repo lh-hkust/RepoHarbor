@@ -18,7 +18,7 @@ import {
   Chip,
   CircularProgress,
 } from '@mui/material';
-import { api } from '../api';
+import { api, ApiRequestError } from '../api';
 import { useConfig } from '../context/ConfigContext';
 import { useNotifications } from '../context/NotificationContext';
 import { logger } from '../utils/logger';
@@ -185,7 +185,7 @@ export function BatchAddReposModal({ open, onClose, dockId, onAdded }: BatchAddR
     let successCount = 0;
     let failCount = 0;
     const queue = [...validRows.map((row) => {
-      const originalIndex = effectiveRows.indexOf(row);
+      const originalIndex = effectiveRows.findIndex(r => r.url === row.url);
       return { url: row.url, index: originalIndex };
     })];
 
@@ -204,7 +204,7 @@ export function BatchAddReposModal({ open, onClose, dockId, onAdded }: BatchAddR
         } catch (e) {
           if (abortController.signal.aborted) break;
           failCount++;
-          const errorCategory = (e as any)?.errorCategory || 'unknown';
+          const errorCategory = e instanceof ApiRequestError ? e.errorCategory : 'unknown';
           const errorMsg = e instanceof Error ? e.message : String(e);
           setPreviewRows(prev => prev.map((r, idx) => idx === item.index ? { ...r, addStatus: 'failed' as const, addError: errorMsg, addErrorCategory: errorCategory } : r));
         }
@@ -285,7 +285,7 @@ export function BatchAddReposModal({ open, onClose, dockId, onAdded }: BatchAddR
         } catch (e) {
           if (abortController.signal.aborted) break;
           failCount++;
-          const errorCategory = (e as any)?.errorCategory || 'unknown';
+          const errorCategory = e instanceof ApiRequestError ? e.errorCategory : 'unknown';
           const errorMsg = e instanceof Error ? e.message : String(e);
           setPreviewRows(prev => prev.map((r, idx) => idx === item.index ? { ...r, addStatus: 'failed' as const, addError: errorMsg, addErrorCategory: errorCategory } : r));
         }
