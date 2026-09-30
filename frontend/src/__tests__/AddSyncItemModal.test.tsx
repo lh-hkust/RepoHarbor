@@ -64,6 +64,10 @@ vi.mock('../api', () => ({
     updateSyncItem: vi.fn().mockResolvedValue({}),
     configPreviewSyncItem: vi.fn().mockResolvedValue({ has_impact: false }),
     classifyReleases: vi.fn().mockResolvedValue({ assets: [], summary: { platforms: [], architectures: [] } }),
+    listDestinations: vi.fn().mockResolvedValue([]),
+    createDestination: vi.fn().mockResolvedValue({}),
+    updateDestination: vi.fn().mockResolvedValue({}),
+    deleteDestination: vi.fn().mockResolvedValue({}),
   },
 }));
 
