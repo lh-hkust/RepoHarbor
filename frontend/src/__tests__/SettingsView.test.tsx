@@ -162,12 +162,12 @@ async function setupDefaultMocks() {
   vi.mocked(api.getSettings).mockResolvedValue(mockSettings);
   vi.mocked(api.updateSettings).mockResolvedValue(mockSettings);
   vi.mocked(api.getPlatforms).mockResolvedValue(mockPlatforms);
-  vi.mocked(api.getPlatformQuota).mockResolvedValue({});
+  vi.mocked(api.getPlatformQuota).mockResolvedValue({ remaining: null, limit: null, reset_at: null, reset_in_secs: null });
   vi.mocked(api.getPlatformToken).mockResolvedValue({ configured: false });
   vi.mocked(api.setPlatformToken).mockResolvedValue({});
   vi.mocked(api.deletePlatformToken).mockResolvedValue({});
   vi.mocked(api.setPlatformEnabled).mockResolvedValue({});
-  vi.mocked(api.systemValidate).mockResolvedValue({ valid: true, exists: false, is_dir: false });
+  vi.mocked(api.systemValidate).mockResolvedValue({ exists: false, is_dir: false, is_readable: false });
   vi.mocked(api.systemBrowse).mockResolvedValue([]);
   vi.mocked(api.restartServer).mockResolvedValue({ status: 'ok' });
   vi.mocked(api.toggleScheduler).mockResolvedValue({ enabled: false });
@@ -177,10 +177,10 @@ async function setupDefaultMocks() {
   vi.mocked(api.importConfig).mockResolvedValue({});
   vi.mocked(api.reorderDocks).mockResolvedValue({ status: 'ok' });
   vi.mocked(api.listDocks).mockResolvedValue(mockDocks);
-  vi.mocked(api.createDock).mockResolvedValue({ id: 'dock3', name: 'NewDock', root_path: '/repos/new', naming_strategy: '{owner}/{repo}/{type}', scheduler_enabled: false, created_at: '', total_size: 0, default_proxy: null, default_sync_frequency: null });
+  vi.mocked(api.createDock).mockResolvedValue({ id: 'dock3', name: 'NewDock', root_path: '/repos/new', naming_strategy: '{owner}/{repo}/{type}', scheduler_enabled: false, created_at: '', default_proxy: null, default_sync_frequency: null });
   vi.mocked(api.deleteDock).mockResolvedValue({ status: 'ok' });
   vi.mocked(api.factoryReset).mockResolvedValue({ status: 'ok', backup_file: '/backup/backup.db', backup_path: '/backup' });
-  vi.mocked(api.getLogsStats).mockResolvedValue({ total: 100, size_bytes: 10240 });
+  vi.mocked(api.getLogsStats).mockResolvedValue({ total: 100, by_status: { success: 80, failed: 10, running: 10 } });
 }
 
 beforeEach(async () => {
