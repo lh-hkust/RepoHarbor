@@ -151,6 +151,13 @@ pub enum TaskEvent {
         current: u64,
         total: u64,
     },
+    CloneProgress {
+        task_id: String,
+        item_id: String,
+        percent: u8,
+        current: u64,
+        total: u64,
+    },
     TaskCompleted {
         task_id: String,
         status: String,
@@ -170,6 +177,7 @@ impl TaskEvent {
     pub fn task_id(&self) -> &str {
         match self {
             TaskEvent::PhaseChange { task_id, .. } => task_id,
+            TaskEvent::CloneProgress { task_id, .. } => task_id,
             TaskEvent::TaskCompleted { task_id, .. } => task_id,
         }
     }
@@ -230,6 +238,7 @@ pub trait TaskManager: Send + Sync {
     fn available_permits(&self) -> usize;
     fn available_release_permits(&self) -> usize;
     fn effective_max_concurrency(&self) -> usize;
+    fn max_concurrent_release_syncs(&self) -> usize;
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -685,6 +694,10 @@ impl TaskManager for InMemoryTaskManager {
 
         effective.max(1)
     }
+
+    fn max_concurrent_release_syncs(&self) -> usize {
+        self.config.max_concurrent_release_syncs
+    }
 }
 
 impl InMemoryTaskManagerRef {
@@ -942,6 +955,7 @@ impl InMemoryTaskManagerRef {
 
     async fn prepare_source_with_timeout(
         &self,
+        task_id: &str,
         item: &SyncItem,
         repo: &GitRepository,
         proxy: Option<&str>,
@@ -963,6 +977,19 @@ impl InMemoryTaskManagerRef {
             let settings = read_settings_poison_aware(&self.settings);
             resolve_sync_timeout(&settings)
         };
+        let progress_tx = self.progress_tx.clone();
+        let task_id_owned = task_id.to_string();
+        let item_id_owned = item.id.clone();
+        let progress: crate::git::ProgressCallback =
+            std::sync::Arc::new(move |pe: crate::git::ProgressEvent| {
+                let _ = progress_tx.send(TaskEvent::CloneProgress {
+                    task_id: task_id_owned.clone(),
+                    item_id: item_id_owned.clone(),
+                    percent: pe.percent,
+                    current: pe.current,
+                    total: pe.total,
+                });
+            });
         let params = crate::sync::PrepareSourceParams {
             item: &item_clone,
             repo_url: &repo_url,
@@ -972,6 +999,7 @@ impl InMemoryTaskManagerRef {
             token: token_clone.as_deref(),
             platform: &platform_clone,
             git_backend: &git_backend,
+            progress: Some(progress),
         };
         let prepare_fut = crate::sync::prepare_source(&params);
         match sync_timeout {
@@ -1227,7 +1255,7 @@ impl InMemoryTaskManagerRef {
             .values()
             .any(|c| c.item_id == item_id);
         let (source_dir, commit) = self
-            .prepare_source_with_timeout(&item, &repo, proxy, reuse)
+            .prepare_source_with_timeout(task_id, &item, &repo, proxy, reuse)
             .await?;
 
         let _ = self.progress_tx.send(TaskEvent::PhaseChange {
@@ -1514,7 +1542,7 @@ impl InMemoryTaskManagerRef {
         }
 
         let (source_dir, commit) = self
-            .prepare_source_with_timeout(&item, &repo, proxy, false)
+            .prepare_source_with_timeout(task_id, &item, &repo, proxy, false)
             .await?;
 
         let _ = self.progress_tx.send(TaskEvent::PhaseChange {

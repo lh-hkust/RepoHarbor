@@ -92,6 +92,9 @@ function SyncItemRowImpl({
             return <Chip size="small" color="error" label={t('syncPhaseFailed')} />;
           }
         }
+        if (taskProgress?.type === 'clone_progress') {
+          return <Chip size="small" color="info" label={`clone ${taskProgress.percent ?? 0}%`} />;
+        }
         if (taskProgress?.type === 'phase_change') {
           const phaseLabel = getPhaseLabel(taskProgress.phase);
           return <Chip size="small" color="info" label={`${phaseLabel} ${taskProgress.current}/${taskProgress.total}`} />;

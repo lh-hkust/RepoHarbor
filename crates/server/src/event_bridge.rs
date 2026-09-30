@@ -39,6 +39,17 @@ pub async fn run_event_bridge(
                     event_broadcaster.broadcast_sync_started("", &item_id, &item_id);
                 }
             }
+            TaskEvent::CloneProgress {
+                item_id,
+                percent,
+                current,
+                total,
+                ..
+            } => {
+                if notif_sync_events != Some(false) {
+                    event_broadcaster.broadcast_sync_progress(item_id, *percent, *current, *total);
+                }
+            }
             TaskEvent::TaskCompleted {
                 task_id,
                 status,

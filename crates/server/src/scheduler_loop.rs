@@ -80,14 +80,18 @@ pub async fn scheduler_tick(state: &AppState) {
     let now = chrono::Utc::now();
     let mut git_submitted = 0;
     let mut release_submitted = 0;
+    let git_effective_max = state.task_manager.effective_max_concurrency();
+    let git_reserved = RESERVED_SLOTS_FOR_MANUAL.min(git_effective_max.saturating_sub(1));
     let git_available = state
         .task_manager
         .available_permits()
-        .saturating_sub(RESERVED_SLOTS_FOR_MANUAL);
+        .saturating_sub(git_reserved);
+    let release_max = state.task_manager.max_concurrent_release_syncs();
+    let release_reserved = RESERVED_SLOTS_FOR_MANUAL.min(release_max.saturating_sub(1));
     let release_available = state
         .task_manager
         .available_release_permits()
-        .saturating_sub(RESERVED_SLOTS_FOR_MANUAL);
+        .saturating_sub(release_reserved);
 
     let quota_threshold = {
         let settings = state.settings.read().unwrap_or_else(|e| e.into_inner());

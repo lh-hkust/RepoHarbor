@@ -225,7 +225,7 @@ export interface TaskPreview {
 }
 
 export interface TaskEvent {
-  type: 'phase_change' | 'task_completed';
+  type: 'phase_change' | 'task_completed' | 'clone_progress';
   task_id: string;
   phase?: TaskPhase;
   current?: number;
@@ -240,6 +240,8 @@ export interface TaskEvent {
   preview_id?: string;
   preview?: TaskPreview;
   checksum_mismatches?: ChecksumMismatch[];
+  item_id?: string;
+  percent?: number;
 }
 export interface DirEntry { name: string; is_dir: boolean }
 export interface ValidateResponse { exists: boolean; is_dir: boolean; is_readable: boolean }
