@@ -387,7 +387,7 @@ export const translations = {
     wizardNamingHelp: 'Defines how repository folders are named. {owner}/{repo}/{type} creates folders like: github.com/user/repo/mirror',
     wizardSkip: 'Skip for now',
     wizardSkippedTitle: 'Setup incomplete',
-    wizardSkippedBanner: 'You skipped some setup steps. Configure them in Settings.',
+    wizardSkippedBanner: 'You skipped some setup steps. Create a dock to get started.',
     wizardErrorFailed: 'Setup failed',
     wizardErrorRetry: 'Retry',
     wizardErrorSkip: 'Skip for now',
@@ -1380,6 +1380,40 @@ wizardClose: 'Close',
     unsavedChangesSaveAll: 'Save All & Leave',
     unsavedIndicator: 'Unsaved',
     saveAllExcludeWarning: 'Port and data path changes require separate Save & Restart',
+
+    // Change 5: Wizard close confirmation
+    wizardCloseConfirm: 'Close wizard?',
+    wizardCloseConfirmDesc: 'You haven\'t completed the setup. Are you sure you want to close?',
+
+    // Change 6: Git check
+    wizardGitCheckWarning: 'Git is not installed. RepoHarbor requires Git for syncing. Download from https://git-scm.com/downloads',
+    wizardGitCheckSuccess: 'Git {version} detected',
+
+    // Change 7: Error messages
+    errorCacheCleanupFailed: 'Cache cleanup failed for item {itemId}',
+    errorUnexpected: 'An unexpected internal error occurred',
+
+    // Change 9: Destinations
+    destinationAdditional: 'Additional Destinations',
+    destinationAdd: 'Add Destination',
+    destinationName: 'Destination Name',
+    destinationMode: 'Mode',
+    destinationModeSymlink: 'Symlink',
+    destinationModeCopy: 'Copy',
+    destinationFolderGroup: 'Folder Group',
+    destinationDeleted: 'Destination deleted',
+    destinationCreated: 'Destination created',
+    destinationUpdated: 'Destination updated',
+    destinationEmpty: 'No destinations configured',
+    destinationSaveFirst: 'Save the sync item first to add destinations.',
+    destinationDeleteConfirm: 'Delete this destination?',
+    destinationDuplicateName: 'A destination with this name already exists',
+    destinationFetchError: 'Failed to load destinations',
+    destinationCreatedHint: 'Destination created. Add more or close the form.',
+    destinationNameRequired: 'Destination name is required',
+    destinationNameDuplicate: 'A destination with this name already exists',
+    destinationSelectDock: 'Select Dock',
+    destinationDeleteConfirmMessage: 'Are you sure you want to delete this destination? This action cannot be undone.',
   },
 
   zh: {
@@ -1768,7 +1802,7 @@ settingsTabDocks: '渡口默认值',
     wizardNamingHelp: '定义仓库文件夹的命名方式。{owner}/{repo}/{type} 会创建如：github.com/user/repo/mirror 的目录结构',
     wizardSkip: '稍后配置',
     wizardSkippedTitle: '设置未完成',
-    wizardSkippedBanner: '您跳过了部分设置步骤。可在设置中完成配置。',
+    wizardSkippedBanner: '您跳过了部分设置步骤。请先创建一个 dock。',
     wizardErrorFailed: '设置失败',
     wizardErrorRetry: '重试',
     wizardErrorSkip: '跳过',
@@ -2761,6 +2795,40 @@ wizardClose: '关闭',
     unsavedChangesSaveAll: '全部保存并离开',
     unsavedIndicator: '未保存',
     saveAllExcludeWarning: '端口和数据路径更改需要单独的保存并重启',
+
+    // Change 5: 向导关闭确认
+    wizardCloseConfirm: '关闭向导？',
+    wizardCloseConfirmDesc: '您尚未完成设置。确定要关闭吗？',
+
+    // Change 6: Git 检测
+    wizardGitCheckWarning: '未检测到 Git。RepoHarbor 同步需要 Git。请从 https://git-scm.com/downloads 下载',
+    wizardGitCheckSuccess: '已检测到 Git {version}',
+
+    // Change 7: 错误消息
+    errorCacheCleanupFailed: '清理缓存失败（项目 {itemId}）',
+    errorUnexpected: '发生意外的内部错误',
+
+    // Change 9: 目标路径
+    destinationAdditional: '额外目标路径',
+    destinationAdd: '添加目标路径',
+    destinationName: '目标名称',
+    destinationMode: '模式',
+    destinationModeSymlink: '符号链接',
+    destinationModeCopy: '复制',
+    destinationFolderGroup: '文件夹组',
+    destinationDeleted: '目标路径已删除',
+    destinationCreated: '目标路径已创建',
+    destinationUpdated: '目标路径已更新',
+    destinationEmpty: '未配置目标路径',
+    destinationSaveFirst: '请先保存同步项，然后添加目标路径。',
+    destinationDeleteConfirm: '删除此目标路径？',
+    destinationDuplicateName: '同名目标路径已存在',
+    destinationFetchError: '加载目标路径失败',
+    destinationCreatedHint: '目标路径已创建。可继续添加或关闭表单。',
+    destinationNameRequired: '请输入目标名称',
+    destinationNameDuplicate: '同名目标路径已存在',
+    destinationSelectDock: '选择 Dock',
+    destinationDeleteConfirmMessage: '确定要删除此目标路径吗？此操作不可撤销。',
   },
 } as const;
 

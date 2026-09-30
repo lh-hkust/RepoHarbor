@@ -153,6 +153,7 @@ export interface Destination {
   id: string; item_id: string; root_id: string;
   folder_group: string; destination_name: string; mode: string;
 }
+export type NewDestination = Omit<Destination, 'id' | 'item_id'>;
 export interface ReleaseFilter {
   platforms: string[]; architectures?: string[]; formats: string[]; keep_versions: number;
   include_patterns: string[]; exclude_patterns: string[]; checksum_protection: boolean;

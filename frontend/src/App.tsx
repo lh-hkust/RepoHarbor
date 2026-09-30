@@ -212,6 +212,11 @@ function AppInner() {
     <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
       <Box sx={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden' }}>
         <ConnectionBanner state={connectionState} onRetry={() => window.location.reload()} />
+        <Box sx={{
+          height: connectionState === 'connected' ? 0 : 48,
+          transition: 'height 0.3s ease',
+          flexShrink: 0,
+        }} />
         <Box sx={{ display: 'flex', flex: 1, overflow: 'hidden', minHeight: 0 }}>
         <Sidebar hideDockList={useDockBar} />
         <Box component="main" sx={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minHeight: 0 }}>

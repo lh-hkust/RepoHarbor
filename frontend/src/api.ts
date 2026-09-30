@@ -13,6 +13,7 @@ import type {
   DashboardSummary, RepositoryDetail,
   NotificationItem,
   BranchInfo, TaskStatusResponse,
+  Destination, NewDestination,
 } from './domain';
 import { logger } from './utils/logger';
 
@@ -301,4 +302,26 @@ export const api = {
   markAllNotificationsRead: () => req('/notifications/read-all', { method: 'POST' }),
   deleteNotification: (id: string) => req(`/notifications/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   deleteAllNotifications: () => req('/notifications', { method: 'DELETE' }),
+
+  // Destinations
+  listDestinations: (itemId: string) =>
+    req<Destination[]>(`/items/${itemId}/destinations`),
+  createDestination: (itemId: string, data: NewDestination) =>
+    req<Destination>(`/items/${itemId}/destinations`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  updateDestination: (itemId: string, destId: string, data: Partial<Destination>) =>
+    req<Destination>(`/items/${itemId}/destinations/${destId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
+  deleteDestination: (itemId: string, destId: string) =>
+    req<void>(`/items/${itemId}/destinations/${destId}`, {
+      method: 'DELETE',
+    }),
+
+  // Git check
+  gitCheck: () =>
+    req<{ available: boolean; version: string | null }>('/settings/git-check'),
 };

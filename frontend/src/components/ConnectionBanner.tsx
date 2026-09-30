@@ -11,7 +11,7 @@ interface Props {
 }
 
 export function ConnectionBanner({ state, onRetry }: Props) {
-  const { t } = useConfig();
+  const { t, useDockBar } = useConfig();
   const [collapsed, setCollapsed] = useState(false);
   const [showRetry, setShowRetry] = useState(false);
 
@@ -32,52 +32,71 @@ export function ConnectionBanner({ state, onRetry }: Props) {
     return () => clearInterval(interval);
   }, [state, onRetry]);
 
-  if (state === 'connected') return null;
+  const isHidden = state === 'connected';
+  const bannerStyle = {
+    position: 'fixed' as const,
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 1300,
+    minHeight: 48,
+    transform: isHidden ? 'translateY(-100%)' : 'translateY(0)',
+    opacity: isHidden ? 0 : 1,
+    pointerEvents: isHidden ? 'none' as const : 'auto' as const,
+    transition: 'transform 0.3s ease, opacity 0.3s ease',
+  };
 
-  if (state === 'paused') {
+  if (state === 'reconnecting' && collapsed) {
+    return (
+      <Box
+        sx={{
+          position: 'fixed',
+          bottom: useDockBar ? 100 : 0,
+          left: 0,
+          right: 0,
+          zIndex: 1300,
+          display: 'flex',
+          alignItems: 'center',
+          gap: 0.5,
+          px: 2,
+          py: 0.5,
+          bgcolor: 'background.paper',
+          borderTop: 1,
+          borderColor: 'divider',
+        }}
+      >
+        <StatusDot status="idle" size="small" />
+        <Typography variant="caption" color="text.secondary">
+          {t('reconnectingCollapsed')}
+        </Typography>
+      </Box>
+    );
+  }
+
+  if (state === 'lost') {
     return (
       <Alert
-        severity="info"
-sx={{ position: 'relative', zIndex: 1300, flexShrink: 0 }}
-    >
-      {t('servicePaused')}
+        role="alert"
+        severity="error"
+        sx={bannerStyle}
+        action={
+          <Button color="inherit" size="small" onClick={onRetry}>
+            {t('retryNow')}
+          </Button>
+        }
+      >
+        {t('serviceUnavailable')}
       </Alert>
     );
   }
 
   if (state === 'reconnecting') {
-    if (collapsed) {
-      return (
-        <Box
-          sx={{
-            position: 'fixed',
-            bottom: 0,
-            left: 0,
-            right: 0,
-            zIndex: 1300,
-            display: 'flex',
-            alignItems: 'center',
-            gap: 0.5,
-            px: 2,
-            py: 0.5,
-            bgcolor: 'background.paper',
-            borderTop: 1,
-            borderColor: 'divider',
-          }}
-        >
-          <StatusDot status="idle" size="small" />
-          <Typography variant="caption" color="text.secondary">
-            {t('reconnectingCollapsed')}
-          </Typography>
-        </Box>
-      );
-    }
-
     return (
       <Alert
+        role="status"
         severity="warning"
         icon={<CircularProgress size={20} />}
-        sx={{ position: 'relative', zIndex: 1300, flexShrink: 0 }}
+        sx={bannerStyle}
         action={
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             {showRetry && (
@@ -100,18 +119,23 @@ sx={{ position: 'relative', zIndex: 1300, flexShrink: 0 }}
     );
   }
 
-  // lost
+  if (state === 'paused') {
+    return (
+      <Alert
+        role="status"
+        severity="info"
+        sx={bannerStyle}
+      >
+        {t('servicePaused')}
+      </Alert>
+    );
+  }
+
   return (
     <Alert
-      severity="error"
-sx={{ position: 'relative', zIndex: 1300, flexShrink: 0 }}
-    action={
-      <Button color="inherit" size="small" onClick={onRetry}>
-        {t('retryNow')}
-      </Button>
-    }
-    >
-      {t('serviceUnavailable')}
-    </Alert>
+      severity="success"
+      sx={bannerStyle}
+      aria-hidden={isHidden}
+    />
   );
 }

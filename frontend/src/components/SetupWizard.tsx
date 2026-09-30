@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Dialog, DialogContent, DialogTitle, Typography, Box, TextField, Button, Stepper, Step, StepLabel, LinearProgress, Alert, Fade, IconButton, useTheme } from '@mui/material';
+import { Dialog, DialogContent, DialogTitle, DialogActions, Typography, Box, TextField, Button, Stepper, Step, StepLabel, LinearProgress, Alert, Fade, IconButton, useTheme, Link } from '@mui/material';
 import type { StepIconProps } from '@mui/material/StepIcon';
 import CheckIcon from '@mui/icons-material/Check';
 import CloseIcon from '@mui/icons-material/Close';
@@ -15,12 +15,12 @@ import { usePathValidation } from '../hooks/usePathValidation';
 import { isWindowsPlatform, getPathSeparator } from '../utils/platform';
 
 function getDefaultRepoPath(): string {
-  return isWindowsPlatform() ? `${process.env.SystemDrive || 'C:'}\\RepoMirror` : '~/RepoMirror';
+  return isWindowsPlatform() ? `${process.env.SystemDrive || 'C:'}\\RepoHarbor` : '~/RepoHarbor';
 }
 
 function getDefaultDockPath(): string {
   const sep = getPathSeparator();
-  return isWindowsPlatform() ? `${process.env.SystemDrive || 'C:'}\\RepoMirror${sep}default` : `~/RepoMirror${sep}default`;
+  return isWindowsPlatform() ? `${process.env.SystemDrive || 'C:'}\\RepoHarbor${sep}default` : `~/RepoHarbor${sep}default`;
 }
 
 function WizardStepIcon(props: StepIconProps) {
@@ -120,6 +120,8 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
   const [skippedSteps, setSkippedSteps] = useState<Set<number>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [errorDetails, setErrorDetails] = useState<string | null>(null);
+  const [showCloseConfirm, setShowCloseConfirm] = useState(false);
+  const [gitCheck, setGitCheck] = useState<{ available: boolean; version: string | null } | null>(null);
   const [namingStrategy] = useState('{owner}/{repo}/{type}');
 
   const { status: pathStatus, validating: pathValidating } = usePathValidation(dockPath);
@@ -142,7 +144,16 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
     setStep(prev => prev + 1);
   };
 
-  const handleClose = async () => {
+  const handleClose = () => {
+    if (step < 3) {
+      setShowCloseConfirm(true);
+    } else {
+      void handleCloseConfirmed();
+    }
+  };
+
+  const handleCloseConfirmed = async () => {
+    setShowCloseConfirm(false);
     try {
       await api.updateSettings({ wizard_completed: 'true' });
     } catch {
@@ -163,9 +174,7 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
       window.dispatchEvent(new CustomEvent('repoharbor-toast', {
         detail: { message: t('wizardSuccess'), type: 'success' },
       }));
-      setTimeout(() => {
-        onComplete();
-      }, 3000);
+      onComplete();
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       setError(t('wizardErrorFailed'));
@@ -201,6 +210,12 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
     }
   }, [step, pathStatus, pathValidating]);
 
+  useEffect(() => {
+    if (step === 0 && gitCheck === null) {
+      api.gitCheck().then(setGitCheck).catch(() => setGitCheck({ available: false, version: null }));
+    }
+  }, [step, gitCheck]);
+
   const progress = (step / 3) * 100;
 
   const workflowSteps = [
@@ -233,6 +248,17 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
                 <Typography variant="h6" sx={{ mb: 1 }}>{t('wizardWelcome')}</Typography>
                 <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{t('wizardWelcomeHelp')}</Typography>
                 <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{t('wizardWelcomeDesc')}</Typography>
+                {gitCheck?.available === false && (
+                  <Alert severity="warning" sx={{ mb: 2 }}>
+                    {t('wizardGitCheckWarning').split('https://')[0]}
+                    <Link href="https://git-scm.com/downloads" target="_blank" rel="noopener noreferrer">https://git-scm.com/downloads</Link>
+                  </Alert>
+                )}
+                {gitCheck?.available === true && (
+                  <Alert severity="success" sx={{ mb: 2 }}>
+                    {t('wizardGitCheckSuccess').replace('{version}', gitCheck.version ?? '')}
+                  </Alert>
+                )}
                 <Box sx={{ mb: 3, p: 2, borderRadius: 1, backgroundColor: 'action.hover' }}>
                   <Typography variant="subtitle2" sx={{ mb: 1.5, textAlign: 'center' }}>{t('wizardWorkflowTitle')}</Typography>
                   <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 2, flexWrap: 'wrap', overflowX: 'auto' }}>
@@ -432,6 +458,16 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
           onClose={() => setShowDockFolderPicker(false)}
         />
       )}
+      <Dialog open={showCloseConfirm} onClose={() => setShowCloseConfirm(false)}>
+        <DialogTitle>{t('wizardCloseConfirm')}</DialogTitle>
+        <DialogContent>
+          <Typography>{t('wizardCloseConfirmDesc')}</Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setShowCloseConfirm(false)}>{t('cancel')}</Button>
+          <Button color="error" variant="contained" onClick={handleCloseConfirmed}>{t('close')}</Button>
+        </DialogActions>
+      </Dialog>
     </>
   );
 }
