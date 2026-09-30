@@ -331,6 +331,7 @@ pub struct Settings {
     pub custom_secondary_color: Option<String>,
     pub custom_background_color: Option<String>,
     pub max_concurrent_syncs: Option<i64>,
+    pub max_concurrent_release_syncs: Option<i64>,
     pub sync_timeout_minutes: Option<i64>,
     pub max_retry_attempts: Option<i64>,
     pub notif_sync_events: Option<bool>,
@@ -483,6 +484,7 @@ impl Settings {
             custom_secondary_color: parse("custom_secondary_color")?,
             custom_background_color: parse("custom_background_color")?,
             max_concurrent_syncs: parse_i64("max_concurrent_syncs")?,
+            max_concurrent_release_syncs: parse_i64("max_concurrent_release_syncs")?,
             sync_timeout_minutes: parse_i64("sync_timeout_minutes")?,
             max_retry_attempts: parse_i64("max_retry_attempts")?,
             notif_sync_events: map
@@ -556,6 +558,7 @@ impl Default for Settings {
             custom_secondary_color: None,
             custom_background_color: None,
             max_concurrent_syncs: None,
+            max_concurrent_release_syncs: None,
             sync_timeout_minutes: None,
             max_retry_attempts: None,
             notif_sync_events: Some(true),

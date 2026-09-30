@@ -1,11 +1,13 @@
 mod common;
 use common::{commit_file, create_test_git_repo, setup_test_db};
 use repoharbor_core::error::DbError;
+use repoharbor_core::load_monitor::{LoadMonitor, NoopLoadMonitor};
 use repoharbor_core::models::{ChecksumMismatch, Settings};
 use repoharbor_core::task_manager::{
-    InMemoryTaskManager, TaskError, TaskEvent, TaskManager, TaskSource,
+    InMemoryTaskManager, TaskError, TaskEvent, TaskManager, TaskManagerConfig, TaskSource,
 };
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, RwLock};
 use tokio::sync::Mutex;
 
@@ -101,6 +103,8 @@ async fn setup_manager(max_concurrent: usize) -> InMemoryTaskManager {
     let settings = Arc::new(RwLock::new(Settings::default()));
     let preview_cache = Arc::new(Mutex::new(HashMap::new()));
     let dock_migration_locks = Arc::new(std::sync::Mutex::new(HashSet::new()));
+    let last_activity_at = Arc::new(AtomicU64::new(0));
+    let load_monitor: Arc<dyn LoadMonitor> = Arc::new(NoopLoadMonitor);
     InMemoryTaskManager::new(
         Arc::clone(&db.sync_item_repo),
         Arc::clone(&db.sync_task_repo),
@@ -109,10 +113,15 @@ async fn setup_manager(max_concurrent: usize) -> InMemoryTaskManager {
         cache_dir,
         settings,
         preview_cache,
-        max_concurrent,
+        TaskManagerConfig {
+            max_concurrent_syncs: max_concurrent,
+            ..Default::default()
+        },
         dock_migration_locks,
         repoharbor_core::quota::QuotaTracker::new(),
         Arc::clone(&db.platform_token_repo),
+        load_monitor,
+        last_activity_at,
     )
 }
 
@@ -252,6 +261,8 @@ async fn test_storage_size_updated_after_sync_success() {
     let settings = Arc::new(RwLock::new(Settings::default()));
     let preview_cache = Arc::new(Mutex::new(HashMap::new()));
     let dock_migration_locks = Arc::new(std::sync::Mutex::new(HashSet::new()));
+    let last_activity_at = Arc::new(AtomicU64::new(0));
+    let load_monitor: Arc<dyn LoadMonitor> = Arc::new(NoopLoadMonitor);
     let manager = InMemoryTaskManager::new(
         Arc::clone(&db.sync_item_repo),
         Arc::clone(&db.sync_task_repo),
@@ -260,10 +271,15 @@ async fn test_storage_size_updated_after_sync_success() {
         cache_dir,
         settings,
         preview_cache,
-        2,
+        TaskManagerConfig {
+            max_concurrent_syncs: 2,
+            ..Default::default()
+        },
         dock_migration_locks,
         repoharbor_core::quota::QuotaTracker::new(),
         Arc::clone(&db.platform_token_repo),
+        load_monitor,
+        last_activity_at,
     );
 
     // Submit sync task

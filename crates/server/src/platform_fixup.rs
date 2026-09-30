@@ -39,6 +39,7 @@ mod tests {
         ConfigRepo, DestinationRepo, DockRepo, GitRepoRepo, PlatformTokenRepo, SettingsRepo,
         StorageSnapshotRepo, StorageStatsCacheRepo, SyncItemRepo, SyncTaskRepo,
     };
+    use repoharbor_core::load_monitor::{LoadMonitor, NoopLoadMonitor};
     use repoharbor_core::models::Settings;
     use repoharbor_core::platform::PlatformRegistry;
     use repoharbor_core::quota::QuotaTracker;
@@ -47,12 +48,12 @@ mod tests {
         PlatformTokenRepository, SettingsRepository, StorageSnapshotRepository,
         StorageStatsCacheRepository, SyncItemRepository, SyncTaskRepository,
     };
-    use repoharbor_core::task_manager::{InMemoryTaskManager, TaskManager};
+    use repoharbor_core::task_manager::{InMemoryTaskManager, TaskManager, TaskManagerConfig};
     use sea_orm::{Database, DatabaseConnection, EntityTrait, Set};
     use sea_orm_migration::MigratorTrait;
     use std::collections::{HashMap, HashSet};
     use std::path::PathBuf;
-    use std::sync::atomic::AtomicBool;
+    use std::sync::atomic::{AtomicBool, AtomicU64};
     use std::sync::{Arc, RwLock};
     use tokio::sync::Mutex;
 
@@ -117,6 +118,7 @@ mod tests {
             webhook_url: None,
             webhook_payload_template: None,
             anomaly_threshold_percent: 10.0,
+            max_concurrent_release_syncs: None,
         };
 
         let settings_arc = Arc::new(RwLock::new(settings));
@@ -131,6 +133,8 @@ mod tests {
             repoharbor_core::platform::gitlab::GitLabPlatform::new(),
         ));
         let platform_registry = Arc::new(registry);
+        let last_activity_at = Arc::new(AtomicU64::new(0));
+        let load_monitor: Arc<dyn LoadMonitor> = Arc::new(NoopLoadMonitor);
         let task_manager: Arc<dyn TaskManager> = Arc::new(InMemoryTaskManager::new(
             sync_item_repo.clone(),
             sync_task_repo.clone(),
@@ -139,10 +143,12 @@ mod tests {
             cache_dir.clone(),
             settings_arc.clone(),
             preview_cache.clone(),
-            4,
+            TaskManagerConfig::default(),
             dock_migration_locks.clone(),
             quota_tracker.clone(),
             platform_token_repo.clone(),
+            load_monitor,
+            last_activity_at.clone(),
         ));
 
         let state = AppState {
@@ -177,6 +183,7 @@ mod tests {
             log_filter_handle: None,
             db_conn: sea_orm::Database::connect("sqlite::memory:").await.unwrap(),
             autostart_manager: default_autostart_manager(),
+            last_activity_at,
         };
 
         (state, db)

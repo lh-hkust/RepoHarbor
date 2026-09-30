@@ -811,6 +811,7 @@ pub fn config_to_settings(config: &Config) -> Settings {
         webhook_url: config.settings.webhook_url.clone(),
         webhook_payload_template: config.settings.webhook_payload_template.clone(),
         anomaly_threshold_percent: config.settings.anomaly_threshold_percent,
+        max_concurrent_release_syncs: None,
     }
 }
 

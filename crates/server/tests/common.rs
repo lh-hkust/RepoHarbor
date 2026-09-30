@@ -5,6 +5,7 @@ use repoharbor_core::db::repository::{
     ConfigRepo, DestinationRepo, DockRepo, GitRepoRepo, PlatformTokenRepo, SettingsRepo,
     StorageSnapshotRepo, StorageStatsCacheRepo, SyncItemRepo, SyncTaskRepo,
 };
+use repoharbor_core::load_monitor::{LoadMonitor, NoopLoadMonitor};
 use repoharbor_core::models::NewSyncItem;
 use repoharbor_core::platform::{github::GitHubPlatform, gitlab::GitLabPlatform, PlatformRegistry};
 use repoharbor_core::repository::{
@@ -12,12 +13,14 @@ use repoharbor_core::repository::{
     PlatformTokenRepository, SettingsRepository, StorageSnapshotRepository,
     StorageStatsCacheRepository, SyncItemRepository, SyncTaskRepository,
 };
+use repoharbor_core::task_manager::{InMemoryTaskManager, TaskManager, TaskManagerConfig};
 use repoharbor_server::autostart::{default_autostart_manager, AutostartManager};
 use repoharbor_server::event_broadcaster::EventBroadcaster;
 use repoharbor_server::state::AppState;
 use sea_orm::{ConnectionTrait, Database, DatabaseConnection};
 use sea_orm_migration::MigratorTrait;
 use std::collections::HashMap;
+use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, RwLock};
 use tokio::sync::Mutex;
 
@@ -68,20 +71,27 @@ fn build_state_from_conn(
     let dock_migration_locks = Arc::new(std::sync::Mutex::new(std::collections::HashSet::new()));
     let quota_tracker = repoharbor_core::quota::QuotaTracker::new();
     let platform_quota = repoharbor_core::quota::PlatformQuotaTracker::new();
-    let task_manager: Arc<dyn repoharbor_core::task_manager::TaskManager> =
-        Arc::new(repoharbor_core::task_manager::InMemoryTaskManager::new(
-            sync_item_repo.clone(),
-            sync_task_repo.clone(),
-            dock_repo.clone(),
-            git_repo.clone(),
-            cache_dir.clone(),
-            settings.clone(),
-            preview_cache.clone(),
-            max_concurrent,
-            dock_migration_locks.clone(),
-            quota_tracker.clone(),
-            platform_token_repo.clone(),
-        ));
+    let last_activity_at = Arc::new(AtomicU64::new(0));
+    let load_monitor: Arc<dyn LoadMonitor> = Arc::new(NoopLoadMonitor);
+    let tm_config = TaskManagerConfig {
+        max_concurrent_syncs: max_concurrent,
+        ..Default::default()
+    };
+    let task_manager: Arc<dyn TaskManager> = Arc::new(InMemoryTaskManager::new(
+        sync_item_repo.clone(),
+        sync_task_repo.clone(),
+        dock_repo.clone(),
+        git_repo.clone(),
+        cache_dir.clone(),
+        settings.clone(),
+        preview_cache.clone(),
+        tm_config,
+        dock_migration_locks.clone(),
+        quota_tracker.clone(),
+        platform_token_repo.clone(),
+        load_monitor,
+        last_activity_at.clone(),
+    ));
 
     let mut registry = PlatformRegistry::new();
     registry.register(Box::new(GitHubPlatform));
@@ -122,6 +132,7 @@ fn build_state_from_conn(
         log_filter_handle: None,
         db_conn,
         autostart_manager,
+        last_activity_at,
     })
 }
 
