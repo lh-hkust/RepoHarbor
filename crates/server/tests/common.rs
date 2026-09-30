@@ -21,17 +21,24 @@ use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 use tokio::sync::Mutex;
 
-async fn create_db_connection() -> (DatabaseConnection, tempfile::TempDir) {
-    let tmp = tempfile::tempdir().unwrap();
-    let db_path = tmp.path().join("test.db");
-    let db_url = format!("sqlite://{}?mode=rwc", db_path.to_str().unwrap());
-    let db_conn = Database::connect(&db_url).await.unwrap();
+thread_local! {
+    static TEMP_DIRS: std::cell::RefCell<Vec<tempfile::TempDir>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+fn keep_temp_dir(dir: tempfile::TempDir) -> std::path::PathBuf {
+    let path = dir.path().to_path_buf();
+    TEMP_DIRS.with(|dirs| dirs.borrow_mut().push(dir));
+    path
+}
+
+async fn create_db_connection() -> DatabaseConnection {
+    let db_conn = Database::connect("sqlite::memory:").await.unwrap();
     db_conn
         .execute_unprepared("PRAGMA journal_mode=WAL")
         .await
         .unwrap();
     Migrator::up(&db_conn, None).await.unwrap();
-    (db_conn, tmp)
+    db_conn
 }
 
 fn build_state_from_conn(
@@ -57,7 +64,7 @@ fn build_state_from_conn(
     let storage_stats_cache_repo: Arc<dyn StorageStatsCacheRepository> =
         Arc::new(StorageStatsCacheRepo::new(db.clone()));
 
-    let cache_dir = tempfile::tempdir().unwrap().keep();
+    let cache_dir = keep_temp_dir(tempfile::tempdir().unwrap());
     let settings = Arc::new(RwLock::new(repoharbor_core::models::Settings::default()));
     let preview_cache = Arc::new(Mutex::new(HashMap::new()));
     let dock_migration_locks = Arc::new(std::sync::Mutex::new(std::collections::HashSet::new()));
@@ -83,7 +90,7 @@ fn build_state_from_conn(
     registry.register(Box::new(GitLabPlatform::new()));
     let platform_registry = Arc::new(registry);
 
-    let data_dir = tempfile::tempdir().unwrap().keep();
+    let data_dir = keep_temp_dir(tempfile::tempdir().unwrap());
 
     Arc::new(AppState {
         db,
@@ -125,8 +132,7 @@ async fn setup_with_params(
     autostart_manager: Arc<dyn AutostartManager>,
     max_concurrent: usize,
 ) -> Arc<AppState> {
-    let (db, db_tmp) = create_db_connection().await;
-    let _ = db_tmp.keep();
+    let db = create_db_connection().await;
     let db_conn = db.clone();
     build_state_from_conn(
         db,
