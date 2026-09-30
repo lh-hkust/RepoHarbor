@@ -5,6 +5,7 @@ pub mod error;
 pub mod git;
 pub mod keyring;
 pub mod license;
+pub mod load_monitor;
 pub mod models;
 pub mod paths;
 pub mod platform;

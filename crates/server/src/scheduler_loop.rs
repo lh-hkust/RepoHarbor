@@ -1,4 +1,5 @@
 use crate::state::AppState;
+use repoharbor_core::load_monitor::RESERVED_SLOTS_FOR_MANUAL;
 use repoharbor_core::models::{ItemPatch, SyncItem};
 use repoharbor_core::task_manager::TaskSource;
 
@@ -77,8 +78,16 @@ pub async fn scheduler_tick(state: &AppState) {
         }
     };
     let now = chrono::Utc::now();
-    let mut submitted = 0;
-    let available = state.task_manager.available_permits();
+    let mut git_submitted = 0;
+    let mut release_submitted = 0;
+    let git_available = state
+        .task_manager
+        .available_permits()
+        .saturating_sub(RESERVED_SLOTS_FOR_MANUAL);
+    let release_available = state
+        .task_manager
+        .available_release_permits()
+        .saturating_sub(RESERVED_SLOTS_FOR_MANUAL);
 
     let quota_threshold = {
         let settings = state.settings.read().unwrap_or_else(|e| e.into_inner());
@@ -99,8 +108,14 @@ pub async fn scheduler_tick(state: &AppState) {
 
     items.sort_by(|a, b| b.priority.cmp(&a.priority));
     for item in items {
-        if submitted >= available {
-            break;
+        let is_release = item.item_type == "release";
+        let (submitted, available) = if is_release {
+            (&mut release_submitted, release_available)
+        } else {
+            (&mut git_submitted, git_available)
+        };
+        if *submitted >= available {
+            continue;
         }
         if !repoharbor_core::scheduler::should_sync_now(&item, now) {
             continue;
@@ -127,7 +142,7 @@ pub async fn scheduler_tick(state: &AppState) {
             continue;
         }
         tracing::debug!(item_id = %item.id, "scheduler: submitting sync for item");
-        let result = if item.item_type == "release" {
+        let result = if is_release {
             state
                 .task_manager
                 .submit_release(item.id.clone(), TaskSource::Scheduler, None, None)
@@ -141,7 +156,7 @@ pub async fn scheduler_tick(state: &AppState) {
         match result {
             Ok(task_id) => {
                 tracing::debug!(task_id = %task_id, item_id = %item.id, "scheduler: submitted task for item");
-                submitted += 1;
+                *submitted += 1;
             }
             Err(e) => {
                 tracing::error!(
