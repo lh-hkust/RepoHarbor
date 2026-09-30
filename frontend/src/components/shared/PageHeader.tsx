@@ -14,7 +14,7 @@ export function PageHeader({ title, subtitle, actions, icon }: PageHeaderProps) 
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
         {icon}
         <Box>
-          <Typography variant="h5">{title}</Typography>
+          <Typography variant="h2">{title}</Typography>
           {subtitle && <Typography variant="body2" color="text.secondary">{subtitle}</Typography>}
         </Box>
       </Box>

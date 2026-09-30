@@ -151,14 +151,41 @@ function renderSettings(configOverrides: Record<string, unknown> = {}) {
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  vi.clearAllMocks();
+  vi.resetAllMocks();
   delete (globalThis as Record<string, unknown>).__onDragEnd;
   mockSettings.theme = 'dark';
   mockTab.value = 'general';
 });
 
-beforeEach(() => {
+async function setupDefaultMocks() {
+  const { api } = await import('../api');
+  vi.mocked(api.getSettings).mockResolvedValue(mockSettings);
+  vi.mocked(api.updateSettings).mockResolvedValue(mockSettings);
+  vi.mocked(api.getPlatforms).mockResolvedValue(mockPlatforms);
+  vi.mocked(api.getPlatformQuota).mockResolvedValue({});
+  vi.mocked(api.getPlatformToken).mockResolvedValue({ configured: false });
+  vi.mocked(api.setPlatformToken).mockResolvedValue({});
+  vi.mocked(api.deletePlatformToken).mockResolvedValue({});
+  vi.mocked(api.setPlatformEnabled).mockResolvedValue({});
+  vi.mocked(api.systemValidate).mockResolvedValue({ valid: true, exists: false, is_dir: false });
+  vi.mocked(api.systemBrowse).mockResolvedValue([]);
+  vi.mocked(api.restartServer).mockResolvedValue({ status: 'ok' });
+  vi.mocked(api.toggleScheduler).mockResolvedValue({ enabled: false });
+  vi.mocked(api.cleanupLogs).mockResolvedValue({ deleted: 0 });
+  vi.mocked(api.exportConfig).mockResolvedValue({});
+  vi.mocked(api.previewConfig).mockResolvedValue({});
+  vi.mocked(api.importConfig).mockResolvedValue({});
+  vi.mocked(api.reorderDocks).mockResolvedValue({ status: 'ok' });
+  vi.mocked(api.listDocks).mockResolvedValue(mockDocks);
+  vi.mocked(api.createDock).mockResolvedValue({ id: 'dock3', name: 'NewDock', root_path: '/repos/new', naming_strategy: '{owner}/{repo}/{type}', scheduler_enabled: false, created_at: '', total_size: 0, default_proxy: null, default_sync_frequency: null });
+  vi.mocked(api.deleteDock).mockResolvedValue({ status: 'ok' });
+  vi.mocked(api.factoryReset).mockResolvedValue({ status: 'ok', backup_file: '/backup/backup.db', backup_path: '/backup' });
+  vi.mocked(api.getLogsStats).mockResolvedValue({ total: 100, size_bytes: 10240 });
+}
+
+beforeEach(async () => {
   mockMatchMedia();
+  await setupDefaultMocks();
 });
 
 describe('ConfigContext !important removal', () => {
@@ -932,5 +959,285 @@ describe('Wide screen responsive layout', () => {
     await waitFor(() => expect(screen.getByText('navSettings')).toBeInTheDocument());
     const tabpanel = document.querySelector('[role="tabpanel"]:not([hidden])');
     expect(tabpanel).not.toBeNull();
+  });
+});
+
+describe('Dirty tab indicator', () => {
+  it('dirty_indicator_appears_on_sync_tab_after_change', async () => {
+    mockTab.value = 'sync';
+    renderSettings();
+    await waitFor(() => expect(screen.getByDisplayValue('7')).toBeInTheDocument());
+
+    expect(screen.queryAllByText('●')).toHaveLength(0);
+
+    const cacheTtlInput = screen.getByDisplayValue('7') as HTMLInputElement;
+    fireEvent.change(cacheTtlInput, { target: { value: '14' } });
+
+    await waitFor(() => {
+      expect(screen.queryAllByText('●')).not.toHaveLength(0);
+    });
+  });
+
+  it('dirty_indicator_appears_on_advanced_tab_after_port_change', async () => {
+    mockTab.value = 'advanced';
+    renderSettings();
+    await waitFor(() => expect(screen.getByDisplayValue('8427')).toBeInTheDocument());
+
+    expect(screen.queryAllByText('●')).toHaveLength(0);
+
+    const portInput = screen.getByDisplayValue('8427') as HTMLInputElement;
+    fireEvent.change(portInput, { target: { value: '9999' } });
+
+    await waitFor(() => {
+      expect(screen.queryAllByText('●')).not.toHaveLength(0);
+    });
+  });
+});
+
+describe('Save All button visibility', () => {
+  it('save_all_button_appears_when_unsaved_changes_true', async () => {
+    mockTab.value = 'sync';
+    renderSettings();
+    await waitFor(() => expect(screen.getByDisplayValue('7')).toBeInTheDocument());
+
+    expect(screen.queryByText('saveAll')).not.toBeInTheDocument();
+
+    const cacheTtlInput = screen.getByDisplayValue('7') as HTMLInputElement;
+    fireEvent.change(cacheTtlInput, { target: { value: '14' } });
+
+    await waitFor(() => {
+      expect(screen.getByText('saveAll')).toBeInTheDocument();
+    });
+  });
+});
+
+describe('Save All calls updateSettings for each dirty tab', () => {
+  it('save_all_calls_updateSettings_for_sync_and_advanced_tabs', async () => {
+    mockTab.value = 'sync';
+    const { api } = await import('../api');
+    vi.mocked(api.updateSettings).mockClear();
+    vi.mocked(api.getSettings).mockResolvedValue(mockSettings);
+    const onToast = vi.fn();
+    const user = userEvent.setup();
+    const { rerender } = renderWithProviders(
+      <SettingsView onToast={onToast} />,
+      { config: defaultConfig }
+    );
+
+    await waitFor(() => expect(screen.getByDisplayValue('7')).toBeInTheDocument());
+
+    const cacheTtlInput = screen.getByDisplayValue('7') as HTMLInputElement;
+    fireEvent.change(cacheTtlInput, { target: { value: '14' } });
+
+    mockTab.value = 'advanced';
+    rerender(<SettingsView onToast={onToast} />);
+
+    await waitFor(() => expect(screen.getByDisplayValue('8427')).toBeInTheDocument());
+
+    const portInput = screen.getByDisplayValue('8427') as HTMLInputElement;
+    fireEvent.change(portInput, { target: { value: '9999' } });
+
+    await waitFor(() => expect(screen.getByText('saveAll')).toBeInTheDocument());
+    await user.click(screen.getByText('saveAll'));
+
+    await waitFor(() => {
+      expect(api.updateSettings).toHaveBeenCalled();
+    });
+    expect(vi.mocked(api.updateSettings).mock.calls.length).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe('Save All clears dirty indicator on success', () => {
+  it('dirty_indicator_cleared_after_successful_save_all', async () => {
+    mockTab.value = 'sync';
+    const { api } = await import('../api');
+    vi.mocked(api.updateSettings).mockClear();
+    vi.mocked(api.getSettings).mockResolvedValue(mockSettings);
+    const user = userEvent.setup();
+    renderSettings();
+    await waitFor(() => expect(screen.getByDisplayValue('7')).toBeInTheDocument());
+
+    const cacheTtlInput = screen.getByDisplayValue('7') as HTMLInputElement;
+    fireEvent.change(cacheTtlInput, { target: { value: '14' } });
+
+    await waitFor(() => {
+      expect(screen.queryAllByText('●')).not.toHaveLength(0);
+    });
+
+    await user.click(screen.getByText('saveAll'));
+
+    await waitFor(() => {
+      expect(screen.queryAllByText('●')).toHaveLength(0);
+    });
+  });
+});
+
+describe('Port/data path changes NOT silently dropped by Save All (P0-1)', () => {
+  it('port_change_prevents_dirty_clear_and_shows_warning', async () => {
+    mockTab.value = 'advanced';
+    const { api } = await import('../api');
+    vi.mocked(api.updateSettings).mockClear();
+    vi.mocked(api.getSettings).mockResolvedValue(mockSettings);
+    const onToast = vi.fn();
+    const user = userEvent.setup();
+    renderWithProviders(
+      <SettingsView onToast={onToast} />,
+      { config: defaultConfig }
+    );
+    await waitFor(() => expect(screen.getByDisplayValue('8427')).toBeInTheDocument());
+
+    const portInput = screen.getByDisplayValue('8427') as HTMLInputElement;
+    fireEvent.change(portInput, { target: { value: '9999' } });
+
+    await waitFor(() => {
+      expect(screen.queryAllByText('●')).not.toHaveLength(0);
+    });
+
+    await waitFor(() => expect(screen.getByText('saveAll')).toBeInTheDocument());
+    await user.click(screen.getByText('saveAll'));
+
+    await waitFor(() => {
+      expect(onToast).toHaveBeenCalledWith(expect.objectContaining({
+        message: 'saveAllPortDataPathWarning',
+        type: 'warning',
+      }));
+    });
+
+    expect(screen.queryAllByText('●')).not.toHaveLength(0);
+  });
+});
+
+describe('Failed save retains dirty indicator', () => {
+  it('dirty_indicator_remains_after_failed_save_all', async () => {
+    mockTab.value = 'sync';
+    const { api } = await import('../api');
+    vi.mocked(api.updateSettings).mockRejectedValue(new Error('Save failed'));
+    vi.mocked(api.getSettings).mockResolvedValue(mockSettings);
+    const user = userEvent.setup();
+    renderSettings();
+    await waitFor(() => expect(screen.getByDisplayValue('7')).toBeInTheDocument());
+
+    const cacheTtlInput = screen.getByDisplayValue('7') as HTMLInputElement;
+    fireEvent.change(cacheTtlInput, { target: { value: '14' } });
+
+    await waitFor(() => {
+      expect(screen.queryAllByText('●')).not.toHaveLength(0);
+    });
+
+    await user.click(screen.getByText('saveAll'));
+
+    await waitFor(() => {
+      expect(screen.queryAllByText('●')).not.toHaveLength(0);
+    });
+
+    vi.mocked(api.updateSettings).mockResolvedValue(mockSettings);
+  });
+});
+
+describe('Tab switch unsaved changes dialog', () => {
+  it('tab_switch_with_unsaved_changes_shows_dialog', async () => {
+    mockTab.value = 'sync';
+    renderSettings();
+    await waitFor(() => expect(screen.getByDisplayValue('7')).toBeInTheDocument());
+
+    const cacheTtlInput = screen.getByDisplayValue('7') as HTMLInputElement;
+    fireEvent.change(cacheTtlInput, { target: { value: '14' } });
+
+    const user = userEvent.setup();
+    await user.click(screen.getByText('settingsTabAdvanced'));
+
+    await waitFor(() => {
+      expect(screen.getByText('unsavedChangesTitle')).toBeInTheDocument();
+    });
+  });
+
+  it('unsaved_changes_stay_button_closes_dialog', async () => {
+    mockTab.value = 'sync';
+    renderSettings();
+    await waitFor(() => expect(screen.getByDisplayValue('7')).toBeInTheDocument());
+
+    const cacheTtlInput = screen.getByDisplayValue('7') as HTMLInputElement;
+    fireEvent.change(cacheTtlInput, { target: { value: '14' } });
+
+    const user = userEvent.setup();
+    await user.click(screen.getByText('settingsTabAdvanced'));
+
+    await waitFor(() => {
+      expect(screen.getByText('unsavedChangesTitle')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByText('unsavedChangesStay'));
+
+    await waitFor(() => {
+      expect(screen.queryByText('unsavedChangesTitle')).not.toBeInTheDocument();
+    });
+  });
+
+  it('unsaved_changes_leave_button_closes_dialog', async () => {
+    mockTab.value = 'sync';
+    renderSettings();
+    await waitFor(() => expect(screen.getByDisplayValue('7')).toBeInTheDocument());
+
+    const cacheTtlInput = screen.getByDisplayValue('7') as HTMLInputElement;
+    fireEvent.change(cacheTtlInput, { target: { value: '14' } });
+
+    const user = userEvent.setup();
+    await user.click(screen.getByText('settingsTabAdvanced'));
+
+    await waitFor(() => {
+      expect(screen.getByText('unsavedChangesTitle')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByText('unsavedChangesLeave'));
+
+    await waitFor(() => {
+      expect(screen.queryByText('unsavedChangesTitle')).not.toBeInTheDocument();
+    });
+  });
+
+  it('unsaved_changes_save_all_button_saves_and_closes_dialog', async () => {
+    mockTab.value = 'sync';
+    const { api } = await import('../api');
+    vi.mocked(api.updateSettings).mockClear();
+    vi.mocked(api.getSettings).mockResolvedValue(mockSettings);
+    renderSettings();
+    await waitFor(() => expect(screen.getByDisplayValue('7')).toBeInTheDocument());
+
+    const cacheTtlInput = screen.getByDisplayValue('7') as HTMLInputElement;
+    fireEvent.change(cacheTtlInput, { target: { value: '14' } });
+
+    const user = userEvent.setup();
+    await user.click(screen.getByText('settingsTabAdvanced'));
+
+    await waitFor(() => {
+      expect(screen.getByText('unsavedChangesTitle')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByText('unsavedChangesSaveAll'));
+
+    await waitFor(() => {
+      expect(api.updateSettings).toHaveBeenCalled();
+    });
+    await waitFor(() => {
+      expect(screen.queryByText('unsavedChangesTitle')).not.toBeInTheDocument();
+    });
+  });
+});
+
+describe('beforeunload when dirty', () => {
+  it('beforeunload_listener_added_when_dirty', async () => {
+    const addSpy = vi.spyOn(window, 'addEventListener');
+    mockTab.value = 'sync';
+    renderSettings();
+    await waitFor(() => expect(screen.getByDisplayValue('7')).toBeInTheDocument());
+    addSpy.mockClear();
+
+    const cacheTtlInput = screen.getByDisplayValue('7') as HTMLInputElement;
+    fireEvent.change(cacheTtlInput, { target: { value: '14' } });
+
+    await waitFor(() => {
+      expect(addSpy).toHaveBeenCalledWith('beforeunload', expect.any(Function));
+    });
+    addSpy.mockRestore();
   });
 });

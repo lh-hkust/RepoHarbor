@@ -70,6 +70,7 @@ pub fn create_router(state: Arc<AppState>) -> Router {
                 .put(settings::update_settings)
                 .layer(medium),
         )
+        .route("/api/settings/git-check", get(settings::git_check))
         .route(
             "/api/settings/restart",
             post(settings::restart_server).layer(axum::middleware::from_fn(

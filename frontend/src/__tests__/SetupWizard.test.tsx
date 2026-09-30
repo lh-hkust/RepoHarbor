@@ -23,6 +23,7 @@ vi.mock('../api', () => ({
     updateSettings: vi.fn().mockResolvedValue({}),
     systemValidate: vi.fn().mockResolvedValue({ exists: true, is_dir: true }),
     systemBrowse: vi.fn().mockResolvedValue([]),
+    gitCheck: vi.fn().mockResolvedValue({ available: true, version: '2.43.0' }),
   },
 }));
 
@@ -114,5 +115,42 @@ describe('SetupWizard', () => {
       expect(api.updateSettings).toHaveBeenCalledWith({ wizard_completed: 'true' });
       expect(onComplete).toHaveBeenCalled();
     }, { timeout: 6000 });
+  });
+
+  it('shows close confirmation dialog when closing before completion', async () => {
+    const user = userEvent.setup();
+    renderWithTheme(<SetupWizard onComplete={vi.fn()} />);
+
+    const closeButton = screen.getByRole('button', { name: 'wizardClose' });
+    await user.click(closeButton);
+
+    expect(screen.getByText('wizardCloseConfirm')).toBeInTheDocument();
+    expect(screen.getByText('wizardCloseConfirmDesc')).toBeInTheDocument();
+  });
+
+  it('cancel button dismisses close confirmation and keeps wizard open', async () => {
+    const user = userEvent.setup();
+    renderWithTheme(<SetupWizard onComplete={vi.fn()} />);
+
+    await user.click(screen.getByRole('button', { name: 'wizardClose' }));
+    await user.click(screen.getByRole('button', { name: 'cancel' }));
+
+    await waitFor(() => {
+      expect(screen.queryByText('wizardCloseConfirm')).not.toBeInTheDocument();
+    });
+    expect(screen.getByText('wizardWelcomeDesc')).toBeInTheDocument();
+  });
+
+  it('confirm close calls onComplete', async () => {
+    const user = userEvent.setup();
+    const onComplete = vi.fn();
+    renderWithTheme(<SetupWizard onComplete={onComplete} />);
+
+    await user.click(screen.getByRole('button', { name: 'wizardClose' }));
+    await user.click(screen.getByRole('button', { name: 'close' }));
+
+    await vi.waitFor(() => {
+      expect(onComplete).toHaveBeenCalled();
+    });
   });
 });

@@ -45,6 +45,7 @@ function mockMatchMedia(prefersLight: boolean) {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.clearAllMocks();
   document.documentElement.removeAttribute('data-theme');
   document.documentElement.removeAttribute('data-font-size');
   try { localStorage.clear(); } catch { /* ignore */ }

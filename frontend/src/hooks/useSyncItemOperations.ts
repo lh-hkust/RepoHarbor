@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
-import { api } from '../api';
+import { api, ApiRequestError } from '../api';
 import type { SyncItem, SyncItemState, TaskEvent, ChecksumMismatch, ChecksumAction, ReleaseSyncPreview, DockListItem } from '../domain';
 import type { TranslationKey } from '../i18n';
 
@@ -156,7 +156,8 @@ export function useSyncItemOperations({
       }
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      if (msg.includes('正在同步中') || msg.includes('already running')) {
+      const isConflict = e instanceof ApiRequestError && e.errorCategory === 'conflict';
+      if (isConflict) {
         onToast({ message: t('syncInProgress'), type: 'error' });
       } else {
         onToast({ message: `${t('syncFailed')}: ${msg}`, type: 'error' });

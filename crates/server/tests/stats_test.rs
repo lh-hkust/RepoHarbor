@@ -150,7 +150,7 @@ async fn test_single_dock_stats() {
 #[tokio::test]
 async fn test_storage_stats_with_breakdown() {
     let state = common::setup_test_state().await;
-    let (dock_id, _) = setup_storage_test_data(&state).await;
+    let (dock_id, _, _guard) = setup_storage_test_data(&state).await;
 
     let app = routes::create_router(state);
     let response = app
@@ -182,7 +182,7 @@ async fn test_storage_stats_with_breakdown() {
 #[tokio::test]
 async fn test_global_storage_stats_with_breakdown() {
     let state = common::setup_test_state().await;
-    setup_storage_test_data(&state).await;
+    let (_, _, _guard) = setup_storage_test_data(&state).await;
 
     let app = routes::create_router(state);
     let response = app
@@ -211,8 +211,8 @@ async fn test_global_storage_stats_with_breakdown() {
     assert!(json["scanned_at"].is_string());
 }
 
-async fn setup_storage_test_data(state: &Arc<AppState>) -> (String, String) {
-    let dock_dir = tempfile::tempdir().unwrap();
+async fn setup_storage_test_data(state: &Arc<AppState>) -> (String, String, tempfile::TempDir) {
+    let dock_dir = tempfile::tempdir().expect("failed to create temp dir for test");
     let dock = state
         .dock_repo
         .create(
@@ -281,13 +281,13 @@ async fn setup_storage_test_data(state: &Arc<AppState>) -> (String, String) {
         .await
         .unwrap();
 
-    (dock.id, git_repo.id)
+    (dock.id, git_repo.id, dock_dir)
 }
 
 #[tokio::test]
 async fn test_storage_analysis_global() {
     let state = common::setup_test_state().await;
-    setup_storage_test_data(&state).await;
+    let (_, _, _guard) = setup_storage_test_data(&state).await;
 
     let app = routes::create_router(state);
     let response = app
@@ -315,7 +315,7 @@ async fn test_storage_analysis_global() {
 #[tokio::test]
 async fn test_storage_analysis_by_dock() {
     let state = common::setup_test_state().await;
-    let (_dock_id, _) = setup_storage_test_data(&state).await;
+    let (_dock_id, _, _guard) = setup_storage_test_data(&state).await;
 
     let app = routes::create_router(state);
     let response = app
@@ -346,7 +346,7 @@ async fn test_storage_analysis_by_dock() {
 #[tokio::test]
 async fn test_storage_analysis_by_repo() {
     let state = common::setup_test_state().await;
-    setup_storage_test_data(&state).await;
+    let (_, _, _guard) = setup_storage_test_data(&state).await;
 
     let app = routes::create_router(state);
     let response = app
@@ -378,7 +378,7 @@ async fn test_storage_analysis_by_repo() {
 #[tokio::test]
 async fn test_storage_analysis_by_dock_repo() {
     let state = common::setup_test_state().await;
-    setup_storage_test_data(&state).await;
+    let (_, _, _guard) = setup_storage_test_data(&state).await;
 
     let app = routes::create_router(state);
     let response = app
@@ -409,7 +409,7 @@ async fn test_storage_analysis_by_dock_repo() {
 #[tokio::test]
 async fn test_storage_analysis_by_dock_with_filter() {
     let state = common::setup_test_state().await;
-    let (dock_id, _) = setup_storage_test_data(&state).await;
+    let (dock_id, _, _guard) = setup_storage_test_data(&state).await;
 
     let app = routes::create_router(state);
     let response = app
@@ -467,7 +467,7 @@ async fn test_storage_overview_empty() {
 #[tokio::test]
 async fn test_storage_overview_with_repos() {
     let state = common::setup_test_state().await;
-    setup_storage_test_data(&state).await;
+    let (_, _, _guard) = setup_storage_test_data(&state).await;
 
     let app = routes::create_router(state);
     let response = app
@@ -727,7 +727,7 @@ async fn test_storage_by_platform_empty() {
 #[tokio::test]
 async fn test_storage_by_platform_with_data() {
     let state = common::setup_test_state().await;
-    setup_storage_test_data(&state).await;
+    let (_, _, _guard) = setup_storage_test_data(&state).await;
 
     let app = routes::create_router(state);
     let response = app
@@ -783,7 +783,7 @@ async fn test_storage_top_repos_empty() {
 #[tokio::test]
 async fn test_storage_top_repos_with_data() {
     let state = common::setup_test_state().await;
-    setup_storage_test_data(&state).await;
+    let (_, _, _guard) = setup_storage_test_data(&state).await;
 
     let app = routes::create_router(state);
     let response = app
@@ -816,7 +816,7 @@ async fn test_storage_top_repos_with_data() {
 #[tokio::test]
 async fn test_storage_top_repos_with_limit() {
     let state = common::setup_test_state().await;
-    setup_storage_test_data(&state).await;
+    let (_, _, _guard) = setup_storage_test_data(&state).await;
 
     let app = routes::create_router(state);
     let response = app
@@ -1048,7 +1048,7 @@ async fn test_storage_trend_shrink_anomaly() {
 #[tokio::test]
 async fn test_storage_by_platform_with_dock_filter() {
     let state = common::setup_test_state().await;
-    let (dock_id, _) = setup_storage_test_data(&state).await;
+    let (dock_id, _, _guard) = setup_storage_test_data(&state).await;
 
     let app = routes::create_router(state);
     let response = app
@@ -1078,7 +1078,7 @@ async fn test_storage_by_platform_with_dock_filter() {
 #[tokio::test]
 async fn test_storage_top_repos_with_dock_filter() {
     let state = common::setup_test_state().await;
-    let (dock_id, _) = setup_storage_test_data(&state).await;
+    let (dock_id, _, _guard) = setup_storage_test_data(&state).await;
 
     let app = routes::create_router(state);
     let response = app
@@ -1105,7 +1105,7 @@ async fn test_storage_top_repos_with_dock_filter() {
 #[tokio::test]
 async fn test_storage_trend_with_dock_filter() {
     let state = common::setup_test_state().await;
-    let (dock_id, _) = setup_storage_test_data(&state).await;
+    let (dock_id, _, _guard) = setup_storage_test_data(&state).await;
 
     let today = chrono::Utc::now()
         .date_naive()
@@ -1176,7 +1176,7 @@ async fn test_storage_trend_with_dock_filter() {
 #[tokio::test]
 async fn test_storage_top_repos_limit_50() {
     let state = common::setup_test_state().await;
-    setup_storage_test_data(&state).await;
+    let (_, _, _guard) = setup_storage_test_data(&state).await;
 
     let app = routes::create_router(state);
     let response = app
@@ -1201,7 +1201,7 @@ async fn test_storage_top_repos_limit_50() {
 #[tokio::test]
 async fn test_storage_top_repos_invalid_limit() {
     let state = common::setup_test_state().await;
-    setup_storage_test_data(&state).await;
+    let (_, _, _guard) = setup_storage_test_data(&state).await;
 
     let app = routes::create_router(state);
     let response = app

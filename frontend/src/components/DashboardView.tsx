@@ -12,6 +12,7 @@ import RadioButtonUncheckedOutlined from '@mui/icons-material/RadioButtonUncheck
 import CloseOutlined from '@mui/icons-material/CloseOutlined';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import { PageContainer } from './shared/PageContainer';
+import { PageHeader } from './shared/PageHeader';
 import RocketLaunchOutlined from '@mui/icons-material/RocketLaunchOutlined';
 import { PieChart, Pie, Cell, ResponsiveContainer, LineChart, Line } from 'recharts';
 import { api } from '../api';
@@ -217,7 +218,11 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
   const hasFailedTasks = data.status_counts.failed > 0;
   const diskUsagePercent = diskData && diskData.total_bytes > 0 ? (diskData.used_bytes / diskData.total_bytes) * 100 : null;
   const healthLevel = getHealthLevel(hasFailedTasks, schedulerRunning, diskUsagePercent);
-  const isEmpty = repositories.length === 0;
+  const setupStage = docks.length === 0 ? 0
+    : repositories.length === 0 ? 1
+    : allSyncItems.length === 0 ? 2
+    : data.status_counts.total === 0 ? 3
+    : 4;
 
   const taskStatusLabel: Record<string, string> = {
     success: t('taskStatusSuccess'),
@@ -256,7 +261,7 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
   const trendGrowth = trend.length >= 2
     ? trend[trend.length - 1].total_dock_path_size - trend[0].total_dock_path_size
     : 0;
-  const storageColors = [theme.palette.primary.main, theme.palette.grey[200] ?? '#eeeeee'];
+  const storageColors = [theme.palette.primary.main, theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.08)'];
   const sparklineData = trend.map((p, i) => ({ x: i, y: p.total_dock_path_size }));
 
   const recentTasks = data.recent_tasks;
@@ -265,19 +270,21 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
   return (
     <PageContainer>
       {/* Header with refresh button + timestamp (2-2, 2-3) */}
-      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 3 }}>
-        <Typography variant="h1">{t('dashboardTitle')}</Typography>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-          {lastUpdated && (
-            <Typography variant="caption" color="text.secondary">
-              {t('dashboardLastUpdated')}: {formatRelativeTime(lastUpdated, t)}
-            </Typography>
-          )}
-          <IconButton size="small" aria-label={t('ariaRefresh')} onClick={fetchData} disabled={refreshing}>
-            {refreshing ? <CircularProgress size={20} /> : <RefreshOutlined />}
-          </IconButton>
-        </Box>
-      </Box>
+      <PageHeader
+        title={t('dashboardTitle')}
+        actions={
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            {lastUpdated && (
+              <Typography variant="caption" color="text.secondary">
+                {t('dashboardLastUpdated')}: {formatRelativeTime(lastUpdated, t)}
+              </Typography>
+            )}
+            <IconButton size="small" aria-label={t('ariaRefresh')} onClick={fetchData} disabled={refreshing}>
+              {refreshing ? <CircularProgress size={20} /> : <RefreshOutlined />}
+            </IconButton>
+          </Box>
+        }
+      />
 
       {/* Background tab return banner (2-4) */}
       {showRefreshBanner && (
@@ -303,7 +310,7 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
       )}
 
       {/* Getting Started checklist (ONB-019) */}
-      {settings?.wizard_completed === 'true' && !checklistDismissed && !(docks.length > 0 && repositories.length > 0 && allSyncItems.length > 0 && data.status_counts.total > 0) && (
+      {settings?.wizard_completed === 'true' && !checklistDismissed && setupStage >= 1 && setupStage <= 3 && (
         <Card sx={{ mb: 3 }}>
           <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
@@ -317,18 +324,31 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
             </Box>
             <List>
               {[
-                { label: t('gettingStartedCreateDock'), done: docks.length > 0 },
-                { label: t('gettingStartedAddRepo'), done: repositories.length > 0 },
-                { label: t('gettingStartedCreateSyncItem'), done: allSyncItems.length > 0 },
-                { label: t('gettingStartedFirstSync'), done: data.status_counts.total > 0 },
+                { label: t('gettingStartedCreateDock'), done: docks.length > 0, path: '/docks' },
+                { label: t('gettingStartedAddRepo'), done: repositories.length > 0, path: '/repositories' },
+                { label: t('gettingStartedCreateSyncItem'), done: allSyncItems.length > 0, path: '/sync-items' },
+                { label: t('gettingStartedFirstSync'), done: data.status_counts.total > 0, path: '/tasks' },
               ].map((item, idx) => (
-                <ListItem key={idx} aria-label={`${item.label} ${item.done ? t('completedState') : t('notCompletedState')}`}>
-                  <ListItemIcon sx={{ minWidth: 36 }}>
-                    {item.done ? <CheckCircleOutlined color="success" /> : <RadioButtonUncheckedOutlined color="disabled" />}
-                  </ListItemIcon>
-                  <Typography variant="body2" sx={{ textDecoration: item.done ? 'line-through' : 'none', color: item.done ? 'text.secondary' : 'text.primary' }}>
-                    {item.label}
-                  </Typography>
+                <ListItem key={idx} disablePadding={item.done ? false : true} aria-label={`${item.label} ${item.done ? t('completedState') : t('notCompletedState')}`}>
+                  {item.done ? (
+                    <>
+                      <ListItemIcon sx={{ minWidth: 36 }}>
+                        <CheckCircleOutlined color="success" />
+                      </ListItemIcon>
+                      <Typography variant="body2" sx={{ textDecoration: 'line-through', color: 'text.secondary' }}>
+                        {item.label}
+                      </Typography>
+                    </>
+                  ) : (
+                    <ListItemButton onClick={() => navigate(item.path)}>
+                      <ListItemIcon sx={{ minWidth: 36 }}>
+                        <RadioButtonUncheckedOutlined color="disabled" />
+                      </ListItemIcon>
+                      <Typography variant="body2">
+                        {item.label}
+                      </Typography>
+                    </ListItemButton>
+                  )}
                 </ListItem>
               ))}
             </List>
@@ -337,15 +357,30 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
       )}
 
       {/* Empty state for fresh install (2-15) */}
-      {isEmpty ? (
+      {setupStage === 0 ? (
         <EmptyState
-          icon={<RocketLaunchOutlined sx={{ fontSize: 48, color: 'primary.main' }} />}
+          icon={<RocketLaunchOutlined sx={{ fontSize: 64, color: 'primary.main' }} />}
           title={t('dashboardNoReposTitle')}
           description={t('dashboardNoReposDescription')}
-          action={docks.length === 0 ? <Button variant="contained" onClick={() => navigate('/docks')}>{t('createDock')}</Button> : <Button variant="contained" onClick={() => navigate('/repositories')}>{t('addRepo')}</Button>}
+          action={<Button variant="contained" onClick={() => navigate('/docks')}>{t('createDock')}</Button>}
         />
       ) : (
         <>
+          {setupStage === 1 && (
+            <Alert severity="info" sx={{ mb: 3 }} action={<Button color="inherit" variant="outlined" size="small" onClick={() => navigate('/repositories')}>{t('addRepo')}</Button>}>
+              {t('gettingStartedAddRepo')}
+            </Alert>
+          )}
+          {setupStage === 2 && (
+            <Alert severity="info" sx={{ mb: 3 }} action={<Button color="inherit" variant="outlined" size="small" onClick={() => navigate('/sync-items')}>{t('syncItems')}</Button>}>
+              {t('gettingStartedCreateSyncItem')}
+            </Alert>
+          )}
+          {setupStage === 3 && (
+            <Alert severity="info" sx={{ mb: 3 }} action={<Button color="inherit" variant="outlined" size="small" onClick={() => navigate('/tasks')}>{t('tasks')}</Button>}>
+              {t('gettingStartedFirstSync')}
+            </Alert>
+          )}
           {/* Status cards row (2-7, 2-13, 2-17) */}
           <Box sx={{ display: 'flex', gap: 2, mb: 3, flexWrap: { xs: 'wrap', md: 'nowrap' } }}>
             <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', flex: { xs: '1 1 100%', md: '1 1 auto' } }}>
@@ -381,6 +416,12 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
                 </Tooltip>
               </Card>
             )}
+          </Box>
+
+          <Box sx={{ mb: 2 }}>
+            <Typography variant="body2" color={schedulerRunning ? 'success.main' : 'warning.main'}>
+              {t('schedulerStatus')}: {schedulerRunning ? t('schedulerActive') : t('schedulerPaused')}
+            </Typography>
           </Box>
 
           {/* Storage summary (2-8: above recent tasks, 2-1: donut, 2-18: platform labels, 2-21: sparkline, 2-22: sync rate, 2-23: days until full) */}

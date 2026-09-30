@@ -12,7 +12,7 @@ import ExpandLess from '@mui/icons-material/ExpandLess';
 import ExpandMore from '@mui/icons-material/ExpandMore';
 import InfoOutlined from '@mui/icons-material/InfoOutlined';
 import DragIndicatorOutlined from '@mui/icons-material/DragIndicatorOutlined';
-import MoreHorizOutlined from '@mui/icons-material/MoreHorizOutlined';
+import MoreVert from '@mui/icons-material/MoreVert';
 import InboxOutlined from '@mui/icons-material/InboxOutlined';
 import AddOutlined from '@mui/icons-material/AddOutlined';
 import ArrowUpwardOutlined from '@mui/icons-material/ArrowUpwardOutlined';
@@ -31,15 +31,17 @@ interface DockListProps {
   isCollapsed: boolean;
   onNavigate: () => void;
   onContextMenu: (e: React.MouseEvent, dockId: string) => void;
+  onKebabClick: (e: React.MouseEvent, dockId: string) => void;
   t: (key: TranslationKey) => string;
   navigate: (path: string) => void;
   onRefresh?: () => Promise<void>;
 }
 
-function DockListDropItem({ dock, isCollapsed, onContextMenu, onNavigate, t, showCoachmark }: {
+function DockListDropItem({ dock, isCollapsed, onContextMenu, onKebabClick, onNavigate, t, showCoachmark }: {
   dock: DockListItem;
   isCollapsed: boolean;
   onContextMenu: (e: React.MouseEvent, dockId: string) => void;
+  onKebabClick: (e: React.MouseEvent, dockId: string) => void;
   onNavigate: () => void;
   t: (key: TranslationKey) => string;
   showCoachmark?: boolean;
@@ -115,17 +117,17 @@ function DockListDropItem({ dock, isCollapsed, onContextMenu, onNavigate, t, sho
         <IconButton
           className="more-btn"
           size="small"
-          onClick={(e) => { e.preventDefault(); e.stopPropagation(); onContextMenu(e, dock.id); }}
+          onClick={(e) => { e.stopPropagation(); onKebabClick(e, dock.id); }}
           sx={{ position: 'absolute', right: 4, opacity: 0, transition: 'opacity 0.2s' }}
         >
-          <MoreHorizOutlined fontSize="small" />
+          <MoreVert fontSize="small" />
         </IconButton>
       </Tooltip>
     </ListItem>
   );
 }
 
-export function DockList({ docks, isCollapsed, onNavigate, onContextMenu, t, onRefresh }: DockListProps) {
+export function DockList({ docks, isCollapsed, onNavigate, onContextMenu, onKebabClick, t, onRefresh }: DockListProps) {
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
   const [renameDialogOpen, setRenameDialogOpen] = useState(false);
   const [renamingGroup, setRenamingGroup] = useState<string | null>(null);
@@ -262,7 +264,7 @@ export function DockList({ docks, isCollapsed, onNavigate, onContextMenu, t, onR
       {docks.length === 0 ? (
         <Box sx={{ py: 2 }}>
           <EmptyState
-            icon={<InboxOutlined sx={{ fontSize: 32, color: 'text.disabled' }} />}
+            icon={<InboxOutlined sx={{ fontSize: 64, color: 'text.disabled' }} />}
             title={t('noDocksEmptyTitle')}
             description={t('noDocksEmptyDesc')}
             action={
@@ -281,6 +283,7 @@ export function DockList({ docks, isCollapsed, onNavigate, onContextMenu, t, onR
                 dock={d}
                 isCollapsed
                 onContextMenu={onContextMenu}
+                onKebabClick={onKebabClick}
                 onNavigate={onNavigate}
                 t={t}
               />
@@ -341,6 +344,7 @@ export function DockList({ docks, isCollapsed, onNavigate, onContextMenu, t, onR
                           dock={d}
                           isCollapsed={false}
                           onContextMenu={onContextMenu}
+                          onKebabClick={onKebabClick}
                           onNavigate={onNavigate}
                           t={t}
                           showCoachmark={groupIndex === 0 && dockIdx === 0 && showCoachmark}

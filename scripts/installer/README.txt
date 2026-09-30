@@ -1,6 +1,6 @@
 ========================================
   RepoHarbor
-  GitHub Repository Mirror Tool
+  Git Repository Mirror & Sync Tool
 ========================================
 
 GETTING STARTED
@@ -11,9 +11,9 @@ GETTING STARTED
 
 2. Open http://localhost:8427 in your browser.
 
-3. Click "Add Root" to select a local folder for mirroring.
+3. Click "Add Dock" to select a local folder for mirroring.
 
-4. Click "Add Sources" and paste GitHub repository URLs.
+4. Click "Add Repository" and paste Git repository URLs.
 
 5. Click "Sync" on an item, review the preview, and confirm.
 

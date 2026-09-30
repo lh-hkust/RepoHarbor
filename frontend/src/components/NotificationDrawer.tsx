@@ -1,4 +1,4 @@
-import { Drawer, Box, Typography, Button, IconButton, List, ListItem, ListItemButton, ListItemText, Chip, Divider, ListItemIcon, Tabs, Tab, Badge, FormControlLabel, Switch, Collapse, Paper } from '@mui/material';
+import { Drawer, Box, Typography, Button, IconButton, List, ListItem, ListItemButton, ListItemText, Chip, Divider, ListItemIcon, Tabs, Tab, Badge, FormControlLabel, Switch, Collapse, Paper, Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import DoneAllIcon from '@mui/icons-material/DoneAll';
 import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
@@ -60,6 +60,7 @@ export function NotificationDrawer({ open, onClose }: { open: boolean; onClose: 
   const { notifications, markAsRead, markAllAsRead, clearAll, dismissNotification, notificationSettings, updateSettings, filter, setFilter, unreadCount } = useNotifications();
   const navigate = useNavigate();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [showClearConfirm, setShowClearConfirm] = useState(false);
 
   const handleNotificationClick = (id: string, actionRoute?: string) => {
     markAsRead(id);
@@ -122,7 +123,7 @@ export function NotificationDrawer({ open, onClose }: { open: boolean; onClose: 
           <Button size="small" startIcon={<DoneAllIcon />} onClick={markAllAsRead}>
             {t('notificationMarkAllRead')}
           </Button>
-          <Button size="small" color="error" onClick={clearAll}>
+          <Button size="small" color="error" onClick={() => setShowClearConfirm(true)}>
             {t('notificationClearAll')}
           </Button>
         </Box>
@@ -130,7 +131,7 @@ export function NotificationDrawer({ open, onClose }: { open: boolean; onClose: 
       {filteredNotifications.length === 0 ? (
         <Box sx={{ flex: 1, display: 'flex', alignItems: 'center' }}>
           <EmptyState
-            icon={<NotificationsNoneIcon sx={{ fontSize: 48, color: 'text.disabled' }} />}
+            icon={<NotificationsNoneIcon sx={{ fontSize: 64, color: 'text.disabled' }} />}
             title={filter === 'unread' ? t('noUnreadNotifications') : filter === 'read' ? t('noReadNotifications') : t('noNotifications')}
             description={t('allCaughtUp')}
           />
@@ -245,6 +246,18 @@ export function NotificationDrawer({ open, onClose }: { open: boolean; onClose: 
           />
         </Paper>
       </Collapse>
+      <Dialog open={showClearConfirm} onClose={() => setShowClearConfirm(false)}>
+        <DialogTitle>{t('notificationClearConfirm')}</DialogTitle>
+        <DialogContent>
+          <DialogContentText>{t('notificationClearConfirmDesc')}</DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setShowClearConfirm(false)}>{t('cancel')}</Button>
+          <Button color="error" onClick={() => { clearAll(); setShowClearConfirm(false); }}>
+            {t('notificationClearAll')}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Drawer>
   );
 }

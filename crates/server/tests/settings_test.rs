@@ -55,7 +55,7 @@ impl SettingsRepository for CountingSettingsRepo {
 
 #[tokio::test]
 async fn test_get_settings_returns_scheduled_checksum_action_default() {
-    let state = common::setup_test_state_with_data().await;
+    let state = common::setup_test_state().await;
     let app = routes::create_router(state);
 
     let req = Request::builder()
@@ -78,7 +78,7 @@ async fn test_get_settings_returns_scheduled_checksum_action_default() {
 
 #[tokio::test]
 async fn test_update_settings_persists_scheduled_checksum_action() {
-    let state = common::setup_test_state_with_data().await;
+    let state = common::setup_test_state().await;
     let app = routes::create_router(state.clone());
 
     let req = Request::builder()
@@ -102,7 +102,7 @@ async fn test_update_settings_persists_scheduled_checksum_action() {
 
 #[tokio::test]
 async fn test_update_unrelated_setting_preserves_scheduled_checksum_action_default() {
-    let state = common::setup_test_state_with_data().await;
+    let state = common::setup_test_state().await;
     let app = routes::create_router(state.clone());
 
     let req = Request::builder()
@@ -128,10 +128,7 @@ async fn put_settings_batch_uses_transaction() {
     use sea_orm::{ConnectionTrait, Database};
     use sea_orm_migration::MigratorTrait;
 
-    let tmp = tempfile::tempdir().unwrap();
-    let db_path = tmp.path().join("test.db");
-    let db_url = format!("sqlite://{}?mode=rwc", db_path.to_str().unwrap());
-    let db_conn = Database::connect(&db_url).await.unwrap();
+    let db_conn = Database::connect("sqlite::memory:").await.unwrap();
     db_conn
         .execute_unprepared("PRAGMA journal_mode=WAL")
         .await
@@ -176,7 +173,7 @@ async fn put_settings_batch_uses_transaction() {
 
 #[tokio::test]
 async fn put_settings_invalid_log_level_returns_400() {
-    let state = common::setup_test_state_with_data().await;
+    let state = common::setup_test_state().await;
     let app = routes::create_router(state);
 
     let req = Request::builder()
@@ -334,7 +331,7 @@ async fn auto_start_db_failure_rolls_back_registry() {
 
 #[tokio::test]
 async fn set_db_path_returns_restart_hint() {
-    let state = common::setup_test_state_with_data().await;
+    let state = common::setup_test_state().await;
     let app = routes::create_router(state);
 
     let req = Request::builder()
@@ -369,7 +366,7 @@ async fn set_db_path_returns_restart_hint() {
 
 #[tokio::test]
 async fn set_db_path_does_not_migrate() {
-    let state = common::setup_test_state_with_data().await;
+    let state = common::setup_test_state().await;
     let app = routes::create_router(state);
 
     let req = Request::builder()
@@ -400,7 +397,7 @@ async fn set_db_path_does_not_migrate() {
 
 #[tokio::test]
 async fn update_without_db_path_has_no_restart_hint() {
-    let state = common::setup_test_state_with_data().await;
+    let state = common::setup_test_state().await;
     let app = routes::create_router(state);
 
     let req = Request::builder()
@@ -425,7 +422,7 @@ async fn update_without_db_path_has_no_restart_hint() {
 
 #[tokio::test]
 async fn put_settings_invalid_value_returns_400_with_field() {
-    let state = common::setup_test_state_with_data().await;
+    let state = common::setup_test_state().await;
     let app = routes::create_router(state);
 
     let req = Request::builder()
@@ -461,7 +458,7 @@ async fn put_settings_invalid_value_returns_400_with_field() {
 
 #[tokio::test]
 async fn put_settings_valid_value_returns_200() {
-    let state = common::setup_test_state_with_data().await;
+    let state = common::setup_test_state().await;
     let app = routes::create_router(state);
 
     let req = Request::builder()
@@ -479,7 +476,7 @@ async fn put_settings_valid_value_returns_200() {
 
 #[tokio::test]
 async fn import_config_refreshes_memory_cache() {
-    let state = common::setup_test_state_with_data().await;
+    let state = common::setup_test_state().await;
     std::fs::create_dir_all(&state.data_dir).unwrap();
 
     let initial_cache_ttl = state.settings.read().unwrap().cache_ttl_days;
@@ -596,7 +593,7 @@ async fn auto_start_registry_failure_no_db_write() {
 
 #[tokio::test]
 async fn import_format_error_returns_friendly_message() {
-    let state = common::setup_test_state_with_data().await;
+    let state = common::setup_test_state().await;
     let app = routes::create_router(state);
 
     let req = Request::builder()
@@ -623,7 +620,7 @@ async fn import_format_error_returns_friendly_message() {
 
 #[tokio::test]
 async fn import_validation_error_returns_friendly_message() {
-    let state = common::setup_test_state_with_data().await;
+    let state = common::setup_test_state().await;
     let app = routes::create_router(state);
 
     let config_json = serde_json::json!({
@@ -659,7 +656,7 @@ async fn import_validation_error_returns_friendly_message() {
 
 #[tokio::test]
 async fn factory_reset_succeeds_and_clears_settings() {
-    let state = common::setup_test_state_with_data().await;
+    let state = common::setup_test_state().await;
     std::fs::create_dir_all(&state.data_dir).unwrap();
 
     state.settings_repo.set("theme", "dark").await.unwrap();
@@ -705,11 +702,13 @@ async fn factory_reset_succeeds_and_clears_settings() {
         state.shutdown_flag.load(Ordering::SeqCst),
         "shutdown_flag should be set after factory reset"
     );
+
+    state.shutdown_flag.store(false, Ordering::SeqCst);
 }
 
 #[tokio::test]
 async fn restart_server_sets_shutdown_flag() {
-    let state = common::setup_test_state_with_data().await;
+    let state = common::setup_test_state().await;
 
     let result = settings::restart_server(State(state.clone())).await;
     assert!(
@@ -724,11 +723,13 @@ async fn restart_server_sets_shutdown_flag() {
         state.shutdown_flag.load(Ordering::SeqCst),
         "shutdown_flag should be set after restart"
     );
+
+    state.shutdown_flag.store(false, Ordering::SeqCst);
 }
 
 #[tokio::test]
 async fn update_settings_invalid_listen_port_returns_400() {
-    let state = common::setup_test_state_with_data().await;
+    let state = common::setup_test_state().await;
     let app = routes::create_router(state);
 
     let req = Request::builder()
@@ -751,7 +752,7 @@ async fn update_settings_invalid_listen_port_returns_400() {
 
 #[tokio::test]
 async fn update_settings_nonexistent_git_path_returns_400() {
-    let state = common::setup_test_state_with_data().await;
+    let state = common::setup_test_state().await;
     let app = routes::create_router(state);
 
     let req = Request::builder()
@@ -774,7 +775,7 @@ async fn update_settings_nonexistent_git_path_returns_400() {
 
 #[tokio::test]
 async fn update_settings_ssrf_webhook_url_returns_400() {
-    let state = common::setup_test_state_with_data().await;
+    let state = common::setup_test_state().await;
     let app = routes::create_router(state);
 
     let req = Request::builder()
@@ -797,7 +798,7 @@ async fn update_settings_ssrf_webhook_url_returns_400() {
 
 #[tokio::test]
 async fn update_settings_invalid_max_concurrent_syncs_returns_400() {
-    let state = common::setup_test_state_with_data().await;
+    let state = common::setup_test_state().await;
     let app = routes::create_router(state);
 
     let req = Request::builder()
@@ -820,7 +821,7 @@ async fn update_settings_invalid_max_concurrent_syncs_returns_400() {
 
 #[tokio::test]
 async fn update_settings_invalid_sync_timeout_returns_400() {
-    let state = common::setup_test_state_with_data().await;
+    let state = common::setup_test_state().await;
     let app = routes::create_router(state);
 
     let req = Request::builder()
@@ -843,7 +844,7 @@ async fn update_settings_invalid_sync_timeout_returns_400() {
 
 #[tokio::test]
 async fn update_settings_invalid_log_rotation_size_returns_400() {
-    let state = common::setup_test_state_with_data().await;
+    let state = common::setup_test_state().await;
     let app = routes::create_router(state);
 
     let req = Request::builder()
@@ -866,7 +867,7 @@ async fn update_settings_invalid_log_rotation_size_returns_400() {
 
 #[tokio::test]
 async fn update_settings_invalid_default_landing_page_returns_400() {
-    let state = common::setup_test_state_with_data().await;
+    let state = common::setup_test_state().await;
     let app = routes::create_router(state);
 
     let req = Request::builder()
@@ -924,7 +925,7 @@ async fn auto_start_disable_calls_registry_disable() {
 
 #[tokio::test]
 async fn delete_db_path_sends_null() {
-    let state = common::setup_test_state_with_data().await;
+    let state = common::setup_test_state().await;
     let app = routes::create_router(state.clone());
 
     state
@@ -952,7 +953,7 @@ async fn delete_db_path_sends_null() {
 
 #[tokio::test]
 async fn delete_log_file_path_sends_null() {
-    let state = common::setup_test_state_with_data().await;
+    let state = common::setup_test_state().await;
     let app = routes::create_router(state.clone());
 
     state
@@ -982,7 +983,7 @@ async fn delete_log_file_path_sends_null() {
 
 #[tokio::test]
 async fn delete_webhook_url_sends_null() {
-    let state = common::setup_test_state_with_data().await;
+    let state = common::setup_test_state().await;
     let app = routes::create_router(state.clone());
 
     state
@@ -1012,7 +1013,7 @@ async fn delete_webhook_url_sends_null() {
 
 #[tokio::test]
 async fn webhook_url_accepts_valid_https() {
-    let state = common::setup_test_state_with_data().await;
+    let state = common::setup_test_state().await;
     let app = routes::create_router(state.clone());
 
     let req = Request::builder()

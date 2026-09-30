@@ -1,8 +1,6 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ReconnectingEventSource } from '../utils/reconnectingEventSource';
 import { MockEventSource } from '../__mocks__/MockEventSource';
-
-vi.stubGlobal('EventSource', MockEventSource);
 
 function internals(rts: ReconnectingEventSource) {
   return rts as unknown as {
@@ -12,6 +10,16 @@ function internals(rts: ReconnectingEventSource) {
 }
 
 describe('ReconnectingEventSource', () => {
+  beforeEach(() => {
+    vi.stubGlobal('EventSource', MockEventSource);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+    vi.useRealTimers();
+  });
+
   it('emits open event when connection succeeds', () => {
     const rts = new ReconnectingEventSource('http://localhost:8427/api/events/stream');
     const openHandler = vi.fn();

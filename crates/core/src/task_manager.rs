@@ -456,7 +456,7 @@ impl InMemoryTaskManager {
                         None,
                         None,
                         None,
-                        Some(&format!("panic: {:?}", panic)),
+                        Some("An unexpected internal error occurred"),
                         Some("panic"),
                         None,
                     )

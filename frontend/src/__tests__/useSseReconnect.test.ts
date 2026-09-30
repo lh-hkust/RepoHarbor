@@ -1,13 +1,22 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useSseReconnect } from '../hooks/useSseReconnect';
 import { MockEventSource } from '../__mocks__/MockEventSource';
 
-vi.stubGlobal('EventSource', MockEventSource);
-
 const getEs = (es: unknown): MockEventSource => es as MockEventSource;
 
 describe('useSseReconnect', () => {
+  beforeEach(() => {
+    vi.stubGlobal('EventSource', MockEventSource);
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+    vi.useRealTimers();
+  });
+
   it('starts in reconnecting state', () => {
     const { result } = renderHook(() =>
       useSseReconnect('http://localhost:8427/api/events/stream', () => {})
@@ -37,7 +46,6 @@ describe('useSseReconnect', () => {
   });
 
   it('transitions to lost after max attempts', async () => {
-    vi.useFakeTimers();
     const { result } = renderHook(() =>
       useSseReconnect('http://localhost:8427/api/events/stream', () => {})
     );
@@ -48,6 +56,5 @@ describe('useSseReconnect', () => {
       await vi.advanceTimersByTimeAsync(30000);
     }
     expect(result.current.connectionState).toBe('lost');
-    vi.useRealTimers();
   });
 });

@@ -17,6 +17,7 @@ import { DashboardView } from './components/DashboardView';
 import { StorageStatsView } from './components/StorageStatsView';
 import { DockListView } from './components/DockListView';
 import { SetupWizard } from './components/SetupWizard';
+import { NotificationPage } from './components/NotificationPage';
 import { ToastQueue } from './components/Toast';
 import type { ToastItem, ToastType } from './components/Toast';
 import { useKeyboardShortcuts } from './hooks';
@@ -212,6 +213,11 @@ function AppInner() {
     <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
       <Box sx={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden' }}>
         <ConnectionBanner state={connectionState} onRetry={() => window.location.reload()} />
+        <Box sx={{
+          height: connectionState === 'connected' ? 0 : 48,
+          transition: 'height 0.3s ease',
+          flexShrink: 0,
+        }} />
         <Box sx={{ display: 'flex', flex: 1, overflow: 'hidden', minHeight: 0 }}>
         <Sidebar hideDockList={useDockBar} />
         <Box component="main" sx={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minHeight: 0 }}>
@@ -229,6 +235,7 @@ function AppInner() {
               <Route path="/docks" element={<ErrorBoundary routeLevel><DockListView /></ErrorBoundary>} />
               <Route path="/docks/:dockId" element={<ErrorBoundary routeLevel><DockCenterView onToast={addToast} /></ErrorBoundary>} />
               <Route path="/tasks" element={<ErrorBoundary routeLevel><TaskHistoryView /></ErrorBoundary>} />
+              <Route path="/notifications" element={<ErrorBoundary routeLevel><NotificationPage /></ErrorBoundary>} />
               <Route path="/settings" element={<ErrorBoundary routeLevel><SettingsView onToast={addToast} /></ErrorBoundary>}>
                 <Route path=":tab" element={null} />
               </Route>

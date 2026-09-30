@@ -11,10 +11,13 @@ import {
   Button,
   Checkbox,
   Chip,
+  CircularProgress,
+  Collapse,
   FormControl,
   FormControlLabel,
   IconButton,
   InputAdornment,
+  InputLabel,
   MenuItem,
   Select,
   Table,
@@ -28,21 +31,24 @@ import {
 } from '@mui/material';
 import AddOutlined from '@mui/icons-material/AddOutlined';
 import FolderOpenOutlined from '@mui/icons-material/FolderOpenOutlined';
+import EditOutlined from '@mui/icons-material/EditOutlined';
+import DeleteOutlined from '@mui/icons-material/DeleteOutlined';
+import ExpandMoreOutlined from '@mui/icons-material/ExpandMoreOutlined';
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
-import type { ReleaseFilter, SyncItem, ClassifyResponse, ConfigPreviewResult, BranchInfo, RepositoryListItem, DockListItem, ItemPatch } from '../domain';
+import type { ReleaseFilter, SyncItem, ClassifyResponse, ConfigPreviewResult, BranchInfo, RepositoryListItem, DockListItem, ItemPatch, Destination, NewDestination } from '../domain';
 import { FormField } from './shared/FormField';
 import { FolderPickerModal } from './FolderPickerModal';
 import { migrateOldFrequency, migrateOldPriority } from './BatchEditPropertiesModal';
 
 const FREQUENCY_PRESETS: { value: string; labelKey: 'frequencyEveryHour' | 'frequencyEvery6Hours' | 'frequencyDaily' | 'frequencyWeekly' }[] = [
-  { value: '0 * * * *', labelKey: 'frequencyEveryHour' },
-  { value: '0 */6 * * *', labelKey: 'frequencyEvery6Hours' },
-  { value: '0 0 * * *', labelKey: 'frequencyDaily' },
-  { value: '0 0 * * 0', labelKey: 'frequencyWeekly' },
+  { value: 'hourly', labelKey: 'frequencyEveryHour' },
+  { value: '6h', labelKey: 'frequencyEvery6Hours' },
+  { value: 'daily', labelKey: 'frequencyDaily' },
+  { value: 'weekly', labelKey: 'frequencyWeekly' },
 ];
 
-const CUSTOM_CRON_VALUE = '__custom__';
+const CUSTOM_FREQUENCY_VALUE = '__custom__';
 
 const PRIORITY_OPTIONS = [
   { value: 0, labelKey: 'priorityNormal' as const },
@@ -83,8 +89,9 @@ export function AddSyncItemModal({
   const [branch, setBranch] = useState(editItem?.branch || 'main');
   const [dockId, setDockId] = useState(editItem?.dock_id || defaultDockId || '');
   const [subdirectory, setSubdirectory] = useState(editItem?.source_path || '');
-  const [syncFrequencyMode, setSyncFrequencyMode] = useState<string>(CUSTOM_CRON_VALUE);
+  const [syncFrequencyMode, setSyncFrequencyMode] = useState<string>(CUSTOM_FREQUENCY_VALUE);
   const [customCron, setCustomCron] = useState('');
+  const [customCronError, setCustomCronError] = useState(false);
   const [keepVersions, setKeepVersions] = useState(editItem?.release_filter?.keep_versions ?? 3);
   const [platforms, setPlatforms] = useState(editItem?.release_filter?.platforms.join(', ') || '');
   const [formats, setFormats] = useState(editItem?.release_filter?.formats.join(', ') || '');
@@ -114,7 +121,22 @@ export function AddSyncItemModal({
   const [truncated, setTruncated] = useState(false);
   const [branchLoading, setBranchLoading] = useState(false);
   const [branchError, setBranchError] = useState(false);
+  const [branchErrorCategory, setBranchErrorCategory] = useState<string | null>(null);
   const [typeChangeDialog, setTypeChangeDialog] = useState<{ newType: 'source' | 'release'; oldType: 'source' | 'release' } | null>(null);
+  const [destinations, setDestinations] = useState<Destination[]>([]);
+  const [destLoading, setDestLoading] = useState(false);
+  const [destError, setDestError] = useState<string | null>(null);
+  const [destSubmitting, setDestSubmitting] = useState(false);
+  const [showDestForm, setShowDestForm] = useState(false);
+  const [showDestSection, setShowDestSection] = useState(true);
+  const [editingDest, setEditingDest] = useState<Destination | null>(null);
+  const [destDeleteTarget, setDestDeleteTarget] = useState<Destination | null>(null);
+  const [destName, setDestName] = useState('');
+  const [destMode, setDestMode] = useState('symlink');
+  const [destRootId, setDestRootId] = useState('');
+  const [destFolderGroup, setDestFolderGroup] = useState('');
+  const [destNameError, setDestNameError] = useState('');
+  const [createdItemId, setCreatedItemId] = useState<string | null>(null);
 
   const platformList = platforms.split(',').map(s => s.trim()).filter(Boolean);
 
@@ -152,8 +174,10 @@ export function AddSyncItemModal({
       setSyncFrequencyMode(migratedFreq);
       setCustomCron('');
     } else {
-      setSyncFrequencyMode(CUSTOM_CRON_VALUE);
+      setSyncFrequencyMode(CUSTOM_FREQUENCY_VALUE);
       setCustomCron(migratedFreq);
+      const validPattern = /^(hourly|daily(?::\d{1,2}:\d{2})?|weekly(?::\d:\d{1,2}:\d{2})?|([1-9]\d*[dhm])+)$/i;
+      setCustomCronError(migratedFreq.trim() !== '' && !validPattern.test(migratedFreq.trim()));
     }
   }, [editItem?.sync_frequency]);
 
@@ -162,6 +186,7 @@ export function AddSyncItemModal({
     let cancelled = false;
     setBranchLoading(true);
     setBranchError(false);
+    setBranchErrorCategory(null);
     api.listBranches(selectedRepoId)
       .then((result: BranchInfo) => {
         if (cancelled) return;
@@ -169,16 +194,31 @@ export function AddSyncItemModal({
         setDefaultBranch(result.default_branch);
         setTruncated(result.truncated);
         setBranchError(result.error);
+        if (result.error && result.error_category) {
+          setBranchErrorCategory(result.error_category);
+        }
         if (result.default_branch && !editItem?.branch) {
           setBranch(result.default_branch);
         } else if (result.branches.length > 0 && !editItem?.branch) {
           setBranch(result.branches[0]);
         }
       })
-      .catch(() => { if (!cancelled) setBranchError(true); })
+      .catch(() => { if (!cancelled) { setBranchError(true); setBranchErrorCategory('network'); } })
       .finally(() => { if (!cancelled) setBranchLoading(false); });
     return () => { cancelled = true; };
   }, [selectedRepoId, editItem?.branch]);
+
+  useEffect(() => {
+    const itemId = editItem?.id || createdItemId;
+    if (!itemId) return;
+    let cancelled = false;
+    setDestLoading(true);
+    api.listDestinations(itemId)
+      .then(d => { if (!cancelled) setDestinations(d); })
+      .catch(() => { if (!cancelled) setDestError(t('destinationFetchError')); })
+      .finally(() => { if (!cancelled) setDestLoading(false); });
+    return () => { cancelled = true; };
+  }, [editItem?.id, createdItemId, t]);
 
   const handleRepoChange = (_: unknown, value: RepositoryListItem | null) => {
     const newRepoId = value?.id || null;
@@ -222,7 +262,7 @@ export function AddSyncItemModal({
   };
 
   const getFrequencyValue = (): string => {
-    if (syncFrequencyMode === CUSTOM_CRON_VALUE) {
+    if (syncFrequencyMode === CUSTOM_FREQUENCY_VALUE) {
       return customCron;
     }
     return syncFrequencyMode;
@@ -279,11 +319,16 @@ export function AddSyncItemModal({
       onToast({ message: t('selectRepoForSyncItem'), type: 'error' });
       return;
     }
+    if (syncFrequencyMode === CUSTOM_FREQUENCY_VALUE && !customCron.trim()) {
+      setCustomCronError(true);
+      return;
+    }
+    if (customCronError) return;
     if (submitting) return;
     setSubmitting(true);
     try {
       if (isEdit && editItem) {
-const patch = buildPatch();
+        const patch = buildPatch();
         if (Object.keys(patch).length > 0) {
           const preview = await api.configPreviewSyncItem(editItem.id, patch);
           if (preview.has_impact) {
@@ -305,6 +350,8 @@ const patch = buildPatch();
             ? parseInt(syncTimeoutMinutes, 10) * 60
             : undefined,
         );
+        setCreatedItemId(item.id);
+        onToast({ message: t('syncItemCreated'), type: 'success' });
 
         const patch: ItemPatch = {};
         const freqValue = getFrequencyValue();
@@ -410,6 +457,78 @@ const patch = buildPatch();
     }
   };
 
+  const resetDestForm = () => {
+    setDestName('');
+    setDestMode('symlink');
+    setDestRootId('');
+    setDestFolderGroup('');
+    setDestNameError('');
+    setEditingDest(null);
+  };
+
+  const handleEditDest = (dest: Destination) => {
+    setEditingDest(dest);
+    setDestName(dest.destination_name);
+    setDestMode(dest.mode);
+    setDestRootId(dest.root_id);
+    setDestFolderGroup(dest.folder_group);
+    setDestNameError('');
+    setShowDestForm(true);
+  };
+
+  const handleDestSubmit = async () => {
+    const itemId = editItem?.id || createdItemId;
+    if (!itemId) return;
+    if (!destName.trim()) {
+      setDestNameError(t('destinationNameRequired'));
+      return;
+    }
+    if (!editingDest && destinations.some(d => d.destination_name === destName.trim())) {
+      setDestNameError(t('destinationNameDuplicate'));
+      return;
+    }
+    setDestSubmitting(true);
+    try {
+      const data: NewDestination = {
+        root_id: destRootId,
+        folder_group: destFolderGroup,
+        destination_name: destName.trim(),
+        mode: destMode,
+      };
+      if (editingDest) {
+        await api.updateDestination(itemId, editingDest.id, data);
+      } else {
+        await api.createDestination(itemId, data);
+      }
+      const updated = await api.listDestinations(itemId);
+      setDestinations(updated);
+      setShowDestForm(false);
+      resetDestForm();
+      onToast({ message: t('settingsSaved'), type: 'success' });
+    } catch (e) {
+      onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+    } finally {
+      setDestSubmitting(false);
+    }
+  };
+
+  const handleDestDelete = async () => {
+    const itemId = editItem?.id || createdItemId;
+    if (!itemId || !destDeleteTarget) return;
+    setDestSubmitting(true);
+    try {
+      await api.deleteDestination(itemId, destDeleteTarget.id);
+      const updated = await api.listDestinations(itemId);
+      setDestinations(updated);
+      setDestDeleteTarget(null);
+      onToast({ message: t('settingsSaved'), type: 'success' });
+    } catch (e) {
+      onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+    } finally {
+      setDestSubmitting(false);
+    }
+  };
+
   const repoOptions = repositories || [];
   const selectedRepoObj = repoOptions.find(r => r.id === selectedRepoId) || null;
 
@@ -477,7 +596,13 @@ const patch = buildPatch();
                     label={t('branch')}
                     placeholder={defaultBranch || 'main'}
                     helperText={
-                      branchError ? t('branchListUnavailable') :
+                      branchError ? (
+                        branchErrorCategory === 'auth' ? t('branchErrorAuth') :
+                        branchErrorCategory === 'not_found' ? t('branchErrorNotFound') :
+                        branchErrorCategory === 'rate_limit' ? t('branchErrorRateLimit') :
+                        branchErrorCategory === 'network' ? t('branchErrorNetwork') :
+                        t('branchErrorUnknown')
+                      ) :
                       truncated ? t('branchListTruncated') : undefined
                     }
                   />
@@ -682,7 +807,7 @@ const patch = buildPatch();
           </Box>
 
           <Box sx={{ mb: 2 }}>
-            <FormField label={t('syncFrequency')} helpText={t('syncFrequencyCronHint')}>
+            <FormField label={t('syncFrequency')} helpText={t('syncFrequencyHint')}>
               <FormControl fullWidth>
                 <Select
                   value={syncFrequencyMode}
@@ -694,18 +819,23 @@ const patch = buildPatch();
                   {FREQUENCY_PRESETS.map(p => (
                     <MenuItem key={p.value} value={p.value}>{t(p.labelKey)}</MenuItem>
                   ))}
-                  <MenuItem value={CUSTOM_CRON_VALUE}>{t('frequencyCustom')}</MenuItem>
+                  <MenuItem value={CUSTOM_FREQUENCY_VALUE}>{t('frequencyCustom')}</MenuItem>
                 </Select>
               </FormControl>
-              {syncFrequencyMode === CUSTOM_CRON_VALUE && (
+              {syncFrequencyMode === CUSTOM_FREQUENCY_VALUE && (
                 <TextField
                   fullWidth
                   sx={{ mt: 1 }}
-                  placeholder="0 * * * *"
+                  placeholder="hourly, daily, weekly, 1d, 12h, 30m"
                   value={customCron}
+                  error={customCronError}
                   onChange={e => {
-                    setCustomCron(e.target.value);
+                    const val = e.target.value;
+                    setCustomCron(val);
+                    const validPattern = /^(hourly|daily(?::\d{1,2}:\d{2})?|weekly(?::\d:\d{1,2}:\d{2})?|([1-9]\d*[dhm])+)$/i;
+                    setCustomCronError(val.trim() !== '' && !validPattern.test(val.trim()));
                   }}
+                  helperText={customCronError ? t('syncFrequencyError') : t('syncFrequencyHint')}
                 />
               )}
             </FormField>
@@ -721,6 +851,226 @@ const patch = buildPatch();
                 </Select>
               </FormControl>
             </FormField>
+          </Box>
+
+          <Box sx={{ mt: 2 }}>
+            <Box
+              sx={{ display: 'flex', alignItems: 'center', cursor: 'pointer', userSelect: 'none' }}
+              onClick={() => setShowDestSection(!showDestSection)}
+              role="button"
+              tabIndex={0}
+              aria-expanded={showDestSection}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setShowDestSection(!showDestSection); } }}
+            >
+              <Typography variant="subtitle2" sx={{ flex: 1 }}>
+                {t('destinationAdditional')}
+              </Typography>
+              <IconButton size="small" disabled={!isEdit && !createdItemId} aria-label={showDestSection ? t('collapse') : t('expand')}>
+                <ExpandMoreOutlined
+                  sx={{
+                    transform: showDestSection ? 'rotate(180deg)' : 'rotate(0deg)',
+                    transition: 'transform 0.2s',
+                  }}
+                />
+              </IconButton>
+            </Box>
+            <Collapse in={showDestSection}>
+              <Box sx={{ pt: 1 }}>
+                {!isEdit && !createdItemId ? (
+                  <Typography color="text.secondary" variant="body2">
+                    {t('destinationSaveFirst')}
+                  </Typography>
+                ) : destLoading ? (
+                  <CircularProgress size={24} />
+                ) : destError ? (
+                  <Alert
+                    severity="error"
+                    action={
+                      <Button
+                        color="inherit"
+                        size="small"
+                        onClick={() => {
+                          const itemId = editItem?.id || createdItemId;
+                          if (!itemId) return;
+                          setDestError(null);
+                          setDestLoading(true);
+                          api.listDestinations(itemId)
+                            .then(setDestinations)
+                            .catch(() => setDestError(t('destinationFetchError')))
+                            .finally(() => setDestLoading(false));
+                        }}
+                      >
+                        {t('retry')}
+                      </Button>
+                    }
+                  >
+                    {destError}
+                  </Alert>
+                ) : (
+                  <>
+                    {destinations.length === 0 ? (
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                        <Typography color="text.secondary" variant="body2">
+                          {t('destinationEmpty')}
+                        </Typography>
+                        <Button
+                          size="small"
+                          startIcon={<AddOutlined />}
+                          onClick={() => {
+                            setEditingDest(null);
+                            resetDestForm();
+                            setShowDestForm(true);
+                          }}
+                        >
+                          {t('destinationAdd')}
+                        </Button>
+                      </Box>
+                    ) : (
+                      <>
+                        {destinations.map(dest => {
+                          const dock = docks.find(d => d.id === dest.root_id);
+                          return (
+                            <Box
+                              key={dest.id}
+                              sx={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                py: 0.5,
+                                px: 1,
+                                borderRadius: 1,
+                                '&:hover': { bgcolor: 'action.hover' },
+                              }}
+                            >
+                              <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                                <Typography variant="body2">
+                                  {dest.destination_name}
+                                </Typography>
+                                <Chip label={dest.mode} size="small" />
+                                {dock && (
+                                  <Typography variant="caption" color="text.secondary">
+                                    {dock.name}
+                                  </Typography>
+                                )}
+                              </Box>
+                              <Box>
+                                <IconButton
+                                  size="small"
+                                  onClick={() => handleEditDest(dest)}
+                                  disabled={destSubmitting}
+                                >
+                                  <EditOutlined />
+                                </IconButton>
+                                <IconButton
+                                  size="small"
+                                  onClick={() => setDestDeleteTarget(dest)}
+                                  disabled={destSubmitting}
+                                >
+                                  <DeleteOutlined />
+                                </IconButton>
+                              </Box>
+                            </Box>
+                          );
+                        })}
+                        <Button
+                          size="small"
+                          startIcon={<AddOutlined />}
+                          onClick={() => {
+                            setEditingDest(null);
+                            resetDestForm();
+                            setShowDestForm(true);
+                          }}
+                          sx={{ mt: 1 }}
+                        >
+                          {t('destinationAdd')}
+                        </Button>
+                      </>
+                    )}
+                    {showDestForm && (
+                      <Box
+                        sx={{
+                          border: 1,
+                          borderColor: 'divider',
+                          borderRadius: 1,
+                          p: 2,
+                          mt: 1,
+                          bgcolor: 'custom.surface2',
+                        }}
+                      >
+                        <TextField
+                          label={t('destinationName')}
+                          value={destName}
+                          onChange={e => {
+                            setDestName(e.target.value);
+                            setDestNameError('');
+                          }}
+                          error={!!destNameError}
+                          helperText={destNameError}
+                          fullWidth
+                          sx={{ mb: 2 }}
+                        />
+                        <FormControl fullWidth sx={{ mb: 2 }}>
+                          <InputLabel>{t('destinationMode')}</InputLabel>
+                          <Select
+                            value={destMode}
+                            onChange={e => setDestMode(e.target.value)}
+                            label={t('destinationMode')}
+                          >
+                            <MenuItem value="symlink">{t('destinationModeSymlink')}</MenuItem>
+                            <MenuItem value="copy">{t('destinationModeCopy')}</MenuItem>
+                          </Select>
+                        </FormControl>
+                        <FormControl fullWidth sx={{ mb: 2 }}>
+                          <InputLabel>{t('destinationSelectDock')}</InputLabel>
+                          <Select
+                            value={destRootId}
+                            onChange={e => setDestRootId(e.target.value)}
+                            displayEmpty
+                            label={t('destinationSelectDock')}
+                          >
+                            <MenuItem value="" disabled>
+                              {t('destinationSelectDock')}
+                            </MenuItem>
+                            {docks.map(d => (
+                              <MenuItem key={d.id} value={d.id}>
+                                {d.name}
+                              </MenuItem>
+                            ))}
+                          </Select>
+                        </FormControl>
+                        <TextField
+                          label={t('destinationFolderGroup')}
+                          value={destFolderGroup}
+                          onChange={e => setDestFolderGroup(e.target.value)}
+                          fullWidth
+                          sx={{ mb: 2 }}
+                        />
+                        <Box sx={{ display: 'flex', gap: 1 }}>
+                          <Button
+                            variant="contained"
+                            size="small"
+                            onClick={handleDestSubmit}
+                            disabled={destSubmitting}
+                          >
+                            {editingDest ? t('save') : t('destinationAdd')}
+                          </Button>
+                          <Button
+                            size="small"
+                            onClick={() => {
+                              setShowDestForm(false);
+                              resetDestForm();
+                            }}
+                            disabled={destSubmitting}
+                          >
+                            {t('cancel')}
+                          </Button>
+                        </Box>
+                      </Box>
+                    )}
+                  </>
+                )}
+              </Box>
+            </Collapse>
           </Box>
         </DialogContent>
         <DialogActions>
@@ -804,6 +1154,21 @@ const patch = buildPatch();
         <DialogActions>
           <Button onClick={handlePreviewCancel}>{t('cancel')}</Button>
           <Button variant="contained" onClick={handlePreviewConfirm} disabled={submitting}>{t('configPreviewConfirm')}</Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={!!destDeleteTarget} onClose={() => setDestDeleteTarget(null)} maxWidth="sm" fullWidth>
+        <DialogTitle>{t('destinationDeleteConfirm')}</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            {t('destinationDeleteConfirmMessage')}
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDestDeleteTarget(null)}>{t('cancel')}</Button>
+          <Button variant="contained" color="error" onClick={handleDestDelete} disabled={destSubmitting}>
+            {t('delete')}
+          </Button>
         </DialogActions>
       </Dialog>
     </>

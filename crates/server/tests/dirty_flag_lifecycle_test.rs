@@ -10,7 +10,8 @@ use std::sync::Arc;
 use tower::ServiceExt;
 
 async fn setup_item_with_mirror(state: &Arc<AppState>, mirror: bool) -> (String, String) {
-    let dock_root = tempfile::tempdir().unwrap().keep();
+    let dock_root_tmp = tempfile::tempdir().expect("failed to create temp dir for test");
+    let dock_root = dock_root_tmp.path().to_path_buf();
     let dock_root_str = dock_root.to_str().unwrap();
 
     let dock = state
@@ -149,7 +150,7 @@ async fn wait_for_phase0(
     rx: &mut tokio::sync::broadcast::Receiver<repoharbor_core::task_manager::TaskEvent>,
     task_id: &str,
 ) {
-    let deadline = tokio::time::Instant::now() + tokio::time::Duration::from_secs(15);
+    let deadline = tokio::time::Instant::now() + tokio::time::Duration::from_secs(5);
     loop {
         match tokio::time::timeout_at(deadline, rx.recv()).await {
             Ok(Ok(event)) => {

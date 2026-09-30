@@ -2,13 +2,13 @@
 ; RepoHarbor Inno Setup Installer Script
 ;
 ; Usage:
-;   iscc /DVersion="0.6.2" scripts\installer\repoharbor.iss
+;   iscc /DVersion="0.7.0" scripts\installer\repoharbor.iss
 ;
 ; Output: dist/repoharbor-v{Version}-windows-x64-setup.exe
 ; ─────────────────────────────────────────────────────────────────────
 
 #ifndef Version
-  #define Version "0.6.2"
+  #define Version "0.7.0"
 #endif
 
 [Setup]
@@ -227,7 +227,11 @@ begin
 end;
 
 function InitializeUninstall(): Boolean;
+var
+  ResultCode: Integer;
 begin
+  Exec(ExpandConstant('{cmd}'), '/c taskkill /F /IM repoharbor-server.exe',
+       '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Result := True;
 end;
 

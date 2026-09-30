@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams, Link as RouterLink, useNavigate } from 'react-router-dom';
-import { Box, Typography, Button, IconButton, Chip, Dialog, DialogTitle, DialogContent, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Drawer, Tabs, Tab, CircularProgress, FormControl, InputLabel, Select, MenuItem, TextField, Divider } from '@mui/material';
+import { Box, Typography, Button, IconButton, Chip, Dialog, DialogTitle, DialogContent, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Drawer, Tabs, Tab, CircularProgress, FormControl, InputLabel, Select, MenuItem, TextField, Divider, Breadcrumbs, Link } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import AddOutlined from '@mui/icons-material/AddOutlined';
 import { useConfig } from '../context/ConfigContext';
@@ -471,6 +471,12 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
 
   return (
     <>
+      <Box sx={{ px: 2, pt: 2 }}>
+        <Breadcrumbs>
+          <Link component={RouterLink} to="/dashboard" underline="hover">{t('breadcrumbDashboard')}</Link>
+          <Typography color="text.primary">{t('navRepositories')}</Typography>
+        </Breadcrumbs>
+      </Box>
       <RepoToolbar
         docks={docks}
         selectedDock={selectedDock}

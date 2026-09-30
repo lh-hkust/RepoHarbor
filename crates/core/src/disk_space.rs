@@ -1,4 +1,4 @@
-use crate::error::SyncError;
+use crate::error::{format_bytes, SyncError};
 use crate::models::{ChangeKind, PreviewChange};
 use serde::Serialize;
 use std::path::Path;
@@ -27,8 +27,8 @@ pub fn check_disk_space(available: u64, required: u64, threshold: u64) -> Result
         Ok(())
     } else {
         Err(SyncError::DiskSpace {
-            required_space: needed,
-            available_space: available,
+            required: format_bytes(needed),
+            available: format_bytes(available),
         })
     }
 }
@@ -58,12 +58,12 @@ mod tests {
         let result = check_disk_space(3_000, 5_000, 1_000);
         assert!(result.is_err());
         if let Err(SyncError::DiskSpace {
-            required_space,
-            available_space,
+            required,
+            available,
         }) = result
         {
-            assert_eq!(required_space, 6_000);
-            assert_eq!(available_space, 3_000);
+            assert!(required.contains("KB"));
+            assert!(available.contains("KB"));
         } else {
             panic!("expected DiskSpace error");
         }
@@ -142,12 +142,12 @@ mod tests {
             "sync should fail when disk space is insufficient"
         );
         if let Err(SyncError::DiskSpace {
-            required_space,
-            available_space,
+            required,
+            available,
         }) = result
         {
-            assert_eq!(required_space, 6_000_000);
-            assert_eq!(available_space, 3_000_000);
+            assert!(required.contains("MB"));
+            assert!(available.contains("MB"));
         } else {
             panic!("expected DiskSpace error variant");
         }

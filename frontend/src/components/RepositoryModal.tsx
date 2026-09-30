@@ -19,7 +19,8 @@ export function RepositoryModal({ onClose, onToast }: { onClose: () => void; onT
     const trimmed = value.trim();
     if (!trimmed) return null;
     if (/\s/.test(trimmed)) return t('urlNoNewlines');
-    if (!/^(https?:\/\/|git@)/.test(trimmed)) return t('urlInvalidFormat');
+    if (/^git@/i.test(trimmed)) return t('urlInvalidSsh');
+    if (!/^https?:\/\//i.test(trimmed)) return t('urlInvalidFormat');
     return null;
   }
 
@@ -66,7 +67,7 @@ export function RepositoryModal({ onClose, onToast }: { onClose: () => void; onT
           <TextField
             fullWidth
             label={t('repositoryUrl')}
-            placeholder="https://github.com/owner/repo 或 https://gitlab.com/owner/repo"
+            placeholder={t('repositoryUrlPlaceholder')}
             value={url}
             onChange={e => { setUrl(e.target.value); setUrlError(null); }}
             onKeyDown={e => { if (e.key === 'Enter' && url) handleAdd(); }}

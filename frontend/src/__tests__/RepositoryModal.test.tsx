@@ -106,4 +106,87 @@ describe('RepositoryModal', () => {
       expect(onToast).toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }));
     });
   });
+
+  it('shows SSH rejection message for git@ URLs', async () => {
+    const user = userEvent.setup();
+    renderWithTheme(<RepositoryModal onClose={vi.fn()} onToast={vi.fn()} />);
+    const urlInput = screen.getByLabelText('repositoryUrl');
+    await user.type(urlInput, 'git@github.com:owner/repo.git');
+    await user.click(screen.getByRole('button', { name: 'add' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('urlInvalidSsh')).toBeInTheDocument();
+    });
+  });
+
+  it('shows format error for non-URL strings', async () => {
+    const user = userEvent.setup();
+    renderWithTheme(<RepositoryModal onClose={vi.fn()} onToast={vi.fn()} />);
+    const urlInput = screen.getByLabelText('repositoryUrl');
+    await user.type(urlInput, 'not-a-valid-url');
+    await user.click(screen.getByRole('button', { name: 'add' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('urlInvalidFormat')).toBeInTheDocument();
+    });
+  });
+
+  it('shows no-newlines error for URL containing spaces', async () => {
+    const user = userEvent.setup();
+    renderWithTheme(<RepositoryModal onClose={vi.fn()} onToast={vi.fn()} />);
+    const urlInput = screen.getByLabelText('repositoryUrl');
+    await user.type(urlInput, 'https://github.com/owner/repo with spaces');
+    await user.click(screen.getByRole('button', { name: 'add' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('urlNoNewlines')).toBeInTheDocument();
+    });
+  });
+
+  it('accepts HTTPS URL without validation error', async () => {
+    const user = userEvent.setup();
+    const { api } = await import('../api');
+    renderWithTheme(<RepositoryModal onClose={vi.fn()} onToast={vi.fn()} />);
+    const urlInput = screen.getByLabelText('repositoryUrl');
+    await user.type(urlInput, 'https://github.com/owner/repo');
+    await user.click(screen.getByRole('button', { name: 'add' }));
+
+    await waitFor(() => {
+      expect(api.createRepository).toHaveBeenCalledWith('https://github.com/owner/repo');
+    });
+  });
+
+  it('accepts HTTP URL without validation error', async () => {
+    const user = userEvent.setup();
+    const { api } = await import('../api');
+    renderWithTheme(<RepositoryModal onClose={vi.fn()} onToast={vi.fn()} />);
+    const urlInput = screen.getByLabelText('repositoryUrl');
+    await user.type(urlInput, 'http://gitlab.com/owner/repo');
+    await user.click(screen.getByRole('button', { name: 'add' }));
+
+    await waitFor(() => {
+      expect(api.createRepository).toHaveBeenCalledWith('http://gitlab.com/owner/repo');
+    });
+  });
+
+  it('accepts uppercase HTTPS scheme (case-insensitive)', async () => {
+    const user = userEvent.setup();
+    const { api } = await import('../api');
+    renderWithTheme(<RepositoryModal onClose={vi.fn()} onToast={vi.fn()} />);
+    const urlInput = screen.getByLabelText('repositoryUrl');
+    await user.type(urlInput, 'HTTPS://github.com/owner/repo');
+    await user.click(screen.getByRole('button', { name: 'add' }));
+
+    await waitFor(() => {
+      expect(api.createRepository).toHaveBeenCalledWith('HTTPS://github.com/owner/repo');
+    });
+  });
+
+  it('shows no error message when URL is empty and Add is disabled', () => {
+    renderWithTheme(<RepositoryModal onClose={vi.fn()} onToast={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'add' })).toBeDisabled();
+    expect(screen.queryByText('urlInvalidFormat')).not.toBeInTheDocument();
+    expect(screen.queryByText('urlInvalidSsh')).not.toBeInTheDocument();
+    expect(screen.queryByText('urlNoNewlines')).not.toBeInTheDocument();
+  });
 });

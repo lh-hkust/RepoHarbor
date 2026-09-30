@@ -585,6 +585,48 @@ pub async fn update_settings(
     }
 }
 
+#[derive(Serialize)]
+pub struct GitCheckResponse {
+    pub available: bool,
+    pub path: Option<String>,
+    pub version: Option<String>,
+}
+
+pub async fn git_check(
+    State(state): State<Arc<AppState>>,
+) -> Result<Json<GitCheckResponse>, ApiError> {
+    let git_path = state
+        .settings
+        .read()
+        .unwrap_or_else(|e| {
+            tracing::warn!("settings: settings RwLock poisoned, recovering");
+            e.into_inner()
+        })
+        .git_path
+        .clone();
+
+    let git_bin = git_path.as_deref().unwrap_or("git");
+    tracing::debug!(git_bin = %git_bin, "settings: checking git availability");
+
+    let output = std::process::Command::new(git_bin)
+        .arg("--version")
+        .output();
+
+    let (available, version) = match output {
+        Ok(out) if out.status.success() => {
+            let v = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            (true, Some(v))
+        }
+        _ => (false, None),
+    };
+
+    Ok(Json(GitCheckResponse {
+        available,
+        path: git_path,
+        version,
+    }))
+}
+
 pub async fn restart_server(
     State(state): State<Arc<AppState>>,
 ) -> Result<Json<serde_json::Value>, ApiError> {

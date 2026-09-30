@@ -44,6 +44,7 @@ fn test_parse_repo_url_short_path() {
 
 #[test]
 fn test_parse_repo_url_trailing_slash() {
+    // TODO: fix trailing slash parsing — this test locks in buggy behavior
     let (owner, repo) = parse_repo_url("https://github.com/owner/repo/").unwrap();
     assert_eq!(owner, "repo");
     assert_eq!(repo, "");

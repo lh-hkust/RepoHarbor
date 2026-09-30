@@ -57,7 +57,6 @@ fn can_create_symlinks() -> bool {
 #[test]
 fn test_symlink_mode_creates_symlink_in_destination() {
     if !can_create_symlinks() {
-        eprintln!("skipping symlink test: symlinks not supported on this platform");
         return;
     }
 
@@ -207,7 +206,6 @@ fn test_multiple_destinations_mixed_modes() {
 #[test]
 fn test_symlink_overwrites_existing_symlink() {
     if !can_create_symlinks() {
-        eprintln!("skipping symlink test: symlinks not supported on this platform");
         return;
     }
 

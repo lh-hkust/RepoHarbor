@@ -6,7 +6,7 @@ import {
   BarChart, Bar, ResponsiveContainer,
 } from 'recharts';
 import { Box, Card, CardContent, Typography, Button, Chip, LinearProgress, CircularProgress, Tabs, Tab, Select, MenuItem, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Alert, Tooltip as MuiTooltip, Breadcrumbs } from '@mui/material';
-import { EmptyState } from './shared';
+import { EmptyState, StatusDot } from './shared';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import CameraAltIcon from '@mui/icons-material/CameraAlt';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
@@ -864,7 +864,7 @@ function TrendTab({
         <Box sx={{ display: 'flex', gap: 2, mt: 1, flexWrap: 'wrap' }}>
           {sizeSeries.map(s => (
             <Box key={s.key} sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-              <Box component="span" sx={{ width: 12, height: 12, borderRadius: '50%', display: 'inline-block', bgcolor: s.color }} />
+              <StatusDot size="large" color={s.color} />
               <Typography variant="caption">{s.label}</Typography>
             </Box>
           ))}
@@ -928,7 +928,7 @@ function TrendTab({
         <Box sx={{ display: 'flex', gap: 2, mt: 1, flexWrap: 'wrap' }}>
           {countSeries.map(s => (
             <Box key={s.key} sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-              <Box component="span" sx={{ width: 12, height: 12, borderRadius: '50%', display: 'inline-block', bgcolor: s.color }} />
+              <StatusDot size="large" color={s.color} />
               <Typography variant="caption">{s.label}</Typography>
             </Box>
           ))}

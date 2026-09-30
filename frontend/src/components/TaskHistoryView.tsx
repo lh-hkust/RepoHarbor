@@ -1,9 +1,11 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useSearchParams, useNavigate, Link as RouterLink } from 'react-router-dom';
-import { Box, Typography, Select, MenuItem, TextField, Button, Alert, CircularProgress, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, FormControl, InputLabel } from '@mui/material';
+import { Box, Typography, Select, MenuItem, TextField, Button, Alert, CircularProgress, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, FormControl, InputLabel, Breadcrumbs, Link } from '@mui/material';
 import DownloadIcon from '@mui/icons-material/Download';
 import HistoryOutlined from '@mui/icons-material/HistoryOutlined';
 import { EmptyState } from './shared';
+import { PageHeader } from './shared/PageHeader';
+import { PageContainer } from './shared/PageContainer';
 import { api } from '../api';
 import { useConfig } from '../context/ConfigContext';
 import type { SyncTask } from '../domain';
@@ -78,7 +80,7 @@ function exportToCsv(tasks: SyncTask[], filename: string) {
 }
 
 export function TaskHistoryView() {
-  const { t } = useConfig();
+  const { t, docks } = useConfig();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const taskId = searchParams.get('task_id');
@@ -135,19 +137,25 @@ export function TaskHistoryView() {
   const currentPage = Math.floor(offset / limit) + 1;
 
   return (
-    <Box>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
-        <Typography variant="h1">{t('taskHistory')}</Typography>
-        <Button
-          variant="outlined"
-          size="small"
-          startIcon={<DownloadIcon />}
-          disabled={tasks.length === 0}
-          onClick={() => exportToCsv(tasks, `sync-tasks-${getExportTimestamp()}.csv`)}
-        >
-          {t('taskExportCsv')}
-        </Button>
-      </Box>
+    <PageContainer>
+      <Breadcrumbs sx={{ mb: 2 }}>
+        <Link component={RouterLink} to="/dashboard" underline="hover">{t('breadcrumbDashboard')}</Link>
+        <Typography color="text.primary">{t('navTaskHistory')}</Typography>
+      </Breadcrumbs>
+      <PageHeader
+        title={t('taskHistory')}
+        actions={
+          <Button
+            variant="outlined"
+            size="small"
+            startIcon={<DownloadIcon />}
+            disabled={tasks.length === 0}
+            onClick={() => exportToCsv(tasks, `sync-tasks-${getExportTimestamp()}.csv`)}
+          >
+            {t('taskExportCsv')}
+          </Button>
+        }
+      />
 
       <Box sx={{ display: 'flex', gap: 1, mb: 2, alignItems: 'flex-end', flexWrap: 'wrap' }}>
         <FormControl size="small" sx={{ minWidth: 120 }}>
@@ -198,6 +206,7 @@ export function TaskHistoryView() {
               <TableRow>
                 <SortableHeader label={t('status')} field="status" currentSort={sortBy} sortDir={sortDir} onSort={handleSort} />
                 <SortableHeader label={t('repoName')} field="repo_name" currentSort={sortBy} sortDir={sortDir} onSort={handleSort} />
+                <TableCell>{t('dockColumn')}</TableCell>
                 <SortableHeader label={t('source')} field="source" currentSort={sortBy} sortDir={sortDir} onSort={handleSort} />
                 <TableCell>{t('fileChanges')}</TableCell>
                 <TableCell>{t('error')}</TableCell>
@@ -210,6 +219,7 @@ export function TaskHistoryView() {
                 <TableRow key={task.id} sx={taskId === task.id ? { bgcolor: 'action.selected' } : {}}>
                   <TableCell><StatusCell status={task.status} /></TableCell>
                   <TableCell>{task.repo_name ? <RouterLink to={`/repositories?search=${encodeURIComponent(task.repo_name)}`} style={{ color: 'inherit', textDecoration: 'none' }}>{task.repo_name}</RouterLink> : '—'}</TableCell>
+                  <TableCell>{(() => { const dockName = task.dock_id ? docks.find(d => d.id === task.dock_id)?.name : null; return dockName ? <Link component={RouterLink} to={`/docks/${task.dock_id}`} underline="hover">{dockName}</Link> : '—'; })()}</TableCell>
                   <TableCell>{task.source || t('manual')}</TableCell>
                   <TableCell><FileChangesCell added={task.files_added} modified={task.files_modified} deleted={task.files_deleted} /></TableCell>
                   <TableCell><ErrorCell message={task.error_message} category={task.error_category} /></TableCell>
@@ -235,6 +245,6 @@ export function TaskHistoryView() {
           </Button>
         </Box>
       )}
-    </Box>
+    </PageContainer>
   );
 }

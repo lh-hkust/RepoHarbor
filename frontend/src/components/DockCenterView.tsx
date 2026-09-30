@@ -10,7 +10,7 @@ import SyncOutlined from '@mui/icons-material/SyncOutlined';
 import EditOutlined from '@mui/icons-material/EditOutlined';
 import { useConfig } from '../context/ConfigContext';
 import { useNotifications } from '../context/NotificationContext';
-import { api } from '../api';
+import { api, ApiRequestError } from '../api';
 import { logger } from '../utils/logger';
 import { PageHeader, EmptyState } from './shared';
 import { PageContainer } from './shared/PageContainer';
@@ -24,6 +24,7 @@ import { BatchDeleteConfirmModal } from './BatchDeleteConfirmModal';
 import { BatchEditPropertiesModal } from './BatchEditPropertiesModal';
 import { BatchProgressDialog, type BatchFailedItem } from './BatchProgressDialog';
 import { DockFormModal } from './DockFormModal';
+import { RepositoryModal } from './RepositoryModal';
 import { SIZE_RANGES, formatSize } from '../utils/format';
 import { formatRelativeTime } from '../utils/relativeTime';
 import type { SyncItem, TaskEvent, RepositoryListItem, ItemPatch, SyncException, DockStorageStats } from '../domain';
@@ -65,6 +66,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
   const [batchDeleteRepos, setBatchDeleteRepos] = useState<RepositoryListItem[]>([]);
   const [showBatchEdit, setShowBatchEdit] = useState(false);
   const [editDockOpen, setEditDockOpen] = useState(false);
+  const [showRepoModal, setShowRepoModal] = useState(false);
 
   // Fix 2: expandedRepoId for repo row expand/collapse (tracking only, RepoRow manages internal state)
   const [, setExpandedRepoId] = useState<string | null>(null);
@@ -592,7 +594,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       setSyncPhases(prev => { const m = new Map(prev); m.delete(item.id); return m; });
-      if (msg.includes('already running') || msg.includes('sync in progress')) {
+      if (e instanceof ApiRequestError && e.errorCategory === 'conflict') {
         onToast({ message: t('syncInProgress'), type: 'error' });
       } else {
         onToast({ message: `${t('syncFailed')}: ${msg}`, type: 'error' });
@@ -1037,6 +1039,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
               onSelectAllRepos={handleSelectAllRepos}
               sizeRangeFilter={sizeRangeFilter}
               onSizeRangeChange={setSizeRangeFilter}
+              onAddRepo={() => setShowRepoModal(true)}
             />
           </>
         )}
@@ -1285,6 +1288,9 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
             <Button variant="contained" disabled={!batchMoveTargetDockId} onClick={() => setConfirmBatchMoveOpen(true)}>{t('move')}</Button>
           </DialogActions>
         </Dialog>
+      )}
+      {showRepoModal && (
+        <RepositoryModal onClose={() => setShowRepoModal(false)} onToast={onToast} />
       )}
       <DockFormModal
         open={editDockOpen}
