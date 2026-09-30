@@ -39,10 +39,15 @@ pub async fn prepare_source(
             .map_err(|e| {
                 tracing::warn!(
                     error = %e,
+                    item_id = %params.item.id,
                     path = %item_cache_dir.display(),
                     "sync: failed to clean up cache dir"
                 );
-                SyncError::Other(anyhow::anyhow!("cache dir cleanup: {}", e))
+                SyncError::Other(anyhow::anyhow!(
+                    "cache dir cleanup failed for item {}: {}",
+                    params.item.id,
+                    e
+                ))
             })?;
     }
     tokio::fs::create_dir_all(&item_cache_dir)
@@ -50,6 +55,7 @@ pub async fn prepare_source(
         .map_err(|e| {
             tracing::warn!(
                 error = %e,
+                item_id = %params.item.id,
                 path = %item_cache_dir.display(),
                 "sync: failed to create cache dir"
             );

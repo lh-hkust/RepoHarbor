@@ -13,11 +13,8 @@ pub enum SyncError {
     GitError(String),
     #[error("API rate limit exceeded{}", reset_at.as_ref().map(|t| format!(", resets at {}", t.to_rfc3339())).unwrap_or_default())]
     ApiRateLimit { reset_at: Option<DateTime<Utc>> },
-    #[error("disk space insufficient: required {required_space} bytes, available {available_space} bytes")]
-    DiskSpace {
-        required_space: u64,
-        available_space: u64,
-    },
+    #[error("disk space insufficient: {required} required, {available} available")]
+    DiskSpace { required: String, available: String },
     #[error("sync timeout after {minutes} minutes")]
     Timeout { minutes: u64 },
     #[error(transparent)]
@@ -80,8 +77,8 @@ const CLASSIFY_RULES: &[ClassifyRule] = &[
         ],
         excludes: &[],
         category: SyncError::DiskSpace {
-            required_space: 0,
-            available_space: 0,
+            required: String::new(),
+            available: String::new(),
         },
     },
 ];
@@ -131,16 +128,34 @@ impl SyncError {
                 reset_at: *reset_at,
             },
             Self::DiskSpace {
-                required_space,
-                available_space,
+                required,
+                available,
             } => Self::DiskSpace {
-                required_space: *required_space,
-                available_space: *available_space,
+                required: required.clone(),
+                available: available.clone(),
             },
             Self::GitError(_) => Self::GitError(msg.to_string()),
             Self::Timeout { minutes } => Self::Timeout { minutes: *minutes },
             Self::Other(_) => Self::Other(anyhow::anyhow!("{}", msg)),
         }
+    }
+}
+
+pub fn format_bytes(bytes: u64) -> String {
+    const UNITS: &[&str] = &["B", "KB", "MB", "GB", "TB"];
+    if bytes == 0 {
+        return "0 B".to_string();
+    }
+    let mut size = bytes as f64;
+    let mut unit_idx = 0;
+    while size >= 1024.0 && unit_idx < UNITS.len() - 1 {
+        size /= 1024.0;
+        unit_idx += 1;
+    }
+    if size.fract() == 0.0 {
+        format!("{:.0} {}", size, UNITS[unit_idx])
+    } else {
+        format!("{:.2} {}", size, UNITS[unit_idx])
     }
 }
 
@@ -204,8 +219,8 @@ mod tests {
     #[test]
     fn test_disk_space_category() {
         let err = SyncError::DiskSpace {
-            required_space: 1000,
-            available_space: 500,
+            required: "1.00 KB".to_string(),
+            available: "500 B".to_string(),
         };
         assert_eq!(err.category(), "disk_space");
     }
@@ -219,12 +234,32 @@ mod tests {
     #[test]
     fn test_disk_space_display() {
         let err = SyncError::DiskSpace {
-            required_space: 1000,
-            available_space: 500,
+            required: "1.00 KB".to_string(),
+            available: "500 B".to_string(),
         };
         let msg = err.to_string();
-        assert!(msg.contains("1000"));
-        assert!(msg.contains("500"));
+        assert!(msg.contains("1.00 KB"));
+        assert!(msg.contains("500 B"));
+    }
+
+    #[test]
+    fn test_format_bytes_zero() {
+        assert_eq!(format_bytes(0), "0 B");
+    }
+
+    #[test]
+    fn test_format_bytes_bytes() {
+        assert_eq!(format_bytes(500), "500 B");
+    }
+
+    #[test]
+    fn test_format_bytes_mb() {
+        assert_eq!(format_bytes(1048576), "1 MB");
+    }
+
+    #[test]
+    fn test_format_bytes_gb() {
+        assert_eq!(format_bytes(1073741824), "1 GB");
     }
 
     #[test]
