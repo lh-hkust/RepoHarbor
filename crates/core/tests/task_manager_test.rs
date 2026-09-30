@@ -1,6 +1,7 @@
 mod common;
 use common::{commit_file, create_test_git_repo, setup_test_db};
 use repoharbor_core::error::DbError;
+use repoharbor_core::git::{CliGitBackend, GitBackend};
 use repoharbor_core::load_monitor::{LoadMonitor, NoopLoadMonitor};
 use repoharbor_core::models::{ChecksumMismatch, Settings};
 use repoharbor_core::task_manager::{
@@ -104,6 +105,7 @@ async fn setup_manager(max_concurrent: usize) -> InMemoryTaskManager {
     let dock_migration_locks = Arc::new(std::sync::Mutex::new(HashSet::new()));
     let last_activity_at = Arc::new(AtomicU64::new(0));
     let load_monitor: Arc<dyn LoadMonitor> = Arc::new(NoopLoadMonitor);
+    let git_backend: Arc<dyn GitBackend> = Arc::new(CliGitBackend::new(None));
     InMemoryTaskManager::new(
         Arc::clone(&db.sync_item_repo),
         Arc::clone(&db.sync_task_repo),
@@ -121,6 +123,7 @@ async fn setup_manager(max_concurrent: usize) -> InMemoryTaskManager {
         Arc::clone(&db.platform_token_repo),
         load_monitor,
         last_activity_at,
+        git_backend,
     )
 }
 
@@ -260,6 +263,7 @@ async fn test_storage_size_updated_after_sync_success() {
     let dock_migration_locks = Arc::new(std::sync::Mutex::new(HashSet::new()));
     let last_activity_at = Arc::new(AtomicU64::new(0));
     let load_monitor: Arc<dyn LoadMonitor> = Arc::new(NoopLoadMonitor);
+    let git_backend: Arc<dyn GitBackend> = Arc::new(CliGitBackend::new(None));
     let manager = InMemoryTaskManager::new(
         Arc::clone(&db.sync_item_repo),
         Arc::clone(&db.sync_task_repo),
@@ -277,6 +281,7 @@ async fn test_storage_size_updated_after_sync_success() {
         Arc::clone(&db.platform_token_repo),
         load_monitor,
         last_activity_at,
+        git_backend,
     );
 
     // Submit sync task

@@ -135,6 +135,8 @@ mod tests {
         let platform_registry = Arc::new(registry);
         let last_activity_at = Arc::new(AtomicU64::new(0));
         let load_monitor: Arc<dyn LoadMonitor> = Arc::new(NoopLoadMonitor);
+        let git_backend: Arc<dyn repoharbor_core::git::GitBackend> =
+            Arc::new(repoharbor_core::git::CliGitBackend::new(None));
         let task_manager: Arc<dyn TaskManager> = Arc::new(InMemoryTaskManager::new(
             sync_item_repo.clone(),
             sync_task_repo.clone(),
@@ -149,6 +151,7 @@ mod tests {
             platform_token_repo.clone(),
             load_monitor,
             last_activity_at.clone(),
+            git_backend,
         ));
 
         let state = AppState {
