@@ -3,6 +3,7 @@ use repoharbor_core::db::repository::{
     ConfigRepo, DestinationRepo, DockRepo, GitRepoRepo, PlatformTokenRepo, SettingsRepo,
     StorageSnapshotRepo, StorageStatsCacheRepo, SyncItemRepo, SyncTaskRepo,
 };
+use repoharbor_core::git::{CliGitBackend, GitBackend};
 use repoharbor_core::load_monitor::{LoadMonitor, SysinfoLoadMonitor};
 use repoharbor_core::models::{CachedPreview, Settings};
 use repoharbor_core::paths;
@@ -229,6 +230,14 @@ fn build_app_state(
         max_concurrent_release_syncs: max_concurrent_release,
         ..Default::default()
     };
+    let git_path = {
+        let settings = settings_arc.read().unwrap_or_else(|e| {
+            tracing::warn!("state: settings RwLock poisoned, recovering");
+            e.into_inner()
+        });
+        settings.git_path.clone()
+    };
+    let git_backend: Arc<dyn GitBackend> = Arc::new(CliGitBackend::new(git_path.as_deref()));
     let task_manager: Arc<dyn TaskManager> = Arc::new(InMemoryTaskManager::new(
         sync_item_repo.clone(),
         sync_task_repo.clone(),
@@ -243,6 +252,7 @@ fn build_app_state(
         platform_token_repo.clone(),
         load_monitor,
         last_activity_at.clone(),
+        git_backend,
     ));
 
     Ok(AppState {

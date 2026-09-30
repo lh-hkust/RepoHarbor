@@ -1,33 +1,25 @@
 use crate::error::SyncError;
 use std::path::Path;
+use std::sync::Arc;
 use tokio::process::Command;
 
 pub use crate::utils::redact_credentials;
 
-pub struct GitCommand {
-    git_path: String,
+#[derive(Debug, Clone)]
+pub struct ProgressEvent {
+    pub task_id: String,
+    pub item_id: String,
+    pub phase: String,
+    pub percent: u8,
+    pub current: u64,
+    pub total: u64,
 }
 
-impl GitCommand {
-    pub fn new(git_path: Option<&str>) -> Self {
-        Self {
-            git_path: git_path.unwrap_or("git").to_string(),
-        }
-    }
+pub type ProgressCallback = Arc<dyn Fn(ProgressEvent) + Send + Sync>;
 
-    fn base_command(&self, dir: Option<&Path>) -> Command {
-        let mut cmd = Command::new(&self.git_path);
-        cmd.env("GIT_TERMINAL_PROMPT", "0");
-        cmd.kill_on_drop(true);
-        #[cfg(windows)]
-        cmd.creation_flags(0x08000000);
-        if let Some(d) = dir {
-            cmd.current_dir(d);
-        }
-        cmd
-    }
-
-    pub async fn clone_shallow(
+#[async_trait::async_trait]
+pub trait GitBackend: Send + Sync {
+    async fn clone_shallow(
         &self,
         url: &str,
         branch: &str,
@@ -35,6 +27,127 @@ impl GitCommand {
         proxy: Option<&str>,
         token: Option<&str>,
         platform: &str,
+    ) -> Result<String, SyncError>;
+
+    #[allow(clippy::too_many_arguments)]
+    async fn clone_shallow_with_progress(
+        &self,
+        url: &str,
+        branch: &str,
+        dest: &Path,
+        proxy: Option<&str>,
+        token: Option<&str>,
+        platform: &str,
+        progress: Option<ProgressCallback>,
+    ) -> Result<String, SyncError>;
+
+    async fn sparse_checkout_set(&self, repo_dir: &Path, path: &str) -> Result<(), SyncError>;
+
+    async fn sparse_checkout_disable(&self, repo_dir: &Path) -> Result<(), SyncError>;
+
+    async fn rev_parse_head(&self, repo_dir: &Path) -> Result<String, SyncError>;
+
+    fn log_commit_date(&self, repo_path: &Path) -> Result<String, SyncError>;
+}
+
+pub struct CliGitBackend {
+    git_path: String,
+}
+
+impl CliGitBackend {
+    pub fn new(git_path: Option<&str>) -> Self {
+        Self {
+            git_path: git_path.unwrap_or("git").to_string(),
+        }
+    }
+
+    fn base_command(&self, dir: Option<&Path>) -> Command {
+        #[cfg(windows)]
+        let mut cmd = Command::new(&self.git_path);
+        #[cfg(not(windows))]
+        let mut cmd = {
+            let mut c = Command::new("nice");
+            c.args(["-n", "10", self.git_path.as_str()]);
+            c
+        };
+
+        cmd.env("GIT_TERMINAL_PROMPT", "0");
+        cmd.kill_on_drop(true);
+        set_low_priority(&mut cmd);
+        if let Some(d) = dir {
+            cmd.current_dir(d);
+        }
+        cmd
+    }
+}
+
+fn set_low_priority(cmd: &mut Command) {
+    #[cfg(windows)]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x00004000;
+        cmd.creation_flags(CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS);
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = cmd;
+    }
+}
+
+fn progress_regex() -> &'static regex::Regex {
+    static RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    RE.get_or_init(|| {
+        regex::Regex::new(
+            r"(Counting objects|Receiving objects|Resolving deltas):\s+(\d+)%\s*\((\d+)/(\d+)\)",
+        )
+        .unwrap()
+    })
+}
+
+fn parse_progress_line(line: &str) -> Option<ProgressEvent> {
+    let re = progress_regex();
+    let caps = re.captures(line)?;
+    let phase = match &caps[1] {
+        "Counting objects" => "counting",
+        "Receiving objects" => "receiving",
+        "Resolving deltas" => "resolving",
+        _ => return None,
+    };
+    Some(ProgressEvent {
+        task_id: String::new(),
+        item_id: String::new(),
+        phase: phase.to_string(),
+        percent: caps[2].parse().unwrap_or(0),
+        current: caps[3].parse().unwrap_or(0),
+        total: caps[4].parse().unwrap_or(0),
+    })
+}
+
+#[async_trait::async_trait]
+impl GitBackend for CliGitBackend {
+    async fn clone_shallow(
+        &self,
+        url: &str,
+        branch: &str,
+        dest: &Path,
+        proxy: Option<&str>,
+        token: Option<&str>,
+        platform: &str,
+    ) -> Result<String, SyncError> {
+        self.clone_shallow_with_progress(url, branch, dest, proxy, token, platform, None)
+            .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn clone_shallow_with_progress(
+        &self,
+        url: &str,
+        branch: &str,
+        dest: &Path,
+        proxy: Option<&str>,
+        token: Option<&str>,
+        platform: &str,
+        progress: Option<ProgressCallback>,
     ) -> Result<String, SyncError> {
         let final_url = match token {
             Some(t) => inject_token(url, t, platform),
@@ -55,7 +168,10 @@ impl GitCommand {
         if let Some(p) = proxy {
             cmd.arg("-c").arg(format!("http.proxy={}", p));
         }
-        let output = cmd.output().await.map_err(|e| {
+        cmd.stderr(std::process::Stdio::piped());
+        cmd.stdout(std::process::Stdio::null());
+
+        let mut child = cmd.spawn().map_err(|e| {
             tracing::warn!(
                 error = %e,
                 url = %redact_credentials(&final_url),
@@ -65,17 +181,64 @@ impl GitCommand {
             );
             SyncError::Other(anyhow::anyhow!("git failed: {}", e))
         })?;
-        if !output.status.success() {
-            let stderr = crate::utils::redact_credentials(&String::from_utf8_lossy(&output.stderr));
+
+        let stderr = child
+            .stderr
+            .take()
+            .ok_or_else(|| SyncError::Other(anyhow::anyhow!("git: failed to capture stderr")))?;
+        use tokio::io::AsyncBufReadExt;
+        let mut reader = tokio::io::BufReader::new(stderr);
+        let mut buf = String::new();
+        let mut non_progress_lines = Vec::new();
+        let mut last_progress_time = std::time::Instant::now() - std::time::Duration::from_secs(2);
+
+        loop {
+            buf.clear();
+            match reader.read_line(&mut buf).await {
+                Ok(0) => break,
+                Ok(_) => {
+                    let line = buf.trim_end();
+                    if line.is_empty() {
+                        continue;
+                    }
+                    if let Some(pe) = parse_progress_line(line) {
+                        if last_progress_time.elapsed() >= std::time::Duration::from_secs(1) {
+                            if let Some(cb) = &progress {
+                                cb(pe);
+                            }
+                            last_progress_time = std::time::Instant::now();
+                        }
+                    } else {
+                        non_progress_lines.push(line.to_string());
+                    }
+                }
+                Err(_) => break,
+            }
+        }
+
+        let status = child.wait().await.map_err(|e| {
+            tracing::warn!(
+                error = %e,
+                url = %redact_credentials(&final_url),
+                branch = %branch,
+                dest = %dest.display(),
+                "git: failed to wait for clone process"
+            );
+            SyncError::Other(anyhow::anyhow!("git wait failed: {}", e))
+        })?;
+
+        if !status.success() {
+            let stderr = non_progress_lines.join("\n");
+            let stderr = crate::utils::redact_credentials(&stderr);
             return Err(SyncError::from_git_stderr(
                 &stderr,
-                output.status.code().unwrap_or(-1),
+                status.code().unwrap_or(-1),
             ));
         }
         self.rev_parse_head(dest).await
     }
 
-    pub async fn sparse_checkout_set(&self, repo_dir: &Path, path: &str) -> Result<(), SyncError> {
+    async fn sparse_checkout_set(&self, repo_dir: &Path, path: &str) -> Result<(), SyncError> {
         tracing::debug!(
             repo_dir = %repo_dir.display(),
             path = %path,
@@ -102,7 +265,7 @@ impl GitCommand {
         Ok(())
     }
 
-    pub async fn sparse_checkout_disable(&self, repo_dir: &Path) -> Result<(), SyncError> {
+    async fn sparse_checkout_disable(&self, repo_dir: &Path) -> Result<(), SyncError> {
         tracing::debug!(
             repo_dir = %repo_dir.display(),
             "git: starting sparse-checkout disable"
@@ -127,7 +290,7 @@ impl GitCommand {
         Ok(())
     }
 
-    pub async fn rev_parse_head(&self, repo_dir: &Path) -> Result<String, SyncError> {
+    async fn rev_parse_head(&self, repo_dir: &Path) -> Result<String, SyncError> {
         tracing::debug!(
             repo_dir = %repo_dir.display(),
             "git: starting rev-parse HEAD"
@@ -152,17 +315,24 @@ impl GitCommand {
         Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
     }
 
-    pub fn log_commit_date(&self, repo_path: &Path) -> Result<String, SyncError> {
+    fn log_commit_date(&self, repo_path: &Path) -> Result<String, SyncError> {
         tracing::debug!(
             repo_path = %repo_path.display(),
             "git: starting log commit date"
         );
+        #[cfg(windows)]
         let mut cmd = std::process::Command::new(&self.git_path);
+        #[cfg(not(windows))]
+        let mut cmd = {
+            let mut c = std::process::Command::new("nice");
+            c.args(["-n", "10", self.git_path.as_str()]);
+            c
+        };
         cmd.env("GIT_TERMINAL_PROMPT", "0");
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
-            cmd.creation_flags(0x08000000);
+            cmd.creation_flags(0x08004000);
         }
         cmd.current_dir(repo_path);
         cmd.args(["log", "-1", "--format=%cI"]);
@@ -248,5 +418,46 @@ mod tests {
         let stderr = "fatal: not a git repository";
         let redacted = redact_credentials(stderr);
         assert_eq!(redacted, stderr);
+    }
+
+    #[test]
+    fn parse_progress_receiving() {
+        let line = "Receiving objects:  45% (115/256)";
+        let pe = super::parse_progress_line(line).unwrap();
+        assert_eq!(pe.phase, "receiving");
+        assert_eq!(pe.percent, 45);
+        assert_eq!(pe.current, 115);
+        assert_eq!(pe.total, 256);
+    }
+
+    #[test]
+    fn parse_progress_counting() {
+        let line = "Counting objects: 100% (256/256), done.";
+        let pe = super::parse_progress_line(line).unwrap();
+        assert_eq!(pe.phase, "counting");
+        assert_eq!(pe.percent, 100);
+        assert_eq!(pe.current, 256);
+        assert_eq!(pe.total, 256);
+    }
+
+    #[test]
+    fn parse_progress_resolving() {
+        let line = "Resolving deltas:  30% (15/50)";
+        let pe = super::parse_progress_line(line).unwrap();
+        assert_eq!(pe.phase, "resolving");
+        assert_eq!(pe.percent, 30);
+        assert_eq!(pe.current, 15);
+        assert_eq!(pe.total, 50);
+    }
+
+    #[test]
+    fn parse_progress_non_progress_line() {
+        let line = "remote: Enumerating objects: 42, done.";
+        assert!(super::parse_progress_line(line).is_none());
+    }
+
+    #[test]
+    fn parse_progress_empty_line() {
+        assert!(super::parse_progress_line("").is_none());
     }
 }

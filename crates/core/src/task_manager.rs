@@ -1,5 +1,5 @@
 use crate::error::DbError;
-use crate::git::GitCommand;
+use crate::git::GitBackend;
 use crate::load_monitor::{
     LoadMonitor, FRONTEND_ACTIVITY_REDUCTION_FACTOR, FRONTEND_ACTIVITY_WINDOW_SECS,
     LOAD_REDUCTION_FACTOR, RESERVED_SLOTS_FOR_MANUAL,
@@ -281,6 +281,7 @@ pub struct InMemoryTaskManager {
     config: TaskManagerConfig,
     load_monitor: Arc<dyn LoadMonitor>,
     last_activity_at: Arc<AtomicU64>,
+    git_backend: Arc<dyn GitBackend>,
 }
 
 #[derive(Clone)]
@@ -310,6 +311,7 @@ struct InMemoryTaskManagerRef {
     preview_cache: Arc<Mutex<HashMap<uuid::Uuid, CachedPreview>>>,
     quota_tracker: QuotaTracker,
     platform_token_repo: Arc<dyn crate::repository::PlatformTokenRepository>,
+    git_backend: Arc<dyn GitBackend>,
 }
 
 impl InMemoryTaskManager {
@@ -328,6 +330,7 @@ impl InMemoryTaskManager {
         platform_token_repo: Arc<dyn crate::repository::PlatformTokenRepository>,
         load_monitor: Arc<dyn LoadMonitor>,
         last_activity_at: Arc<AtomicU64>,
+        git_backend: Arc<dyn GitBackend>,
     ) -> Self {
         let (progress_tx, _) = broadcast::channel(256);
         let git_semaphore = Arc::new(Semaphore::new(config.max_concurrent_syncs));
@@ -350,6 +353,7 @@ impl InMemoryTaskManager {
             config,
             load_monitor,
             last_activity_at,
+            git_backend,
         }
     }
 
@@ -368,6 +372,7 @@ impl InMemoryTaskManager {
             preview_cache: self.preview_cache.clone(),
             quota_tracker: self.quota_tracker.clone(),
             platform_token_repo: self.platform_token_repo.clone(),
+            git_backend: self.git_backend.clone(),
         }
     }
 
@@ -953,10 +958,7 @@ impl InMemoryTaskManagerRef {
             .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("token fetch: {}", e)))?;
         let token_clone = token.clone();
         let platform_clone = repo.platform.clone();
-        let git_path = {
-            let settings = read_settings_poison_aware(&self.settings);
-            settings.git_path.clone()
-        };
+        let git_backend = self.git_backend.clone();
         let sync_timeout = {
             let settings = read_settings_poison_aware(&self.settings);
             resolve_sync_timeout(&settings)
@@ -969,7 +971,7 @@ impl InMemoryTaskManagerRef {
             reuse_cache,
             token: token_clone.as_deref(),
             platform: &platform_clone,
-            git_path: git_path.as_deref(),
+            git_backend: &git_backend,
         };
         let prepare_fut = crate::sync::prepare_source(&params);
         match sync_timeout {
@@ -1317,8 +1319,7 @@ impl InMemoryTaskManagerRef {
             tracing::warn!(error = %e, item_id = %item_id, "task_manager: failed to update item status to success after sync");
         }
         let commit_date = last_activity_at.or_else(|| {
-            let git = GitCommand::new(None);
-            match git.log_commit_date(&source_dir) {
+            match self.git_backend.log_commit_date(&source_dir) {
                 Ok(date) => Some(date),
                 Err(e) => {
                     tracing::warn!(error = %e, item_id = %item_id, "task_manager: git log commit date failed");

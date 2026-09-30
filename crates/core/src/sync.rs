@@ -1,9 +1,10 @@
 use crate::error::{SyncError, SyncException};
-use crate::git::GitCommand;
+use crate::git::GitBackend;
 use crate::license::detect_license_change;
 use crate::models::{ChangeKind, PreviewChange, SyncItem, SyncResult};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use walkdir::WalkDir;
 
 const HARDCODED_EXCLUSIONS: &[&str] = &["node_modules", ".DS_Store"];
@@ -16,7 +17,7 @@ pub struct PrepareSourceParams<'a> {
     pub reuse_cache: bool,
     pub token: Option<&'a str>,
     pub platform: &'a str,
-    pub git_path: Option<&'a str>,
+    pub git_backend: &'a Arc<dyn GitBackend>,
 }
 
 pub async fn prepare_source(
@@ -24,7 +25,7 @@ pub async fn prepare_source(
 ) -> Result<(PathBuf, String), SyncError> {
     let item_cache_dir = params.cache_dir.join(&params.item.id);
     if params.reuse_cache && tokio::fs::metadata(&item_cache_dir).await.is_ok() {
-        let git = GitCommand::new(params.git_path);
+        let git = params.git_backend;
         let commit = git.rev_parse_head(&item_cache_dir).await?;
         let source_dir = if params.item.source_path.is_empty() {
             item_cache_dir
@@ -61,7 +62,7 @@ pub async fn prepare_source(
             );
             SyncError::Other(anyhow::anyhow!("create cache dir: {}", e))
         })?;
-    let git = GitCommand::new(params.git_path);
+    let git = params.git_backend;
     let commit = git
         .clone_shallow(
             params.repo_url,
@@ -124,6 +125,10 @@ fn files_equal(a: &Path, b: &Path) -> bool {
         (Ok(ma), Ok(mb)) => {
             if ma.len() != mb.len() {
                 return false;
+            }
+            match (ma.modified(), mb.modified()) {
+                (Ok(ta), Ok(tb)) if ta == tb => return true,
+                _ => {}
             }
             match (std::fs::File::open(a), std::fs::File::open(b)) {
                 (Ok(mut fa), Ok(mut fb)) => {

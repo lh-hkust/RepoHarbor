@@ -5,6 +5,7 @@ use repoharbor_core::db::repository::{
     ConfigRepo, DestinationRepo, DockRepo, GitRepoRepo, PlatformTokenRepo, SettingsRepo,
     StorageSnapshotRepo, StorageStatsCacheRepo, SyncItemRepo, SyncTaskRepo,
 };
+use repoharbor_core::git::{CliGitBackend, GitBackend};
 use repoharbor_core::load_monitor::{LoadMonitor, NoopLoadMonitor};
 use repoharbor_core::models::NewSyncItem;
 use repoharbor_core::platform::{github::GitHubPlatform, gitlab::GitLabPlatform, PlatformRegistry};
@@ -73,6 +74,7 @@ fn build_state_from_conn(
     let platform_quota = repoharbor_core::quota::PlatformQuotaTracker::new();
     let last_activity_at = Arc::new(AtomicU64::new(0));
     let load_monitor: Arc<dyn LoadMonitor> = Arc::new(NoopLoadMonitor);
+    let git_backend: Arc<dyn GitBackend> = Arc::new(CliGitBackend::new(None));
     let tm_config = TaskManagerConfig {
         max_concurrent_syncs: max_concurrent,
         ..Default::default()
@@ -91,6 +93,7 @@ fn build_state_from_conn(
         platform_token_repo.clone(),
         load_monitor,
         last_activity_at.clone(),
+        git_backend,
     ));
 
     let mut registry = PlatformRegistry::new();
