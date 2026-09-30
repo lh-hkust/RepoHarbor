@@ -1,5 +1,5 @@
 use crate::error::{SyncError, SyncException};
-use crate::git::GitBackend;
+use crate::git::{GitBackend, ProgressCallback};
 use crate::license::detect_license_change;
 use crate::models::{ChangeKind, PreviewChange, SyncItem, SyncResult};
 use std::collections::HashSet;
@@ -18,6 +18,7 @@ pub struct PrepareSourceParams<'a> {
     pub token: Option<&'a str>,
     pub platform: &'a str,
     pub git_backend: &'a Arc<dyn GitBackend>,
+    pub progress: Option<ProgressCallback>,
 }
 
 pub async fn prepare_source(
@@ -58,13 +59,14 @@ pub async fn prepare_source(
         })?;
     let git = params.git_backend;
     let commit = git
-        .clone_shallow(
+        .clone_shallow_with_progress(
             params.repo_url,
             &params.item.branch,
             &item_cache_dir,
             params.proxy,
             params.token,
             params.platform,
+            params.progress.clone(),
         )
         .await?;
     if params.item.source_path.is_empty() {

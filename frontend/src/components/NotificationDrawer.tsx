@@ -44,6 +44,7 @@ function getNotificationCategory(type: NotificationType): 'sync' | 'disk' | 'aut
     case 'sync_completed':
     case 'sync_failed':
     case 'sync_partial':
+    case 'sync_progress':
       return 'sync';
     case 'disk_warning':
     case 'quota_exceeded':

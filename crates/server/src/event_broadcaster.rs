@@ -208,4 +208,17 @@ impl EventBroadcaster {
         );
         let _ = self.sender.send(event);
     }
+
+    pub fn broadcast_sync_progress(&self, item_id: &str, percent: u8, current: u64, total: u64) {
+        let event = SystemEvent::new(
+            "sync_progress",
+            json!({
+                "item_id": item_id,
+                "percent": percent,
+                "current": current,
+                "total": total,
+            }),
+        );
+        let _ = self.sender.send(event);
+    }
 }

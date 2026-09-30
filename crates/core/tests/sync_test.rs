@@ -197,6 +197,7 @@ async fn test_prepare_source_reuse_cache() {
         token: None,
         platform: "github",
         git_backend: &git_backend,
+        progress: None,
     })
     .await
     .unwrap();
@@ -210,6 +211,7 @@ async fn test_prepare_source_reuse_cache() {
         token: None,
         platform: "github",
         git_backend: &git_backend,
+        progress: None,
     })
     .await
     .unwrap();
@@ -266,6 +268,7 @@ async fn test_prepare_source_with_token() {
         token: Some("test-token"),
         platform: "github",
         git_backend: &git_backend,
+        progress: None,
     })
     .await
     .unwrap();

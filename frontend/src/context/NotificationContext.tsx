@@ -12,6 +12,7 @@ export type NotificationType =
   | 'sync_completed'
   | 'sync_failed'
   | 'sync_partial'
+  | 'sync_progress'
   | 'auth_failed'
   | 'disk_warning'
   | 'dock_created'
@@ -75,7 +76,7 @@ const REST_POLL_INTERVAL_MS = 3000;
 const TERMINAL_STATES = ['success', 'failed', 'cancelled', 'interrupted'];
 
 const SSE_EVENT_TYPES: string[] = [
-  'sync_started', 'sync_completed', 'sync_failed', 'sync_partial',
+  'sync_started', 'sync_completed', 'sync_failed', 'sync_partial', 'sync_progress',
   'auth_failed', 'disk_warning', 'dock_created', 'dock_deleted',
   'quota_exceeded', 'release_found', 'release_updated', 'system_update', 'service_pausing',
 ];
@@ -99,6 +100,7 @@ const severityMap: Record<NotificationType, NotificationSeverity> = {
   disk_warning: 'error',
   quota_exceeded: 'error',
   sync_started: 'info',
+  sync_progress: 'info',
   dock_deleted: 'info',
   system_update: 'info',
   sync_partial: 'warning',
@@ -392,6 +394,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
           }));
         }
         const nType = event.type as NotificationType;
+        if (nType === 'sync_progress') return;
         if (severityMap[nType]) {
           const eventId = typeof eventData.id === 'string' ? eventData.id :
             typeof eventData.event_id === 'string' ? eventData.event_id :
