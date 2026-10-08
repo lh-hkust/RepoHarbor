@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-09-30
+
+### Fixed
+
+- SyncItemTableRow moveAnchor set to e.currentTarget for correct Popover positioning
+- NotificationPage clearAll button with confirmation dialog
+- i18n dockColumn Chinese translation "Dock" to "渡口"
+- Test code hygiene: in-memory SQLite for test databases, temp dir leak fixes, mock cleanup in frontend tests
+- Test code hygiene: polling timeout reductions, missing assertions, hardcoded path replacements
+- Clippy lint fixes: `missing_const_for_thread_local`, `len_zero`, `bool_assert_comparison`
+
+### Changed
+
+- Test infrastructure: `thread_local!` replaced with `static Mutex<Vec<TempDir>>` for temp dir guard
+- Test infrastructure: frontend `test-setup.ts` global afterEach cleanup (unstub globals, real timers, clear mocks)
+- Test infrastructure: `stats_test.rs` and `list_endpoints_test.rs` return TempDir guards from setup functions
+
 ## [0.7.0] - 2026-09-28
 
 ### Added
@@ -431,7 +448,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Repository design document and Git conventions guide
 - OpenSpec change workflow for core sync engine
 
-[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/lh-hkust/RepoHarbor/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/lh-hkust/RepoHarbor/compare/v0.6.2...v0.7.0
 [0.6.2]: https://github.com/lh-hkust/RepoHarbor/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/lh-hkust/RepoHarbor/compare/v0.6.0...v0.6.1

@@ -124,17 +124,7 @@ async fn test_update_unrelated_setting_preserves_scheduled_checksum_action_defau
 
 #[tokio::test]
 async fn put_settings_batch_uses_transaction() {
-    use repoharbor_core::db::migration::Migrator;
-    use sea_orm::{ConnectionTrait, Database};
-    use sea_orm_migration::MigratorTrait;
-
-    let db_conn = Database::connect("sqlite::memory:").await.unwrap();
-    db_conn
-        .execute_unprepared("PRAGMA journal_mode=WAL")
-        .await
-        .unwrap();
-    Migrator::up(&db_conn, None).await.unwrap();
-
+    let db_conn = common::create_db_connection().await;
     let base_repo: Arc<dyn SettingsRepository> =
         Arc::new(repoharbor_core::db::repository::SettingsRepo::new(db_conn));
     let counting = Arc::new(CountingSettingsRepo::new(base_repo.clone()));
@@ -276,10 +266,9 @@ async fn auto_start_write_order_registry_first() {
 #[tokio::test]
 async fn auto_start_db_failure_rolls_back_registry() {
     let mock_autostart = Arc::new(MockAutostartManager::new());
-    let base_repo: Arc<dyn SettingsRepository> =
-        Arc::new(repoharbor_core::db::repository::SettingsRepo::new(
-            sea_orm::Database::connect("sqlite::memory:").await.unwrap(),
-        ));
+    let base_repo: Arc<dyn SettingsRepository> = Arc::new(
+        repoharbor_core::db::repository::SettingsRepo::new(common::create_db_connection().await),
+    );
     let failing_repo = Arc::new(FailingBatchSetRepo::new(base_repo));
     failing_repo.set_fail(true);
 
@@ -554,9 +543,7 @@ async fn auto_start_registry_failure_no_db_write() {
     mock_autostart.set_fail_enable(true);
 
     let counting_repo = Arc::new(CountingSettingsRepo::new(Arc::new(
-        repoharbor_core::db::repository::SettingsRepo::new(
-            sea_orm::Database::connect("sqlite::memory:").await.unwrap(),
-        ),
+        repoharbor_core::db::repository::SettingsRepo::new(common::create_db_connection().await),
     )));
 
     let state = common::setup_test_state_with_autostart_and_repo(
