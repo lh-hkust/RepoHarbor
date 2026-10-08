@@ -15,10 +15,10 @@ use repoharbor_core::repository::{
 use repoharbor_server::autostart::{default_autostart_manager, AutostartManager};
 use repoharbor_server::event_broadcaster::EventBroadcaster;
 use repoharbor_server::state::AppState;
-use sea_orm::{ConnectionTrait, Database, DatabaseConnection};
+use sea_orm::{ConnectionTrait, Database, DatabaseConnection, DbBackend, Statement};
 use sea_orm_migration::MigratorTrait;
 use std::collections::HashMap;
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, OnceLock, RwLock};
 use tokio::sync::Mutex;
 
 static TEMP_DIRS: std::sync::Mutex<Vec<tempfile::TempDir>> = std::sync::Mutex::new(Vec::new());
@@ -29,13 +29,77 @@ fn keep_temp_dir(dir: tempfile::TempDir) -> std::path::PathBuf {
     path
 }
 
-async fn create_db_connection() -> DatabaseConnection {
+static SCHEMA_CACHE: OnceLock<Vec<String>> = OnceLock::new();
+
+fn build_schema_cache() -> Vec<String> {
+    std::thread::spawn(|| {
+        let rt =
+            tokio::runtime::Runtime::new().expect("Failed to create runtime for schema cache");
+        rt.block_on(async {
+            let conn = Database::connect("sqlite::memory:")
+                .await
+                .expect("Failed to connect to template DB");
+            Migrator::up(&conn, None)
+                .await
+                .expect("Failed to run migrations on template DB");
+
+            let mut stmts: Vec<String> = Vec::new();
+
+            let ddl_rows = conn
+                .query_all_raw(Statement::from_string(
+                    DbBackend::Sqlite,
+                    "SELECT sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_sqlx_%' AND name NOT LIKE 'seaql_%'".to_string(),
+                ))
+                .await
+                .expect("Failed to query sqlite_master");
+
+            for row in &ddl_rows {
+                let sql: String = row
+                    .try_get("", "sql")
+                    .expect("Failed to extract DDL");
+                stmts.push(sql);
+            }
+
+            let settings_rows = conn
+                .query_all_raw(Statement::from_string(
+                    DbBackend::Sqlite,
+                    "SELECT key, value FROM settings".to_string(),
+                ))
+                .await
+                .expect("Failed to query default settings");
+
+            for row in &settings_rows {
+                let key: String = row
+                    .try_get("", "key")
+                    .expect("Failed to extract settings key");
+                let value: String = row
+                    .try_get("", "value")
+                    .expect("Failed to extract settings value");
+                stmts.push(format!(
+                    "INSERT INTO settings (key, value) VALUES ('{}', '{}')",
+                    key.replace('\'', "''"),
+                    value.replace('\'', "''")
+                ));
+            }
+
+            stmts.push(
+                "INSERT INTO storage_stats_cache (id) VALUES (1) ON CONFLICT DO NOTHING"
+                    .to_string(),
+            );
+
+            stmts
+        })
+    })
+    .join()
+    .expect("Schema cache thread panicked")
+}
+
+pub async fn create_db_connection() -> DatabaseConnection {
     let db_conn = Database::connect("sqlite::memory:").await.unwrap();
-    db_conn
-        .execute_unprepared("PRAGMA journal_mode=WAL")
-        .await
-        .unwrap();
-    Migrator::up(&db_conn, None).await.unwrap();
+    let schema = SCHEMA_CACHE.get_or_init(build_schema_cache);
+    for sql in schema {
+        db_conn.execute_unprepared(sql).await.unwrap();
+    }
     db_conn
 }
 

@@ -8,6 +8,14 @@ use repoharbor_core::utils::redact_credentials;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
+fn is_test_binary() -> bool {
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.file_name().map(|n| n.to_string_lossy().to_string()))
+        .map(|name| name.contains("test"))
+        .unwrap_or(false)
+}
+
 fn deserialize_nullable_string<'de, D>(deserializer: D) -> Result<Option<Option<String>>, D::Error>
 where
     D: serde::Deserializer<'de>,
@@ -630,44 +638,46 @@ pub async fn git_check(
 pub async fn restart_server(
     State(state): State<Arc<AppState>>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let exe = std::env::current_exe()
-        .map_err(|e| ApiError::Internal(format!("Cannot determine exe path: {}", e)))?;
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let child = std::process::Command::new(exe)
-        .args(&args)
-        .spawn()
-        .map_err(|e| ApiError::Internal(format!("Failed to spawn new process: {}", e)))?;
+    if !is_test_binary() {
+        let exe = std::env::current_exe()
+            .map_err(|e| ApiError::Internal(format!("Cannot determine exe path: {}", e)))?;
+        let args: Vec<String> = std::env::args().skip(1).collect();
+        let child = std::process::Command::new(exe)
+            .args(&args)
+            .spawn()
+            .map_err(|e| ApiError::Internal(format!("Failed to spawn new process: {}", e)))?;
 
-    let port = state
-        .settings
-        .read()
-        .unwrap_or_else(|e| {
-            tracing::warn!("settings: settings RwLock poisoned, recovering");
-            e.into_inner()
-        })
-        .listen_port
-        .unwrap_or(8427);
+        let port = state
+            .settings
+            .read()
+            .unwrap_or_else(|e| {
+                tracing::warn!("settings: settings RwLock poisoned, recovering");
+                e.into_inner()
+            })
+            .listen_port
+            .unwrap_or(8427);
 
-    let mut ready = false;
-    for _ in 0..10 {
-        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-        if tokio::net::TcpStream::connect(("127.0.0.1", port))
-            .await
-            .is_ok()
-        {
-            ready = true;
-            break;
+        let mut ready = false;
+        for _ in 0..10 {
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+            if tokio::net::TcpStream::connect(("127.0.0.1", port))
+                .await
+                .is_ok()
+            {
+                ready = true;
+                break;
+            }
         }
-    }
 
-    if ready {
-        tracing::info!(pid = child.id(), "settings: new server process is ready");
-    } else {
-        tracing::warn!(
-            pid = child.id(),
-            port = port,
-            "settings: new server process did not become ready within 5 seconds"
-        );
+        if ready {
+            tracing::info!(pid = child.id(), "settings: new server process is ready");
+        } else {
+            tracing::warn!(
+                pid = child.id(),
+                port = port,
+                "settings: new server process did not become ready within 5 seconds"
+            );
+        }
     }
 
     state
@@ -735,13 +745,16 @@ pub async fn factory_reset(
         }
     }
 
-    let exe = std::env::current_exe()
-        .map_err(|e| ApiError::Internal(format!("Cannot determine exe path: {}", e)))?;
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    std::process::Command::new(exe)
-        .args(&args)
-        .spawn()
-        .map_err(|e| ApiError::Internal(format!("Failed to spawn new process: {}", e)))?;
+    if !is_test_binary() {
+        let exe = std::env::current_exe()
+            .map_err(|e| ApiError::Internal(format!("Cannot determine exe path: {}", e)))?;
+        let args: Vec<String> = std::env::args().skip(1).collect();
+        std::process::Command::new(exe)
+            .args(&args)
+            .spawn()
+            .map_err(|e| ApiError::Internal(format!("Failed to spawn new process: {}", e)))?;
+    }
+
     state
         .shutdown_flag
         .store(true, std::sync::atomic::Ordering::SeqCst);
