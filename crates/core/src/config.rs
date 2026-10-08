@@ -76,6 +76,8 @@ pub struct ConfigSettings {
     pub custom_background_color: Option<String>,
     #[serde(rename = "maxConcurrentSyncs")]
     pub max_concurrent_syncs: Option<i64>,
+    #[serde(rename = "maxConcurrentReleaseSyncs")]
+    pub max_concurrent_release_syncs: Option<i64>,
     #[serde(rename = "syncTimeoutMinutes")]
     pub sync_timeout_minutes: Option<i64>,
     #[serde(rename = "maxRetryAttempts")]
@@ -811,6 +813,7 @@ pub fn config_to_settings(config: &Config) -> Settings {
         webhook_url: config.settings.webhook_url.clone(),
         webhook_payload_template: config.settings.webhook_payload_template.clone(),
         anomaly_threshold_percent: config.settings.anomaly_threshold_percent,
+        max_concurrent_release_syncs: config.settings.max_concurrent_release_syncs,
     }
 }
 

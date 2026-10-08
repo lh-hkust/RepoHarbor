@@ -1,8 +1,20 @@
 mod common;
 use common::*;
 use repoharbor_core::error::SyncException;
+use repoharbor_core::git::{CliGitBackend, GitBackend};
 use repoharbor_core::models::*;
 use repoharbor_core::sync::*;
+use std::fs::FileTimes;
+use std::sync::Arc;
+use std::time::{Duration, SystemTime};
+
+fn set_old_mtime(path: &std::path::Path) {
+    let past = SystemTime::now() - Duration::from_secs(60);
+    let _ = std::fs::OpenOptions::new()
+        .write(true)
+        .open(path)
+        .and_then(|f| f.set_times(FileTimes::new().set_modified(past)));
+}
 
 #[test]
 fn test_collect_files_includes_git() {
@@ -28,6 +40,7 @@ fn test_compare_detects_modify() {
     let s = tempfile::tempdir().unwrap();
     let d = tempfile::tempdir().unwrap();
     std::fs::write(s.path().join("a.txt"), "new").unwrap();
+    set_old_mtime(&s.path().join("a.txt"));
     std::fs::write(d.path().join("a.txt"), "old").unwrap();
     let changes = compare_trees(s.path(), d.path(), &[]);
     assert!(matches!(changes[0].kind, ChangeKind::Modify));
@@ -118,6 +131,7 @@ fn test_files_equal_large_different() {
     let mut content_b = "A".repeat(200_000);
     content_b.replace_range(150_000..150_001, "B");
     std::fs::write(s.path().join("big.txt"), &content_a).unwrap();
+    set_old_mtime(&s.path().join("big.txt"));
     std::fs::write(d.path().join("big.txt"), &content_b).unwrap();
     let changes = compare_trees(s.path(), d.path(), &[]);
     assert_eq!(changes.len(), 1);
@@ -172,6 +186,7 @@ async fn test_prepare_source_reuse_cache() {
     };
 
     let repo_url = repo_dir.path().to_string_lossy().to_string();
+    let git_backend: Arc<dyn GitBackend> = Arc::new(CliGitBackend::new(None));
 
     let (_source_dir1, commit1) = prepare_source(&PrepareSourceParams {
         item: &item,
@@ -181,7 +196,8 @@ async fn test_prepare_source_reuse_cache() {
         reuse_cache: false,
         token: None,
         platform: "github",
-        git_path: None,
+        git_backend: &git_backend,
+        progress: None,
     })
     .await
     .unwrap();
@@ -194,7 +210,8 @@ async fn test_prepare_source_reuse_cache() {
         reuse_cache: true,
         token: None,
         platform: "github",
-        git_path: None,
+        git_backend: &git_backend,
+        progress: None,
     })
     .await
     .unwrap();
@@ -240,6 +257,7 @@ async fn test_prepare_source_with_token() {
     };
 
     let repo_url = repo_dir.path().to_string_lossy().to_string();
+    let git_backend: Arc<dyn GitBackend> = Arc::new(CliGitBackend::new(None));
 
     let (_source_dir, commit) = prepare_source(&PrepareSourceParams {
         item: &item,
@@ -249,7 +267,8 @@ async fn test_prepare_source_with_token() {
         reuse_cache: false,
         token: Some("test-token"),
         platform: "github",
-        git_path: None,
+        git_backend: &git_backend,
+        progress: None,
     })
     .await
     .unwrap();

@@ -51,6 +51,7 @@ pub struct SettingsResponse {
     pub custom_secondary_color: Option<String>,
     pub custom_background_color: Option<String>,
     pub max_concurrent_syncs: Option<i64>,
+    pub max_concurrent_release_syncs: Option<i64>,
     pub sync_timeout_minutes: Option<i64>,
     pub max_retry_attempts: Option<i64>,
     pub notif_sync_events: Option<bool>,
@@ -107,6 +108,7 @@ pub async fn get_settings(
         custom_secondary_color: s.custom_secondary_color,
         custom_background_color: s.custom_background_color,
         max_concurrent_syncs: s.max_concurrent_syncs,
+        max_concurrent_release_syncs: s.max_concurrent_release_syncs,
         sync_timeout_minutes: s.sync_timeout_minutes,
         max_retry_attempts: s.max_retry_attempts,
         notif_sync_events: s.notif_sync_events,
@@ -153,6 +155,7 @@ pub struct UpdateSettingsBody {
     pub custom_secondary_color: Option<String>,
     pub custom_background_color: Option<String>,
     pub max_concurrent_syncs: Option<i64>,
+    pub max_concurrent_release_syncs: Option<i64>,
     pub sync_timeout_minutes: Option<i64>,
     pub max_retry_attempts: Option<i64>,
     pub notif_sync_events: Option<bool>,
@@ -195,6 +198,14 @@ pub async fn update_settings(
         if !(1..=100).contains(&v) {
             return Err(ApiError::BadRequestField {
                 field: "max_concurrent_syncs".to_string(),
+                reason: "must be between 1 and 100".to_string(),
+            });
+        }
+    }
+    if let Some(v) = body.max_concurrent_release_syncs {
+        if !(1..=100).contains(&v) {
+            return Err(ApiError::BadRequestField {
+                field: "max_concurrent_release_syncs".to_string(),
                 reason: "must be between 1 and 100".to_string(),
             });
         }
@@ -426,6 +437,9 @@ pub async fn update_settings(
     }
     if let Some(v) = body.max_concurrent_syncs {
         batch.push(("max_concurrent_syncs".to_string(), v.to_string()));
+    }
+    if let Some(v) = body.max_concurrent_release_syncs {
+        batch.push(("max_concurrent_release_syncs".to_string(), v.to_string()));
     }
     if let Some(v) = body.sync_timeout_minutes {
         batch.push(("sync_timeout_minutes".to_string(), v.to_string()));
@@ -798,6 +812,7 @@ mod tests {
             custom_secondary_color: None,
             custom_background_color: None,
             max_concurrent_syncs: None,
+            max_concurrent_release_syncs: None,
             sync_timeout_minutes: None,
             max_retry_attempts: None,
             notif_sync_events: None,

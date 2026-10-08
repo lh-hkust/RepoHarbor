@@ -1,9 +1,10 @@
 use crate::error::{SyncError, SyncException};
-use crate::git::GitCommand;
+use crate::git::{GitBackend, ProgressCallback};
 use crate::license::detect_license_change;
 use crate::models::{ChangeKind, PreviewChange, SyncItem, SyncResult};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use walkdir::WalkDir;
 
 const HARDCODED_EXCLUSIONS: &[&str] = &["node_modules", ".DS_Store"];
@@ -16,7 +17,8 @@ pub struct PrepareSourceParams<'a> {
     pub reuse_cache: bool,
     pub token: Option<&'a str>,
     pub platform: &'a str,
-    pub git_path: Option<&'a str>,
+    pub git_backend: &'a Arc<dyn GitBackend>,
+    pub progress: Option<ProgressCallback>,
 }
 
 pub async fn prepare_source(
@@ -24,7 +26,7 @@ pub async fn prepare_source(
 ) -> Result<(PathBuf, String), SyncError> {
     let item_cache_dir = params.cache_dir.join(&params.item.id);
     if params.reuse_cache && tokio::fs::metadata(&item_cache_dir).await.is_ok() {
-        let git = GitCommand::new(params.git_path);
+        let git = params.git_backend;
         let commit = git.rev_parse_head(&item_cache_dir).await?;
         let source_dir = if params.item.source_path.is_empty() {
             item_cache_dir
@@ -61,15 +63,16 @@ pub async fn prepare_source(
             );
             SyncError::Other(anyhow::anyhow!("create cache dir: {}", e))
         })?;
-    let git = GitCommand::new(params.git_path);
+    let git = params.git_backend;
     let commit = git
-        .clone_shallow(
+        .clone_shallow_with_progress(
             params.repo_url,
             &params.item.branch,
             &item_cache_dir,
             params.proxy,
             params.token,
             params.platform,
+            params.progress.clone(),
         )
         .await?;
     if params.item.source_path.is_empty() {
@@ -124,6 +127,10 @@ fn files_equal(a: &Path, b: &Path) -> bool {
         (Ok(ma), Ok(mb)) => {
             if ma.len() != mb.len() {
                 return false;
+            }
+            match (ma.modified(), mb.modified()) {
+                (Ok(ta), Ok(tb)) if ta == tb => return true,
+                _ => {}
             }
             match (std::fs::File::open(a), std::fs::File::open(b)) {
                 (Ok(mut fa), Ok(mut fb)) => {
@@ -251,6 +258,12 @@ pub fn apply_sync(
                     );
                     SyncError::Other(anyhow::anyhow!("copy: {}", e))
                 })?;
+                if let Ok(metadata) = std::fs::metadata(&src_file) {
+                    if let Ok(mtime) = metadata.modified() {
+                        let _ =
+                            filetime::set_file_mtime(&dest_file, filetime::FileTime::from(mtime));
+                    }
+                }
                 if matches!(change.kind, ChangeKind::Add) {
                     result.files_added += 1;
                 } else {
@@ -410,6 +423,11 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<(), SyncError> {
                 );
                 SyncError::Other(anyhow::anyhow!("copy: {}", e))
             })?;
+            if let Ok(metadata) = std::fs::metadata(entry.path()) {
+                if let Ok(mtime) = metadata.modified() {
+                    let _ = filetime::set_file_mtime(&target, filetime::FileTime::from(mtime));
+                }
+            }
         }
     }
     Ok(())

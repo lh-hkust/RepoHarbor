@@ -3,6 +3,8 @@ use repoharbor_core::db::repository::{
     ConfigRepo, DestinationRepo, DockRepo, GitRepoRepo, PlatformTokenRepo, SettingsRepo,
     StorageSnapshotRepo, StorageStatsCacheRepo, SyncItemRepo, SyncTaskRepo,
 };
+use repoharbor_core::git::{CliGitBackend, GitBackend};
+use repoharbor_core::load_monitor::{LoadMonitor, SysinfoLoadMonitor};
 use repoharbor_core::models::{CachedPreview, Settings};
 use repoharbor_core::paths;
 use repoharbor_core::platform::PlatformRegistry;
@@ -12,13 +14,13 @@ use repoharbor_core::repository::{
     PlatformTokenRepository, SettingsRepository, StorageSnapshotRepository,
     StorageStatsCacheRepository, SyncItemRepository, SyncTaskRepository,
 };
-use repoharbor_core::task_manager::{InMemoryTaskManager, TaskManager};
+use repoharbor_core::task_manager::{InMemoryTaskManager, TaskManager, TaskManagerConfig};
 use sea_orm::ConnectionTrait;
 use sea_orm::{Database, DatabaseConnection};
 use sea_orm_migration::MigratorTrait;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Arc, RwLock};
 use tokio::sync::Mutex;
 use uuid::Uuid;
@@ -34,6 +36,14 @@ pub fn resolve_max_concurrent(settings: &Settings) -> usize {
     match settings.max_concurrent_syncs {
         Some(v) if v > 0 => v as usize,
         _ => 4,
+    }
+}
+
+/// Resolve max concurrent release syncs from settings, defaulting to 2.
+pub fn resolve_max_concurrent_release_syncs(settings: &Settings) -> usize {
+    match settings.max_concurrent_release_syncs {
+        Some(v) if v > 0 => v as usize,
+        _ => 2,
     }
 }
 
@@ -75,6 +85,7 @@ pub struct AppState {
     /// `DatabaseConnection`. Prefer using `db` for new code.
     pub db_conn: sea_orm::DatabaseConnection,
     pub autostart_manager: Arc<dyn AutostartManager>,
+    pub last_activity_at: Arc<AtomicU64>,
 }
 
 async fn create_db_connection(
@@ -203,6 +214,30 @@ fn build_app_state(
         ));
     }
     let platform_registry = Arc::new(registry);
+    let last_activity_at = Arc::new(AtomicU64::new(0));
+    let load_monitor: Arc<dyn LoadMonitor> = Arc::new(SysinfoLoadMonitor::new());
+    let max_concurrent = resolve_max_concurrent(&settings_arc.read().unwrap_or_else(|e| {
+        tracing::warn!("state: settings RwLock poisoned, recovering");
+        e.into_inner()
+    }));
+    let max_concurrent_release =
+        resolve_max_concurrent_release_syncs(&settings_arc.read().unwrap_or_else(|e| {
+            tracing::warn!("state: settings RwLock poisoned, recovering");
+            e.into_inner()
+        }));
+    let tm_config = TaskManagerConfig {
+        max_concurrent_syncs: max_concurrent,
+        max_concurrent_release_syncs: max_concurrent_release,
+        ..Default::default()
+    };
+    let git_path = {
+        let settings = settings_arc.read().unwrap_or_else(|e| {
+            tracing::warn!("state: settings RwLock poisoned, recovering");
+            e.into_inner()
+        });
+        settings.git_path.clone()
+    };
+    let git_backend: Arc<dyn GitBackend> = Arc::new(CliGitBackend::new(git_path.as_deref()));
     let task_manager: Arc<dyn TaskManager> = Arc::new(InMemoryTaskManager::new(
         sync_item_repo.clone(),
         sync_task_repo.clone(),
@@ -211,13 +246,13 @@ fn build_app_state(
         cache_dir.clone(),
         settings_arc.clone(),
         preview_cache.clone(),
-        resolve_max_concurrent(&settings_arc.read().unwrap_or_else(|e| {
-            tracing::warn!("state: settings RwLock poisoned, recovering");
-            e.into_inner()
-        })),
+        tm_config,
         dock_migration_locks.clone(),
         quota_tracker.clone(),
         platform_token_repo.clone(),
+        load_monitor,
+        last_activity_at.clone(),
+        git_backend,
     ));
 
     Ok(AppState {
@@ -257,6 +292,7 @@ fn build_app_state(
         log_filter_handle: Some(log_filter_handle),
         db_conn: db_conn.clone(),
         autostart_manager: default_autostart_manager(),
+        last_activity_at,
     })
 }
 

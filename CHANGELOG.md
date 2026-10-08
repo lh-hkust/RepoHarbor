@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-10-08
+
+### Added
+
+- Separate semaphores for sync vs release operations with independent concurrency control
+- LoadMonitor for system load awareness with dynamic concurrency adjustment based on CPU and memory
+- Reserved slots for manual sync operations ensuring capacity availability when scheduler is busy
+- Mtime-based fast path for file comparison during sync operations to skip unchanged files
+- GitBackend trait abstraction for pluggable git backends
+- Low-priority git execution using ionice/nice on Linux to reduce system impact
+- Real-time git progress streaming via SSE `clone_progress` events
+- Parallel release download with configurable `max_concurrent_release_syncs` setting
+- Frontend activity tracking for user-interaction-aware concurrency scaling
+- Path deduplication for parallel sync of same repository paths
+- `max_concurrent_release_syncs` configuration in ConfigSettings with API and persistence support
+
+### Fixed
+
+- Concurrency calculation using `min(load_factor, activity_factor)` instead of sequential multiplication
+- File mtime preservation during sync operations using `filetime` crate
+- Linux process priority with ionice/nice and OnceLock fallback for `command_mode`
+- Blocking I/O wrapped in `spawn_blocking` to prevent async runtime stalls
+- Clone progress SSE event handling in frontend DockCenterView
+- Dynamic reserved slots boundary protection (effective_max=1 → reserved=1)
+- LoadMonitor stale data handling returning conservative high load instead of allowing full concurrency
+- Release semaphore acquire error handling with proper task status update
+
 ## [0.7.1] - 2026-09-30
 
 ### Fixed
@@ -448,7 +475,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Repository design document and Git conventions guide
 - OpenSpec change workflow for core sync engine
 
-[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/lh-hkust/RepoHarbor/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/lh-hkust/RepoHarbor/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/lh-hkust/RepoHarbor/compare/v0.6.2...v0.7.0
 [0.6.2]: https://github.com/lh-hkust/RepoHarbor/compare/v0.6.1...v0.6.2

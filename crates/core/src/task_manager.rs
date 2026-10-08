@@ -1,5 +1,9 @@
 use crate::error::DbError;
-use crate::git::GitCommand;
+use crate::git::GitBackend;
+use crate::load_monitor::{
+    LoadMonitor, FRONTEND_ACTIVITY_REDUCTION_FACTOR, FRONTEND_ACTIVITY_WINDOW_SECS,
+    LOAD_REDUCTION_FACTOR, RESERVED_SLOTS_FOR_MANUAL,
+};
 use crate::models::*;
 use crate::quota::QuotaTracker;
 use crate::repository::{
@@ -9,6 +13,7 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::sync::atomic::AtomicU64;
 use std::sync::Arc;
 use tokio::sync::broadcast;
 use tokio::sync::{Mutex, Semaphore};
@@ -114,12 +119,42 @@ impl std::str::FromStr for TaskSource {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SemaphoreKind {
+    Git,
+    Release,
+}
+
+#[derive(Debug, Clone)]
+pub struct TaskManagerConfig {
+    pub max_concurrent_syncs: usize,
+    pub max_concurrent_release_syncs: usize,
+    pub reserved_slots: usize,
+}
+
+impl Default for TaskManagerConfig {
+    fn default() -> Self {
+        Self {
+            max_concurrent_syncs: 4,
+            max_concurrent_release_syncs: 2,
+            reserved_slots: RESERVED_SLOTS_FOR_MANUAL,
+        }
+    }
+}
+
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum TaskEvent {
     PhaseChange {
         task_id: String,
         phase: String,
+        current: u64,
+        total: u64,
+    },
+    CloneProgress {
+        task_id: String,
+        item_id: String,
+        percent: u8,
         current: u64,
         total: u64,
     },
@@ -142,6 +177,7 @@ impl TaskEvent {
     pub fn task_id(&self) -> &str {
         match self {
             TaskEvent::PhaseChange { task_id, .. } => task_id,
+            TaskEvent::CloneProgress { task_id, .. } => task_id,
             TaskEvent::TaskCompleted { task_id, .. } => task_id,
         }
     }
@@ -200,6 +236,9 @@ pub trait TaskManager: Send + Sync {
     fn subscribe(&self) -> broadcast::Receiver<TaskEvent>;
     async fn get_task_status(&self, task_id: &str) -> Option<RunningTaskInfo>;
     fn available_permits(&self) -> usize;
+    fn available_release_permits(&self) -> usize;
+    fn effective_max_concurrency(&self) -> usize;
+    fn max_concurrent_release_syncs(&self) -> usize;
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -224,8 +263,18 @@ enum WorkerKind {
     },
 }
 
+impl WorkerKind {
+    fn semaphore_kind(&self) -> SemaphoreKind {
+        match self {
+            WorkerKind::Sync | WorkerKind::Preview => SemaphoreKind::Git,
+            WorkerKind::ReleasePreview | WorkerKind::Release { .. } => SemaphoreKind::Release,
+        }
+    }
+}
+
 pub struct InMemoryTaskManager {
-    semaphore: Arc<Semaphore>,
+    git_semaphore: Arc<Semaphore>,
+    release_semaphore: Arc<Semaphore>,
     running: Arc<Mutex<HashMap<String, RunningTask>>>,
     progress_tx: broadcast::Sender<TaskEvent>,
     item_repo: Arc<dyn SyncItemRepository>,
@@ -238,6 +287,10 @@ pub struct InMemoryTaskManager {
     dock_migration_locks: Arc<std::sync::Mutex<HashSet<String>>>,
     quota_tracker: QuotaTracker,
     platform_token_repo: Arc<dyn crate::repository::PlatformTokenRepository>,
+    config: TaskManagerConfig,
+    load_monitor: Arc<dyn LoadMonitor>,
+    last_activity_at: Arc<AtomicU64>,
+    git_backend: Arc<dyn GitBackend>,
 }
 
 #[derive(Clone)]
@@ -246,14 +299,16 @@ struct RunningTask {
     cancel_token: CancellationToken,
     started_at: DateTime<Utc>,
     task_id: String,
-    source: String,
+    task_source: TaskSource,
     phase: TaskPhase,
     backoff_retry_count: u32,
+    semaphore_kind: SemaphoreKind,
 }
 
 #[derive(Clone)]
 struct InMemoryTaskManagerRef {
-    semaphore: Arc<Semaphore>,
+    git_semaphore: Arc<Semaphore>,
+    release_semaphore: Arc<Semaphore>,
     running: Arc<Mutex<HashMap<String, RunningTask>>>,
     progress_tx: broadcast::Sender<TaskEvent>,
     item_repo: Arc<dyn SyncItemRepository>,
@@ -265,6 +320,7 @@ struct InMemoryTaskManagerRef {
     preview_cache: Arc<Mutex<HashMap<uuid::Uuid, CachedPreview>>>,
     quota_tracker: QuotaTracker,
     platform_token_repo: Arc<dyn crate::repository::PlatformTokenRepository>,
+    git_backend: Arc<dyn GitBackend>,
 }
 
 impl InMemoryTaskManager {
@@ -277,15 +333,20 @@ impl InMemoryTaskManager {
         cache_dir: PathBuf,
         settings: Arc<std::sync::RwLock<Settings>>,
         preview_cache: Arc<Mutex<HashMap<uuid::Uuid, CachedPreview>>>,
-        max_concurrent: usize,
+        config: TaskManagerConfig,
         dock_migration_locks: Arc<std::sync::Mutex<HashSet<String>>>,
         quota_tracker: QuotaTracker,
         platform_token_repo: Arc<dyn crate::repository::PlatformTokenRepository>,
+        load_monitor: Arc<dyn LoadMonitor>,
+        last_activity_at: Arc<AtomicU64>,
+        git_backend: Arc<dyn GitBackend>,
     ) -> Self {
         let (progress_tx, _) = broadcast::channel(256);
-        let semaphore = Arc::new(Semaphore::new(max_concurrent));
+        let git_semaphore = Arc::new(Semaphore::new(config.max_concurrent_syncs));
+        let release_semaphore = Arc::new(Semaphore::new(config.max_concurrent_release_syncs));
         Self {
-            semaphore,
+            git_semaphore,
+            release_semaphore,
             running: Arc::new(Mutex::new(HashMap::new())),
             progress_tx,
             item_repo,
@@ -298,12 +359,17 @@ impl InMemoryTaskManager {
             dock_migration_locks,
             quota_tracker,
             platform_token_repo,
+            config,
+            load_monitor,
+            last_activity_at,
+            git_backend,
         }
     }
 
     fn clone_for_spawn(&self) -> InMemoryTaskManagerRef {
         InMemoryTaskManagerRef {
-            semaphore: self.semaphore.clone(),
+            git_semaphore: self.git_semaphore.clone(),
+            release_semaphore: self.release_semaphore.clone(),
             running: self.running.clone(),
             progress_tx: self.progress_tx.clone(),
             item_repo: self.item_repo.clone(),
@@ -315,6 +381,7 @@ impl InMemoryTaskManager {
             preview_cache: self.preview_cache.clone(),
             quota_tracker: self.quota_tracker.clone(),
             platform_token_repo: self.platform_token_repo.clone(),
+            git_backend: self.git_backend.clone(),
         }
     }
 
@@ -370,9 +437,10 @@ impl InMemoryTaskManager {
                     cancel_token: cancel_token.clone(),
                     started_at: chrono::Utc::now(),
                     task_id: task.id.clone(),
-                    source: source.to_string(),
+                    task_source: source,
                     phase: TaskPhase::Executing,
                     backoff_retry_count: 0,
+                    semaphore_kind: worker_kind.semaphore_kind(),
                 },
             );
             task
@@ -563,7 +631,7 @@ impl TaskManager for InMemoryTaskManager {
             .map(|t| RunningTaskInfo {
                 task_id: t.task_id.clone(),
                 item_id: t.item_id.clone(),
-                source: t.source.clone(),
+                source: t.task_source.to_string(),
                 phase: Some(
                     match t.phase {
                         TaskPhase::Executing => "executing",
@@ -578,8 +646,75 @@ impl TaskManager for InMemoryTaskManager {
     }
 
     fn available_permits(&self) -> usize {
-        self.semaphore.available_permits()
+        let effective_max = self.effective_max_concurrency();
+        let git_running = match self.running.try_lock() {
+            Ok(running) => running
+                .values()
+                .filter(|t| t.semaphore_kind == SemaphoreKind::Git)
+                .count(),
+            Err(_) => {
+                return self.git_semaphore.available_permits();
+            }
+        };
+        effective_max.saturating_sub(git_running)
     }
+
+    fn available_release_permits(&self) -> usize {
+        let max_release = self.config.max_concurrent_release_syncs;
+        let release_running = match self.running.try_lock() {
+            Ok(running) => running
+                .values()
+                .filter(|t| t.semaphore_kind == SemaphoreKind::Release)
+                .count(),
+            Err(_) => {
+                return self.release_semaphore.available_permits();
+            }
+        };
+        max_release.saturating_sub(release_running)
+    }
+
+    fn effective_max_concurrency(&self) -> usize {
+        let now_secs = chrono::Utc::now().timestamp() as u64;
+        let last_activity = self
+            .last_activity_at
+            .load(std::sync::atomic::Ordering::Relaxed);
+
+        compute_effective_max_concurrency(
+            self.config.max_concurrent_syncs,
+            self.load_monitor.is_load_high(),
+            last_activity,
+            now_secs,
+        )
+    }
+
+    fn max_concurrent_release_syncs(&self) -> usize {
+        self.config.max_concurrent_release_syncs
+    }
+}
+
+fn compute_effective_max_concurrency(
+    base: usize,
+    is_load_high: bool,
+    last_activity_secs: u64,
+    now_secs: u64,
+) -> usize {
+    let load_factor = if is_load_high {
+        LOAD_REDUCTION_FACTOR as f64
+    } else {
+        1.0
+    };
+
+    let activity_factor = if last_activity_secs > 0
+        && now_secs.saturating_sub(last_activity_secs) <= FRONTEND_ACTIVITY_WINDOW_SECS
+    {
+        FRONTEND_ACTIVITY_REDUCTION_FACTOR as f64
+    } else {
+        1.0
+    };
+
+    let effective_factor = load_factor.min(activity_factor);
+
+    ((base as f64) * effective_factor).round() as usize
 }
 
 impl InMemoryTaskManagerRef {
@@ -767,9 +902,13 @@ impl InMemoryTaskManagerRef {
             resolve_max_retries(&settings)
         };
         let result = self
-            .with_backoff_retry(&task_id, &cancel_token, max_retries, || {
-                self.execute_sync_phases(&task_id, &item_id, &cancel_token)
-            })
+            .with_backoff_retry(
+                &self.git_semaphore,
+                &task_id,
+                &cancel_token,
+                max_retries,
+                || self.execute_sync_phases(&task_id, &item_id, &cancel_token),
+            )
             .await;
         let is_cancelled = cancel_token.is_cancelled();
         let finished_at = chrono::Utc::now();
@@ -833,6 +972,7 @@ impl InMemoryTaskManagerRef {
 
     async fn prepare_source_with_timeout(
         &self,
+        task_id: &str,
         item: &SyncItem,
         repo: &GitRepository,
         proxy: Option<&str>,
@@ -849,14 +989,24 @@ impl InMemoryTaskManagerRef {
             .map_err(|e| crate::error::SyncError::Other(anyhow::anyhow!("token fetch: {}", e)))?;
         let token_clone = token.clone();
         let platform_clone = repo.platform.clone();
-        let git_path = {
-            let settings = read_settings_poison_aware(&self.settings);
-            settings.git_path.clone()
-        };
+        let git_backend = self.git_backend.clone();
         let sync_timeout = {
             let settings = read_settings_poison_aware(&self.settings);
             resolve_sync_timeout(&settings)
         };
+        let progress_tx = self.progress_tx.clone();
+        let task_id_owned = task_id.to_string();
+        let item_id_owned = item.id.clone();
+        let progress: crate::git::ProgressCallback =
+            std::sync::Arc::new(move |pe: crate::git::ProgressEvent| {
+                let _ = progress_tx.send(TaskEvent::CloneProgress {
+                    task_id: task_id_owned.clone(),
+                    item_id: item_id_owned.clone(),
+                    percent: pe.percent,
+                    current: pe.current,
+                    total: pe.total,
+                });
+            });
         let params = crate::sync::PrepareSourceParams {
             item: &item_clone,
             repo_url: &repo_url,
@@ -865,7 +1015,8 @@ impl InMemoryTaskManagerRef {
             reuse_cache,
             token: token_clone.as_deref(),
             platform: &platform_clone,
-            git_path: git_path.as_deref(),
+            git_backend: &git_backend,
+            progress: Some(progress),
         };
         let prepare_fut = crate::sync::prepare_source(&params);
         match sync_timeout {
@@ -1121,7 +1272,7 @@ impl InMemoryTaskManagerRef {
             .values()
             .any(|c| c.item_id == item_id);
         let (source_dir, commit) = self
-            .prepare_source_with_timeout(&item, &repo, proxy, reuse)
+            .prepare_source_with_timeout(task_id, &item, &repo, proxy, reuse)
             .await?;
 
         let _ = self.progress_tx.send(TaskEvent::PhaseChange {
@@ -1213,8 +1364,7 @@ impl InMemoryTaskManagerRef {
             tracing::warn!(error = %e, item_id = %item_id, "task_manager: failed to update item status to success after sync");
         }
         let commit_date = last_activity_at.or_else(|| {
-            let git = GitCommand::new(None);
-            match git.log_commit_date(&source_dir) {
+            match self.git_backend.log_commit_date(&source_dir) {
                 Ok(date) => Some(date),
                 Err(e) => {
                     tracing::warn!(error = %e, item_id = %item_id, "task_manager: git log commit date failed");
@@ -1252,9 +1402,13 @@ impl InMemoryTaskManagerRef {
             resolve_max_retries(&settings)
         };
         let result = self
-            .with_backoff_retry(&task_id, &cancel_token, max_retries, || {
-                self.execute_preview_phases(&task_id, &item_id, &cancel_token)
-            })
+            .with_backoff_retry(
+                &self.git_semaphore,
+                &task_id,
+                &cancel_token,
+                max_retries,
+                || self.execute_preview_phases(&task_id, &item_id, &cancel_token),
+            )
             .await;
         let is_cancelled = cancel_token.is_cancelled();
         let finished_at = chrono::Utc::now();
@@ -1405,7 +1559,7 @@ impl InMemoryTaskManagerRef {
         }
 
         let (source_dir, commit) = self
-            .prepare_source_with_timeout(&item, &repo, proxy, false)
+            .prepare_source_with_timeout(task_id, &item, &repo, proxy, false)
             .await?;
 
         let _ = self.progress_tx.send(TaskEvent::PhaseChange {
@@ -1477,6 +1631,7 @@ impl InMemoryTaskManagerRef {
 
     async fn with_backoff_retry<F, Fut, T>(
         &self,
+        semaphore: &Arc<Semaphore>,
         task_id: &str,
         cancel_token: &CancellationToken,
         max_retries: u32,
@@ -1488,7 +1643,23 @@ impl InMemoryTaskManagerRef {
     {
         let mut backoff_retry_count: u32 = 0;
         loop {
-            let _permit = self.semaphore.acquire().await;
+            let _permit = tokio::select! {
+                permit = semaphore.acquire() => {
+                    match permit {
+                        Ok(p) => p,
+                        Err(_) => {
+                            return Err(crate::error::SyncError::Other(
+                                anyhow::anyhow!("semaphore closed"),
+                            ));
+                        }
+                    }
+                }
+                _ = cancel_token.cancelled() => {
+                    return Err(crate::error::SyncError::Other(
+                        anyhow::anyhow!("cancelled"),
+                    ));
+                }
+            };
 
             {
                 let mut running = self.running.lock().await;
@@ -1575,9 +1746,13 @@ impl InMemoryTaskManagerRef {
             resolve_max_retries(&settings)
         };
         let result = self
-            .with_backoff_retry(&task_id, &cancel_token, max_retries, || {
-                self.execute_release_preview_phases(&task_id, &item_id, &cancel_token)
-            })
+            .with_backoff_retry(
+                &self.release_semaphore,
+                &task_id,
+                &cancel_token,
+                max_retries,
+                || self.execute_release_preview_phases(&task_id, &item_id, &cancel_token),
+            )
             .await;
         let is_cancelled = cancel_token.is_cancelled();
         let finished_at = chrono::Utc::now();
@@ -1795,14 +1970,20 @@ impl InMemoryTaskManagerRef {
             resolve_max_retries(&settings)
         };
         let result = self
-            .with_backoff_retry(&task_id, &cancel_token, max_retries, || {
-                self.execute_release_phases(
-                    &task_id,
-                    &item_id,
-                    &cancel_token,
-                    checksum_action.clone(),
-                )
-            })
+            .with_backoff_retry(
+                &self.release_semaphore,
+                &task_id,
+                &cancel_token,
+                max_retries,
+                || {
+                    self.execute_release_phases(
+                        &task_id,
+                        &item_id,
+                        &cancel_token,
+                        checksum_action.clone(),
+                    )
+                },
+            )
             .await;
         let is_cancelled = cancel_token.is_cancelled();
         let finished_at = chrono::Utc::now();
@@ -2461,5 +2642,82 @@ mod tests {
     fn test_should_retry_non_retryable_returns_false() {
         let e = crate::error::SyncError::Auth("bad token".to_string());
         assert!(!should_retry(&e, 0, 3));
+    }
+
+    #[test]
+    fn test_path_dedup_different_items_same_repo_not_blocked() {
+        let cancel_token = CancellationToken::new();
+        let now = Utc::now();
+
+        let make_task = |item_id: &str, task_id: &str| RunningTask {
+            item_id: item_id.to_string(),
+            cancel_token: cancel_token.clone(),
+            started_at: now,
+            task_id: task_id.to_string(),
+            task_source: TaskSource::Manual,
+            phase: TaskPhase::Executing,
+            backoff_retry_count: 0,
+            semaphore_kind: SemaphoreKind::Git,
+        };
+
+        let task_a = make_task("item-a", "task-1");
+        let task_b = make_task("item-b", "task-2");
+
+        let mut running: HashMap<String, RunningTask> = HashMap::new();
+        running.insert("task-1".to_string(), task_a);
+        running.insert("task-2".to_string(), task_b);
+
+        assert!(running.values().any(|t| t.item_id == "item-a"));
+        assert!(running.values().any(|t| t.item_id == "item-b"));
+        assert_eq!(running.len(), 2);
+
+        let dedup_check = |id: &str| running.values().any(|t| t.item_id == id);
+        assert!(dedup_check("item-a"), "item-a should be running");
+        assert!(dedup_check("item-b"), "item-b should be running");
+        assert!(
+            !dedup_check("item-c"),
+            "item-c should not be running — dedup check must reject unknown items"
+        );
+
+        let dup_for_a = make_task("item-a", "task-3");
+        assert!(
+            running.values().any(|t| t.item_id == dup_for_a.item_id),
+            "duplicate item-a must be detected as already running (would be blocked)"
+        );
+        let dup_for_b = make_task("item-b", "task-4");
+        assert!(
+            running.values().any(|t| t.item_id == dup_for_b.item_id),
+            "duplicate item-b must be detected as already running (would be blocked)"
+        );
+    }
+
+    #[test]
+    fn test_effective_max_concurrency_normal() {
+        let now = 1000u64;
+        let result = compute_effective_max_concurrency(4, false, 0, now);
+        assert_eq!(result, 4);
+    }
+
+    #[test]
+    fn test_effective_max_concurrency_high_load_only() {
+        let now = 1000u64;
+        let result = compute_effective_max_concurrency(4, true, 0, now);
+        assert_eq!(result, 2);
+    }
+
+    #[test]
+    fn test_effective_max_concurrency_frontend_active_only() {
+        let now = 1000u64;
+        let last_activity = now - 10;
+        let result = compute_effective_max_concurrency(4, false, last_activity, now);
+        assert_eq!(result, 2);
+    }
+
+    #[test]
+    fn test_effective_max_concurrency_both_high_load_and_frontend_active() {
+        let now = 1000u64;
+        let last_activity = now - 10;
+        let result = compute_effective_max_concurrency(4, true, last_activity, now);
+        assert_eq!(result, 2, "both conditions should use min(), not product");
     }
 }

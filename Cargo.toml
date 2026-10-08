@@ -3,7 +3,7 @@ members = ["crates/core", "crates/server", "crates/desktop", "scripts"]
 resolver = "2"
 
 [workspace.package]
-version = "0.7.1"
+version = "0.8.0"
 edition = "2021"
 
 [workspace.dependencies]
@@ -37,6 +37,7 @@ fs2 = "0.4"
 keyring = "3"
 toml = "0.8"
 sysinfo = "0.32"
+filetime = "0.2"
 
 [profile.release]
 strip = true

@@ -56,12 +56,28 @@ function SyncItemTableRowImpl({
   const handleMenuOpen = (e: React.MouseEvent<HTMLElement>) => setMenuAnchor(e.currentTarget);
   const handleMenuClose = () => setMenuAnchor(null);
 
+  const getPhaseLabel = (phase?: string): string => {
+    switch (phase) {
+      case 'clone':
+      case 'compare':
+        return t('syncPhasePreviewing');
+      case 'download':
+      case 'apply':
+        return t('syncPhaseSyncing');
+      default:
+        return t('syncPhaseSyncing');
+    }
+  };
+
   const getStateBadge = () => {
     switch (item.current_state) {
       case 'queued': return <Chip size="small" color="warning" label={t('statusPending')} />;
       case 'syncing': {
+        if (taskProgress?.type === 'clone_progress') {
+          return <Chip size="small" color="info" label={`clone ${taskProgress.percent ?? 0}%`} />;
+        }
         if (taskProgress?.type === 'phase_change') {
-          return <Chip size="small" color="info" label={`${taskProgress.phase} ${taskProgress.current}/${taskProgress.total}`} />;
+          return <Chip size="small" color="info" label={`${getPhaseLabel(taskProgress.phase)} ${taskProgress.current}/${taskProgress.total}`} />;
         }
         return <Chip size="small" color="info" label={t('syncing')} />;
       }

@@ -23,8 +23,10 @@ regex = { workspace = true }
 sha2 = { workspace = true }
 tokio-util = { version = "0.7", features = ["rt"] }
 futures-util = "0.3"
+sysinfo = { workspace = true }
 sea-orm = { workspace = true }
 sea-orm-migration = { workspace = true }
 fs2 = { workspace = true }
 keyring = { workspace = true }
 toml = { workspace = true }
+filetime = { workspace = true }

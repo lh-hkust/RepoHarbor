@@ -38,6 +38,7 @@ pub struct TaskSubmitResponse {
 }
 
 pub fn create_router(state: Arc<AppState>) -> Router {
+    let activity_state = state.clone();
     let small = DefaultBodyLimit::max(4 * 1024);
     let medium = DefaultBodyLimit::max(64 * 1024);
     Router::new()
@@ -280,6 +281,10 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         )
         .nest("/api/server", server::router())
         .layer(DefaultBodyLimit::max(10 * 1024 * 1024))
+        .layer(axum::middleware::from_fn_with_state(
+            activity_state,
+            crate::middleware::activity_tracker::activity_tracker,
+        ))
         .layer(axum::middleware::from_fn(
             crate::middleware::rate_limit::rate_limit,
         ))
