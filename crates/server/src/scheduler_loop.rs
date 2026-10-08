@@ -81,13 +81,21 @@ pub async fn scheduler_tick(state: &AppState) {
     let mut git_submitted = 0;
     let mut release_submitted = 0;
     let git_effective_max = state.task_manager.effective_max_concurrency();
-    let git_reserved = RESERVED_SLOTS_FOR_MANUAL.min(git_effective_max.saturating_sub(1));
+    let git_reserved = if git_effective_max >= 2 {
+        RESERVED_SLOTS_FOR_MANUAL.min(git_effective_max.saturating_sub(1))
+    } else {
+        1
+    };
     let git_available = state
         .task_manager
         .available_permits()
         .saturating_sub(git_reserved);
     let release_max = state.task_manager.max_concurrent_release_syncs();
-    let release_reserved = RESERVED_SLOTS_FOR_MANUAL.min(release_max.saturating_sub(1));
+    let release_reserved = if release_max >= 2 {
+        RESERVED_SLOTS_FOR_MANUAL.min(release_max.saturating_sub(1))
+    } else {
+        1
+    };
     let release_available = state
         .task_manager
         .available_release_permits()

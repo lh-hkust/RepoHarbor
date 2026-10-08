@@ -674,30 +674,47 @@ impl TaskManager for InMemoryTaskManager {
     }
 
     fn effective_max_concurrency(&self) -> usize {
-        let configured = self.config.max_concurrent_syncs;
-        let mut effective = configured;
-
-        if self.load_monitor.is_load_high() {
-            effective = ((effective as f64) * (LOAD_REDUCTION_FACTOR as f64)).round() as usize;
-        }
-
         let now_secs = chrono::Utc::now().timestamp() as u64;
         let last_activity = self
             .last_activity_at
             .load(std::sync::atomic::Ordering::Relaxed);
-        if last_activity > 0
-            && now_secs.saturating_sub(last_activity) <= FRONTEND_ACTIVITY_WINDOW_SECS
-        {
-            effective =
-                ((effective as f64) * (FRONTEND_ACTIVITY_REDUCTION_FACTOR as f64)).round() as usize;
-        }
 
-        effective.max(1)
+        compute_effective_max_concurrency(
+            self.config.max_concurrent_syncs,
+            self.load_monitor.is_load_high(),
+            last_activity,
+            now_secs,
+        )
     }
 
     fn max_concurrent_release_syncs(&self) -> usize {
         self.config.max_concurrent_release_syncs
     }
+}
+
+fn compute_effective_max_concurrency(
+    base: usize,
+    is_load_high: bool,
+    last_activity_secs: u64,
+    now_secs: u64,
+) -> usize {
+    let load_factor = if is_load_high {
+        LOAD_REDUCTION_FACTOR as f64
+    } else {
+        1.0
+    };
+
+    let activity_factor = if last_activity_secs > 0
+        && now_secs.saturating_sub(last_activity_secs) <= FRONTEND_ACTIVITY_WINDOW_SECS
+    {
+        FRONTEND_ACTIVITY_REDUCTION_FACTOR as f64
+    } else {
+        1.0
+    };
+
+    let effective_factor = load_factor.min(activity_factor);
+
+    ((base as f64) * effective_factor).round() as usize
 }
 
 impl InMemoryTaskManagerRef {
@@ -2632,21 +2649,75 @@ mod tests {
         let cancel_token = CancellationToken::new();
         let now = Utc::now();
 
-        let task1 = RunningTask {
-            item_id: "item-a".to_string(),
+        let make_task = |item_id: &str, task_id: &str| RunningTask {
+            item_id: item_id.to_string(),
             cancel_token: cancel_token.clone(),
             started_at: now,
-            task_id: "task-1".to_string(),
+            task_id: task_id.to_string(),
             task_source: TaskSource::Manual,
             phase: TaskPhase::Executing,
             backoff_retry_count: 0,
             semaphore_kind: SemaphoreKind::Git,
         };
 
+        let task_a = make_task("item-a", "task-1");
+        let task_b = make_task("item-b", "task-2");
+
         let mut running: HashMap<String, RunningTask> = HashMap::new();
-        running.insert("task-1".to_string(), task1);
+        running.insert("task-1".to_string(), task_a);
+        running.insert("task-2".to_string(), task_b);
 
         assert!(running.values().any(|t| t.item_id == "item-a"));
-        assert!(!running.values().any(|t| t.item_id == "item-b"));
+        assert!(running.values().any(|t| t.item_id == "item-b"));
+        assert_eq!(running.len(), 2);
+
+        let dedup_check = |id: &str| running.values().any(|t| t.item_id == id);
+        assert!(dedup_check("item-a"), "item-a should be running");
+        assert!(dedup_check("item-b"), "item-b should be running");
+        assert!(
+            !dedup_check("item-c"),
+            "item-c should not be running — dedup check must reject unknown items"
+        );
+
+        let dup_for_a = make_task("item-a", "task-3");
+        assert!(
+            running.values().any(|t| t.item_id == dup_for_a.item_id),
+            "duplicate item-a must be detected as already running (would be blocked)"
+        );
+        let dup_for_b = make_task("item-b", "task-4");
+        assert!(
+            running.values().any(|t| t.item_id == dup_for_b.item_id),
+            "duplicate item-b must be detected as already running (would be blocked)"
+        );
+    }
+
+    #[test]
+    fn test_effective_max_concurrency_normal() {
+        let now = 1000u64;
+        let result = compute_effective_max_concurrency(4, false, 0, now);
+        assert_eq!(result, 4);
+    }
+
+    #[test]
+    fn test_effective_max_concurrency_high_load_only() {
+        let now = 1000u64;
+        let result = compute_effective_max_concurrency(4, true, 0, now);
+        assert_eq!(result, 2);
+    }
+
+    #[test]
+    fn test_effective_max_concurrency_frontend_active_only() {
+        let now = 1000u64;
+        let last_activity = now - 10;
+        let result = compute_effective_max_concurrency(4, false, last_activity, now);
+        assert_eq!(result, 2);
+    }
+
+    #[test]
+    fn test_effective_max_concurrency_both_high_load_and_frontend_active() {
+        let now = 1000u64;
+        let last_activity = now - 10;
+        let result = compute_effective_max_concurrency(4, true, last_activity, now);
+        assert_eq!(result, 2, "both conditions should use min(), not product");
     }
 }

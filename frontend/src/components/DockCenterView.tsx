@@ -472,6 +472,8 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
       const es = api.subscribeTaskEvents(taskId, (event) => {
         if (event.type === 'phase_change') {
           setTaskProgress(prev => { const m = new Map(prev); m.set(item.id, event); return m; });
+        } else if (event.type === 'clone_progress') {
+          setTaskProgress(prev => { const m = new Map(prev); m.set(item.id, event); return m; });
         } else if (event.type === 'task_completed') {
           eventSourceRefs.current.get(item.id)?.();
           eventSourceRefs.current.delete(item.id);

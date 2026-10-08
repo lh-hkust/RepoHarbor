@@ -258,6 +258,12 @@ pub fn apply_sync(
                     );
                     SyncError::Other(anyhow::anyhow!("copy: {}", e))
                 })?;
+                if let Ok(metadata) = std::fs::metadata(&src_file) {
+                    if let Ok(mtime) = metadata.modified() {
+                        let _ =
+                            filetime::set_file_mtime(&dest_file, filetime::FileTime::from(mtime));
+                    }
+                }
                 if matches!(change.kind, ChangeKind::Add) {
                     result.files_added += 1;
                 } else {
@@ -417,6 +423,11 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<(), SyncError> {
                 );
                 SyncError::Other(anyhow::anyhow!("copy: {}", e))
             })?;
+            if let Ok(metadata) = std::fs::metadata(entry.path()) {
+                if let Ok(mtime) = metadata.modified() {
+                    let _ = filetime::set_file_mtime(&target, filetime::FileTime::from(mtime));
+                }
+            }
         }
     }
     Ok(())

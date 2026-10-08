@@ -65,15 +65,67 @@ impl CliGitBackend {
         #[cfg(windows)]
         let mut cmd = Command::new(&self.git_path);
         #[cfg(not(windows))]
-        let mut cmd = {
-            let mut c = Command::new("nice");
-            c.args(["-n", "10", self.git_path.as_str()]);
-            c
+        let mut cmd = match command_mode() {
+            CommandMode::IoniceNice => {
+                let mut c = Command::new("ionice");
+                c.args([
+                    "-c",
+                    "2",
+                    "-n",
+                    "7",
+                    "nice",
+                    "-n",
+                    "10",
+                    self.git_path.as_str(),
+                ]);
+                c
+            }
+            CommandMode::NiceOnly => {
+                let mut c = Command::new("nice");
+                c.args(["-n", "10", self.git_path.as_str()]);
+                c
+            }
+            CommandMode::Direct => Command::new(&self.git_path),
         };
 
         cmd.env("GIT_TERMINAL_PROMPT", "0");
         cmd.kill_on_drop(true);
         set_low_priority(&mut cmd);
+        if let Some(d) = dir {
+            cmd.current_dir(d);
+        }
+        cmd
+    }
+
+    fn base_command_sync(&self, dir: Option<&Path>) -> std::process::Command {
+        #[cfg(windows)]
+        let mut cmd = std::process::Command::new(&self.git_path);
+        #[cfg(not(windows))]
+        let mut cmd = match command_mode() {
+            CommandMode::IoniceNice => {
+                let mut c = std::process::Command::new("ionice");
+                c.args([
+                    "-c",
+                    "2",
+                    "-n",
+                    "7",
+                    "nice",
+                    "-n",
+                    "10",
+                    self.git_path.as_str(),
+                ]);
+                c
+            }
+            CommandMode::NiceOnly => {
+                let mut c = std::process::Command::new("nice");
+                c.args(["-n", "10", self.git_path.as_str()]);
+                c
+            }
+            CommandMode::Direct => std::process::Command::new(&self.git_path),
+        };
+
+        cmd.env("GIT_TERMINAL_PROMPT", "0");
+        set_low_priority_sync(&mut cmd);
         if let Some(d) = dir {
             cmd.current_dir(d);
         }
@@ -92,6 +144,60 @@ fn set_low_priority(cmd: &mut Command) {
     {
         let _ = cmd;
     }
+}
+
+fn set_low_priority_sync(cmd: &mut std::process::Command) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x00004000;
+        cmd.creation_flags(CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS);
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = cmd;
+    }
+}
+
+#[cfg(not(windows))]
+fn command_available(cmd: &str) -> bool {
+    std::process::Command::new(cmd)
+        .arg("--version")
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok()
+}
+
+#[cfg(not(windows))]
+#[derive(Clone, Copy)]
+enum CommandMode {
+    IoniceNice,
+    NiceOnly,
+    Direct,
+}
+
+#[cfg(not(windows))]
+fn command_mode() -> CommandMode {
+    static MODE: std::sync::OnceLock<CommandMode> = std::sync::OnceLock::new();
+    *MODE.get_or_init(|| {
+        let ionice_ok = command_available("ionice");
+        let nice_ok = command_available("nice");
+        match (ionice_ok, nice_ok) {
+            (true, true) => CommandMode::IoniceNice,
+            (false, true) => {
+                tracing::warn!("git: ionice not available, falling back to nice only");
+                CommandMode::NiceOnly
+            }
+            _ => {
+                tracing::warn!(
+                    "git: nice/ionice not available, falling back to direct git execution"
+                );
+                CommandMode::Direct
+            }
+        }
+    })
 }
 
 fn progress_regex() -> &'static regex::Regex {
@@ -320,21 +426,7 @@ impl GitBackend for CliGitBackend {
             repo_path = %repo_path.display(),
             "git: starting log commit date"
         );
-        #[cfg(windows)]
-        let mut cmd = std::process::Command::new(&self.git_path);
-        #[cfg(not(windows))]
-        let mut cmd = {
-            let mut c = std::process::Command::new("nice");
-            c.args(["-n", "10", self.git_path.as_str()]);
-            c
-        };
-        cmd.env("GIT_TERMINAL_PROMPT", "0");
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            cmd.creation_flags(0x08004000);
-        }
-        cmd.current_dir(repo_path);
+        let mut cmd = self.base_command_sync(Some(repo_path));
         cmd.args(["log", "-1", "--format=%cI"]);
         let output = cmd.output().map_err(|e| {
             tracing::warn!(

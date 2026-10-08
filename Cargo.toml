@@ -37,6 +37,7 @@ fs2 = "0.4"
 keyring = "3"
 toml = "0.8"
 sysinfo = "0.32"
+filetime = "0.2"
 
 [profile.release]
 strip = true

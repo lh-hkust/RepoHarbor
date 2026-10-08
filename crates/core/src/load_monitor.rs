@@ -52,7 +52,7 @@ impl SysinfoLoadMonitor {
         mem_high: Arc<AtomicBool>,
         last_sample_secs: Arc<AtomicU64>,
     ) {
-        std::thread::Builder::new()
+        let spawn_result = std::thread::Builder::new()
             .name("load-monitor".to_string())
             .spawn(move || {
                 let mut sys = sysinfo::System::new();
@@ -126,8 +126,10 @@ impl SysinfoLoadMonitor {
                         .as_secs();
                     last_sample_secs.store(now, Ordering::Relaxed);
                 }
-            })
-            .ok();
+            });
+        if let Err(e) = spawn_result {
+            tracing::error!(error = %e, "load_monitor: failed to spawn sampling thread");
+        }
     }
 }
 
@@ -144,9 +146,9 @@ impl LoadMonitor for SysinfoLoadMonitor {
         if now.saturating_sub(last) > LOAD_DATA_STALE_SECS {
             tracing::warn!(
                 target: "load_monitor",
-                "load data stale, falling back to configured max"
+                "load_monitor: sample stale, conservatively assuming high load"
             );
-            return false;
+            return true;
         }
         self.cpu_high.load(Ordering::Relaxed) || self.mem_high.load(Ordering::Relaxed)
     }

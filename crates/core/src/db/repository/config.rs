@@ -287,6 +287,9 @@ fn build_settings_pairs(settings: &ConfigSettings) -> Vec<(String, String)> {
     if let Some(v) = settings.max_concurrent_syncs {
         pairs.push(("max_concurrent_syncs".to_string(), v.to_string()));
     }
+    if let Some(v) = settings.max_concurrent_release_syncs {
+        pairs.push(("max_concurrent_release_syncs".to_string(), v.to_string()));
+    }
     if let Some(v) = settings.sync_timeout_minutes {
         pairs.push(("sync_timeout_minutes".to_string(), v.to_string()));
     }
@@ -559,6 +562,9 @@ impl ConfigRepository for ConfigRepo {
                 custom_background_color: settings_map.get("custom_background_color").cloned(),
                 max_concurrent_syncs: settings_map
                     .get("max_concurrent_syncs")
+                    .and_then(|v| v.parse().ok()),
+                max_concurrent_release_syncs: settings_map
+                    .get("max_concurrent_release_syncs")
                     .and_then(|v| v.parse().ok()),
                 sync_timeout_minutes: settings_map
                     .get("sync_timeout_minutes")

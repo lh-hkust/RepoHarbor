@@ -534,7 +534,18 @@ pub async fn sync_releases(
         let sem = semaphore.clone();
 
         join_set.spawn(async move {
-            let _permit = sem.acquire().await;
+            let _permit = match sem.acquire().await {
+                Ok(p) => p,
+                Err(e) => {
+                    return (
+                        task,
+                        Err(SyncError::Other(anyhow::anyhow!(
+                            "semaphore acquire failed: {}",
+                            e
+                        ))),
+                    )
+                }
+            };
             let download_path = task.temp_path.as_ref().unwrap_or(&task.asset_path);
 
             tracing::debug!(
@@ -565,7 +576,7 @@ pub async fn sync_releases(
 
             if let Err(e) = &download_result {
                 if let Some(temp_path) = &task.temp_path {
-                    if let Err(rm_err) = std::fs::remove_file(temp_path) {
+                    if let Err(rm_err) = tokio::fs::remove_file(temp_path).await {
                         tracing::warn!(
                             error = %rm_err,
                             path = %temp_path.display(),
@@ -599,7 +610,13 @@ pub async fn sync_releases(
                 Ok(()) => {
                     if filter.checksum_protection {
                         let temp_path = task.temp_path.as_ref().unwrap();
-                        let new_hash = compute_sha256(temp_path).unwrap_or_default();
+                        let temp_path_clone = temp_path.clone();
+                        let new_hash =
+                            tokio::task::spawn_blocking(move || compute_sha256(&temp_path_clone))
+                                .await
+                                .ok()
+                                .flatten()
+                                .unwrap_or_default();
                         let mut is_mismatch = false;
                         if let Some(old) = &task.old_entry {
                             if new_hash != old.sha256 {
@@ -628,7 +645,7 @@ pub async fn sync_releases(
                                     | Some(ChecksumAction::SkipMismatched)
                             );
                         if preserve_old {
-                            if let Err(e) = std::fs::remove_file(temp_path) {
+                            if let Err(e) = tokio::fs::remove_file(temp_path).await {
                                 tracing::warn!(
                                     error = %e,
                                     path = %temp_path.display(),
@@ -638,7 +655,7 @@ pub async fn sync_releases(
                                 );
                             }
                         } else {
-                            if let Err(e) = std::fs::remove_file(&task.asset_path) {
+                            if let Err(e) = tokio::fs::remove_file(&task.asset_path).await {
                                 tracing::warn!(
                                     error = %e,
                                     path = %task.asset_path.display(),
@@ -647,9 +664,11 @@ pub async fn sync_releases(
                                     "releases: failed to remove old asset file before rename"
                                 );
                             }
-                            if let Err(e) = std::fs::rename(temp_path, &task.asset_path) {
-                                if let Err(copy_err) = std::fs::copy(temp_path, &task.asset_path) {
-                                    if let Err(rm_err) = std::fs::remove_file(temp_path) {
+                            if let Err(e) = tokio::fs::rename(temp_path, &task.asset_path).await {
+                                if let Err(copy_err) =
+                                    tokio::fs::copy(temp_path, &task.asset_path).await
+                                {
+                                    if let Err(rm_err) = tokio::fs::remove_file(temp_path).await {
                                         tracing::warn!(
                                             error = %rm_err,
                                             path = %temp_path.display(),
@@ -664,7 +683,7 @@ pub async fn sync_releases(
                                     ));
                                     continue;
                                 }
-                                if let Err(rm_err) = std::fs::remove_file(temp_path) {
+                                if let Err(rm_err) = tokio::fs::remove_file(temp_path).await {
                                     tracing::warn!(
                                         error = %rm_err,
                                         path = %temp_path.display(),
@@ -674,7 +693,8 @@ pub async fn sync_releases(
                                     );
                                 }
                             }
-                            if std::fs::metadata(&task.asset_path)
+                            if tokio::fs::metadata(&task.asset_path)
+                                .await
                                 .map(|m| m.len())
                                 .unwrap_or(0)
                                 == task.asset_size
@@ -692,7 +712,8 @@ pub async fn sync_releases(
                             asset_name = %task.asset_name,
                             "releases: asset download completed"
                         );
-                        if std::fs::metadata(&task.asset_path)
+                        if tokio::fs::metadata(&task.asset_path)
+                            .await
                             .map(|m| m.len())
                             .unwrap_or(0)
                             == task.asset_size
