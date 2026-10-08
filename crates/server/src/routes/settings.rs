@@ -493,13 +493,13 @@ pub async fn update_settings(
                     error = %e,
                     "settings: failed to store webhook_url in keyring, falling back to database"
                 );
-                batch.push(("webhook_url".to_string(), v));
-            } else {
-                batch.push(("webhook_url_set".to_string(), "true".to_string()));
             }
+            batch.push(("webhook_url".to_string(), v));
+            batch.push(("webhook_url_set".to_string(), "true".to_string()));
         }
         Some(None) => {
             let _ = keyring::delete_credential("webhook_url");
+            post_batch_deletes.push("webhook_url");
             batch.push(("webhook_url_set".to_string(), "false".to_string()));
         }
         None => {}

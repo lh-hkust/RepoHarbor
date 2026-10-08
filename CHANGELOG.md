@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Dynamic reserved slots boundary protection (effective_max=1 → reserved=1)
 - LoadMonitor stale data handling returning conservative high load instead of allowing full concurrency
 - Release semaphore acquire error handling with proper task status update
+- Webhook URL DB double-write: keyring success no longer skips DB, ensuring `webhook_configured` and config export remain consistent
 
 ## [0.7.1] - 2026-09-30
 
