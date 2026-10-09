@@ -96,6 +96,7 @@ vi.mock('react-router-dom', () => ({
   RouterProvider: () => null,
 }));
 
+vi.mock('../hooks/useSseReconnect', () => ({ useSseReconnect: vi.fn() }));
 vi.mock('../components/FolderPickerModal', () => ({ FolderPickerModal: () => null }));
 vi.mock('../components/DockDeleteConfirmModal', () => ({ DockDeleteConfirmModal: () => null }));
 vi.mock('../components/DockEditPreviewModal', () => ({ DockEditPreviewModal: () => null }));
