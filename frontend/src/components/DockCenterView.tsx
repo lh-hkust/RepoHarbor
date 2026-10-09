@@ -998,6 +998,30 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
           </Button>
         </DialogActions>
       </Dialog>
+      <Dialog open={!!ops.operationProgress} maxWidth="xs" fullWidth>
+        <DialogTitle>{t('operationInProgress')}</DialogTitle>
+        <DialogContent>
+          <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, py: 2 }}>
+            <CircularProgress
+              variant={ops.operationProgress && ops.operationProgress.total > 0 ? 'determinate' : 'indeterminate'}
+              value={ops.operationProgress && ops.operationProgress.total > 0
+                ? Math.round((ops.operationProgress.current / ops.operationProgress.total) * 100)
+                : undefined
+              }
+              size={56}
+              thickness={4}
+            />
+            <Typography variant="body2" color="text.secondary">
+              {ops.operationProgress?.message ?? ops.operationProgress?.phase ?? t('operationInProgress')}
+            </Typography>
+            {ops.operationProgress && ops.operationProgress.total > 0 && (
+              <Typography variant="caption" color="text.secondary">
+                {ops.operationProgress.current} / {ops.operationProgress.total}
+              </Typography>
+            )}
+          </Box>
+        </DialogContent>
+      </Dialog>
     </PageContainer>
   );
 }

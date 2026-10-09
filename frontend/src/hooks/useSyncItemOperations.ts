@@ -45,6 +45,7 @@ export function useSyncItemOperations({
   const [releasePreviewItemId, setReleasePreviewItemId] = useState<string | null>(null);
   const [deleteItemId, setDeleteItemId] = useState<string | null>(null);
   const [editSyncItem, setEditSyncItem] = useState<SyncItem | null>(null);
+  const [operationProgress, setOperationProgress] = useState<OperationProgressData | null>(null);
 
   useEffect(() => {
     const intervals = pollIntervalRef.current;
@@ -302,10 +303,12 @@ export function useSyncItemOperations({
         let completed = false;
         const unsubP = onOperationProgress((data) => {
           if (data.task_id !== res.task_id || completed) return;
+          setOperationProgress(data);
         });
         const unsubC = onOperationCompleted(async (data) => {
           if (data.task_id !== res.task_id || completed) return;
           completed = true;
+          setOperationProgress(null);
           unsubP();
           unsubC();
           await refreshFn();
@@ -337,10 +340,12 @@ export function useSyncItemOperations({
         let completed = false;
         const unsubP = onOperationProgress((data) => {
           if (data.task_id !== res.task_id || completed) return;
+          setOperationProgress(data);
         });
         const unsubC = onOperationCompleted(async (data) => {
           if (data.task_id !== res.task_id || completed) return;
           completed = true;
+          setOperationProgress(null);
           unsubP();
           unsubC();
           await refreshFn();
@@ -507,6 +512,7 @@ export function useSyncItemOperations({
     releasePreviewItemId,
     deleteItemId,
     editSyncItem,
+    operationProgress,
     moveMenuRef,
     handleSync,
     handleCancel,

@@ -5,10 +5,12 @@ import useMediaQuery from '@mui/material/useMediaQuery';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ExpandLessIcon from '@mui/icons-material/ExpandLess';
+import CheckCircle from '@mui/icons-material/CheckCircle';
 import type { SyncItem, TaskEvent, DockListItem } from '../domain';
 import { useConfig } from '../context/ConfigContext';
 import { InteractivePath } from './InteractivePath';
 import { SyncProgressBar } from './SyncProgressBar';
+import { SyncResultBadge } from './SyncResultBadge';
 import { formatSize } from '../utils/format';
 import { formatRelativeTime } from '../utils/relativeTime';
 
@@ -95,7 +97,12 @@ function SyncItemRowImpl({
       case 'syncing': {
         if (taskProgress?.type === 'task_completed') {
           if (taskProgress.status === 'success') {
-            return <Chip size="small" color="success" label={t('syncPhaseCompleted')} />;
+            return (
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: theme.spacing(0.5) }}>
+                <CheckCircle color="success" fontSize="small" />
+                <SyncResultBadge event={taskProgress} fadeOutAfter={5000} />
+              </Box>
+            );
           }
           if (taskProgress.status === 'failed') {
             return <Chip size="small" color="error" label={t('syncPhaseFailed')} />;
@@ -125,7 +132,14 @@ function SyncItemRowImpl({
           return <SyncProgressBar event={taskProgress} />;
         }
         const phaseLabel = syncPhase === 'preview' ? t('syncPhasePreviewInProgress') : syncPhase === 'execute' ? t('syncPhaseSyncInProgress') : t('syncPhaseSyncing');
-        return <Chip size="small" color="info" label={phaseLabel} />;
+        return (
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: theme.spacing(0.5) }}>
+            <CircularProgress size={theme.spacing(2.5)} thickness={4} />
+            <Typography variant="caption" sx={{ color: theme.palette.info.main, whiteSpace: 'nowrap' }}>
+              {phaseLabel}
+            </Typography>
+          </Box>
+        );
       }
       case 'error':
         return <Chip size="small" color="error" label={t('syncPhaseFailed')} />;
