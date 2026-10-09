@@ -660,12 +660,14 @@ async fn factory_reset_succeeds_and_clears_settings() {
         "factory_reset should succeed: {:?}",
         result.err()
     );
-    let json = result.unwrap();
-    assert_eq!(json["status"].as_str().unwrap(), "resetting");
+    let (_, json) = result.unwrap();
+    assert_eq!(json["status"].as_str().unwrap(), "accepted");
     assert!(
-        json["backup_file"].as_str().is_some(),
-        "response should include backup_file"
+        json["task_id"].as_str().is_some(),
+        "response should include task_id"
     );
+
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
 
     let all = state.settings_repo.get_all().await.unwrap();
     assert!(

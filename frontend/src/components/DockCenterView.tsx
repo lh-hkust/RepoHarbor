@@ -916,7 +916,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
         total={batchProgress.total}
         completed={batchProgress.completed}
         failed={batchProgress.failed}
-        onRetry={() => {}}
+        onRetry={() => { setBatchProgress(prev => ({ ...prev, open: false })); }}
         onClose={() => setBatchProgress(prev => ({ ...prev, open: false }))}
       />
       {/* Fix 9: batch move sync items dialog */}
@@ -1003,7 +1003,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
           </Button>
         </DialogActions>
       </Dialog>
-      <Dialog open={!!ops.operationProgress} maxWidth="xs" fullWidth>
+      <Dialog open={!!ops.operationProgress} onClose={() => {}} maxWidth="xs" fullWidth>
         <DialogTitle>{t('operationInProgress')}</DialogTitle>
         <DialogContent>
           <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, py: 2 }}>

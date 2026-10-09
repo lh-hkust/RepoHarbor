@@ -150,9 +150,9 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
                 return (
                   <Box key={name} sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>
                     {dock ? (
-                      <RouterLink to={`/docks/${encodeURIComponent(dock.id)}`} style={{ textDecoration: 'none', color: 'inherit' }}>
+                      <Box component={RouterLink} to={`/docks/${encodeURIComponent(dock.id)}`} sx={{ textDecoration: 'none', color: 'inherit' }}>
                         <Typography variant="body2" component="span" sx={{ cursor: 'pointer', '&:hover': { color: 'primary.main' } }}>{name}</Typography>
-                      </RouterLink>
+                      </Box>
                     ) : (
                       <Typography variant="body2" component="span">{name}</Typography>
                     )}
@@ -176,8 +176,8 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
             <StatusDot status={statusInfo.dot} size="medium" />
             <Typography variant="caption">{t(statusInfo.key)}</Typography>
             {hasActiveTasks && (
-              <Box sx={{ width: 40, ml: 0.5 }}>
-                <LinearProgress size="small" sx={{ height: 4, borderRadius: 2 }} />
+              <Box sx={{ width: 80, ml: 0.5 }}>
+                <LinearProgress sx={{ height: 4, borderRadius: 2 }} />
               </Box>
             )}
             {isPaused && <Chip label={t('paused')} size="small" variant="outlined" />}
@@ -304,14 +304,14 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
                 <strong>{t('dock')}:</strong> {dockNames.length > 0 ? dockNames.map((name, i) => {
                   const dock = docks.find(d => d.name === name);
                   return (
-                    <span key={name}>
+                    <Box component="span" key={name}>
                       {dock ? (
                         <RouterLink to={`/docks/${encodeURIComponent(dock.id)}`} style={{ textDecoration: 'none', color: 'inherit' }}>
                           <Typography component="span" variant="body2" sx={{ cursor: 'pointer', '&:hover': { color: 'primary.main' } }}>{name}</Typography>
                         </RouterLink>
                       ) : name}
                       {i < dockNames.length - 1 ? ', ' : ''}
-                    </span>
+                    </Box>
                   );
                 }) : '—'}
               </Typography>

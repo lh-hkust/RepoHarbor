@@ -47,7 +47,7 @@ export function BatchProgressDialog({
   const { t } = useConfig();
 
   const progress = total > 0 ? Math.round((completed / total) * 100) : 0;
-  const allDone = completed + failed.length >= total;
+  const allDone = total > 0 && completed + failed.length >= total;
   const hasFailures = failed.length > 0;
 
   return (
@@ -61,7 +61,7 @@ export function BatchProgressDialog({
               {allDone ? (
                 <CheckCircle color="success" fontSize="small" />
               ) : (
-                <CircularProgress size={14} thickness={4} />
+                <CircularProgress size={16} thickness={4} />
               )}
               <Typography variant="body2" color="text.secondary">
                 {completed}/{total} {t('batchProgressCompleted')}

@@ -128,14 +128,16 @@ export function useSyncItemOperations({
     };
 
     const subscribeToTask = (taskId: string, onCompleted: (event: TaskEvent) => void) => {
+      eventSourceRefs.current.get(item.id)?.();
       const es = api.subscribeTaskEvents(taskId, (event) => {
         if (event.type === 'phase_change' || event.type === 'clone_progress') {
           setTaskProgress(prev => { const m = new Map(prev); m.set(item.id, event); return m; });
         } else if (event.type === 'task_completed') {
           eventSourceRefs.current.get(item.id)?.();
           eventSourceRefs.current.delete(item.id);
-          setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; }); unregisterActiveTask(item.id);
-          setTaskProgress(prev => { const m = new Map(prev); m.delete(item.id); return m; }); unregisterActiveTask(item.id);
+          setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; });
+          setTaskProgress(prev => { const m = new Map(prev); m.delete(item.id); return m; });
+          unregisterActiveTask(item.id);
           onCompleted(event);
         }
       }, () => {
@@ -145,8 +147,9 @@ export function useSyncItemOperations({
         if (acquirePollSlot && releasePollSlot) {
           startRestPolling(item.id, taskId);
         } else {
-          setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; }); unregisterActiveTask(item.id);
-          setTaskProgress(prev => { const m = new Map(prev); m.delete(item.id); return m; }); unregisterActiveTask(item.id);
+          setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; });
+          setTaskProgress(prev => { const m = new Map(prev); m.delete(item.id); return m; });
+          unregisterActiveTask(item.id);
           updateSyncItemState(item.id, 'idle');
           onToast({ message: t('syncFailed'), type: 'error' });
           refreshAll();
@@ -255,8 +258,9 @@ export function useSyncItemOperations({
       eventSourceRefs.current.delete(itemId);
       const iv = pollIntervalRef.current.get(itemId);
       if (iv) { clearInterval(iv); pollIntervalRef.current.delete(itemId); if (releasePollSlot) releasePollSlot(); }
-      setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; }); unregisterActiveTask(itemId);
-      setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; }); unregisterActiveTask(itemId);
+      setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+      setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+      unregisterActiveTask(itemId);
       updateSyncItemState(itemId, 'idle');
       await refreshFn();
     } catch (e) {
@@ -408,8 +412,9 @@ export function useSyncItemOperations({
         } else if (event.type === 'task_completed') {
           eventSourceRefs.current.get(itemId)?.();
           eventSourceRefs.current.delete(itemId);
-          setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; }); unregisterActiveTask(itemId);
-          setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; }); unregisterActiveTask(itemId);
+          setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+          setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+          unregisterActiveTask(itemId);
           refreshAll();
           if (event.error) {
             onToast({ message: `${t('syncFailed')}: ${event.error}`, type: 'error' });
@@ -424,8 +429,9 @@ export function useSyncItemOperations({
         if (acquirePollSlot && releasePollSlot) {
           startRestPolling(itemId, result.task_id);
         } else {
-          setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; }); unregisterActiveTask(itemId);
-          setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; }); unregisterActiveTask(itemId);
+          setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+          setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+          unregisterActiveTask(itemId);
           onToast({ message: t('syncFailed'), type: 'error' });
           refreshAll();
         }
@@ -455,8 +461,9 @@ export function useSyncItemOperations({
         } else if (event.type === 'task_completed') {
           eventSourceRefs.current.get(itemId)?.();
           eventSourceRefs.current.delete(itemId);
-          setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; }); unregisterActiveTask(itemId);
-          setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; }); unregisterActiveTask(itemId);
+          setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+          setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+          unregisterActiveTask(itemId);
           refreshAll();
           if (event.checksum_mismatches && event.checksum_mismatches.length > 0) {
             setChecksumMismatches(event.checksum_mismatches);
@@ -476,8 +483,9 @@ export function useSyncItemOperations({
         if (acquirePollSlot && releasePollSlot) {
           startRestPolling(itemId, result.task_id);
         } else {
-          setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; }); unregisterActiveTask(itemId);
-          setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; }); unregisterActiveTask(itemId);
+          setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+          setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+          unregisterActiveTask(itemId);
           onToast({ message: t('syncFailed'), type: 'error' });
           refreshAll();
         }

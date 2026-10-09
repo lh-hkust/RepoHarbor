@@ -1,4 +1,4 @@
-import { memo, useState, useRef, useEffect } from 'react';
+import { memo, useState, useRef } from 'react';
 import { Box, Typography, Button, Chip, Select, MenuItem, Tooltip, Checkbox, CircularProgress, IconButton, Menu, Popover, RadioGroup, FormControlLabel, Radio } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import useMediaQuery from '@mui/material/useMediaQuery';
@@ -11,6 +11,7 @@ import { useConfig } from '../context/ConfigContext';
 import { InteractivePath } from './InteractivePath';
 import { SyncProgressBar } from './SyncProgressBar';
 import { SyncResultBadge } from './SyncResultBadge';
+import { useBackoffCountdown } from '../hooks/useBackoffCountdown';
 import { formatSize } from '../utils/format';
 import { formatRelativeTime } from '../utils/relativeTime';
 
@@ -68,27 +69,7 @@ function SyncItemRowImpl({
   const [overflowAnchor, setOverflowAnchor] = useState<HTMLButtonElement | null>(null);
   const overflowRef = useRef<HTMLButtonElement | null>(null);
 
-  const isBackoff = taskProgress?.phase === 'backoff';
-  const [backoffRemaining, setBackoffRemaining] = useState(0);
-
-  useEffect(() => {
-    if (!isBackoff || !taskProgress?.total) {
-      setBackoffRemaining(0);
-      return;
-    }
-    const initial = taskProgress.total;
-    setBackoffRemaining(initial);
-    const interval = setInterval(() => {
-      setBackoffRemaining(prev => {
-        if (prev <= 1) {
-          clearInterval(interval);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [isBackoff, taskProgress?.total]);
+  const { isBackoff, backoffRemaining } = useBackoffCountdown(taskProgress);
 
   const getStateBadge = () => {
     switch (item.current_state) {
@@ -135,7 +116,7 @@ function SyncItemRowImpl({
         return (
           <Box sx={{ display: 'flex', alignItems: 'center', gap: theme.spacing(0.5) }}>
             <CircularProgress size={theme.spacing(2.5)} thickness={4} />
-            <Typography variant="caption" sx={{ color: theme.palette.info.main, whiteSpace: 'nowrap' }}>
+            <Typography variant="caption" sx={{ color: 'info.main', whiteSpace: 'nowrap' }}>
               {phaseLabel}
             </Typography>
           </Box>
@@ -261,7 +242,7 @@ function SyncItemRowImpl({
       </Box>
       <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
         <Box component="span" sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>
-          <Box component="span" sx={{ width: 8, height: 8, borderRadius: '50%', display: 'inline-block', bgcolor: item.last_status === 'success' ? 'success.main' : item.last_status === 'failed' ? 'error.main' : 'text.disabled' }} />
+          <Box component="span" role="img" aria-label={item.last_status || t('notSynced')} sx={{ width: 8, height: 8, borderRadius: '50%', display: 'inline-block', bgcolor: item.last_status === 'success' ? 'success.main' : item.last_status === 'failed' ? 'error.main' : 'text.disabled' }} />
           <Typography component="span" variant="body2">{item.last_status || t('notSynced')}</Typography>
         </Box>
         {getStateBadge()}

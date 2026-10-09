@@ -103,14 +103,16 @@ async fn test_root_path_change_move_files_false_resets_state() {
         .unwrap();
 
     let resp = app.oneshot(req).await.unwrap();
-    assert_eq!(resp.status(), StatusCode::OK);
+    assert_eq!(resp.status(), StatusCode::ACCEPTED);
 
     let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
         .await
         .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(json["dock"]["root_path"].as_str().unwrap(), new_root_path);
-    assert!(json["migration_summary"].is_object());
+    assert_eq!(json["status"].as_str().unwrap(), "accepted");
+    assert!(json["task_id"].as_str().is_some());
+
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
 
     let updated_item = state.sync_item_repo.get(&item.id).await.unwrap().unwrap();
     assert_eq!(updated_item.current_state, "idle");
@@ -146,7 +148,7 @@ async fn test_duplicate_root_path_allowed() {
         .unwrap();
 
     let resp = app.oneshot(req).await.unwrap();
-    assert_eq!(resp.status(), StatusCode::OK);
+    assert_eq!(resp.status(), StatusCode::ACCEPTED);
 }
 
 #[tokio::test]

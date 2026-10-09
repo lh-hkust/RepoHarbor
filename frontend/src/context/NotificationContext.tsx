@@ -398,11 +398,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
             detail: { message: 'pollingRecovered', type: 'success', i18n: true },
           }));
         }
-        if (event.type === 'sync_progress') {
-          return;
-        }
         const nType = event.type as NotificationType;
-        if (nType === 'sync_progress') return;
         if (severityMap[nType]) {
           const eventId = typeof eventData.id === 'string' ? eventData.id :
             typeof eventData.event_id === 'string' ? eventData.event_id :

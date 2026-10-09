@@ -295,68 +295,74 @@ pub async fn delete_item(
     let dock_id_for_task = item.dock_id.clone();
     let deletion_state = state.clone();
 
-    tokio::spawn(async move {
-        let item_repo = &*deletion_state.sync_item_repo;
-        let task_repo = &*deletion_state.sync_task_repo;
+    let deletion_broadcaster = deletion_state.event_broadcaster.clone();
+    crate::event_broadcaster::spawn_with_panic_recovery(
+        task_id_for_task.clone(),
+        dock_id_for_task.clone(),
+        deletion_broadcaster,
+        async move {
+            let item_repo = &*deletion_state.sync_item_repo;
+            let task_repo = &*deletion_state.sync_task_repo;
 
-        deletion_state
-            .event_broadcaster
-            .broadcast_operation_progress(
-                &task_id_for_task,
-                &dock_id_for_task,
-                "deleting",
-                0,
-                1,
-                Some(&item_id_for_task),
-            );
+            deletion_state
+                .event_broadcaster
+                .broadcast_operation_progress(
+                    &task_id_for_task,
+                    &dock_id_for_task,
+                    "deleting",
+                    0,
+                    1,
+                    Some(&item_id_for_task),
+                );
 
-        if delete_files {
-            if let Some(ref path_str) = local_path {
-                let p = std::path::Path::new(path_str);
-                if p.exists() {
-                    if let Err(e) = std::fs::remove_dir_all(p) {
-                        tracing::warn!(item_id = %item_id_for_task, task_id = %task_id_for_task, error = %e, "items: failed to delete files");
+            if delete_files {
+                if let Some(ref path_str) = local_path {
+                    let p = std::path::Path::new(path_str);
+                    if p.exists() {
+                        if let Err(e) = std::fs::remove_dir_all(p) {
+                            tracing::warn!(item_id = %item_id_for_task, task_id = %task_id_for_task, error = %e, "items: failed to delete files");
+                        }
                     }
                 }
             }
-        }
 
-        let _task_count = SyncTaskRepository::delete_by_item(task_repo, &item_id_for_task)
+            let _task_count = SyncTaskRepository::delete_by_item(task_repo, &item_id_for_task)
             .await
             .unwrap_or_else(|e| {
                 tracing::warn!(item_id = %item_id_for_task, task_id = %task_id_for_task, error = %e, "items: failed to delete task records");
                 0
             });
-        if let Err(e) = SyncItemRepository::delete(item_repo, &item_id_for_task).await {
-            tracing::error!(item_id = %item_id_for_task, task_id = %task_id_for_task, error = %e, "items: failed to delete sync item");
+            if let Err(e) = SyncItemRepository::delete(item_repo, &item_id_for_task).await {
+                tracing::error!(item_id = %item_id_for_task, task_id = %task_id_for_task, error = %e, "items: failed to delete sync item");
+                deletion_state
+                    .event_broadcaster
+                    .broadcast_operation_completed(
+                        &task_id_for_task,
+                        &dock_id_for_task,
+                        false,
+                        Some(serde_json::json!({"error": format!("Failed to delete item: {e}")})),
+                    );
+                return;
+            }
+
             deletion_state
                 .event_broadcaster
-                .broadcast_operation_completed(
+                .broadcast_operation_progress(
                     &task_id_for_task,
                     &dock_id_for_task,
-                    false,
-                    Some(serde_json::json!({"error": format!("Failed to delete item: {e}")})),
+                    "completed",
+                    1,
+                    1,
+                    None,
                 );
-            return;
-        }
 
-        deletion_state
-            .event_broadcaster
-            .broadcast_operation_progress(
-                &task_id_for_task,
-                &dock_id_for_task,
-                "completed",
-                1,
-                1,
-                None,
-            );
+            deletion_state
+                .event_broadcaster
+                .broadcast_operation_completed(&task_id_for_task, &dock_id_for_task, true, None);
 
-        deletion_state
-            .event_broadcaster
-            .broadcast_operation_completed(&task_id_for_task, &dock_id_for_task, true, None);
-
-        tracing::info!(item_id = %item_id_for_task, task_id = %task_id_for_task, "items: delete task completed");
-    });
+            tracing::info!(item_id = %item_id_for_task, task_id = %task_id_for_task, "items: delete task completed");
+        },
+    );
 
     Ok((
         axum::http::StatusCode::ACCEPTED,
@@ -525,91 +531,99 @@ pub async fn move_item(
     let dock_id_for_task = item.dock_id.clone();
     let move_state = state.clone();
 
-    tokio::spawn(async move {
-        let item_repo = &*move_state.sync_item_repo;
+    let move_broadcaster = move_state.event_broadcaster.clone();
+    crate::event_broadcaster::spawn_with_panic_recovery(
+        task_id_for_task.clone(),
+        dock_id_for_task.clone(),
+        move_broadcaster,
+        async move {
+            let item_repo = &*move_state.sync_item_repo;
 
-        move_state.event_broadcaster.broadcast_operation_progress(
-            &task_id_for_task,
-            &dock_id_for_task,
-            "moving",
-            0,
-            1,
-            Some(&item_id_for_task),
-        );
-
-        if move_files_for_task
-            && old_path_for_task != new_path_for_task
-            && old_path_for_task.exists()
-        {
-            if let Some(parent) = new_path_for_task.parent() {
-                if let Err(e) = std::fs::create_dir_all(parent) {
-                    tracing::warn!(item_id = %item_id_for_task, task_id = %task_id_for_task, error = %e, "items: failed to create target directory");
-                }
-            }
-            if let Err(e) = std::fs::rename(&old_path_for_task, &new_path_for_task) {
-                tracing::warn!(error = %e, old_path = %old_path_for_task.display(), new_path = %new_path_for_task.display(), "items: rename failed, falling back to copy+delete");
-                if paths::copy_dir_recursive(&old_path_for_task, &new_path_for_task).is_ok() {
-                    let _ = std::fs::remove_dir_all(&old_path_for_task);
-                } else {
-                    move_state.event_broadcaster.broadcast_operation_completed(
-                        &task_id_for_task,
-                        &dock_id_for_task,
-                        false,
-                        Some(serde_json::json!({"error": format!("Failed to move files: {e}")})),
-                    );
-                    return;
-                }
-            }
-        }
-
-        if let Err(e) = item_repo
-            .move_item(
-                &item_id_for_task,
-                &target_dock_id_for_task,
-                move_files_for_task,
-            )
-            .await
-        {
-            tracing::error!(item_id = %item_id_for_task, task_id = %task_id_for_task, error = %e, "items: failed to move item in DB");
-            move_state.event_broadcaster.broadcast_operation_completed(
+            move_state.event_broadcaster.broadcast_operation_progress(
                 &task_id_for_task,
                 &dock_id_for_task,
-                false,
-                Some(serde_json::json!({"error": format!("Failed to move item: {e}")})),
+                "moving",
+                0,
+                1,
+                Some(&item_id_for_task),
             );
-            return;
-        }
 
-        if move_files_for_task {
+            if move_files_for_task
+                && old_path_for_task != new_path_for_task
+                && old_path_for_task.exists()
+            {
+                if let Some(parent) = new_path_for_task.parent() {
+                    if let Err(e) = std::fs::create_dir_all(parent) {
+                        tracing::warn!(item_id = %item_id_for_task, task_id = %task_id_for_task, error = %e, "items: failed to create target directory");
+                    }
+                }
+                if let Err(e) = std::fs::rename(&old_path_for_task, &new_path_for_task) {
+                    tracing::warn!(error = %e, old_path = %old_path_for_task.display(), new_path = %new_path_for_task.display(), "items: rename failed, falling back to copy+delete");
+                    if paths::copy_dir_recursive(&old_path_for_task, &new_path_for_task).is_ok() {
+                        let _ = std::fs::remove_dir_all(&old_path_for_task);
+                    } else {
+                        move_state.event_broadcaster.broadcast_operation_completed(
+                            &task_id_for_task,
+                            &dock_id_for_task,
+                            false,
+                            Some(
+                                serde_json::json!({"error": format!("Failed to move files: {e}")}),
+                            ),
+                        );
+                        return;
+                    }
+                }
+            }
+
             if let Err(e) = item_repo
-                .mark_dirty(
+                .move_item(
                     &item_id_for_task,
-                    Some(old_path_for_task.to_string_lossy().to_string()),
+                    &target_dock_id_for_task,
+                    move_files_for_task,
                 )
                 .await
             {
-                tracing::error!(item_id = %item_id_for_task, task_id = %task_id_for_task, error = %e, "items: failed to mark dirty after move");
+                tracing::error!(item_id = %item_id_for_task, task_id = %task_id_for_task, error = %e, "items: failed to move item in DB");
+                move_state.event_broadcaster.broadcast_operation_completed(
+                    &task_id_for_task,
+                    &dock_id_for_task,
+                    false,
+                    Some(serde_json::json!({"error": format!("Failed to move item: {e}")})),
+                );
+                return;
             }
-        }
 
-        move_state.event_broadcaster.broadcast_operation_progress(
-            &task_id_for_task,
-            &dock_id_for_task,
-            "completed",
-            1,
-            1,
-            None,
-        );
+            if move_files_for_task {
+                if let Err(e) = item_repo
+                    .mark_dirty(
+                        &item_id_for_task,
+                        Some(old_path_for_task.to_string_lossy().to_string()),
+                    )
+                    .await
+                {
+                    tracing::error!(item_id = %item_id_for_task, task_id = %task_id_for_task, error = %e, "items: failed to mark dirty after move");
+                }
+            }
 
-        move_state.event_broadcaster.broadcast_operation_completed(
-            &task_id_for_task,
-            &dock_id_for_task,
-            true,
-            None,
-        );
+            move_state.event_broadcaster.broadcast_operation_progress(
+                &task_id_for_task,
+                &dock_id_for_task,
+                "completed",
+                1,
+                1,
+                None,
+            );
 
-        tracing::info!(item_id = %item_id_for_task, task_id = %task_id_for_task, "items: move task completed");
-    });
+            move_state.event_broadcaster.broadcast_operation_completed(
+                &task_id_for_task,
+                &dock_id_for_task,
+                true,
+                None,
+            );
+
+            tracing::info!(item_id = %item_id_for_task, task_id = %task_id_for_task, "items: move task completed");
+        },
+    );
 
     Ok((
         axum::http::StatusCode::ACCEPTED,

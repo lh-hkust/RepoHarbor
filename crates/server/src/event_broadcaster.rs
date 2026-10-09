@@ -260,3 +260,31 @@ impl EventBroadcaster {
         let _ = self.sender.send(event);
     }
 }
+
+pub fn spawn_with_panic_recovery<F>(
+    task_id: String,
+    dock_id: String,
+    broadcaster: EventBroadcaster,
+    future: F,
+) where
+    F: std::future::Future<Output = ()> + Send + 'static,
+{
+    tokio::spawn(async move {
+        let result =
+            futures_util::FutureExt::catch_unwind(std::panic::AssertUnwindSafe(future)).await;
+        if let Err(panic) = result {
+            let panic_msg = panic
+                .downcast_ref::<String>()
+                .map(|s| s.as_str())
+                .or_else(|| panic.downcast_ref::<&str>().copied())
+                .unwrap_or("unknown panic");
+            tracing::error!(task_id = %task_id, dock_id = %dock_id, panic = %panic_msg, "spawned task panicked, sending failure event");
+            broadcaster.broadcast_operation_completed(
+                &task_id,
+                &dock_id,
+                false,
+                Some(json!({"error": format!("internal task panic: {panic_msg}")})),
+            );
+        }
+    });
+}

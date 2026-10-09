@@ -2,6 +2,7 @@ import { Box, LinearProgress, Typography } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import type { TaskEvent } from '../domain';
 import { useConfig } from '../context/ConfigContext';
+import { getPhaseLabel } from '../utils/phaseLabels';
 
 interface SyncProgressBarProps {
   event: TaskEvent | null;
@@ -20,26 +21,11 @@ export function SyncProgressBar({ event }: SyncProgressBarProps) {
   const hasValidTotal = total > 0;
   const percent = hasValidTotal ? Math.round((current / total) * 100) : 0;
 
-  const getLabel = () => {
-    if (isCloneProgress) return t('cloning');
-    if (isPhaseChange) {
-      switch (event.phase) {
-        case 'clone':
-          return t('cloning');
-        case 'compare':
-          return t('syncPhasePreviewing');
-        case 'apply':
-          return t('syncPhaseSyncing');
-        case 'download':
-          return t('syncPhaseSyncing');
-        default:
-          return t('syncPhaseSyncing');
-      }
-    }
-    return t('syncPhaseSyncing');
-  };
-
-  const label = getLabel();
+  const label = isCloneProgress
+    ? t('cloning')
+    : isPhaseChange
+      ? getPhaseLabel(event.phase, t)
+      : t('syncPhaseSyncing');
 
   return (
     <Box
@@ -51,7 +37,7 @@ export function SyncProgressBar({ event }: SyncProgressBarProps) {
         minWidth: 0,
       }}
       role="progressbar"
-      aria-valuenow={hasValidTotal ? percent : undefined}
+      aria-valuenow={hasValidTotal ? current : undefined}
       aria-valuemin={0}
       aria-valuemax={hasValidTotal ? total : undefined}
       aria-live="polite"
@@ -62,7 +48,6 @@ export function SyncProgressBar({ event }: SyncProgressBarProps) {
         sx={{
           flex: 1,
           minWidth: 0,
-          transition: 'transform 0.3s ease-out',
           '& .MuiLinearProgress-bar': {
             transition: 'transform 0.3s ease-out',
           },
@@ -72,8 +57,7 @@ export function SyncProgressBar({ event }: SyncProgressBarProps) {
         variant="caption"
         sx={{
           whiteSpace: 'nowrap',
-          color: theme.palette.text.secondary,
-          fontSize: '0.75rem',
+          color: 'text.secondary',
         }}
       >
         {hasValidTotal

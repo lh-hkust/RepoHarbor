@@ -1,4 +1,4 @@
-import { memo, useState, useEffect } from 'react';
+import { memo, useState } from 'react';
 import { TableRow, TableCell, Box, Typography, Button, Chip, Checkbox, Select, MenuItem, Tooltip, Popover, RadioGroup, Radio, FormControlLabel, IconButton, Menu, CircularProgress } from '@mui/material';
 import CheckCircle from '@mui/icons-material/CheckCircle';
 import MoreVert from '@mui/icons-material/MoreVert';
@@ -6,6 +6,8 @@ import type { SyncItem, TaskEvent, DockListItem, RepositoryListItem } from '../d
 import { useConfig } from '../context/ConfigContext';
 import { SyncProgressBar } from './SyncProgressBar';
 import { SyncResultBadge } from './SyncResultBadge';
+import { useBackoffCountdown } from '../hooks/useBackoffCountdown';
+import { getPhaseLabel } from '../utils/phaseLabels';
 import { formatSize } from '../utils/format';
 import { formatRelativeTime } from '../utils/relativeTime';
 
@@ -56,43 +58,10 @@ function SyncItemTableRowImpl({
   const [moveAnchor, setMoveAnchor] = useState<HTMLElement | null>(null);
   const [menuAnchor, setMenuAnchor] = useState<null | HTMLElement>(null);
 
-  const isBackoff = taskProgress?.phase === 'backoff';
-  const [backoffRemaining, setBackoffRemaining] = useState(0);
-
-  useEffect(() => {
-    if (!isBackoff || !taskProgress?.total) {
-      setBackoffRemaining(0);
-      return;
-    }
-    const initial = taskProgress.total;
-    setBackoffRemaining(initial);
-    const interval = setInterval(() => {
-      setBackoffRemaining(prev => {
-        if (prev <= 1) {
-          clearInterval(interval);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [isBackoff, taskProgress?.total]);
+  const { isBackoff, backoffRemaining } = useBackoffCountdown(taskProgress);
 
   const handleMenuOpen = (e: React.MouseEvent<HTMLElement>) => setMenuAnchor(e.currentTarget);
   const handleMenuClose = () => setMenuAnchor(null);
-
-  const getPhaseLabel = (phase?: string): string => {
-    switch (phase) {
-      case 'clone':
-      case 'compare':
-        return t('syncPhasePreviewing');
-      case 'download':
-      case 'apply':
-        return t('syncPhaseSyncing');
-      default:
-        return t('syncPhaseSyncing');
-    }
-  };
 
   const getStateBadge = () => {
     switch (item.current_state) {
@@ -129,7 +98,15 @@ function SyncItemTableRowImpl({
         if (taskProgress?.type === 'phase_change' || taskProgress?.type === 'clone_progress') {
           return <SyncProgressBar event={taskProgress} />;
         }
-        return <Chip size="small" color="info" label={t('syncing')} />;
+        const phaseLabel = getPhaseLabel(taskProgress?.phase, t);
+        return (
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+            <CircularProgress size={20} thickness={4} />
+            <Typography variant="caption" sx={{ color: 'info.main', whiteSpace: 'nowrap' }}>
+              {phaseLabel}
+            </Typography>
+          </Box>
+        );
       }
       case 'error': return <Chip size="small" color="error" label={t('statusFailed')} />;
       default: return null;
@@ -150,6 +127,7 @@ function SyncItemTableRowImpl({
           size="small"
           checked={isSelected}
           onChange={() => onToggleSelect(item.id)}
+          aria-label={t('selectItem')}
         />
       </TableCell>
 
@@ -178,7 +156,7 @@ function SyncItemTableRowImpl({
       <TableCell>
         <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>
           {item.priority > 0 && (
-            <Chip size="small" color={item.priority === 1 ? 'error' : item.priority === 2 ? 'warning' : 'default'} label={`P${item.priority}`} />
+            <Chip size="small" color={item.priority === 1 ? 'error' : item.priority === 2 ? 'warning' : item.priority === 3 ? 'info' : 'default'} label={`P${item.priority}`} />
           )}
           {item.item_type === 'source' ? (
             <Typography component="span" variant="fontMono" sx={{ fontSize: '0.8125rem' }}>{item.branch}</Typography>
@@ -191,7 +169,7 @@ function SyncItemTableRowImpl({
       <TableCell>
         <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center', flexWrap: 'wrap' }}>
           <Box component="span" sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>
-            <Box component="span" sx={{ width: 8, height: 8, borderRadius: '50%', display: 'inline-block', bgcolor: item.last_status === 'success' ? 'success.main' : item.last_status === 'failed' ? 'error.main' : 'text.disabled' }} />
+            <Box component="span" role="img" aria-label={item.last_status || t('notSynced')} sx={{ width: 8, height: 8, borderRadius: '50%', display: 'inline-block', bgcolor: item.last_status === 'success' ? 'success.main' : item.last_status === 'failed' ? 'error.main' : 'text.disabled' }} />
             <Typography component="span" variant="body2">{item.last_status || t('notSynced')}</Typography>
           </Box>
           {getStateBadge()}
@@ -236,10 +214,11 @@ function SyncItemTableRowImpl({
             <MenuItem onClick={() => { handleMenuClose(); onEdit(item); }}>
               {t('edit')}
             </MenuItem>
-            <MenuItem onClick={(e) => { handleMenuClose(); setMoveAnchor(e.currentTarget); onToggleMoveMenu(item.id); }}>
+            <MenuItem disabled={false} onClick={(e) => { handleMenuClose(); setMoveAnchor(e.currentTarget); onToggleMoveMenu(item.id); }}>
+              {false && <CircularProgress size={16} sx={{ mr: 1 }} />}
               {t('moveToDock')}
             </MenuItem>
-            <MenuItem color="error" onClick={() => { handleMenuClose(); onDelete(item.id); }} sx={{ color: 'error.main' }}>
+            <MenuItem onClick={() => { handleMenuClose(); onDelete(item.id); }} sx={{ color: 'error.main' }}>
               {t('delete')}
             </MenuItem>
           </Menu>

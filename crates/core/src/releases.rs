@@ -600,8 +600,13 @@ pub async fn sync_releases(
     }
 
     let mut download_errors: Vec<String> = Vec::new();
+    let mut completed_assets: u64 = 0;
 
     while let Some(join_result) = join_set.join_next().await {
+        completed_assets += 1;
+        if let Some(cb) = progress {
+            cb(completed_assets, total_assets);
+        }
         match join_result {
             Ok((task, download_result)) => match download_result {
                 Err(e) => {
@@ -734,10 +739,6 @@ pub async fn sync_releases(
                 download_errors.push(format!("task panic: {}", join_err));
             }
         }
-    }
-
-    if let Some(cb) = progress {
-        cb(total_assets, total_assets);
     }
 
     if dest_dir.exists() {

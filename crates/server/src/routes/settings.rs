@@ -826,102 +826,167 @@ pub async fn factory_reset(
     let task_id_clone = task_id.clone();
     let reset_state = state.clone();
 
-    tokio::spawn(async move {
-        let broadcaster = &reset_state.event_broadcaster;
-        let total_steps: u64 = 5;
+    let reset_broadcaster = reset_state.event_broadcaster.clone();
+    crate::event_broadcaster::spawn_with_panic_recovery(
+        task_id_clone.clone(),
+        "system".to_string(),
+        reset_broadcaster,
+        async move {
+            let broadcaster = &reset_state.event_broadcaster;
+            let total_steps: u64 = 5;
 
-        broadcaster.broadcast_sync_progress("", "factory_reset", "factory_reset", 0, total_steps);
+            broadcaster.broadcast_operation_progress(
+                &task_id_clone,
+                "system",
+                "factory_reset",
+                0,
+                total_steps,
+                None,
+            );
 
-        let timestamp = chrono::Utc::now().format("%Y%m%dT%H%M%S").to_string();
-        let backup_name = format!("factory-reset-backup-{}.json", timestamp);
-        let backup_path = reset_state.data_dir.join(&backup_name);
+            let timestamp = chrono::Utc::now().format("%Y%m%dT%H%M%S").to_string();
+            let backup_name = format!("factory-reset-backup-{}.json", timestamp);
+            let backup_path = reset_state.data_dir.join(&backup_name);
 
-        let config = match reset_state.config_repo.export_config().await {
-            Ok(c) => c,
-            Err(e) => {
-                tracing::error!(error = %e, task_id = %task_id_clone, "settings: factory_reset failed to export config");
-                broadcaster.broadcast_sync_failed(
-                    "",
-                    "factory_reset",
-                    "factory_reset",
-                    &e.to_string(),
+            let config = match reset_state.config_repo.export_config().await {
+                Ok(c) => c,
+                Err(e) => {
+                    tracing::error!(error = %e, task_id = %task_id_clone, "settings: factory_reset failed to export config");
+                    broadcaster.broadcast_operation_completed(
+                        &task_id_clone,
+                        "system",
+                        false,
+                        Some(serde_json::json!({"error": e.to_string()})),
+                    );
+                    return;
+                }
+            };
+            let backup_json = match serde_json::to_string_pretty(&config) {
+                Ok(s) => s,
+                Err(e) => {
+                    tracing::error!(error = %e, task_id = %task_id_clone, "settings: factory_reset failed to serialize backup");
+                    broadcaster.broadcast_operation_completed(
+                        &task_id_clone,
+                        "system",
+                        false,
+                        Some(serde_json::json!({"error": e.to_string()})),
+                    );
+                    return;
+                }
+            };
+            if let Err(e) = std::fs::write(&backup_path, backup_json) {
+                tracing::error!(error = %e, task_id = %task_id_clone, "settings: factory_reset failed to write backup");
+                broadcaster.broadcast_operation_completed(
+                    &task_id_clone,
+                    "system",
+                    false,
+                    Some(serde_json::json!({"error": e.to_string()})),
                 );
                 return;
             }
-        };
-        let backup_json = match serde_json::to_string_pretty(&config) {
-            Ok(s) => s,
-            Err(e) => {
-                tracing::error!(error = %e, task_id = %task_id_clone, "settings: factory_reset failed to serialize backup");
-                broadcaster.broadcast_sync_failed(
-                    "",
-                    "factory_reset",
-                    "factory_reset",
-                    &e.to_string(),
+
+            broadcaster.broadcast_operation_progress(
+                &task_id_clone,
+                "system",
+                "factory_reset",
+                1,
+                total_steps,
+                None,
+            );
+
+            let _ = keyring::delete_credential("proxy_credential");
+            let _ = keyring::delete_credential("llm_api_key");
+            let _ = keyring::delete_credential("webhook_url");
+
+            broadcaster.broadcast_operation_progress(
+                &task_id_clone,
+                "system",
+                "factory_reset",
+                2,
+                total_steps,
+                None,
+            );
+
+            if let Err(e) = reset_state.settings_repo.factory_reset().await {
+                tracing::error!(error = %e, task_id = %task_id_clone, "settings: factory_reset failed to reset settings");
+                broadcaster.broadcast_operation_completed(
+                    &task_id_clone,
+                    "system",
+                    false,
+                    Some(serde_json::json!({"error": e.to_string()})),
                 );
                 return;
             }
-        };
-        if let Err(e) = std::fs::write(&backup_path, backup_json) {
-            tracing::error!(error = %e, task_id = %task_id_clone, "settings: factory_reset failed to write backup");
-            broadcaster.broadcast_sync_failed("", "factory_reset", "factory_reset", &e.to_string());
-            return;
-        }
 
-        broadcaster.broadcast_sync_progress("", "factory_reset", "factory_reset", 1, total_steps);
+            broadcaster.broadcast_operation_progress(
+                &task_id_clone,
+                "system",
+                "factory_reset",
+                3,
+                total_steps,
+                None,
+            );
 
-        let _ = keyring::delete_credential("proxy_credential");
-        let _ = keyring::delete_credential("llm_api_key");
-        let _ = keyring::delete_credential("webhook_url");
-
-        broadcaster.broadcast_sync_progress("", "factory_reset", "factory_reset", 2, total_steps);
-
-        if let Err(e) = reset_state.settings_repo.factory_reset().await {
-            tracing::error!(error = %e, task_id = %task_id_clone, "settings: factory_reset failed to reset settings");
-            broadcaster.broadcast_sync_failed("", "factory_reset", "factory_reset", &e.to_string());
-            return;
-        }
-
-        broadcaster.broadcast_sync_progress("", "factory_reset", "factory_reset", 3, total_steps);
-
-        let cache_dir = reset_state.cache_dir.read().unwrap();
-        if cache_dir.exists() {
-            if let Err(e) = std::fs::remove_dir_all(&*cache_dir) {
-                tracing::warn!(error = %e, task_id = %task_id_clone, "settings: factory_reset failed to remove cache directory");
+            let cache_dir = reset_state.cache_dir.read().unwrap();
+            if cache_dir.exists() {
+                if let Err(e) = std::fs::remove_dir_all(&*cache_dir) {
+                    tracing::warn!(error = %e, task_id = %task_id_clone, "settings: factory_reset failed to remove cache directory");
+                }
+                if let Err(e) = std::fs::create_dir_all(&*cache_dir) {
+                    tracing::warn!(error = %e, task_id = %task_id_clone, "settings: factory_reset failed to recreate cache directory");
+                }
             }
-            if let Err(e) = std::fs::create_dir_all(&*cache_dir) {
-                tracing::warn!(error = %e, task_id = %task_id_clone, "settings: factory_reset failed to recreate cache directory");
+
+            broadcaster.broadcast_operation_progress(
+                &task_id_clone,
+                "system",
+                "factory_reset",
+                4,
+                total_steps,
+                None,
+            );
+
+            if !is_test_binary() {
+                let exe = match std::env::current_exe() {
+                    Ok(e) => e,
+                    Err(e) => {
+                        tracing::error!(error = %e, task_id = %task_id_clone, "settings: factory_reset cannot determine exe path");
+                        broadcaster.broadcast_operation_completed(
+                            &task_id_clone,
+                            "system",
+                            false,
+                            Some(serde_json::json!({"error": e.to_string()})),
+                        );
+                        return;
+                    }
+                };
+                let args: Vec<String> = std::env::args().skip(1).collect();
+                if let Err(e) = std::process::Command::new(exe).args(&args).spawn() {
+                    tracing::error!(error = %e, task_id = %task_id_clone, "settings: factory_reset failed to spawn new process");
+                    broadcaster.broadcast_operation_completed(
+                        &task_id_clone,
+                        "system",
+                        false,
+                        Some(serde_json::json!({"error": e.to_string()})),
+                    );
+                    return;
+                }
             }
-        }
+            reset_state
+                .shutdown_flag
+                .store(true, std::sync::atomic::Ordering::SeqCst);
 
-        broadcaster.broadcast_sync_progress("", "factory_reset", "factory_reset", 4, total_steps);
-
-        let exe = match std::env::current_exe() {
-            Ok(e) => e,
-            Err(e) => {
-                tracing::error!(error = %e, task_id = %task_id_clone, "settings: factory_reset cannot determine exe path");
-                broadcaster.broadcast_sync_failed(
-                    "",
-                    "factory_reset",
-                    "factory_reset",
-                    &e.to_string(),
-                );
-                return;
-            }
-        };
-        let args: Vec<String> = std::env::args().skip(1).collect();
-        if let Err(e) = std::process::Command::new(exe).args(&args).spawn() {
-            tracing::error!(error = %e, task_id = %task_id_clone, "settings: factory_reset failed to spawn new process");
-            broadcaster.broadcast_sync_failed("", "factory_reset", "factory_reset", &e.to_string());
-            return;
-        }
-        reset_state
-            .shutdown_flag
-            .store(true, std::sync::atomic::Ordering::SeqCst);
-
-        broadcaster.broadcast_sync_progress("", "factory_reset", "factory_reset", 5, total_steps);
-        broadcaster.broadcast_sync_completed("", "factory_reset", "factory_reset", 0.0);
-    });
+            broadcaster.broadcast_operation_progress(
+                &task_id_clone,
+                "system",
+                "factory_reset",
+                5,
+                total_steps,
+                None,
+            );
+            broadcaster.broadcast_operation_completed(&task_id_clone, "system", true, None);
+        },
+    );
 
     Ok((
         axum::http::StatusCode::ACCEPTED,

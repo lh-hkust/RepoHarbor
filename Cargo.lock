@@ -3202,6 +3202,7 @@ dependencies = [
  "async-trait",
  "axum",
  "chrono",
+ "futures-util",
  "image",
  "keyring",
  "mime_guess",
