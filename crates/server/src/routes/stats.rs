@@ -420,13 +420,14 @@ pub async fn trigger_snapshot(
         ));
     }
 
+    let task_id = uuid::Uuid::new_v4().to_string();
     let snapshot_state = state.clone();
     tokio::spawn(async move {
         crate::snapshot::collect_snapshot(&snapshot_state).await;
     });
     Ok((
         axum::http::StatusCode::ACCEPTED,
-        Json(serde_json::json!({"status": "started"})),
+        Json(serde_json::json!({"status": "accepted", "task_id": task_id})),
     ))
 }
 
