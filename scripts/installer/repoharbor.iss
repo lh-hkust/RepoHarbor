@@ -47,9 +47,9 @@ Source: "start.bat"; DestDir: "{app}"; Flags: ignoreversion
 Source: "README.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\RepoHarbor"; Filename: "{app}\start.bat"; IconFilename: "{app}\repoharbor.ico"
+Name: "{group}\RepoHarbor"; Filename: "{app}\repoharbor-server.exe"; IconFilename: "{app}\repoharbor.ico"
 Name: "{group}\Uninstall RepoHarbor"; Filename: "{uninstallexe}"
-Name: "{userdesktop}\RepoHarbor"; Filename: "{app}\start.bat"; IconFilename: "{app}\repoharbor.ico"; Tasks: desktopicon
+Name: "{userdesktop}\RepoHarbor"; Filename: "{app}\repoharbor-server.exe"; IconFilename: "{app}\repoharbor.ico"; Tasks: desktopicon
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional options:"
@@ -63,7 +63,7 @@ Root: HKCU; Subkey: "Software\Classes\repoharbor\DefaultIcon"; ValueType: string
 Root: HKCU; Subkey: "Software\Classes\repoharbor\shell\open\command"; ValueType: string; ValueData: "{app}\repoharbor-server.exe ""%1"""
 
 ; Autostart (optional, via Tasks)
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "RepoHarbor"; ValueData: "{app}\start.bat"; Tasks: autostart; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "RepoHarbor"; ValueData: """{app}\repoharbor-server.exe"""; Tasks: autostart; Flags: uninsdeletevalue
 
 ; AUMID registration for toast notifications
 Root: HKCU; Subkey: "Software\Classes\AppUserModelId\com.repoharbor.RepoHarbor"; ValueType: string; ValueName: "DisplayName"; ValueData: "RepoHarbor"; Flags: uninsdeletekey
@@ -72,7 +72,7 @@ Root: HKCU; Subkey: "Software\Classes\AppUserModelId\com.repoharbor.RepoHarbor";
 ; Initialize data directory on install
 Filename: "{cmd}"; Parameters: "/c if not exist ""%APPDATA%\repoharbor\cache"" mkdir ""%APPDATA%\repoharbor\cache"""; Flags: runhidden
 ; Postinstall: run RepoHarbor
-Filename: "{app}\start.bat"; Description: "Launch RepoHarbor now"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\repoharbor-server.exe"; Description: "Launch RepoHarbor now"; Flags: postinstall nowait skipifsilent
 ; Postinstall: view README
 Filename: "{app}\README.txt"; Description: "View README"; Flags: postinstall shellexec nowait skipifsilent
 

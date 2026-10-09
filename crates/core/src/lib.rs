@@ -11,6 +11,7 @@ pub mod paths;
 pub mod platform;
 pub mod quota;
 pub mod releases;
+pub mod repo_identity;
 pub mod repository;
 pub mod scheduler;
 pub mod sync;

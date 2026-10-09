@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { DndContext, DragOverlay, PointerSensor, useSensor, useSensors, pointerWithin } from '@dnd-kit/core';
 import type { DragStartEvent, DragEndEvent } from '@dnd-kit/core';
+import { snapCenterToCursor } from '@dnd-kit/modifiers';
 import { Box, Dialog, DialogTitle, DialogContent, DialogActions, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Typography, IconButton, Snackbar, Alert, Button, useMediaQuery, useTheme, Chip, RadioGroup, Radio, FormControlLabel } from '@mui/material';
 import { Close } from '@mui/icons-material';
 import { useConfig } from './context/ConfigContext';
@@ -16,6 +17,7 @@ import { SettingsView } from './components/SettingsView';
 import { DashboardView } from './components/DashboardView';
 import { StorageStatsView } from './components/StorageStatsView';
 import { DockListView } from './components/DockListView';
+import { DockIcon } from './components/DockIcon';
 import { SetupWizard } from './components/SetupWizard';
 import { NotificationPage } from './components/NotificationPage';
 import { ToastQueue } from './components/Toast';
@@ -250,7 +252,7 @@ function AppInner() {
           )}
         </Box>
         </Box>
-        <DragOverlay style={{ zIndex: 1400 }}>
+        <DragOverlay modifiers={[snapCenterToCursor]} style={{ zIndex: 1400 }}>
           {activeDragItem?.type === 'repo' && (
             <Box sx={{ p: 1.5, borderRadius: 1, bgcolor: 'background.paper', boxShadow: 3, display: 'flex', alignItems: 'center', gap: 1, maxWidth: 300 }}>
               <Chip label={activeDragItem.platform} size="small" sx={{ bgcolor: 'action.selected', fontWeight: 500 }} />
@@ -259,9 +261,7 @@ function AppInner() {
           )}
           {activeDragItem?.type === 'dock' && (
             <Box sx={{ p: 1.5, borderRadius: 1, bgcolor: 'background.paper', boxShadow: 3, display: 'flex', alignItems: 'center', gap: 1, maxWidth: 300 }}>
-              <Box sx={{ width: 32, height: 32, borderRadius: '30%', bgcolor: 'primary.main', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.75rem', fontWeight: 600 }}>
-                {activeDragItem.dockName?.charAt(0).toUpperCase()}
-              </Box>
+              <DockIcon name={activeDragItem.dockName ?? ''} size={32} />
               <Box sx={{ display: 'flex', flexDirection: 'column' }}>
                 <Typography variant="body2" sx={{ fontWeight: 500 }}>{activeDragItem.dockName}</Typography>
                 {activeDragItem.dockSize !== undefined && (

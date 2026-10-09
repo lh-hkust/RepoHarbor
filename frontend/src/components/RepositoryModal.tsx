@@ -21,6 +21,13 @@ export function RepositoryModal({ onClose, onToast }: { onClose: () => void; onT
     if (/\s/.test(trimmed)) return t('urlNoNewlines');
     if (/^git@/i.test(trimmed)) return t('urlInvalidSsh');
     if (!/^https?:\/\//i.test(trimmed)) return t('urlInvalidFormat');
+    try {
+      const parsed = new URL(trimmed);
+      const segments = parsed.pathname.split('/').filter(Boolean);
+      if (segments.length < 2) return t('urlInvalidStructure');
+    } catch {
+      return t('urlInvalidStructure');
+    }
     return null;
   }
 

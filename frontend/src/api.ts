@@ -104,6 +104,8 @@ export const api = {
   },
   createRepository: (url: string, signal?: AbortSignal) =>
     req<GitRepository>('/repositories', { method: 'POST', body: JSON.stringify({ url }), signal }),
+  previewRepoIdentity: (url: string, signal?: AbortSignal) =>
+    req<{ owner: string; repo: string; short_name: string; platform: string }>('/repositories/preview-identity', { method: 'POST', body: JSON.stringify({ url }), signal }),
   getRepository: (id: string) => req<RepositoryDetail>(`/repositories/${id}`),
   deleteRepository: (id: string, deleteFiles?: boolean) =>
     req<{ status: string }>(`/repositories/${id}${deleteFiles ? '?delete_files=true' : ''}`, {

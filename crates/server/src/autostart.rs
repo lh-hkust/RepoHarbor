@@ -26,7 +26,7 @@ impl AutostartManager for RegistryAutostartManager {
             r"Software\Microsoft\Windows\CurrentVersion\Run",
             KEY_SET_VALUE | KEY_QUERY_VALUE,
         )?;
-        run.set_value("RepoHarbor", &exe_path)?;
+        run.set_value("RepoHarbor", &format!("\"{}\"", exe_path))?;
         Ok(())
     }
 

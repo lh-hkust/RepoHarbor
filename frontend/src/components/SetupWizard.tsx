@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Dialog, DialogContent, DialogTitle, DialogActions, Typography, Box, TextField, Button, Stepper, Step, StepLabel, LinearProgress, Alert, Fade, IconButton, useTheme, Link } from '@mui/material';
+import { Dialog, DialogContent, DialogTitle, DialogActions, Typography, Box, TextField, Button, Stepper, Step, StepLabel, LinearProgress, Alert, Fade, IconButton, useTheme, Link, MenuItem, Select, InputLabel, FormControl } from '@mui/material';
 import type { StepIconProps } from '@mui/material/StepIcon';
 import CheckIcon from '@mui/icons-material/Check';
 import CloseIcon from '@mui/icons-material/Close';
@@ -108,7 +108,7 @@ function WorkflowStep({ icon, label, desc }: { icon: React.ReactNode; label: str
 }
 
 export function SetupWizard({ onComplete }: { onComplete: () => void }) {
-  const { t } = useConfig();
+  const { t, lang, setLang } = useConfig();
   const [step, setStep] = useState(0);
   const [storagePath, setStoragePath] = useState(getDefaultRepoPath());
   const [dockName, setDockName] = useState('Default');
@@ -260,6 +260,18 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
                     {t('wizardGitCheckSuccess').replace('{version}', gitCheck.version ?? '')}
                   </Alert>
                 )}
+                <FormControl size="small" fullWidth sx={{ mb: 2 }}>
+                  <InputLabel>{t('wizardLanguageSelect')}</InputLabel>
+                  <Select
+                    value={lang}
+                    label={t('wizardLanguageSelect')}
+                    onChange={(e) => setLang(e.target.value as 'en' | 'zh' | 'auto')}
+                  >
+                    <MenuItem value="auto">{t('wizardLanguageAuto')}</MenuItem>
+                    <MenuItem value="en">{t('wizardLanguageEn')}</MenuItem>
+                    <MenuItem value="zh">{t('wizardLanguageZh')}</MenuItem>
+                  </Select>
+                </FormControl>
                 <Box sx={{ mb: 3, p: 2, borderRadius: 1, backgroundColor: 'action.hover' }}>
                   <Typography variant="subtitle2" sx={{ mb: 1.5, textAlign: 'center' }}>{t('wizardWorkflowTitle')}</Typography>
                   <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 2, flexWrap: 'wrap', overflowX: 'auto' }}>

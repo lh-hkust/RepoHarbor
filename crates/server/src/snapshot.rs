@@ -322,7 +322,14 @@ pub async fn collect_stats_cache(state: &AppState) {
         });
     let dock_path_size = snapshots.last().map(|s| s.dock_path_size).unwrap_or(0);
 
-    let cache_dir = state.cache_dir.clone();
+    let cache_dir = state
+        .cache_dir
+        .read()
+        .unwrap_or_else(|e| {
+            tracing::warn!("snapshot: cache_dir RwLock poisoned, recovering");
+            e.into_inner()
+        })
+        .clone();
     let data_dir = state.data_dir.clone();
     let (program_data_size, cache_size) = tokio::task::spawn_blocking(move || {
         let data_size = paths::count_files_and_size_unbounded(&data_dir).1;
@@ -353,7 +360,13 @@ pub async fn collect_stats_cache(state: &AppState) {
         disk_used_bytes: disk_usage.used_bytes as i64,
         disk_available_bytes: disk_usage.available_bytes as i64,
         data_dir_path: state.data_dir.to_string_lossy().to_string(),
-        cache_dir_path: state.cache_dir.to_string_lossy().to_string(),
+        cache_dir_path: {
+            let cd = state.cache_dir.read().unwrap_or_else(|e| {
+                tracing::warn!("snapshot: cache_dir RwLock poisoned, recovering");
+                e.into_inner()
+            });
+            cd.to_string_lossy().to_string()
+        },
         collected_at: now_str,
     };
 

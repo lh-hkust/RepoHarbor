@@ -4,62 +4,27 @@ import { useDraggable, useDroppable, useDndContext } from '@dnd-kit/core';
 import { motion } from 'framer-motion';
 import { Box, Tooltip, useMediaQuery, useTheme } from '@mui/material';
 import { alpha } from '@mui/material/styles';
-import type { Theme } from '@mui/material/styles';
 import StorageOutlined from '@mui/icons-material/StorageOutlined';
 import type { DockListItem } from '../domain';
 import type { TranslationKey } from '../i18n';
 import { formatSize } from '../utils/format';
+import { colorHash } from './DockIcon';
 
 interface DockBarProps {
   docks: DockListItem[];
   t: (key: TranslationKey) => string;
 }
 
-const PRESET_COLOR_KEYS = [
-  ['primary', 'main'],
-  ['primary', 'dark'],
-  ['secondary', 'main'],
-  ['success', 'main'],
-  ['success', 'dark'],
-  ['warning', 'main'],
-  ['error', 'main'],
-  ['error', 'dark'],
-] as const;
-
-const PRESET_COLOR_FALLBACKS: Record<string, string> = {
-  'primary.main': '#1976d2',
-  'primary.dark': '#11529e',
-  'secondary.main': '#dc004e',
-  'success.main': '#2e7d32',
-  'success.dark': '#1b5e20',
-  'warning.main': '#ed6c02',
-  'error.main': '#d32f2f',
-  'error.dark': '#9a0007',
-};
-
-function colorHash(name: string, theme: Theme): string {
-  if (!name) return theme.palette.primary.main;
-  let hash = 0;
-  for (let i = 0; i < name.length; i++) {
-    hash = name.charCodeAt(i) + ((hash << 5) - hash);
-  }
-  const idx = Math.abs(hash) % PRESET_COLOR_KEYS.length;
-  const [paletteKey, colorKey] = PRESET_COLOR_KEYS[idx];
-  const fallbackKey = `${paletteKey}.${colorKey}`;
-  const palette = (theme.palette as unknown as Record<string, Record<string, string>>)[paletteKey];
-  return palette?.[colorKey] ?? PRESET_COLOR_FALLBACKS[fallbackKey] ?? theme.palette.primary.main;
-}
-
 function getDockIconText(dock: DockListItem, allDocks: DockListItem[]): { text: string | null; useIcon: boolean } {
-  const firstChar = dock.name.charAt(0).toUpperCase();
-  const firstTwoChars = dock.name.substring(0, 2).toUpperCase();
+  const firstChar = Array.from(dock.name)[0]?.toUpperCase() ?? '';
+  const firstTwoChars = Array.from(dock.name).slice(0, 2).join('').toUpperCase();
 
-  const sameFirstChar = allDocks.filter(d => d.name.charAt(0).toUpperCase() === firstChar);
+  const sameFirstChar = allDocks.filter(d => (Array.from(d.name)[0]?.toUpperCase() ?? '') === firstChar);
   if (sameFirstChar.length === 1) {
     return { text: firstChar, useIcon: false };
   }
 
-  const sameFirstTwoChars = allDocks.filter(d => d.name.substring(0, 2).toUpperCase() === firstTwoChars);
+  const sameFirstTwoChars = allDocks.filter(d => Array.from(d.name).slice(0, 2).join('').toUpperCase() === firstTwoChars);
   if (sameFirstTwoChars.length === 1) {
     return { text: firstTwoChars, useIcon: false };
   }

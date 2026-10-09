@@ -17,6 +17,7 @@ import {
   TableCell,
   Chip,
   CircularProgress,
+  Tooltip,
 } from '@mui/material';
 import { api, ApiRequestError } from '../api';
 import { useConfig } from '../context/ConfigContext';
@@ -68,9 +69,12 @@ export function BatchAddReposModal({ open, onClose, dockId, onAdded }: BatchAddR
       const parsed = new URL(url);
       const parts = parsed.pathname.replace(/\.git$/, '').split('/').filter(Boolean);
       if (parts.length >= 2) {
-        return `${parts[0]}/${parts[1]}`;
+        return `${parts[parts.length - 2]}/${parts[parts.length - 1]}`;
       }
-      return parts[0] || url;
+      if (parts.length === 1) {
+        return parts[0];
+      }
+      return url.length > 40 ? `${url.slice(0, 37)}...` : url;
     } catch {
       if (url.length > 40) {
         return `${url.slice(0, 37)}...`;
@@ -141,7 +145,55 @@ export function BatchAddReposModal({ open, onClose, dockId, onAdded }: BatchAddR
     setAddComplete(false);
 
     try {
-      const { rows, dupCount } = buildPreviewRows(urlList);
+      const seen = new Set<string>();
+      const uniqueUrls: string[] = [];
+      let dupCount = 0;
+      for (const url of urlList) {
+        const normalized = normalizeUrl(url);
+        if (seen.has(normalized)) {
+          dupCount++;
+          continue;
+        }
+        seen.add(normalized);
+        uniqueUrls.push(url);
+      }
+
+      const identityPromises = uniqueUrls.map(async (url) => {
+        if (!isValidGitUrl(url)) {
+          return { url, name: '—', platform: '', valid: false };
+        }
+        try {
+          const identity = await api.previewRepoIdentity(url);
+          return { url, name: identity.short_name, platform: identity.platform, valid: true };
+        } catch {
+          const fallbackName = parseRepoName(url);
+          return { url, name: fallbackName, platform: '', valid: true };
+        }
+      });
+
+      const identities = await Promise.all(identityPromises);
+
+      const rows: PreviewRow[] = identities.map(({ url, name, valid }) => {
+        if (!valid) {
+          return {
+            url,
+            name: '—',
+            targetPath: '—',
+            conflict: true,
+            conflictStatus: t('batchAddUrlInvalid').replace('{url}', url),
+            addStatus: 'pending' as const,
+          };
+        }
+        return {
+          url,
+          name,
+          targetPath: `${dockId}/${name}`,
+          conflict: false,
+          conflictStatus: t('batchAddNoConflict'),
+          addStatus: 'pending' as const,
+        };
+      });
+
       if (dupCount > 0) {
         setError(t('batchAddDuplicateRemoved').replace('{count}', String(dupCount)));
       }
@@ -152,7 +204,7 @@ export function BatchAddReposModal({ open, onClose, dockId, onAdded }: BatchAddR
     } finally {
       setPreviewing(false);
     }
-  }, [urls, buildPreviewRows, t]);
+  }, [urls, dockId, t]);
 
   const handleAddAll = useCallback(async () => {
     const urlList = urls.split('\n').map(u => u.trim()).filter(Boolean);
@@ -389,7 +441,11 @@ export function BatchAddReposModal({ open, onClose, dockId, onAdded }: BatchAddR
                 <TableBody>
                   {previewRows.map((row) => (
                     <TableRow key={row.url}>
-                      <TableCell sx={{ wordBreak: 'break-all' }}>{row.url}</TableCell>
+                      <TableCell sx={{ maxWidth: 300, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        <Tooltip title={row.url} placement="top">
+                          <span>{row.url}</span>
+                        </Tooltip>
+                      </TableCell>
                       <TableCell>{row.name}</TableCell>
                       <TableCell sx={{ wordBreak: 'break-all' }}>{row.targetPath}</TableCell>
                       <TableCell>

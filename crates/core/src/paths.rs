@@ -94,6 +94,11 @@ pub fn resolve_db_path(settings: &Settings) -> PathBuf {
 }
 
 pub fn resolve_cache_dir(settings: &Settings) -> PathBuf {
+    if let Some(ref cache_path) = settings.cache_dir_path {
+        if !cache_path.trim().is_empty() {
+            return PathBuf::from(cache_path);
+        }
+    }
     let data_dir = settings
         .db_path
         .as_ref()

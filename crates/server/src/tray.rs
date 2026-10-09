@@ -5,6 +5,7 @@ pub enum TrayCommand {
     UpdateStatus(ServiceStatus),
     UpdateTooltip(String),
     UpdatePort(u16),
+    UpdateLanguage(String),
     Shutdown,
 }
 
@@ -72,68 +73,38 @@ use tray_icon::TrayIconBuilder;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 #[cfg(not(feature = "headless"))]
-fn status_to_tooltip(status: ServiceStatus, port: u16) -> String {
-    let status_text = match status {
-        ServiceStatus::Idle => "运行中",
-        ServiceStatus::Syncing => "同步中",
-        ServiceStatus::Pausing => "暂停中",
-        ServiceStatus::Paused => "已暂停",
-        ServiceStatus::Resuming => "恢复中",
-        ServiceStatus::Error => "错误",
-    };
-    format!("RepoHarbor — {} — localhost:{}", status_text, port)
-}
-
-#[cfg(not(feature = "headless"))]
-fn status_to_status_line(status: ServiceStatus, port: u16) -> String {
-    let status_text = match status {
-        ServiceStatus::Idle => "运行中",
-        ServiceStatus::Syncing => "同步中",
-        ServiceStatus::Pausing => "暂停中",
-        ServiceStatus::Paused => "已暂停",
-        ServiceStatus::Resuming => "恢复中",
-        ServiceStatus::Error => "错误",
-    };
-    format!("状态: {} — localhost:{}", status_text, port)
-}
-
-#[cfg(not(feature = "headless"))]
-fn status_to_pause_resume_text(status: ServiceStatus) -> (&'static str, bool) {
-    match status {
-        ServiceStatus::Paused => ("恢复服务", true),
-        ServiceStatus::Idle | ServiceStatus::Syncing => ("暂停服务", true),
-        ServiceStatus::Pausing => ("暂停中...", false),
-        ServiceStatus::Resuming => ("恢复中...", false),
-        ServiceStatus::Error => ("暂停服务", false),
-    }
-}
-
-#[cfg(not(feature = "headless"))]
 #[cfg(target_os = "windows")]
 pub fn spawn_tray_thread(
     icon_dir: &Path,
     initial_port: u16,
+    initial_lang: &str,
 ) -> Result<(mpsc::Sender<TrayCommand>, mpsc::Receiver<TrayAction>), Box<dyn std::error::Error>> {
+    use crate::tray_i18n::{resolve_language, TrayMessages};
+
     let (cmd_tx, mut cmd_rx) = mpsc::channel::<TrayCommand>(8);
     let (action_tx, action_rx) = mpsc::channel::<TrayAction>(8);
 
     let idle_icon = load_icon(&icon_dir.join("repoharbor.ico"))?;
     let icon_dir = icon_dir.to_path_buf();
+    let initial_lang = initial_lang.to_string();
 
     std::thread::spawn(move || {
+        let mut msgs = TrayMessages::for_language(resolve_language(&initial_lang));
+
         let menu = Menu::new();
 
         let status_item = MenuItem::new(
-            status_to_status_line(ServiceStatus::Idle, initial_port),
+            msgs.status_line(ServiceStatus::Idle, initial_port),
             false,
             None,
         );
-        let open_item = MenuItem::new("打开 RepoHarbor", true, None);
-        let open_desktop_item = MenuItem::new("打开桌面版", false, None);
-        let pause_resume_item = MenuItem::new("暂停服务", true, None);
-        let settings_item = MenuItem::new("运行时参数设置", true, None);
-        let restart_item = MenuItem::new("重启服务", true, None);
-        let quit_item = MenuItem::new("退出程序", true, None);
+        let open_item = MenuItem::new(msgs.open_browser, true, None);
+        let open_desktop_item = MenuItem::new(msgs.open_desktop, false, None);
+        let (pause_text, pause_enabled) = msgs.pause_resume_text(ServiceStatus::Idle);
+        let pause_resume_item = MenuItem::new(pause_text, pause_enabled, None);
+        let settings_item = MenuItem::new(msgs.settings, true, None);
+        let restart_item = MenuItem::new(msgs.restart, true, None);
+        let quit_item = MenuItem::new(msgs.quit, true, None);
 
         let _ = menu.append(&status_item);
         let _ = menu.append(&PredefinedMenuItem::separator());
@@ -154,7 +125,7 @@ pub fn spawn_tray_thread(
         let restart_id = restart_item.id().clone();
         let quit_id = quit_item.id().clone();
 
-        let initial_tooltip = status_to_tooltip(ServiceStatus::Idle, initial_port);
+        let initial_tooltip = msgs.tooltip(ServiceStatus::Idle, initial_port);
         let tray = match TrayIconBuilder::new()
             .with_menu(Box::new(menu))
             .with_tooltip(&initial_tooltip)
@@ -215,7 +186,7 @@ pub fn spawn_tray_thread(
                             let _ = tray.set_icon(Some(icon));
                         }
 
-                        let (pause_text, pause_enabled) = status_to_pause_resume_text(status);
+                        let (pause_text, pause_enabled) = msgs.pause_resume_text(status);
                         pause_resume_item.set_text(pause_text);
                         pause_resume_item.set_enabled(pause_enabled);
 
@@ -223,8 +194,8 @@ pub fn spawn_tray_thread(
                             !matches!(status, ServiceStatus::Pausing | ServiceStatus::Paused);
                         settings_item.set_enabled(settings_enabled);
 
-                        status_item.set_text(status_to_status_line(status, current_port));
-                        let _ = tray.set_tooltip(Some(&status_to_tooltip(status, current_port)));
+                        status_item.set_text(msgs.status_line(status, current_port));
+                        let _ = tray.set_tooltip(Some(&msgs.tooltip(status, current_port)));
 
                         current_status = status;
                     }
@@ -233,8 +204,24 @@ pub fn spawn_tray_thread(
                     }
                     TrayCommand::UpdatePort(port) => {
                         current_port = port;
-                        status_item.set_text(status_to_status_line(current_status, port));
-                        let _ = tray.set_tooltip(Some(&status_to_tooltip(current_status, port)));
+                        status_item.set_text(msgs.status_line(current_status, port));
+                        let _ = tray.set_tooltip(Some(&msgs.tooltip(current_status, port)));
+                    }
+                    TrayCommand::UpdateLanguage(lang_str) => {
+                        msgs = TrayMessages::for_language(resolve_language(&lang_str));
+
+                        open_item.set_text(msgs.open_browser);
+                        open_desktop_item.set_text(msgs.open_desktop);
+                        settings_item.set_text(msgs.settings);
+                        restart_item.set_text(msgs.restart);
+                        quit_item.set_text(msgs.quit);
+
+                        let (pause_text, pause_enabled) = msgs.pause_resume_text(current_status);
+                        pause_resume_item.set_text(pause_text);
+                        pause_resume_item.set_enabled(pause_enabled);
+
+                        status_item.set_text(msgs.status_line(current_status, current_port));
+                        let _ = tray.set_tooltip(Some(&msgs.tooltip(current_status, current_port)));
                     }
                     TrayCommand::Shutdown => break,
                 }
@@ -252,6 +239,7 @@ pub fn spawn_tray_thread(
 pub fn spawn_tray_thread(
     _icon_dir: &Path,
     _initial_port: u16,
+    _initial_lang: &str,
 ) -> Result<(mpsc::Sender<TrayCommand>, mpsc::Receiver<TrayAction>), Box<dyn std::error::Error>> {
     let (cmd_tx, _) = mpsc::channel::<TrayCommand>(1);
     let (_, action_rx) = mpsc::channel::<TrayAction>(1);

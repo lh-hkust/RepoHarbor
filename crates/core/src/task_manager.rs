@@ -195,6 +195,8 @@ pub enum TaskError {
     Internal(String),
     #[error("dock {0} migration in progress")]
     DockMigrationInProgress(String),
+    #[error("conflict: {0}")]
+    Conflict(String),
 }
 
 impl From<TaskError> for crate::error::DbError {
@@ -205,6 +207,7 @@ impl From<TaskError> for crate::error::DbError {
             TaskError::NotFound(msg) => DbError::NotFound(msg),
             TaskError::Internal(msg) => DbError::Sqlx(sqlx::Error::Protocol(msg)),
             TaskError::DockMigrationInProgress(msg) => DbError::Conflict(msg),
+            TaskError::Conflict(msg) => DbError::Conflict(msg),
         }
     }
 }
@@ -239,6 +242,9 @@ pub trait TaskManager: Send + Sync {
     fn available_release_permits(&self) -> usize;
     fn effective_max_concurrency(&self) -> usize;
     fn max_concurrent_release_syncs(&self) -> usize;
+    async fn update_cache_dir(&self, new_path: PathBuf) -> Result<(), TaskError>;
+    async fn clear_cache(&self) -> Result<u64, TaskError>;
+    async fn get_cache_size(&self) -> u64;
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -281,7 +287,7 @@ pub struct InMemoryTaskManager {
     task_repo: Arc<dyn SyncTaskRepository>,
     dock_repo: Arc<dyn DockRepository>,
     git_repo: Arc<dyn GitRepoRepository>,
-    cache_dir: PathBuf,
+    cache_dir: Arc<std::sync::RwLock<PathBuf>>,
     settings: Arc<std::sync::RwLock<Settings>>,
     preview_cache: Arc<Mutex<HashMap<uuid::Uuid, CachedPreview>>>,
     dock_migration_locks: Arc<std::sync::Mutex<HashSet<String>>>,
@@ -315,7 +321,7 @@ struct InMemoryTaskManagerRef {
     task_repo: Arc<dyn SyncTaskRepository>,
     dock_repo: Arc<dyn DockRepository>,
     git_repo: Arc<dyn GitRepoRepository>,
-    cache_dir: PathBuf,
+    cache_dir: Arc<std::sync::RwLock<PathBuf>>,
     settings: Arc<std::sync::RwLock<Settings>>,
     preview_cache: Arc<Mutex<HashMap<uuid::Uuid, CachedPreview>>>,
     quota_tracker: QuotaTracker,
@@ -353,7 +359,7 @@ impl InMemoryTaskManager {
             task_repo,
             dock_repo,
             git_repo,
-            cache_dir,
+            cache_dir: Arc::new(std::sync::RwLock::new(cache_dir)),
             settings,
             preview_cache,
             dock_migration_locks,
@@ -690,6 +696,95 @@ impl TaskManager for InMemoryTaskManager {
     fn max_concurrent_release_syncs(&self) -> usize {
         self.config.max_concurrent_release_syncs
     }
+
+    async fn update_cache_dir(&self, new_path: PathBuf) -> Result<(), TaskError> {
+        if let Err(e) = std::fs::create_dir_all(&new_path) {
+            tracing::error!(error = %e, "task_manager: failed to create new cache directory");
+            return Err(TaskError::Internal(format!(
+                "Failed to create cache directory: {}",
+                e
+            )));
+        }
+        {
+            let mut guard = self.cache_dir.write().unwrap_or_else(|e| {
+                tracing::warn!("task_manager: cache_dir RwLock poisoned, recovering");
+                e.into_inner()
+            });
+            *guard = new_path;
+        }
+        tracing::info!("task_manager: cache directory updated at runtime");
+        Ok(())
+    }
+
+    async fn clear_cache(&self) -> Result<u64, TaskError> {
+        let running = self.running_count().await;
+        if running > 0 {
+            return Err(TaskError::Conflict(format!(
+                "Cannot clear cache while {} task(s) are running",
+                running
+            )));
+        }
+        let cache_dir = self
+            .cache_dir
+            .read()
+            .unwrap_or_else(|e| {
+                tracing::warn!("task_manager: cache_dir RwLock poisoned, recovering");
+                e.into_inner()
+            })
+            .clone();
+
+        let (freed_bytes, _freed_count) = tokio::task::spawn_blocking(move || {
+            let mut total_freed: u64 = 0;
+            let mut freed_count: u64 = 0;
+            if cache_dir.exists() {
+                if let Ok(entries) = std::fs::read_dir(&cache_dir) {
+                    for entry in entries.flatten() {
+                        let path = entry.path();
+                        if let Ok(meta) = std::fs::metadata(&path) {
+                            if meta.is_dir() {
+                                let (_, size) = crate::paths::count_files_and_size_unbounded(&path);
+                                total_freed += size;
+                                freed_count += 1;
+                                let _ = std::fs::remove_dir_all(&path);
+                            } else {
+                                total_freed += meta.len();
+                                freed_count += 1;
+                                let _ = std::fs::remove_file(&path);
+                            }
+                        }
+                    }
+                }
+            }
+            (total_freed, freed_count)
+        })
+        .await
+        .unwrap_or((0, 0));
+
+        tracing::info!(
+            freed_bytes = freed_bytes,
+            "task_manager: cache cleared manually"
+        );
+        Ok(freed_bytes)
+    }
+
+    async fn get_cache_size(&self) -> u64 {
+        let cache_dir = self
+            .cache_dir
+            .read()
+            .unwrap_or_else(|e| {
+                tracing::warn!("task_manager: cache_dir RwLock poisoned, recovering");
+                e.into_inner()
+            })
+            .clone();
+        tokio::task::spawn_blocking(move || {
+            if !cache_dir.exists() {
+                return 0u64;
+            }
+            crate::paths::count_files_and_size_unbounded(&cache_dir).1
+        })
+        .await
+        .unwrap_or(0)
+    }
 }
 
 fn compute_effective_max_concurrency(
@@ -978,7 +1073,14 @@ impl InMemoryTaskManagerRef {
         proxy: Option<&str>,
         reuse_cache: bool,
     ) -> Result<(PathBuf, String), crate::error::SyncError> {
-        let cache_dir = self.cache_dir.clone();
+        let cache_dir = self
+            .cache_dir
+            .read()
+            .unwrap_or_else(|e| {
+                tracing::warn!("task_manager: cache_dir RwLock poisoned, recovering");
+                e.into_inner()
+            })
+            .clone();
         let item_clone = item.clone();
         let repo_url = repo.url.clone();
         let proxy_clone = proxy.map(|s| s.to_string());
@@ -1142,7 +1244,14 @@ impl InMemoryTaskManagerRef {
                 crate::error::SyncError::Other(anyhow::anyhow!("token fetch: {}", e))
             })?;
 
-        let cache_dir_clone = self.cache_dir.clone();
+        let cache_dir_clone = self
+            .cache_dir
+            .read()
+            .unwrap_or_else(|e| {
+                tracing::warn!("task_manager: cache_dir RwLock poisoned, recovering");
+                e.into_inner()
+            })
+            .clone();
         let cache_usage = tokio::task::spawn_blocking(move || {
             crate::disk_space::get_disk_usage(&cache_dir_clone)
         })
@@ -1184,7 +1293,14 @@ impl InMemoryTaskManagerRef {
             let settings = read_settings_poison_aware(&self.settings);
             settings.cache_ttl_days
         };
-        let item_cache_dir = self.cache_dir.join(&item.id);
+        let item_cache_dir = self
+            .cache_dir
+            .read()
+            .unwrap_or_else(|e| {
+                tracing::warn!("task_manager: cache_dir RwLock poisoned, recovering");
+                e.into_inner()
+            })
+            .join(&item.id);
         if item_cache_dir.exists() {
             let cache_dir_for_check = item_cache_dir.clone();
             let cache_expired = tokio::task::spawn_blocking(move || {

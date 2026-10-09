@@ -239,7 +239,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .to_path_buf();
 
     #[cfg(not(feature = "headless"))]
-    let (tray_cmd_tx, mut tray_action_rx) = match tray::spawn_tray_thread(&icon_dir, port) {
+    let initial_lang = state
+        .settings
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .language
+        .clone()
+        .unwrap_or_else(|| "auto".to_string());
+
+    #[cfg(not(feature = "headless"))]
+    let (tray_cmd_tx, mut tray_action_rx) = match tray::spawn_tray_thread(
+        &icon_dir,
+        port,
+        &initial_lang,
+    ) {
         Ok(result) => result,
         Err(e) => {
             tracing::warn!(error = %e, "server: failed to spawn tray icon, running without tray");
@@ -460,6 +473,25 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         )
         .await;
     });
+
+    #[cfg(not(feature = "headless"))]
+    {
+        let tray_tx = tray_cmd_tx.clone();
+        let mut lang_event_rx = state.event_broadcaster.subscribe();
+        tokio::spawn(async move {
+            while let Ok(event) = lang_event_rx.recv().await {
+                if event.event_type == "settings_changed"
+                    && event.data.get("field").and_then(|v| v.as_str()) == Some("language")
+                {
+                    if let Some(new_value) = event.data.get("new_value").and_then(|v| v.as_str()) {
+                        let _ = tray_tx
+                            .send(TrayCommand::UpdateLanguage(new_value.to_string()))
+                            .await;
+                    }
+                }
+            }
+        });
+    }
 
     loop {
         if is_paused.load(Ordering::SeqCst) && !shutdown_flag.load(Ordering::SeqCst) {

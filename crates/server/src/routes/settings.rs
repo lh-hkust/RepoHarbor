@@ -66,6 +66,9 @@ pub struct SettingsResponse {
     pub webhook_configured: bool,
     pub webhook_payload_template: Option<String>,
     pub anomaly_threshold_percent: f64,
+    pub cache_dir_path: Option<String>,
+    pub cache_cleanup_interval: u32,
+    pub last_cache_cleanup: Option<String>,
 }
 
 pub async fn get_settings(
@@ -123,6 +126,9 @@ pub async fn get_settings(
         webhook_configured: s.webhook_url.is_some(),
         webhook_payload_template: s.webhook_payload_template,
         anomaly_threshold_percent: s.anomaly_threshold_percent,
+        cache_dir_path: s.cache_dir_path,
+        cache_cleanup_interval: s.cache_cleanup_interval,
+        last_cache_cleanup: s.last_cache_cleanup,
     }))
 }
 
@@ -172,6 +178,9 @@ pub struct UpdateSettingsBody {
     pub webhook_url: Option<Option<String>>,
     pub webhook_payload_template: Option<String>,
     pub anomaly_threshold_percent: Option<f64>,
+    #[serde(default, deserialize_with = "deserialize_nullable_string")]
+    pub cache_dir_path: Option<Option<String>>,
+    pub cache_cleanup_interval: Option<u32>,
 }
 
 pub async fn update_settings(
@@ -389,6 +398,7 @@ pub async fn update_settings(
     if let Some(v) = body.llm_api_format {
         batch.push(("llm_api_format".to_string(), v));
     }
+    let language_value = body.language.clone();
     if let Some(v) = body.language {
         batch.push(("language".to_string(), v));
     }
@@ -510,6 +520,36 @@ pub async fn update_settings(
     if let Some(v) = body.anomaly_threshold_percent {
         batch.push(("anomaly_threshold_percent".to_string(), v.to_string()));
     }
+    let mut cache_dir_changed = false;
+    match body.cache_dir_path {
+        Some(Some(v)) => {
+            if !v.is_empty() {
+                let path = std::path::Path::new(&v);
+                if let Err(e) = std::fs::create_dir_all(path) {
+                    return Err(ApiError::BadRequestField {
+                        field: "cache_dir_path".to_string(),
+                        reason: format!("Failed to create directory: {}", e),
+                    });
+                }
+            }
+            batch.push(("cache_dir_path".to_string(), v));
+            cache_dir_changed = true;
+        }
+        Some(None) => {
+            post_batch_deletes.push("cache_dir_path");
+            cache_dir_changed = true;
+        }
+        None => {}
+    }
+    if let Some(v) = body.cache_cleanup_interval {
+        if v > 3 {
+            return Err(ApiError::BadRequestField {
+                field: "cache_cleanup_interval".to_string(),
+                reason: "must be 0 (never), 1 (daily), 2 (weekly), or 3 (monthly)".to_string(),
+            });
+        }
+        batch.push(("cache_cleanup_interval".to_string(), v.to_string()));
+    }
 
     if let Some(v) = autostart_enable {
         batch.push(("auto_start".to_string(), v.to_string()));
@@ -594,6 +634,34 @@ pub async fn update_settings(
                 "new_value": level,
             }),
         ));
+    }
+    if let Some(ref lang) = language_value {
+        state.event_broadcaster.broadcast(SystemEvent::new(
+            "settings_changed",
+            serde_json::json!({
+                "field": "language",
+                "new_value": lang,
+            }),
+        ));
+    }
+
+    if cache_dir_changed {
+        let new_cache_dir = {
+            let settings = state.settings.read().unwrap_or_else(|e| {
+                tracing::warn!("settings: settings RwLock poisoned, recovering");
+                e.into_inner()
+            });
+            repoharbor_core::paths::resolve_cache_dir(&settings)
+        };
+        if let Err(e) = state
+            .task_manager
+            .update_cache_dir(new_cache_dir.clone())
+            .await
+        {
+            tracing::warn!(error = %e, "settings: failed to update cache_dir at runtime");
+        } else {
+            tracing::info!(cache_dir = %new_cache_dir.display(), "settings: cache_dir updated at runtime");
+        }
     }
 
     if db_path_changed {
@@ -748,12 +816,20 @@ pub async fn factory_reset(
     state.settings_repo.factory_reset().await?;
 
     let mut cache_warning = false;
-    if state.cache_dir.exists() {
-        if let Err(e) = std::fs::remove_dir_all(&state.cache_dir) {
+    let cache_dir = state
+        .cache_dir
+        .read()
+        .unwrap_or_else(|e| {
+            tracing::warn!("settings: cache_dir RwLock poisoned, recovering");
+            e.into_inner()
+        })
+        .clone();
+    if cache_dir.exists() {
+        if let Err(e) = std::fs::remove_dir_all(&cache_dir) {
             tracing::warn!(error = %e, "settings: failed to remove cache directory during factory reset");
             cache_warning = true;
         }
-        if let Err(e) = std::fs::create_dir_all(&state.cache_dir) {
+        if let Err(e) = std::fs::create_dir_all(&cache_dir) {
             tracing::warn!(error = %e, "settings: failed to recreate cache directory during factory reset");
             cache_warning = true;
         }
@@ -827,6 +903,9 @@ mod tests {
             webhook_configured: false,
             webhook_payload_template: None,
             anomaly_threshold_percent: 10.0,
+            cache_dir_path: None,
+            cache_cleanup_interval: 0,
+            last_cache_cleanup: None,
         }
     }
 

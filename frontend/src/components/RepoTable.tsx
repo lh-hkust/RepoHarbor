@@ -27,11 +27,11 @@ selectedRepoIds: string[];
   onAddRepo?: () => void;
 }
 
-const columns: { key: SortColumn; labelKey: 'repo' | 'dock' | 'syncStatus' | 'size'; width: string }[] = [
-  { key: 'name', labelKey: 'repo', width: '28%' },
-  { key: 'dock', labelKey: 'dock', width: '16%' },
-  { key: 'status', labelKey: 'syncStatus', width: '14%' },
-  { key: 'size', labelKey: 'size', width: '14%' },
+const columns: { key: SortColumn; labelKey: 'repo' | 'dock' | 'syncStatus' | 'size'; width: string; maxWidth: number }[] = [
+  { key: 'name', labelKey: 'repo', width: '28%', maxWidth: 300 },
+  { key: 'dock', labelKey: 'dock', width: '16%', maxWidth: 200 },
+  { key: 'status', labelKey: 'syncStatus', width: '14%', maxWidth: 180 },
+  { key: 'size', labelKey: 'size', width: '14%', maxWidth: 150 },
 ];
 
 export function RepoTable({ repos, sortBy, sortOrder, onSort, onOpenDrawer, onAction, getHasActiveTasks, getIsPaused, selectedRepoIds, onSelectRepo, onSelectAllRepos, sizeRangeFilter, onSizeRangeChange, draggable, onAddRepo }: RepoTableProps) {
@@ -69,7 +69,7 @@ export function RepoTable({ repos, sortBy, sortOrder, onSort, onOpenDrawer, onAc
                 />
               </TableCell>
               {columns.map((col) => (
-                <TableCell key={col.key} sx={{ width: col.width }}>
+                <TableCell key={col.key} sx={{ width: col.width, maxWidth: col.maxWidth }}>
                   <TableSortLabel
                     active={sortBy === col.key}
                     direction={sortBy === col.key ? sortOrder : 'asc'}
@@ -79,7 +79,7 @@ export function RepoTable({ repos, sortBy, sortOrder, onSort, onOpenDrawer, onAc
                   </TableSortLabel>
                 </TableCell>
               ))}
-              <TableCell sx={{ width: '20%' }}>{t('actions')}</TableCell>
+              <TableCell sx={{ width: '20%', maxWidth: 250 }}>{t('actions')}</TableCell>
             </TableRow>
 </TableHead>
           <TableBody>

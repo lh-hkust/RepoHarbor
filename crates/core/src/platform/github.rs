@@ -330,14 +330,10 @@ impl GitPlatform for GitHubPlatform {
     }
 
     fn parse_url(&self, url: &str) -> Option<(String, String)> {
-        let url = url.trim_end_matches(".git").trim_end_matches('/');
-        let rest = url.strip_prefix("https://github.com/")?;
-        let parts: Vec<&str> = rest.splitn(3, '/').collect();
-        if parts.len() >= 2 {
-            Some((parts[0].to_string(), parts[1].to_string()))
-        } else {
-            None
+        if !url.contains("github.com") {
+            return None;
         }
+        crate::repo_identity::parse_owner_repo(url)
     }
 
     async fn download_asset(

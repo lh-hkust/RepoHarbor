@@ -14,6 +14,8 @@ import {
 import SearchIcon from '@mui/icons-material/Search';
 import FilterListIcon from '@mui/icons-material/FilterList';
 import type { Dock } from '../domain';
+import { useConfig } from '../context/ConfigContext';
+import type { TranslationKey } from '../i18n';
 
 export interface FilterCriteria {
   status?: string[];
@@ -33,11 +35,22 @@ interface AdvancedFilterPanelProps {
   docks?: Dock[];
 }
 
-const STATUS_OPTIONS = ['synced', 'syncing', 'error', 'pending', 'idle'];
+const STATUS_OPTIONS: { value: string; labelKey: TranslationKey }[] = [
+  { value: 'success', labelKey: 'statusSuccess' },
+  { value: 'failed', labelKey: 'statusFailed' },
+  { value: 'running', labelKey: 'statusRunning' },
+  { value: 'pending', labelKey: 'statusPending' },
+  { value: 'cancelled', labelKey: 'statusCancelled' },
+  { value: 'interrupted', labelKey: 'statusInterrupted' },
+];
 
-const ITEM_TYPE_OPTIONS = ['source', 'release'];
+const ITEM_TYPE_OPTIONS: { value: string; labelKey: TranslationKey }[] = [
+  { value: 'source', labelKey: 'source' },
+  { value: 'release', labelKey: 'releases' },
+];
 
 export function AdvancedFilterPanel({ criteria, onChange, docks = [] }: AdvancedFilterPanelProps) {
+  const { t } = useConfig();
   const [expanded, setExpanded] = useState(false);
 
   const toggleArrayValue = (key: 'status' | 'itemType', value: string) => {
@@ -60,24 +73,24 @@ export function AdvancedFilterPanel({ criteria, onChange, docks = [] }: Advanced
         startIcon={<FilterListIcon />}
         onClick={() => setExpanded(!expanded)}
       >
-        {expanded ? 'Hide Filters' : 'Filters'}
+        {expanded ? t('hideFilters') : t('filters')}
       </Button>
       <Collapse in={expanded}>
         <Box sx={{ mt: 2 }}>
           <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 2 }}>
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-              <Typography component="label" variant="body2">Status</Typography>
+              <Typography component="label" variant="body2">{t('status')}</Typography>
               <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
                 {STATUS_OPTIONS.map(opt => {
-                  const selected = criteria.status?.includes(opt) ?? false;
+                  const selected = criteria.status?.includes(opt.value) ?? false;
                   return (
                     <Chip
-                      key={opt}
-                      label={opt}
+                      key={opt.value}
+                      label={t(opt.labelKey)}
                       size="small"
                       color={selected ? 'primary' : 'default'}
                       variant={selected ? 'filled' : 'outlined'}
-                      onClick={() => toggleArrayValue('status', opt)}
+                      onClick={() => toggleArrayValue('status', opt.value)}
                     />
                   );
                 })}
@@ -85,18 +98,18 @@ export function AdvancedFilterPanel({ criteria, onChange, docks = [] }: Advanced
             </Box>
 
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-              <Typography component="label" variant="body2">Item Type</Typography>
+              <Typography component="label" variant="body2">{t('type')}</Typography>
               <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
                 {ITEM_TYPE_OPTIONS.map(opt => {
-                  const selected = criteria.itemType?.includes(opt) ?? false;
+                  const selected = criteria.itemType?.includes(opt.value) ?? false;
                   return (
                     <Chip
-                      key={opt}
-                      label={opt}
+                      key={opt.value}
+                      label={t(opt.labelKey)}
                       size="small"
                       color={selected ? 'primary' : 'default'}
                       variant={selected ? 'filled' : 'outlined'}
-                      onClick={() => toggleArrayValue('itemType', opt)}
+                      onClick={() => toggleArrayValue('itemType', opt.value)}
                     />
                   );
                 })}
@@ -104,14 +117,14 @@ export function AdvancedFilterPanel({ criteria, onChange, docks = [] }: Advanced
             </Box>
 
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-              <Typography component="label" variant="body2">Dock</Typography>
+              <Typography component="label" variant="body2">{t('dockColumn')}</Typography>
               <Select
                 size="small"
                 value={criteria.dockId ?? ''}
                 displayEmpty
                 onChange={e => onChange({ ...criteria, dockId: e.target.value || undefined })}
               >
-                <MenuItem value="">All Docks</MenuItem>
+                <MenuItem value="">{t('allDocks')}</MenuItem>
                 {docks.map(dock => (
                   <MenuItem key={dock.id} value={dock.id}>{dock.name}</MenuItem>
                 ))}
@@ -119,10 +132,10 @@ export function AdvancedFilterPanel({ criteria, onChange, docks = [] }: Advanced
             </Box>
 
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-              <Typography component="label" variant="body2">Search</Typography>
+              <Typography component="label" variant="body2">{t('filterSearch')}</Typography>
               <TextField
                 size="small"
-                placeholder="Search..."
+                placeholder={t('filterSearchPlaceholder')}
                 value={criteria.searchText ?? ''}
                 onChange={e => onChange({ ...criteria, searchText: e.target.value || undefined })}
                 slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> } }}
@@ -130,12 +143,12 @@ export function AdvancedFilterPanel({ criteria, onChange, docks = [] }: Advanced
             </Box>
 
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-              <Typography component="label" variant="body2">Size Range (MB)</Typography>
+              <Typography component="label" variant="body2">{t('filterSizeRangeMb')}</Typography>
               <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
                 <TextField
                   size="small"
                   type="number"
-                  placeholder="Min"
+                  placeholder={t('filterMin')}
                   value={criteria.minSize ?? ''}
                   onChange={e => onChange({ ...criteria, minSize: e.target.value ? Number(e.target.value) : undefined })}
                   slotProps={{ input: { endAdornment: <InputAdornment position="end">MB</InputAdornment> } }}
@@ -144,7 +157,7 @@ export function AdvancedFilterPanel({ criteria, onChange, docks = [] }: Advanced
                 <TextField
                   size="small"
                   type="number"
-                  placeholder="Max"
+                  placeholder={t('filterMax')}
                   value={criteria.maxSize ?? ''}
                   onChange={e => onChange({ ...criteria, maxSize: e.target.value ? Number(e.target.value) : undefined })}
                   slotProps={{ input: { endAdornment: <InputAdornment position="end">MB</InputAdornment> } }}
@@ -153,7 +166,7 @@ export function AdvancedFilterPanel({ criteria, onChange, docks = [] }: Advanced
             </Box>
 
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-              <Typography component="label" variant="body2">Date Range</Typography>
+              <Typography component="label" variant="body2">{t('filterDateRange')}</Typography>
               <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
                 <TextField
                   size="small"
@@ -177,8 +190,8 @@ export function AdvancedFilterPanel({ criteria, onChange, docks = [] }: Advanced
           <Divider sx={{ my: 2 }} />
 
           <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end' }}>
-            <Button size="small" variant="outlined" onClick={handleReset}>Reset</Button>
-            <Button size="small" variant="contained" onClick={() => onChange(criteria)}>Apply</Button>
+            <Button size="small" variant="outlined" onClick={handleReset}>{t('filterReset')}</Button>
+            <Button size="small" variant="contained" onClick={() => onChange(criteria)}>{t('filterApply')}</Button>
           </Box>
         </Box>
       </Collapse>

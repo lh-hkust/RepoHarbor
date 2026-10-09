@@ -396,7 +396,13 @@ pub async fn get_storage_overview(
             disk_available_bytes: 0,
             data_source: "empty".to_string(),
             data_dir_path: state.data_dir.to_string_lossy().to_string(),
-            cache_dir_path: state.cache_dir.to_string_lossy().to_string(),
+            cache_dir_path: {
+                let cd = state.cache_dir.read().unwrap_or_else(|e| {
+                    tracing::warn!("stats: cache_dir RwLock poisoned, recovering");
+                    e.into_inner()
+                });
+                cd.to_string_lossy().to_string()
+            },
             last_snapshot_at: None,
             snapshot_age_seconds: None,
             days_until_full: None,

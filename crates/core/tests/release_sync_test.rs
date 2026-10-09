@@ -36,18 +36,14 @@ fn test_parse_repo_url_with_git_suffix() {
 #[test]
 fn test_parse_repo_url_short_path() {
     let result = parse_repo_url("https://github.com/onlyone");
-    assert!(result.is_some());
-    let (owner, repo) = result.unwrap();
-    assert_eq!(owner, "github.com");
-    assert_eq!(repo, "onlyone");
+    assert!(result.is_none());
 }
 
 #[test]
 fn test_parse_repo_url_trailing_slash() {
-    // TODO: fix trailing slash parsing — this test locks in buggy behavior
     let (owner, repo) = parse_repo_url("https://github.com/owner/repo/").unwrap();
-    assert_eq!(owner, "repo");
-    assert_eq!(repo, "");
+    assert_eq!(owner, "owner");
+    assert_eq!(repo, "repo");
 }
 
 #[test]
@@ -87,10 +83,7 @@ fn test_extract_owner_repo_invalid_url() {
 #[test]
 fn test_extract_owner_repo_single_segment() {
     let result = extract_owner_repo("https://github.com/onlyone");
-    assert!(result.is_some());
-    let (owner, repo) = result.unwrap();
-    assert_eq!(owner, "github.com");
-    assert_eq!(repo, "onlyone");
+    assert!(result.is_none());
 }
 
 #[test]

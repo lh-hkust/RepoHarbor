@@ -31,6 +31,7 @@ pub async fn cancel_task(
             TaskError::AlreadyRunning(m) => ApiError::Conflict(m),
             TaskError::Internal(m) => ApiError::BadRequest(m),
             TaskError::DockMigrationInProgress(m) => ApiError::Conflict(m),
+            TaskError::Conflict(m) => ApiError::Conflict(m),
         })?;
     Ok(Json(CancelResponse {
         status: "cancel_requested".to_string(),

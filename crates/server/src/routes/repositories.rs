@@ -19,6 +19,19 @@ pub struct CreateRepoRequest {
     pub url: String,
 }
 
+#[derive(Deserialize)]
+pub struct PreviewRepoIdentityRequest {
+    pub url: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct RepoIdentityResponse {
+    pub owner: String,
+    pub repo: String,
+    pub short_name: String,
+    pub platform: String,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct RepositoryDetail {
     #[serde(flatten)]
@@ -359,4 +372,33 @@ pub async fn delete_preview(
         "task_count": task_count,
         "total_size": total_size,
     })))
+}
+
+pub async fn preview_repo_identity(
+    State(state): State<Arc<AppState>>,
+    Json(req): Json<PreviewRepoIdentityRequest>,
+) -> Result<Json<RepoIdentityResponse>, ApiError> {
+    let url = req.url.trim();
+    if url.is_empty() {
+        return Err(ApiError::BadRequest(
+            "Invalid repository URL format".to_string(),
+        ));
+    }
+
+    let identity =
+        repoharbor_core::repo_identity::parse_repo_identity(url, &state.gitlab_instances)
+            .ok_or_else(|| {
+                ApiError::BadRequest("Could not parse repository identity from URL".to_string())
+            })?;
+
+    let platform =
+        repoharbor_core::platform::detection::detect_platform(url, &state.gitlab_instances)
+            .unwrap_or_else(|_| "unknown".to_string());
+
+    Ok(Json(RepoIdentityResponse {
+        owner: identity.owner,
+        repo: identity.repo,
+        short_name: identity.short_name,
+        platform,
+    }))
 }

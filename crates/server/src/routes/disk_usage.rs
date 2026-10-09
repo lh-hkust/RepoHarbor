@@ -113,7 +113,14 @@ pub async fn get_disk_usage(
         });
     }
 
-    let cache_dir = state.cache_dir.clone();
+    let cache_dir = state
+        .cache_dir
+        .read()
+        .unwrap_or_else(|e| {
+            tracing::warn!("disk_usage: cache_dir RwLock poisoned, recovering");
+            e.into_inner()
+        })
+        .clone();
     let cache_usage = tokio::task::spawn_blocking(move || disk_space::get_disk_usage(&cache_dir))
         .await
         .unwrap_or_default();

@@ -119,6 +119,9 @@ mod tests {
             webhook_payload_template: None,
             anomaly_threshold_percent: 10.0,
             max_concurrent_release_syncs: None,
+            cache_dir_path: None,
+            cache_cleanup_interval: 0,
+            last_cache_cleanup: None,
         };
 
         let settings_arc = Arc::new(RwLock::new(settings));
@@ -126,7 +129,8 @@ mod tests {
         let dock_migration_locks = Arc::new(std::sync::Mutex::new(HashSet::new()));
         let quota_tracker = QuotaTracker::new();
         let platform_quota = repoharbor_core::quota::PlatformQuotaTracker::new();
-        let cache_dir = PathBuf::from("/tmp/test_cache");
+        let cache_dir_path = PathBuf::from("/tmp/test_cache");
+        let cache_dir = Arc::new(RwLock::new(cache_dir_path.clone()));
         let mut registry = PlatformRegistry::new();
         registry.register(Box::new(repoharbor_core::platform::github::GitHubPlatform));
         registry.register(Box::new(
@@ -142,7 +146,7 @@ mod tests {
             sync_task_repo.clone(),
             dock_repo.clone(),
             git_repo.clone(),
-            cache_dir.clone(),
+            cache_dir_path.clone(),
             settings_arc.clone(),
             preview_cache.clone(),
             TaskManagerConfig::default(),

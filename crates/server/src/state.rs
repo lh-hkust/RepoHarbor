@@ -63,7 +63,7 @@ pub struct AppState {
     pub storage_stats_cache_repo: Arc<dyn StorageStatsCacheRepository>,
     pub preview_cache: Arc<Mutex<HashMap<Uuid, CachedPreview>>>,
     pub settings: Arc<RwLock<Settings>>,
-    pub cache_dir: std::path::PathBuf,
+    pub cache_dir: Arc<RwLock<PathBuf>>,
     pub data_dir: std::path::PathBuf,
     pub snapshot_in_progress: Arc<AtomicBool>,
     pub last_snapshot_at: Arc<std::sync::Mutex<Option<std::time::Instant>>>,
@@ -191,7 +191,7 @@ fn build_app_state(
         Settings::default()
     });
 
-    let cache_dir = data_dir.join("cache");
+    let cache_dir = paths::resolve_cache_dir(&settings);
     std::fs::create_dir_all(&cache_dir)?;
     let preview_cache = Arc::new(Mutex::new(HashMap::new()));
     let settings_arc = Arc::new(RwLock::new(settings));
@@ -268,7 +268,7 @@ fn build_app_state(
         storage_stats_cache_repo,
         preview_cache,
         settings: settings_arc,
-        cache_dir,
+        cache_dir: Arc::new(RwLock::new(cache_dir)),
         data_dir,
         snapshot_in_progress: Arc::new(AtomicBool::new(false)),
         last_snapshot_at: Arc::new(std::sync::Mutex::new(None)),

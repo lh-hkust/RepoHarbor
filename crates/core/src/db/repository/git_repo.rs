@@ -27,17 +27,14 @@ fn parse_created_at(s: &str) -> chrono::DateTime<chrono::Utc> {
 }
 
 fn parse_url_parts(url: &str) -> (String, String, String) {
-    let url = url.trim_end_matches(".git");
     let without_scheme = url
         .strip_prefix("https://")
         .or_else(|| url.strip_prefix("http://"))
         .unwrap_or(url);
-    let parts: Vec<&str> = without_scheme.splitn(3, '/').collect();
-    let host = parts.first().copied().unwrap_or("unknown").to_owned();
-    if parts.len() >= 3 {
-        (parts[1].to_owned(), parts[2].to_owned(), host)
-    } else {
-        ("unknown".to_owned(), "unknown".to_owned(), host)
+    let host = without_scheme.split('/').next().unwrap_or("unknown");
+    match crate::repo_identity::parse_repo_identity(url, &[]) {
+        Some(id) => (id.owner, id.repo, host.to_string()),
+        None => ("unknown".to_owned(), "unknown".to_owned(), host.to_string()),
     }
 }
 

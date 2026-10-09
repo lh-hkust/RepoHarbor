@@ -66,16 +66,7 @@ pub struct ManifestEntry {
 }
 
 pub fn parse_repo_url(repo_url: &str) -> Option<(String, String)> {
-    let url = repo_url.trim_end_matches(".git");
-    let parts: Vec<&str> = url.split('/').collect();
-    if parts.len() >= 2 {
-        Some((
-            parts[parts.len() - 2].to_string(),
-            parts[parts.len() - 1].to_string(),
-        ))
-    } else {
-        None
-    }
+    crate::repo_identity::parse_owner_repo(repo_url)
 }
 
 #[deprecated(note = "use GitHubPlatform::fetch_releases instead")]
@@ -822,14 +813,7 @@ async fn clean_old_releases(
 }
 
 pub fn extract_owner_repo(source_url: &str) -> Option<(String, String)> {
-    let url = source_url.trim_end_matches(".git").trim_end_matches('/');
-    if let Some(rest) = url.strip_prefix("https://github.com/") {
-        let parts: Vec<&str> = rest.split('/').collect();
-        if parts.len() >= 2 {
-            return Some((parts[0].to_string(), parts[1].to_string()));
-        }
-    }
-    parse_repo_url(url)
+    crate::repo_identity::extract_owner_repo(source_url)
 }
 
 #[allow(clippy::too_many_arguments)]

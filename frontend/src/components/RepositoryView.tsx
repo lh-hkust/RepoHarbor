@@ -19,6 +19,8 @@ import { RepoDeleteModal } from './RepoDeleteModal';
 import { SyncItemListView } from './SyncItemListView';
 import { EmptyState } from './shared';
 import { InteractiveUrl } from './InteractiveUrl';
+import { StatusCell } from './StatusCell';
+import { ErrorCell } from './ErrorCell';
 import { formatSize } from '../utils/format';
 import { useSyncItemOperations } from '../hooks/useSyncItemOperations';
 import { logger } from '../utils/logger';
@@ -539,7 +541,7 @@ selectedRepoIds={[]}
               </Box>
 
               <Box sx={{ borderBottom: 1, borderColor: 'divider', px: 4 }}>
-                <Tabs value={activeTab} onChange={(_, v: number) => setActiveTab(v)}>
+                <Tabs value={activeTab} onChange={(_, v: number) => setActiveTab(v)} variant="fullWidth">
                   <Tab label={t('repoTabOverview')} />
                   <Tab label={t('repoTabSyncItems')} />
                   <Tab label={t('repoTabTasks')} />
@@ -783,8 +785,10 @@ selectedRepoIds={[]}
                         <TableHead>
                           <TableRow>
                             <TableCell>{t('status')}</TableCell>
+                            <TableCell>{t('type')}</TableCell>
                             <TableCell>{t('date')}</TableCell>
                             <TableCell>{t('duration')}</TableCell>
+                            <TableCell>{t('error')}</TableCell>
                           </TableRow>
                         </TableHead>
                         <TableBody>
@@ -792,14 +796,27 @@ selectedRepoIds={[]}
                             const duration = task.finished_at
                               ? Math.round((new Date(task.finished_at).getTime() - new Date(task.started_at).getTime()) / 1000)
                               : null;
+                            let itemType = t('unknown');
+                            if (task.runtime_config_snapshot) {
+                              try {
+                                const snapshot = JSON.parse(task.runtime_config_snapshot);
+                                itemType = snapshot.item_type ?? t('unknown');
+                              } catch (e) {
+                                logger.warn('repository view: config snapshot parse failed:', task.id, e);
+                              }
+                            }
                             return (
                               <TableRow key={task.id} sx={{ cursor: 'pointer', '&:hover': { bgcolor: 'action.hover' } }} onClick={() => navigate(`/tasks?task_id=${encodeURIComponent(task.id)}`)}>
                                 <TableCell>
-                                  <Chip size="small" label={task.status} variant="outlined" />
+                                  <StatusCell status={task.status} />
                                 </TableCell>
+                                <TableCell>{itemType}</TableCell>
                                 <TableCell>{new Date(task.started_at).toLocaleString()}</TableCell>
                                 <TableCell>
                                   {duration !== null ? `${duration}s` : '—'}
+                                </TableCell>
+                                <TableCell>
+                                  <ErrorCell message={task.error_message} category={task.error_category} />
                                 </TableCell>
                               </TableRow>
                             );

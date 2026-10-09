@@ -336,15 +336,18 @@ impl GitPlatform for GitLabPlatform {
     }
 
     fn parse_url(&self, url: &str) -> Option<(String, String)> {
-        let url = url.trim_end_matches(".git").trim_end_matches('/');
-        let prefix = format!("{}/", self.base_url);
-        let rest = url.strip_prefix(&prefix)?;
-        let parts: Vec<&str> = rest.splitn(3, '/').collect();
-        if parts.len() >= 2 {
-            Some((parts[0].to_string(), parts[1].to_string()))
-        } else {
-            None
+        let base_host = self
+            .base_url
+            .strip_prefix("https://")
+            .or_else(|| self.base_url.strip_prefix("http://"))
+            .unwrap_or(&self.base_url)
+            .split('/')
+            .next()
+            .unwrap_or("");
+        if !url.contains(base_host) {
+            return None;
         }
+        crate::repo_identity::parse_owner_repo(url)
     }
 
     async fn download_asset(

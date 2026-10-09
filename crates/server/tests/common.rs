@@ -180,7 +180,7 @@ fn build_state_from_conn(
         storage_stats_cache_repo,
         preview_cache,
         settings,
-        cache_dir,
+        cache_dir: Arc::new(RwLock::new(cache_dir)),
         data_dir,
         snapshot_in_progress: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         last_snapshot_at: Arc::new(std::sync::Mutex::new(None)),

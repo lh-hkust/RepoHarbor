@@ -166,6 +166,10 @@ pub fn create_router(state: Arc<AppState>) -> Router {
                 .layer(small),
         )
         .route(
+            "/api/repositories/preview-identity",
+            post(repositories::preview_repo_identity).layer(small),
+        )
+        .route(
             "/api/repositories/:id",
             get(repositories::get_repository).delete(repositories::delete_repository),
         )

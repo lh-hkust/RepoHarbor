@@ -4,10 +4,8 @@ import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
 import {
   Box, List, ListItem, ListItemText, ListItemIcon, IconButton, Tooltip,
-  Switch, TextField, Button, Dialog, DialogTitle, DialogContent,
-  DialogContentText, DialogActions, Typography, Paper,
+  Switch, TextField, Button, Typography, Paper,
 } from '@mui/material';
-import StorageOutlined from '@mui/icons-material/StorageOutlined';
 import EditOutlined from '@mui/icons-material/EditOutlined';
 import DeleteOutlined from '@mui/icons-material/DeleteOutlined';
 import SearchOutlined from '@mui/icons-material/SearchOutlined';
@@ -32,6 +30,8 @@ import { CSS } from '@dnd-kit/utilities';
 import { EmptyState } from './shared/EmptyState';
 import { PageContainer } from './shared/PageContainer';
 import { DockFormModal } from './DockFormModal';
+import { DockIcon } from './DockIcon';
+import { DockDeleteConfirmModal } from './DockDeleteConfirmModal';
 import { logger } from '../utils/logger';
 import type { DockListItem } from '../domain';
 import type { TranslationKey } from '../i18n';
@@ -115,7 +115,7 @@ function SortableDockRow({
         </ListItemIcon>
       )}
       <ListItemIcon>
-        <StorageOutlined color="action" />
+        <DockIcon name={dock.name} size={32} />
       </ListItemIcon>
       <ListItemText
         primary={
@@ -237,10 +237,10 @@ export function DockListView() {
     setTogglingDockId(null);
   }, [refresh, t]);
 
-  const handleDelete = async () => {
+  const handleDelete = async (deleteFiles: boolean) => {
     if (!deleteDockId) return;
     try {
-      await api.deleteDock(deleteDockId);
+      await api.deleteDock(deleteDockId, deleteFiles);
       await refresh();
       window.dispatchEvent(new CustomEvent('repoharbor-toast', {
         detail: { message: t('dockDeleted'), type: 'success' },
@@ -334,16 +334,13 @@ export function DockListView() {
         </DndContext>
       </Paper>
 
-      <Dialog open={!!deleteDockId} onClose={() => setDeleteDockId(null)} maxWidth="xs" fullWidth>
-        <DialogTitle>{t('deleteDock')}</DialogTitle>
-        <DialogContent>
-          <DialogContentText>{t('dockDeleteConfirmMessage')}</DialogContentText>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setDeleteDockId(null)}>{t('cancel')}</Button>
-          <Button onClick={handleDelete} color="error" variant="contained">{t('delete')}</Button>
-        </DialogActions>
-      </Dialog>
+      {deleteDockId && (
+        <DockDeleteConfirmModal
+          dockId={deleteDockId}
+          onConfirm={handleDelete}
+          onClose={() => setDeleteDockId(null)}
+        />
+      )}
 
       <DockFormModal open={dockFormOpen} onClose={handleCloseDockForm} onCreated={handleCloseDockForm} editDock={editDock} />
     </PageContainer>

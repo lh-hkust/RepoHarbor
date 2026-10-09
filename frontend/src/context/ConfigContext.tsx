@@ -144,14 +144,14 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState<AppLang>(() => {
     const saved = safeLocalStorageGet('lang');
     if (saved === 'en' || saved === 'zh' || saved === 'auto') return saved as AppLang;
-    return 'en';
+    return 'auto';
   });
 
   const [resolvedLang, setResolvedLang] = useState<'en' | 'zh'>(() => {
     const saved = safeLocalStorageGet('lang');
-    if (saved === 'auto') return detectSystemLang();
+    if (saved === 'auto' || saved === null) return detectSystemLang();
     if (saved === 'en' || saved === 'zh') return saved as 'en' | 'zh';
-    return 'en';
+    return detectSystemLang();
   });
 
   const [colorMode, setColorModeState] = useState<ColorMode>(() => {

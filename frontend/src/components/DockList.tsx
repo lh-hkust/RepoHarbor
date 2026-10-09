@@ -7,7 +7,6 @@ import {
   Dialog, DialogTitle, DialogContent, DialogActions, TextField,
   Menu, MenuItem,
 } from '@mui/material';
-import StorageOutlined from '@mui/icons-material/StorageOutlined';
 import ExpandLess from '@mui/icons-material/ExpandLess';
 import ExpandMore from '@mui/icons-material/ExpandMore';
 import InfoOutlined from '@mui/icons-material/InfoOutlined';
@@ -22,6 +21,7 @@ import type { TranslationKey } from '../i18n';
 import { StatusDot } from './shared/StatusDot';
 import { EmptyState } from './shared/EmptyState';
 import { DockFormModal } from './DockFormModal';
+import { DockIcon } from './DockIcon';
 import { formatSize } from '../utils/format';
 import { api } from '../api';
 import { logger } from '../utils/logger';
@@ -70,7 +70,7 @@ function DockListDropItem({ dock, isCollapsed, onContextMenu, onKebabClick, onNa
         <Tooltip title={`${formatSize(dock.total_size)} · ${dock.scheduler_enabled ? t('schedulerEnabledToast') : t('schedulerDisabledToast')}`} placement="right">
           <ListItemButton component={NavLink} to={`/docks/${dock.id}`} onClick={onNavigate}>
             <ListItemIcon sx={{ minWidth: 32 }}>
-              <StorageOutlined fontSize="small" />
+              <DockIcon name={dock.name} size={24} />
             </ListItemIcon>
           </ListItemButton>
         </Tooltip>
@@ -105,7 +105,7 @@ function DockListDropItem({ dock, isCollapsed, onContextMenu, onKebabClick, onNa
     </Tooltip>
       <ListItemButton component={NavLink} to={`/docks/${dock.id}`} onClick={onNavigate} sx={{ pl: 2 }}>
         <ListItemIcon sx={{ minWidth: 28 }}>
-          <StorageOutlined fontSize="small" />
+          <DockIcon name={dock.name} size={24} />
         </ListItemIcon>
         <ListItemText
           primary={dock.name}

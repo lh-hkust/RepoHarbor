@@ -347,6 +347,10 @@ pub struct Settings {
     pub webhook_payload_template: Option<String>,
     #[serde(default = "default_anomaly_threshold")]
     pub anomaly_threshold_percent: f64,
+    pub cache_dir_path: Option<String>,
+    #[serde(default = "default_cache_cleanup_interval")]
+    pub cache_cleanup_interval: u32,
+    pub last_cache_cleanup: Option<String>,
 }
 
 fn default_log_retention_days() -> u32 {
@@ -369,6 +373,9 @@ fn default_runtime_config_retention_days() -> u32 {
 }
 fn default_anomaly_threshold() -> f64 {
     10.0
+}
+fn default_cache_cleanup_interval() -> u32 {
+    0
 }
 
 fn is_truthy_str(v: &str) -> bool {
@@ -524,6 +531,9 @@ impl Settings {
                 .get("anomaly_threshold_percent")
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(10.0),
+            cache_dir_path: parse("cache_dir_path")?,
+            cache_cleanup_interval: parse_u32("cache_cleanup_interval", 0)?,
+            last_cache_cleanup: parse("last_cache_cleanup")?,
         })
     }
 }
@@ -573,6 +583,9 @@ impl Default for Settings {
             webhook_url: None,
             webhook_payload_template: None,
             anomaly_threshold_percent: 10.0,
+            cache_dir_path: None,
+            cache_cleanup_interval: 0,
+            last_cache_cleanup: None,
         }
     }
 }
