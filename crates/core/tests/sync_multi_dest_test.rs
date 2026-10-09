@@ -239,7 +239,8 @@ fn test_clean_empty_dirs_via_mirror_sync() {
 
     fs::write(source.path().join("new_file.txt"), "new").unwrap();
 
-    let result = repoharbor_core::sync::apply_sync(source.path(), dest.path(), true, &[]).unwrap();
+    let result =
+        repoharbor_core::sync::apply_sync(source.path(), dest.path(), true, &[], None).unwrap();
 
     assert_eq!(result.files_deleted, 1);
     assert!(!dest.path().join("old_dir").join("old_file.txt").exists());
@@ -263,7 +264,8 @@ fn test_clean_empty_dirs_preserves_dirs_with_files() {
     fs::create_dir_all(&dest_sub).unwrap();
     fs::write(dest_sub.join("keep_file.txt"), "old content").unwrap();
 
-    let result = repoharbor_core::sync::apply_sync(source.path(), dest.path(), true, &[]).unwrap();
+    let result =
+        repoharbor_core::sync::apply_sync(source.path(), dest.path(), true, &[], None).unwrap();
 
     assert_eq!(result.files_modified, 1);
     assert!(dest.path().join("keep_dir").exists());
@@ -281,7 +283,8 @@ fn test_clean_empty_dirs_deeply_nested() {
 
     fs::write(source.path().join("root.txt"), "root").unwrap();
 
-    let result = repoharbor_core::sync::apply_sync(source.path(), dest.path(), true, &[]).unwrap();
+    let result =
+        repoharbor_core::sync::apply_sync(source.path(), dest.path(), true, &[], None).unwrap();
 
     assert_eq!(result.files_deleted, 1);
     assert!(
@@ -299,7 +302,8 @@ fn test_clean_empty_dirs_no_empty_dirs() {
     fs::write(source.path().join("file1.txt"), "content1").unwrap();
     fs::write(source.path().join("file2.txt"), "content2").unwrap();
 
-    let result = repoharbor_core::sync::apply_sync(source.path(), dest.path(), true, &[]).unwrap();
+    let result =
+        repoharbor_core::sync::apply_sync(source.path(), dest.path(), true, &[], None).unwrap();
 
     assert_eq!(result.files_added, 2);
     assert!(dest.path().join("file1.txt").exists());
@@ -316,7 +320,8 @@ fn test_non_mirror_does_not_clean_empty_dirs() {
 
     fs::write(source.path().join("file.txt"), "content").unwrap();
 
-    let result = repoharbor_core::sync::apply_sync(source.path(), dest.path(), false, &[]).unwrap();
+    let result =
+        repoharbor_core::sync::apply_sync(source.path(), dest.path(), false, &[], None).unwrap();
 
     assert_eq!(result.files_added, 1);
     assert!(

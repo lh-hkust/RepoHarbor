@@ -103,7 +103,6 @@ fn event_title(event_type: &str) -> &'static str {
         "quota_exceeded" => "Quota Exceeded",
         "release_found" => "Release Found",
         "release_updated" => "Release Updated",
-        "dock_status_changed" => "Dock Status Changed",
         "settings_changed" => "Settings Changed",
         _ => "Notification",
     }
