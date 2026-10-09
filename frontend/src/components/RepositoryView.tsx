@@ -18,6 +18,7 @@ import { RepoTable } from './RepoTable';
 import { RepoDeleteModal } from './RepoDeleteModal';
 import { SyncItemListView } from './SyncItemListView';
 import { EmptyState } from './shared';
+import { PageContainer } from './shared/PageContainer';
 import { InteractiveUrl } from './InteractiveUrl';
 import { StatusCell } from './StatusCell';
 import { ErrorCell } from './ErrorCell';
@@ -473,13 +474,14 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
 
   return (
     <>
-      <Box sx={{ px: 2, pt: 2 }}>
+      <PageContainer sx={{ pt: 2 }}>
         <Breadcrumbs>
           <Link component={RouterLink} to="/dashboard" underline="hover">{t('breadcrumbDashboard')}</Link>
           <Typography color="text.primary">{t('navRepositories')}</Typography>
         </Breadcrumbs>
-      </Box>
-      <RepoToolbar
+      </PageContainer>
+      <PageContainer maxWidth={{ xs: '100%', sm: 720, md: 960, lg: 1200, xl: 1600 }} sx={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', px: 0 }}>
+        <RepoToolbar
         docks={docks}
         selectedDock={selectedDock}
         searchQuery={searchQuery}
@@ -831,6 +833,7 @@ selectedRepoIds={[]}
           )}
         </Drawer>
       </Box>
+      </PageContainer>
 
       {showRepoModal && <RepositoryModal onClose={() => setShowRepoModal(false)} onToast={onToast} />}
       {showBatchAddRepos && selectedDock && (

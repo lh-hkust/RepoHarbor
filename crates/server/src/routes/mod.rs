@@ -73,6 +73,12 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         )
         .route("/api/settings/git-check", get(settings::git_check))
         .route(
+            "/api/settings/cache/clear",
+            post(settings::clear_cache).layer(axum::middleware::from_fn(
+                crate::middleware::require_localhost::require_localhost,
+            )),
+        )
+        .route(
             "/api/settings/restart",
             post(settings::restart_server).layer(axum::middleware::from_fn(
                 crate::middleware::require_localhost::require_localhost,

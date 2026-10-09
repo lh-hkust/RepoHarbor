@@ -204,6 +204,9 @@ export interface Settings {
   default_dock_naming_strategy?: string | null;
   default_dock_proxy?: string | null;
   default_dock_sync_frequency?: string | null;
+  cache_dir_path?: string | null;
+  cache_cleanup_interval?: number;
+  last_cache_cleanup?: string | null;
 }
 export type ChangeKind = 'Add' | 'Modify' | 'Delete'
 export interface PreviewChange { path: string; kind: ChangeKind }

@@ -7,6 +7,7 @@ import {
 } from 'recharts';
 import { Box, Card, CardContent, Typography, Button, Chip, LinearProgress, CircularProgress, Tabs, Tab, Select, MenuItem, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Alert, Tooltip as MuiTooltip, Breadcrumbs } from '@mui/material';
 import { EmptyState, StatusDot } from './shared';
+import { PageContainer } from './shared/PageContainer';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import CameraAltIcon from '@mui/icons-material/CameraAlt';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
@@ -1349,7 +1350,7 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
     : 'storageDataSourceEmptyTooltip';
 
   return (
-    <Box>
+    <PageContainer maxWidth={{ xs: '100%', sm: 720, md: 960, lg: 1200, xl: 1600 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
         <Typography variant="h1">{t('storageStatsTitle')}</Typography>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -1480,6 +1481,6 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
           onTrendSuccess={clearTrendError}
         />
       )}
-    </Box>
+    </PageContainer>
   );
 }

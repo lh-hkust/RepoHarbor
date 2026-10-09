@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useParams, Navigate, useNavigate, Link as RouterLink } from 'react-router-dom';
-import { Box, Typography, Select, MenuItem, TextField, Button, Switch, Tabs, Tab, Dialog, DialogContent, DialogTitle, DialogActions, Alert, AlertTitle, Link as MuiLink, CircularProgress, Card, CardContent, Divider, useMediaQuery, LinearProgress, Checkbox, Skeleton, ListItemButton, Fade, AppBar, Toolbar } from '@mui/material';
+import { Box, Typography, Select, MenuItem, TextField, Button, Switch, Tabs, Tab, Dialog, DialogContent, DialogTitle, DialogActions, Alert, AlertTitle, Link as MuiLink, CircularProgress, Card, CardContent, Divider, useMediaQuery, LinearProgress, Checkbox, Skeleton, ListItemButton, Fade, AppBar, Toolbar, Collapse } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import type { ReactNode, ReactElement } from 'react';
 import CheckCircleOutlined from '@mui/icons-material/CheckCircleOutlined';
@@ -105,6 +105,8 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   const [highlightedSetting, setHighlightedSetting] = useState<string | null>(null);
   const [restartCountdown, setRestartCountdown] = useState<number | null>(null);
   const [showDataPathPicker, setShowDataPathPicker] = useState(false);
+  const [showCachePathPicker, setShowCachePathPicker] = useState(false);
+  const [clearingCache, setClearingCache] = useState(false);
 
   const [logFilter, setLogFilter] = useState<LogCleanupFilter>({});
   const [logStatusFilter, setLogStatusFilter] = useState<string[]>([]);
@@ -618,6 +620,8 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         log_rotation_count: settings.log_rotation_count,
         webhook_url: settings.webhook_url,
         webhook_payload_template: settings.webhook_payload_template,
+        cache_dir_path: settings.cache_dir_path,
+        cache_cleanup_interval: settings.cache_cleanup_interval,
       } as Partial<Settings>);
       await refresh();
       const updated = await api.getSettings();
@@ -934,6 +938,8 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       log_rotation_count: 5,
       webhook_url: '',
       webhook_payload_template: '',
+      cache_dir_path: null,
+      cache_cleanup_interval: 0,
     };
     try {
       await api.updateSettings(defaults);
@@ -947,6 +953,32 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
     }
     setResetDefaultsOpen(false);
+  };
+
+  const formatBytes = (bytes: number): string => {
+    if (bytes === 0) return '0 B';
+    const k = 1024;
+    const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+  };
+
+  const handleClearCache = async () => {
+    setClearingCache(true);
+    try {
+      const result = await api.clearCache();
+      onToast({ message: t('cacheCleared', { size: formatBytes(result.freed_bytes) }), type: 'success' });
+      await refresh();
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (msg.includes('running') || msg.includes('conflict')) {
+        onToast({ message: t('cacheClearRunning'), type: 'warning' });
+      } else {
+        onToast({ message: t('cacheClearFailed'), type: 'error' });
+      }
+    } finally {
+      setClearingCache(false);
+    }
   };
 
   const handleSaveToken = async (platform: string) => {
@@ -1029,7 +1061,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   };
 
   useEffect(() => {
-    isDialogOpenRef.current = !!(restartStatus || showDataPathPicker || importPreview || factoryResetOpen || pendingTab || importPreviewLoading || resetDefaultsOpen || schedulerConfirmOpen);
+    isDialogOpenRef.current = !!(restartStatus || showDataPathPicker || showCachePathPicker || importPreview || factoryResetOpen || pendingTab || importPreviewLoading || resetDefaultsOpen || schedulerConfirmOpen);
     saveHandlerRef.current = unsavedChanges ? handleSaveAll : (currentTab === 'sync' ? handleProgramSave : currentTab === 'advanced' ? handleAdvancedSave : null);
   });
 
@@ -1171,7 +1203,8 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               </Select>
             </FormField>
           </Box>
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pl: 2, borderLeft: 1, borderColor: 'divider', opacity: settings.theme === 'custom' ? 1 : 0.5 }}>
+            <Collapse in={settings.theme === 'custom'}>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pl: 2, borderLeft: 1, borderColor: 'divider' }}>
               <Typography variant="subtitle2" color="text.secondary">{t('settingsThemeEditor')}</Typography>
               <FormField label={t('settingsPrimaryColor')}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -1202,6 +1235,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 <Button variant="outlined" onClick={handleThemeColorReset} disabled={settings.theme !== 'custom'}>{t('settingsResetToDefault')}</Button>
               </Box>
             </Box>
+            </Collapse>
             <Divider sx={{ my: 2 }} />
             <Box id="setting-language" sx={highlightedSetting === 'setting-language' ? { boxShadow: '0 0 0 2px ' + theme.palette.primary.main, borderRadius: 1 } : {}}>
             <FormField label={t('language')}>
@@ -1594,6 +1628,39 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             </Box>
 
             <Divider sx={{ my: 2 }} />
+            <Box id="setting-cache">
+              <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('cacheDirPath')}</Typography>
+              <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2 }}>
+                <FormField label={t('cacheDirPath')} helpText={t('cacheDirPathHelp')}>
+                  <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                    <TextField size="small" fullWidth value={settings.cache_dir_path || ''} onChange={e => { setSettings({ ...settings, cache_dir_path: e.target.value }); markDirty('advanced'); }} placeholder={t('cacheDirPathPlaceholder')} />
+                    <Button variant="outlined" onClick={() => setShowCachePathPicker(true)} startIcon={<FolderOutlined sx={{ fontSize: 20 }} />}>{t('browse')}</Button>
+                  </Box>
+                </FormField>
+                <FormField label={t('cacheCleanupInterval')}>
+                  <Select size="small" value={settings.cache_cleanup_interval ?? 0} onChange={e => { setSettings({ ...settings, cache_cleanup_interval: e.target.value as number }); markDirty('advanced'); }}>
+                    <MenuItem value={0}>{t('cacheCleanupNever')}</MenuItem>
+                    <MenuItem value={1}>{t('cacheCleanupDaily')}</MenuItem>
+                    <MenuItem value={2}>{t('cacheCleanupWeekly')}</MenuItem>
+                    <MenuItem value={3}>{t('cacheCleanupMonthly')}</MenuItem>
+                  </Select>
+                </FormField>
+                <FormField label={t('lastCacheCleanup')}>
+                  <Typography variant="body2" color="text.secondary">
+                    {settings.last_cache_cleanup
+                      ? new Date(settings.last_cache_cleanup).toLocaleString()
+                      : t('neverCleaned')}
+                  </Typography>
+                </FormField>
+                <FormField label={t('clearCacheNow')}>
+                  <Button variant="outlined" color="warning" onClick={handleClearCache} disabled={clearingCache}>
+                    {clearingCache ? <CircularProgress size={20} /> : t('clearCacheNow')}
+                  </Button>
+                </FormField>
+              </Box>
+            </Box>
+
+            <Divider sx={{ my: 2 }} />
             <Box id="setting-llm" sx={{ ...(highlightedSetting === 'setting-llm' ? { boxShadow: '0 0 0 2px ' + theme.palette.primary.main, borderRadius: 1 } : {}) }}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
                 <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('llmSettings')}</Typography>
@@ -1847,6 +1914,13 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         <FolderPickerModal
           onSelect={(path) => { setSettings({ ...settings, db_path: path }); markDirty('advanced'); setShowDataPathPicker(false); }}
           onClose={() => setShowDataPathPicker(false)}
+        />
+      )}
+
+      {showCachePathPicker && (
+        <FolderPickerModal
+          onSelect={(path) => { setSettings({ ...settings, cache_dir_path: path }); markDirty('advanced'); setShowCachePathPicker(false); }}
+          onClose={() => setShowCachePathPicker(false)}
         />
       )}
 

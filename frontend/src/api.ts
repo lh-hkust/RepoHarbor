@@ -216,6 +216,7 @@ export const api = {
   getSettings: () => req<Settings>('/settings'),
   updateSettings: (settings: Partial<Settings>) => req<Settings>('/settings', { method: 'PUT', body: JSON.stringify(settings) }),
   restartServer: () => req<{ status: string }>('/settings/restart', { method: 'POST' }),
+  clearCache: () => req<{ status: string; freed_bytes: number; last_cache_cleanup: string }>('/settings/cache/clear', { method: 'POST' }),
 
   // Platform management
   getPlatforms: () => req<Platform[]>('/platforms'),
