@@ -21,6 +21,7 @@ import { EmptyState } from './shared';
 import { PageContainer } from './shared/PageContainer';
 import { InteractiveUrl } from './InteractiveUrl';
 import { StatusCell } from './StatusCell';
+import { FileChangesCell } from './FileChangesCell';
 import { ErrorCell } from './ErrorCell';
 import { formatSize } from '../utils/format';
 import { useSyncItemOperations } from '../hooks/useSyncItemOperations';
@@ -819,13 +820,7 @@ selectedRepoIds={[]}
                                   {duration !== null ? `${duration}s` : '—'}
                                 </TableCell>
                                 <TableCell>
-                                  {task.files_added || task.files_modified || task.files_deleted ? (
-                                    <Box component="span" sx={{ whiteSpace: 'nowrap' }}>
-                                      <Box component="span" sx={{ color: 'success.main' }}>+{task.files_added}</Box>{' '}
-                                      <Box component="span" sx={{ color: 'warning.main' }}>~{task.files_modified}</Box>{' '}
-                                      <Box component="span" sx={{ color: 'error.main' }}>-{task.files_deleted}</Box>
-                                    </Box>
-                                  ) : '—'}
+                                  <FileChangesCell added={task.files_added} modified={task.files_modified} deleted={task.files_deleted} />
                                 </TableCell>
                                 <TableCell>
                                   <ErrorCell message={task.error_message} category={task.error_category} />

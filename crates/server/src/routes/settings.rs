@@ -687,7 +687,7 @@ pub async fn clear_cache(
             TaskError::NotFound(m) => ApiError::NotFound(m),
             TaskError::Db(e) => ApiError::Db(e),
             TaskError::AlreadyRunning(m) => ApiError::Conflict(m),
-            TaskError::Internal(m) => ApiError::BadRequest(m),
+            TaskError::Internal(m) => ApiError::Internal(m),
             TaskError::DockMigrationInProgress(m) => ApiError::Conflict(m),
             TaskError::Conflict(m) => ApiError::Conflict(m),
         })?;
