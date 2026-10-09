@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { api } from '../api';
 import { getTranslator } from '../i18n';
 import type { Lang, TranslationKey } from '../i18n';
-import type { NotificationItem } from '../domain';
+import type { NotificationItem, OperationProgressData, OperationCompletedData } from '../domain';
 import { useSseReconnect, type ConnectionState } from '../hooks/useSseReconnect';
 import { logger } from '../utils/logger';
 
@@ -63,6 +63,8 @@ interface NotificationContextValue {
   releasePollSlot: () => void;
   connectionState: ConnectionState;
   onSyncEvent: (callback: (eventType: string) => void) => () => void;
+  onOperationProgress: (callback: (data: OperationProgressData) => void) => () => void;
+  onOperationCompleted: (callback: (data: OperationCompletedData) => void) => () => void;
   pollingFailed: boolean;
 }
 
@@ -78,6 +80,7 @@ const SSE_EVENT_TYPES: string[] = [
   'sync_started', 'sync_completed', 'sync_failed', 'sync_partial',
   'auth_failed', 'disk_warning', 'dock_created', 'dock_deleted',
   'quota_exceeded', 'release_found', 'release_updated', 'system_update', 'service_pausing',
+  'operation_progress', 'operation_completed',
 ];
 
 const MAX_CONCURRENT_POLLS = 4;
@@ -185,6 +188,8 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   const pollTimers = useRef<Map<string, ReturnType<typeof setInterval>>>(new Map());
   const pollSlotCount = useRef(0);
   const syncEventCallbacks = useRef<Set<(eventType: string) => void>>(new Set());
+  const operationProgressCallbacks = useRef<Set<(data: OperationProgressData) => void>>(new Set());
+  const operationCompletedCallbacks = useRef<Set<(data: OperationCompletedData) => void>>(new Set());
 
   useEffect(() => {
     api.listNotifications({ limit: LOAD_LIMIT })
@@ -428,6 +433,12 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         if (event.type === 'sync_completed' || event.type === 'sync_failed' || event.type === 'sync_partial') {
           syncEventCallbacks.current.forEach(cb => cb(event.type as string));
         }
+        if (event.type === 'operation_progress') {
+          operationProgressCallbacks.current.forEach(cb => cb(eventData as unknown as OperationProgressData));
+        }
+        if (event.type === 'operation_completed') {
+          operationCompletedCallbacks.current.forEach(cb => cb(eventData as unknown as OperationCompletedData));
+        }
       }
     } catch (e) {
       logger.error('notification: sse message parse failed:', e);
@@ -439,6 +450,16 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     return () => { syncEventCallbacks.current.delete(callback); };
   }, []);
 
+  const onOperationProgress = useCallback((callback: (data: OperationProgressData) => void) => {
+    operationProgressCallbacks.current.add(callback);
+    return () => { operationProgressCallbacks.current.delete(callback); };
+  }, []);
+
+  const onOperationCompleted = useCallback((callback: (data: OperationCompletedData) => void) => {
+    operationCompletedCallbacks.current.add(callback);
+    return () => { operationCompletedCallbacks.current.delete(callback); };
+  }, []);
+
   const { connectionState } = useSseReconnect(SSE_URL, handleSseMessage, SSE_EVENT_TYPES);
 
   return (
@@ -447,7 +468,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       dismissNotification, markAsRead, markAllAsRead, clearAll,
       notificationSettings, updateSettings, filter, setFilter,
       registerActiveTask, unregisterActiveTask, acquirePollSlot, releasePollSlot, connectionState,
-      onSyncEvent, pollingFailed
+      onSyncEvent, onOperationProgress, onOperationCompleted, pollingFailed
     }}>
       {children}
     </NotificationContext.Provider>

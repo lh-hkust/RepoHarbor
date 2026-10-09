@@ -33,7 +33,7 @@ const STATUS_PRIORITY: Record<string, number> = { synced: 0, partial: 1, failed:
 export function DockCenterView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void }) {
   const { dockId } = useParams<{ dockId: string }>();
   const { t, docks, repositories, refreshRepositories, updateSyncItemState } = useConfig();
-  const { registerActiveTask, unregisterActiveTask, acquirePollSlot, releasePollSlot } = useNotifications();
+  const { registerActiveTask, unregisterActiveTask, acquirePollSlot, releasePollSlot, onOperationCompleted } = useNotifications();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'name' | 'dock' | 'status' | 'size'>('size');
@@ -77,6 +77,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
   const [batchProgress, setBatchProgress] = useState<{ open: boolean; title: string; total: number; completed: number; failed: BatchFailedItem[] }>({
     open: false, title: '', total: 0, completed: 0, failed: [],
   });
+  const batchDeleteTaskIdsRef = useRef<Set<string>>(new Set());
 
   // Fix 8: stoppingAll state
   const [stoppingAll, setStoppingAll] = useState(false);
@@ -780,20 +781,63 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
   const handleBatchDeleteReposConfirm = useCallback(async () => {
     try {
       const deletableRepos = batchDeleteRepos.filter(r => !r.has_active_tasks);
-      const results = await Promise.allSettled(deletableRepos.map(repo => api.deleteRepository(repo.id, true)));
-      const failed = results.filter(r => r.status === 'rejected').length;
       setBatchDeleteRepos([]);
       setSelectedRepoIds([]);
-      await refreshRepositories();
-      if (failed > 0) {
-        onToast({ message: `${t('deleteRepoFailed')}: ${failed}`, type: 'warning' });
-      } else {
-        onToast({ message: t('deleteRepoSuccess'), type: 'success' });
+      const results = await Promise.allSettled(deletableRepos.map(repo => api.deleteRepository(repo.id, true)));
+      const taskIds: string[] = [];
+      let immediateFailures = 0;
+      for (const r of results) {
+        if (r.status === 'fulfilled' && r.value.task_id) {
+          taskIds.push(r.value.task_id);
+        } else if (r.status === 'rejected') {
+          immediateFailures++;
+        }
       }
+      if (taskIds.length === 0) {
+        await refreshRepositories();
+        if (immediateFailures > 0) {
+          onToast({ message: `${t('deleteRepoFailed')}: ${immediateFailures}`, type: 'warning' });
+        } else {
+          onToast({ message: t('deleteRepoSuccess'), type: 'success' });
+        }
+        return;
+      }
+      batchDeleteTaskIdsRef.current = new Set(taskIds);
+      setBatchProgress({
+        open: true,
+        title: t('deleteRepository'),
+        total: taskIds.length,
+        completed: 0,
+        failed: immediateFailures > 0 ? [{ id: 'immediate', name: 'immediate', reason: String(immediateFailures) }] : [],
+      });
     } catch (e) {
       onToast({ message: `${t('deleteRepoFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
     }
   }, [batchDeleteRepos, refreshRepositories, onToast, t]);
+
+  useEffect(() => {
+    if (!batchProgress.open) return;
+    if (batchDeleteTaskIdsRef.current.size === 0) return;
+    const unsubCompleted = onOperationCompleted((data) => {
+      if (!batchDeleteTaskIdsRef.current.has(data.task_id)) return;
+      batchDeleteTaskIdsRef.current.delete(data.task_id);
+      setBatchProgress(prev => {
+        const newCompleted = prev.completed + 1;
+        const newFailed = data.success ? prev.failed : [...prev.failed, { id: data.task_id, name: data.task_id, reason: 'Failed' }];
+        const allDone = batchDeleteTaskIdsRef.current.size === 0;
+        if (allDone) {
+          refreshRepositories();
+          onToast({
+            message: newFailed.length > 0 ? `${t('deleteRepoFailed')}: ${newFailed.length}` : t('deleteRepoSuccess'),
+            type: newFailed.length > 0 ? 'warning' : 'success',
+          });
+          return { ...prev, completed: newCompleted, failed: newFailed, open: false };
+        }
+        return { ...prev, completed: newCompleted, failed: newFailed };
+      });
+    });
+    return () => { unsubCompleted(); };
+  }, [batchProgress.open, onOperationCompleted, refreshRepositories, onToast, t]);
 
   const handleBatchPauseSyncItems = useCallback(async () => {
     // Fix 6: use BatchProgressDialog

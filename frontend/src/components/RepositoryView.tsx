@@ -52,7 +52,7 @@ const STATUS_PRIORITY: Record<string, number> = { synced: 0, partial: 1, failed:
 
 export function RepositoryView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void }) {
   const { t, repositories, syncItems, selectedRepo, setSelectedRepo, selectedSyncItem, setSelectedSyncItem, refreshSyncItems, refreshAllSyncItems, refreshRepositories, updateSyncItemState, docks } = useConfig();
-  const { registerActiveTask, unregisterActiveTask, acquirePollSlot, releasePollSlot } = useNotifications();
+  const { registerActiveTask, unregisterActiveTask, acquirePollSlot, releasePollSlot, onOperationProgress, onOperationCompleted } = useNotifications();
   const pollIntervalRef = useRef<Map<string, ReturnType<typeof setInterval>>>(new Map());
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -88,6 +88,8 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
     docks,
     registerActiveTask,
     unregisterActiveTask,
+    onOperationProgress,
+    onOperationCompleted,
   });
 
   const startRestPolling = (itemId: string, taskId: string) => {
