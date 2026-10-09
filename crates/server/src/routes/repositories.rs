@@ -129,7 +129,7 @@ pub async fn delete_repository(
     Path(id): Path<String>,
     Query(q): Query<DeleteRepoQuery>,
     headers: HeaderMap,
-) -> Result<Json<serde_json::Value>, ApiError> {
+) -> Result<(axum::http::StatusCode, Json<serde_json::Value>), ApiError> {
     if q.delete_files.unwrap_or(false) {
         let confirmed = headers
             .get("X-Confirm-Delete")
@@ -143,9 +143,7 @@ pub async fn delete_repository(
         }
     }
     let sync_item_repo = &*state.sync_item_repo;
-    let task_repo = &*state.sync_task_repo;
     let repo_db = &*state.git_repo;
-    let dock_db = &*state.dock_repo;
     let task_mgr = &state.task_manager;
 
     repo_db
@@ -170,49 +168,111 @@ pub async fn delete_repository(
         }
     }
 
-    let mut deleted_files = 0u64;
-    if q.delete_files.unwrap_or(false) {
-        for item in &items {
-            let dock = DockRepository::get(dock_db, &item.dock_id)
-                .await
-                .ok()
-                .flatten();
-            let repo = GitRepoRepository::get(repo_db, &item.repo_id)
-                .await
-                .ok()
-                .flatten();
-            if let (Some(dock), Some(repo)) = (dock, repo) {
-                let path = paths::resolve_dest_path(&dock, &repo, item);
-                if path.exists() && std::fs::remove_dir_all(&path).is_ok() {
-                    deleted_files += 1;
+    let delete_files = q.delete_files.unwrap_or(false);
+    let task_id = uuid::Uuid::new_v4().to_string();
+    let task_id_for_task = task_id.clone();
+    let repo_id_for_task = id.clone();
+    let deletion_state = state.clone();
+
+    tokio::spawn(async move {
+        let sync_item_repo = &*deletion_state.sync_item_repo;
+        let task_repo = &*deletion_state.sync_task_repo;
+        let repo_db = &*deletion_state.git_repo;
+        let dock_db = &*deletion_state.dock_repo;
+
+        let total = items.len() as u64;
+        deletion_state
+            .event_broadcaster
+            .broadcast_operation_progress(
+                &task_id_for_task,
+                "",
+                "deleting",
+                0,
+                total,
+                Some(&repo_id_for_task),
+            );
+
+        let mut deleted_files = 0u64;
+        if delete_files {
+            for (idx, item) in items.iter().enumerate() {
+                deletion_state
+                    .event_broadcaster
+                    .broadcast_operation_progress(
+                        &task_id_for_task,
+                        "",
+                        "deleting",
+                        idx as u64,
+                        total,
+                        Some(&item.id),
+                    );
+
+                let dock = DockRepository::get(dock_db, &item.dock_id)
+                    .await
+                    .ok()
+                    .flatten();
+                let repo = GitRepoRepository::get(repo_db, &item.repo_id)
+                    .await
+                    .ok()
+                    .flatten();
+                if let (Some(dock), Some(repo)) = (dock, repo) {
+                    let path = paths::resolve_dest_path(&dock, &repo, item);
+                    if path.exists() && std::fs::remove_dir_all(&path).is_ok() {
+                        deleted_files += 1;
+                    }
                 }
             }
         }
-    }
 
-    let mut deleted_tasks = 0u64;
-    for item in &items {
-        deleted_tasks += SyncTaskRepository::delete_by_item(task_repo, &item.id)
+        let mut deleted_tasks = 0u64;
+        for item in &items {
+            deleted_tasks += SyncTaskRepository::delete_by_item(task_repo, &item.id)
+                .await
+                .unwrap_or(0);
+        }
+
+        let deleted_items = SyncItemRepository::delete_by_repo(sync_item_repo, &repo_id_for_task)
             .await
             .unwrap_or(0);
-    }
 
-    let deleted_items = SyncItemRepository::delete_by_repo(sync_item_repo, &id)
-        .await
-        .unwrap_or(0);
+        let _ = GitRepoRepository::remove_all_dock_associations(repo_db, &repo_id_for_task).await;
 
-    GitRepoRepository::remove_all_dock_associations(repo_db, &id)
-        .await
-        .ok();
+        if let Err(e) = repo_db.delete(&repo_id_for_task).await {
+            tracing::error!(repo_id = %repo_id_for_task, task_id = %task_id_for_task, error = %e, "repositories: failed to delete repository record");
+            deletion_state
+                .event_broadcaster
+                .broadcast_operation_completed(
+                    &task_id_for_task,
+                    "",
+                    false,
+                    Some(serde_json::json!({"error": format!("Failed to delete repository: {e}")})),
+                );
+            return;
+        }
 
-    repo_db.delete(&id).await?;
+        deletion_state
+            .event_broadcaster
+            .broadcast_operation_progress(&task_id_for_task, "", "completed", total, total, None);
 
-    Ok(Json(serde_json::json!({
-        "success": true,
-        "deleted_items": deleted_items,
-        "deleted_tasks": deleted_tasks,
-        "deleted_files": deleted_files,
-    })))
+        deletion_state
+            .event_broadcaster
+            .broadcast_operation_completed(
+                &task_id_for_task,
+                "",
+                true,
+                Some(serde_json::json!({
+                    "deleted_items": deleted_items,
+                    "deleted_tasks": deleted_tasks,
+                    "deleted_files": deleted_files,
+                })),
+            );
+
+        tracing::info!(repo_id = %repo_id_for_task, task_id = %task_id_for_task, "repositories: delete task completed");
+    });
+
+    Ok((
+        axum::http::StatusCode::ACCEPTED,
+        Json(serde_json::json!({"status": "accepted", "task_id": task_id})),
+    ))
 }
 
 #[derive(Deserialize)]

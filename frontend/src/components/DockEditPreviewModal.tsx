@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Dialog from '@mui/material/Dialog';
 import DialogTitle from '@mui/material/DialogTitle';
 import DialogContent from '@mui/material/DialogContent';
@@ -16,10 +16,12 @@ import {
   TableHead,
   TableRow,
   Typography,
+  LinearProgress,
 } from '@mui/material';
 import { useConfig } from '../context/ConfigContext';
+import { useNotifications } from '../context/NotificationContext';
 import { api } from '../api';
-import type { DockEditPreview, DockUpdateResponse } from '../domain';
+import type { DockEditPreview, DockUpdateResponse, AsyncOperationAccepted, OperationProgressData, MigrationSummary, MigrationError } from '../domain';
 import { formatSize } from '../utils/format';
 import WarningIcon from '@mui/icons-material/Warning';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
@@ -34,22 +36,101 @@ interface Props {
 
 export function DockEditPreviewModal({ preview, dockId, patch, onDone, onClose }: Props) {
   const { t } = useConfig();
+  const { onOperationProgress, onOperationCompleted } = useNotifications();
   const [moveFiles, setMoveFiles] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<DockUpdateResponse | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [progressTaskId, setProgressTaskId] = useState<string | null>(null);
+  const [progressData, setProgressData] = useState<OperationProgressData | null>(null);
+  const completedRef = useRef(false);
+
+  useEffect(() => {
+    if (!progressTaskId) return;
+    completedRef.current = false;
+    const unsubProgress = onOperationProgress((data) => {
+      if (data.task_id !== progressTaskId) return;
+      setProgressData(data);
+    });
+    const unsubCompleted = onOperationCompleted((data) => {
+      if (data.task_id !== progressTaskId) return;
+      if (completedRef.current) return;
+      completedRef.current = true;
+      setProgressTaskId(null);
+      setProgressData(null);
+      setSubmitting(false);
+      if (data.success) {
+        const summary = data.summary as Record<string, unknown> | null;
+        const migrationSummary: MigrationSummary | null = summary
+          ? {
+              items_moved: (summary.items_moved as number) ?? 0,
+              items_skipped: (summary.items_skipped as number) ?? 0,
+              items_failed: (summary.items_failed as number) ?? 0,
+              errors: (summary.errors as MigrationError[]) ?? [],
+            }
+          : null;
+        setResult({ dock: summary?.dock as never, migration_summary: migrationSummary });
+      } else {
+        const summary = data.summary as Record<string, unknown> | null;
+        const errMsg = summary?.error as string ?? 'Migration failed';
+        setSubmitError(errMsg);
+      }
+    });
+    return () => {
+      unsubProgress();
+      unsubCompleted();
+    };
+  }, [progressTaskId, onOperationProgress, onOperationCompleted]);
 
   const handleConfirm = async () => {
     setSubmitting(true);
     setSubmitError(null);
     try {
       const res = await api.updateDock(dockId, { ...patch, move_files: moveFiles });
-      setResult(res);
+      if ('task_id' in res) {
+        const accepted = res as AsyncOperationAccepted;
+        setProgressTaskId(accepted.task_id);
+      } else {
+        setResult(res as DockUpdateResponse);
+        setSubmitting(false);
+      }
     } catch (e) {
       setSubmitError(e instanceof Error ? e.message : String(e));
+      setSubmitting(false);
     }
-    setSubmitting(false);
   };
+
+  if (progressTaskId) {
+    const current = progressData?.current ?? 0;
+    const total = progressData?.total ?? 0;
+    const pct = total > 0 ? Math.round((current / total) * 100) : 0;
+    return (
+      <Dialog open={true} onClose={(_, reason) => { if (reason === 'backdropClick') return; }} disableEscapeKeyDown maxWidth="xs" fullWidth>
+        <DialogTitle>{t('operationInProgress')}</DialogTitle>
+        <DialogContent>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, alignItems: 'center', py: 2 }}>
+            <Typography variant="body2" color="text.secondary">
+              {progressData?.phase === 'migrating' ? t('migratingItems') :
+               progressData?.phase === 'deleting' ? t('deletingItems') :
+               progressData?.phase === 'completed' ? t('operationCompleted') :
+               t('operationInProgress')}
+            </Typography>
+            {progressData?.message && (
+              <Typography variant="caption" color="text.secondary" sx={{ fontFamily: 'monospace' }}>
+                {progressData.message}
+              </Typography>
+            )}
+            <Box sx={{ width: '100%' }}>
+              <LinearProgress variant="determinate" value={pct} sx={{ height: 8, borderRadius: 4 }} />
+            </Box>
+            <Typography variant="caption" color="text.secondary">
+              {current} / {total} ({pct}%)
+            </Typography>
+          </Box>
+        </DialogContent>
+      </Dialog>
+    );
+  }
 
   if (result) {
     const s = result.migration_summary;

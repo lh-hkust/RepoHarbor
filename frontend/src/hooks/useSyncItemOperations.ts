@@ -1,6 +1,6 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { api } from '../api';
-import type { SyncItem, SyncItemState, TaskEvent, ChecksumMismatch, ChecksumAction, ReleaseSyncPreview, DockListItem } from '../domain';
+import type { SyncItem, SyncItemState, TaskEvent, ChecksumMismatch, ChecksumAction, ReleaseSyncPreview, DockListItem, OperationProgressData, OperationCompletedData } from '../domain';
 import type { TranslationKey } from '../i18n';
 
 interface UseSyncItemOperationsParams {
@@ -11,6 +11,8 @@ interface UseSyncItemOperationsParams {
   docks: DockListItem[];
   registerActiveTask: (itemId: string, taskId: string) => void;
   unregisterActiveTask: (itemId: string) => void;
+  onOperationProgress: (callback: (data: OperationProgressData) => void) => () => void;
+  onOperationCompleted: (callback: (data: OperationCompletedData) => void) => () => void;
 }
 
 export function useSyncItemOperations({
@@ -20,6 +22,8 @@ export function useSyncItemOperations({
   t,
   registerActiveTask,
   unregisterActiveTask,
+  onOperationProgress,
+  onOperationCompleted,
 }: UseSyncItemOperationsParams) {
   const [taskProgress, setTaskProgress] = useState<Map<string, TaskEvent>>(new Map());
   const [activeTaskIds, setActiveTaskIds] = useState<Map<string, string>>(new Map());
@@ -183,29 +187,74 @@ export function useSyncItemOperations({
 
   const handleDeleteSyncItem = useCallback(async (deleteFiles: boolean) => {
     if (!deleteItemId) return;
+    const itemId = deleteItemId;
     try {
-      await api.deleteSyncItem(deleteItemId, deleteFiles);
+      const res = await api.deleteSyncItem(itemId, deleteFiles);
       setDeleteItemId(null);
-      await refreshFn();
-      onToast({ message: t('repoDeleteItemSuccess'), type: 'success' });
+      if (res.task_id) {
+        onToast({ message: t('operationInProgress'), type: 'info' });
+        let completed = false;
+        const unsubP = onOperationProgress((data) => {
+          if (data.task_id !== res.task_id || completed) return;
+        });
+        const unsubC = onOperationCompleted(async (data) => {
+          if (data.task_id !== res.task_id || completed) return;
+          completed = true;
+          unsubP();
+          unsubC();
+          await refreshFn();
+          if (data.success) {
+            onToast({ message: t('repoDeleteItemSuccess'), type: 'success' });
+          } else {
+            const summary = data.summary as Record<string, unknown> | null;
+            onToast({ message: `${t('deleteFailed')}: ${summary?.error ?? ''}`, type: 'error' });
+          }
+        });
+      } else {
+        await refreshFn();
+        onToast({ message: t('repoDeleteItemSuccess'), type: 'success' });
+      }
     } catch (e) {
       onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
       setDeleteItemId(null);
     }
-  }, [deleteItemId, refreshFn, onToast, t]);
+  }, [deleteItemId, refreshFn, onToast, t, onOperationProgress, onOperationCompleted]);
 
   const handleMoveItem = useCallback(async (itemId: string) => {
     if (!targetDockId) return;
     try {
-      await api.moveSyncItem(itemId, targetDockId, moveMode === 'with-files');
-      await refreshFn();
-      onToast({ message: t('moveSuccess'), type: 'success' });
-      setShowMoveMenu(null);
-      setTargetDockId('');
+      const res = await api.moveSyncItem(itemId, targetDockId, moveMode === 'with-files');
+      if (res.task_id) {
+        setShowMoveMenu(null);
+        setTargetDockId('');
+        onToast({ message: t('operationInProgress'), type: 'info' });
+        let completed = false;
+        const unsubP = onOperationProgress((data) => {
+          if (data.task_id !== res.task_id || completed) return;
+        });
+        const unsubC = onOperationCompleted(async (data) => {
+          if (data.task_id !== res.task_id || completed) return;
+          completed = true;
+          unsubP();
+          unsubC();
+          await refreshFn();
+          if (data.success) {
+            onToast({ message: t('moveSuccess'), type: 'success' });
+          } else {
+            const summary = data.summary as Record<string, unknown> | null;
+            onToast({ message: `${t('moveFailed')}: ${summary?.error ?? ''}`, type: 'error' });
+          }
+        });
+      } else {
+        await refreshFn();
+        onToast({ message: t('moveSuccess'), type: 'success' });
+        setShowMoveMenu(null);
+        setTargetDockId('');
+      }
     } catch (e) {
       onToast({ message: `${t('moveFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
     }
-  }, [targetDockId, moveMode, refreshFn, onToast, t]);
+  }, [targetDockId, moveMode, refreshFn, onToast, t, onOperationProgress, onOperationCompleted]);
 
   const handleEditSyncItem = useCallback((item: SyncItem) => {
     setEditSyncItem(item);

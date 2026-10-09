@@ -217,4 +217,46 @@ impl EventBroadcaster {
         );
         let _ = self.sender.send(event);
     }
+
+    pub fn broadcast_operation_progress(
+        &self,
+        task_id: &str,
+        dock_id: &str,
+        phase: &str,
+        current: u64,
+        total: u64,
+        message: Option<&str>,
+    ) {
+        let event = SystemEvent::new(
+            "operation_progress",
+            json!({
+                "task_id": task_id,
+                "dock_id": dock_id,
+                "phase": phase,
+                "current": current,
+                "total": total,
+                "message": message,
+            }),
+        );
+        let _ = self.sender.send(event);
+    }
+
+    pub fn broadcast_operation_completed(
+        &self,
+        task_id: &str,
+        dock_id: &str,
+        success: bool,
+        summary: Option<serde_json::Value>,
+    ) {
+        let event = SystemEvent::new(
+            "operation_completed",
+            json!({
+                "task_id": task_id,
+                "dock_id": dock_id,
+                "success": success,
+                "summary": summary,
+            }),
+        );
+        let _ = self.sender.send(event);
+    }
 }

@@ -322,6 +322,27 @@ export interface DockUpdateResponse {
   migration_summary: MigrationSummary | null;
 }
 
+export interface AsyncOperationAccepted {
+  status: string;
+  task_id: string;
+}
+
+export interface OperationProgressData {
+  task_id: string;
+  dock_id: string;
+  phase: string;
+  current: number;
+  total: number;
+  message?: string | null;
+}
+
+export interface OperationCompletedData {
+  task_id: string;
+  dock_id: string;
+  success: boolean;
+  summary?: Record<string, unknown> | null;
+}
+
 export interface ClassifiedAsset {
   name: string;
   os: string | null;

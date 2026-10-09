@@ -20,7 +20,7 @@ import type { RepositoryListItem, DockListItem } from '../domain';
 
 export function SyncItemManagementView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void }) {
   const { t, allSyncItems, allSyncItemsLoading, allSyncItemsError, refreshAllSyncItems, repositories, docks, updateSyncItemState, selectedRepo, setSelectedRepo, refreshSyncItems } = useConfig();
-  const { registerActiveTask, unregisterActiveTask } = useNotifications();
+  const { registerActiveTask, unregisterActiveTask, onOperationProgress, onOperationCompleted } = useNotifications();
   const [searchParams] = useSearchParams();
 
   const [filterRepoId, setFilterRepoId] = useState<string | null>(null);
@@ -65,6 +65,8 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
     docks,
     registerActiveTask,
     unregisterActiveTask,
+    onOperationProgress,
+    onOperationCompleted,
   });
 
   const repoMap = useMemo(() => {
