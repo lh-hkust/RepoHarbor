@@ -10,6 +10,7 @@ import { useConfig } from '../context/ConfigContext';
 import { InteractivePath } from './InteractivePath';
 import { formatSize } from '../utils/format';
 import { formatRelativeTime } from '../utils/relativeTime';
+import { StatusDot } from './StatusDot';
 
 interface SyncItemRowProps {
   item: SyncItem;
@@ -222,7 +223,7 @@ function SyncItemRowImpl({
       </Box>
       <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
         <Box component="span" sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>
-          <Box component="span" sx={{ width: 8, height: 8, borderRadius: '50%', display: 'inline-block', bgcolor: item.last_status === 'success' ? 'success.main' : item.last_status === 'failed' ? 'error.main' : 'text.disabled' }} />
+          <StatusDot status={item.last_status} />
           <Typography component="span" variant="body2">{item.last_status || t('notSynced')}</Typography>
         </Box>
         {getStateBadge()}

@@ -4,7 +4,7 @@ import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
 import {
   Box, List, ListItem, ListItemText, ListItemIcon, IconButton, Tooltip,
-  Switch, TextField, Button, Typography, Paper,
+  Switch, TextField, Button, Typography, Paper, Alert,
 } from '@mui/material';
 import EditOutlined from '@mui/icons-material/EditOutlined';
 import DeleteOutlined from '@mui/icons-material/DeleteOutlined';
@@ -33,6 +33,8 @@ import { DockFormModal } from './DockFormModal';
 import { DockIcon } from './DockIcon';
 import { DockDeleteConfirmModal } from './DockDeleteConfirmModal';
 import { logger } from '../utils/logger';
+import { formatSize } from '../utils/format';
+import { detectPathOverlaps, type PathOverlap } from '../utils/pathOverlap';
 import type { DockListItem } from '../domain';
 import type { TranslationKey } from '../i18n';
 
@@ -47,12 +49,14 @@ interface SortableDockRowProps {
   toggling: boolean;
   t: (key: TranslationKey) => string;
   showDragHandle: boolean;
+  pathOverlaps: PathOverlap[];
+  allNames: string[];
 }
 
 function SortableDockRow({
   dock, repoCount, globalSchedulerEnabled,
   onEdit, onDelete, onToggleScheduler, onNavigate,
-  toggling, t, showDragHandle,
+  toggling, t, showDragHandle, pathOverlaps, allNames,
 }: SortableDockRowProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: dock.id,
@@ -115,11 +119,11 @@ function SortableDockRow({
         </ListItemIcon>
       )}
       <ListItemIcon>
-        <DockIcon name={dock.name} size={32} />
+        <DockIcon name={dock.name} size={32} allNames={allNames} />
       </ListItemIcon>
       <ListItemText
         primary={
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
             <Typography
               component="span"
               variant="body1"
@@ -131,12 +135,31 @@ function SortableDockRow({
             <Typography component="span" variant="caption" color="text.secondary">
               {t('dockInfoRepoCount')}: {repoCount}
             </Typography>
+            <Typography component="span" variant="caption" color="text.secondary">
+              {t('dockTotalSize')}: {formatSize(dock.total_size)}
+            </Typography>
           </Box>
         }
         secondary={
-          <Typography component="span" variant="body2" color="text.secondary" sx={{ wordBreak: 'break-all' }}>
-            {dock.root_path}
-          </Typography>
+          <Box component="span" sx={{ wordBreak: 'break-all' }}>
+            <Typography component="span" variant="body2" color="text.secondary">
+              {dock.root_path}
+            </Typography>
+            {pathOverlaps.map(overlap => (
+              <Alert
+                key={overlap.dockId}
+                severity={overlap.relation === 'same_path' ? 'info' : 'warning'}
+                sx={{ py: 0.5, mt: 0.5, fontSize: '0.75rem' }}
+              >
+                {overlap.relation === 'same_path'
+                  ? t('dockSamePathInfo').replace('{a}', dock.name).replace('{b}', overlap.dockName)
+                  : t('pathOverlapDetail')
+                      .replace('{otherDock}', overlap.dockName)
+                      .replace('{otherPath}', overlap.dockPath)
+                      .replace('{relation}', overlap.relation === 'parent' ? t('pathOverlapRelationParent') : t('pathOverlapRelationChild'))}
+              </Alert>
+            ))}
+          </Box>
         }
       />
     </ListItem>
@@ -156,6 +179,10 @@ export function DockListView() {
   const inFlightRef = useRef(false);
 
   const globalSchedulerEnabled = schedulerStatus?.enabled ?? false;
+
+  const pathOverlapsMap = useMemo(() => detectPathOverlaps(docks), [docks]);
+
+  const allNames = useMemo(() => docks.map(d => d.name), [docks]);
 
   const repoCountMap = useMemo(() => {
     const map = new Map<string, number>();
@@ -327,6 +354,8 @@ export function DockListView() {
                   toggling={togglingDockId === d.id}
                   t={t}
                   showDragHandle={showDragHandle}
+                  pathOverlaps={pathOverlapsMap.get(d.id) ?? []}
+                  allNames={allNames}
                 />
               ))}
             </List>

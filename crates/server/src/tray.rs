@@ -18,6 +18,7 @@ pub enum TrayAction {
     Settings,
     Restart,
     Quit,
+    ToggleAutostart,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,7 +67,7 @@ use std::time::Duration;
 #[cfg(not(feature = "headless"))]
 use tokio::sync::mpsc;
 #[cfg(not(feature = "headless"))]
-use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
+use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 #[cfg(not(feature = "headless"))]
 use tray_icon::TrayIconBuilder;
 #[cfg(not(feature = "headless"))]
@@ -104,6 +105,7 @@ pub fn spawn_tray_thread(
         let pause_resume_item = MenuItem::new(pause_text, pause_enabled, None);
         let settings_item = MenuItem::new(msgs.settings, true, None);
         let restart_item = MenuItem::new(msgs.restart, true, None);
+        let autostart_item = CheckMenuItem::new(msgs.autostart, true, false, None);
         let quit_item = MenuItem::new(msgs.quit, true, None);
 
         let _ = menu.append(&status_item);
@@ -116,6 +118,8 @@ pub fn spawn_tray_thread(
         let _ = menu.append(&settings_item);
         let _ = menu.append(&PredefinedMenuItem::separator());
         let _ = menu.append(&restart_item);
+        let _ = menu.append(&PredefinedMenuItem::separator());
+        let _ = menu.append(&autostart_item);
         let _ = menu.append(&quit_item);
 
         let open_id = open_item.id().clone();
@@ -123,6 +127,7 @@ pub fn spawn_tray_thread(
         let pause_resume_id = pause_resume_item.id().clone();
         let settings_id = settings_item.id().clone();
         let restart_id = restart_item.id().clone();
+        let autostart_id = autostart_item.id().clone();
         let quit_id = quit_item.id().clone();
 
         let initial_tooltip = msgs.tooltip(ServiceStatus::Idle, initial_port);
@@ -173,6 +178,8 @@ pub fn spawn_tray_thread(
                     let _ = action_tx.try_send(TrayAction::Settings);
                 } else if event.id == restart_id {
                     let _ = action_tx.try_send(TrayAction::Restart);
+                } else if event.id == autostart_id {
+                    let _ = action_tx.try_send(TrayAction::ToggleAutostart);
                 } else if event.id == quit_id {
                     let _ = action_tx.try_send(TrayAction::Quit);
                 }
@@ -215,6 +222,7 @@ pub fn spawn_tray_thread(
                         settings_item.set_text(msgs.settings);
                         restart_item.set_text(msgs.restart);
                         quit_item.set_text(msgs.quit);
+                        autostart_item.set_text(msgs.autostart);
 
                         let (pause_text, pause_enabled) = msgs.pause_resume_text(current_status);
                         pause_resume_item.set_text(pause_text);

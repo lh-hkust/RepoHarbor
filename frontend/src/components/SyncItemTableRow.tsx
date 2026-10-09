@@ -5,6 +5,7 @@ import type { SyncItem, TaskEvent, DockListItem, RepositoryListItem } from '../d
 import { useConfig } from '../context/ConfigContext';
 import { formatSize } from '../utils/format';
 import { formatRelativeTime } from '../utils/relativeTime';
+import { StatusDot } from './StatusDot';
 
 interface SyncItemTableRowProps {
   item: SyncItem;
@@ -141,7 +142,7 @@ function SyncItemTableRowImpl({
       <TableCell>
         <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center', flexWrap: 'wrap' }}>
           <Box component="span" sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>
-            <Box component="span" sx={{ width: 8, height: 8, borderRadius: '50%', display: 'inline-block', bgcolor: item.last_status === 'success' ? 'success.main' : item.last_status === 'failed' ? 'error.main' : 'text.disabled' }} />
+            <StatusDot status={item.last_status} />
             <Typography component="span" variant="body2">{item.last_status || t('notSynced')}</Typography>
           </Box>
           {getStateBadge()}

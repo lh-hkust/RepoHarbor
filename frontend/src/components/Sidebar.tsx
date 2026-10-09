@@ -6,7 +6,7 @@ import {
   Drawer, List, ListItem, ListItemButton, ListItemIcon, ListItemText,
   IconButton, Tooltip, Box, Typography, Badge, Switch,
   Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions, Button,
-  Menu, MenuItem, Divider, Snackbar, Alert, useMediaQuery, useTheme,
+  Menu, MenuItem, Divider, Snackbar, Alert, useMediaQuery, useTheme, ListSubheader,
 } from '@mui/material';
 import DashboardOutlined from '@mui/icons-material/DashboardOutlined';
 import StorageOutlined from '@mui/icons-material/StorageOutlined';
@@ -24,7 +24,7 @@ import LightModeOutlined from '@mui/icons-material/LightModeOutlined';
 import DarkModeOutlined from '@mui/icons-material/DarkModeOutlined';
 import EditOutlined from '@mui/icons-material/EditOutlined';
 import DeleteOutlined from '@mui/icons-material/DeleteOutlined';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, Fragment } from 'react';
 import { useNotifications } from '../context/NotificationContext';
 import { NotificationDrawer } from './NotificationDrawer';
 import { DockList } from './DockList';
@@ -177,14 +177,34 @@ export function Sidebar({ hideDockList = false }: { hideDockList?: boolean } = {
 
   const drawerWidth = isCollapsed ? COLLAPSED_WIDTH : DRAWER_WIDTH;
 
-  const navItems = [
-    { icon: <DashboardOutlined fontSize="small" />, label: t('navDashboard'), to: '/dashboard' },
-    { icon: <DockOutlined fontSize="small" />, label: t('navDocks'), to: '/docks' },
-    { icon: <FolderOutlined fontSize="small" />, label: t('navRepositories'), to: '/repositories' },
-    { icon: <SyncAltOutlined fontSize="small" />, label: t('navSyncConfigurations'), to: '/sync-items' },
-    { icon: <SyncOutlined fontSize="small" />, label: t('navTaskHistory'), to: '/tasks' },
-    { icon: <StorageOutlined fontSize="small" />, label: t('navStorageStats'), to: '/storage-stats' },
-    { icon: <SettingsOutlined fontSize="small" />, label: t('navSettings'), to: '/settings' },
+  const navGroups = [
+    {
+      label: t('sidebarGroupCore'),
+      items: [
+        { icon: <DashboardOutlined fontSize="small" />, label: t('navDashboard'), to: '/dashboard' },
+        { icon: <FolderOutlined fontSize="small" />, label: t('navRepositories'), to: '/repositories' },
+        { icon: <SyncAltOutlined fontSize="small" />, label: t('navSyncConfigurations'), to: '/sync-items' },
+        { icon: <SyncOutlined fontSize="small" />, label: t('navTaskHistory'), to: '/tasks' },
+      ],
+    },
+    {
+      label: t('sidebarGroupManagement'),
+      items: [
+        { icon: <DockOutlined fontSize="small" />, label: t('navDocks'), to: '/docks' },
+      ],
+    },
+    {
+      label: t('sidebarGroupAnalysis'),
+      items: [
+        { icon: <StorageOutlined fontSize="small" />, label: t('navStorageStats'), to: '/storage-stats' },
+      ],
+    },
+    {
+      label: t('sidebarGroupSystem'),
+      items: [
+        { icon: <SettingsOutlined fontSize="small" />, label: t('navSettings'), to: '/settings' },
+      ],
+    },
   ];
 
   const renderNavItem = (item: { icon: React.ReactNode; label: string; to: string }) => (
@@ -221,7 +241,17 @@ export function Sidebar({ hideDockList = false }: { hideDockList?: boolean } = {
       </Box>
 
       <List sx={{ flex: 1, px: 1, display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-        {navItems.map(renderNavItem)}
+        {navGroups.map((group, groupIdx) => (
+          <Fragment key={group.label}>
+            {groupIdx > 0 && <Divider sx={{ my: 0.5 }} />}
+            {!isCollapsed && (
+              <ListSubheader sx={{ bgcolor: 'transparent', lineHeight: '28px', fontSize: '0.6875rem', fontWeight: 500, color: 'text.disabled', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                {group.label}
+              </ListSubheader>
+            )}
+            {group.items.map(renderNavItem)}
+          </Fragment>
+        ))}
 
         {!hideDockList && (
           <DockList

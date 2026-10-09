@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>M2-P1-3: Drag Conflict Dialog</title>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Roboto', sans-serif; background: #f5f5f5; display: flex; justify-content: center; padding: 40px 16px; }
+  .dialog-overlay { position: relative; background: transparent; display: flex; align-items: flex-start; justify-content: center; }
+  .dialog { background: #fff; border-radius: 8px; width: 100%; max-width: 560px; box-shadow: 0 11px 15px -7px rgba(0,0,0,0.2), 0 24px 38px 3px rgba(0,0,0,0.14); display: flex; flex-direction: column; max-height: 90vh; }
+  .dialog-title { padding: 20px 24px 8px; font-size: 1.25rem; font-weight: 500; color: #1a1a1a; }
+  .dialog-content { padding: 16px 24px; flex: 1; overflow-y: auto; }
+  .dialog-actions { padding: 16px 24px; display: flex; justify-content: flex-end; gap: 8px; }
+
+  /* Warning banner */
+  .warning-banner { background: #fff3e0; border: 1px solid #ffb74d; border-radius: 6px; padding: 12px 16px; margin-bottom: 16px; display: flex; align-items: flex-start; gap: 8px; }
+  .warning-icon { color: #ed6c02; font-size: 20px; flex-shrink: 0; margin-top: 2px; }
+  .warning-text { font-size: 0.8125rem; color: #e65100; line-height: 1.5; }
+
+  /* Path comparison table */
+  .path-table { width: 100%; border-collapse: collapse; margin-bottom: 16px; border: 1px solid #e0e0e0; border-radius: 6px; overflow: hidden; }
+  .path-table th { padding: 8px 12px; text-align: left; font-size: 0.75rem; font-weight: 600; color: #666; text-transform: uppercase; letter-spacing: 0.5px; background: #fafafa; border-bottom: 1px solid #e0e0e0; }
+  .path-table td { padding: 8px 12px; border-bottom: 1px solid #f0f0f0; font-size: 0.8125rem; vertical-align: top; }
+  .path-table tr:last-child td { border-bottom: none; }
+  .path-label { font-weight: 500; color: #333; white-space: nowrap; }
+  .path-value { font-family: 'Courier New', monospace; color: #555; word-break: break-all; font-size: 0.75rem; }
+  .path-dock { font-size: 0.75rem; color: #888; }
+  .path-arrow { text-align: center; color: #5e6ad2; font-size: 18px; padding: 8px 4px; }
+
+  /* Conflict file list */
+  .conflict-list-section { margin-bottom: 16px; }
+  .conflict-list-title { font-size: 0.8125rem; font-weight: 500; color: #333; margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
+  .conflict-count { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: #ffebee; color: #d32f2f; font-size: 0.6875rem; font-weight: 600; }
+  .conflict-list { max-height: 120px; overflow-y: auto; border: 1px solid #e0e0e0; border-radius: 6px; background: #fafafa; }
+  .conflict-item { padding: 6px 12px; border-bottom: 1px solid #f0f0f0; font-size: 0.75rem; font-family: 'Courier New', monospace; color: #666; display: flex; align-items: center; gap: 8px; }
+  .conflict-item:last-child { border-bottom: none; }
+  .conflict-item-icon { width: 16px; height: 16px; border-radius: 3px; display: flex; align-items: center; justify-content: center; font-size: 10px; flex-shrink: 0; }
+  .conflict-item-icon.exists { background: #ffebee; color: #d32f2f; }
+  .conflict-item-icon.new { background: #e3f2fd; color: #1565c0; }
+
+  /* Radio options */
+  .radio-group { display: flex; flex-direction: column; gap: 8px; }
+  .radio-option { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border: 1px solid #e0e0e0; border-radius: 6px; cursor: pointer; transition: all 0.15s; }
+  .radio-option:hover { border-color: #5e6ad2; background: rgba(94,106,210,0.02); }
+  .radio-option.selected { border-color: #5e6ad2; background: rgba(94,106,210,0.06); }
+  .radio-option.selected.default { border-color: #5e6ad2; border-width: 2px; }
+  .radio-circle { width: 18px; height: 18px; border: 2px solid #ccc; border-radius: 50%; flex-shrink: 0; margin-top: 1px; display: flex; align-items: center; justify-content: center; }
+  .radio-option.selected .radio-circle { border-color: #5e6ad2; }
+  .radio-option.selected .radio-circle::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #5e6ad2; }
+  .radio-content { flex: 1; }
+  .radio-label { font-size: 0.8125rem; font-weight: 500; color: #333; }
+  .radio-desc { font-size: 0.75rem; color: #888; margin-top: 2px; }
+  .radio-warning { font-size: 0.6875rem; color: #d32f2f; background: #ffebee; padding: 4px 8px; border-radius: 4px; margin-top: 4px; display: inline-block; font-weight: 500; }
+  .default-badge { font-size: 0.625rem; color: #5e6ad2; background: rgba(94,106,210,0.1); padding: 2px 6px; border-radius: 8px; margin-left: 6px; font-weight: 600; }
+
+  /* Buttons */
+  .btn { padding: 6px 16px; border-radius: 4px; font-size: 0.8125rem; font-weight: 500; cursor: pointer; border: none; transition: background 0.2s; }
+  .btn-text { background: transparent; color: #666; }
+  .btn-text:hover { background: #f5f5f5; }
+  .btn-contained { background: #5e6ad2; color: #fff; }
+  .btn-contained:hover { background: #4f5bc4; }
+
+  .mockup-container { width: 100%; max-width: 600px; }
+  .mockup-label { font-size: 0.75rem; color: #999; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px; }
+</style>
+</head>
+<body>
+<div class="mockup-container">
+  <div class="mockup-label">Mockup — Drag Conflict Dialog with Path Comparison Table</div>
+  <div class="dialog-overlay">
+    <div class="dialog">
+      <div class="dialog-title">Path Conflict Detected</div>
+      <div class="dialog-content">
+        <!-- Warning banner -->
+        <div class="warning-banner">
+          <span class="warning-icon">&#9888;</span>
+          <span class="warning-text">
+            The sync item <strong>"octocat/hello-world (main)"</strong> has a path conflict when moving to dock <strong>"Mirror Dock"</strong>. Review the paths below and choose how to proceed.
+          </span>
+        </div>
+
+        <!-- Path comparison table -->
+        <table class="path-table">
+          <thead>
+            <tr>
+              <th>Source (Current)</th>
+              <th></th>
+              <th>Target (Destination)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>
+                <div class="path-label">Default Dock</div>
+                <div class="path-value">/data/docks/default/octocat/hello-world/main/</div>
+              </td>
+              <td class="path-arrow">&#8594;</td>
+              <td>
+                <div class="path-label">Mirror Dock</div>
+                <div class="path-value">/data/docks/mirror/octocat/hello-world/main/</div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        <!-- Conflict file list -->
+        <div class="conflict-list-section">
+          <div class="conflict-list-title">
+            Conflicting Files
+            <span class="conflict-count">3</span>
+          </div>
+          <div class="conflict-list">
+            <div class="conflict-item">
+              <div class="conflict-item-icon exists">&#10007;</div>
+              <span>/data/docks/mirror/octocat/hello-world/main/README.md</span>
+            </div>
+            <div class="conflict-item">
+              <div class="conflict-item-icon exists">&#10007;</div>
+              <span>/data/docks/mirror/octocat/hello-world/main/src/index.ts</span>
+            </div>
+            <div class="conflict-item">
+              <div class="conflict-item-icon exists">&#10007;</div>
+              <span>/data/docks/mirror/octocat/hello-world/main/package.json</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Radio options -->
+        <div class="radio-group">
+          <div class="radio-option selected default">
+            <div class="radio-circle"></div>
+            <div class="radio-content">
+              <div class="radio-label">Skip conflicting files <span class="default-badge">Default</span></div>
+              <div class="radio-desc">Move the sync item configuration only. Existing files in the target dock will not be modified.</div>
+            </div>
+          </div>
+          <div class="radio-option">
+            <div class="radio-circle"></div>
+            <div class="radio-content">
+              <div class="radio-label">Move item only</div>
+              <div class="radio-desc">Update the sync item's dock assignment without moving any files. Files remain at the original location.</div>
+            </div>
+          </div>
+          <div class="radio-option">
+            <div class="radio-circle"></div>
+            <div class="radio-content">
+              <div class="radio-label">Move with files</div>
+              <div class="radio-desc">Move the sync item and physically relocate non-conflicting files to the target dock.</div>
+            </div>
+          </div>
+          <div class="radio-option">
+            <div class="radio-circle"></div>
+            <div class="radio-content">
+              <div class="radio-label">Overwrite existing files</div>
+              <div class="radio-desc">Move the sync item and replace all conflicting files with the source files.</div>
+              <div class="radio-warning">&#9888; This will permanently delete 3 existing files in the target dock!</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="dialog-actions">
+        <button class="btn btn-text">Cancel</button>
+        <button class="btn btn-contained">Confirm</button>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>M4-P1-3: Theme Save Unified</title>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Roboto', sans-serif; background: #f5f5f7; color: #1d1d1f; padding: 32px; }
+  .header { margin-bottom: 32px; }
+  .header h1 { font-size: 22px; font-weight: 600; margin-bottom: 8px; }
+  .header p { color: #6e6e73; font-size: 14px; line-height: 1.5; }
+
+  .comparison { display: flex; gap: 32px; flex-wrap: wrap; align-items: flex-start; }
+  .panel-label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; color: #86868b; margin-bottom: 12px; }
+
+  .settings-card {
+    width: 480px;
+    background: white;
+    border: 1px solid #e0e0e3;
+    border-radius: 8px;
+    padding: 24px;
+    flex-shrink: 0;
+  }
+
+  .field-group { margin-bottom: 20px; }
+  .field-label { font-size: 13px; font-weight: 500; color: #1d1d1f; margin-bottom: 8px; display: block; }
+
+  .select-row { display: flex; align-items: center; gap: 8px; }
+  .select-mock {
+    border: 1px solid #c4c4c8;
+    border-radius: 6px;
+    padding: 6px 12px;
+    font-size: 14px;
+    background: white;
+    min-width: 180px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .select-mock::after { content: '▾'; color: #86868b; }
+
+  .color-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .color-swatch {
+    width: 36px;
+    height: 36px;
+    border-radius: 6px;
+    border: 1px solid #e0e0e3;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .color-input {
+    border: 1px solid #c4c4c8;
+    border-radius: 6px;
+    padding: 6px 12px;
+    font-size: 13px;
+    font-family: 'Roboto Mono', monospace;
+    width: 120px;
+  }
+
+  .save-btn {
+    background: #5e6ad2;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    padding: 6px 16px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .save-btn:disabled { opacity: 0.5; }
+  .reset-btn {
+    background: white;
+    color: #5e6ad2;
+    border: 1px solid #5e6ad2;
+    border-radius: 6px;
+    padding: 6px 16px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .instant-badge {
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #2e7d32;
+    background: #e8f5e9;
+    padding: 2px 6px;
+    border-radius: 3px;
+    margin-left: 8px;
+  }
+  .manual-badge {
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #ed6c02;
+    background: #fff3e0;
+    padding: 2px 6px;
+    border-radius: 3px;
+    margin-left: 8px;
+  }
+
+  .divider { height: 1px; background: #e0e0e3; margin: 16px 0; }
+
+  .collapsed-section {
+    border-left: 2px solid #5e6ad2;
+    padding-left: 16px;
+    margin-left: 4px;
+  }
+  .section-title { font-size: 12px; font-weight: 600; color: #6e6e73; margin-bottom: 12px; }
+
+  .toast {
+    background: #e8f5e9;
+    border: 1px solid #c8e6c9;
+    border-radius: 6px;
+    padding: 8px 16px;
+    font-size: 13px;
+    color: #2e7d32;
+    margin-top: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .toast.error { background: #ffebee; border-color: #ffcdd2; color: #c62828; }
+
+  .spec-card {
+    background: white;
+    border: 1px solid #e0e0e3;
+    border-radius: 8px;
+    padding: 16px;
+    margin-top: 24px;
+    max-width: 600px;
+  }
+  .spec-card h3 { font-size: 14px; font-weight: 600; margin-bottom: 8px; color: #5e6ad2; }
+  .spec-card ul { padding-left: 20px; font-size: 13px; color: #6e6e73; line-height: 1.8; }
+  .spec-card .recommended { color: #2e7d32; font-weight: 600; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>M4-P1-3: Theme Save Unified</h1>
+  <p>Currently theme mode uses instant save while custom colors use manual save. This mockup shows both approaches for comparison.</p>
+</div>
+
+<div class="comparison">
+
+  <!-- Option A: All instant save -->
+  <div>
+    <div class="panel-label">Option A — All Instant Save (Recommended)</div>
+    <div class="settings-card">
+      <div class="field-group">
+        <label class="field-label">Theme <span class="instant-badge">Instant</span></label>
+        <div class="select-row">
+          <div class="select-mock">System</div>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="collapsed-section">
+        <div class="section-title">Custom Theme Editor</div>
+
+        <div class="field-group">
+          <label class="field-label">Primary Color <span class="instant-badge">Instant</span></label>
+          <div class="color-row">
+            <div class="color-swatch" style="background:#5e6ad2;"></div>
+            <input class="color-input" value="#5e6ad2" readonly>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label">Secondary Color <span class="instant-badge">Instant</span></label>
+          <div class="color-row">
+            <div class="color-swatch" style="background:#dc004e;"></div>
+            <input class="color-input" value="#dc004e" readonly>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label">Background Color <span class="instant-badge">Instant</span></label>
+          <div class="color-row">
+            <div class="color-swatch" style="background:#ffffff;"></div>
+            <input class="color-input" value="#ffffff" readonly>
+          </div>
+        </div>
+
+        <button class="reset-btn">Reset to Default</button>
+      </div>
+
+      <div class="toast">
+        ✓ Theme color saved
+      </div>
+    </div>
+  </div>
+
+  <!-- Option B: All manual save -->
+  <div>
+    <div class="panel-label">Option B — All Manual Save</div>
+    <div class="settings-card">
+      <div class="field-group">
+        <label class="field-label">Theme <span class="manual-badge">Manual</span></label>
+        <div class="select-row">
+          <div class="select-mock">System</div>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="collapsed-section">
+        <div class="section-title">Custom Theme Editor</div>
+
+        <div class="field-group">
+          <label class="field-label">Primary Color <span class="manual-badge">Manual</span></label>
+          <div class="color-row">
+            <div class="color-swatch" style="background:#5e6ad2;"></div>
+            <input class="color-input" value="#5e6ad2" readonly>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label">Secondary Color <span class="manual-badge">Manual</span></label>
+          <div class="color-row">
+            <div class="color-swatch" style="background:#dc004e;"></div>
+            <input class="color-input" value="#dc004e" readonly>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label">Background Color <span class="manual-badge">Manual</span></label>
+          <div class="color-row">
+            <div class="color-swatch" style="background:#ffffff;"></div>
+            <input class="color-input" value="#ffffff" readonly>
+          </div>
+        </div>
+
+        <div style="display:flex;gap:8px;">
+          <button class="save-btn">Save</button>
+          <button class="reset-btn">Reset to Default</button>
+        </div>
+      </div>
+
+      <div style="margin-top:12px;font-size:12px;color:#ed6c02;">
+        ● Unsaved changes — press Save to apply
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<div class="spec-card">
+  <h3>Recommendation: Option A — All Instant Save</h3>
+  <ul>
+    <li class="recommended">✓ Consistent with language, font size, auto-start — all already instant</li>
+    <li class="recommended">✓ Visual settings benefit from immediate feedback (user sees color change instantly)</li>
+    <li class="recommended">✓ Rollback on failure: revert to previous value + toast error (already implemented for theme mode)</li>
+    <li class="recommended">✓ Removes the "dirty tab" tracking complexity for theme colors</li>
+    <li>✗ Risk: rapid color changes may spam API calls — mitigate with debounce (300ms)</li>
+    <li>Option B downside: Inconsistent with other General tab settings that are already instant (language, font, auto-start)</li>
+    <li>Option B downside: User must remember to click Save after picking colors — easy to forget</li>
+  </ul>
+</div>
+
+</body>
+</html>

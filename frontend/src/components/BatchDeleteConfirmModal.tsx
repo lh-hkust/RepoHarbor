@@ -22,6 +22,7 @@ import { useConfig } from '../context/ConfigContext';
 import { logger } from '../utils/logger';
 import { formatSize } from '../utils/format';
 import type { RepositoryListItem, DeletePreview } from '../domain';
+import { RepoLabel } from './RepoLabel';
 
 interface RepoPreviewEntry {
   repo: RepositoryListItem;
@@ -166,10 +167,16 @@ export function BatchDeleteConfirmModal({ open, onClose, repos, onConfirm }: Bat
                   </TableHead>
                   <TableBody>
                     {entries.map((entry) => {
-                      const repoLabel = `${entry.repo.owner}/${entry.repo.repo}`;
                       return (
                         <TableRow key={entry.repo.id}>
-                          <TableCell>{repoLabel}</TableCell>
+                          <TableCell>
+                            <RepoLabel
+                              owner={entry.repo.owner}
+                              repo={entry.repo.repo}
+                              platform={entry.repo.platform}
+                              url={entry.repo.url}
+                            />
+                          </TableCell>
                           <TableCell>
                             {entry.preview ? entry.preview.sync_item_count : '—'}
                           </TableCell>

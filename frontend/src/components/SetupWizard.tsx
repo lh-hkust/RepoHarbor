@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Dialog, DialogContent, DialogTitle, DialogActions, Typography, Box, TextField, Button, Stepper, Step, StepLabel, LinearProgress, Alert, Fade, IconButton, useTheme, Link, MenuItem, Select, InputLabel, FormControl } from '@mui/material';
+import { Dialog, DialogContent, DialogTitle, DialogActions, Typography, Box, TextField, Button, Stepper, Step, StepLabel, LinearProgress, Alert, Fade, IconButton, useTheme, Link, MenuItem, Select, InputLabel, FormControl, Card, CardContent, List, ListItem, ListItemIcon, ListItemText } from '@mui/material';
 import type { StepIconProps } from '@mui/material/StepIcon';
 import CheckIcon from '@mui/icons-material/Check';
 import CloseIcon from '@mui/icons-material/Close';
@@ -7,6 +7,9 @@ import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import FolderOutlined from '@mui/icons-material/FolderOutlined';
 import SyncAltOutlined from '@mui/icons-material/SyncAltOutlined';
 import AssignmentOutlined from '@mui/icons-material/AssignmentOutlined';
+import MenuBookOutlined from '@mui/icons-material/MenuBookOutlined';
+import OpenInNewOutlined from '@mui/icons-material/OpenInNewOutlined';
+import TerminalOutlined from '@mui/icons-material/TerminalOutlined';
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
 import { FolderPickerModal } from './FolderPickerModal';
@@ -415,7 +418,7 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
           {step === 3 && (
             <Fade in={true} timeout={300}>
               <Box>
-                <Typography variant="h6" sx={{ mb: 1 }}>{t('wizardGetStarted')}</Typography>
+                <Typography variant="h6" sx={{ mb: 1 }}>{t('wizardCompletionTitle')}</Typography>
                 {skippedSteps.has(2) ? (
                   <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
                     {t('wizardSkippedBanner')}
@@ -425,6 +428,46 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
                     {dockName}: {dockPath}
                   </Typography>
                 )}
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                  {t('wizardCompletionDesc')}
+                </Typography>
+                <Card variant="outlined" sx={{ mb: 2 }}>
+                  <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
+                    <List dense disablePadding>
+                      <ListItem disableGutters>
+                        <ListItemIcon sx={{ minWidth: 36 }}>
+                          <MenuBookOutlined fontSize="small" color="primary" />
+                        </ListItemIcon>
+                        <ListItemText
+                          primary={
+                            <Link href="https://github.com/nichuanfang/RepoHarbor/blob/main/docs/getting-started.md" target="_blank" rel="noopener noreferrer" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                              {t('wizardQuickStart')}
+                              <OpenInNewOutlined sx={{ fontSize: 14 }} />
+                            </Link>
+                          }
+                        />
+                      </ListItem>
+                      <ListItem disableGutters>
+                        <ListItemIcon sx={{ minWidth: 36 }}>
+                          <FolderOutlined fontSize="small" color="primary" />
+                        </ListItemIcon>
+                        <ListItemText primary={t('wizardAddRepoGuide')} />
+                      </ListItem>
+                      {!skippedSteps.has(2) && (
+                        <ListItem disableGutters>
+                          <ListItemIcon sx={{ minWidth: 36 }}>
+                            <TerminalOutlined fontSize="small" color="primary" />
+                          </ListItemIcon>
+                          <ListItemText
+                            primary={t('wizardInstallPath')}
+                            secondary={`${dockPath}`}
+                            secondaryTypographyProps={{ sx: { fontSize: '0.75rem', wordBreak: 'break-all' } }}
+                          />
+                        </ListItem>
+                      )}
+                    </List>
+                  </CardContent>
+                </Card>
                 {error && (
                   <Alert severity="error" sx={{ mb: 2 }} action={
                     <Button color="inherit" size="small" onClick={handleFinish} disabled={creating}>

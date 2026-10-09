@@ -70,6 +70,7 @@ pub struct SettingsResponse {
     pub cache_dir_path: Option<String>,
     pub cache_cleanup_interval: u32,
     pub last_cache_cleanup: Option<String>,
+    pub open_browser_on_tray_fail: bool,
 }
 
 pub async fn get_settings(
@@ -130,6 +131,7 @@ pub async fn get_settings(
         cache_dir_path: s.cache_dir_path,
         cache_cleanup_interval: s.cache_cleanup_interval,
         last_cache_cleanup: s.last_cache_cleanup,
+        open_browser_on_tray_fail: s.open_browser_on_tray_fail.unwrap_or(true),
     }))
 }
 
@@ -182,6 +184,7 @@ pub struct UpdateSettingsBody {
     #[serde(default, deserialize_with = "deserialize_nullable_string")]
     pub cache_dir_path: Option<Option<String>>,
     pub cache_cleanup_interval: Option<u32>,
+    pub open_browser_on_tray_fail: Option<bool>,
 }
 
 pub async fn update_settings(
@@ -550,6 +553,9 @@ pub async fn update_settings(
             });
         }
         batch.push(("cache_cleanup_interval".to_string(), v.to_string()));
+    }
+    if let Some(v) = body.open_browser_on_tray_fail {
+        batch.push(("open_browser_on_tray_fail".to_string(), v.to_string()));
     }
 
     if let Some(v) = autostart_enable {

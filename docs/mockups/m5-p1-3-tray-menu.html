@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>M5-P1-3: Tray Menu Layout — Auto-start Toggle Placement</title>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Roboto', 'Segoe UI', sans-serif; background: #2b2b2b; display: flex; justify-content: center; padding: 40px 16px; }
+  .container { display: flex; gap: 32px; align-items: flex-start; flex-wrap: wrap; justify-content: center; }
+  .mockup-section { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  .section-title { color: #ccc; font-size: 14px; font-weight: 500; }
+  .tray-menu {
+    width: 240px; background: #f5f5f5; border-radius: 6px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.3); overflow: hidden;
+    border: 1px solid #ddd;
+  }
+  .menu-item {
+    padding: 8px 16px; font-size: 13px; color: #333; cursor: pointer;
+    display: flex; align-items: center; justify-content: space-between;
+    user-select: none;
+  }
+  .menu-item:hover { background: #e0e0e0; }
+  .menu-item.disabled { color: #999; cursor: default; }
+  .menu-item.disabled:hover { background: transparent; }
+  .menu-separator { height: 1px; background: #d0d0d0; margin: 2px 0; }
+  .menu-status { font-weight: 500; color: #555; }
+  .menu-check {
+    width: 14px; height: 14px; border: 1.5px solid #666; border-radius: 2px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px; color: #1976d2; font-weight: 700;
+  }
+  .menu-check.checked { background: #1976d2; border-color: #1976d2; color: #fff; }
+  .menu-check.unchecked { background: transparent; }
+  .menu-label { flex: 1; }
+  .annotation {
+    background: #fff; border-radius: 8px; padding: 16px; max-width: 300px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+  }
+  .annotation h3 { font-size: 14px; margin-bottom: 8px; color: #1976d2; }
+  .annotation p { font-size: 12px; color: #555; line-height: 1.5; margin-bottom: 6px; }
+  .annotation .highlight { background: #fff3e0; padding: 2px 4px; border-radius: 2px; font-weight: 500; }
+  .arrow { color: #ff9800; font-size: 20px; margin: 0 4px; }
+  .layout-option { border: 2px solid transparent; border-radius: 6px; overflow: hidden; }
+  .layout-option.recommended { border-color: #4caf50; }
+  .badge {
+    display: inline-block; padding: 2px 8px; border-radius: 10px;
+    font-size: 11px; font-weight: 500;
+  }
+  .badge-recommended { background: #e8f5e9; color: #4caf50; }
+  .badge-alt { background: #e3f2fd; color: #1976d2; }
+</style>
+</head>
+<body>
+<div class="container">
+  <!-- Option A: Recommended Layout -->
+  <div class="mockup-section">
+    <div class="section-title">
+      <span class="badge badge-recommended">RECOMMENDED</span> Option A: Auto-start in Settings group
+    </div>
+    <div class="layout-option recommended">
+      <div class="tray-menu">
+        <div class="menu-item menu-status">Status: Running — localhost:8427</div>
+        <div class="menu-separator"></div>
+        <div class="menu-item">Open RepoHarbor</div>
+        <div class="menu-item">Open Desktop</div>
+        <div class="menu-separator"></div>
+        <div class="menu-item">Pause Service</div>
+        <div class="menu-separator"></div>
+        <div class="menu-item">
+          <span class="menu-label">Auto-start on boot</span>
+          <span class="menu-check checked">&#10003;</span>
+        </div>
+        <div class="menu-item">
+          <span class="menu-label">Run at startup</span>
+          <span class="menu-check unchecked"></span>
+        </div>
+        <div class="menu-separator"></div>
+        <div class="menu-item">Runtime Settings</div>
+        <div class="menu-item">Restart Service</div>
+        <div class="menu-separator"></div>
+        <div class="menu-item">Quit</div>
+      </div>
+    </div>
+    <div class="annotation">
+      <h3>Why this layout?</h3>
+      <p>Auto-start is a <span class="highlight">system-level toggle</span>, not a runtime action. Placing it near Settings (also system-level) creates a logical grouping.</p>
+      <p>Separated from Pause/Resume (runtime operations) by a divider.</p>
+      <p>Only one "Auto-start" item needed — the "Run at startup" item is shown here as an example of what NOT to do (redundant).</p>
+    </div>
+  </div>
+
+  <!-- Option B: Alternative Layout -->
+  <div class="mockup-section">
+    <div class="section-title">
+      <span class="badge badge-alt">ALTERNATIVE</span> Option B: Near top after status
+    </div>
+    <div class="layout-option">
+      <div class="tray-menu">
+        <div class="menu-item menu-status">Status: Running — localhost:8427</div>
+        <div class="menu-separator"></div>
+        <div class="menu-item">
+          <span class="menu-label">Auto-start on boot</span>
+          <span class="menu-check checked">&#10003;</span>
+        </div>
+        <div class="menu-separator"></div>
+        <div class="menu-item">Open RepoHarbor</div>
+        <div class="menu-item">Open Desktop</div>
+        <div class="menu-separator"></div>
+        <div class="menu-item">Pause Service</div>
+        <div class="menu-separator"></div>
+        <div class="menu-item">Runtime Settings</div>
+        <div class="menu-item">Restart Service</div>
+        <div class="menu-separator"></div>
+        <div class="menu-item">Quit</div>
+      </div>
+    </div>
+    <div class="annotation">
+      <h3>Trade-off</h3>
+      <p>More visible at the top, but breaks the <span class="highlight">status → actions → system</span> flow.</p>
+      <p>May cause confusion: users might expect it to be an immediate action rather than a toggle.</p>
+    </div>
+  </div>
+
+  <!-- Final Recommended (Simplified) -->
+  <div class="mockup-section">
+    <div class="section-title">Final: Single Auto-start checkbox</div>
+    <div class="layout-option recommended">
+      <div class="tray-menu">
+        <div class="menu-item menu-status">Status: Running — localhost:8427</div>
+        <div class="menu-separator"></div>
+        <div class="menu-item">Open RepoHarbor</div>
+        <div class="menu-item">Open Desktop</div>
+        <div class="menu-separator"></div>
+        <div class="menu-item">Pause Service</div>
+        <div class="menu-separator"></div>
+        <div class="menu-item">Runtime Settings</div>
+        <div class="menu-item">
+          <span class="menu-label">Auto-start on boot</span>
+          <span class="menu-check checked">&#10003;</span>
+        </div>
+        <div class="menu-item">Restart Service</div>
+        <div class="menu-separator"></div>
+        <div class="menu-item">Quit</div>
+      </div>
+    </div>
+    <div class="annotation">
+      <h3>Final recommendation</h3>
+      <p>Single checkbox item placed between Settings and Restart. Uses <code>CheckMenuItem</code> from <code>tray_icon::menu</code>.</p>
+      <p>Initial state queried from <code>autostart::is_enabled()</code> at tray spawn. Toggle calls <code>enable()</code>/<code>disable()</code>.</p>
+      <p>i18n: "Auto-start on boot" (EN) / "开机自启" (ZH)</p>
+    </div>
+  </div>
+</div>
+</body>
+</html>

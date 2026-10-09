@@ -3,10 +3,12 @@ import Dialog from '@mui/material/Dialog';
 import DialogTitle from '@mui/material/DialogTitle';
 import DialogContent from '@mui/material/DialogContent';
 import DialogActions from '@mui/material/DialogActions';
-import { TextField, Button, Box, Typography, FormControl, InputLabel, Select, MenuItem } from '@mui/material';
+import { TextField, Button, Box, Typography, FormControl, InputLabel, Select, MenuItem, Alert, Chip } from '@mui/material';
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
 import type { Dock } from '../domain';
+import { validateGitUrl, detectPlatform, isKnownPlatformHost } from '../utils/urlValidation';
+import { logger } from '../utils/logger';
 
 export function RepositoryModal({ onClose, onToast }: { onClose: () => void; onToast: (t: { message: string; type: 'success' | 'error' }) => void }) {
   const { t, refreshRepositories, docks } = useConfig();
@@ -14,29 +16,70 @@ export function RepositoryModal({ onClose, onToast }: { onClose: () => void; onT
   const [selectedDockId, setSelectedDockId] = useState('');
   const [pathConflictError, setPathConflictError] = useState<string | null>(null);
   const [urlError, setUrlError] = useState<string | null>(null);
+  const [detectedHostname, setDetectedHostname] = useState<string | null>(null);
+  const [showGitlabPrompt, setShowGitlabPrompt] = useState(false);
+  const [gitlabInstances, setGitlabInstances] = useState<string[]>([]);
+  const [addingGitlabHost, setAddingGitlabHost] = useState(false);
+
+  useEffect(() => {
+    api.getSettings().then(s => {
+      setGitlabInstances(s.gitlab_instances || []);
+    }).catch(e => {
+      logger.warn('repository modal: failed to load gitlab instances:', e);
+    });
+  }, []);
 
   function validateUrl(value: string): string | null {
     const trimmed = value.trim();
     if (!trimmed) return null;
-    if (/\s/.test(trimmed)) return t('urlNoNewlines');
-    if (/^git@/i.test(trimmed)) return t('urlInvalidSsh');
-    if (!/^https?:\/\//i.test(trimmed)) return t('urlInvalidFormat');
-    try {
-      const parsed = new URL(trimmed);
-      const segments = parsed.pathname.split('/').filter(Boolean);
-      if (segments.length < 2) return t('urlInvalidStructure');
-    } catch {
-      return t('urlInvalidStructure');
+    const result = validateGitUrl(trimmed, {
+      urlNoNewlines: t('urlNoNewlines'),
+      urlInvalidSsh: t('urlInvalidSsh'),
+      urlInvalidFormat: t('urlInvalidFormat'),
+      urlInvalidStructure: t('urlInvalidStructure'),
+      urlTooLong: t('urlTooLong'),
+      urlInvalidHostname: t('urlInvalidHostname'),
+    });
+    if (result.error) return result.error;
+    if (result.hostname) {
+      setDetectedHostname(result.hostname);
+      const platform = detectPlatform(result.hostname);
+      const isKnown = isKnownPlatformHost(result.hostname);
+      const isConfiguredGitlab = gitlabInstances.includes(result.hostname);
+      if (!isKnown && platform !== 'gitlab' && !isConfiguredGitlab) {
+        setShowGitlabPrompt(true);
+      } else {
+        setShowGitlabPrompt(false);
+      }
     }
     return null;
   }
+
+  const handleAddGitlabHost = async () => {
+    if (!detectedHostname) return;
+    setAddingGitlabHost(true);
+    try {
+      const currentSettings = await api.getSettings();
+      const instances = currentSettings.gitlab_instances || [];
+      if (!instances.includes(detectedHostname)) {
+        const updated = [...instances, detectedHostname];
+        await api.updateSettings({ gitlab_instances: updated } as Record<string, unknown>);
+        setGitlabInstances(updated);
+      }
+      setShowGitlabPrompt(false);
+      onToast({ message: t('gitlabHostAdded'), type: 'success' });
+    } catch (e) {
+      onToast({ message: `${t('gitlabHostAddFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+    }
+    setAddingGitlabHost(false);
+  };
 
   useEffect(() => {
     if (docks.length > 0 && !selectedDockId) setSelectedDockId(docks[0].id);
   }, [docks, selectedDockId]);
 
   useEffect(() => { setPathConflictError(null); }, [url]);
-  useEffect(() => { setUrlError(null); }, [url]);
+  useEffect(() => { setUrlError(null); setShowGitlabPrompt(false); }, [url]);
 
   const handleAdd = async () => {
     if (!url) return;
@@ -82,6 +125,30 @@ export function RepositoryModal({ onClose, onToast }: { onClose: () => void; onT
             helperText={urlError ?? undefined}
           />
         </Box>
+        {showGitlabPrompt && detectedHostname && (
+          <Box sx={{ mb: 2 }}>
+            <Alert
+              severity="info"
+              action={
+                <Button
+                  color="inherit"
+                  size="small"
+                  onClick={handleAddGitlabHost}
+                  disabled={addingGitlabHost}
+                >
+                  {addingGitlabHost ? t('adding') : t('addAsGitlab')}
+                </Button>
+              }
+            >
+              {t('selfHostedGitlabPrompt').replace('{host}', detectedHostname)}
+            </Alert>
+          </Box>
+        )}
+        {detectedHostname && (
+          <Box sx={{ mb: 2 }}>
+            <Chip size="small" variant="outlined" label={detectedHostname} />
+          </Box>
+        )}
         <Box sx={{ mb: 2 }}>
           {docks.length > 0 ? (
             <FormControl fullWidth>

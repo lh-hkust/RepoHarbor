@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>M3-P1-1: RepoLabel Component Mockup</title>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Roboto', sans-serif; background: #f5f5f7; color: #1d1d1f; padding: 32px; }
+  .header { margin-bottom: 32px; }
+  .header h1 { font-size: 22px; font-weight: 600; margin-bottom: 8px; }
+  .header p { color: #6e6e73; font-size: 14px; line-height: 1.5; }
+
+  .section { margin-bottom: 32px; }
+  .section-title { font-size: 16px; font-weight: 600; margin-bottom: 12px; color: #5e6ad2; }
+
+  /* RepoLabel component styles */
+  .repo-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 14px;
+    line-height: 1.4;
+  }
+  .platform-icon {
+    width: 18px;
+    height: 18px;
+    border-radius: 3px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    font-weight: 700;
+    color: white;
+    flex-shrink: 0;
+  }
+  .platform-icon.github { background: #181717; }
+  .platform-icon.gitlab { background: #fc6d26; }
+  .platform-icon.gitea { background: #609926; }
+  .platform-icon.gitee { background: #c71d23; }
+  .platform-icon.bitbucket { background: #0052cc; }
+  .platform-icon.unknown { background: #8c8c8c; }
+
+  .owner-repo {
+    font-weight: 500;
+    color: #1d1d1f;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 280px;
+  }
+  .owner { color: #6e6e73; }
+  .slash { color: #6e6e73; margin: 0 1px; }
+  .repo-name { color: #1d1d1f; font-weight: 600; }
+
+  .hostname {
+    font-size: 12px;
+    color: #86868b;
+    background: #f0f0f3;
+    padding: 1px 6px;
+    border-radius: 4px;
+    margin-left: 4px;
+    white-space: nowrap;
+  }
+
+  /* Context: Table row */
+  .table-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 16px;
+    background: white;
+    border: 1px solid #e0e0e3;
+    border-radius: 8px;
+    margin-bottom: 4px;
+  }
+  .table-cell { flex: 1; }
+
+  /* Context: Delete confirm dialog */
+  .dialog {
+    background: white;
+    border-radius: 8px;
+    padding: 24px;
+    max-width: 560px;
+    border: 1px solid #e0e0e3;
+    box-shadow: 0 4px 24px rgba(0,0,0,0.08);
+  }
+  .dialog-title { font-size: 18px; font-weight: 600; margin-bottom: 16px; }
+  .dialog-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 0;
+    border-bottom: 1px solid #f0f0f3;
+  }
+  .dialog-row:last-child { border-bottom: none; }
+
+  /* Context: Drawer header */
+  .drawer-header {
+    background: white;
+    padding: 20px 24px;
+    border-bottom: 1px solid #e0e0e3;
+    border-radius: 8px 8px 0 0;
+    max-width: 680px;
+  }
+
+  /* Context: Autocomplete option */
+  .autocomplete-option {
+    padding: 8px 16px;
+    background: white;
+    border: 1px solid #e0e0e3;
+    border-radius: 6px;
+    margin-bottom: 4px;
+    cursor: pointer;
+  }
+  .autocomplete-option:hover { background: #f5f5f7; }
+
+  /* Badge examples */
+  .badge-row {
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .variant-label {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #86868b;
+    margin-bottom: 6px;
+    font-weight: 600;
+  }
+
+  .card {
+    background: white;
+    border: 1px solid #e0e0e3;
+    border-radius: 8px;
+    padding: 16px;
+    margin-bottom: 12px;
+  }
+
+  .tooltip-hint {
+    font-size: 11px;
+    color: #86868b;
+    margin-top: 4px;
+    font-style: italic;
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>M3-P1-1: RepoLabel Component</h1>
+  <p>Unified component showing platform icon + owner/repo + optional hostname. Replaces all plain <code>owner/repo</code> text across the app.</p>
+</div>
+
+<!-- Variant 1: Standard (with platform icon) -->
+<div class="section">
+  <div class="variant-label">Variant A — Standard (platform icon + owner/repo)</div>
+  <div class="card">
+    <div class="badge-row">
+      <span class="repo-label">
+        <span class="platform-icon github">GH</span>
+        <span class="owner-repo"><span class="owner">torvalds</span><span class="slash">/</span><span class="repo-name">linux</span></span>
+      </span>
+      <span class="repo-label">
+        <span class="platform-icon gitlab">GL</span>
+        <span class="owner-repo"><span class="owner">gitlab-org</span><span class="slash">/</span><span class="repo-name">gitlab</span></span>
+      </span>
+      <span class="repo-label">
+        <span class="platform-icon gitee">GT</span>
+        <span class="owner-repo"><span class="owner">oschina</span><span class="slash">/</span><span class="repo-name">gitee</span></span>
+      </span>
+    </div>
+  </div>
+</div>
+
+<!-- Variant 2: With hostname for self-hosted -->
+<div class="section">
+  <div class="variant-label">Variant B — Self-hosted (platform icon + owner/repo + hostname badge)</div>
+  <div class="card">
+    <div class="badge-row">
+      <span class="repo-label">
+        <span class="platform-icon gitlab">GL</span>
+        <span class="owner-repo"><span class="owner">devteam</span><span class="slash">/</span><span class="repo-name">monorepo</span></span>
+        <span class="hostname">gitlab.internal.com</span>
+      </span>
+      <span class="repo-label">
+        <span class="platform-icon gitlab">GL</span>
+        <span class="owner-repo"><span class="owner">infra</span><span class="slash">/</span><span class="repo-name">deploy-tools</span></span>
+        <span class="hostname">gitlab.secure.net</span>
+      </span>
+    </div>
+    <div class="tooltip-hint">Hostname badge only shown when platform is self-hosted (not github.com / gitlab.com)</div>
+  </div>
+</div>
+
+<!-- Variant 3: Compact (icon only, no hostname) for tight spaces -->
+<div class="section">
+  <div class="variant-label">Variant C — Compact (for table cells, autocomplete options)</div>
+  <div class="card">
+    <div class="table-row">
+      <span class="repo-label">
+        <span class="platform-icon github">GH</span>
+        <span class="owner-repo"><span class="owner">facebook</span><span class="slash">/</span><span class="repo-name">react</span></span>
+      </span>
+      <span style="font-size:12px;color:#86868b;margin-left:auto;">Synced</span>
+    </div>
+    <div class="table-row">
+      <span class="repo-label">
+        <span class="platform-icon gitlab">GL</span>
+        <span class="owner-repo"><span class="owner">facebook</span><span class="slash">/</span><span class="repo-name">react</span></span>
+        <span class="hostname">gitlab.internal.com</span>
+      </span>
+      <span style="font-size:12px;color:#d32f2f;margin-left:auto;">Failed</span>
+    </div>
+    <div class="tooltip-hint">Same owner/repo on different platforms — instantly distinguishable</div>
+  </div>
+</div>
+
+<!-- Usage contexts -->
+<div class="section">
+  <div class="variant-label">Usage Context — Delete Confirm Dialog</div>
+  <div class="dialog">
+    <div class="dialog-title">Delete Repository</div>
+    <div class="dialog-row">
+      <span class="repo-label">
+        <span class="platform-icon github">GH</span>
+        <span class="owner-repo"><span class="owner">myteam</span><span class="slash">/</span><span class="repo-name">critical-service</span></span>
+      </span>
+      <span style="font-size:12px;color:#d32f2f;">Deletable</span>
+    </div>
+    <div class="dialog-row">
+      <span class="repo-label">
+        <span class="platform-icon gitlab">GL</span>
+        <span class="owner-repo"><span class="owner">myteam</span><span class="slash">/</span><span class="repo-name">critical-service</span></span>
+        <span class="hostname">gitlab.internal.com</span>
+      </span>
+      <span style="font-size:12px;color:#ed6c02;">Blocked</span>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <div class="variant-label">Usage Context — Drawer Header</div>
+  <div class="drawer-header">
+    <div style="font-size:20px;font-weight:600;margin-bottom:4px;">linux</div>
+    <span class="repo-label">
+      <span class="platform-icon github">GH</span>
+      <span class="owner-repo"><span class="owner">torvalds</span><span class="slash">/</span><span class="repo-name">linux</span></span>
+    </span>
+    <span style="margin-left:8px;font-size:13px;color:#5e6ad2;text-decoration:underline;">https://github.com/torvalds/linux</span>
+  </div>
+</div>
+
+<div class="section">
+  <div class="variant-label">Usage Context — Autocomplete Option</div>
+  <div class="autocomplete-option">
+    <span class="repo-label">
+      <span class="platform-icon github">GH</span>
+      <span class="owner-repo"><span class="owner">facebook</span><span class="slash">/</span><span class="repo-name">react</span></span>
+    </span>
+  </div>
+  <div class="autocomplete-option">
+    <span class="repo-label">
+      <span class="platform-icon gitlab">GL</span>
+      <span class="owner-repo"><span class="owner">facebook</span><span class="slash">/</span><span class="repo-name">react</span></span>
+      <span class="hostname">gitlab.internal.com</span>
+    </span>
+  </div>
+</div>
+
+<!-- Design specs -->
+<div class="section">
+  <div class="variant-label">Design Specs</div>
+  <div class="card" style="font-size:13px;line-height:1.8;color:#6e6e73;">
+    <ul style="padding-left:20px;">
+      <li><strong>Platform icon</strong>: 18×18px rounded square, 3px radius, 2-letter abbreviation (GH/GL/GT/GE/BB)</li>
+      <li><strong>Colors</strong>: GitHub=#181717, GitLab=#fc6d26, Gitea=#609926, Gitee=#c71d23, Bitbucket=#0052cc</li>
+      <li><strong>Hostname badge</strong>: Only shown when host is NOT github.com or gitlab.com</li>
+      <li><strong>Text truncation</strong>: owner-repo max-width 280px, ellipsis, Tooltip shows full "owner/repo"</li>
+      <li><strong>Props</strong>: <code>{ repo: RepositoryListItem, showHostname?: boolean, maxWidth?: number }</code></li>
+      <li><strong>Compact mode</strong>: <code>variant="compact"</code> — icon size 16px, no hostname badge</li>
+    </ul>
+  </div>
+</div>
+
+</body>
+</html>

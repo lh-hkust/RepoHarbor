@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>M5-P1-1: Wizard Completion Step — Follow-up Guidance</title>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Roboto', sans-serif; background: #f5f5f5; display: flex; justify-content: center; padding: 40px 16px; }
+  .dialog {
+    width: 100%; max-width: 560px; background: #fff; border-radius: 8px;
+    box-shadow: 0 3px 16px rgba(0,0,0,0.12); overflow: hidden;
+  }
+  .dialog-header { display: flex; justify-content: flex-end; padding: 8px 8px 0; }
+  .close-btn { background: none; border: none; cursor: pointer; font-size: 20px; color: #666; padding: 4px 8px; border-radius: 4px; }
+  .close-btn:hover { background: #f0f0f0; }
+  .dialog-body { padding: 8px 24px 24px; }
+  .stepper { display: flex; align-items: center; margin-bottom: 16px; }
+  .step { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: 1; }
+  .step-circle { width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; }
+  .step-completed { background: #4caf50; color: #fff; }
+  .step-active { background: #1976d2; color: #fff; }
+  .step-label { font-size: 12px; color: #666; }
+  .step-label.active { color: #1976d2; font-weight: 500; }
+  .step-connector { flex: 0 0 auto; width: 24px; height: 1px; background: #ccc; margin: 0 4px; margin-bottom: 20px; }
+  .progress-bar { width: 100%; height: 4px; background: #e0e0e0; border-radius: 2px; margin-bottom: 24px; }
+  .progress-fill { height: 100%; background: #1976d2; border-radius: 2px; }
+  h2 { font-size: 20px; font-weight: 500; margin-bottom: 8px; }
+  .dock-info { color: #666; font-size: 14px; margin-bottom: 16px; }
+  .guidance-card {
+    background: #f5f7fa; border-radius: 8px; padding: 16px; margin-bottom: 12px;
+    border: 1px solid #e0e3e7;
+  }
+  .guidance-card h3 { font-size: 14px; font-weight: 500; margin-bottom: 8px; color: #333; }
+  .guidance-card .item { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
+  .guidance-card .item:last-child { margin-bottom: 0; }
+  .guidance-card .icon { width: 20px; height: 20px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 50%; font-size: 12px; }
+  .guidance-card .icon-blue { background: #e3f2fd; color: #1976d2; }
+  .guidance-card .icon-green { background: #e8f5e9; color: #4caf50; }
+  .guidance-card .icon-orange { background: #fff3e0; color: #ff9800; }
+  .guidance-card .text { font-size: 13px; color: #555; line-height: 1.5; }
+  .guidance-card a { color: #1976d2; text-decoration: none; }
+  .guidance-card a:hover { text-decoration: underline; }
+  .path-display {
+    display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+    background: #f5f5f5; border-radius: 4px; margin-top: 8px;
+  }
+  .path-display .label { font-size: 12px; color: #999; }
+  .path-display .value { font-size: 13px; color: #333; font-family: monospace; }
+  .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+  .btn { padding: 6px 16px; border-radius: 4px; font-size: 14px; font-weight: 500; cursor: pointer; border: 1px solid #ccc; background: #fff; }
+  .btn:hover { background: #f5f5f5; }
+  .btn-primary { background: #1976d2; color: #fff; border-color: #1976d2; }
+  .btn-primary:hover { background: #1565c0; }
+  .btn-outlined { border-color: #1976d2; color: #1976d2; }
+  .divider { height: 1px; background: #e0e0e0; margin: 12px 0; }
+  .note { font-size: 11px; color: #999; margin-top: 8px; font-style: italic; }
+</style>
+</head>
+<body>
+<div class="dialog">
+  <div class="dialog-header">
+    <button class="close-btn" aria-label="Close">&times;</button>
+  </div>
+  <div class="dialog-body">
+    <!-- Stepper -->
+    <div class="stepper">
+      <div class="step"><div class="step-circle step-completed">&#10003;</div><div class="step-label">Welcome</div></div>
+      <div class="step-connector"></div>
+      <div class="step"><div class="step-circle step-completed">&#10003;</div><div class="step-label">Storage</div></div>
+      <div class="step-connector"></div>
+      <div class="step"><div class="step-circle step-completed">&#10003;</div><div class="step-label">Dock</div></div>
+      <div class="step-connector"></div>
+      <div class="step"><div class="step-circle step-active">4</div><div class="step-label active">Ready</div></div>
+    </div>
+    <div class="progress-bar"><div class="progress-fill" style="width: 100%"></div></div>
+
+    <h2>Setup Complete!</h2>
+    <div class="dock-info">Default: C:\RepoHarbor\default</div>
+
+    <!-- Follow-up Guidance Cards -->
+    <div class="guidance-card">
+      <h3>Next Steps</h3>
+      <div class="item">
+        <div class="icon icon-blue">1</div>
+        <div class="text">
+          <a href="#">View Quick Start Guide</a> — Learn the basics: docks, repositories, and sync items.
+        </div>
+      </div>
+      <div class="item">
+        <div class="icon icon-blue">2</div>
+        <div class="text">
+          <a href="#">How to add repositories</a> — Paste a Git URL from GitHub, GitLab, or other platforms.
+        </div>
+      </div>
+      <div class="item">
+        <div class="icon icon-orange">3</div>
+        <div class="text">
+          <a href="#">Configure authentication</a> — Add tokens for private repository access.
+        </div>
+      </div>
+    </div>
+
+    <!-- Installation Path Display -->
+    <div class="guidance-card">
+      <h3>Installation Details</h3>
+      <div class="path-display">
+        <span class="label">App Path:</span>
+        <span class="value">C:\Users\me\AppData\Local\Programs\RepoHarbor\</span>
+      </div>
+      <div class="path-display">
+        <span class="label">Data Path:</span>
+        <span class="value">C:\RepoHarbor\</span>
+      </div>
+      <div class="path-display">
+        <span class="label">Web UI:</span>
+        <span class="value">http://localhost:8427</span>
+      </div>
+    </div>
+
+    <div class="note">
+      Tip: RepoHarbor runs in the system tray. Click the tray icon to pause, resume, or quit.
+    </div>
+
+    <div class="actions">
+      <button class="btn btn-outlined">Back</button>
+      <button class="btn btn-primary">Get Started!</button>
+    </div>
+  </div>
+</div>
+</body>
+</html>

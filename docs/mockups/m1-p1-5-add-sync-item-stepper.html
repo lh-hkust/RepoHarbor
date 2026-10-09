@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>M1-P1-5: AddSyncItemModal Stepper</title>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Roboto', sans-serif; background: #f5f5f5; display: flex; justify-content: center; padding: 40px 16px; }
+  .dialog-overlay { position: relative; background: transparent; display: flex; align-items: flex-start; justify-content: center; }
+  .dialog { background: #fff; border-radius: 8px; width: 100%; max-width: 640px; box-shadow: 0 11px 15px -7px rgba(0,0,0,0.2), 0 24px 38px 3px rgba(0,0,0,0.14); display: flex; flex-direction: column; max-height: 90vh; }
+  .dialog-title { padding: 20px 24px 8px; font-size: 1.25rem; font-weight: 500; color: #1a1a1a; }
+
+  /* Stepper */
+  .stepper { display: flex; align-items: center; padding: 0 24px 16px; border-bottom: 1px solid #e0e0e0; }
+  .step { display: flex; align-items: center; flex: 1; }
+  .step:last-child { flex: 0; }
+  .step-circle { width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 0.8125rem; font-weight: 500; flex-shrink: 0; border: 2px solid; }
+  .step-circle.completed { background: #5e6ad2; color: #fff; border-color: #5e6ad2; }
+  .step-circle.active { background: #fff; color: #5e6ad2; border-color: #5e6ad2; }
+  .step-circle.pending { background: #fff; color: #bbb; border-color: #ddd; }
+  .step-label { margin-left: 8px; font-size: 0.8125rem; font-weight: 500; white-space: nowrap; }
+  .step-label.completed { color: #5e6ad2; }
+  .step-label.active { color: #1a1a1a; }
+  .step-label.pending { color: #999; }
+  .step-connector { flex: 1; height: 2px; background: #e0e0e0; margin: 0 8px; }
+  .step-connector.completed { background: #5e6ad2; }
+
+  .dialog-content { padding: 24px; flex: 1; overflow-y: auto; }
+  .dialog-actions { padding: 16px 24px; display: flex; justify-content: space-between; gap: 8px; border-top: 1px solid #e0e0e0; }
+
+  /* Form fields */
+  .form-field { margin-bottom: 16px; }
+  .form-label { font-size: 0.8125rem; font-weight: 500; color: #333; margin-bottom: 6px; display: block; }
+  .form-help { font-size: 0.75rem; color: #888; margin-top: 4px; }
+  .form-input { width: 100%; padding: 8px 12px; border: 1px solid #ccc; border-radius: 4px; font-size: 0.875rem; font-family: inherit; outline: none; transition: border-color 0.2s; }
+  .form-input:focus { border-color: #5e6ad2; border-width: 2px; padding: 7px 11px; }
+  .form-select { width: 100%; padding: 8px 12px; border: 1px solid #ccc; border-radius: 4px; font-size: 0.875rem; font-family: inherit; background: #fff; cursor: pointer; }
+  .form-row { display: flex; gap: 16px; }
+  .form-row > * { flex: 1; }
+
+  /* Type selector */
+  .type-selector { display: flex; gap: 8px; }
+  .type-card { flex: 1; padding: 16px; border: 2px solid #e0e0e0; border-radius: 8px; cursor: pointer; transition: all 0.2s; text-align: center; }
+  .type-card:hover { border-color: #5e6ad2; background: rgba(94,106,210,0.04); }
+  .type-card.selected { border-color: #5e6ad2; background: rgba(94,106,210,0.08); }
+  .type-card-icon { font-size: 32px; margin-bottom: 8px; }
+  .type-card-label { font-size: 0.875rem; font-weight: 500; }
+  .type-card-desc { font-size: 0.75rem; color: #888; margin-top: 4px; }
+
+  /* Checkbox grid */
+  .checkbox-grid { display: flex; gap: 12px; flex-wrap: wrap; }
+  .checkbox-item { display: flex; align-items: center; gap: 6px; font-size: 0.8125rem; }
+  .checkbox-box { width: 18px; height: 18px; border: 2px solid #ccc; border-radius: 3px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+  .checkbox-box.checked { background: #5e6ad2; border-color: #5e6ad2; color: #fff; font-size: 12px; }
+
+  /* Chip */
+  .chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 12px; font-size: 0.75rem; background: #f0f0f0; color: #666; }
+  .chip-delete { cursor: pointer; opacity: 0.6; }
+
+  /* Destination inline section */
+  .dest-section { border: 1px solid #e0e0e0; border-radius: 8px; padding: 16px; margin-top: 8px; background: #fafafa; }
+  .dest-item { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; border-radius: 4px; background: #fff; margin-bottom: 6px; border: 1px solid #eee; }
+  .dest-item-info { display: flex; align-items: center; gap: 8px; }
+  .dest-item-name { font-size: 0.8125rem; font-weight: 500; }
+  .dest-item-mode { font-size: 0.75rem; padding: 2px 6px; border-radius: 8px; background: #e3f2fd; color: #1565c0; }
+  .dest-item-dock { font-size: 0.75rem; color: #888; }
+  .dest-item-actions { display: flex; gap: 4px; }
+  .icon-btn { width: 28px; height: 28px; border: none; background: transparent; cursor: pointer; border-radius: 4px; color: #888; font-size: 16px; display: flex; align-items: center; justify-content: center; }
+  .icon-btn:hover { background: #f0f0f0; }
+
+  /* Buttons */
+  .btn { padding: 6px 16px; border-radius: 4px; font-size: 0.8125rem; font-weight: 500; cursor: pointer; border: none; transition: background 0.2s; }
+  .btn-text { background: transparent; color: #5e6ad2; }
+  .btn-text:hover { background: rgba(94,106,210,0.08); }
+  .btn-outlined { background: transparent; border: 1px solid #ccc; color: #666; }
+  .btn-outlined:hover { background: #f5f5f5; }
+  .btn-contained { background: #5e6ad2; color: #fff; }
+  .btn-contained:hover { background: #4f5bc4; }
+  .btn-contained:disabled { background: #c5cae9; cursor: not-allowed; }
+
+  /* Scenario tabs */
+  .scenario-tabs { display: flex; gap: 4px; margin-bottom: 24px; flex-wrap: wrap; }
+  .scenario-tab { padding: 6px 14px; border-radius: 20px; font-size: 0.75rem; font-weight: 500; cursor: pointer; border: 1px solid #ddd; background: #fff; color: #666; }
+  .scenario-tab.active { background: #5e6ad2; color: #fff; border-color: #5e6ad2; }
+
+  .mockup-container { width: 100%; max-width: 680px; }
+</style>
+</head>
+<body>
+<div class="mockup-container">
+  <div class="scenario-tabs">
+    <div class="scenario-tab active" onclick="showStep(1)">Step 1: Basic Info</div>
+    <div class="scenario-tab" onclick="showStep(2)">Step 2: Filter Config</div>
+    <div class="scenario-tab" onclick="showStep(3)">Step 3: Advanced</div>
+    <div class="scenario-tab" onclick="showStep(4)">Step 4: Destinations</div>
+  </div>
+
+  <!-- Step 1: Basic Info -->
+  <div id="step-1" class="dialog-overlay">
+    <div class="dialog">
+      <div class="dialog-title">Add Sync Item</div>
+      <div class="stepper">
+        <div class="step">
+          <div class="step-circle active">1</div>
+          <span class="step-label active">Basic Info</span>
+          <div class="step-connector"></div>
+        </div>
+        <div class="step">
+          <div class="step-circle pending">2</div>
+          <span class="step-label pending">Filter Config</span>
+          <div class="step-connector"></div>
+        </div>
+        <div class="step">
+          <div class="step-circle pending">3</div>
+          <span class="step-label pending">Advanced</span>
+          <div class="step-connector"></div>
+        </div>
+        <div class="step">
+          <div class="step-circle pending">4</div>
+          <span class="step-label pending">Destinations</span>
+        </div>
+      </div>
+      <div class="dialog-content">
+        <div class="form-field">
+          <label class="form-label">Repository</label>
+          <input class="form-input" value="octocat/hello-world" readonly style="background: #f5f5f5;">
+        </div>
+        <div class="form-field">
+          <label class="form-label">Dock</label>
+          <select class="form-select">
+            <option>Default Dock</option>
+            <option>Mirror Dock</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label class="form-label">Type</label>
+          <div class="type-selector">
+            <div class="type-card selected">
+              <div class="type-card-icon">&#128230;</div>
+              <div class="type-card-label">Source</div>
+              <div class="type-card-desc">Sync branches/tags</div>
+            </div>
+            <div class="type-card" onclick="alert('Would switch to Release type')">
+              <div class="type-card-icon">&#128230;</div>
+              <div class="type-card-label">Release</div>
+              <div class="type-card-desc">Sync release assets</div>
+            </div>
+          </div>
+        </div>
+        <div class="form-field">
+          <label class="form-label">Branch</label>
+          <input class="form-input" value="main" placeholder="main">
+          <div class="form-help">Select the branch to sync. Default branch is shown if available.</div>
+        </div>
+        <div class="form-field">
+          <label class="form-label">Subdirectory (optional)</label>
+          <input class="form-input" placeholder="src/">
+          <div class="form-help">Sync only files within this subdirectory.</div>
+        </div>
+      </div>
+      <div class="dialog-actions">
+        <button class="btn btn-text">Cancel</button>
+        <div style="display: flex; gap: 8px;">
+          <button class="btn btn-outlined" disabled>&#8592; Back</button>
+          <button class="btn btn-contained">Next &#8594;</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Step 2: Filter Config (Release type) -->
+  <div id="step-2" class="dialog-overlay" style="display: none;">
+    <div class="dialog">
+      <div class="dialog-title">Add Sync Item — Release</div>
+      <div class="stepper">
+        <div class="step">
+          <div class="step-circle completed">&#10003;</div>
+          <span class="step-label completed">Basic Info</span>
+          <div class="step-connector completed"></div>
+        </div>
+        <div class="step">
+          <div class="step-circle active">2</div>
+          <span class="step-label active">Filter Config</span>
+          <div class="step-connector"></div>
+        </div>
+        <div class="step">
+          <div class="step-circle pending">3</div>
+          <span class="step-label pending">Advanced</span>
+          <div class="step-connector"></div>
+        </div>
+        <div class="step">
+          <div class="step-circle pending">4</div>
+          <span class="step-label pending">Destinations</span>
+        </div>
+      </div>
+      <div class="dialog-content">
+        <div class="form-field">
+          <label class="form-label">Keep Versions</label>
+          <input class="form-input" type="number" value="3" min="0">
+          <div class="form-help">Number of recent release versions to keep.</div>
+        </div>
+        <div class="form-field">
+          <label class="form-label">Operating Systems</label>
+          <div class="checkbox-grid">
+            <div class="checkbox-item"><div class="checkbox-box checked">&#10003;</div> Windows</div>
+            <div class="checkbox-item"><div class="checkbox-box checked">&#10003;</div> Linux</div>
+            <div class="checkbox-item"><div class="checkbox-box"></div> macOS</div>
+          </div>
+        </div>
+        <div class="form-field">
+          <label class="form-label">Architectures</label>
+          <div class="checkbox-grid">
+            <div class="checkbox-item"><div class="checkbox-box checked">&#10003;</div> x64 / AMD64</div>
+            <div class="checkbox-item"><div class="checkbox-box"></div> ARM64</div>
+            <div class="checkbox-item"><div class="checkbox-box"></div> x86</div>
+          </div>
+        </div>
+        <div class="form-field">
+          <label class="form-label">Formats</label>
+          <input class="form-input" placeholder="exe, msi, dmg, zip" value="exe, msi">
+        </div>
+        <div class="form-row">
+          <div class="form-field">
+            <label class="form-label">Include Patterns</label>
+            <input class="form-input" placeholder=".*windows.*">
+          </div>
+          <div class="form-field">
+            <label class="form-label">Exclude Patterns</label>
+            <input class="form-input" placeholder=".*-debug.*">
+          </div>
+        </div>
+        <div class="form-field">
+          <div class="checkbox-item"><div class="checkbox-box checked" style="width:18px;height:18px;">&#10003;</div> <span style="font-size: 0.8125rem;">Checksum Protection</span></div>
+          <div class="form-help" style="margin-left: 24px;">Verify file checksums before syncing.</div>
+        </div>
+      </div>
+      <div class="dialog-actions">
+        <button class="btn btn-text">Cancel</button>
+        <div style="display: flex; gap: 8px;">
+          <button class="btn btn-outlined">&#8592; Back</button>
+          <button class="btn btn-contained">Next &#8594;</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Step 3: Advanced Settings -->
+  <div id="step-3" class="dialog-overlay" style="display: none;">
+    <div class="dialog">
+      <div class="dialog-title">Add Sync Item</div>
+      <div class="stepper">
+        <div class="step">
+          <div class="step-circle completed">&#10003;</div>
+          <span class="step-label completed">Basic Info</span>
+          <div class="step-connector completed"></div>
+        </div>
+        <div class="step">
+          <div class="step-circle completed">&#10003;</div>
+          <span class="step-label completed">Filter Config</span>
+          <div class="step-connector completed"></div>
+        </div>
+        <div class="step">
+          <div class="step-circle active">3</div>
+          <span class="step-label active">Advanced</span>
+          <div class="step-connector"></div>
+        </div>
+        <div class="step">
+          <div class="step-circle pending">4</div>
+          <span class="step-label pending">Destinations</span>
+        </div>
+      </div>
+      <div class="dialog-content">
+        <div class="form-field">
+          <label class="form-label">Sync Frequency</label>
+          <select class="form-select">
+            <option>Every hour</option>
+            <option>Every 6 hours</option>
+            <option>Daily</option>
+            <option>Weekly</option>
+            <option>Custom...</option>
+          </select>
+          <div class="form-help">How often to check for and sync updates.</div>
+        </div>
+        <div class="form-field">
+          <label class="form-label">Priority</label>
+          <select class="form-select">
+            <option>Normal</option>
+            <option>High</option>
+            <option>Medium</option>
+            <option>Low</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <div class="form-field">
+            <label class="form-label">Proxy</label>
+            <input class="form-input" placeholder="http://127.0.0.1:7890">
+          </div>
+          <div class="form-field">
+            <label class="form-label">Sync Timeout (min)</label>
+            <input class="form-input" type="number" placeholder="10" min="1">
+          </div>
+        </div>
+        <div class="form-field">
+          <label class="form-label">Local Path Override</label>
+          <div style="display: flex; gap: 8px;">
+            <input class="form-input" placeholder="Custom local path" style="flex: 1;">
+            <button class="btn btn-outlined" style="white-space: nowrap;">&#128193;</button>
+          </div>
+        </div>
+        <div class="form-field">
+          <div class="checkbox-item"><div class="checkbox-box"></div> <span style="font-size: 0.8125rem;">Mirror Mode</span></div>
+          <div class="form-help" style="margin-left: 24px;">Mirror the full repository including all refs.</div>
+        </div>
+        <div class="form-field">
+          <label class="form-label">Exclude Patterns</label>
+          <div style="display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 4px;">
+            <span class="chip">*.log <span class="chip-delete">&#10005;</span></span>
+            <span class="chip">node_modules/ <span class="chip-delete">&#10005;</span></span>
+          </div>
+          <input class="form-input" placeholder="Add pattern and press Enter">
+        </div>
+      </div>
+      <div class="dialog-actions">
+        <button class="btn btn-text">Cancel</button>
+        <div style="display: flex; gap: 8px;">
+          <button class="btn btn-outlined">&#8592; Back</button>
+          <button class="btn btn-contained">Next &#8594;</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Step 4: Destinations -->
+  <div id="step-4" class="dialog-overlay" style="display: none;">
+    <div class="dialog">
+      <div class="dialog-title">Add Sync Item</div>
+      <div class="stepper">
+        <div class="step">
+          <div class="step-circle completed">&#10003;</div>
+          <span class="step-label completed">Basic Info</span>
+          <div class="step-connector completed"></div>
+        </div>
+        <div class="step">
+          <div class="step-circle completed">&#10003;</div>
+          <span class="step-label completed">Filter Config</span>
+          <div class="step-connector completed"></div>
+        </div>
+        <div class="step">
+          <div class="step-circle completed">&#10003;</div>
+          <span class="step-label completed">Advanced</span>
+          <div class="step-connector completed"></div>
+        </div>
+        <div class="step">
+          <div class="step-circle active">4</div>
+          <span class="step-label active">Destinations</span>
+        </div>
+      </div>
+      <div class="dialog-content">
+        <div style="font-size: 0.8125rem; color: #888; margin-bottom: 12px;">
+          Destinations are optional. They define additional output locations for synced files (e.g. symlinks or copies to other docks).
+        </div>
+        <div class="dest-section">
+          <div class="dest-item">
+            <div class="dest-item-info">
+              <span class="dest-item-name">production-link</span>
+              <span class="dest-item-mode">symlink</span>
+              <span class="dest-item-dock">Default Dock</span>
+            </div>
+            <div class="dest-item-actions">
+              <button class="icon-btn">&#9998;</button>
+              <button class="icon-btn">&#128465;</button>
+            </div>
+          </div>
+          <div class="dest-item">
+            <div class="dest-item-info">
+              <span class="dest-item-name">backup-copy</span>
+              <span class="dest-item-mode">copy</span>
+              <span class="dest-item-dock">Mirror Dock</span>
+            </div>
+            <div class="dest-item-actions">
+              <button class="icon-btn">&#9998;</button>
+              <button class="icon-btn">&#128465;</button>
+            </div>
+          </div>
+          <button class="btn btn-outlined" style="margin-top: 8px;">+ Add Destination</button>
+        </div>
+        <div style="margin-top: 16px; padding: 12px; background: #e3f2fd; border-radius: 6px; font-size: 0.75rem; color: #1565c0;">
+          &#9432; The sync item will be created after you click "Create". You can also add destinations later from the edit dialog.
+        </div>
+      </div>
+      <div class="dialog-actions">
+        <button class="btn btn-text">Cancel</button>
+        <div style="display: flex; gap: 8px;">
+          <button class="btn btn-outlined">&#8592; Back</button>
+          <button class="btn btn-contained">Create</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+function showStep(n) {
+  document.querySelectorAll('[id^="step-"]').forEach(el => el.style.display = 'none');
+  document.getElementById('step-' + n).style.display = 'flex';
+  document.querySelectorAll('.scenario-tab').forEach(t => t.classList.remove('active'));
+  event.target.classList.add('active');
+}
+</script>
+</body>
+</html>

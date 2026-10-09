@@ -8,6 +8,7 @@ import { api } from '../api';
 import { useConfig } from '../context/ConfigContext';
 import type { RepositoryListItem, DeletePreview } from '../domain';
 import { formatSize } from '../utils/format';
+import { RepoLabel } from './RepoLabel';
 
 interface RepoDeleteModalProps {
   repo: RepositoryListItem;
@@ -54,9 +55,14 @@ export function RepoDeleteModal({ repo, onClose, onDeleted }: RepoDeleteModalPro
     <Dialog open={true} onClose={() => { if (!confirming) onClose(); }} maxWidth="sm" fullWidth>
       <DialogTitle>{t('deleteRepository')}</DialogTitle>
       <DialogContent>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-          {repo.owner}/{repo.repo}
-        </Typography>
+        <Box sx={{ mb: 1 }}>
+          <RepoLabel
+            owner={repo.owner}
+            repo={repo.repo}
+            platform={repo.platform}
+            url={repo.url}
+          />
+        </Box>
         {loading ? (
           <Box sx={{ display: 'flex', justifyContent: 'center', py: 2 }}>
             <CircularProgress size={24} />

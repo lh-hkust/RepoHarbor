@@ -161,6 +161,7 @@ function OverviewTab({
   stats, overview, overviewError, onRetryOverview, diskUsage, t, theme,
   onDockClick, onRepoClick, platformData, platformError, onRetryPlatform,
   topRepos, topReposError, onRetryTopRepos, selectedPlatform, setSelectedPlatform,
+  lastCacheCleanup, cacheTtlDays,
 }: {
   stats: StorageStats | null;
   overview: StorageOverview | null;
@@ -179,6 +180,8 @@ function OverviewTab({
   onRetryTopRepos: () => void;
   selectedPlatform: string | null;
   setSelectedPlatform: (platform: string | null) => void;
+  lastCacheCleanup: string | null;
+  cacheTtlDays: number | null;
 }) {
   const [showAllRepos, setShowAllRepos] = useState(false);
   const [showAllDocks, setShowAllDocks] = useState(false);
@@ -400,6 +403,17 @@ function OverviewTab({
               {overview?.cache_dir_path && (
                 <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 1 }}><InsertDriveFileOutlined sx={{ fontSize: 'small' }} /> {overview.cache_dir_path}</Typography>
               )}
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
+                <Box component="span" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                  {t('lastCacheCleanup')}
+                  <MuiTooltip title={cacheTtlDays ? `${t('settingsHelpCacheTtlDays')} (${cacheTtlDays}d)` : t('settingsHelpCacheTtlDays')}>
+                    <InfoOutlinedIcon sx={{ fontSize: 12, color: 'text.disabled' }} />
+                  </MuiTooltip>
+                </Box>
+                <Typography component="span" variant="caption">
+                  {lastCacheCleanup ? new Date(lastCacheCleanup).toLocaleString() : t('neverCleaned')}
+                </Typography>
+              </Typography>
               <Box sx={{ display: 'flex', gap: 2 }}>
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
                   <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
@@ -1169,6 +1183,7 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
   const [platformError, setPlatformError] = useState<string | null>(null);
   const [topReposError, setTopReposError] = useState<string | null>(null);
   const [consecutiveFailures, setConsecutiveFailures] = useState(0);
+  const [cacheSettings, setCacheSettings] = useState<{ lastCacheCleanup: string | null; cacheTtlDays: number | null }>({ lastCacheCleanup: null, cacheTtlDays: null });
   const autoRefreshRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const fetchOverviewData = useCallback(async (silent = false): Promise<boolean> => {
@@ -1245,6 +1260,12 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
     fetchTrend();
     fetchPlatform();
     fetchTopRepos();
+    api.getSettings().then(s => {
+      setCacheSettings({
+        lastCacheCleanup: s.last_cache_cleanup ?? null,
+        cacheTtlDays: s.cache_ttl_days ?? null,
+      });
+    }).catch(e => { logger.warn('storage stats: settings fetch failed:', e); });
   }, [fetchOverviewData, fetchTrend, fetchPlatform, fetchTopRepos]);
 
   useEffect(() => {
@@ -1466,6 +1487,8 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
             onRetryTopRepos={fetchTopRepos}
             selectedPlatform={selectedPlatform}
             setSelectedPlatform={setSelectedPlatform}
+            lastCacheCleanup={cacheSettings.lastCacheCleanup}
+            cacheTtlDays={cacheSettings.cacheTtlDays}
           />
         )
       )}

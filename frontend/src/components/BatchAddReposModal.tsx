@@ -23,6 +23,7 @@ import { api, ApiRequestError } from '../api';
 import { useConfig } from '../context/ConfigContext';
 import { useNotifications } from '../context/NotificationContext';
 import { logger } from '../utils/logger';
+import { isValidGitUrl } from '../utils/urlValidation';
 
 interface PreviewRow {
   url: string;
@@ -63,15 +64,6 @@ export function BatchAddReposModal({ open, onClose, dockId, onAdded }: BatchAddR
       }
     };
   }, []);
-
-  const isValidGitUrl = (url: string): boolean => {
-    try {
-      const parsed = new URL(url);
-      return parsed.protocol === 'https:' || parsed.protocol === 'http:';
-    } catch {
-      return false;
-    }
-  };
 
   const normalizeUrl = (url: string): string => {
     return url.trim().replace(/\/+$/, '').toLowerCase();

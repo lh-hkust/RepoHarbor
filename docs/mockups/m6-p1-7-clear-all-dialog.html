@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>M6-P1-7: Clear All Confirmation Dialog</title>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Roboto', sans-serif; background: rgba(0,0,0,0.5); display: flex; justify-content: center; align-items: center; min-height: 100vh; color: #1a1a1a; }
+  
+  .backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.5); }
+  .dialog { position: relative; background: #fff; border-radius: 8px; box-shadow: 0 10px 60px rgba(0,0,0,0.3); max-width: 420px; width: 90%; max-height: 90vh; overflow-y: auto; }
+  
+  .dialog-title { font-size: 18px; font-weight: 500; padding: 20px 24px 8px; }
+  .dialog-content { padding: 0 24px 8px; }
+  .dialog-actions { padding: 8px 24px 20px; display: flex; gap: 8px; justify-content: flex-end; }
+  
+  .btn { padding: 8px 16px; font-size: 13px; font-weight: 500; border: none; border-radius: 4px; cursor: pointer; font-family: inherit; transition: background 0.2s; }
+  .btn-text { background: transparent; color: #5e6ad2; }
+  .btn-text:hover { background: rgba(94,106,210,0.08); }
+  .btn-outlined { background: transparent; border: 1px solid #5e6ad2; color: #5e6ad2; }
+  .btn-outlined:hover { background: rgba(94,106,210,0.08); }
+  .btn-contained { background: #5e6ad2; color: white; }
+  .btn-contained:hover { background: #4a5ab8; }
+  .btn-danger { background: #d32f2f; color: white; }
+  .btn-danger:hover { background: #b71c1c; }
+  
+  /* Unread warning */
+  .warning-box { 
+    display: flex; 
+    gap: 12px; 
+    align-items: flex-start; 
+    background: #fff3e0; 
+    border: 1px solid #ffb74d; 
+    border-radius: 6px; 
+    padding: 12px 16px; 
+    margin-bottom: 16px; 
+  }
+  .warning-icon { 
+    width: 24px; 
+    height: 24px; 
+    border-radius: 50%; 
+    background: #ff9800; 
+    color: white; 
+    display: flex; 
+    align-items: center; 
+    justify-content: center; 
+    font-size: 14px; 
+    font-weight: 700; 
+    flex-shrink: 0; 
+  }
+  .warning-text { font-size: 13px; color: #e65100; line-height: 1.5; }
+  .warning-text strong { font-weight: 700; }
+  
+  .dialog-text { font-size: 14px; color: #666; line-height: 1.5; margin-bottom: 12px; }
+  
+  .scenario-label { font-size: 11px; color: #5e6ad2; font-weight: 700; text-transform: uppercase; margin-bottom: 16px; padding: 16px 24px 0; }
+  
+  .divider { height: 1px; background: #e0e0e0; margin: 16px 0; }
+  
+  /* Option rows */
+  .option-row { display: flex; align-items: flex-start; gap: 8px; padding: 8px 0; }
+  .option-radio { margin-top: 2px; }
+  .option-label { font-size: 14px; color: #333; }
+  .option-desc { font-size: 12px; color: #888; margin-top: 2px; }
+</style>
+</head>
+<body>
+<div class="backdrop"></div>
+
+<!-- Scenario A: Has unread notifications -->
+<div class="dialog">
+  <div class="scenario-label">Scenario A — Unread notifications exist (3 unread)</div>
+  <div class="dialog-title">Clear all notifications?</div>
+  <div class="dialog-content">
+    <div class="warning-box">
+      <div class="warning-icon">!</div>
+      <div class="warning-text">
+        <strong>3 unread notifications</strong> will be permanently deleted. Unread items may contain important information you haven't reviewed yet.
+      </div>
+    </div>
+    <div class="dialog-text">Choose how to proceed:</div>
+    
+    <div class="option-row">
+      <input type="radio" name="clear-option" id="opt-read" class="option-radio" checked>
+      <div>
+        <label for="opt-read" class="option-label">Clear read only</label>
+        <div class="option-desc">Deletes 7 read notifications. 3 unread items will remain.</div>
+      </div>
+    </div>
+    
+    <div class="option-row">
+      <input type="radio" name="clear-option" id="opt-all" class="option-radio">
+      <div>
+        <label for="opt-all" class="option-label">Clear all (10 items)</label>
+        <div class="option-desc">Permanently deletes all 10 notifications including 3 unread.</div>
+      </div>
+    </div>
+  </div>
+  <div class="dialog-actions">
+    <button class="btn btn-text">Cancel</button>
+    <button class="btn btn-outlined">Clear read only (7)</button>
+    <button class="btn btn-danger">Clear all (10)</button>
+  </div>
+</div>
+
+<div style="width: 100%; height: 40px;"></div>
+
+<!-- Scenario B: No unread notifications -->
+<div class="dialog">
+  <div class="scenario-label">Scenario B — All notifications are read (0 unread)</div>
+  <div class="dialog-title">Clear all notifications?</div>
+  <div class="dialog-content">
+    <div class="dialog-text">
+      This will permanently delete all 10 read notifications. This action cannot be undone.
+    </div>
+  </div>
+  <div class="dialog-actions">
+    <button class="btn btn-text">Cancel</button>
+    <button class="btn btn-danger">Clear all (10)</button>
+  </div>
+</div>
+
+</body>
+</html>

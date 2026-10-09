@@ -3,7 +3,7 @@ import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { DndContext, DragOverlay, PointerSensor, useSensor, useSensors, pointerWithin } from '@dnd-kit/core';
 import type { DragStartEvent, DragEndEvent } from '@dnd-kit/core';
 import { snapCenterToCursor } from '@dnd-kit/modifiers';
-import { Box, Dialog, DialogTitle, DialogContent, DialogActions, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Typography, IconButton, Snackbar, Alert, Button, useMediaQuery, useTheme, Chip, RadioGroup, Radio, FormControlLabel } from '@mui/material';
+import { Box, Dialog, DialogTitle, DialogContent, DialogActions, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Typography, IconButton, Snackbar, Alert, Button, useMediaQuery, useTheme, Chip, RadioGroup, Radio, FormControlLabel, Checkbox, FormControl } from '@mui/material';
 import { Close } from '@mui/icons-material';
 import { useConfig } from './context/ConfigContext';
 import { NotificationProvider } from './context/NotificationContext';
@@ -97,8 +97,15 @@ function AppInner() {
   const [showWizard, setShowWizard] = useState(false);
   const [showShortcutsHelp, setShowShortcutsHelp] = useState(false);
   const [activeDragItem, setActiveDragItem] = useState<ActiveDragData>(null);
-  const [conflictMoveData, setConflictMoveData] = useState<{ itemId: string; dockId: string; dockName: string } | null>(null);
-  const [conflictMoveMode, setConflictMoveMode] = useState<'item-only' | 'with-files' | 'skip' | 'overwrite'>('item-only');
+  const [conflictMoveData, setConflictMoveData] = useState<{
+    items: Array<{ itemId: string; dockId: string; dockName: string }>;
+    sourceDockName?: string;
+    sourceDockPath?: string;
+    targetDockPath?: string;
+    conflictFiles?: string[];
+  } | null>(null);
+  const [conflictMoveMode, setConflictMoveMode] = useState<'skip' | 'config-only' | 'overwrite'>('skip');
+  const [conflictApplyAll, setConflictApplyAll] = useState(false);
   const toastId = useRef(0);
   const isLargeScreen = useMediaQuery(theme.breakpoints.up('lg'));
 
@@ -137,10 +144,18 @@ function AppInner() {
       } catch (err) {
         if (err instanceof ApiRequestError && err.errorCategory === 'conflict') {
           const allItems = await api.listSyncItems({ repo_id: repoId }).catch(() => []);
-          const conflictItem = allItems.find(item => item.dock_id !== dockId);
-          if (conflictItem) {
-            setConflictMoveData({ itemId: conflictItem.id, dockId, dockName });
-            setConflictMoveMode('item-only');
+          const conflictItems = allItems.filter(item => item.dock_id !== dockId);
+          if (conflictItems.length > 0) {
+            const targetDock = docks.find(d => d.id === dockId);
+            const sourceDock = docks.find(d => d.id === conflictItems[0].dock_id);
+            setConflictMoveData({
+              items: conflictItems.map(item => ({ itemId: item.id, dockId, dockName })),
+              sourceDockName: sourceDock?.name,
+              sourceDockPath: sourceDock?.root_path,
+              targetDockPath: targetDock?.root_path,
+            });
+            setConflictMoveMode('skip');
+            setConflictApplyAll(false);
             return;
           }
         }
@@ -154,25 +169,53 @@ function AppInner() {
 
   const handleConfirmConflictMove = useCallback(async () => {
     if (!conflictMoveData) return;
+    const itemsToProcess = conflictApplyAll
+      ? conflictMoveData.items
+      : [conflictMoveData.items[0]];
+
     if (conflictMoveMode === 'skip') {
-      setConflictMoveData(null);
+      if (conflictApplyAll || conflictMoveData.items.length <= 1) {
+        setConflictMoveData(null);
+      } else {
+        setConflictMoveData({
+          ...conflictMoveData,
+          items: conflictMoveData.items.slice(1),
+        });
+      }
       return;
     }
+
+    const moveFiles = conflictMoveMode === 'overwrite';
+
     try {
-      const moveFiles = conflictMoveMode === 'with-files' || conflictMoveMode === 'overwrite';
-      await api.moveSyncItem(conflictMoveData.itemId, conflictMoveData.dockId, moveFiles);
+      await Promise.allSettled(
+        itemsToProcess.map(item => api.moveSyncItem(item.itemId, item.dockId, moveFiles)),
+      );
       await refresh();
       window.dispatchEvent(new CustomEvent('repoharbor-toast', {
-        detail: { message: t('movedItemsToast').replace('{count}', '1').replace('{dockName}', conflictMoveData.dockName), type: 'success' },
+        detail: {
+          message: t('movedItemsToast')
+            .replace('{count}', String(itemsToProcess.length))
+            .replace('{dockName}', conflictMoveData.items[0].dockName),
+          type: 'success',
+        },
       }));
     } catch (err) {
-      logger.error('dnd: failed to move sync item after conflict:', err);
+      logger.error('dnd: failed to move sync items after conflict:', err);
       window.dispatchEvent(new CustomEvent('repoharbor-toast', {
         detail: { message: t('moveFailedToast'), type: 'error' },
       }));
     }
-    setConflictMoveData(null);
-  }, [conflictMoveData, conflictMoveMode, refresh, t]);
+
+    if (conflictApplyAll || conflictMoveData.items.length <= 1) {
+      setConflictMoveData(null);
+    } else {
+      setConflictMoveData({
+        ...conflictMoveData,
+        items: conflictMoveData.items.slice(1),
+      });
+    }
+  }, [conflictMoveData, conflictMoveMode, conflictApplyAll, refresh, t]);
 
   useEffect(() => {
     const toggleHelp = () => setShowShortcutsHelp(prev => !prev);
@@ -215,11 +258,6 @@ function AppInner() {
     <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
       <Box sx={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden' }}>
         <ConnectionBanner state={connectionState} onRetry={() => window.location.reload()} />
-        <Box sx={{
-          height: connectionState === 'connected' ? 0 : 48,
-          transition: 'height 0.3s ease',
-          flexShrink: 0,
-        }} />
         <Box sx={{ display: 'flex', flex: 1, overflow: 'hidden', minHeight: 0 }}>
         <Sidebar hideDockList={useDockBar} />
         <Box component="main" sx={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minHeight: 0 }}>
@@ -261,7 +299,7 @@ function AppInner() {
           )}
           {activeDragItem?.type === 'dock' && (
             <Box sx={{ p: 1.5, borderRadius: 1, bgcolor: 'background.paper', boxShadow: 3, display: 'flex', alignItems: 'center', gap: 1, maxWidth: 300 }}>
-              <DockIcon name={activeDragItem.dockName ?? ''} size={32} />
+              <DockIcon name={activeDragItem.dockName ?? ''} size={32} allNames={docks.map(d => d.name)} />
               <Box sx={{ display: 'flex', flexDirection: 'column' }}>
                 <Typography variant="body2" sx={{ fontWeight: 500 }}>{activeDragItem.dockName}</Typography>
                 {activeDragItem.dockSize !== undefined && (
@@ -299,39 +337,87 @@ function AppInner() {
         <Dialog
           open={Boolean(conflictMoveData)}
           onClose={() => setConflictMoveData(null)}
-          maxWidth="xs"
+          maxWidth="sm"
           fullWidth
         >
           <DialogTitle>{t('pathConflictMoveTitle')}</DialogTitle>
           <DialogContent>
-            <Typography variant="body2" sx={{ mb: 2 }}>
+            <Alert severity="warning" sx={{ mb: 2 }}>
               {t('pathConflictMoveMessage')}
-            </Typography>
-            <RadioGroup
-              value={conflictMoveMode}
-              onChange={(e) => setConflictMoveMode(e.target.value as 'item-only' | 'with-files' | 'skip' | 'overwrite')}
-            >
+            </Alert>
+            {conflictMoveData?.conflictFiles && conflictMoveData.conflictFiles.length > 0 ? (
+              <TableContainer sx={{ mb: 2 }}>
+                <Table size="small">
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>{t('conflictSourceDock')}</TableCell>
+                      <TableCell>{t('conflictTargetDock')}</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {conflictMoveData.conflictFiles.map((file, idx) => (
+                      <TableRow key={idx}>
+                        <TableCell>{file}</TableCell>
+                        <TableCell>{conflictMoveData.targetDockPath ?? ''}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            ) : (
+              <Box sx={{ mb: 2 }}>
+                {conflictMoveData?.sourceDockName && (
+                  <Typography variant="body2" color="text.secondary">
+                    {t('conflictSourceDock')}: {conflictMoveData.sourceDockName}
+                    {conflictMoveData.sourceDockPath ? ` (${conflictMoveData.sourceDockPath})` : ''}
+                  </Typography>
+                )}
+                <Typography variant="body2" color="text.secondary">
+                  {t('conflictTargetDock')}: {conflictMoveData?.items[0]?.dockName ?? ''}
+                  {conflictMoveData?.targetDockPath ? ` (${conflictMoveData.targetDockPath})` : ''}
+                </Typography>
+              </Box>
+            )}
+            <FormControl component="fieldset">
+              <RadioGroup
+                value={conflictMoveMode}
+                onChange={(e) => setConflictMoveMode(e.target.value as 'skip' | 'config-only' | 'overwrite')}
+              >
+                <FormControlLabel
+                  value="skip"
+                  control={<Radio size="small" />}
+                  label={t('conflictSkipFiles')}
+                />
+                <FormControlLabel
+                  value="config-only"
+                  control={<Radio size="small" />}
+                  label={t('conflictMoveConfigOnly')}
+                />
+                <FormControlLabel
+                  value="overwrite"
+                  control={<Radio size="small" />}
+                  label={t('conflictOverwriteFiles')}
+                />
+              </RadioGroup>
+            </FormControl>
+            {conflictMoveMode === 'overwrite' && (
+              <Alert severity="error" sx={{ mt: 1, fontSize: '13px' }}>
+                {t('conflictOverwriteWarning')}
+              </Alert>
+            )}
+            {conflictMoveData && conflictMoveData.items.length > 1 && (
               <FormControlLabel
-                value="item-only"
-                control={<Radio size="small" />}
-                label={t('moveItemOnly')}
+                sx={{ mt: 1, display: 'flex' }}
+                control={
+                  <Checkbox
+                    size="small"
+                    checked={conflictApplyAll}
+                    onChange={(e) => setConflictApplyAll(e.target.checked)}
+                  />
+                }
+                label={t('conflictApplyToAll')}
               />
-              <FormControlLabel
-                value="with-files"
-                control={<Radio size="small" />}
-                label={t('moveWithFilesOption')}
-              />
-              <FormControlLabel
-                value="skip"
-                control={<Radio size="small" />}
-                label={t('skipConflicts')}
-              />
-              <FormControlLabel
-                value="overwrite"
-                control={<Radio size="small" />}
-                label={t('overwriteConflicts')}
-              />
-            </RadioGroup>
+            )}
           </DialogContent>
           <DialogActions>
             <Button onClick={() => setConflictMoveData(null)}>{t('conflictMoveCancel')}</Button>

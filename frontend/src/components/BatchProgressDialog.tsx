@@ -31,6 +31,8 @@ interface BatchProgressDialogProps {
   failed: BatchFailedItem[];
   onRetry: () => void;
   onClose: () => void;
+  onCancel?: () => void;
+  showItemDetails?: boolean;
 }
 
 export function BatchProgressDialog({
@@ -41,6 +43,8 @@ export function BatchProgressDialog({
   failed,
   onRetry,
   onClose,
+  onCancel,
+  showItemDetails = false,
 }: BatchProgressDialogProps) {
   const { t } = useConfig();
 
@@ -54,7 +58,11 @@ export function BatchProgressDialog({
       <DialogContent>
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mt: 1 }}>
           <Box>
-            <LinearProgress variant="determinate" value={progress} />
+            <LinearProgress
+              variant="determinate"
+              value={progress}
+              sx={allDone && !hasFailures ? { '& .MuiLinearProgress-bar': { bgcolor: 'success.main' } } : undefined}
+            />
             <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
               {completed}/{total} {t('batchProgressCompleted')}
             </Typography>
@@ -66,7 +74,7 @@ export function BatchProgressDialog({
             </Alert>
           )}
 
-          {hasFailures && (
+          {hasFailures && showItemDetails && (
             <List dense sx={{ maxHeight: 200, overflow: 'auto', border: 1, borderColor: 'divider', borderRadius: 1 }}>
               {failed.map((item) => (
                 <ListItem key={item.id} alignItems="flex-start">
@@ -92,12 +100,17 @@ export function BatchProgressDialog({
         </Box>
       </DialogContent>
       <DialogActions>
+        {!allDone && onCancel && (
+          <Button variant="outlined" onClick={onCancel}>
+            {t('batchProgressCancel')}
+          </Button>
+        )}
         {hasFailures && (
-          <Button variant="outlined" onClick={onRetry} disabled={!allDone}>
+          <Button variant="contained" onClick={onRetry} disabled={!allDone}>
             {t('batchProgressRetryFailed')}
           </Button>
         )}
-        <Button variant="contained" onClick={onClose} disabled={!allDone}>
+        <Button variant="outlined" onClick={onClose} disabled={!allDone}>
           {t('batchProgressClose')}
         </Button>
       </DialogActions>

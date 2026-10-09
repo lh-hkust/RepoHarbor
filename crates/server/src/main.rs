@@ -248,19 +248,34 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .unwrap_or_else(|| "auto".to_string());
 
     #[cfg(not(feature = "headless"))]
-    let (tray_cmd_tx, mut tray_action_rx) = match tray::spawn_tray_thread(
+    let (tray_cmd_tx, mut tray_action_rx, tray_failed) = match tray::spawn_tray_thread(
         &icon_dir,
         port,
         &initial_lang,
     ) {
-        Ok(result) => result,
+        Ok(result) => (result.0, result.1, false),
         Err(e) => {
             tracing::warn!(error = %e, "server: failed to spawn tray icon, running without tray");
             let (cmd_tx, _) = tokio::sync::mpsc::channel::<TrayCommand>(1);
             let (_, action_rx) = tokio::sync::mpsc::channel::<TrayAction>(1);
-            (cmd_tx, action_rx)
+            (cmd_tx, action_rx, true)
         }
     };
+
+    #[cfg(feature = "headless")]
+    let tray_failed = false;
+
+    #[cfg(not(feature = "headless"))]
+    let open_browser_on_tray_fail = state
+        .settings
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .open_browser_on_tray_fail
+        .unwrap_or(true);
+    #[cfg(feature = "headless")]
+    let open_browser_on_tray_fail = false;
+
+    static BROWSER_OPENED: AtomicBool = AtomicBool::new(false);
 
     #[cfg(feature = "headless")]
     let (tray_cmd_tx, _tray_action_rx) = {
@@ -353,6 +368,26 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                     TrayAction::Quit => {
                         shutdown_clone.store(true, Ordering::SeqCst);
+                    }
+                    TrayAction::ToggleAutostart => {
+                        let mgr = tray_state.autostart_manager.clone();
+                        let is_enabled = mgr.is_enabled().await;
+                        if is_enabled {
+                            if let Err(e) = mgr.disable().await {
+                                tracing::warn!(error = %e, "server: failed to disable autostart from tray");
+                            }
+                        } else {
+                            let exe = match std::env::current_exe() {
+                                Ok(exe) => exe,
+                                Err(e) => {
+                                    tracing::error!(error = %e, "server: failed to get current exe path for autostart");
+                                    continue;
+                                }
+                            };
+                            if let Err(e) = mgr.enable(&exe.to_string_lossy()).await {
+                                tracing::warn!(error = %e, "server: failed to enable autostart from tray");
+                            }
+                        }
                     }
                 }
             }
@@ -507,11 +542,25 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let (listener, bound_port) = match bind_available_port(port) {
             Some(result) => result,
             None => {
+                tracing::error!(requested_port = port, "server: failed to bind to any port");
                 #[cfg(not(feature = "headless"))]
                 {
                     let _ = tray_cmd_tx
                         .send(TrayCommand::UpdateStatus(tray::ServiceStatus::Error))
                         .await;
+                    #[cfg(target_os = "windows")]
+                    {
+                        let lang = repoharbor_server::tray_i18n::resolve_language(&initial_lang);
+                        let body = match lang {
+                            repoharbor_server::tray_i18n::TrayLang::Zh => "无法绑定任何端口，服务器未启动。请检查端口占用情况或修改 listen_port 设置。",
+                            repoharbor_server::tray_i18n::TrayLang::En => "Cannot bind to any port, server not started. Check port usage or change listen_port setting.",
+                        };
+                        let _ = notify_rust::Notification::new()
+                            .summary("RepoHarbor")
+                            .body(body)
+                            .app_id("com.repoharbor.RepoHarbor")
+                            .show();
+                    }
                 }
                 while !shutdown_flag.load(Ordering::SeqCst) {
                     tokio::time::sleep(Duration::from_millis(100)).await;
@@ -523,7 +572,71 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         tracing::info!(port = bound_port, "server: listening");
 
         #[cfg(not(feature = "headless"))]
+        {
+            if bound_port != port {
+                tracing::warn!(
+                    requested_port = port,
+                    actual_port = bound_port,
+                    "server: requested port in use, using fallback port"
+                );
+                #[cfg(target_os = "windows")]
+                {
+                    let lang = repoharbor_server::tray_i18n::resolve_language(&initial_lang);
+                    let body = match lang {
+                        repoharbor_server::tray_i18n::TrayLang::Zh => {
+                            format!("端口 {} 已被占用，正在使用端口 {}", port, bound_port)
+                        }
+                        repoharbor_server::tray_i18n::TrayLang::En => {
+                            format!("Port {} in use, using port {}", port, bound_port)
+                        }
+                    };
+                    let _ = notify_rust::Notification::new()
+                        .summary("RepoHarbor")
+                        .body(&body)
+                        .app_id("com.repoharbor.RepoHarbor")
+                        .show();
+                }
+            }
+        }
+
+        #[cfg(not(feature = "headless"))]
         let _ = tray_cmd_tx.send(TrayCommand::UpdatePort(bound_port)).await;
+
+        #[cfg(not(feature = "headless"))]
+        if tray_failed && open_browser_on_tray_fail && !BROWSER_OPENED.load(Ordering::SeqCst) {
+            tracing::info!("server: tray unavailable, will open browser as fallback");
+            #[cfg(target_os = "windows")]
+            {
+                let lang = repoharbor_server::tray_i18n::resolve_language(&initial_lang);
+                let cancel_body = match lang {
+                    repoharbor_server::tray_i18n::TrayLang::Zh => {
+                        "托盘不可用 — 3 秒后将在浏览器中打开。按 Ctrl+C 取消。"
+                    }
+                    repoharbor_server::tray_i18n::TrayLang::En => {
+                        "Tray unavailable — opening browser in 3s. Press Ctrl+C to cancel."
+                    }
+                };
+                let _ = notify_rust::Notification::new()
+                    .summary("RepoHarbor")
+                    .body(cancel_body)
+                    .app_id("com.repoharbor.RepoHarbor")
+                    .show();
+            }
+            let cancelled = tokio::select! {
+                _ = tokio::time::sleep(Duration::from_secs(3)) => false,
+                _ = async {
+                    while !shutdown_flag.load(Ordering::SeqCst) {
+                        tokio::time::sleep(Duration::from_millis(50)).await;
+                    }
+                } => true,
+            };
+            if !cancelled {
+                let url = format!("http://localhost:{}", bound_port);
+                let _ = webbrowser::open(&url);
+                tracing::info!(url = %url, "server: opened browser due to tray failure");
+            }
+            BROWSER_OPENED.store(true, Ordering::SeqCst);
+        }
 
         #[cfg(not(feature = "headless"))]
         {
@@ -538,9 +651,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let _ = webbrowser::open(&url);
                 #[cfg(target_os = "windows")]
                 {
+                    let lang = repoharbor_server::tray_i18n::resolve_language(&initial_lang);
+                    let body = match lang {
+                        repoharbor_server::tray_i18n::TrayLang::Zh => "RepoHarbor 已启动并最小化到系统托盘。点击任务栏的 ^ 图标找到 RepoHarbor。",
+                        repoharbor_server::tray_i18n::TrayLang::En => "RepoHarbor has started and minimized to the system tray. Click the ^ icon in the taskbar to find RepoHarbor.",
+                    };
                     let _ = notify_rust::Notification::new()
                         .summary("RepoHarbor")
-                        .body("RepoHarbor has started and minimized to the system tray. Click the ^ icon in the taskbar to find RepoHarbor.")
+                        .body(body)
                         .app_id("com.repoharbor.RepoHarbor")
                         .show();
                 }
