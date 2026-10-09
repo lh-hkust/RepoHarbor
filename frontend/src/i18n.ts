@@ -1347,6 +1347,14 @@ wizardClose: 'Close',
     dockDefaultsSectionTitle: 'Default Dock Configuration',
     dockDefaultsSectionDescription: 'These defaults are used when creating new docks.',
     dockDefaultNamingStrategy: 'Default Naming Strategy',
+
+    // Progress perception
+    cloning: 'Cloning',
+    processing: 'Processing',
+    retryIn: 'Retry in {seconds}s',
+    retrying: 'Retrying...',
+    completed: 'Completed',
+    of: 'of',
   },
 
   zh: {
@@ -2695,6 +2703,14 @@ wizardClose: '关闭',
     dockDefaultsSectionTitle: '默认渡口配置',
     dockDefaultsSectionDescription: '创建新渡口时使用这些默认值。',
     dockDefaultNamingStrategy: '默认命名策略',
+
+    // 进度感知
+    cloning: '克隆中',
+    processing: '处理中',
+    retryIn: '{seconds} 秒后重试',
+    retrying: '正在重试...',
+    completed: '已完成',
+    of: '/',
   },
 } as const;
 
