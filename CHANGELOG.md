@@ -7,6 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-10-09
+
+### Added
+
+- Frontend cache settings panel with cache directory configuration and automatic cleanup interval (daily/weekly/monthly)
+- `POST /api/settings/cache/clear` API endpoint with localhost-only middleware for manual cache cleanup
+- Automatic cache cleanup scheduler in `scheduler_loop` based on `cache_cleanup_interval` setting with `last_cache_cleanup` watermark
+- `FileChangesCell` shared component for consistent file change rendering (`+added/~/-deleted`) across RepositoryView and TaskHistoryView
+- `DockIcon` shared component with contrast-aware text color via `theme.palette.getContrastText()` and multi-dock name disambiguation
+- `InteractiveUrl` component with maxWidth, ellipsis truncation, and full URL tooltip
+- `StatusCell` unknown status fallback (RemoveCircleIcon) instead of misleading "cancelled" fallback
+- File changes column in RepositoryView task history drawer
+- `PageContainer` responsive maxWidth wrapper applied to DockCenterView for consistent layout
+- BatchAddReposModal async preview via `api.previewRepoIdentity()` API call replacing local `parseRepoName` function
+- i18n keys: `defaultDockName`, `unitMB`, `parseFailed`, `fileChanges`, `unknown`, `browse`
+
+### Changed
+
+- DockBar now uses shared `DockIcon` component instead of independent `getDockIconText` logic and hardcoded `'#fff'` text color
+- DockCenterView maxWidth changed from `100%` override to responsive breakpoints (`sm: 720, md: 960, lg: 1200, xl: 1600`)
+- RepositoryView file changes column now uses shared `FileChangesCell` component (consistent with TaskHistoryView)
+- SetupWizard initial dock name uses `t('defaultDockName')` instead of hardcoded `'Default'`
+- SetupWizard browse buttons use `t('browse')` instead of hardcoded `'...'`
+- AdvancedFilterPanel size unit uses `t('unitMB')` instead of hardcoded `'MB'`
+- Version bumped to 0.9.0
+
+### Fixed
+
+- 19 P0 UX issues from v0.9.0 audit: DragOverlay mouse offset, dock icon inconsistency, dock delete modal unused, short name parsing mismatch, invalid URL layout overflow, table column width overflow, page layout inconsistency, custom color picker area, wizard language selection, CMD black console window, auto-start pointing to start.bat, tray hardcoded Chinese text, default language English, cache directory not configurable, cache cleanup strategy not implemented
+- `clear_cache` error mapping: `TaskError::Internal` now maps to `ApiError::Internal` (HTTP 500) instead of `ApiError::BadRequest` (HTTP 400)
+- i18n interpolation in `cacheCleared` toast using `replace('{size}', value)` pattern
+- Webhook URL DB double-write: keyring success no longer skips DB write, ensuring `webhook_configured` and config export remain consistent
+
 ## [0.8.0] - 2026-10-08
 
 ### Added
@@ -476,7 +509,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Repository design document and Git conventions guide
 - OpenSpec change workflow for core sync engine
 
-[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/lh-hkust/RepoHarbor/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/lh-hkust/RepoHarbor/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/lh-hkust/RepoHarbor/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/lh-hkust/RepoHarbor/compare/v0.6.2...v0.7.0
