@@ -230,7 +230,7 @@ export interface TaskPreview {
 export interface TaskEvent {
   type: 'phase_change' | 'task_completed' | 'clone_progress';
   task_id: string;
-  phase?: TaskPhase;
+  phase?: TaskPhase | 'backoff';
   current?: number;
   total?: number;
   status?: string;
@@ -245,6 +245,7 @@ export interface TaskEvent {
   checksum_mismatches?: ChecksumMismatch[];
   item_id?: string;
   percent?: number;
+  dock_id?: string;
 }
 export interface DirEntry { name: string; is_dir: boolean }
 export interface ValidateResponse { exists: boolean; is_dir: boolean; is_readable: boolean }
@@ -327,6 +328,27 @@ export interface MigrationSummary {
 export interface DockUpdateResponse {
   dock: Dock;
   migration_summary: MigrationSummary | null;
+}
+
+export interface AsyncOperationAccepted {
+  status: string;
+  task_id: string;
+}
+
+export interface OperationProgressData {
+  task_id: string;
+  dock_id: string;
+  phase: string;
+  current: number;
+  total: number;
+  message?: string | null;
+}
+
+export interface OperationCompletedData {
+  task_id: string;
+  dock_id: string;
+  success: boolean;
+  summary?: Record<string, unknown> | null;
 }
 
 export interface ClassifiedAsset {

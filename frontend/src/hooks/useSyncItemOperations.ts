@@ -1,7 +1,9 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { api, ApiRequestError } from '../api';
-import type { SyncItem, SyncItemState, TaskEvent, ChecksumMismatch, ChecksumAction, ReleaseSyncPreview, DockListItem } from '../domain';
+import type { SyncItem, SyncItemState, TaskEvent, ChecksumMismatch, ChecksumAction, ReleaseSyncPreview, DockListItem, OperationProgressData, OperationCompletedData } from '../domain';
 import type { TranslationKey } from '../i18n';
+import { useProgress } from '../context/ProgressContext';
+import { logger } from '../utils/logger';
 
 interface UseSyncItemOperationsParams {
   refreshFn: () => Promise<void>;
@@ -11,6 +13,10 @@ interface UseSyncItemOperationsParams {
   docks: DockListItem[];
   registerActiveTask: (itemId: string, taskId: string) => void;
   unregisterActiveTask: (itemId: string) => void;
+  onOperationProgress: (callback: (data: OperationProgressData) => void) => () => void;
+  onOperationCompleted: (callback: (data: OperationCompletedData) => void) => () => void;
+  acquirePollSlot?: () => boolean;
+  releasePollSlot?: () => void;
 }
 
 export function useSyncItemOperations({
@@ -20,10 +26,14 @@ export function useSyncItemOperations({
   t,
   registerActiveTask,
   unregisterActiveTask,
+  onOperationProgress,
+  onOperationCompleted,
+  acquirePollSlot,
+  releasePollSlot,
 }: UseSyncItemOperationsParams) {
-  const [taskProgress, setTaskProgress] = useState<Map<string, TaskEvent>>(new Map());
-  const [activeTaskIds, setActiveTaskIds] = useState<Map<string, string>>(new Map());
-  const eventSourceRefs = useRef<Map<string, () => void>>(new Map());
+  const { taskProgress, setTaskProgress, activeTaskIds, setActiveTaskIds, eventSourceRefs, cleanupAllEventSources } = useProgress();
+  const pollIntervalRef = useRef<Map<string, ReturnType<typeof setInterval>>>(new Map());
+  const [syncPhases, setSyncPhases] = useState<Map<string, 'preview' | 'execute'>>(new Map());
   const [showMoveMenu, setShowMoveMenu] = useState<string | null>(null);
   const [targetDockId, setTargetDockId] = useState('');
   const [moveMode, setMoveMode] = useState<'item-only' | 'with-files'>('item-only');
@@ -35,19 +45,71 @@ export function useSyncItemOperations({
   const [releasePreviewItemId, setReleasePreviewItemId] = useState<string | null>(null);
   const [deleteItemId, setDeleteItemId] = useState<string | null>(null);
   const [editSyncItem, setEditSyncItem] = useState<SyncItem | null>(null);
-
-  const cleanupAllEventSources = useCallback(() => {
-    eventSourceRefs.current.forEach(es => es());
-    eventSourceRefs.current.clear();
-    setActiveTaskIds(new Map());
-    setTaskProgress(new Map());
-  }, []);
+  const [operationProgress, setOperationProgress] = useState<OperationProgressData | null>(null);
 
   useEffect(() => {
+    const intervals = pollIntervalRef.current;
     return () => {
-      cleanupAllEventSources();
+      intervals.forEach(interval => clearInterval(interval));
     };
-  }, [cleanupAllEventSources]);
+  }, []);
+
+  const startRestPolling = useCallback((itemId: string, taskId: string) => {
+    const existing = pollIntervalRef.current.get(itemId);
+    if (existing) clearInterval(existing);
+
+    if (acquirePollSlot && !acquirePollSlot()) {
+      onToast({ message: t('pollSlotExhausted'), type: 'warning' });
+      return;
+    }
+
+    let pollCount = 0;
+    const MAX_POLLS = 100;
+    const TERMINAL_STATES = ['success', 'failed', 'cancelled', 'interrupted'];
+
+    const interval = setInterval(async () => {
+      pollCount++;
+      if (pollCount >= MAX_POLLS) {
+        clearInterval(interval);
+        pollIntervalRef.current.delete(itemId);
+        if (releasePollSlot) releasePollSlot();
+        setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+        setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+        unregisterActiveTask(itemId);
+        onToast({ message: t('taskStatusTimeout'), type: 'error' });
+        return;
+      }
+      try {
+        const status = await api.getTaskStatus(taskId);
+        if (TERMINAL_STATES.includes(status.state)) {
+          clearInterval(interval);
+          pollIntervalRef.current.delete(itemId);
+          if (releasePollSlot) releasePollSlot();
+          setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+          setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+          unregisterActiveTask(itemId);
+          await refreshFn();
+          if (status.state === 'success') {
+            onToast({ message: t('syncCompleted'), type: 'success' });
+          } else {
+            onToast({ message: `${t('syncFailed')}: ${status.state}`, type: 'error' });
+          }
+        }
+      } catch (e: unknown) {
+        const msg = e instanceof Error ? e.message : String(e);
+        if (msg.includes('404')) {
+          clearInterval(interval);
+          pollIntervalRef.current.delete(itemId);
+          if (releasePollSlot) releasePollSlot();
+          setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+          setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+          unregisterActiveTask(itemId);
+          onToast({ message: t('taskInterrupted'), type: 'error' });
+        }
+      }
+    }, 3000);
+    pollIntervalRef.current.set(itemId, interval);
+  }, [acquirePollSlot, releasePollSlot, setActiveTaskIds, setTaskProgress, unregisterActiveTask, onToast, t, refreshFn]);
 
   useEffect(() => {
     if (!showMoveMenu) return;
@@ -67,7 +129,7 @@ export function useSyncItemOperations({
 
     const subscribeToTask = (taskId: string, onCompleted: (event: TaskEvent) => void) => {
       const es = api.subscribeTaskEvents(taskId, (event) => {
-        if (event.type === 'phase_change') {
+        if (event.type === 'phase_change' || event.type === 'clone_progress') {
           setTaskProgress(prev => { const m = new Map(prev); m.set(item.id, event); return m; });
         } else if (event.type === 'task_completed') {
           eventSourceRefs.current.get(item.id)?.();
@@ -80,22 +142,29 @@ export function useSyncItemOperations({
         if (!eventSourceRefs.current.has(item.id)) return;
         eventSourceRefs.current.get(item.id)?.();
         eventSourceRefs.current.delete(item.id);
-        setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; }); unregisterActiveTask(item.id);
-        setTaskProgress(prev => { const m = new Map(prev); m.delete(item.id); return m; }); unregisterActiveTask(item.id);
-        updateSyncItemState(item.id, 'idle');
-        onToast({ message: t('syncFailed'), type: 'error' });
-        refreshAll();
+        if (acquirePollSlot && releasePollSlot) {
+          startRestPolling(item.id, taskId);
+        } else {
+          setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; }); unregisterActiveTask(item.id);
+          setTaskProgress(prev => { const m = new Map(prev); m.delete(item.id); return m; }); unregisterActiveTask(item.id);
+          updateSyncItemState(item.id, 'idle');
+          onToast({ message: t('syncFailed'), type: 'error' });
+          refreshAll();
+        }
       });
       eventSourceRefs.current.set(item.id, es);
     };
 
     try {
       if (item.item_type === 'release') {
+        onToast({ message: t('previewStarted'), type: 'info' });
+        setSyncPhases(prev => { const m = new Map(prev); m.set(item.id, 'preview'); return m; });
         const result = await api.previewReleaseSync(item.id);
         updateSyncItemState(item.id, 'syncing');
         setActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, result.task_id); return m; }); registerActiveTask(item.id, result.task_id);
         subscribeToTask(result.task_id, async (event) => {
           if (event.error) {
+            setSyncPhases(prev => { const m = new Map(prev); m.delete(item.id); return m; });
             onToast({ message: `${t('syncFailed')}: ${event.error}`, type: 'error' });
             await refreshAll();
             return;
@@ -106,14 +175,18 @@ export function useSyncItemOperations({
             setReleasePreviewId(event.preview_id);
             setReleasePreviewItemId(item.id);
           } else {
+            setSyncPhases(prev => { const m = new Map(prev); m.delete(item.id); return m; });
             await refreshAll();
             onToast({ message: t('syncCompleted'), type: 'success' });
           }
         });
       } else {
+        onToast({ message: t('previewStarted'), type: 'info' });
+        setSyncPhases(prev => { const m = new Map(prev); m.set(item.id, 'preview'); return m; });
         const results = await api.preview([item.id]);
         const taskId = results[0]?.task_id;
         if (!taskId) {
+          setSyncPhases(prev => { const m = new Map(prev); m.delete(item.id); return m; });
           onToast({ message: t('syncFailed'), type: 'error' });
           return;
         }
@@ -121,6 +194,7 @@ export function useSyncItemOperations({
         setActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, taskId); return m; }); registerActiveTask(item.id, taskId);
         subscribeToTask(taskId, async (event) => {
           if (event.error) {
+            setSyncPhases(prev => { const m = new Map(prev); m.delete(item.id); return m; });
             onToast({ message: `${t('syncFailed')}: ${event.error}`, type: 'error' });
             await refreshAll();
             return;
@@ -128,15 +202,18 @@ export function useSyncItemOperations({
           const preview = event.preview;
           const exceptions = preview?.exceptions;
           if (exceptions && Array.isArray(exceptions) && exceptions.length > 0) {
+            setSyncPhases(prev => { const m = new Map(prev); m.delete(item.id); return m; });
             onToast({ message: t('syncPaused'), type: 'error' });
             await refreshAll();
             return;
           }
           if (event.preview_id) {
             try {
+              setSyncPhases(prev => { const m = new Map(prev); m.set(item.id, 'execute'); return m; });
               const execResult = await api.execute(event.preview_id);
               setActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, execResult.task_id); return m; }); registerActiveTask(item.id, execResult.task_id);
               subscribeToTask(execResult.task_id, async (execEvent) => {
+                setSyncPhases(prev => { const m = new Map(prev); m.delete(item.id); return m; });
                 await refreshAll();
                 if (execEvent.error) {
                   onToast({ message: `${t('syncFailed')}: ${execEvent.error}`, type: 'error' });
@@ -145,10 +222,12 @@ export function useSyncItemOperations({
                 }
               });
             } catch (e) {
+              setSyncPhases(prev => { const m = new Map(prev); m.delete(item.id); return m; });
               onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
               await refreshAll();
             }
           } else {
+            setSyncPhases(prev => { const m = new Map(prev); m.delete(item.id); return m; });
             await refreshAll();
             onToast({ message: t('syncCompleted'), type: 'success' });
           }
@@ -156,15 +235,16 @@ export function useSyncItemOperations({
       }
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
+      setSyncPhases(prev => { const m = new Map(prev); m.delete(item.id); return m; });
       const isConflict = e instanceof ApiRequestError && e.errorCategory === 'conflict';
-      if (isConflict) {
+      if (isConflict || msg.includes('already running') || msg.includes('sync in progress')) {
         onToast({ message: t('syncInProgress'), type: 'error' });
       } else {
         onToast({ message: `${t('syncFailed')}: ${msg}`, type: 'error' });
       }
       await refreshAll();
     }
-  }, [refreshFn, updateSyncItemState, onToast, t, registerActiveTask, unregisterActiveTask]);
+  }, [refreshFn, updateSyncItemState, onToast, t, registerActiveTask, unregisterActiveTask, setActiveTaskIds, setTaskProgress, eventSourceRefs, startRestPolling, acquirePollSlot, releasePollSlot, setSyncPhases]);
 
   const handleCancel = useCallback(async (itemId: string) => {
     const taskId = activeTaskIds.get(itemId);
@@ -173,6 +253,8 @@ export function useSyncItemOperations({
       await api.cancelTask(taskId);
       eventSourceRefs.current.get(itemId)?.();
       eventSourceRefs.current.delete(itemId);
+      const iv = pollIntervalRef.current.get(itemId);
+      if (iv) { clearInterval(iv); pollIntervalRef.current.delete(itemId); if (releasePollSlot) releasePollSlot(); }
       setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; }); unregisterActiveTask(itemId);
       setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; }); unregisterActiveTask(itemId);
       updateSyncItemState(itemId, 'idle');
@@ -180,33 +262,111 @@ export function useSyncItemOperations({
     } catch (e) {
       onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
     }
-  }, [activeTaskIds, refreshFn, updateSyncItemState, onToast, t, unregisterActiveTask]);
+  }, [activeTaskIds, refreshFn, updateSyncItemState, onToast, t, unregisterActiveTask, setActiveTaskIds, setTaskProgress, eventSourceRefs, releasePollSlot]);
+
+  const handleStopAll = useCallback(async () => {
+    if (activeTaskIds.size === 0) {
+      onToast({ message: t('noActiveTasks'), type: 'info' });
+      return;
+    }
+    const entries = [...activeTaskIds.entries()];
+    let successCount = 0;
+    let failedCount = 0;
+    await Promise.all(entries.map(async ([itemId, taskId]) => {
+      try {
+        await api.cancelTask(taskId);
+        eventSourceRefs.current.get(itemId)?.();
+        eventSourceRefs.current.delete(itemId);
+        const iv = pollIntervalRef.current.get(itemId);
+        if (iv) { clearInterval(iv); pollIntervalRef.current.delete(itemId); if (releasePollSlot) releasePollSlot(); }
+        setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+        unregisterActiveTask(itemId);
+        setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+        updateSyncItemState(itemId, 'idle');
+        successCount++;
+      } catch (e) {
+        logger.error('stop all: cancel failed:', e);
+        failedCount++;
+      }
+    }));
+    await refreshFn();
+    onToast({ message: t('stopAllResult').replace('{success}', String(successCount)).replace('{failed}', String(failedCount)), type: failedCount > 0 ? 'warning' : 'success' });
+  }, [activeTaskIds, unregisterActiveTask, releasePollSlot, updateSyncItemState, refreshFn, onToast, t, setActiveTaskIds, setTaskProgress, eventSourceRefs]);
 
   const handleDeleteSyncItem = useCallback(async (deleteFiles: boolean) => {
     if (!deleteItemId) return;
+    const itemId = deleteItemId;
     try {
-      await api.deleteSyncItem(deleteItemId, deleteFiles);
+      const res = await api.deleteSyncItem(itemId, deleteFiles);
       setDeleteItemId(null);
-      await refreshFn();
-      onToast({ message: t('repoDeleteItemSuccess'), type: 'success' });
+      if (res.task_id) {
+        onToast({ message: t('operationInProgress'), type: 'info' });
+        let completed = false;
+        const unsubP = onOperationProgress((data) => {
+          if (data.task_id !== res.task_id || completed) return;
+          setOperationProgress(data);
+        });
+        const unsubC = onOperationCompleted(async (data) => {
+          if (data.task_id !== res.task_id || completed) return;
+          completed = true;
+          setOperationProgress(null);
+          unsubP();
+          unsubC();
+          await refreshFn();
+          if (data.success) {
+            onToast({ message: t('repoDeleteItemSuccess'), type: 'success' });
+          } else {
+            const summary = data.summary as Record<string, unknown> | null;
+            onToast({ message: `${t('deleteFailed')}: ${summary?.error ?? ''}`, type: 'error' });
+          }
+        });
+      } else {
+        await refreshFn();
+        onToast({ message: t('repoDeleteItemSuccess'), type: 'success' });
+      }
     } catch (e) {
       onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
       setDeleteItemId(null);
     }
-  }, [deleteItemId, refreshFn, onToast, t]);
+  }, [deleteItemId, refreshFn, onToast, t, onOperationProgress, onOperationCompleted]);
 
   const handleMoveItem = useCallback(async (itemId: string) => {
     if (!targetDockId) return;
     try {
-      await api.moveSyncItem(itemId, targetDockId, moveMode === 'with-files');
-      await refreshFn();
-      onToast({ message: t('moveSuccess'), type: 'success' });
-      setShowMoveMenu(null);
-      setTargetDockId('');
+      const res = await api.moveSyncItem(itemId, targetDockId, moveMode === 'with-files');
+      if (res.task_id) {
+        setShowMoveMenu(null);
+        setTargetDockId('');
+        onToast({ message: t('operationInProgress'), type: 'info' });
+        let completed = false;
+        const unsubP = onOperationProgress((data) => {
+          if (data.task_id !== res.task_id || completed) return;
+          setOperationProgress(data);
+        });
+        const unsubC = onOperationCompleted(async (data) => {
+          if (data.task_id !== res.task_id || completed) return;
+          completed = true;
+          setOperationProgress(null);
+          unsubP();
+          unsubC();
+          await refreshFn();
+          if (data.success) {
+            onToast({ message: t('moveSuccess'), type: 'success' });
+          } else {
+            const summary = data.summary as Record<string, unknown> | null;
+            onToast({ message: `${t('moveFailed')}: ${summary?.error ?? ''}`, type: 'error' });
+          }
+        });
+      } else {
+        await refreshFn();
+        onToast({ message: t('moveSuccess'), type: 'success' });
+        setShowMoveMenu(null);
+        setTargetDockId('');
+      }
     } catch (e) {
       onToast({ message: `${t('moveFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
     }
-  }, [targetDockId, moveMode, refreshFn, onToast, t]);
+  }, [targetDockId, moveMode, refreshFn, onToast, t, onOperationProgress, onOperationCompleted]);
 
   const handleEditSyncItem = useCallback((item: SyncItem) => {
     setEditSyncItem(item);
@@ -243,7 +403,7 @@ export function useSyncItemOperations({
         await refreshFn();
       };
       const es = api.subscribeTaskEvents(result.task_id, (event) => {
-        if (event.type === 'phase_change') {
+        if (event.type === 'phase_change' || event.type === 'clone_progress') {
           setTaskProgress(prev => { const m = new Map(prev); m.set(itemId, event); return m; });
         } else if (event.type === 'task_completed') {
           eventSourceRefs.current.get(itemId)?.();
@@ -261,16 +421,20 @@ export function useSyncItemOperations({
         if (!eventSourceRefs.current.has(itemId)) return;
         eventSourceRefs.current.get(itemId)?.();
         eventSourceRefs.current.delete(itemId);
-        setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; }); unregisterActiveTask(itemId);
-        setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; }); unregisterActiveTask(itemId);
-        onToast({ message: t('syncFailed'), type: 'error' });
-        refreshAll();
+        if (acquirePollSlot && releasePollSlot) {
+          startRestPolling(itemId, result.task_id);
+        } else {
+          setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; }); unregisterActiveTask(itemId);
+          setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; }); unregisterActiveTask(itemId);
+          onToast({ message: t('syncFailed'), type: 'error' });
+          refreshAll();
+        }
       });
       eventSourceRefs.current.set(itemId, es);
     } catch (e) {
       onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
     }
-  }, [pendingMismatchItemId, refreshFn, updateSyncItemState, onToast, t, registerActiveTask, unregisterActiveTask]);
+  }, [pendingMismatchItemId, refreshFn, updateSyncItemState, onToast, t, registerActiveTask, unregisterActiveTask, setActiveTaskIds, setTaskProgress, eventSourceRefs, startRestPolling, acquirePollSlot, releasePollSlot]);
 
   const handleReleasePreviewConfirm = useCallback(async (previewId: string) => {
     const itemId = releasePreviewItemId;
@@ -286,7 +450,7 @@ export function useSyncItemOperations({
         await refreshFn();
       };
       const es = api.subscribeTaskEvents(result.task_id, (event) => {
-        if (event.type === 'phase_change') {
+        if (event.type === 'phase_change' || event.type === 'clone_progress') {
           setTaskProgress(prev => { const m = new Map(prev); m.set(itemId, event); return m; });
         } else if (event.type === 'task_completed') {
           eventSourceRefs.current.get(itemId)?.();
@@ -309,17 +473,21 @@ export function useSyncItemOperations({
         if (!eventSourceRefs.current.has(itemId)) return;
         eventSourceRefs.current.get(itemId)?.();
         eventSourceRefs.current.delete(itemId);
-        setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; }); unregisterActiveTask(itemId);
-        setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; }); unregisterActiveTask(itemId);
-        onToast({ message: t('syncFailed'), type: 'error' });
-        refreshAll();
+        if (acquirePollSlot && releasePollSlot) {
+          startRestPolling(itemId, result.task_id);
+        } else {
+          setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; }); unregisterActiveTask(itemId);
+          setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; }); unregisterActiveTask(itemId);
+          onToast({ message: t('syncFailed'), type: 'error' });
+          refreshAll();
+        }
       });
       eventSourceRefs.current.set(itemId, es);
     } catch (e) {
       onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
       await refreshFn();
     }
-  }, [releasePreviewItemId, refreshFn, updateSyncItemState, onToast, t, registerActiveTask, unregisterActiveTask]);
+  }, [releasePreviewItemId, refreshFn, updateSyncItemState, onToast, t, registerActiveTask, unregisterActiveTask, setActiveTaskIds, setTaskProgress, eventSourceRefs, startRestPolling, acquirePollSlot, releasePollSlot]);
 
   const handleReleasePreviewCancel = useCallback(() => {
     setReleasePreview(null);
@@ -334,6 +502,8 @@ export function useSyncItemOperations({
     activeTaskIds,
     setActiveTaskIds,
     eventSourceRefs,
+    startRestPolling,
+    syncPhases,
     showMoveMenu,
     targetDockId,
     moveMode,
@@ -343,9 +513,11 @@ export function useSyncItemOperations({
     releasePreviewItemId,
     deleteItemId,
     editSyncItem,
+    operationProgress,
     moveMenuRef,
     handleSync,
     handleCancel,
+    handleStopAll,
     handleDeleteSyncItem,
     handleMoveItem,
     handleChecksumAction,

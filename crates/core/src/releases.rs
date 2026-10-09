@@ -7,6 +7,7 @@ use crate::models::{
 };
 use crate::platform::{GitPlatform, Release, ReleaseAsset};
 use crate::quota::QuotaTracker;
+use crate::sync::ProgressCallback;
 use chrono::{DateTime, Utc};
 use reqwest::header::HeaderMap;
 use serde::{Deserialize, Serialize};
@@ -437,6 +438,7 @@ pub async fn sync_releases(
     base_url: Option<&str>,
     token: Option<&str>,
     timeout_seconds: Option<i64>,
+    progress: Option<&ProgressCallback>,
 ) -> Result<ReleaseSyncResult, SyncError> {
     let platform = crate::platform::create_platform(platform_name, base_url)
         .ok_or_else(|| SyncError::Other(anyhow::anyhow!("Unknown platform: {}", platform_name)))?;
@@ -461,9 +463,16 @@ pub async fn sync_releases(
     let mut mismatch_paths: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut download_tasks: Vec<AssetDownloadTask> = Vec::new();
 
+    let total_assets: u64 = filtered.iter().map(|(_, assets)| assets.len() as u64).sum();
+    let mut asset_index: u64 = 0;
+
     for (release, assets) in &filtered {
         let release_dir = dest_dir.join(&release.tag_name);
         for asset in assets {
+            asset_index += 1;
+            if let Some(cb) = progress {
+                cb(asset_index - 1, total_assets);
+            }
             let asset_path = release_dir.join(&asset.name);
             let rel_key = format!("{}/{}", release.tag_name, asset.name);
             downloaded.insert(rel_key.clone());
@@ -721,6 +730,10 @@ pub async fn sync_releases(
                 download_errors.push(format!("task panic: {}", join_err));
             }
         }
+    }
+
+    if let Some(cb) = progress {
+        cb(total_assets, total_assets);
     }
 
     if dest_dir.exists() {

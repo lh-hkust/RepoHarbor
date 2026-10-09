@@ -251,6 +251,7 @@ pub trait TaskManager: Send + Sync {
 pub struct RunningTaskInfo {
     pub task_id: String,
     pub item_id: String,
+    pub dock_id: String,
     pub source: String,
     pub phase: Option<String>,
     pub current: u64,
@@ -302,6 +303,7 @@ pub struct InMemoryTaskManager {
 #[derive(Clone)]
 struct RunningTask {
     item_id: String,
+    dock_id: String,
     cancel_token: CancellationToken,
     started_at: DateTime<Utc>,
     task_id: String,
@@ -440,6 +442,7 @@ impl InMemoryTaskManager {
                 task.id.clone(),
                 RunningTask {
                     item_id: item_id.clone(),
+                    dock_id: item.dock_id.clone(),
                     cancel_token: cancel_token.clone(),
                     started_at: chrono::Utc::now(),
                     task_id: task.id.clone(),
@@ -637,6 +640,7 @@ impl TaskManager for InMemoryTaskManager {
             .map(|t| RunningTaskInfo {
                 task_id: t.task_id.clone(),
                 item_id: t.item_id.clone(),
+                dock_id: t.dock_id.clone(),
                 source: t.task_source.to_string(),
                 phase: Some(
                     match t.phase {
@@ -1377,6 +1381,13 @@ impl InMemoryTaskManagerRef {
             current: 0,
             total: 1,
         });
+        let _ = self.progress_tx.send(TaskEvent::CloneProgress {
+            task_id: task_id.to_string(),
+            item_id: item_id.to_string(),
+            percent: 0,
+            current: 0,
+            total: 1,
+        });
         if cancel_token.is_cancelled() {
             return Err(crate::error::SyncError::Other(anyhow::anyhow!("cancelled")));
         }
@@ -1397,6 +1408,13 @@ impl InMemoryTaskManagerRef {
             current: 1,
             total: 1,
         });
+        let _ = self.progress_tx.send(TaskEvent::CloneProgress {
+            task_id: task_id.to_string(),
+            item_id: item_id.to_string(),
+            percent: 100,
+            current: 1,
+            total: 1,
+        });
 
         // Phase 2: Compare
         tracing::debug!(task_id = %task_id, item_id = %item_id, phase = "compare", "task_manager: entering compare phase");
@@ -1407,8 +1425,18 @@ impl InMemoryTaskManagerRef {
         let source_dir_clone = source_dir.clone();
         let dest_dir_clone = dest_dir.clone();
         let excludes = item.exclude_patterns.clone();
+        let progress_tx = self.progress_tx.clone();
+        let task_id_clone = task_id.to_string();
+        let progress_cb: crate::sync::ProgressCallback = Box::new(move |current, total| {
+            let _ = progress_tx.send(TaskEvent::PhaseChange {
+                task_id: task_id_clone.clone(),
+                phase: "compare".to_string(),
+                current,
+                total,
+            });
+        });
         let changes = tokio::task::spawn_blocking(move || {
-            crate::sync::compare_trees(&source_dir_clone, &dest_dir_clone, &excludes)
+            crate::sync::compare_trees(&source_dir_clone, &dest_dir_clone, &excludes, Some(&progress_cb))
         })
         .await
         .map_err(|e| {
@@ -1450,8 +1478,18 @@ impl InMemoryTaskManagerRef {
         let dest_dir_clone2 = dest_dir.clone();
         let excludes2 = item.exclude_patterns.clone();
         let mirror = item.mirror;
+        let progress_tx2 = self.progress_tx.clone();
+        let task_id_clone2 = task_id.to_string();
+        let apply_progress_cb: crate::sync::ProgressCallback = Box::new(move |current, total| {
+            let _ = progress_tx2.send(TaskEvent::PhaseChange {
+                task_id: task_id_clone2.clone(),
+                phase: "apply".to_string(),
+                current,
+                total,
+            });
+        });
         let result = tokio::task::spawn_blocking(move || {
-            crate::sync::apply_sync(&source_dir_clone2, &dest_dir_clone2, mirror, &excludes2)
+            crate::sync::apply_sync(&source_dir_clone2, &dest_dir_clone2, mirror, &excludes2, Some(&apply_progress_cb))
         })
         .await
         .map_err(|e| {
@@ -1693,7 +1731,7 @@ impl InMemoryTaskManagerRef {
         let dest_dir_clone = dest_dir.clone();
         let excludes = item.exclude_patterns.clone();
         let changes = tokio::task::spawn_blocking(move || {
-            crate::sync::compare_trees(&source_dir_clone, &dest_dir_clone, &excludes)
+            crate::sync::compare_trees(&source_dir_clone, &dest_dir_clone, &excludes, None)
         })
         .await
         .map_err(|e| {
@@ -2244,6 +2282,17 @@ impl InMemoryTaskManagerRef {
                 crate::error::SyncError::Other(anyhow::anyhow!("token fetch: {}", e))
             })?;
         let base_url = crate::platform::detection::extract_base_url(&repo.url);
+        let progress_tx = self.progress_tx.clone();
+        let task_id_clone = task_id.to_string();
+        let download_progress_cb: crate::sync::ProgressCallback =
+            Box::new(move |current, total| {
+                let _ = progress_tx.send(TaskEvent::PhaseChange {
+                    task_id: task_id_clone.clone(),
+                    phase: "download".to_string(),
+                    current,
+                    total,
+                });
+            });
         let result = crate::releases::sync_releases(
             &repo.owner,
             &repo.repo,
@@ -2256,6 +2305,7 @@ impl InMemoryTaskManagerRef {
             base_url.as_deref(),
             token.as_deref(),
             item.sync_timeout_seconds,
+            Some(&download_progress_cb),
         )
         .await?;
 

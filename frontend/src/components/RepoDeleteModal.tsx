@@ -1,11 +1,12 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Dialog from '@mui/material/Dialog';
 import DialogTitle from '@mui/material/DialogTitle';
 import DialogContent from '@mui/material/DialogContent';
 import DialogActions from '@mui/material/DialogActions';
-import { Button, Typography, Box, FormControlLabel, Checkbox, CircularProgress } from '@mui/material';
+import { Button, Typography, Box, FormControlLabel, Checkbox, CircularProgress, LinearProgress } from '@mui/material';
 import { api } from '../api';
 import { useConfig } from '../context/ConfigContext';
+import { useNotifications } from '../context/NotificationContext';
 import type { RepositoryListItem, DeletePreview } from '../domain';
 import { formatSize } from '../utils/format';
 
@@ -17,12 +18,16 @@ interface RepoDeleteModalProps {
 
 export function RepoDeleteModal({ repo, onClose, onDeleted }: RepoDeleteModalProps) {
   const { t } = useConfig();
+  const { onOperationProgress, onOperationCompleted } = useNotifications();
   const [preview, setPreview] = useState<DeletePreview | null>(null);
   const [deleteFiles, setDeleteFiles] = useState(false);
   const [loading, setLoading] = useState(true);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
+  const [deleteTaskId, setDeleteTaskId] = useState<string | null>(null);
+  const [deleteProgress, setDeleteProgress] = useState<{ current: number; total: number; phase: string } | null>(null);
+  const deleteCompletedRef = useRef(false);
 
   useEffect(() => {
     let mounted = true;
@@ -42,15 +47,46 @@ export function RepoDeleteModal({ repo, onClose, onDeleted }: RepoDeleteModalPro
     setConfirming(true);
     setError(null);
     try {
-      await api.deleteRepository(repo.id, deleteFiles);
-      onDeleted();
+      const res = await api.deleteRepository(repo.id, deleteFiles);
+      if (res.task_id) {
+        setDeleteTaskId(res.task_id);
+        deleteCompletedRef.current = false;
+      } else {
+        onDeleted();
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : t('loadFailed'));
       setConfirming(false);
     }
   };
 
+  useEffect(() => {
+    if (!deleteTaskId) return;
+    const unsubProgress = onOperationProgress((data) => {
+      if (data.task_id !== deleteTaskId) return;
+      setDeleteProgress({ current: data.current, total: data.total, phase: data.phase });
+    });
+    const unsubCompleted = onOperationCompleted((data) => {
+      if (data.task_id !== deleteTaskId) return;
+      if (deleteCompletedRef.current) return;
+      deleteCompletedRef.current = true;
+      setDeleteTaskId(null);
+      setDeleteProgress(null);
+      setConfirming(false);
+      if (data.success) {
+        onDeleted();
+      } else {
+        setError(t('deleteFailed'));
+      }
+    });
+    return () => {
+      unsubProgress();
+      unsubCompleted();
+    };
+  }, [deleteTaskId, onOperationProgress, onOperationCompleted, onDeleted, t]);
+
   return (
+    <>
     <Dialog open={true} onClose={() => { if (!confirming) onClose(); }} maxWidth="sm" fullWidth>
       <DialogTitle>{t('deleteRepository')}</DialogTitle>
       <DialogContent>
@@ -104,5 +140,30 @@ export function RepoDeleteModal({ repo, onClose, onDeleted }: RepoDeleteModalPro
         </Button>
       </DialogActions>
     </Dialog>
+    <Dialog open={!!deleteTaskId} onClose={(_, reason) => { if (reason === 'backdropClick') return; }} disableEscapeKeyDown maxWidth="xs" fullWidth>
+      <DialogTitle>{t('operationInProgress')}</DialogTitle>
+      <DialogContent>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, alignItems: 'center', py: 2 }}>
+          <Typography variant="body2" color="text.secondary">
+            {deleteProgress?.phase === 'deleting' ? t('deletingItems') :
+             deleteProgress?.phase === 'completed' ? t('operationCompleted') :
+             t('operationInProgress')}
+          </Typography>
+          <Box sx={{ width: '100%' }}>
+            <LinearProgress
+              variant="determinate"
+              value={deleteProgress && deleteProgress.total > 0 ? Math.round((deleteProgress.current / deleteProgress.total) * 100) : 0}
+              sx={{ height: 8, borderRadius: 4 }}
+            />
+          </Box>
+          {deleteProgress && deleteProgress.total > 0 && (
+            <Typography variant="caption" color="text.secondary">
+              {deleteProgress.current} / {deleteProgress.total}
+            </Typography>
+          )}
+        </Box>
+      </DialogContent>
+    </Dialog>
+    </>
   );
 }

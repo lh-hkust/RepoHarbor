@@ -30,7 +30,7 @@ fn test_compare_detects_add() {
     let s = tempfile::tempdir().unwrap();
     let d = tempfile::tempdir().unwrap();
     std::fs::write(s.path().join("a.txt"), "x").unwrap();
-    let changes = compare_trees(s.path(), d.path(), &[]);
+    let changes = compare_trees(s.path(), d.path(), &[], None);
     assert_eq!(changes.len(), 1);
     assert!(matches!(changes[0].kind, ChangeKind::Add));
 }
@@ -42,7 +42,7 @@ fn test_compare_detects_modify() {
     std::fs::write(s.path().join("a.txt"), "new").unwrap();
     set_old_mtime(&s.path().join("a.txt"));
     std::fs::write(d.path().join("a.txt"), "old").unwrap();
-    let changes = compare_trees(s.path(), d.path(), &[]);
+    let changes = compare_trees(s.path(), d.path(), &[], None);
     assert!(matches!(changes[0].kind, ChangeKind::Modify));
 }
 
@@ -51,7 +51,7 @@ fn test_compare_detects_delete() {
     let s = tempfile::tempdir().unwrap();
     let d = tempfile::tempdir().unwrap();
     std::fs::write(d.path().join("a.txt"), "x").unwrap();
-    let changes = compare_trees(s.path(), d.path(), &[]);
+    let changes = compare_trees(s.path(), d.path(), &[], None);
     assert!(matches!(changes[0].kind, ChangeKind::Delete));
 }
 
@@ -61,7 +61,7 @@ fn test_compare_same_no_change() {
     let d = tempfile::tempdir().unwrap();
     std::fs::write(s.path().join("a.txt"), "same").unwrap();
     std::fs::write(d.path().join("a.txt"), "same").unwrap();
-    assert!(compare_trees(s.path(), d.path(), &[]).is_empty());
+    assert!(compare_trees(s.path(), d.path(), &[], None).is_empty());
 }
 
 #[test]
@@ -69,7 +69,7 @@ fn test_apply_adds_files() {
     let s = tempfile::tempdir().unwrap();
     let d = tempfile::tempdir().unwrap();
     std::fs::write(s.path().join("a.txt"), "x").unwrap();
-    let r = apply_sync(s.path(), d.path(), false, &[]).unwrap();
+    let r = apply_sync(s.path(), d.path(), false, &[], None).unwrap();
     assert_eq!(r.files_added, 1);
     assert!(d.path().join("a.txt").exists());
 }
@@ -79,7 +79,7 @@ fn test_apply_mirror_deletes() {
     let s = tempfile::tempdir().unwrap();
     let d = tempfile::tempdir().unwrap();
     std::fs::write(d.path().join("old.txt"), "x").unwrap();
-    let r = apply_sync(s.path(), d.path(), true, &[]).unwrap();
+    let r = apply_sync(s.path(), d.path(), true, &[], None).unwrap();
     assert_eq!(r.files_deleted, 1);
     assert!(!d.path().join("old.txt").exists());
 }
@@ -91,7 +91,7 @@ fn test_detect_mass_deletion() {
     for i in 0..10 {
         std::fs::write(d.path().join(format!("f{}.txt", i)), "x").unwrap();
     }
-    let changes = compare_trees(s.path(), d.path(), &[]);
+    let changes = compare_trees(s.path(), d.path(), &[], None);
     let exc = detect_exceptions(&changes, s.path(), d.path());
     assert!(exc
         .iter()
@@ -106,7 +106,7 @@ fn test_no_mass_deletion_under_threshold() {
         std::fs::write(s.path().join(format!("f{}.txt", i)), "x").unwrap();
     }
     std::fs::write(d.path().join("old.txt"), "x").unwrap();
-    let changes = compare_trees(s.path(), d.path(), &[]);
+    let changes = compare_trees(s.path(), d.path(), &[], None);
     let exc = detect_exceptions(&changes, s.path(), d.path());
     assert!(!exc
         .iter()
@@ -120,7 +120,7 @@ fn test_files_equal_large_identical() {
     let content = "A".repeat(200_000);
     std::fs::write(s.path().join("big.txt"), &content).unwrap();
     std::fs::write(d.path().join("big.txt"), &content).unwrap();
-    assert!(compare_trees(s.path(), d.path(), &[]).is_empty());
+    assert!(compare_trees(s.path(), d.path(), &[], None).is_empty());
 }
 
 #[test]
@@ -133,7 +133,7 @@ fn test_files_equal_large_different() {
     std::fs::write(s.path().join("big.txt"), &content_a).unwrap();
     set_old_mtime(&s.path().join("big.txt"));
     std::fs::write(d.path().join("big.txt"), &content_b).unwrap();
-    let changes = compare_trees(s.path(), d.path(), &[]);
+    let changes = compare_trees(s.path(), d.path(), &[], None);
     assert_eq!(changes.len(), 1);
     assert!(matches!(changes[0].kind, ChangeKind::Modify));
 }
@@ -144,7 +144,7 @@ fn test_files_equal_different_size() {
     let d = tempfile::tempdir().unwrap();
     std::fs::write(s.path().join("a.txt"), "short").unwrap();
     std::fs::write(d.path().join("a.txt"), "much longer content").unwrap();
-    let changes = compare_trees(s.path(), d.path(), &[]);
+    let changes = compare_trees(s.path(), d.path(), &[], None);
     assert_eq!(changes.len(), 1);
     assert!(matches!(changes[0].kind, ChangeKind::Modify));
 }

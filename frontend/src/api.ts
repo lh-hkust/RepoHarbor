@@ -14,6 +14,7 @@ import type {
   NotificationItem,
   BranchInfo, TaskStatusResponse,
   Destination, NewDestination,
+  AsyncOperationAccepted,
 } from './domain';
 import { logger } from './utils/logger';
 
@@ -76,11 +77,11 @@ export const api = {
   createDock: (name: string, root_path: string, naming_strategy?: string, default_proxy?: string, default_sync_frequency?: string) =>
     req<Dock>('/docks', { method: 'POST', body: JSON.stringify({ name, root_path, naming_strategy, default_proxy: default_proxy || null, default_sync_frequency: default_sync_frequency || null }) }),
   getDock: (id: string) => req<Dock>(`/docks/${id}`),
-  updateDock: (id: string, patch: DockPatch) => req<DockUpdateResponse>(`/docks/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  updateDock: (id: string, patch: DockPatch) => req<DockUpdateResponse | AsyncOperationAccepted>(`/docks/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   dockEditPreview: (id: string, root_path?: string, naming_strategy?: string) =>
     req<DockEditPreview>(`/docks/${id}/edit-preview`, { method: 'POST', body: JSON.stringify({ root_path, naming_strategy }) }),
   deleteDock: (id: string, deleteFiles?: boolean) =>
-    req(`/docks/${id}${deleteFiles ? '?delete_files=true' : ''}`, {
+    req<AsyncOperationAccepted>(`/docks/${id}${deleteFiles ? '?delete_files=true' : ''}`, {
       method: 'DELETE',
       headers: deleteFiles ? { 'X-Confirm-Delete': 'true' } : undefined,
     }),
@@ -108,7 +109,7 @@ export const api = {
     req<{ owner: string; repo: string; short_name: string; platform: string }>('/repositories/preview-identity', { method: 'POST', body: JSON.stringify({ url }), signal }),
   getRepository: (id: string) => req<RepositoryDetail>(`/repositories/${id}`),
   deleteRepository: (id: string, deleteFiles?: boolean) =>
-    req<{ status: string }>(`/repositories/${id}${deleteFiles ? '?delete_files=true' : ''}`, {
+    req<AsyncOperationAccepted>(`/repositories/${id}${deleteFiles ? '?delete_files=true' : ''}`, {
       method: 'DELETE',
       headers: deleteFiles ? { 'X-Confirm-Delete': 'true' } : undefined,
     }),
@@ -141,11 +142,11 @@ export const api = {
   getSyncItem: (id: string) => req<SyncItem>(`/sync-items/${id}`),
   updateSyncItem: (id: string, patch: ItemPatch) => req<SyncItem>(`/sync-items/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   deleteSyncItem: (id: string, deleteFiles?: boolean) =>
-    req(`/sync-items/${id}${deleteFiles ? '?delete_files=true' : ''}`, { method: 'DELETE' }),
+    req<AsyncOperationAccepted>(`/sync-items/${id}${deleteFiles ? '?delete_files=true' : ''}`, { method: 'DELETE' }),
   itemDeletionPreview: (id: string) =>
     req<ItemDeletionPreview>(`/sync-items/${id}/deletion-preview`),
   moveSyncItem: (id: string, target_dock_id: string, move_files: boolean) =>
-    req(`/sync-items/${id}/move`, { method: 'POST', body: JSON.stringify({ target_dock_id, move_files }) }),
+    req<AsyncOperationAccepted>(`/sync-items/${id}/move`, { method: 'POST', body: JSON.stringify({ target_dock_id, move_files }) }),
   configPreviewSyncItem: (id: string, patch: Record<string, unknown>) =>
     req<ConfigPreviewResult>(`/sync-items/${id}/config-preview`, { method: 'POST', body: JSON.stringify(patch) }),
 
@@ -275,7 +276,7 @@ export const api = {
     return req<StorageTopRepoItem[]>(`/stats/storage-top-repos${query ? `?${query}` : ''}`);
   },
 
-  triggerStorageSnapshot: () => req<void>('/stats/storage-snapshot', { method: 'POST' }),
+  triggerStorageSnapshot: () => req<{ status: string; task_id: string }>('/stats/storage-snapshot', { method: 'POST' }),
 
   // Disk usage
   getDiskUsage: (dockId?: string) => {
@@ -288,7 +289,7 @@ export const api = {
   previewConfig: (json: string) => req<Record<string, unknown>>('/config/preview', { method: 'POST', body: JSON.stringify({ json }) }),
   importConfig: (json: string) => req('/config/import', { method: 'POST', body: JSON.stringify({ json }) }),
   exportConfig: () => req<Record<string, unknown>>('/config/export'),
-  factoryReset: () => req<{ status: string; backup_file: string; backup_path: string }>('/settings/factory-reset', { method: 'POST' }),
+  factoryReset: () => req<{ status: string; task_id: string }>('/settings/factory-reset', { method: 'POST' }),
 
   getDashboardSummary: () => req<DashboardSummary>('/dashboard/summary'),
 

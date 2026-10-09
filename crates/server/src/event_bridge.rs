@@ -26,28 +26,46 @@ pub async fn run_event_bridge(
                 task_id,
                 phase,
                 current,
-                ..
-            } => {
-                if phase == "clone" && *current == 0 && notif_sync_events != Some(false) {
-                    success_count = 0;
-                    failure_count = 0;
-                    let item_id = task_manager
-                        .get_task_status(task_id)
-                        .await
-                        .map(|s| s.item_id)
-                        .unwrap_or_default();
-                    event_broadcaster.broadcast_sync_started("", &item_id, &item_id);
-                }
-            }
-            TaskEvent::CloneProgress {
-                item_id,
-                percent,
-                current,
                 total,
                 ..
             } => {
+                let task_info = task_manager.get_task_status(task_id).await;
+                let dock_id = task_info
+                    .as_ref()
+                    .map(|s| s.dock_id.clone())
+                    .unwrap_or_default();
+                let item_id = task_info
+                    .as_ref()
+                    .map(|s| s.item_id.clone())
+                    .unwrap_or_default();
+
                 if notif_sync_events != Some(false) {
-                    event_broadcaster.broadcast_sync_progress(item_id, *percent, *current, *total);
+                    event_broadcaster
+                        .broadcast_sync_progress(&dock_id, &item_id, phase, *current, *total);
+                }
+
+                if phase == "clone" && *current == 0 && notif_sync_events != Some(false) {
+                    success_count = 0;
+                    failure_count = 0;
+                    event_broadcaster.broadcast_sync_started(&dock_id, &item_id, &item_id);
+                }
+            }
+            TaskEvent::CloneProgress {
+                task_id,
+                item_id,
+                percent: _,
+                current,
+                total,
+            } => {
+                let task_info = task_manager.get_task_status(task_id).await;
+                let dock_id = task_info
+                    .as_ref()
+                    .map(|s| s.dock_id.clone())
+                    .unwrap_or_default();
+
+                if notif_sync_events != Some(false) {
+                    event_broadcaster
+                        .broadcast_sync_progress(&dock_id, item_id, "clone", *current, *total);
                 }
             }
             TaskEvent::TaskCompleted {
@@ -58,10 +76,14 @@ pub async fn run_event_bridge(
                 category,
                 ..
             } => {
-                let item_id = task_manager
-                    .get_task_status(task_id)
-                    .await
-                    .map(|s| s.item_id)
+                let task_info = task_manager.get_task_status(task_id).await;
+                let dock_id = task_info
+                    .as_ref()
+                    .map(|s| s.dock_id.clone())
+                    .unwrap_or_default();
+                let item_id = task_info
+                    .as_ref()
+                    .map(|s| s.item_id.clone())
                     .unwrap_or_default();
 
                 match status.as_str() {
@@ -69,13 +91,13 @@ pub async fn run_event_bridge(
                         success_count += 1;
                         if failure_count > 0 && notif_sync_events != Some(false) {
                             event_broadcaster.broadcast_sync_partial(
-                                "",
+                                &dock_id,
                                 success_count,
                                 failure_count,
                             );
                         } else if notif_sync_events != Some(false) {
                             event_broadcaster.broadcast_sync_completed(
-                                "",
+                                &dock_id,
                                 &item_id,
                                 &item_id,
                                 *duration_secs as f64,
@@ -100,13 +122,14 @@ pub async fn run_event_bridge(
                             _ => {
                                 if success_count > 0 && notif_sync_events != Some(false) {
                                     event_broadcaster.broadcast_sync_partial(
-                                        "",
+                                        &dock_id,
                                         success_count,
                                         failure_count,
                                     );
                                 } else if notif_sync_events != Some(false) {
-                                    event_broadcaster
-                                        .broadcast_sync_failed("", &item_id, &item_id, err_msg);
+                                    event_broadcaster.broadcast_sync_failed(
+                                        &dock_id, &item_id, &item_id, err_msg,
+                                    );
                                 }
                             }
                         }

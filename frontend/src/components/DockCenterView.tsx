@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { useParams, Link as RouterLink } from 'react-router-dom';
 import { Box, Typography, Button, TextField, InputAdornment, IconButton, Skeleton, Chip, Breadcrumbs, Link as MuiLink, CircularProgress, TableSortLabel, Select, MenuItem, FormControl, InputLabel, Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions, RadioGroup, FormControlLabel, Radio, Tooltip } from '@mui/material';
 import SearchOutlined from '@mui/icons-material/SearchOutlined';
@@ -12,6 +12,7 @@ import { useConfig } from '../context/ConfigContext';
 import { useNotifications } from '../context/NotificationContext';
 import { api, ApiRequestError } from '../api';
 import { logger } from '../utils/logger';
+import { useSyncItemOperations } from '../hooks/useSyncItemOperations';
 import { PageHeader, EmptyState } from './shared';
 import { PageContainer } from './shared/PageContainer';
 import { RepoTable } from './RepoTable';
@@ -27,29 +28,19 @@ import { DockFormModal } from './DockFormModal';
 import { RepositoryModal } from './RepositoryModal';
 import { SIZE_RANGES, formatSize } from '../utils/format';
 import { formatRelativeTime } from '../utils/relativeTime';
-import type { SyncItem, TaskEvent, RepositoryListItem, ItemPatch, SyncException, DockStorageStats } from '../domain';
+import type { SyncItem, RepositoryListItem, ItemPatch, DockStorageStats } from '../domain';
 
 const STATUS_PRIORITY: Record<string, number> = { synced: 0, partial: 1, failed: 2, not_synced: 3 };
 
 export function DockCenterView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void }) {
   const { dockId } = useParams<{ dockId: string }>();
   const { t, docks, repositories, refreshRepositories, updateSyncItemState } = useConfig();
-  const { registerActiveTask, unregisterActiveTask, acquirePollSlot, releasePollSlot } = useNotifications();
+  const { registerActiveTask, unregisterActiveTask, acquirePollSlot, releasePollSlot, onOperationProgress, onOperationCompleted } = useNotifications();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'name' | 'dock' | 'status' | 'size'>('size');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
   const [dockSyncItems, setDockSyncItems] = useState<SyncItem[]>([]);
-  const [taskProgress, setTaskProgress] = useState<Map<string, TaskEvent>>(new Map());
-  const [activeTaskIds, setActiveTaskIds] = useState<Map<string, string>>(new Map());
-  const eventSourceRefs = useRef<Map<string, () => void>>(new Map());
-  const pollIntervalRef = useRef<Map<string, ReturnType<typeof setInterval>>>(new Map());
-  const [showMoveMenu, setShowMoveMenu] = useState<string | null>(null);
-  const [targetDockId, setTargetDockId] = useState('');
-  const [moveMode, setMoveMode] = useState<'item-only' | 'with-files'>('item-only');
-  const moveMenuRef = useRef<HTMLDivElement | null>(null);
-  const [deleteItemId, setDeleteItemId] = useState<string | null>(null);
-  const [editSyncItem, setEditSyncItem] = useState<SyncItem | null>(null);
   const [showAddSyncItem, setShowAddSyncItem] = useState(false);
   const [syncSortBy, setSyncSortBy] = useState<'size' | 'name'>('size');
   const [syncSortOrder, setSyncSortOrder] = useState<'asc' | 'desc'>('desc');
@@ -68,33 +59,25 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
   const [editDockOpen, setEditDockOpen] = useState(false);
   const [showRepoModal, setShowRepoModal] = useState(false);
 
-  // Fix 2: expandedRepoId for repo row expand/collapse (tracking only, RepoRow manages internal state)
   const [, setExpandedRepoId] = useState<string | null>(null);
 
-  // Fix 3: repo selector for add sync item
   const [showRepoSelector, setShowRepoSelector] = useState(false);
   const [selectedRepoForSyncItem, setSelectedRepoForSyncItem] = useState<string | null>(null);
 
-  // Fix 6: BatchProgressDialog state
   const [batchProgress, setBatchProgress] = useState<{ open: boolean; title: string; total: number; completed: number; failed: BatchFailedItem[] }>({
     open: false, title: '', total: 0, completed: 0, failed: [],
   });
+  const batchDeleteTaskIdsRef = useRef<Set<string>>(new Set());
 
-  // Fix 8: stoppingAll state
   const [stoppingAll, setStoppingAll] = useState(false);
   const [confirmStopAllOpen, setConfirmStopAllOpen] = useState(false);
   const [confirmBatchDeleteOpen, setConfirmBatchDeleteOpen] = useState(false);
   const [confirmBatchMoveOpen, setConfirmBatchMoveOpen] = useState(false);
 
-  // Fix 9: batch move sync items
   const [showBatchMoveSyncItems, setShowBatchMoveSyncItems] = useState(false);
   const [batchMoveTargetDockId, setBatchMoveTargetDockId] = useState('');
   const [batchMoveMode, setBatchMoveMode] = useState<'item-only' | 'with-files'>('item-only');
 
-  // Fix 12: sync phase tracking
-  const [syncPhases, setSyncPhases] = useState<Map<string, 'preview' | 'execute'>>(new Map());
-
-  // Fix 13: storage stats
   const [dockStorageStats, setDockStorageStats] = useState<DockStorageStats | null>(null);
 
   const dock = docks.find(d => d.id === dockId);
@@ -111,19 +94,28 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
     }
   }, [dockId]);
 
+  const refreshFn = useCallback(async () => {
+    await refreshDockSyncItems();
+    await refreshRepositories();
+  }, [refreshDockSyncItems, refreshRepositories]);
+
+  const ops = useSyncItemOperations({
+    refreshFn,
+    onToast,
+    updateSyncItemState,
+    t,
+    docks,
+    registerActiveTask,
+    unregisterActiveTask,
+    onOperationProgress,
+    onOperationCompleted,
+    acquirePollSlot,
+    releasePollSlot,
+  });
+
   useEffect(() => {
     refreshDockSyncItems();
   }, [refreshDockSyncItems]);
-  useEffect(() => {
-    const eventSources = eventSourceRefs.current;
-    const pollIntervals = pollIntervalRef.current;
-    return () => {
-      eventSources.forEach(es => es());
-      pollIntervals.forEach(interval => clearInterval(interval));
-    };
-  }, []);
-
-  // Fix 13: fetch dock storage stats
   useEffect(() => {
     if (!dockId) return;
     api.getStorageStats(dockId).then(stats => {
@@ -132,81 +124,10 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
     }).catch(() => {});
   }, [dockId, dockSyncItems]);
 
-  // Fix 10: relative time helper for lastRefresh
   const formatLastRefresh = (date: Date | null): string => {
     if (!date) return '';
     return formatRelativeTime(date.toISOString(), t) || date.toLocaleTimeString();
   };
-
-  const startRestPolling = (itemId: string, taskId: string) => {
-    const existing = pollIntervalRef.current.get(itemId);
-    if (existing) clearInterval(existing);
-
-    if (!acquirePollSlot()) {
-      onToast({ message: t('pollSlotExhausted'), type: 'warning' });
-      return;
-    }
-
-    let pollCount = 0;
-    const MAX_POLLS = 100;
-    const TERMINAL_STATES = ['success', 'failed', 'cancelled', 'interrupted'];
-
-    const interval = setInterval(async () => {
-      pollCount++;
-      if (pollCount >= MAX_POLLS) {
-        clearInterval(interval);
-        pollIntervalRef.current.delete(itemId);
-        releasePollSlot();
-        setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
-        setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
-        unregisterActiveTask(itemId);
-        onToast({ message: t('taskStatusTimeout'), type: 'error' });
-        return;
-      }
-      try {
-        const status = await api.getTaskStatus(taskId);
-        if (TERMINAL_STATES.includes(status.state)) {
-          clearInterval(interval);
-          pollIntervalRef.current.delete(itemId);
-          releasePollSlot();
-          setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
-          setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
-          unregisterActiveTask(itemId);
-          refreshRepositories();
-          refreshDockSyncItems();
-          if (status.state === 'success') {
-            onToast({ message: t('syncCompleted'), type: 'success' });
-          } else {
-            onToast({ message: `${t('syncFailed')}: ${status.state}`, type: 'error' });
-          }
-        }
-      } catch (e: unknown) {
-        const msg = e instanceof Error ? e.message : String(e);
-        if (msg.includes('404')) {
-          clearInterval(interval);
-          pollIntervalRef.current.delete(itemId);
-          releasePollSlot();
-          setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
-          setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
-          unregisterActiveTask(itemId);
-          onToast({ message: t('taskInterrupted'), type: 'error' });
-        }
-      }
-    }, 3000);
-    pollIntervalRef.current.set(itemId, interval);
-  };
-
-  useEffect(() => {
-    if (!showMoveMenu) return;
-    const handler = (e: MouseEvent) => {
-      if (moveMenuRef.current && !moveMenuRef.current.contains(e.target as Node)) {
-        setShowMoveMenu(null);
-        setTargetDockId('');
-      }
-    };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, [showMoveMenu]);
 
   const dockRepos = useMemo(() => {
     if (!dockId) return [];
@@ -277,74 +198,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
             return;
           }
           onToast({ message: t('repoActionImpact').replace('{count}', String(syncableItems.length)), type: 'info' });
-          const itemIds = syncableItems.map(i => i.id);
-          const results = await api.preview(itemIds);
-
-          results.forEach((result, idx) => {
-            const item = syncableItems[idx];
-            updateSyncItemState(item.id, 'syncing');
-            eventSourceRefs.current.get(item.id)?.();
-            setActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, result.task_id); return m; });
-            registerActiveTask(item.id, result.task_id);
-
-            const es = api.subscribeTaskEvents(result.task_id, (event) => {
-              if (event.type === 'phase_change') {
-                setTaskProgress(prev => { const m = new Map(prev); m.set(item.id, event); return m; });
-              } else if (event.type === 'task_completed') {
-                eventSourceRefs.current.get(item.id)?.();
-                eventSourceRefs.current.delete(item.id);
-                setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; });
-                unregisterActiveTask(item.id);
-                setTaskProgress(prev => { const m = new Map(prev); m.delete(item.id); return m; });
-
-                if (event.preview_id) {
-                  api.execute(event.preview_id).then(execResult => {
-                    setActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, execResult.task_id); return m; });
-                    registerActiveTask(item.id, execResult.task_id);
-                    const execEs = api.subscribeTaskEvents(execResult.task_id, (execEvent) => {
-                      if (execEvent.type === 'task_completed') {
-                        eventSourceRefs.current.get(item.id)?.();
-                        eventSourceRefs.current.delete(item.id);
-                        setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; });
-                        unregisterActiveTask(item.id);
-                        refreshRepositories();
-                        refreshDockSyncItems();
-                        if (execEvent.error) {
-                          onToast({ message: `${t('syncFailed')}: ${execEvent.error}`, type: 'error' });
-                        } else {
-                          onToast({ message: t('syncCompleted'), type: 'success' });
-                        }
-                      }
-                    }, () => {
-                      if (!eventSourceRefs.current.has(item.id)) return;
-                      eventSourceRefs.current.get(item.id)?.();
-                      eventSourceRefs.current.delete(item.id);
-                      startRestPolling(item.id, execResult.task_id);
-                    });
-                    eventSourceRefs.current.set(item.id, execEs);
-                  }).catch(() => {
-                    onToast({ message: t('syncFailed'), type: 'error' });
-                  });
-                } else {
-                  refreshRepositories();
-                  refreshDockSyncItems();
-                  if (event.error) {
-                    onToast({ message: `${t('syncFailed')}: ${event.error}`, type: 'error' });
-                  } else {
-                    onToast({ message: t('syncCompleted'), type: 'success' });
-                  }
-                }
-              }
-            }, () => {
-              if (!eventSourceRefs.current.has(item.id)) return;
-              eventSourceRefs.current.get(item.id)?.();
-              eventSourceRefs.current.delete(item.id);
-              startRestPolling(item.id, result.task_id);
-            });
-            eventSourceRefs.current.set(item.id, es);
-          });
-
-          onToast({ message: t('syncing'), type: 'success' });
+          syncableItems.forEach(item => ops.handleSync(item));
         } catch (e) {
           onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
         }
@@ -355,28 +209,17 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
           const items = await api.listSyncItems({ repo_id: repo.id, dock_id: dockId });
           onToast({ message: t('repoActionImpact').replace('{count}', String(items.length)), type: 'info' });
           const repoItemIds = new Set(items.map(i => i.id));
-          const tasksToCancel: { itemId: string; taskId: string }[] = [];
-          activeTaskIds.forEach((taskId, itemId) => {
+          const tasksToCancel: string[] = [];
+          ops.activeTaskIds.forEach((_taskId, itemId) => {
             if (repoItemIds.has(itemId)) {
-              tasksToCancel.push({ itemId, taskId });
+              tasksToCancel.push(itemId);
             }
           });
           if (tasksToCancel.length === 0) {
             onToast({ message: t('noActiveTasks'), type: 'error' });
             return;
           }
-          await Promise.all(tasksToCancel.map(({ itemId, taskId }) =>
-            api.cancelTask(taskId).then(() => {
-              eventSourceRefs.current.get(itemId)?.();
-              eventSourceRefs.current.delete(itemId);
-              const iv = pollIntervalRef.current.get(itemId);
-              if (iv) { clearInterval(iv); pollIntervalRef.current.delete(itemId); releasePollSlot(); }
-              setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
-              unregisterActiveTask(itemId);
-              setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
-              updateSyncItemState(itemId, 'idle');
-            })
-          ));
+          await Promise.all(tasksToCancel.map(itemId => ops.handleCancel(itemId)));
           await refreshRepositories();
           onToast({ message: t('cancelSuccess'), type: 'success' });
         } catch (e) {
@@ -441,222 +284,14 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
     }
   };
 
-  // Fix 11: exception type to friendly message mapping
-  const getExceptionMessage = (exception: SyncException): string => {
-    const kind = exception.kind;
-    let typeLabel: string;
-    switch (kind) {
-      case 'MassDeletion':
-        typeLabel = t('exceptionMassDeletion');
-        break;
-      case 'LicenseTypeChange':
-        typeLabel = t('exceptionLicenseTypeChange');
-        break;
-      case 'SourceUnavailable':
-        typeLabel = t('exceptionSourceUnavailable');
-        break;
-      default:
-        typeLabel = kind;
-    }
-    const desc = (typeof exception.description === 'string' ? exception.description : '') || (typeof exception.message === 'string' ? exception.message : '') || '';
-    return desc ? `${typeLabel}: ${desc}` : typeLabel;
-  };
-
-  const handleSync = useCallback(async (item: SyncItem) => {
-    const refreshAll = async () => {
-      await refreshDockSyncItems();
-    };
-
-    const subscribeToTask = (taskId: string, onCompleted: (event: TaskEvent) => void) => {
-      const es = api.subscribeTaskEvents(taskId, (event) => {
-        if (event.type === 'phase_change') {
-          setTaskProgress(prev => { const m = new Map(prev); m.set(item.id, event); return m; });
-        } else if (event.type === 'clone_progress') {
-          setTaskProgress(prev => { const m = new Map(prev); m.set(item.id, event); return m; });
-        } else if (event.type === 'task_completed') {
-          eventSourceRefs.current.get(item.id)?.();
-          eventSourceRefs.current.delete(item.id);
-          setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; });
-          unregisterActiveTask(item.id);
-          setTaskProgress(prev => { const m = new Map(prev); m.delete(item.id); return m; });
-          onCompleted(event);
-        }
-      }, () => {
-        if (!eventSourceRefs.current.has(item.id)) return;
-        eventSourceRefs.current.get(item.id)?.();
-        eventSourceRefs.current.delete(item.id);
-        startRestPolling(item.id, taskId);
-      });
-      eventSourceRefs.current.set(item.id, es);
-    };
-
-    try {
-      if (item.item_type === 'release') {
-        const result = await api.previewReleaseSync(item.id);
-        onToast({ message: t('previewStarted'), type: 'info' });
-        // Fix 12: track preview phase
-        setSyncPhases(prev => { const m = new Map(prev); m.set(item.id, 'preview'); return m; });
-        updateSyncItemState(item.id, 'syncing');
-        setActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, result.task_id); return m; });
-        registerActiveTask(item.id, result.task_id);
-        subscribeToTask(result.task_id, async (event) => {
-          if (event.error) {
-            onToast({ message: `${t('syncFailed')}: ${event.error}`, type: 'error' });
-            setSyncPhases(prev => { const m = new Map(prev); m.delete(item.id); return m; });
-            await refreshAll();
-            return;
-          }
-          if (event.preview_id) {
-            try {
-              // Fix 12: track execute phase
-              setSyncPhases(prev => { const m = new Map(prev); m.set(item.id, 'execute'); return m; });
-              const execResult = await api.execute(event.preview_id);
-              setActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, execResult.task_id); return m; });
-              registerActiveTask(item.id, execResult.task_id);
-              subscribeToTask(execResult.task_id, async (execEvent) => {
-                setSyncPhases(prev => { const m = new Map(prev); m.delete(item.id); return m; });
-                await refreshAll();
-                if (execEvent.error) {
-                  onToast({ message: `${t('syncFailed')}: ${execEvent.error}`, type: 'error' });
-                } else {
-                  onToast({ message: t('syncCompleted'), type: 'success' });
-                }
-              });
-            } catch (e) {
-              setSyncPhases(prev => { const m = new Map(prev); m.delete(item.id); return m; });
-              onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
-              await refreshAll();
-            }
-          } else {
-            setSyncPhases(prev => { const m = new Map(prev); m.delete(item.id); return m; });
-            await refreshAll();
-            onToast({ message: t('syncCompleted'), type: 'success' });
-          }
-        });
-      } else {
-        const results = await api.preview([item.id]);
-        onToast({ message: t('previewStarted'), type: 'info' });
-        // Fix 12: track preview phase
-        setSyncPhases(prev => { const m = new Map(prev); m.set(item.id, 'preview'); return m; });
-        const taskId = results[0]?.task_id;
-        if (!taskId) {
-          setSyncPhases(prev => { const m = new Map(prev); m.delete(item.id); return m; });
-          onToast({ message: t('syncFailed'), type: 'error' });
-          return;
-        }
-        updateSyncItemState(item.id, 'syncing');
-        setActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, taskId); return m; });
-        registerActiveTask(item.id, taskId);
-        subscribeToTask(taskId, async (event) => {
-          if (event.error) {
-            onToast({ message: `${t('syncFailed')}: ${event.error}`, type: 'error' });
-            setSyncPhases(prev => { const m = new Map(prev); m.delete(item.id); return m; });
-            await refreshAll();
-            return;
-          }
-          const preview = event.preview;
-          const exceptions = preview?.exceptions;
-          if (exceptions && Array.isArray(exceptions) && exceptions.length > 0) {
-            // Fix 11: include exception type and description in toast
-            const exceptionDetails = exceptions.map(ex => getExceptionMessage(ex)).join('; ');
-            onToast({ message: `${t('syncExceptionsDetected').replace('{count}', String(exceptions.length))} — ${exceptionDetails}`, type: 'error' });
-            setSyncPhases(prev => { const m = new Map(prev); m.delete(item.id); return m; });
-            await refreshAll();
-            return;
-          }
-          if (event.preview_id) {
-            try {
-              // Fix 12: track execute phase
-              setSyncPhases(prev => { const m = new Map(prev); m.set(item.id, 'execute'); return m; });
-              const execResult = await api.execute(event.preview_id);
-              setActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, execResult.task_id); return m; });
-              registerActiveTask(item.id, execResult.task_id);
-              subscribeToTask(execResult.task_id, async (execEvent) => {
-                setSyncPhases(prev => { const m = new Map(prev); m.delete(item.id); return m; });
-                await refreshAll();
-                if (execEvent.error) {
-                  onToast({ message: `${t('syncFailed')}: ${execEvent.error}`, type: 'error' });
-                } else {
-                  onToast({ message: t('syncCompleted'), type: 'success' });
-                }
-              });
-            } catch (e) {
-              setSyncPhases(prev => { const m = new Map(prev); m.delete(item.id); return m; });
-              onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
-              await refreshAll();
-            }
-          } else {
-            setSyncPhases(prev => { const m = new Map(prev); m.delete(item.id); return m; });
-            await refreshAll();
-            onToast({ message: t('syncCompleted'), type: 'success' });
-          }
-        });
-      }
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      setSyncPhases(prev => { const m = new Map(prev); m.delete(item.id); return m; });
-      if (e instanceof ApiRequestError && e.errorCategory === 'conflict') {
-        onToast({ message: t('syncInProgress'), type: 'error' });
-      } else {
-        onToast({ message: `${t('syncFailed')}: ${msg}`, type: 'error' });
-      }
-      await refreshAll();
-    }
-  }, [refreshDockSyncItems, updateSyncItemState, onToast, t, getExceptionMessage, registerActiveTask, startRestPolling, unregisterActiveTask]);
-
-  const handleCancel = useCallback(async (itemId: string) => {
-    const taskId = activeTaskIds.get(itemId);
-    if (!taskId) return;
-    try {
-      await api.cancelTask(taskId);
-      eventSourceRefs.current.get(itemId)?.();
-      eventSourceRefs.current.delete(itemId);
-      const iv = pollIntervalRef.current.get(itemId);
-      if (iv) { clearInterval(iv); pollIntervalRef.current.delete(itemId); releasePollSlot(); }
-      setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
-      unregisterActiveTask(itemId);
-      setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
-      updateSyncItemState(itemId, 'idle');
-      await refreshDockSyncItems();
-    } catch (e) {
-      onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
-    }
-  }, [activeTaskIds, refreshDockSyncItems, updateSyncItemState, onToast, t, releasePollSlot, unregisterActiveTask]);
-
-  const handleDeleteSyncItem = async (deleteFiles: boolean) => {
-    if (!deleteItemId) return;
-    try {
-      await api.deleteSyncItem(deleteItemId, deleteFiles);
-      setDeleteItemId(null);
-      await refreshDockSyncItems();
-      onToast({ message: t('itemDeleted'), type: 'success' });
-    } catch (e) {
-      onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
-      setDeleteItemId(null);
-    }
-  };
-
   const handleMoveItem = useCallback(async (itemId: string) => {
-    if (!targetDockId) return;
     setMovingItemId(itemId);
     try {
-      await api.moveSyncItem(itemId, targetDockId, moveMode === 'with-files');
-      await refreshDockSyncItems();
-      onToast({ message: t('moveSuccess'), type: 'success' });
-      setShowMoveMenu(null);
-      setTargetDockId('');
-    } catch (e) {
-      onToast({ message: `${t('moveFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      await ops.handleMoveItem(itemId);
     } finally {
       setMovingItemId(null);
     }
-  }, [targetDockId, moveMode, refreshDockSyncItems, onToast, t]);
-
-  const handleToggleMoveMenu = useCallback((itemId: string) => {
-    setShowMoveMenu(prev => prev === itemId ? null : itemId);
-    setTargetDockId('');
-    setMoveMode('item-only');
-  }, []);
+  }, [ops.handleMoveItem]);
 
   const handleSelectSyncItem = useCallback((id: string) => {
     setSelectedSyncItemIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
@@ -673,14 +308,6 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
         : sizeRangeFilteredRepos.map(r => r.id)
     );
   }, [sizeRangeFilteredRepos]);
-
-  const handleEditSyncItem = useCallback((item: SyncItem) => {
-    setEditSyncItem(item);
-  }, []);
-
-  const handleDeleteSyncItemClick = useCallback((itemId: string) => {
-    setDeleteItemId(itemId);
-  }, []);
 
   const getHasActiveTasks = (repoId: string) => {
     const repo = repositories.find(r => r.id === repoId);
@@ -712,38 +339,13 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
   }, [dockSyncItems, syncSortBy, syncSortOrder, syncSizeRangeIndex]);
 
   const handleStopAll = useCallback(async () => {
-    if (activeTaskIds.size === 0) {
-      onToast({ message: t('noActiveTasks'), type: 'info' });
-      return;
-    }
-    // Fix 8: loading state
     setStoppingAll(true);
-    const entries = [...activeTaskIds.entries()];
-    let successCount = 0;
-    let failedCount = 0;
-    await Promise.all(entries.map(async ([itemId, taskId]) => {
-      try {
-        await api.cancelTask(taskId);
-        eventSourceRefs.current.get(itemId)?.();
-        eventSourceRefs.current.delete(itemId);
-        const iv = pollIntervalRef.current.get(itemId);
-        if (iv) { clearInterval(iv); pollIntervalRef.current.delete(itemId); releasePollSlot(); }
-        setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
-        unregisterActiveTask(itemId);
-        setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
-        updateSyncItemState(itemId, 'idle');
-        successCount++;
-      } catch (e) {
-        logger.error('stop all: cancel failed:', e);
-        failedCount++;
-      }
-    }));
-    await refreshRepositories();
-    await refreshDockSyncItems();
-    setStoppingAll(false);
-    // Fix 8: show counts in toast
-    onToast({ message: t('stopAllResult').replace('{success}', String(successCount)).replace('{failed}', String(failedCount)), type: failedCount > 0 ? 'warning' : 'success' });
-  }, [activeTaskIds, unregisterActiveTask, releasePollSlot, updateSyncItemState, refreshRepositories, refreshDockSyncItems, onToast, t]);
+    try {
+      await ops.handleStopAll();
+    } finally {
+      setStoppingAll(false);
+    }
+  }, [ops.handleStopAll]);
 
   const handleBatchSyncRepos = useCallback(async () => {
     const repos = dockRepos.filter(r => selectedRepoIds.includes(r.id));
@@ -783,20 +385,63 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
   const handleBatchDeleteReposConfirm = useCallback(async () => {
     try {
       const deletableRepos = batchDeleteRepos.filter(r => !r.has_active_tasks);
-      const results = await Promise.allSettled(deletableRepos.map(repo => api.deleteRepository(repo.id, true)));
-      const failed = results.filter(r => r.status === 'rejected').length;
       setBatchDeleteRepos([]);
       setSelectedRepoIds([]);
-      await refreshRepositories();
-      if (failed > 0) {
-        onToast({ message: `${t('deleteRepoFailed')}: ${failed}`, type: 'warning' });
-      } else {
-        onToast({ message: t('deleteRepoSuccess'), type: 'success' });
+      const results = await Promise.allSettled(deletableRepos.map(repo => api.deleteRepository(repo.id, true)));
+      const taskIds: string[] = [];
+      let immediateFailures = 0;
+      for (const r of results) {
+        if (r.status === 'fulfilled' && r.value.task_id) {
+          taskIds.push(r.value.task_id);
+        } else if (r.status === 'rejected') {
+          immediateFailures++;
+        }
       }
+      if (taskIds.length === 0) {
+        await refreshRepositories();
+        if (immediateFailures > 0) {
+          onToast({ message: `${t('deleteRepoFailed')}: ${immediateFailures}`, type: 'warning' });
+        } else {
+          onToast({ message: t('deleteRepoSuccess'), type: 'success' });
+        }
+        return;
+      }
+      batchDeleteTaskIdsRef.current = new Set(taskIds);
+      setBatchProgress({
+        open: true,
+        title: t('deleteRepository'),
+        total: taskIds.length,
+        completed: 0,
+        failed: immediateFailures > 0 ? [{ id: 'immediate', name: 'immediate', reason: String(immediateFailures) }] : [],
+      });
     } catch (e) {
       onToast({ message: `${t('deleteRepoFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
     }
   }, [batchDeleteRepos, refreshRepositories, onToast, t]);
+
+  useEffect(() => {
+    if (!batchProgress.open) return;
+    if (batchDeleteTaskIdsRef.current.size === 0) return;
+    const unsubCompleted = onOperationCompleted((data) => {
+      if (!batchDeleteTaskIdsRef.current.has(data.task_id)) return;
+      batchDeleteTaskIdsRef.current.delete(data.task_id);
+      setBatchProgress(prev => {
+        const newCompleted = prev.completed + 1;
+        const newFailed = data.success ? prev.failed : [...prev.failed, { id: data.task_id, name: data.task_id, reason: 'Failed' }];
+        const allDone = batchDeleteTaskIdsRef.current.size === 0;
+        if (allDone) {
+          refreshRepositories();
+          onToast({
+            message: newFailed.length > 0 ? `${t('deleteRepoFailed')}: ${newFailed.length}` : t('deleteRepoSuccess'),
+            type: newFailed.length > 0 ? 'warning' : 'success',
+          });
+          return { ...prev, completed: newCompleted, failed: newFailed, open: false };
+        }
+        return { ...prev, completed: newCompleted, failed: newFailed };
+      });
+    });
+    return () => { unsubCompleted(); };
+  }, [batchProgress.open, onOperationCompleted, refreshRepositories, onToast, t]);
 
   const handleBatchPauseSyncItems = useCallback(async () => {
     // Fix 6: use BatchProgressDialog
@@ -844,8 +489,22 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
 
   const handleBatchSyncSyncItems = useCallback(() => {
     const items = sortedFilteredSyncItems.filter(item => selectedSyncItemIds.includes(item.id));
-    items.forEach(item => handleSync(item));
-  }, [sortedFilteredSyncItems, selectedSyncItemIds, handleSync]);
+    const total = items.length;
+    const failed: BatchFailedItem[] = [];
+    let completed = 0;
+    setBatchProgress({ open: true, title: t('batchSyncItems'), total, completed, failed });
+    items.forEach(item => {
+      ops.handleSync(item).then(() => {
+        completed++;
+        setBatchProgress(prev => ({ ...prev, completed }));
+      }).catch((e: unknown) => {
+        failed.push({ id: item.id, name: item.branch || item.id, reason: e instanceof Error ? e.message : String(e) });
+        completed++;
+        setBatchProgress(prev => ({ ...prev, completed, failed: [...failed] }));
+      });
+    });
+    setSelectedSyncItemIds([]);
+  }, [sortedFilteredSyncItems, selectedSyncItemIds, ops.handleSync, t]);
 
   const handleBatchDeleteSyncItems = useCallback(async () => {
     // Fix 6: use BatchProgressDialog
@@ -959,7 +618,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
                   {t('lastRefreshLabel')}: {formatLastRefresh(lastRefresh)}
                 </Typography>
               )}
-              <Button size="small" variant="outlined" color="error" startIcon={stoppingAll ? <CircularProgress size={16} /> : <StopOutlined />} onClick={() => setConfirmStopAllOpen(true)} disabled={activeTaskIds.size === 0 || stoppingAll}>
+              <Button size="small" variant="outlined" color="error" startIcon={stoppingAll ? <CircularProgress size={16} /> : <StopOutlined />} onClick={() => setConfirmStopAllOpen(true)} disabled={ops.activeTaskIds.size === 0 || stoppingAll}>
                 {t('stopAllTasks')}
               </Button>
               <Button size="small" variant="outlined" onClick={() => setShowBatchAddRepos(true)}>
@@ -1119,24 +778,24 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
                   key={item.id}
                   item={item}
                   isSelected={selectedSyncItemIds.includes(item.id)}
-                  isMoveMenuOpen={showMoveMenu === item.id}
-                  taskProgress={taskProgress.get(item.id)}
-                  syncPhase={syncPhases.get(item.id)}
+                  isMoveMenuOpen={ops.showMoveMenu === item.id}
+                  taskProgress={ops.taskProgress.get(item.id)}
+                  syncPhase={ops.syncPhases.get(item.id)}
                   docks={docks}
-                  targetDockId={targetDockId}
-                  moveMode={moveMode}
-                  moveMenuRef={moveMenuRef}
+                  targetDockId={ops.targetDockId}
+                  moveMode={ops.moveMode}
+                  moveMenuRef={ops.moveMenuRef}
                   expanded={expandedSyncItemId === item.id}
                   moving={movingItemId === item.id}
                   onSelect={handleSelectSyncItem}
-                  onSync={handleSync}
-                  onCancel={handleCancel}
-                  onEdit={handleEditSyncItem}
-                  onToggleMoveMenu={handleToggleMoveMenu}
-                  onSetTargetDockId={setTargetDockId}
-                  onSetMoveMode={setMoveMode}
+                  onSync={ops.handleSync}
+                  onCancel={ops.handleCancel}
+                  onEdit={ops.handleEditSyncItem}
+                  onToggleMoveMenu={ops.handleToggleMoveMenu}
+                  onSetTargetDockId={ops.setTargetDockId}
+                  onSetMoveMode={ops.setMoveMode}
                   onMoveItem={handleMoveItem}
-                  onDelete={handleDeleteSyncItemClick}
+                  onDelete={ops.handleDeleteSyncItemClick}
                   onToggleExpand={() => setExpandedSyncItemId(prev => prev === item.id ? null : item.id)}
                 />
               ))}
@@ -1197,27 +856,30 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
           }}
         />
       )}
-      {editSyncItem && (
+      {ops.editSyncItem && (() => {
+        const editItem = ops.editSyncItem;
+        return (
         <AddSyncItemModal
-          repoId={editSyncItem.repo_id}
-          owner={repositories.find(r => r.id === editSyncItem.repo_id)?.owner || ''}
-          repo={repositories.find(r => r.id === editSyncItem.repo_id)?.repo || ''}
+          repoId={editItem.repo_id}
+          owner={repositories.find(r => r.id === editItem.repo_id)?.owner || ''}
+          repo={repositories.find(r => r.id === editItem.repo_id)?.repo || ''}
           docks={docks}
-          editItem={editSyncItem}
+          editItem={editItem}
           repositories={repositories}
-          onClose={() => setEditSyncItem(null)}
+          onClose={() => ops.setEditSyncItem(null)}
           onToast={onToast}
           onCreated={async () => {
             await refreshDockSyncItems();
           }}
         />
-      )}
-      {deleteItemId && (
+        );
+      })()}
+      {ops.deleteItemId && (
         <ConfirmDeleteModal
           type="item"
-          id={deleteItemId}
-          onConfirm={handleDeleteSyncItem}
-          onClose={() => setDeleteItemId(null)}
+          id={ops.deleteItemId}
+          onConfirm={ops.handleDeleteSyncItem}
+          onClose={() => ops.setDeleteItemId(null)}
         />
       )}
       {showBatchAddRepos && (
@@ -1303,7 +965,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
         <DialogTitle>{t('confirmStopAllTitle')}</DialogTitle>
         <DialogContent>
           <DialogContentText>
-            {t('confirmStopAllMessage').replace('{count}', String(activeTaskIds.size))}
+            {t('confirmStopAllMessage').replace('{count}', String(ops.activeTaskIds.size))}
           </DialogContentText>
         </DialogContent>
         <DialogActions>
@@ -1340,6 +1002,30 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
             {t('move')}
           </Button>
         </DialogActions>
+      </Dialog>
+      <Dialog open={!!ops.operationProgress} maxWidth="xs" fullWidth>
+        <DialogTitle>{t('operationInProgress')}</DialogTitle>
+        <DialogContent>
+          <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, py: 2 }}>
+            <CircularProgress
+              variant={ops.operationProgress && ops.operationProgress.total > 0 ? 'determinate' : 'indeterminate'}
+              value={ops.operationProgress && ops.operationProgress.total > 0
+                ? Math.round((ops.operationProgress.current / ops.operationProgress.total) * 100)
+                : undefined
+              }
+              size={56}
+              thickness={4}
+            />
+            <Typography variant="body2" color="text.secondary">
+              {ops.operationProgress?.message ?? ops.operationProgress?.phase ?? t('operationInProgress')}
+            </Typography>
+            {ops.operationProgress && ops.operationProgress.total > 0 && (
+              <Typography variant="caption" color="text.secondary">
+                {ops.operationProgress.current} / {ops.operationProgress.total}
+              </Typography>
+            )}
+          </Box>
+        </DialogContent>
       </Dialog>
     </PageContainer>
   );

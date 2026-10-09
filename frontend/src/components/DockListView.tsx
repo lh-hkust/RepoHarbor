@@ -1,10 +1,12 @@
-import { useState, useMemo, useCallback, useRef } from 'react';
+import { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useConfig } from '../context/ConfigContext';
+import { useNotifications } from '../context/NotificationContext';
 import { api } from '../api';
 import {
   Box, List, ListItem, ListItemText, ListItemIcon, IconButton, Tooltip,
-  Switch, TextField, Button, Typography, Paper,
+  Switch, TextField, Button, Dialog, DialogTitle, DialogContent,
+  DialogContentText, DialogActions, Typography, Paper, LinearProgress,
 } from '@mui/material';
 import EditOutlined from '@mui/icons-material/EditOutlined';
 import DeleteOutlined from '@mui/icons-material/DeleteOutlined';
@@ -145,6 +147,7 @@ function SortableDockRow({
 
 export function DockListView() {
   const { t, docks, repositories, refresh, schedulerStatus } = useConfig();
+  const { onOperationProgress, onOperationCompleted } = useNotifications();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const groupFilter = searchParams.get('group');
@@ -154,6 +157,9 @@ export function DockListView() {
   const [dockFormOpen, setDockFormOpen] = useState(false);
   const [editDock, setEditDock] = useState<DockListItem | null>(null);
   const inFlightRef = useRef(false);
+  const [deleteTaskId, setDeleteTaskId] = useState<string | null>(null);
+  const [deleteProgress, setDeleteProgress] = useState<{ current: number; total: number; phase: string } | null>(null);
+  const deleteCompletedRef = useRef(false);
 
   const globalSchedulerEnabled = schedulerStatus?.enabled ?? false;
 
@@ -240,19 +246,55 @@ export function DockListView() {
   const handleDelete = async (deleteFiles: boolean) => {
     if (!deleteDockId) return;
     try {
-      await api.deleteDock(deleteDockId, deleteFiles);
-      await refresh();
-      window.dispatchEvent(new CustomEvent('repoharbor-toast', {
-        detail: { message: t('dockDeleted'), type: 'success' },
-      }));
+      const res = await api.deleteDock(deleteDockId, deleteFiles);
+      if (res.task_id) {
+        setDeleteTaskId(res.task_id);
+        deleteCompletedRef.current = false;
+      } else {
+        await refresh();
+        window.dispatchEvent(new CustomEvent('repoharbor-toast', {
+          detail: { message: t('dockDeleted'), type: 'success' },
+        }));
+        setDeleteDockId(null);
+      }
     } catch (err) {
       logger.error('dock-list-view: failed to delete dock:', err);
       window.dispatchEvent(new CustomEvent('repoharbor-toast', {
         detail: { message: t('deleteFailed'), type: 'error' },
       }));
+      setDeleteDockId(null);
     }
-    setDeleteDockId(null);
   };
+
+  useEffect(() => {
+    if (!deleteTaskId) return;
+    const unsubProgress = onOperationProgress((data) => {
+      if (data.task_id !== deleteTaskId) return;
+      setDeleteProgress({ current: data.current, total: data.total, phase: data.phase });
+    });
+    const unsubCompleted = onOperationCompleted(async (data) => {
+      if (data.task_id !== deleteTaskId) return;
+      if (deleteCompletedRef.current) return;
+      deleteCompletedRef.current = true;
+      setDeleteTaskId(null);
+      setDeleteProgress(null);
+      setDeleteDockId(null);
+      await refresh();
+      if (data.success) {
+        window.dispatchEvent(new CustomEvent('repoharbor-toast', {
+          detail: { message: t('dockDeleted'), type: 'success' },
+        }));
+      } else {
+        window.dispatchEvent(new CustomEvent('repoharbor-toast', {
+          detail: { message: t('deleteFailed'), type: 'error' },
+        }));
+      }
+    });
+    return () => {
+      unsubProgress();
+      unsubCompleted();
+    };
+  }, [deleteTaskId, onOperationProgress, onOperationCompleted, refresh, t]);
 
   const handleEditDock = (dock: DockListItem) => {
     setEditDock(dock);
@@ -341,6 +383,31 @@ export function DockListView() {
           onClose={() => setDeleteDockId(null)}
         />
       )}
+
+      <Dialog open={!!deleteTaskId} onClose={(_, reason) => { if (reason === 'backdropClick') return; }} disableEscapeKeyDown maxWidth="xs" fullWidth>
+        <DialogTitle>{t('operationInProgress')}</DialogTitle>
+        <DialogContent>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, alignItems: 'center', py: 2 }}>
+            <Typography variant="body2" color="text.secondary">
+              {deleteProgress?.phase === 'deleting' ? t('deletingItems') :
+               deleteProgress?.phase === 'completed' ? t('operationCompleted') :
+               t('operationInProgress')}
+            </Typography>
+            <Box sx={{ width: '100%' }}>
+              <LinearProgress
+                variant="determinate"
+                value={deleteProgress && deleteProgress.total > 0 ? Math.round((deleteProgress.current / deleteProgress.total) * 100) : 0}
+                sx={{ height: 8, borderRadius: 4 }}
+              />
+            </Box>
+            {deleteProgress && deleteProgress.total > 0 && (
+              <Typography variant="caption" color="text.secondary">
+                {deleteProgress.current} / {deleteProgress.total}
+              </Typography>
+            )}
+          </Box>
+        </DialogContent>
+      </Dialog>
 
       <DockFormModal open={dockFormOpen} onClose={handleCloseDockForm} onCreated={handleCloseDockForm} editDock={editDock} />
     </PageContainer>

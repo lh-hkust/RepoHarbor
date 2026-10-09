@@ -189,13 +189,22 @@ impl EventBroadcaster {
         let _ = self.sender.send(event);
     }
 
-    pub fn broadcast_dock_status_changed(&self, dock_id: &str, dock_name: &str, status: &str) {
+    pub fn broadcast_sync_progress(
+        &self,
+        dock_id: &str,
+        item_id: &str,
+        phase: &str,
+        current: u64,
+        total: u64,
+    ) {
         let event = SystemEvent::new(
-            "dock_status_changed",
+            "sync_progress",
             json!({
                 "dock_id": dock_id,
-                "dock_name": dock_name,
-                "status": status,
+                "item_id": item_id,
+                "phase": phase,
+                "current": current,
+                "total": total,
             }),
         );
         let _ = self.sender.send(event);
@@ -209,14 +218,43 @@ impl EventBroadcaster {
         let _ = self.sender.send(event);
     }
 
-    pub fn broadcast_sync_progress(&self, item_id: &str, percent: u8, current: u64, total: u64) {
+    pub fn broadcast_operation_progress(
+        &self,
+        task_id: &str,
+        dock_id: &str,
+        phase: &str,
+        current: u64,
+        total: u64,
+        message: Option<&str>,
+    ) {
         let event = SystemEvent::new(
-            "sync_progress",
+            "operation_progress",
             json!({
-                "item_id": item_id,
-                "percent": percent,
+                "task_id": task_id,
+                "dock_id": dock_id,
+                "phase": phase,
                 "current": current,
                 "total": total,
+                "message": message,
+            }),
+        );
+        let _ = self.sender.send(event);
+    }
+
+    pub fn broadcast_operation_completed(
+        &self,
+        task_id: &str,
+        dock_id: &str,
+        success: bool,
+        summary: Option<serde_json::Value>,
+    ) {
+        let event = SystemEvent::new(
+            "operation_completed",
+            json!({
+                "task_id": task_id,
+                "dock_id": dock_id,
+                "success": success,
+                "summary": summary,
             }),
         );
         let _ = self.sender.send(event);

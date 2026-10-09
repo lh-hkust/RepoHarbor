@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useParams, Navigate, useNavigate, Link as RouterLink } from 'react-router-dom';
-import { Box, Typography, Select, MenuItem, TextField, Button, Switch, Tabs, Tab, Dialog, DialogContent, DialogTitle, DialogActions, Alert, AlertTitle, Link as MuiLink, CircularProgress, Card, CardContent, Divider, useMediaQuery, LinearProgress, Checkbox, Skeleton, ListItemButton, Fade, AppBar, Toolbar, Collapse } from '@mui/material';
+import { Box, Typography, Select, MenuItem, TextField, Button, Switch, Tabs, Tab, Dialog, DialogContent, DialogTitle, DialogActions, Alert, AlertTitle, Link as MuiLink, CircularProgress, Card, CardContent, Divider, useMediaQuery, LinearProgress, Checkbox, Skeleton, ListItemButton, Fade, AppBar, Toolbar, Collapse, Stepper, Step, StepLabel } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import type { ReactNode, ReactElement } from 'react';
 import CheckCircleOutlined from '@mui/icons-material/CheckCircleOutlined';
@@ -22,6 +22,7 @@ import { EmptyState } from './shared/EmptyState';
 import { PageContainer } from './shared/PageContainer';
 import { detectPathOverlaps } from '../utils/pathOverlap';
 import { logger } from '../utils/logger';
+import { useSseReconnect } from '../hooks/useSseReconnect';
 
 type TabName = 'general' | 'sync' | 'docks' | 'advanced';
 
@@ -165,10 +166,30 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   const [factoryResetStep, setFactoryResetStep] = useState(0);
   const [factoryResetInput, setFactoryResetInput] = useState('');
   const [factoryResetLoading, setFactoryResetLoading] = useState(false);
-  const [, setFactoryResetBackup] = useState<string | null>(null);
+  const [factoryResetProgress, setFactoryResetProgress] = useState<number>(0);
   const [resetDefaultsOpen, setResetDefaultsOpen] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
+
+  const factoryResetCompleteRef = useRef<(() => void) | null>(null);
+
+  const handleFactoryResetSse = useCallback((data: unknown) => {
+    const ev = data as Record<string, unknown>;
+    if (ev.phase === 'factory_reset' && typeof ev.current === 'number' && typeof ev.total === 'number') {
+      setFactoryResetProgress(ev.current);
+    }
+    if (ev.item_id === 'factory_reset' && typeof ev.duration_secs === 'number') {
+      setFactoryResetLoading(false);
+      setFactoryResetOpen(false);
+      setFactoryResetStep(0);
+      setFactoryResetInput('');
+      setFactoryResetProgress(0);
+      factoryResetCompleteRef.current?.();
+      factoryResetCompleteRef.current = null;
+    }
+  }, []);
+
+  useSseReconnect('/api/events/stream', handleFactoryResetSse, ['sync_progress', 'sync_completed']);
 
   const pathOverlaps = useMemo(() => detectPathOverlaps(docks), [docks]);
 
@@ -863,62 +884,60 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
 
   const handleFactoryReset = async () => {
     setFactoryResetLoading(true);
+    setFactoryResetProgress(0);
     try {
-      const res = await api.factoryReset();
-      setFactoryResetBackup(res.backup_path);
-      onToast({ message: `${t('factoryResetBackup')}: ${res.backup_path}`, type: 'success' });
-      setFactoryResetOpen(false);
-      setFactoryResetStep(0);
-      setFactoryResetInput('');
-      setDirtyTabs(new Set());
-      setUnsavedChanges(false);
-      setRestartCountdown(5);
-      if (restartTimerRef.current) {
-        clearInterval(restartTimerRef.current);
-        restartTimerRef.current = null;
-      }
-      const timer = setInterval(() => {
-        setRestartCountdown(prev => {
-          if (prev === null) return null;
-          if (prev <= 1) {
-            clearInterval(timer);
-            restartTimerRef.current = null;
-            const url = window.location.origin;
-            let pollAttempts = 0;
-            const maxPollAttempts = 30;
-            const pollInterval = setInterval(async () => {
-              pollAttempts++;
-              if (pollAttempts > maxPollAttempts) {
-                clearInterval(pollInterval);
-                pollIntervalRef.current = null;
-                setRestartStatus('timeout');
-                onToast({ message: t('restartTimeout'), type: 'error' });
-                return;
-              }
-              try {
-                const res = await fetch(`${url}/api/settings`);
-                if (res.ok) {
+      await api.factoryReset();
+      onToast({ message: t('factoryResetStarted'), type: 'info' });
+      factoryResetCompleteRef.current = () => {
+        setRestartCountdown(5);
+        if (restartTimerRef.current) {
+          clearInterval(restartTimerRef.current);
+          restartTimerRef.current = null;
+        }
+        const timer = setInterval(() => {
+          setRestartCountdown(prev => {
+            if (prev === null) return null;
+            if (prev <= 1) {
+              clearInterval(timer);
+              restartTimerRef.current = null;
+              const url = window.location.origin;
+              let pollAttempts = 0;
+              const maxPollAttempts = 30;
+              const pollInterval = setInterval(async () => {
+                pollAttempts++;
+                if (pollAttempts > maxPollAttempts) {
                   clearInterval(pollInterval);
                   pollIntervalRef.current = null;
-                  setRestartStatus('success');
-                  window.location.href = url;
+                  setRestartStatus('timeout');
+                  onToast({ message: t('restartTimeout'), type: 'error' });
+                  return;
                 }
-              } catch {
-                // Still restarting
-              }
-            }, 1000);
-            pollIntervalRef.current = pollInterval;
-            setRestartStatus('polling');
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 1000);
-      restartTimerRef.current = timer;
+                try {
+                  const res = await fetch(`${url}/api/settings`);
+                  if (res.ok) {
+                    clearInterval(pollInterval);
+                    pollIntervalRef.current = null;
+                    setRestartStatus('success');
+                    window.location.href = url;
+                  }
+                } catch {
+                  // Still restarting
+                }
+              }, 1000);
+              pollIntervalRef.current = pollInterval;
+              setRestartStatus('polling');
+              return 0;
+            }
+            return prev - 1;
+          });
+        }, 1000);
+        restartTimerRef.current = timer;
+      };
     } catch (err) {
       onToast({ message: `${err instanceof Error ? err.message : String(err)}`, type: 'error' });
+      setFactoryResetLoading(false);
+      setFactoryResetProgress(0);
     }
-    setFactoryResetLoading(false);
   };
 
   const handleResetDefaults = async () => {
@@ -1951,7 +1970,36 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       <Dialog open={factoryResetOpen} onClose={() => { if (!factoryResetLoading) { setFactoryResetOpen(false); setFactoryResetStep(0); setFactoryResetInput(''); } }} maxWidth="sm" fullWidth>
         <DialogContent>
           <Typography variant="h6" sx={{ mb: 2, color: 'error.main' }}>{t('factoryResetTitle')}</Typography>
-          {factoryResetStep === 0 ? (
+          {factoryResetLoading ? (
+            <>
+              <Stepper activeStep={factoryResetProgress} orientation="vertical" aria-label={t('factoryResetTitle')}>
+                <Step completed={factoryResetProgress > 0}>
+                  <StepLabel>{t('factoryResetStepBackup')}</StepLabel>
+                </Step>
+                <Step completed={factoryResetProgress > 1}>
+                  <StepLabel>{t('factoryResetStepCredentials')}</StepLabel>
+                </Step>
+                <Step completed={factoryResetProgress > 2}>
+                  <StepLabel>{t('factoryResetStepResetConfig')}</StepLabel>
+                </Step>
+                <Step completed={factoryResetProgress > 3}>
+                  <StepLabel>{t('factoryResetStepClearCache')}</StepLabel>
+                </Step>
+                <Step completed={factoryResetProgress > 4}>
+                  <StepLabel>{t('factoryResetStepRestart')}</StepLabel>
+                </Step>
+              </Stepper>
+              <LinearProgress
+                sx={{ mt: 2 }}
+                variant="determinate"
+                value={factoryResetProgress > 0 ? (factoryResetProgress / 5) * 100 : 0}
+                aria-label={t('factoryResetRunning')}
+                aria-valuenow={factoryResetProgress}
+                aria-valuemax={5}
+                aria-valuetext={`${factoryResetProgress} / 5`}
+              />
+            </>
+          ) : factoryResetStep === 0 ? (
             <>
               <Typography variant="body2" sx={{ mb: 2 }}>{t('factoryResetWarning')}</Typography>
               <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 2 }}>{t('factoryResetBackup')}</Typography>
@@ -1973,8 +2021,8 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               />
               <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end' }}>
                 <Button onClick={() => { setFactoryResetOpen(false); setFactoryResetStep(0); setFactoryResetInput(''); }}>{t('cancel')}</Button>
-                <Button variant="contained" color="error" onClick={handleFactoryReset} disabled={factoryResetInput.toUpperCase() !== 'RESET' || factoryResetLoading}>
-                  {factoryResetLoading ? t('factoryResetRunning') : t('factoryReset')}
+                <Button variant="contained" color="error" onClick={handleFactoryReset} disabled={factoryResetInput.toUpperCase() !== 'RESET'}>
+                  {t('factoryReset')}
                 </Button>
               </Box>
             </>
