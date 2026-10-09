@@ -609,7 +609,11 @@ pub async fn sync_releases(
                 }
                 Ok(()) => {
                     if filter.checksum_protection {
-                        let temp_path = task.temp_path.as_ref().unwrap();
+                        let Some(temp_path) = &task.temp_path else {
+                            download_errors
+                                .push(format!("{}: temp path missing for checksum", task.rel_key));
+                            continue;
+                        };
                         let temp_path_clone = temp_path.clone();
                         let new_hash =
                             tokio::task::spawn_blocking(move || compute_sha256(&temp_path_clone))

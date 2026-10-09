@@ -1,8 +1,11 @@
-import { memo, useState } from 'react';
-import { TableRow, TableCell, Box, Typography, Button, Chip, Checkbox, Select, MenuItem, Tooltip, Popover, RadioGroup, Radio, FormControlLabel, IconButton, Menu } from '@mui/material';
+import { memo, useState, useEffect } from 'react';
+import { TableRow, TableCell, Box, Typography, Button, Chip, Checkbox, Select, MenuItem, Tooltip, Popover, RadioGroup, Radio, FormControlLabel, IconButton, Menu, CircularProgress } from '@mui/material';
+import CheckCircle from '@mui/icons-material/CheckCircle';
 import MoreVert from '@mui/icons-material/MoreVert';
 import type { SyncItem, TaskEvent, DockListItem, RepositoryListItem } from '../domain';
 import { useConfig } from '../context/ConfigContext';
+import { SyncProgressBar } from './SyncProgressBar';
+import { SyncResultBadge } from './SyncResultBadge';
 import { formatSize } from '../utils/format';
 import { formatRelativeTime } from '../utils/relativeTime';
 
@@ -53,6 +56,28 @@ function SyncItemTableRowImpl({
   const [moveAnchor, setMoveAnchor] = useState<HTMLElement | null>(null);
   const [menuAnchor, setMenuAnchor] = useState<null | HTMLElement>(null);
 
+  const isBackoff = taskProgress?.phase === 'backoff';
+  const [backoffRemaining, setBackoffRemaining] = useState(0);
+
+  useEffect(() => {
+    if (!isBackoff || !taskProgress?.total) {
+      setBackoffRemaining(0);
+      return;
+    }
+    const initial = taskProgress.total;
+    setBackoffRemaining(initial);
+    const interval = setInterval(() => {
+      setBackoffRemaining(prev => {
+        if (prev <= 1) {
+          clearInterval(interval);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [isBackoff, taskProgress?.total]);
+
   const handleMenuOpen = (e: React.MouseEvent<HTMLElement>) => setMenuAnchor(e.currentTarget);
   const handleMenuClose = () => setMenuAnchor(null);
 
@@ -73,11 +98,36 @@ function SyncItemTableRowImpl({
     switch (item.current_state) {
       case 'queued': return <Chip size="small" color="warning" label={t('statusPending')} />;
       case 'syncing': {
-        if (taskProgress?.type === 'clone_progress') {
-          return <Chip size="small" color="info" label={`clone ${taskProgress.percent ?? 0}%`} />;
+        if (taskProgress?.type === 'task_completed') {
+          if (taskProgress.status === 'success') {
+            return (
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                <CheckCircle color="success" fontSize="small" />
+                <SyncResultBadge event={taskProgress} fadeOutAfter={5000} />
+              </Box>
+            );
+          }
+          if (taskProgress.status === 'failed') {
+            return <Chip size="small" color="error" label={t('syncPhaseFailed')} />;
+          }
         }
-        if (taskProgress?.type === 'phase_change') {
-          return <Chip size="small" color="info" label={`${getPhaseLabel(taskProgress.phase)} ${taskProgress.current}/${taskProgress.total}`} />;
+        if (isBackoff) {
+          const total = taskProgress?.total ?? 0;
+          const elapsed = total > 0 ? total - backoffRemaining : 0;
+          const percent = total > 0 ? Math.round((elapsed / total) * 100) : 0;
+          return (
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <CircularProgress size={20} variant="determinate" value={percent} thickness={4} />
+              <Typography variant="caption" sx={{ whiteSpace: 'nowrap' }}>
+                {backoffRemaining > 0
+                  ? t('retryIn').replace('{seconds}', String(backoffRemaining))
+                  : t('retrying')}
+              </Typography>
+            </Box>
+          );
+        }
+        if (taskProgress?.type === 'phase_change' || taskProgress?.type === 'clone_progress') {
+          return <SyncProgressBar event={taskProgress} />;
         }
         return <Chip size="small" color="info" label={t('syncing')} />;
       }

@@ -1,7 +1,7 @@
 import { useState, useRef } from 'react';
 import { useParams, Link as RouterLink } from 'react-router-dom';
 import { useDraggable } from '@dnd-kit/core';
-import { TableRow, TableCell, Box, Typography, Chip, IconButton, Checkbox, Tooltip, Menu, MenuItem } from '@mui/material';
+import { TableRow, TableCell, Box, Typography, Chip, IconButton, Checkbox, Tooltip, Menu, MenuItem, LinearProgress } from '@mui/material';
 import StopIcon from '@mui/icons-material/Stop';
 import SyncIcon from '@mui/icons-material/Sync';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
@@ -175,6 +175,11 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
           <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>
             <StatusDot status={statusInfo.dot} size="medium" />
             <Typography variant="caption">{t(statusInfo.key)}</Typography>
+            {hasActiveTasks && (
+              <Box sx={{ width: 40, ml: 0.5 }}>
+                <LinearProgress size="small" sx={{ height: 4, borderRadius: 2 }} />
+              </Box>
+            )}
             {isPaused && <Chip label={t('paused')} size="small" variant="outlined" />}
             {repo.has_dirty_items && (
               <Chip label={t('configChanged')} size="small" color="warning" />

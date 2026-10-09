@@ -222,7 +222,7 @@ pub async fn delete_repository(
             .event_broadcaster
             .broadcast_operation_progress(
                 &task_id_for_task,
-                "",
+                "all",
                 "deleting",
                 0,
                 total,
@@ -236,7 +236,7 @@ pub async fn delete_repository(
                     .event_broadcaster
                     .broadcast_operation_progress(
                         &task_id_for_task,
-                        "",
+                        "all",
                         "deleting",
                         idx as u64,
                         total,
@@ -279,7 +279,7 @@ pub async fn delete_repository(
                 .event_broadcaster
                 .broadcast_operation_completed(
                     &task_id_for_task,
-                    "",
+                    "all",
                     false,
                     Some(serde_json::json!({"error": format!("Failed to delete repository: {e}")})),
                 );
@@ -288,13 +288,20 @@ pub async fn delete_repository(
 
         deletion_state
             .event_broadcaster
-            .broadcast_operation_progress(&task_id_for_task, "", "completed", total, total, None);
+            .broadcast_operation_progress(
+                &task_id_for_task,
+                "all",
+                "completed",
+                total,
+                total,
+                None,
+            );
 
         deletion_state
             .event_broadcaster
             .broadcast_operation_completed(
                 &task_id_for_task,
-                "",
+                "all",
                 true,
                 Some(serde_json::json!({
                     "deleted_items": deleted_items,

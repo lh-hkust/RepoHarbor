@@ -6,7 +6,6 @@ import type { Lang, TranslationKey } from '../i18n';
 import type { NotificationItem, OperationProgressData, OperationCompletedData } from '../domain';
 import { useSseReconnect, type ConnectionState } from '../hooks/useSseReconnect';
 import { logger } from '../utils/logger';
-import { useProgress, type SyncProgressEntry } from '../context/ProgressContext';
 
 export type NotificationType =
   | 'sync_started'
@@ -180,7 +179,6 @@ function mapApiItem(item: NotificationItem): Notification | null {
 const NotificationContext = createContext<NotificationContextValue | null>(null);
 
 export function NotificationProvider({ children }: { children: ReactNode }) {
-  const { setGlobalSyncProgress } = useProgress();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [notificationSettings, setNotificationSettings] = useState<NotificationSettings>(defaultSettings);
   const [filter, setFilter] = useState<NotificationFilter>('all');
@@ -401,17 +399,6 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
           }));
         }
         if (event.type === 'sync_progress') {
-          const progressKey = typeof eventData.item_id === 'string' ? eventData.item_id :
-            typeof eventData.dock_id === 'string' ? eventData.dock_id :
-            typeof eventData.task_id === 'string' ? eventData.task_id : event.type;
-          const entry: SyncProgressEntry = {
-            phase: typeof eventData.phase === 'string' ? eventData.phase : '',
-            current: typeof eventData.current === 'number' ? eventData.current : 0,
-            total: typeof eventData.total === 'number' ? eventData.total : 0,
-            dock_id: typeof eventData.dock_id === 'string' ? eventData.dock_id : undefined,
-            item_id: typeof eventData.item_id === 'string' ? eventData.item_id : undefined,
-          };
-          setGlobalSyncProgress(prev => { const m = new Map(prev); m.set(progressKey, entry); return m; });
           return;
         }
         const nType = event.type as NotificationType;
@@ -462,7 +449,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     } catch (e) {
       logger.error('notification: sse message parse failed:', e);
     }
-  }, [pollingFailed, setGlobalSyncProgress]);
+  }, [pollingFailed]);
 
   const onSyncEvent = useCallback((callback: (eventType: string) => void) => {
     syncEventCallbacks.current.add(callback);

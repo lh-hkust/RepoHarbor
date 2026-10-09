@@ -100,8 +100,6 @@ vi.mock('../context/ProgressContext', () => ({
     activeTaskIds: new Map(),
     setActiveTaskIds: vi.fn(),
     eventSourceRefs: { current: new Map() },
-    globalSyncProgress: new Map(),
-    setGlobalSyncProgress: vi.fn(),
     cleanupAllEventSources: vi.fn(),
   }),
 }));

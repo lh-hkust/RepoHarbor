@@ -13,8 +13,10 @@ import {
   ListItemIcon,
   Alert,
   AlertTitle,
+  CircularProgress,
 } from '@mui/material';
 import ErrorIcon from '@mui/icons-material/Error';
+import CheckCircle from '@mui/icons-material/CheckCircle';
 import { useConfig } from '../context/ConfigContext';
 
 export interface BatchFailedItem {
@@ -55,9 +57,16 @@ export function BatchProgressDialog({
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mt: 1 }}>
           <Box>
             <LinearProgress variant="determinate" value={progress} />
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-              {completed}/{total} {t('batchProgressCompleted')}
-            </Typography>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.5 }}>
+              {allDone ? (
+                <CheckCircle color="success" fontSize="small" />
+              ) : (
+                <CircularProgress size={14} thickness={4} />
+              )}
+              <Typography variant="body2" color="text.secondary">
+                {completed}/{total} {t('batchProgressCompleted')}
+              </Typography>
+            </Box>
           </Box>
 
           {hasFailures && (

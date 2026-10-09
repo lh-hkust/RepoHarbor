@@ -2817,6 +2817,7 @@ mod tests {
 
         let make_task = |item_id: &str, task_id: &str| RunningTask {
             item_id: item_id.to_string(),
+            dock_id: String::from("test-dock"),
             cancel_token: cancel_token.clone(),
             started_at: now,
             task_id: task_id.to_string(),

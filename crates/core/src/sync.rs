@@ -418,53 +418,15 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<(), SyncError> {
             SyncError::Other(anyhow::anyhow!("remove old copy: {}", e))
         })?;
     }
-    std::fs::create_dir_all(dst).map_err(|e| {
+    crate::paths::copy_dir_recursive(src, dst).map_err(|e| {
         tracing::warn!(
             error = %e,
-            path = %dst.display(),
-            "sync: failed to create dest dir"
+            src = %src.display(),
+            dst = %dst.display(),
+            "sync: copy_dir_recursive failed"
         );
-        SyncError::Other(anyhow::anyhow!("create dest dir: {}", e))
+        SyncError::Other(anyhow::anyhow!("copy_dir_recursive: {}", e))
     })?;
-    for entry in WalkDir::new(src).into_iter().filter_map(|e| e.ok()) {
-        let rel = entry.path().strip_prefix(src).unwrap_or(entry.path());
-        let target = dst.join(rel);
-        if entry.file_type().is_dir() {
-            std::fs::create_dir_all(&target).map_err(|e| {
-                tracing::warn!(
-                    error = %e,
-                    path = %target.display(),
-                    "sync: failed to create directory"
-                );
-                SyncError::Other(anyhow::anyhow!("mkdir: {}", e))
-            })?;
-        } else if entry.file_type().is_file() {
-            if let Some(parent) = target.parent() {
-                std::fs::create_dir_all(parent).map_err(|e| {
-                    tracing::warn!(
-                        error = %e,
-                        path = %parent.display(),
-                        "sync: failed to create parent directory"
-                    );
-                    SyncError::Other(anyhow::anyhow!("mkdir: {}", e))
-                })?;
-            }
-            std::fs::copy(entry.path(), &target).map_err(|e| {
-                tracing::warn!(
-                    error = %e,
-                    src = %entry.path().display(),
-                    dest = %target.display(),
-                    "sync: failed to copy file"
-                );
-                SyncError::Other(anyhow::anyhow!("copy: {}", e))
-            })?;
-            if let Ok(metadata) = std::fs::metadata(entry.path()) {
-                if let Ok(mtime) = metadata.modified() {
-                    let _ = filetime::set_file_mtime(&target, filetime::FileTime::from(mtime));
-                }
-            }
-        }
-    }
     Ok(())
 }
 

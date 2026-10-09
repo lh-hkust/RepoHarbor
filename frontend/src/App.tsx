@@ -7,7 +7,7 @@ import { Box, Dialog, DialogTitle, DialogContent, DialogActions, TableContainer,
 import { Close } from '@mui/icons-material';
 import { useConfig } from './context/ConfigContext';
 import { NotificationProvider } from './context/NotificationContext';
-import { ProgressProvider } from './context/ProgressContext';
+import { ProgressProvider, useProgress } from './context/ProgressContext';
 import { Sidebar } from './components/Sidebar';
 import { DockBar } from './components/DockBar';
 import { RepositoryView } from './components/RepositoryView';
@@ -108,6 +108,11 @@ function AppInner() {
   );
 
   useKeyboardShortcuts(navigate);
+
+  const { cleanupAllEventSources } = useProgress();
+  useEffect(() => {
+    return () => cleanupAllEventSources();
+  }, [cleanupAllEventSources]);
 
   const { connectionState, pollingFailed } = useNotifications();
 
