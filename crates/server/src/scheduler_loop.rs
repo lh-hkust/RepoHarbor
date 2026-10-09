@@ -263,6 +263,51 @@ pub async fn scheduler_tick(state: &AppState) {
             }
         }
     }
+
+    let cache_interval = {
+        let settings = state.settings.read().unwrap_or_else(|e| e.into_inner());
+        settings.cache_cleanup_interval
+    };
+    if cache_interval > 0 {
+        let last_cache_cleanup = {
+            let settings = state.settings.read().unwrap_or_else(|e| e.into_inner());
+            settings.last_cache_cleanup.clone()
+        };
+        let should_cleanup = match &last_cache_cleanup {
+            None => true,
+            Some(ts) => match chrono::DateTime::parse_from_rfc3339(ts) {
+                Ok(parsed) => {
+                    let now = chrono::Utc::now();
+                    let elapsed = now.signed_duration_since(parsed);
+                    let threshold = match cache_interval {
+                        1 => chrono::Duration::hours(24),
+                        2 => chrono::Duration::days(7),
+                        3 => chrono::Duration::days(30),
+                        _ => chrono::Duration::days(30),
+                    };
+                    elapsed >= threshold
+                }
+                Err(_) => true,
+            },
+        };
+        if should_cleanup {
+            match state.task_manager.clear_cache().await {
+                Ok(freed_bytes) => {
+                    let now = chrono::Utc::now().to_rfc3339();
+                    if let Err(e) = state.settings_repo.set("last_cache_cleanup", &now).await {
+                        tracing::warn!(error = %e, "scheduler: failed to update last_cache_cleanup timestamp");
+                    }
+                    tracing::info!(
+                        freed_bytes = freed_bytes,
+                        "scheduler: auto cache cleanup completed"
+                    );
+                }
+                Err(e) => {
+                    tracing::warn!(error = %e, "scheduler: auto cache cleanup failed, will retry");
+                }
+            }
+        }
+    }
 }
 
 #[cfg(test)]

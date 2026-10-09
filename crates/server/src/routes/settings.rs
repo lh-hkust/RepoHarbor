@@ -4,6 +4,7 @@ use crate::state::AppState;
 use axum::{extract::State, Json};
 use repoharbor_core::keyring;
 use repoharbor_core::models::Settings;
+use repoharbor_core::task_manager::TaskError;
 use repoharbor_core::utils::redact_credentials;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -673,6 +674,27 @@ pub async fn update_settings(
     } else {
         Ok(Json(serde_json::json!({"status": "ok"})))
     }
+}
+
+pub async fn clear_cache(
+    State(state): State<Arc<AppState>>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let freed_bytes = state
+        .task_manager
+        .clear_cache()
+        .await
+        .map_err(|e| match e {
+            TaskError::NotFound(m) => ApiError::NotFound(m),
+            TaskError::Db(e) => ApiError::Db(e),
+            TaskError::AlreadyRunning(m) => ApiError::Conflict(m),
+            TaskError::Internal(m) => ApiError::BadRequest(m),
+            TaskError::DockMigrationInProgress(m) => ApiError::Conflict(m),
+            TaskError::Conflict(m) => ApiError::Conflict(m),
+        })?;
+    Ok(Json(serde_json::json!({
+        "status": "ok",
+        "freed_bytes": freed_bytes
+    })))
 }
 
 #[derive(Serialize)]

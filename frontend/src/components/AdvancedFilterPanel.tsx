@@ -151,7 +151,7 @@ export function AdvancedFilterPanel({ criteria, onChange, docks = [] }: Advanced
                   placeholder={t('filterMin')}
                   value={criteria.minSize ?? ''}
                   onChange={e => onChange({ ...criteria, minSize: e.target.value ? Number(e.target.value) : undefined })}
-                  slotProps={{ input: { endAdornment: <InputAdornment position="end">MB</InputAdornment> } }}
+                  slotProps={{ input: { endAdornment: <InputAdornment position="end">{t('unitMB')}</InputAdornment> } }}
                 />
                 <Typography color="text.secondary">—</Typography>
                 <TextField
@@ -160,7 +160,7 @@ export function AdvancedFilterPanel({ criteria, onChange, docks = [] }: Advanced
                   placeholder={t('filterMax')}
                   value={criteria.maxSize ?? ''}
                   onChange={e => onChange({ ...criteria, maxSize: e.target.value ? Number(e.target.value) : undefined })}
-                  slotProps={{ input: { endAdornment: <InputAdornment position="end">MB</InputAdornment> } }}
+                  slotProps={{ input: { endAdornment: <InputAdornment position="end">{t('unitMB')}</InputAdornment> } }}
                 />
               </Box>
             </Box>

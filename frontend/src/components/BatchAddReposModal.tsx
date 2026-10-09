@@ -64,25 +64,6 @@ export function BatchAddReposModal({ open, onClose, dockId, onAdded }: BatchAddR
     };
   }, []);
 
-  const parseRepoName = (url: string): string => {
-    try {
-      const parsed = new URL(url);
-      const parts = parsed.pathname.replace(/\.git$/, '').split('/').filter(Boolean);
-      if (parts.length >= 2) {
-        return `${parts[parts.length - 2]}/${parts[parts.length - 1]}`;
-      }
-      if (parts.length === 1) {
-        return parts[0];
-      }
-      return url.length > 40 ? `${url.slice(0, 37)}...` : url;
-    } catch {
-      if (url.length > 40) {
-        return `${url.slice(0, 37)}...`;
-      }
-      return url;
-    }
-  };
-
   const isValidGitUrl = (url: string): boolean => {
     try {
       const parsed = new URL(url);
@@ -96,7 +77,7 @@ export function BatchAddReposModal({ open, onClose, dockId, onAdded }: BatchAddR
     return url.trim().replace(/\/+$/, '').toLowerCase();
   };
 
-  const buildPreviewRows = useCallback((urlList: string[]): { rows: PreviewRow[]; dupCount: number } => {
+  const fetchPreviewRows = useCallback(async (urlList: string[]): Promise<{ rows: PreviewRow[]; dupCount: number }> => {
     const seen = new Set<string>();
     const uniqueUrls: string[] = [];
     let dupCount = 0;
@@ -110,8 +91,23 @@ export function BatchAddReposModal({ open, onClose, dockId, onAdded }: BatchAddR
       uniqueUrls.push(url);
     }
 
-    const rows: PreviewRow[] = uniqueUrls.map(url => {
+    const identityPromises = uniqueUrls.map(async (url) => {
       if (!isValidGitUrl(url)) {
+        return { url, name: '', valid: false, parseFailed: false };
+      }
+      try {
+        const identity = await api.previewRepoIdentity(url);
+        return { url, name: identity.short_name, valid: true, parseFailed: false };
+      } catch {
+        const fallbackName = url.length > 40 ? `${url.slice(0, 37)}...` : url;
+        return { url, name: fallbackName, valid: true, parseFailed: true };
+      }
+    });
+
+    const identities = await Promise.all(identityPromises);
+
+    const rows: PreviewRow[] = identities.map(({ url, name, valid, parseFailed }) => {
+      if (!valid) {
         return {
           url,
           name: '—',
@@ -121,7 +117,16 @@ export function BatchAddReposModal({ open, onClose, dockId, onAdded }: BatchAddR
           addStatus: 'pending' as const,
         };
       }
-      const name = parseRepoName(url);
+      if (parseFailed) {
+        return {
+          url,
+          name,
+          targetPath: '—',
+          conflict: true,
+          conflictStatus: t('parseFailed'),
+          addStatus: 'pending' as const,
+        };
+      }
       return {
         url,
         name,
@@ -145,55 +150,7 @@ export function BatchAddReposModal({ open, onClose, dockId, onAdded }: BatchAddR
     setAddComplete(false);
 
     try {
-      const seen = new Set<string>();
-      const uniqueUrls: string[] = [];
-      let dupCount = 0;
-      for (const url of urlList) {
-        const normalized = normalizeUrl(url);
-        if (seen.has(normalized)) {
-          dupCount++;
-          continue;
-        }
-        seen.add(normalized);
-        uniqueUrls.push(url);
-      }
-
-      const identityPromises = uniqueUrls.map(async (url) => {
-        if (!isValidGitUrl(url)) {
-          return { url, name: '—', platform: '', valid: false };
-        }
-        try {
-          const identity = await api.previewRepoIdentity(url);
-          return { url, name: identity.short_name, platform: identity.platform, valid: true };
-        } catch {
-          const fallbackName = parseRepoName(url);
-          return { url, name: fallbackName, platform: '', valid: true };
-        }
-      });
-
-      const identities = await Promise.all(identityPromises);
-
-      const rows: PreviewRow[] = identities.map(({ url, name, valid }) => {
-        if (!valid) {
-          return {
-            url,
-            name: '—',
-            targetPath: '—',
-            conflict: true,
-            conflictStatus: t('batchAddUrlInvalid').replace('{url}', url),
-            addStatus: 'pending' as const,
-          };
-        }
-        return {
-          url,
-          name,
-          targetPath: `${dockId}/${name}`,
-          conflict: false,
-          conflictStatus: t('batchAddNoConflict'),
-          addStatus: 'pending' as const,
-        };
-      });
-
+      const { rows, dupCount } = await fetchPreviewRows(urlList);
       if (dupCount > 0) {
         setError(t('batchAddDuplicateRemoved').replace('{count}', String(dupCount)));
       }
@@ -204,18 +161,34 @@ export function BatchAddReposModal({ open, onClose, dockId, onAdded }: BatchAddR
     } finally {
       setPreviewing(false);
     }
-  }, [urls, dockId, t]);
+  }, [urls, fetchPreviewRows, t]);
 
   const handleAddAll = useCallback(async () => {
     const urlList = urls.split('\n').map(u => u.trim()).filter(Boolean);
     if (urlList.length === 0) return;
 
-    const { rows, dupCount } = buildPreviewRows(urlList);
+    const hasExistingPreview = previewRows.length > 0;
+    let effectiveRows: PreviewRow[];
+    let dupCount = 0;
 
-    const hasExistingPreview = previewRows.length > 0 && previewRows.length === rows.length;
-    const effectiveRows = hasExistingPreview
-      ? previewRows.map(r => r.conflict ? r : { ...r, addStatus: 'pending' as const, addError: undefined, addErrorCategory: undefined })
-      : rows;
+    if (hasExistingPreview) {
+      effectiveRows = previewRows.map(r => r.conflict ? r : { ...r, addStatus: 'pending' as const, addError: undefined, addErrorCategory: undefined });
+    } else {
+      setPreviewing(true);
+      setError(null);
+      setAddComplete(false);
+      try {
+        const result = await fetchPreviewRows(urlList);
+        effectiveRows = result.rows;
+        dupCount = result.dupCount;
+      } catch (e) {
+        logger.error('batch add repos: preview failed:', e);
+        setError(e instanceof Error ? e.message : String(e));
+        setPreviewing(false);
+        return;
+      }
+      setPreviewing(false);
+    }
 
     setAdding(true);
     setAddComplete(false);
@@ -223,7 +196,7 @@ export function BatchAddReposModal({ open, onClose, dockId, onAdded }: BatchAddR
 
     if (dupCount > 0) {
       setError(t('batchAddDuplicateRemoved').replace('{count}', String(dupCount)));
-    } else {
+    } else if (!hasExistingPreview) {
       setError(null);
     }
     setPreviewRows(effectiveRows);
@@ -295,7 +268,7 @@ export function BatchAddReposModal({ open, onClose, dockId, onAdded }: BatchAddR
     setAddComplete(true);
     setAdding(false);
     abortRef.current = null;
-  }, [urls, previewRows, dockId, buildPreviewRows, onAdded, onClose, createNotification, t]);
+  }, [urls, previewRows, dockId, fetchPreviewRows, onAdded, onClose, createNotification, t]);
 
   const handleRetryFailed = useCallback(async () => {
     const failedIndices = previewRows
@@ -446,7 +419,11 @@ export function BatchAddReposModal({ open, onClose, dockId, onAdded }: BatchAddR
                           <span>{row.url}</span>
                         </Tooltip>
                       </TableCell>
-                      <TableCell>{row.name}</TableCell>
+                      <TableCell sx={{ maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        <Tooltip title={row.name} placement="top">
+                          <span>{row.name}</span>
+                        </Tooltip>
+                      </TableCell>
                       <TableCell sx={{ wordBreak: 'break-all' }}>{row.targetPath}</TableCell>
                       <TableCell>
                         <Chip
@@ -455,7 +432,7 @@ export function BatchAddReposModal({ open, onClose, dockId, onAdded }: BatchAddR
                           label={row.conflictStatus}
                         />
                       </TableCell>
-                      <TableCell>
+                      <TableCell sx={{ maxWidth: 150, overflow: 'hidden' }}>
                         {row.addStatus === 'pending' && (
                           <Chip size="small" variant="outlined" label={t('batchAddStatusPending')} />
                         )}

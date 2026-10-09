@@ -4,32 +4,14 @@ import { useDraggable, useDroppable, useDndContext } from '@dnd-kit/core';
 import { motion } from 'framer-motion';
 import { Box, Tooltip, useMediaQuery, useTheme } from '@mui/material';
 import { alpha } from '@mui/material/styles';
-import StorageOutlined from '@mui/icons-material/StorageOutlined';
 import type { DockListItem } from '../domain';
 import type { TranslationKey } from '../i18n';
 import { formatSize } from '../utils/format';
-import { colorHash } from './DockIcon';
+import { DockIcon } from './DockIcon';
 
 interface DockBarProps {
   docks: DockListItem[];
   t: (key: TranslationKey) => string;
-}
-
-function getDockIconText(dock: DockListItem, allDocks: DockListItem[]): { text: string | null; useIcon: boolean } {
-  const firstChar = Array.from(dock.name)[0]?.toUpperCase() ?? '';
-  const firstTwoChars = Array.from(dock.name).slice(0, 2).join('').toUpperCase();
-
-  const sameFirstChar = allDocks.filter(d => (Array.from(d.name)[0]?.toUpperCase() ?? '') === firstChar);
-  if (sameFirstChar.length === 1) {
-    return { text: firstChar, useIcon: false };
-  }
-
-  const sameFirstTwoChars = allDocks.filter(d => Array.from(d.name).slice(0, 2).join('').toUpperCase() === firstTwoChars);
-  if (sameFirstTwoChars.length === 1) {
-    return { text: firstTwoChars, useIcon: false };
-  }
-
-  return { text: null, useIcon: true };
 }
 
 function DockBarItem({ dock, docks, t, navigate, isDragActive }: {
@@ -54,13 +36,12 @@ function DockBarItem({ dock, docks, t, navigate, isDragActive }: {
     setDropRef(node);
   }, [setDragRef, setDropRef]);
 
-  const iconInfo = getDockIconText(dock, docks);
-  const bgColor = colorHash(dock.name, theme);
   const tooltipText = `${dock.name} · ${formatSize(dock.total_size)} · ${dock.scheduler_enabled ? t('schedulerEnabledToast') : t('schedulerDisabledToast')}`;
 
   const scale = isDragging ? 1.2 : (isDragActive && isOver) ? 1.25 : isOver ? 1.15 : 1;
 
   const snapGlow = isDragActive && isOver;
+  const allNames = docks.map(d => d.name);
 
   return (
     <Tooltip title={tooltipText} placement="top">
@@ -77,17 +58,7 @@ function DockBarItem({ dock, docks, t, navigate, isDragActive }: {
         transition={{ type: 'spring', stiffness: 300, damping: 20 }}
         style={{
           flexShrink: 0,
-          width: 56,
-          height: 56,
-          borderRadius: '30%',
-          backgroundColor: bgColor,
-          color: theme.palette.getContrastText(bgColor),
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
           cursor: 'pointer',
-          fontSize: '0.875rem',
-          fontWeight: 600,
           touchAction: 'none',
           ...(isOver && {
             outline: '2px solid',
@@ -101,7 +72,7 @@ function DockBarItem({ dock, docks, t, navigate, isDragActive }: {
           }),
         }}
       >
-        {iconInfo.useIcon ? <StorageOutlined sx={{ fontSize: 20 }} /> : iconInfo.text}
+        <DockIcon name={dock.name} size={56} allNames={allNames} />
       </motion.div>
     </Tooltip>
   );

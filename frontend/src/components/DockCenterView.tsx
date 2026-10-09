@@ -919,7 +919,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
   }
 
   return (
-    <PageContainer sx={{ maxWidth: '100%', height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden', px: 0 }}>
+    <PageContainer maxWidth={{ xs: '100%', sm: 720, md: 960, lg: 1200, xl: 1600 }} sx={{ height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden', px: 0 }}>
       <Box sx={{ p: 2, pb: 0 }}>
         <Breadcrumbs sx={{ mb: 1 }}>
           {/* Fix 1: breadcrumb link to /docks instead of /repositories */}

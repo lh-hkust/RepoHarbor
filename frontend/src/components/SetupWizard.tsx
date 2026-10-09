@@ -111,7 +111,7 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
   const { t, lang, setLang } = useConfig();
   const [step, setStep] = useState(0);
   const [storagePath, setStoragePath] = useState(getDefaultRepoPath());
-  const [dockName, setDockName] = useState('Default');
+  const [dockName, setDockName] = useState(t('defaultDockName'));
   const [dockPath, setDockPath] = useState(getDefaultDockPath());
   const [showFolderPicker, setShowFolderPicker] = useState(false);
   const [showDockFolderPicker, setShowDockFolderPicker] = useState(false);
@@ -298,7 +298,7 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
                 <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{t('wizardStoragePathHelp')}</Typography>
                 <Box sx={{ display: 'flex', gap: 1, mb: 2 }}>
                   <TextField size="small" value={storagePath} onChange={e => setStoragePath(e.target.value)} />
-                  <Button variant="outlined" onClick={() => setShowFolderPicker(true)}>...</Button>
+                  <Button variant="outlined" onClick={() => setShowFolderPicker(true)}>{t('browse')}</Button>
                 </Box>
                 {storageValidating && (
                   <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: 'block', mb: 2 }}>
@@ -374,7 +374,7 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
                   >
                     <Box sx={{ display: 'flex', gap: 1 }}>
                       <TextField size="small" value={dockPath} onChange={e => setDockPath(e.target.value)} />
-                      <Button variant="outlined" onClick={() => setShowDockFolderPicker(true)}>...</Button>
+                      <Button variant="outlined" onClick={() => setShowDockFolderPicker(true)}>{t('browse')}</Button>
                     </Box>
                   </FormField>
                   {pathValidating && (

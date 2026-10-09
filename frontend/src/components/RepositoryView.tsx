@@ -790,6 +790,7 @@ selectedRepoIds={[]}
                             <TableCell>{t('type')}</TableCell>
                             <TableCell>{t('date')}</TableCell>
                             <TableCell>{t('duration')}</TableCell>
+                            <TableCell>{t('fileChanges')}</TableCell>
                             <TableCell>{t('error')}</TableCell>
                           </TableRow>
                         </TableHead>
@@ -816,6 +817,15 @@ selectedRepoIds={[]}
                                 <TableCell>{new Date(task.started_at).toLocaleString()}</TableCell>
                                 <TableCell>
                                   {duration !== null ? `${duration}s` : '—'}
+                                </TableCell>
+                                <TableCell>
+                                  {task.files_added || task.files_modified || task.files_deleted ? (
+                                    <Box component="span" sx={{ whiteSpace: 'nowrap' }}>
+                                      <Box component="span" sx={{ color: 'success.main' }}>+{task.files_added}</Box>{' '}
+                                      <Box component="span" sx={{ color: 'warning.main' }}>~{task.files_modified}</Box>{' '}
+                                      <Box component="span" sx={{ color: 'error.main' }}>-{task.files_deleted}</Box>
+                                    </Box>
+                                  ) : '—'}
                                 </TableCell>
                                 <TableCell>
                                   <ErrorCell message={task.error_message} category={task.error_category} />

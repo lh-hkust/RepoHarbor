@@ -4,7 +4,12 @@ import { useConfig } from '../context/ConfigContext';
 import { useNotifications } from '../context/NotificationContext';
 import { logger } from '../utils/logger';
 
-export function InteractiveUrl({ url }: { url: string }) {
+interface InteractiveUrlProps {
+  url: string;
+  maxWidth?: number | string;
+}
+
+export function InteractiveUrl({ url, maxWidth = 400 }: InteractiveUrlProps) {
   const { t } = useConfig();
   const { createNotification } = useNotifications();
   const isSafeUrl = /^https?:\/\//i.test(url);
@@ -51,8 +56,8 @@ export function InteractiveUrl({ url }: { url: string }) {
   };
 
   return (
-    <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.25 }}>
-      <Tooltip title={t('urlOpenTooltip')} placement="top">
+    <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.25, maxWidth: '100%' }}>
+      <Tooltip title={url} placement="top">
         <Typography
           component="span"
           role="link"
@@ -63,6 +68,10 @@ export function InteractiveUrl({ url }: { url: string }) {
           sx={{
             cursor: 'pointer',
             color: 'primary.main',
+            maxWidth,
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
             '&:hover': { textDecoration: 'underline' },
             '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', borderRadius: 0.5 },
           }}
@@ -75,7 +84,7 @@ export function InteractiveUrl({ url }: { url: string }) {
           size="small"
           onClick={handleCopy}
           aria-label={t('copiedToClipboard')}
-          sx={{ p: 0.25 }}
+          sx={{ p: 0.25, flexShrink: 0 }}
         >
           <ContentCopyIcon fontSize="small" />
         </IconButton>

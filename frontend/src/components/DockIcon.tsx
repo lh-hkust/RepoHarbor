@@ -39,22 +39,38 @@ export function colorHash(name: string, theme: Theme): string {
   return palette?.[colorKey] ?? PRESET_COLOR_FALLBACKS[fallbackKey] ?? theme.palette.primary.main;
 }
 
-export function getDockIconText(name: string): string | null {
+export function getDockIconText(name: string, allNames?: string[]): string | null {
   if (!name) return null;
-  const first = Array.from(name)[0];
+  const chars = Array.from(name);
+  const first = chars[0]?.toUpperCase() ?? '';
   if (!first) return null;
-  return first.toUpperCase();
+
+  if (allNames && allNames.length > 0) {
+    const sameFirstChar = allNames.filter(n => (Array.from(n)[0]?.toUpperCase() ?? '') === first);
+    if (sameFirstChar.length === 1) {
+      return first;
+    }
+    const firstTwo = chars.slice(0, 2).join('').toUpperCase();
+    const sameFirstTwo = allNames.filter(n => Array.from(n).slice(0, 2).join('').toUpperCase() === firstTwo);
+    if (sameFirstTwo.length === 1) {
+      return firstTwo;
+    }
+    return null;
+  }
+
+  return first;
 }
 
 export interface DockIconProps {
   name: string;
   size?: number;
   variant?: 'rounded' | 'circle';
+  allNames?: string[];
 }
 
-export function DockIcon({ name, size = 32, variant = 'rounded' }: DockIconProps) {
+export function DockIcon({ name, size = 32, variant = 'rounded', allNames }: DockIconProps) {
   const theme = useTheme();
-  const text = getDockIconText(name);
+  const text = getDockIconText(name, allNames);
   const bgColor = colorHash(name, theme);
 
   return (
@@ -64,7 +80,7 @@ export function DockIcon({ name, size = 32, variant = 'rounded' }: DockIconProps
         height: size,
         borderRadius: variant === 'circle' ? '50%' : '30%',
         bgcolor: bgColor,
-        color: '#fff',
+        color: theme.palette.getContrastText(bgColor),
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
