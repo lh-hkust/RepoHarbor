@@ -967,7 +967,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     setClearingCache(true);
     try {
       const result = await api.clearCache();
-      onToast({ message: t('cacheCleared', { size: formatBytes(result.freed_bytes) }), type: 'success' });
+      onToast({ message: t('cacheCleared').replace('{size}', formatBytes(result.freed_bytes)), type: 'success' });
       await refresh();
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
