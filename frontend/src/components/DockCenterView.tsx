@@ -287,7 +287,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
             registerActiveTask(item.id, result.task_id);
 
             const es = api.subscribeTaskEvents(result.task_id, (event) => {
-              if (event.type === 'phase_change') {
+              if (event.type === 'phase_change' || event.type === 'clone_progress') {
                 setTaskProgress(prev => { const m = new Map(prev); m.set(item.id, event); return m; });
               } else if (event.type === 'task_completed') {
                 eventSourceRefs.current.get(item.id)?.();
@@ -468,7 +468,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
 
     const subscribeToTask = (taskId: string, onCompleted: (event: TaskEvent) => void) => {
       const es = api.subscribeTaskEvents(taskId, (event) => {
-        if (event.type === 'phase_change') {
+        if (event.type === 'phase_change' || event.type === 'clone_progress') {
           setTaskProgress(prev => { const m = new Map(prev); m.set(item.id, event); return m; });
         } else if (event.type === 'task_completed') {
           eventSourceRefs.current.get(item.id)?.();
@@ -841,8 +841,22 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
 
   const handleBatchSyncSyncItems = useCallback(() => {
     const items = sortedFilteredSyncItems.filter(item => selectedSyncItemIds.includes(item.id));
-    items.forEach(item => handleSync(item));
-  }, [sortedFilteredSyncItems, selectedSyncItemIds, handleSync]);
+    const total = items.length;
+    const failed: BatchFailedItem[] = [];
+    let completed = 0;
+    setBatchProgress({ open: true, title: t('batchSyncItems'), total, completed, failed });
+    items.forEach(item => {
+      handleSync(item).then(() => {
+        completed++;
+        setBatchProgress(prev => ({ ...prev, completed }));
+      }).catch((e: unknown) => {
+        failed.push({ id: item.id, name: item.branch || item.id, reason: e instanceof Error ? e.message : String(e) });
+        completed++;
+        setBatchProgress(prev => ({ ...prev, completed, failed: [...failed] }));
+      });
+    });
+    setSelectedSyncItemIds([]);
+  }, [sortedFilteredSyncItems, selectedSyncItemIds, handleSync, t]);
 
   const handleBatchDeleteSyncItems = useCallback(async () => {
     // Fix 6: use BatchProgressDialog

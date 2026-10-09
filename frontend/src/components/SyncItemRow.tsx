@@ -1,4 +1,4 @@
-import { memo, useState, useRef } from 'react';
+import { memo, useState, useRef, useEffect } from 'react';
 import { Box, Typography, Button, Chip, Select, MenuItem, Tooltip, Checkbox, CircularProgress, IconButton, Menu, Popover, RadioGroup, FormControlLabel, Radio } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import useMediaQuery from '@mui/material/useMediaQuery';
@@ -8,6 +8,7 @@ import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import type { SyncItem, TaskEvent, DockListItem } from '../domain';
 import { useConfig } from '../context/ConfigContext';
 import { InteractivePath } from './InteractivePath';
+import { SyncProgressBar } from './SyncProgressBar';
 import { formatSize } from '../utils/format';
 import { formatRelativeTime } from '../utils/relativeTime';
 
@@ -65,19 +66,27 @@ function SyncItemRowImpl({
   const [overflowAnchor, setOverflowAnchor] = useState<HTMLButtonElement | null>(null);
   const overflowRef = useRef<HTMLButtonElement | null>(null);
 
-  // A4: Progress chip localization
-  const getPhaseLabel = (phase?: string): string => {
-    switch (phase) {
-      case 'clone':
-      case 'compare':
-        return t('syncPhasePreviewing');
-      case 'download':
-      case 'apply':
-        return t('syncPhaseSyncing');
-      default:
-        return t('syncPhaseSyncing');
+  const isBackoff = taskProgress?.phase === 'backoff';
+  const [backoffRemaining, setBackoffRemaining] = useState(0);
+
+  useEffect(() => {
+    if (!isBackoff || !taskProgress?.total) {
+      setBackoffRemaining(0);
+      return;
     }
-  };
+    const initial = taskProgress.total;
+    setBackoffRemaining(initial);
+    const interval = setInterval(() => {
+      setBackoffRemaining(prev => {
+        if (prev <= 1) {
+          clearInterval(interval);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [isBackoff, taskProgress?.total]);
 
   const getStateBadge = () => {
     switch (item.current_state) {
@@ -92,9 +101,28 @@ function SyncItemRowImpl({
             return <Chip size="small" color="error" label={t('syncPhaseFailed')} />;
           }
         }
-        if (taskProgress?.type === 'phase_change') {
-          const phaseLabel = getPhaseLabel(taskProgress.phase);
-          return <Chip size="small" color="info" label={`${phaseLabel} ${taskProgress.current}/${taskProgress.total}`} />;
+        if (isBackoff) {
+          const total = taskProgress?.total ?? 0;
+          const elapsed = total > 0 ? total - backoffRemaining : 0;
+          const percent = total > 0 ? Math.round((elapsed / total) * 100) : 0;
+          return (
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: theme.spacing(1) }}>
+              <CircularProgress
+                size={theme.spacing(2.5)}
+                variant="determinate"
+                value={percent}
+                thickness={4}
+              />
+              <Typography variant="caption" sx={{ color: theme.palette.text.secondary, whiteSpace: 'nowrap' }}>
+                {backoffRemaining > 0
+                  ? t('retryIn').replace('{seconds}', String(backoffRemaining))
+                  : t('retrying')}
+              </Typography>
+            </Box>
+          );
+        }
+        if (taskProgress?.type === 'phase_change' || taskProgress?.type === 'clone_progress') {
+          return <SyncProgressBar event={taskProgress} />;
         }
         const phaseLabel = syncPhase === 'preview' ? t('syncPhasePreviewInProgress') : syncPhase === 'execute' ? t('syncPhaseSyncInProgress') : t('syncPhaseSyncing');
         return <Chip size="small" color="info" label={phaseLabel} />;
