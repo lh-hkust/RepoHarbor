@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import { useSearchParams, Link as RouterLink, useNavigate } from 'react-router-dom';
 import { Box, Typography, Button, IconButton, Chip, Dialog, DialogTitle, DialogContent, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Drawer, Tabs, Tab, CircularProgress, FormControl, InputLabel, Select, MenuItem, TextField, Divider } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
@@ -90,69 +90,9 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
     unregisterActiveTask,
     onOperationProgress,
     onOperationCompleted,
+    acquirePollSlot,
+    releasePollSlot,
   });
-
-  const startRestPolling = (itemId: string, taskId: string) => {
-    const existing = pollIntervalRef.current.get(itemId);
-    if (existing) clearInterval(existing);
-
-    if (!acquirePollSlot()) return;
-
-    let pollCount = 0;
-    const MAX_POLLS = 100;
-    const TERMINAL_STATES = ['success', 'failed', 'cancelled', 'interrupted'];
-
-    const interval = setInterval(async () => {
-      pollCount++;
-      if (pollCount >= MAX_POLLS) {
-        clearInterval(interval);
-        pollIntervalRef.current.delete(itemId);
-        releasePollSlot();
-        ops.setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
-        ops.setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
-        unregisterActiveTask(itemId);
-        onToast({ message: t('taskStatusTimeout'), type: 'error' });
-        return;
-      }
-      try {
-        const status = await api.getTaskStatus(taskId);
-        if (TERMINAL_STATES.includes(status.state)) {
-          clearInterval(interval);
-          pollIntervalRef.current.delete(itemId);
-          releasePollSlot();
-          ops.setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
-          ops.setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
-          unregisterActiveTask(itemId);
-          if (selectedRepo) refreshSyncItems(selectedRepo);
-          refreshRepositories();
-          if (status.state === 'success') {
-            onToast({ message: t('syncCompleted'), type: 'success' });
-          } else {
-            onToast({ message: `${t('syncFailed')}: ${status.state}`, type: 'error' });
-          }
-        }
-      } catch (e: unknown) {
-        const msg = e instanceof Error ? e.message : String(e);
-        if (msg.includes('404')) {
-          clearInterval(interval);
-          pollIntervalRef.current.delete(itemId);
-          releasePollSlot();
-          ops.setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
-          ops.setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
-          unregisterActiveTask(itemId);
-          onToast({ message: t('taskInterrupted'), type: 'error' });
-        }
-      }
-    }, 3000);
-    pollIntervalRef.current.set(itemId, interval);
-  };
-
-  useEffect(() => {
-    const intervals = pollIntervalRef.current;
-    return () => {
-      intervals.forEach(interval => clearInterval(interval));
-    };
-  }, []);
 
   useEffect(() => {
     if (!selectedRepo) {
@@ -331,7 +271,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                       if (!ops.eventSourceRefs.current.has(item.id)) return;
                       ops.eventSourceRefs.current.get(item.id)?.();
                       ops.eventSourceRefs.current.delete(item.id);
-                      startRestPolling(item.id, execResult.task_id);
+                      ops.startRestPolling(item.id, execResult.task_id);
                     });
                     ops.eventSourceRefs.current.set(item.id, execEs);
                   }).catch(() => {
@@ -352,7 +292,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
               if (!ops.eventSourceRefs.current.has(item.id)) return;
               ops.eventSourceRefs.current.get(item.id)?.();
               ops.eventSourceRefs.current.delete(item.id);
-              startRestPolling(item.id, result.task_id);
+              ops.startRestPolling(item.id, result.task_id);
             });
             ops.eventSourceRefs.current.set(item.id, es);
           });

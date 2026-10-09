@@ -6,6 +6,7 @@ import { Box, Dialog, DialogTitle, DialogContent, DialogActions, TableContainer,
 import { Close } from '@mui/icons-material';
 import { useConfig } from './context/ConfigContext';
 import { NotificationProvider } from './context/NotificationContext';
+import { ProgressProvider } from './context/ProgressContext';
 import { Sidebar } from './components/Sidebar';
 import { DockBar } from './components/DockBar';
 import { RepositoryView } from './components/RepositoryView';
@@ -349,5 +350,5 @@ function RootRedirect() {
 }
 
 export default function App() {
-  return <NotificationProvider><AppInner /></NotificationProvider>;
+  return <ProgressProvider><NotificationProvider><AppInner /></NotificationProvider></ProgressProvider>;
 }

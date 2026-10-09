@@ -88,6 +88,21 @@ vi.mock('../context/NotificationContext', () => ({
   useNotifications: () => ({
     registerActiveTask: vi.fn(),
     unregisterActiveTask: vi.fn(),
+    acquirePollSlot: vi.fn().mockReturnValue(true),
+    releasePollSlot: vi.fn(),
+  }),
+}));
+
+vi.mock('../context/ProgressContext', () => ({
+  useProgress: () => ({
+    taskProgress: new Map(),
+    setTaskProgress: vi.fn(),
+    activeTaskIds: new Map(),
+    setActiveTaskIds: vi.fn(),
+    eventSourceRefs: { current: new Map() },
+    globalSyncProgress: new Map(),
+    setGlobalSyncProgress: vi.fn(),
+    cleanupAllEventSources: vi.fn(),
   }),
 }));
 
