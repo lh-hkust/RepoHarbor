@@ -1,0 +1,20 @@
+schema: comet.native.children.v2
+children:
+  - name: child-m1
+    summary: "M1 Sync Items — drawer Tab fullWidth (M1-P1-1), drawer status uses StatusCell (M1-P1-2), status dot 5-color mapping (M1-P1-3), batch operation progress dialog (M1-P1-4), AddSyncItemModal stepped form (M1-P1-5), TaskHistoryView type column (M1-P1-6)"
+    depends_on: []
+  - name: child-m2
+    summary: "M2 Dock Management — dock icon distinguishability (M2-P1-1), DragOverlay consistency (M2-P1-2), drag conflict details (M2-P1-3), SortableDockList integration (M2-P1-4), dock total size display (M2-P1-5)"
+    depends_on: []
+  - name: child-m3
+    summary: "M3 Repository Management — cross-platform repo label (M3-P1-1), URL validation enhancement (M3-P1-2), self-hosted GitLab config (M3-P1-3), InteractiveUrl truncation (M3-P1-4)"
+    depends_on: []
+  - name: child-m4
+    summary: "M4 Layout & Theme — page top spacing unified (M4-P1-1), sidebar logical grouping (M4-P1-2), theme save behavior unified (M4-P1-3), ConnectionBanner robust positioning (M4-P1-4)"
+    depends_on: []
+  - name: child-m5
+    summary: "M5 Installer & Desktop — wizard follow-up guidance (M5-P1-1), .desktop Terminal=false (M5-P1-2), tray auto-start toggle (M5-P1-3), first-launch notification i18n (M5-P1-4), installer language selection (M5-P1-5), update changelog (M5-P1-6), port conflict notification (M5-P1-7), tray failure fallback (M5-P1-8)"
+    depends_on: []
+  - name: child-m6
+    summary: "M6 Settings & Notifications — cache cleanup transparency (M6-P1-1), webhook configured status (M6-P1-2), LLM key configured status (M6-P1-3), notification component dedup (M6-P1-4), notification grouping (M6-P1-5), notification pagination (M6-P1-6), clear-all unread protection (M6-P1-7), max_concurrent_release_syncs UI (M6-P1-8)"
+    depends_on: []
