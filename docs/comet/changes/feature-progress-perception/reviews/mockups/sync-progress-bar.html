@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RepoHarbor — SyncProgressBar Mockup (A1)</title>
+<style>
+  :root {
+    --accent: #5e6ad2;
+    --accent-hover: #6b78de;
+    --accent-subtle: rgba(94, 106, 210, 0.08);
+    --success: #4cb782;
+    --success-subtle: rgba(76, 183, 130, 0.08);
+    --error: #e5484d;
+    --error-subtle: rgba(229, 72, 77, 0.08);
+    --warning: #f5a623;
+    --warning-subtle: rgba(245, 166, 35, 0.08);
+    --bg: #ffffff;
+    --surface1: #fafafa;
+    --surface2: #f4f4f5;
+    --surface3: #e8e8ea;
+    --text-primary: #1a1a1a;
+    --text-secondary: #6b6b6b;
+    --text-tertiary: #9b9b9b;
+    --divider: #e4e4e7;
+    --border: #e4e4e7;
+    --border-strong: #d4d4d8;
+    --radius: 6px;
+    --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    --font-mono: 'Geist Mono', 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: var(--font);
+    background: var(--bg);
+    color: var(--text-primary);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    padding: 24px;
+  }
+  .page-title {
+    font-size: 1.125rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    margin-bottom: 4px;
+  }
+  .page-subtitle {
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+    margin-bottom: 24px;
+  }
+  .section-label {
+    font-size: 0.6875rem;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-tertiary);
+    margin-bottom: 12px;
+    margin-top: 32px;
+  }
+  .section-label:first-of-type { margin-top: 0; }
+
+  /* Sync item row — matches SyncItemRow.tsx pattern */
+  .sync-row {
+    border: 1px solid var(--divider);
+    border-radius: var(--radius);
+    padding: 12px;
+    margin-bottom: 8px;
+    transition: background-color 120ms ease;
+    background: var(--bg);
+  }
+  .sync-row:hover { background: var(--surface2); }
+  .sync-row-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+  }
+  .sync-row-left {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .sync-row-right {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+  }
+
+  /* Chip — matches MuiChip override */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 99px;
+    font-size: 0.6875rem;
+    font-weight: 500;
+    padding: 2px 8px;
+    height: auto;
+  }
+  .chip-primary { background: var(--accent); color: #fff; }
+  .chip-info { background: var(--accent-subtle); color: var(--accent); }
+  .chip-success { background: var(--success-subtle); color: var(--success); }
+  .chip-error { background: var(--error-subtle); color: var(--error); }
+  .chip-warning { background: var(--warning-subtle); color: var(--warning); }
+  .chip-outlined { border: 1px solid var(--border-strong); color: var(--text-secondary); }
+
+  /* Button — matches MuiButton override */
+  .btn {
+    border-radius: var(--radius);
+    font-size: 0.75rem;
+    font-weight: 500;
+    padding: 4px 10px;
+    min-width: auto;
+    border: 1px solid transparent;
+    cursor: pointer;
+    font-family: var(--font);
+    transition: all 120ms ease;
+  }
+  .btn-contained {
+    background: var(--accent);
+    color: #fff;
+  }
+  .btn-contained:hover { filter: brightness(1.1); }
+  .btn-contained:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-outlined {
+    border-color: var(--border-strong);
+    background: transparent;
+    color: var(--text-primary);
+  }
+  .btn-outlined:hover { background: var(--surface2); }
+  .btn-error {
+    background: var(--error);
+    color: #fff;
+  }
+
+  .status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    display: inline-block;
+  }
+  .dot-success { background: var(--success); }
+  .dot-error { background: var(--error); }
+  .dot-pending { background: var(--warning); }
+
+  .body-text { font-size: 0.8125rem; color: var(--text-secondary); }
+  .mono { font-family: var(--font-mono); font-size: 0.8125rem; }
+
+  /* === SyncProgressBar Component === */
+  .sync-progress {
+    margin-top: 8px;
+    padding: 8px 0 4px;
+  }
+  .sync-progress-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+  }
+  .sync-progress-phase {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--text-secondary);
+  }
+  .sync-progress-phase-icon {
+    width: 14px;
+    height: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .sync-progress-stats {
+    font-size: 0.75rem;
+    color: var(--text-tertiary);
+    font-variant-numeric: tabular-nums;
+  }
+  .sync-progress-stats .pct {
+    font-weight: 600;
+    color: var(--accent);
+  }
+
+  /* Phase dots — compact stepper */
+  .phase-dots {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 6px;
+  }
+  .phase-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--surface3);
+    transition: background 200ms ease, transform 200ms ease;
+  }
+  .phase-dot.active {
+    background: var(--accent);
+    transform: scale(1.3);
+  }
+  .phase-dot.done {
+    background: var(--success);
+  }
+
+  /* LinearProgress — 6px height for sync (thicker than theme default 3px) */
+  .progress-bar {
+    width: 100%;
+    height: 6px;
+    background: var(--surface3);
+    border-radius: 99px;
+    overflow: hidden;
+    position: relative;
+  }
+  .progress-bar-fill {
+    height: 100%;
+    background: var(--accent);
+    border-radius: 99px;
+    transition: width 300ms ease-out;
+  }
+  .progress-bar-fill.success { background: var(--success); }
+  .progress-bar-fill.error { background: var(--error); }
+  .progress-bar-fill.warning { background: var(--warning); }
+
+  /* Indeterminate */
+  .progress-bar-indeterminate .progress-bar-fill {
+    width: 30% !important;
+    animation: indeterminate 1.5s infinite ease-in-out;
+  }
+  @keyframes indeterminate {
+    0% { margin-left: -30%; }
+    50% { margin-left: 100%; }
+    100% { margin-left: 100%; }
+  }
+
+  /* Completed state */
+  .sync-progress-completed {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.75rem;
+    color: var(--success);
+    font-weight: 500;
+  }
+  .check-icon {
+    width: 16px;
+    height: 16px;
+    color: var(--success);
+  }
+
+  /* Error state */
+  .sync-progress-error {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.75rem;
+    color: var(--error);
+    font-weight: 500;
+    animation: shake 0.4s ease;
+  }
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-3px); }
+    75% { transform: translateX(3px); }
+  }
+
+  .info-banner {
+    background: var(--accent-subtle);
+    border: 1px solid transparent;
+    border-radius: var(--radius);
+    padding: 12px 16px;
+    margin-bottom: 24px;
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+  }
+  .info-banner strong { color: var(--accent); }
+
+  .two-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+  @media (max-width: 700px) {
+    .two-col { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<div style="max-width: 720px; margin: 0 auto;">
+
+  <div class="page-title">SyncProgressBar — A1</div>
+  <div class="page-subtitle">LinearProgress with phase label, percentage, current/total. Replaces current Chip-only display.</div>
+
+  <div class="info-banner">
+    <strong>Design note:</strong> Progress bar uses 6px height (thicker than theme default 3px) for visibility in dense list rows. Phase dots show multi-phase progress (clone → compare → apply) without a full Stepper component.
+  </div>
+
+  <!-- In Progress States -->
+
+  <div class="section-label">In Progress — Clone Phase</div>
+
+  <div class="sync-row">
+    <div class="sync-row-header">
+      <div class="sync-row-left">
+        <span class="chip chip-primary">source</span>
+        <span class="mono">main</span>
+      </div>
+      <div class="sync-row-right">
+        <button class="btn btn-outlined">Cancel</button>
+      </div>
+    </div>
+    <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+      <span class="status-dot dot-pending"></span>
+      <span class="body-text">Syncing</span>
+      <span class="chip chip-info">Clone 3/10</span>
+      <span class="body-text">42.5 MB</span>
+    </div>
+    <!-- SyncProgressBar Component -->
+    <div class="sync-progress">
+      <div class="phase-dots">
+        <div class="phase-dot active"></div>
+        <div class="phase-dot"></div>
+        <div class="phase-dot"></div>
+      </div>
+      <div class="sync-progress-header">
+        <div class="sync-progress-phase">
+          <svg class="sync-progress-phase-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v6m0 0l3-3m-3 3l-3-3"/><path d="M3 12h6m0 0l-3 3m3-3l-3-3"/><path d="M12 22v-6m0 0l3 3m-3-3l-3 3"/><path d="M21 12h-6m0 0l3-3m-3 3l3 3"/></svg>
+          Cloning repository
+        </div>
+        <div class="sync-progress-stats">
+          <span class="pct">30%</span> — 3/10 objects
+        </div>
+      </div>
+      <div class="progress-bar">
+        <div class="progress-bar-fill" style="width: 30%"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- In Progress — Compare Phase -->
+  <div class="section-label">In Progress — Compare Phase</div>
+
+  <div class="sync-row">
+    <div class="sync-row-header">
+      <div class="sync-row-left">
+        <span class="chip chip-primary">source</span>
+        <span class="mono">develop</span>
+      </div>
+      <div class="sync-row-right">
+        <button class="btn btn-outlined">Cancel</button>
+      </div>
+    </div>
+    <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+      <span class="status-dot dot-pending"></span>
+      <span class="body-text">Syncing</span>
+      <span class="chip chip-info">Compare 7/12</span>
+      <span class="body-text">128 MB</span>
+    </div>
+    <div class="sync-progress">
+      <div class="phase-dots">
+        <div class="phase-dot done"></div>
+        <div class="phase-dot active"></div>
+        <div class="phase-dot"></div>
+      </div>
+      <div class="sync-progress-header">
+        <div class="sync-progress-phase">
+          <svg class="sync-progress-phase-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 3v18M3 9h18M3 15h18"/></svg>
+          Comparing directory tree
+        </div>
+        <div class="sync-progress-stats">
+          <span class="pct">58%</span> — 7/12 files
+        </div>
+      </div>
+      <div class="progress-bar">
+        <div class="progress-bar-fill" style="width: 58%"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- In Progress — Apply Phase -->
+  <div class="section-label">In Progress — Apply Phase</div>
+
+  <div class="sync-row">
+    <div class="sync-row-header">
+      <div class="sync-row-left">
+        <span class="chip chip-warning">release</span>
+        <span class="mono">v2.1.0</span>
+      </div>
+      <div class="sync-row-right">
+        <button class="btn btn-outlined">Cancel</button>
+      </div>
+    </div>
+    <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+      <span class="status-dot dot-pending"></span>
+      <span class="body-text">Syncing</span>
+      <span class="chip chip-info">Apply 15/20</span>
+      <span class="body-text">340 MB</span>
+    </div>
+    <div class="sync-progress">
+      <div class="phase-dots">
+        <div class="phase-dot done"></div>
+        <div class="phase-dot done"></div>
+        <div class="phase-dot active"></div>
+      </div>
+      <div class="sync-progress-header">
+        <div class="sync-progress-phase">
+          <svg class="sync-progress-phase-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12l5 5L20 7"/></svg>
+          Applying sync changes
+        </div>
+        <div class="sync-progress-stats">
+          <span class="pct">75%</span> — 15/20 files
+        </div>
+      </div>
+      <div class="progress-bar">
+        <div class="progress-bar-fill" style="width: 75%"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Completed State -->
+  <div class="section-label">Completed State</div>
+
+  <div class="sync-row">
+    <div class="sync-row-header">
+      <div class="sync-row-left">
+        <span class="chip chip-primary">source</span>
+        <span class="mono">main</span>
+      </div>
+      <div class="sync-row-right">
+        <button class="btn btn-contained">Sync Now</button>
+        <button class="btn btn-outlined">Edit</button>
+      </div>
+    </div>
+    <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+      <span class="status-dot dot-success"></span>
+      <span class="body-text">Synced</span>
+      <span class="chip chip-success">Completed</span>
+      <span class="body-text">42.5 MB</span>
+      <span class="body-text">Last synced: 2026-10-09 10:30</span>
+    </div>
+    <div class="sync-progress">
+      <div class="phase-dots">
+        <div class="phase-dot done"></div>
+        <div class="phase-dot done"></div>
+        <div class="phase-dot done"></div>
+      </div>
+      <div class="sync-progress-completed">
+        <svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12l5 5L20 7"/></svg>
+        Sync completed in 12s
+      </div>
+    </div>
+  </div>
+
+  <!-- Error State -->
+  <div class="section-label">Error State</div>
+
+  <div class="sync-row">
+    <div class="sync-row-header">
+      <div class="sync-row-left">
+        <span class="chip chip-primary">source</span>
+        <span class="mono">feature/auth</span>
+      </div>
+      <div class="sync-row-right">
+        <button class="btn btn-contained">Retry</button>
+      </div>
+    </div>
+    <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+      <span class="status-dot dot-error"></span>
+      <span class="body-text">Failed</span>
+      <span class="chip chip-error">Error</span>
+      <span class="body-text">85 MB</span>
+    </div>
+    <div class="sync-progress">
+      <div class="phase-dots">
+        <div class="phase-dot done"></div>
+        <div class="phase-dot active" style="background: var(--error);"></div>
+        <div class="phase-dot"></div>
+      </div>
+      <div class="sync-progress-error">
+        <svg class="check-icon" style="color: var(--error);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>
+        Failed during compare: connection reset by peer
+      </div>
+    </div>
+  </div>
+
+  <!-- Indeterminate State (unknown total) -->
+  <div class="section-label">Indeterminate — Unknown Total</div>
+
+  <div class="sync-row">
+    <div class="sync-row-header">
+      <div class="sync-row-left">
+        <span class="chip chip-primary">source</span>
+        <span class="mono">main</span>
+      </div>
+      <div class="sync-row-right">
+        <button class="btn btn-outlined">Cancel</button>
+      </div>
+    </div>
+    <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+      <span class="status-dot dot-pending"></span>
+      <span class="body-text">Syncing</span>
+      <span class="chip chip-info">Clone</span>
+      <span class="body-text">1.2 GB</span>
+    </div>
+    <div class="sync-progress">
+      <div class="phase-dots">
+        <div class="phase-dot active"></div>
+        <div class="phase-dot"></div>
+        <div class="phase-dot"></div>
+      </div>
+      <div class="sync-progress-header">
+        <div class="sync-progress-phase">
+          <svg class="sync-progress-phase-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v6m0 0l3-3m-3 3l-3-3"/><path d="M3 12h6m0 0l-3 3m3-3l-3-3"/><path d="M12 22v-6m0 0l3 3m-3-3l-3 3"/><path d="M21 12h-6m0 0l3-3m-3 3l3 3"/></svg>
+          Cloning large repository...
+        </div>
+        <div class="sync-progress-stats">
+          <span class="pct">—</span>
+        </div>
+      </div>
+      <div class="progress-bar progress-bar-indeterminate">
+        <div class="progress-bar-fill"></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+</body>
+</html>

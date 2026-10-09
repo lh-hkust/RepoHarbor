@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RepoHarbor — Progress Perception Mockups Index</title>
+<style>
+  :root {
+    --accent: #5e6ad2;
+    --accent-hover: #6b78de;
+    --accent-subtle: rgba(94, 106, 210, 0.08);
+    --success: #4cb782;
+    --error: #e5484d;
+    --warning: #f5a623;
+    --bg: #ffffff;
+    --surface1: #fafafa;
+    --surface2: #f4f4f5;
+    --surface3: #e8e8ea;
+    --text-primary: #1a1a1a;
+    --text-secondary: #6b6b6b;
+    --text-tertiary: #9b9b9b;
+    --divider: #e4e4e7;
+    --border: #e4e4e7;
+    --border-strong: #d4d4d8;
+    --radius: 6px;
+    --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    --font-mono: 'Geist Mono', 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: var(--font);
+    background: var(--surface1);
+    color: var(--text-primary);
+    padding: 48px 24px;
+    line-height: 1.5;
+  }
+  .container { max-width: 720px; margin: 0 auto; }
+  h1 { font-size: 24px; font-weight: 600; margin-bottom: 4px; }
+  .subtitle { color: var(--text-secondary); font-size: 14px; margin-bottom: 32px; }
+  .section { margin-bottom: 32px; }
+  .section-title {
+    font-size: 13px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--text-secondary);
+    margin-bottom: 12px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--divider);
+  }
+  .card {
+    display: block;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px 18px;
+    margin-bottom: 10px;
+    text-decoration: none;
+    color: var(--text-primary);
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  .card:hover {
+    border-color: var(--accent);
+    box-shadow: 0 2px 8px rgba(94, 106, 210, 0.1);
+  }
+  .card-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 4px;
+  }
+  .card-badge {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 99px;
+    background: var(--accent-subtle);
+    color: var(--accent);
+  }
+  .card-title {
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .card-desc {
+    font-size: 13px;
+    color: var(--text-secondary);
+    margin-top: 4px;
+  }
+  .card-tags {
+    display: flex;
+    gap: 6px;
+    margin-top: 8px;
+    flex-wrap: wrap;
+  }
+  .tag {
+    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: var(--surface2);
+    color: var(--text-tertiary);
+  }
+  .tag.review { background: var(--warning-subtle, rgba(245,166,35,0.08)); color: var(--warning); }
+  .tag.approved { background: rgba(76,183,130,0.08); color: var(--success); }
+  .issues-section {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px 18px;
+  }
+  .issue {
+    padding: 10px 0;
+    border-bottom: 1px solid var(--divider);
+  }
+  .issue:last-child { border-bottom: none; }
+  .issue-title {
+    font-size: 13px;
+    font-weight: 600;
+    margin-bottom: 4px;
+  }
+  .issue-desc {
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+  .issue-rec {
+    font-size: 12px;
+    color: var(--accent);
+    margin-top: 4px;
+  }
+  footer {
+    margin-top: 32px;
+    padding-top: 16px;
+    border-top: 1px solid var(--divider);
+    font-size: 12px;
+    color: var(--text-tertiary);
+  }
+  a { color: var(--accent); text-decoration: none; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Progress Perception — UX Mockups</h1>
+  <p class="subtitle">HTML mockups for acceptance criteria A1, A2, A3, A6, A7, A8 — using RepoHarbor's actual design tokens (Inter, #5e6ad2, 6px radius).</p>
+
+  <div class="section">
+    <div class="section-title">Mockups</div>
+
+    <a class="card" href="sync-progress-bar.html">
+      <div class="card-header">
+        <span class="card-badge">A1</span>
+        <span class="card-title">SyncProgressBar</span>
+      </div>
+      <div class="card-desc">LinearProgress with phase dots, phase label, percentage, and current/total. Shows clone, compare, apply, completed, error, and indeterminate states.</div>
+      <div class="card-tags">
+        <span class="tag approved">Approved with phase dots</span>
+        <span class="tag">6px height</span>
+        <span class="tag">Inline</span>
+      </div>
+    </a>
+
+    <a class="card" href="batch-aggregate-progress.html">
+      <div class="card-header">
+        <span class="card-badge">A2</span>
+        <span class="card-title">Batch Aggregate Progress</span>
+      </div>
+      <div class="card-desc">Extends BatchProgressDialog with per-item status icons, collapsible detail section, failure-only filter, and retry-failed action. Shows in-progress, completed-with-failures, all-completed, and collapsed states.</div>
+      <div class="card-tags">
+        <span class="tag approved">Approved</span>
+        <span class="tag">Collapsible</span>
+        <span class="tag">10+ auto-collapse</span>
+      </div>
+    </a>
+
+    <a class="card" href="migration-progress-dialog.html">
+      <div class="card-header">
+        <span class="card-badge">A3</span>
+        <span class="card-title">Migration Progress Dialog</span>
+      </div>
+      <div class="card-desc">Full-screen modal for migration with per-item mini progress bars, overall aggregate progress, streaming log, and retry option. Shows in-progress, completed-with-error, and all-completed states.</div>
+      <div class="card-tags">
+        <span class="tag approved">Approved</span>
+        <span class="tag">Modal</span>
+        <span class="tag">Live log</span>
+      </div>
+    </a>
+
+    <a class="card" href="factory-reset-stepper.html">
+      <div class="card-header">
+        <span class="card-badge">A6</span>
+        <span class="card-title">Factory Reset Stepper</span>
+      </div>
+      <div class="card-desc">4-step vertical stepper replacing the current simple loading state. Steps: stop services, remove data, clear config, restart server. Non-dismissable during execution. Reuses pollForRestart pattern.</div>
+      <div class="card-tags">
+        <span class="tag approved">Approved with no-dismiss</span>
+        <span class="tag">Vertical stepper</span>
+        <span class="tag">Non-dismissable</span>
+      </div>
+    </a>
+
+    <a class="card" href="eta-countdown.html">
+      <div class="card-header">
+        <span class="card-badge">A7</span>
+        <span class="card-title">ETA Countdown</span>
+      </div>
+      <div class="card-desc">Countdown timer for rate-limit backoff with 4 variants: inline text, circular progress, linear backoff bar, and chip form. Shows precise, estimate, urgent, and ready states.</div>
+      <div class="card-tags">
+        <span class="tag approved">Approved with ETA precision caveat</span>
+        <span class="tag">4 variants</span>
+        <span class="tag">CircularProgress</span>
+      </div>
+    </a>
+
+    <a class="card" href="result-summary.html">
+      <div class="card-header">
+        <span class="card-badge">A8</span>
+        <span class="card-title">Result Summary</span>
+      </div>
+      <div class="card-desc">Post-sync result badge with number animation. 4 variants: inline badge (recommended), number animation, expandable summary card, and toast (not recommended). Includes animation throttling guidance.</div>
+      <div class="card-tags">
+        <span class="tag approved">Approved with animation throttle</span>
+        <span class="tag">Inline badge</span>
+        <span class="tag">Persistent</span>
+      </div>
+    </a>
+  </div>
+
+  <div class="section">
+    <div class="section-title">Issues Requiring User Decisions</div>
+    <div class="issues-section">
+      <div class="issue">
+        <div class="issue-title">1. Phase Stepper vs. Single Progress Bar (A1)</div>
+        <div class="issue-desc">Should A1 show a multi-phase stepper or a single progress bar?</div>
+        <div class="issue-rec">Recommendation: Compact phase dots + single progress bar.</div>
+      </div>
+      <div class="issue">
+        <div class="issue-title">2. Result Summary Display Location (A8)</div>
+        <div class="issue-desc">Toast/snackbar vs. inline badge vs. temporary overlay?</div>
+        <div class="issue-rec">Recommendation: Inline badge — persists and provides history.</div>
+      </div>
+      <div class="issue">
+        <div class="issue-title">3. ETA Display Precision (A7)</div>
+        <div class="issue-desc">Precise countdown ("23s") or estimate ("~30s")?</div>
+        <div class="issue-rec">Recommendation: Precise if backend provides wait_secs; estimate if derived from retry count.</div>
+      </div>
+      <div class="issue">
+        <div class="issue-title">4. Factory Reset Dialog Dismissal (A6)</div>
+        <div class="issue-desc">Should the dialog be dismissible during server restart?</div>
+        <div class="issue-rec">Recommendation: No — keep open with polling indicator until server returns or timeout.</div>
+      </div>
+      <div class="issue">
+        <div class="issue-title">5. Batch Sync Per-Item Display (A2)</div>
+        <div class="issue-desc">Show all items or summary for 20+ item batches?</div>
+        <div class="issue-rec">Recommendation: Summary with collapsible detail. Default collapsed for 10+ items.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">Related Documents</div>
+    <div class="issues-section">
+      <div class="issue">
+        <div class="issue-title"><a href="../frontend-ux-review.md">Frontend UX Review Report</a></div>
+        <div class="issue-desc">Full review of acceptance criteria A1-A9, A15 with per-criterion assessment.</div>
+      </div>
+      <div class="issue">
+        <div class="issue-title"><a href="../../brief.md">Feature Brief</a></div>
+        <div class="issue-desc">Requirements and acceptance criteria for the progress perception system.</div>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    Design tokens: Inter font, accent #5e6ad2, success #4cb782, error #e5484d, warning #f5a623, border radius 6px.<br>
+    Generated 2026-10-09 · RepoHarbor Progress Perception System
+  </footer>
+</div>
+</body>
+</html>

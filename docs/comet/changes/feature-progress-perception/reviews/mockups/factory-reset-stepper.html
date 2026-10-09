@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RepoHarbor — Factory Reset Stepper Mockup (A6)</title>
+<style>
+  :root {
+    --accent: #5e6ad2;
+    --accent-hover: #6b78de;
+    --accent-subtle: rgba(94, 106, 210, 0.08);
+    --success: #4cb782;
+    --success-subtle: rgba(76, 183, 130, 0.08);
+    --error: #e5484d;
+    --error-subtle: rgba(229, 72, 77, 0.08);
+    --warning: #f5a623;
+    --warning-subtle: rgba(245, 166, 35, 0.08);
+    --bg: #ffffff;
+    --surface1: #fafafa;
+    --surface2: #f4f4f5;
+    --surface3: #e8e8ea;
+    --text-primary: #1a1a1a;
+    --text-secondary: #6b6b6b;
+    --text-tertiary: #9b9b9b;
+    --divider: #e4e4e7;
+    --border: #e4e4e7;
+    --border-strong: #d4d4d8;
+    --radius: 6px;
+    --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    --font-mono: 'Geist Mono', 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: var(--font);
+    background: var(--surface1);
+    color: var(--text-primary);
+    padding: 32px 24px;
+    line-height: 1.5;
+  }
+  h1 { font-size: 20px; font-weight: 600; margin-bottom: 4px; }
+  h2 { font-size: 16px; font-weight: 600; margin-top: 32px; margin-bottom: 12px; }
+  h3 { font-size: 13px; font-weight: 600; margin-top: 20px; margin-bottom: 8px; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.5px; }
+  .subtitle { color: var(--text-secondary); font-size: 13px; margin-bottom: 24px; }
+  .mockup-container { max-width: 520px; margin: 0 auto; }
+  .dialog-mock {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 24px;
+    box-shadow: 0 4px 24px rgba(0,0,0,0.08);
+  }
+  .dialog-title {
+    font-size: 16px;
+    font-weight: 600;
+    margin-bottom: 20px;
+  }
+  .stepper {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+  .step {
+    display: flex;
+    gap: 12px;
+    position: relative;
+    padding-bottom: 20px;
+  }
+  .step:last-child { padding-bottom: 0; }
+  .step::before {
+    content: '';
+    position: absolute;
+    left: 15px;
+    top: 32px;
+    bottom: 0;
+    width: 2px;
+    background: var(--divider);
+  }
+  .step:last-child::before { display: none; }
+  .step.completed::before { background: var(--success); }
+  .step-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    font-size: 14px;
+    font-weight: 600;
+    z-index: 1;
+  }
+  .step.completed .step-icon {
+    background: var(--success-subtle);
+    color: var(--success);
+    border: 2px solid var(--success);
+  }
+  .step.active .step-icon {
+    background: var(--accent-subtle);
+    color: var(--accent);
+    border: 2px solid var(--accent);
+  }
+  .step.pending .step-icon {
+    background: var(--surface2);
+    color: var(--text-tertiary);
+    border: 2px solid var(--border);
+  }
+  .step.error .step-icon {
+    background: var(--error-subtle);
+    color: var(--error);
+    border: 2px solid var(--error);
+  }
+  .step-content { flex: 1; padding-top: 4px; }
+  .step-label {
+    font-size: 14px;
+    font-weight: 500;
+    margin-bottom: 2px;
+  }
+  .step.active .step-label { color: var(--accent); }
+  .step.pending .step-label { color: var(--text-tertiary); }
+  .step-desc {
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+  .step-progress {
+    margin-top: 6px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .step-progress-track {
+    flex: 1;
+    height: 4px;
+    background: var(--surface3);
+    border-radius: 99px;
+    overflow: hidden;
+  }
+  .step-progress-fill {
+    height: 100%;
+    background: var(--accent);
+    border-radius: 99px;
+    transition: width 0.3s ease;
+  }
+  .step-progress-text {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-secondary);
+  }
+  .spinner {
+    width: 14px;
+    height: 14px;
+    border: 2px solid var(--accent-subtle);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    display: inline-block;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .restart-indicator {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--warning-subtle);
+    border: 1px solid rgba(245, 166, 35, 0.2);
+    border-radius: var(--radius);
+    padding: 12px 14px;
+    margin-top: 16px;
+  }
+  .restart-pulse {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--warning);
+    animation: pulse 1.5s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.5; transform: scale(1.3); }
+  }
+  .restart-text {
+    font-size: 13px;
+    color: var(--text-primary);
+  }
+  .restart-subtext {
+    font-size: 11px;
+    color: var(--text-secondary);
+    margin-top: 2px;
+  }
+  .dialog-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 20px;
+  }
+  .btn {
+    padding: 6px 16px;
+    border-radius: var(--radius);
+    font-size: 13px;
+    font-weight: 500;
+    border: none;
+    cursor: pointer;
+    font-family: var(--font);
+  }
+  .btn-text { background: transparent; color: var(--accent); }
+  .btn-contained { background: var(--accent); color: #fff; }
+  .btn-contained:hover { background: var(--accent-hover); }
+  .btn-outlined { background: transparent; color: var(--text-primary); border: 1px solid var(--border-strong); }
+  .btn-outlined:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-danger { background: var(--error); color: #fff; }
+  .note {
+    background: var(--accent-subtle);
+    border-left: 3px solid var(--accent);
+    padding: 8px 12px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    border-radius: 0 var(--radius) var(--radius) 0;
+    margin-top: 12px;
+  }
+  .warning-box {
+    background: var(--warning-subtle);
+    border: 1px solid rgba(245, 166, 35, 0.2);
+    border-radius: var(--radius);
+    padding: 12px 14px;
+    font-size: 12px;
+    color: var(--text-primary);
+    margin-bottom: 16px;
+  }
+  .countdown-text {
+    font-family: var(--font-mono);
+    font-size: 24px;
+    font-weight: 600;
+    color: var(--warning);
+    text-align: center;
+    margin: 8px 0;
+  }
+</style>
+</head>
+<body>
+<div class="mockup-container">
+  <h1>Factory Reset Stepper (A6)</h1>
+  <p class="subtitle">Step-by-step progress dialog for factory reset — replaces the current simple loading state in SettingsView.tsx:745-801.</p>
+
+  <!-- State 1: Confirmation -->
+  <h2>State 1: Confirmation (before reset starts)</h2>
+  <div class="dialog-mock">
+    <div class="dialog-title">Factory Reset</div>
+    <div class="warning-box">
+      <strong>Warning:</strong> This will permanently delete all repositories, sync configurations, and cached data. The server will restart after reset. This action cannot be undone.
+    </div>
+    <div class="dialog-actions">
+      <button class="btn btn-outlined">Cancel</button>
+      <button class="btn btn-danger">Reset everything</button>
+    </div>
+  </div>
+
+  <!-- State 2: Step 1 — Stopping services -->
+  <h2>State 2: Step 1 — Stopping Services</h2>
+  <div class="dialog-mock">
+    <div class="dialog-title">Factory Reset — In Progress</div>
+    <div class="stepper">
+      <div class="step active">
+        <div class="step-icon">
+          <div class="spinner" style="width: 14px; height: 14px;"></div>
+        </div>
+        <div class="step-content">
+          <div class="step-label">Stopping sync services</div>
+          <div class="step-desc">Gracefully stopping active sync tasks</div>
+          <div class="step-progress">
+            <div class="step-progress-track"><div class="step-progress-fill" style="width: 60%;"></div></div>
+            <span class="step-progress-text">3/5 tasks stopped</span>
+          </div>
+        </div>
+      </div>
+      <div class="step pending">
+        <div class="step-icon">2</div>
+        <div class="step-content">
+          <div class="step-label">Removing repository data</div>
+          <div class="step-desc">Deleting all cloned repositories and cache</div>
+        </div>
+      </div>
+      <div class="step pending">
+        <div class="step-icon">3</div>
+        <div class="step-content">
+          <div class="step-label">Clearing configuration</div>
+          <div class="step-desc">Resetting settings to factory defaults</div>
+        </div>
+      </div>
+      <div class="step pending">
+        <div class="step-icon">4</div>
+        <div class="step-content">
+          <div class="step-label">Restarting server</div>
+          <div class="step-desc">Server will be unavailable briefly</div>
+        </div>
+      </div>
+    </div>
+    <div class="dialog-actions">
+      <button class="btn btn-outlined" disabled>Cancel</button>
+    </div>
+  </div>
+
+  <!-- State 3: Step 2 — Removing data -->
+  <h2>State 3: Step 2 — Removing Repository Data</h2>
+  <div class="dialog-mock">
+    <div class="dialog-title">Factory Reset — In Progress</div>
+    <div class="stepper">
+      <div class="step completed">
+        <div class="step-icon">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M3 8L7 12L13 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <div class="step-content">
+          <div class="step-label">Stopping sync services</div>
+          <div class="step-desc">5/5 tasks stopped</div>
+        </div>
+      </div>
+      <div class="step active">
+        <div class="step-icon">
+          <div class="spinner" style="width: 14px; height: 14px;"></div>
+        </div>
+        <div class="step-content">
+          <div class="step-label">Removing repository data</div>
+          <div class="step-desc">Deleting 12 repositories (847MB)</div>
+          <div class="step-progress">
+            <div class="step-progress-track"><div class="step-progress-fill" style="width: 75%;"></div></div>
+            <span class="step-progress-text">9/12 repos deleted</span>
+          </div>
+        </div>
+      </div>
+      <div class="step pending">
+        <div class="step-icon">3</div>
+        <div class="step-content">
+          <div class="step-label">Clearing configuration</div>
+          <div class="step-desc">Resetting settings to factory defaults</div>
+        </div>
+      </div>
+      <div class="step pending">
+        <div class="step-icon">4</div>
+        <div class="step-content">
+          <div class="step-label">Restarting server</div>
+          <div class="step-desc">Server will be unavailable briefly</div>
+        </div>
+      </div>
+    </div>
+    <div class="dialog-actions">
+      <button class="btn btn-outlined" disabled>Cancel</button>
+    </div>
+  </div>
+
+  <!-- State 4: Step 4 — Server restarting (non-dismissable) -->
+  <h2>State 4: Step 4 — Server Restarting (non-dismissable)</h2>
+  <div class="dialog-mock">
+    <div class="dialog-title">Factory Reset — Restarting</div>
+    <div class="stepper">
+      <div class="step completed">
+        <div class="step-icon">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M3 8L7 12L13 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <div class="step-content">
+          <div class="step-label">Stopping sync services</div>
+        </div>
+      </div>
+      <div class="step completed">
+        <div class="step-icon">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M3 8L7 12L13 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <div class="step-content">
+          <div class="step-label">Removing repository data</div>
+        </div>
+      </div>
+      <div class="step completed">
+        <div class="step-icon">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M3 8L7 12L13 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <div class="step-content">
+          <div class="step-label">Clearing configuration</div>
+        </div>
+      </div>
+      <div class="step active">
+        <div class="step-icon">
+          <div class="spinner" style="width: 14px; height: 14px;"></div>
+        </div>
+        <div class="step-content">
+          <div class="step-label">Restarting server</div>
+          <div class="step-desc">Waiting for server to come back online…</div>
+        </div>
+      </div>
+    </div>
+    <div class="restart-indicator">
+      <div class="restart-pulse"></div>
+      <div>
+        <div class="restart-text">Server restarting…</div>
+        <div class="restart-subtext">Polling for server availability (attempt 3/10)</div>
+      </div>
+    </div>
+    <div class="note">
+      Dialog is non-dismissable during server restart. The pollForRestart pattern (SettingsView.tsx:352) is reused here.
+    </div>
+  </div>
+
+  <!-- State 5: Completed -->
+  <h2>State 5: Completed</h2>
+  <div class="dialog-mock">
+    <div class="dialog-title">Factory Reset — Complete</div>
+    <div class="stepper">
+      <div class="step completed">
+        <div class="step-icon">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M3 8L7 12L13 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <div class="step-content">
+          <div class="step-label">Stopping sync services</div>
+        </div>
+      </div>
+      <div class="step completed">
+        <div class="step-icon">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M3 8L7 12L13 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <div class="step-content">
+          <div class="step-label">Removing repository data</div>
+        </div>
+      </div>
+      <div class="step completed">
+        <div class="step-icon">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M3 8L7 12L13 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <div class="step-content">
+          <div class="step-label">Clearing configuration</div>
+        </div>
+      </div>
+      <div class="step completed">
+        <div class="step-icon">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M3 8L7 12L13 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <div class="step-content">
+          <div class="step-label">Restarting server</div>
+          <div class="step-desc">Server is back online</div>
+        </div>
+      </div>
+    </div>
+    <div class="dialog-actions">
+      <button class="btn btn-contained">Get started</button>
+    </div>
+  </div>
+
+  <h3>Design Notes</h3>
+  <div class="note">
+    <strong>Replaces SettingsView.tsx:745-801:</strong> The current factory reset shows a simple loading state with a restart countdown. This mockup introduces a 4-step vertical stepper: (1) Stop services, (2) Remove data, (3) Clear config, (4) Restart server. Steps 1-3 show per-step progress bars. Step 4 uses the existing pollForRestart pattern. The dialog is non-dismissable once reset begins (Issue 4 in review). The "Cancel" button is disabled during execution. Only the final "Get started" button is available after completion.
+  </div>
+</div>
+</body>
+</html>

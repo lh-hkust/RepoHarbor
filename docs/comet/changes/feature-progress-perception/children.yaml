@@ -1,0 +1,75 @@
+schema: comet.native.children.v2
+acceptance_index:
+  A1:
+    source: brief.md
+    text: 'Scenario: 同步操作期间显示进度条 - 仓库页/同步项页/渡口中心进行 Git 同步时，显示 LinearProgress 进度条（非转圈） - 进度条显示阶段标签 + 百分比 + 当前/总数 - clone_progress 事件由后端创建并通过 SSE 发送，前端正确处理并渲染为克隆进度'
+  A2:
+    source: brief.md
+    text: 'Scenario: 批量同步显示聚合进度 - 渡口中心批量同步多项时，显示聚合进度"已完成 N/M" - 每项状态图标从 CircularProgress 变为 CheckCircle'
+  A3:
+    source: brief.md
+    text: 'Scenario: 渡口迁移期间 UI 不挂起 - 渡口页编辑渡口（迁移）时，返回 202 + task_id - UI 不挂起，显示迁移进度对话框含逐项进度'
+  A4:
+    source: brief.md
+    text: 'Scenario: 移动/删除操作期间 UI 不挂起 - 同步项页移动同步项、仓库页删除仓库、渡口页删除渡口时，返回 202 + task_id - UI 不挂起，显示进度指示器'
+  A5:
+    source: brief.md
+    text: 'Scenario: 存储快照显示逐渡口扫描进度 - 存储统计页触发快照后，显示逐渡口扫描进度条'
+  A6:
+    source: brief.md
+    text: 'Scenario: 工厂重置显示分步进度 - 设置页工厂重置时，显示分步进度对话框（清除缓存→重置配置→重启） - 每步有独立进度指示'
+  A7:
+    source: brief.md
+    text: 'Scenario: 退避等待显示 ETA 倒计时 - 同步任务退避等待时，显示 ETA 倒计时（数字递减 + CircularProgress）'
+  A8:
+    source: brief.md
+    text: 'Scenario: 同步完成显示结果摘要 - 同步完成后，显示结果摘要浮层（+N 文件，~M 文件，-K 文件，耗时 Xs） - 数字递增动画后淡出'
+  A9:
+    source: brief.md
+    text: 'Scenario: 页面切换不丢失进度状态 - 同步进行中切换页面再返回，进度状态保持，不丢失'
+  A10:
+    source: brief.md
+    text: 'Scenario: sync_progress 全局事件不再被丢弃 - 后端创建并广播 sync_progress 事件，包含 phase/current/total/dock_id 字段 - 前端 NotificationContext 不再丢弃 sync_progress，存储到全局 progress Map 供消费'
+  A11:
+    source: brief.md
+    text: 'Scenario: compare_trees 发送逐文件进度事件 - 比较目录树时，通过进度回调发送 phase_change 事件 - 包含 current/total 字段，前端可渲染为进度条'
+  A12:
+    source: brief.md
+    text: 'Scenario: apply_sync 发送逐文件进度事件 - 应用同步（拷贝/删除）时，通过进度回调发送 phase_change 事件 - 包含 current/total 字段'
+  A13:
+    source: brief.md
+    text: 'Scenario: Release 下载发送逐资产进度事件 - Release 资产下载时，每资产下载前/后发送 phase_change 事件（download, i, total） - 前端可渲染为聚合进度'
+  A14:
+    source: brief.md
+    text: 'Scenario: dock_id 在全局事件中正确填充 - 全局 SSE 事件中的 dock_id 从 task status 正确解析，不再为空 - 前端可按渡口过滤事件'
+  A15:
+    source: brief.md
+    text: 'Scenario: DockCenterView 使用统一 SSE hook - DockCenterView 不再包含重复 SSE 逻辑，改用 useSyncItemOperations hook - 行为不变'
+  A16:
+    source: brief.md
+    text: 'Scenario: 死代码事件清理 - dock_status_changed 事件从 EventBroadcaster 中删除（广播但无任何订阅者消费） - 不再作为死代码存在'
+  A17:
+    source: brief.md
+    text: 'Scenario: 后端创建 clone_progress 事件 - TaskEvent 枚举新增 clone_progress 变体 - clone 操作时通过 Per-Task SSE 发送 clone_progress 事件，包含 current/total 字段'
+  A18:
+    source: brief.md
+    text: 'Scenario: 后端创建 sync_progress 事件 - EventBroadcaster 新增 sync_progress 事件类型 - 同步操作（compare/apply/clone）时通过 Global SSE 广播 sync_progress 事件'
+children:
+  - name: group-a-frontend-rendering
+    depends_on: [group-b-backend-events]
+    covers: [A1, A2, A7, A8]
+  - name: group-b-backend-events
+    depends_on: []
+    covers: [A11, A12, A13, A14, A16, A17, A18]
+  - name: group-c-async-operations
+    depends_on: [group-b-backend-events, group-a-frontend-rendering]
+    covers: [A3, A4]
+  - name: group-d-storage-system
+    depends_on: [group-b-backend-events]
+    covers: [A5, A6]
+  - name: group-e-architecture-cleanup
+    depends_on: [group-b-backend-events]
+    covers: [A9, A10, A15]
+  - name: group-f-repair-frontend-rendering
+    depends_on: []
+    covers: [A2, A4, A8]

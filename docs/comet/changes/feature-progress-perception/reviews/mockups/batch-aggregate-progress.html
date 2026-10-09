@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RepoHarbor — Batch Aggregate Progress Mockup (A2)</title>
+<style>
+  :root {
+    --accent: #5e6ad2;
+    --accent-hover: #6b78de;
+    --accent-subtle: rgba(94, 106, 210, 0.08);
+    --success: #4cb782;
+    --success-subtle: rgba(76, 183, 130, 0.08);
+    --error: #e5484d;
+    --error-subtle: rgba(229, 72, 77, 0.08);
+    --warning: #f5a623;
+    --warning-subtle: rgba(245, 166, 35, 0.08);
+    --bg: #ffffff;
+    --surface1: #fafafa;
+    --surface2: #f4f4f5;
+    --surface3: #e8e8ea;
+    --text-primary: #1a1a1a;
+    --text-secondary: #6b6b6b;
+    --text-tertiary: #9b9b9b;
+    --divider: #e4e4e7;
+    --border: #e4e4e7;
+    --border-strong: #d4d4d8;
+    --radius: 6px;
+    --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    --font-mono: 'Geist Mono', 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: var(--font);
+    background: var(--surface1);
+    color: var(--text-primary);
+    padding: 32px 24px;
+    line-height: 1.5;
+  }
+  h1 { font-size: 20px; font-weight: 600; margin-bottom: 4px; }
+  h2 { font-size: 16px; font-weight: 600; margin-top: 32px; margin-bottom: 12px; color: var(--text-primary); }
+  h3 { font-size: 13px; font-weight: 600; margin-top: 20px; margin-bottom: 8px; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.5px; }
+  .subtitle { color: var(--text-secondary); font-size: 13px; margin-bottom: 24px; }
+  .mockup-container {
+    max-width: 560px;
+    margin: 0 auto;
+  }
+  .section { margin-bottom: 24px; }
+  .dialog-mock {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 24px;
+    box-shadow: 0 4px 24px rgba(0,0,0,0.08);
+  }
+  .dialog-title {
+    font-size: 16px;
+    font-weight: 600;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .summary-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
+  .summary-text {
+    font-size: 14px;
+    font-weight: 500;
+  }
+  .summary-count {
+    font-family: var(--font-mono);
+    font-size: 14px;
+    color: var(--text-secondary);
+  }
+  .progress-track {
+    width: 100%;
+    height: 6px;
+    background: var(--surface3);
+    border-radius: 99px;
+    overflow: hidden;
+    margin-bottom: 16px;
+  }
+  .progress-fill {
+    height: 100%;
+    border-radius: 99px;
+    transition: width 0.3s ease;
+  }
+  .progress-fill.accent { background: var(--accent); }
+  .progress-fill.success { background: var(--success); }
+  .progress-fill.error { background: var(--error); }
+  .item-list {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    margin-bottom: 12px;
+  }
+  .item-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--divider);
+    font-size: 13px;
+  }
+  .item-row:last-child { border-bottom: none; }
+  .item-icon {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    flex-shrink: 0;
+  }
+  .item-icon.done { background: var(--success-subtle); color: var(--success); }
+  .item-icon.fail { background: var(--error-subtle); color: var(--error); }
+  .item-icon.active { background: var(--accent-subtle); color: var(--accent); }
+  .item-icon.pending { background: var(--surface3); color: var(--text-tertiary); }
+  .item-name { flex: 1; font-family: var(--font-mono); font-size: 12px; }
+  .item-status { font-size: 11px; color: var(--text-secondary); }
+  .item-status.fail { color: var(--error); }
+  .collapse-toggle {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+    color: var(--accent);
+    cursor: pointer;
+    user-select: none;
+    margin-bottom: 8px;
+  }
+  .collapse-toggle:hover { color: var(--accent-hover); }
+  .failure-banner {
+    background: var(--error-subtle);
+    border: 1px solid rgba(229, 72, 77, 0.2);
+    border-radius: var(--radius);
+    padding: 10px 12px;
+    font-size: 12px;
+    color: var(--error);
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .dialog-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 16px;
+  }
+  .btn {
+    padding: 6px 16px;
+    border-radius: var(--radius);
+    font-size: 13px;
+    font-weight: 500;
+    border: none;
+    cursor: pointer;
+    font-family: var(--font);
+  }
+  .btn-text { background: transparent; color: var(--accent); }
+  .btn-text:hover { background: var(--accent-subtle); }
+  .btn-contained { background: var(--accent); color: #fff; }
+  .btn-contained:hover { background: var(--accent-hover); }
+  .btn-outlined { background: transparent; color: var(--text-primary); border: 1px solid var(--border-strong); }
+  .btn-outlined:disabled { opacity: 0.5; cursor: not-allowed; }
+  .legend {
+    display: flex;
+    gap: 16px;
+    font-size: 11px;
+    color: var(--text-tertiary);
+    margin-top: 8px;
+  }
+  .legend-item { display: flex; align-items: center; gap: 4px; }
+  .legend-dot { width: 8px; height: 8px; border-radius: 50%; }
+  .note {
+    background: var(--accent-subtle);
+    border-left: 3px solid var(--accent);
+    padding: 8px 12px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    border-radius: 0 var(--radius) var(--radius) 0;
+    margin-top: 8px;
+  }
+</style>
+</head>
+<body>
+<div class="mockup-container">
+  <h1>Batch Aggregate Progress (A2)</h1>
+  <p class="subtitle">Mockup for batch sync operations — extends existing BatchProgressDialog with per-item status grid and collapsible details.</p>
+
+  <!-- State 1: In Progress -->
+  <h2>State 1: In Progress (8/20 completed)</h2>
+  <div class="dialog-mock">
+    <div class="dialog-title">
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+        <circle cx="10" cy="10" r="8" stroke="var(--accent)" stroke-width="2" stroke-dasharray="25 50" stroke-linecap="round">
+          <animateTransform attributeName="transform" type="rotate" from="0 10 10" to="360 10 10" dur="1.5s" repeatCount="indefinite"/>
+        </circle>
+      </svg>
+      Batch Sync — 8/20 completed
+    </div>
+
+    <div class="summary-row">
+      <span class="summary-text">Syncing repositories…</span>
+      <span class="summary-count">40%</span>
+    </div>
+    <div class="progress-track">
+      <div class="progress-fill accent" style="width: 40%;"></div>
+    </div>
+
+    <div class="collapse-toggle" onclick="this.nextElementSibling.style.display = this.nextElementSibling.style.display === 'none' ? 'block' : 'none'; this.textContent = this.textContent.includes('Show') ? '▾ Hide details' : '▸ Show details';">
+      ▾ Show details
+    </div>
+    <div class="item-list">
+      <div class="item-row">
+        <div class="item-icon done">✓</div>
+        <span class="item-name">owner/repo-alpha</span>
+        <span class="item-status">Synced</span>
+      </div>
+      <div class="item-row">
+        <div class="item-icon done">✓</div>
+        <span class="item-name">owner/repo-beta</span>
+        <span class="item-status">Synced</span>
+      </div>
+      <div class="item-row">
+        <div class="item-icon fail">✕</div>
+        <span class="item-name">owner/repo-gamma</span>
+        <span class="item-status fail">Failed — auth error</span>
+      </div>
+      <div class="item-row">
+        <div class="item-icon active">●</div>
+        <span class="item-name">owner/repo-delta</span>
+        <span class="item-status">Cloning…</span>
+      </div>
+      <div class="item-row">
+        <div class="item-icon pending">○</div>
+        <span class="item-name">owner/repo-epsilon</span>
+        <span class="item-status">Pending</span>
+      </div>
+      <div class="item-row">
+        <div class="item-icon pending">○</div>
+        <span class="item-name">owner/repo-zeta</span>
+        <span class="item-status">Pending</span>
+      </div>
+    </div>
+
+    <div class="legend">
+      <div class="legend-item"><div class="legend-dot" style="background: var(--success);"></div> Synced</div>
+      <div class="legend-item"><div class="legend-dot" style="background: var(--error);"></div> Failed</div>
+      <div class="legend-item"><div class="legend-dot" style="background: var(--accent);"></div> Active</div>
+      <div class="legend-item"><div class="legend-dot" style="background: var(--surface3);"></div> Pending</div>
+    </div>
+
+    <div class="dialog-actions">
+      <button class="btn btn-outlined">Cancel</button>
+    </div>
+  </div>
+
+  <!-- State 2: Completed with failures -->
+  <h2>State 2: Completed with Failures (18/20 synced, 2 failed)</h2>
+  <div class="dialog-mock">
+    <div class="dialog-title">
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+        <path d="M10 2L18 6V14L10 18L2 14V6L10 2Z" stroke="var(--error)" stroke-width="1.5" fill="var(--error-subtle)"/>
+        <text x="10" y="14" text-anchor="middle" font-size="9" fill="var(--error)" font-weight="bold">!</text>
+      </svg>
+      Batch Sync — Completed with 2 failures
+    </div>
+
+    <div class="failure-banner">
+      <span>⚠</span>
+      <span>2 repositories failed to sync. Review details below.</span>
+    </div>
+
+    <div class="summary-row">
+      <span class="summary-text">18 of 20 synced</span>
+      <span class="summary-count">90% success</span>
+    </div>
+    <div class="progress-track">
+      <div class="progress-fill" style="width: 90%; background: linear-gradient(90deg, var(--success) 0%, var(--success) 80%, var(--error) 80%, var(--error) 100%);"></div>
+    </div>
+
+    <div class="collapse-toggle">
+      ▾ Show failures only
+    </div>
+    <div class="item-list">
+      <div class="item-row">
+        <div class="item-icon fail">✕</div>
+        <span class="item-name">owner/repo-gamma</span>
+        <span class="item-status fail">Auth error — token expired</span>
+      </div>
+      <div class="item-row">
+        <div class="item-icon fail">✕</div>
+        <span class="item-name">owner/repo-iota</span>
+        <span class="item-status fail">Network timeout — 30s exceeded</span>
+      </div>
+    </div>
+
+    <div class="dialog-actions">
+      <button class="btn btn-text">Retry failed</button>
+      <button class="btn btn-contained">Close</button>
+    </div>
+  </div>
+
+  <!-- State 3: All completed -->
+  <h2>State 3: All Completed (20/20)</h2>
+  <div class="dialog-mock">
+    <div class="dialog-title">
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+        <circle cx="10" cy="10" r="9" fill="var(--success-subtle)"/>
+        <path d="M6 10L9 13L14 7" stroke="var(--success)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      Batch Sync — All 20 synced
+    </div>
+
+    <div class="summary-row">
+      <span class="summary-text">All repositories synced successfully</span>
+      <span class="summary-count">100%</span>
+    </div>
+    <div class="progress-track">
+      <div class="progress-fill success" style="width: 100%;"></div>
+    </div>
+
+    <div class="note">
+      Summary auto-dismisses in 3s. Click "Keep open" to prevent auto-close.
+    </div>
+
+    <div class="dialog-actions">
+      <button class="btn btn-text">Keep open</button>
+      <button class="btn btn-contained">Done</button>
+    </div>
+  </div>
+
+  <!-- State 4: Collapsed (10+ items default) -->
+  <h2>State 4: Collapsed (default for 10+ items)</h2>
+  <div class="dialog-mock">
+    <div class="dialog-title">
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+        <circle cx="10" cy="10" r="8" stroke="var(--accent)" stroke-width="2" stroke-dasharray="25 50" stroke-linecap="round">
+          <animateTransform attributeName="transform" type="rotate" from="0 10 10" to="360 10 10" dur="1.5s" repeatCount="indefinite"/>
+        </circle>
+      </svg>
+      Batch Sync — 5/25 completed
+    </div>
+
+    <div class="summary-row">
+      <span class="summary-text">Syncing 25 repositories…</span>
+      <span class="summary-count">20%</span>
+    </div>
+    <div class="progress-track">
+      <div class="progress-fill accent" style="width: 20%;"></div>
+    </div>
+
+    <div class="collapse-toggle">
+      ▸ Show details (25 items)
+    </div>
+
+    <div class="note">
+      When batch has 10+ items, the detail list defaults to collapsed. Users can expand to see per-item status.
+    </div>
+
+    <div class="dialog-actions">
+      <button class="btn btn-outlined">Cancel</button>
+    </div>
+  </div>
+
+  <h3>Design Notes</h3>
+  <div class="note">
+    <strong>Extends BatchProgressDialog.tsx:</strong> The existing component (106 lines) already has LinearProgress + completed/total + failure list. This mockup adds: (1) per-item status icons, (2) collapsible detail section, (3) auto-collapse for 10+ items, (4) failure-only filter, (5) retry-failed action. Progress bar uses 6px height (matching DiskUsageBar pattern). The segmented progress fill in State 2 shows success/failure ratio visually.
+  </div>
+</div>
+</body>
+</html>

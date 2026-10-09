@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RepoHarbor — ETA Countdown Mockup (A7)</title>
+<style>
+  :root {
+    --accent: #5e6ad2;
+    --accent-hover: #6b78de;
+    --accent-subtle: rgba(94, 106, 210, 0.08);
+    --success: #4cb782;
+    --success-subtle: rgba(76, 183, 130, 0.08);
+    --error: #e5484d;
+    --error-subtle: rgba(229, 72, 77, 0.08);
+    --warning: #f5a623;
+    --warning-subtle: rgba(245, 166, 35, 0.08);
+    --bg: #ffffff;
+    --surface1: #fafafa;
+    --surface2: #f4f4f5;
+    --surface3: #e8e8ea;
+    --text-primary: #1a1a1a;
+    --text-secondary: #6b6b6b;
+    --text-tertiary: #9b9b9b;
+    --divider: #e4e4e7;
+    --border: #e4e4e7;
+    --border-strong: #d4d4d8;
+    --radius: 6px;
+    --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    --font-mono: 'Geist Mono', 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: var(--font);
+    background: var(--surface1);
+    color: var(--text-primary);
+    padding: 32px 24px;
+    line-height: 1.5;
+  }
+  h1 { font-size: 20px; font-weight: 600; margin-bottom: 4px; }
+  h2 { font-size: 16px; font-weight: 600; margin-top: 32px; margin-bottom: 12px; }
+  h3 { font-size: 13px; font-weight: 600; margin-top: 20px; margin-bottom: 8px; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.5px; }
+  .subtitle { color: var(--text-secondary); font-size: 13px; margin-bottom: 24px; }
+  .mockup-container { max-width: 520px; margin: 0 auto; }
+  .card {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px 18px;
+    margin-bottom: 12px;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .row-label {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--text-secondary);
+    flex-shrink: 0;
+    width: 120px;
+  }
+  /* Inline countdown variant */
+  .inline-countdown {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+  }
+  .countdown-icon {
+    width: 16px;
+    height: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .countdown-text {
+    font-family: var(--font-mono);
+    font-weight: 500;
+  }
+  .countdown-text.precise { color: var(--accent); }
+  .countdown-text.estimate { color: var(--text-secondary); }
+  .countdown-text.urgent { color: var(--warning); }
+  .countdown-text.ready { color: var(--success); }
+  /* Circular progress variant */
+  .circular-wrapper {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .circular {
+    position: relative;
+    width: 48px;
+    height: 48px;
+  }
+  .circular svg { transform: rotate(-90deg); }
+  .circular-text {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .circular-text.accent { color: var(--accent); }
+  .circular-text.warning { color: var(--warning); }
+  .circular-text.success { color: var(--success); }
+  .circular-label {
+    font-size: 13px;
+    color: var(--text-secondary);
+  }
+  .circular-label strong { color: var(--text-primary); }
+  /* Backoff card */
+  .backoff-card {
+    background: var(--warning-subtle);
+    border: 1px solid rgba(245, 166, 35, 0.2);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    margin-bottom: 12px;
+  }
+  .backoff-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+  }
+  .backoff-title {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-primary);
+  }
+  .backoff-retry {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-secondary);
+  }
+  .backoff-countdown {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .backoff-progress-track {
+    flex: 1;
+    height: 4px;
+    background: var(--surface3);
+    border-radius: 99px;
+    overflow: hidden;
+  }
+  .backoff-progress-fill {
+    height: 100%;
+    background: var(--warning);
+    border-radius: 99px;
+    transition: width 1s linear;
+  }
+  .backoff-seconds {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--warning);
+    min-width: 36px;
+    text-align: right;
+  }
+  .note {
+    background: var(--accent-subtle);
+    border-left: 3px solid var(--accent);
+    padding: 8px 12px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    border-radius: 0 var(--radius) var(--radius) 0;
+    margin-top: 12px;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 99px;
+    font-size: 11px;
+    font-weight: 500;
+  }
+  .chip.accent { background: var(--accent-subtle); color: var(--accent); }
+  .chip.warning { background: var(--warning-subtle); color: var(--warning); }
+  .chip.success { background: var(--success-subtle); color: var(--success); }
+</style>
+</head>
+<body>
+<div class="mockup-container">
+  <h1>ETA Countdown (A7)</h1>
+  <p class="subtitle">Countdown timer for rate-limit backoff waits and operation ETA — uses CircularProgress and precise/estimate display modes.</p>
+
+  <h2>Variant 1: Inline Countdown (in sync row)</h2>
+  <p class="subtitle" style="margin-bottom: 8px;">Compact form for inline display in SyncItemRow, next to the progress bar.</p>
+
+  <div class="card">
+    <div class="row">
+      <span class="row-label">Precise ETA</span>
+      <div class="inline-countdown">
+        <span class="countdown-icon">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+            <circle cx="8" cy="8" r="6" stroke="var(--accent)" stroke-width="1.5"/>
+            <path d="M8 4V8L10 10" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <span class="countdown-text precise">~23s remaining</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <span class="row-label">Estimate ETA</span>
+      <div class="inline-countdown">
+        <span class="countdown-icon">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+            <circle cx="8" cy="8" r="6" stroke="var(--text-tertiary)" stroke-width="1.5"/>
+            <path d="M8 4V8L10 10" stroke="var(--text-tertiary)" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <span class="countdown-text estimate">~30s (estimated)</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <span class="row-label">Urgent (< 5s)</span>
+      <div class="inline-countdown">
+        <span class="countdown-icon">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+            <circle cx="8" cy="8" r="6" stroke="var(--warning)" stroke-width="1.5"/>
+            <path d="M8 4V8L10 10" stroke="var(--warning)" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <span class="countdown-text urgent">3s — retrying soon</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <span class="row-label">Ready</span>
+      <div class="inline-countdown">
+        <span class="countdown-icon">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+            <path d="M3 8L7 12L13 4" stroke="var(--success)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </span>
+        <span class="countdown-text ready">Retrying now…</span>
+      </div>
+    </div>
+  </div>
+
+  <h2>Variant 2: Circular Progress (in dialog/header)</h2>
+  <p class="subtitle" style="margin-bottom: 8px;">Larger form for use in dialogs, headers, or when ETA is the primary information.</p>
+
+  <div class="card">
+    <div class="circular-wrapper">
+      <div class="circular">
+        <svg width="48" height="48" viewBox="0 0 48 48">
+          <circle cx="24" cy="24" r="20" stroke="var(--surface3)" stroke-width="4" fill="none"/>
+          <circle cx="24" cy="24" r="20" stroke="var(--accent)" stroke-width="4" fill="none"
+            stroke-dasharray="125.6" stroke-dashoffset="37.7" stroke-linecap="round"/>
+        </svg>
+        <span class="circular-text accent">23s</span>
+      </div>
+      <div class="circular-label">
+        <strong>Rate limit cooldown</strong><br>
+        Auto-retry in 23 seconds
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="circular-wrapper">
+      <div class="circular">
+        <svg width="48" height="48" viewBox="0 0 48 48">
+          <circle cx="24" cy="24" r="20" stroke="var(--surface3)" stroke-width="4" fill="none"/>
+          <circle cx="24" cy="24" r="20" stroke="var(--warning)" stroke-width="4" fill="none"
+            stroke-dasharray="125.6" stroke-dashoffset="100.5" stroke-linecap="round"/>
+        </svg>
+        <span class="circular-text warning">3s</span>
+      </div>
+      <div class="circular-label">
+        <strong>Retry 2/3</strong><br>
+        Next attempt in 3 seconds
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="circular-wrapper">
+      <div class="circular">
+        <svg width="48" height="48" viewBox="0 0 48 48">
+          <circle cx="24" cy="24" r="20" stroke="var(--success-subtle)" stroke-width="4" fill="none"/>
+          <path d="M18 24L22 28L30 20" stroke="var(--success)" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span class="circular-text success">✓</span>
+      </div>
+      <div class="circular-label">
+        <strong>Retry successful</strong><br>
+        Sync resumed after 2 attempts
+      </div>
+    </div>
+  </div>
+
+  <h2>Variant 3: Backoff Progress Bar (in sync row)</h2>
+  <p class="subtitle" style="margin-bottom: 8px;">Linear countdown bar that depletes as the wait period elapses. Suitable for inline display.</p>
+
+  <div class="backoff-card">
+    <div class="backoff-header">
+      <span class="backoff-title">Rate limited — backing off</span>
+      <span class="backoff-retry">Retry 2/3</span>
+    </div>
+    <div class="backoff-countdown">
+      <div class="backoff-progress-track">
+        <div class="backoff-progress-fill" style="width: 77%;"></div>
+      </div>
+      <span class="backoff-seconds">23s</span>
+    </div>
+  </div>
+
+  <div class="backoff-card">
+    <div class="backoff-header">
+      <span class="backoff-title">Rate limited — backing off</span>
+      <span class="backoff-retry">Retry 3/3</span>
+    </div>
+    <div class="backoff-countdown">
+      <div class="backoff-progress-track">
+        <div class="backoff-progress-fill" style="width: 10%;"></div>
+      </div>
+      <span class="backoff-seconds">3s</span>
+    </div>
+  </div>
+
+  <h2>Variant 4: Chip Form (in SyncItemRow)</h2>
+  <p class="subtitle" style="margin-bottom: 8px;">Minimal form as a Chip replacement for the current text-only Chip in SyncItemRow.tsx:97.</p>
+
+  <div class="card" style="display: flex; gap: 8px; align-items: center;">
+    <span class="chip warning">⏳ 23s backoff</span>
+    <span class="chip accent">⏳ ~30s ETA</span>
+    <span class="chip warning">⏳ 3s retry</span>
+    <span class="chip success">✓ Retrying</span>
+  </div>
+
+  <h3>Design Notes</h3>
+  <div class="note">
+    <strong>Issue 3 — ETA Precision:</strong> When the backend provides <code>wait_secs</code> in the phase_change event, show a precise countdown ("23s"). When deriving from retry count alone, show an estimate ("~30s"). The circular variant uses MUI CircularProgress with size=48px for dialog contexts. The inline variant uses a compact icon + text. The backoff progress bar variant depletes left-to-right. The chip form is the most compact and directly replaces the current Chip in SyncItemRow. Color transitions: accent (normal) → warning (urgent, <5s) → success (ready/retrying).
+  </div>
+  <div class="note">
+    <strong>Semantic clarification:</strong> The brief's "total" field in phase_change represents the retry count, not seconds. ETA must be derived from either (a) a <code>wait_secs</code> field if the backend provides it, or (b) an exponential backoff formula: <code>wait_secs = base * 2^(retry-1)</code> where base=5s. This needs backend confirmation.
+  </div>
+</div>
+</body>
+</html>

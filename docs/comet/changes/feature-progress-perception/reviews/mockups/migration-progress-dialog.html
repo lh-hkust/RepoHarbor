@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RepoHarbor — Migration Progress Dialog Mockup (A3)</title>
+<style>
+  :root {
+    --accent: #5e6ad2;
+    --accent-hover: #6b78de;
+    --accent-subtle: rgba(94, 106, 210, 0.08);
+    --success: #4cb782;
+    --success-subtle: rgba(76, 183, 130, 0.08);
+    --error: #e5484d;
+    --error-subtle: rgba(229, 72, 77, 0.08);
+    --warning: #f5a623;
+    --warning-subtle: rgba(245, 166, 35, 0.08);
+    --bg: #ffffff;
+    --surface1: #fafafa;
+    --surface2: #f4f4f5;
+    --surface3: #e8e8ea;
+    --text-primary: #1a1a1a;
+    --text-secondary: #6b6b6b;
+    --text-tertiary: #9b9b9b;
+    --divider: #e4e4e7;
+    --border: #e4e4e7;
+    --border-strong: #d4d4d8;
+    --radius: 6px;
+    --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    --font-mono: 'Geist Mono', 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: var(--font);
+    background: var(--surface1);
+    color: var(--text-primary);
+    padding: 32px 24px;
+    line-height: 1.5;
+  }
+  h1 { font-size: 20px; font-weight: 600; margin-bottom: 4px; }
+  h2 { font-size: 16px; font-weight: 600; margin-top: 32px; margin-bottom: 12px; }
+  h3 { font-size: 13px; font-weight: 600; margin-top: 20px; margin-bottom: 8px; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.5px; }
+  .subtitle { color: var(--text-secondary); font-size: 13px; margin-bottom: 24px; }
+  .mockup-container { max-width: 640px; margin: 0 auto; }
+  .dialog-mock {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 24px;
+    box-shadow: 0 4px 24px rgba(0,0,0,0.08);
+  }
+  .dialog-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 20px;
+  }
+  .dialog-title { font-size: 16px; font-weight: 600; }
+  .dialog-subtitle { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+  .migration-item {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px 14px;
+    margin-bottom: 10px;
+  }
+  .migration-item-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 6px;
+  }
+  .migration-item-name {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .migration-item-status {
+    font-size: 11px;
+    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .migration-item-status.done { color: var(--success); }
+  .migration-item-status.fail { color: var(--error); }
+  .migration-item-status.active { color: var(--accent); }
+  .mini-progress-track {
+    width: 100%;
+    height: 4px;
+    background: var(--surface3);
+    border-radius: 99px;
+    overflow: hidden;
+  }
+  .mini-progress-fill {
+    height: 100%;
+    border-radius: 99px;
+    transition: width 0.3s ease;
+  }
+  .mini-progress-fill.accent { background: var(--accent); }
+  .mini-progress-fill.success { background: var(--success); }
+  .mini-progress-fill.error { background: var(--error); }
+  .overall-section {
+    background: var(--surface2);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    margin-bottom: 16px;
+  }
+  .overall-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+  }
+  .overall-label { font-size: 13px; font-weight: 500; }
+  .overall-value { font-family: var(--font-mono); font-size: 13px; color: var(--text-secondary); }
+  .overall-progress-track {
+    width: 100%;
+    height: 6px;
+    background: var(--surface3);
+    border-radius: 99px;
+    overflow: hidden;
+  }
+  .overall-progress-fill {
+    height: 100%;
+    background: var(--accent);
+    border-radius: 99px;
+    transition: width 0.3s ease;
+  }
+  .log-section {
+    background: #0d0e11;
+    border-radius: var(--radius);
+    padding: 12px;
+    margin-top: 12px;
+    max-height: 120px;
+    overflow-y: auto;
+  }
+  .log-line {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: #c4c4c8;
+    line-height: 1.6;
+  }
+  .log-line .ts { color: #6b6b6b; }
+  .log-line .info { color: #8b9adf; }
+  .log-line .ok { color: #4cb782; }
+  .log-line .err { color: #e5484d; }
+  .dialog-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 16px;
+  }
+  .btn {
+    padding: 6px 16px;
+    border-radius: var(--radius);
+    font-size: 13px;
+    font-weight: 500;
+    border: none;
+    cursor: pointer;
+    font-family: var(--font);
+  }
+  .btn-text { background: transparent; color: var(--accent); }
+  .btn-text:hover { background: var(--accent-subtle); }
+  .btn-contained { background: var(--accent); color: #fff; }
+  .btn-outlined { background: transparent; color: var(--text-primary); border: 1px solid var(--border-strong); }
+  .btn-outlined:disabled { opacity: 0.5; cursor: not-allowed; }
+  .spinner {
+    width: 14px;
+    height: 14px;
+    border: 2px solid var(--accent-subtle);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    display: inline-block;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .check-icon {
+    width: 14px;
+    height: 14px;
+    color: var(--success);
+  }
+  .note {
+    background: var(--accent-subtle);
+    border-left: 3px solid var(--accent);
+    padding: 8px 12px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    border-radius: 0 var(--radius) var(--radius) 0;
+    margin-top: 12px;
+  }
+  .error-banner {
+    background: var(--error-subtle);
+    border: 1px solid rgba(229, 72, 77, 0.2);
+    border-radius: var(--radius);
+    padding: 10px 12px;
+    font-size: 12px;
+    color: var(--error);
+    margin-bottom: 12px;
+  }
+</style>
+</head>
+<body>
+<div class="mockup-container">
+  <h1>Migration Progress Dialog (A3)</h1>
+  <p class="subtitle">Full-screen modal for migration operations with per-item progress, streaming log, and overall aggregate progress.</p>
+
+  <!-- State 1: In Progress -->
+  <h2>State 1: Migration In Progress (2/5 items complete)</h2>
+  <div class="dialog-mock">
+    <div class="dialog-header">
+      <div class="spinner"></div>
+      <div>
+        <div class="dialog-title">Migrating Storage Backend</div>
+        <div class="dialog-subtitle">Moving 5 repositories to new storage location</div>
+      </div>
+    </div>
+
+    <div class="overall-section">
+      <div class="overall-row">
+        <span class="overall-label">Overall progress</span>
+        <span class="overall-value">2/5 — 40%</span>
+      </div>
+      <div class="overall-progress-track">
+        <div class="overall-progress-fill" style="width: 40%;"></div>
+      </div>
+    </div>
+
+    <h3>Items</h3>
+    <div class="migration-item">
+      <div class="migration-item-header">
+        <span class="migration-item-name">owner/repo-alpha</span>
+        <span class="migration-item-status done">
+          <svg class="check-icon" viewBox="0 0 16 16" fill="none"><path d="M3 8L7 12L13 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Migrated
+        </span>
+      </div>
+      <div class="mini-progress-track"><div class="mini-progress-fill success" style="width: 100%;"></div></div>
+    </div>
+    <div class="migration-item">
+      <div class="migration-item-header">
+        <span class="migration-item-name">owner/repo-beta</span>
+        <span class="migration-item-status done">
+          <svg class="check-icon" viewBox="0 0 16 16" fill="none"><path d="M3 8L7 12L13 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Migrated
+        </span>
+      </div>
+      <div class="mini-progress-track"><div class="mini-progress-fill success" style="width: 100%;"></div></div>
+    </div>
+    <div class="migration-item">
+      <div class="migration-item-header">
+        <span class="migration-item-name">owner/repo-gamma</span>
+        <span class="migration-item-status active">
+          <div class="spinner" style="width: 10px; height: 10px;"></div>
+          Copying objects — 67%
+        </span>
+      </div>
+      <div class="mini-progress-track"><div class="mini-progress-fill accent" style="width: 67%;"></div></div>
+    </div>
+    <div class="migration-item">
+      <div class="migration-item-header">
+        <span class="migration-item-name">owner/repo-delta</span>
+        <span class="migration-item-status">Pending</span>
+      </div>
+      <div class="mini-progress-track"><div class="mini-progress-fill" style="width: 0%; background: var(--surface3);"></div></div>
+    </div>
+    <div class="migration-item">
+      <div class="migration-item-header">
+        <span class="migration-item-name">owner/repo-epsilon</span>
+        <span class="migration-item-status">Pending</span>
+      </div>
+      <div class="mini-progress-track"><div class="mini-progress-fill" style="width: 0%; background: var(--surface3);"></div></div>
+    </div>
+
+    <h3>Live Log</h3>
+    <div class="log-section">
+      <div class="log-line"><span class="ts">14:32:01</span> <span class="info">INFO</span> Starting migration for owner/repo-gamma</div>
+      <div class="log-line"><span class="ts">14:32:03</span> <span class="info">INFO</span> Copying 1,247 objects…</div>
+      <div class="log-line"><span class="ts">14:32:15</span> <span class="ok">OK</span>   owner/repo-alpha migrated (2.3s)</div>
+      <div class="log-line"><span class="ts">14:32:18</span> <span class="ok">OK</span>   owner/repo-beta migrated (1.8s)</div>
+      <div class="log-line"><span class="ts">14:32:20</span> <span class="info">INFO</span> owner/repo-gamma: 836/1247 objects copied</div>
+    </div>
+
+    <div class="dialog-actions">
+      <button class="btn btn-outlined">Cancel migration</button>
+    </div>
+  </div>
+
+  <!-- State 2: Completed with error -->
+  <h2>State 2: Completed with 1 Failure</h2>
+  <div class="dialog-mock">
+    <div class="dialog-header">
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+        <circle cx="10" cy="10" r="9" fill="var(--error-subtle)"/>
+        <path d="M10 5V11M10 14V14.5" stroke="var(--error)" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <div>
+        <div class="dialog-title">Migration Completed with Errors</div>
+        <div class="dialog-subtitle">4 of 5 items migrated successfully</div>
+      </div>
+    </div>
+
+    <div class="error-banner">
+      owner/repo-delta failed: disk space insufficient (need 2.4GB, have 800MB)
+    </div>
+
+    <div class="overall-section">
+      <div class="overall-row">
+        <span class="overall-label">Overall result</span>
+        <span class="overall-value">4/5 — 80% success</span>
+      </div>
+      <div class="overall-progress-track">
+        <div class="overall-progress-fill" style="width: 80%; background: linear-gradient(90deg, var(--success) 0%, var(--success) 75%, var(--error) 75%, var(--error) 100%);"></div>
+      </div>
+    </div>
+
+    <h3>Failed Items</h3>
+    <div class="migration-item" style="border-color: rgba(229, 72, 77, 0.3);">
+      <div class="migration-item-header">
+        <span class="migration-item-name">owner/repo-delta</span>
+        <span class="migration-item-status fail">✕ Failed</span>
+      </div>
+      <div class="mini-progress-track"><div class="mini-progress-fill error" style="width: 35%;"></div></div>
+    </div>
+
+    <div class="dialog-actions">
+      <button class="btn btn-text">Retry failed item</button>
+      <button class="btn btn-contained">Close</button>
+    </div>
+  </div>
+
+  <!-- State 3: All completed -->
+  <h2>State 3: All Completed</h2>
+  <div class="dialog-mock">
+    <div class="dialog-header">
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+        <circle cx="10" cy="10" r="9" fill="var(--success-subtle)"/>
+        <path d="M6 10L9 13L14 7" stroke="var(--success)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <div>
+        <div class="dialog-title">Migration Complete</div>
+        <div class="dialog-subtitle">All 5 repositories migrated successfully</div>
+      </div>
+    </div>
+
+    <div class="overall-section">
+      <div class="overall-row">
+        <span class="overall-label">Total time</span>
+        <span class="overall-value">12.4s</span>
+      </div>
+      <div class="overall-progress-track">
+        <div class="overall-progress-fill" style="width: 100%; background: var(--success);"></div>
+      </div>
+    </div>
+
+    <div class="dialog-actions">
+      <button class="btn btn-contained">Done</button>
+    </div>
+  </div>
+
+  <h3>Design Notes</h3>
+  <div class="note">
+    <strong>Full-screen modal dialog:</strong> Unlike A1 (inline progress) and A2 (batch dialog), A3 uses a full modal because migration is a blocking operation that affects the entire storage backend. Per-item mini progress bars (4px height) show individual item progress, while the overall progress bar (6px) in the summary section shows aggregate progress. The live log section uses a dark background matching typical terminal aesthetics. The dialog is non-dismissable during active migration — only the "Cancel migration" button is available. On completion, the dialog switches to a results view with retry option for failures.
+  </div>
+</div>
+</body>
+</html>
