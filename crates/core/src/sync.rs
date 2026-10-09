@@ -8,6 +8,8 @@ use walkdir::WalkDir;
 
 const HARDCODED_EXCLUSIONS: &[&str] = &["node_modules", ".DS_Store"];
 
+pub type ProgressCallback = Box<dyn Fn(u64, u64) + Send + Sync>;
+
 pub struct PrepareSourceParams<'a> {
     pub item: &'a SyncItem,
     pub repo_url: &'a str,
@@ -167,18 +169,27 @@ fn files_equal(a: &Path, b: &Path) -> bool {
     }
 }
 
-pub fn compare_trees(source: &Path, dest: &Path, excludes: &[String]) -> Vec<PreviewChange> {
+pub fn compare_trees(
+    source: &Path,
+    dest: &Path,
+    excludes: &[String],
+    progress: Option<&ProgressCallback>,
+) -> Vec<PreviewChange> {
     let source_files = collect_files(source);
     let dest_files = if dest.exists() {
         collect_files(dest)
     } else {
         Vec::new()
     };
+    let total_files = source_files.len() as u64;
     let source_set: HashSet<PathBuf> = source_files.iter().cloned().collect();
     let dest_set: HashSet<PathBuf> = dest_files.iter().cloned().collect();
     let mut changes = Vec::new();
+    let mut processed: u64 = 0;
+    let step = progress_step(total_files);
     for f in &source_files {
         if is_excluded(f, excludes) {
+            processed += 1;
             continue;
         }
         if !dest_set.contains(f) {
@@ -191,6 +202,12 @@ pub fn compare_trees(source: &Path, dest: &Path, excludes: &[String]) -> Vec<Pre
                 path: f.clone(),
                 kind: ChangeKind::Modify,
             });
+        }
+        processed += 1;
+        if let Some(cb) = progress {
+            if processed.is_multiple_of(step) || processed == total_files {
+                cb(processed, total_files);
+            }
         }
     }
     for f in &dest_files {
@@ -213,14 +230,18 @@ pub fn apply_sync(
     dest: &Path,
     mirror: bool,
     excludes: &[String],
+    progress: Option<&ProgressCallback>,
 ) -> Result<SyncResult, SyncError> {
-    let changes = compare_trees(source, dest, excludes);
+    let changes = compare_trees(source, dest, excludes, progress);
+    let total_ops = changes.len() as u64;
     let mut result = SyncResult {
         files_added: 0,
         files_modified: 0,
         files_deleted: 0,
         checksum_mismatches: Vec::new(),
     };
+    let step = progress_step(total_ops);
+    let mut processed: u64 = 0;
     for change in &changes {
         match change.kind {
             ChangeKind::Add | ChangeKind::Modify => {
@@ -266,6 +287,12 @@ pub fn apply_sync(
                 }
             }
         }
+        processed += 1;
+        if let Some(cb) = progress {
+            if processed.is_multiple_of(step) || processed == total_ops {
+                cb(processed, total_ops);
+            }
+        }
     }
     if mirror {
         clean_empty_dirs(dest);
@@ -287,6 +314,14 @@ fn clean_empty_dirs(dir: &Path) {
         }
         let _ = std::fs::remove_dir(&d);
     }
+}
+
+fn progress_step(total: u64) -> u64 {
+    if total == 0 {
+        return 1;
+    }
+    let one_percent = (total / 100).max(1);
+    one_percent.max(10)
 }
 
 pub fn detect_exceptions(
