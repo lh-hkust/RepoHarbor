@@ -267,7 +267,7 @@ export const api = {
     return req<StorageTopRepoItem[]>(`/stats/storage-top-repos${query ? `?${query}` : ''}`);
   },
 
-  triggerStorageSnapshot: () => req<void>('/stats/storage-snapshot', { method: 'POST' }),
+  triggerStorageSnapshot: () => req<{ status: string; task_id: string }>('/stats/storage-snapshot', { method: 'POST' }),
 
   // Disk usage
   getDiskUsage: (dockId?: string) => {
@@ -280,7 +280,7 @@ export const api = {
   previewConfig: (json: string) => req<Record<string, unknown>>('/config/preview', { method: 'POST', body: JSON.stringify({ json }) }),
   importConfig: (json: string) => req('/config/import', { method: 'POST', body: JSON.stringify({ json }) }),
   exportConfig: () => req<Record<string, unknown>>('/config/export'),
-  factoryReset: () => req<{ status: string; backup_file: string; backup_path: string }>('/settings/factory-reset', { method: 'POST' }),
+  factoryReset: () => req<{ status: string; task_id: string }>('/settings/factory-reset', { method: 'POST' }),
 
   getDashboardSummary: () => req<DashboardSummary>('/dashboard/summary'),
 

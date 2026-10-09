@@ -32,6 +32,7 @@ import type {
 } from '../domain';
 import type { TranslationKey } from '../i18n';
 import { logger } from '../utils/logger';
+import { useSseReconnect } from '../hooks/useSseReconnect';
 
 type StatsTab = 'overview' | 'trend';
 
@@ -1158,6 +1159,7 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [scanInProgress, setScanInProgress] = useState(false);
+  const [snapshotProgress, setSnapshotProgress] = useState<{ current: number; total: number; dockId: string } | null>(null);
   const [drillDownDock, setDrillDownDock] = useState<{ id: string; name: string } | null>(null);
   const [selectedPlatform, setSelectedPlatform] = useState<string | null>(null);
   const [prefetchedTrend, setPrefetchedTrend] = useState<StorageTrendPoint[]>([]);
@@ -1200,6 +1202,24 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
       if (!silent) setRefreshing(false);
     }
   }, []);
+
+  const handleSseMessage = useCallback((data: unknown) => {
+    const ev = data as Record<string, unknown>;
+    if (ev.phase === 'snapshot' && typeof ev.current === 'number' && typeof ev.total === 'number') {
+      setSnapshotProgress({
+        current: ev.current,
+        total: ev.total,
+        dockId: typeof ev.dock_id === 'string' ? ev.dock_id : '',
+      });
+    }
+    if (ev.item_id === 'snapshot' && typeof ev.duration_secs === 'number') {
+      setScanInProgress(false);
+      setSnapshotProgress(null);
+      fetchOverviewData(true);
+    }
+  }, [fetchOverviewData]);
+
+  useSseReconnect('/api/events/stream', handleSseMessage, ['sync_progress', 'sync_completed']);
 
   const fetchTrend = useCallback(async () => {
     try {
@@ -1286,10 +1306,10 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
 
   const handleScan = async () => {
     setScanInProgress(true);
+    setSnapshotProgress({ current: 0, total: 0, dockId: '' });
     try {
       await api.triggerStorageSnapshot();
       onToast?.({ message: t('storageSnapshotTriggered'), type: 'success' });
-      setScanInProgress(false);
     } catch (e: unknown) {
       if (e instanceof ApiRequestError && e.status === 409) {
         onToast?.({ message: t('storageScanAlreadyInProgress'), type: 'info' });
@@ -1297,6 +1317,7 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
         logger.error('storage stats: snapshot failed:', e);
         onToast?.({ message: t('storageSnapshotFailed'), type: 'error' });
         setScanInProgress(false);
+        setSnapshotProgress(null);
       }
     }
   };
@@ -1385,10 +1406,30 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
 
       {scanInProgress && (
         <Box sx={{ mb: 2 }}>
-          <LinearProgress />
-          <Alert severity="info" sx={{ mt: 1 }}>
-            {t('storageScanInProgressHint')}
-          </Alert>
+          {snapshotProgress && snapshotProgress.total > 0 ? (
+            <>
+              <LinearProgress
+                variant="determinate"
+                value={snapshotProgress.total > 0 ? (snapshotProgress.current / snapshotProgress.total) * 100 : 0}
+                aria-label={t('storageScanInProgress')}
+                aria-valuenow={snapshotProgress.current}
+                aria-valuemax={snapshotProgress.total}
+                aria-valuetext={`${snapshotProgress.current} / ${snapshotProgress.total}`}
+              />
+              <Alert severity="info" sx={{ mt: 1 }}>
+                {t('storageScanDockProgress')
+                  .replace('{current}', String(snapshotProgress.current))
+                  .replace('{total}', String(snapshotProgress.total))}
+              </Alert>
+            </>
+          ) : (
+            <>
+              <LinearProgress aria-label={t('storageScanInProgress')} />
+              <Alert severity="info" sx={{ mt: 1 }}>
+                {t('storageScanInProgressHint')}
+              </Alert>
+            </>
+          )}
         </Box>
       )}
 

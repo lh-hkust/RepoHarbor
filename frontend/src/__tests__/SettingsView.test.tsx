@@ -7,6 +7,7 @@ import { createAppTheme } from '../theme/index';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { MockEventSource } from '../__mocks__/MockEventSource';
 
 function mockMatchMedia() {
   vi.stubGlobal('matchMedia', vi.fn().mockImplementation((query: string) => ({
@@ -79,7 +80,7 @@ vi.mock('../api', () => ({
     listDocks: vi.fn().mockResolvedValue(mockDocks),
     createDock: vi.fn().mockResolvedValue({ id: 'dock3', name: 'NewDock', root_path: '/repos/new', naming_strategy: '{owner}/{repo}/{type}', scheduler_enabled: false, created_at: '', total_size: 0, default_proxy: null, default_sync_frequency: null }),
     deleteDock: vi.fn().mockResolvedValue({ status: 'ok' }),
-    factoryReset: vi.fn().mockResolvedValue({ status: 'ok', backup_file: '/backup/backup.db', backup_path: '/backup' }),
+    factoryReset: vi.fn().mockResolvedValue({ status: 'accepted', task_id: 'test-task-id' }),
     getLogsStats: vi.fn().mockResolvedValue({ total: 100, size_bytes: 10240 }),
   },
 }));
@@ -159,6 +160,7 @@ afterEach(() => {
 
 beforeEach(() => {
   mockMatchMedia();
+  vi.stubGlobal('EventSource', MockEventSource);
 });
 
 describe('ConfigContext !important removal', () => {
@@ -697,7 +699,7 @@ describe('Factory reset UI flow', () => {
     mockTab.value = 'advanced';
     const { api } = await import('../api');
     vi.mocked(api.restartServer).mockClear();
-    vi.mocked(api.factoryReset).mockResolvedValue({ status: 'ok', backup_file: '/backup/backup.db', backup_path: '/backup' });
+    vi.mocked(api.factoryReset).mockResolvedValue({ status: 'accepted', task_id: 'test-task-id' });
     const user = userEvent.setup();
     renderSettings();
     await waitFor(() => expect(screen.getByRole('button', { name: 'factoryReset' })).toBeInTheDocument());

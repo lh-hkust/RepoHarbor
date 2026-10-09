@@ -42,6 +42,12 @@ pub async fn collect_snapshot(state: &AppState) {
         }
     };
 
+    let total_docks = docks.len() as u64;
+    let snapshot_start = std::time::Instant::now();
+    state
+        .event_broadcaster
+        .broadcast_sync_progress("", "snapshot", "snapshot", 0, total_docks);
+
     let today = chrono::Utc::now()
         .date_naive()
         .format("%Y-%m-%d")
@@ -55,7 +61,7 @@ pub async fn collect_snapshot(state: &AppState) {
     let mut global_files_count: i64 = 0;
     let mut global_sync_items_count: i32 = 0;
 
-    for dock in &docks {
+    for (i, dock) in docks.iter().enumerate() {
         if state.shutdown_flag.load(Ordering::SeqCst) {
             return;
         }
@@ -91,6 +97,14 @@ pub async fn collect_snapshot(state: &AppState) {
         global_release_size += breakdown.release_size;
         global_files_count += files_count as i64;
         global_sync_items_count += sync_items_count as i32;
+
+        state.event_broadcaster.broadcast_sync_progress(
+            &dock.id,
+            "snapshot",
+            "snapshot",
+            (i + 1) as u64,
+            total_docks,
+        );
 
         let snapshot = StorageSnapshot {
             id: 0,
@@ -150,6 +164,11 @@ pub async fn collect_snapshot(state: &AppState) {
         .last_snapshot_at
         .lock()
         .unwrap_or_else(|e| e.into_inner()) = Some(std::time::Instant::now());
+
+    let duration_secs = snapshot_start.elapsed().as_secs_f64();
+    state
+        .event_broadcaster
+        .broadcast_sync_completed("", "snapshot", "snapshot", duration_secs);
 }
 
 async fn try_collect_snapshot(state: &AppState) {
