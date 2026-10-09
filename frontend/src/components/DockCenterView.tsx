@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useCallback } from 'react';
+import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { useParams, Link as RouterLink } from 'react-router-dom';
 import { Box, Typography, Button, TextField, InputAdornment, IconButton, Skeleton, Chip, Breadcrumbs, Link as MuiLink, CircularProgress, TableSortLabel, Select, MenuItem, FormControl, InputLabel, Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions, RadioGroup, FormControlLabel, Radio, Tooltip } from '@mui/material';
 import SearchOutlined from '@mui/icons-material/SearchOutlined';
@@ -34,7 +34,7 @@ const STATUS_PRIORITY: Record<string, number> = { synced: 0, partial: 1, failed:
 export function DockCenterView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void }) {
   const { dockId } = useParams<{ dockId: string }>();
   const { t, docks, repositories, refreshRepositories, updateSyncItemState } = useConfig();
-  const { registerActiveTask, unregisterActiveTask, acquirePollSlot, releasePollSlot, onOperationCompleted } = useNotifications();
+  const { registerActiveTask, unregisterActiveTask, acquirePollSlot, releasePollSlot, onOperationProgress, onOperationCompleted } = useNotifications();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'name' | 'dock' | 'status' | 'size'>('size');
@@ -105,6 +105,8 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
     docks,
     registerActiveTask,
     unregisterActiveTask,
+    onOperationProgress,
+    onOperationCompleted,
     acquirePollSlot,
     releasePollSlot,
   });
