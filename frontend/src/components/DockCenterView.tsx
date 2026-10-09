@@ -114,7 +114,6 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
   useEffect(() => {
     refreshDockSyncItems();
   }, [refreshDockSyncItems]);
-
   useEffect(() => {
     const eventSources = eventSourceRefs.current;
     const pollIntervals = pollIntervalRef.current;
