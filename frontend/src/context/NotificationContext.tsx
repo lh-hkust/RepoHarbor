@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { api } from '../api';
 import { getTranslator } from '../i18n';
 import type { Lang, TranslationKey } from '../i18n';
-import type { NotificationItem, OperationProgressData, OperationCompletedData } from '../domain';
+import type { NotificationItem, OperationProgressData, OperationCompletedData, TaskEvent } from '../domain';
 import { useSseReconnect, type ConnectionState } from '../hooks/useSseReconnect';
 import { logger } from '../utils/logger';
 import { useProgress } from './ProgressContext';
@@ -542,8 +542,8 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         const next = new Map(prev);
         next.set(itemId, {
           type: data.phase === 'clone' ? 'clone_progress' : 'phase_change',
-          task_id: '',
-          phase: data.phase,
+          task_id: itemId,
+          phase: data.phase as TaskEvent['phase'],
           current: data.current,
           total: data.total,
           item_id: itemId,

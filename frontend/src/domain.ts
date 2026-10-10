@@ -231,7 +231,7 @@ export interface TaskPreview {
 }
 
 export interface TaskEvent {
-  type: 'phase_change' | 'task_completed' | 'clone_progress';
+  type: 'phase_change' | 'task_completed' | 'clone_progress' | 'task_started';
   task_id: string;
   dock_id: string;
   item_id: string;

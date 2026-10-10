@@ -176,6 +176,11 @@ pub enum TaskEvent {
         preview: Option<serde_json::Value>,
         checksum_mismatches: Option<Vec<ChecksumMismatch>>,
     },
+    TaskStarted {
+        task_id: String,
+        dock_id: String,
+        item_id: String,
+    },
 }
 
 impl TaskEvent {
@@ -184,6 +189,7 @@ impl TaskEvent {
             TaskEvent::PhaseChange { task_id, .. } => task_id,
             TaskEvent::CloneProgress { task_id, .. } => task_id,
             TaskEvent::TaskCompleted { task_id, .. } => task_id,
+            TaskEvent::TaskStarted { task_id, .. } => task_id,
         }
     }
 }
@@ -1863,6 +1869,11 @@ impl InMemoryTaskManagerRef {
             .map(|t| (t.dock_id.clone(), t.item_id.clone()))
             .unwrap_or_default();
         let mut backoff_retry_count: u32 = 0;
+        let _ = self.progress_tx.send(TaskEvent::TaskStarted {
+            task_id: task_id.to_string(),
+            dock_id: dock_id.clone(),
+            item_id: item_id.clone(),
+        });
         loop {
             let _permit = tokio::select! {
                 permit = semaphore.acquire() => {

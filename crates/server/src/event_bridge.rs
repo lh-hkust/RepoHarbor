@@ -48,18 +48,6 @@ pub async fn run_event_bridge(
                     event_broadcaster
                         .broadcast_sync_progress(dock_id, item_id, phase, *current, *total);
                 }
-
-                if *current == 0 {
-                    let entry = dock_counters.entry(dock_id.clone()).or_insert((0, 0, 0));
-                    if entry.0 == entry.1 + entry.2 {
-                        *entry = (1, 0, 0);
-                    } else {
-                        entry.0 += 1;
-                    }
-                    if notif_sync_events != Some(false) {
-                        event_broadcaster.broadcast_sync_started(dock_id, item_id, item_id);
-                    }
-                }
             }
             TaskEvent::CloneProgress {
                 task_id: _,
@@ -199,6 +187,21 @@ pub async fn run_event_bridge(
                         }
                     }
                     _ => {}
+                }
+            }
+            TaskEvent::TaskStarted {
+                task_id: _,
+                dock_id,
+                item_id,
+            } => {
+                let entry = dock_counters.entry(dock_id.clone()).or_insert((0, 0, 0));
+                if entry.0 == entry.1 + entry.2 {
+                    *entry = (1, 0, 0);
+                } else {
+                    entry.0 += 1;
+                }
+                if notif_sync_events != Some(false) {
+                    event_broadcaster.broadcast_sync_started(dock_id, item_id, item_id);
                 }
             }
         }
@@ -396,7 +399,28 @@ mod tests {
 
         tokio::time::sleep(tokio::time::Duration::from_millis(50)).await;
 
-        // 1. Send PhaseChange (clone, current=0) → broadcasts sync_progress then sync_started
+        // 1. Send TaskStarted → broadcasts sync_started
+        {
+            let guard = sender_shared.lock().unwrap();
+            if let Some(ref sender) = *guard {
+                let _ = sender.send(TaskEvent::TaskStarted {
+                    task_id: "task-1".to_string(),
+                    dock_id: "dock-1".to_string(),
+                    item_id: "item-1".to_string(),
+                });
+            }
+        }
+
+        // First event: sync_started (from TaskStarted handler)
+        let event = tokio::time::timeout(tokio::time::Duration::from_secs(2), rx.recv())
+            .await
+            .expect("timed out waiting for sync_started")
+            .expect("broadcast channel closed");
+        assert_eq!(event.event_type, "sync_started");
+        assert_eq!(event.data["dock_id"], "dock-1");
+        assert_eq!(event.data["item_id"], "item-1");
+
+        // 2. Send PhaseChange (clone, current=0) → broadcasts sync_progress
         {
             let guard = sender_shared.lock().unwrap();
             if let Some(ref sender) = *guard {
@@ -411,7 +435,7 @@ mod tests {
             }
         }
 
-        // First event: sync_progress (from general PhaseChange handler)
+        // Second event: sync_progress (from PhaseChange handler)
         let event = tokio::time::timeout(tokio::time::Duration::from_secs(2), rx.recv())
             .await
             .expect("timed out waiting for sync_progress")
@@ -420,16 +444,7 @@ mod tests {
         assert_eq!(event.data["dock_id"], "dock-1");
         assert_eq!(event.data["phase"], "clone");
 
-        // Second event: sync_started (from clone-specific handler)
-        let event = tokio::time::timeout(tokio::time::Duration::from_secs(2), rx.recv())
-            .await
-            .expect("timed out waiting for sync_started")
-            .expect("broadcast channel closed");
-        assert_eq!(event.event_type, "sync_started");
-        assert_eq!(event.data["dock_id"], "dock-1");
-        assert_eq!(event.data["item_id"], "item-1");
-
-        // 2. Send CloneProgress → broadcasts sync_progress
+        // 3. Send CloneProgress → broadcasts sync_progress
         {
             let guard = sender_shared.lock().unwrap();
             if let Some(ref sender) = *guard {
@@ -452,7 +467,7 @@ mod tests {
         assert_eq!(event.data["dock_id"], "dock-1");
         assert_eq!(event.data["phase"], "clone");
 
-        // 3. Send TaskCompleted (success) → broadcasts sync_completed
+        // 4. Send TaskCompleted (success) → broadcasts sync_completed
         {
             let guard = sender_shared.lock().unwrap();
             if let Some(ref sender) = *guard {
@@ -511,6 +526,16 @@ mod tests {
         {
             let guard = sender_shared.lock().unwrap();
             if let Some(ref sender) = *guard {
+                let _ = sender.send(TaskEvent::TaskStarted {
+                    task_id: "task-1".to_string(),
+                    dock_id: "dock-1".to_string(),
+                    item_id: "item-1".to_string(),
+                });
+                let _ = sender.send(TaskEvent::TaskStarted {
+                    task_id: "task-2".to_string(),
+                    dock_id: "dock-1".to_string(),
+                    item_id: "item-2".to_string(),
+                });
                 let _ = sender.send(TaskEvent::PhaseChange {
                     task_id: "task-1".to_string(),
                     dock_id: "dock-1".to_string(),
@@ -535,11 +560,10 @@ mod tests {
                 .await
                 .expect(&format!("timed out waiting for event {}", i))
                 .expect("broadcast channel closed");
-            if i == 0 || i == 2 {
-                assert_eq!(event.event_type, "sync_progress");
-            }
-            if i == 1 || i == 3 {
+            if i < 2 {
                 assert_eq!(event.event_type, "sync_started");
+            } else {
+                assert_eq!(event.event_type, "sync_progress");
             }
         }
 
