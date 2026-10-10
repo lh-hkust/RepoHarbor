@@ -1119,6 +1119,8 @@ export const translations = {
     errorBoundaryReload: 'Reload',
     errorBoundaryGoHome: 'Go Home',
     errorBoundaryDetails: 'Technical Details',
+    errorBoundaryRetryWithCount: 'Retry {n}/{max}',
+    errorBoundaryMaxRetries: 'Max retries reached',
 
     // Cancel success
     cancelSuccess: 'Cancelled',
@@ -2670,6 +2672,8 @@ settingsTabDocks: '渡口默认值',
     errorBoundaryReload: '刷新页面',
     errorBoundaryGoHome: '返回首页',
     errorBoundaryDetails: '技术详情',
+    errorBoundaryRetryWithCount: '重试 {n}/{max}',
+    errorBoundaryMaxRetries: '已达到最大重试次数',
 
     // 取消成功
     cancelSuccess: '已取消',

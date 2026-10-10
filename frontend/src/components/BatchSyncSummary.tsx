@@ -216,13 +216,13 @@ export function BatchSyncSummary({ batchId, taskIds, onRetry }: BatchSyncSummary
                         <Typography
                           variant="body2"
                           color="error.main"
-                          sx={{
+                          sx={(theme) => ({
                             overflow: 'hidden',
                             textOverflow: 'ellipsis',
                             whiteSpace: 'nowrap',
-                            maxWidth: 200,
+                            maxWidth: theme.spacing(25),
                             cursor: 'default',
-                          }}
+                          })}
                         >
                           {task.error_message}
                         </Typography>

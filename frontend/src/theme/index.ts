@@ -89,7 +89,7 @@ export function createAppTheme(colorMode: ColorMode, fontSize: FontSize): Theme 
       success: { main: '#4cb782', contrastText: '#fff' },
       error: { main: '#e5484d', contrastText: '#fff' },
       warning: { main: '#f5a623' },
-      info: { main: ACCENT },
+      info: { main: '#0288d1' },
       ...(isDark
         ? {
             background: { default: '#08090a', paper: '#0f0f10' },
@@ -131,8 +131,8 @@ export function createAppTheme(colorMode: ColorMode, fontSize: FontSize): Theme 
           ? 'rgba(245, 166, 35, 0.12)'
           : 'rgba(245, 166, 35, 0.08)',
         infoSubtle: isDark
-          ? 'rgba(94, 106, 210, 0.12)'
-          : 'rgba(94, 106, 210, 0.08)',
+          ? 'rgba(2, 136, 209, 0.12)'
+          : 'rgba(2, 136, 209, 0.08)',
       },
     },
     spacing: 8,

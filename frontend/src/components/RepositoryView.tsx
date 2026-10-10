@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams, Link as RouterLink, useNavigate } from 'react-router-dom';
-import { Box, Typography, Button, IconButton, Chip, Dialog, DialogTitle, DialogContent, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Drawer, Tabs, Tab, CircularProgress, FormControl, InputLabel, Select, MenuItem, TextField, Divider, Breadcrumbs, Link } from '@mui/material';
+import { Box, Typography, Button, IconButton, Chip, Dialog, DialogTitle, DialogContent, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Drawer, Tabs, Tab, CircularProgress, FormControl, InputLabel, Select, MenuItem, TextField, Divider } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import AddOutlined from '@mui/icons-material/AddOutlined';
 import { useConfig } from '../context/ConfigContext';
@@ -18,6 +18,7 @@ import { RepoTable } from './RepoTable';
 import { RepoDeleteModal } from './RepoDeleteModal';
 import { SyncItemListView } from './SyncItemListView';
 import { EmptyState } from './shared';
+import { Breadcrumbs } from './Breadcrumbs';
 import { PageContainer } from './shared/PageContainer';
 import { InteractiveUrl } from './InteractiveUrl';
 import { StatusCell } from './StatusCell';
@@ -477,10 +478,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
   return (
     <>
       <PageContainer>
-        <Breadcrumbs>
-          <Link component={RouterLink} to="/dashboard" underline="hover">{t('breadcrumbDashboard')}</Link>
-          <Typography color="text.primary">{t('navRepositories')}</Typography>
-        </Breadcrumbs>
+        <Breadcrumbs items={[{ label: t('breadcrumbDashboard'), href: '/dashboard' }, { label: t('navRepositories') }]} />
       </PageContainer>
       <PageContainer maxWidth={{ xs: '100%', sm: 720, md: 960, lg: 1200, xl: 1600 }} sx={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', px: 0 }}>
         <RepoToolbar

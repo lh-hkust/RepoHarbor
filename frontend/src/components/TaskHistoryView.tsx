@@ -1,9 +1,10 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useSearchParams, useNavigate, Link as RouterLink } from 'react-router-dom';
-import { Box, Typography, Select, MenuItem, TextField, Button, Alert, CircularProgress, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, FormControl, InputLabel, Breadcrumbs, Link, Chip } from '@mui/material';
+import { Box, Typography, Select, MenuItem, TextField, Button, Alert, CircularProgress, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, FormControl, InputLabel, Link, Chip } from '@mui/material';
 import DownloadIcon from '@mui/icons-material/Download';
 import HistoryOutlined from '@mui/icons-material/HistoryOutlined';
 import { EmptyState } from './shared';
+import { Breadcrumbs } from './Breadcrumbs';
 import { PageHeader } from './shared/PageHeader';
 import { PageContainer } from './shared/PageContainer';
 import { api } from '../api';
@@ -165,10 +166,7 @@ export function TaskHistoryView() {
 
   return (
     <PageContainer>
-      <Breadcrumbs sx={{ mb: 2 }}>
-        <Link component={RouterLink} to="/dashboard" underline="hover">{t('breadcrumbDashboard')}</Link>
-        <Typography color="text.primary">{t('navTaskHistory')}</Typography>
-      </Breadcrumbs>
+      <Breadcrumbs items={[{ label: t('breadcrumbDashboard'), href: '/dashboard' }, { label: t('navTaskHistory') }]} sx={{ mb: 2 }} />
       <PageHeader
         title={t('taskHistory')}
         actions={
