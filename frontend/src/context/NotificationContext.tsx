@@ -66,6 +66,7 @@ interface NotificationContextValue {
   onSyncEvent: (callback: (eventType: string) => void) => () => void;
   onOperationProgress: (callback: (data: OperationProgressData) => void) => () => void;
   onOperationCompleted: (callback: (data: OperationCompletedData) => void) => () => void;
+  onSyncProgress: (callback: (data: { task_id: string; item_id?: string; phase?: string; current?: number; total?: number }) => void) => () => void;
   pollingFailed: boolean;
 }
 
@@ -93,7 +94,7 @@ const defaultSettings: NotificationSettings = {
   emailDigest: false,
 };
 
-const severityMap: Record<NotificationType, NotificationSeverity> = {
+const severityMap: Partial<Record<NotificationType, NotificationSeverity>> = {
   sync_completed: 'success',
   dock_created: 'success',
   release_found: 'info',
@@ -103,7 +104,6 @@ const severityMap: Record<NotificationType, NotificationSeverity> = {
   disk_warning: 'error',
   quota_exceeded: 'error',
   sync_started: 'info',
-  sync_progress: 'info',
   dock_deleted: 'info',
   system_update: 'info',
   sync_partial: 'warning',
@@ -129,7 +129,7 @@ const actionMap: Partial<Record<NotificationType, { labelKey: TranslationKey; ro
 };
 
 function getSeverity(type: NotificationType): NotificationSeverity {
-  return severityMap[type];
+  return severityMap[type] ?? 'info';
 }
 
 function loadSettingsFromStorage(): NotificationSettings {
@@ -192,6 +192,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   const syncEventCallbacks = useRef<Set<(eventType: string) => void>>(new Set());
   const operationProgressCallbacks = useRef<Set<(data: OperationProgressData) => void>>(new Set());
   const operationCompletedCallbacks = useRef<Set<(data: OperationCompletedData) => void>>(new Set());
+  const syncProgressCallbacks = useRef<Set<(data: { task_id: string; item_id?: string; phase?: string; current?: number; total?: number }) => void>>(new Set());
 
   useEffect(() => {
     api.listNotifications({ limit: LOAD_LIMIT })
@@ -432,6 +433,9 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
             }, ...prev]
           );
         }
+        if (event.type === 'sync_progress') {
+          syncProgressCallbacks.current.forEach(cb => cb(eventData as any));
+        }
         if (event.type === 'sync_completed' || event.type === 'sync_failed' || event.type === 'sync_partial') {
           syncEventCallbacks.current.forEach(cb => cb(event.type as string));
         }
@@ -462,6 +466,11 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     return () => { operationCompletedCallbacks.current.delete(callback); };
   }, []);
 
+  const onSyncProgress = useCallback((callback: (data: { task_id: string; item_id?: string; phase?: string; current?: number; total?: number }) => void) => {
+    syncProgressCallbacks.current.add(callback);
+    return () => { syncProgressCallbacks.current.delete(callback); };
+  }, []);
+
   const { connectionState } = useSseReconnect(SSE_URL, handleSseMessage, SSE_EVENT_TYPES);
 
   return (
@@ -470,7 +479,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       dismissNotification, markAsRead, markAllAsRead, clearAll,
       notificationSettings, updateSettings, filter, setFilter,
       registerActiveTask, unregisterActiveTask, acquirePollSlot, releasePollSlot, connectionState,
-      onSyncEvent, onOperationProgress, onOperationCompleted, pollingFailed
+      onSyncEvent, onOperationProgress, onOperationCompleted, onSyncProgress, pollingFailed
     }}>
       {children}
     </NotificationContext.Provider>

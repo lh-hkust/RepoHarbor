@@ -192,8 +192,8 @@ function SyncItemTableRowImpl({
         )}
       </TableCell>
 
-      <TableCell sx={{ whiteSpace: 'nowrap' }}>
-        <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center', whiteSpace: 'nowrap', flexShrink: 0 }}>
+      <TableCell>
+        <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center', flexWrap: 'wrap' }}>
           <Button
             size="small"
             variant="contained"
@@ -214,8 +214,7 @@ function SyncItemTableRowImpl({
             <MenuItem onClick={() => { handleMenuClose(); onEdit(item); }}>
               {t('edit')}
             </MenuItem>
-            <MenuItem disabled={false} onClick={(e) => { handleMenuClose(); setMoveAnchor(e.currentTarget); onToggleMoveMenu(item.id); }}>
-              {false && <CircularProgress size={16} sx={{ mr: 1 }} />}
+            <MenuItem onClick={(e) => { handleMenuClose(); setMoveAnchor(e.currentTarget); onToggleMoveMenu(item.id); }}>
               {t('moveToDock')}
             </MenuItem>
             <MenuItem onClick={() => { handleMenuClose(); onDelete(item.id); }} sx={{ color: 'error.main' }}>

@@ -36,10 +36,6 @@ export function SyncProgressBar({ event }: SyncProgressBarProps) {
         width: '100%',
         minWidth: 0,
       }}
-      role="progressbar"
-      aria-valuenow={hasValidTotal ? current : undefined}
-      aria-valuemin={0}
-      aria-valuemax={hasValidTotal ? total : undefined}
       aria-live="polite"
     >
       <LinearProgress

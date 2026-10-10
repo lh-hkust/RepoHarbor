@@ -192,12 +192,12 @@ export function DockEditPreviewModal({ preview, dockId, patch, onDone, onClose }
         <Box sx={{ mb: 1.5 }}>
           {preview.root_path_changed && (
             <Typography variant="body2" sx={{ mb: 0.5, display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
-              <strong>{t('rootPath')}:</strong> <code>{preview.old_root_path}</code> <ArrowForwardIcon fontSize="small" /> <code>{preview.new_root_path}</code>
+              <Typography component="strong" fontWeight="bold">{t('rootPath')}:</Typography> <code>{preview.old_root_path}</code> <ArrowForwardIcon fontSize="small" /> <code>{preview.new_root_path}</code>
             </Typography>
           )}
           {preview.naming_strategy_changed && (
             <Typography variant="body2" sx={{ mb: 0.5, display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
-              <strong>{t('namingStrategy')}:</strong> <code>{preview.old_naming_strategy}</code> <ArrowForwardIcon fontSize="small" /> <code>{preview.new_naming_strategy}</code>
+              <Typography component="strong" fontWeight="bold">{t('namingStrategy')}:</Typography> <code>{preview.old_naming_strategy}</code> <ArrowForwardIcon fontSize="small" /> <code>{preview.new_naming_strategy}</code>
             </Typography>
           )}
         </Box>
@@ -283,7 +283,7 @@ export function DockEditPreviewModal({ preview, dockId, patch, onDone, onClose }
 
         {preview.items_needing_migration > 0 && (
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
-            {t('itemsNeedingMigration')}: <strong>{preview.items_needing_migration}</strong>
+            {t('itemsNeedingMigration')}: <Typography component="strong" fontWeight="bold">{preview.items_needing_migration}</Typography>
             {preview.total_files_to_move > 0 && ` · ${preview.total_files_to_move} ${t('files')} · ${formatSize(preview.total_size_to_move)}`}
           </Typography>
         )}

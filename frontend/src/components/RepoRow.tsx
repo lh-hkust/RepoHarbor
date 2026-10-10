@@ -1,7 +1,7 @@
 import { useState, useRef } from 'react';
 import { useParams, Link as RouterLink } from 'react-router-dom';
 import { useDraggable } from '@dnd-kit/core';
-import { TableRow, TableCell, Box, Typography, Chip, IconButton, Checkbox, Tooltip, Menu, MenuItem, LinearProgress } from '@mui/material';
+import { TableRow, TableCell, Box, Typography, Chip, IconButton, Checkbox, Tooltip, Menu, MenuItem, LinearProgress, Link } from '@mui/material';
 import StopIcon from '@mui/icons-material/Stop';
 import SyncIcon from '@mui/icons-material/Sync';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
@@ -295,20 +295,20 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
           <TableCell colSpan={draggable ? 7 : 6} sx={{ borderBottom: 1, borderColor: 'divider', bgcolor: 'background.default' }}>
             <Box sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 1 }}>
               <Typography variant="body2">
-                <strong>{t('repoExpandedPath')}:</strong> <InteractiveUrl url={repo.url} />
+                <Typography component="strong" fontWeight="bold">{t('repoExpandedPath')}:</Typography> <InteractiveUrl url={repo.url} />
               </Typography>
               <Typography variant="body2">
-                <strong>{t('repoExpandedSyncItems')}:</strong> {repo.sync_item_count > 0 ? repo.sync_item_count : t('noSyncItemsInRepo')}
+                <Typography component="strong" fontWeight="bold">{t('repoExpandedSyncItems')}:</Typography> {repo.sync_item_count > 0 ? repo.sync_item_count : t('noSyncItemsInRepo')}
               </Typography>
               <Typography variant="body2">
-                <strong>{t('dock')}:</strong> {dockNames.length > 0 ? dockNames.map((name, i) => {
+                <Typography component="strong" fontWeight="bold">{t('dock')}:</Typography> {dockNames.length > 0 ? dockNames.map((name, i) => {
                   const dock = docks.find(d => d.name === name);
                   return (
                     <Box component="span" key={name}>
                       {dock ? (
-                        <RouterLink to={`/docks/${encodeURIComponent(dock.id)}`} style={{ textDecoration: 'none', color: 'inherit' }}>
+                        <Link component={RouterLink} to={`/docks/${encodeURIComponent(dock.id)}`} underline="none" color="inherit">
                           <Typography component="span" variant="body2" sx={{ cursor: 'pointer', '&:hover': { color: 'primary.main' } }}>{name}</Typography>
-                        </RouterLink>
+                        </Link>
                       ) : name}
                       {i < dockNames.length - 1 ? ', ' : ''}
                     </Box>
@@ -316,7 +316,7 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
                 }) : '—'}
               </Typography>
               <Typography variant="body2">
-                <strong>{t('size')}:</strong> {formatSize(repo.total_size)}
+                <Typography component="strong" fontWeight="bold">{t('size')}:</Typography> {formatSize(repo.total_size)}
               </Typography>
             </Box>
           </TableCell>

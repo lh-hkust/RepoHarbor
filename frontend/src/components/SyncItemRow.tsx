@@ -13,6 +13,7 @@ import { SyncProgressBar } from './SyncProgressBar';
 import { SyncResultBadge } from './SyncResultBadge';
 import { useBackoffCountdown } from '../hooks/useBackoffCountdown';
 import { formatSize } from '../utils/format';
+import { getPhaseLabel } from '../utils/phaseLabels';
 import { formatRelativeTime } from '../utils/relativeTime';
 
 interface SyncItemRowProps {
@@ -44,7 +45,6 @@ function SyncItemRowImpl({
   isSelected,
   isMoveMenuOpen,
   taskProgress,
-  syncPhase,
   docks,
   targetDockId,
   moveMode,
@@ -112,7 +112,7 @@ function SyncItemRowImpl({
         if (taskProgress?.type === 'phase_change' || taskProgress?.type === 'clone_progress') {
           return <SyncProgressBar event={taskProgress} />;
         }
-        const phaseLabel = syncPhase === 'preview' ? t('syncPhasePreviewInProgress') : syncPhase === 'execute' ? t('syncPhaseSyncInProgress') : t('syncPhaseSyncing');
+        const phaseLabel = getPhaseLabel(taskProgress?.phase, t);
         return (
           <Box sx={{ display: 'flex', alignItems: 'center', gap: theme.spacing(0.5) }}>
             <CircularProgress size={theme.spacing(2.5)} thickness={4} />

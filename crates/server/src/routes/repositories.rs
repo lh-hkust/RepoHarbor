@@ -214,7 +214,7 @@ pub async fn delete_repository(
     let deletion_broadcaster = deletion_state.event_broadcaster.clone();
     crate::event_broadcaster::spawn_with_panic_recovery(
         task_id_for_task.clone(),
-        repo_id_for_task.clone(),
+        "all".to_string(),
         deletion_broadcaster,
         async move {
             let sync_item_repo = &*deletion_state.sync_item_repo;
