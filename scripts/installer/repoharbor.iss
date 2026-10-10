@@ -171,17 +171,14 @@ end;
 
 var
   ChangelogPage: TWizardPage;
-  ChangelogMemo: TNewMemoRichEdit;
+  ChangelogMemo: TNewMemo;
 
 procedure InitializeWizard();
-var
-  ChangelogPath: String;
-  ChangelogText: AnsiString;
 begin
   if IsUpdate() then
   begin
     ChangelogPage := CreateCustomPage(wpInfoAfter, ExpandConstant('{cm:ChangelogTitle}'), ExpandConstant('{cm:ChangelogSubtitle}'));
-    ChangelogMemo := TNewMemoRichEdit.Create(ChangelogPage);
+    ChangelogMemo := TNewMemo.Create(ChangelogPage);
     ChangelogMemo.Parent := ChangelogPage.Surface;
     ChangelogMemo.Left := ScaleX(0);
     ChangelogMemo.Top := ScaleY(0);
@@ -190,6 +187,16 @@ begin
     ChangelogMemo.ReadOnly := True;
     ChangelogMemo.ScrollBars := ssVertical;
     ChangelogMemo.WordWrap := True;
+  end;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+var
+  ChangelogPath: String;
+  ChangelogText: AnsiString;
+begin
+  if (ChangelogPage <> nil) and (CurPageID = ChangelogPage.ID) then
+  begin
     ChangelogPath := ExpandConstant('{app}\CHANGELOG.md');
     if FileExists(ChangelogPath) then
     begin
