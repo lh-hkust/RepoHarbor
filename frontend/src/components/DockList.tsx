@@ -1,6 +1,20 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { NavLink } from 'react-router-dom';
-import { useDroppable } from '@dnd-kit/core';
+import {
+  DndContext,
+  closestCenter,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  useDroppable,
+  type DragEndEvent,
+} from '@dnd-kit/core';
+import {
+  SortableContext,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 import {
   List, ListItem, ListItemButton, ListItemIcon, ListItemText,
   Tooltip, Box, Typography, Badge, Collapse, Button, IconButton,
@@ -127,6 +141,101 @@ function DockListDropItem({ dock, isCollapsed, onContextMenu, onKebabClick, onNa
   );
 }
 
+interface SortableGroupItemProps {
+  groupKey: string;
+  groupDocks: DockListItem[];
+  groupIndex: number;
+  totalGroups: number;
+  isCollapsedGroup: boolean;
+  toggleCollapse: () => void;
+  groupName: string;
+  isUngrouped: boolean;
+  onGroupContextMenu: (e: React.MouseEvent, groupKey: string) => void;
+  onStartRename: (groupKey: string) => void;
+  onMoveGroup: (groupKey: string, direction: 'up' | 'down') => void;
+  t: (key: TranslationKey) => string;
+  onContextMenu: (e: React.MouseEvent, dockId: string) => void;
+  onKebabClick: (e: React.MouseEvent, dockId: string) => void;
+  onNavigate: () => void;
+  showCoachmark: boolean;
+}
+
+function SortableGroupItem({
+  groupKey, groupDocks, groupIndex, totalGroups,
+  isCollapsedGroup, toggleCollapse, groupName, isUngrouped,
+  onGroupContextMenu, onStartRename, onMoveGroup, t,
+  onContextMenu, onKebabClick, onNavigate, showCoachmark,
+}: SortableGroupItemProps) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: `group-${groupKey}`,
+  });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+  };
+
+  return (
+    <Box ref={setNodeRef} style={style}>
+      <ListItemButton
+        onClick={toggleCollapse}
+        onDoubleClick={(e) => { if (!isUngrouped) { e.stopPropagation(); onStartRename(groupKey); } }}
+        onContextMenu={(e) => onGroupContextMenu(e, groupKey)}
+        sx={{ borderRadius: 1, py: 0.5, minHeight: 32, pl: 2, position: 'relative', '&:hover .group-drag-handle': { opacity: 1 }, '&:hover .group-actions': { opacity: 1 } }}
+      >
+        <DragIndicatorOutlined
+          className="group-drag-handle"
+          sx={{ position: 'absolute', left: -2, opacity: 0, transition: 'opacity 0.2s', fontSize: 16, color: 'text.disabled', cursor: 'grab', '&:active': { cursor: 'grabbing' } }}
+          {...attributes}
+          {...listeners}
+        />
+        {isCollapsedGroup ? <ExpandMore fontSize="small" /> : <ExpandLess fontSize="small" />}
+        <Typography variant="caption" sx={{ fontWeight: 600, ml: 0.5, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{groupName}</Typography>
+        <Box className="group-actions" sx={{ display: 'flex', opacity: 0, transition: 'opacity 0.2s' }}>
+          <Tooltip title={t('moveUp')}>
+            <IconButton
+              size="small"
+              disabled={groupIndex === 0}
+              onClick={(e) => { e.stopPropagation(); onMoveGroup(groupKey, 'up'); }}
+              sx={{ py: 0.25 }}
+            >
+              <ArrowUpwardOutlined sx={{ fontSize: 14 }} />
+            </IconButton>
+          </Tooltip>
+          <Tooltip title={t('moveDown')}>
+            <IconButton
+              size="small"
+              disabled={groupIndex === totalGroups - 1}
+              onClick={(e) => { e.stopPropagation(); onMoveGroup(groupKey, 'down'); }}
+              sx={{ py: 0.25 }}
+            >
+              <ArrowDownwardOutlined sx={{ fontSize: 14 }} />
+            </IconButton>
+          </Tooltip>
+        </Box>
+        <Badge badgeContent={groupDocks.length} color="default" sx={{ '& .MuiBadge-badge': { fontSize: '0.625rem', height: 16, minWidth: 16 } }} />
+      </ListItemButton>
+      <Collapse in={!isCollapsedGroup}>
+        <List sx={{ pl: 1 }}>
+          {groupDocks.map((d, dockIdx) => (
+            <DockListDropItem
+              key={d.id}
+              dock={d}
+              isCollapsed={false}
+              onContextMenu={onContextMenu}
+              onKebabClick={onKebabClick}
+              onNavigate={onNavigate}
+              t={t}
+              showCoachmark={groupIndex === 0 && dockIdx === 0 && showCoachmark}
+            />
+          ))}
+        </List>
+      </Collapse>
+    </Box>
+  );
+}
+
 export function DockList({ docks, isCollapsed, onNavigate, onContextMenu, onKebabClick, t, onRefresh }: DockListProps) {
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
   const [renameDialogOpen, setRenameDialogOpen] = useState(false);
@@ -137,15 +246,19 @@ export function DockList({ docks, isCollapsed, onNavigate, onContextMenu, onKeba
   const [showCoachmark, setShowCoachmark] = useState(false);
   const [dockFormOpen, setDockFormOpen] = useState(false);
 
+  const groupSensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
+  );
+
   useEffect(() => {
     if (isCollapsed || docks.length === 0) return;
     try {
-      const shown = localStorage.getItem('dockDragCoachmarkShown');
+      const shown = localStorage.getItem('repoharbor:dockDragCoachmarkShown') ?? localStorage.getItem('dockDragCoachmarkShown');
       if (!shown) {
         setShowCoachmark(true);
         const timer = setTimeout(() => {
           setShowCoachmark(false);
-          localStorage.setItem('dockDragCoachmarkShown', '1');
+          localStorage.setItem('repoharbor:dockDragCoachmarkShown', '1');
         }, 5000);
         return () => clearTimeout(timer);
       }
@@ -156,7 +269,7 @@ export function DockList({ docks, isCollapsed, onNavigate, onContextMenu, onKeba
 
   const getGroupOrder = useCallback((): string[] => {
     try {
-      const stored = localStorage.getItem('dockGroupOrder');
+      const stored = localStorage.getItem('repoharbor:dockGroupOrder') ?? localStorage.getItem('dockGroupOrder');
       return stored ? JSON.parse(stored) : [];
     } catch {
       return [];
@@ -164,7 +277,7 @@ export function DockList({ docks, isCollapsed, onNavigate, onContextMenu, onKeba
   }, []);
 
   const saveGroupOrder = useCallback(async (order: string[]) => {
-    localStorage.setItem('dockGroupOrder', JSON.stringify(order));
+    localStorage.setItem('repoharbor:dockGroupOrder', JSON.stringify(order));
     try {
       await api.updateSettings({ group_order: order } as Record<string, unknown>);
     } catch (err) {
@@ -204,6 +317,20 @@ export function DockList({ docks, isCollapsed, onNavigate, onContextMenu, onKeba
       detail: { message: t('groupOrderSaved'), type: 'info' },
     }));
   }, [groupedDocks, saveGroupOrder, t]);
+
+  const handleGroupDragEnd = useCallback(async (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    const groupKeys = groupedDocks.map(([k]) => k);
+    const stripPrefix = (id: string | number) => String(id).replace(/^group-/, '');
+    const oldIndex = groupKeys.indexOf(stripPrefix(active.id));
+    const newIndex = groupKeys.indexOf(stripPrefix(over.id));
+    if (oldIndex === -1 || newIndex === -1) return;
+    const reordered = [...groupKeys];
+    const [moved] = reordered.splice(oldIndex, 1);
+    reordered.splice(newIndex, 0, moved);
+    await saveGroupOrder(reordered);
+  }, [groupedDocks, saveGroupOrder]);
 
   const handleStartRename = useCallback((groupKey: string) => {
     const isUngrouped = groupKey === '__ungrouped__';
@@ -289,72 +416,45 @@ export function DockList({ docks, isCollapsed, onNavigate, onContextMenu, onKeba
               />
             ))
           ) : (
-            groupedDocks.map(([groupKey, groupDocks], groupIndex) => {
-              const isUngrouped = groupKey === '__ungrouped__';
-              const groupName = isUngrouped ? t('dockGroupUngrouped') : groupKey;
-              const isCollapsedGroup = collapsedGroups.has(groupKey);
-              const toggleCollapse = () => {
-                setCollapsedGroups(prev => {
-                  const next = new Set(prev);
-                  if (next.has(groupKey)) next.delete(groupKey);
-                  else next.add(groupKey);
-                  return next;
-                });
-              };
+            <DndContext sensors={groupSensors} collisionDetection={closestCenter} onDragEnd={handleGroupDragEnd}>
+              <SortableContext items={groupedDocks.map(([k]) => `group-${k}`)} strategy={verticalListSortingStrategy}>
+                {groupedDocks.map(([groupKey, groupDocks], groupIndex) => {
+                  const isUngrouped = groupKey === '__ungrouped__';
+                  const groupName = isUngrouped ? t('dockGroupUngrouped') : groupKey;
+                  const isCollapsedGroup = collapsedGroups.has(groupKey);
+                  const toggleCollapse = () => {
+                    setCollapsedGroups(prev => {
+                      const next = new Set(prev);
+                      if (next.has(groupKey)) next.delete(groupKey);
+                      else next.add(groupKey);
+                      return next;
+                    });
+                  };
 
-              return (
-                <Box key={groupKey}>
-                  <ListItemButton
-                    onClick={toggleCollapse}
-                    onDoubleClick={(e) => { if (!isUngrouped) { e.stopPropagation(); handleStartRename(groupKey); } }}
-                    onContextMenu={(e) => handleGroupContextMenu(e, groupKey)}
-                    sx={{ borderRadius: 1, py: 0.5, minHeight: 32, pl: 2, '&:hover .group-actions': { opacity: 1 } }}
-                  >
-                    {isCollapsedGroup ? <ExpandMore fontSize="small" /> : <ExpandLess fontSize="small" />}
-                    <Typography variant="caption" sx={{ fontWeight: 600, ml: 0.5, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{groupName}</Typography>
-                    <Box className="group-actions" sx={{ display: 'flex', opacity: 0, transition: 'opacity 0.2s' }}>
-                      <Tooltip title={t('moveUp')}>
-                        <IconButton
-                          size="small"
-                          disabled={groupIndex === 0}
-                          onClick={(e) => { e.stopPropagation(); handleMoveGroup(groupKey, 'up'); }}
-                          sx={{ py: 0.25 }}
-                        >
-                          <ArrowUpwardOutlined sx={{ fontSize: 14 }} />
-                        </IconButton>
-                      </Tooltip>
-                      <Tooltip title={t('moveDown')}>
-                        <IconButton
-                          size="small"
-                          disabled={groupIndex === groupedDocks.length - 1}
-                          onClick={(e) => { e.stopPropagation(); handleMoveGroup(groupKey, 'down'); }}
-                          sx={{ py: 0.25 }}
-                        >
-                          <ArrowDownwardOutlined sx={{ fontSize: 14 }} />
-                        </IconButton>
-                      </Tooltip>
-                    </Box>
-                    <Badge badgeContent={groupDocks.length} color="default" sx={{ '& .MuiBadge-badge': { fontSize: '0.625rem', height: 16, minWidth: 16 } }} />
-                  </ListItemButton>
-                  <Collapse in={!isCollapsedGroup}>
-                    <List sx={{ pl: 1 }}>
-                      {groupDocks.map((d, dockIdx) => (
-                        <DockListDropItem
-                          key={d.id}
-                          dock={d}
-                          isCollapsed={false}
-                          onContextMenu={onContextMenu}
-                          onKebabClick={onKebabClick}
-                          onNavigate={onNavigate}
-                          t={t}
-                          showCoachmark={groupIndex === 0 && dockIdx === 0 && showCoachmark}
-                        />
-                      ))}
-                    </List>
-                  </Collapse>
-                </Box>
-              );
-            })
+                  return (
+                    <SortableGroupItem
+                      key={groupKey}
+                      groupKey={groupKey}
+                      groupDocks={groupDocks}
+                      groupIndex={groupIndex}
+                      totalGroups={groupedDocks.length}
+                      isCollapsedGroup={isCollapsedGroup}
+                      toggleCollapse={toggleCollapse}
+                      groupName={groupName}
+                      isUngrouped={isUngrouped}
+                      onGroupContextMenu={handleGroupContextMenu}
+                      onStartRename={handleStartRename}
+                      onMoveGroup={handleMoveGroup}
+                      t={t}
+                      onContextMenu={onContextMenu}
+                      onKebabClick={onKebabClick}
+                      onNavigate={onNavigate}
+                      showCoachmark={showCoachmark}
+                    />
+                  );
+                })}
+              </SortableContext>
+            </DndContext>
           )}
         </List>
       )}

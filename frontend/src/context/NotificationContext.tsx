@@ -117,7 +117,7 @@ const severityMap: Record<NotificationType, NotificationSeverity> = {
 
 function detectLang(): Lang {
   try {
-    const saved = localStorage.getItem('lang');
+    const saved = localStorage.getItem('repoharbor:lang') ?? localStorage.getItem('lang');
     if (saved === 'zh') return 'zh';
     if (saved === 'auto') {
       return (navigator.language || 'en').toLowerCase().startsWith('zh') ? 'zh' : 'en';
