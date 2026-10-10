@@ -30,10 +30,18 @@ vi.mock('../utils/logger', () => ({
   },
 }));
 
+function mockPreviewRepoIdentity(url: string) {
+  const match = url.match(/^https?:\/\/[^/]+\/([^/]+)\/([^/]+?)(?:\.git)?$/);
+  const owner = match ? match[1] : 'unknown';
+  const repo = match ? match[2] : 'repo';
+  return Promise.resolve({ owner, repo, short_name: `${owner}/${repo}`, platform: 'github' });
+}
+
 vi.mock('../api', () => ({
   api: {
     createRepository: vi.fn().mockResolvedValue(mockRepo('repo-1', 'https://github.com/test/repo')),
     addRepoToDock: vi.fn().mockResolvedValue({}),
+    previewRepoIdentity: vi.fn().mockImplementation((url: string) => mockPreviewRepoIdentity(url)),
   },
   ApiRequestError: class ApiRequestError extends Error {
     readonly errorCategory?: string;
@@ -69,6 +77,8 @@ afterEach(() => {
   vi.mocked(api.addRepoToDock).mockReset();
   vi.mocked(api.createRepository).mockResolvedValue(mockRepo('repo-1', 'https://github.com/test/repo'));
   vi.mocked(api.addRepoToDock).mockResolvedValue({});
+  vi.mocked(api.previewRepoIdentity).mockReset();
+  vi.mocked(api.previewRepoIdentity).mockImplementation((url: string) => mockPreviewRepoIdentity(url));
 });
 
 beforeEach(() => {
@@ -113,9 +123,11 @@ describe('BatchAddReposModal - URL Parsing and Preview', () => {
     await user.click(screen.getByRole('button', { name: 'batchAddPreview' }));
 
     await waitFor(() => {
-      expect(screen.getByText('https://github.com/a/repo')).toBeInTheDocument();
-      expect(screen.getByText('https://github.com/b/repo')).toBeInTheDocument();
-      expect(screen.getByText('https://github.com/c/repo')).toBeInTheDocument();
+      const tableBody = document.querySelector('tbody');
+      expect(tableBody).not.toBeNull();
+      expect(within(tableBody!).getByText('https://github.com/a/repo')).toBeInTheDocument();
+      expect(within(tableBody!).getByText('https://github.com/b/repo')).toBeInTheDocument();
+      expect(within(tableBody!).getByText('https://github.com/c/repo')).toBeInTheDocument();
     });
 
     const rows = document.querySelectorAll('tbody > tr');
@@ -149,7 +161,7 @@ describe('BatchAddReposModal - URL Parsing and Preview', () => {
     await user.click(screen.getByRole('button', { name: 'batchAddPreview' }));
 
     await waitFor(() => {
-      expect(screen.getByText(/batchAddUrlInvalid/)).toBeInTheDocument();
+      expect(screen.getByText(/urlInvalidFormat/)).toBeInTheDocument();
     });
 
     const errorChips = document.querySelectorAll('.MuiChip-colorError');
@@ -184,9 +196,11 @@ describe('BatchAddReposModal - URL Parsing and Preview', () => {
     await user.click(screen.getByRole('button', { name: 'batchAddPreview' }));
 
     await waitFor(() => {
-      expect(screen.getByText('https://github.com/valid/repo')).toBeInTheDocument();
-      expect(screen.getByText('not-a-url')).toBeInTheDocument();
-      expect(screen.getByText('https://gitlab.com/another/repo')).toBeInTheDocument();
+      const tableBody = document.querySelector('tbody');
+      expect(tableBody).not.toBeNull();
+      expect(within(tableBody!).getByText('https://github.com/valid/repo')).toBeInTheDocument();
+      expect(within(tableBody!).getByText('not-a-url')).toBeInTheDocument();
+      expect(within(tableBody!).getByText('https://gitlab.com/another/repo')).toBeInTheDocument();
     });
 
     const rows = document.querySelectorAll('tbody > tr');
