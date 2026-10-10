@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Dialog,
   DialogTitle,
@@ -16,6 +16,7 @@ import {
   TableRow,
   TableCell,
   Chip,
+  LinearProgress,
 } from '@mui/material';
 import { api } from '../api';
 import { useConfig } from '../context/ConfigContext';
@@ -31,6 +32,13 @@ interface RepoPreviewEntry {
   error: string | null;
 }
 
+type ItemStatus = 'pending' | 'processing' | 'success' | 'failed' | 'cancelled';
+
+interface ItemProgress {
+  status: ItemStatus;
+  error: string | null;
+}
+
 interface BatchDeleteConfirmModalProps {
   open: boolean;
   onClose: () => void;
@@ -43,6 +51,9 @@ export function BatchDeleteConfirmModal({ open, onClose, repos, onConfirm }: Bat
   const [loading, setLoading] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [entries, setEntries] = useState<RepoPreviewEntry[]>([]);
+  const [progress, setProgress] = useState<Map<string, ItemProgress>>(new Map());
+  const [cancelled, setCancelled] = useState(false);
+  const abortRef = useRef<AbortController | null>(null);
 
   const loadPreviews = useCallback(async () => {
     setLoading(true);
@@ -85,6 +96,12 @@ export function BatchDeleteConfirmModal({ open, onClose, repos, onConfirm }: Bat
     }
   }, [open, repos, loadPreviews]);
 
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
+
   const aggregated = useMemo(() => {
     let totalSyncItems = 0;
     let totalSize = 0;
@@ -109,20 +126,138 @@ export function BatchDeleteConfirmModal({ open, onClose, repos, onConfirm }: Bat
   const hasBlocked = aggregated.blockedCount > 0;
   const canConfirm = aggregated.deletableCount > 0 && !confirming;
 
+  const progressStats = useMemo(() => {
+    let completed = 0;
+    let failed = 0;
+    let total = 0;
+    progress.forEach(p => {
+      total++;
+      if (p.status === 'success') completed++;
+      if (p.status === 'failed') failed++;
+    });
+    return { completed, failed, total };
+  }, [progress]);
+
+  const isDone = confirming && progressStats.total > 0 && progressStats.total === progressStats.completed + progressStats.failed + Array.from(progress.values()).filter(p => p.status === 'cancelled').length;
+
   const handleConfirm = useCallback(async () => {
     setConfirming(true);
-    try {
-      await onConfirm();
-    } finally {
-      setConfirming(false);
+    setCancelled(false);
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    const deletableRepos = entries.filter(e => !e.hasRunningTasks);
+    const initialProgress = new Map<string, ItemProgress>();
+    deletableRepos.forEach(e => {
+      initialProgress.set(e.repo.id, { status: 'pending', error: null });
+    });
+    setProgress(initialProgress);
+
+    const results = await Promise.allSettled(
+      deletableRepos.map(async (entry) => {
+        if (controller.signal.aborted) {
+          setProgress(prev => {
+            const m = new Map(prev);
+            m.set(entry.repo.id, { status: 'cancelled', error: null });
+            return m;
+          });
+          return;
+        }
+        setProgress(prev => {
+          const m = new Map(prev);
+          m.set(entry.repo.id, { status: 'processing', error: null });
+          return m;
+        });
+        await api.deleteRepository(entry.repo.id, true);
+        setProgress(prev => {
+          const m = new Map(prev);
+          m.set(entry.repo.id, { status: 'success', error: null });
+          return m;
+        });
+      }),
+    );
+
+    let failedCount = 0;
+    results.forEach((result, idx) => {
+      if (result.status === 'rejected') {
+        failedCount++;
+        const entry = deletableRepos[idx];
+        const errorMsg = result.reason?.message || String(result.reason);
+        setProgress(prev => {
+          const m = new Map(prev);
+          m.set(entry.repo.id, { status: 'failed', error: errorMsg });
+          return m;
+        });
+        logger.error('batch delete: failed for repo:', entry.repo.id, errorMsg);
+      }
+    });
+
+    await onConfirm();
+
+    if (failedCount > 0 && !controller.signal.aborted) {
+      logger.warn('batch delete: partial failure:', failedCount);
     }
-  }, [onConfirm]);
+  }, [entries, onConfirm]);
+
+  const handleCancel = useCallback(() => {
+    abortRef.current?.abort();
+    setCancelled(true);
+    setProgress(prev => {
+      const m = new Map(prev);
+      m.forEach((val, key) => {
+        if (val.status === 'pending' || val.status === 'processing') {
+          m.set(key, { status: 'cancelled', error: null });
+        }
+      });
+      return m;
+    });
+  }, []);
 
   const handleClose = useCallback(() => {
-    if (loading || confirming) return;
+    if (loading || (confirming && !isDone && !cancelled)) return;
+    abortRef.current?.abort();
     setEntries([]);
+    setProgress(new Map());
+    setConfirming(false);
+    setCancelled(false);
     onClose();
-  }, [loading, confirming, onClose]);
+  }, [loading, confirming, isDone, cancelled, onClose]);
+
+  const showProgress = confirming && progress.size > 0;
+  const showResults = isDone || cancelled;
+  const failedItems = useMemo(() => {
+    const items: { repo: RepositoryListItem; error: string }[] = [];
+    progress.forEach((p, repoId) => {
+      if (p.status === 'failed' && p.error) {
+        const entry = entries.find(e => e.repo.id === repoId);
+        if (entry) items.push({ repo: entry.repo, error: p.error });
+      }
+    });
+    return items;
+  }, [progress, entries]);
+
+  const getStatusChip = (repoId: string) => {
+    const p = progress.get(repoId);
+    if (!p || !confirming) return null;
+    switch (p.status) {
+      case 'pending':
+        return <Chip size="small" color="default" label={t('batchItemPending')} />;
+      case 'processing':
+        return <Chip size="small" color="info" label={t('batchItemProcessing')} />;
+      case 'success':
+        return <Chip size="small" color="success" label={t('batchItemSuccess')} />;
+      case 'failed':
+        return <Chip size="small" color="error" label={t('batchItemFailed')} />;
+      case 'cancelled':
+        return <Chip size="small" color="default" label={t('batchItemCancelled')} />;
+      default:
+        return null;
+    }
+  };
+
+  const linearProgressValue = progressStats.total > 0
+    ? ((progressStats.completed + progressStats.failed + Array.from(progress.values()).filter(p => p.status === 'cancelled').length) / progressStats.total) * 100
+    : 0;
 
   return (
     <Dialog open={open} onClose={handleClose} maxWidth="md" fullWidth aria-labelledby="batch-delete-confirm-title">
@@ -139,7 +274,7 @@ export function BatchDeleteConfirmModal({ open, onClose, repos, onConfirm }: Bat
             </Box>
           )}
 
-          {!loading && entries.length > 0 && (
+          {!loading && entries.length > 0 && !showProgress && (
             <>
               <Typography variant="body1">
                 {t('batchDeleteSummary')
@@ -200,21 +335,95 @@ export function BatchDeleteConfirmModal({ open, onClose, repos, onConfirm }: Bat
               </TableContainer>
             </>
           )}
+
+          {showProgress && (
+            <>
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <Typography variant="body2">
+                  {progressStats.completed} / {progressStats.total} {t('batchProgressCompleted')}
+                </Typography>
+                {progressStats.failed > 0 && (
+                  <Typography variant="body2" color="error">
+                    {t('batchProgressFailedCount').replace('{count}', String(progressStats.failed))}
+                  </Typography>
+                )}
+              </Box>
+              <LinearProgress variant="determinate" value={linearProgressValue} sx={{ height: 8, borderRadius: 4 }} />
+              <TableContainer sx={{ border: 1, borderColor: 'divider', borderRadius: 1, maxHeight: 300 }}>
+                <Table size="small" stickyHeader>
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>{t('repository')}</TableCell>
+                      <TableCell>{t('status')}</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {entries.filter(e => !e.hasRunningTasks).map((entry) => (
+                      <TableRow key={entry.repo.id}>
+                        <TableCell>
+                          <RepoLabel
+                            owner={entry.repo.owner}
+                            repo={entry.repo.repo}
+                            platform={entry.repo.platform}
+                            url={entry.repo.url}
+                          />
+                        </TableCell>
+                        <TableCell>
+                          {getStatusChip(entry.repo.id) ?? (
+                            <Chip size="small" color="success" label={t('batchDeleteDeletable')} />
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            </>
+          )}
+
+          {showResults && failedItems.length > 0 && (
+            <Alert severity="warning">
+              {t('batchPartialFailure').replace('{count}', String(failedItems.length))}
+              <Box sx={{ mt: 1 }}>
+                {failedItems.map(item => (
+                  <Typography key={item.repo.id} variant="body2" sx={{ wordBreak: 'break-word' }}>
+                    {item.repo.owner}/{item.repo.repo}: {item.error}
+                  </Typography>
+                ))}
+              </Box>
+            </Alert>
+          )}
+
+          {showResults && cancelled && failedItems.length === 0 && (
+            <Alert severity="info">{t('batchOperationCancelled')}</Alert>
+          )}
         </Box>
       </DialogContent>
       <DialogActions>
-        <Button onClick={handleClose} disabled={loading || confirming}>
-          {t('cancel')}
-        </Button>
-        <Button
-          variant="contained"
-          color="error"
-          onClick={handleConfirm}
-          disabled={!canConfirm}
-          startIcon={confirming ? <CircularProgress size={16} /> : null}
-        >
-          {t('batchDeleteConfirm')}
-        </Button>
+        {showProgress && !showResults ? (
+          <Button onClick={handleCancel} color="error" variant="outlined">
+            {t('batchOperationCancel')}
+          </Button>
+        ) : showResults ? (
+          <Button onClick={handleClose} variant="contained">
+            {t('batchClose')}
+          </Button>
+        ) : (
+          <>
+            <Button onClick={handleClose} disabled={loading || confirming}>
+              {t('cancel')}
+            </Button>
+            <Button
+              variant="contained"
+              color="error"
+              onClick={handleConfirm}
+              disabled={!canConfirm}
+              startIcon={confirming ? <CircularProgress size={16} /> : null}
+            >
+              {t('batchDeleteConfirm')}
+            </Button>
+          </>
+        )}
       </DialogActions>
     </Dialog>
   );

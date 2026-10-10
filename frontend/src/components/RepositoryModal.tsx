@@ -97,7 +97,7 @@ export function RepositoryModal({ onClose, onToast }: { onClose: () => void; onT
       const repo = await api.createRepository(trimmedUrl);
       await api.addRepoToDock(selectedDockId, repo.id, true);
       await refreshRepositories();
-      onToast({ message: t('syncCompleted'), type: 'success' });
+      onToast({ message: t('repositoryAdded'), type: 'success' });
       onClose();
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);

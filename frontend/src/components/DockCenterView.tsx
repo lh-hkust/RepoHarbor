@@ -1260,6 +1260,13 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
           onClose={() => setShowBatchEdit(false)}
           syncItemIds={selectedSyncItemIds}
           onApply={handleBatchEditApply}
+          onApplyItem={async (itemId, updates) => {
+            const patch: ItemPatch = {};
+            if (updates.frequency !== undefined) patch.sync_frequency = updates.frequency;
+            if (updates.priority !== undefined) patch.priority = updates.priority;
+            if (updates.proxy !== undefined) patch.proxy = updates.proxy;
+            await api.updateSyncItem(itemId, patch);
+          }}
         />
       )}
       {/* Fix 6: BatchProgressDialog for batch operations */}
