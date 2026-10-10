@@ -41,8 +41,8 @@
   .color-wheel-label { font-size: 0.625rem; color: #888; }
 
   .badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 0.6875rem; font-weight: 500; }
-  .badge-current { background: #fff3e0; color: #ed6c02; }
-  .badge-proposed { background: #e8f5e9; color: #2e7d32; }
+  .badge-current { background: rgba(245, 166, 35, 0.08); color: #f5a623; }
+  .badge-proposed { background: rgba(76, 183, 130, 0.08); color: #4cb782; }
 </style>
 </head>
 <body>
@@ -62,7 +62,7 @@
           <td class="dock-name-cell">Frontend Repo</td>
           <td>
             <div class="icon-cell">
-              <div class="dock-icon" style="background: #1976d2; color: #fff;">F</div>
+              <div class="dock-icon" style="background: #5e6ad2; color: #fff;">F</div>
             </div>
           </td>
           <td><span class="badge badge-current">First char: "F"</span></td>
@@ -99,7 +99,7 @@
           <td><code>FR</code></td>
           <td>
             <div class="icon-cell">
-              <div class="dock-icon" style="background: #1976d2; color: #fff;">FR</div>
+              <div class="dock-icon" style="background: #5e6ad2; color: #fff;">FR</div>
             </div>
           </td>
           <td><span class="badge badge-proposed">First + Last char</span></td>
@@ -119,7 +119,7 @@
           <td><code>B</code></td>
           <td>
             <div class="icon-cell">
-              <div class="dock-icon" style="background: #2e7d32; color: #fff;">B</div>
+              <div class="dock-icon" style="background: #4cb782; color: #fff;">B</div>
             </div>
           </td>
           <td><span class="badge badge-proposed">First char (unique)</span></td>
@@ -129,7 +129,7 @@
           <td><code>A</code></td>
           <td>
             <div class="icon-cell">
-              <div class="dock-icon" style="background: #ed6c02; color: #fff;">A</div>
+              <div class="dock-icon" style="background: #f5a623; color: #fff;">A</div>
             </div>
           </td>
           <td><span class="badge badge-proposed">First char (unique)</span></td>
@@ -188,7 +188,7 @@
     <p class="section-desc">All dock icons in the bottom bar are visually distinct even when names share first characters.</p>
     <div class="dock-bar">
       <div class="dock-bar-item">
-        <div class="dock-icon" style="background: #1976d2; color: #fff;">FR</div>
+        <div class="dock-icon" style="background: #5e6ad2; color: #fff;">FR</div>
         <span class="dock-bar-label">Frontend Repo</span>
       </div>
       <div class="dock-bar-item">
@@ -196,11 +196,11 @@
         <span class="dock-bar-label">Frontend Mirror</span>
       </div>
       <div class="dock-bar-item">
-        <div class="dock-icon" style="background: #2e7d32; color: #fff;">B</div>
+        <div class="dock-icon" style="background: #4cb782; color: #fff;">B</div>
         <span class="dock-bar-label">Backend Service</span>
       </div>
       <div class="dock-bar-item">
-        <div class="dock-icon" style="background: #ed6c02; color: #fff;">A</div>
+        <div class="dock-icon" style="background: #f5a623; color: #fff;">A</div>
         <span class="dock-bar-label">Archive</span>
       </div>
       <div class="dock-bar-item">
@@ -219,13 +219,13 @@
     <h2 class="section-title">Small Icon Variant (32px) — DockListView / DragOverlay</h2>
     <p class="section-desc">Same logic applies to smaller 32px icons used in DockListView and DragOverlay.</p>
     <div style="display: flex; gap: 16px; align-items: center; background: #fff; padding: 16px; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
-      <div class="dock-icon-sm" style="background: #1976d2; color: #fff;">FR</div>
+      <div class="dock-icon-sm" style="background: #5e6ad2; color: #fff;">FR</div>
       <span style="font-size: 0.8125rem; color: #333;">Frontend Repo</span>
       <div style="width: 1px; height: 24px; background: #e0e0e0;"></div>
       <div class="dock-icon-sm" style="background: #dc004e; color: #fff;">FM</div>
       <span style="font-size: 0.8125rem; color: #333;">Frontend Mirror</span>
       <div style="width: 1px; height: 24px; background: #e0e0e0;"></div>
-      <div class="dock-icon-sm" style="background: #2e7d32; color: #fff;">B</div>
+      <div class="dock-icon-sm" style="background: #4cb782; color: #fff;">B</div>
       <span style="font-size: 0.8125rem; color: #333;">Backend</span>
     </div>
   </div>
