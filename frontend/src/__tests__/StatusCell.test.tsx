@@ -60,8 +60,8 @@ describe('StatusCell', () => {
     expect(screen.getByText('Pending')).toBeInTheDocument();
   });
 
-  it('falls back to cancelled for unknown status', () => {
+  it('falls back to unknown for unknown status', () => {
     renderWithTheme(<StatusCell status="unknown" />);
-    expect(screen.getByText('Cancelled')).toBeInTheDocument();
+    expect(screen.getByText('unknown')).toBeInTheDocument();
   });
 });
