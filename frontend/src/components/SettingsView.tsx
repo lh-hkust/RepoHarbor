@@ -131,7 +131,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   const [schedulerConfirmOpen, setSchedulerConfirmOpen] = useState(false);
   const [schedulerRunningCount, setSchedulerRunningCount] = useState(0);
 
-  const [customColors, setCustomColors] = useState({ primary: '#1976d2', secondary: '#dc004e', background: '#ffffff' });
+  const [customColors, setCustomColors] = useState({ primary: '#5e6ad2', secondary: '#dc004e', background: '#ffffff' });
   const [performanceSettings, setPerformanceSettings] = useState({ maxConcurrentSyncs: 2, syncTimeoutMinutes: 10, maxRetryAttempts: 3, maxConcurrentReleaseSyncs: 5 });
   const [dockDefaults, setDockDefaults] = useState({ namingStrategy: '', proxy: '', syncFrequency: '' });
   const [savingDockDefaults, setSavingDockDefaults] = useState(false);
@@ -256,7 +256,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     savedDbPathRef.current = s.db_path ?? null;
     if (s.custom_primary_color || s.custom_secondary_color || s.custom_background_color) {
       const loaded = {
-        primary: s.custom_primary_color || '#1976d2',
+        primary: s.custom_primary_color || '#5e6ad2',
         secondary: s.custom_secondary_color || '#dc004e',
         background: s.custom_background_color || '#ffffff',
       };
@@ -734,7 +734,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   };
 
   const handleThemeColorReset = async () => {
-    const defaults = { primary: '#1976d2', secondary: '#dc004e', background: '#ffffff' };
+    const defaults = { primary: '#5e6ad2', secondary: '#dc004e', background: '#ffffff' };
     setCustomColors(defaults);
     setCtxCustomColors(defaults);
     isInteractingRef.current = false;

@@ -1,6 +1,7 @@
 [Desktop Entry]
 Name=RepoHarbor
 Comment=GitHub Repository Mirror Tool
+Comment[zh_CN]=Git 仓库镜像与同步工具
 Exec=/path/to/repoharbor-server
 Terminal=false
 Type=Application
