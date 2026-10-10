@@ -375,6 +375,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         if is_enabled {
                             if let Err(e) = mgr.disable().await {
                                 tracing::warn!(error = %e, "server: failed to disable autostart from tray");
+                            } else {
+                                let _ = tray_cmd_tx_clone
+                                    .send(TrayCommand::UpdateAutostart(false))
+                                    .await;
                             }
                         } else {
                             let exe = match std::env::current_exe() {
@@ -386,6 +390,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             };
                             if let Err(e) = mgr.enable(&exe.to_string_lossy()).await {
                                 tracing::warn!(error = %e, "server: failed to enable autostart from tray");
+                            } else {
+                                let _ = tray_cmd_tx_clone
+                                    .send(TrayCommand::UpdateAutostart(true))
+                                    .await;
                             }
                         }
                     }

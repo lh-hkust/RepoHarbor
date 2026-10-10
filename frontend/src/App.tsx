@@ -153,6 +153,7 @@ function AppInner() {
               sourceDockName: sourceDock?.name,
               sourceDockPath: sourceDock?.root_path,
               targetDockPath: targetDock?.root_path,
+              conflictFiles: conflictItems.map(item => item.source_path).filter(Boolean),
             });
             setConflictMoveMode('skip');
             setConflictApplyAll(false);

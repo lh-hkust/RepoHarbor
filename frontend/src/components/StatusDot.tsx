@@ -1,33 +1,18 @@
-import { Box } from '@mui/material';
-import { useTheme } from '@mui/material/styles';
+import { StatusDot as SharedStatusDot } from './shared/StatusDot';
+import type { StatusDotStatus } from './shared/StatusDot';
 
-interface StatusDotProps {
-  status: string | null | undefined;
-}
-
-const PURPLE = '#9c27b0';
-
-export function StatusDot({ status }: StatusDotProps) {
-  const theme = useTheme();
-  const colorMap: Record<string, string> = {
-    success: theme.palette.success.main,
-    failed: theme.palette.error.main,
-    running: theme.palette.info.main,
-    pending: theme.palette.warning.main,
-    cancelled: theme.palette.text.disabled,
-    interrupted: PURPLE,
+export function StatusDot({ status }: { status: string | null | undefined }) {
+  const statusMap: Record<string, StatusDotStatus> = {
+    success: 'synced',
+    synced: 'synced',
+    running: 'syncing',
+    syncing: 'syncing',
+    failed: 'error',
+    error: 'error',
+    pending: 'pending',
+    idle: 'idle',
+    cancelled: 'idle',
+    interrupted: 'idle',
   };
-  const color = colorMap[status || ''] ?? theme.palette.text.disabled;
-  return (
-    <Box
-      component="span"
-      sx={{
-        width: 8,
-        height: 8,
-        borderRadius: '50%',
-        display: 'inline-block',
-        bgcolor: color,
-      }}
-    />
-  );
+  return <SharedStatusDot status={statusMap[status || ''] ?? 'idle'} />;
 }

@@ -92,7 +92,6 @@ function getTaskType(snapshot: string | null): string {
 function getTaskTypeLabel(type: string, t: (key: never) => string): string {
   switch (type) {
     case 'migrate': return t('taskTypeMigrate' as never);
-    case 'verify': return t('taskTypeVerify' as never);
     default: return t('taskTypeSync' as never);
   }
 }

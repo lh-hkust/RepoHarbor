@@ -466,7 +466,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
             typeof eventData.dock_name === 'string' ? eventData.dock_name :
             typeof eventData.path === 'string' ? eventData.path :
             typeof eventData.repository === 'string' ? eventData.repository :
-            'System';
+            t('notificationSourceSystem');
           const message = typeof eventData.error === 'string' ? eventData.error :
             typeof eventData.message === 'string' ? eventData.message :
             nType;

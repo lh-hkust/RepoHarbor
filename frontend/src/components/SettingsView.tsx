@@ -157,7 +157,11 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     return () => {
       if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
       if (restartTimerRef.current) clearInterval(restartTimerRef.current);
-      if (themeSaveTimerRef.current) clearTimeout(themeSaveTimerRef.current);
+      if (themeSaveTimerRef.current) {
+        clearTimeout(themeSaveTimerRef.current);
+        themeSaveTimerRef.current = null;
+      }
+      isInteractingRef.current = false;
     };
   }, []);
 

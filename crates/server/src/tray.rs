@@ -6,6 +6,7 @@ pub enum TrayCommand {
     UpdateTooltip(String),
     UpdatePort(u16),
     UpdateLanguage(String),
+    UpdateAutostart(bool),
     Shutdown,
 }
 
@@ -230,6 +231,9 @@ pub fn spawn_tray_thread(
 
                         status_item.set_text(msgs.status_line(current_status, current_port));
                         let _ = tray.set_tooltip(Some(&msgs.tooltip(current_status, current_port)));
+                    }
+                    TrayCommand::UpdateAutostart(enabled) => {
+                        autostart_item.set_checked(enabled);
                     }
                     TrayCommand::Shutdown => break,
                 }

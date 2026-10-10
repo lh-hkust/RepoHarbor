@@ -1,4 +1,5 @@
 import { Box, Avatar, Chip, Tooltip, Typography } from '@mui/material';
+import { detectPlatform, isKnownPlatformHost } from '../utils/urlValidation';
 
 const PLATFORM_ICONS: Record<string, string> = {
   github: 'GH',
@@ -15,31 +16,6 @@ const PLATFORM_COLORS: Record<string, string> = {
   gitee: '#c71d23',
   bitbucket: '#0052cc',
 };
-
-const KNOWN_HOSTS: Record<string, string> = {
-  'github.com': 'github',
-  'gitlab.com': 'gitlab',
-  'gitea.com': 'gitea',
-  'gitee.com': 'gitee',
-  'bitbucket.org': 'bitbucket',
-};
-
-function detectPlatformFromUrl(url: string): { platform: string; hostname: string } | null {
-  try {
-    const parsed = new URL(url);
-    const hostname = parsed.hostname.toLowerCase();
-    const platform = KNOWN_HOSTS[hostname];
-    if (platform) return { platform, hostname };
-    if (hostname.includes('gitlab')) return { platform: 'gitlab', hostname };
-    if (hostname.includes('github')) return { platform: 'github', hostname };
-    if (hostname.includes('gitea')) return { platform: 'gitea', hostname };
-    if (hostname.includes('gitee')) return { platform: 'gitee', hostname };
-    if (hostname.includes('bitbucket')) return { platform: 'bitbucket', hostname };
-    return { platform: 'unknown', hostname };
-  } catch {
-    return null;
-  }
-}
 
 interface RepoLabelProps {
   owner: string;
@@ -64,16 +40,22 @@ export function RepoLabel({
   let detectedHostname = hostname || '';
 
   if (url && (!platform || platform === 'unknown' || !hostname)) {
-    const detected = detectPlatformFromUrl(url);
-    if (detected) {
-      if (!platform || platform === 'unknown') detectedPlatform = detected.platform;
-      if (!hostname) detectedHostname = detected.hostname;
+    try {
+      const parsed = new URL(url);
+      const host = parsed.hostname.toLowerCase();
+      const detected = detectPlatform(host);
+      if (detected) {
+        if (!platform || platform === 'unknown') detectedPlatform = detected;
+        if (!hostname) detectedHostname = host;
+      }
+    } catch {
+      // invalid URL, skip
     }
   }
 
   const iconText = PLATFORM_ICONS[detectedPlatform] || '?';
   const iconColor = PLATFORM_COLORS[detectedPlatform] || '#757575';
-  const isKnownHost = detectedHostname && KNOWN_HOSTS[detectedHostname];
+  const isKnownHost = detectedHostname && isKnownPlatformHost(detectedHostname);
   const shouldShowHostname = showHostname && detectedHostname && !isKnownHost;
 
   const label = `${owner}/${repo}`;

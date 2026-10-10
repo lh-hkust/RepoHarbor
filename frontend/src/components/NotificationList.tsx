@@ -10,6 +10,7 @@ import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import ErrorIcon from '@mui/icons-material/Error';
 import InfoIcon from '@mui/icons-material/Info';
 import WarningIcon from '@mui/icons-material/WarningAmber';
+import { useTheme } from '@mui/material/styles';
 import { useConfig } from '../context/ConfigContext';
 import { useNotifications } from '../context/NotificationContext';
 import type { NotificationType, NotificationSeverity, Notification } from '../context/NotificationContext';
@@ -47,13 +48,6 @@ const severityIcon: Record<NotificationSeverity, typeof CheckCircleIcon> = {
   warning: WarningIcon,
 };
 
-const severityColor: Record<NotificationSeverity, string> = {
-  success: '#4cb782',
-  error: '#e5484d',
-  info: '#5e6ad2',
-  warning: '#f5a623',
-};
-
 const allCategories: FilterCategory[] = ['sync', 'disk', 'auth', 'system', 'release'];
 
 function isSameDay(a: Date, b: Date): boolean {
@@ -82,6 +76,14 @@ export function NotificationList({ showHeader = false, onNavigate }: Notificatio
     notifications, unreadCount, markAsRead, markAllAsRead, clearAll,
     hasMore, loadingMore, loadMoreError, loadMore, dismissNotification,
   } = useNotifications();
+
+  const theme = useTheme();
+  const severityColor: Record<NotificationSeverity, string> = {
+    success: theme.palette.success.main,
+    error: theme.palette.error.main,
+    info: theme.palette.info.main,
+    warning: theme.palette.warning.main,
+  };
 
   const [clearDialogOpen, setClearDialogOpen] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState<Set<FilterCategory>>(new Set());
@@ -261,7 +263,7 @@ export function NotificationList({ showHeader = false, onNavigate }: Notificatio
             </Button>
           </Box>
           <Typography variant="caption" color="text.secondary">
-            {unreadCount} {t('notificationUnreadDot').toLowerCase()} / {notifications.length}
+            {unreadCount} {t('notificationUnreadLabel')} / {notifications.length}
           </Typography>
         </Box>
       )}
@@ -305,6 +307,11 @@ export function NotificationList({ showHeader = false, onNavigate }: Notificatio
           <Alert severity="warning" sx={{ mt: 1 }}>
             {t('notificationClearConfirmDesc')}
           </Alert>
+          {unreadCount > 0 && (
+            <Alert severity="error" sx={{ mt: 1 }}>
+              {t('notificationClearUnreadWarning').replace('{count}', String(unreadCount))}
+            </Alert>
+          )}
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setClearDialogOpen(false)}>{t('cancel')}</Button>
