@@ -588,8 +588,8 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
         <DialogContent>
           <DialogContentText>
             {confirmDialog.action === 'pause'
-              ? t('syncItemBatchConfirmPaused')
-              : t('syncItemBatchConfirmResumed')}
+              ? t('batchConfirmPauseCount').replace('{count}', String(selectedIds.size))
+              : t('batchConfirmResumeCount').replace('{count}', String(selectedIds.size))}
           </DialogContentText>
         </DialogContent>
         <DialogActions>

@@ -779,6 +779,7 @@ selectedRepoIds={[]}
                     docks={docks}
                     filter={filter}
                     onRefresh={selectedRepo ? () => refreshSyncItems(selectedRepo) : undefined}
+                    onAddSyncItem={() => setShowAddSyncItem(true)}
                   />
                 )}
 

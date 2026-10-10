@@ -28,7 +28,7 @@ export function ErrorCell({ message, category }: ErrorCellProps) {
 
   return (
     <>
-      <Tooltip title={message} arrow>
+      <Tooltip title={isLong ? t('clickToViewDetails') : message} arrow>
         <Box
           sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, cursor: isLong ? 'pointer' : 'default' }}
           onClick={() => isLong && setOpen(true)}

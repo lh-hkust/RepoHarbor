@@ -13,6 +13,7 @@ import {
   TableBody,
   TableCell,
   TableContainer,
+  TableHead,
   TableRow,
   Typography,
 } from '@mui/material';
@@ -62,6 +63,12 @@ export function ReleaseSyncPreviewModal({
             ) : (
               <TableContainer>
                 <Table size="small" sx={{ width: '100%' }}>
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>{t('tableFile')}</TableCell>
+                      <TableCell align="right">{t('size')}</TableCell>
+                    </TableRow>
+                  </TableHead>
                   <TableBody>
                     {preview.to_download.map((f, i) => (
                       <TableRow key={i}>
@@ -84,6 +91,12 @@ export function ReleaseSyncPreviewModal({
             ) : (
               <TableContainer>
                 <Table size="small" sx={{ width: '100%' }}>
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>{t('tableFile')}</TableCell>
+                      <TableCell align="right">{t('size')}</TableCell>
+                    </TableRow>
+                  </TableHead>
                   <TableBody>
                     {preview.to_delete.map((f, i) => (
                       <TableRow key={i}>

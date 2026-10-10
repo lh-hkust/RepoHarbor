@@ -6,6 +6,7 @@ import { useConfig } from '../context/ConfigContext';
 import { formatSize } from '../utils/format';
 import { formatRelativeTime } from '../utils/relativeTime';
 import { StatusDot } from './StatusDot';
+import { RepoLabel } from './RepoLabel';
 
 interface SyncItemTableRowProps {
   item: SyncItem;
@@ -106,9 +107,12 @@ function SyncItemTableRowImpl({
 
       <TableCell sx={{ maxWidth: 200, overflow: 'hidden' }}>
         {repo ? (
-          <Tooltip title={repo.url} placement="top">
-            <Typography variant="body2" noWrap sx={{ cursor: 'help', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{repoLabel}</Typography>
-          </Tooltip>
+          <RepoLabel
+            owner={repo.owner}
+            repo={repo.repo}
+            url={repo.url}
+            maxWidth={180}
+          />
         ) : (
           <Typography variant="body2" color="text.secondary" noWrap sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{repoLabel}</Typography>
         )}

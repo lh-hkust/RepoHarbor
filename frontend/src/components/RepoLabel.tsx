@@ -1,5 +1,7 @@
-import { Box, Avatar, Chip, Tooltip, Typography } from '@mui/material';
+import { Box, Avatar, Chip, Tooltip, Typography, useTheme } from '@mui/material';
 import { detectPlatform, isKnownPlatformHost } from '../utils/urlValidation';
+import { useConfig } from '../context/ConfigContext';
+import { truncateRepoLabel } from '../utils/truncate';
 
 const PLATFORM_ICONS: Record<string, string> = {
   github: 'GH',
@@ -9,12 +11,20 @@ const PLATFORM_ICONS: Record<string, string> = {
   bitbucket: 'BB',
 };
 
-const PLATFORM_COLORS: Record<string, string> = {
+const PLATFORM_COLORS_LIGHT: Record<string, string> = {
   github: '#24292e',
   gitlab: '#fc6d26',
   gitea: '#609926',
   gitee: '#c71d23',
   bitbucket: '#0052cc',
+};
+
+const PLATFORM_COLORS_DARK: Record<string, string> = {
+  github: '#f0f0f0',
+  gitlab: '#fc8a4d',
+  gitea: '#7cc242',
+  gitee: '#e84548',
+  bitbucket: '#4d94ff',
 };
 
 interface RepoLabelProps {
@@ -36,6 +46,10 @@ export function RepoLabel({
   maxWidth,
   showHostname = true,
 }: RepoLabelProps) {
+  const { colorMode } = useConfig();
+  const theme = useTheme();
+  const isDark = colorMode === 'dark' || theme.palette.mode === 'dark';
+
   let detectedPlatform = platform || 'unknown';
   let detectedHostname = hostname || '';
 
@@ -54,19 +68,22 @@ export function RepoLabel({
   }
 
   const iconText = PLATFORM_ICONS[detectedPlatform] || '?';
-  const iconColor = PLATFORM_COLORS[detectedPlatform] || '#757575';
+  const colorMap = isDark ? PLATFORM_COLORS_DARK : PLATFORM_COLORS_LIGHT;
+  const iconColor = colorMap[detectedPlatform] || (isDark ? '#9b9b9b' : '#757575');
   const isKnownHost = detectedHostname && isKnownPlatformHost(detectedHostname);
   const shouldShowHostname = showHostname && detectedHostname && !isKnownHost;
 
   const label = `${owner}/${repo}`;
+  const maxLen = typeof maxWidth === 'number' ? maxWidth : 200;
+  const displayLabel = truncateRepoLabel(owner, repo, maxLen);
 
   return (
-    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
       <Avatar
         sx={{
-          width: 24,
-          height: 24,
-          fontSize: '0.625rem',
+          width: 16,
+          height: 16,
+          fontSize: '0.5rem',
           bgcolor: iconColor,
           flexShrink: 0,
         }}
@@ -83,7 +100,7 @@ export function RepoLabel({
             ...(maxWidth !== undefined ? { maxWidth: typeof maxWidth === 'number' ? `${maxWidth}px` : maxWidth } : {}),
           }}
         >
-          {label}
+          {displayLabel}
         </Typography>
       </Tooltip>
       {shouldShowHostname && (
