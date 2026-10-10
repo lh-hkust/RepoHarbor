@@ -262,6 +262,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     };
 
+    #[cfg(not(feature = "headless"))]
+    {
+        let autostart_mgr = state.autostart_manager.clone();
+        let tray_cmd_tx_init = tray_cmd_tx.clone();
+        tokio::spawn(async move {
+            let is_enabled = autostart_mgr.is_enabled().await;
+            let _ = tray_cmd_tx_init
+                .send(TrayCommand::UpdateAutostart(is_enabled))
+                .await;
+        });
+    }
+
     #[cfg(feature = "headless")]
     let tray_failed = false;
 

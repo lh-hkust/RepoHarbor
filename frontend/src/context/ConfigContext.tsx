@@ -293,7 +293,7 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
         setCustomColorsState(null);
       } else if (s.theme === 'custom') {
         const colors: CustomColors = {
-          primary: s.custom_primary_color || '#1976d2',
+          primary: s.custom_primary_color || '#5e6ad2',
           secondary: s.custom_secondary_color || '#dc004e',
           background: s.custom_background_color || '#ffffff',
         };

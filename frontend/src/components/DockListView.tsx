@@ -368,7 +368,7 @@ export function DockListView() {
           sx={{ flexGrow: 1, minWidth: 200 }}
         />
         {showDragHandle && (
-          <Tooltip title={t('dockInfoRepoCount')}>
+          <Tooltip title={t('dragToReorder')}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, color: 'text.secondary' }}>
               <SwapVert fontSize="small" />
             </Box>

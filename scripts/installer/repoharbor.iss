@@ -39,17 +39,41 @@ SetupIconFile=repoharbor.ico
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
-Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
+Name: "chinesesimplified"; MessagesFile: "ChineseSimplified.isl"
 
 [CustomMessages]
 english.ViewChangelog=View Changelog
 english.ViewReadme=View README
 english.ChangelogTitle=Changelog
 english.ChangelogSubtitle=See what changed in this version
+english.DesktopShortcut=Create a desktop shortcut
+english.AutostartOnBoot=Start automatically on boot
+english.AdditionalOptions=Additional options:
+english.OldAdminInstall=An old administrator-mode installation was detected. Uninstall it?
+english.UninstallOldFailed=Failed to uninstall the old version. Please uninstall manually and run the installer again.
+english.OldVersionRemains=Installation will continue. The old version remains in the system. It is recommended to uninstall it later via "Add/Remove Programs".
+english.ServerRunning=repoharbor-server.exe is running. Terminate it?
+english.ServerRunningCancel=repoharbor-server.exe is running. Please close it and try again.
+english.PortInUse=Port 8427 is already in use.%n%nThe server will automatically find an available port on startup.%nClick "Yes" to continue installation, or%nclick "No" to cancel installation.
+english.InstallCancelled=Installation cancelled by user.
+english.DeleteUserData=Delete user data (database and cache)?
+english.WizardTitle=RepoHarbor Setup
 chinesesimplified.ViewChangelog=查看更新日志
 chinesesimplified.ViewReadme=查看 README
 chinesesimplified.ChangelogTitle=更新日志
 chinesesimplified.ChangelogSubtitle=查看此版本的变更内容
+chinesesimplified.DesktopShortcut=创建桌面快捷方式
+chinesesimplified.AutostartOnBoot=开机自动启动
+chinesesimplified.AdditionalOptions=附加选项：
+chinesesimplified.OldAdminInstall=检测到旧的管理员模式安装。是否卸载？
+chinesesimplified.UninstallOldFailed=卸载旧版本失败。请手动卸载后重新运行安装程序。
+chinesesimplified.OldVersionRemains=安装将继续。旧版本仍保留在系统中。建议稍后通过"添加/删除程序"卸载。
+chinesesimplified.ServerRunning=repoharbor-server.exe 正在运行。是否终止？
+chinesesimplified.ServerRunningCancel=repoharbor-server.exe 正在运行。请关闭后重试。
+chinesesimplified.PortInUse=端口 8427 已被占用。%n%n服务器启动时会自动查找可用端口。%n点击"是"继续安装，或%n点击"否"取消安装。
+chinesesimplified.InstallCancelled=安装已被用户取消。
+chinesesimplified.DeleteUserData=删除用户数据（数据库和缓存）？
+chinesesimplified.WizardTitle=RepoHarbor 安装程序
 
 [Files]
 Source: "..\..\target\release\repoharbor-server.exe"; DestDir: "{app}"; Flags: ignoreversion
@@ -60,6 +84,7 @@ Source: "repoharbor-paused.ico"; DestDir: "{app}"; Flags: ignoreversion skipifso
 Source: "start.bat"; DestDir: "{app}"; Flags: ignoreversion
 Source: "README.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\CHANGELOG.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\docs\roadmap\changelog.zh-CN.md"; DestDir: "{app}"; DestName: "CHANGELOG.zh-CN.md"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\RepoHarbor"; Filename: "{app}\repoharbor-server.exe"; IconFilename: "{app}\repoharbor.ico"
@@ -67,8 +92,8 @@ Name: "{group}\Uninstall RepoHarbor"; Filename: "{uninstallexe}"
 Name: "{userdesktop}\RepoHarbor"; Filename: "{app}\repoharbor-server.exe"; IconFilename: "{app}\repoharbor.ico"; Tasks: desktopicon
 
 [Tasks]
-Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional options:"
-Name: "autostart"; Description: "Start automatically on boot"; GroupDescription: "Additional options:"
+Name: "desktopicon"; Description: "{cm:DesktopShortcut}"; GroupDescription: "{cm:AdditionalOptions}"
+Name: "autostart"; Description: "{cm:AutostartOnBoot}"; GroupDescription: "{cm:AdditionalOptions}"
 
 [Registry]
 ; repoharbor:// protocol association
@@ -88,8 +113,6 @@ Root: HKCU; Subkey: "Software\Classes\AppUserModelId\com.repoharbor.RepoHarbor";
 Filename: "{cmd}"; Parameters: "/c if not exist ""%APPDATA%\repoharbor\cache"" mkdir ""%APPDATA%\repoharbor\cache"""; Flags: runhidden
 ; Postinstall: run RepoHarbor
 Filename: "{app}\repoharbor-server.exe"; Description: "Launch RepoHarbor now"; Flags: postinstall nowait skipifsilent
-; Postinstall: view changelog (update only)
-Filename: "{app}\CHANGELOG.md"; Description: "{cm:ViewChangelog}"; Flags: postinstall shellexec nowait skipifsilent; Check: IsUpdate
 ; Postinstall: view README (first install only)
 Filename: "{app}\README.txt"; Description: "{cm:ViewReadme}"; Flags: postinstall shellexec nowait skipifsilent; Check: not IsUpdate
 
@@ -171,17 +194,14 @@ end;
 
 var
   ChangelogPage: TWizardPage;
-  ChangelogMemo: TNewMemoRichEdit;
+  ChangelogMemo: TNewMemo;
 
 procedure InitializeWizard();
-var
-  ChangelogPath: String;
-  ChangelogText: AnsiString;
 begin
   if IsUpdate() then
   begin
     ChangelogPage := CreateCustomPage(wpInfoAfter, ExpandConstant('{cm:ChangelogTitle}'), ExpandConstant('{cm:ChangelogSubtitle}'));
-    ChangelogMemo := TNewMemoRichEdit.Create(ChangelogPage);
+    ChangelogMemo := TNewMemo.Create(ChangelogPage);
     ChangelogMemo.Parent := ChangelogPage.Surface;
     ChangelogMemo.Left := ScaleX(0);
     ChangelogMemo.Top := ScaleY(0);
@@ -190,7 +210,21 @@ begin
     ChangelogMemo.ReadOnly := True;
     ChangelogMemo.ScrollBars := ssVertical;
     ChangelogMemo.WordWrap := True;
-    ChangelogPath := ExpandConstant('{app}\CHANGELOG.md');
+  end;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+var
+  ChangelogPath: String;
+  ChangelogText: AnsiString;
+begin
+  WizardForm.Caption := ExpandConstant('{cm:WizardTitle}');
+  if (ChangelogPage <> nil) and (CurPageID = ChangelogPage.ID) then
+  begin
+    if ActiveLanguage = 'chinesesimplified' then
+      ChangelogPath := ExpandConstant('{app}\CHANGELOG.zh-CN.md')
+    else
+      ChangelogPath := ExpandConstant('{app}\CHANGELOG.md');
     if FileExists(ChangelogPath) then
     begin
       if LoadStringFromFile(ChangelogPath, ChangelogText) then
@@ -214,7 +248,7 @@ begin
   Result := True;
   if RegKeyExists(HKLM, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\RepoHarbor_is1') then
   begin
-    if MsgBox('An old administrator-mode installation was detected. Uninstall it?', mbConfirmation, MB_YESNO) = IDYES then
+    if MsgBox(ExpandConstant('{cm:OldAdminInstall}'), mbConfirmation, MB_YESNO) = IDYES then
     begin
       if not Exec(ExpandConstant('{cmd}'), '/c taskkill /F /IM repoharbor-server.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
       begin
@@ -225,14 +259,13 @@ begin
         UninstallString := RemoveQuotes(UninstallString);
         if not Exec(UninstallString, '/SILENT /NORESTART', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
         begin
-          MsgBox('Failed to uninstall the old version. Please uninstall manually and run the installer again.', mbError, MB_OK);
+          MsgBox(ExpandConstant('{cm:UninstallOldFailed}'), mbError, MB_OK);
         end;
       end;
     end
     else
     begin
-      MsgBox('Installation will continue. The old version remains in the system.' +
-             ' It is recommended to uninstall it later via "Add/Remove Programs".', mbInformation, MB_OK);
+      MsgBox(ExpandConstant('{cm:OldVersionRemains}'), mbInformation, MB_OK);
     end;
   end;
 end;
@@ -257,7 +290,7 @@ begin
     end;
     if Pos('repoharbor-server.exe', OutputText) > 0 then
     begin
-      if MsgBox('repoharbor-server.exe is running. Terminate it?', mbConfirmation, MB_YESNO) = IDYES then
+      if MsgBox(ExpandConstant('{cm:ServerRunning}'), mbConfirmation, MB_YESNO) = IDYES then
       begin
         if not Exec('taskkill', '/f /im repoharbor-server.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
         begin
@@ -266,20 +299,16 @@ begin
       end
       else
       begin
-        Result := 'repoharbor-server.exe is running. Please close it and try again.';
+        Result := ExpandConstant('{cm:ServerRunningCancel}');
         Exit;
       end;
     end;
   end;
   if not IsPortAvailable(8427) then
   begin
-    if MsgBox('Port 8427 is already in use.' + #13#10 + #13#10 +
-              'The server will automatically find an available port on startup.' + #13#10 +
-              'Click "Yes" to continue installation, or' + #13#10 +
-              'click "No" to cancel installation.',
-              mbConfirmation, MB_YESNO) = IDNO then
+    if MsgBox(ExpandConstant('{cm:PortInUse}'), mbConfirmation, MB_YESNO) = IDNO then
     begin
-      Result := 'Installation cancelled by user.';
+      Result := ExpandConstant('{cm:InstallCancelled}');
       Exit;
     end;
   end;
@@ -298,7 +327,7 @@ procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usPostUninstall then
   begin
-    if MsgBox('Delete user data (database and cache)?', mbConfirmation, MB_YESNO) = IDYES then
+    if MsgBox(ExpandConstant('{cm:DeleteUserData}'), mbConfirmation, MB_YESNO) = IDYES then
     begin
       DelTree(ExpandConstant('{userappdata}\repoharbor'), True, True, True);
     end;

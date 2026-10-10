@@ -262,7 +262,7 @@ export function TaskHistoryView() {
                   <TableCell><FileChangesCell added={task.files_added} modified={task.files_modified} deleted={task.files_deleted} /></TableCell>
                   <TableCell><ErrorCell message={task.error_message} category={task.error_category} /></TableCell>
                   <TableCell><ConfigSnapshotCell snapshot={task.runtime_config_snapshot} /></TableCell>
-                  <TableCell><Typography variant="caption" color="text.secondary">{task.started_at.replace('T', ' ').slice(0, 19)}</Typography></TableCell>
+                  <TableCell><Typography variant="caption" color="text.secondary">{new Date(task.started_at).toLocaleString()}</Typography></TableCell>
                 </TableRow>
               ))}
             </TableBody>

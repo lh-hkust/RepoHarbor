@@ -93,13 +93,4 @@ export function validateGitUrl(url: string, messages: UrlValidationMessages): Ur
   };
 }
 
-export function isValidGitUrl(url: string): boolean {
-  try {
-    const parsed = new URL(url);
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
-    const segments = parsed.pathname.split('/').filter(Boolean);
-    return segments.length >= 2;
-  } catch {
-    return false;
-  }
-}
+
