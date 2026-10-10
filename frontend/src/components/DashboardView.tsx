@@ -495,7 +495,7 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
                       {data.storage_summary.per_platform.map(p => (
                         <Box key={p.platform} sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5, mt: 0.5 }}>
                           <Tooltip title={platformDisplayName(p.platform)}>
-                            <Typography variant="caption" sx={{ minWidth: 60, maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{platformDisplayName(p.platform)}</Typography>
+                            <Typography variant="caption" sx={(theme) => ({ minWidth: theme.spacing(7.5), maxWidth: theme.spacing(15), overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' })}>{platformDisplayName(p.platform)}</Typography>
                           </Tooltip>
                           <LinearProgress variant="determinate" value={p.percentage} sx={{ flex: 1 }} />
                           <Typography variant="caption">{formatSize(p.size)}</Typography>

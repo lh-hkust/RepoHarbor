@@ -1255,10 +1255,10 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
           placeholder={t('searchSettings')}
           value={searchQuery}
           onChange={e => setSearchQuery(e.target.value)}
-          sx={{ width: '100%', maxWidth: 400 }}
+          sx={(theme) => ({ width: '100%', maxWidth: theme.spacing(50) })}
         />
         {searchQuery.trim() && searchResults.length > 0 && (
-          <Box sx={{ mt: 1, p: 1, bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: 1, maxWidth: 400 }}>
+          <Box sx={(theme) => ({ mt: 1, p: 1, bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: 1, maxWidth: theme.spacing(50) })}>
             {searchResults.map(r => (
               <ListItemButton
                 key={r.key}
@@ -1278,14 +1278,14 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         )}
       </Box>
 
-      <Box sx={{ borderBottom: 1, borderColor: 'divider', overflowX: 'auto' }}>
+      <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
         <Tabs value={currentTab} onChange={(_, v: string) => {
           if (unsavedChanges && v !== currentTab) {
             setPendingTab(v);
           } else {
             navigate(`/settings/${v}`);
           }
-        }}>
+        }} variant="scrollable" scrollButtons="auto">
           <Tab value="general" label={<Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>{t('settingsTabGeneral')}{dirtyTabs.has('general') && <Box component="span" sx={{ color: 'warning.main', fontSize: '0.8em' }}>●</Box>}</Box>} icon={<TuneOutlined sx={{ fontSize: 20 }} />} iconPosition="start" />
           <Tab value="docks" label={<Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>{t('settingsTabDocks')}{dirtyTabs.has('docks') && <Box component="span" sx={{ color: 'warning.main', fontSize: '0.8em' }}>●</Box>}</Box>} icon={<FolderOutlined sx={{ fontSize: 20 }} />} iconPosition="start" />
           <Tab value="sync" label={<Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>{t('settingsTabSync')}{dirtyTabs.has('sync') && <Box component="span" sx={{ color: 'warning.main', fontSize: '0.8em' }}>●</Box>}</Box>} icon={<SyncOutlined sx={{ fontSize: 20 }} />} iconPosition="start" />
@@ -1664,7 +1664,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
 
             <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('dockDefaultsSectionTitle')}</Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{t('dockDefaultsSectionDescription')}</Typography>
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mb: 3, maxWidth: 600 }}>
+            <Box sx={(theme) => ({ display: 'flex', flexDirection: 'column', gap: 2, mb: 3, maxWidth: theme.spacing(75) })}>
               <FormField label={t('dockDefaultNamingStrategy')}>
                 <TextField size="small" fullWidth value={dockDefaults.namingStrategy} onChange={e => { setDockDefaults({ ...dockDefaults, namingStrategy: e.target.value }); markDirty('docks'); }} placeholder={t('settingsPlaceholderNamingStrategy')} />
               </FormField>
@@ -2031,7 +2031,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               <LinearProgress
                 variant="determinate"
                 value={((restartCountdown ?? 0) / 5) * 100}
-                sx={{ mb: 1, mx: 'auto', maxWidth: 200 }}
+                sx={(theme) => ({ mb: 1, mx: 'auto', maxWidth: theme.spacing(25) })}
               />
               <Typography variant="body2" color="text.secondary">
                 {t('reconnectHint')}

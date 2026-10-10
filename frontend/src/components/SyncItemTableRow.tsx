@@ -105,7 +105,7 @@ function SyncItemTableRowImpl({
         />
       </TableCell>
 
-      <TableCell sx={{ maxWidth: 200, overflow: 'hidden' }}>
+      <TableCell sx={(theme) => ({ maxWidth: theme.spacing(25), overflow: 'hidden' })}>
         {repo ? (
           <RepoLabel
             owner={repo.owner}
@@ -206,7 +206,7 @@ function SyncItemTableRowImpl({
           anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
           transformOrigin={{ vertical: 'top', horizontal: 'left' }}
         >
-          <Box ref={moveMenuRef} sx={{ p: 2, maxWidth: 320 }} onClick={(e) => e.stopPropagation()}>
+          <Box ref={moveMenuRef} sx={(theme) => ({ p: 2, maxWidth: theme.spacing(40) })} onClick={(e) => e.stopPropagation()}>
             <RadioGroup value={moveMode} onChange={(e) => onSetMoveMode(e.target.value as 'item-only' | 'with-files')} sx={{ mb: 1 }}>
               <FormControlLabel value="item-only" control={<Radio size="small" />} label={t('moveItemOnly')} />
               <Typography variant="caption" color="text.secondary" sx={{ ml: 3, mb: 0.5 }}>{t('moveItemOnlyHint')}</Typography>

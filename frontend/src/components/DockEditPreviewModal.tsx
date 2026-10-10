@@ -137,12 +137,12 @@ export function DockEditPreviewModal({ preview, dockId, patch, onDone, onClose }
                 {preview.affected_items.map(item => (
                   <TableRow key={item.item_id}>
                     <TableCell>{item.repo_full_name}</TableCell>
-                    <TableCell sx={{ maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    <TableCell sx={(theme) => ({ maxWidth: theme.spacing(25), overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' })}>
                       <Typography variant="fontMono">
                         {item.old_path}
                       </Typography>
                     </TableCell>
-                    <TableCell sx={{ maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    <TableCell sx={(theme) => ({ maxWidth: theme.spacing(25), overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' })}>
                       <Typography variant="fontMono">
                         {item.new_path}
                       </Typography>

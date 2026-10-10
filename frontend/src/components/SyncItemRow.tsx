@@ -269,7 +269,7 @@ function SyncItemRowImpl({
         anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
         transformOrigin={{ vertical: 'top', horizontal: 'left' }}
       >
-        <Box ref={moveMenuRef} sx={{ p: 2, maxWidth: 320 }} onClick={e => e.stopPropagation()}>
+        <Box ref={moveMenuRef} sx={(theme) => ({ p: 2, maxWidth: theme.spacing(40) })} onClick={e => e.stopPropagation()}>
           {/* A23: MUI RadioGroup for move mode */}
           <RadioGroup
             value={moveMode}
