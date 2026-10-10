@@ -1533,6 +1533,12 @@ wizardClose: 'Close',
     gitlabInstanceHost: 'gitlab.example.com',
     removeGitlabInstance: 'Remove',
     noGitlabInstances: 'No self-hosted GitLab instances configured',
+
+    clickToViewDetails: 'Click to view details',
+    noMatches: 'No matches',
+    noDocksForSyncItem: 'No docks available. Create a dock first to add sync items.',
+    batchConfirmPauseCount: 'Pause {count} sync item(s)?',
+    batchConfirmResumeCount: 'Resume {count} sync item(s)?',
   },
 
   zh: {
@@ -3067,6 +3073,12 @@ wizardClose: '关闭',
     gitlabInstanceHost: 'gitlab.example.com',
     removeGitlabInstance: '移除',
     noGitlabInstances: '未配置自托管GitLab实例',
+
+    clickToViewDetails: '点击查看详情',
+    noMatches: '无匹配项',
+    noDocksForSyncItem: '暂无可用渡口，请先创建渡口再添加同步项。',
+    batchConfirmPauseCount: '暂停 {count} 个同步项？',
+    batchConfirmResumeCount: '恢复 {count} 个同步项？',
   },
 } as const;
 

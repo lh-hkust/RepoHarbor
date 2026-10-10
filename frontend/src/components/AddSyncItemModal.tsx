@@ -715,7 +715,7 @@ export function AddSyncItemModal({
             <>
               <Box sx={{ mb: 2 }}>
                 <FormField label={t('releaseKeepVersions')} helpText={t('releaseKeepVersionsHint')}>
-                  <TextField fullWidth type="number" slotProps={{ htmlInput: { min: 0 } }} value={keepVersions} onChange={e => setKeepVersions(Number(e.target.value))} />
+                  <TextField fullWidth type="number" slotProps={{ htmlInput: { min: 0 } }} value={keepVersions} onChange={e => { const n = Number(e.target.value); setKeepVersions(Number.isFinite(n) ? n : 0); }} />
                 </FormField>
               </Box>
               <Box sx={{ mb: 2 }}>
