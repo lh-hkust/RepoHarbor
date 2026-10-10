@@ -106,10 +106,27 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
         sx={{ cursor: 'pointer', '&:hover': { backgroundColor: 'action.hover' }, ...(isDragging && { opacity: 0.5 }) }}
       >
         {draggable && (
-          <TableCell padding="none" sx={{ width: 40 }}>
-            <Box sx={{ display: 'flex', alignItems: 'center' }} {...(draggable ? listeners : {})} {...(draggable ? attributes : {})}>
-              <DragIndicator sx={{ cursor: 'grab' }} fontSize="small" />
-            </Box>
+          <TableCell padding="none" sx={{ width: 48 }}>
+            <Tooltip title={t('dragHandleTooltip')} placement="top">
+              <Box
+                sx={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  width: 48,
+                  height: 48,
+                  cursor: 'grab',
+                  '&:hover': { color: 'primary.main', bgcolor: 'action.hover' },
+                  '&:active': { cursor: 'grabbing' },
+                  borderRadius: 1,
+                  transition: 'color 0.15s ease, background-color 0.15s ease',
+                }}
+                {...(draggable ? listeners : {})}
+                {...(draggable ? attributes : {})}
+              >
+                <DragIndicator fontSize="small" />
+              </Box>
+            </Tooltip>
           </TableCell>
         )}
         <TableCell padding="checkbox">

@@ -96,6 +96,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
 
   // Fix 13: storage stats
   const [dockStorageStats, setDockStorageStats] = useState<DockStorageStats | null>(null);
+  const [dockStorageStatsError, setDockStorageStatsError] = useState(false);
 
   const dock = docks.find(d => d.id === dockId);
 
@@ -130,7 +131,11 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
     api.getStorageStats(dockId).then(stats => {
       const dockStat = stats.docks.find(d => d.dock_id === dockId);
       if (dockStat) setDockStorageStats(dockStat);
-    }).catch(() => {});
+      setDockStorageStatsError(false);
+    }).catch(e => {
+      logger.warn('dock-center-view: failed to fetch storage stats', { dockId, error: e });
+      setDockStorageStatsError(true);
+    });
   }, [dockId, dockSyncItems]);
 
   // Fix 10: relative time helper for lastRefresh
@@ -912,8 +917,12 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
   if (!dockId || !dock) {
     return (
       <PageContainer sx={{ py: 3 }}>
-        <Typography variant="h6">{t('dockNotFound')}</Typography>
-        <Button component={RouterLink} to="/docks">{t('backToRepositories')}</Button>
+        <EmptyState
+          illustration={<ArrowBackOutlined sx={{ fontSize: 64, color: 'text.disabled' }} />}
+          title={t('dockNotFoundTitle')}
+          description={t('dockNotFoundDesc')}
+          action={<Button variant="contained" component={RouterLink} to="/docks">{t('backToDockList')}</Button>}
+        />
       </PageContainer>
     );
   }
@@ -980,6 +989,11 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
           <>
             <Chip size="small" label={`${t('dockInfoDockPathSize')}: ${formatSize(dockStorageStats.dock_path_size.total_size)}`} />
             <Chip size="small" label={`${t('dockInfoSyncItemsSize')}: ${formatSize(dockStorageStats.sync_items_size.total)}`} />
+          </>
+        ) : dockStorageStatsError ? (
+          <>
+            <Chip size="small" label={`${t('dockInfoDockPathSize')}: ${t('storageStatsUnavailable')}`} />
+            <Chip size="small" label={`${t('dockInfoSyncItemsSize')}: ${t('storageStatsUnavailable')}`} />
           </>
         ) : (
           <Chip size="small" label={`${t('dockInfoStorageSize')}: ${formatSize(totalStorageSize)}`} />

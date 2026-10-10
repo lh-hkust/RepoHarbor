@@ -1,8 +1,8 @@
-import { useCallback } from 'react';
+import { useCallback, useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useDraggable, useDroppable, useDndContext } from '@dnd-kit/core';
 import { motion } from 'framer-motion';
-import { Box, Tooltip, useMediaQuery, useTheme } from '@mui/material';
+import { Box, Tooltip, useMediaQuery, useTheme, Typography } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import type { DockListItem } from '../domain';
 import type { TranslationKey } from '../i18n';
@@ -36,7 +36,15 @@ function DockBarItem({ dock, docks, t, navigate, isDragActive }: {
     setDropRef(node);
   }, [setDragRef, setDropRef]);
 
-  const tooltipText = `${dock.name} · ${formatSize(dock.total_size)} · ${dock.scheduler_enabled ? t('schedulerEnabledToast') : t('schedulerDisabledToast')}`;
+  const tooltipContent = (
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.25 }}>
+      <Typography variant="caption" sx={{ fontWeight: 600 }}>{t('dockBarTooltipName')}: {dock.name}</Typography>
+      <Typography variant="caption">{t('dockBarTooltipSize')}: {formatSize(dock.total_size)}</Typography>
+      <Typography variant="caption" sx={{ color: dock.scheduler_enabled ? 'success.main' : 'error.main' }}>
+        {t('dockBarTooltipSchedule')}: {dock.scheduler_enabled ? t('schedulerEnabledToast') : t('schedulerDisabledToast')}
+      </Typography>
+    </Box>
+  );
 
   const scale = isDragging ? 1.2 : (isDragActive && isOver) ? 1.25 : isOver ? 1.15 : 1;
 
@@ -44,7 +52,7 @@ function DockBarItem({ dock, docks, t, navigate, isDragActive }: {
   const allNames = docks.map(d => d.name);
 
   return (
-    <Tooltip title={tooltipText} placement="top">
+    <Tooltip title={tooltipContent} placement="top" enterDelay={200}>
       <motion.div
         ref={setRefs}
         {...attributes}
@@ -87,6 +95,25 @@ export function DockBar({ docks, t }: DockBarProps) {
     id: 'dock-bar-drop-zone',
     data: { type: 'dock' as const },
   });
+  const [showPulse, setShowPulse] = useState(false);
+
+  useEffect(() => {
+    if (active) {
+      try {
+        const shown = localStorage.getItem('repoharbor:dockBarPromptShown');
+        if (!shown) {
+          setShowPulse(true);
+          const timer = setTimeout(() => {
+            setShowPulse(false);
+            localStorage.setItem('repoharbor:dockBarPromptShown', '1');
+          }, 2000);
+          return () => clearTimeout(timer);
+        }
+      } catch {
+        // localStorage may be unavailable
+      }
+    }
+  }, [active]);
 
   if (!isDesktop || docks.length === 0 || !active) return null;
 
@@ -112,6 +139,17 @@ export function DockBar({ docks, t }: DockBarProps) {
         '@supports not (backdrop-filter: blur(20px))': {
           bgcolor: alpha(theme.palette.background.paper, 0.98),
         },
+        ...(showPulse && {
+          animation: 'dockbarPulse 0.8s ease-in-out infinite',
+          '@keyframes dockbarPulse': {
+            '0%, 100%': {
+              boxShadow: `0 0 0 0 ${alpha(theme.palette.primary.main, 0.4)}`,
+            },
+            '50%': {
+              boxShadow: `0 0 12px 4px ${alpha(theme.palette.primary.main, 0.6)}`,
+            },
+          },
+        }),
       }}
     >
       {docks.map(d => (
