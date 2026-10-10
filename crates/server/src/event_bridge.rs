@@ -37,28 +37,19 @@ pub async fn run_event_bridge(
 
         match &task_event {
             TaskEvent::PhaseChange {
-                task_id,
+                task_id: _,
+                dock_id,
+                item_id,
                 phase,
                 current,
                 total,
-                ..
             } => {
-                let task_info = task_manager.get_task_status(task_id).await;
-                let dock_id = task_info
-                    .as_ref()
-                    .map(|s| s.dock_id.clone())
-                    .unwrap_or_default();
-                let item_id = task_info
-                    .as_ref()
-                    .map(|s| s.item_id.clone())
-                    .unwrap_or_default();
-
                 if notif_sync_events != Some(false) {
                     event_broadcaster
-                        .broadcast_sync_progress(&dock_id, &item_id, phase, *current, *total);
+                        .broadcast_sync_progress(dock_id, item_id, phase, *current, *total);
                 }
 
-                if phase == "clone" && *current == 0 {
+                if *current == 0 {
                     let entry = dock_counters.entry(dock_id.clone()).or_insert((0, 0, 0));
                     if entry.0 == entry.1 + entry.2 {
                         *entry = (1, 0, 0);
@@ -66,46 +57,38 @@ pub async fn run_event_bridge(
                         entry.0 += 1;
                     }
                     if notif_sync_events != Some(false) {
-                        event_broadcaster.broadcast_sync_started(&dock_id, &item_id, &item_id);
+                        event_broadcaster.broadcast_sync_started(dock_id, item_id, item_id);
                     }
                 }
             }
             TaskEvent::CloneProgress {
-                task_id,
+                task_id: _,
+                dock_id,
                 item_id,
                 percent: _,
                 current,
                 total,
             } => {
-                let task_info = task_manager.get_task_status(task_id).await;
-                let dock_id = task_info
-                    .as_ref()
-                    .map(|s| s.dock_id.clone())
-                    .unwrap_or_default();
-
                 if notif_sync_events != Some(false) {
                     event_broadcaster
-                        .broadcast_sync_progress(&dock_id, item_id, "clone", *current, *total);
+                        .broadcast_sync_progress(dock_id, item_id, "clone", *current, *total);
                 }
             }
             TaskEvent::TaskCompleted {
-                task_id,
+                task_id: _,
+                dock_id,
+                item_id,
                 status,
                 duration_secs,
                 error,
                 category,
-                ..
+                files_added: _,
+                files_modified: _,
+                files_deleted: _,
+                preview_id: _,
+                preview: _,
+                checksum_mismatches: _,
             } => {
-                let task_info = task_manager.get_task_status(task_id).await;
-                let dock_id = task_info
-                    .as_ref()
-                    .map(|s| s.dock_id.clone())
-                    .unwrap_or_default();
-                let item_id = task_info
-                    .as_ref()
-                    .map(|s| s.item_id.clone())
-                    .unwrap_or_default();
-
                 let (started, succeeded, failed) = {
                     let entry = dock_counters.entry(dock_id.clone()).or_insert((0, 0, 0));
                     match status.as_str() {
@@ -127,19 +110,21 @@ pub async fn run_event_bridge(
 
                 match status.as_str() {
                     "success" => {
-                        if all_done && notif_sync_events != Some(false) {
-                            if failed == 0 {
-                                event_broadcaster.broadcast_sync_completed(
-                                    &dock_id,
-                                    &item_id,
-                                    &item_id,
-                                    *duration_secs as f64,
-                                );
-                            } else if succeeded > 0 {
-                                event_broadcaster
-                                    .broadcast_sync_partial(&dock_id, succeeded, failed);
+                        if all_done {
+                            if notif_sync_events != Some(false) {
+                                if failed == 0 {
+                                    event_broadcaster.broadcast_sync_completed(
+                                        dock_id,
+                                        item_id,
+                                        item_id,
+                                        *duration_secs as f64,
+                                    );
+                                } else if succeeded > 0 {
+                                    event_broadcaster
+                                        .broadcast_sync_partial(dock_id, succeeded, failed);
+                                }
                             }
-                            dock_counters.remove(&dock_id);
+                            dock_counters.remove(dock_id);
                         }
                     }
                     "failed" => {
@@ -148,39 +133,69 @@ pub async fn run_event_bridge(
                         match cat {
                             "auth" => {
                                 if notif_auth_events != Some(false) {
-                                    event_broadcaster.broadcast_auth_failed(&item_id, err_msg);
+                                    event_broadcaster.broadcast_auth_failed(item_id, err_msg);
+                                }
+                                if all_done {
+                                    if notif_sync_events != Some(false) {
+                                        if succeeded > 0 {
+                                            event_broadcaster
+                                                .broadcast_sync_partial(dock_id, succeeded, failed);
+                                        } else {
+                                            event_broadcaster.broadcast_sync_failed(
+                                                dock_id, item_id, item_id, err_msg,
+                                            );
+                                        }
+                                    }
+                                    dock_counters.remove(dock_id);
                                 }
                             }
                             "api_rate_limit" => {
                                 if notif_auth_events != Some(false) {
                                     event_broadcaster.broadcast_quota_exceeded("github", 0);
                                 }
+                                if all_done {
+                                    if notif_sync_events != Some(false) {
+                                        if succeeded > 0 {
+                                            event_broadcaster
+                                                .broadcast_sync_partial(dock_id, succeeded, failed);
+                                        } else {
+                                            event_broadcaster.broadcast_sync_failed(
+                                                dock_id, item_id, item_id, err_msg,
+                                            );
+                                        }
+                                    }
+                                    dock_counters.remove(dock_id);
+                                }
                             }
                             _ => {
-                                if all_done && notif_sync_events != Some(false) {
-                                    if succeeded > 0 {
-                                        event_broadcaster
-                                            .broadcast_sync_partial(&dock_id, succeeded, failed);
-                                    } else {
-                                        event_broadcaster.broadcast_sync_failed(
-                                            &dock_id, &item_id, &item_id, err_msg,
-                                        );
+                                if all_done {
+                                    if notif_sync_events != Some(false) {
+                                        if succeeded > 0 {
+                                            event_broadcaster
+                                                .broadcast_sync_partial(dock_id, succeeded, failed);
+                                        } else {
+                                            event_broadcaster.broadcast_sync_failed(
+                                                dock_id, item_id, item_id, err_msg,
+                                            );
+                                        }
                                     }
-                                    dock_counters.remove(&dock_id);
+                                    dock_counters.remove(dock_id);
                                 }
                             }
                         }
                     }
                     "cancelled" | "interrupted" => {
-                        if all_done && notif_sync_events != Some(false) {
-                            if succeeded > 0 {
-                                event_broadcaster
-                                    .broadcast_sync_partial(&dock_id, succeeded, failed);
-                            } else {
-                                event_broadcaster
-                                    .broadcast_sync_failed(&dock_id, &item_id, &item_id, status);
+                        if all_done {
+                            if notif_sync_events != Some(false) {
+                                if succeeded > 0 {
+                                    event_broadcaster
+                                        .broadcast_sync_partial(dock_id, succeeded, failed);
+                                } else {
+                                    event_broadcaster
+                                        .broadcast_sync_failed(dock_id, item_id, item_id, status);
+                                }
                             }
-                            dock_counters.remove(&dock_id);
+                            dock_counters.remove(dock_id);
                         }
                     }
                     _ => {}
@@ -340,6 +355,8 @@ mod tests {
                 for i in 0..10 {
                     let _ = sender.send(TaskEvent::PhaseChange {
                         task_id: format!("task-{i}"),
+                        dock_id: "dock-test".to_string(),
+                        item_id: "item-test".to_string(),
                         phase: "test".to_string(),
                         current: 0,
                         total: 1,
@@ -371,22 +388,6 @@ mod tests {
         let mut rx = broadcaster.subscribe();
         let settings = Arc::new(RwLock::new(Settings::default()));
 
-        // Set up mock task info so get_task_status returns known dock_id/item_id
-        {
-            let task_info = RunningTaskInfo {
-                task_id: "task-1".to_string(),
-                item_id: "item-1".to_string(),
-                dock_id: "dock-1".to_string(),
-                source: "manual".to_string(),
-                phase: Some("clone".to_string()),
-                current: 0,
-                total: 1,
-                started_at: chrono::Utc::now(),
-            };
-            let mut guard = mock.task_info.lock().unwrap();
-            *guard = Some(task_info);
-        }
-
         let task_manager: Arc<dyn TaskManager> = Arc::new(mock);
 
         let bridge_handle = tokio::spawn(async move {
@@ -401,6 +402,8 @@ mod tests {
             if let Some(ref sender) = *guard {
                 let _ = sender.send(TaskEvent::PhaseChange {
                     task_id: "task-1".to_string(),
+                    dock_id: "dock-1".to_string(),
+                    item_id: "item-1".to_string(),
                     phase: "clone".to_string(),
                     current: 0,
                     total: 1,
@@ -432,6 +435,7 @@ mod tests {
             if let Some(ref sender) = *guard {
                 let _ = sender.send(TaskEvent::CloneProgress {
                     task_id: "task-1".to_string(),
+                    dock_id: "dock-1".to_string(),
                     item_id: "item-1".to_string(),
                     percent: 50,
                     current: 1,
@@ -454,6 +458,8 @@ mod tests {
             if let Some(ref sender) = *guard {
                 let _ = sender.send(TaskEvent::TaskCompleted {
                     task_id: "task-1".to_string(),
+                    dock_id: "dock-1".to_string(),
+                    item_id: "item-1".to_string(),
                     status: "success".to_string(),
                     duration_secs: 42,
                     files_added: Some(10),
@@ -477,6 +483,121 @@ mod tests {
         assert_eq!(event.data["item_id"], "item-1");
 
         // Clean up
+        {
+            let mut guard = sender_shared.lock().unwrap();
+            *guard = None;
+        }
+
+        tokio::time::sleep(tokio::time::Duration::from_millis(200)).await;
+        assert!(bridge_handle.is_finished());
+        let _ = bridge_handle.await;
+    }
+
+    #[tokio::test]
+    async fn test_event_bridge_multi_task_concurrent() {
+        let (mock, sender_shared) = MockTaskManager::new(16);
+        let broadcaster = EventBroadcaster::new(16);
+        let mut rx = broadcaster.subscribe();
+        let settings = Arc::new(RwLock::new(Settings::default()));
+
+        let task_manager: Arc<dyn TaskManager> = Arc::new(mock);
+
+        let bridge_handle = tokio::spawn(async move {
+            run_event_bridge(task_manager, broadcaster, settings).await;
+        });
+
+        tokio::time::sleep(tokio::time::Duration::from_millis(50)).await;
+
+        {
+            let guard = sender_shared.lock().unwrap();
+            if let Some(ref sender) = *guard {
+                let _ = sender.send(TaskEvent::PhaseChange {
+                    task_id: "task-1".to_string(),
+                    dock_id: "dock-1".to_string(),
+                    item_id: "item-1".to_string(),
+                    phase: "clone".to_string(),
+                    current: 0,
+                    total: 1,
+                });
+                let _ = sender.send(TaskEvent::PhaseChange {
+                    task_id: "task-2".to_string(),
+                    dock_id: "dock-1".to_string(),
+                    item_id: "item-2".to_string(),
+                    phase: "download".to_string(),
+                    current: 0,
+                    total: 1,
+                });
+            }
+        }
+
+        for i in 0..4 {
+            let event = tokio::time::timeout(tokio::time::Duration::from_secs(2), rx.recv())
+                .await
+                .expect(&format!("timed out waiting for event {}", i))
+                .expect("broadcast channel closed");
+            if i == 0 || i == 2 {
+                assert_eq!(event.event_type, "sync_progress");
+            }
+            if i == 1 || i == 3 {
+                assert_eq!(event.event_type, "sync_started");
+            }
+        }
+
+        {
+            let guard = sender_shared.lock().unwrap();
+            if let Some(ref sender) = *guard {
+                let _ = sender.send(TaskEvent::TaskCompleted {
+                    task_id: "task-1".to_string(),
+                    dock_id: "dock-1".to_string(),
+                    item_id: "item-1".to_string(),
+                    status: "success".to_string(),
+                    duration_secs: 10,
+                    files_added: Some(5),
+                    files_modified: Some(3),
+                    files_deleted: Some(1),
+                    error: None,
+                    category: None,
+                    preview_id: None,
+                    preview: None,
+                    checksum_mismatches: None,
+                });
+            }
+        }
+
+        let result = tokio::time::timeout(tokio::time::Duration::from_millis(300), rx.recv()).await;
+        assert!(
+            result.is_err(),
+            "should not receive sync_completed when only 1 of 2 tasks done"
+        );
+
+        {
+            let guard = sender_shared.lock().unwrap();
+            if let Some(ref sender) = *guard {
+                let _ = sender.send(TaskEvent::TaskCompleted {
+                    task_id: "task-2".to_string(),
+                    dock_id: "dock-1".to_string(),
+                    item_id: "item-2".to_string(),
+                    status: "success".to_string(),
+                    duration_secs: 20,
+                    files_added: Some(2),
+                    files_modified: Some(1),
+                    files_deleted: Some(0),
+                    error: None,
+                    category: None,
+                    preview_id: None,
+                    preview: None,
+                    checksum_mismatches: None,
+                });
+            }
+        }
+
+        let event = tokio::time::timeout(tokio::time::Duration::from_secs(2), rx.recv())
+            .await
+            .expect("timed out waiting for sync_completed")
+            .expect("broadcast channel closed");
+        assert_eq!(event.event_type, "sync_completed");
+        assert_eq!(event.data["dock_id"], "dock-1");
+
         {
             let mut guard = sender_shared.lock().unwrap();
             *guard = None;

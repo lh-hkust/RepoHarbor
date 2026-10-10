@@ -536,17 +536,18 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const unsubscribe = onSyncProgress((data) => {
       if (!data.item_id) return;
-      if (eventSourceRefs.current.has(data.item_id)) return;
+      const itemId = data.item_id;
+      if (eventSourceRefs.current.has(itemId)) return;
       setTaskProgress(prev => {
         const next = new Map(prev);
-        next.set(data.item_id, {
+        next.set(itemId, {
           type: data.phase === 'clone' ? 'clone_progress' : 'phase_change',
-          task_id: undefined,
+          task_id: '',
           phase: data.phase,
           current: data.current,
           total: data.total,
-          item_id: data.item_id,
-          dock_id: data.dock_id,
+          item_id: itemId,
+          dock_id: data.dock_id ?? '',
         });
         return next;
       });

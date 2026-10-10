@@ -147,12 +147,15 @@ impl Default for TaskManagerConfig {
 pub enum TaskEvent {
     PhaseChange {
         task_id: String,
+        dock_id: String,
+        item_id: String,
         phase: String,
         current: u64,
         total: u64,
     },
     CloneProgress {
         task_id: String,
+        dock_id: String,
         item_id: String,
         percent: u8,
         current: u64,
@@ -160,6 +163,8 @@ pub enum TaskEvent {
     },
     TaskCompleted {
         task_id: String,
+        dock_id: String,
+        item_id: String,
         status: String,
         duration_secs: u64,
         files_added: Option<u64>,
@@ -851,7 +856,13 @@ impl InMemoryTaskManagerRef {
             .unwrap_or_else(chrono::Utc::now)
     }
 
-    async fn handle_cancelled_result(&self, task_id: &str, item_id: &str, duration: u64) {
+    async fn handle_cancelled_result(
+        &self,
+        task_id: &str,
+        item_id: &str,
+        dock_id: &str,
+        duration: u64,
+    ) {
         let task_db: &dyn SyncTaskRepository = &*self.task_repo;
         let item_db: &dyn SyncItemRepository = &*self.item_repo;
         let finished_at = chrono::Utc::now().to_rfc3339();
@@ -876,6 +887,8 @@ impl InMemoryTaskManagerRef {
         }
         let _ = self.progress_tx.send(TaskEvent::TaskCompleted {
             task_id: task_id.to_string(),
+            dock_id: dock_id.to_string(),
+            item_id: item_id.to_string(),
             status: "cancelled".to_string(),
             duration_secs: duration,
             files_added: None,
@@ -893,6 +906,7 @@ impl InMemoryTaskManagerRef {
         &self,
         task_id: &str,
         item_id: &str,
+        dock_id: &str,
         err: &crate::error::SyncError,
         duration: u64,
         storage_size: Option<i64>,
@@ -929,6 +943,8 @@ impl InMemoryTaskManagerRef {
         }
         let _ = self.progress_tx.send(TaskEvent::TaskCompleted {
             task_id: task_id.to_string(),
+            dock_id: dock_id.to_string(),
+            item_id: item_id.to_string(),
             status: "failed".to_string(),
             duration_secs: duration,
             files_added: None,
@@ -992,6 +1008,13 @@ impl InMemoryTaskManagerRef {
         item_id: String,
         cancel_token: CancellationToken,
     ) {
+        let dock_id = self
+            .running
+            .lock()
+            .await
+            .get(&task_id)
+            .map(|t| t.dock_id.clone())
+            .unwrap_or_default();
         self.set_running_status(&task_id, &item_id).await;
         tracing::info!(task_id = %task_id, item_id = %item_id, "task_manager: sync worker started");
 
@@ -1042,6 +1065,8 @@ impl InMemoryTaskManagerRef {
                 }
                 let _ = self.progress_tx.send(TaskEvent::TaskCompleted {
                     task_id: task_id.clone(),
+                    dock_id: dock_id.clone(),
+                    item_id: item_id.clone(),
                     status: "success".to_string(),
                     duration_secs: duration,
                     files_added: Some(sync_result.files_added as u64),
@@ -1056,13 +1081,13 @@ impl InMemoryTaskManagerRef {
             }
             Err(_) if is_cancelled => {
                 tracing::info!(task_id = %task_id, item_id = %item_id, duration_secs = duration, "task_manager: sync cancelled");
-                self.handle_cancelled_result(&task_id, &item_id, duration)
+                self.handle_cancelled_result(&task_id, &item_id, &dock_id, duration)
                     .await;
             }
             Err(e) => {
                 tracing::error!(task_id = %task_id, item_id = %item_id, duration_secs = duration, error = %e, "task_manager: sync failed");
                 let storage_size = self.calculate_failed_storage_size(&item_id).await;
-                self.handle_failed_result(&task_id, &item_id, e, duration, storage_size)
+                self.handle_failed_result(&task_id, &item_id, &dock_id, e, duration, storage_size)
                     .await;
             }
         }
@@ -1103,10 +1128,12 @@ impl InMemoryTaskManagerRef {
         let progress_tx = self.progress_tx.clone();
         let task_id_owned = task_id.to_string();
         let item_id_owned = item.id.clone();
+        let dock_id_owned = item.dock_id.clone();
         let progress: crate::git::ProgressCallback =
             std::sync::Arc::new(move |pe: crate::git::ProgressEvent| {
                 let _ = progress_tx.send(TaskEvent::CloneProgress {
                     task_id: task_id_owned.clone(),
+                    dock_id: dock_id_owned.clone(),
                     item_id: item_id_owned.clone(),
                     percent: pe.percent,
                     current: pe.current,
@@ -1377,12 +1404,15 @@ impl InMemoryTaskManagerRef {
         tracing::debug!(task_id = %task_id, item_id = %item_id, phase = "clone", "task_manager: entering clone phase");
         let _ = self.progress_tx.send(TaskEvent::PhaseChange {
             task_id: task_id.to_string(),
+            dock_id: item.dock_id.clone(),
+            item_id: item_id.to_string(),
             phase: "clone".to_string(),
             current: 0,
             total: 1,
         });
         let _ = self.progress_tx.send(TaskEvent::CloneProgress {
             task_id: task_id.to_string(),
+            dock_id: item.dock_id.clone(),
             item_id: item_id.to_string(),
             percent: 0,
             current: 0,
@@ -1404,12 +1434,15 @@ impl InMemoryTaskManagerRef {
 
         let _ = self.progress_tx.send(TaskEvent::PhaseChange {
             task_id: task_id.to_string(),
+            dock_id: item.dock_id.clone(),
+            item_id: item_id.to_string(),
             phase: "clone".to_string(),
             current: 1,
             total: 1,
         });
         let _ = self.progress_tx.send(TaskEvent::CloneProgress {
             task_id: task_id.to_string(),
+            dock_id: item.dock_id.clone(),
             item_id: item_id.to_string(),
             percent: 100,
             current: 1,
@@ -1427,9 +1460,13 @@ impl InMemoryTaskManagerRef {
         let excludes = item.exclude_patterns.clone();
         let progress_tx = self.progress_tx.clone();
         let task_id_clone = task_id.to_string();
+        let dock_id_clone = item.dock_id.clone();
+        let item_id_clone = item_id.to_string();
         let progress_cb: crate::sync::ProgressCallback = Box::new(move |current, total| {
             let _ = progress_tx.send(TaskEvent::PhaseChange {
                 task_id: task_id_clone.clone(),
+                dock_id: dock_id_clone.clone(),
+                item_id: item_id_clone.clone(),
                 phase: "compare".to_string(),
                 current,
                 total,
@@ -1447,6 +1484,8 @@ impl InMemoryTaskManagerRef {
         let total_changes = changes.len() as u64;
         let _ = self.progress_tx.send(TaskEvent::PhaseChange {
             task_id: task_id.to_string(),
+            dock_id: item.dock_id.clone(),
+            item_id: item_id.to_string(),
             phase: "compare".to_string(),
             current: total_changes,
             total: total_changes,
@@ -1480,9 +1519,13 @@ impl InMemoryTaskManagerRef {
         let mirror = item.mirror;
         let progress_tx2 = self.progress_tx.clone();
         let task_id_clone2 = task_id.to_string();
+        let dock_id_clone2 = item.dock_id.clone();
+        let item_id_clone2 = item_id.to_string();
         let apply_progress_cb: crate::sync::ProgressCallback = Box::new(move |current, total| {
             let _ = progress_tx2.send(TaskEvent::PhaseChange {
                 task_id: task_id_clone2.clone(),
+                dock_id: dock_id_clone2.clone(),
+                item_id: item_id_clone2.clone(),
                 phase: "apply".to_string(),
                 current,
                 total,
@@ -1499,6 +1542,8 @@ impl InMemoryTaskManagerRef {
 
         let _ = self.progress_tx.send(TaskEvent::PhaseChange {
             task_id: task_id.to_string(),
+            dock_id: item.dock_id.clone(),
+            item_id: item_id.to_string(),
             phase: "apply".to_string(),
             current: (result.files_added + result.files_modified + result.files_deleted) as u64,
             total: (result.files_added + result.files_modified + result.files_deleted) as u64,
@@ -1548,6 +1593,13 @@ impl InMemoryTaskManagerRef {
         item_id: String,
         cancel_token: CancellationToken,
     ) {
+        let dock_id = self
+            .running
+            .lock()
+            .await
+            .get(&task_id)
+            .map(|t| t.dock_id.clone())
+            .unwrap_or_default();
         self.set_running_status(&task_id, &item_id).await;
         tracing::info!(task_id = %task_id, item_id = %item_id, "task_manager: preview worker started");
         let started_at = self.get_started_at(&task_id).await;
@@ -1613,6 +1665,8 @@ impl InMemoryTaskManagerRef {
                 }
                 let _ = self.progress_tx.send(TaskEvent::TaskCompleted {
                     task_id: task_id.clone(),
+                    dock_id: dock_id.clone(),
+                    item_id: item_id.clone(),
                     status: "success".to_string(),
                     duration_secs: duration,
                     files_added: None,
@@ -1627,12 +1681,12 @@ impl InMemoryTaskManagerRef {
             }
             Err(_) if is_cancelled => {
                 tracing::info!(task_id = %task_id, item_id = %item_id, duration_secs = duration, "task_manager: preview cancelled");
-                self.handle_cancelled_result(&task_id, &item_id, duration)
+                self.handle_cancelled_result(&task_id, &item_id, &dock_id, duration)
                     .await;
             }
             Err(e) => {
                 tracing::error!(task_id = %task_id, item_id = %item_id, duration_secs = duration, error = %e, "task_manager: preview failed");
-                self.handle_failed_result(&task_id, &item_id, e, duration, None)
+                self.handle_failed_result(&task_id, &item_id, &dock_id, e, duration, None)
                     .await;
             }
         }
@@ -1704,6 +1758,8 @@ impl InMemoryTaskManagerRef {
         tracing::debug!(task_id = %task_id, item_id = %item_id, phase = "clone", "task_manager: entering clone phase");
         let _ = self.progress_tx.send(TaskEvent::PhaseChange {
             task_id: task_id.to_string(),
+            dock_id: item.dock_id.clone(),
+            item_id: item_id.to_string(),
             phase: "clone".to_string(),
             current: 0,
             total: 1,
@@ -1718,6 +1774,8 @@ impl InMemoryTaskManagerRef {
 
         let _ = self.progress_tx.send(TaskEvent::PhaseChange {
             task_id: task_id.to_string(),
+            dock_id: item.dock_id.clone(),
+            item_id: item_id.to_string(),
             phase: "clone".to_string(),
             current: 1,
             total: 1,
@@ -1743,6 +1801,8 @@ impl InMemoryTaskManagerRef {
         tracing::debug!(task_id = %task_id, item_id = %item_id, phase = "compare", "task_manager: entering compare phase");
         let _ = self.progress_tx.send(TaskEvent::PhaseChange {
             task_id: task_id.to_string(),
+            dock_id: item.dock_id.clone(),
+            item_id: item_id.to_string(),
             phase: "compare".to_string(),
             current: total_changes,
             total: total_changes,
@@ -1795,6 +1855,13 @@ impl InMemoryTaskManagerRef {
         F: Fn() -> Fut,
         Fut: std::future::Future<Output = Result<T, crate::error::SyncError>>,
     {
+        let (dock_id, item_id) = self
+            .running
+            .lock()
+            .await
+            .get(task_id)
+            .map(|t| (t.dock_id.clone(), t.item_id.clone()))
+            .unwrap_or_default();
         let mut backoff_retry_count: u32 = 0;
         loop {
             let _permit = tokio::select! {
@@ -1823,6 +1890,8 @@ impl InMemoryTaskManagerRef {
             }
             let _ = self.progress_tx.send(TaskEvent::PhaseChange {
                 task_id: task_id.to_string(),
+                dock_id: dock_id.clone(),
+                item_id: item_id.clone(),
                 phase: "executing".to_string(),
                 current: 0,
                 total: 1,
@@ -1853,6 +1922,8 @@ impl InMemoryTaskManagerRef {
                     }
                     let _ = self.progress_tx.send(TaskEvent::PhaseChange {
                         task_id: task_id.to_string(),
+                        dock_id: dock_id.clone(),
+                        item_id: item_id.clone(),
                         phase: "backoff".to_string(),
                         current: (backoff_retry_count + 1) as u64,
                         total: max_retries as u64,
@@ -1891,6 +1962,13 @@ impl InMemoryTaskManagerRef {
         item_id: String,
         cancel_token: CancellationToken,
     ) {
+        let dock_id = self
+            .running
+            .lock()
+            .await
+            .get(&task_id)
+            .map(|t| t.dock_id.clone())
+            .unwrap_or_default();
         self.set_running_status(&task_id, &item_id).await;
         tracing::info!(task_id = %task_id, item_id = %item_id, "task_manager: release preview worker started");
 
@@ -1959,6 +2037,8 @@ impl InMemoryTaskManagerRef {
                 }
                 let _ = self.progress_tx.send(TaskEvent::TaskCompleted {
                     task_id: task_id.clone(),
+                    dock_id: dock_id.clone(),
+                    item_id: item_id.clone(),
                     status: "success".to_string(),
                     duration_secs: duration,
                     files_added: None,
@@ -1973,12 +2053,12 @@ impl InMemoryTaskManagerRef {
             }
             Err(_) if is_cancelled => {
                 tracing::info!(task_id = %task_id, item_id = %item_id, duration_secs = duration, "task_manager: release preview cancelled");
-                self.handle_cancelled_result(&task_id, &item_id, duration)
+                self.handle_cancelled_result(&task_id, &item_id, &dock_id, duration)
                     .await;
             }
             Err(e) => {
                 tracing::error!(task_id = %task_id, item_id = %item_id, duration_secs = duration, error = %e, "task_manager: release preview failed");
-                self.handle_failed_result(&task_id, &item_id, e, duration, None)
+                self.handle_failed_result(&task_id, &item_id, &dock_id, e, duration, None)
                     .await;
             }
         }
@@ -2038,6 +2118,8 @@ impl InMemoryTaskManagerRef {
         tracing::debug!(task_id = %task_id, item_id = %item_id, phase = "compare", "task_manager: entering compare phase");
         let _ = self.progress_tx.send(TaskEvent::PhaseChange {
             task_id: task_id.to_string(),
+            dock_id: item.dock_id.clone(),
+            item_id: item_id.to_string(),
             phase: "compare".to_string(),
             current: 0,
             total: 1,
@@ -2075,6 +2157,8 @@ impl InMemoryTaskManagerRef {
 
         let _ = self.progress_tx.send(TaskEvent::PhaseChange {
             task_id: task_id.to_string(),
+            dock_id: item.dock_id.clone(),
+            item_id: item_id.to_string(),
             phase: "compare".to_string(),
             current: (release_preview.total_download_count + release_preview.total_delete_count)
                 as u64,
@@ -2094,6 +2178,13 @@ impl InMemoryTaskManagerRef {
         checksum_action: Option<ChecksumAction>,
         preview_id: Option<String>,
     ) {
+        let dock_id = self
+            .running
+            .lock()
+            .await
+            .get(&task_id)
+            .map(|t| t.dock_id.clone())
+            .unwrap_or_default();
         self.set_running_status(&task_id, &item_id).await;
         tracing::info!(task_id = %task_id, item_id = %item_id, "task_manager: release worker started");
 
@@ -2172,6 +2263,8 @@ impl InMemoryTaskManagerRef {
                 }
                 let _ = self.progress_tx.send(TaskEvent::TaskCompleted {
                     task_id: task_id.clone(),
+                    dock_id: dock_id.clone(),
+                    item_id: item_id.clone(),
                     status: "success".to_string(),
                     duration_secs: duration,
                     files_added: Some(sync_result.files_added as u64),
@@ -2190,12 +2283,12 @@ impl InMemoryTaskManagerRef {
             }
             Err(_) if is_cancelled => {
                 tracing::info!(task_id = %task_id, item_id = %item_id, duration_secs = duration, "task_manager: release cancelled");
-                self.handle_cancelled_result(&task_id, &item_id, duration)
+                self.handle_cancelled_result(&task_id, &item_id, &dock_id, duration)
                     .await;
             }
             Err(e) => {
                 tracing::error!(task_id = %task_id, item_id = %item_id, duration_secs = duration, error = %e, "task_manager: release failed");
-                self.handle_failed_result(&task_id, &item_id, e, duration, None)
+                self.handle_failed_result(&task_id, &item_id, &dock_id, e, duration, None)
                     .await;
             }
         }
@@ -2262,6 +2355,8 @@ impl InMemoryTaskManagerRef {
         tracing::debug!(task_id = %task_id, item_id = %item_id, phase = "download", "task_manager: entering download phase");
         let _ = self.progress_tx.send(TaskEvent::PhaseChange {
             task_id: task_id.to_string(),
+            dock_id: item.dock_id.clone(),
+            item_id: item_id.to_string(),
             phase: "download".to_string(),
             current: 0,
             total: 1,
@@ -2284,10 +2379,14 @@ impl InMemoryTaskManagerRef {
         let base_url = crate::platform::detection::extract_base_url(&repo.url);
         let progress_tx = self.progress_tx.clone();
         let task_id_clone = task_id.to_string();
+        let dock_id_clone = item.dock_id.clone();
+        let item_id_clone = item_id.to_string();
         let download_progress_cb: crate::sync::ProgressCallback =
             Box::new(move |current, total| {
                 let _ = progress_tx.send(TaskEvent::PhaseChange {
                     task_id: task_id_clone.clone(),
+                    dock_id: dock_id_clone.clone(),
+                    item_id: item_id_clone.clone(),
                     phase: "download".to_string(),
                     current,
                     total,
@@ -2313,6 +2412,8 @@ impl InMemoryTaskManagerRef {
 
         let _ = self.progress_tx.send(TaskEvent::PhaseChange {
             task_id: task_id.to_string(),
+            dock_id: item.dock_id.clone(),
+            item_id: item_id.to_string(),
             phase: "download".to_string(),
             current: (result.sync_result.files_added
                 + result.sync_result.files_modified

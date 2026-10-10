@@ -61,6 +61,8 @@ fn test_task_error_dock_migration_to_db_error() {
 fn test_task_event_phase_change_serialization() {
     let event = TaskEvent::PhaseChange {
         task_id: "t1".into(),
+        dock_id: "dock-1".to_string(),
+        item_id: "item-1".to_string(),
         phase: "scanning".into(),
         current: 5,
         total: 10,
@@ -77,6 +79,8 @@ fn test_task_event_phase_change_serialization() {
 fn test_task_event_task_completed_serialization() {
     let event = TaskEvent::TaskCompleted {
         task_id: "t2".into(),
+        dock_id: "dock-1".to_string(),
+        item_id: "item-1".to_string(),
         status: "completed".into(),
         duration_secs: 42,
         files_added: Some(10),
@@ -170,6 +174,8 @@ fn test_task_completed_has_checksum_mismatches_field() {
     };
     let event = TaskEvent::TaskCompleted {
         task_id: "t3".into(),
+        dock_id: "dock-1".to_string(),
+        item_id: "item-1".to_string(),
         status: "success".into(),
         duration_secs: 5,
         files_added: Some(1),
@@ -190,6 +196,8 @@ fn test_task_completed_has_checksum_mismatches_field() {
 fn test_task_completed_checksum_mismatches_none_serializes_null() {
     let event = TaskEvent::TaskCompleted {
         task_id: "t4".into(),
+        dock_id: "dock-1".to_string(),
+        item_id: "item-1".to_string(),
         status: "success".into(),
         duration_secs: 0,
         files_added: None,
