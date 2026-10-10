@@ -541,7 +541,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         const next = new Map(prev);
         next.set(data.item_id, {
           type: data.phase === 'clone' ? 'clone_progress' : 'phase_change',
-          task_id: '',
+          task_id: undefined,
           phase: data.phase,
           current: data.current,
           total: data.total,

@@ -747,10 +747,6 @@ pub async fn sync_releases(
         }
     }
 
-    if let Some(cb) = progress {
-        cb(total_assets, total_assets);
-    }
-
     if dest_dir.exists() {
         clean_old_releases(
             dest_dir,
@@ -761,6 +757,10 @@ pub async fn sync_releases(
             &mismatch_paths,
         )
         .await;
+    }
+
+    if let Some(cb) = progress {
+        cb(total_assets, total_assets);
     }
 
     if filter.checksum_protection {

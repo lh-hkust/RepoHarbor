@@ -239,28 +239,30 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
             const item = syncableItems[idx];
             updateSyncItemState(item.id, 'syncing');
             ops.eventSourceRefs.current.get(item.id)?.();
-            ops.setActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, result.task_id); return m; });
+            ops.updateActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, result.task_id); return m; });
             registerActiveTask(item.id, result.task_id);
 
             const es = api.subscribeTaskEvents(result.task_id, (event) => {
-              if (event.type === 'phase_change') {
+              if (event.type === 'phase_change' || event.type === 'clone_progress') {
                 ops.updateTaskProgress(item.id, event);
               } else if (event.type === 'task_completed') {
                 ops.eventSourceRefs.current.get(item.id)?.();
                 ops.eventSourceRefs.current.delete(item.id);
-                ops.setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; });
+                ops.updateActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; });
                 unregisterActiveTask(item.id);
                 ops.removeTaskProgress(item.id);
 
                 if (event.preview_id) {
                   api.execute(event.preview_id).then(execResult => {
-                    ops.setActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, execResult.task_id); return m; });
+                    ops.updateActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, execResult.task_id); return m; });
                     registerActiveTask(item.id, execResult.task_id);
                     const execEs = api.subscribeTaskEvents(execResult.task_id, (execEvent) => {
-                      if (execEvent.type === 'task_completed') {
+                      if (execEvent.type === 'phase_change' || execEvent.type === 'clone_progress') {
+                        ops.updateTaskProgress(item.id, execEvent);
+                      } else if (execEvent.type === 'task_completed') {
                         ops.eventSourceRefs.current.get(item.id)?.();
                         ops.eventSourceRefs.current.delete(item.id);
-                        ops.setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; });
+                        ops.updateActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; });
                         unregisterActiveTask(item.id);
                         refreshRepositories();
                         if (selectedRepo) refreshSyncItems(selectedRepo);
@@ -328,7 +330,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
             api.cancelTask(taskId).then(() => {
               ops.eventSourceRefs.current.get(itemId)?.();
               ops.eventSourceRefs.current.delete(itemId);
-              ops.setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+              ops.updateActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
               unregisterActiveTask(itemId);
               ops.removeTaskProgress(itemId);
               updateSyncItemState(itemId, 'idle');
@@ -701,19 +703,17 @@ selectedRepoIds={[]}
                     syncItems={syncItems}
                     selectedSyncItem={selectedSyncItem}
                     taskProgress={ops.taskProgress}
-                    activeTaskIds={ops.activeTaskIds}
                     onSync={ops.handleSync}
                     onCancel={ops.handleCancel}
                     onEdit={ops.handleEditSyncItem}
                     onDelete={ops.handleDeleteSyncItemClick}
-                    onMove={ops.handleMoveItem}
                     onSelect={handleSelectSyncItem}
                     onToast={onToast}
                     showMoveMenu={ops.showMoveMenu}
                     targetDockId={ops.targetDockId}
-                    setTargetDockId={ops.setTargetDockId}
+                    setTargetDockId={ops.updateTargetDockId}
                     moveMode={ops.moveMode}
-                    setMoveMode={ops.setMoveMode}
+                    setMoveMode={ops.updateMoveMode}
                     onToggleMoveMenu={ops.handleToggleMoveMenu}
                     onMoveItem={ops.handleMoveItem}
                     moveMenuRef={ops.moveMenuRef}
@@ -827,7 +827,7 @@ selectedRepoIds={[]}
           editItem={editItem}
           repositories={repositories}
           onRepoChange={(repoId) => setSelectedRepo(repoId)}
-          onClose={() => ops.setEditSyncItem(null)}
+          onClose={() => ops.clearEditSyncItem()}
           onToast={onToast}
           onCreated={async () => {
             if (selectedRepo) await refreshSyncItems(selectedRepo);
@@ -840,7 +840,7 @@ selectedRepoIds={[]}
           type="item"
           id={ops.deleteItemId}
           onConfirm={ops.handleDeleteSyncItem}
-          onClose={() => ops.setDeleteItemId(null)}
+          onClose={() => ops.clearDeleteItem()}
         />
       )}
       {deleteRepo && (
@@ -855,7 +855,7 @@ selectedRepoIds={[]}
         />
       )}
       {ops.checksumMismatches && (
-        <Dialog open={!!ops.checksumMismatches} onClose={() => { ops.setChecksumMismatches(null); ops.setPendingMismatchItemId(null); }} maxWidth="sm" fullWidth>
+        <Dialog open={!!ops.checksumMismatches} onClose={() => { ops.clearChecksumMismatches(); ops.clearPendingMismatchItemId(); }} maxWidth="sm" fullWidth>
           <DialogTitle>{t('checksumMismatch')}</DialogTitle>
           <DialogContent>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{t('checksumMismatchWarning')}</Typography>
@@ -891,7 +891,7 @@ selectedRepoIds={[]}
               </Button>
             </Box>
             <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
-              <Button onClick={() => { ops.setChecksumMismatches(null); ops.setPendingMismatchItemId(null); }}>{t('cancel')}</Button>
+              <Button onClick={() => { ops.clearChecksumMismatches(); ops.clearPendingMismatchItemId(); }}>{t('cancel')}</Button>
             </Box>
           </DialogContent>
         </Dialog>

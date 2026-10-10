@@ -10,7 +10,7 @@ pub async fn run_event_bridge(
     settings: Arc<RwLock<Settings>>,
 ) {
     let mut rx = task_manager.subscribe();
-    let mut dock_counters: HashMap<String, (usize, usize)> = HashMap::new();
+    let mut dock_counters: HashMap<String, (usize, usize, usize)> = HashMap::new();
     loop {
         let task_event = match rx.recv().await {
             Ok(event) => event,
@@ -58,9 +58,16 @@ pub async fn run_event_bridge(
                         .broadcast_sync_progress(&dock_id, &item_id, phase, *current, *total);
                 }
 
-                if phase == "clone" && *current == 0 && notif_sync_events != Some(false) {
-                    dock_counters.insert(dock_id.clone(), (0, 0));
-                    event_broadcaster.broadcast_sync_started(&dock_id, &item_id, &item_id);
+                if phase == "clone" && *current == 0 {
+                    let entry = dock_counters.entry(dock_id.clone()).or_insert((0, 0, 0));
+                    if entry.0 == entry.1 + entry.2 {
+                        *entry = (1, 0, 0);
+                    } else {
+                        entry.0 += 1;
+                    }
+                    if notif_sync_events != Some(false) {
+                        event_broadcaster.broadcast_sync_started(&dock_id, &item_id, &item_id);
+                    }
                 }
             }
             TaskEvent::CloneProgress {
@@ -99,23 +106,43 @@ pub async fn run_event_bridge(
                     .map(|s| s.item_id.clone())
                     .unwrap_or_default();
 
-                let entry = dock_counters.entry(dock_id.clone()).or_insert((0, 0));
+                let (started, succeeded, failed) = {
+                    let entry = dock_counters.entry(dock_id.clone()).or_insert((0, 0, 0));
+                    match status.as_str() {
+                        "success" => {
+                            entry.1 += 1;
+                        }
+                        "failed" => {
+                            entry.2 += 1;
+                        }
+                        "cancelled" | "interrupted" => {
+                            entry.2 += 1;
+                        }
+                        _ => {}
+                    }
+                    *entry
+                };
+
+                let all_done = started > 0 && succeeded + failed == started;
+
                 match status.as_str() {
                     "success" => {
-                        entry.0 += 1;
-                        if entry.1 > 0 && notif_sync_events != Some(false) {
-                            event_broadcaster.broadcast_sync_partial(&dock_id, entry.0, entry.1);
-                        } else if notif_sync_events != Some(false) {
-                            event_broadcaster.broadcast_sync_completed(
-                                &dock_id,
-                                &item_id,
-                                &item_id,
-                                *duration_secs as f64,
-                            );
+                        if all_done && notif_sync_events != Some(false) {
+                            if failed == 0 {
+                                event_broadcaster.broadcast_sync_completed(
+                                    &dock_id,
+                                    &item_id,
+                                    &item_id,
+                                    *duration_secs as f64,
+                                );
+                            } else if succeeded > 0 {
+                                event_broadcaster
+                                    .broadcast_sync_partial(&dock_id, succeeded, failed);
+                            }
+                            dock_counters.remove(&dock_id);
                         }
                     }
                     "failed" => {
-                        entry.1 += 1;
                         let cat = category.as_deref().unwrap_or("unknown");
                         let err_msg = error.as_deref().unwrap_or("");
                         match cat {
@@ -130,21 +157,30 @@ pub async fn run_event_bridge(
                                 }
                             }
                             _ => {
-                                if entry.0 > 0 && notif_sync_events != Some(false) {
-                                    event_broadcaster
-                                        .broadcast_sync_partial(&dock_id, entry.0, entry.1);
-                                } else if notif_sync_events != Some(false) {
-                                    event_broadcaster.broadcast_sync_failed(
-                                        &dock_id, &item_id, &item_id, err_msg,
-                                    );
+                                if all_done && notif_sync_events != Some(false) {
+                                    if succeeded > 0 {
+                                        event_broadcaster
+                                            .broadcast_sync_partial(&dock_id, succeeded, failed);
+                                    } else {
+                                        event_broadcaster.broadcast_sync_failed(
+                                            &dock_id, &item_id, &item_id, err_msg,
+                                        );
+                                    }
+                                    dock_counters.remove(&dock_id);
                                 }
                             }
                         }
                     }
                     "cancelled" | "interrupted" => {
-                        if notif_sync_events != Some(false) {
-                            event_broadcaster
-                                .broadcast_sync_failed(&dock_id, &item_id, &item_id, status);
+                        if all_done && notif_sync_events != Some(false) {
+                            if succeeded > 0 {
+                                event_broadcaster
+                                    .broadcast_sync_partial(&dock_id, succeeded, failed);
+                            } else {
+                                event_broadcaster
+                                    .broadcast_sync_failed(&dock_id, &item_id, &item_id, status);
+                            }
+                            dock_counters.remove(&dock_id);
                         }
                     }
                     _ => {}
@@ -165,6 +201,7 @@ mod tests {
 
     struct MockTaskManager {
         sender: Arc<Mutex<Option<tokio::sync::broadcast::Sender<TaskEvent>>>>,
+        task_info: Arc<Mutex<Option<RunningTaskInfo>>>,
     }
 
     impl MockTaskManager {
@@ -179,6 +216,7 @@ mod tests {
             (
                 Self {
                     sender: shared.clone(),
+                    task_info: Arc::new(Mutex::new(None)),
                 },
                 shared,
             )
@@ -230,7 +268,8 @@ mod tests {
             guard.as_ref().unwrap().subscribe()
         }
         async fn get_task_status(&self, _task_id: &str) -> Option<RunningTaskInfo> {
-            None
+            let guard = self.task_info.lock().unwrap();
+            guard.clone()
         }
         fn available_permits(&self) -> usize {
             0
@@ -315,6 +354,129 @@ mod tests {
             "event_bridge should continue running after lagged events"
         );
 
+        {
+            let mut guard = sender_shared.lock().unwrap();
+            *guard = None;
+        }
+
+        tokio::time::sleep(tokio::time::Duration::from_millis(200)).await;
+        assert!(bridge_handle.is_finished());
+        let _ = bridge_handle.await;
+    }
+
+    #[tokio::test]
+    async fn test_event_bridge_event_routing() {
+        let (mock, sender_shared) = MockTaskManager::new(16);
+        let broadcaster = EventBroadcaster::new(16);
+        let mut rx = broadcaster.subscribe();
+        let settings = Arc::new(RwLock::new(Settings::default()));
+
+        // Set up mock task info so get_task_status returns known dock_id/item_id
+        {
+            let task_info = RunningTaskInfo {
+                task_id: "task-1".to_string(),
+                item_id: "item-1".to_string(),
+                dock_id: "dock-1".to_string(),
+                source: "manual".to_string(),
+                phase: Some("clone".to_string()),
+                current: 0,
+                total: 1,
+                started_at: chrono::Utc::now(),
+            };
+            let mut guard = mock.task_info.lock().unwrap();
+            *guard = Some(task_info);
+        }
+
+        let task_manager: Arc<dyn TaskManager> = Arc::new(mock);
+
+        let bridge_handle = tokio::spawn(async move {
+            run_event_bridge(task_manager, broadcaster, settings).await;
+        });
+
+        tokio::time::sleep(tokio::time::Duration::from_millis(50)).await;
+
+        // 1. Send PhaseChange (clone, current=0) → broadcasts sync_progress then sync_started
+        {
+            let guard = sender_shared.lock().unwrap();
+            if let Some(ref sender) = *guard {
+                let _ = sender.send(TaskEvent::PhaseChange {
+                    task_id: "task-1".to_string(),
+                    phase: "clone".to_string(),
+                    current: 0,
+                    total: 1,
+                });
+            }
+        }
+
+        // First event: sync_progress (from general PhaseChange handler)
+        let event = tokio::time::timeout(tokio::time::Duration::from_secs(2), rx.recv())
+            .await
+            .expect("timed out waiting for sync_progress")
+            .expect("broadcast channel closed");
+        assert_eq!(event.event_type, "sync_progress");
+        assert_eq!(event.data["dock_id"], "dock-1");
+        assert_eq!(event.data["phase"], "clone");
+
+        // Second event: sync_started (from clone-specific handler)
+        let event = tokio::time::timeout(tokio::time::Duration::from_secs(2), rx.recv())
+            .await
+            .expect("timed out waiting for sync_started")
+            .expect("broadcast channel closed");
+        assert_eq!(event.event_type, "sync_started");
+        assert_eq!(event.data["dock_id"], "dock-1");
+        assert_eq!(event.data["item_id"], "item-1");
+
+        // 2. Send CloneProgress → broadcasts sync_progress
+        {
+            let guard = sender_shared.lock().unwrap();
+            if let Some(ref sender) = *guard {
+                let _ = sender.send(TaskEvent::CloneProgress {
+                    task_id: "task-1".to_string(),
+                    item_id: "item-1".to_string(),
+                    percent: 50,
+                    current: 1,
+                    total: 2,
+                });
+            }
+        }
+
+        let event = tokio::time::timeout(tokio::time::Duration::from_secs(2), rx.recv())
+            .await
+            .expect("timed out waiting for sync_progress from CloneProgress")
+            .expect("broadcast channel closed");
+        assert_eq!(event.event_type, "sync_progress");
+        assert_eq!(event.data["dock_id"], "dock-1");
+        assert_eq!(event.data["phase"], "clone");
+
+        // 3. Send TaskCompleted (success) → broadcasts sync_completed
+        {
+            let guard = sender_shared.lock().unwrap();
+            if let Some(ref sender) = *guard {
+                let _ = sender.send(TaskEvent::TaskCompleted {
+                    task_id: "task-1".to_string(),
+                    status: "success".to_string(),
+                    duration_secs: 42,
+                    files_added: Some(10),
+                    files_modified: Some(5),
+                    files_deleted: Some(2),
+                    error: None,
+                    category: None,
+                    preview_id: None,
+                    preview: None,
+                    checksum_mismatches: None,
+                });
+            }
+        }
+
+        let event = tokio::time::timeout(tokio::time::Duration::from_secs(2), rx.recv())
+            .await
+            .expect("timed out waiting for sync_completed")
+            .expect("broadcast channel closed");
+        assert_eq!(event.event_type, "sync_completed");
+        assert_eq!(event.data["dock_id"], "dock-1");
+        assert_eq!(event.data["item_id"], "item-1");
+
+        // Clean up
         {
             let mut guard = sender_shared.lock().unwrap();
             *guard = None;

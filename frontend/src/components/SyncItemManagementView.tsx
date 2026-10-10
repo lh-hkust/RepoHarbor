@@ -477,8 +477,8 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
                     onCancel={ops.handleCancel}
                     onEdit={ops.handleEditSyncItem}
                     onToggleMoveMenu={ops.handleToggleMoveMenu}
-                    onSetTargetDockId={ops.setTargetDockId}
-                    onSetMoveMode={ops.setMoveMode}
+                    onSetTargetDockId={ops.updateTargetDockId}
+                    onSetMoveMode={ops.updateMoveMode}
                     onMoveItem={ops.handleMoveItem}
                     onDelete={ops.handleDeleteSyncItemClick}
                   />
@@ -515,7 +515,7 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
           editItem={ops.editSyncItem}
           repositories={repositories}
           onRepoChange={(repoId) => setSelectedRepo(repoId)}
-          onClose={() => ops.setEditSyncItem(null)}
+          onClose={() => ops.clearEditSyncItem()}
           onToast={onToast}
           onCreated={async () => {
             await refreshAllSyncItems();
@@ -529,12 +529,12 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
           type="item"
           id={ops.deleteItemId}
           onConfirm={ops.handleDeleteSyncItem}
-          onClose={() => ops.setDeleteItemId(null)}
+          onClose={() => ops.clearDeleteItem()}
         />
       )}
 
       {ops.checksumMismatches && (
-        <Dialog open={!!ops.checksumMismatches} onClose={() => { ops.setChecksumMismatches(null); ops.setPendingMismatchItemId(null); }} maxWidth="sm" fullWidth>
+        <Dialog open={!!ops.checksumMismatches} onClose={() => { ops.clearChecksumMismatches(); ops.clearPendingMismatchItemId(); }} maxWidth="sm" fullWidth>
           <DialogTitle>{t('checksumMismatch')}</DialogTitle>
           <DialogContent>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{t('checksumMismatchWarning')}</Typography>
@@ -570,7 +570,7 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
               </Button>
             </Box>
             <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
-              <Button onClick={() => { ops.setChecksumMismatches(null); ops.setPendingMismatchItemId(null); }}>{t('cancel')}</Button>
+              <Button onClick={() => { ops.clearChecksumMismatches(); ops.clearPendingMismatchItemId(); }}>{t('cancel')}</Button>
             </Box>
           </DialogContent>
         </Dialog>

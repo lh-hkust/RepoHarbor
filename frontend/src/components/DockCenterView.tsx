@@ -791,8 +791,8 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
                   onCancel={ops.handleCancel}
                   onEdit={ops.handleEditSyncItem}
                   onToggleMoveMenu={ops.handleToggleMoveMenu}
-                  onSetTargetDockId={ops.setTargetDockId}
-                  onSetMoveMode={ops.setMoveMode}
+                  onSetTargetDockId={ops.updateTargetDockId}
+                  onSetMoveMode={ops.updateMoveMode}
                   onMoveItem={handleMoveItem}
                   onDelete={ops.handleDeleteSyncItemClick}
                   onToggleExpand={() => setExpandedSyncItemId(prev => prev === item.id ? null : item.id)}
@@ -865,7 +865,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
           docks={docks}
           editItem={editItem}
           repositories={repositories}
-          onClose={() => ops.setEditSyncItem(null)}
+          onClose={() => ops.clearEditSyncItem()}
           onToast={onToast}
           onCreated={async () => {
             await refreshDockSyncItems();
@@ -878,7 +878,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
           type="item"
           id={ops.deleteItemId}
           onConfirm={ops.handleDeleteSyncItem}
-          onClose={() => ops.setDeleteItemId(null)}
+          onClose={() => ops.clearDeleteItem()}
         />
       )}
       {showBatchAddRepos && (

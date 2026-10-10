@@ -475,12 +475,40 @@ export function useSyncItemOperations({
     setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
   }, [setTaskProgress]);
 
+  const updateActiveTaskIds = useCallback((updater: (prev: Map<string, string>) => Map<string, string>) => {
+    setActiveTaskIds(updater);
+  }, [setActiveTaskIds]);
+
+  const clearEditSyncItem = useCallback(() => {
+    setEditSyncItem(null);
+  }, []);
+
+  const clearDeleteItem = useCallback(() => {
+    setDeleteItemId(null);
+  }, []);
+
+  const updateTargetDockId = useCallback((v: string) => {
+    setTargetDockId(v);
+  }, []);
+
+  const updateMoveMode = useCallback((v: 'item-only' | 'with-files') => {
+    setMoveMode(v);
+  }, []);
+
+  const clearChecksumMismatches = useCallback(() => {
+    setChecksumMismatches(null);
+  }, []);
+
+  const clearPendingMismatchItemId = useCallback(() => {
+    setPendingMismatchItemId(null);
+  }, []);
+
   return {
     taskProgress,
     updateTaskProgress,
     removeTaskProgress,
     activeTaskIds,
-    setActiveTaskIds,
+    updateActiveTaskIds,
     eventSourceRefs,
     startRestPolling,
     syncPhases,
@@ -507,13 +535,12 @@ export function useSyncItemOperations({
     handleDeleteSyncItemClick,
     handleToggleMoveMenu,
     handleCopyUrl,
-    setEditSyncItem,
-    setDeleteItemId,
-    setShowMoveMenu,
-    setTargetDockId,
-    setMoveMode,
-    setChecksumMismatches,
-    setPendingMismatchItemId,
+    clearEditSyncItem,
+    clearDeleteItem,
+    updateTargetDockId,
+    updateMoveMode,
+    clearChecksumMismatches,
+    clearPendingMismatchItemId,
     cleanupAllEventSources,
   };
 }

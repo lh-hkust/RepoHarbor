@@ -16,12 +16,10 @@ interface SyncItemListViewProps {
   syncItems: SyncItem[];
   selectedSyncItem: string | null;
   taskProgress: Map<string, TaskEvent>;
-  activeTaskIds: Map<string, string>;
   onSync: (item: SyncItem) => void;
   onCancel: (itemId: string) => void;
   onEdit: (item: SyncItem) => void;
   onDelete: (itemId: string) => void;
-  onMove: (itemId: string) => void;
   onSelect: (id: string) => void;
   onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void;
   showMoveMenu: string | null;

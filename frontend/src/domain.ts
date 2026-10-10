@@ -232,7 +232,7 @@ export interface TaskPreview {
 
 export interface TaskEvent {
   type: 'phase_change' | 'task_completed' | 'clone_progress';
-  task_id: string;
+  task_id?: string;
   phase?: TaskPhase | 'backoff';
   current?: number;
   total?: number;
