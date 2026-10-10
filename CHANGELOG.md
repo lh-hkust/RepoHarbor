@@ -7,6 +7,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-10-10
+
+### Added
+
+- `RepoLabel` component with platform-aware icons (GitHub, GitLab, Bitbucket, generic) via shared `detectPlatform` utility
+- `StatusDot` shared component for consistent status indication across views
+- `NotificationList` component with date grouping, type filtering, and pagination ("load more" support)
+- `urlValidation.ts` utility with `validateGitUrl`, `detectPlatform`, `isKnownPlatformHost` for consistent URL validation
+- `dockIcon.ts` utility for dock icon text extraction and disambiguation
+- Clear all notifications dialog with read/unread protection and warning
+- 15 HTML mockup files for M1-M6 UI design reference (batch progress, sync stepper, dock icon, drag conflict, repo label, sidebar grouping, theme save, wizard completion, tray menu, installer language, configured status, notification grouping, notification pagination, clear all dialog, max concurrent syncs)
+- `max_concurrent_release_syncs` configuration in ConfigSettings with API support
+- Installer language selection support in Inno Setup script
+- Comet change artifacts (brief, verification, spec, children) for v0.10.0 milestone
+- i18n keys: `notificationSourceSystem`, `notificationUnreadLabel`, `notificationClearUnreadWarning`
+
+### Changed
+
+- `App.tsx` now populates `conflictFiles` from `conflictItems.source_path` for anomaly detail
+- `SettingsView.tsx` flushes debounce timer on unmount; improved placeholder text for configured API keys and webhook URLs
+- `NotificationContext.tsx` uses i18n for 'System' source label instead of hardcoded string
+- `NotificationList.tsx` uses theme palette colors, dedicated unread label, and clear-unread warning
+- `AnomalyDetailPanel.tsx` uses shared `formatRelativeTime` utility instead of local implementation
+- `BatchAddReposModal.tsx` uses `validateGitUrl` with specific error messages instead of `isValidGitUrl`
+- `DockIcon.tsx` refactored to shared component with contrast-aware text color
+- `StatusDot.tsx` re-exports from `shared/StatusDot.tsx` to eliminate duplication
+- `RepoLabel.tsx` imports `detectPlatform` from `urlValidation.ts` instead of local implementation
+- `TaskHistoryView.tsx` removed unreachable `verify` case
+- `tray.rs` adds `TrayCommand::UpdateAutostart(bool)` variant for menu state sync
+- `main.rs` sends `TrayCommand::UpdateAutostart` after toggling autostart from tray
+- i18n updated: improved placeholder text for configured keys, added notification keys, removed dead keys (`notificationLoadingMore`, `notificationClearReadOnly`, `notificationKeepUnreadClearRead`)
+- `SortableDockList.tsx` removed (consolidated into `DockListView`)
+- All 15 mockup HTML files aligned with D22 palette strategy (`#5e6ad2` primary, `#4cb782` success, `#e5484d` error, `#f5a623` warning)
+- Version bumped to 0.10.0
+
+### Fixed
+
+- 16 audit defects from v0.10.0 delivery review: tray autostart checkbox sync (D6), conflict files population (M2-P1-3), hardcoded notification source (D4), dead i18n keys, unreachable verify case (D8), debounce flush on unmount (D7), notification theme colors (D5), StatusDot duplication (D2), RepoLabel platform detection (D3), BatchAddReposModal URL validation (D10), notification clear unread warning (D11), notification unread label (D12), i18n placeholder improvements (M1-P1-7, M6-P1-1, M6-P1-2, M6-P1-3)
+- Mockup color compliance with D22 palette: 6 CRITICAL (`#1976d2` → `#5e6ad2`), 4 HIGH (semantic color unification), 8 MEDIUM (subtle backgrounds, GitHub brand color, Back button removal), 3 LOW (progress bar height, border-radius)
+
 ## [0.9.0] - 2026-10-09
 
 ### Added
