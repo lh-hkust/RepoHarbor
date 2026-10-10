@@ -1,6 +1,7 @@
 import { Box, Typography, Chip, Button, Paper, CircularProgress } from '@mui/material';
 import { EmptyState, StatusDot } from './shared';
 import { useConfig } from '../context/ConfigContext';
+import { formatRelativeTime } from '../utils/relativeTime';
 
 export interface Anomaly {
   item_id: string;
@@ -16,22 +17,6 @@ interface AnomalyDetailPanelProps {
   anomalies: Anomaly[];
   loading?: boolean;
   onRetry?: (item_id: string) => void;
-}
-
-function formatRelativeTime(iso: string): string {
-  const now = Date.now();
-  const then = new Date(iso).getTime();
-  const diffMs = now - then;
-  const diffSecs = Math.floor(diffMs / 1000);
-  const diffMins = Math.floor(diffSecs / 60);
-  const diffHours = Math.floor(diffMins / 60);
-  const diffDays = Math.floor(diffHours / 24);
-
-  if (diffSecs < 60) return 'just now';
-  if (diffMins < 60) return `${diffMins}m ago`;
-  if (diffHours < 24) return `${diffHours}h ago`;
-  if (diffDays < 30) return `${diffDays}d ago`;
-  return new Date(iso).toLocaleDateString();
 }
 
 function getChipColor(category: string): 'error' | 'warning' | 'default' {
@@ -102,14 +87,14 @@ export function AnomalyDetailPanel({ anomalies, loading, onRetry }: AnomalyDetai
 
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
             <Typography variant="caption" color="text.secondary">
-              {t('failedAt')} {formatRelativeTime(anomaly.failed_at)}
+              {t('failedAt')} {formatRelativeTime(anomaly.failed_at, t)}
             </Typography>
             <Typography variant="caption" color="text.secondary">
               {t('retriesLabel')} {anomaly.retry_count}
             </Typography>
             {anomaly.last_retry_at && (
               <Typography variant="caption" color="text.secondary">
-                {t('lastRetryLabel')} {formatRelativeTime(anomaly.last_retry_at)}
+                {t('lastRetryLabel')} {formatRelativeTime(anomaly.last_retry_at, t)}
               </Typography>
             )}
             {onRetry && (

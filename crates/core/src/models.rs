@@ -351,6 +351,7 @@ pub struct Settings {
     #[serde(default = "default_cache_cleanup_interval")]
     pub cache_cleanup_interval: u32,
     pub last_cache_cleanup: Option<String>,
+    pub open_browser_on_tray_fail: Option<bool>,
 }
 
 fn default_log_retention_days() -> u32 {
@@ -534,6 +535,10 @@ impl Settings {
             cache_dir_path: parse("cache_dir_path")?,
             cache_cleanup_interval: parse_u32("cache_cleanup_interval", 0)?,
             last_cache_cleanup: parse("last_cache_cleanup")?,
+            open_browser_on_tray_fail: map
+                .get("open_browser_on_tray_fail")
+                .map(|v| is_truthy_str(v))
+                .or(Some(true)),
         })
     }
 }
@@ -586,6 +591,7 @@ impl Default for Settings {
             cache_dir_path: None,
             cache_cleanup_interval: 0,
             last_cache_cleanup: None,
+            open_browser_on_tray_fail: Some(true),
         }
     }
 }

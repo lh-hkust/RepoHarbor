@@ -20,6 +20,9 @@ import {
   InputLabel,
   MenuItem,
   Select,
+  Step,
+  StepLabel,
+  Stepper,
   Table,
   TableBody,
   TableCell,
@@ -137,6 +140,8 @@ export function AddSyncItemModal({
   const [destFolderGroup, setDestFolderGroup] = useState('');
   const [destNameError, setDestNameError] = useState('');
   const [createdItemId, setCreatedItemId] = useState<string | null>(null);
+  const [activeStep, setActiveStep] = useState(0);
+  const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
 
   const platformList = platforms.split(',').map(s => s.trim()).filter(Boolean);
 
@@ -231,12 +236,14 @@ export function AddSyncItemModal({
       setTypeChangeDialog({ newType, oldType: itemType });
     } else {
       setItemType(newType);
+      setActiveStep(0);
     }
   };
 
   const confirmTypeChange = () => {
     if (!typeChangeDialog) return;
     setItemType(typeChangeDialog.newType);
+    setActiveStep(0);
     setSourceExcludePatterns([]);
     setMirror(false);
     setKeepVersions(3);
@@ -529,14 +536,44 @@ export function AddSyncItemModal({
     }
   };
 
+  const steps = itemType === 'release'
+    ? [t('stepBasicInfo'), t('stepFilterConfig'), t('stepAdvancedSettings'), t('stepDestination')]
+    : [t('stepBasicInfo'), t('stepFilterConfig'), t('stepAdvancedSettings')];
+
+  const isStepValid = (step: number): boolean => {
+    if (step === 0) return !!selectedRepoId && !!dockId;
+    if (step === 2 && syncFrequencyMode === CUSTOM_FREQUENCY_VALUE) {
+      return !customCronError && !!customCron.trim();
+    }
+    return true;
+  };
+
+  const handleNext = () => {
+    if (!isStepValid(activeStep)) return;
+    setActiveStep(prev => Math.min(prev + 1, steps.length - 1));
+  };
+
+  const handleBack = () => {
+    setActiveStep(prev => Math.max(prev - 1, 0));
+  };
+
   const repoOptions = repositories || [];
   const selectedRepoObj = repoOptions.find(r => r.id === selectedRepoId) || null;
 
   return (
     <>
-      <Dialog open={true} onClose={onClose} maxWidth="md" fullWidth>
+      <Dialog open={true} onClose={() => setCancelConfirmOpen(true)} maxWidth="md" fullWidth>
         <DialogTitle>{isEdit ? t('editSyncItemTitle') : t('addSyncItemTitle')}</DialogTitle>
         <DialogContent>
+          <Stepper activeStep={activeStep} sx={{ mb: 3 }}>
+            {steps.map(label => (
+              <Step key={label}>
+                <StepLabel>{label}</StepLabel>
+              </Step>
+            ))}
+          </Stepper>
+          {activeStep === 0 && (
+          <>
           <Box sx={{ mb: 2 }}>
             <FormField label={t('repository')}>
               <Autocomplete
@@ -618,7 +655,10 @@ export function AddSyncItemModal({
               </FormField>
             </Box>
           )}
-
+          </>
+          )}
+          {activeStep === 1 && (
+          <>
           {itemType === 'source' && (
             <Box sx={{ mb: 2 }}>
               <FormField label={t('excludePatterns')} helpText={t('sourceExcludePatternsHint')}>
@@ -772,7 +812,10 @@ export function AddSyncItemModal({
               </Box>
             </>
           )}
-
+          </>
+          )}
+          {activeStep === 2 && (
+          <>
           <Box sx={{ mb: 2 }}>
             <FormField label={t('proxyField')} helpText={t('proxyFieldHint')}>
               <TextField
@@ -852,7 +895,9 @@ export function AddSyncItemModal({
               </FormControl>
             </FormField>
           </Box>
-
+          </>
+          )}
+          {((activeStep === 2 && itemType === 'source') || (activeStep === 3 && itemType === 'release')) && (
           <Box sx={{ mt: 2 }}>
             <Box
               sx={{ display: 'flex', alignItems: 'center', cursor: 'pointer', userSelect: 'none' }}
@@ -1072,10 +1117,18 @@ export function AddSyncItemModal({
               </Box>
             </Collapse>
           </Box>
+          )}
         </DialogContent>
         <DialogActions>
-          <Button onClick={onClose}>{t('cancel')}</Button>
-          <Button variant="contained" onClick={handleSubmit} disabled={!dockId || !selectedRepoId || submitting}>{isEdit ? t('save') : t('add')}</Button>
+          <Button onClick={() => setCancelConfirmOpen(true)}>{t('cancel')}</Button>
+          {activeStep > 0 && <Button onClick={handleBack}>{t('stepperBack')}</Button>}
+          {activeStep < steps.length - 1 ? (
+            <Button variant="contained" onClick={handleNext} disabled={!isStepValid(activeStep)}>
+              {t('stepperNext')}
+            </Button>
+          ) : (
+            <Button variant="contained" onClick={handleSubmit} disabled={!dockId || !selectedRepoId || submitting}>{isEdit ? t('save') : t('add')}</Button>
+          )}
         </DialogActions>
       </Dialog>
 
@@ -1168,6 +1221,19 @@ export function AddSyncItemModal({
           <Button onClick={() => setDestDeleteTarget(null)}>{t('cancel')}</Button>
           <Button variant="contained" color="error" onClick={handleDestDelete} disabled={destSubmitting}>
             {t('delete')}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={cancelConfirmOpen} onClose={() => setCancelConfirmOpen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle>{t('stepperCancelConfirmTitle')}</DialogTitle>
+        <DialogContent>
+          <DialogContentText>{t('stepperCancelConfirmMessage')}</DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setCancelConfirmOpen(false)}>{t('cancel')}</Button>
+          <Button variant="contained" color="error" onClick={() => { setCancelConfirmOpen(false); onClose(); }}>
+            {t('confirm')}
           </Button>
         </DialogActions>
       </Dialog>

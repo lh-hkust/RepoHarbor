@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>M6-P1-6: Notification Pagination — Load More</title>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Roboto', sans-serif; background: #f5f5f5; color: #1a1a1a; }
+  .page { max-width: 640px; margin: 0 auto; background: #fff; min-height: 100vh; }
+  
+  .header { padding: 16px 20px; border-bottom: 1px solid #e0e0e0; }
+  .header h1 { font-size: 20px; font-weight: 500; }
+  
+  .filter-row { display: flex; border-bottom: 1px solid #e0e0e0; padding: 0 20px; }
+  .filter-tab { padding: 12px 16px; font-size: 13px; font-weight: 500; color: #666; cursor: pointer; border-bottom: 2px solid transparent; }
+  .filter-tab.active { color: #5e6ad2; border-bottom-color: #5e6ad2; }
+  
+  .notif-list { padding: 8px 20px; }
+  .notif-item { display: flex; gap: 12px; padding: 12px 0; border-bottom: 1px solid #f0f0f0; }
+  .notif-icon { width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 2px; background: rgba(94, 106, 210, 0.08); color: #5e6ad2; font-size: 14px; }
+  .notif-content { flex: 1; }
+  .notif-title { font-size: 14px; font-weight: 700; }
+  .notif-title.read { font-weight: 400; color: #666; }
+  .notif-message { font-size: 13px; color: #666; margin-top: 2px; }
+  .notif-time { font-size: 11px; color: #aaa; margin-top: 4px; }
+  
+  /* Load More button */
+  .load-more-container { text-align: center; padding: 20px 20px 32px; }
+  .load-more-btn { 
+    background: transparent; 
+    border: 1px solid #5e6ad2; 
+    color: #5e6ad2; 
+    border-radius: 20px; 
+    padding: 8px 24px; 
+    font-size: 13px; 
+    font-weight: 500; 
+    cursor: pointer; 
+    font-family: inherit;
+    transition: all 0.2s;
+  }
+  .load-more-btn:hover { background: #5e6ad2; color: white; }
+  .load-more-info { font-size: 12px; color: #aaa; margin-top: 8px; }
+  
+  /* Loading spinner state */
+  .load-more-btn.loading { border-color: #ccc; color: #999; cursor: default; }
+  .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid #ccc; border-top-color: #5e6ad2; border-radius: 50%; animation: spin 0.8s linear infinite; margin-right: 6px; vertical-align: middle; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  
+  /* No more state */
+  .no-more { text-align: center; padding: 16px; font-size: 12px; color: #ccc; }
+  
+  /* Infinite scroll sentinel (alternative) */
+  .sentinel { height: 1px; }
+  
+  .scenario-label { font-size: 11px; color: #5e6ad2; font-weight: 700; text-transform: uppercase; margin-bottom: 8px; padding: 16px 20px 0; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="header">
+    <h1>Notifications</h1>
+  </div>
+  <div class="filter-row">
+    <div class="filter-tab active">All</div>
+    <div class="filter-tab">Unread</div>
+    <div class="filter-tab">Read</div>
+  </div>
+  
+  <!-- Scenario A: Load More button (idle) -->
+  <div class="scenario-label">Scenario A — Load More button (idle state)</div>
+  <div class="notif-list">
+    <div class="notif-item">
+      <div class="notif-icon">!</div>
+      <div class="notif-content">
+        <div class="notif-title">Notification #48</div>
+        <div class="notif-message">Older notification content...</div>
+        <div class="notif-time">2 days ago</div>
+      </div>
+    </div>
+    <div class="notif-item">
+      <div class="notif-icon">i</div>
+      <div class="notif-content">
+        <div class="notif-title read">Notification #49</div>
+        <div class="notif-message">Older notification content...</div>
+        <div class="notif-time">2 days ago</div>
+      </div>
+    </div>
+    <div class="notif-item">
+      <div class="notif-icon">!</div>
+      <div class="notif-content">
+        <div class="notif-title">Notification #50</div>
+        <div class="notif-message">Last item from initial load (limit=50).</div>
+        <div class="notif-time">3 days ago</div>
+      </div>
+    </div>
+  </div>
+  <div class="load-more-container">
+    <button class="load-more-btn">Load More</button>
+    <div class="load-more-info">Showing 50 of 127 notifications</div>
+  </div>
+  
+  <div style="height: 32px; border-top: 2px dashed #e0e0e0;"></div>
+  
+  <!-- Scenario B: Load More button (loading) -->
+  <div class="scenario-label">Scenario B — Load More button (loading state)</div>
+  <div class="notif-list">
+    <div class="notif-item">
+      <div class="notif-icon">!</div>
+      <div class="notif-content">
+        <div class="notif-title">Notification #50</div>
+        <div class="notif-message">Last item from previous page.</div>
+        <div class="notif-time">3 days ago</div>
+      </div>
+    </div>
+  </div>
+  <div class="load-more-container">
+    <button class="load-more-btn loading"><span class="spinner"></span>Loading...</button>
+    <div class="load-more-info">Loading items 51-100 of 127...</div>
+  </div>
+  
+  <div style="height: 32px; border-top: 2px dashed #e0e0e0;"></div>
+  
+  <!-- Scenario C: All loaded (no more) -->
+  <div class="scenario-label">Scenario C — All loaded (no more items)</div>
+  <div class="notif-list">
+    <div class="notif-item">
+      <div class="notif-icon">i</div>
+      <div class="notif-content">
+        <div class="notif-title read">Notification #127</div>
+        <div class="notif-message">Oldest notification in the system.</div>
+        <div class="notif-time">30 days ago</div>
+      </div>
+    </div>
+  </div>
+  <div class="no-more">— All 127 notifications loaded —</div>
+</div>
+</body>
+</html>

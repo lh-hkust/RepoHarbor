@@ -115,6 +115,7 @@ pub async fn mark_all_as_read(
 #[derive(Deserialize)]
 pub struct DeleteAllQuery {
     pub confirm: Option<bool>,
+    pub read_only: Option<bool>,
 }
 
 pub async fn delete_all_notifications(
@@ -126,8 +127,15 @@ pub async fn delete_all_notifications(
             "Confirmation required: pass confirm=true to delete all notifications".into(),
         ));
     }
-    let stmt =
-        Statement::from_sql_and_values(DatabaseBackend::Sqlite, "DELETE FROM notifications", []);
+    let stmt = if q.read_only == Some(true) {
+        Statement::from_sql_and_values(
+            DatabaseBackend::Sqlite,
+            "DELETE FROM notifications WHERE read = 1",
+            [],
+        )
+    } else {
+        Statement::from_sql_and_values(DatabaseBackend::Sqlite, "DELETE FROM notifications", [])
+    };
     state
         .db
         .execute_raw(stmt)

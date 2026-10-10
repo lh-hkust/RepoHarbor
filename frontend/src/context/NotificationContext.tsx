@@ -46,6 +46,8 @@ export interface NotificationSettings {
 
 export type NotificationFilter = 'all' | 'unread' | 'read';
 
+export type NotificationTypeFilter = Set<NotificationType>;
+
 interface NotificationContextValue {
   notifications: Notification[];
   unreadCount: number;
@@ -54,11 +56,18 @@ interface NotificationContextValue {
   dismissNotification: (id: string) => void;
   markAsRead: (id: string) => void;
   markAllAsRead: () => void;
-  clearAll: () => void;
+  clearAll: (options?: { readOnly?: boolean }) => void;
   notificationSettings: NotificationSettings;
   updateSettings: (partial: Partial<NotificationSettings>) => void;
   filter: NotificationFilter;
   setFilter: (filter: NotificationFilter) => void;
+  typeFilter: NotificationTypeFilter;
+  toggleTypeFilter: (type: NotificationType) => void;
+  clearTypeFilter: () => void;
+  hasMore: boolean;
+  loadingMore: boolean;
+  loadMoreError: boolean;
+  loadMore: () => void;
   registerActiveTask: (itemId: string, taskId: string) => void;
   unregisterActiveTask: (itemId: string) => void;
   acquirePollSlot: () => boolean;
@@ -183,6 +192,10 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [notificationSettings, setNotificationSettings] = useState<NotificationSettings>(defaultSettings);
   const [filter, setFilter] = useState<NotificationFilter>('all');
+  const [typeFilter, setTypeFilter] = useState<NotificationTypeFilter>(new Set());
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState(false);
   const seenIds = useRef<Set<string>>(new Set());
   const settingsSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [pollingFailed, setPollingFailed] = useState(false);
@@ -203,6 +216,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         const mapped = items.map(mapApiItem).filter((n): n is Notification => n !== null);
         mapped.forEach(n => seenIds.current.add(n.id));
         setNotifications(mapped);
+        setHasMore(items.length === LOAD_LIMIT);
       })
       .catch(e => { logger.error('notification: list fetch failed:', e); });
 
@@ -325,9 +339,13 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     api.markAllNotificationsRead().catch(e => { logger.error('notification: mark all read failed:', e); });
   }, []);
 
-  const clearAll = useCallback(() => {
-    setNotifications([]);
-    api.deleteAllNotifications().catch(e => { logger.error('notification: delete all failed:', e); });
+  const clearAll = useCallback((options?: { readOnly?: boolean }) => {
+    if (options?.readOnly) {
+      setNotifications(prev => prev.filter(n => !n.read));
+    } else {
+      setNotifications([]);
+    }
+    api.deleteAllNotifications({ readOnly: options?.readOnly }).catch(e => { logger.error('notification: delete all failed:', e); });
   }, []);
 
   const dismissNotification = useCallback((id: string) => {
@@ -338,6 +356,44 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   const updateSettings = useCallback((partial: Partial<NotificationSettings>) => {
     setNotificationSettings(prev => ({ ...prev, ...partial }));
   }, []);
+
+  const toggleTypeFilter = useCallback((type: NotificationType) => {
+    setTypeFilter(prev => {
+      const next = new Set(prev);
+      if (next.has(type)) {
+        next.delete(type);
+      } else {
+        next.add(type);
+      }
+      return next;
+    });
+  }, []);
+
+  const clearTypeFilter = useCallback(() => {
+    setTypeFilter(new Set());
+  }, []);
+
+  const loadMore = useCallback(() => {
+    if (loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    setLoadMoreError(false);
+    const offset = notifications.length;
+    api.listNotifications({ limit: LOAD_LIMIT, offset })
+      .then(items => {
+        const mapped = items.map(mapApiItem).filter((n): n is Notification => n !== null);
+        const newOnes = mapped.filter(n => !seenIds.current.has(n.id));
+        newOnes.forEach(n => seenIds.current.add(n.id));
+        setNotifications(prev => [...prev, ...newOnes]);
+        setHasMore(items.length === LOAD_LIMIT);
+      })
+      .catch(e => {
+        logger.error('notification: load more failed:', e);
+        setLoadMoreError(true);
+      })
+      .finally(() => {
+        setLoadingMore(false);
+      });
+  }, [loadingMore, hasMore, notifications.length]);
 
   const registerActiveTask = useCallback((itemId: string, taskId: string) => {
     activeTaskIds.current.set(itemId, taskId);
@@ -418,7 +474,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
             typeof eventData.dock_name === 'string' ? eventData.dock_name :
             typeof eventData.path === 'string' ? eventData.path :
             typeof eventData.repository === 'string' ? eventData.repository :
-            'System';
+            t('notificationSourceSystem');
           const message = typeof eventData.error === 'string' ? eventData.error :
             typeof eventData.message === 'string' ? eventData.message :
             nType;
@@ -501,6 +557,8 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       notifications, unreadCount, addNotification, createNotification,
       dismissNotification, markAsRead, markAllAsRead, clearAll,
       notificationSettings, updateSettings, filter, setFilter,
+      typeFilter, toggleTypeFilter, clearTypeFilter,
+      hasMore, loadingMore, loadMoreError, loadMore,
       registerActiveTask, unregisterActiveTask, acquirePollSlot, releasePollSlot, connectionState,
       onSyncEvent, onOperationProgress, onOperationCompleted, onSyncProgress, pollingFailed
     }}>

@@ -26,6 +26,7 @@ import { ErrorCell } from './ErrorCell';
 import { formatSize } from '../utils/format';
 import { useSyncItemOperations } from '../hooks/useSyncItemOperations';
 import { logger } from '../utils/logger';
+import { RepoLabel } from './RepoLabel';
 
 function parseFrequencyDuration(freq: string): number | null {
   const trimmed = freq.trim();
@@ -416,7 +417,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
 
   return (
     <>
-      <PageContainer sx={{ pt: 2 }}>
+      <PageContainer>
         <Breadcrumbs>
           <Link component={RouterLink} to="/dashboard" underline="hover">{t('breadcrumbDashboard')}</Link>
           <Typography color="text.primary">{t('navRepositories')}</Typography>
@@ -473,7 +474,13 @@ selectedRepoIds={[]}
             <>
               <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', p: 4, borderBottom: 1, borderColor: 'divider' }}>
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-                  <Typography variant="h4">{selectedRepoObj.repo}</Typography>
+                  <RepoLabel
+                    owner={selectedRepoObj.owner}
+                    repo={selectedRepoObj.repo}
+                    platform={selectedRepoObj.platform}
+                    url={selectedRepoObj.url}
+                    showHostname
+                  />
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                     <InteractiveUrl url={selectedRepoObj.url} />
                   </Box>

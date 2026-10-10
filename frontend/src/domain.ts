@@ -207,6 +207,9 @@ export interface Settings {
   cache_dir_path?: string | null;
   cache_cleanup_interval?: number;
   last_cache_cleanup?: string | null;
+  gitlab_instances?: string[];
+  llm_api_key_set?: boolean;
+  max_concurrent_release_syncs?: number;
 }
 export type ChangeKind = 'Add' | 'Modify' | 'Delete'
 export interface PreviewChange { path: string; kind: ChangeKind }

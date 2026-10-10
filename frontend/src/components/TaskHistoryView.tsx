@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useSearchParams, useNavigate, Link as RouterLink } from 'react-router-dom';
-import { Box, Typography, Select, MenuItem, TextField, Button, Alert, CircularProgress, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, FormControl, InputLabel, Breadcrumbs, Link } from '@mui/material';
+import { Box, Typography, Select, MenuItem, TextField, Button, Alert, CircularProgress, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, FormControl, InputLabel, Breadcrumbs, Link, Chip } from '@mui/material';
 import DownloadIcon from '@mui/icons-material/Download';
 import HistoryOutlined from '@mui/icons-material/HistoryOutlined';
 import { EmptyState } from './shared';
@@ -79,6 +79,31 @@ function exportToCsv(tasks: SyncTask[], filename: string) {
   URL.revokeObjectURL(url);
 }
 
+function getTaskType(snapshot: string | null): string {
+  if (!snapshot) return 'sync';
+  try {
+    const parsed = JSON.parse(snapshot);
+    return parsed.item_type === 'release' ? 'migrate' : 'sync';
+  } catch {
+    return 'sync';
+  }
+}
+
+function getTaskTypeLabel(type: string, t: (key: never) => string): string {
+  switch (type) {
+    case 'migrate': return t('taskTypeMigrate' as never);
+    default: return t('taskTypeSync' as never);
+  }
+}
+
+function getTaskTypeColor(type: string): 'primary' | 'secondary' | 'default' {
+  switch (type) {
+    case 'migrate': return 'secondary';
+    case 'verify': return 'default';
+    default: return 'primary';
+  }
+}
+
 export function TaskHistoryView() {
   const { t, docks } = useConfig();
   const [searchParams] = useSearchParams();
@@ -90,6 +115,7 @@ export function TaskHistoryView() {
   const [error, setError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState(searchParams.get('filter') ?? '');
   const [errorCategoryFilter, setErrorCategoryFilter] = useState('');
+  const [taskTypeFilter, setTaskTypeFilter] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [sortBy, setSortBy] = useState('started_at');
@@ -104,6 +130,7 @@ export function TaskHistoryView() {
       const res = await api.listTasksFiltered({
         status: statusFilter || undefined,
         error_category: errorCategoryFilter || undefined,
+        task_type: taskTypeFilter || undefined,
         date_from: dateFrom || undefined,
         date_to: dateTo || undefined,
         sort_by: sortBy,
@@ -120,7 +147,7 @@ export function TaskHistoryView() {
       setTotal(0);
     }
     setLoading(false);
-  }, [statusFilter, errorCategoryFilter, dateFrom, dateTo, sortBy, sortDir]);
+  }, [statusFilter, errorCategoryFilter, taskTypeFilter, dateFrom, dateTo, sortBy, sortDir]);
 
   useEffect(() => { loadTasks(0); }, [loadTasks]);
 
@@ -177,6 +204,15 @@ export function TaskHistoryView() {
             {ERROR_CATEGORIES.filter(c => c).map(c => <MenuItem key={c} value={c}>{c}</MenuItem>)}
           </Select>
         </FormControl>
+        <FormControl size="small" sx={{ minWidth: 120 }}>
+          <InputLabel>{t('taskTypeColumn')}</InputLabel>
+          <Select label={t('taskTypeColumn')} value={taskTypeFilter} onChange={(e) => setTaskTypeFilter(e.target.value)}>
+            <MenuItem value="">{t('allTaskTypes')}</MenuItem>
+            <MenuItem value="sync">{t('taskTypeSync')}</MenuItem>
+            <MenuItem value="migrate">{t('taskTypeMigrate')}</MenuItem>
+            <MenuItem value="verify">{t('taskTypeVerify')}</MenuItem>
+          </Select>
+        </FormControl>
         <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-end' }}>
           <TextField type="date" size="small" label={t('dateFrom')} value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
           <TextField type="date" size="small" label={t('dateTo')} value={dateTo} onChange={(e) => setDateTo(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
@@ -207,6 +243,7 @@ export function TaskHistoryView() {
                 <SortableHeader label={t('status')} field="status" currentSort={sortBy} sortDir={sortDir} onSort={handleSort} />
                 <SortableHeader label={t('repoName')} field="repo_name" currentSort={sortBy} sortDir={sortDir} onSort={handleSort} />
                 <TableCell>{t('dockColumn')}</TableCell>
+                <TableCell>{t('taskTypeColumn')}</TableCell>
                 <SortableHeader label={t('source')} field="source" currentSort={sortBy} sortDir={sortDir} onSort={handleSort} />
                 <TableCell>{t('fileChanges')}</TableCell>
                 <TableCell>{t('error')}</TableCell>
@@ -220,6 +257,7 @@ export function TaskHistoryView() {
                   <TableCell><StatusCell status={task.status} /></TableCell>
                   <TableCell>{task.repo_name ? <RouterLink to={`/repositories?search=${encodeURIComponent(task.repo_name)}`} style={{ color: 'inherit', textDecoration: 'none' }}>{task.repo_name}</RouterLink> : '—'}</TableCell>
                   <TableCell>{(() => { const dockName = task.dock_id ? docks.find(d => d.id === task.dock_id)?.name : null; return dockName ? <Link component={RouterLink} to={`/docks/${task.dock_id}`} underline="hover">{dockName}</Link> : '—'; })()}</TableCell>
+                  <TableCell><Chip size="small" color={getTaskTypeColor(getTaskType(task.runtime_config_snapshot))} label={getTaskTypeLabel(getTaskType(task.runtime_config_snapshot), t)} /></TableCell>
                   <TableCell>{task.source || t('manual')}</TableCell>
                   <TableCell><FileChangesCell added={task.files_added} modified={task.files_modified} deleted={task.files_deleted} /></TableCell>
                   <TableCell><ErrorCell message={task.error_message} category={task.error_category} /></TableCell>

@@ -14,6 +14,8 @@ export function PageContainer({ children, maxWidth, sx }: PageContainerProps) {
       sx={{
         maxWidth: maxWidth ?? { xs: '100%', sm: 720, md: 960, lg: 1200, xl: 1400 },
         px: { xs: 2, sm: 3 },
+        pt: { xs: 2, sm: 3 },
+        pb: { xs: 3, sm: 4 },
         mx: 'auto',
         ...(sx as Record<string, unknown>),
       }}

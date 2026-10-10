@@ -23,6 +23,8 @@ import { api, ApiRequestError } from '../api';
 import { useConfig } from '../context/ConfigContext';
 import { useNotifications } from '../context/NotificationContext';
 import { logger } from '../utils/logger';
+import { validateGitUrl } from '../utils/urlValidation';
+import type { UrlValidationMessages } from '../utils/urlValidation';
 
 interface PreviewRow {
   url: string;
@@ -64,15 +66,6 @@ export function BatchAddReposModal({ open, onClose, dockId, onAdded }: BatchAddR
     };
   }, []);
 
-  const isValidGitUrl = (url: string): boolean => {
-    try {
-      const parsed = new URL(url);
-      return parsed.protocol === 'https:' || parsed.protocol === 'http:';
-    } catch {
-      return false;
-    }
-  };
-
   const normalizeUrl = (url: string): string => {
     return url.trim().replace(/\/+$/, '').toLowerCase();
   };
@@ -91,29 +84,39 @@ export function BatchAddReposModal({ open, onClose, dockId, onAdded }: BatchAddR
       uniqueUrls.push(url);
     }
 
+    const messages: UrlValidationMessages = {
+      urlNoNewlines: t('urlNoNewlines'),
+      urlInvalidSsh: t('urlInvalidSsh'),
+      urlInvalidFormat: t('urlInvalidFormat'),
+      urlInvalidStructure: t('urlInvalidStructure'),
+      urlTooLong: t('urlTooLong'),
+      urlInvalidHostname: t('urlInvalidHostname'),
+    };
+
     const identityPromises = uniqueUrls.map(async (url) => {
-      if (!isValidGitUrl(url)) {
-        return { url, name: '', valid: false, parseFailed: false };
+      const validation = validateGitUrl(url, messages);
+      if (!validation.valid) {
+        return { url, name: '', valid: false, parseFailed: false, validationError: validation.error };
       }
       try {
         const identity = await api.previewRepoIdentity(url);
-        return { url, name: identity.short_name, valid: true, parseFailed: false };
+        return { url, name: identity.short_name, valid: true, parseFailed: false, validationError: null };
       } catch {
         const fallbackName = url.length > 40 ? `${url.slice(0, 37)}...` : url;
-        return { url, name: fallbackName, valid: true, parseFailed: true };
+        return { url, name: fallbackName, valid: true, parseFailed: true, validationError: null };
       }
     });
 
     const identities = await Promise.all(identityPromises);
 
-    const rows: PreviewRow[] = identities.map(({ url, name, valid, parseFailed }) => {
+    const rows: PreviewRow[] = identities.map(({ url, name, valid, parseFailed, validationError }) => {
       if (!valid) {
         return {
           url,
           name: '—',
           targetPath: '—',
           conflict: true,
-          conflictStatus: t('batchAddUrlInvalid').replace('{url}', url),
+          conflictStatus: validationError || t('batchAddUrlInvalid').replace('{url}', url),
           addStatus: 'pending' as const,
         };
       }

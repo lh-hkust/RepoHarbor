@@ -37,6 +37,20 @@ SetupIconFile=repoharbor.ico
 ; SignTool=signtool
 ; SignTool=msi_sign
 
+[Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
+
+[CustomMessages]
+english.ViewChangelog=View Changelog
+english.ViewReadme=View README
+english.ChangelogTitle=Changelog
+english.ChangelogSubtitle=See what changed in this version
+chinesesimplified.ViewChangelog=查看更新日志
+chinesesimplified.ViewReadme=查看 README
+chinesesimplified.ChangelogTitle=更新日志
+chinesesimplified.ChangelogSubtitle=查看此版本的变更内容
+
 [Files]
 Source: "..\..\target\release\repoharbor-server.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "repoharbor.ico"; DestDir: "{app}"; Flags: ignoreversion
@@ -45,6 +59,7 @@ Source: "repoharbor-error.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "repoharbor-paused.ico"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "start.bat"; DestDir: "{app}"; Flags: ignoreversion
 Source: "README.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\CHANGELOG.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\RepoHarbor"; Filename: "{app}\repoharbor-server.exe"; IconFilename: "{app}\repoharbor.ico"
@@ -73,8 +88,10 @@ Root: HKCU; Subkey: "Software\Classes\AppUserModelId\com.repoharbor.RepoHarbor";
 Filename: "{cmd}"; Parameters: "/c if not exist ""%APPDATA%\repoharbor\cache"" mkdir ""%APPDATA%\repoharbor\cache"""; Flags: runhidden
 ; Postinstall: run RepoHarbor
 Filename: "{app}\repoharbor-server.exe"; Description: "Launch RepoHarbor now"; Flags: postinstall nowait skipifsilent
-; Postinstall: view README
-Filename: "{app}\README.txt"; Description: "View README"; Flags: postinstall shellexec nowait skipifsilent
+; Postinstall: view changelog (update only)
+Filename: "{app}\CHANGELOG.md"; Description: "{cm:ViewChangelog}"; Flags: postinstall shellexec nowait skipifsilent; Check: IsUpdate
+; Postinstall: view README (first install only)
+Filename: "{app}\README.txt"; Description: "{cm:ViewReadme}"; Flags: postinstall shellexec nowait skipifsilent; Check: not IsUpdate
 
 [Code]
 const
@@ -145,6 +162,48 @@ begin
   finally
     WSACleanup();
   end;
+end;
+
+function IsUpdate(): Boolean;
+begin
+  Result := RegKeyExists(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{8A7B3C2D-1E4F-4A5B-9C8D-7E6F5A4B3C2D}_is1');
+end;
+
+var
+  ChangelogPage: TWizardPage;
+  ChangelogMemo: TNewMemoRichEdit;
+
+procedure InitializeWizard();
+var
+  ChangelogPath: String;
+  ChangelogText: AnsiString;
+begin
+  if IsUpdate() then
+  begin
+    ChangelogPage := CreateCustomPage(wpInfoAfter, ExpandConstant('{cm:ChangelogTitle}'), ExpandConstant('{cm:ChangelogSubtitle}'));
+    ChangelogMemo := TNewMemoRichEdit.Create(ChangelogPage);
+    ChangelogMemo.Parent := ChangelogPage.Surface;
+    ChangelogMemo.Left := ScaleX(0);
+    ChangelogMemo.Top := ScaleY(0);
+    ChangelogMemo.Width := ChangelogPage.SurfaceWidth;
+    ChangelogMemo.Height := ChangelogPage.SurfaceHeight;
+    ChangelogMemo.ReadOnly := True;
+    ChangelogMemo.ScrollBars := ssVertical;
+    ChangelogMemo.WordWrap := True;
+    ChangelogPath := ExpandConstant('{app}\CHANGELOG.md');
+    if FileExists(ChangelogPath) then
+    begin
+      if LoadStringFromFile(ChangelogPath, ChangelogText) then
+        ChangelogMemo.Text := ChangelogText;
+    end;
+  end;
+end;
+
+function ShouldSkipPage(CurPageID: Integer): Boolean;
+begin
+  Result := False;
+  if (CurPageID = ChangelogPage.ID) and (not IsUpdate()) then
+    Result := True;
 end;
 
 function InitializeSetup(): Boolean;

@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>M6-P1-2/3: Webhook & LLM Key Configured Status</title>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Roboto', sans-serif; background: #f5f5f5; padding: 24px; color: #1a1a1a; }
+  .container { max-width: 720px; margin: 0 auto; }
+  .card { background: #fff; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.12); padding: 24px; margin-bottom: 24px; }
+  .section-title { font-size: 14px; font-weight: 500; color: #666; margin-bottom: 16px; text-transform: uppercase; letter-spacing: 0.5px; }
+  .field { margin-bottom: 20px; }
+  .field-label { font-size: 13px; font-weight: 500; color: #333; margin-bottom: 6px; display: block; }
+  .field-help { font-size: 12px; color: #888; margin-top: 4px; }
+  .input-row { display: flex; gap: 8px; align-items: center; }
+  .text-field { flex: 1; height: 40px; border: 1px solid #ccc; border-radius: 4px; padding: 0 12px; font-size: 14px; font-family: inherit; outline: none; transition: border-color 0.2s; }
+  .text-field:focus { border-color: #5e6ad2; border-width: 2px; padding: 0 11px; }
+  .text-field::placeholder { color: #999; }
+  .text-field.configured::placeholder { color: #4cb782; font-style: italic; }
+  .badge-configured { display: inline-flex; align-items: center; gap: 4px; background: rgba(76, 183, 130, 0.08); color: #4cb782; font-size: 12px; font-weight: 500; padding: 2px 8px; border-radius: 12px; margin-left: 8px; }
+  .badge-not-configured { display: inline-flex; align-items: center; gap: 4px; background: #fafafa; color: #999; font-size: 12px; font-weight: 500; padding: 2px 8px; border-radius: 12px; margin-left: 8px; border: 1px solid #e0e0e0; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .dot.green { background: #4cb782; }
+  .dot.gray { background: #bbb; }
+  .divider { height: 1px; background: #e0e0e0; margin: 24px 0; }
+  .alert { background: rgba(94, 106, 210, 0.08); border-left: 4px solid #2196f3; padding: 12px 16px; border-radius: 4px; font-size: 13px; color: #5e6ad2; margin-bottom: 16px; }
+  .label-row { display: flex; align-items: center; }
+  .save-btn { background: #5e6ad2; color: white; border: none; border-radius: 4px; padding: 8px 20px; font-size: 13px; font-weight: 500; cursor: pointer; font-family: inherit; }
+  .save-btn:disabled { background: #ccc; cursor: not-allowed; }
+  .scenario-label { font-size: 11px; color: #5e6ad2; font-weight: 700; text-transform: uppercase; margin-bottom: 8px; }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <!-- Scenario A: Webhook NOT configured -->
+  <div class="card">
+    <div class="scenario-label">Scenario A — Webhook NOT configured</div>
+    <div class="section-title">Webhook Notification</div>
+    <div class="field">
+      <div class="label-row">
+        <span class="field-label">Webhook URL</span>
+        <span class="badge-not-configured"><span class="dot gray"></span>Not configured</span>
+      </div>
+      <div class="input-row">
+        <input type="text" class="text-field" placeholder="https://hooks.example.com/webhook">
+      </div>
+      <div class="field-help">Enter a webhook URL to receive sync event notifications. The URL will be validated before saving.</div>
+    </div>
+  </div>
+
+  <!-- Scenario B: Webhook IS configured -->
+  <div class="card">
+    <div class="scenario-label">Scenario B — Webhook IS configured</div>
+    <div class="section-title">Webhook Notification</div>
+    <div class="field">
+      <div class="label-row">
+        <span class="field-label">Webhook URL</span>
+        <span class="badge-configured"><span class="dot green"></span>Configured</span>
+      </div>
+      <div class="input-row">
+        <input type="text" class="text-field configured" placeholder="Webhook configured — enter new URL to overwrite">
+      </div>
+      <div class="field-help">A webhook URL is currently stored securely. Enter a new URL to overwrite the existing one.</div>
+    </div>
+    <div class="field">
+      <span class="field-label">Payload Template (optional)</span>
+      <div class="input-row">
+        <input type="text" class="text-field" placeholder="Custom JSON template...">
+      </div>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <!-- Scenario C: LLM Key NOT configured -->
+  <div class="card">
+    <div class="scenario-label">Scenario C — LLM API Key NOT set</div>
+    <div class="section-title">LLM Settings</div>
+    <div class="alert">LLM features are experimental. Configure an API key to enable AI-assisted analysis.</div>
+    <div class="field">
+      <div class="label-row">
+        <span class="field-label">API Key</span>
+        <span class="badge-not-configured"><span class="dot gray"></span>Not set</span>
+      </div>
+      <div class="input-row">
+        <input type="password" class="text-field" placeholder="sk-...">
+      </div>
+      <div class="field-help">Your API key is stored securely in the system keyring and never exposed after saving.</div>
+    </div>
+  </div>
+
+  <!-- Scenario D: LLM Key IS configured -->
+  <div class="card">
+    <div class="scenario-label">Scenario D — LLM API Key IS set</div>
+    <div class="section-title">LLM Settings</div>
+    <div class="alert">LLM features are experimental. Configure an API key to enable AI-assisted analysis.</div>
+    <div class="field">
+      <div class="label-row">
+        <span class="field-label">API Key</span>
+        <span class="badge-configured"><span class="dot green"></span>Key set</span>
+      </div>
+      <div class="input-row">
+        <input type="password" class="text-field configured" placeholder="API key set — enter new value to overwrite">
+      </div>
+      <div class="field-help">An API key is currently stored securely. Enter a new key to overwrite the existing one.</div>
+    </div>
+    <div class="field">
+      <span class="field-label">Endpoint</span>
+      <div class="input-row">
+        <input type="text" class="text-field" placeholder="https://api.openai.com/v1" value="https://api.openai.com/v1">
+      </div>
+    </div>
+    <div class="field">
+      <span class="field-label">Model</span>
+      <div class="input-row">
+        <input type="text" class="text-field" value="gpt-4">
+      </div>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>

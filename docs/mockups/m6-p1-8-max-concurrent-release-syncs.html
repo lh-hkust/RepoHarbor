@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>M6-P1-8: max_concurrent_release_syncs UI</title>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Roboto', sans-serif; background: #f5f5f5; color: #1a1a1a; padding: 24px; }
+  .container { max-width: 800px; margin: 0 auto; }
+  .card { background: #fff; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.12); padding: 24px; margin-bottom: 24px; }
+  
+  .section-title { font-size: 14px; font-weight: 500; color: #666; margin-bottom: 16px; text-transform: uppercase; letter-spacing: 0.5px; }
+  
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  
+  .field { margin-bottom: 16px; }
+  .field-label { font-size: 13px; font-weight: 500; color: #333; margin-bottom: 6px; display: block; }
+  .field-help { font-size: 12px; color: #888; margin-top: 4px; line-height: 1.4; }
+  
+  .input-field { 
+    height: 40px; 
+    border: 1px solid #ccc; 
+    border-radius: 4px; 
+    padding: 0 12px; 
+    font-size: 14px; 
+    font-family: inherit; 
+    outline: none; 
+    width: 120px;
+    transition: border-color 0.2s;
+  }
+  .input-field:focus { border-color: #5e6ad2; border-width: 2px; padding: 0 11px; }
+  
+  .btn-row { display: flex; gap: 8px; margin-top: 16px; }
+  .btn { padding: 8px 20px; font-size: 13px; font-weight: 500; border: none; border-radius: 4px; cursor: pointer; font-family: inherit; }
+  .btn-contained { background: #5e6ad2; color: white; }
+  .btn-outlined { background: transparent; border: 1px solid #ccc; color: #666; }
+  
+  .scenario-label { font-size: 11px; color: #5e6ad2; font-weight: 700; text-transform: uppercase; margin-bottom: 16px; }
+  
+  .highlight-box { 
+    border: 2px solid #5e6ad2; 
+    border-radius: 8px; 
+    padding: 16px; 
+    margin: 16px 0; 
+    background: rgba(94,106,210,0.04); 
+  }
+  
+  .divider { height: 1px; background: #e0e0e0; margin: 24px 0; }
+  
+  .pair-row { display: flex; gap: 16px; }
+  .pair-row .field { flex: 1; }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <!-- Current layout (before fix) -->
+  <div class="card">
+    <div class="scenario-label">Before — max_concurrent_release_syncs missing</div>
+    <div class="section-title">Performance Tuning</div>
+    <div class="grid">
+      <div class="field">
+        <span class="field-label">Max Concurrent Syncs</span>
+        <input type="number" class="input-field" value="2" min="1" max="32">
+        <div class="field-help">Maximum number of concurrent sync tasks.</div>
+      </div>
+      <div class="field">
+        <span class="field-label">Sync Timeout (minutes)</span>
+        <input type="number" class="input-field" value="10" min="1" max="1440">
+        <div class="field-help">10 minutes</div>
+      </div>
+      <div class="field">
+        <span class="field-label">Max Retry Attempts</span>
+        <input type="number" class="input-field" value="3">
+      </div>
+    </div>
+    <div class="btn-row">
+      <button class="btn btn-contained">Save</button>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <!-- Proposed layout (after fix) -->
+  <div class="card">
+    <div class="scenario-label">After — max_concurrent_release_syncs added alongside max_concurrent_syncs</div>
+    <div class="section-title">Performance Tuning</div>
+    
+    <div class="highlight-box">
+      <div class="pair-row">
+        <div class="field" style="margin-bottom: 0;">
+          <span class="field-label">Max Concurrent Syncs</span>
+          <input type="number" class="input-field" value="2" min="1" max="100">
+          <div class="field-help">Maximum concurrent sync tasks for standard sync items.</div>
+        </div>
+        <div class="field" style="margin-bottom: 0;">
+          <span class="field-label">Max Concurrent Release Syncs</span>
+          <input type="number" class="input-field" value="2" min="1" max="100">
+          <div class="field-help">Maximum concurrent sync tasks for Release-type items. Lower this value if release syncs consume too many system resources.</div>
+        </div>
+      </div>
+    </div>
+    
+    <div class="grid">
+      <div class="field">
+        <span class="field-label">Sync Timeout (minutes)</span>
+        <input type="number" class="input-field" value="10" min="1" max="1440">
+        <div class="field-help">10 minutes</div>
+      </div>
+      <div class="field">
+        <span class="field-label">Max Retry Attempts</span>
+        <input type="number" class="input-field" value="3">
+      </div>
+    </div>
+    
+    <div class="btn-row">
+      <button class="btn btn-contained">Save</button>
+    </div>
+  </div>
+
+  <!-- Validation error state -->
+  <div class="card">
+    <div class="scenario-label">Validation error state (value out of range)</div>
+    <div class="section-title">Performance Tuning</div>
+    <div class="pair-row">
+      <div class="field">
+        <span class="field-label">Max Concurrent Syncs</span>
+        <input type="number" class="input-field" value="2" min="1" max="100" style="border-color: #ccc;">
+      </div>
+      <div class="field">
+        <span class="field-label">Max Concurrent Release Syncs</span>
+        <input type="number" class="input-field" value="150" min="1" max="100" style="border-color: #e5484d; border-width: 2px;">
+        <div class="field-help" style="color: #e5484d;">Value must be between 1 and 100</div>
+      </div>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>

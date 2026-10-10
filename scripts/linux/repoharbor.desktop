@@ -2,7 +2,7 @@
 Name=RepoHarbor
 Comment=GitHub Repository Mirror Tool
 Exec=/path/to/repoharbor-server
-Terminal=true
+Terminal=false
 Type=Application
 Categories=Development;Network;
 MimeType=x-scheme-handler/repoharbor;

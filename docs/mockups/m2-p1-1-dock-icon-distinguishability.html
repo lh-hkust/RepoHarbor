@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>M2-P1-1: Dock Icon Distinguishability</title>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Roboto', sans-serif; background: #f5f5f5; padding: 40px 16px; }
+  .container { max-width: 800px; margin: 0 auto; }
+  .section { margin-bottom: 40px; }
+  .section-title { font-size: 1.125rem; font-weight: 500; color: #1a1a1a; margin-bottom: 16px; padding-bottom: 8px; border-bottom: 1px solid #e0e0e0; }
+  .section-desc { font-size: 0.8125rem; color: #888; margin-bottom: 16px; }
+
+  /* Dock icon styles */
+  .dock-icon { width: 56px; height: 56px; border-radius: 30%; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 600; flex-shrink: 0; line-height: 1; }
+  .dock-icon-sm { width: 32px; height: 32px; border-radius: 30%; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; flex-shrink: 0; line-height: 1; }
+  .dock-icon-fallback { background: #f5f5f5; color: #999; border: 1px solid #e0e0e0; }
+
+  /* Dock bar mockup */
+  .dock-bar { display: flex; gap: 8px; padding: 16px; background: rgba(255,255,255,0.95); border-top: 1px solid #e0e0e0; border-radius: 8px; backdrop-filter: blur(20px); justify-content: center; }
+  .dock-bar-item { display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; }
+  .dock-bar-label { font-size: 0.6875rem; color: #666; max-width: 60px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* Comparison table */
+  .comparison-table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+  .comparison-table th { padding: 12px 16px; text-align: left; font-size: 0.75rem; font-weight: 600; color: #666; text-transform: uppercase; letter-spacing: 0.5px; background: #fafafa; border-bottom: 1px solid #e0e0e0; }
+  .comparison-table td { padding: 12px 16px; border-bottom: 1px solid #f0f0f0; font-size: 0.8125rem; vertical-align: middle; }
+  .comparison-table tr:last-child td { border-bottom: none; }
+  .dock-name-cell { font-weight: 500; color: #333; }
+  .icon-cell { display: flex; gap: 8px; align-items: center; }
+  .strategy-cell { font-size: 0.75rem; color: #888; }
+  .color-cell { display: flex; align-items: center; gap: 6px; }
+  .color-swatch { width: 16px; height: 16px; border-radius: 3px; }
+
+  /* HSL color wheel */
+  .color-wheel { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .color-wheel-item { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .color-wheel-swatch { width: 40px; height: 40px; border-radius: 30%; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 600; color: #fff; }
+  .color-wheel-label { font-size: 0.625rem; color: #888; }
+
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 0.6875rem; font-weight: 500; }
+  .badge-current { background: rgba(245, 166, 35, 0.08); color: #f5a623; }
+  .badge-proposed { background: rgba(76, 183, 130, 0.08); color: #4cb782; }
+</style>
+</head>
+<body>
+<div class="container">
+  <!-- Section 1: Current Problem -->
+  <div class="section">
+    <h2 class="section-title">Current Problem: Same First Letter</h2>
+    <p class="section-desc">When two docks share the same first character, both fall back to the same StorageOutlined icon. The color hash gives different colors but the icon is identical, reducing distinguishability.</p>
+    <table class="comparison-table">
+      <thead>
+        <tr>
+          <th>Dock Name</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="dock-name-cell">Frontend Repo</td>
+          <td>
+            <div class="icon-cell">
+              <div class="dock-icon" style="background: #5e6ad2; color: #fff;">F</div>
+            </div>
+          </td>
+          <td><span class="badge badge-current">First char: "F"</span></td>
+        </tr>
+        <tr>
+          <td class="dock-name-cell">Frontend Mirror</td>
+          <td>
+            <div class="icon-cell">
+              <div class="dock-icon dock-icon-fallback">&#128450;</div>
+            </div>
+          </td>
+          <td><span class="badge badge-current">Fallback icon (same first 2 chars)</span></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Section 2: Proposed Solution — First+Last Char -->
+  <div class="section">
+    <h2 class="section-title">Proposed: First + Last Character Combination</h2>
+    <p class="section-desc">When first char alone is ambiguous, use first + last character. This maximizes visual differentiation while staying readable.</p>
+    <table class="comparison-table">
+      <thead>
+        <tr>
+          <th>Dock Name</th>
+          <th>Icon Text</th>
+          <th>Icon</th>
+          <th>Strategy</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="dock-name-cell">Frontend Repo</td>
+          <td><code>FR</code></td>
+          <td>
+            <div class="icon-cell">
+              <div class="dock-icon" style="background: #5e6ad2; color: #fff;">FR</div>
+            </div>
+          </td>
+          <td><span class="badge badge-proposed">First + Last char</span></td>
+        </tr>
+        <tr>
+          <td class="dock-name-cell">Frontend Mirror</td>
+          <td><code>FM</code></td>
+          <td>
+            <div class="icon-cell">
+              <div class="dock-icon" style="background: #dc004e; color: #fff;">FM</div>
+            </div>
+          </td>
+          <td><span class="badge badge-proposed">First + Last char</span></td>
+        </tr>
+        <tr>
+          <td class="dock-name-cell">Backend Service</td>
+          <td><code>B</code></td>
+          <td>
+            <div class="icon-cell">
+              <div class="dock-icon" style="background: #4cb782; color: #fff;">B</div>
+            </div>
+          </td>
+          <td><span class="badge badge-proposed">First char (unique)</span></td>
+        </tr>
+        <tr>
+          <td class="dock-name-cell">Archive</td>
+          <td><code>A</code></td>
+          <td>
+            <div class="icon-cell">
+              <div class="dock-icon" style="background: #f5a623; color: #fff;">A</div>
+            </div>
+          </td>
+          <td><span class="badge badge-proposed">First char (unique)</span></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Section 3: HSL Color Wheel Fallback -->
+  <div class="section">
+    <h2 class="section-title">HSL Color Wheel Fallback</h2>
+    <p class="section-desc">When text-based differentiation also fails (e.g., identical names), use HSL color wheel for even distribution. Each dock gets a unique hue with consistent saturation/lightness.</p>
+    <div class="color-wheel">
+      <div class="color-wheel-item">
+        <div class="color-wheel-swatch" style="background: hsl(0, 65%, 50%);">D1</div>
+        <span class="color-wheel-label">hue: 0</span>
+      </div>
+      <div class="color-wheel-item">
+        <div class="color-wheel-swatch" style="background: hsl(45, 65%, 50%);">D2</div>
+        <span class="color-wheel-label">hue: 45</span>
+      </div>
+      <div class="color-wheel-item">
+        <div class="color-wheel-swatch" style="background: hsl(90, 65%, 45%);">D3</div>
+        <span class="color-wheel-label">hue: 90</span>
+      </div>
+      <div class="color-wheel-item">
+        <div class="color-wheel-swatch" style="background: hsl(135, 65%, 40%);">D4</div>
+        <span class="color-wheel-label">hue: 135</span>
+      </div>
+      <div class="color-wheel-item">
+        <div class="color-wheel-swatch" style="background: hsl(180, 65%, 40%);">D5</div>
+        <span class="color-wheel-label">hue: 180</span>
+      </div>
+      <div class="color-wheel-item">
+        <div class="color-wheel-swatch" style="background: hsl(225, 65%, 55%);">D6</div>
+        <span class="color-wheel-label">hue: 225</span>
+      </div>
+      <div class="color-wheel-item">
+        <div class="color-wheel-swatch" style="background: hsl(270, 65%, 55%);">D7</div>
+        <span class="color-wheel-label">hue: 270</span>
+      </div>
+      <div class="color-wheel-item">
+        <div class="color-wheel-swatch" style="background: hsl(315, 65%, 50%);">D8</div>
+        <span class="color-wheel-label">hue: 315</span>
+      </div>
+    </div>
+    <p style="font-size: 0.75rem; color: #888; margin-top: 12px;">
+      Formula: <code>hue = (hash % 360)</code>, <code>saturation = 65%</code>, <code>lightness = 45-55%</code> (adjusted for contrast).<br>
+      Contrast text color calculated via relative luminance threshold.
+    </p>
+  </div>
+
+  <!-- Section 4: DockBar Mockup -->
+  <div class="section">
+    <h2 class="section-title">DockBar with Distinguishable Icons</h2>
+    <p class="section-desc">All dock icons in the bottom bar are visually distinct even when names share first characters.</p>
+    <div class="dock-bar">
+      <div class="dock-bar-item">
+        <div class="dock-icon" style="background: #5e6ad2; color: #fff;">FR</div>
+        <span class="dock-bar-label">Frontend Repo</span>
+      </div>
+      <div class="dock-bar-item">
+        <div class="dock-icon" style="background: #dc004e; color: #fff;">FM</div>
+        <span class="dock-bar-label">Frontend Mirror</span>
+      </div>
+      <div class="dock-bar-item">
+        <div class="dock-icon" style="background: #4cb782; color: #fff;">B</div>
+        <span class="dock-bar-label">Backend Service</span>
+      </div>
+      <div class="dock-bar-item">
+        <div class="dock-icon" style="background: #f5a623; color: #fff;">A</div>
+        <span class="dock-bar-label">Archive</span>
+      </div>
+      <div class="dock-bar-item">
+        <div class="dock-icon" style="background: hsl(225, 65%, 55%); color: #fff;">CD</div>
+        <span class="dock-bar-label">CDN Docks</span>
+      </div>
+      <div class="dock-bar-item">
+        <div class="dock-icon" style="background: hsl(270, 65%, 55%); color: #fff;">CM</div>
+        <span class="dock-bar-label">CDN Mirror</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Section 5: Small icon variant -->
+  <div class="section">
+    <h2 class="section-title">Small Icon Variant (32px) — DockListView / DragOverlay</h2>
+    <p class="section-desc">Same logic applies to smaller 32px icons used in DockListView and DragOverlay.</p>
+    <div style="display: flex; gap: 16px; align-items: center; background: #fff; padding: 16px; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
+      <div class="dock-icon-sm" style="background: #5e6ad2; color: #fff;">FR</div>
+      <span style="font-size: 0.8125rem; color: #333;">Frontend Repo</span>
+      <div style="width: 1px; height: 24px; background: #e0e0e0;"></div>
+      <div class="dock-icon-sm" style="background: #dc004e; color: #fff;">FM</div>
+      <span style="font-size: 0.8125rem; color: #333;">Frontend Mirror</span>
+      <div style="width: 1px; height: 24px; background: #e0e0e0;"></div>
+      <div class="dock-icon-sm" style="background: #4cb782; color: #fff;">B</div>
+      <span style="font-size: 0.8125rem; color: #333;">Backend</span>
+    </div>
+  </div>
+</div>
+</body>
+</html>

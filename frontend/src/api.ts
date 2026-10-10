@@ -305,7 +305,12 @@ export const api = {
   markNotificationRead: (id: string) => req(`/notifications/${encodeURIComponent(id)}/read`, { method: 'POST' }),
   markAllNotificationsRead: () => req('/notifications/read-all', { method: 'POST' }),
   deleteNotification: (id: string) => req(`/notifications/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-  deleteAllNotifications: () => req('/notifications', { method: 'DELETE' }),
+  deleteAllNotifications: (params?: { readOnly?: boolean }) => {
+    const qs = new URLSearchParams();
+    qs.set('confirm', 'true');
+    if (params?.readOnly) qs.set('read_only', 'true');
+    return req(`/notifications?${qs.toString()}`, { method: 'DELETE' });
+  },
 
   // Destinations
   listDestinations: (itemId: string) =>

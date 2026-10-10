@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useParams, Navigate, useNavigate, Link as RouterLink } from 'react-router-dom';
-import { Box, Typography, Select, MenuItem, TextField, Button, Switch, Tabs, Tab, Dialog, DialogContent, DialogTitle, DialogActions, Alert, AlertTitle, Link as MuiLink, CircularProgress, Card, CardContent, Divider, useMediaQuery, LinearProgress, Checkbox, Skeleton, ListItemButton, Fade, AppBar, Toolbar, Collapse, Stepper, Step, StepLabel } from '@mui/material';
+import { Box, Typography, Select, MenuItem, TextField, Button, Switch, Tabs, Tab, Dialog, DialogContent, DialogTitle, DialogActions, Alert, AlertTitle, Link as MuiLink, CircularProgress, Card, CardContent, Divider, useMediaQuery, LinearProgress, Checkbox, Skeleton, ListItemButton, Fade, AppBar, Toolbar, Collapse, Stepper, Step, StepLabel, Chip, Snackbar } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import type { ReactNode, ReactElement } from 'react';
 import CheckCircleOutlined from '@mui/icons-material/CheckCircleOutlined';
@@ -99,7 +99,6 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   const [savingDataPath, setSavingDataPath] = useState(false);
   const [savingLLM, setSavingLLM] = useState(false);
   const [savingPerformance, setSavingPerformance] = useState(false);
-  const [savingTheme, setSavingTheme] = useState(false);
   const [savingLog, setSavingLog] = useState(false);
   const [restartStatus, setRestartStatus] = useState<null | 'counting' | 'polling' | 'success' | 'timeout'>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -134,11 +133,18 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   const [schedulerRunningCount, setSchedulerRunningCount] = useState(0);
 
   const [customColors, setCustomColors] = useState({ primary: '#1976d2', secondary: '#dc004e', background: '#ffffff' });
-  const hasInvalidHex = !isValidHex(customColors.primary) || !isValidHex(customColors.secondary) || !isValidHex(customColors.background);
-  const [performanceSettings, setPerformanceSettings] = useState({ maxConcurrentSyncs: 2, syncTimeoutMinutes: 10, maxRetryAttempts: 3 });
+  const [performanceSettings, setPerformanceSettings] = useState({ maxConcurrentSyncs: 2, syncTimeoutMinutes: 10, maxRetryAttempts: 3, maxConcurrentReleaseSyncs: 5 });
   const [dockDefaults, setDockDefaults] = useState({ namingStrategy: '', proxy: '', syncFrequency: '' });
   const [savingDockDefaults, setSavingDockDefaults] = useState(false);
   const [cleanupLoading, setCleanupLoading] = useState(false);
+  const [gitlabInstances, setGitlabInstances] = useState<string[]>([]);
+  const [newGitlabHost, setNewGitlabHost] = useState('');
+  const [savingGitlab, setSavingGitlab] = useState(false);
+
+  const themeSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isInteractingRef = useRef(false);
+  const lastSavedColorsRef = useRef(customColors);
+  const [themeSaveError, setThemeSaveError] = useState(false);
 
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const restartTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -152,6 +158,11 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     return () => {
       if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
       if (restartTimerRef.current) clearInterval(restartTimerRef.current);
+      if (themeSaveTimerRef.current) {
+        clearTimeout(themeSaveTimerRef.current);
+        themeSaveTimerRef.current = null;
+      }
+      isInteractingRef.current = false;
     };
   }, []);
 
@@ -215,6 +226,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       { key: 'max_concurrent_syncs', label: t('settingsMaxConcurrentSyncs'), tab: 'sync', elementId: 'setting-performance' },
       { key: 'sync_timeout_minutes', label: t('settingsSyncTimeoutMinutes'), tab: 'sync', elementId: 'setting-performance' },
       { key: 'max_retry_attempts', label: t('settingsMaxRetryAttempts'), tab: 'sync', elementId: 'setting-performance' },
+      { key: 'max_concurrent_release_syncs', label: t('settingsMaxConcurrentReleaseSyncs'), tab: 'sync', elementId: 'setting-performance' },
       { key: 'listen_port', label: t('listenPort'), tab: 'advanced', elementId: 'setting-listen-port' },
       { key: 'db_path', label: t('dataPath'), tab: 'advanced', elementId: 'setting-db-path' },
       { key: 'llm_api_format', label: t('llmApiFormat'), tab: 'advanced', elementId: 'setting-llm' },
@@ -264,17 +276,20 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     savedPortRef.current = s.listen_port ?? 8427;
     savedDbPathRef.current = s.db_path ?? null;
     if (s.custom_primary_color || s.custom_secondary_color || s.custom_background_color) {
-      setCustomColors({
+      const loaded = {
         primary: s.custom_primary_color || '#1976d2',
         secondary: s.custom_secondary_color || '#dc004e',
         background: s.custom_background_color || '#ffffff',
-      });
+      };
+      setCustomColors(loaded);
+      lastSavedColorsRef.current = loaded;
     }
-    if (s.max_concurrent_syncs || s.sync_timeout_minutes || s.max_retry_attempts) {
+    if (s.max_concurrent_syncs || s.sync_timeout_minutes || s.max_retry_attempts || s.max_concurrent_release_syncs) {
       setPerformanceSettings({
         maxConcurrentSyncs: s.max_concurrent_syncs ?? 2,
         syncTimeoutMinutes: s.sync_timeout_minutes ?? 10,
         maxRetryAttempts: s.max_retry_attempts ?? 3,
+        maxConcurrentReleaseSyncs: s.max_concurrent_release_syncs ?? 5,
       });
     }
     setDockDefaults({
@@ -282,6 +297,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       proxy: s.default_dock_proxy || '',
       syncFrequency: s.default_dock_sync_frequency || '',
     });
+    setGitlabInstances(s.gitlab_instances || []);
   };
 
   const markDirty = useCallback((tabName: TabName) => {
@@ -657,41 +673,100 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     }
   };
 
-  const handleThemeColorSave = async (): Promise<boolean> => {
-    if (!settings) return false;
-    setSavingTheme(true);
+  const handleThemeColorChange = (key: 'primary' | 'secondary' | 'background', value: string) => {
+    const newColors = { ...customColors, [key]: value };
+    setCustomColors(newColors);
+    setCtxCustomColors(newColors);
+    isInteractingRef.current = true;
+    if (themeSaveTimerRef.current) clearTimeout(themeSaveTimerRef.current);
+    themeSaveTimerRef.current = setTimeout(async () => {
+      themeSaveTimerRef.current = null;
+      try {
+        await api.updateSettings({
+          custom_primary_color: newColors.primary,
+          custom_secondary_color: newColors.secondary,
+          custom_background_color: newColors.background,
+        });
+        lastSavedColorsRef.current = newColors;
+        if (settings) {
+          setSettings({
+            ...settings,
+            custom_primary_color: newColors.primary,
+            custom_secondary_color: newColors.secondary,
+            custom_background_color: newColors.background,
+          });
+        }
+      } catch (e) {
+        logger.error('settings: theme color save failed:', e);
+        if (isInteractingRef.current) {
+          setThemeSaveError(true);
+        } else {
+          const saved = lastSavedColorsRef.current;
+          setCustomColors(saved);
+          setCtxCustomColors(saved);
+          setThemeSaveError(true);
+        }
+      }
+    }, 300);
+  };
+
+  const handleThemeColorBlur = () => {
+    isInteractingRef.current = false;
+  };
+
+  const retryThemeSave = async () => {
+    setThemeSaveError(false);
     try {
       await api.updateSettings({
         custom_primary_color: customColors.primary,
         custom_secondary_color: customColors.secondary,
         custom_background_color: customColors.background,
       });
-      setSettings({
-        ...settings,
+      lastSavedColorsRef.current = customColors;
+      if (settings) {
+        setSettings({
+          ...settings,
+          custom_primary_color: customColors.primary,
+          custom_secondary_color: customColors.secondary,
+          custom_background_color: customColors.background,
+        });
+      }
+    } catch (e) {
+      logger.error('settings: theme color retry save failed:', e);
+      setThemeSaveError(true);
+    }
+  };
+
+  const handleThemeColorSave = async (): Promise<boolean> => {
+    if (!settings) return false;
+    try {
+      await api.updateSettings({
         custom_primary_color: customColors.primary,
         custom_secondary_color: customColors.secondary,
         custom_background_color: customColors.background,
       });
       setCtxCustomColors(customColors);
-      onToast({ message: t('settingsSaved'), type: 'success' });
+      lastSavedColorsRef.current = customColors;
       return true;
     } catch (e) {
       onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
       return false;
-    } finally {
-      setSavingTheme(false);
     }
   };
 
   const handleThemeColorReset = async () => {
     const defaults = { primary: '#1976d2', secondary: '#dc004e', background: '#ffffff' };
     setCustomColors(defaults);
+    setCtxCustomColors(defaults);
+    isInteractingRef.current = false;
+    if (themeSaveTimerRef.current) { clearTimeout(themeSaveTimerRef.current); themeSaveTimerRef.current = null; }
     try {
       await api.updateSettings({
         custom_primary_color: defaults.primary,
         custom_secondary_color: defaults.secondary,
         custom_background_color: defaults.background,
       });
+      lastSavedColorsRef.current = defaults;
       if (settings) {
         setSettings({
           ...settings,
@@ -700,11 +775,9 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
           custom_background_color: defaults.background,
         });
       }
-      setCtxCustomColors(defaults);
-      onToast({ message: t('settingsSaved'), type: 'success' });
-      clearDirty('general');
     } catch (e) {
-      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      logger.error('settings: theme color reset failed:', e);
+      setThemeSaveError(true);
     }
   };
 
@@ -726,6 +799,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         max_concurrent_syncs: performanceSettings.maxConcurrentSyncs,
         sync_timeout_minutes: performanceSettings.syncTimeoutMinutes,
         max_retry_attempts: performanceSettings.maxRetryAttempts,
+        max_concurrent_release_syncs: performanceSettings.maxConcurrentReleaseSyncs,
       });
       const updated = await api.getSettings();
       applySettings(updated);
@@ -759,13 +833,45 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     }
   };
 
+  const handleAddGitlabInstance = async () => {
+    const host = newGitlabHost.trim().toLowerCase();
+    if (!host) return;
+    if (gitlabInstances.includes(host)) {
+      onToast({ message: t('gitlabHostAlreadyExists'), type: 'warning' });
+      return;
+    }
+    setSavingGitlab(true);
+    try {
+      const updated = [...gitlabInstances, host];
+      await api.updateSettings({ gitlab_instances: updated } as Record<string, unknown>);
+      setGitlabInstances(updated);
+      setNewGitlabHost('');
+      onToast({ message: t('gitlabHostAdded'), type: 'success' });
+    } catch (e) {
+      onToast({ message: `${t('gitlabHostAddFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+    }
+    setSavingGitlab(false);
+  };
+
+  const handleRemoveGitlabInstance = async (host: string) => {
+    setSavingGitlab(true);
+    try {
+      const updated = gitlabInstances.filter(h => h !== host);
+      await api.updateSettings({ gitlab_instances: updated } as Record<string, unknown>);
+      setGitlabInstances(updated);
+      onToast({ message: t('gitlabHostRemoved'), type: 'success' });
+    } catch (e) {
+      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+    }
+    setSavingGitlab(false);
+  };
+
   const handleSaveAll = async (): Promise<boolean> => {
     if (savingRef.current) return false;
     savingRef.current = true;
     if (dirtyTabs.has('sync')) { setSavingSync(true); setSavingPerformance(true); }
     if (dirtyTabs.has('docks')) { setSavingDockDefaults(true); }
     if (dirtyTabs.has('advanced')) { setSavingLLM(true); setSavingLog(true); }
-    if (dirtyTabs.has('general')) { setSavingTheme(true); }
 
     try {
       const promises: Promise<boolean>[] = [];
@@ -820,7 +926,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     } finally {
       savingRef.current = false;
       setSavingSync(false); setSavingPerformance(false); setSavingDockDefaults(false);
-      setSavingLLM(false); setSavingLog(false); setSavingTheme(false);
+      setSavingLLM(false); setSavingLog(false);
     }
   };
 
@@ -1160,9 +1266,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   return (
     <ErrorBoundary>
     <PageContainer>
-    <Box sx={{ pt: 2 }}>
       <PageHeader title={t('navSettings')} />
-    </Box>
 
       <Box sx={{ pb: 1 }}>
         <TextField
@@ -1228,29 +1332,28 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               <FormField label={t('settingsPrimaryColor')}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                   <Box sx={{ width: 40, height: 40, borderRadius: 1, border: 1, borderColor: 'divider', overflow: 'hidden', flexShrink: 0 }}>
-                    <input type="color" aria-label={t('settingsPrimaryColor')} value={customColors.primary} onChange={e => { setCustomColors({ ...customColors, primary: e.target.value }); markDirty('general'); }} disabled={settings.theme !== 'custom'} style={{ width: '100%', height: '100%', border: 'none', cursor: 'pointer', padding: 0 }} />
+                    <input type="color" aria-label={t('settingsPrimaryColor')} value={customColors.primary} onChange={e => handleThemeColorChange('primary', e.target.value)} onBlur={handleThemeColorBlur} disabled={settings.theme !== 'custom'} style={{ width: '100%', height: '100%', border: 'none', cursor: 'pointer', padding: 0 }} />
                   </Box>
-                  <TextField size="small" value={customColors.primary} onChange={e => { setCustomColors({ ...customColors, primary: e.target.value }); markDirty('general'); }} disabled={settings.theme !== 'custom'} error={!isValidHex(customColors.primary)} helperText={!isValidHex(customColors.primary) ? t('invalidHexFormat') : ''} />
+                  <TextField size="small" value={customColors.primary} onChange={e => handleThemeColorChange('primary', e.target.value)} onBlur={handleThemeColorBlur} disabled={settings.theme !== 'custom'} error={!isValidHex(customColors.primary)} helperText={!isValidHex(customColors.primary) ? t('invalidHexFormat') : ''} />
                 </Box>
               </FormField>
               <FormField label={t('settingsSecondaryColor')}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                   <Box sx={{ width: 40, height: 40, borderRadius: 1, border: 1, borderColor: 'divider', overflow: 'hidden', flexShrink: 0 }}>
-                    <input type="color" aria-label={t('settingsSecondaryColor')} value={customColors.secondary} onChange={e => { setCustomColors({ ...customColors, secondary: e.target.value }); markDirty('general'); }} disabled={settings.theme !== 'custom'} style={{ width: '100%', height: '100%', border: 'none', cursor: 'pointer', padding: 0 }} />
+                    <input type="color" aria-label={t('settingsSecondaryColor')} value={customColors.secondary} onChange={e => handleThemeColorChange('secondary', e.target.value)} onBlur={handleThemeColorBlur} disabled={settings.theme !== 'custom'} style={{ width: '100%', height: '100%', border: 'none', cursor: 'pointer', padding: 0 }} />
                   </Box>
-                  <TextField size="small" value={customColors.secondary} onChange={e => { setCustomColors({ ...customColors, secondary: e.target.value }); markDirty('general'); }} disabled={settings.theme !== 'custom'} error={!isValidHex(customColors.secondary)} helperText={!isValidHex(customColors.secondary) ? t('invalidHexFormat') : ''} />
+                  <TextField size="small" value={customColors.secondary} onChange={e => handleThemeColorChange('secondary', e.target.value)} onBlur={handleThemeColorBlur} disabled={settings.theme !== 'custom'} error={!isValidHex(customColors.secondary)} helperText={!isValidHex(customColors.secondary) ? t('invalidHexFormat') : ''} />
                 </Box>
               </FormField>
               <FormField label={t('settingsBackgroundColor')}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                   <Box sx={{ width: 40, height: 40, borderRadius: 1, border: 1, borderColor: 'divider', overflow: 'hidden', flexShrink: 0 }}>
-                    <input type="color" aria-label={t('settingsBackgroundColor')} value={customColors.background} onChange={e => { setCustomColors({ ...customColors, background: e.target.value }); markDirty('general'); }} disabled={settings.theme !== 'custom'} style={{ width: '100%', height: '100%', border: 'none', cursor: 'pointer', padding: 0 }} />
+                    <input type="color" aria-label={t('settingsBackgroundColor')} value={customColors.background} onChange={e => handleThemeColorChange('background', e.target.value)} onBlur={handleThemeColorBlur} disabled={settings.theme !== 'custom'} style={{ width: '100%', height: '100%', border: 'none', cursor: 'pointer', padding: 0 }} />
                   </Box>
-                  <TextField size="small" value={customColors.background} onChange={e => { setCustomColors({ ...customColors, background: e.target.value }); markDirty('general'); }} disabled={settings.theme !== 'custom'} error={!isValidHex(customColors.background)} helperText={!isValidHex(customColors.background) ? t('invalidHexFormat') : ''} />
+                  <TextField size="small" value={customColors.background} onChange={e => handleThemeColorChange('background', e.target.value)} onBlur={handleThemeColorBlur} disabled={settings.theme !== 'custom'} error={!isValidHex(customColors.background)} helperText={!isValidHex(customColors.background) ? t('invalidHexFormat') : ''} />
                 </Box>
               </FormField>
               <Box sx={{ display: 'flex', gap: 1 }}>
-                <Button variant={unsavedChanges ? "outlined" : "contained"} onClick={async () => { if (await handleThemeColorSave()) clearDirty('general'); }} disabled={savingTheme || settings.theme !== 'custom' || hasInvalidHex}>{savingTheme ? t('saving') : t('save')}</Button>
                 <Button variant="outlined" onClick={handleThemeColorReset} disabled={settings.theme !== 'custom'}>{t('settingsResetToDefault')}</Button>
               </Box>
             </Box>
@@ -1417,6 +1520,37 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
 
             <Divider sx={{ my: 2 }} />
             <Box>
+              <Typography variant="subtitle2" sx={{ mb: 1, color: 'text.secondary' }}>{t('selfHostedGitlabConfig')}</Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{t('selfHostedGitlabConfigDesc')}</Typography>
+              {gitlabInstances.length > 0 ? (
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, mb: 2 }}>
+                  {gitlabInstances.map(host => (
+                    <Box key={host} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                      <Chip size="small" label={host} variant="outlined" />
+                      <Button size="small" color="error" onClick={() => handleRemoveGitlabInstance(host)} disabled={savingGitlab}>{t('removeGitlabInstance')}</Button>
+                    </Box>
+                  ))}
+                </Box>
+              ) : (
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{t('noGitlabInstances')}</Typography>
+              )}
+              <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                <TextField
+                  size="small"
+                  fullWidth
+                  placeholder={t('gitlabInstanceHost')}
+                  value={newGitlabHost}
+                  onChange={e => setNewGitlabHost(e.target.value)}
+                  onKeyDown={e => { if (e.key === 'Enter' && newGitlabHost.trim()) handleAddGitlabInstance(); }}
+                />
+                <Button size="small" variant="contained" onClick={handleAddGitlabInstance} disabled={!newGitlabHost.trim() || savingGitlab}>
+                  {savingGitlab ? t('saving') : t('addGitlabInstance')}
+                </Button>
+              </Box>
+            </Box>
+
+            <Divider sx={{ my: 2 }} />
+            <Box>
               <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('tierSaveRequired')}</Typography>
               <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2 }}>
                 <Box id="setting-scheduler-interval" sx={highlightedSetting === 'setting-scheduler-interval' ? { boxShadow: '0 0 0 2px ' + theme.palette.primary.main, borderRadius: 1 } : {}}>
@@ -1511,8 +1645,24 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 <FormField label={t('settingsMaxRetryAttempts')}>
                   <TextField size="small" type="number" sx={{ width: '120px' }} value={performanceSettings.maxRetryAttempts} onChange={e => { setPerformanceSettings({ ...performanceSettings, maxRetryAttempts: safeNumber(e.target.value, performanceSettings.maxRetryAttempts) }); markDirty('sync'); }} />
                 </FormField>
+                <FormField label={t('settingsMaxConcurrentReleaseSyncs')} helpText={t('settingsHelpMaxConcurrentReleaseSyncs')}>
+                  <TextField
+                    size="small"
+                    type="number"
+                    sx={{ width: '120px' }}
+                    inputProps={{ min: 1, max: 100 }}
+                    value={performanceSettings.maxConcurrentReleaseSyncs}
+                    onChange={e => {
+                      const v = safeNumber(e.target.value, performanceSettings.maxConcurrentReleaseSyncs);
+                      setPerformanceSettings({ ...performanceSettings, maxConcurrentReleaseSyncs: Math.max(1, Math.min(100, v)) });
+                      markDirty('sync');
+                    }}
+                    error={performanceSettings.maxConcurrentReleaseSyncs < 1 || performanceSettings.maxConcurrentReleaseSyncs > 100}
+                    helperText={performanceSettings.maxConcurrentReleaseSyncs < 1 || performanceSettings.maxConcurrentReleaseSyncs > 100 ? t('settingsMaxConcurrentReleaseSyncsInvalid') : undefined}
+                  />
+                </FormField>
                 <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
-                  <Button variant={unsavedChanges ? "outlined" : "contained"} onClick={async () => { if (await handlePerformanceSave()) clearDirty('sync'); }} disabled={savingPerformance}>{savingPerformance ? t('saving') : t('save')}</Button>
+                  <Button variant={unsavedChanges ? "outlined" : "contained"} onClick={async () => { if (await handlePerformanceSave()) clearDirty('sync'); }} disabled={savingPerformance || performanceSettings.maxConcurrentReleaseSyncs < 1 || performanceSettings.maxConcurrentReleaseSyncs > 100}>{savingPerformance ? t('saving') : t('save')}</Button>
                 </Box>
               </Box>
             </Box>
@@ -1700,7 +1850,14 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   <TextField size="small" fullWidth placeholder={t('settingsPlaceholderLlmModel')} value={settings.llm_model || ''} onChange={e => { setSettings({ ...settings, llm_model: e.target.value }); markDirty('advanced'); }} />
                 </FormField>
                 <FormField label={t('llmApiKey')} helpText={t('llmApiKeyHelp')}>
-                  <TextField size="small" fullWidth type="password" placeholder={t('llmApiKeyPlaceholder')} value={settings.llm_api_key || ''} onChange={e => { setSettings({ ...settings, llm_api_key: e.target.value }); markDirty('advanced'); }} />
+                  <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                    <TextField size="small" fullWidth type="password" placeholder={settings.llm_api_key_set ? t('llmApiKeyPlaceholderConfigured') : t('llmApiKeyPlaceholder')} value={settings.llm_api_key || ''} onChange={e => { setSettings({ ...settings, llm_api_key: e.target.value }); markDirty('advanced'); }} />
+                    {settings.llm_api_key_set && (
+                      <Button variant="outlined" size="small" color="error" onClick={() => { setSettings({ ...settings, llm_api_key: '' }); markDirty('advanced'); }}>
+                        {t('llmApiKeyRemove')}
+                      </Button>
+                    )}
+                  </Box>
                 </FormField>
               </Box>
             </Box>
@@ -2076,6 +2233,24 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
           <Button variant="contained" color="warning" onClick={handleResetDefaults}>{t('resetDefaults')}</Button>
         </DialogActions>
       </Dialog>
+      <Snackbar
+        open={themeSaveError}
+        autoHideDuration={6000}
+        onClose={() => setThemeSaveError(false)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      >
+        <Alert
+          severity="error"
+          onClose={() => setThemeSaveError(false)}
+          action={
+            <Button color="inherit" size="small" onClick={retryThemeSave}>
+              {t('retry')}
+            </Button>
+          }
+        >
+          {t('themeSaveFailed')}
+        </Alert>
+      </Snackbar>
     </ErrorBoundary>
   );
 }

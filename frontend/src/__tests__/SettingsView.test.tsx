@@ -100,40 +100,6 @@ vi.mock('../hooks/useSseReconnect', () => ({ useSseReconnect: vi.fn() }));
 vi.mock('../components/FolderPickerModal', () => ({ FolderPickerModal: () => null }));
 vi.mock('../components/DockDeleteConfirmModal', () => ({ DockDeleteConfirmModal: () => null }));
 vi.mock('../components/DockEditPreviewModal', () => ({ DockEditPreviewModal: () => null }));
-vi.mock('../components/SortableDockList', () => ({
-  SortableDockList: (props: { docks: Array<{ id: string; name: string }>; onCopy?: (dock: { id: string; name: string }) => void; refresh?: () => Promise<void>; onToast?: (toast: { message: string; type: string }) => void }) => {
-    const handleDragEnd = async (event: { active: { id: string }; over: { id: string } | null }) => {
-      const { active, over } = event;
-      if (!over || active.id === over.id) return;
-      const oldIndex = props.docks.findIndex((d) => d.id === active.id);
-      const newIndex = props.docks.findIndex((d) => d.id === over.id);
-      if (oldIndex === -1 || newIndex === -1) return;
-      const reordered = [...props.docks];
-      const [moved] = reordered.splice(oldIndex, 1);
-      reordered.splice(newIndex, 0, moved);
-      try {
-        const { api } = await import('../api');
-        await api.reorderDocks(reordered.map((d) => d.id));
-        await props.refresh?.();
-      } catch (e) {
-        if (props.onToast) {
-          props.onToast({ message: String(e), type: 'error' });
-        }
-      }
-    };
-    (globalThis as Record<string, unknown>).__onDragEnd = handleDragEnd;
-    return (
-      <div data-testid="sortable-dock-list">
-        {props.docks.map((dock) =>
-          <div key={dock.id} data-testid={`dock-${dock.id}`}>
-            <span>{dock.name}</span>
-            <button onClick={() => props.onCopy?.(dock)}>copy</button>
-          </div>
-        )}
-      </div>
-    );
-  },
-}));
 
 import { SettingsView } from '../components/SettingsView';
 import { ErrorBoundary } from '../components/ErrorBoundary';
@@ -154,7 +120,6 @@ function renderSettings(configOverrides: Record<string, unknown> = {}) {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.resetAllMocks();
-  delete (globalThis as Record<string, unknown>).__onDragEnd;
   mockSettings.theme = 'dark';
   mockTab.value = 'general';
 });

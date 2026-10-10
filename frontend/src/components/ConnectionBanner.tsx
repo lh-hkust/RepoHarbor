@@ -34,16 +34,11 @@ export function ConnectionBanner({ state, onRetry }: Props) {
 
   const isHidden = state === 'connected';
   const bannerStyle = {
-    position: 'fixed' as const,
-    top: 0,
-    left: 0,
-    right: 0,
+    position: 'relative' as const,
     zIndex: 1300,
     minHeight: 48,
-    transform: isHidden ? 'translateY(-100%)' : 'translateY(0)',
-    opacity: isHidden ? 0 : 1,
-    pointerEvents: isHidden ? 'none' as const : 'auto' as const,
-    transition: 'transform 0.3s ease, opacity 0.3s ease',
+    display: isHidden ? 'none' : 'flex',
+    alignItems: 'center',
   };
 
   if (state === 'reconnecting' && collapsed) {
