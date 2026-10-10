@@ -395,6 +395,7 @@ export function SyncItemListView({
               moveMode={moveMode}
               moveMenuRef={moveMenuRef}
               expanded={false}
+              expandable={false}
               moving={false}
               onSelect={onSelect}
               onSync={onSync}

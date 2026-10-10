@@ -255,7 +255,7 @@ export function TaskHistoryView() {
               {tasks.map((task) => (
                 <TableRow key={task.id} sx={taskId === task.id ? { bgcolor: 'action.selected' } : {}}>
                   <TableCell><StatusCell status={task.status} /></TableCell>
-                  <TableCell>{task.repo_name ? <RouterLink to={`/repositories?search=${encodeURIComponent(task.repo_name)}`} style={{ color: 'inherit', textDecoration: 'none' }}>{task.repo_name}</RouterLink> : '—'}</TableCell>
+                  <TableCell>{task.repo_name ? <Link component={RouterLink} to={`/repositories?search=${encodeURIComponent(task.repo_name)}`} sx={{ color: 'inherit', textDecoration: 'none' }}>{task.repo_name}</Link> : '—'}</TableCell>
                   <TableCell>{(() => { const dockName = task.dock_id ? docks.find(d => d.id === task.dock_id)?.name : null; return dockName ? <Link component={RouterLink} to={`/docks/${task.dock_id}`} underline="hover">{dockName}</Link> : '—'; })()}</TableCell>
                   <TableCell><Chip size="small" color={getTaskTypeColor(getTaskType(task.runtime_config_snapshot))} label={getTaskTypeLabel(getTaskType(task.runtime_config_snapshot), t)} /></TableCell>
                   <TableCell>{task.source || t('manual')}</TableCell>

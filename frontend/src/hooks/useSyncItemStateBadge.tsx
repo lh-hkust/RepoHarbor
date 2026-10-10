@@ -15,7 +15,7 @@ interface UseSyncItemStateBadgeParams {
   backoffRemaining: number;
 }
 
-export function useSyncItemStateBadge({ item, taskProgress, isBackoff, backoffRemaining }: UseSyncItemStateBadgeParams): ReactNode {
+export function useSyncItemStateBadgeRender({ item, taskProgress, isBackoff, backoffRemaining }: UseSyncItemStateBadgeParams): ReactNode {
   const { t } = useConfig();
   const theme = useTheme();
 

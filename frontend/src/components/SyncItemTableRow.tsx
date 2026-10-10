@@ -4,7 +4,7 @@ import MoreVert from '@mui/icons-material/MoreVert';
 import type { SyncItem, TaskEvent, DockListItem, RepositoryListItem } from '../domain';
 import { useConfig } from '../context/ConfigContext';
 import { useBackoffCountdown } from '../hooks/useBackoffCountdown';
-import { useSyncItemStateBadge } from '../hooks/useSyncItemStateBadge';
+import { useSyncItemStateBadgeRender } from '../hooks/useSyncItemStateBadge';
 import { formatSize } from '../utils/format';
 import { formatRelativeTime } from '../utils/relativeTime';
 import { StatusDot } from './StatusDot';
@@ -57,7 +57,7 @@ function SyncItemTableRowImpl({
   const [menuAnchor, setMenuAnchor] = useState<null | HTMLElement>(null);
 
   const { isBackoff, backoffRemaining } = useBackoffCountdown(taskProgress);
-  const stateBadge = useSyncItemStateBadge({ item, taskProgress, isBackoff, backoffRemaining });
+  const stateBadge = useSyncItemStateBadgeRender({ item, taskProgress, isBackoff, backoffRemaining });
 
   const handleMenuOpen = (e: React.MouseEvent<HTMLElement>) => setMenuAnchor(e.currentTarget);
   const handleMenuClose = () => setMenuAnchor(null);
@@ -83,10 +83,10 @@ function SyncItemTableRowImpl({
       <TableCell sx={{ maxWidth: 200, overflow: 'hidden' }}>
         {repo ? (
           <Tooltip title={repo.url} placement="top">
-            <Typography variant="body2" noWrap sx={{ cursor: 'help', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{repoLabel}</Typography>
+            <Typography variant="body2" noWrap sx={{ cursor: 'help' }}>{repoLabel}</Typography>
           </Tooltip>
         ) : (
-          <Typography variant="body2" color="text.secondary" noWrap sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{repoLabel}</Typography>
+          <Typography variant="body2" color="text.secondary" noWrap>{repoLabel}</Typography>
         )}
       </TableCell>
 

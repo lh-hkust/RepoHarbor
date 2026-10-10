@@ -244,13 +244,13 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
 
             const es = api.subscribeTaskEvents(result.task_id, (event) => {
               if (event.type === 'phase_change') {
-                ops.setTaskProgress(prev => { const m = new Map(prev); m.set(item.id, event); return m; });
+                ops.updateTaskProgress(item.id, event);
               } else if (event.type === 'task_completed') {
                 ops.eventSourceRefs.current.get(item.id)?.();
                 ops.eventSourceRefs.current.delete(item.id);
                 ops.setActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; });
                 unregisterActiveTask(item.id);
-                ops.setTaskProgress(prev => { const m = new Map(prev); m.delete(item.id); return m; });
+                ops.removeTaskProgress(item.id);
 
                 if (event.preview_id) {
                   api.execute(event.preview_id).then(execResult => {
@@ -330,7 +330,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
               ops.eventSourceRefs.current.delete(itemId);
               ops.setActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
               unregisterActiveTask(itemId);
-              ops.setTaskProgress(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+              ops.removeTaskProgress(itemId);
               updateSyncItemState(itemId, 'idle');
             })
           ));
@@ -522,9 +522,9 @@ selectedRepoIds={[]}
                         {selectedRepoObj.dock_names?.map(name => {
                           const dock = docks.find(d => d.name === name);
                           return dock ? (
-                            <RouterLink key={name} to={`/docks/${encodeURIComponent(dock.id)}`} style={{ color: 'inherit', textDecoration: 'none' }}>
+                            <Link key={name} component={RouterLink} to={`/docks/${encodeURIComponent(dock.id)}`} sx={{ color: 'inherit', textDecoration: 'none' }}>
                               <Chip size="small" label={name} variant="outlined" clickable />
-                            </RouterLink>
+                            </Link>
                           ) : (
                             <Chip key={name} size="small" label={name} variant="outlined" />
                           );

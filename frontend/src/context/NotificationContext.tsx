@@ -48,6 +48,14 @@ export type NotificationFilter = 'all' | 'unread' | 'read';
 
 export type NotificationTypeFilter = Set<NotificationType>;
 
+export interface SyncProgressEventData {
+  dock_id?: string;
+  item_id?: string;
+  phase?: string;
+  current?: number;
+  total?: number;
+}
+
 interface NotificationContextValue {
   notifications: Notification[];
   unreadCount: number;
@@ -76,7 +84,7 @@ interface NotificationContextValue {
   onSyncEvent: (callback: (eventType: string) => void) => () => void;
   onOperationProgress: (callback: (data: OperationProgressData) => void) => () => void;
   onOperationCompleted: (callback: (data: OperationCompletedData) => void) => () => void;
-  onSyncProgress: (callback: (data: { task_id: string; item_id?: string; phase?: string; current?: number; total?: number }) => void) => () => void;
+  onSyncProgress: (callback: (data: SyncProgressEventData) => void) => () => void;
   pollingFailed: boolean;
 }
 
@@ -206,9 +214,9 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   const syncEventCallbacks = useRef<Set<(eventType: string) => void>>(new Set());
   const operationProgressCallbacks = useRef<Set<(data: OperationProgressData) => void>>(new Set());
   const operationCompletedCallbacks = useRef<Set<(data: OperationCompletedData) => void>>(new Set());
-  const syncProgressCallbacks = useRef<Set<(data: { task_id: string; item_id?: string; phase?: string; current?: number; total?: number }) => void>>(new Set());
+  const syncProgressCallbacks = useRef<Set<(data: SyncProgressEventData) => void>>(new Set());
 
-  const { setTaskProgress } = useProgress();
+  const { setTaskProgress, eventSourceRefs } = useProgress();
 
   useEffect(() => {
     api.listNotifications({ limit: LOAD_LIMIT })
@@ -403,11 +411,6 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   const unregisterActiveTask = useCallback((itemId: string) => {
     const taskId = activeTaskIds.current.get(itemId);
     activeTaskIds.current.delete(itemId);
-    const timer = pollTimers.current.get(itemId);
-    if (timer) {
-      clearInterval(timer);
-      pollTimers.current.delete(itemId);
-    }
     if (taskId) {
       const restoredTimer = pollTimers.current.get(taskId);
       if (restoredTimer) {
@@ -493,7 +496,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
           );
         }
         if (event.type === 'sync_progress') {
-          syncProgressCallbacks.current.forEach(cb => cb(eventData as any));
+          syncProgressCallbacks.current.forEach(cb => cb(eventData as SyncProgressEventData));
         }
         if (event.type === 'sync_completed' || event.type === 'sync_failed' || event.type === 'sync_partial') {
           syncEventCallbacks.current.forEach(cb => cb(event.type as string));
@@ -525,30 +528,31 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     return () => { operationCompletedCallbacks.current.delete(callback); };
   }, []);
 
-  const onSyncProgress = useCallback((callback: (data: { task_id: string; item_id?: string; phase?: string; current?: number; total?: number }) => void) => {
+  const onSyncProgress = useCallback((callback: (data: SyncProgressEventData) => void) => {
     syncProgressCallbacks.current.add(callback);
     return () => { syncProgressCallbacks.current.delete(callback); };
   }, []);
 
   useEffect(() => {
     const unsubscribe = onSyncProgress((data) => {
-      if (data.task_id) {
-        setTaskProgress(prev => {
-          const next = new Map(prev);
-          next.set(data.task_id, {
-            type: 'phase_change',
-            task_id: data.task_id,
-            phase: data.phase,
-            current: data.current,
-            total: data.total,
-            item_id: data.item_id,
-          });
-          return next;
+      if (!data.item_id) return;
+      if (eventSourceRefs.current.has(data.item_id)) return;
+      setTaskProgress(prev => {
+        const next = new Map(prev);
+        next.set(data.item_id, {
+          type: data.phase === 'clone' ? 'clone_progress' : 'phase_change',
+          task_id: '',
+          phase: data.phase,
+          current: data.current,
+          total: data.total,
+          item_id: data.item_id,
+          dock_id: data.dock_id,
         });
-      }
+        return next;
+      });
     });
     return unsubscribe;
-  }, [onSyncProgress, setTaskProgress]);
+  }, [onSyncProgress, setTaskProgress, eventSourceRefs]);
 
   const { connectionState } = useSseReconnect(SSE_URL, handleSseMessage, SSE_EVENT_TYPES);
 

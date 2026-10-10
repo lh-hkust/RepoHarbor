@@ -428,9 +428,15 @@ pub async fn trigger_snapshot(
 
     let task_id = uuid::Uuid::new_v4().to_string();
     let snapshot_state = state.clone();
-    tokio::spawn(async move {
-        crate::snapshot::collect_snapshot(&snapshot_state).await;
-    });
+    let snapshot_broadcaster = state.event_broadcaster.clone();
+    crate::event_broadcaster::spawn_with_panic_recovery(
+        task_id.clone(),
+        String::new(),
+        snapshot_broadcaster,
+        async move {
+            crate::snapshot::collect_snapshot(&snapshot_state).await;
+        },
+    );
     Ok((
         axum::http::StatusCode::ACCEPTED,
         Json(serde_json::json!({"status": "accepted", "task_id": task_id})),

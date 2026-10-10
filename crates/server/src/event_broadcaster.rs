@@ -288,3 +288,78 @@ pub fn spawn_with_panic_recovery<F>(
         }
     });
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn test_spawn_with_panic_recovery_catches_panic() {
+        let prev_hook = std::panic::take_hook();
+        std::panic::set_hook(Box::new(|_| {}));
+
+        let broadcaster = EventBroadcaster::new(16);
+        let mut rx = broadcaster.subscribe();
+
+        spawn_with_panic_recovery(
+            "test-task-id".to_string(),
+            "test-dock-id".to_string(),
+            broadcaster.clone(),
+            async {
+                panic!("test panic message");
+            },
+        );
+
+        tokio::time::sleep(tokio::time::Duration::from_millis(300)).await;
+
+        std::panic::set_hook(prev_hook);
+
+        let event = rx
+            .try_recv()
+            .expect("should have received operation_completed event");
+        assert_eq!(event.event_type, "operation_completed");
+        assert_eq!(event.data["task_id"], "test-task-id");
+        assert_eq!(event.data["dock_id"], "test-dock-id");
+        assert_eq!(event.data["success"], false);
+        assert!(event.data["summary"]["error"]
+            .as_str()
+            .unwrap()
+            .contains("test panic"));
+    }
+
+    #[tokio::test]
+    async fn test_spawn_with_panic_recovery_no_panic_no_event() {
+        let broadcaster = EventBroadcaster::new(16);
+        let mut rx = broadcaster.subscribe();
+
+        spawn_with_panic_recovery(
+            "test-task-id".to_string(),
+            "test-dock-id".to_string(),
+            broadcaster.clone(),
+            async {},
+        );
+
+        tokio::time::sleep(tokio::time::Duration::from_millis(200)).await;
+
+        assert!(
+            rx.try_recv().is_err(),
+            "should not have received any event when no panic"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_event_broadcaster_broadcast_and_subscribe() {
+        let broadcaster = EventBroadcaster::new(16);
+        let mut rx = broadcaster.subscribe();
+
+        broadcaster.broadcast_sync_started("dock-1", "item-1", "my-repo");
+
+        let event = rx
+            .try_recv()
+            .expect("should have received sync_started event");
+        assert_eq!(event.event_type, "sync_started");
+        assert_eq!(event.data["dock_id"], "dock-1");
+        assert_eq!(event.data["item_id"], "item-1");
+        assert_eq!(event.data["item_name"], "my-repo");
+    }
+}

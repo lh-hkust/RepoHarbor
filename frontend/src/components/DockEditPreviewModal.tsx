@@ -192,12 +192,12 @@ export function DockEditPreviewModal({ preview, dockId, patch, onDone, onClose }
         <Box sx={{ mb: 1.5 }}>
           {preview.root_path_changed && (
             <Typography variant="body2" sx={{ mb: 0.5, display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
-              <Typography component="strong" fontWeight="bold">{t('rootPath')}:</Typography> <code>{preview.old_root_path}</code> <ArrowForwardIcon fontSize="small" /> <code>{preview.new_root_path}</code>
+              <Typography component="strong" fontWeight="bold">{t('rootPath')}:</Typography> <Typography component="code" variant="fontMono">{preview.old_root_path}</Typography> <ArrowForwardIcon fontSize="small" /> <Typography component="code" variant="fontMono">{preview.new_root_path}</Typography>
             </Typography>
           )}
           {preview.naming_strategy_changed && (
             <Typography variant="body2" sx={{ mb: 0.5, display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
-              <Typography component="strong" fontWeight="bold">{t('namingStrategy')}:</Typography> <code>{preview.old_naming_strategy}</code> <ArrowForwardIcon fontSize="small" /> <code>{preview.new_naming_strategy}</code>
+              <Typography component="strong" fontWeight="bold">{t('namingStrategy')}:</Typography> <Typography component="code" variant="fontMono">{preview.old_naming_strategy}</Typography> <ArrowForwardIcon fontSize="small" /> <Typography component="code" variant="fontMono">{preview.new_naming_strategy}</Typography>
             </Typography>
           )}
         </Box>

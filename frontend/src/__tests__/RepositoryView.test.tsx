@@ -97,6 +97,8 @@ vi.mock('../context/ProgressContext', () => ({
   useProgress: () => ({
     taskProgress: new Map(),
     setTaskProgress: vi.fn(),
+    updateTaskProgress: vi.fn(),
+    removeTaskProgress: vi.fn(),
     activeTaskIds: new Map(),
     setActiveTaskIds: vi.fn(),
     eventSourceRefs: { current: new Map() },

@@ -9,7 +9,7 @@ import type { SyncItem, TaskEvent, DockListItem } from '../domain';
 import { useConfig } from '../context/ConfigContext';
 import { InteractivePath } from './InteractivePath';
 import { useBackoffCountdown } from '../hooks/useBackoffCountdown';
-import { useSyncItemStateBadge } from '../hooks/useSyncItemStateBadge';
+import { useSyncItemStateBadgeRender } from '../hooks/useSyncItemStateBadge';
 import { formatSize } from '../utils/format';
 import { formatRelativeTime } from '../utils/relativeTime';
 import { StatusDot } from './StatusDot';
@@ -19,12 +19,12 @@ interface SyncItemRowProps {
   isSelected: boolean;
   isMoveMenuOpen: boolean;
   taskProgress?: TaskEvent;
-  syncPhase?: 'preview' | 'execute';
   docks: DockListItem[];
   targetDockId: string;
   moveMode: 'item-only' | 'with-files';
   moveMenuRef: React.RefObject<HTMLDivElement | null>;
   expanded: boolean;
+  expandable?: boolean;
   moving: boolean;
   onSelect: (id: string) => void;
   onSync: (item: SyncItem) => void;
@@ -48,6 +48,7 @@ function SyncItemRowImpl({
   moveMode,
   moveMenuRef,
   expanded,
+  expandable = true,
   moving,
   onSelect,
   onSync,
@@ -68,7 +69,7 @@ function SyncItemRowImpl({
   const overflowRef = useRef<HTMLButtonElement | null>(null);
 
   const { isBackoff, backoffRemaining } = useBackoffCountdown(taskProgress);
-  const stateBadge = useSyncItemStateBadge({ item, taskProgress, isBackoff, backoffRemaining });
+  const stateBadge = useSyncItemStateBadgeRender({ item, taskProgress, isBackoff, backoffRemaining });
 
   const isBusy = item.current_state === 'syncing' || item.current_state === 'queued';
 
@@ -112,9 +113,11 @@ function SyncItemRowImpl({
             aria-label={t('selectItem')}
           />
           {/* A25: Expand/collapse chevron */}
-          <IconButton size="small" aria-label={expanded ? t('collapse') : t('expand')} onClick={e => { e.stopPropagation(); onToggleExpand(); }}>
-            {expanded ? <ExpandLessIcon /> : <ExpandMoreIcon />}
-          </IconButton>
+          {expandable && (
+            <IconButton size="small" aria-label={expanded ? t('collapse') : t('expand')} onClick={e => { e.stopPropagation(); onToggleExpand(); }}>
+              {expanded ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+            </IconButton>
+          )}
           <Chip size="small" color={item.item_type === 'release' ? 'warning' : 'primary'} label={item.item_type === 'release' ? t('releases') : t('source')} />
           {item.priority > 0 && (
             <Chip size="small" color={item.priority === 1 ? 'error' : item.priority === 2 ? 'warning' : item.priority === 3 ? 'info' : 'default'} label={`P${item.priority}`} />

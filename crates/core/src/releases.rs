@@ -464,16 +464,11 @@ pub async fn sync_releases(
     let mut download_tasks: Vec<AssetDownloadTask> = Vec::new();
 
     let total_assets: u64 = filtered.iter().map(|(_, assets)| assets.len() as u64).sum();
-    let mut asset_index: u64 = 0;
     let mut skipped_assets: u64 = 0;
 
     for (release, assets) in &filtered {
         let release_dir = dest_dir.join(&release.tag_name);
         for asset in assets {
-            asset_index += 1;
-            if let Some(cb) = progress {
-                cb(asset_index - 1, total_assets);
-            }
             let asset_path = release_dir.join(&asset.name);
             let rel_key = format!("{}/{}", release.tag_name, asset.name);
             downloaded.insert(rel_key.clone());
@@ -487,6 +482,9 @@ pub async fn sync_releases(
                     update_manifest_entry(&mut manifest, &rel_key, &asset_path).await;
                 }
                 skipped_assets += 1;
+                if let Some(cb) = progress {
+                    cb(skipped_assets, total_assets);
+                }
                 continue;
             }
 
@@ -512,6 +510,12 @@ pub async fn sync_releases(
                 asset_name: asset.name.clone(),
                 old_entry,
             });
+        }
+    }
+
+    if skipped_assets == total_assets {
+        if let Some(cb) = progress {
+            cb(total_assets, total_assets);
         }
     }
 
@@ -741,6 +745,10 @@ pub async fn sync_releases(
                 download_errors.push(format!("task panic: {}", join_err));
             }
         }
+    }
+
+    if let Some(cb) = progress {
+        cb(total_assets, total_assets);
     }
 
     if dest_dir.exists() {
