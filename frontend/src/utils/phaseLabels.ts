@@ -9,6 +9,8 @@ export function getPhaseLabel(phase: string | undefined, t: (key: TranslationKey
     case 'apply':
     case 'download':
       return t('syncPhaseSyncing');
+    case 'backoff':
+      return t('retrying');
     default:
       return t('syncPhaseSyncing');
   }

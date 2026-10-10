@@ -22,7 +22,7 @@ export function useBackoffCountdown(taskProgress?: TaskEvent) {
       });
     }, 1000);
     return () => clearInterval(interval);
-  }, [isBackoff, taskProgress?.total]);
+  }, [isBackoff, taskProgress?.total, taskProgress]);
 
   return { isBackoff, backoffRemaining };
 }

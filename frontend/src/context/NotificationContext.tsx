@@ -6,6 +6,7 @@ import type { Lang, TranslationKey } from '../i18n';
 import type { NotificationItem, OperationProgressData, OperationCompletedData } from '../domain';
 import { useSseReconnect, type ConnectionState } from '../hooks/useSseReconnect';
 import { logger } from '../utils/logger';
+import { useProgress } from './ProgressContext';
 
 export type NotificationType =
   | 'sync_started'
@@ -193,6 +194,8 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   const operationProgressCallbacks = useRef<Set<(data: OperationProgressData) => void>>(new Set());
   const operationCompletedCallbacks = useRef<Set<(data: OperationCompletedData) => void>>(new Set());
   const syncProgressCallbacks = useRef<Set<(data: { task_id: string; item_id?: string; phase?: string; current?: number; total?: number }) => void>>(new Set());
+
+  const { setTaskProgress } = useProgress();
 
   useEffect(() => {
     api.listNotifications({ limit: LOAD_LIMIT })
@@ -470,6 +473,26 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     syncProgressCallbacks.current.add(callback);
     return () => { syncProgressCallbacks.current.delete(callback); };
   }, []);
+
+  useEffect(() => {
+    const unsubscribe = onSyncProgress((data) => {
+      if (data.task_id) {
+        setTaskProgress(prev => {
+          const next = new Map(prev);
+          next.set(data.task_id, {
+            type: 'phase_change',
+            task_id: data.task_id,
+            phase: data.phase,
+            current: data.current,
+            total: data.total,
+            item_id: data.item_id,
+          });
+          return next;
+        });
+      }
+    });
+    return unsubscribe;
+  }, [onSyncProgress, setTaskProgress]);
 
   const { connectionState } = useSseReconnect(SSE_URL, handleSseMessage, SSE_EVENT_TYPES);
 

@@ -1,0 +1,77 @@
+import type { ReactNode } from 'react';
+import { Box, Chip, CircularProgress, Typography } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
+import CheckCircle from '@mui/icons-material/CheckCircle';
+import type { SyncItem, TaskEvent } from '../domain';
+import { useConfig } from '../context/ConfigContext';
+import { SyncProgressBar } from '../components/SyncProgressBar';
+import { SyncResultBadge } from '../components/SyncResultBadge';
+import { getPhaseLabel } from '../utils/phaseLabels';
+
+interface UseSyncItemStateBadgeParams {
+  item: SyncItem;
+  taskProgress?: TaskEvent;
+  isBackoff: boolean;
+  backoffRemaining: number;
+}
+
+export function useSyncItemStateBadge({ item, taskProgress, isBackoff, backoffRemaining }: UseSyncItemStateBadgeParams): ReactNode {
+  const { t } = useConfig();
+  const theme = useTheme();
+
+  switch (item.current_state) {
+    case 'queued':
+      return <Chip size="small" color="warning" label={t('statusPending')} />;
+    case 'syncing': {
+      if (taskProgress?.type === 'task_completed') {
+        if (taskProgress.status === 'success') {
+          return (
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: theme.spacing(0.5) }}>
+              <CheckCircle color="success" fontSize="small" />
+              <SyncResultBadge event={taskProgress} fadeOutAfter={5000} />
+            </Box>
+          );
+        }
+        if (taskProgress.status === 'failed') {
+          return <Chip size="small" color="error" label={t('syncPhaseFailed')} />;
+        }
+      }
+      if (isBackoff) {
+        const total = taskProgress?.total ?? 0;
+        const elapsed = total > 0 ? total - backoffRemaining : 0;
+        const percent = total > 0 ? Math.round((elapsed / total) * 100) : 0;
+        return (
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: theme.spacing(1) }} aria-live="polite">
+            <CircularProgress
+              size={theme.spacing(2.5)}
+              variant="determinate"
+              value={percent}
+              thickness={4}
+            />
+            <Typography variant="caption" sx={{ color: theme.palette.text.secondary, whiteSpace: 'nowrap' }}>
+              {backoffRemaining > 0
+                ? t('retryIn').replace('{seconds}', String(backoffRemaining))
+                : t('retrying')}
+            </Typography>
+          </Box>
+        );
+      }
+      if (taskProgress?.type === 'phase_change' || taskProgress?.type === 'clone_progress') {
+        return <SyncProgressBar event={taskProgress} />;
+      }
+      const phaseLabel = getPhaseLabel(taskProgress?.phase, t);
+      return (
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: theme.spacing(0.5) }}>
+          <CircularProgress size={theme.spacing(2.5)} thickness={4} />
+          <Typography variant="caption" sx={{ color: 'info.main', whiteSpace: 'nowrap' }}>
+            {phaseLabel}
+          </Typography>
+        </Box>
+      );
+    }
+    case 'error':
+      return <Chip size="small" color="error" label={t('syncPhaseFailed')} />;
+    default:
+      return null;
+  }
+}

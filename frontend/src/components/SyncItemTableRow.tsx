@@ -1,13 +1,10 @@
 import { memo, useState } from 'react';
-import { TableRow, TableCell, Box, Typography, Button, Chip, Checkbox, Select, MenuItem, Tooltip, Popover, RadioGroup, Radio, FormControlLabel, IconButton, Menu, CircularProgress } from '@mui/material';
-import CheckCircle from '@mui/icons-material/CheckCircle';
+import { TableRow, TableCell, Box, Typography, Button, Chip, Checkbox, Select, MenuItem, Tooltip, Popover, RadioGroup, Radio, FormControlLabel, IconButton, Menu } from '@mui/material';
 import MoreVert from '@mui/icons-material/MoreVert';
 import type { SyncItem, TaskEvent, DockListItem, RepositoryListItem } from '../domain';
 import { useConfig } from '../context/ConfigContext';
-import { SyncProgressBar } from './SyncProgressBar';
-import { SyncResultBadge } from './SyncResultBadge';
 import { useBackoffCountdown } from '../hooks/useBackoffCountdown';
-import { getPhaseLabel } from '../utils/phaseLabels';
+import { useSyncItemStateBadge } from '../hooks/useSyncItemStateBadge';
 import { formatSize } from '../utils/format';
 import { formatRelativeTime } from '../utils/relativeTime';
 
@@ -59,59 +56,10 @@ function SyncItemTableRowImpl({
   const [menuAnchor, setMenuAnchor] = useState<null | HTMLElement>(null);
 
   const { isBackoff, backoffRemaining } = useBackoffCountdown(taskProgress);
+  const stateBadge = useSyncItemStateBadge({ item, taskProgress, isBackoff, backoffRemaining });
 
   const handleMenuOpen = (e: React.MouseEvent<HTMLElement>) => setMenuAnchor(e.currentTarget);
   const handleMenuClose = () => setMenuAnchor(null);
-
-  const getStateBadge = () => {
-    switch (item.current_state) {
-      case 'queued': return <Chip size="small" color="warning" label={t('statusPending')} />;
-      case 'syncing': {
-        if (taskProgress?.type === 'task_completed') {
-          if (taskProgress.status === 'success') {
-            return (
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                <CheckCircle color="success" fontSize="small" />
-                <SyncResultBadge event={taskProgress} fadeOutAfter={5000} />
-              </Box>
-            );
-          }
-          if (taskProgress.status === 'failed') {
-            return <Chip size="small" color="error" label={t('syncPhaseFailed')} />;
-          }
-        }
-        if (isBackoff) {
-          const total = taskProgress?.total ?? 0;
-          const elapsed = total > 0 ? total - backoffRemaining : 0;
-          const percent = total > 0 ? Math.round((elapsed / total) * 100) : 0;
-          return (
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-              <CircularProgress size={20} variant="determinate" value={percent} thickness={4} />
-              <Typography variant="caption" sx={{ whiteSpace: 'nowrap' }}>
-                {backoffRemaining > 0
-                  ? t('retryIn').replace('{seconds}', String(backoffRemaining))
-                  : t('retrying')}
-              </Typography>
-            </Box>
-          );
-        }
-        if (taskProgress?.type === 'phase_change' || taskProgress?.type === 'clone_progress') {
-          return <SyncProgressBar event={taskProgress} />;
-        }
-        const phaseLabel = getPhaseLabel(taskProgress?.phase, t);
-        return (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-            <CircularProgress size={20} thickness={4} />
-            <Typography variant="caption" sx={{ color: 'info.main', whiteSpace: 'nowrap' }}>
-              {phaseLabel}
-            </Typography>
-          </Box>
-        );
-      }
-      case 'error': return <Chip size="small" color="error" label={t('statusFailed')} />;
-      default: return null;
-    }
-  };
 
   const repoLabel = repo ? `${repo.owner}/${repo.repo}` : item.repo_id;
   const dockName = dock?.name || item.dock_id;
@@ -172,7 +120,7 @@ function SyncItemTableRowImpl({
             <Box component="span" role="img" aria-label={item.last_status || t('notSynced')} sx={{ width: 8, height: 8, borderRadius: '50%', display: 'inline-block', bgcolor: item.last_status === 'success' ? 'success.main' : item.last_status === 'failed' ? 'error.main' : 'text.disabled' }} />
             <Typography component="span" variant="body2">{item.last_status || t('notSynced')}</Typography>
           </Box>
-          {getStateBadge()}
+          {stateBadge}
           {item.mirror && <Chip size="small" label={t('mirror')} />}
           {item.dirty && <Chip size="small" color="warning" label={t('dirtyBadge')} />}
         </Box>

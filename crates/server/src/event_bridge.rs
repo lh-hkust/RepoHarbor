@@ -11,7 +11,21 @@ pub async fn run_event_bridge(
     let mut rx = task_manager.subscribe();
     let mut success_count: usize = 0;
     let mut failure_count: usize = 0;
-    while let Ok(task_event) = rx.recv().await {
+    loop {
+        let task_event = match rx.recv().await {
+            Ok(event) => event,
+            Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => {
+                tracing::warn!(
+                    skipped = n,
+                    "event_bridge: broadcast lagged, skipping missed events"
+                );
+                continue;
+            }
+            Err(tokio::sync::broadcast::error::RecvError::Closed) => {
+                tracing::info!("event_bridge: broadcast channel closed, shutting down");
+                break;
+            }
+        };
         let notif_sync_events;
         let notif_auth_events;
 

@@ -465,6 +465,7 @@ pub async fn sync_releases(
 
     let total_assets: u64 = filtered.iter().map(|(_, assets)| assets.len() as u64).sum();
     let mut asset_index: u64 = 0;
+    let mut skipped_assets: u64 = 0;
 
     for (release, assets) in &filtered {
         let release_dir = dest_dir.join(&release.tag_name);
@@ -485,6 +486,7 @@ pub async fn sync_releases(
                 if filter.checksum_protection {
                     update_manifest_entry(&mut manifest, &rel_key, &asset_path).await;
                 }
+                skipped_assets += 1;
                 continue;
             }
 
@@ -600,7 +602,7 @@ pub async fn sync_releases(
     }
 
     let mut download_errors: Vec<String> = Vec::new();
-    let mut completed_assets: u64 = 0;
+    let mut completed_assets: u64 = skipped_assets;
 
     while let Some(join_result) = join_set.join_next().await {
         completed_assets += 1;

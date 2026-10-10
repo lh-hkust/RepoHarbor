@@ -5,15 +5,12 @@ import useMediaQuery from '@mui/material/useMediaQuery';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ExpandLessIcon from '@mui/icons-material/ExpandLess';
-import CheckCircle from '@mui/icons-material/CheckCircle';
 import type { SyncItem, TaskEvent, DockListItem } from '../domain';
 import { useConfig } from '../context/ConfigContext';
 import { InteractivePath } from './InteractivePath';
-import { SyncProgressBar } from './SyncProgressBar';
-import { SyncResultBadge } from './SyncResultBadge';
 import { useBackoffCountdown } from '../hooks/useBackoffCountdown';
+import { useSyncItemStateBadge } from '../hooks/useSyncItemStateBadge';
 import { formatSize } from '../utils/format';
-import { getPhaseLabel } from '../utils/phaseLabels';
 import { formatRelativeTime } from '../utils/relativeTime';
 
 interface SyncItemRowProps {
@@ -70,64 +67,7 @@ function SyncItemRowImpl({
   const overflowRef = useRef<HTMLButtonElement | null>(null);
 
   const { isBackoff, backoffRemaining } = useBackoffCountdown(taskProgress);
-
-  const getStateBadge = () => {
-    switch (item.current_state) {
-      case 'queued':
-        return <Chip size="small" color="warning" label={t('statusPending')} />;
-      case 'syncing': {
-        if (taskProgress?.type === 'task_completed') {
-          if (taskProgress.status === 'success') {
-            return (
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: theme.spacing(0.5) }}>
-                <CheckCircle color="success" fontSize="small" />
-                <SyncResultBadge event={taskProgress} fadeOutAfter={5000} />
-              </Box>
-            );
-          }
-          if (taskProgress.status === 'failed') {
-            return <Chip size="small" color="error" label={t('syncPhaseFailed')} />;
-          }
-        }
-        if (isBackoff) {
-          const total = taskProgress?.total ?? 0;
-          const elapsed = total > 0 ? total - backoffRemaining : 0;
-          const percent = total > 0 ? Math.round((elapsed / total) * 100) : 0;
-          return (
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: theme.spacing(1) }}>
-              <CircularProgress
-                size={theme.spacing(2.5)}
-                variant="determinate"
-                value={percent}
-                thickness={4}
-              />
-              <Typography variant="caption" sx={{ color: theme.palette.text.secondary, whiteSpace: 'nowrap' }}>
-                {backoffRemaining > 0
-                  ? t('retryIn').replace('{seconds}', String(backoffRemaining))
-                  : t('retrying')}
-              </Typography>
-            </Box>
-          );
-        }
-        if (taskProgress?.type === 'phase_change' || taskProgress?.type === 'clone_progress') {
-          return <SyncProgressBar event={taskProgress} />;
-        }
-        const phaseLabel = getPhaseLabel(taskProgress?.phase, t);
-        return (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: theme.spacing(0.5) }}>
-            <CircularProgress size={theme.spacing(2.5)} thickness={4} />
-            <Typography variant="caption" sx={{ color: 'info.main', whiteSpace: 'nowrap' }}>
-              {phaseLabel}
-            </Typography>
-          </Box>
-        );
-      }
-      case 'error':
-        return <Chip size="small" color="error" label={t('syncPhaseFailed')} />;
-      default:
-        return null;
-    }
-  };
+  const stateBadge = useSyncItemStateBadge({ item, taskProgress, isBackoff, backoffRemaining });
 
   const isBusy = item.current_state === 'syncing' || item.current_state === 'queued';
 
@@ -245,7 +185,7 @@ function SyncItemRowImpl({
           <Box component="span" role="img" aria-label={item.last_status || t('notSynced')} sx={{ width: 8, height: 8, borderRadius: '50%', display: 'inline-block', bgcolor: item.last_status === 'success' ? 'success.main' : item.last_status === 'failed' ? 'error.main' : 'text.disabled' }} />
           <Typography component="span" variant="body2">{item.last_status || t('notSynced')}</Typography>
         </Box>
-        {getStateBadge()}
+        {stateBadge}
         <Typography component="span" variant="body2">{formatSize(item.storage_size)}</Typography>
         {item.source_path && <InteractivePath path={item.source_path} />}
         {item.local_path_override && <InteractivePath path={item.local_path_override} />}
