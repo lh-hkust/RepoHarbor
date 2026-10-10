@@ -231,7 +231,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
 
     if (filter === 'failed') {
       result = result.filter(r => r.aggregated_status === 'failed');
-    } else if (filter === 'success') {
+    } else if (filter === 'synced') {
       result = result.filter(r => r.aggregated_status === 'synced');
     }
 
