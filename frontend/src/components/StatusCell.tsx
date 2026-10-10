@@ -19,9 +19,9 @@ export function StatusCell({ status }: StatusCellProps) {
     pending: { icon: <ScheduleIcon fontSize="small" />, color: 'default', label: t('statusPending') },
     cancelled: { icon: <RemoveCircleIcon fontSize="small" />, color: 'default', label: t('statusCancelled') },
     interrupted: { icon: <RemoveCircleIcon fontSize="small" />, color: 'default', label: t('statusInterrupted') },
-    unknown: { icon: <RemoveCircleIcon fontSize="small" />, color: 'default', label: t('unknown') },
+    unknown: { icon: <RemoveCircleIcon fontSize="small" />, color: 'default', label: t('statusCancelled') },
   };
-  const cfg = config[status] || config.unknown;
+  const cfg = config[status] || config.cancelled;
   return (
     <Chip
       size="small"
