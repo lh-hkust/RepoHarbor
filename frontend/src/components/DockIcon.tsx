@@ -1,8 +1,6 @@
 import { Box } from '@mui/material';
 import { colorHash, getDockIconText, getDockIconContrastText } from '../utils/dockIcon';
 
-export { colorHash, getDockIconText } from '../utils/dockIcon';
-
 export interface DockIconProps {
   name: string;
   size?: number;

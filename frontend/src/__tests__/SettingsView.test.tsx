@@ -271,7 +271,7 @@ describe('Color picker hex validation', () => {
 
     await waitFor(() => expect(screen.getByText('settingsPrimaryColor')).toBeInTheDocument());
 
-    const primaryInputs = screen.getAllByDisplayValue('#1976d2');
+    const primaryInputs = screen.getAllByDisplayValue('#5e6ad2');
     const hexInput = primaryInputs.find(el => (el as HTMLInputElement).type !== 'color') as HTMLInputElement;
     expect(hexInput).toBeTruthy();
 
@@ -295,7 +295,7 @@ describe('Color picker hex validation', () => {
 
     await waitFor(() => expect(screen.getByText('settingsPrimaryColor')).toBeInTheDocument());
 
-    const primaryInputs = screen.getAllByDisplayValue('#1976d2');
+    const primaryInputs = screen.getAllByDisplayValue('#5e6ad2');
     const hexInput = primaryInputs.find(el => (el as HTMLInputElement).type !== 'color') as HTMLInputElement;
 
     await user.clear(hexInput);
@@ -746,7 +746,7 @@ describe('Theme switch with custom color', () => {
 
     await waitFor(() => expect(screen.getByText('settingsPrimaryColor')).toBeInTheDocument());
 
-    const colorInput = screen.getAllByDisplayValue('#1976d2').find(el => (el as HTMLInputElement).type === 'color') as HTMLInputElement;
+    const colorInput = screen.getAllByDisplayValue('#5e6ad2').find(el => (el as HTMLInputElement).type === 'color') as HTMLInputElement;
     if (colorInput) {
       fireEvent.change(colorInput, { target: { value: '#ff0000' } });
     }
