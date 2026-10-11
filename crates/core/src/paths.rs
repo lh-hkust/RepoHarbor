@@ -257,28 +257,49 @@ pub fn detect_path_conflicts(
 }
 
 pub fn copy_dir_recursive(src: &Path, dst: &Path) -> std::io::Result<()> {
-    std::fs::create_dir_all(dst)?;
-    for entry in std::fs::read_dir(src)? {
-        let entry = entry?;
-        let src_path = entry.path();
-        let dst_path = dst.join(entry.file_name());
-        let meta = std::fs::symlink_metadata(&src_path)?;
-        if meta.file_type().is_symlink() {
-            if std::fs::metadata(&src_path)
-                .map(|m| m.is_dir())
-                .unwrap_or(false)
-            {
-                tracing::warn!(src_path = %src_path.display(), "paths: skipping symlinked directory during copy");
-                continue;
+    copy_dir_recursive_with_progress(src, dst, |_| {})
+}
+
+pub fn copy_dir_recursive_with_progress(
+    src: &Path,
+    dst: &Path,
+    mut progress: impl FnMut(u64),
+) -> std::io::Result<()> {
+    let mut copied: u64 = 0;
+    fn walk(
+        src: &Path,
+        dst: &Path,
+        copied: &mut u64,
+        progress: &mut dyn FnMut(u64),
+    ) -> std::io::Result<()> {
+        std::fs::create_dir_all(dst)?;
+        for entry in std::fs::read_dir(src)? {
+            let entry = entry?;
+            let src_path = entry.path();
+            let dst_path = dst.join(entry.file_name());
+            let meta = std::fs::symlink_metadata(&src_path)?;
+            if meta.file_type().is_symlink() {
+                if std::fs::metadata(&src_path)
+                    .map(|m| m.is_dir())
+                    .unwrap_or(false)
+                {
+                    tracing::warn!(src_path = %src_path.display(), "paths: skipping symlinked directory during copy");
+                    continue;
+                }
+                std::fs::copy(&src_path, &dst_path)?;
+                *copied += 1;
+                progress(*copied);
+            } else if meta.is_dir() {
+                walk(&src_path, &dst_path, copied, progress)?;
+            } else {
+                std::fs::copy(&src_path, &dst_path)?;
+                *copied += 1;
+                progress(*copied);
             }
-            std::fs::copy(&src_path, &dst_path)?;
-        } else if meta.is_dir() {
-            copy_dir_recursive(&src_path, &dst_path)?;
-        } else {
-            std::fs::copy(&src_path, &dst_path)?;
         }
+        Ok(())
     }
-    Ok(())
+    walk(src, dst, &mut copied, &mut progress)
 }
 
 pub fn count_files_and_size(path: &Path) -> (u64, u64, bool) {

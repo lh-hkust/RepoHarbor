@@ -398,6 +398,14 @@ pub fn apply_multi_destination(
 }
 
 fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<(), SyncError> {
+    copy_dir_recursive_with_progress(src, dst, |_| {})
+}
+
+fn copy_dir_recursive_with_progress(
+    src: &Path,
+    dst: &Path,
+    progress: impl FnMut(u64),
+) -> Result<(), SyncError> {
     if let Some(parent) = dst.parent() {
         std::fs::create_dir_all(parent).map_err(|e| {
             tracing::warn!(
@@ -418,7 +426,7 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<(), SyncError> {
             SyncError::Other(anyhow::anyhow!("remove old copy: {}", e))
         })?;
     }
-    crate::paths::copy_dir_recursive(src, dst).map_err(|e| {
+    crate::paths::copy_dir_recursive_with_progress(src, dst, progress).map_err(|e| {
         tracing::warn!(
             error = %e,
             src = %src.display(),

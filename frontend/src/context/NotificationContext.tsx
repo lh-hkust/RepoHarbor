@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { api } from '../api';
 import { getTranslator } from '../i18n';
 import type { Lang, TranslationKey } from '../i18n';
-import type { NotificationItem, OperationProgressData, OperationCompletedData, TaskPhase } from '../domain';
+import type { NotificationItem, OperationProgressData, OperationCompletedData, TaskPhase, TaskEvent } from '../domain';
 import { useSseReconnect, type ConnectionState } from '../hooks/useSseReconnect';
 import { logger } from '../utils/logger';
 import { useProgress } from './ProgressContext';
@@ -216,7 +216,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   const operationCompletedCallbacks = useRef<Set<(data: OperationCompletedData) => void>>(new Set());
   const syncProgressCallbacks = useRef<Set<(data: SyncProgressEventData) => void>>(new Set());
 
-  const { setTaskProgress, eventSourceRefs } = useProgress();
+  const { updateTaskProgress, eventSourceRefs, isItemActive } = useProgress();
 
   useEffect(() => {
     api.listNotifications({ limit: LOAD_LIMIT })
@@ -538,22 +538,19 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       if (!data.item_id) return;
       const itemId = data.item_id;
       if (eventSourceRefs.current.has(itemId)) return;
-      setTaskProgress(prev => {
-        const next = new Map(prev);
-        next.set(itemId, {
-          type: data.phase === 'clone' ? 'clone_progress' : 'phase_change',
-          task_id: itemId,
-          phase: data.phase,
-          current: data.current,
-          total: data.total,
-          item_id: itemId,
-          dock_id: data.dock_id ?? '',
-        });
-        return next;
-      });
+      if (isItemActive(itemId)) return;
+      updateTaskProgress(itemId, {
+        type: data.phase === 'clone' ? 'clone_progress' : 'phase_change',
+        task_id: itemId,
+        phase: data.phase,
+        current: data.current,
+        total: data.total,
+        item_id: itemId,
+        dock_id: data.dock_id ?? '',
+      } as TaskEvent);
     });
     return unsubscribe;
-  }, [onSyncProgress, setTaskProgress, eventSourceRefs]);
+  }, [onSyncProgress, updateTaskProgress, eventSourceRefs, isItemActive]);
 
   const { connectionState } = useSseReconnect(SSE_URL, handleSseMessage, SSE_EVENT_TYPES);
 

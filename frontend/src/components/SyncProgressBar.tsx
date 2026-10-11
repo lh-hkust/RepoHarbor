@@ -16,6 +16,7 @@ export function SyncProgressBar({ event }: SyncProgressBarProps) {
 
   const isCloneProgress = event.type === 'clone_progress';
   const isPhaseChange = event.type === 'phase_change';
+  const isTaskStarted = event.type === 'task_started';
   const current = event.current ?? 0;
   const total = event.total ?? 0;
   const hasValidTotal = total > 0;
@@ -25,7 +26,9 @@ export function SyncProgressBar({ event }: SyncProgressBarProps) {
     ? t('cloning')
     : isPhaseChange
       ? getPhaseLabel(event.phase, t)
-      : t('syncPhaseSyncing');
+      : isTaskStarted
+        ? t('syncPhaseSyncing')
+        : t('syncPhaseSyncing');
 
   return (
     <Box

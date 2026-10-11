@@ -239,7 +239,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
             const item = syncableItems[idx];
             updateSyncItemState(item.id, 'syncing');
             ops.eventSourceRefs.current.get(item.id)?.();
-            ops.updateActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, result.task_id); return m; });
+            ops.setActiveTask(item.id, result.task_id);
             registerActiveTask(item.id, result.task_id);
 
             const es = api.subscribeTaskEvents(result.task_id, (event) => {
@@ -248,13 +248,13 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
               } else if (event.type === 'task_completed') {
                 ops.eventSourceRefs.current.get(item.id)?.();
                 ops.eventSourceRefs.current.delete(item.id);
-                ops.updateActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; });
+                ops.removeActiveTask(item.id);
                 unregisterActiveTask(item.id);
                 ops.removeTaskProgress(item.id);
 
                 if (event.preview_id) {
                   api.execute(event.preview_id).then(execResult => {
-                    ops.updateActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, execResult.task_id); return m; });
+                    ops.setActiveTask(item.id, execResult.task_id);
                     registerActiveTask(item.id, execResult.task_id);
                     const execEs = api.subscribeTaskEvents(execResult.task_id, (execEvent) => {
                       if (execEvent.type === 'task_started' || execEvent.type === 'phase_change' || execEvent.type === 'clone_progress') {
@@ -262,7 +262,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                       } else if (execEvent.type === 'task_completed') {
                         ops.eventSourceRefs.current.get(item.id)?.();
                         ops.eventSourceRefs.current.delete(item.id);
-                        ops.updateActiveTaskIds(prev => { const m = new Map(prev); m.delete(item.id); return m; });
+                        ops.removeActiveTask(item.id);
                         unregisterActiveTask(item.id);
                         refreshRepositories();
                         if (selectedRepo) refreshSyncItems(selectedRepo);
@@ -330,7 +330,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
             api.cancelTask(taskId).then(() => {
               ops.eventSourceRefs.current.get(itemId)?.();
               ops.eventSourceRefs.current.delete(itemId);
-              ops.updateActiveTaskIds(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+              ops.removeActiveTask(itemId);
               unregisterActiveTask(itemId);
               ops.removeTaskProgress(itemId);
               updateSyncItemState(itemId, 'idle');

@@ -96,11 +96,12 @@ vi.mock('../context/NotificationContext', () => ({
 vi.mock('../context/ProgressContext', () => ({
   useProgress: () => ({
     taskProgress: new Map(),
-    setTaskProgress: vi.fn(),
     updateTaskProgress: vi.fn(),
     removeTaskProgress: vi.fn(),
     activeTaskIds: new Map(),
-    setActiveTaskIds: vi.fn(),
+    setActiveTask: vi.fn(),
+    removeActiveTask: vi.fn(),
+    isItemActive: vi.fn().mockReturnValue(false),
     eventSourceRefs: { current: new Map() },
     cleanupAllEventSources: vi.fn(),
   }),
