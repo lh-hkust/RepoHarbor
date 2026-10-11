@@ -934,6 +934,7 @@ mod tests {
             cache_dir_path: None,
             cache_cleanup_interval: 0,
             last_cache_cleanup: None,
+            open_browser_on_tray_fail: true,
         }
     }
 

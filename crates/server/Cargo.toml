@@ -25,6 +25,7 @@ sea-orm = { workspace = true }
 sea-orm-migration = { workspace = true }
 keyring = { workspace = true }
 sysinfo = { workspace = true }
+dirs = { workspace = true }
 async-stream = "0.3"
 tokio-stream = "0.1"
 socket2 = "0.5"
