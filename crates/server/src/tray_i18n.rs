@@ -8,7 +8,6 @@ pub enum TrayLang {
 
 pub struct TrayMessages {
     pub open_browser: &'static str,
-    pub open_desktop: &'static str,
     pub pause: &'static str,
     pub resume: &'static str,
     pub pausing: &'static str,
@@ -37,7 +36,6 @@ impl TrayMessages {
     fn english() -> Self {
         Self {
             open_browser: "Open RepoHarbor",
-            open_desktop: "Open Desktop",
             pause: "Pause Service",
             resume: "Resume Service",
             pausing: "Pausing...",
@@ -59,7 +57,6 @@ impl TrayMessages {
     fn chinese() -> Self {
         Self {
             open_browser: "打开 RepoHarbor",
-            open_desktop: "打开桌面版",
             pause: "暂停服务",
             resume: "恢复服务",
             pausing: "暂停中...",

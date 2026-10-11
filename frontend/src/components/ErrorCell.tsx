@@ -28,13 +28,13 @@ export function ErrorCell({ message, category }: ErrorCellProps) {
 
   return (
     <>
-      <Tooltip title={message} arrow>
+      <Tooltip title={isLong ? t('clickToViewDetails') : message} arrow>
         <Box
           sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, cursor: isLong ? 'pointer' : 'default' }}
           onClick={() => isLong && setOpen(true)}
         >
           <InfoIcon fontSize="small" />
-          <Typography variant="caption" color="text.secondary" sx={{ maxWidth: '300px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          <Typography variant="caption" color="text.secondary" sx={{ maxWidth: t => t.spacing(37.5), overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {message}
           </Typography>
         </Box>

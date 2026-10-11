@@ -74,7 +74,7 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
   const [togglingScheduler, setTogglingScheduler] = useState(false);
   const [showSchedulerConfirm, setShowSchedulerConfirm] = useState(false);
   const [checklistDismissed, setChecklistDismissed] = useState(() => {
-    try { return localStorage.getItem('repoharbor_checklist_dismissed') === 'true'; } catch { return false; }
+    try { return (localStorage.getItem('repoharbor:checklistDismissed') ?? localStorage.getItem('repoharbor_checklist_dismissed')) === 'true'; } catch { return false; }
   });
   const inFlight = useRef(false);
 
@@ -141,7 +141,7 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
   useEffect(() => {
     if (docks.length > 0 && repositories.length > 0 && allSyncItems.length > 0 && (data?.status_counts.total ?? 0) > 0) {
       setChecklistDismissed(true);
-      try { localStorage.setItem('repoharbor_checklist_dismissed', 'true'); } catch { /* ignore */ }
+      try { localStorage.setItem('repoharbor:checklistDismissed', 'true'); } catch { /* ignore */ }
     }
   }, [docks.length, repositories.length, allSyncItems.length, data?.status_counts.total]);
 
@@ -317,7 +317,7 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
               <Typography variant="h2">{t('gettingStartedTitle')}</Typography>
               <IconButton size="small" aria-label={t('close')} onClick={() => {
                 setChecklistDismissed(true);
-                try { localStorage.setItem('repoharbor_checklist_dismissed', 'true'); } catch { /* ignore */ }
+                try { localStorage.setItem('repoharbor:checklistDismissed', 'true'); } catch { /* ignore */ }
               }}>
                 <CloseOutlined />
               </IconButton>
@@ -495,7 +495,7 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
                       {data.storage_summary.per_platform.map(p => (
                         <Box key={p.platform} sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5, mt: 0.5 }}>
                           <Tooltip title={platformDisplayName(p.platform)}>
-                            <Typography variant="caption" sx={{ minWidth: 60, maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{platformDisplayName(p.platform)}</Typography>
+                            <Typography variant="caption" sx={(theme) => ({ minWidth: theme.spacing(7.5), maxWidth: theme.spacing(15), overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' })}>{platformDisplayName(p.platform)}</Typography>
                           </Tooltip>
                           <LinearProgress variant="determinate" value={p.percentage} sx={{ flex: 1 }} />
                           <Typography variant="caption">{formatSize(p.size)}</Typography>

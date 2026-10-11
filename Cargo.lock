@@ -3191,10 +3191,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "repoharbor-desktop"
-version = "0.10.0"
-
-[[package]]
 name = "repoharbor-server"
 version = "0.10.0"
 dependencies = [
@@ -3202,6 +3198,7 @@ dependencies = [
  "async-trait",
  "axum",
  "chrono",
+ "dirs 5.0.1",
  "image",
  "keyring",
  "mime_guess",

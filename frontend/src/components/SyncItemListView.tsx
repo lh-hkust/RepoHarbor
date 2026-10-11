@@ -1,7 +1,8 @@
 import { useState, useMemo, useCallback, useRef } from 'react';
-import { Box, Typography, Button, Checkbox, Toolbar, Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions, CircularProgress, TextField, Select, MenuItem, Collapse, Snackbar } from '@mui/material';
+import { Box, Typography, Button, Checkbox, Toolbar, Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions, CircularProgress, TextField, Select, MenuItem, Collapse, Snackbar, Tooltip } from '@mui/material';
 import PauseIcon from '@mui/icons-material/Pause';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
+import AddOutlined from '@mui/icons-material/AddOutlined';
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
 import type { SyncItem, TaskEvent, DockListItem } from '../domain';
@@ -35,6 +36,7 @@ interface SyncItemListViewProps {
   docks: DockListItem[];
   filter?: string | null;
   onRefresh?: () => void;
+  onAddSyncItem?: () => void;
 }
 
 export function SyncItemListView({
@@ -58,6 +60,7 @@ export function SyncItemListView({
   docks,
   filter,
   onRefresh,
+  onAddSyncItem,
 }: SyncItemListViewProps) {
   const { t } = useConfig();
   const [syncSortBy, setSyncSortBy] = useState<'size' | 'name'>('size');
@@ -75,7 +78,6 @@ export function SyncItemListView({
   const [batchCancelDialog, setBatchCancelDialog] = useState(false);
   const batchAbortRef = useRef(false);
   const batchActionRef = useRef<'pause' | 'resume' | null>(null);
-  const showSearchAlways = syncItems.length > 10;
 
   const sortedFilteredSyncItems = useMemo(() => {
     const range = SIZE_RANGES[syncSizeRangeIndex];
@@ -245,10 +247,25 @@ export function SyncItemListView({
   const someSelected = selectedIds.size > 0 && selectedIds.size < filteredItems.length;
 
   if (syncItems.length === 0) {
+    const noDocks = docks.length === 0;
     return (
       <EmptyState
         title={t('noSyncItems')}
         description={t('noSyncItemsHint')}
+        action={
+          <Tooltip title={noDocks ? t('noDocksForSyncItem') : ''} placement="top">
+            <span>
+              <Button
+                variant="contained"
+                startIcon={<AddOutlined />}
+                disabled={noDocks || !onAddSyncItem}
+                onClick={onAddSyncItem}
+              >
+                {t('addSyncItem')}
+              </Button>
+            </span>
+          </Tooltip>
+        }
       />
     );
   }
@@ -265,15 +282,13 @@ export function SyncItemListView({
         >
           {t('filters')}
         </Button>
-        {showSearchAlways && (
-          <TextField
-            size="small"
-            placeholder={t('searchItems')}
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            sx={{ minWidth: 180 }}
-          />
-        )}
+        <TextField
+          size="small"
+          placeholder={t('searchItems')}
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          sx={{ minWidth: 180 }}
+        />
         <Collapse id="sync-filters-panel" in={showFilters} sx={{ width: '100%' }}>
           <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center', pt: 1 }}>
             <Button
@@ -301,15 +316,6 @@ export function SyncItemListView({
                 {idx === 0 ? t('allSizes') : range.label}
               </Button>
             ))}
-            {!showSearchAlways && (
-              <TextField
-                size="small"
-                placeholder={t('searchItems')}
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                sx={{ minWidth: 180 }}
-              />
-            )}
             <Select
               size="small"
               value={statusFilter}
@@ -417,8 +423,8 @@ export function SyncItemListView({
         <DialogContent>
           <DialogContentText>
             {confirmDialog.action === 'pause'
-              ? t('syncItemBatchConfirmPaused')
-              : t('syncItemBatchConfirmResumed')}
+              ? t('batchConfirmPauseCount').replace('{count}', String(selectedIds.size))
+              : t('batchConfirmResumeCount').replace('{count}', String(selectedIds.size))}
           </DialogContentText>
         </DialogContent>
         <DialogActions>

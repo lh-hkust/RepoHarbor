@@ -11,7 +11,7 @@ GETTING STARTED
 
 2. Open http://localhost:8427 in your browser.
 
-3. Click "Add Dock" to select a local folder for mirroring.
+3. Click "Add Dock" to create a local dock for mirroring.
 
 4. Click "Add Repository" and paste Git repository URLs.
 

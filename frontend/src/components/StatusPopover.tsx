@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react';
-import { Popper, Box, Typography, Chip, ClickAwayListener, Paper } from '@mui/material';
+import { useState, useEffect, useMemo } from 'react';
+import { Popper, Box, Typography, Chip, ClickAwayListener, Paper, TextField } from '@mui/material';
 import { api } from '../api';
 import { logger } from '../utils/logger';
 import type { SyncItem } from '../domain';
@@ -18,6 +18,7 @@ export function StatusPopover({ repoId, anchorRef, onClose, initialItems, onItem
   const [items, setItems] = useState<SyncItem[] | null>(initialItems ?? null);
   const [loading, setLoading] = useState(!initialItems);
   const [error, setError] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
     let mounted = true;
@@ -33,6 +34,17 @@ export function StatusPopover({ repoId, anchorRef, onClose, initialItems, onItem
     });
     return () => { mounted = false; };
   }, [repoId, onItemsLoaded, t]);
+
+  const filteredItems = useMemo(() => {
+    if (!items || !searchQuery) return items;
+    const q = searchQuery.toLowerCase();
+    return items.filter(item =>
+      item.branch.toLowerCase().includes(q) ||
+      item.item_type.toLowerCase().includes(q)
+    );
+  }, [items, searchQuery]);
+
+  const showSearch = items && items.length >= 100;
 
   const statusColor = (s: string | null) => s === 'success' ? 'success.main' : s === 'failed' ? 'error.main' : s === 'pending' ? 'warning.main' : 'text.disabled';
   const statusText = (s: string | null) => s === 'success' ? t('statusSuccess') : s === 'failed' ? t('statusFailed') : s === 'pending' ? t('statusPending') : t('statusNever');
@@ -61,14 +73,25 @@ export function StatusPopover({ repoId, anchorRef, onClose, initialItems, onItem
           <Box sx={{ p: 1.5, borderBottom: 1, borderColor: 'divider' }}>
             <Typography variant="subtitle2">{t('syncHistory')}</Typography>
           </Box>
+          {showSearch && (
+            <Box sx={{ px: 1.5, py: 1 }}>
+              <TextField
+                size="small"
+                fullWidth
+                placeholder={t('searchItems')}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+            </Box>
+          )}
           <Box sx={{ p: 1.5, maxHeight: 300, overflowY: 'auto' }}>
             {loading ? (
               <Typography variant="body2" color="text.secondary">{t('loading')}</Typography>
             ) : error ? (
               <Typography variant="body2" color="error">{error}</Typography>
-            ) : items && items.length > 0 ? (
+            ) : filteredItems && filteredItems.length > 0 ? (
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-                {items.map((item) => (
+                {filteredItems.map((item) => (
                   <Box key={item.id} sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
                       <Chip size="small" label={typeText(item.item_type)} variant="outlined" />
@@ -83,12 +106,12 @@ export function StatusPopover({ repoId, anchorRef, onClose, initialItems, onItem
                 ))}
               </Box>
             ) : (
-              <Typography variant="body2" color="text.secondary">{t('noSyncItems')}</Typography>
+              <Typography variant="body2" color="text.secondary">{searchQuery ? t('noMatches') : t('noSyncItems')}</Typography>
             )}
           </Box>
-          {items && items.length > 0 && (
+          {filteredItems && filteredItems.length > 0 && (
             <Box sx={{ p: 1, borderTop: 1, borderColor: 'divider' }}>
-              <Typography variant="body2" color="text.secondary">{items.length} {t('items')}</Typography>
+              <Typography variant="body2" color="text.secondary">{filteredItems.length} {t('items')}</Typography>
             </Box>
           )}
         </Paper>

@@ -5,8 +5,9 @@ import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid,
   BarChart, Bar, ResponsiveContainer,
 } from 'recharts';
-import { Box, Card, CardContent, Typography, Button, Chip, LinearProgress, CircularProgress, Tabs, Tab, Select, MenuItem, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Alert, Tooltip as MuiTooltip, Breadcrumbs } from '@mui/material';
+import { Box, Card, CardContent, Typography, Button, Chip, LinearProgress, CircularProgress, Tabs, Tab, Select, MenuItem, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Alert, Tooltip as MuiTooltip } from '@mui/material';
 import { EmptyState, StatusDot } from './shared';
+import { Breadcrumbs } from './Breadcrumbs';
 import { PageContainer } from './shared/PageContainer';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import CameraAltIcon from '@mui/icons-material/CameraAlt';
@@ -1426,25 +1427,12 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
         </Alert>
       )}
 
-      <Breadcrumbs separator={<NavigateNextIcon fontSize="small" />} maxItems={3} sx={{ mb: 2 }}>
-        <Typography
-          variant="body2"
-          color="primary"
-          sx={{ cursor: 'pointer' }}
-          onClick={() => { setDrillDownDock(null); setSelectedPlatform(null); }}
-        >
-          {t('storageStatsTitle')}
-        </Typography>
-        {tab === 'overview' && drillDownDock && (
-          <Typography variant="body2" color="text.primary">
-            {t('storageTabOverview')} / {t('dock')}: {drillDownDock.name}
-          </Typography>
-        )}
-        {tab === 'trend' && (
-          <Typography variant="body2" color="text.primary">
-            {t('storageTabTrend')}
-          </Typography>
-        )}
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2, flexWrap: 'wrap' }}>
+        <Breadcrumbs separator={<NavigateNextIcon fontSize="small" />} maxItems={3} items={[
+          { label: t('storageStatsTitle'), onClick: () => { setDrillDownDock(null); setSelectedPlatform(null); } },
+          ...(tab === 'overview' && drillDownDock ? [{ label: `${t('storageTabOverview')} / ${t('dock')}: ${drillDownDock.name}` }] : []),
+          ...(tab === 'trend' ? [{ label: t('storageTabTrend') }] : []),
+        ]} />
         {selectedPlatform && (
           <Chip
             label={`${t('platform')}: ${platformDisplayName(selectedPlatform)}`}
@@ -1452,7 +1440,7 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
             onDelete={() => setSelectedPlatform(null)}
           />
         )}
-      </Breadcrumbs>
+      </Box>
 
       <Tabs value={tab} onChange={(_, v: StatsTab) => setTab(v)}>
         <Tab value="overview" label={t('storageTabOverview')} />

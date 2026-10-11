@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useParams, Navigate, useNavigate, Link as RouterLink } from 'react-router-dom';
-import { Box, Typography, Select, MenuItem, TextField, Button, Switch, Tabs, Tab, Dialog, DialogContent, DialogTitle, DialogActions, Alert, AlertTitle, Link as MuiLink, CircularProgress, Card, CardContent, Divider, useMediaQuery, LinearProgress, Checkbox, Skeleton, ListItemButton, Fade, AppBar, Toolbar, Collapse, Chip, Snackbar } from '@mui/material';
+import { Box, Typography, Select, MenuItem, TextField, Button, Switch, Tabs, Tab, Dialog, DialogContent, DialogTitle, DialogActions, Alert, AlertTitle, Link as MuiLink, CircularProgress, Card, CardContent, Divider, useMediaQuery, LinearProgress, Checkbox, Skeleton, ListItemButton, Fade, AppBar, Toolbar, Collapse, Chip, Snackbar, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Paper } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import type { ReactNode, ReactElement } from 'react';
 import CheckCircleOutlined from '@mui/icons-material/CheckCircleOutlined';
@@ -139,6 +139,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   const [gitlabInstances, setGitlabInstances] = useState<string[]>([]);
   const [newGitlabHost, setNewGitlabHost] = useState('');
   const [savingGitlab, setSavingGitlab] = useState(false);
+  const [gitStatus, setGitStatus] = useState<{ available: boolean; version: string | null } | null>(null);
 
   const themeSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isInteractingRef = useRef(false);
@@ -197,11 +198,11 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       { key: 'font_size', label: t('fontSize'), tab: 'general', elementId: 'setting-font-size' },
       { key: 'auto_start', label: t('autoStart'), tab: 'general', elementId: 'setting-auto-start' },
       { key: 'scheduler_interval', label: t('schedulerInterval'), tab: 'sync', elementId: 'setting-scheduler-interval' },
-      { key: 'cache_ttl_days', label: t('cacheTtl'), tab: 'sync', elementId: 'setting-scheduler-interval' },
-      { key: 'pause_timeout_hours', label: t('pauseTimeout'), tab: 'sync', elementId: 'setting-scheduler-interval' },
-      { key: 'git_path', label: t('gitPath'), tab: 'sync', elementId: 'setting-scheduler-interval' },
-      { key: 'default_proxy', label: t('defaultProxy'), tab: 'sync', elementId: 'setting-scheduler-interval' },
-      { key: 'disk_space_threshold', label: t('diskSpaceThreshold'), tab: 'sync', elementId: 'setting-scheduler-interval' },
+      { key: 'cache_ttl_days', label: t('cacheTtl'), tab: 'sync', elementId: 'setting-cache-ttl' },
+      { key: 'pause_timeout_hours', label: t('pauseTimeout'), tab: 'sync', elementId: 'setting-pause-timeout' },
+      { key: 'git_path', label: t('gitPath'), tab: 'sync', elementId: 'setting-git-path' },
+      { key: 'default_proxy', label: t('defaultProxy'), tab: 'sync', elementId: 'setting-default-proxy' },
+      { key: 'disk_space_threshold', label: t('diskSpaceThreshold'), tab: 'sync', elementId: 'setting-disk-space-threshold' },
       { key: 'max_concurrent_syncs', label: t('settingsMaxConcurrentSyncs'), tab: 'sync', elementId: 'setting-performance' },
       { key: 'sync_timeout_minutes', label: t('settingsSyncTimeoutMinutes'), tab: 'sync', elementId: 'setting-performance' },
       { key: 'max_retry_attempts', label: t('settingsMaxRetryAttempts'), tab: 'sync', elementId: 'setting-performance' },
@@ -1172,6 +1173,14 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   });
 
   useEffect(() => {
+    if (currentTab === 'sync' && gitStatus === null) {
+      api.gitCheck()
+        .then(setGitStatus)
+        .catch(() => setGitStatus({ available: false, version: null }));
+    }
+  }, [currentTab, gitStatus]);
+
+  useEffect(() => {
     const handleFocus = (e: FocusEvent) => {
       const target = e.target as HTMLElement;
       if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
@@ -1255,10 +1264,10 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
           placeholder={t('searchSettings')}
           value={searchQuery}
           onChange={e => setSearchQuery(e.target.value)}
-          sx={{ width: '100%', maxWidth: 400 }}
+          sx={(theme) => ({ width: '100%', maxWidth: theme.spacing(50) })}
         />
         {searchQuery.trim() && searchResults.length > 0 && (
-          <Box sx={{ mt: 1, p: 1, bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: 1, maxWidth: 400 }}>
+          <Box sx={(theme) => ({ mt: 1, p: 1, bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: 1, maxWidth: theme.spacing(50) })}>
             {searchResults.map(r => (
               <ListItemButton
                 key={r.key}
@@ -1278,14 +1287,14 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         )}
       </Box>
 
-      <Box sx={{ borderBottom: 1, borderColor: 'divider', overflowX: 'auto' }}>
+      <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
         <Tabs value={currentTab} onChange={(_, v: string) => {
           if (unsavedChanges && v !== currentTab) {
             setPendingTab(v);
           } else {
             navigate(`/settings/${v}`);
           }
-        }}>
+        }} variant="scrollable" scrollButtons="auto">
           <Tab value="general" label={<Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>{t('settingsTabGeneral')}{dirtyTabs.has('general') && <Box component="span" sx={{ color: 'warning.main', fontSize: '0.8em' }}>●</Box>}</Box>} icon={<TuneOutlined sx={{ fontSize: 20 }} />} iconPosition="start" />
           <Tab value="docks" label={<Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>{t('settingsTabDocks')}{dirtyTabs.has('docks') && <Box component="span" sx={{ color: 'warning.main', fontSize: '0.8em' }}>●</Box>}</Box>} icon={<FolderOutlined sx={{ fontSize: 20 }} />} iconPosition="start" />
           <Tab value="sync" label={<Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>{t('settingsTabSync')}{dirtyTabs.has('sync') && <Box component="span" sx={{ color: 'warning.main', fontSize: '0.8em' }}>●</Box>}</Box>} icon={<SyncOutlined sx={{ fontSize: 20 }} />} iconPosition="start" />
@@ -1296,6 +1305,9 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         <TabPanel value={currentTab} index="general">
           <Card sx={{ transition: 'none', '&:hover': { transform: 'none' } }}>
             <CardContent>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
+            <Chip size="small" color="success" variant="outlined" label={t('saveMethodInstant')} />
+          </Box>
           <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2 }}>
             <Box id="setting-theme" sx={highlightedSetting === 'setting-theme' ? { boxShadow: '0 0 0 2px ' + theme.palette.primary.main, borderRadius: 1 } : {}}>
             <FormField label={t('theme')}>
@@ -1532,7 +1544,10 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
 
             <Divider sx={{ my: 2 }} />
             <Box>
-              <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('tierSaveRequired')}</Typography>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
+                <Typography variant="subtitle2" sx={{ color: 'text.secondary' }}>{t('tierSaveRequired')}</Typography>
+                <Chip size="small" color="warning" variant="outlined" label={t('saveMethodManual')} />
+              </Box>
               <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2 }}>
                 <Box id="setting-scheduler-interval" sx={highlightedSetting === 'setting-scheduler-interval' ? { boxShadow: '0 0 0 2px ' + theme.palette.primary.main, borderRadius: 1 } : {}}>
                 <FormField label={t('schedulerInterval')} helpText={schedulerInterval < 60 ? t('schedulerIntervalLowWarning') : t('schedulerIntervalHint')}>
@@ -1541,7 +1556,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                       size="small"
                       type="number"
                       inputProps={{ min: 10 }}
-                      sx={{ width: '120px' }}
+                      sx={{ width: t => t.spacing(15) }}
                       value={schedulerInterval}
                       onChange={e => { setSchedulerInterval(safeNumber(e.target.value, 60)); markDirty('sync'); }}
                       onBlur={() => {
@@ -1554,16 +1569,26 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   </Box>
                 </FormField>
               </Box>
-                <FormField label={t('cacheTtl')} helpText={t('settingsHelpCacheTtlDays')}>
-                  <TextField size="small" type="number" sx={{ width: '120px' }} value={settings.cache_ttl_days} onChange={e => { setSettings({ ...settings, cache_ttl_days: safeNumber(e.target.value, settings.cache_ttl_days) }); markDirty('sync'); }} />
+                <FormField id="setting-cache-ttl" label={t('cacheTtl')} helpText={t('settingsHelpCacheTtlDays')}>
+                  <TextField size="small" type="number" sx={{ width: t => t.spacing(15) }} value={settings.cache_ttl_days} onChange={e => { setSettings({ ...settings, cache_ttl_days: safeNumber(e.target.value, settings.cache_ttl_days) }); markDirty('sync'); }} />
                 </FormField>
-                <FormField label={t('pauseTimeout')} helpText={t('settingsHelpPauseTimeoutHours')}>
-                  <TextField size="small" type="number" sx={{ width: '120px' }} value={settings.pause_timeout_hours} onChange={e => { setSettings({ ...settings, pause_timeout_hours: safeNumber(e.target.value, settings.pause_timeout_hours) }); markDirty('sync'); }} />
+                <FormField id="setting-pause-timeout" label={t('pauseTimeout')} helpText={t('settingsHelpPauseTimeoutHours')}>
+                  <TextField size="small" type="number" sx={{ width: t => t.spacing(15) }} value={settings.pause_timeout_hours} onChange={e => { setSettings({ ...settings, pause_timeout_hours: safeNumber(e.target.value, settings.pause_timeout_hours) }); markDirty('sync'); }} />
                 </FormField>
-                <FormField label={t('gitPath')} helpText={t('gitPathHint')}>
-                  <TextField size="small" fullWidth placeholder={t('gitPathHint')} value={settings.git_path || ''} onChange={e => { setSettings({ ...settings, git_path: e.target.value }); markDirty('sync'); }} />
+                <FormField id="setting-git-path" label={t('gitPath')} helpText={t('gitPathHint')}>
+                  <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                    <TextField size="small" fullWidth placeholder={t('gitPathHint')} value={settings.git_path || ''} onChange={e => { setSettings({ ...settings, git_path: e.target.value }); markDirty('sync'); setGitStatus(null); }} />
+                    {gitStatus && (
+                      <Chip
+                        size="small"
+                        color={gitStatus.available ? 'success' : 'error'}
+                        label={gitStatus.available ? (gitStatus.version || t('gitAvailable')) : t('gitNotAvailable')}
+                        variant="outlined"
+                      />
+                    )}
+                  </Box>
                 </FormField>
-                <FormField label={t('defaultProxy')} helpText={t('settingsHelpDefaultProxy')}>
+                <FormField id="setting-default-proxy" label={t('defaultProxy')} helpText={t('settingsHelpDefaultProxy')}>
                   <TextField size="small" fullWidth placeholder={t('settingsPlaceholderDefaultProxy')} value={settings.default_proxy || ''} onChange={e => { setSettings({ ...settings, default_proxy: e.target.value }); markDirty('sync'); }} />
                 </FormField>
                 <FormField label={t('scheduledChecksumAction')} helpText={t('scheduledChecksumActionHint')}>
@@ -1573,8 +1598,8 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                     <MenuItem value="keep_existing">{t('keepExisting')}</MenuItem>
                   </Select>
                 </FormField>
-                <FormField label={t('diskSpaceThreshold')} helpText={t('diskSpaceThresholdHint')}>
-                  <TextField size="small" type="number" sx={{ width: '120px' }} inputProps={{ min: 1 }} value={settings.disk_space_threshold_gb ?? 1} onChange={e => { setSettings({ ...settings, disk_space_threshold_gb: safeNumber(e.target.value, settings.disk_space_threshold_gb ?? 1) }); markDirty('sync'); }} />
+                <FormField id="setting-disk-space-threshold" label={t('diskSpaceThreshold')} helpText={t('diskSpaceThresholdHint')}>
+                  <TextField size="small" type="number" sx={{ width: t => t.spacing(15) }} inputProps={{ min: 1 }} value={settings.disk_space_threshold_gb ?? 1} onChange={e => { setSettings({ ...settings, disk_space_threshold_gb: safeNumber(e.target.value, settings.disk_space_threshold_gb ?? 1) }); markDirty('sync'); }} />
                 </FormField>
                 <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
                   <Button variant={unsavedChanges ? "outlined" : "contained"} onClick={async () => { if (await handleProgramSave()) clearDirty('sync'); }} disabled={savingSync}>{savingSync ? t('saving') : t('save')}</Button>
@@ -1591,7 +1616,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   <TextField
                     size="small"
                     type="number"
-                    sx={{ width: '120px' }}
+                    sx={{ width: t => t.spacing(15) }}
                     inputProps={{ min: 1, max: 32 }}
                     value={performanceSettings.maxConcurrentSyncs}
                     onChange={e => {
@@ -1613,7 +1638,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   <TextField
                     size="small"
                     type="number"
-                    sx={{ width: '120px' }}
+                    sx={{ width: t => t.spacing(15) }}
                     inputProps={{ min: 1, max: 1440 }}
                     value={performanceSettings.syncTimeoutMinutes}
                     onChange={e => {
@@ -1624,13 +1649,13 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   />
                 </FormField>
                 <FormField label={t('settingsMaxRetryAttempts')}>
-                  <TextField size="small" type="number" sx={{ width: '120px' }} value={performanceSettings.maxRetryAttempts} onChange={e => { setPerformanceSettings({ ...performanceSettings, maxRetryAttempts: safeNumber(e.target.value, performanceSettings.maxRetryAttempts) }); markDirty('sync'); }} />
+                  <TextField size="small" type="number" sx={{ width: t => t.spacing(15) }} value={performanceSettings.maxRetryAttempts} onChange={e => { setPerformanceSettings({ ...performanceSettings, maxRetryAttempts: safeNumber(e.target.value, performanceSettings.maxRetryAttempts) }); markDirty('sync'); }} />
                 </FormField>
                 <FormField label={t('settingsMaxConcurrentReleaseSyncs')} helpText={t('settingsHelpMaxConcurrentReleaseSyncs')}>
                   <TextField
                     size="small"
                     type="number"
-                    sx={{ width: '120px' }}
+                    sx={{ width: t => t.spacing(15) }}
                     inputProps={{ min: 1, max: 100 }}
                     value={performanceSettings.maxConcurrentReleaseSyncs}
                     onChange={e => {
@@ -1664,7 +1689,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
 
             <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('dockDefaultsSectionTitle')}</Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{t('dockDefaultsSectionDescription')}</Typography>
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mb: 3, maxWidth: 600 }}>
+            <Box sx={(theme) => ({ display: 'flex', flexDirection: 'column', gap: 2, mb: 3, maxWidth: theme.spacing(75) })}>
               <FormField label={t('dockDefaultNamingStrategy')}>
                 <TextField size="small" fullWidth value={dockDefaults.namingStrategy} onChange={e => { setDockDefaults({ ...dockDefaults, namingStrategy: e.target.value }); markDirty('docks'); }} placeholder={t('settingsPlaceholderNamingStrategy')} />
               </FormField>
@@ -1755,12 +1780,15 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
 
             <Divider sx={{ my: 2 }} />
             <Box>
-              <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('tierRestartRequired')}</Typography>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
+                <Typography variant="subtitle2" sx={{ color: 'text.secondary' }}>{t('tierRestartRequired')}</Typography>
+                <Chip size="small" color="warning" variant="outlined" label={t('saveMethodManual')} />
+              </Box>
               <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2 }}>
                 <Box id="setting-listen-port" sx={highlightedSetting === 'setting-listen-port' ? { boxShadow: '0 0 0 2px ' + theme.palette.primary.main, borderRadius: 1 } : {}}>
                 <FormField label={t('listenPort')} helpText={t('settingsHelpListenPort')}>
                   <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-                    <TextField size="small" type="number" inputProps={{ min: 1, max: 65535 }} sx={{ width: '120px' }} value={settings.listen_port ?? 8427} onChange={e => { const port = safeNumber(e.target.value, settings.listen_port ?? 8427); setSettings({ ...settings, listen_port: port >= 1 && port <= 65535 ? port : settings.listen_port ?? 8427 }); markDirty('advanced'); }} />
+                    <TextField size="small" type="number" inputProps={{ min: 1, max: 65535 }} sx={{ width: t => t.spacing(15) }} value={settings.listen_port ?? 8427} onChange={e => { const port = safeNumber(e.target.value, settings.listen_port ?? 8427); setSettings({ ...settings, listen_port: port >= 1 && port <= 65535 ? port : settings.listen_port ?? 8427 }); markDirty('advanced'); }} />
                     <Button variant="contained" onClick={handlePortSaveAndRestart} disabled={savingPort || restartCountdown !== null}>{savingPort ? t('saving') : t('saveAndRestart')}</Button>
                   </Box>
                 </FormField>
@@ -1859,10 +1887,10 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   <TextField size="small" fullWidth placeholder={t('settingsPlaceholderLogFilePath')} value={settings.log_file_path || ''} onChange={e => { setSettings({ ...settings, log_file_path: e.target.value }); markDirty('advanced'); }} />
                 </FormField>
                 <FormField label={t('logRotationSize')} helpText={t('settingsHelpLogRotationSize')}>
-                  <TextField size="small" type="number" sx={{ width: '120px' }} inputProps={{ min: 1, max: 1024 }} value={settings.log_rotation_size_mb ?? 10} onChange={e => { setSettings({ ...settings, log_rotation_size_mb: safeNumber(e.target.value, settings.log_rotation_size_mb ?? 10) }); markDirty('advanced'); }} />
+                  <TextField size="small" type="number" sx={{ width: t => t.spacing(15) }} inputProps={{ min: 1, max: 1024 }} value={settings.log_rotation_size_mb ?? 10} onChange={e => { setSettings({ ...settings, log_rotation_size_mb: safeNumber(e.target.value, settings.log_rotation_size_mb ?? 10) }); markDirty('advanced'); }} />
                 </FormField>
                 <FormField label={t('logRotationCount')} helpText={t('settingsHelpLogRotationCount')}>
-                  <TextField size="small" type="number" sx={{ width: '120px' }} inputProps={{ min: 1, max: 100 }} value={settings.log_rotation_count ?? 5} onChange={e => { setSettings({ ...settings, log_rotation_count: safeNumber(e.target.value, settings.log_rotation_count ?? 5) }); markDirty('advanced'); }} />
+                  <TextField size="small" type="number" sx={{ width: t => t.spacing(15) }} inputProps={{ min: 1, max: 100 }} value={settings.log_rotation_count ?? 5} onChange={e => { setSettings({ ...settings, log_rotation_count: safeNumber(e.target.value, settings.log_rotation_count ?? 5) }); markDirty('advanced'); }} />
                 </FormField>
               </Box>
             </Box>
@@ -1897,10 +1925,50 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             </Box>
 
             <Divider sx={{ my: 2 }} />
-            <Box>
-              <Typography variant="subtitle2" sx={{ mb: 2, color: 'error.main' }}>{t('dangerousZone')}</Typography>
+            <Box id="setting-log-retention" sx={{ ...(highlightedSetting === 'setting-log-retention' ? { boxShadow: '0 0 0 2px ' + theme.palette.primary.main, borderRadius: 1 } : {}) }}>
+              <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('settingsLogs')}</Typography>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
+                <Typography variant="caption" color="text.secondary">{t('tierSaveRequired')}</Typography>
+                <Chip size="small" color="warning" variant="outlined" label={t('saveMethodManual')} />
+              </Box>
               <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2 }}>
-                <Typography variant="subtitle2" sx={{ color: 'text.secondary' }}>{t('logPreviewCleanup')}</Typography>
+                <FormField label={t('settingsAutoCleanupInterval')}>
+                  <Select size="small" value={
+                    settings.log_auto_cleanup_interval === 0 ? 'never' :
+                    settings.log_auto_cleanup_interval === 86400 ? 'daily' :
+                    settings.log_auto_cleanup_interval === 604800 ? 'weekly' :
+                    settings.log_auto_cleanup_interval === 2592000 ? 'monthly' : 'daily'
+                  } onChange={e => {
+                    const val = e.target.value;
+                    const secs = val === 'never' ? 0 : val === 'daily' ? 86400 : val === 'weekly' ? 604800 : 2592000;
+                    setSettings({ ...settings, log_auto_cleanup_interval: secs });
+                    markDirty('advanced');
+                  }}>
+                    <MenuItem value="never">{t('settingsNever')}</MenuItem>
+                    <MenuItem value="daily">{t('settingsDaily')}</MenuItem>
+                    <MenuItem value="weekly">{t('settingsWeekly')}</MenuItem>
+                    <MenuItem value="monthly">{t('settingsMonthly')}</MenuItem>
+                  </Select>
+                </FormField>
+                <FormField label={t('settingsMaxLogAge')}>
+                  <TextField size="small" type="number" sx={{ width: t => t.spacing(15) }} value={settings.log_retention_days ?? 30} onChange={e => { setSettings({ ...settings, log_retention_days: safeNumber(e.target.value, settings.log_retention_days ?? 30) }); markDirty('advanced'); }} />
+                </FormField>
+                <FormField label={t('settingsMaxTaskRecords')}>
+                  <TextField size="small" type="number" sx={{ width: t => t.spacing(15) }} value={settings.log_retention_count ?? 1000} onChange={e => { setSettings({ ...settings, log_retention_count: safeNumber(e.target.value, settings.log_retention_count ?? 1000) }); markDirty('advanced'); }} />
+                </FormField>
+                <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', mt: 1 }}>
+                  <Button variant={unsavedChanges ? "outlined" : "contained"} onClick={async () => { if (await handleLogSettingsSave()) clearDirty('advanced'); }} disabled={savingLog}>{savingLog ? t('saving') : t('save')}</Button>
+                  <Button variant="outlined" size="small" onClick={handleRunCleanupNow} disabled={cleanupLoading}>
+                    {cleanupLoading ? <CircularProgress size={20} /> : t('settingsRunCleanupNow')}
+                  </Button>
+                </Box>
+              </Box>
+            </Box>
+
+            <Divider sx={{ my: 2 }} />
+            <Box>
+              <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('logPreviewCleanup')}</Typography>
+              <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2 }}>
                 <FormField label={t('dock')}>
                   <Select size="small" value={logFilter.dock_id || ''} onChange={e => setLogFilter({ ...logFilter, dock_id: e.target.value || undefined })}>
                     <MenuItem value="">{t('logAllDocks')}</MenuItem>
@@ -1946,45 +2014,8 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             </Box>
 
             <Divider sx={{ my: 2 }} />
-            <Box id="setting-log-retention" sx={{ ...(highlightedSetting === 'setting-log-retention' ? { boxShadow: '0 0 0 2px ' + theme.palette.primary.main, borderRadius: 1 } : {}) }}>
-              <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('tierSaveRequired')}</Typography>
-              <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2 }}>
-                <FormField label={t('settingsAutoCleanupInterval')}>
-                  <Select size="small" value={
-                    settings.log_auto_cleanup_interval === 0 ? 'never' :
-                    settings.log_auto_cleanup_interval === 86400 ? 'daily' :
-                    settings.log_auto_cleanup_interval === 604800 ? 'weekly' :
-                    settings.log_auto_cleanup_interval === 2592000 ? 'monthly' : 'daily'
-                  } onChange={e => {
-                    const val = e.target.value;
-                    const secs = val === 'never' ? 0 : val === 'daily' ? 86400 : val === 'weekly' ? 604800 : 2592000;
-                    setSettings({ ...settings, log_auto_cleanup_interval: secs });
-                    markDirty('advanced');
-                  }}>
-                    <MenuItem value="never">{t('settingsNever')}</MenuItem>
-                    <MenuItem value="daily">{t('settingsDaily')}</MenuItem>
-                    <MenuItem value="weekly">{t('settingsWeekly')}</MenuItem>
-                    <MenuItem value="monthly">{t('settingsMonthly')}</MenuItem>
-                  </Select>
-                </FormField>
-                <FormField label={t('settingsMaxLogAge')}>
-                  <TextField size="small" type="number" sx={{ width: '120px' }} value={settings.log_retention_days ?? 30} onChange={e => { setSettings({ ...settings, log_retention_days: safeNumber(e.target.value, settings.log_retention_days ?? 30) }); markDirty('advanced'); }} />
-                </FormField>
-                <FormField label={t('settingsMaxTaskRecords')}>
-                  <TextField size="small" type="number" sx={{ width: '120px' }} value={settings.log_retention_count ?? 1000} onChange={e => { setSettings({ ...settings, log_retention_count: safeNumber(e.target.value, settings.log_retention_count ?? 1000) }); markDirty('advanced'); }} />
-                </FormField>
-                <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', mt: 1 }}>
-                  <Button variant={unsavedChanges ? "outlined" : "contained"} onClick={async () => { if (await handleLogSettingsSave()) clearDirty('advanced'); }} disabled={savingLog}>{savingLog ? t('saving') : t('save')}</Button>
-                  <Button variant="outlined" size="small" onClick={handleRunCleanupNow} disabled={cleanupLoading}>
-                    {cleanupLoading ? <CircularProgress size={20} /> : t('settingsRunCleanupNow')}
-                  </Button>
-                </Box>
-              </Box>
-            </Box>
-
-            <Divider sx={{ my: 2 }} />
             <Box>
-              <Typography variant="subtitle2" sx={{ mb: 2, color: 'error.main' }}>{t('factoryReset')}</Typography>
+              <Typography variant="subtitle2" sx={{ mb: 2, color: 'error.main' }}>{t('dangerousZone')}</Typography>
               <Alert severity="warning" sx={{ '& .MuiAlert-message': { width: '100%' } }}>
                 <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2 }}>
                   <Typography variant="body2" color="text.secondary">{t('factoryResetWarning')}</Typography>
@@ -2031,7 +2062,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               <LinearProgress
                 variant="determinate"
                 value={((restartCountdown ?? 0) / 5) * 100}
-                sx={{ mb: 1, mx: 'auto', maxWidth: 200 }}
+                sx={(theme) => ({ mb: 1, mx: 'auto', maxWidth: theme.spacing(25) })}
               />
               <Typography variant="body2" color="text.secondary">
                 {t('reconnectHint')}
@@ -2091,9 +2122,88 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               <Typography variant="body2" sx={{ mb: 1 }}>
                 {Object.keys(importPreview?.diff || {}).length} {t('importPreviewChanges')}
               </Typography>
-              <Box component="pre" sx={{ maxHeight: 400, overflow: 'auto', p: 1, bgcolor: 'action.hover', borderRadius: 1, fontSize: '0.75rem' }}>
-                {JSON.stringify(importPreview?.diff, null, 2)}
-              </Box>
+              {(() => {
+                const sensitiveKeys = new Set(['llm_api_key', 'webhook_url', 'notif_email_digest']);
+                const keyToTab: Record<string, { tab: string; label: string }> = {
+                  theme: { tab: 'general', label: t('theme') },
+                  language: { tab: 'general', label: t('language') },
+                  font_size: { tab: 'general', label: t('fontSize') },
+                  auto_start: { tab: 'general', label: t('autoStart') },
+                  default_landing_page: { tab: 'general', label: t('settingsDefaultLandingPage') },
+                  scheduler_interval_secs: { tab: 'sync', label: t('schedulerInterval') },
+                  cache_ttl_days: { tab: 'sync', label: t('cacheTtl') },
+                  pause_timeout_hours: { tab: 'sync', label: t('pauseTimeout') },
+                  git_path: { tab: 'sync', label: t('gitPath') },
+                  default_proxy: { tab: 'sync', label: t('defaultProxy') },
+                  disk_space_threshold_gb: { tab: 'sync', label: t('diskSpaceThreshold') },
+                  max_concurrent_syncs: { tab: 'sync', label: t('settingsMaxConcurrentSyncs') },
+                  sync_timeout_minutes: { tab: 'sync', label: t('settingsSyncTimeoutMinutes') },
+                  max_retry_attempts: { tab: 'sync', label: t('settingsMaxRetryAttempts') },
+                  max_concurrent_release_syncs: { tab: 'sync', label: t('settingsMaxConcurrentReleaseSyncs') },
+                  listen_port: { tab: 'advanced', label: t('listenPort') },
+                  db_path: { tab: 'advanced', label: t('dataPath') },
+                  llm_api_format: { tab: 'advanced', label: t('llmApiFormat') },
+                  llm_endpoint: { tab: 'advanced', label: t('llmEndpoint') },
+                  llm_model: { tab: 'advanced', label: t('llmModel') },
+                  llm_api_key: { tab: 'advanced', label: t('llmApiKey') },
+                  log_level: { tab: 'advanced', label: t('logLevel') },
+                  log_file_path: { tab: 'advanced', label: t('logFilePath') },
+                  log_rotation_size_mb: { tab: 'advanced', label: t('logRotationSize') },
+                  log_rotation_count: { tab: 'advanced', label: t('logRotationCount') },
+                  log_retention_days: { tab: 'advanced', label: t('settingsMaxLogAge') },
+                  log_retention_count: { tab: 'advanced', label: t('settingsMaxTaskRecords') },
+                  log_auto_cleanup_interval: { tab: 'advanced', label: t('settingsAutoCleanupInterval') },
+                  webhook_url: { tab: 'advanced', label: t('webhookConfigured') },
+                  webhook_payload_template: { tab: 'advanced', label: t('webhookPayloadTemplate') },
+                  cache_dir_path: { tab: 'advanced', label: t('cacheDirPath') },
+                  cache_cleanup_interval: { tab: 'advanced', label: t('cacheCleanupInterval') },
+                };
+                const tabOrder = ['general', 'sync', 'advanced'];
+                const tabLabels: Record<string, string> = {
+                  general: t('settingsTabGeneral'),
+                  sync: t('settingsTabSync'),
+                  advanced: t('settingsTabAdvanced'),
+                };
+                const diff = (importPreview?.diff ?? {}) as Record<string, { old?: unknown; new?: unknown }>;
+                const byTab: Record<string, { key: string; label: string; oldVal: string; newVal: string }[]> = {};
+                for (const [key, change] of Object.entries(diff)) {
+                  const meta = keyToTab[key] ?? { tab: 'advanced', label: key };
+                  const isSensitive = sensitiveKeys.has(key) || key.includes('key') || key.includes('token') || key.includes('secret');
+                  const oldVal = isSensitive ? t('importPreviewMasked') : String(change?.old ?? '');
+                  const newVal = isSensitive ? t('importPreviewMasked') : String(change?.new ?? '');
+                  if (!byTab[meta.tab]) byTab[meta.tab] = [];
+                  byTab[meta.tab].push({ key, label: meta.label, oldVal, newVal });
+                }
+                return (
+                  <TableContainer component={Paper} sx={{ maxHeight: 400 }}>
+                    {tabOrder.filter(tab => byTab[tab]).map(tab => (
+                      <Box key={tab}>
+                        <Typography variant="caption" sx={{ px: 2, py: 1, display: 'block', bgcolor: 'action.hover', fontWeight: 600 }}>
+                          {t('importPreviewTab')}: {tabLabels[tab]}
+                        </Typography>
+                        <Table size="small">
+                          <TableHead>
+                            <TableRow>
+                              <TableCell>{t('importPreviewSettingName')}</TableCell>
+                              <TableCell>{t('importPreviewOldValue')}</TableCell>
+                              <TableCell>{t('importPreviewNewValue')}</TableCell>
+                            </TableRow>
+                          </TableHead>
+                          <TableBody>
+                            {byTab[tab].map(row => (
+                              <TableRow key={row.key}>
+                                <TableCell sx={{ wordBreak: 'break-word' }}>{row.label}</TableCell>
+                                <TableCell sx={{ wordBreak: 'break-word', color: 'text.secondary' }}>{row.oldVal}</TableCell>
+                                <TableCell sx={{ wordBreak: 'break-word' }}>{row.newVal}</TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </Box>
+                    ))}
+                  </TableContainer>
+                );
+              })()}
             </>
           )}
           <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end', mt: 2 }}>

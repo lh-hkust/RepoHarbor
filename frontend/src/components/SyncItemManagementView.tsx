@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { useSearchParams, Link as RouterLink } from 'react-router-dom';
-import { Box, Typography, Autocomplete, TextField, CircularProgress, Alert, Button, Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Checkbox, Toolbar, Select, MenuItem, Collapse, TableSortLabel, Breadcrumbs, Link, Snackbar } from '@mui/material';
+import { useSearchParams } from 'react-router-dom';
+import { Box, Typography, Autocomplete, TextField, CircularProgress, Alert, Button, Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Checkbox, Toolbar, Select, MenuItem, Collapse, TableSortLabel, Snackbar } from '@mui/material';
 import PauseIcon from '@mui/icons-material/Pause';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import AddOutlined from '@mui/icons-material/AddOutlined';
@@ -16,6 +16,7 @@ import { ReleaseSyncPreviewModal } from './ReleaseSyncPreviewModal';
 import { BatchProgressDialog } from './BatchProgressDialog';
 import type { BatchFailedItem } from './BatchProgressDialog';
 import { EmptyState } from './shared';
+import { Breadcrumbs } from './Breadcrumbs';
 import { PageHeader } from './shared/PageHeader';
 import { PageContainer } from './shared/PageContainer';
 import { SIZE_RANGES } from '../utils/format';
@@ -258,10 +259,7 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
 
   return (
     <PageContainer>
-      <Breadcrumbs sx={{ mb: 2 }}>
-        <Link component={RouterLink} to="/dashboard" underline="hover">{t('breadcrumbDashboard')}</Link>
-        <Typography color="text.primary">{t('navSyncConfigurations')}</Typography>
-      </Breadcrumbs>
+      <Breadcrumbs items={[{ label: t('breadcrumbDashboard'), href: '/dashboard' }, { label: t('navSyncConfigurations') }]} sx={{ mb: 2 }} />
       <PageHeader
         title={t('syncItemManagementTitle')}
         actions={
@@ -588,8 +586,8 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
         <DialogContent>
           <DialogContentText>
             {confirmDialog.action === 'pause'
-              ? t('syncItemBatchConfirmPaused')
-              : t('syncItemBatchConfirmResumed')}
+              ? t('batchConfirmPauseCount').replace('{count}', String(selectedIds.size))
+              : t('batchConfirmResumeCount').replace('{count}', String(selectedIds.size))}
           </DialogContentText>
         </DialogContent>
         <DialogActions>

@@ -76,7 +76,7 @@ export function DockEditPreviewModal({ preview, dockId, patch, onDone, onClose }
                 )}
               </Box>
               {s.errors.length > 0 && (
-                <Box sx={{ maxHeight: '200px', overflowY: 'auto' }}>
+                <Box sx={{ maxHeight: t => t.spacing(25), overflowY: 'auto' }}>
                   {s.errors.map((err, i) => (
                     <Box key={i} sx={{ p: 1, borderBottom: 1, borderColor: 'divider' }}>
                       <Typography variant="body2" sx={{ fontWeight: 500 }}>{err.repo_full_name}</Typography>
@@ -137,12 +137,12 @@ export function DockEditPreviewModal({ preview, dockId, patch, onDone, onClose }
                 {preview.affected_items.map(item => (
                   <TableRow key={item.item_id}>
                     <TableCell>{item.repo_full_name}</TableCell>
-                    <TableCell sx={{ maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    <TableCell sx={(theme) => ({ maxWidth: theme.spacing(25), overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' })}>
                       <Typography variant="fontMono">
                         {item.old_path}
                       </Typography>
                     </TableCell>
-                    <TableCell sx={{ maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    <TableCell sx={(theme) => ({ maxWidth: theme.spacing(25), overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' })}>
                       <Typography variant="fontMono">
                         {item.new_path}
                       </Typography>

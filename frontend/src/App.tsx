@@ -231,7 +231,16 @@ function AppInner() {
 
   const addToast = useCallback<ToastFn>((t) => {
     toastId.current += 1;
-    setToasts(prev => [...prev, { id: toastId.current, message: t.message, type: t.type, action: t.action }]);
+    setToasts(prev => {
+      const next = [...prev, { id: toastId.current, message: t.message, type: t.type, action: t.action }];
+      if (next.length <= 5) return next;
+      const nonError = next.filter(i => i.type !== 'error');
+      const errorToasts = next.filter(i => i.type === 'error');
+      while (nonError.length + errorToasts.length > 5 && nonError.length > 0) {
+        nonError.shift();
+      }
+      return [...errorToasts, ...nonError];
+    });
   }, []);
 
   const dismissToast = useCallback((id: number) => {
@@ -261,7 +270,7 @@ function AppInner() {
         <ConnectionBanner state={connectionState} onRetry={() => window.location.reload()} />
         <Box sx={{ display: 'flex', flex: 1, overflow: 'hidden', minHeight: 0 }}>
         <Sidebar hideDockList={useDockBar} />
-        <Box component="main" sx={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minHeight: 0 }}>
+        <Box component="main" sx={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minHeight: 0, paddingLeft: { xs: 7, md: 0 } }}>
           {pollingFailed && (
             <Alert severity="warning" sx={{ borderRadius: 0 }}>
               {t('pollingFailedBanner')}
@@ -293,13 +302,13 @@ function AppInner() {
         </Box>
         <DragOverlay modifiers={[snapCenterToCursor]} style={{ zIndex: 1400 }}>
           {activeDragItem?.type === 'repo' && (
-            <Box sx={{ p: 1.5, borderRadius: 1, bgcolor: 'background.paper', boxShadow: 3, display: 'flex', alignItems: 'center', gap: 1, maxWidth: 300 }}>
+            <Box sx={(theme) => ({ p: 1.5, borderRadius: 1, bgcolor: 'background.paper', boxShadow: 3, display: 'flex', alignItems: 'center', gap: 1, maxWidth: theme.spacing(37.5) })}>
               <Chip label={activeDragItem.platform} size="small" sx={{ bgcolor: 'action.selected', fontWeight: 500 }} />
               <Typography variant="body2" sx={{ fontWeight: 500 }}>{activeDragItem.repoName}</Typography>
             </Box>
           )}
           {activeDragItem?.type === 'dock' && (
-            <Box sx={{ p: 1.5, borderRadius: 1, bgcolor: 'background.paper', boxShadow: 3, display: 'flex', alignItems: 'center', gap: 1, maxWidth: 300 }}>
+            <Box sx={(theme) => ({ p: 1.5, borderRadius: 1, bgcolor: 'background.paper', boxShadow: 3, display: 'flex', alignItems: 'center', gap: 1, maxWidth: theme.spacing(37.5) })}>
               <DockIcon name={activeDragItem.dockName ?? ''} size={32} allNames={docks.map(d => d.name)} />
               <Box sx={{ display: 'flex', flexDirection: 'column' }}>
                 <Typography variant="body2" sx={{ fontWeight: 500 }}>{activeDragItem.dockName}</Typography>
