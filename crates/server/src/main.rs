@@ -310,12 +310,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         let url = format!("http://localhost:{}", p);
                         let _ = webbrowser::open(&url);
                     }
-                    TrayAction::OpenDesktop => {
-                        tracing::warn!(
-                            action = "open_desktop",
-                            "desktop: open desktop action not yet implemented"
-                        );
-                    }
                     TrayAction::Pause => {
                         if tray_state.is_paused.load(Ordering::SeqCst) {
                             continue;

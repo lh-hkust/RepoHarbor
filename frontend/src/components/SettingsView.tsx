@@ -139,6 +139,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   const [gitlabInstances, setGitlabInstances] = useState<string[]>([]);
   const [newGitlabHost, setNewGitlabHost] = useState('');
   const [savingGitlab, setSavingGitlab] = useState(false);
+  const [gitStatus, setGitStatus] = useState<{ available: boolean; version: string | null } | null>(null);
 
   const themeSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isInteractingRef = useRef(false);
@@ -1172,6 +1173,14 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   });
 
   useEffect(() => {
+    if (currentTab === 'sync' && gitStatus === null) {
+      api.gitCheck()
+        .then(setGitStatus)
+        .catch(() => setGitStatus({ available: false, version: null }));
+    }
+  }, [currentTab, gitStatus]);
+
+  useEffect(() => {
     const handleFocus = (e: FocusEvent) => {
       const target = e.target as HTMLElement;
       if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
@@ -1561,7 +1570,17 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   <TextField size="small" type="number" sx={{ width: '120px' }} value={settings.pause_timeout_hours} onChange={e => { setSettings({ ...settings, pause_timeout_hours: safeNumber(e.target.value, settings.pause_timeout_hours) }); markDirty('sync'); }} />
                 </FormField>
                 <FormField label={t('gitPath')} helpText={t('gitPathHint')}>
-                  <TextField size="small" fullWidth placeholder={t('gitPathHint')} value={settings.git_path || ''} onChange={e => { setSettings({ ...settings, git_path: e.target.value }); markDirty('sync'); }} />
+                  <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                    <TextField size="small" fullWidth placeholder={t('gitPathHint')} value={settings.git_path || ''} onChange={e => { setSettings({ ...settings, git_path: e.target.value }); markDirty('sync'); setGitStatus(null); }} />
+                    {gitStatus && (
+                      <Chip
+                        size="small"
+                        color={gitStatus.available ? 'success' : 'error'}
+                        label={gitStatus.available ? (gitStatus.version || t('gitAvailable')) : t('gitNotAvailable')}
+                        variant="outlined"
+                      />
+                    )}
+                  </Box>
                 </FormField>
                 <FormField label={t('defaultProxy')} helpText={t('settingsHelpDefaultProxy')}>
                   <TextField size="small" fullWidth placeholder={t('settingsPlaceholderDefaultProxy')} value={settings.default_proxy || ''} onChange={e => { setSettings({ ...settings, default_proxy: e.target.value }); markDirty('sync'); }} />

@@ -166,9 +166,9 @@ GETTING STARTED
 
 2. Open http://localhost:$PORT in your browser.
 
-3. Click "Add Root" to select a local folder for mirroring.
+3. Click "Add Dock" to create a local dock for mirroring.
 
-4. Click "Add Sources" and paste GitHub repository URLs.
+4. Click "Add Repository" and paste Git repository URLs.
 
 5. Click "Sync" on an item, review the preview, and confirm.
 
@@ -232,9 +232,9 @@ GETTING STARTED
 
 2. Open http://localhost:$PORT in your browser.
 
-3. Click "Add Root" to select a local folder for mirroring.
+3. Click "Add Dock" to create a local dock for mirroring.
 
-4. Click "Add Sources" and paste GitHub repository URLs.
+4. Click "Add Repository" and paste Git repository URLs.
 
 5. Click "Sync" on an item, review the preview, and confirm.
 
