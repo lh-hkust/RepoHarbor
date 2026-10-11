@@ -44,10 +44,21 @@ export function Toast({ message, type, onDismiss, action }: { message: string; t
   );
 }
 
+const MAX_VISIBLE_TOASTS = 5;
+
 export function ToastQueue({ items, onDismiss }: { items: ToastItem[]; onDismiss: (id: number) => void }) {
+  const visibleItems = items.length > MAX_VISIBLE_TOASTS
+    ? (() => {
+        const nonError = items.filter(i => i.type !== 'error');
+        const errorToasts = items.filter(i => i.type === 'error');
+        const kept = [...errorToasts, ...nonError].slice(0, MAX_VISIBLE_TOASTS);
+        const keptIds = new Set(kept.map(k => k.id));
+        return items.filter(i => keptIds.has(i.id));
+      })()
+    : items;
   return (
     <>
-      {items.map(item => (
+      {visibleItems.map(item => (
         <Toast key={item.id} message={item.message} type={item.type} onDismiss={() => onDismiss(item.id)} action={item.action} />
       ))}
     </>

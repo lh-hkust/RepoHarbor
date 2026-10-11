@@ -231,7 +231,16 @@ function AppInner() {
 
   const addToast = useCallback<ToastFn>((t) => {
     toastId.current += 1;
-    setToasts(prev => [...prev, { id: toastId.current, message: t.message, type: t.type, action: t.action }]);
+    setToasts(prev => {
+      const next = [...prev, { id: toastId.current, message: t.message, type: t.type, action: t.action }];
+      if (next.length <= 5) return next;
+      const nonError = next.filter(i => i.type !== 'error');
+      const errorToasts = next.filter(i => i.type === 'error');
+      while (nonError.length + errorToasts.length > 5 && nonError.length > 0) {
+        nonError.shift();
+      }
+      return [...errorToasts, ...nonError];
+    });
   }, []);
 
   const dismissToast = useCallback((id: number) => {
