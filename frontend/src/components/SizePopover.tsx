@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Popper, Box, Typography, Chip, ClickAwayListener, Paper } from '@mui/material';
+import { Popper, Box, Typography, Chip, ClickAwayListener, Paper, Skeleton } from '@mui/material';
 import { api } from '../api';
 import type { SyncItem } from '../domain';
 import { useConfig } from '../context/ConfigContext';
@@ -52,7 +52,20 @@ export function SizePopover({ repoId, anchorRef, onClose, initialItems, onItemsL
           </Box>
           <Box sx={{ p: 1.5, maxHeight: 300, overflowY: 'auto' }}>
             {loading ? (
-              <Typography variant="body2" color="text.secondary">{t('loading')}</Typography>
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+                {[0, 1, 2].map(i => (
+                  <Box key={i} sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                      <Skeleton variant="circular" width={32} height={20} />
+                      <Skeleton variant="text" width={80} />
+                    </Box>
+                    <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                      <Skeleton variant="text" width={40} />
+                      <Skeleton variant="text" width={30} />
+                    </Box>
+                  </Box>
+                ))}
+              </Box>
             ) : error ? (
               <Typography variant="body2" color="error">{error}</Typography>
             ) : items && items.length > 0 ? (
