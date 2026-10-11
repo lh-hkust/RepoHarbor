@@ -140,20 +140,24 @@ const defaultProps = () => ({
   onCreated: vi.fn().mockResolvedValue(undefined),
 });
 
+async function navigateToFrequencyStep(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: 'stepperNext' }));
+  await user.click(screen.getByRole('button', { name: 'stepperNext' }));
+}
+
 describe('AddSyncItemModal', () => {
   it('renders form fields when open', () => {
     renderWithTheme(<AddSyncItemModal {...defaultProps()} />);
     expect(screen.getByText('addSyncItemTitle')).toBeInTheDocument();
     expect(screen.getByText('repository')).toBeInTheDocument();
     expect(screen.getByText('selectDock')).toBeInTheDocument();
-    expect(screen.getByText('syncFrequency')).toBeInTheDocument();
     expect(screen.getByText('type')).toBeInTheDocument();
-    expect(screen.getByText('priority')).toBeInTheDocument();
   });
 
   it('selecting a frequency preset hides custom input', async () => {
     const user = userEvent.setup();
     renderWithTheme(<AddSyncItemModal {...defaultProps()} />);
+    await navigateToFrequencyStep(user);
     expect(screen.getByPlaceholderText('hourly, daily, weekly, 1d, 12h, 30m')).toBeInTheDocument();
     await selectOption(user, 'frequencyCustom', 'frequencyEveryHour');
     expect(screen.queryByPlaceholderText('hourly, daily, weekly, 1d, 12h, 30m')).not.toBeInTheDocument();
@@ -164,6 +168,7 @@ describe('AddSyncItemModal', () => {
     async (freq) => {
       const user = userEvent.setup();
       renderWithTheme(<AddSyncItemModal {...defaultProps()} />);
+      await navigateToFrequencyStep(user);
       const input = screen.getByPlaceholderText('hourly, daily, weekly, 1d, 12h, 30m');
       await user.type(input, freq);
       expect(screen.queryByText('syncFrequencyError')).not.toBeInTheDocument();
@@ -173,6 +178,7 @@ describe('AddSyncItemModal', () => {
   it('shows error for invalid custom frequency', async () => {
     const user = userEvent.setup();
     renderWithTheme(<AddSyncItemModal {...defaultProps()} />);
+    await navigateToFrequencyStep(user);
     const input = screen.getByPlaceholderText('hourly, daily, weekly, 1d, 12h, 30m');
     await user.type(input, 'invalid');
     expect(screen.getByText('syncFrequencyError')).toBeInTheDocument();
@@ -181,6 +187,7 @@ describe('AddSyncItemModal', () => {
   it('rejects zero duration frequency "0h"', async () => {
     const user = userEvent.setup();
     renderWithTheme(<AddSyncItemModal {...defaultProps()} />);
+    await navigateToFrequencyStep(user);
     const input = screen.getByPlaceholderText('hourly, daily, weekly, 1d, 12h, 30m');
     await user.type(input, '0h');
     expect(screen.getByText('syncFrequencyError')).toBeInTheDocument();
@@ -189,6 +196,7 @@ describe('AddSyncItemModal', () => {
   it('accepts case-insensitive frequency HOURLY', async () => {
     const user = userEvent.setup();
     renderWithTheme(<AddSyncItemModal {...defaultProps()} />);
+    await navigateToFrequencyStep(user);
     const input = screen.getByPlaceholderText('hourly, daily, weekly, 1d, 12h, 30m');
     await user.type(input, 'HOURLY');
     expect(screen.queryByText('syncFrequencyError')).not.toBeInTheDocument();
@@ -198,6 +206,7 @@ describe('AddSyncItemModal', () => {
     const user = userEvent.setup();
     const { api } = await import('../api');
     renderWithTheme(<AddSyncItemModal {...defaultProps()} />);
+    await navigateToFrequencyStep(user);
     const freqInput = screen.getByPlaceholderText('hourly, daily, weekly, 1d, 12h, 30m');
     await user.type(freqInput, '1d');
     await user.click(screen.getByRole('button', { name: 'add' }));
@@ -219,6 +228,7 @@ describe('AddSyncItemModal', () => {
     const user = userEvent.setup();
     const { api } = await import('../api');
     renderWithTheme(<AddSyncItemModal {...defaultProps()} editItem={mockEditItem} />);
+    await navigateToFrequencyStep(user);
     await selectOption(user, 'frequencyDaily', 'frequencyEveryHour');
     await user.click(screen.getByRole('button', { name: 'save' }));
     await waitFor(() => {

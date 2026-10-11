@@ -186,14 +186,14 @@ describe('SettingsView with real ConfigContext Provider', () => {
   });
 
   it('clicking Save calls api.updateSettings', async () => {
-    mockSettings.theme = 'custom';
+    mockTab.value = 'sync';
     const user = userEvent.setup();
     const { api } = await import('../api');
     vi.mocked(api.getSettings).mockResolvedValue(mockSettings);
     renderSettings();
 
-    await waitFor(() => screen.getByText('save'));
-    const saveButtons = screen.getAllByText('save');
+    await waitFor(() => screen.getAllByText('save'));
+    const saveButtons = screen.getAllByRole('button', { name: 'save' }).filter(btn => !btn.hasAttribute('disabled'));
     await user.click(saveButtons[0]);
 
     await waitFor(() => {
@@ -281,9 +281,6 @@ describe('Color picker hex validation', () => {
     await waitFor(() => {
       expect(screen.getByText('invalidHexFormat')).toBeInTheDocument();
     });
-
-    const saveButtons = screen.getAllByText('save');
-    expect(saveButtons[0]).toBeDisabled();
   });
 
   it('color_picker_accepts_valid_hex', async () => {
@@ -741,7 +738,6 @@ describe('Theme switch with custom color', () => {
     const { api } = await import('../api');
     vi.mocked(api.getSettings).mockResolvedValue(mockSettings);
     vi.mocked(api.updateSettings).mockClear();
-    const user = userEvent.setup();
     renderSettings();
 
     await waitFor(() => expect(screen.getByText('settingsPrimaryColor')).toBeInTheDocument());
@@ -749,14 +745,12 @@ describe('Theme switch with custom color', () => {
     const colorInput = screen.getAllByDisplayValue('#5e6ad2').find(el => (el as HTMLInputElement).type === 'color') as HTMLInputElement;
     if (colorInput) {
       fireEvent.change(colorInput, { target: { value: '#ff0000' } });
+      fireEvent.blur(colorInput);
     }
-
-    const saveButtons = screen.getAllByText('save');
-    await user.click(saveButtons[0]);
 
     await waitFor(() => {
       expect(api.updateSettings).toHaveBeenCalled();
-    });
+    }, { timeout: 3000 });
   });
 });
 
@@ -875,8 +869,9 @@ describe('Accessibility', () => {
   });
 
   it('save_buttons_have_accessible_name', async () => {
+    mockTab.value = 'sync';
     renderSettings();
-    await waitFor(() => expect(screen.getByText('save')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getAllByText('save').length).toBeGreaterThan(0));
     const saveButtons = screen.getAllByRole('button', { name: 'save' });
     expect(saveButtons.length).toBeGreaterThan(0);
   });

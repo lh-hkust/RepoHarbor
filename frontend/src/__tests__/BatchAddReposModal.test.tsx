@@ -34,6 +34,10 @@ vi.mock('../api', () => ({
   api: {
     createRepository: vi.fn().mockResolvedValue(mockRepo('repo-1', 'https://github.com/test/repo')),
     addRepoToDock: vi.fn().mockResolvedValue({}),
+    previewRepoIdentity: vi.fn().mockImplementation((url: string) => {
+      const m = url.match(/\/([^/]+\/[^/]+?)(?:\.git)?$/);
+      return Promise.resolve({ short_name: m ? m[1] : url });
+    }),
   },
   ApiRequestError: class ApiRequestError extends Error {
     readonly errorCategory?: string;
@@ -67,8 +71,13 @@ afterEach(() => {
   vi.clearAllMocks();
   vi.mocked(api.createRepository).mockReset();
   vi.mocked(api.addRepoToDock).mockReset();
+  vi.mocked(api.previewRepoIdentity).mockReset();
   vi.mocked(api.createRepository).mockResolvedValue(mockRepo('repo-1', 'https://github.com/test/repo'));
   vi.mocked(api.addRepoToDock).mockResolvedValue({});
+  vi.mocked(api.previewRepoIdentity).mockImplementation((url: string) => {
+    const m = url.match(/\/([^/]+\/[^/]+?)(?:\.git)?$/);
+    return Promise.resolve({ short_name: m ? m[1] : url });
+  });
 });
 
 beforeEach(() => {
@@ -149,7 +158,7 @@ describe('BatchAddReposModal - URL Parsing and Preview', () => {
     await user.click(screen.getByRole('button', { name: 'batchAddPreview' }));
 
     await waitFor(() => {
-      expect(screen.getByText(/batchAddUrlInvalid/)).toBeInTheDocument();
+      expect(screen.getByText(/urlInvalidFormat/)).toBeInTheDocument();
     });
 
     const errorChips = document.querySelectorAll('.MuiChip-colorError');
