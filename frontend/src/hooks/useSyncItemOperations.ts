@@ -119,9 +119,7 @@ export function useSyncItemOperations({
   ) => {
     eventSourceRefs.current.get(itemId)?.();
     const es = api.subscribeTaskEvents(taskId, (event) => {
-      if (event.type === 'task_started') {
-        setTaskProgress(prev => { const m = new Map(prev); m.set(itemId, event); return m; });
-      } else if (event.type === 'phase_change' || event.type === 'clone_progress') {
+      if (event.type === 'task_started' || event.type === 'phase_change' || event.type === 'clone_progress') {
         setTaskProgress(prev => { const m = new Map(prev); m.set(itemId, event); return m; });
       } else if (event.type === 'task_completed') {
         eventSourceRefs.current.get(itemId)?.();
