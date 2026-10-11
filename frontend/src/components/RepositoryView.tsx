@@ -243,7 +243,9 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
             registerActiveTask(item.id, result.task_id);
 
             const es = api.subscribeTaskEvents(result.task_id, (event) => {
-              if (event.type === 'phase_change' || event.type === 'clone_progress') {
+              if (event.type === 'task_started') {
+                ops.updateTaskProgress(item.id, event);
+              } else if (event.type === 'phase_change' || event.type === 'clone_progress') {
                 ops.updateTaskProgress(item.id, event);
               } else if (event.type === 'task_completed') {
                 ops.eventSourceRefs.current.get(item.id)?.();
@@ -257,7 +259,9 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
                     ops.updateActiveTaskIds(prev => { const m = new Map(prev); m.set(item.id, execResult.task_id); return m; });
                     registerActiveTask(item.id, execResult.task_id);
                     const execEs = api.subscribeTaskEvents(execResult.task_id, (execEvent) => {
-                      if (execEvent.type === 'phase_change' || execEvent.type === 'clone_progress') {
+                      if (execEvent.type === 'task_started') {
+                        ops.updateTaskProgress(item.id, execEvent);
+                      } else if (execEvent.type === 'phase_change' || execEvent.type === 'clone_progress') {
                         ops.updateTaskProgress(item.id, execEvent);
                       } else if (execEvent.type === 'task_completed') {
                         ops.eventSourceRefs.current.get(item.id)?.();

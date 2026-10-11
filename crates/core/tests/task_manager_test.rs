@@ -101,6 +101,20 @@ fn test_task_event_task_completed_serialization() {
     assert!(json.contains("\"files_deleted\":null"));
 }
 
+#[test]
+fn test_task_event_task_started_serialization() {
+    let event = TaskEvent::TaskStarted {
+        task_id: "t3".into(),
+        dock_id: "dock-1".to_string(),
+        item_id: "item-1".to_string(),
+    };
+    let json = serde_json::to_string(&event).unwrap();
+    assert!(json.contains("\"type\":\"task_started\""));
+    assert!(json.contains("\"task_id\":\"t3\""));
+    assert!(json.contains("\"dock_id\":\"dock-1\""));
+    assert!(json.contains("\"item_id\":\"item-1\""));
+}
+
 async fn setup_manager(max_concurrent: usize) -> InMemoryTaskManager {
     let db = setup_test_db().await;
     let cache_dir_tmp = tempfile::tempdir().unwrap();

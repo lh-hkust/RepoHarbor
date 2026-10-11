@@ -235,7 +235,7 @@ export interface TaskEvent {
   task_id: string;
   dock_id: string;
   item_id: string;
-  phase?: TaskPhase | 'backoff';
+  phase?: TaskPhase | 'backoff' | 'executing';
   current?: number;
   total?: number;
   status?: string;

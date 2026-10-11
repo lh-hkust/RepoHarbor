@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { api } from '../api';
 import { getTranslator } from '../i18n';
 import type { Lang, TranslationKey } from '../i18n';
-import type { NotificationItem, OperationProgressData, OperationCompletedData, TaskEvent } from '../domain';
+import type { NotificationItem, OperationProgressData, OperationCompletedData, TaskEvent, TaskPhase } from '../domain';
 import { useSseReconnect, type ConnectionState } from '../hooks/useSseReconnect';
 import { logger } from '../utils/logger';
 import { useProgress } from './ProgressContext';
@@ -51,7 +51,7 @@ export type NotificationTypeFilter = Set<NotificationType>;
 export interface SyncProgressEventData {
   dock_id?: string;
   item_id?: string;
-  phase?: string;
+  phase?: TaskPhase | 'backoff' | 'executing';
   current?: number;
   total?: number;
 }
@@ -543,7 +543,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         next.set(itemId, {
           type: data.phase === 'clone' ? 'clone_progress' : 'phase_change',
           task_id: itemId,
-          phase: data.phase as TaskEvent['phase'],
+          phase: data.phase,
           current: data.current,
           total: data.total,
           item_id: itemId,
