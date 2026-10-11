@@ -1556,7 +1556,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                       size="small"
                       type="number"
                       inputProps={{ min: 10 }}
-                      sx={{ width: '120px' }}
+                      sx={{ width: t => t.spacing(15) }}
                       value={schedulerInterval}
                       onChange={e => { setSchedulerInterval(safeNumber(e.target.value, 60)); markDirty('sync'); }}
                       onBlur={() => {
@@ -1570,10 +1570,10 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 </FormField>
               </Box>
                 <FormField id="setting-cache-ttl" label={t('cacheTtl')} helpText={t('settingsHelpCacheTtlDays')}>
-                  <TextField size="small" type="number" sx={{ width: '120px' }} value={settings.cache_ttl_days} onChange={e => { setSettings({ ...settings, cache_ttl_days: safeNumber(e.target.value, settings.cache_ttl_days) }); markDirty('sync'); }} />
+                  <TextField size="small" type="number" sx={{ width: t => t.spacing(15) }} value={settings.cache_ttl_days} onChange={e => { setSettings({ ...settings, cache_ttl_days: safeNumber(e.target.value, settings.cache_ttl_days) }); markDirty('sync'); }} />
                 </FormField>
                 <FormField id="setting-pause-timeout" label={t('pauseTimeout')} helpText={t('settingsHelpPauseTimeoutHours')}>
-                  <TextField size="small" type="number" sx={{ width: '120px' }} value={settings.pause_timeout_hours} onChange={e => { setSettings({ ...settings, pause_timeout_hours: safeNumber(e.target.value, settings.pause_timeout_hours) }); markDirty('sync'); }} />
+                  <TextField size="small" type="number" sx={{ width: t => t.spacing(15) }} value={settings.pause_timeout_hours} onChange={e => { setSettings({ ...settings, pause_timeout_hours: safeNumber(e.target.value, settings.pause_timeout_hours) }); markDirty('sync'); }} />
                 </FormField>
                 <FormField id="setting-git-path" label={t('gitPath')} helpText={t('gitPathHint')}>
                   <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
@@ -1599,7 +1599,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   </Select>
                 </FormField>
                 <FormField id="setting-disk-space-threshold" label={t('diskSpaceThreshold')} helpText={t('diskSpaceThresholdHint')}>
-                  <TextField size="small" type="number" sx={{ width: '120px' }} inputProps={{ min: 1 }} value={settings.disk_space_threshold_gb ?? 1} onChange={e => { setSettings({ ...settings, disk_space_threshold_gb: safeNumber(e.target.value, settings.disk_space_threshold_gb ?? 1) }); markDirty('sync'); }} />
+                  <TextField size="small" type="number" sx={{ width: t => t.spacing(15) }} inputProps={{ min: 1 }} value={settings.disk_space_threshold_gb ?? 1} onChange={e => { setSettings({ ...settings, disk_space_threshold_gb: safeNumber(e.target.value, settings.disk_space_threshold_gb ?? 1) }); markDirty('sync'); }} />
                 </FormField>
                 <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
                   <Button variant={unsavedChanges ? "outlined" : "contained"} onClick={async () => { if (await handleProgramSave()) clearDirty('sync'); }} disabled={savingSync}>{savingSync ? t('saving') : t('save')}</Button>
@@ -1616,7 +1616,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   <TextField
                     size="small"
                     type="number"
-                    sx={{ width: '120px' }}
+                    sx={{ width: t => t.spacing(15) }}
                     inputProps={{ min: 1, max: 32 }}
                     value={performanceSettings.maxConcurrentSyncs}
                     onChange={e => {
@@ -1638,7 +1638,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   <TextField
                     size="small"
                     type="number"
-                    sx={{ width: '120px' }}
+                    sx={{ width: t => t.spacing(15) }}
                     inputProps={{ min: 1, max: 1440 }}
                     value={performanceSettings.syncTimeoutMinutes}
                     onChange={e => {
@@ -1649,13 +1649,13 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   />
                 </FormField>
                 <FormField label={t('settingsMaxRetryAttempts')}>
-                  <TextField size="small" type="number" sx={{ width: '120px' }} value={performanceSettings.maxRetryAttempts} onChange={e => { setPerformanceSettings({ ...performanceSettings, maxRetryAttempts: safeNumber(e.target.value, performanceSettings.maxRetryAttempts) }); markDirty('sync'); }} />
+                  <TextField size="small" type="number" sx={{ width: t => t.spacing(15) }} value={performanceSettings.maxRetryAttempts} onChange={e => { setPerformanceSettings({ ...performanceSettings, maxRetryAttempts: safeNumber(e.target.value, performanceSettings.maxRetryAttempts) }); markDirty('sync'); }} />
                 </FormField>
                 <FormField label={t('settingsMaxConcurrentReleaseSyncs')} helpText={t('settingsHelpMaxConcurrentReleaseSyncs')}>
                   <TextField
                     size="small"
                     type="number"
-                    sx={{ width: '120px' }}
+                    sx={{ width: t => t.spacing(15) }}
                     inputProps={{ min: 1, max: 100 }}
                     value={performanceSettings.maxConcurrentReleaseSyncs}
                     onChange={e => {
@@ -1788,7 +1788,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 <Box id="setting-listen-port" sx={highlightedSetting === 'setting-listen-port' ? { boxShadow: '0 0 0 2px ' + theme.palette.primary.main, borderRadius: 1 } : {}}>
                 <FormField label={t('listenPort')} helpText={t('settingsHelpListenPort')}>
                   <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-                    <TextField size="small" type="number" inputProps={{ min: 1, max: 65535 }} sx={{ width: '120px' }} value={settings.listen_port ?? 8427} onChange={e => { const port = safeNumber(e.target.value, settings.listen_port ?? 8427); setSettings({ ...settings, listen_port: port >= 1 && port <= 65535 ? port : settings.listen_port ?? 8427 }); markDirty('advanced'); }} />
+                    <TextField size="small" type="number" inputProps={{ min: 1, max: 65535 }} sx={{ width: t => t.spacing(15) }} value={settings.listen_port ?? 8427} onChange={e => { const port = safeNumber(e.target.value, settings.listen_port ?? 8427); setSettings({ ...settings, listen_port: port >= 1 && port <= 65535 ? port : settings.listen_port ?? 8427 }); markDirty('advanced'); }} />
                     <Button variant="contained" onClick={handlePortSaveAndRestart} disabled={savingPort || restartCountdown !== null}>{savingPort ? t('saving') : t('saveAndRestart')}</Button>
                   </Box>
                 </FormField>
@@ -1887,10 +1887,10 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   <TextField size="small" fullWidth placeholder={t('settingsPlaceholderLogFilePath')} value={settings.log_file_path || ''} onChange={e => { setSettings({ ...settings, log_file_path: e.target.value }); markDirty('advanced'); }} />
                 </FormField>
                 <FormField label={t('logRotationSize')} helpText={t('settingsHelpLogRotationSize')}>
-                  <TextField size="small" type="number" sx={{ width: '120px' }} inputProps={{ min: 1, max: 1024 }} value={settings.log_rotation_size_mb ?? 10} onChange={e => { setSettings({ ...settings, log_rotation_size_mb: safeNumber(e.target.value, settings.log_rotation_size_mb ?? 10) }); markDirty('advanced'); }} />
+                  <TextField size="small" type="number" sx={{ width: t => t.spacing(15) }} inputProps={{ min: 1, max: 1024 }} value={settings.log_rotation_size_mb ?? 10} onChange={e => { setSettings({ ...settings, log_rotation_size_mb: safeNumber(e.target.value, settings.log_rotation_size_mb ?? 10) }); markDirty('advanced'); }} />
                 </FormField>
                 <FormField label={t('logRotationCount')} helpText={t('settingsHelpLogRotationCount')}>
-                  <TextField size="small" type="number" sx={{ width: '120px' }} inputProps={{ min: 1, max: 100 }} value={settings.log_rotation_count ?? 5} onChange={e => { setSettings({ ...settings, log_rotation_count: safeNumber(e.target.value, settings.log_rotation_count ?? 5) }); markDirty('advanced'); }} />
+                  <TextField size="small" type="number" sx={{ width: t => t.spacing(15) }} inputProps={{ min: 1, max: 100 }} value={settings.log_rotation_count ?? 5} onChange={e => { setSettings({ ...settings, log_rotation_count: safeNumber(e.target.value, settings.log_rotation_count ?? 5) }); markDirty('advanced'); }} />
                 </FormField>
               </Box>
             </Box>
@@ -1951,10 +1951,10 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   </Select>
                 </FormField>
                 <FormField label={t('settingsMaxLogAge')}>
-                  <TextField size="small" type="number" sx={{ width: '120px' }} value={settings.log_retention_days ?? 30} onChange={e => { setSettings({ ...settings, log_retention_days: safeNumber(e.target.value, settings.log_retention_days ?? 30) }); markDirty('advanced'); }} />
+                  <TextField size="small" type="number" sx={{ width: t => t.spacing(15) }} value={settings.log_retention_days ?? 30} onChange={e => { setSettings({ ...settings, log_retention_days: safeNumber(e.target.value, settings.log_retention_days ?? 30) }); markDirty('advanced'); }} />
                 </FormField>
                 <FormField label={t('settingsMaxTaskRecords')}>
-                  <TextField size="small" type="number" sx={{ width: '120px' }} value={settings.log_retention_count ?? 1000} onChange={e => { setSettings({ ...settings, log_retention_count: safeNumber(e.target.value, settings.log_retention_count ?? 1000) }); markDirty('advanced'); }} />
+                  <TextField size="small" type="number" sx={{ width: t => t.spacing(15) }} value={settings.log_retention_count ?? 1000} onChange={e => { setSettings({ ...settings, log_retention_count: safeNumber(e.target.value, settings.log_retention_count ?? 1000) }); markDirty('advanced'); }} />
                 </FormField>
                 <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', mt: 1 }}>
                   <Button variant={unsavedChanges ? "outlined" : "contained"} onClick={async () => { if (await handleLogSettingsSave()) clearDirty('advanced'); }} disabled={savingLog}>{savingLog ? t('saving') : t('save')}</Button>

@@ -40,7 +40,7 @@ function DockBarItem({ dock, docks, t, navigate, isDragActive }: {
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.25 }}>
       <Typography variant="caption" sx={{ fontWeight: 600 }}>{t('dockBarTooltipName')}: {dock.name}</Typography>
       <Typography variant="caption">{t('dockBarTooltipSize')}: {formatSize(dock.total_size)}</Typography>
-      <Typography variant="caption" sx={{ color: dock.scheduler_enabled ? 'success.main' : 'error.main' }}>
+      <Typography variant="caption" sx={{ color: dock.scheduler_enabled ? 'success.main' : 'text.disabled' }}>
         {t('dockBarTooltipSchedule')}: {dock.scheduler_enabled ? t('schedulerEnabledToast') : t('schedulerDisabledToast')}
       </Typography>
     </Box>

@@ -76,7 +76,7 @@ export function DockEditPreviewModal({ preview, dockId, patch, onDone, onClose }
                 )}
               </Box>
               {s.errors.length > 0 && (
-                <Box sx={{ maxHeight: '200px', overflowY: 'auto' }}>
+                <Box sx={{ maxHeight: t => t.spacing(25), overflowY: 'auto' }}>
                   {s.errors.map((err, i) => (
                     <Box key={i} sx={{ p: 1, borderBottom: 1, borderColor: 'divider' }}>
                       <Typography variant="body2" sx={{ fontWeight: 500 }}>{err.repo_full_name}</Typography>

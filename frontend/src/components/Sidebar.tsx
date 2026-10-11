@@ -281,7 +281,7 @@ export function Sidebar({ hideDockList = false }: { hideDockList?: boolean } = {
         )}
       </Box>
 
-      <List sx={{ flex: 1, px: 1, display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+      <List sx={{ flex: 1, px: 1, display: 'flex', flexDirection: 'column', gap: 1 }}>
         {navGroups.map((group, groupIdx) => (
           <Fragment key={group.label}>
             {groupIdx > 0 && <Divider sx={{ my: 0.5 }} />}
