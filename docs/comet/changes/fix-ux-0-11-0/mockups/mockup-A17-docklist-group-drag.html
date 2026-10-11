@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>A17 - DockList 分组拖拽排序</title>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+<style>
+:root {
+  --primary: #5e6ad2;
+  --primary-light: rgba(94, 106, 210, 0.12);
+  --bg: #ffffff;
+  --paper: #fafafa;
+  --surface2: #f4f4f5;
+  --text: rgba(0,0,0,0.87);
+  --text-secondary: rgba(0,0,0,0.6);
+  --text-disabled: rgba(0,0,0,0.38);
+  --border: #e4e4e7;
+  --border-strong: #d4d4d8;
+  --success: #4cb782;
+  --error: #e5484d;
+  --warning: #f5a623;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  padding: 24px;
+}
+.mockup-container { max-width: 400px; margin: 0 auto; }
+h2 { font-size: 1.25rem; font-weight: 600; margin-bottom: 16px; }
+.annotation {
+  background: var(--surface2);
+  border-left: 3px solid var(--primary);
+  padding: 8px 12px;
+  border-radius: 4px;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+  margin: 12px 0 24px;
+  line-height: 1.5;
+}
+
+/* Sidebar simulation */
+.sidebar {
+  width: 240px;
+  background: var(--paper);
+  border-right: 1px solid var(--border);
+  padding: 8px;
+  border-radius: 6px;
+}
+
+/* Dock section header */
+.section-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+}
+.section-title {
+  font-size: 0.6875rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-disabled);
+  flex: 1;
+}
+
+/* Group item */
+.group-item {
+  border-radius: 6px;
+  position: relative;
+  transition: background-color 0.15s ease;
+}
+.group-item:hover { background: var(--surface2); }
+.group-item:hover .drag-handle { opacity: 1; }
+.group-item:hover .move-buttons { opacity: 1; }
+
+.group-header {
+  display: flex;
+  align-items: center;
+  padding: 4px 8px;
+  min-height: 32px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+/* Drag handle */
+.drag-handle {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  opacity: 0;
+  transition: opacity 0.2s;
+  cursor: grab;
+  color: var(--text-disabled);
+  font-size: 16px;
+  padding: 2px;
+}
+.drag-handle:active { cursor: grabbing; }
+
+.group-name {
+  font-size: 0.75rem;
+  font-weight: 600;
+  margin-left: 8px;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Move buttons */
+.move-buttons {
+  display: flex;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.move-btn {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  padding: 2px;
+  color: var(--text-disabled);
+  border-radius: 4px;
+}
+.move-btn:hover { color: var(--primary); background: var(--primary-light); }
+.move-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+
+.group-badge {
+  background: var(--surface2);
+  border-radius: 99px;
+  font-size: 0.625rem;
+  padding: 2px 8px;
+  color: var(--text-secondary);
+  margin-left: 4px;
+}
+
+/* Dock item inside group */
+.dock-item-row {
+  display: flex;
+  align-items: center;
+  padding: 4px 8px 4px 24px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.dock-item-row:hover { background: var(--surface2); }
+.dock-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.625rem;
+  font-weight: 700;
+  color: white;
+  flex-shrink: 0;
+  margin-right: 8px;
+}
+.dock-name {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.status-synced { background: var(--success); }
+.status-idle { background: var(--text-disabled); }
+
+/* Dragging state */
+.group-item.dragging {
+  opacity: 0.5;
+  background: var(--primary-light);
+  border: 1px dashed var(--primary);
+  border-radius: 6px;
+}
+.group-item.dragging .drag-handle { opacity: 1; color: var(--primary); }
+
+/* Collapsed group */
+.group-children { padding-left: 4px; }
+.group-children.collapsed { display: none; }
+
+/* Color variants */
+.dock-1 { background: linear-gradient(135deg, #5e6ad2, #6b78de); }
+.dock-2 { background: linear-gradient(135deg, #4cb782, #5cc992); }
+.dock-3 { background: linear-gradient(135deg, #e5484d, #f55a5f); }
+.dock-4 { background: linear-gradient(135deg, #f5a623, #ffb845); }
+
+.state-row { display: flex; gap: 24px; margin-top: 16px; }
+.state-col { flex: 1; min-width: 0; }
+.state-label {
+  font-size: 0.6875rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+  margin-bottom: 8px;
+}
+
+.expand-icon { font-size: 16px; color: var(--text-disabled); }
+</style>
+</head>
+<body>
+<div class="mockup-container">
+  <h2>A17: DockList 分组拖拽排序</h2>
+
+  <div class="annotation">
+    使用 dnd-kit useSortable 实现分组拖拽排序。拖拽手柄在 hover 时显示，保留上下移动按钮作为辅助。<br>
+    拖拽中的分组半透明 + 虚线边框 + 阴影。
+  </div>
+
+  <div class="state-row">
+    <!-- Normal state -->
+    <div class="state-col">
+      <div class="state-label">正常状态（hover 时显示手柄）</div>
+      <div class="sidebar">
+        <div class="section-header">
+          <span class="section-title">渡口</span>
+          <span class="material-icons" style="font-size: 14px; color: var(--text-disabled);">info_outline</span>
+          <button class="move-btn" style="opacity:1"><span class="material-icons" style="font-size: 16px;">add</span></button>
+        </div>
+
+        <!-- Group 1 - being hovered -->
+        <div class="group-item">
+          <div class="group-header">
+            <span class="material-icons drag-handle">drag_indicator</span>
+            <span class="material-icons expand-icon">expand_less</span>
+            <span class="group-name">前端仓库</span>
+            <div class="move-buttons" style="opacity: 1;">
+              <button class="move-btn" disabled><span class="material-icons" style="font-size: 14px;">arrow_upward</span></button>
+              <button class="move-btn"><span class="material-icons" style="font-size: 14px;">arrow_downward</span></button>
+            </div>
+            <span class="group-badge">3</span>
+          </div>
+          <div class="group-children">
+            <div class="dock-item-row">
+              <div class="dock-icon dock-1">前</div>
+              <span class="dock-name">前端仓库</span>
+              <div class="status-dot status-synced"></div>
+            </div>
+            <div class="dock-item-row">
+              <div class="dock-icon dock-2">镜</div>
+              <span class="dock-name">镜像仓库</span>
+              <div class="status-dot status-idle"></div>
+            </div>
+            <div class="dock-item-row">
+              <div class="dock-icon dock-3">归</div>
+              <span class="dock-name">归档仓库</span>
+              <div class="status-dot status-synced"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Group 2 -->
+        <div class="group-item">
+          <div class="group-header">
+            <span class="material-icons drag-handle" style="opacity: 0;">drag_indicator</span>
+            <span class="material-icons expand-icon">expand_less</span>
+            <span class="group-name">后端服务</span>
+            <div class="move-buttons">
+              <button class="move-btn"><span class="material-icons" style="font-size: 14px;">arrow_upward</span></button>
+              <button class="move-btn"><span class="material-icons" style="font-size: 14px;">arrow_downward</span></button>
+            </div>
+            <span class="group-badge">2</span>
+          </div>
+          <div class="group-children">
+            <div class="dock-item-row">
+              <div class="dock-icon dock-4">后</div>
+              <span class="dock-name">后端仓库</span>
+              <div class="status-dot status-synced"></div>
+            </div>
+            <div class="dock-item-row">
+              <div class="dock-icon dock-1">接</div>
+              <span class="dock-name">接口仓库</span>
+              <div class="status-dot status-idle"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Group 3 -->
+        <div class="group-item">
+          <div class="group-header">
+            <span class="material-icons drag-handle" style="opacity: 0;">drag_indicator</span>
+            <span class="material-icons expand-icon">expand_more</span>
+            <span class="group-name">未分组</span>
+            <div class="move-buttons">
+              <button class="move-btn"><span class="material-icons" style="font-size: 14px;">arrow_upward</span></button>
+              <button class="move-btn" disabled><span class="material-icons" style="font-size: 14px;">arrow_downward</span></button>
+            </div>
+            <span class="group-badge">0</span>
+          </div>
+          <div class="group-children collapsed"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Dragging state -->
+    <div class="state-col">
+      <div class="state-label">拖拽中状态（半透明 + 虚线边框）</div>
+      <div class="sidebar">
+        <div class="section-header">
+          <span class="section-title">渡口</span>
+          <span class="material-icons" style="font-size: 14px; color: var(--text-disabled);">info_outline</span>
+        </div>
+
+        <!-- Group 1 -->
+        <div class="group-item">
+          <div class="group-header">
+            <span class="material-icons drag-handle" style="opacity: 0;">drag_indicator</span>
+            <span class="material-icons expand-icon">expand_less</span>
+            <span class="group-name">前端仓库</span>
+            <span class="group-badge">3</span>
+          </div>
+        </div>
+
+        <!-- Group 2 - being dragged -->
+        <div class="group-item dragging">
+          <div class="group-header">
+            <span class="material-icons drag-handle" style="opacity: 1; color: var(--primary);">drag_indicator</span>
+            <span class="material-icons expand-icon">expand_less</span>
+            <span class="group-name">后端服务</span>
+            <div class="move-buttons" style="opacity: 1;">
+              <button class="move-btn" disabled><span class="material-icons" style="font-size: 14px;">arrow_upward</span></button>
+              <button class="move-btn" disabled><span class="material-icons" style="font-size: 14px;">arrow_downward</span></button>
+            </div>
+            <span class="group-badge">2</span>
+          </div>
+          <div class="group-children">
+            <div class="dock-item-row">
+              <div class="dock-icon dock-4">后</div>
+              <span class="dock-name">后端仓库</span>
+              <div class="status-dot status-synced"></div>
+            </div>
+            <div class="dock-item-row">
+              <div class="dock-icon dock-1">接</div>
+              <span class="dock-name">接口仓库</span>
+              <div class="status-dot status-idle"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Group 3 -->
+        <div class="group-item">
+          <div class="group-header">
+            <span class="material-icons drag-handle" style="opacity: 0;">drag_indicator</span>
+            <span class="material-icons expand-icon">expand_more</span>
+            <span class="group-name">未分组</span>
+            <span class="group-badge">0</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="annotation" style="margin-top: 24px;">
+    <strong>设计要点：</strong><br>
+    1. 拖拽手柄（DragIndicator）在 hover 时 opacity: 0 → 1，与现有 DockListDropItem 的 .drag-handle 模式一致<br>
+    2. 保留上下移动按钮（ArrowUpward/ArrowDownward）作为辅助，拖拽时禁用<br>
+    3. 拖拽中状态：opacity: 0.5 + 虚线边框 + primary 色高亮<br>
+    4. 使用 dnd-kit useSortable 替代当前 saveGroupOrder 逻辑，onDragEnd 时调用 saveGroupOrder<br>
+    5. 拖拽激活距离应统一为 8px（与 A15 一致）
+  </div>
+</div>
+</body>
+</html>
