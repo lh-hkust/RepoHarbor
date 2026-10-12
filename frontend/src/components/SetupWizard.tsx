@@ -485,7 +485,7 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
                         </ListItemIcon>
                         <ListItemText
                           primary={
-                            <Link href="https://github.com/nichuanfang/RepoHarbor/blob/main/docs/getting-started.md" target="_blank" rel="noopener noreferrer" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                            <Link href="https://github.com/lh-hkust/RepoHarbor/blob/main/docs/getting-started.md" target="_blank" rel="noopener noreferrer" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                               {t('wizardQuickStart')}
                               <OpenInNewOutlined sx={{ fontSize: 14 }} />
                             </Link>

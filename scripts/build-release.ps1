@@ -381,8 +381,8 @@ DATA LOCATION / 数据位置
 
 SUPPORT / 支持
 --------------
-- Documentation: https://github.com/nichuanfang/RepoHarbor
-  文档：https://github.com/nichuanfang/RepoHarbor
+- Documentation: https://github.com/lh-hkust/RepoHarbor
+  文档：https://github.com/lh-hkust/RepoHarbor
 - License: MIT
   许可证：MIT
 "@

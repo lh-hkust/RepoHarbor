@@ -8,7 +8,7 @@
 ; ─────────────────────────────────────────────────────────────────────
 
 #ifndef Version
-  #define Version "0.11.1"
+  #define Version "1.0.0"
 #endif
 
 [Setup]
@@ -16,7 +16,7 @@ AppId={{8A7B3C2D-1E4F-4A5B-9C8D-7E6F5A4B3C2D}
 AppName=RepoHarbor
 AppVersion={#Version}
 AppPublisher=RepoHarbor
-AppPublisherURL=https://github.com/nichuanfang/RepoHarbor
+AppPublisherURL=https://github.com/lh-hkust/RepoHarbor
 DefaultDirName={localappdata}\Programs\RepoHarbor
 DefaultGroupName=RepoHarbor
 PrivilegesRequired=lowest
@@ -84,7 +84,7 @@ Source: "repoharbor-paused.ico"; DestDir: "{app}"; Flags: ignoreversion skipifso
 Source: "start.bat"; DestDir: "{app}"; Flags: ignoreversion
 Source: "README.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\CHANGELOG.md"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\..\docs\roadmap\changelog.zh-CN.md"; DestDir: "{app}"; DestName: "CHANGELOG.zh-CN.md"; Flags: ignoreversion
+Source: "..\..\CHANGELOG.zh-CN.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\RepoHarbor"; Filename: "{app}\repoharbor-server.exe"; IconFilename: "{app}\repoharbor.ico"

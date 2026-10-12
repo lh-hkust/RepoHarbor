@@ -5,6 +5,7 @@ target/
 node_modules/
 dist/
 pnpm-lock.yaml
+.npmrc
 
 *.log
 *.csv

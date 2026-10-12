@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-10-12
+
+### Added
+
+- LICENSE file (MIT)
+- `.npmrc` added to `.gitignore`
+
+### Fixed
+
+- Installer CHANGELOG.zh-CN.md source path corrected from `docs/roadmap/changelog.zh-CN.md` to root `CHANGELOG.zh-CN.md`
+- CHANGELOG comparison links: `[Unreleased]` now points to `v1.0.0...HEAD`, `[1.0.0]` link added
+- GitHub URL unified to `lh-hkust/RepoHarbor` across installer, build scripts, README.txt, and SetupWizard
+
+### Changed
+
+- Version bumped from 0.11.1 to 1.0.0 — first stable release
+
 ## [0.11.1] - 2026-10-12
 
 ### Fixed
@@ -622,7 +639,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Repository design document and Git conventions guide
 - OpenSpec change workflow for core sync engine
 
-[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/lh-hkust/RepoHarbor/compare/v0.11.1...v1.0.0
+[0.11.1]: https://github.com/lh-hkust/RepoHarbor/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/lh-hkust/RepoHarbor/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/lh-hkust/RepoHarbor/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/lh-hkust/RepoHarbor/compare/v0.8.0...v0.9.0

@@ -7,6 +7,23 @@
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-10-12
+
+### 新增
+
+- LICENSE 文件（MIT）
+- `.npmrc` 加入 `.gitignore`
+
+### 修复
+
+- 安装器 CHANGELOG.zh-CN.md 源路径从 `docs/roadmap/changelog.zh-CN.md` 修正为根目录 `CHANGELOG.zh-CN.md`
+- CHANGELOG 比较链接：`[Unreleased]` 指向 `v1.0.0...HEAD`，新增 `[1.0.0]` 链接
+- GitHub URL 统一为 `lh-hkust/RepoHarbor`（安装器、构建脚本、README.txt、SetupWizard）
+
+### 变更
+
+- 版本从 0.11.1 升级至 1.0.0 — 首个稳定版
+
 ## [0.11.1] - 2026-10-12
 
 ### 修复
@@ -543,7 +560,9 @@
 - 仓库设计文档和 Git 约定指南
 - OpenSpec 变更工作流
 
-[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/lh-hkust/RepoHarbor/compare/v0.11.1...v1.0.0
+[0.11.1]: https://github.com/lh-hkust/RepoHarbor/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/lh-hkust/RepoHarbor/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/lh-hkust/RepoHarbor/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/lh-hkust/RepoHarbor/compare/v0.8.0...v0.9.0
