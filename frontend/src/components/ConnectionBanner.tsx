@@ -11,7 +11,7 @@ interface Props {
 }
 
 export function ConnectionBanner({ state, onRetry }: Props) {
-  const { t, useDockBar } = useConfig();
+  const { t } = useConfig();
   const [collapsed, setCollapsed] = useState(false);
   const [showRetry, setShowRetry] = useState(false);
 
@@ -46,7 +46,7 @@ export function ConnectionBanner({ state, onRetry }: Props) {
       <Box
         sx={{
           position: 'fixed',
-          bottom: useDockBar ? 100 : 0,
+          bottom: 0,
           left: 0,
           right: 0,
           zIndex: 1300,

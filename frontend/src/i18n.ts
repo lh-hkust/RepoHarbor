@@ -1345,7 +1345,7 @@ export const translations = {
     useDockBar: 'Use DockBar',
     useSidebar: 'Use Sidebar dock list',
     tryDockBar: 'Try DockBar?',
-    tryDockBarHint: 'A faster way to switch docks',
+    tryDockBarHint: 'Drag repositories directly onto docks',
     tryDockBarAction: 'Try',
     later: 'Later',
     dockBarSearch: 'Search docks',
@@ -1363,7 +1363,7 @@ export const translations = {
     conflictTargetDock: 'Target dock',
     conflictFilePath: 'File Path',
     conflictTargetPath: 'Target Dock Path',
-    dockBarSettingHint: 'Show a dock bar at the bottom of the screen for quick switching. Drag repositories onto dock icons to move them.',
+    dockBarSettingHint: 'Enable drag-and-drop to move repositories between docks. The dock bar appears at the bottom when dragging a repository.',
     dockTotalSize: 'Total size',
 
     // Fix-related i18n keys
@@ -2938,7 +2938,7 @@ export const translations = {
     useDockBar: '使用渡口栏',
     useSidebar: '使用侧边栏渡口列表',
     tryDockBar: '试试渡口栏？',
-    tryDockBarHint: '更快捷的渡口切换方式',
+    tryDockBarHint: '直接拖拽仓库到渡口',
     tryDockBarAction: '试试',
     later: '以后再说',
     dockBarSearch: '搜索渡口',
@@ -2956,7 +2956,7 @@ export const translations = {
     conflictTargetDock: '目标渡口',
     conflictFilePath: '文件路径',
     conflictTargetPath: '目标渡口路径',
-    dockBarSettingHint: '在屏幕底部显示渡口栏以便快速切换。拖拽仓库到渡口图标上即可移动。',
+    dockBarSettingHint: '启用拖拽功能以在渡口间移动仓库。拖拽仓库时底部会显示渡口栏。',
     dockTotalSize: '总大小',
 
     // Fix 相关 i18n 键
