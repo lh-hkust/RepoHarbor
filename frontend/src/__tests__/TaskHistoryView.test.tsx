@@ -49,6 +49,7 @@ vi.mock('react-router-dom', () => ({
   useSearchParams: () => [new URLSearchParams(), vi.fn()],
   useNavigate: () => vi.fn(),
   Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
+  NavLink: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
   useParams: () => ({}),
   useLocation: () => ({ pathname: '/', search: '', hash: '', state: null }),
   Navigate: ({ to }: { to: string }) => <div>Redirect to {to}</div>,

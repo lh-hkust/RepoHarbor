@@ -66,6 +66,8 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
   const [selectedDock, setSelectedDock] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState<'name' | 'dock' | 'status' | 'size'>('size');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
+  const [selectedRepoIds, setSelectedRepoIds] = useState<string[]>([]);
+  const [sizeRangeFilter, setSizeRangeFilter] = useState<'all' | 'lt1gb' | '1to10gb' | 'gt10gb'>('all');
   const [deleteRepo, setDeleteRepo] = useState<RepositoryListItem | null>(null);
   const [showRepoModal, setShowRepoModal] = useState(false);
   const [showBatchAddRepos, setShowBatchAddRepos] = useState(false);
@@ -254,8 +256,19 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
       }
     }
 
+    if (sizeRangeFilter !== 'all') {
+      const GB = 1073741824;
+      result = result.filter(r => {
+        const size = r.total_size;
+        if (sizeRangeFilter === 'lt1gb') return size < GB;
+        if (sizeRangeFilter === '1to10gb') return size >= GB && size < 10 * GB;
+        if (sizeRangeFilter === 'gt10gb') return size >= 10 * GB;
+        return true;
+      });
+    }
+
     return result;
-  }, [repositories, searchQuery, selectedDock, docks, filter]);
+  }, [repositories, searchQuery, selectedDock, docks, filter, sizeRangeFilter]);
 
   const sortedRepos = useMemo(() => {
     return [...filteredRepos].sort((a, b) => {
@@ -278,6 +291,18 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
       setSortOrder('desc');
     }
   };
+
+  const handleSelectRepo = useCallback((repoId: string) => {
+    setSelectedRepoIds(prev =>
+      prev.includes(repoId) ? prev.filter(id => id !== repoId) : [...prev, repoId]
+    );
+  }, []);
+
+  const handleSelectAllRepos = useCallback(() => {
+    setSelectedRepoIds(prev =>
+      prev.length === sortedRepos.length ? [] : sortedRepos.map(r => r.id)
+    );
+  }, [sortedRepos]);
 
   const handleAction = async (action: 'sync' | 'stop' | 'pause' | 'resume' | 'delete', repo: RepositoryListItem) => {
     switch (action) {
@@ -506,11 +531,11 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
           onAction={handleAction}
           getHasActiveTasks={getHasActiveTasks}
           getIsPaused={getIsPaused}
-selectedRepoIds={[]}
-          onSelectRepo={() => {}}
-          onSelectAllRepos={() => {}}
-          sizeRangeFilter="all"
-          onSizeRangeChange={() => {}}
+selectedRepoIds={selectedRepoIds}
+          onSelectRepo={handleSelectRepo}
+          onSelectAllRepos={handleSelectAllRepos}
+          sizeRangeFilter={sizeRangeFilter}
+          onSizeRangeChange={setSizeRangeFilter}
           draggable
         />
 
@@ -758,12 +783,10 @@ selectedRepoIds={[]}
                     syncItems={syncItems}
                     selectedSyncItem={selectedSyncItem}
                     taskProgress={ops.taskProgress}
-                    activeTaskIds={ops.activeTaskIds}
                     onSync={ops.handleSync}
                     onCancel={ops.handleCancel}
                     onEdit={ops.handleEditSyncItem}
                     onDelete={ops.handleDeleteSyncItemClick}
-                    onMove={ops.handleMoveItem}
                     onSelect={handleSelectSyncItem}
                     onToast={onToast}
                     showMoveMenu={ops.showMoveMenu}

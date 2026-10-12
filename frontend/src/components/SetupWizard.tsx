@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
-import { Dialog, DialogContent, DialogTitle, DialogActions, Typography, Box, TextField, Button, Stepper, Step, StepLabel, LinearProgress, Alert, Fade, IconButton, useTheme, Link, MenuItem, Select, InputLabel, FormControl, Card, CardContent, List, ListItem, ListItemIcon, ListItemText, Collapse } from '@mui/material';
+import { useNavigate } from 'react-router-dom';
+import { Dialog, DialogContent, DialogTitle, DialogActions, Typography, Box, TextField, Button, Stepper, Step, StepLabel, LinearProgress, Alert, Fade, IconButton, useTheme, Link, MenuItem, Select, InputLabel, FormControl, Card, CardContent, List, ListItem, ListItemButton, ListItemIcon, ListItemText, Collapse } from '@mui/material';
 import type { StepIconProps } from '@mui/material/StepIcon';
 import CheckIcon from '@mui/icons-material/Check';
 import CloseIcon from '@mui/icons-material/Close';
@@ -138,6 +139,7 @@ function WorkflowStep({ icon, label, desc }: { icon: React.ReactNode; label: str
 
 export function SetupWizard({ onComplete }: { onComplete: () => void }) {
   const { t, lang, setLang } = useConfig();
+  const navigate = useNavigate();
   const [step, setStep] = useState(0);
   const [storagePath, setStoragePath] = useState(getDefaultRepoPath());
   const [dockName, setDockName] = useState(t('defaultDockName'));
@@ -234,6 +236,16 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
     } finally {
       setCreating(false);
     }
+  };
+
+  const handleNavigateToRepos = async () => {
+    try {
+      await api.updateSettings({ wizard_completed: 'true' });
+    } catch {
+      // ignore
+    }
+    onComplete();
+    navigate('/repositories');
   };
 
   useEffect(() => {
@@ -484,7 +496,9 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
                         <ListItemIcon sx={{ minWidth: 36 }}>
                           <FolderOutlined fontSize="small" color="primary" />
                         </ListItemIcon>
-                        <ListItemText primary={t('wizardAddRepoGuide')} />
+                        <ListItemButton disableGutters onClick={handleNavigateToRepos} sx={{ py: 0, px: 0 }}>
+                          <ListItemText primary={t('wizardAddRepoGuide')} sx={{ color: 'primary.main', '&:hover': { textDecoration: 'underline' } }} />
+                        </ListItemButton>
                       </ListItem>
                       {!skippedSteps.has(2) && (
                         <ListItem disableGutters>

@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Dialog,
   DialogTitle,
@@ -19,6 +19,7 @@ import {
   MenuItem,
   FormControl,
   CircularProgress,
+  Chip,
 } from '@mui/material';
 import ArrowUpwardOutlined from '@mui/icons-material/ArrowUpwardOutlined';
 import { useConfig } from '../context/ConfigContext';
@@ -62,6 +63,34 @@ const [selecting, setSelecting] = useState(false);
   const [drivesError, setDrivesError] = useState(false);
   const [drivesLoading, setDrivesLoading] = useState(false);
   const [folderSearch, setFolderSearch] = useState('');
+  const [recentPaths, setRecentPaths] = useState<string[]>([]);
+
+  const RECENT_PATHS_KEY = 'repoharbor:recent-folder-paths';
+  const MAX_RECENT_PATHS = 5;
+
+  useEffect(() => {
+    try {
+      const stored = localStorage.getItem(RECENT_PATHS_KEY);
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed)) setRecentPaths(parsed.slice(0, MAX_RECENT_PATHS));
+      }
+    } catch (e) {
+      logger.warn('folder picker: failed to load recent paths:', e);
+    }
+  }, []);
+
+  const saveRecentPath = useCallback((selectedPath: string) => {
+    setRecentPaths(prev => {
+      const updated = [selectedPath, ...prev.filter(p => p !== selectedPath)].slice(0, MAX_RECENT_PATHS);
+      try {
+        localStorage.setItem(RECENT_PATHS_KEY, JSON.stringify(updated));
+      } catch (e) {
+        logger.warn('folder picker: failed to save recent paths:', e);
+      }
+      return updated;
+    });
+  }, []);
 
   const isWindows = isWindowsPlatform();
 
@@ -204,6 +233,7 @@ const [selecting, setSelecting] = useState(false);
     try {
       await api.systemBrowse(normalized);
       const canonical = await canonicalizePath(normalized);
+      saveRecentPath(canonical);
       onSelect(canonical);
       onClose();
     } catch (e) {
@@ -305,6 +335,20 @@ const [selecting, setSelecting] = useState(false);
           onChange={e => setFolderSearch(e.target.value)}
           sx={{ mt: 1 }}
         />
+        {recentPaths.length > 0 && (
+          <Box sx={{ mt: 1, display: 'flex', gap: 0.5, flexWrap: 'wrap', alignItems: 'center' }}>
+            <Typography variant="caption" color="text.secondary" sx={{ mr: 0.5 }}>{t('recentPaths')}:</Typography>
+            {recentPaths.map(rp => (
+              <Chip
+                key={rp}
+                size="small"
+                label={rp}
+                variant="outlined"
+                onClick={() => loadDir(rp)}
+              />
+            ))}
+          </Box>
+        )}
         {drivesError && (
           <Box sx={{ mt: 1, p: 1, bgcolor: 'custom.surface2', borderRadius: 1 }}>
             <Typography variant="body2" color="text.secondary">{t('drivesLoadError')}</Typography>

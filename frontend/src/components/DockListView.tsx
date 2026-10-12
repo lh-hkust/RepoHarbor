@@ -213,7 +213,7 @@ export function DockListView() {
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
   );
 
-  const showDragHandle = filteredDocks.length > 1;
+  const showDragHandle = docks.length > 1;
 
   const handleDragEnd = useCallback(async (event: DragEndEvent) => {
     const { active, over } = event;

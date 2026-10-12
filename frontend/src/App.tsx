@@ -360,13 +360,13 @@ function AppInner() {
                 <Table size="small">
                   <TableHead>
                     <TableRow>
-                      <TableCell>{t('conflictSourceDock')}</TableCell>
-                      <TableCell>{t('conflictTargetDock')}</TableCell>
+                      <TableCell>{t('conflictFilePath')}</TableCell>
+                      <TableCell>{t('conflictTargetPath')}</TableCell>
                     </TableRow>
                   </TableHead>
                   <TableBody>
-                    {conflictMoveData.conflictFiles.map((file, idx) => (
-                      <TableRow key={idx}>
+                    {conflictMoveData.conflictFiles.map((file) => (
+                      <TableRow key={file}>
                         <TableCell>{file}</TableCell>
                         <TableCell>{conflictMoveData.targetDockPath ?? ''}</TableCell>
                       </TableRow>

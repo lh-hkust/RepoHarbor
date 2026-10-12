@@ -100,7 +100,7 @@ export function Sidebar({ hideDockList = false }: { hideDockList?: boolean } = {
   const isSmallScreen = useMediaQuery(theme.breakpoints.down('md'));
   const isMediumScreen = useMediaQuery(theme.breakpoints.down('lg'));
   const isMediumOnly = isMediumScreen && !isSmallScreen;
-  const isCollapsed = (isMediumOnly && !expanded) || userCollapsed;
+  const isCollapsed = isMediumOnly ? !expanded : userCollapsed;
 
   const handleToggleCollapse = () => {
     const next = !userCollapsed;
@@ -360,7 +360,7 @@ export function Sidebar({ hideDockList = false }: { hideDockList?: boolean } = {
             </Tooltip>
           </IconButton>
         </Box>
-        {!isSmallScreen && (
+        {!isMediumScreen && (
           <Box sx={{ display: 'flex', justifyContent: isCollapsed ? 'center' : 'flex-end', px: 1, pb: 1 }}>
             <Tooltip title={userCollapsed ? t('expandSidebar') : t('collapseSidebar')} placement={isCollapsed ? 'right' : 'top'}>
               <IconButton size="small" onClick={handleToggleCollapse}>

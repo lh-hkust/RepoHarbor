@@ -81,6 +81,7 @@ vi.mock('../api', () => ({
     deleteDock: vi.fn().mockResolvedValue({ status: 'ok' }),
     factoryReset: vi.fn().mockResolvedValue({ status: 'ok', backup_file: '/backup/backup.db', backup_path: '/backup' }),
     getLogsStats: vi.fn().mockResolvedValue({ total: 100, size_bytes: 10240 }),
+    gitCheck: vi.fn().mockResolvedValue({ available: true, version: '2.43.0' }),
   },
 }));
 
@@ -90,6 +91,7 @@ vi.mock('react-router-dom', () => ({
   useLocation: () => ({ pathname: '/' }),
   Navigate: () => null,
   Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
+  NavLink: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
   useSearchParams: () => [new URLSearchParams(), vi.fn()],
   Outlet: () => null,
   RouterProvider: () => null,
@@ -146,6 +148,7 @@ async function setupDefaultMocks() {
   vi.mocked(api.deleteDock).mockResolvedValue({ status: 'ok' });
   vi.mocked(api.factoryReset).mockResolvedValue({ status: 'ok', backup_file: '/backup/backup.db', backup_path: '/backup' });
   vi.mocked(api.getLogsStats).mockResolvedValue({ total: 100, by_status: { success: 80, failed: 10, running: 10 } });
+  vi.mocked(api.gitCheck).mockResolvedValue({ available: true, version: '2.43.0' });
 }
 
 beforeEach(async () => {
@@ -252,10 +255,13 @@ describe('Settings responsive breakpoints', () => {
     const tabpanel = document.querySelector('[role="tabpanel"]:not([hidden])');
     expect(tabpanel).not.toBeNull();
 
-    const formContainer = tabpanel!.querySelector('.MuiCardContent-root > .MuiBox-root');
-    expect(formContainer).not.toBeNull();
+    const formContainers = tabpanel!.querySelectorAll('.MuiCardContent-root > .MuiBox-root');
+    const gridContainer = Array.from(formContainers).find(
+      el => window.getComputedStyle(el).display === 'grid'
+    );
+    expect(gridContainer).not.toBeNull();
 
-    const computedStyle = window.getComputedStyle(formContainer as Element);
+    const computedStyle = window.getComputedStyle(gridContainer as Element);
     expect(computedStyle.display).toBe('grid');
     expect(computedStyle.gridTemplateColumns).toBe('1fr');
   });
@@ -585,7 +591,7 @@ describe('Error Boundary', () => {
     );
 
     expect(screen.getByText(/Test render error/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'errorBoundaryReload' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'errorBoundaryGoHome' })).toBeInTheDocument();
 
     spy.mockRestore();
     vi.unstubAllEnvs();

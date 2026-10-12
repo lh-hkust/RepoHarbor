@@ -146,7 +146,7 @@ export function NotificationList({ showHeader = false, onNavigate }: Notificatio
           mb: 0.5,
         }}
         secondaryAction={
-          <IconButton edge="end" size="small" onClick={() => dismissNotification(n.id)} aria-label={t('notificationClearAll')}>
+          <IconButton edge="end" size="small" onClick={() => dismissNotification(n.id)} aria-label={t('notificationDismiss')}>
             <DeleteSweepIcon fontSize="small" />
           </IconButton>
         }
@@ -216,6 +216,11 @@ export function NotificationList({ showHeader = false, onNavigate }: Notificatio
 
   return (
     <Box>
+      {showHeader && (
+        <Alert severity="info" sx={{ mb: 1 }}>
+          {t('notificationFilterDisplayOnly')}
+        </Alert>
+      )}
       {showHeader && (
         <Stack direction="row" spacing={1} sx={{ mb: 2, flexWrap: 'wrap', gap: 1 }}>
           <Chip

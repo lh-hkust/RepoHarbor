@@ -35,8 +35,10 @@ vi.mock('../api', () => ({
     createRepository: vi.fn().mockResolvedValue(mockRepo('repo-1', 'https://github.com/test/repo')),
     addRepoToDock: vi.fn().mockResolvedValue({}),
     previewRepoIdentity: vi.fn().mockImplementation((url: string) => {
-      const m = url.match(/\/([^/]+\/[^/]+?)(?:\.git)?$/);
-      return Promise.resolve({ short_name: m ? m[1] : url });
+      const m = url.match(/\/([^/]+)\/([^/]+?)(?:\.git)?$/);
+      const owner = m ? m[1] : 'unknown';
+      const repo = m ? m[2] : 'unknown';
+      return Promise.resolve({ owner, repo, short_name: `${owner}/${repo}`, platform: 'github' });
     }),
   },
   ApiRequestError: class ApiRequestError extends Error {
@@ -75,8 +77,10 @@ afterEach(() => {
   vi.mocked(api.createRepository).mockResolvedValue(mockRepo('repo-1', 'https://github.com/test/repo'));
   vi.mocked(api.addRepoToDock).mockResolvedValue({});
   vi.mocked(api.previewRepoIdentity).mockImplementation((url: string) => {
-    const m = url.match(/\/([^/]+\/[^/]+?)(?:\.git)?$/);
-    return Promise.resolve({ short_name: m ? m[1] : url });
+    const m = url.match(/\/([^/]+)\/([^/]+?)(?:\.git)?$/);
+    const owner = m ? m[1] : 'unknown';
+    const repo = m ? m[2] : 'unknown';
+    return Promise.resolve({ owner, repo, short_name: `${owner}/${repo}`, platform: 'github' });
   });
 });
 

@@ -115,7 +115,7 @@ export function DockBar({ docks, t }: DockBarProps) {
     }
   }, [active]);
 
-  if (!isDesktop || docks.length === 0 || !active) return null;
+  if (!isDesktop || docks.length === 0) return null;
 
   return (
     <Box

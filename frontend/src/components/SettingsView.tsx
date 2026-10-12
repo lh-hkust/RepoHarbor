@@ -144,6 +144,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   const themeSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isInteractingRef = useRef(false);
   const lastSavedColorsRef = useRef(customColors);
+  const pendingColorsRef = useRef(customColors);
   const [themeSaveError, setThemeSaveError] = useState(false);
 
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -161,6 +162,17 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       if (themeSaveTimerRef.current) {
         clearTimeout(themeSaveTimerRef.current);
         themeSaveTimerRef.current = null;
+        const pending = pendingColorsRef.current;
+        const saved = lastSavedColorsRef.current;
+        if (pending && (pending.primary !== saved.primary || pending.secondary !== saved.secondary || pending.background !== saved.background)) {
+          Promise.resolve(api.updateSettings({
+            custom_primary_color: pending.primary,
+            custom_secondary_color: pending.secondary,
+            custom_background_color: pending.background,
+          })).catch(e => {
+            logger.error('settings: theme color flush on unmount failed:', e);
+          });
+        }
       }
       isInteractingRef.current = false;
     };
@@ -203,18 +215,18 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       { key: 'git_path', label: t('gitPath'), tab: 'sync', elementId: 'setting-git-path' },
       { key: 'default_proxy', label: t('defaultProxy'), tab: 'sync', elementId: 'setting-default-proxy' },
       { key: 'disk_space_threshold', label: t('diskSpaceThreshold'), tab: 'sync', elementId: 'setting-disk-space-threshold' },
-      { key: 'max_concurrent_syncs', label: t('settingsMaxConcurrentSyncs'), tab: 'sync', elementId: 'setting-performance' },
-      { key: 'sync_timeout_minutes', label: t('settingsSyncTimeoutMinutes'), tab: 'sync', elementId: 'setting-performance' },
-      { key: 'max_retry_attempts', label: t('settingsMaxRetryAttempts'), tab: 'sync', elementId: 'setting-performance' },
-      { key: 'max_concurrent_release_syncs', label: t('settingsMaxConcurrentReleaseSyncs'), tab: 'sync', elementId: 'setting-performance' },
+      { key: 'max_concurrent_syncs', label: t('settingsMaxConcurrentSyncs'), tab: 'sync', elementId: 'setting-max-concurrent-syncs' },
+      { key: 'sync_timeout_minutes', label: t('settingsSyncTimeoutMinutes'), tab: 'sync', elementId: 'setting-sync-timeout-minutes' },
+      { key: 'max_retry_attempts', label: t('settingsMaxRetryAttempts'), tab: 'sync', elementId: 'setting-max-retry-attempts' },
+      { key: 'max_concurrent_release_syncs', label: t('settingsMaxConcurrentReleaseSyncs'), tab: 'sync', elementId: 'setting-max-concurrent-release-syncs' },
       { key: 'listen_port', label: t('listenPort'), tab: 'advanced', elementId: 'setting-listen-port' },
       { key: 'db_path', label: t('dataPath'), tab: 'advanced', elementId: 'setting-db-path' },
-      { key: 'llm_api_format', label: t('llmApiFormat'), tab: 'advanced', elementId: 'setting-llm' },
-      { key: 'llm_endpoint', label: t('llmEndpoint'), tab: 'advanced', elementId: 'setting-llm' },
-      { key: 'llm_model', label: t('llmModel'), tab: 'advanced', elementId: 'setting-llm' },
-      { key: 'llm_api_key', label: t('llmApiKey'), tab: 'advanced', elementId: 'setting-llm' },
-      { key: 'log_retention_days', label: t('settingsMaxLogAge'), tab: 'advanced', elementId: 'setting-log-retention' },
-      { key: 'log_retention_count', label: t('settingsMaxTaskRecords'), tab: 'advanced', elementId: 'setting-log-retention' },
+      { key: 'llm_api_format', label: t('llmApiFormat'), tab: 'advanced', elementId: 'setting-llm-api-format' },
+      { key: 'llm_endpoint', label: t('llmEndpoint'), tab: 'advanced', elementId: 'setting-llm-endpoint' },
+      { key: 'llm_model', label: t('llmModel'), tab: 'advanced', elementId: 'setting-llm-model' },
+      { key: 'llm_api_key', label: t('llmApiKey'), tab: 'advanced', elementId: 'setting-llm-api-key' },
+      { key: 'log_retention_days', label: t('settingsMaxLogAge'), tab: 'advanced', elementId: 'setting-log-retention-days' },
+      { key: 'log_retention_count', label: t('settingsMaxTaskRecords'), tab: 'advanced', elementId: 'setting-log-retention-count' },
     ];
     for (const s of settingMap) {
       if (s.key.toLowerCase().includes(q) || s.label.toLowerCase().includes(q)) {
@@ -657,6 +669,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     const newColors = { ...customColors, [key]: value };
     setCustomColors(newColors);
     setCtxCustomColors(newColors);
+    pendingColorsRef.current = newColors;
     isInteractingRef.current = true;
     if (themeSaveTimerRef.current) clearTimeout(themeSaveTimerRef.current);
     themeSaveTimerRef.current = setTimeout(async () => {
@@ -1368,7 +1381,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 <MenuItem value="large">{t('fontSizeLarge')}</MenuItem>
               </Select>
             </FormField>
-            <FormField label={t('useDockBar')}>
+            <FormField label={t('useDockBar')} helpText={t('dockBarSettingHint')}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                 <Switch
                   checked={useDockBar}
@@ -1612,7 +1625,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             <Box id="setting-performance" sx={{ ...(highlightedSetting === 'setting-performance' ? { boxShadow: '0 0 0 2px ' + theme.palette.primary.main, borderRadius: 1 } : {}) }}>
               <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('settingsPerformanceTuning')}</Typography>
               <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2 }}>
-                <FormField label={t('settingsMaxConcurrentSyncs')}>
+                <FormField id="setting-max-concurrent-syncs" label={t('settingsMaxConcurrentSyncs')}>
                   <TextField
                     size="small"
                     type="number"
@@ -1626,7 +1639,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                     }}
                   />
                 </FormField>
-                <FormField label={t('settingsSyncTimeoutMinutes')}
+                <FormField id="setting-sync-timeout-minutes" label={t('settingsSyncTimeoutMinutes')}
                   helpText={(() => {
                     const mins = performanceSettings.syncTimeoutMinutes;
                     if (mins < 60) return t('syncTimeoutHumanReadable').replace('{value}', String(mins));
@@ -1648,10 +1661,10 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                     }}
                   />
                 </FormField>
-                <FormField label={t('settingsMaxRetryAttempts')}>
+                <FormField id="setting-max-retry-attempts" label={t('settingsMaxRetryAttempts')}>
                   <TextField size="small" type="number" sx={{ width: t => t.spacing(15) }} value={performanceSettings.maxRetryAttempts} onChange={e => { setPerformanceSettings({ ...performanceSettings, maxRetryAttempts: safeNumber(e.target.value, performanceSettings.maxRetryAttempts) }); markDirty('sync'); }} />
                 </FormField>
-                <FormField label={t('settingsMaxConcurrentReleaseSyncs')} helpText={t('settingsHelpMaxConcurrentReleaseSyncs')}>
+                <FormField id="setting-max-concurrent-release-syncs" label={t('settingsMaxConcurrentReleaseSyncs')} helpText={t('settingsHelpMaxConcurrentReleaseSyncs')}>
                   <TextField
                     size="small"
                     type="number"
@@ -1845,20 +1858,20 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               </Box>
               <Alert severity="info" sx={{ mb: 2 }}>{t('llmExperimentalAlert')}</Alert>
               <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2 }}>
-                <FormField label={t('llmApiFormat')} helpText={t('llmApiFormatHelp')}>
+                <FormField id="setting-llm-api-format" label={t('llmApiFormat')} helpText={t('llmApiFormatHelp')}>
                   <Select size="small" value={settings.llm_api_format || ''} onChange={e => { setSettings({ ...settings, llm_api_format: e.target.value || null }); markDirty('advanced'); }}>
                     <MenuItem value="">—</MenuItem>
                     <MenuItem value="openai">OpenAI</MenuItem>
                     <MenuItem value="anthropic">Anthropic</MenuItem>
                   </Select>
                 </FormField>
-                <FormField label={t('llmEndpoint')} helpText={t('llmEndpointHelp')}>
+                <FormField id="setting-llm-endpoint" label={t('llmEndpoint')} helpText={t('llmEndpointHelp')}>
                   <TextField size="small" fullWidth placeholder={t('settingsPlaceholderLlmEndpoint')} value={settings.llm_endpoint || ''} onChange={e => { setSettings({ ...settings, llm_endpoint: e.target.value }); markDirty('advanced'); }} />
                 </FormField>
-                <FormField label={t('llmModel')}>
+                <FormField id="setting-llm-model" label={t('llmModel')}>
                   <TextField size="small" fullWidth placeholder={t('settingsPlaceholderLlmModel')} value={settings.llm_model || ''} onChange={e => { setSettings({ ...settings, llm_model: e.target.value }); markDirty('advanced'); }} />
                 </FormField>
-                <FormField label={t('llmApiKey')} helpText={t('llmApiKeyHelp')}>
+                <FormField id="setting-llm-api-key" label={t('llmApiKey')} helpText={t('llmApiKeyHelp')}>
                   <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
                     <TextField size="small" fullWidth type="password" placeholder={settings.llm_api_key_set ? t('llmApiKeyPlaceholderConfigured') : t('llmApiKeyPlaceholder')} value={settings.llm_api_key || ''} onChange={e => { setSettings({ ...settings, llm_api_key: e.target.value }); markDirty('advanced'); }} />
                     {settings.llm_api_key_set && (
@@ -1950,10 +1963,10 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                     <MenuItem value="monthly">{t('settingsMonthly')}</MenuItem>
                   </Select>
                 </FormField>
-                <FormField label={t('settingsMaxLogAge')}>
+                <FormField id="setting-log-retention-days" label={t('settingsMaxLogAge')}>
                   <TextField size="small" type="number" sx={{ width: t => t.spacing(15) }} value={settings.log_retention_days ?? 30} onChange={e => { setSettings({ ...settings, log_retention_days: safeNumber(e.target.value, settings.log_retention_days ?? 30) }); markDirty('advanced'); }} />
                 </FormField>
-                <FormField label={t('settingsMaxTaskRecords')}>
+                <FormField id="setting-log-retention-count" label={t('settingsMaxTaskRecords')}>
                   <TextField size="small" type="number" sx={{ width: t => t.spacing(15) }} value={settings.log_retention_count ?? 1000} onChange={e => { setSettings({ ...settings, log_retention_count: safeNumber(e.target.value, settings.log_retention_count ?? 1000) }); markDirty('advanced'); }} />
                 </FormField>
                 <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', mt: 1 }}>
@@ -2002,8 +2015,8 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   </Select>
                 </FormField>
                 <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
-                  <Button variant="outlined" color="error" disabled={logCleaningUp} onClick={handlePreviewCleanup}>{logCleaningUp ? t('loading') : t('logPreviewCleanup')}</Button>
-                  <Button variant="contained" color="error" disabled={logCleaningUp || !logPreviewResult} onClick={handleConfirmCleanup}>{t('logConfirmCleanup')}</Button>
+                  <Button variant="outlined" color="warning" disabled={logCleaningUp} onClick={handlePreviewCleanup}>{logCleaningUp ? t('loading') : t('logPreviewCleanup')}</Button>
+                  <Button variant="contained" color="warning" disabled={logCleaningUp || !logPreviewResult} onClick={handleConfirmCleanup}>{t('logConfirmCleanup')}</Button>
                 </Box>
                 {logPreviewResult !== null && (
                   <Typography variant="caption" color="warning.main">
@@ -2013,7 +2026,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               </Box>
             </Box>
 
-            <Divider sx={{ my: 2 }} />
+            <Divider sx={{ my: 4 }} />
             <Box>
               <Typography variant="subtitle2" sx={{ mb: 2, color: 'error.main' }}>{t('dangerousZone')}</Typography>
               <Alert severity="warning" sx={{ '& .MuiAlert-message': { width: '100%' } }}>

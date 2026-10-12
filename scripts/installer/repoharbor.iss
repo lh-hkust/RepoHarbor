@@ -8,7 +8,7 @@
 ; ─────────────────────────────────────────────────────────────────────
 
 #ifndef Version
-  #define Version "0.7.1"
+  #define Version "0.11.0"
 #endif
 
 [Setup]
@@ -331,24 +331,19 @@ begin
   if CurUninstallStep = usPostUninstall then
   begin
     AppDir := ExpandConstant('{app}');
-    if FindFirst(AppDir + '\repoharbor-server*.exe', FindRec) then
+    if FindFirst(AppDir + '\*', FindRec) then
     begin
       repeat
-        DeleteFile(AppDir + '\' + FindRec.Name);
+        if (FindRec.Name <> '.') and (FindRec.Name <> '..') then
+        begin
+          if FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0 then
+            DelTree(AppDir + '\' + FindRec.Name, True, True, True)
+          else
+            DeleteFile(AppDir + '\' + FindRec.Name);
+        end;
       until not FindNext(FindRec);
       FindClose(FindRec);
     end;
-    if FindFirst(AppDir + '\repoharbor*.ico', FindRec) then
-    begin
-      repeat
-        DeleteFile(AppDir + '\' + FindRec.Name);
-      until not FindNext(FindRec);
-      FindClose(FindRec);
-    end;
-    DeleteFile(AppDir + '\start.bat');
-    DeleteFile(AppDir + '\README.txt');
-    DeleteFile(AppDir + '\CHANGELOG.md');
-    DeleteFile(AppDir + '\CHANGELOG.zh-CN.md');
     if MsgBox(ExpandConstant('{cm:DeleteUserData}'), mbConfirmation, MB_YESNO) = IDYES then
     begin
       DelTree(ExpandConstant('{userappdata}\repoharbor'), True, True, True);
