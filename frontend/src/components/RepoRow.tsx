@@ -141,7 +141,7 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
             />
           </Box>
         </TableCell>
-        <TableCell sx={(theme) => ({ maxWidth: theme.spacing(37.5), overflow: 'hidden' })}>
+        <TableCell sx={(theme) => ({ maxWidth: theme.spacing(37.5), overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' })}>
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
             <RepoLabel
               owner={repo.owner}
@@ -154,7 +154,7 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
             )}
           </Box>
         </TableCell>
-        <TableCell sx={(theme) => ({ maxWidth: theme.spacing(25), overflow: 'hidden' })}>
+        <TableCell sx={(theme) => ({ maxWidth: theme.spacing(25), overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' })}>
           {dockNames.length > 0 ? (
             <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', alignItems: 'center', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {dockNames.map((name, i) => {
@@ -182,7 +182,7 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
           tabIndex={0}
           onClick={handleStatusClick}
           onKeyDown={(e) => handleKeyDown(e, () => { setShowSizePopover(false); setShowStatusPopover(v => !v); })}
-          sx={(theme) => ({ cursor: 'pointer', '&:hover': { bgcolor: 'action.hover' }, maxWidth: theme.spacing(22.5), overflow: 'hidden' })}
+          sx={(theme) => ({ cursor: 'pointer', '&:hover': { bgcolor: 'action.hover' }, maxWidth: theme.spacing(22.5), overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' })}
         >
           <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>
             <StatusDot status={statusInfo.dot} size="medium" />
@@ -207,7 +207,7 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
           tabIndex={0}
           onClick={handleSizeClick}
           onKeyDown={(e) => handleKeyDown(e, () => { setShowStatusPopover(false); setShowSizePopover(v => !v); })}
-          sx={(theme) => ({ cursor: 'pointer', '&:hover': { bgcolor: 'action.hover' }, maxWidth: theme.spacing(18.75), overflow: 'hidden' })}
+          sx={(theme) => ({ cursor: 'pointer', '&:hover': { bgcolor: 'action.hover' }, maxWidth: theme.spacing(18.75), overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' })}
         >
           <Typography variant="body2" sx={{ color: repo.total_size === 0 ? 'text.disabled' : 'text.primary' }}>
             {formatSize(repo.total_size)}

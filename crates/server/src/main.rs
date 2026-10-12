@@ -195,11 +195,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             ));
             if let Some(ref handle) = state.log_filter_handle {
                 if let Err(e) = handle.reload(new_filter) {
-                    tracing::warn!("Failed to apply saved log level '{}': {}", level, e);
+                    tracing::warn!(level = %level, error = %e, "failed to apply saved log level");
                 }
             }
         } else {
-            tracing::warn!("Invalid log_level '{}' in settings, ignoring", level);
+            tracing::warn!(level = %level, "invalid log_level in settings, ignoring");
         }
     }
     let port = resolve_port(

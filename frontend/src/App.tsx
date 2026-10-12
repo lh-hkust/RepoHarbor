@@ -175,6 +175,12 @@ function AppInner() {
       : [conflictMoveData.items[0]];
 
     if (conflictMoveMode === 'skip') {
+      window.dispatchEvent(new CustomEvent('repoharbor-toast', {
+        detail: {
+          message: t('conflictSkipSuccessToast').replace('{count}', String(itemsToProcess.length)),
+          type: 'info',
+        },
+      }));
       if (conflictApplyAll || conflictMoveData.items.length <= 1) {
         setConflictMoveData(null);
       } else {

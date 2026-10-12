@@ -74,7 +74,7 @@ interface BatchEditPropertiesModalProps {
   onClose: () => void;
   syncItemIds: string[];
   onApply: (updates: Partial<{ frequency: string; priority: number; proxy: string }>) => Promise<void>;
-  onApplyItem?: (itemId: string, updates: Partial<{ frequency: string; priority: number; proxy: string }>) => Promise<void>;
+  onApplyItem?: (itemId: string, updates: Partial<{ frequency: string; priority: number; proxy: string }>, signal?: AbortSignal) => Promise<void>;
 }
 
 export function BatchEditPropertiesModal({
@@ -93,6 +93,7 @@ export function BatchEditPropertiesModal({
   const [progress, setProgress] = useState<Map<string, ItemProgress>>(new Map());
   const [cancelled, setCancelled] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+  const doneRef = useRef(false);
 
   const progressStats = useMemo(() => {
     let completed = 0;
@@ -106,7 +107,7 @@ export function BatchEditPropertiesModal({
     return { completed, failed, total };
   }, [progress]);
 
-  const isDone = applying && progressStats.total > 0 && progressStats.total === progressStats.completed + progressStats.failed + Array.from(progress.values()).filter(p => p.status === 'cancelled').length;
+  const isDone = doneRef.current && progressStats.total > 0;
   const showProgress = applying && progress.size > 0;
   const showResults = isDone || cancelled;
 
@@ -125,6 +126,7 @@ export function BatchEditPropertiesModal({
 
     setApplying(true);
     setCancelled(false);
+    doneRef.current = false;
     const controller = new AbortController();
     abortRef.current = controller;
 
@@ -150,7 +152,7 @@ export function BatchEditPropertiesModal({
             m.set(id, { status: 'processing', error: null });
             return m;
           });
-          await onApplyItem(id, updates);
+          await onApplyItem(id, updates, controller.signal);
           setProgress(prev => {
             const m = new Map(prev);
             m.set(id, { status: 'success', error: null });
@@ -171,6 +173,8 @@ export function BatchEditPropertiesModal({
         }
       });
 
+      doneRef.current = true;
+
       try {
         await onApply(updates);
       } finally {
@@ -186,6 +190,7 @@ export function BatchEditPropertiesModal({
           });
           return m;
         });
+        doneRef.current = true;
       } finally {
         setApplying(false);
       }
@@ -209,6 +214,7 @@ export function BatchEditPropertiesModal({
   const handleClose = useCallback(() => {
     if (applying && !showResults) return;
     abortRef.current?.abort();
+    doneRef.current = false;
     setFrequency('');
     setPriority('');
     setProxy('');

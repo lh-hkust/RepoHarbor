@@ -87,7 +87,12 @@ echo "[2/7] Building frontend..."
 cd "$ROOT/frontend"
 if [[ "$PKG_MGR" == "pnpm" ]]; then
     echo "  Installing dependencies via pnpm (clean)..."
-    if ! pnpm install --frozen-lockfile 2>&1; then
+    if [[ -f pnpm-lock.yaml ]]; then
+        PNPM_INSTALL_ARGS="--frozen-lockfile"
+    else
+        PNPM_INSTALL_ARGS=""
+    fi
+    if ! pnpm install $PNPM_INSTALL_ARGS 2>&1; then
         echo "  pnpm install failed, falling back to npm..."
         rm -rf node_modules
         npm ci --silent
@@ -155,44 +160,60 @@ cp "$ROOT/scripts/linux/repoharbor.desktop" "$PKG_DIR/"
 cat > "$PKG_DIR/README.txt" << USERREADME
 ========================================
   RepoHarbor v$VERSION
-  GitHub Repository Mirror Tool
+  Git Repository Mirror & Sync Tool
+  Git 仓库镜像与同步工具
 ========================================
 
-GETTING STARTED
----------------
+GETTING STARTED / 快速开始
+---------------------------
 
 1. Run start.sh to launch the server.
    (Or run: ./repoharbor-server --port $PORT)
+   运行 start.sh 启动服务器。
+   （或运行：./repoharbor-server --port $PORT）
 
 2. Open http://localhost:$PORT in your browser.
+   在浏览器中打开 http://localhost:$PORT。
 
 3. Click "Add Dock" to create a local dock for mirroring.
+   点击"添加渡口"创建用于镜像的本地渡口。
 
 4. Click "Add Repository" and paste Git repository URLs.
+   点击"添加仓库"并粘贴 Git 仓库 URL。
 
 5. Click "Sync" on an item, review the preview, and confirm.
+   点击项目的"同步"，预览变更后确认。
 
-DESKTOP INTEGRATION
--------------------
+DESKTOP INTEGRATION / 桌面集成
+-------------------------------
 - Copy repoharbor.desktop to ~/.local/share/applications/
+  将 repoharbor.desktop 复制到 ~/.local/share/applications/
 - Edit the Exec line to point to the actual binary path
+  编辑 Exec 行以指向实际的二进制文件路径
 - For autostart, copy to ~/.config/autostart/
+  如需开机自启，复制到 ~/.config/autostart/
 
-SYSTEM REQUIREMENTS
--------------------
-- Linux ($ARCH)
+SYSTEM REQUIREMENTS / 系统要求
+------------------------------
+- Linux ($ARCH) / Linux ($ARCH)
 - Git must be installed (https://git-scm.com/)
+  必须安装 Git（https://git-scm.com/）
   Private repositories require existing Git authentication.
+  私有仓库需要现有的 Git 身份验证。
 
-DATA LOCATION
--------------
+DATA LOCATION / 数据位置
+-----------------------
 - Database: ~/.local/share/repoharbor/repoharbor.db
+  数据库：~/.local/share/repoharbor/repoharbor.db
 - Cache:    ~/.local/share/repoharbor/cache/
+  缓存：   ~/.local/share/repoharbor/cache/
 
-SUPPORT
--------
+SUPPORT / 支持
+--------------
 - Documentation: https://github.com/nichuanfang/RepoHarbor
+  文档：https://github.com/nichuanfang/RepoHarbor
 - License: MIT
+  许可证：MIT
 USERREADME
 
 # Create .tar.gz
@@ -221,38 +242,51 @@ chmod +x "$ZIP_PKG_DIR/start.sh"
 cat > "$ZIP_PKG_DIR/README.txt" << PORTABLEREADME
 ========================================
   RepoHarbor v$VERSION (Portable)
-  GitHub Repository Mirror Tool
+  Git Repository Mirror & Sync Tool
+  Git 仓库镜像与同步工具
 ========================================
 
-GETTING STARTED
----------------
+GETTING STARTED / 快速开始
+---------------------------
 
 1. Run start.sh to launch the server.
    (Or run: ./repoharbor-server --port $PORT)
+   运行 start.sh 启动服务器。
+   （或运行：./repoharbor-server --port $PORT）
 
 2. Open http://localhost:$PORT in your browser.
+   在浏览器中打开 http://localhost:$PORT。
 
 3. Click "Add Dock" to create a local dock for mirroring.
+   点击"添加渡口"创建用于镜像的本地渡口。
 
 4. Click "Add Repository" and paste Git repository URLs.
+   点击"添加仓库"并粘贴 Git 仓库 URL。
 
 5. Click "Sync" on an item, review the preview, and confirm.
+   点击项目的"同步"，预览变更后确认。
 
-SYSTEM REQUIREMENTS
--------------------
-- Linux ($ARCH)
+SYSTEM REQUIREMENTS / 系统要求
+------------------------------
+- Linux ($ARCH) / Linux ($ARCH)
 - Git must be installed (https://git-scm.com/)
+  必须安装 Git（https://git-scm.com/）
   Private repositories require existing Git authentication.
+  私有仓库需要现有的 Git 身份验证。
 
-DATA LOCATION
--------------
+DATA LOCATION / 数据位置
+-----------------------
 - Database: ~/.local/share/repoharbor/repoharbor.db
+  数据库：~/.local/share/repoharbor/repoharbor.db
 - Cache:    ~/.local/share/repoharbor/cache/
+  缓存：   ~/.local/share/repoharbor/cache/
 
-SUPPORT
--------
+SUPPORT / 支持
+--------------
 - Documentation: https://github.com/nichuanfang/RepoHarbor
+  文档：https://github.com/nichuanfang/RepoHarbor
 - License: MIT
+  许可证：MIT
 PORTABLEREADME
 
 # Create ZIP

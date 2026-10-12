@@ -833,7 +833,11 @@ selectedRepoIds={selectedRepoIds}
                             if (task.runtime_config_snapshot) {
                               try {
                                 const snapshot = JSON.parse(task.runtime_config_snapshot);
-                                itemType = snapshot.item_type ?? t('unknown');
+                                const rawType = snapshot.item_type;
+                                if (rawType === 'source') itemType = t('source');
+                                else if (rawType === 'release') itemType = t('releases');
+                                else if (rawType === 'mirror') itemType = t('mirror');
+                                else if (rawType) itemType = rawType;
                               } catch (e) {
                                 logger.warn('repository view: config snapshot parse failed:', task.id, e);
                               }

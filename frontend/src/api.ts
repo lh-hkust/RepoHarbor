@@ -107,10 +107,11 @@ export const api = {
   previewRepoIdentity: (url: string, signal?: AbortSignal) =>
     req<{ owner: string; repo: string; short_name: string; platform: string }>('/repositories/preview-identity', { method: 'POST', body: JSON.stringify({ url }), signal }),
   getRepository: (id: string) => req<RepositoryDetail>(`/repositories/${id}`),
-  deleteRepository: (id: string, deleteFiles?: boolean) =>
+  deleteRepository: (id: string, deleteFiles?: boolean, signal?: AbortSignal) =>
     req<{ status: string }>(`/repositories/${id}${deleteFiles ? '?delete_files=true' : ''}`, {
       method: 'DELETE',
       headers: deleteFiles ? { 'X-Confirm-Delete': 'true' } : undefined,
+      signal,
     }),
   getDeletePreview: (repoId: string) =>
     req<DeletePreview>(`/repositories/${repoId}/delete-preview`),
@@ -139,7 +140,7 @@ export const api = {
   createSyncItem: (repo_id: string, dock_id: string, item_type: string, branch?: string, source_path?: string, sync_timeout_seconds?: number | null) =>
     req<SyncItem>('/sync-items', { method: 'POST', body: JSON.stringify({ repo_id, dock_id, item_type, branch, source_path, sync_timeout_seconds }) }),
   getSyncItem: (id: string) => req<SyncItem>(`/sync-items/${id}`),
-  updateSyncItem: (id: string, patch: ItemPatch) => req<SyncItem>(`/sync-items/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  updateSyncItem: (id: string, patch: ItemPatch, signal?: AbortSignal) => req<SyncItem>(`/sync-items/${id}`, { method: 'PATCH', body: JSON.stringify(patch), signal }),
   deleteSyncItem: (id: string, deleteFiles?: boolean) =>
     req(`/sync-items/${id}${deleteFiles ? '?delete_files=true' : ''}`, { method: 'DELETE' }),
   itemDeletionPreview: (id: string) =>

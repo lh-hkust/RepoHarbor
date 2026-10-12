@@ -54,6 +54,7 @@ export function BatchDeleteConfirmModal({ open, onClose, repos, onConfirm }: Bat
   const [progress, setProgress] = useState<Map<string, ItemProgress>>(new Map());
   const [cancelled, setCancelled] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+  const doneRef = useRef(false);
 
   const loadPreviews = useCallback(async () => {
     setLoading(true);
@@ -138,11 +139,12 @@ export function BatchDeleteConfirmModal({ open, onClose, repos, onConfirm }: Bat
     return { completed, failed, total };
   }, [progress]);
 
-  const isDone = confirming && progressStats.total > 0 && progressStats.total === progressStats.completed + progressStats.failed + Array.from(progress.values()).filter(p => p.status === 'cancelled').length;
+  const isDone = doneRef.current && progressStats.total > 0;
 
   const handleConfirm = useCallback(async () => {
     setConfirming(true);
     setCancelled(false);
+    doneRef.current = false;
     const controller = new AbortController();
     abortRef.current = controller;
 
@@ -168,7 +170,7 @@ export function BatchDeleteConfirmModal({ open, onClose, repos, onConfirm }: Bat
           m.set(entry.repo.id, { status: 'processing', error: null });
           return m;
         });
-        await api.deleteRepository(entry.repo.id, true);
+        await api.deleteRepository(entry.repo.id, true, controller.signal);
         setProgress(prev => {
           const m = new Map(prev);
           m.set(entry.repo.id, { status: 'success', error: null });
@@ -191,6 +193,8 @@ export function BatchDeleteConfirmModal({ open, onClose, repos, onConfirm }: Bat
         logger.error('batch delete: failed for repo:', entry.repo.id, errorMsg);
       }
     });
+
+    doneRef.current = true;
 
     await onConfirm();
 
@@ -216,6 +220,7 @@ export function BatchDeleteConfirmModal({ open, onClose, repos, onConfirm }: Bat
   const handleClose = useCallback(() => {
     if (loading || (confirming && !isDone && !cancelled)) return;
     abortRef.current?.abort();
+    doneRef.current = false;
     setEntries([]);
     setProgress(new Map());
     setConfirming(false);

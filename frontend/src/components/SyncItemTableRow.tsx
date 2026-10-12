@@ -110,6 +110,7 @@ function SyncItemTableRowImpl({
           <RepoLabel
             owner={repo.owner}
             repo={repo.repo}
+            platform={repo.platform}
             url={repo.url}
             maxWidth={180}
           />

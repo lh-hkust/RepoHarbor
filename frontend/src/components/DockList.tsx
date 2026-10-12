@@ -51,7 +51,7 @@ interface DockListProps {
   onRefresh?: () => Promise<void>;
 }
 
-function DockListDropItem({ dock, isCollapsed, onContextMenu, onKebabClick, onNavigate, t, showCoachmark }: {
+function DockListDropItem({ dock, isCollapsed, onContextMenu, onKebabClick, onNavigate, t, showCoachmark, allNames }: {
   dock: DockListItem;
   isCollapsed: boolean;
   onContextMenu: (e: React.MouseEvent, dockId: string) => void;
@@ -59,6 +59,7 @@ function DockListDropItem({ dock, isCollapsed, onContextMenu, onKebabClick, onNa
   onNavigate: () => void;
   t: (key: TranslationKey) => string;
   showCoachmark?: boolean;
+  allNames?: string[];
 }) {
   const { setNodeRef, isOver } = useDroppable({
     id: `dock-drop-${dock.id}`,
@@ -84,7 +85,7 @@ function DockListDropItem({ dock, isCollapsed, onContextMenu, onKebabClick, onNa
         <Tooltip title={`${formatSize(dock.total_size)} · ${dock.scheduler_enabled ? t('schedulerEnabledToast') : t('schedulerDisabledToast')}`} placement="right">
           <ListItemButton component={NavLink} to={`/docks/${dock.id}`} onClick={onNavigate}>
             <ListItemIcon sx={{ minWidth: 32 }}>
-              <DockIcon name={dock.name} size={24} />
+              <DockIcon name={dock.name} size={24} allNames={allNames} />
             </ListItemIcon>
           </ListItemButton>
         </Tooltip>
@@ -119,7 +120,7 @@ function DockListDropItem({ dock, isCollapsed, onContextMenu, onKebabClick, onNa
     </Tooltip>
       <ListItemButton component={NavLink} to={`/docks/${dock.id}`} onClick={onNavigate} sx={{ pl: 2 }}>
         <ListItemIcon sx={{ minWidth: 28 }}>
-          <DockIcon name={dock.name} size={24} />
+          <DockIcon name={dock.name} size={24} allNames={allNames} />
         </ListItemIcon>
         <ListItemText
           primary={dock.name}
@@ -158,13 +159,14 @@ interface SortableGroupItemProps {
   onKebabClick: (e: React.MouseEvent, dockId: string) => void;
   onNavigate: () => void;
   showCoachmark: boolean;
+  allNames: string[];
 }
 
 function SortableGroupItem({
   groupKey, groupDocks, groupIndex, totalGroups,
   isCollapsedGroup, toggleCollapse, groupName, isUngrouped,
   onGroupContextMenu, onStartRename, onMoveGroup, t,
-  onContextMenu, onKebabClick, onNavigate, showCoachmark,
+  onContextMenu, onKebabClick, onNavigate, showCoachmark, allNames,
 }: SortableGroupItemProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: `group-${groupKey}`,
@@ -228,6 +230,7 @@ function SortableGroupItem({
               onNavigate={onNavigate}
               t={t}
               showCoachmark={groupIndex === 0 && dockIdx === 0 && showCoachmark}
+              allNames={allNames}
             />
           ))}
         </List>
@@ -245,6 +248,8 @@ export function DockList({ docks, isCollapsed, onNavigate, onContextMenu, onKeba
   const [groupMenuKey, setGroupMenuKey] = useState<string | null>(null);
   const [showCoachmark, setShowCoachmark] = useState(false);
   const [dockFormOpen, setDockFormOpen] = useState(false);
+
+  const allNames = useMemo(() => docks.map(d => d.name), [docks]);
 
   const groupSensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
@@ -413,6 +418,7 @@ export function DockList({ docks, isCollapsed, onNavigate, onContextMenu, onKeba
                 onKebabClick={onKebabClick}
                 onNavigate={onNavigate}
                 t={t}
+                allNames={allNames}
               />
             ))
           ) : (
@@ -450,6 +456,7 @@ export function DockList({ docks, isCollapsed, onNavigate, onContextMenu, onKeba
                       onKebabClick={onKebabClick}
                       onNavigate={onNavigate}
                       showCoachmark={showCoachmark}
+                      allNames={allNames}
                     />
                   );
                 })}

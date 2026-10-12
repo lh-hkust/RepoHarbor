@@ -58,7 +58,6 @@ pub struct SettingsResponse {
     pub notif_sync_events: Option<bool>,
     pub notif_disk_warnings: Option<bool>,
     pub notif_auth_events: Option<bool>,
-    pub notif_email_digest: Option<bool>,
     pub scheduler_interval_secs: Option<u32>,
     pub log_level: Option<String>,
     pub log_file_path: Option<String>,
@@ -119,7 +118,6 @@ pub async fn get_settings(
         notif_sync_events: s.notif_sync_events,
         notif_disk_warnings: s.notif_disk_warnings,
         notif_auth_events: s.notif_auth_events,
-        notif_email_digest: s.notif_email_digest,
         scheduler_interval_secs: s.scheduler_interval_secs,
         log_level: s.log_level,
         log_file_path: s.log_file_path,
@@ -170,7 +168,6 @@ pub struct UpdateSettingsBody {
     pub notif_sync_events: Option<bool>,
     pub notif_disk_warnings: Option<bool>,
     pub notif_auth_events: Option<bool>,
-    pub notif_email_digest: Option<bool>,
     pub scheduler_interval_secs: Option<u32>,
     pub log_level: Option<String>,
     #[serde(default, deserialize_with = "deserialize_nullable_string")]
@@ -469,9 +466,6 @@ pub async fn update_settings(
     }
     if let Some(v) = body.notif_auth_events {
         batch.push(("notif_auth_events".to_string(), v.to_string()));
-    }
-    if let Some(v) = body.notif_email_digest {
-        batch.push(("notif_email_digest".to_string(), v.to_string()));
     }
     if let Some(v) = body.scheduler_interval_secs {
         batch.push(("scheduler_interval_secs".to_string(), v.to_string()));
@@ -922,7 +916,6 @@ mod tests {
             notif_sync_events: None,
             notif_disk_warnings: None,
             notif_auth_events: None,
-            notif_email_digest: None,
             scheduler_interval_secs: None,
             log_level: None,
             log_file_path: None,

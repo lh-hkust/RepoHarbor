@@ -764,7 +764,7 @@ export function AddSyncItemModal({
                       <FormControlLabel
                         key={os}
                         control={<Checkbox checked={platformList.includes(os)} onChange={e => toggleOs(os, e.target.checked)} size="small" />}
-                        label={os === 'win' ? 'Windows' : os === 'linux' ? 'Linux' : 'macOS'}
+                        label={os === 'win' ? t('osWindows') : os === 'linux' ? t('osLinux') : t('osMacos')}
                       />
                     ))}
                   </Box>
@@ -777,7 +777,7 @@ export function AddSyncItemModal({
                       <FormControlLabel
                         key={arch}
                         control={<Checkbox checked={archList.includes(arch)} onChange={e => toggleArch(arch, e.target.checked)} size="small" />}
-                        label={arch === 'x64' ? 'x64 / AMD64' : arch === 'arm64' ? 'ARM64 / Apple Silicon' : 'x86 / i386'}
+                        label={arch === 'x64' ? t('archX64') : arch === 'arm64' ? t('archArm64') : t('archX86')}
                       />
                     ))}
                   </Box>
