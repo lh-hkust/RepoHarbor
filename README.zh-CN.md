@@ -1,6 +1,26 @@
-# RepoHarbor
+<div align="center">
+
+# ⚓ RepoHarbor
+
+### 将 GitHub 仓库、子目录和 Release 资产镜像到本地文件夹树
+
+**GitHub 是仓库的海洋，RepoHarbor 是你的本地港口。**
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Version](https://img.shields.io/badge/version-1.0.0-green.svg)](CHANGELOG.zh-CN.md)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey.svg)](#)
+[![Memory](https://img.shields.io/badge/memory-15--25MB%20RSS-orange.svg)](#)
+
+**v1.0.0** · MIT 许可证 · Rust (Axum) + React + TypeScript
+
+🏗️ Dock 分组管理 · 🔄 镜像模式 · ⏰ 定时同步 · 🛡️ 异常检测
+💾 15-25MB 内存 · 🌐 中英双语 · 🧪 596 + 266 项测试全通过
 
 [English](README.md)
+
+</div>
+
+---
 
 RepoHarbor 是一个内存占用极低的跨平台工具，用于将 GitHub 仓库、仓库子目录、以及 GitHub Releases 制品镜像同步到本地选定的文件夹里。
 
