@@ -7,6 +7,33 @@
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-10-12
+
+### 修复
+
+- `AddSyncItemModal` 中 OS 名称和架构标签改用 i18n（`osWindows`、`osLinux`、`osMacos`、`archX86`、`archX64`、`archArm64`）
+- `SyncItemListView` 展开/折叠按钮现已可用，具备正确的状态管理
+- `StatusDot` 包装组件现在向底层组件转发 `size` 属性
+- `SyncItemTableRow` 向 `RepoLabel` 传递 `platform` 属性
+- `clone` i18n 键英文值大小写修正
+- `RepositoryView` 通过 `t()` 本地化 `item_type` 值，不再直接展示原始值
+- `DockList` 传递 `allNames` 属性，确保拖拽排序时图标文本一致
+- `DockCenterView` 存储统计获取失败时增加重试机制（2 次重试，1 秒间隔）
+- `DockCenterView` 仓库列表为空时增加内联 `EmptyState` 提示
+- 冲突解决中 skip 操作增加 Toast 反馈
+- `BatchDeleteConfirmModal` 和 `BatchEditPropertiesModal` 使用 `AbortController` 在取消时中断进行中的请求
+- 批量操作中 `isDone` 竞态条件通过 `doneRef` 修复
+- Dock 单元格 overflow 策略统一（`ellipsis` + `nowrap` + `hidden`）
+- `build-release.ps1` 和 `build-release.sh` 便携版 README 改为中英双语
+- 构建脚本中 "GitHub" 术语修正为 "Git"
+- 后端 `settings.rs` 中 `notif_email_digest` 死代码已清理
+- `main.rs` 和 `scheduler_loop.rs` 中 `tracing` 格式化字符串改为结构化字段
+
+### 变更
+
+- `build-release.ps1` 和 `build-release.sh` 在使用 `--frozen-lockfile` 前检查 `pnpm-lock.yaml` 是否存在
+- `.npmrc` 中 pnpm 专属配置（`node-linker`、`verify-deps-before-run`）已移除，消除 npm 警告
+
 ## [0.11.0] - 2026-10-12
 
 ### 新增

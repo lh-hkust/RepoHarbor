@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-10-12
+
+### Fixed
+
+- OS names and architecture labels in `AddSyncItemModal` now use i18n (`osWindows`, `osLinux`, `osMacos`, `archX86`, `archX64`, `archArm64`)
+- `SyncItemListView` expand/collapse button now functional with proper state management
+- `StatusDot` wrapper now forwards `size` prop to underlying component
+- `SyncItemTableRow` passes `platform` prop to `RepoLabel`
+- `clone` i18n key capitalized correctly in English
+- `RepositoryView` translates `item_type` values via `t()` instead of raw display
+- `DockList` passes `allNames` prop for consistent drag-and-drop icon text
+- Storage stats fetch in `DockCenterView` now retries on failure (2 retries, 1s delay)
+- Inline `EmptyState` added for empty repo list in `DockCenterView`
+- Toast feedback added for skip operation in conflict resolution
+- `BatchDeleteConfirmModal` and `BatchEditPropertiesModal` now use `AbortController` to abort in-progress requests on cancel
+- `isDone` race condition fixed in batch operations via `doneRef`
+- Dock cell overflow strategy unified (`ellipsis` + `nowrap` + `hidden`)
+- Portable README in `build-release.ps1` and `build-release.sh` now bilingual (English + Chinese)
+- "GitHub" terminology corrected to "Git" in build scripts
+- Backend `notif_email_digest` dead code removed from `settings.rs`
+- `tracing` format strings in `main.rs` and `scheduler_loop.rs` converted to structured fields
+
+### Changed
+
+- `build-release.ps1` and `build-release.sh` check for `pnpm-lock.yaml` before using `--frozen-lockfile`
+- `.npmrc` pnpm-specific options (`node-linker`, `verify-deps-before-run`) removed to eliminate npm warnings
+
 ## [0.11.0] - 2026-10-12
 
 ### Added
