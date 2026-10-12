@@ -159,7 +159,7 @@ pub fn spawn_tray_thread(
                 }
             }
 
-            if let Ok(event) = event_receiver.recv_timeout(Duration::from_millis(50)) {
+            if let Ok(event) = event_receiver.recv_timeout(Duration::from_millis(100)) {
                 if event.id == open_id {
                     let _ = action_tx.try_send(TrayAction::OpenBrowser);
                 } else if event.id == pause_resume_id {

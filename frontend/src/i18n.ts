@@ -1035,7 +1035,6 @@ export const translations = {
     syncEvents: 'Sync events',
     diskWarnings: 'Disk warnings',
     authEvents: 'Auth events',
-    emailDigest: 'Email digest',
 
     // Dead settings UX
     comingSoon: 'Coming Soon',
@@ -1176,7 +1175,7 @@ export const translations = {
     dockSamePathInfo: 'Docks {a} and {b} share the same path',
     dockNamingStrategyCompare: 'Naming strategy comparison',
     dockSamePathHint: 'Docks sharing the same path can use different naming strategies to avoid path conflicts',
-// WS-3: DockCenterView management upgrade
+    // WS-3: DockCenterView management upgrade
     syncPhasePreviewing: 'Previewing',
     syncPhaseSyncing: 'Syncing',
     syncPhaseCompleted: 'Completed',
@@ -1390,7 +1389,7 @@ export const translations = {
     repoExpandedScheduler: 'Scheduler',
     noSyncItemsInRepo: 'No sync items',
 
-// A17-A21: Sidebar collapse & scheduler dot
+    // A17-A21: Sidebar collapse & scheduler dot
     collapseSidebar: 'Collapse sidebar',
     expandSidebar: 'Expand sidebar',
     schedulerToggleTooltip: 'Toggle scheduler on/off',
@@ -2622,7 +2621,6 @@ export const translations = {
     syncEvents: '同步事件',
     diskWarnings: '磁盘警告',
     authEvents: '认证事件',
-    emailDigest: '邮件摘要',
 
     // 已废弃设置 UX
     comingSoon: '即将推出',
@@ -2763,7 +2761,7 @@ export const translations = {
     dockSamePathInfo: '渡口 {a} 和 {b} 使用相同的路径',
     dockNamingStrategyCompare: '命名策略对比',
     dockSamePathHint: '相同路径的渡口可以使用不同命名策略来避免路径冲突',
-// WS-3: DockCenterView 管理能力升级
+    // WS-3: DockCenterView 管理能力升级
     syncPhasePreviewing: '预览中',
     syncPhaseSyncing: '同步中',
     syncPhaseCompleted: '已完成',
@@ -2977,7 +2975,7 @@ export const translations = {
     repoExpandedScheduler: '调度器',
     noSyncItemsInRepo: '无同步项',
 
-// A17-A21: 侧边栏收起 & 调度器状态点
+    // A17-A21: 侧边栏收起 & 调度器状态点
     collapseSidebar: '收起侧边栏',
     expandSidebar: '展开侧边栏',
     schedulerToggleTooltip: '开启/关闭调度器',

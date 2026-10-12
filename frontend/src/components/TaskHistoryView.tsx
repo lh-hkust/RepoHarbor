@@ -97,10 +97,9 @@ function getTaskTypeLabel(type: string, t: (key: never) => string): string {
   }
 }
 
-function getTaskTypeColor(type: string): 'primary' | 'secondary' | 'default' {
+function getTaskTypeColor(type: string): 'primary' | 'secondary' {
   switch (type) {
     case 'migrate': return 'secondary';
-    case 'verify': return 'default';
     default: return 'primary';
   }
 }
@@ -208,7 +207,6 @@ export function TaskHistoryView() {
             <MenuItem value="">{t('allTaskTypes')}</MenuItem>
             <MenuItem value="sync">{t('taskTypeSync')}</MenuItem>
             <MenuItem value="migrate">{t('taskTypeMigrate')}</MenuItem>
-            <MenuItem value="verify">{t('taskTypeVerify')}</MenuItem>
           </Select>
         </FormControl>
         <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-end' }}>

@@ -7,6 +7,52 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-10-12
+
+### Added
+
+- `EmptyState` component with action buttons in `SyncItemListView` for zero-state guidance
+- Search box always visible in `SyncItemListView` (no toggle required)
+- `StatusPopover` search and scroll support for lists with ≥100 items
+- `DockBar` multi-layer visibility system (Snackbar + Pulse animation + settings toggle)
+- `RepoLabel` platform-aware icons (GitHub, GitLab, Bitbucket, generic) with shared `detectPlatform` utility
+- `ErrorBoundary` retry count display with max retry limit and disable on exhaustion
+- `SettingsView` dirty-tracking with Save All button, tab switch interception, and `beforeunload` guard
+- `FolderPicker` search filtering and recent paths persisted to `localStorage`
+- Config import structured table preview with sensitive field masking (`llm_api_key`, `webhook_url`, `notif_email_digest`)
+- Toast queue with `MAX_VISIBLE=5` and error-priority ordering
+- Sidebar collapse state persisted to `localStorage` with scheduler Badge count
+- Unified `Breadcrumbs` component across 5 pages (DockCenterView, RepositoryView, SyncItemListView, TaskHistoryView, SettingsView)
+- `SetupWizard` path input with error classification and collapsible details panel
+- Linux autostart via `.desktop` file implementation
+- `ChineseSimplified.isl` 394-line complete translation for Inno Setup installer
+
+### Changed
+
+- Sidebar collapse state persisted to `localStorage` (previously session-only)
+- `ErrorBoundary` retry count now disables retry button on max attempts
+- `PageHeader` component uses `component="h1"` for semantic HTML hierarchy
+- `SettingsView` tabs now scrollable with `ScrollableTabs` for narrow viewports
+- Tray polling interval reduced from 10ms to 50ms for lower CPU usage
+
+### Fixed
+
+- 50/58 P2/P3 UX audit items from v0.11.0 deep review
+- NC1 CRITICAL: `ChineseSimplified.isl` was all-English (now 394-line complete Chinese translation)
+- D7: debounce flush on unmount in `SettingsView`
+- `keepVersions` NaN guard preventing invalid config values
+- Batch confirm dialogs now display item count
+- `RepoLabel` platform icons rendering consistency
+- `ErrorCell` smart Tooltip + Dialog for long error messages
+- `DockFormModal` case-insensitive name uniqueness check
+- `DockList` drag-and-drop reordering visual feedback
+- `BatchAddReposModal` column widths with ellipsis truncation
+- Config import structured preview with sensitive field masking
+- Toast queue overflow handling with error priority
+- `SortableHeader` `aria-sort` attribute for accessibility
+- `DockBar` color contrast and sidebar gap spacing
+- Hardcoded pixel values replaced with theme spacing
+
 ## [0.10.0] - 2026-10-10
 
 ### Added
@@ -549,7 +595,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Repository design document and Git conventions guide
 - OpenSpec change workflow for core sync engine
 
-[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/lh-hkust/RepoHarbor/compare/v0.10.0...v0.11.0
+[0.10.0]: https://github.com/lh-hkust/RepoHarbor/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/lh-hkust/RepoHarbor/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/lh-hkust/RepoHarbor/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/lh-hkust/RepoHarbor/compare/v0.7.0...v0.7.1

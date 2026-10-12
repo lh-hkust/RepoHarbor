@@ -218,7 +218,7 @@ describe('BatchAddReposModal - Concurrency', () => {
       return new Promise((resolve) => {
         setTimeout(() => {
           activeCalls--;
-          resolve({ id: `repo-${url}`, url } as any);
+          resolve({ id: `repo-${url}`, url } as unknown as GitRepository);
         }, 50);
       });
     });
@@ -240,7 +240,7 @@ describe('BatchAddReposModal - Concurrency', () => {
   });
 
   it('passes AbortSignal to api.createRepository', async () => {
-    vi.mocked(api.createRepository).mockResolvedValue({ id: 'repo-1', url: 'https://github.com/test/repo' } as any);
+    vi.mocked(api.createRepository).mockResolvedValue({ id: 'repo-1', url: 'https://github.com/test/repo' } as unknown as GitRepository);
 
     renderWithTheme(
       <BatchAddReposModal open={true} onClose={vi.fn()} dockId="dock1" onAdded={vi.fn()} />
@@ -261,7 +261,7 @@ describe('BatchAddReposModal - Concurrency', () => {
 describe('BatchAddReposModal - Status Transitions', () => {
   it('transitions status from pending to adding to success', async () => {
     const user = userEvent.setup();
-    let resolveCreate: ((value: any) => void) | null = null;
+    let resolveCreate: ((value: GitRepository) => void) | null = null;
 
     vi.mocked(api.createRepository).mockImplementation((_url: string) => {
       return new Promise((resolve) => {

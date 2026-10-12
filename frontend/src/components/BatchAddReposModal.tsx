@@ -435,7 +435,7 @@ export function BatchAddReposModal({ open, onClose, dockId, onAdded }: BatchAddR
                           label={row.conflictStatus}
                         />
                       </TableCell>
-                      <TableCell sx={(theme) => ({ maxWidth: theme.spacing(18.75), overflow: 'hidden' })}>
+                      <TableCell sx={(theme) => ({ maxWidth: theme.spacing(18.75), overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' })}>
                         {row.addStatus === 'pending' && (
                           <Chip size="small" variant="outlined" label={t('batchAddStatusPending')} />
                         )}

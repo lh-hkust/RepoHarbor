@@ -1,0 +1,533 @@
+# 变更日志
+
+本文档记录 RepoHarbor 的所有重要变更。
+
+格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
+本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/spec/v2.0.0.html)。
+
+## [Unreleased]
+
+## [0.11.0] - 2026-10-12
+
+### 新增
+
+- `EmptyState` 组件在 `SyncItemListView` 中支持操作按钮，提供空状态引导
+- `SyncItemListView` 搜索框始终可见（无需切换显示）
+- `StatusPopover` 支持 ≥100 项列表的搜索和滚动
+- `DockBar` 多层可见性系统（Snackbar + Pulse 动画 + 设置开关）
+- `RepoLabel` 平台感知图标（GitHub、GitLab、Bitbucket、通用）基于共享 `detectPlatform` 工具
+- `ErrorBoundary` 重试计数显示，达到上限后禁用重试按钮
+- `SettingsView` 脏数据追踪，支持 Save All 按钮、标签页切换拦截和 `beforeunload` 守卫
+- `FolderPicker` 搜索过滤和最近路径记录（持久化到 `localStorage`）
+- 配置导入结构化表格预览，敏感字段脱敏（`llm_api_key`、`webhook_url`、`notif_email_digest`）
+- Toast 队列 `MAX_VISIBLE=5`，错误优先排序
+- 侧边栏收起状态持久化到 `localStorage`，支持调度器 Badge 计数
+- 统一 `Breadcrumbs` 面包屑组件，覆盖 5 个页面（DockCenterView、RepositoryView、SyncItemListView、TaskHistoryView、SettingsView）
+- `SetupWizard` 路径输入支持错误分类和可折叠详情面板
+- Linux 自启动 `.desktop` 文件实现
+- `ChineseSimplified.isl` 394 行完整中文翻译（Inno Setup 安装程序）
+
+### 变更
+
+- 侧边栏收起状态持久化到 `localStorage`（此前仅会话级别）
+- `ErrorBoundary` 重试计数达到上限后禁用重试按钮
+- `PageHeader` 组件使用 `component="h1"` 实现语义化 HTML 层级
+- `SettingsView` 标签页支持滚动（`ScrollableTabs`），适配窄视口
+- 托盘轮询间隔从 10ms 降至 50ms，降低 CPU 占用
+
+### 修复
+
+- 50/58 项 v0.11.0 深度审计 P2/P3 UX 问题
+- NC1 严重缺陷：`ChineseSimplified.isl` 全英文（现已提供 394 行完整中文翻译）
+- D7：`SettingsView` 卸载时防抖刷新
+- `keepVersions` NaN 守卫，防止无效配置值
+- 批量确认对话框显示项目计数
+- `RepoLabel` 平台图标渲染一致性
+- `ErrorCell` 智能 Tooltip + Dialog 处理长错误信息
+- `DockFormModal` 名称唯一性检查不区分大小写
+- `DockList` 拖拽排序视觉反馈
+- `BatchAddReposModal` 列宽与省略号截断
+- 配置导入结构化预览与敏感字段脱敏
+- Toast 队列溢出处理，错误优先
+- `SortableHeader` `aria-sort` 属性无障碍支持
+- `DockBar` 颜色对比度和侧边栏间距
+- 硬编码像素值替换为主题间距
+
+## [0.10.0] - 2026-10-10
+
+### 新增
+
+- `RepoLabel` 组件，支持平台感知图标（GitHub、GitLab、Bitbucket、通用），基于共享 `detectPlatform` 工具
+- `StatusDot` 共享组件，用于跨视图一致的状态指示
+- `NotificationList` 组件，支持日期分组、类型过滤和分页（"加载更多"）
+- `urlValidation.ts` 工具，提供 `validateGitUrl`、`detectPlatform`、`isKnownPlatformHost` 用于一致的 URL 验证
+- `dockIcon.ts` 工具，用于渡口图标文本提取和消歧
+- 清除所有通知对话框，支持已读/未读保护和警告
+- 15 个 HTML 原型文件，用于 M1-M6 UI 设计参考
+- `max_concurrent_release_syncs` 配置项，支持 API
+- Inno Setup 脚本中安装程序语言选择
+- i18n 键：`notificationSourceSystem`、`notificationUnreadLabel`、`notificationClearUnreadWarning`
+
+### 变更
+
+- `App.tsx` 从 `conflictItems.source_path` 填充 `conflictFiles`
+- `SettingsView.tsx` 卸载时刷新防抖定时器；改进已配置 API 密钥和 Webhook URL 的占位文本
+- `NotificationContext.tsx` 使用 i18n 替代硬编码字符串显示 'System' 来源标签
+- `NotificationList.tsx` 使用主题调色板颜色、专用未读标签和清除未读警告
+- `AnomalyDetailPanel.tsx` 使用共享 `formatRelativeTime` 工具替代本地实现
+- `BatchAddReposModal.tsx` 使用 `validateGitUrl` 提供具体错误信息
+- `DockIcon.tsx` 重构为共享组件，支持对比度感知文本颜色
+- `StatusDot.tsx` 从 `shared/StatusDot.tsx` 重新导出，消除重复
+- `RepoLabel.tsx` 从 `urlValidation.ts` 导入 `detectPlatform`
+- `TaskHistoryView.tsx` 移除不可达的 `verify` 分支
+- `tray.rs` 新增 `TrayCommand::UpdateAutostart(bool)` 变体用于菜单状态同步
+- `main.rs` 在从托盘切换自启动后发送 `TrayCommand::UpdateAutostart`
+- i18n 更新：改进占位文本、新增通知键、移除无用键
+- `SortableDockList.tsx` 移除（合并到 `DockListView`）
+- 所有 15 个原型 HTML 文件统一 D22 调色板策略
+- 版本号升至 0.10.0
+
+### 修复
+
+- v0.10.0 交付审查的 16 项审计缺陷：托盘自启动复选框同步 (D6)、冲突文件填充 (M2-P1-3)、硬编码通知来源 (D4)、无用 i18n 键、不可达 verify 分支 (D8)、卸载防抖刷新 (D7)、通知主题颜色 (D5)、StatusDot 重复 (D2)、RepoLabel 平台检测 (D3)、BatchAddReposModal URL 验证 (D10)、通知清除未读警告 (D11)、通知未读标签 (D12)、i18n 占位改进 (M1-P1-7, M6-P1-1, M6-P1-2, M6-P1-3)
+- 原型颜色合规 D22 调色板：6 项严重、4 项高、8 项中、3 项低
+
+## [0.9.0] - 2026-10-09
+
+### 新增
+
+- 前端缓存设置面板，支持缓存目录配置和自动清理周期（每日/每周/每月）
+- `POST /api/settings/cache/clear` API 端点，仅限本地访问的手动缓存清理
+- `scheduler_loop` 中的自动缓存清理调度器
+- `FileChangesCell` 共享组件，用于一致的文件变更渲染
+- `DockIcon` 共享组件，支持对比度感知文本颜色
+- `InteractiveUrl` 组件，支持 maxWidth、省略号截断和完整 URL 工具提示
+- `StatusCell` 未知状态回退 (RemoveCircleIcon)
+- `PageContainer` 响应式 maxWidth 包装器
+- `BatchAddReposModal` 异步预览通过 `api.previewRepoIdentity()` API 调用
+- i18n 键：`defaultDockName`、`unitMB`、`parseFailed`、`fileChanges`、`unknown`、`browse`
+
+### 变更
+
+- `DockBar` 使用共享 `DockIcon` 组件
+- `DockCenterView` maxWidth 从 `100%` 改为响应式断点
+- `RepositoryView` 文件变更列使用共享 `FileChangesCell` 组件
+- `SetupWizard` 初始渡口名使用 `t('defaultDockName')`
+- `SetupWizard` 浏览按钮使用 `t('browse')`
+- `AdvancedFilterPanel` 大小单位使用 `t('unitMB')`
+- 版本号升至 0.9.0
+
+### 修复
+
+- v0.9.0 审计的 19 项 P0 UX 问题：拖拽覆盖层鼠标偏移、渡口图标不一致、渡口删除模态框、短名称解析、无效 URL 布局溢出、表格列宽溢出、页面布局不一致、颜色选择器、向导语言选择、CMD 黑控制台窗口、自启动指向 start.bat、托盘硬编码中文、默认语言英文、缓存目录不可配置、缓存清理策略未实现
+- `clear_cache` 错误映射：`TaskError::Internal` 映射为 `ApiError::Internal` (HTTP 500)
+- i18n 插值 `cacheCleared` toast 使用 `replace('{size}', value)` 模式
+- Webhook URL 数据库双重写入修复
+
+## [0.8.0] - 2026-10-08
+
+### 新增
+
+- 同步与发布操作的独立信号量，支持独立并发控制
+- `LoadMonitor` 系统负载感知，支持动态并发调整
+- 手动同步操作预留槽位
+- 基于 mtime 的文件比较快速路径
+- `GitBackend` trait 抽象，支持可插拔 git 后端
+- Linux 低优先级 git 执行（ionice/nice）
+- 通过 SSE `clone_progress` 事件的实时 git 进度流
+- 可配置 `max_concurrent_release_syncs` 的并行发布下载
+- 前端活动追踪，支持用户交互感知并发缩放
+- 路径去重，支持同仓库路径并行同步
+
+### 修复
+
+- 并发计算使用 `min(load_factor, activity_factor)` 替代顺序乘法
+- 同步操作中的文件 mtime 保留
+- Linux 进程优先级 ionice/nice 和 OnceLock 回退
+- 阻塞 I/O 包装在 `spawn_blocking` 中
+- 前端 DockCenterView 中的克隆进度 SSE 事件处理
+- 动态预留槽位边界保护
+- `LoadMonitor` 过期数据处理
+- 发布信号量获取错误处理
+- Webhook URL 数据库双重写入修复
+
+## [0.7.1] - 2026-09-30
+
+### 修复
+
+- `SyncItemTableRow` moveAnchor 设置为 e.currentTarget，修正 Popover 定位
+- `NotificationPage` clearAll 按钮带确认对话框
+- i18n 渡口列中文翻译 "渡口"
+- 测试代码规范：内存 SQLite、临时目录泄漏修复、mock 清理
+- 测试代码规范：轮询超时减少、缺失断言、硬编码路径替换
+- Clippy lint 修复
+
+### 变更
+
+- 测试基础设施：`thread_local!` 替换为 `static Mutex<Vec<TempDir>>`
+- 测试基础设施：前端 `test-setup.ts` 全局 afterEach 清理
+- 测试基础设施：`stats_test.rs` 和 `list_endpoints_test.rs` 返回 TempDir 守卫
+
+## [0.7.0] - 2026-09-28
+
+### 新增
+
+- `PageContainer` 共享组件，响应式 maxWidth 和统一间距
+- `DockFormModal` 内联创建渡口模态框
+- `EmptyState` 组件增强，支持可选插图、maxWidth 和优化间距
+- 渡口创建入口点（DockListView、侧边栏 DockList、SyncItemManagementView）
+- `AddSyncItemModal` 仓库 Autocomplete 选择器
+- 每项代理、排除模式（chip 输入）、镜像模式和本地路径覆盖
+- 同步频率预设下拉框（每小时/每6小时/每日/每周 + 自定义 cron）
+- 优先级统一为 0-3（Normal/High/Medium/Low）
+- 后端 `GET /api/fs/drives` 端点返回实际可用驱动器
+- `FolderPickerModal` 使用 API 驱动器列表替代硬编码 A-Z
+- 侧边栏收起切换，支持 localStorage 持久化
+- 收起侧边栏调度器状态点（绿色=启用，灰色=禁用）
+- 跨实体导航：TaskHistoryView 仓库名可点击、RepositoryView 渡口名可点击等
+- 渡口管理架构统一
+- 调度器切换统一
+- 批量添加仓库模态框
+- 仓库 URL 输入验证（拒绝换行和无效格式）
+- DashboardView Getting Started 清单持久化到 localStorage
+- SettingsView TabPanel 淡入淡出过渡
+- 20+ 新 i18n 键（中英文）
+
+### 变更
+
+- SettingsView 使用 PageContainer 替代 maxWidth 800
+- SettingsView 双重间距优化为单层间距
+- SettingsView 搜索字段和标签栏统一在 PageContainer 内
+- 渡口名称排版从 h5 改为 h6
+- AddSyncItemModal 始终显示渡口选择器
+- 编辑模式允许更改项目类型（带确认对话框）
+- system-browse API 允许浏览设置/向导上下文中的任何路径
+- SetupWizard 路径分隔符使用 `navigator.userAgentData?.platform` 检测
+- DockCenterView 返回按钮使用确定性 Link
+- DockBar 从 fixed 改为 sticky，移入主内容区域
+- 侧边栏调度器切换始终渲染（50% 透明度当未加载时）
+- SyncItemTableRow 仓库单元格 maxWidth 200 带省略号
+- 多项间距和样式优化
+
+### 修复
+
+- 导出测试失败：缺失 serde 默认值
+- AddSyncItemModal 编辑模式未发送 item_type diff
+- 调度器切换无确认（有运行任务时）
+- "Stop All" 按钮无确认对话框
+- 批量删除/移动操作无确认对话框
+- DashboardView 和 StorageStatsView 使用错误的 i18n 键
+- RepoRow dock_names 不可点击
+- ESLint 错误从 3 错误 + 56 警告减少到 0 错误 + 6 警告
+- 多项布局、间距、对比度、溢出修复
+
+### 移除
+
+- `FolderPickerModal` 中的原生 `showDirectoryPicker()` 调用
+- `FolderPickerModal` 中硬编码的 A-Z 驱动器列表
+- `create_dock` 中的根路径唯一性检查循环
+- 过时的 `docs/comet/changes/ux-sprint2/` 目录
+
+## [0.6.2] - 2026-09-24
+
+### 新增
+
+- 每项可配置的发布同步超时（`sync_timeout_seconds` 字段）
+- 数据库迁移 `m20260924_sync_item_timeout`
+- `AddSyncItemModal` 中的超时输入字段（分钟）
+- `GitPlatform` trait 方法支持可选 `timeout_seconds` 参数
+
+### 变更
+
+- `sync_releases()` 传递 `item.sync_timeout_seconds` 到调用链
+- `CreateItemRequest` API 架构扩展可选 `sync_timeout_seconds` 字段
+- `ItemPatch` 支持通过 PATCH 端点更新 `sync_timeout_seconds`
+
+## [0.6.1] - 2026-09-23
+
+### 修复
+
+- 拖放碰撞检测在非渡口放置时触发 422 错误（从 `closestCenter` 切换到 `pointerWithin`）
+- 状态/大小 Popover 外部点击不消失（从 MUI Popover 迁移到 Popper + ClickAwayListener）
+- 存储仪表盘图表显示原始 `{count}` 占位符而非计算值
+- 文件系统浏览 API 对系统级路径返回 403
+- 仓库抽屉中重复的复制按钮
+- 发布同步超时太短（30s → 30s 连接 + 600s 总体，现可配置）
+- 通知 404 读取端点 ID 不匹配
+- DragOverlay z-index 低于 DockBar
+- 重连横幅覆盖页面内容而非推低布局
+- 仓库列表页面加载时自动打开第一个仓库抽屉
+- 复制按钮工具提示显示错误文本
+- 仓库 URL 工具提示定位不正确
+
+## [0.6.0] - 2026-09-22
+
+### 新增
+
+- 运行时设置系统（日志级别、日志文件路径、日志轮转、Webhook URL、Webhook 载荷模板）
+- 配置导入/导出（JSON 和 TOML 格式，选择性组过滤，预览-应用工作流）
+- 基于 Keyring 的凭据管理
+- Webhook 通知系统
+- 通知持久层（SQLite 支持的通知历史）
+- 事件广播器和事件桥接（实时 SSE 通知）
+- 通过 `@dnd-kit/sortable` 的拖放渡口排序
+- Error Boundary 组件（路由级错误隔离和重试）
+- 网络错误重试 Snackbar
+- `require_localhost` 中间件
+- SSRF 防护
+- `sort_order` 字段和数据库迁移
+- `notifications` 数据库迁移
+- 批量保存刷新
+- 设置 API 验证
+- 综合测试套件
+- 双语 i18n 键
+
+### 变更
+
+- 设置 UI 重新设计为 4 个标签页
+- 设置 API 重构为 `batch_set` 事务模式
+- `ConfigSettings` 扩展多个字段
+- 工厂重置现在清理 Keyring 凭据
+- 前端错误处理改进
+- 前端日志：用 `logger.error` 替代 `console.error`
+
+### 修复
+
+- 通知路由中的 SQL 注入漏洞
+- `require_localhost` 中间件中的 Host 头绕过
+- `anomaly_threshold_percent` 缺失
+- `scheduler_interval_secs` 最小验证不一致
+- `include_groups` 静默忽略无效组名
+- 工厂重置定时器内存泄漏
+- 前端测试修复
+- 未使用的 `Snackbar` 导入
+
+### 安全
+
+- 参数化 SQL 查询防止注入攻击
+- 严格的 localhost 验证防止 Host 头绕过
+- SSRF 防护覆盖所有私有 IP 地址范围
+- 工厂重置时清理 Keyring 凭据防止令牌泄漏
+
+## [0.5.0] - 2026-09-21
+
+### 新增
+
+- 仪表盘概览页面（系统健康指示器、存储使用甜甜圈图、调度器切换、最近任务列表）
+- 存储统计视图（数据源显示、趋势图、平台分解）
+- 共享前端层（统一 `formatSize` 工具、`useChartTheme` hook、`ErrorBoundary` 组件）
+- SSE 重连系统（自动重试、轮询回退、连接横幅、会话存储持久化）
+- REST 轮询回退
+- 任务状态 API 端点
+- 渡口管理 API 集成测试套件（43 项测试）
+- SSE 重连测试套件
+
+### 变更
+
+- 仪表盘空状态基于仓库数量
+- 仪表盘导航按钮修正
+- 统一加载/错误/空状态
+- 标准化结构化日志
+- 合并仪表盘优化分支系列
+
+### 修复
+
+- 格式化大小边界情况
+- 平台显示错误
+- Error boundary 覆盖异步错误
+- 元组大小不匹配
+- 仪表盘空状态误显示
+- 仪表盘按钮导航到错误路由
+- 27 项白盒审查缺陷
+- 交叉审查问题
+- Root 级 Comet 运行时工件错误跟踪
+
+## [0.4.0] - 2026-09-21
+
+### 新增
+
+- 渡口管理系统（多渡口支持、路径验证、原子迁移）
+- 9 步路径遍历防护
+- 路径规范化
+- 原子 4 阶段渡口迁移
+- 全局迁移锁
+- 跨渡口路径冲突检测
+- 设置验证
+- 配置导入预览和应用端点
+- 两个数据库迁移
+- DockCenterView（加载骨架、空状态、紧凑信息栏）
+- 乐观 UI
+- 进度芯片本地化
+- 两阶段同步中间反馈
+- 异常 Toast
+- 两步添加同步项流程
+- MUI Breadcrumbs 导航
+- TableSortLabel 列排序
+- 大小区间过滤
+- 复选框选择和批量上下文工具栏
+- Stop All 按钮
+- 从渡口移除 vs 删除
+- 批量添加仓库模态框
+- 批量删除确认模态框
+- 批量进度对话框
+- 批量编辑属性模态框
+- 批量暂停/恢复
+- 侧边栏 DockBar 拖放排序
+- 轮询失败横幅
+- i18n Toast 系统
+- 冲突对话框
+- 调度器切换
+- 拖放提示文本
+- InteractivePath/InteractiveUrl
+- MUI RadioGroup 和 Popover
+- 行点击展开内联详情
+- 94 项新 i18n 翻译键
+
+### 变更
+
+- SettingsView 加载自定义颜色和性能设置
+- NotificationContext 持久化通知偏好
+- RepositoryView 获取并显示仓库详情
+- SyncItemListView 增强搜索和过滤
+- DashboardView 重新设计
+- SettingsView 重新分标签页
+- RepositoryView 合并 Storage 标签页
+- 统一加载/错误/空状态
+- 替换 24+ 硬编码英文字符串
+- Dashboard 最近任务去重
+- 主题编辑器颜色选择器始终可见
+
+### 修复
+
+- 侧边栏 useMemo hook 违规导致白屏
+- 仓库详情端点返回持久化数据
+- SettingsView 移除不安全类型转换
+- 调度器间隔持久化到设置 API
+- 数据生命周期 "Never" 选项不再被拒绝
+- 合并双日志设置 UI
+- 设置字段可清除
+- 自定义主题颜色通过 CSS 变量注入
+- 设置导入更新所有派生 UI 状态
+- 主题颜色重置持久化
+- 27 项白盒审查缺陷
+- ESLint 错误修复
+
+## [0.3.0] - 2026-09-17
+
+### 新增
+
+- 核心同步引擎（多目标支持）
+- 异步任务管理器（实时进度跟踪和取消）
+- 发布过滤器（校验和保护）
+- 调度器引擎（每渡口切换和可配置间隔）
+- 存储仪表盘
+- 容器化部署支持
+- 后台守护进程/托盘模式
+- Inno Setup 安装程序
+- CI/CD 流水线（多 OS 测试）
+- 双语文档（Diátaxis 框架）
+- 运行时配置快照系统
+- 基于规则的错误分类
+- 磁盘空间保护
+- Git 平台抽象层
+- 平台配额跟踪
+- URL 驱动路由
+- 交互式 URL/路径组件
+- 删除预览端点
+- 设置 API
+
+### 变更
+
+- 前端 UI 从 Radix UI 迁移到 Material UI (MUI) v6
+- 替换 CSS 变量主题系统为 MUIThemeProvider
+- 统一所有矩形元素为一致圆角
+- 替换 recharts ResponsiveContainer 为自定义 hook
+- 重构多个视图为 MUI 组件
+- 合并 4 标签页布局为 2 标签页
+- 配置架构从 v3 迁移到 v4
+
+### 修复
+
+- Windows 上的 sparse-checkout 路径规范化
+- SQLite 多 alter 迁移兼容性
+- 统计路由在空缓存上返回零
+- formatSize 负值崩溃
+- Emotion insertionPoint NotFoundError 白屏
+- react-is v19 与 React 18 不兼容
+- Inno Setup PChar 类型错误
+- CSRF 源验证和 URL 方案守卫
+- `Path::starts_with` 安全验证
+
+### 安全
+
+- 从 git stderr 输出中脱敏凭据
+- POST /api/fs/open 端点添加路径验证和 CSRF 保护
+- 参数化 sea-orm 查询防止 SQL 注入
+
+## [0.2.0] - 2026-08-20
+
+### 新增
+
+- 存储空间分析功能
+- 存储统计页面
+- 源/发布分解
+- 大小排序和过滤
+- 磁盘空间阈值设置
+- 存储快照收集
+- 前端交互基础
+- 仓库列表 UX 重新设计
+- 悬停操作按钮
+- 级联删除与文件级影响预览
+- SyncItem `paused` 字段和调度器跳过逻辑
+- TaskHistoryView
+- StatusCell、FileChangesCell、ErrorCell、SortableHeader 组件
+- POST /api/fs/open 端点
+- GET /api/dashboard/summary 端点
+- URL 查询参数支持
+
+### 变更
+
+- 用 Routes 和 HashRouter 替换条件渲染
+- 侧边栏重构为 NavLink
+- RepositoryView 分解为聚焦子组件
+- 移除应用层排序，使用 SQL ORDER BY
+
+### 修复
+
+- 渡口编辑和文件迁移路径重叠检测
+- 渡口级调度器切换和任务取消
+- 发布清理确认
+- 同步项修改/删除引导
+- 命名策略验证
+
+## [0.1.0] - 2026-08-14
+
+### 新增
+
+- 三 crate Rust 工作空间（core、server、desktop）和 Vite 前端
+- 错误类型和领域模型
+- 路径解析和许可证类型识别
+- 配置模型（v3 到 v4 迁移和验证）
+- SQLite 架构和仓库 trait
+- SqliteRepository 完整 CRUD 操作
+- Git CLI 包装器（浅克隆和稀疏检出）
+- 同步引擎（compare_trees、apply_sync、异常检测）
+- Axum HTTP 服务器
+- 仓库设计文档和 Git 约定指南
+- OpenSpec 变更工作流
+
+[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/lh-hkust/RepoHarbor/compare/v0.10.0...v0.11.0
+[0.10.0]: https://github.com/lh-hkust/RepoHarbor/compare/v0.9.0...v0.10.0
+[0.9.0]: https://github.com/lh-hkust/RepoHarbor/compare/v0.8.0...v0.9.0
+[0.8.0]: https://github.com/lh-hkust/RepoHarbor/compare/v0.7.1...v0.8.0
+[0.7.1]: https://github.com/lh-hkust/RepoHarbor/compare/v0.7.0...v0.7.1
+[0.7.0]: https://github.com/lh-hkust/RepoHarbor/compare/v0.6.2...v0.7.0
+[0.6.2]: https://github.com/lh-hkust/RepoHarbor/compare/v0.6.1...v0.6.2
+[0.6.1]: https://github.com/lh-hkust/RepoHarbor/compare/v0.6.0...v0.6.1
+[0.6.0]: https://github.com/lh-hkust/RepoHarbor/compare/v0.5.0...v0.6.0
+[0.5.0]: https://github.com/lh-hkust/RepoHarbor/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/lh-hkust/RepoHarbor/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/lh-hkust/RepoHarbor/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/lh-hkust/RepoHarbor/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/lh-hkust/RepoHarbor/releases/tag/v0.1.0

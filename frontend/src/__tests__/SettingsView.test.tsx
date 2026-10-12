@@ -616,6 +616,56 @@ describe('Error Boundary', () => {
     spy.mockRestore();
     vi.unstubAllEnvs();
   });
+
+  it('error_boundary_retry_increments_count_and_disables_after_max', () => {
+    const ThrowComponent = (): never => {
+      throw new Error('Retry count test');
+    };
+
+    vi.stubEnv('NODE_ENV', 'production');
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    renderWithProviders(
+      <ErrorBoundary>
+        <ThrowComponent />
+      </ErrorBoundary>
+    );
+
+    expect(screen.getByRole('button', { name: 'errorBoundaryRetryWithCount' })).not.toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'errorBoundaryRetryWithCount' }));
+    expect(screen.getByRole('button', { name: 'errorBoundaryRetryWithCount' })).not.toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'errorBoundaryRetryWithCount' }));
+    expect(screen.getByRole('button', { name: 'errorBoundaryRetryWithCount' })).not.toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'errorBoundaryRetryWithCount' }));
+    expect(screen.getByRole('button', { name: 'errorBoundaryMaxRetries' })).toBeDisabled();
+
+    spy.mockRestore();
+    vi.unstubAllEnvs();
+  });
+
+  it('error_boundary_shows_retry_button_on_initial_error', () => {
+    const ThrowComponent = (): never => {
+      throw new Error('Initial error test');
+    };
+
+    vi.stubEnv('NODE_ENV', 'production');
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    renderWithProviders(
+      <ErrorBoundary>
+        <ThrowComponent />
+      </ErrorBoundary>
+    );
+
+    expect(screen.getByRole('button', { name: 'errorBoundaryRetryWithCount' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'errorBoundaryMaxRetries' })).not.toBeInTheDocument();
+
+    spy.mockRestore();
+    vi.unstubAllEnvs();
+  });
 });
 
 describe('Network error retry', () => {
@@ -1205,5 +1255,52 @@ describe('beforeunload when dirty', () => {
       expect(addSpy).toHaveBeenCalledWith('beforeunload', expect.any(Function));
     });
     addSpy.mockRestore();
+  });
+});
+
+describe('Save All button enabled state', () => {
+  it('save_all_button_is_enabled_when_changes_exist', async () => {
+    mockTab.value = 'sync';
+    renderSettings();
+    await waitFor(() => expect(screen.getByDisplayValue('7')).toBeInTheDocument());
+
+    const cacheTtlInput = screen.getByDisplayValue('7') as HTMLInputElement;
+    fireEvent.change(cacheTtlInput, { target: { value: '14' } });
+
+    await waitFor(() => {
+      const saveAllButton = screen.getByText('saveAll');
+      expect(saveAllButton).not.toBeDisabled();
+    });
+  });
+});
+
+describe('Tab switch without unsaved changes', () => {
+  it('tab_switch_without_unsaved_changes_does_not_show_dialog', async () => {
+    mockTab.value = 'sync';
+    const user = userEvent.setup();
+    renderSettings();
+    await waitFor(() => expect(screen.getByDisplayValue('7')).toBeInTheDocument());
+
+    await user.click(screen.getByText('settingsTabAdvanced'));
+
+    expect(screen.queryByText('unsavedChangesTitle')).not.toBeInTheDocument();
+  });
+});
+
+describe('Dirty indicator not present on initial render', () => {
+  it('no_dirty_indicators_on_sync_tab_initial_render', async () => {
+    mockTab.value = 'sync';
+    renderSettings();
+    await waitFor(() => expect(screen.getByDisplayValue('7')).toBeInTheDocument());
+
+    expect(screen.queryAllByText('●')).toHaveLength(0);
+  });
+
+  it('no_dirty_indicators_on_advanced_tab_initial_render', async () => {
+    mockTab.value = 'advanced';
+    renderSettings();
+    await waitFor(() => expect(screen.getByDisplayValue('8427')).toBeInTheDocument());
+
+    expect(screen.queryAllByText('●')).toHaveLength(0);
   });
 });

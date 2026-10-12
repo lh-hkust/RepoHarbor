@@ -137,7 +137,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
       logger.warn('dock-center-view: failed to fetch storage stats', { dockId, error: e });
       setDockStorageStatsError(true);
     });
-  }, [dockId, dockSyncItems]);
+  }, [dockId]);
 
   // Fix 10: relative time helper for lastRefresh
   const formatLastRefresh = (date: Date | null): string => {

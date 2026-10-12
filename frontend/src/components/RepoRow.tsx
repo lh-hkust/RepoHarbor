@@ -21,6 +21,7 @@ import { SizePopover } from './SizePopover';
 import { StatusDot } from './shared/StatusDot';
 import type { StatusDotStatus } from './shared/StatusDot';
 import { InteractiveUrl } from './InteractiveUrl';
+import { RepoLabel } from './RepoLabel';
 
 interface RepoRowProps {
   repo: RepositoryListItem;
@@ -57,7 +58,6 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
   const [actionMenuAnchor, setActionMenuAnchor] = useState<HTMLElement | null>(null);
 
   const statusInfo = statusMap[repo.aggregated_status] ?? statusMap['not_synced'];
-  const platformLabel = repo.platform.charAt(0).toUpperCase() + repo.platform.slice(1);
   const dockNames = repo.dock_names ?? [];
 
   const handleStatusClick = (e: React.MouseEvent) => {
@@ -143,20 +143,15 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
         </TableCell>
         <TableCell sx={(theme) => ({ maxWidth: theme.spacing(37.5), overflow: 'hidden' })}>
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-            <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-              <Chip label={platformLabel} size="small" sx={{ bgcolor: 'action.selected', fontWeight: 500, flexShrink: 0 }} />
-              <Tooltip title={repo.repo} placement="top">
-                <Typography variant="body1" sx={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{repo.repo}</Typography>
-              </Tooltip>
-            </Box>
-            <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-              <Tooltip title={repo.owner} placement="top">
-                <Typography variant="caption" color="text.secondary" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{repo.owner}</Typography>
-              </Tooltip>
-              {repo.sync_item_count > 0 && (
-                <Chip label={t('syncItemCount').replace('{count}', String(repo.sync_item_count))} size="small" color="primary" variant="outlined" sx={{ flexShrink: 0 }} />
-              )}
-            </Box>
+            <RepoLabel
+              owner={repo.owner}
+              repo={repo.repo}
+              platform={repo.platform}
+              url={repo.url}
+            />
+            {repo.sync_item_count > 0 && (
+              <Chip label={t('syncItemCount').replace('{count}', String(repo.sync_item_count))} size="small" color="primary" variant="outlined" sx={{ flexShrink: 0 }} />
+            )}
           </Box>
         </TableCell>
         <TableCell sx={(theme) => ({ maxWidth: theme.spacing(25), overflow: 'hidden' })}>

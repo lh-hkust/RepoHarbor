@@ -466,7 +466,7 @@ export function Sidebar({ hideDockList = false }: { hideDockList?: boolean } = {
       <>
         <IconButton
           onClick={() => setMobileOpen(true)}
-          sx={{ position: 'fixed', top: 8, left: 8, zIndex: theme.zIndex.drawer + 1, bgcolor: 'background.paper' }}
+          sx={{ position: 'sticky', top: 8, left: 8, zIndex: theme.zIndex.drawer + 1, bgcolor: 'background.paper' }}
           aria-label={t('ariaOpenMenu')}
         >
           <MenuIcon />

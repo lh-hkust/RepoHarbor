@@ -125,10 +125,8 @@ describe('RepositoryView', () => {
   it('renders repository table with data', () => {
     renderWithTheme(<RepositoryView onToast={vi.fn()} />);
 
-    expect(screen.getByText('hello-world')).toBeInTheDocument();
-    expect(screen.getByText('other-repo')).toBeInTheDocument();
-    expect(screen.getByText('octocat')).toBeInTheDocument();
-    expect(screen.getByText('someone')).toBeInTheDocument();
+    expect(screen.getByText('octocat/hello-world')).toBeInTheDocument();
+    expect(screen.getByText('someone/other-repo')).toBeInTheDocument();
   });
 
   it('renders search input with placeholder', () => {
@@ -151,15 +149,15 @@ describe('RepositoryView', () => {
     const user = userEvent.setup();
     renderWithTheme(<RepositoryView onToast={vi.fn()} />);
 
-    expect(screen.getByText('hello-world')).toBeInTheDocument();
-    expect(screen.getByText('other-repo')).toBeInTheDocument();
+    expect(screen.getByText('octocat/hello-world')).toBeInTheDocument();
+    expect(screen.getByText('someone/other-repo')).toBeInTheDocument();
 
     const searchInput = screen.getByPlaceholderText('searchRepos');
     await user.type(searchInput, 'hello');
 
     await waitFor(() => {
-      expect(screen.getByText('hello-world')).toBeInTheDocument();
-      expect(screen.queryByText('other-repo')).not.toBeInTheDocument();
+      expect(screen.getByText('octocat/hello-world')).toBeInTheDocument();
+      expect(screen.queryByText('someone/other-repo')).not.toBeInTheDocument();
     });
   });
 
@@ -171,8 +169,8 @@ describe('RepositoryView', () => {
     await user.type(searchInput, 'octocat');
 
     await waitFor(() => {
-      expect(screen.getByText('hello-world')).toBeInTheDocument();
-      expect(screen.queryByText('other-repo')).not.toBeInTheDocument();
+      expect(screen.getByText('octocat/hello-world')).toBeInTheDocument();
+      expect(screen.queryByText('someone/other-repo')).not.toBeInTheDocument();
     });
   });
 

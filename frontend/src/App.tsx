@@ -356,24 +356,29 @@ function AppInner() {
               {t('pathConflictMoveMessage')}
             </Alert>
             {conflictMoveData?.conflictFiles && conflictMoveData.conflictFiles.length > 0 ? (
-              <TableContainer sx={{ mb: 2 }}>
-                <Table size="small">
-                  <TableHead>
-                    <TableRow>
-                      <TableCell>{t('conflictFilePath')}</TableCell>
-                      <TableCell>{t('conflictTargetPath')}</TableCell>
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {conflictMoveData.conflictFiles.map((file) => (
-                      <TableRow key={file}>
-                        <TableCell>{file}</TableCell>
-                        <TableCell>{conflictMoveData.targetDockPath ?? ''}</TableCell>
+              <Box sx={{ mb: 2 }}>
+                {conflictMoveData.targetDockPath && (
+                  <Typography variant="body2" sx={{ mb: 1 }}>
+                    <strong>{t('conflictTargetPath')}:</strong> {conflictMoveData.targetDockPath}
+                  </Typography>
+                )}
+                <TableContainer>
+                  <Table size="small">
+                    <TableHead>
+                      <TableRow>
+                        <TableCell>{t('conflictFilePath')}</TableCell>
                       </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </TableContainer>
+                    </TableHead>
+                    <TableBody>
+                      {conflictMoveData.conflictFiles.map((file) => (
+                        <TableRow key={file}>
+                          <TableCell>{file}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </TableContainer>
+              </Box>
             ) : (
               <Box sx={{ mb: 2 }}>
                 {conflictMoveData?.sourceDockName && (
