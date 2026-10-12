@@ -206,16 +206,20 @@ export function DockListView() {
     }
     if (search) {
       const lower = search.toLowerCase();
-      result = result.filter(d => d.name.toLowerCase().includes(lower));
+      result = result.filter(d =>
+        d.name.toLowerCase().includes(lower) ||
+        (d.root_path || '').toLowerCase().includes(lower) ||
+        (d.group_name || '').toLowerCase().includes(lower)
+      );
     }
     return result;
 }, [docks, search, groupFilter]);
 
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
   );
 
-  const showDragHandle = filteredDocks.length > 1;
+  const showDragHandle = docks.length > 1;
 
   const handleDragEnd = useCallback(async (event: DragEndEvent) => {
     const { active, over } = event;
@@ -368,7 +372,7 @@ export function DockListView() {
           sx={{ flexGrow: 1, minWidth: 200 }}
         />
         {showDragHandle && (
-          <Tooltip title={t('dragToReorder')}>
+          <Tooltip title={t('sortDocksHint')}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, color: 'text.secondary' }}>
               <SwapVert fontSize="small" />
             </Box>

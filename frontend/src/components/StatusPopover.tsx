@@ -1,9 +1,13 @@
-import { useState, useEffect } from 'react';
-import { Popper, Box, Typography, Chip, ClickAwayListener, Paper } from '@mui/material';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { Popper, Box, Typography, Chip, ClickAwayListener, Paper, TextField } from '@mui/material';
 import { api } from '../api';
 import { logger } from '../utils/logger';
 import type { SyncItem } from '../domain';
 import { useConfig } from '../context/ConfigContext';
+
+const ITEM_HEIGHT = 40;
+const VIRTUAL_LIST_HEIGHT = 400;
+const BUFFER_COUNT = 5;
 
 interface StatusPopoverProps {
   repoId: string;
@@ -18,6 +22,15 @@ export function StatusPopover({ repoId, anchorRef, onClose, initialItems, onItem
   const [items, setItems] = useState<SyncItem[] | null>(initialItems ?? null);
   const [loading, setLoading] = useState(!initialItems);
   const [error, setError] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [scrollTop, setScrollTop] = useState(0);
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  const handleScroll = useCallback(() => {
+    if (scrollRef.current) {
+      setScrollTop(scrollRef.current.scrollTop);
+    }
+  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -33,6 +46,41 @@ export function StatusPopover({ repoId, anchorRef, onClose, initialItems, onItem
     });
     return () => { mounted = false; };
   }, [repoId, onItemsLoaded, t]);
+
+  const filteredItems = useMemo(() => {
+    if (!items || !searchQuery) return items;
+    const q = searchQuery.toLowerCase();
+    return items.filter(item =>
+      item.branch.toLowerCase().includes(q) ||
+      item.item_type.toLowerCase().includes(q)
+    );
+  }, [items, searchQuery]);
+
+  const showSearch = items && items.length >= 100;
+
+  const visibleRange = useMemo(() => {
+    if (!filteredItems) return { start: 0, end: 0 };
+    const startIndex = Math.max(0, Math.floor(scrollTop / ITEM_HEIGHT) - BUFFER_COUNT);
+    const endIndex = Math.min(
+      filteredItems.length,
+      Math.ceil((scrollTop + VIRTUAL_LIST_HEIGHT) / ITEM_HEIGHT) + BUFFER_COUNT
+    );
+    return { start: startIndex, end: endIndex };
+  }, [filteredItems, scrollTop]);
+
+  const renderItem = (item: SyncItem) => (
+    <Box key={item.id} sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', height: ITEM_HEIGHT, boxSizing: 'border-box' }}>
+      <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', overflow: 'hidden' }}>
+        <Chip size="small" label={typeText(item.item_type)} variant="outlined" />
+        <Typography variant="body2" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.branch || '-'}</Typography>
+      </Box>
+      <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center', flexShrink: 0 }} role="group" aria-label={t('lastSynced')}>
+        <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: statusColor(item.last_status) }} />
+        <Typography variant="caption" color="text.secondary">{statusText(item.last_status)}</Typography>
+        <Typography variant="caption" color="text.disabled">{formatTime(item.last_synced_at)}</Typography>
+      </Box>
+    </Box>
+  );
 
   const statusColor = (s: string | null) => s === 'success' ? 'success.main' : s === 'failed' ? 'error.main' : s === 'pending' ? 'warning.main' : 'text.disabled';
   const statusText = (s: string | null) => s === 'success' ? t('statusSuccess') : s === 'failed' ? t('statusFailed') : s === 'pending' ? t('statusPending') : t('statusNever');
@@ -61,34 +109,47 @@ export function StatusPopover({ repoId, anchorRef, onClose, initialItems, onItem
           <Box sx={{ p: 1.5, borderBottom: 1, borderColor: 'divider' }}>
             <Typography variant="subtitle2">{t('syncHistory')}</Typography>
           </Box>
+          {showSearch && (
+            <Box sx={{ px: 1.5, py: 1 }}>
+              <TextField
+                size="small"
+                fullWidth
+                placeholder={t('searchItems')}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+            </Box>
+          )}
+          {showSearch && !error && filteredItems && filteredItems.length > 0 ? (
+            <Box
+              ref={scrollRef}
+              onScroll={handleScroll}
+              sx={{ height: VIRTUAL_LIST_HEIGHT, overflowY: 'auto' }}
+            >
+              <Box sx={{ height: filteredItems.length * ITEM_HEIGHT, position: 'relative' }}>
+                <Box sx={{ position: 'absolute', top: visibleRange.start * ITEM_HEIGHT, left: 0, right: 0 }}>
+                  {filteredItems.slice(visibleRange.start, visibleRange.end).map(renderItem)}
+                </Box>
+              </Box>
+            </Box>
+          ) : (
           <Box sx={{ p: 1.5, maxHeight: 300, overflowY: 'auto' }}>
             {loading ? (
               <Typography variant="body2" color="text.secondary">{t('loading')}</Typography>
             ) : error ? (
               <Typography variant="body2" color="error">{error}</Typography>
-            ) : items && items.length > 0 ? (
+            ) : filteredItems && filteredItems.length > 0 ? (
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-                {items.map((item) => (
-                  <Box key={item.id} sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-                      <Chip size="small" label={typeText(item.item_type)} variant="outlined" />
-                      <Typography variant="body2">{item.branch || '-'}</Typography>
-                    </Box>
-                    <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }} role="group" aria-label={t('lastSynced')}>
-                      <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: statusColor(item.last_status) }} />
-                      <Typography variant="caption" color="text.secondary">{statusText(item.last_status)}</Typography>
-                      <Typography variant="caption" color="text.disabled">{formatTime(item.last_synced_at)}</Typography>
-                    </Box>
-                  </Box>
-                ))}
+                {filteredItems.map(renderItem)}
               </Box>
             ) : (
-              <Typography variant="body2" color="text.secondary">{t('noSyncItems')}</Typography>
+              <Typography variant="body2" color="text.secondary">{searchQuery ? t('noMatches') : t('noSyncItems')}</Typography>
             )}
           </Box>
-          {items && items.length > 0 && (
+          )}
+          {filteredItems && filteredItems.length > 0 && (
             <Box sx={{ p: 1, borderTop: 1, borderColor: 'divider' }}>
-              <Typography variant="body2" color="text.secondary">{items.length} {t('items')}</Typography>
+              <Typography variant="body2" color="text.secondary">{filteredItems.length} {t('items')}</Typography>
             </Box>
           )}
         </Paper>

@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { useParams, Link as RouterLink } from 'react-router-dom';
-import { Box, Typography, Button, TextField, InputAdornment, IconButton, Skeleton, Chip, Breadcrumbs, Link as MuiLink, CircularProgress, TableSortLabel, Select, MenuItem, FormControl, InputLabel, Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions, RadioGroup, FormControlLabel, Radio, Tooltip } from '@mui/material';
+import { Box, Typography, Button, TextField, InputAdornment, IconButton, Skeleton, Chip, CircularProgress, TableSortLabel, Select, MenuItem, FormControl, InputLabel, Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions, RadioGroup, FormControlLabel, Radio, Tooltip } from '@mui/material';
 import SearchOutlined from '@mui/icons-material/SearchOutlined';
 import ArrowBackOutlined from '@mui/icons-material/ArrowBackOutlined';
 import RefreshOutlined from '@mui/icons-material/RefreshOutlined';
@@ -14,6 +14,7 @@ import { api, ApiRequestError } from '../api';
 import { logger } from '../utils/logger';
 import { useSyncItemOperations } from '../hooks/useSyncItemOperations';
 import { PageHeader, EmptyState } from './shared';
+import { Breadcrumbs } from './Breadcrumbs';
 import { PageContainer } from './shared/PageContainer';
 import { RepoTable } from './RepoTable';
 import { SyncItemRow } from './SyncItemRow';
@@ -79,6 +80,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
   const [batchMoveMode, setBatchMoveMode] = useState<'item-only' | 'with-files'>('item-only');
 
   const [dockStorageStats, setDockStorageStats] = useState<DockStorageStats | null>(null);
+  const [dockStorageStatsError, setDockStorageStatsError] = useState(false);
 
   const dock = docks.find(d => d.id === dockId);
 
@@ -121,8 +123,12 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
     api.getStorageStats(dockId).then(stats => {
       const dockStat = stats.docks.find(d => d.dock_id === dockId);
       if (dockStat) setDockStorageStats(dockStat);
-    }).catch(() => {});
-  }, [dockId, dockSyncItems]);
+      setDockStorageStatsError(false);
+    }).catch(e => {
+      logger.warn('dock-center-view: failed to fetch storage stats', { dockId, error: e });
+      setDockStorageStatsError(true);
+    });
+  }, [dockId]);
 
   const formatLastRefresh = (date: Date | null): string => {
     if (!date) return '';
@@ -570,8 +576,12 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
   if (!dockId || !dock) {
     return (
       <PageContainer sx={{ py: 3 }}>
-        <Typography variant="h6">{t('dockNotFound')}</Typography>
-        <Button component={RouterLink} to="/docks">{t('backToRepositories')}</Button>
+        <EmptyState
+          illustration={<ArrowBackOutlined sx={{ fontSize: 64, color: 'text.disabled' }} />}
+          title={t('dockNotFoundTitle')}
+          description={t('dockNotFoundDesc')}
+          action={<Button variant="contained" component={RouterLink} to="/docks">{t('backToDockList')}</Button>}
+        />
       </PageContainer>
     );
   }
@@ -579,19 +589,11 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
   return (
     <PageContainer maxWidth={{ xs: '100%', sm: 720, md: 960, lg: 1200, xl: 1600 }} sx={{ height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden', px: 0 }}>
       <Box sx={{ p: 2, pb: 0 }}>
-        <Breadcrumbs sx={{ mb: 1 }}>
-          {/* Fix 1: breadcrumb link to /docks instead of /repositories */}
-          <MuiLink component={RouterLink} to="/docks" underline="hover" color="inherit">
-            {t('breadcrumbDocks')}
-          </MuiLink>
-          {/* Fix 7: group name as clickable link */}
-          {dock.group_name && (
-            <MuiLink component={RouterLink} to={`/docks?group=${encodeURIComponent(dock.group_name)}`} underline="hover" color="inherit">
-              {dock.group_name}
-            </MuiLink>
-          )}
-          <Typography color="text.primary">{dock.name}</Typography>
-        </Breadcrumbs>
+        <Breadcrumbs sx={{ mb: 1 }} items={[
+          { label: t('breadcrumbDocks'), href: '/docks' },
+          ...(dock.group_name ? [{ label: dock.group_name, href: `/docks?group=${encodeURIComponent(dock.group_name)}` }] : []),
+          { label: dock.name },
+        ]} />
         <PageHeader
           title={dock.name}
           subtitle={dock.root_path}
@@ -638,6 +640,11 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
           <>
             <Chip size="small" label={`${t('dockInfoDockPathSize')}: ${formatSize(dockStorageStats.dock_path_size.total_size)}`} />
             <Chip size="small" label={`${t('dockInfoSyncItemsSize')}: ${formatSize(dockStorageStats.sync_items_size.total)}`} />
+          </>
+        ) : dockStorageStatsError ? (
+          <>
+            <Chip size="small" label={`${t('dockInfoDockPathSize')}: ${t('storageStatsUnavailable')}`} />
+            <Chip size="small" label={`${t('dockInfoSyncItemsSize')}: ${t('storageStatsUnavailable')}`} />
           </>
         ) : (
           <Chip size="small" label={`${t('dockInfoStorageSize')}: ${formatSize(totalStorageSize)}`} />
@@ -906,6 +913,13 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
           onClose={() => setShowBatchEdit(false)}
           syncItemIds={selectedSyncItemIds}
           onApply={handleBatchEditApply}
+          onApplyItem={async (itemId, updates) => {
+            const patch: ItemPatch = {};
+            if (updates.frequency !== undefined) patch.sync_frequency = updates.frequency;
+            if (updates.priority !== undefined) patch.priority = updates.priority;
+            if (updates.proxy !== undefined) patch.proxy = updates.proxy;
+            await api.updateSyncItem(itemId, patch);
+          }}
         />
       )}
       {/* Fix 6: BatchProgressDialog for batch operations */}

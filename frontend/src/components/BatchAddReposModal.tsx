@@ -417,12 +417,12 @@ export function BatchAddReposModal({ open, onClose, dockId, onAdded }: BatchAddR
                 <TableBody>
                   {previewRows.map((row) => (
                     <TableRow key={row.url}>
-                      <TableCell sx={{ maxWidth: 300, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      <TableCell sx={(theme) => ({ maxWidth: theme.spacing(37.5), overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' })}>
                         <Tooltip title={row.url} placement="top">
                           <span>{row.url}</span>
                         </Tooltip>
                       </TableCell>
-                      <TableCell sx={{ maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      <TableCell sx={(theme) => ({ maxWidth: theme.spacing(25), overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' })}>
                         <Tooltip title={row.name} placement="top">
                           <span>{row.name}</span>
                         </Tooltip>
@@ -435,7 +435,7 @@ export function BatchAddReposModal({ open, onClose, dockId, onAdded }: BatchAddR
                           label={row.conflictStatus}
                         />
                       </TableCell>
-                      <TableCell sx={{ maxWidth: 150, overflow: 'hidden' }}>
+                      <TableCell sx={(theme) => ({ maxWidth: theme.spacing(18.75), overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' })}>
                         {row.addStatus === 'pending' && (
                           <Chip size="small" variant="outlined" label={t('batchAddStatusPending')} />
                         )}

@@ -27,6 +27,13 @@ vi.mock('../api', () => ({
   },
 }));
 
+vi.mock('react-router-dom', () => ({
+  useNavigate: () => vi.fn(),
+  Link: ({ children, to }: { children: React.ReactNode; to: string }) => <a href={to}>{children}</a>,
+  NavLink: ({ children, to }: { children: React.ReactNode; to: string }) => <a href={to}>{children}</a>,
+  useLocation: () => ({ pathname: '/', search: '', hash: '', state: null }),
+}));
+
 vi.mock('../context/ConfigContext', () => ({
   useConfig: () => ({
     t: (key: string) => key,

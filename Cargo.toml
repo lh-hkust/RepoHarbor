@@ -1,9 +1,9 @@
 [workspace]
-members = ["crates/core", "crates/server", "crates/desktop", "scripts"]
+members = ["crates/core", "crates/server", "scripts"]
 resolver = "2"
 
 [workspace.package]
-version = "0.10.0"
+version = "0.11.0"
 edition = "2021"
 
 [workspace.dependencies]

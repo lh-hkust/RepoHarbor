@@ -21,6 +21,7 @@ import { SizePopover } from './SizePopover';
 import { StatusDot } from './shared/StatusDot';
 import type { StatusDotStatus } from './shared/StatusDot';
 import { InteractiveUrl } from './InteractiveUrl';
+import { RepoLabel } from './RepoLabel';
 
 interface RepoRowProps {
   repo: RepositoryListItem;
@@ -57,7 +58,6 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
   const [actionMenuAnchor, setActionMenuAnchor] = useState<HTMLElement | null>(null);
 
   const statusInfo = statusMap[repo.aggregated_status] ?? statusMap['not_synced'];
-  const platformLabel = repo.platform.charAt(0).toUpperCase() + repo.platform.slice(1);
   const dockNames = repo.dock_names ?? [];
 
   const handleStatusClick = (e: React.MouseEvent) => {
@@ -106,10 +106,27 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
         sx={{ cursor: 'pointer', '&:hover': { backgroundColor: 'action.hover' }, ...(isDragging && { opacity: 0.5 }) }}
       >
         {draggable && (
-          <TableCell padding="none" sx={{ width: 40 }}>
-            <Box sx={{ display: 'flex', alignItems: 'center' }} {...(draggable ? listeners : {})} {...(draggable ? attributes : {})}>
-              <DragIndicator sx={{ cursor: 'grab' }} fontSize="small" />
-            </Box>
+          <TableCell padding="none" sx={{ width: 48 }}>
+            <Tooltip title={t('dragHandleTooltip')} placement="top">
+              <Box
+                sx={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  width: 48,
+                  height: 48,
+                  cursor: 'grab',
+                  '&:hover': { color: 'primary.main', bgcolor: 'action.hover' },
+                  '&:active': { cursor: 'grabbing' },
+                  borderRadius: 1,
+                  transition: 'color 0.15s ease, background-color 0.15s ease',
+                }}
+                {...(draggable ? listeners : {})}
+                {...(draggable ? attributes : {})}
+              >
+                <DragIndicator fontSize="small" />
+              </Box>
+            </Tooltip>
           </TableCell>
         )}
         <TableCell padding="checkbox">
@@ -124,25 +141,20 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
             />
           </Box>
         </TableCell>
-        <TableCell sx={{ maxWidth: 300, overflow: 'hidden' }}>
+        <TableCell sx={(theme) => ({ maxWidth: theme.spacing(37.5), overflow: 'hidden' })}>
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-            <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-              <Chip label={platformLabel} size="small" sx={{ bgcolor: 'action.selected', fontWeight: 500, flexShrink: 0 }} />
-              <Tooltip title={repo.repo} placement="top">
-                <Typography variant="body1" sx={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{repo.repo}</Typography>
-              </Tooltip>
-            </Box>
-            <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-              <Tooltip title={repo.owner} placement="top">
-                <Typography variant="caption" color="text.secondary" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{repo.owner}</Typography>
-              </Tooltip>
-              {repo.sync_item_count > 0 && (
-                <Chip label={t('syncItemCount').replace('{count}', String(repo.sync_item_count))} size="small" color="primary" variant="outlined" sx={{ flexShrink: 0 }} />
-              )}
-            </Box>
+            <RepoLabel
+              owner={repo.owner}
+              repo={repo.repo}
+              platform={repo.platform}
+              url={repo.url}
+            />
+            {repo.sync_item_count > 0 && (
+              <Chip label={t('syncItemCount').replace('{count}', String(repo.sync_item_count))} size="small" color="primary" variant="outlined" sx={{ flexShrink: 0 }} />
+            )}
           </Box>
         </TableCell>
-        <TableCell sx={{ maxWidth: 200, overflow: 'hidden' }}>
+        <TableCell sx={(theme) => ({ maxWidth: theme.spacing(25), overflow: 'hidden' })}>
           {dockNames.length > 0 ? (
             <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', alignItems: 'center', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {dockNames.map((name, i) => {
@@ -170,7 +182,7 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
           tabIndex={0}
           onClick={handleStatusClick}
           onKeyDown={(e) => handleKeyDown(e, () => { setShowSizePopover(false); setShowStatusPopover(v => !v); })}
-          sx={{ cursor: 'pointer', '&:hover': { bgcolor: 'action.hover' }, maxWidth: 180, overflow: 'hidden' }}
+          sx={(theme) => ({ cursor: 'pointer', '&:hover': { bgcolor: 'action.hover' }, maxWidth: theme.spacing(22.5), overflow: 'hidden' })}
         >
           <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>
             <StatusDot status={statusInfo.dot} size="medium" />
@@ -200,7 +212,7 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
           tabIndex={0}
           onClick={handleSizeClick}
           onKeyDown={(e) => handleKeyDown(e, () => { setShowStatusPopover(false); setShowSizePopover(v => !v); })}
-          sx={{ cursor: 'pointer', '&:hover': { bgcolor: 'action.hover' }, maxWidth: 150, overflow: 'hidden' }}
+          sx={(theme) => ({ cursor: 'pointer', '&:hover': { bgcolor: 'action.hover' }, maxWidth: theme.spacing(18.75), overflow: 'hidden' })}
         >
           <Typography variant="body2" sx={{ color: repo.total_size === 0 ? 'text.disabled' : 'text.primary' }}>
             {formatSize(repo.total_size)}

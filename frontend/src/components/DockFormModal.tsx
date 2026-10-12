@@ -35,7 +35,7 @@ interface DockFormModalProps {
 }
 
 export function DockFormModal({ open, onClose, onCreated, editDock }: DockFormModalProps) {
-  const { t, refresh } = useConfig();
+  const { t, refresh, docks } = useConfig();
   const theme = useTheme();
   const isWide = useMediaQuery(theme.breakpoints.up('md'));
 
@@ -184,7 +184,12 @@ export function DockFormModal({ open, onClose, onCreated, editDock }: DockFormMo
   };
 
   const hasNamingErrors = namingWarnings.some(w => w !== 'separator' && w !== 'too_long');
-  const submitDisabled = !dockName || !dockPath || creating || previewLoading || pathStatus === 'invalid' || pathStatus === 'drive_not_exist' || pathStatus === 'validating' || hasNamingErrors;
+  const isDuplicateName = useMemo(() => {
+    const trimmed = dockName.trim().toLowerCase();
+    if (!trimmed) return false;
+    return docks.some(d => d.name.trim().toLowerCase() === trimmed && d.id !== editDock?.id);
+  }, [docks, dockName, editDock]);
+  const submitDisabled = !dockName || !dockPath || creating || previewLoading || pathStatus === 'invalid' || pathStatus === 'drive_not_exist' || pathStatus === 'validating' || hasNamingErrors || isDuplicateName;
 
   return (
     <>
@@ -193,7 +198,8 @@ export function DockFormModal({ open, onClose, onCreated, editDock }: DockFormMo
         <DialogContent>
           <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2, mt: 1 }}>
             <FormField label={t('dockName')}>
-              <TextField size="small" fullWidth value={dockName} onChange={e => setDockName(e.target.value)} disabled={creating || previewLoading} />
+              <TextField size="small" fullWidth value={dockName} onChange={e => setDockName(e.target.value)} disabled={creating || previewLoading} error={isDuplicateName} />
+              {isDuplicateName && <FormHelperText error>{t('dockNameDuplicate')}</FormHelperText>}
             </FormField>
             <FormField label={t('rootPath')}>
               <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>

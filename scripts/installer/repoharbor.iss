@@ -8,7 +8,7 @@
 ; ─────────────────────────────────────────────────────────────────────
 
 #ifndef Version
-  #define Version "0.7.1"
+  #define Version "0.11.0"
 #endif
 
 [Setup]
@@ -324,9 +324,26 @@ begin
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  FindRec: TFindRec;
+  AppDir: String;
 begin
   if CurUninstallStep = usPostUninstall then
   begin
+    AppDir := ExpandConstant('{app}');
+    if FindFirst(AppDir + '\*', FindRec) then
+    begin
+      repeat
+        if (FindRec.Name <> '.') and (FindRec.Name <> '..') then
+        begin
+          if FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0 then
+            DelTree(AppDir + '\' + FindRec.Name, True, True, True)
+          else
+            DeleteFile(AppDir + '\' + FindRec.Name);
+        end;
+      until not FindNext(FindRec);
+      FindClose(FindRec);
+    end;
     if MsgBox(ExpandConstant('{cm:DeleteUserData}'), mbConfirmation, MB_YESNO) = IDYES then
     begin
       DelTree(ExpandConstant('{userappdata}\repoharbor'), True, True, True);

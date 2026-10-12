@@ -36,12 +36,18 @@ const COLLAPSED_WIDTH = 64;
 export function Sidebar({ hideDockList = false }: { hideDockList?: boolean } = {}) {
   const theme = useTheme();
   const navigate = useNavigate();
-  const { t, lang, setLang, docks, refresh, schedulerStatus, refreshScheduler } = useConfig();
+  const { t, lang, setLang, docks, repositories, refresh, schedulerStatus, refreshScheduler } = useConfig();
   const { toggleColorMode, colorMode } = useColorMode();
   const { unreadCount } = useNotifications();
   const [notifOpen, setNotifOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(() => {
+    try {
+      return localStorage.getItem('repoharbor:sidebar-expanded') === 'true';
+    } catch {
+      return false;
+    }
+  });
   const [userCollapsed, setUserCollapsed] = useState(() => {
     try {
       return localStorage.getItem('repoharbor:sidebar-collapsed') === 'true';
@@ -53,6 +59,7 @@ export function Sidebar({ hideDockList = false }: { hideDockList?: boolean } = {
   const [schedulerEnabled, setSchedulerEnabled] = useState(schedulerStatus?.enabled ?? false);
   const [confirmDisableOpen, setConfirmDisableOpen] = useState(false);
   const [runningTaskCount, setRunningTaskCount] = useState(0);
+  const [runningTaskBadge, setRunningTaskBadge] = useState(0);
   const [contextMenu, setContextMenu] = useState<{ dockId: string; x: number; y: number } | null>(null);
   const [deleteDockId, setDeleteDockId] = useState<string | null>(null);
   const [undoToast, setUndoToast] = useState<{ open: boolean; message: string; undoData: { id: string; prevDockId: string }[] | null }>({
@@ -67,10 +74,33 @@ export function Sidebar({ hideDockList = false }: { hideDockList?: boolean } = {
     if (schedulerStatus) setSchedulerEnabled(schedulerStatus.enabled);
   }, [schedulerStatus]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem('repoharbor:sidebar-expanded', String(expanded));
+    } catch {
+      // ignore localStorage errors
+    }
+  }, [expanded]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const fetchBadgeData = async () => {
+      try {
+        const resp = await api.listTasksFiltered({ status: 'running' });
+        if (!cancelled) setRunningTaskBadge(resp.total);
+      } catch (err) {
+        logger.error('sidebar: failed to fetch running task count:', err);
+      }
+    };
+    fetchBadgeData();
+    const interval = setInterval(fetchBadgeData, 30000);
+    return () => { cancelled = true; clearInterval(interval); };
+  }, []);
+
   const isSmallScreen = useMediaQuery(theme.breakpoints.down('md'));
   const isMediumScreen = useMediaQuery(theme.breakpoints.down('lg'));
   const isMediumOnly = isMediumScreen && !isSmallScreen;
-  const isCollapsed = (isMediumOnly && !expanded) || userCollapsed;
+  const isCollapsed = isMediumOnly ? !expanded : userCollapsed;
 
   const handleToggleCollapse = () => {
     const next = !userCollapsed;
@@ -176,15 +206,16 @@ export function Sidebar({ hideDockList = false }: { hideDockList?: boolean } = {
   const handleNavClick = () => { if (isSmallScreen) setMobileOpen(false); };
 
   const drawerWidth = isCollapsed ? COLLAPSED_WIDTH : DRAWER_WIDTH;
+  const dirtyRepoCount = repositories.filter(r => r.has_dirty_items).length;
 
   const navGroups = [
     {
       label: t('sidebarGroupCore'),
       items: [
         { icon: <DashboardOutlined fontSize="small" />, label: t('navDashboard'), to: '/dashboard' },
-        { icon: <FolderOutlined fontSize="small" />, label: t('navRepositories'), to: '/repositories' },
+        { icon: <FolderOutlined fontSize="small" />, label: t('navRepositories'), to: '/repositories', badge: { count: dirtyRepoCount, color: 'warning' as const } },
         { icon: <SyncAltOutlined fontSize="small" />, label: t('navSyncConfigurations'), to: '/sync-items' },
-        { icon: <SyncOutlined fontSize="small" />, label: t('navTaskHistory'), to: '/tasks' },
+        { icon: <SyncOutlined fontSize="small" />, label: t('navTaskHistory'), to: '/tasks', badge: { count: runningTaskBadge, color: 'error' as const } },
       ],
     },
     {
@@ -207,22 +238,32 @@ export function Sidebar({ hideDockList = false }: { hideDockList?: boolean } = {
     },
   ];
 
-  const renderNavItem = (item: { icon: React.ReactNode; label: string; to: string }) => (
-    <ListItem disablePadding>
-      {isCollapsed ? (
-        <Tooltip title={item.label} placement="right" enterDelay={300}>
+  const renderNavItem = (item: { icon: React.ReactNode; label: string; to: string; badge?: { count: number; color: 'error' | 'warning' } }) => {
+    const showBadge = item.badge && item.badge.count > 0;
+    const badgeContent = showBadge ? (item.badge!.count > 99 ? '99+' : item.badge!.count) : 0;
+    const iconWithBadge = showBadge ? (
+      <Badge badgeContent={badgeContent} color={item.badge!.color} overlap="circular" anchorOrigin={{ vertical: 'top', horizontal: 'right' }}>
+        {item.icon}
+      </Badge>
+    ) : item.icon;
+
+    return (
+      <ListItem disablePadding>
+        {isCollapsed ? (
+          <Tooltip title={item.label} placement="right" enterDelay={300}>
+            <ListItemButton component={NavLink} to={item.to} onClick={handleNavClick} sx={{ pl: 2 }}>
+              <ListItemIcon sx={{ minWidth: 32 }}>{iconWithBadge}</ListItemIcon>
+            </ListItemButton>
+          </Tooltip>
+        ) : (
           <ListItemButton component={NavLink} to={item.to} onClick={handleNavClick} sx={{ pl: 2 }}>
-            <ListItemIcon sx={{ minWidth: 32 }}>{item.icon}</ListItemIcon>
+            <ListItemIcon sx={{ minWidth: 32 }}>{iconWithBadge}</ListItemIcon>
+            <ListItemText primary={item.label} />
           </ListItemButton>
-        </Tooltip>
-      ) : (
-        <ListItemButton component={NavLink} to={item.to} onClick={handleNavClick} sx={{ pl: 2 }}>
-          <ListItemIcon sx={{ minWidth: 32 }}>{item.icon}</ListItemIcon>
-          <ListItemText primary={item.label} />
-        </ListItemButton>
-      )}
-    </ListItem>
-  );
+        )}
+      </ListItem>
+    );
+  };
 
   const sidebarContent = (
     <>
@@ -240,7 +281,7 @@ export function Sidebar({ hideDockList = false }: { hideDockList?: boolean } = {
         )}
       </Box>
 
-      <List sx={{ flex: 1, px: 1, display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+      <List sx={{ flex: 1, px: 1, display: 'flex', flexDirection: 'column', gap: 1 }}>
         {navGroups.map((group, groupIdx) => (
           <Fragment key={group.label}>
             {groupIdx > 0 && <Divider sx={{ my: 0.5 }} />}
@@ -295,7 +336,7 @@ export function Sidebar({ hideDockList = false }: { hideDockList?: boolean } = {
             </Box>
           </Tooltip>
         </ListItem>
-        <Box sx={{ display: 'flex', flexDirection: isCollapsed ? 'column' : 'row', gap: 0.5, mt: 1, px: 0.5, alignItems: 'center' }}>
+        <Box sx={{ display: 'flex', flexDirection: isCollapsed ? 'column' : 'row', gap: 1, mt: 1, px: 0.5, alignItems: 'center' }}>
           <IconButton size="small" onClick={() => setNotifOpen(true)}>
             <Tooltip title={t('notifications')}>
               <Badge badgeContent={unreadCount > 0 ? unreadCount : 0} color="error" overlap="rectangular">
@@ -319,7 +360,7 @@ export function Sidebar({ hideDockList = false }: { hideDockList?: boolean } = {
             </Tooltip>
           </IconButton>
         </Box>
-        {!isSmallScreen && (
+        {!isMediumScreen && (
           <Box sx={{ display: 'flex', justifyContent: isCollapsed ? 'center' : 'flex-end', px: 1, pb: 1 }}>
             <Tooltip title={userCollapsed ? t('expandSidebar') : t('collapseSidebar')} placement={isCollapsed ? 'right' : 'top'}>
               <IconButton size="small" onClick={handleToggleCollapse}>
@@ -425,7 +466,7 @@ export function Sidebar({ hideDockList = false }: { hideDockList?: boolean } = {
       <>
         <IconButton
           onClick={() => setMobileOpen(true)}
-          sx={{ position: 'fixed', top: 8, left: 8, zIndex: theme.zIndex.drawer + 1, bgcolor: 'background.paper' }}
+          sx={{ position: 'sticky', top: 8, left: 8, zIndex: theme.zIndex.drawer + 1, bgcolor: 'background.paper' }}
           aria-label={t('ariaOpenMenu')}
         >
           <MenuIcon />

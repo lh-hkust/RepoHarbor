@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>A20 - 批量操作进度展示</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #fafafa; color: rgba(0,0,0,0.87); padding: 24px; }
+  h1 { font-size: 1.25rem; font-weight: 600; margin-bottom: 8px; }
+  .subtitle { color: #6b6b6b; font-size: 0.8125rem; margin-bottom: 24px; }
+  .row { display: flex; gap: 32px; flex-wrap: wrap; margin-bottom: 32px; }
+  .col { flex: 1; min-width: 400px; }
+  .label { font-size: 0.6875rem; font-weight: 500; text-transform: uppercase; letter-spacing: 0.04em; color: #9b9b9b; margin-bottom: 12px; }
+  .label.before { color: #e5484d; }
+  .label.after { color: #4cb782; }
+
+  /* Dialog simulation */
+  .dialog { background: #fff; border-radius: 6px; box-shadow: 0 8px 32px rgba(0,0,0,0.16); border: 1px solid #e4e4e7; max-width: 480px; overflow: hidden; }
+  .dialog-title { padding: 16px 24px; font-size: 0.9375rem; font-weight: 600; border-bottom: 1px solid #e4e4e7; display: flex; justify-content: space-between; align-items: center; }
+  .dialog-content { padding: 16px 24px; }
+  .dialog-actions { padding: 12px 24px; border-top: 1px solid #e4e4e7; display: flex; justify-content: flex-end; gap: 8px; }
+
+  .btn { font-size: 0.75rem; font-weight: 500; padding: 4px 10px; border-radius: 6px; border: 1px solid transparent; cursor: pointer; font-family: inherit; }
+  .btn-outlined { border-color: #d4d4d8; background: transparent; color: #1a1a1a; }
+  .btn-outlined:hover { background: #f4f4f5; }
+  .btn-contained { background: #5e6ad2; color: #fff; }
+  .btn-contained:hover { filter: brightness(1.1); }
+  .btn-error { background: #e5484d; color: #fff; }
+  .btn-error:hover { filter: brightness(1.1); }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  /* Progress bar */
+  .progress-container { margin-bottom: 16px; }
+  .progress-bar { height: 3px; background: #e4e4e7; border-radius: 99px; overflow: hidden; }
+  .progress-fill { height: 100%; background: #5e6ad2; border-radius: 99px; transition: width 0.3s ease; }
+  .progress-fill.success { background: #4cb782; }
+  .progress-text { font-size: 0.8125rem; color: #6b6b6b; margin-top: 4px; }
+
+  /* Per-row items */
+  .item-list { display: flex; flex-direction: column; gap: 4px; max-height: 200px; overflow-y: auto; border: 1px solid #e4e4e7; border-radius: 6px; padding: 4px; }
+  .item-list-row { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px; border-radius: 4px; }
+  .item-list-row:hover { background: #f4f4f5; }
+  .item-left { display: flex; align-items: center; gap: 8px; }
+  .item-icon { font-size: 16px; }
+  .item-icon.pending { color: #f5a623; }
+  .item-icon.success { color: #4cb782; }
+  .item-icon.error { color: #e5484d; }
+  .item-name { font-size: 0.8125rem; }
+  .item-chip { font-size: 0.6875rem; font-weight: 500; border-radius: 99px; padding: 2px 8px; white-space: nowrap; }
+  .item-chip.pending { background: rgba(245,166,35,0.12); color: #f5a623; }
+  .item-chip.success { background: rgba(76,183,130,0.12); color: #4cb782; }
+  .item-chip.error { background: rgba(229,72,77,0.12); color: #e5484d; }
+  .item-reason { font-size: 0.75rem; color: #e5484d; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* Alert */
+  .alert { padding: 8px 12px; border-radius: 6px; font-size: 0.8125rem; display: flex; align-items: flex-start; gap: 8px; margin-bottom: 12px; }
+  .alert-error { background: rgba(229,72,77,0.08); color: #e5484d; }
+  .alert-success { background: rgba(76,183,130,0.08); color: #4cb782; }
+  .alert .material-icons { font-size: 18px; flex-shrink: 0; }
+
+  /* Before state */
+  .before-dialog .progress-container { display: none; }
+  .before-dialog .item-list { display: none; }
+
+  .annotation { font-size: 0.6875rem; color: #5e6ad2; background: rgba(94,106,210,0.08); border-radius: 4px; padding: 4px 8px; margin-top: 8px; display: inline-block; }
+  .annotation::before { content: "→ "; }
+
+  .failed-highlight { background: rgba(229,72,77,0.04); border-left: 3px solid #e5484d; }
+</style>
+</head>
+<body>
+  <h1>A20: 批量操作进度展示</h1>
+  <p class="subtitle">批量删除/编辑操作需有逐项进度展示（LinearProgress + 每行状态 Chip），支持中途取消</p>
+
+  <div class="row">
+    <!-- Before -->
+    <div class="col">
+      <div class="label before">Before (当前) — 仅 CircularProgress，无逐项进度</div>
+      <div class="dialog before-dialog">
+        <div class="dialog-title">
+          批量暂停
+          <span class="material-icons" style="font-size:16px; color:#9b9b9b;">close</span>
+        </div>
+        <div class="dialog-content">
+          <div style="display:flex; justify-content:center; padding:24px;">
+            <div style="width:24px; height:24px; border:3px solid #e4e4e7; border-top-color:#5e6ad2; border-radius:50%; animation: spin 1s linear infinite;"></div>
+          </div>
+          <p style="text-align:center; font-size:0.8125rem; color:#6b6b6b;">处理中...</p>
+        </div>
+        <div class="dialog-actions">
+          <button class="btn btn-outlined" disabled>取消</button>
+          <button class="btn btn-contained" disabled>暂停</button>
+        </div>
+      </div>
+      <div class="annotation">问题：用户无法知道处理进度，部分失败时仅显示"批量操作失败"</div>
+    </div>
+
+    <!-- After: In progress -->
+    <div class="col">
+      <div class="label after">After (提议) — 进行中：LinearProgress + 每行状态 Chip</div>
+      <div class="dialog">
+        <div class="dialog-title">
+          批量暂停
+          <span class="material-icons" style="font-size:16px; color:#9b9b9b; cursor:pointer;">close</span>
+        </div>
+        <div class="dialog-content">
+          <div class="progress-container">
+            <div class="progress-bar">
+              <div class="progress-fill" style="width: 60%;"></div>
+            </div>
+            <div class="progress-text">3/5 已完成</div>
+          </div>
+          <div class="item-list">
+            <div class="item-list-row">
+              <div class="item-left">
+                <span class="material-icons item-icon success">check_circle</span>
+                <span class="item-name">main</span>
+              </div>
+              <span class="item-chip success">已完成</span>
+            </div>
+            <div class="item-list-row">
+              <div class="item-left">
+                <span class="material-icons item-icon success">check_circle</span>
+                <span class="item-name">develop</span>
+              </div>
+              <span class="item-chip success">已完成</span>
+            </div>
+            <div class="item-list-row">
+              <div class="item-left">
+                <span class="material-icons item-icon success">check_circle</span>
+                <span class="item-name">v1.2.0</span>
+              </div>
+              <span class="item-chip success">已完成</span>
+            </div>
+            <div class="item-list-row">
+              <div class="item-left">
+                <span class="material-icons item-icon pending">pending</span>
+                <span class="item-name">feature/auth</span>
+              </div>
+              <span class="item-chip pending">处理中</span>
+            </div>
+            <div class="item-list-row">
+              <div class="item-left">
+                <span class="material-icons item-icon pending">schedule</span>
+                <span class="item-name">release/v2.0</span>
+              </div>
+              <span class="item-chip pending">等待中</span>
+            </div>
+          </div>
+        </div>
+        <div class="dialog-actions">
+          <button class="btn btn-outlined">取消操作</button>
+          <button class="btn btn-contained" disabled>暂停</button>
+        </div>
+      </div>
+      <div class="annotation">LinearProgress 显示总进度，每行 Chip 显示逐项状态（已完成/处理中/等待中）</div>
+    </div>
+  </div>
+
+  <div class="row">
+    <!-- After: Partial failure -->
+    <div class="col">
+      <div class="label after">After (提议) — 部分失败：高亮失败项 + 重试按钮</div>
+      <div class="dialog">
+        <div class="dialog-title">
+          批量暂停
+          <span class="material-icons" style="font-size:16px; color:#9b9b9b; cursor:pointer;">close</span>
+        </div>
+        <div class="dialog-content">
+          <div class="progress-container">
+            <div class="progress-bar">
+              <div class="progress-fill" style="width: 100%;"></div>
+            </div>
+            <div class="progress-text">5/5 已完成 · 2 项失败</div>
+          </div>
+          <div class="alert alert-error">
+            <span class="material-icons">error</span>
+            <span>2 项操作失败，可点击"重试失败项"重新执行</span>
+          </div>
+          <div class="item-list">
+            <div class="item-list-row">
+              <div class="item-left">
+                <span class="material-icons item-icon success">check_circle</span>
+                <span class="item-name">main</span>
+              </div>
+              <span class="item-chip success">已完成</span>
+            </div>
+            <div class="item-list-row">
+              <div class="item-left">
+                <span class="material-icons item-icon success">check_circle</span>
+                <span class="item-name">develop</span>
+              </div>
+              <span class="item-chip success">已完成</span>
+            </div>
+            <div class="item-list-row">
+              <div class="item-left">
+                <span class="material-icons item-icon success">check_circle</span>
+                <span class="item-name">v1.2.0</span>
+              </div>
+              <span class="item-chip success">已完成</span>
+            </div>
+            <div class="item-list-row failed-highlight">
+              <div class="item-left">
+                <span class="material-icons item-icon error">error</span>
+                <span class="item-name">feature/auth</span>
+              </div>
+              <div style="display:flex; align-items:center; gap:8px;">
+                <span class="item-reason" title="Connection timeout">Connection timeout</span>
+                <span class="item-chip error">失败</span>
+              </div>
+            </div>
+            <div class="item-list-row failed-highlight">
+              <div class="item-left">
+                <span class="material-icons item-icon error">error</span>
+                <span class="item-name">release/v2.0</span>
+              </div>
+              <div style="display:flex; align-items:center; gap:8px;">
+                <span class="item-reason" title="Permission denied">Permission denied</span>
+                <span class="item-chip error">失败</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="dialog-actions">
+          <button class="btn btn-outlined">关闭</button>
+          <button class="btn btn-contained">重试失败项</button>
+        </div>
+      </div>
+      <div class="annotation">失败行用左侧红色边框高亮，显示失败原因（截断+Tooltip），重试按钮仅对失败项操作</div>
+    </div>
+
+    <!-- After: All success -->
+    <div class="col">
+      <div class="label after">After (提议) — 全部成功：绿色进度条 + 成功提示</div>
+      <div class="dialog">
+        <div class="dialog-title">
+          批量暂停
+          <span class="material-icons" style="font-size:16px; color:#9b9b9b; cursor:pointer;">close</span>
+        </div>
+        <div class="dialog-content">
+          <div class="progress-container">
+            <div class="progress-bar">
+              <div class="progress-fill success" style="width: 100%;"></div>
+            </div>
+            <div class="progress-text">5/5 已完成</div>
+          </div>
+          <div class="alert alert-success">
+            <span class="material-icons">check_circle</span>
+            <span>全部操作成功完成</span>
+          </div>
+          <div class="item-list">
+            <div class="item-list-row">
+              <div class="item-left">
+                <span class="material-icons item-icon success">check_circle</span>
+                <span class="item-name">main</span>
+              </div>
+              <span class="item-chip success">已完成</span>
+            </div>
+            <div class="item-list-row">
+              <div class="item-left">
+                <span class="material-icons item-icon success">check_circle</span>
+                <span class="item-name">develop</span>
+              </div>
+              <span class="item-chip success">已完成</span>
+            </div>
+            <div class="item-list-row">
+              <div class="item-left">
+                <span class="material-icons item-icon success">check_circle</span>
+                <span class="item-name">v1.2.0</span>
+              </div>
+              <span class="item-chip success">已完成</span>
+            </div>
+            <div class="item-list-row">
+              <div class="item-left">
+                <span class="material-icons item-icon success">check_circle</span>
+                <span class="item-name">feature/auth</span>
+              </div>
+              <span class="item-chip success">已完成</span>
+            </div>
+            <div class="item-list-row">
+              <div class="item-left">
+                <span class="material-icons item-icon success">check_circle</span>
+                <span class="item-name">release/v2.0</span>
+              </div>
+              <span class="item-chip success">已完成</span>
+            </div>
+          </div>
+        </div>
+        <div class="dialog-actions">
+          <button class="btn btn-outlined">关闭</button>
+        </div>
+      </div>
+      <div class="annotation">全部成功时进度条变绿色（success.main），仅显示"关闭"按钮</div>
+    </div>
+  </div>
+
+  <div style="margin-top: 32px; padding: 16px; background: rgba(94,106,210,0.08); border-radius: 6px;">
+    <h3 style="font-size: 0.8125rem; font-weight: 600; margin-bottom: 8px; color: #5e6ad2;">设计决策说明</h3>
+    <ul style="font-size: 0.75rem; color: #6b6b6b; line-height: 1.6; padding-left: 16px;">
+      <li>复用已有 <code>BatchProgressDialog</code> 组件，已包含 LinearProgress + 失败列表 + 重试按钮</li>
+      <li>当前问题：BatchProgressDialog 仅用于 SyncItemListView/ManagementView 的暂停/恢复，未用于批量删除和编辑</li>
+      <li>修改方案：在 <code>BatchDeleteConfirmModal</code> 和 <code>BatchEditPropertiesModal</code> 中引入 BatchProgressDialog</li>
+      <li>将 <code>Promise.all</code> 改为 <code>Promise.allSettled</code> 以支持部分成功</li>
+      <li>每行状态 Chip 使用 MUI <code>Chip</code> 组件，颜色映射：success→green, error→red, pending→warning</li>
+      <li>取消机制：已有 <code>batchAbortRef</code> + 取消确认对话框，需移植到删除/编辑流程</li>
+      <li>失败项高亮：左侧红色边框 (borderLeft: 3px solid error.main)，失败原因截断 + Tooltip</li>
+      <li>进度条全部成功时使用 <code>sx={{ '& .MuiLinearProgress-bar': { bgcolor: 'success.main' } }}</code>，与现有实现一致</li>
+    </ul>
+  </div>
+
+  <style>@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }</style>
+</body>
+</html>

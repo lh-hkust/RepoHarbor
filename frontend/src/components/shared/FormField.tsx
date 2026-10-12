@@ -6,12 +6,13 @@ interface FormFieldProps {
   required?: boolean;
   error?: string;
   helpText?: string;
+  id?: string;
   children: ReactNode;
 }
 
-export function FormField({ label, required, error, helpText, children }: FormFieldProps) {
+export function FormField({ label, required, error, helpText, id, children }: FormFieldProps) {
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+    <Box id={id} sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
       <Typography component="label" variant="body2">
         {label}
         {required && <Box component="span" sx={{ color: 'error.main', ml: 0.5 }}>*</Box>}

@@ -102,9 +102,14 @@ function detectSystemLang(): 'en' | 'zh' {
   return lang.toLowerCase().startsWith('zh') ? 'zh' : 'en';
 }
 
+const STORAGE_PREFIX = 'repoharbor:';
+
 function safeLocalStorageGet(key: string): string | null {
   try {
     if (typeof window !== 'undefined' && window.localStorage && typeof window.localStorage.getItem === 'function') {
+      const prefixed = STORAGE_PREFIX + key;
+      const val = window.localStorage.getItem(prefixed);
+      if (val !== null) return val;
       return window.localStorage.getItem(key);
     }
   } catch {
@@ -116,7 +121,7 @@ function safeLocalStorageGet(key: string): string | null {
 function safeLocalStorageSet(key: string, value: string): void {
   try {
     if (typeof window !== 'undefined' && window.localStorage && typeof window.localStorage.setItem === 'function') {
-      window.localStorage.setItem(key, value);
+      window.localStorage.setItem(STORAGE_PREFIX + key, value);
     }
   } catch {
     // ignore

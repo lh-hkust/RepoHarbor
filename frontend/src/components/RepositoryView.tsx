@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import { useSearchParams, Link as RouterLink, useNavigate } from 'react-router-dom';
-import { Box, Typography, Button, IconButton, Chip, Dialog, DialogTitle, DialogContent, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Drawer, Tabs, Tab, CircularProgress, FormControl, InputLabel, Select, MenuItem, TextField, Divider, Breadcrumbs, Link } from '@mui/material';
+import { Box, Typography, Button, IconButton, Chip, Dialog, DialogTitle, DialogContent, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Drawer, Tabs, Tab, CircularProgress, FormControl, InputLabel, Select, MenuItem, TextField, Divider } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import AddOutlined from '@mui/icons-material/AddOutlined';
 import { useConfig } from '../context/ConfigContext';
@@ -18,6 +18,7 @@ import { RepoTable } from './RepoTable';
 import { RepoDeleteModal } from './RepoDeleteModal';
 import { SyncItemListView } from './SyncItemListView';
 import { EmptyState } from './shared';
+import { Breadcrumbs } from './Breadcrumbs';
 import { PageContainer } from './shared/PageContainer';
 import { InteractiveUrl } from './InteractiveUrl';
 import { StatusCell } from './StatusCell';
@@ -64,6 +65,8 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
   const [selectedDock, setSelectedDock] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState<'name' | 'dock' | 'status' | 'size'>('size');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
+  const [selectedRepoIds, setSelectedRepoIds] = useState<string[]>([]);
+  const [sizeRangeFilter, setSizeRangeFilter] = useState<'all' | 'lt1gb' | '1to10gb' | 'gt10gb'>('all');
   const [deleteRepo, setDeleteRepo] = useState<RepositoryListItem | null>(null);
   const [showRepoModal, setShowRepoModal] = useState(false);
   const [showBatchAddRepos, setShowBatchAddRepos] = useState(false);
@@ -172,7 +175,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
 
     if (filter === 'failed') {
       result = result.filter(r => r.aggregated_status === 'failed');
-    } else if (filter === 'success') {
+    } else if (filter === 'synced') {
       result = result.filter(r => r.aggregated_status === 'synced');
     }
 
@@ -194,8 +197,19 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
       }
     }
 
+    if (sizeRangeFilter !== 'all') {
+      const GB = 1073741824;
+      result = result.filter(r => {
+        const size = r.total_size;
+        if (sizeRangeFilter === 'lt1gb') return size < GB;
+        if (sizeRangeFilter === '1to10gb') return size >= GB && size < 10 * GB;
+        if (sizeRangeFilter === 'gt10gb') return size >= 10 * GB;
+        return true;
+      });
+    }
+
     return result;
-  }, [repositories, searchQuery, selectedDock, docks, filter]);
+  }, [repositories, searchQuery, selectedDock, docks, filter, sizeRangeFilter]);
 
   const sortedRepos = useMemo(() => {
     return [...filteredRepos].sort((a, b) => {
@@ -218,6 +232,18 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
       setSortOrder('desc');
     }
   };
+
+  const handleSelectRepo = useCallback((repoId: string) => {
+    setSelectedRepoIds(prev =>
+      prev.includes(repoId) ? prev.filter(id => id !== repoId) : [...prev, repoId]
+    );
+  }, []);
+
+  const handleSelectAllRepos = useCallback(() => {
+    setSelectedRepoIds(prev =>
+      prev.length === sortedRepos.length ? [] : sortedRepos.map(r => r.id)
+    );
+  }, [sortedRepos]);
 
   const handleAction = async (action: 'sync' | 'stop' | 'pause' | 'resume' | 'delete', repo: RepositoryListItem) => {
     switch (action) {
@@ -420,10 +446,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
   return (
     <>
       <PageContainer>
-        <Breadcrumbs>
-          <Link component={RouterLink} to="/dashboard" underline="hover">{t('breadcrumbDashboard')}</Link>
-          <Typography color="text.primary">{t('navRepositories')}</Typography>
-        </Breadcrumbs>
+        <Breadcrumbs items={[{ label: t('breadcrumbDashboard'), href: '/dashboard' }, { label: t('navRepositories') }]} />
       </PageContainer>
       <PageContainer maxWidth={{ xs: '100%', sm: 720, md: 960, lg: 1200, xl: 1600 }} sx={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', px: 0 }}>
         <RepoToolbar
@@ -451,11 +474,11 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
           onAction={handleAction}
           getHasActiveTasks={getHasActiveTasks}
           getIsPaused={getIsPaused}
-selectedRepoIds={[]}
-          onSelectRepo={() => {}}
-          onSelectAllRepos={() => {}}
-          sizeRangeFilter="all"
-          onSizeRangeChange={() => {}}
+selectedRepoIds={selectedRepoIds}
+          onSelectRepo={handleSelectRepo}
+          onSelectAllRepos={handleSelectAllRepos}
+          sizeRangeFilter={sizeRangeFilter}
+          onSizeRangeChange={setSizeRangeFilter}
           draggable
         />
 
@@ -720,6 +743,7 @@ selectedRepoIds={[]}
                     docks={docks}
                     filter={filter}
                     onRefresh={selectedRepo ? () => refreshSyncItems(selectedRepo) : undefined}
+                    onAddSyncItem={() => setShowAddSyncItem(true)}
                   />
                 )}
 

@@ -18,7 +18,7 @@ export function ConfigSnapshotCell({ snapshot }: ConfigSnapshotCellProps) {
     const config: RuntimeConfigSnapshot = JSON.parse(snapshot);
     const parts: string[] = [config.root_path];
     if (config.branch) parts.push(config.branch);
-    if (config.item_type) parts.push(config.item_type);
+    if (config.item_type) parts.push(config.item_type === 'release' ? t('releases') : t('source'));
 
     return (
       <Typography variant="caption" color="text.secondary" title={snapshot}>

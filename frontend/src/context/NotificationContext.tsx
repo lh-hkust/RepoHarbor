@@ -41,7 +41,6 @@ export interface NotificationSettings {
   showSyncEvents: boolean;
   showDiskWarnings: boolean;
   showAuthEvents: boolean;
-  emailDigest: boolean;
 }
 
 export type NotificationFilter = 'all' | 'unread' | 'read';
@@ -109,7 +108,6 @@ const defaultSettings: NotificationSettings = {
   showSyncEvents: true,
   showDiskWarnings: true,
   showAuthEvents: true,
-  emailDigest: false,
 };
 
 const severityMap: Partial<Record<NotificationType, NotificationSeverity>> = {
@@ -129,7 +127,7 @@ const severityMap: Partial<Record<NotificationType, NotificationSeverity>> = {
 
 function detectLang(): Lang {
   try {
-    const saved = localStorage.getItem('lang');
+    const saved = localStorage.getItem('repoharbor:lang') ?? localStorage.getItem('lang');
     if (saved === 'zh') return 'zh';
     if (saved === 'auto') {
       return (navigator.language || 'en').toLowerCase().startsWith('zh') ? 'zh' : 'en';
@@ -145,6 +143,24 @@ const actionMap: Partial<Record<NotificationType, { labelKey: TranslationKey; ro
   disk_warning: { labelKey: 'notifActionViewStorage', route: '/storage' },
   quota_exceeded: { labelKey: 'notifActionViewStorage', route: '/storage' },
 };
+
+function isNotificationEnabled(type: NotificationType, settings: NotificationSettings): boolean {
+  switch (type) {
+    case 'sync_started':
+    case 'sync_completed':
+    case 'sync_failed':
+    case 'sync_partial':
+    case 'sync_progress':
+      return settings.showSyncEvents;
+    case 'disk_warning':
+    case 'quota_exceeded':
+      return settings.showDiskWarnings;
+    case 'auth_failed':
+      return settings.showAuthEvents;
+    default:
+      return true;
+  }
+}
 
 function getSeverity(type: NotificationType): NotificationSeverity {
   return severityMap[type] ?? 'info';
@@ -199,6 +215,7 @@ const NotificationContext = createContext<NotificationContextValue | null>(null)
 export function NotificationProvider({ children }: { children: ReactNode }) {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [notificationSettings, setNotificationSettings] = useState<NotificationSettings>(defaultSettings);
+  const notificationSettingsRef = useRef<NotificationSettings>(defaultSettings);
   const [filter, setFilter] = useState<NotificationFilter>('all');
   const [typeFilter, setTypeFilter] = useState<NotificationTypeFilter>(new Set());
   const [hasMore, setHasMore] = useState(false);
@@ -221,7 +238,11 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     api.listNotifications({ limit: LOAD_LIMIT })
       .then(items => {
-        const mapped = items.map(mapApiItem).filter((n): n is Notification => n !== null);
+        const storedSettings = loadSettingsFromStorage();
+        const mapped = items
+          .map(mapApiItem)
+          .filter((n): n is Notification => n !== null)
+          .filter(n => isNotificationEnabled(n.type, storedSettings));
         mapped.forEach(n => seenIds.current.add(n.id));
         setNotifications(mapped);
         setHasMore(items.length === LOAD_LIMIT);
@@ -235,7 +256,6 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         showSyncEvents: s.notif_sync_events ?? storedSettings.showSyncEvents,
         showDiskWarnings: s.notif_disk_warnings ?? storedSettings.showDiskWarnings,
         showAuthEvents: s.notif_auth_events ?? storedSettings.showAuthEvents,
-        emailDigest: s.notif_email_digest ?? storedSettings.emailDigest,
       });
     }).catch((e) => { logger.warn('notification: settings fetch failed:', e); });
   }, []);
@@ -307,6 +327,10 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   }, [persistActiveTasks]);
 
   useEffect(() => {
+    notificationSettingsRef.current = notificationSettings;
+  }, [notificationSettings]);
+
+  useEffect(() => {
     saveSettingsToStorage(notificationSettings);
     if (settingsSaveTimer.current) {
       clearTimeout(settingsSaveTimer.current);
@@ -316,7 +340,6 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         notif_sync_events: notificationSettings.showSyncEvents,
         notif_disk_warnings: notificationSettings.showDiskWarnings,
         notif_auth_events: notificationSettings.showAuthEvents,
-        notif_email_digest: notificationSettings.emailDigest,
       }).catch((e) => { logger.warn('notification: settings update failed:', e); });
     }, DEBOUNCE_MS);
     return () => {
@@ -463,6 +486,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         }
         const nType = event.type as NotificationType;
         if (severityMap[nType]) {
+          if (!isNotificationEnabled(nType, notificationSettingsRef.current)) return;
           const eventId = typeof eventData.id === 'string' ? eventData.id :
             typeof eventData.event_id === 'string' ? eventData.event_id :
             `${event.type}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;

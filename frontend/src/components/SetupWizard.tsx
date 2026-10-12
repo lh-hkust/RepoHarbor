@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
-import { Dialog, DialogContent, DialogTitle, DialogActions, Typography, Box, TextField, Button, Stepper, Step, StepLabel, LinearProgress, Alert, Fade, IconButton, useTheme, Link, MenuItem, Select, InputLabel, FormControl, Card, CardContent, List, ListItem, ListItemIcon, ListItemText } from '@mui/material';
+import { useNavigate } from 'react-router-dom';
+import { Dialog, DialogContent, DialogTitle, DialogActions, Typography, Box, TextField, Button, Stepper, Step, StepLabel, LinearProgress, Alert, Fade, IconButton, useTheme, Link, MenuItem, Select, InputLabel, FormControl, Card, CardContent, List, ListItem, ListItemButton, ListItemIcon, ListItemText, Collapse } from '@mui/material';
 import type { StepIconProps } from '@mui/material/StepIcon';
 import CheckIcon from '@mui/icons-material/Check';
 import CloseIcon from '@mui/icons-material/Close';
@@ -10,12 +11,38 @@ import AssignmentOutlined from '@mui/icons-material/AssignmentOutlined';
 import MenuBookOutlined from '@mui/icons-material/MenuBookOutlined';
 import OpenInNewOutlined from '@mui/icons-material/OpenInNewOutlined';
 import TerminalOutlined from '@mui/icons-material/TerminalOutlined';
+import ExpandMoreOutlined from '@mui/icons-material/ExpandMoreOutlined';
+import ExpandLessOutlined from '@mui/icons-material/ExpandLessOutlined';
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
 import { FolderPickerModal } from './FolderPickerModal';
 import { FormField } from './shared';
 import { usePathValidation } from '../hooks/usePathValidation';
 import { isWindowsPlatform, getPathSeparator } from '../utils/platform';
+import { logger } from '../utils/logger';
+
+type ErrorCategory = 'network' | 'permission' | 'disk' | 'unknown';
+
+const ERROR_CATEGORY_KEYS: Record<ErrorCategory, 'wizardErrorNetwork' | 'wizardErrorPermission' | 'wizardErrorDisk' | 'wizardErrorUnknown'> = {
+  network: 'wizardErrorNetwork',
+  permission: 'wizardErrorPermission',
+  disk: 'wizardErrorDisk',
+  unknown: 'wizardErrorUnknown',
+};
+
+function categorizeError(msg: string): ErrorCategory {
+  const lower = msg.toLowerCase();
+  if (lower.includes('network') || lower.includes('connect') || lower.includes('fetch') || lower.includes('timeout') || lower.includes('econnrefused') || lower.includes('enotfound') || lower.includes('dns')) {
+    return 'network';
+  }
+  if (lower.includes('permission') || lower.includes('denied') || lower.includes('eacces') || lower.includes('unauthorized') || lower.includes('forbidden') || lower.includes('access')) {
+    return 'permission';
+  }
+  if (lower.includes('disk') || lower.includes('space') || lower.includes('enospc') || lower.includes('full') || lower.includes('quota') || lower.includes('storage')) {
+    return 'disk';
+  }
+  return 'unknown';
+}
 
 function getDefaultRepoPath(): string {
   return isWindowsPlatform() ? `${process.env.SystemDrive || 'C:'}\\RepoHarbor` : '~/RepoHarbor';
@@ -112,6 +139,7 @@ function WorkflowStep({ icon, label, desc }: { icon: React.ReactNode; label: str
 
 export function SetupWizard({ onComplete }: { onComplete: () => void }) {
   const { t, lang, setLang } = useConfig();
+  const navigate = useNavigate();
   const [step, setStep] = useState(0);
   const [storagePath, setStoragePath] = useState(getDefaultRepoPath());
   const [dockName, setDockName] = useState(t('defaultDockName'));
@@ -123,6 +151,7 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
   const [skippedSteps, setSkippedSteps] = useState<Set<number>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [errorDetails, setErrorDetails] = useState<string | null>(null);
+  const [showErrorDetails, setShowErrorDetails] = useState(false);
   const [showCloseConfirm, setShowCloseConfirm] = useState(false);
   const [gitCheck, setGitCheck] = useState<{ available: boolean; version: string | null } | null>(null);
   const [namingStrategy] = useState('{owner}/{repo}/{type}');
@@ -169,6 +198,7 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
     setCreating(true);
     setError(null);
     setErrorDetails(null);
+    setShowErrorDetails(false);
     try {
       if (!skippedSteps.has(2)) {
         await api.createDock(dockName, dockPath, namingStrategy);
@@ -180,8 +210,10 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
       onComplete();
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      setError(t('wizardErrorFailed'));
+      const category = categorizeError(msg);
+      setError(t(ERROR_CATEGORY_KEYS[category]));
       setErrorDetails(msg);
+      logger.warn('SetupWizard: handleFinish failed', { category, error: msg });
     } finally {
       setCreating(false);
     }
@@ -191,16 +223,29 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
     setCreating(true);
     setError(null);
     setErrorDetails(null);
+    setShowErrorDetails(false);
     try {
       await api.updateSettings({ wizard_completed: 'true' });
       onComplete();
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      setError(t('wizardErrorFailed'));
+      const category = categorizeError(msg);
+      setError(t(ERROR_CATEGORY_KEYS[category]));
       setErrorDetails(msg);
+      logger.warn('SetupWizard: handleSkipSetup failed', { category, error: msg });
     } finally {
       setCreating(false);
     }
+  };
+
+  const handleNavigateToRepos = async () => {
+    try {
+      await api.updateSettings({ wizard_completed: 'true' });
+    } catch {
+      // ignore
+    }
+    onComplete();
+    navigate('/repositories');
   };
 
   useEffect(() => {
@@ -451,7 +496,9 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
                         <ListItemIcon sx={{ minWidth: 36 }}>
                           <FolderOutlined fontSize="small" color="primary" />
                         </ListItemIcon>
-                        <ListItemText primary={t('wizardAddRepoGuide')} />
+                        <ListItemButton disableGutters onClick={handleNavigateToRepos} sx={{ py: 0, px: 0 }}>
+                          <ListItemText primary={t('wizardAddRepoGuide')} sx={{ color: 'primary.main', '&:hover': { textDecoration: 'underline' } }} />
+                        </ListItemButton>
                       </ListItem>
                       {!skippedSteps.has(2) && (
                         <ListItem disableGutters>
@@ -475,14 +522,25 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
                     </Button>
                   }>
                     <Typography variant="subtitle2">{error}</Typography>
-                    {errorDetails && (
-                      <Typography variant="caption" component="div" sx={{ mt: 0.5, wordBreak: 'break-word' }}>
-                        {errorDetails}
-                      </Typography>
-                    )}
                     <Typography variant="caption" component="div" sx={{ mt: 1 }}>
                       {t('wizardErrorHelp')}
                     </Typography>
+                    {errorDetails && (
+                      <Box sx={{ mt: 1 }}>
+                        <Button
+                          size="small"
+                          startIcon={showErrorDetails ? <ExpandLessOutlined /> : <ExpandMoreOutlined />}
+                          onClick={() => setShowErrorDetails(!showErrorDetails)}
+                        >
+                          {t('wizardErrorViewDetails')}
+                        </Button>
+                        <Collapse in={showErrorDetails}>
+                          <Typography variant="caption" component="div" sx={{ mt: 0.5, wordBreak: 'break-word', fontFamily: 'monospace', color: 'text.secondary' }}>
+                            {errorDetails}
+                          </Typography>
+                        </Collapse>
+                      </Box>
+                    )}
                     <Box sx={{ mt: 1 }}>
                       <Button size="small" onClick={handleSkipSetup} disabled={creating}>
                         {t('wizardErrorSkip')}

@@ -92,5 +92,3 @@ export function validateGitUrl(url: string, messages: UrlValidationMessages): Ur
     isKnownPlatform,
   };
 }
-
-

@@ -13,7 +13,6 @@ pub enum TrayCommand {
 #[derive(Debug)]
 pub enum TrayAction {
     OpenBrowser,
-    OpenDesktop,
     Pause,
     Resume,
     Settings,
@@ -101,7 +100,6 @@ pub fn spawn_tray_thread(
             None,
         );
         let open_item = MenuItem::new(msgs.open_browser, true, None);
-        let open_desktop_item = MenuItem::new(msgs.open_desktop, false, None);
         let (pause_text, pause_enabled) = msgs.pause_resume_text(ServiceStatus::Idle);
         let pause_resume_item = MenuItem::new(pause_text, pause_enabled, None);
         let settings_item = MenuItem::new(msgs.settings, true, None);
@@ -112,7 +110,6 @@ pub fn spawn_tray_thread(
         let _ = menu.append(&status_item);
         let _ = menu.append(&PredefinedMenuItem::separator());
         let _ = menu.append(&open_item);
-        let _ = menu.append(&open_desktop_item);
         let _ = menu.append(&PredefinedMenuItem::separator());
         let _ = menu.append(&pause_resume_item);
         let _ = menu.append(&PredefinedMenuItem::separator());
@@ -124,7 +121,6 @@ pub fn spawn_tray_thread(
         let _ = menu.append(&quit_item);
 
         let open_id = open_item.id().clone();
-        let open_desktop_id = open_desktop_item.id().clone();
         let pause_resume_id = pause_resume_item.id().clone();
         let settings_id = settings_item.id().clone();
         let restart_id = restart_item.id().clone();
@@ -163,11 +159,9 @@ pub fn spawn_tray_thread(
                 }
             }
 
-            if let Ok(event) = event_receiver.try_recv() {
+            if let Ok(event) = event_receiver.recv_timeout(Duration::from_millis(100)) {
                 if event.id == open_id {
                     let _ = action_tx.try_send(TrayAction::OpenBrowser);
-                } else if event.id == open_desktop_id {
-                    let _ = action_tx.try_send(TrayAction::OpenDesktop);
                 } else if event.id == pause_resume_id {
                     let action = if current_status == ServiceStatus::Paused {
                         TrayAction::Resume
@@ -219,7 +213,6 @@ pub fn spawn_tray_thread(
                         msgs = TrayMessages::for_language(resolve_language(&lang_str));
 
                         open_item.set_text(msgs.open_browser);
-                        open_desktop_item.set_text(msgs.open_desktop);
                         settings_item.set_text(msgs.settings);
                         restart_item.set_text(msgs.restart);
                         quit_item.set_text(msgs.quit);
@@ -238,8 +231,6 @@ pub fn spawn_tray_thread(
                     TrayCommand::Shutdown => break,
                 }
             }
-
-            std::thread::sleep(Duration::from_millis(10));
         }
     });
 

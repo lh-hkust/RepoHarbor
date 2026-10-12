@@ -57,23 +57,107 @@ impl AutostartManager for RegistryAutostartManager {
 #[cfg(not(target_os = "windows"))]
 pub struct StubAutostartManager;
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(all(unix, not(target_os = "macos")))]
+pub struct LinuxAutostartManager;
+
+#[cfg(all(unix, not(target_os = "macos")))]
+#[async_trait]
+impl AutostartManager for LinuxAutostartManager {
+    async fn enable(&self, exe_path: &str) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        let autostart_dir =
+            std::path::Path::new(&dirs::data_dir().ok_or("Cannot determine data directory")?)
+                .join(".config/autostart");
+
+        if !autostart_dir.exists() {
+            std::fs::create_dir_all(&autostart_dir)?;
+        }
+
+        let desktop_path = autostart_dir.join("repoharbor.desktop");
+        let exe = std::path::Path::new(exe_path);
+        if !exe.exists() {
+            return Err(format!("Executable path does not exist: {}", exe_path).into());
+        }
+
+        let desktop_content = format!(
+            "[Desktop Entry]\n\
+Type=Application\n\
+Name=RepoHarbor\n\
+Exec={}\n\
+Icon=repoharbor\n\
+Terminal=false\n\
+X-GNOME-Autostart-enabled=true\n",
+            exe_path
+        );
+
+        std::fs::write(&desktop_path, desktop_content)?;
+        tracing::info!(path = %desktop_path.display(), "autostart: created .desktop file");
+        Ok(())
+    }
+
+    async fn disable(&self) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        let autostart_dir =
+            std::path::Path::new(&dirs::data_dir().ok_or("Cannot determine data directory")?)
+                .join(".config/autostart");
+        let desktop_path = autostart_dir.join("repoharbor.desktop");
+        if desktop_path.exists() {
+            std::fs::remove_file(&desktop_path)?;
+            tracing::info!("autostart: removed .desktop file");
+        }
+        Ok(())
+    }
+
+    async fn is_enabled(&self) -> bool {
+        let autostart_dir = match dirs::data_dir() {
+            Some(d) => std::path::Path::new(&d).join(".config/autostart"),
+            None => return false,
+        };
+        autostart_dir.join("repoharbor.desktop").exists()
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub struct StubAutostartManager;
+
+#[cfg(target_os = "macos")]
 #[async_trait]
 impl AutostartManager for StubAutostartManager {
     async fn enable(
         &self,
         _exe_path: &str,
     ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        tracing::warn!("autostart: enable requested but autostart is not supported on macOS");
+        Ok(())
+    }
+
+    async fn disable(&self) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        tracing::warn!("autostart: disable requested but autostart is not supported on macOS");
+        Ok(())
+    }
+
+    async fn is_enabled(&self) -> bool {
+        false
+    }
+}
+
+#[cfg(all(unix, not(target_os = "macos"), feature = "headless"))]
+pub struct HeadlessLinuxAutostartManager;
+
+#[cfg(all(unix, not(target_os = "macos"), feature = "headless"))]
+#[async_trait]
+impl AutostartManager for HeadlessLinuxAutostartManager {
+    async fn enable(
+        &self,
+        _exe_path: &str,
+    ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         tracing::warn!(
-            "autostart: enable requested but autostart is not supported on this platform"
+            "autostart: enable requested but running in headless Linux environment, \
+             autostart .desktop file cannot be created without a desktop session"
         );
         Ok(())
     }
 
     async fn disable(&self) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-        tracing::warn!(
-            "autostart: disable requested but autostart is not supported on this platform"
-        );
+        tracing::warn!("autostart: disable requested but running in headless Linux environment");
         Ok(())
     }
 
@@ -87,7 +171,17 @@ pub fn default_autostart_manager() -> std::sync::Arc<dyn AutostartManager> {
     std::sync::Arc::new(RegistryAutostartManager)
 }
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(all(unix, not(target_os = "macos"), not(feature = "headless")))]
+pub fn default_autostart_manager() -> std::sync::Arc<dyn AutostartManager> {
+    std::sync::Arc::new(LinuxAutostartManager)
+}
+
+#[cfg(all(unix, not(target_os = "macos"), feature = "headless"))]
+pub fn default_autostart_manager() -> std::sync::Arc<dyn AutostartManager> {
+    std::sync::Arc::new(HeadlessLinuxAutostartManager)
+}
+
+#[cfg(target_os = "macos")]
 pub fn default_autostart_manager() -> std::sync::Arc<dyn AutostartManager> {
     std::sync::Arc::new(StubAutostartManager)
 }
@@ -218,7 +312,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "macos")]
     fn test_autostart_stubs() {
         let mgr = StubAutostartManager;
         let rt = tokio::runtime::Runtime::new().unwrap();

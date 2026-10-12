@@ -112,6 +112,7 @@ vi.mock('react-router-dom', () => ({
   useParams: () => ({}),
   useNavigate: () => vi.fn(),
   Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
+  NavLink: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
   useLocation: () => ({ pathname: '/', search: '', hash: '', state: null }),
   Navigate: ({ to }: { to: string }) => <div>Redirect to {to}</div>,
   Outlet: () => null,
@@ -140,10 +141,8 @@ describe('RepositoryView', () => {
   it('renders repository table with data', () => {
     renderWithTheme(<RepositoryView onToast={vi.fn()} />);
 
-    expect(screen.getByText('hello-world')).toBeInTheDocument();
-    expect(screen.getByText('other-repo')).toBeInTheDocument();
-    expect(screen.getByText('octocat')).toBeInTheDocument();
-    expect(screen.getByText('someone')).toBeInTheDocument();
+    expect(screen.getByText('octocat/hello-world')).toBeInTheDocument();
+    expect(screen.getByText('someone/other-repo')).toBeInTheDocument();
   });
 
   it('renders search input with placeholder', () => {
@@ -166,15 +165,15 @@ describe('RepositoryView', () => {
     const user = userEvent.setup();
     renderWithTheme(<RepositoryView onToast={vi.fn()} />);
 
-    expect(screen.getByText('hello-world')).toBeInTheDocument();
-    expect(screen.getByText('other-repo')).toBeInTheDocument();
+    expect(screen.getByText('octocat/hello-world')).toBeInTheDocument();
+    expect(screen.getByText('someone/other-repo')).toBeInTheDocument();
 
     const searchInput = screen.getByPlaceholderText('searchRepos');
     await user.type(searchInput, 'hello');
 
     await waitFor(() => {
-      expect(screen.getByText('hello-world')).toBeInTheDocument();
-      expect(screen.queryByText('other-repo')).not.toBeInTheDocument();
+      expect(screen.getByText('octocat/hello-world')).toBeInTheDocument();
+      expect(screen.queryByText('someone/other-repo')).not.toBeInTheDocument();
     });
   });
 
@@ -186,8 +185,8 @@ describe('RepositoryView', () => {
     await user.type(searchInput, 'octocat');
 
     await waitFor(() => {
-      expect(screen.getByText('hello-world')).toBeInTheDocument();
-      expect(screen.queryByText('other-repo')).not.toBeInTheDocument();
+      expect(screen.getByText('octocat/hello-world')).toBeInTheDocument();
+      expect(screen.queryByText('someone/other-repo')).not.toBeInTheDocument();
     });
   });
 

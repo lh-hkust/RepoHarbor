@@ -1552,7 +1552,7 @@ dependencies = [
 
 [[package]]
 name = "generate-mock-trend"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "chrono",
  "clap",
@@ -3160,7 +3160,7 @@ dependencies = [
 
 [[package]]
 name = "repoharbor-core"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3191,18 +3191,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "repoharbor-desktop"
-version = "0.10.0"
-
-[[package]]
 name = "repoharbor-server"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "async-stream",
  "async-trait",
  "axum",
  "chrono",
- "futures-util",
+ "dirs 5.0.1",
  "image",
  "keyring",
  "mime_guess",

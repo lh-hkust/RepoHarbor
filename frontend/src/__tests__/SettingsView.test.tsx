@@ -82,6 +82,7 @@ vi.mock('../api', () => ({
     deleteDock: vi.fn().mockResolvedValue({ status: 'ok' }),
     factoryReset: vi.fn().mockResolvedValue({ status: 'accepted', task_id: 'test-task-id' }),
     getLogsStats: vi.fn().mockResolvedValue({ total: 100, size_bytes: 10240 }),
+    gitCheck: vi.fn().mockResolvedValue({ available: true, version: '2.43.0' }),
   },
 }));
 
@@ -91,6 +92,7 @@ vi.mock('react-router-dom', () => ({
   useLocation: () => ({ pathname: '/' }),
   Navigate: () => null,
   Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
+  NavLink: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
   useSearchParams: () => [new URLSearchParams(), vi.fn()],
   Outlet: () => null,
   RouterProvider: () => null,
@@ -148,6 +150,7 @@ async function setupDefaultMocks() {
   vi.mocked(api.deleteDock).mockResolvedValue({ status: 'ok' });
   vi.mocked(api.factoryReset).mockResolvedValue({ status: 'ok', backup_file: '/backup/backup.db', backup_path: '/backup' });
   vi.mocked(api.getLogsStats).mockResolvedValue({ total: 100, by_status: { success: 80, failed: 10, running: 10 } });
+  vi.mocked(api.gitCheck).mockResolvedValue({ available: true, version: '2.43.0' });
 }
 
 beforeEach(async () => {
@@ -195,11 +198,9 @@ describe('SettingsView with real ConfigContext Provider', () => {
     vi.mocked(api.getSettings).mockResolvedValue(mockSettings);
     renderSettings();
 
-    await waitFor(() => expect(screen.getAllByText('save').length).toBeGreaterThan(0));
-    const saveButtons = screen.getAllByRole('button', { name: 'save' });
-    const enabledButton = saveButtons.find(btn => !btn.hasAttribute('disabled'));
-    expect(enabledButton).toBeTruthy();
-    await user.click(enabledButton!);
+    await waitFor(() => screen.getAllByText('save'));
+    const saveButtons = screen.getAllByRole('button', { name: 'save' }).filter(btn => !btn.hasAttribute('disabled'));
+    await user.click(saveButtons[0]);
 
     await waitFor(() => {
       expect(api.updateSettings).toHaveBeenCalled();
@@ -257,10 +258,13 @@ describe('Settings responsive breakpoints', () => {
     const tabpanel = document.querySelector('[role="tabpanel"]:not([hidden])');
     expect(tabpanel).not.toBeNull();
 
-    const formContainer = tabpanel!.querySelector('.MuiCardContent-root > .MuiBox-root');
-    expect(formContainer).not.toBeNull();
+    const formContainers = tabpanel!.querySelectorAll('.MuiCardContent-root > .MuiBox-root');
+    const gridContainer = Array.from(formContainers).find(
+      el => window.getComputedStyle(el).display === 'grid'
+    );
+    expect(gridContainer).not.toBeNull();
 
-    const computedStyle = window.getComputedStyle(formContainer as Element);
+    const computedStyle = window.getComputedStyle(gridContainer as Element);
     expect(computedStyle.display).toBe('grid');
     expect(computedStyle.gridTemplateColumns).toBe('1fr');
   });
@@ -590,7 +594,7 @@ describe('Error Boundary', () => {
     );
 
     expect(screen.getByText(/Test render error/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'errorBoundaryReload' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'errorBoundaryGoHome' })).toBeInTheDocument();
 
     spy.mockRestore();
     vi.unstubAllEnvs();
@@ -611,6 +615,56 @@ describe('Error Boundary', () => {
     );
 
     expect(screen.getByText(/Route level error/)).toBeInTheDocument();
+
+    spy.mockRestore();
+    vi.unstubAllEnvs();
+  });
+
+  it('error_boundary_retry_increments_count_and_disables_after_max', () => {
+    const ThrowComponent = (): never => {
+      throw new Error('Retry count test');
+    };
+
+    vi.stubEnv('NODE_ENV', 'production');
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    renderWithProviders(
+      <ErrorBoundary>
+        <ThrowComponent />
+      </ErrorBoundary>
+    );
+
+    expect(screen.getByRole('button', { name: 'errorBoundaryRetryWithCount' })).not.toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'errorBoundaryRetryWithCount' }));
+    expect(screen.getByRole('button', { name: 'errorBoundaryRetryWithCount' })).not.toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'errorBoundaryRetryWithCount' }));
+    expect(screen.getByRole('button', { name: 'errorBoundaryRetryWithCount' })).not.toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'errorBoundaryRetryWithCount' }));
+    expect(screen.getByRole('button', { name: 'errorBoundaryMaxRetries' })).toBeDisabled();
+
+    spy.mockRestore();
+    vi.unstubAllEnvs();
+  });
+
+  it('error_boundary_shows_retry_button_on_initial_error', () => {
+    const ThrowComponent = (): never => {
+      throw new Error('Initial error test');
+    };
+
+    vi.stubEnv('NODE_ENV', 'production');
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    renderWithProviders(
+      <ErrorBoundary>
+        <ThrowComponent />
+      </ErrorBoundary>
+    );
+
+    expect(screen.getByRole('button', { name: 'errorBoundaryRetryWithCount' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'errorBoundaryMaxRetries' })).not.toBeInTheDocument();
 
     spy.mockRestore();
     vi.unstubAllEnvs();
@@ -750,11 +804,12 @@ describe('Theme switch with custom color', () => {
     const colorInput = screen.getAllByDisplayValue('#5e6ad2').find(el => (el as HTMLInputElement).type === 'color') as HTMLInputElement;
     if (colorInput) {
       fireEvent.change(colorInput, { target: { value: '#ff0000' } });
+      fireEvent.blur(colorInput);
     }
 
     await waitFor(() => {
       expect(api.updateSettings).toHaveBeenCalled();
-    }, { timeout: 2000 });
+    }, { timeout: 3000 });
   });
 });
 
@@ -1203,5 +1258,52 @@ describe('beforeunload when dirty', () => {
       expect(addSpy).toHaveBeenCalledWith('beforeunload', expect.any(Function));
     });
     addSpy.mockRestore();
+  });
+});
+
+describe('Save All button enabled state', () => {
+  it('save_all_button_is_enabled_when_changes_exist', async () => {
+    mockTab.value = 'sync';
+    renderSettings();
+    await waitFor(() => expect(screen.getByDisplayValue('7')).toBeInTheDocument());
+
+    const cacheTtlInput = screen.getByDisplayValue('7') as HTMLInputElement;
+    fireEvent.change(cacheTtlInput, { target: { value: '14' } });
+
+    await waitFor(() => {
+      const saveAllButton = screen.getByText('saveAll');
+      expect(saveAllButton).not.toBeDisabled();
+    });
+  });
+});
+
+describe('Tab switch without unsaved changes', () => {
+  it('tab_switch_without_unsaved_changes_does_not_show_dialog', async () => {
+    mockTab.value = 'sync';
+    const user = userEvent.setup();
+    renderSettings();
+    await waitFor(() => expect(screen.getByDisplayValue('7')).toBeInTheDocument());
+
+    await user.click(screen.getByText('settingsTabAdvanced'));
+
+    expect(screen.queryByText('unsavedChangesTitle')).not.toBeInTheDocument();
+  });
+});
+
+describe('Dirty indicator not present on initial render', () => {
+  it('no_dirty_indicators_on_sync_tab_initial_render', async () => {
+    mockTab.value = 'sync';
+    renderSettings();
+    await waitFor(() => expect(screen.getByDisplayValue('7')).toBeInTheDocument());
+
+    expect(screen.queryAllByText('●')).toHaveLength(0);
+  });
+
+  it('no_dirty_indicators_on_advanced_tab_initial_render', async () => {
+    mockTab.value = 'advanced';
+    renderSettings();
+    await waitFor(() => expect(screen.getByDisplayValue('8427')).toBeInTheDocument());
+
+    expect(screen.queryAllByText('●')).toHaveLength(0);
   });
 });

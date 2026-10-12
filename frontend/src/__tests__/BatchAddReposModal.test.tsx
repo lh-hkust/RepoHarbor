@@ -30,18 +30,16 @@ vi.mock('../utils/logger', () => ({
   },
 }));
 
-function mockPreviewRepoIdentity(url: string) {
-  const match = url.match(/^https?:\/\/[^/]+\/([^/]+)\/([^/]+?)(?:\.git)?$/);
-  const owner = match ? match[1] : 'unknown';
-  const repo = match ? match[2] : 'repo';
-  return Promise.resolve({ owner, repo, short_name: `${owner}/${repo}`, platform: 'github' });
-}
-
 vi.mock('../api', () => ({
   api: {
     createRepository: vi.fn().mockResolvedValue(mockRepo('repo-1', 'https://github.com/test/repo')),
     addRepoToDock: vi.fn().mockResolvedValue({}),
-    previewRepoIdentity: vi.fn().mockImplementation((url: string) => mockPreviewRepoIdentity(url)),
+    previewRepoIdentity: vi.fn().mockImplementation((url: string) => {
+      const m = url.match(/\/([^/]+)\/([^/]+?)(?:\.git)?$/);
+      const owner = m ? m[1] : 'unknown';
+      const repo = m ? m[2] : 'unknown';
+      return Promise.resolve({ owner, repo, short_name: `${owner}/${repo}`, platform: 'github' });
+    }),
   },
   ApiRequestError: class ApiRequestError extends Error {
     readonly errorCategory?: string;
@@ -75,10 +73,15 @@ afterEach(() => {
   vi.clearAllMocks();
   vi.mocked(api.createRepository).mockReset();
   vi.mocked(api.addRepoToDock).mockReset();
+  vi.mocked(api.previewRepoIdentity).mockReset();
   vi.mocked(api.createRepository).mockResolvedValue(mockRepo('repo-1', 'https://github.com/test/repo'));
   vi.mocked(api.addRepoToDock).mockResolvedValue({});
-  vi.mocked(api.previewRepoIdentity).mockReset();
-  vi.mocked(api.previewRepoIdentity).mockImplementation((url: string) => mockPreviewRepoIdentity(url));
+  vi.mocked(api.previewRepoIdentity).mockImplementation((url: string) => {
+    const m = url.match(/\/([^/]+)\/([^/]+?)(?:\.git)?$/);
+    const owner = m ? m[1] : 'unknown';
+    const repo = m ? m[2] : 'unknown';
+    return Promise.resolve({ owner, repo, short_name: `${owner}/${repo}`, platform: 'github' });
+  });
 });
 
 beforeEach(() => {
@@ -123,11 +126,9 @@ describe('BatchAddReposModal - URL Parsing and Preview', () => {
     await user.click(screen.getByRole('button', { name: 'batchAddPreview' }));
 
     await waitFor(() => {
-      const tableBody = document.querySelector('tbody');
-      expect(tableBody).not.toBeNull();
-      expect(within(tableBody!).getByText('https://github.com/a/repo')).toBeInTheDocument();
-      expect(within(tableBody!).getByText('https://github.com/b/repo')).toBeInTheDocument();
-      expect(within(tableBody!).getByText('https://github.com/c/repo')).toBeInTheDocument();
+      expect(screen.getByText('https://github.com/a/repo')).toBeInTheDocument();
+      expect(screen.getByText('https://github.com/b/repo')).toBeInTheDocument();
+      expect(screen.getByText('https://github.com/c/repo')).toBeInTheDocument();
     });
 
     const rows = document.querySelectorAll('tbody > tr');
@@ -196,11 +197,9 @@ describe('BatchAddReposModal - URL Parsing and Preview', () => {
     await user.click(screen.getByRole('button', { name: 'batchAddPreview' }));
 
     await waitFor(() => {
-      const tableBody = document.querySelector('tbody');
-      expect(tableBody).not.toBeNull();
-      expect(within(tableBody!).getByText('https://github.com/valid/repo')).toBeInTheDocument();
-      expect(within(tableBody!).getByText('not-a-url')).toBeInTheDocument();
-      expect(within(tableBody!).getByText('https://gitlab.com/another/repo')).toBeInTheDocument();
+      expect(screen.getByText('https://github.com/valid/repo')).toBeInTheDocument();
+      expect(screen.getByText('not-a-url')).toBeInTheDocument();
+      expect(screen.getByText('https://gitlab.com/another/repo')).toBeInTheDocument();
     });
 
     const rows = document.querySelectorAll('tbody > tr');
@@ -219,7 +218,7 @@ describe('BatchAddReposModal - Concurrency', () => {
       return new Promise((resolve) => {
         setTimeout(() => {
           activeCalls--;
-          resolve({ id: `repo-${url}`, url } as any);
+          resolve({ id: `repo-${url}`, url } as unknown as GitRepository);
         }, 50);
       });
     });
@@ -241,7 +240,7 @@ describe('BatchAddReposModal - Concurrency', () => {
   });
 
   it('passes AbortSignal to api.createRepository', async () => {
-    vi.mocked(api.createRepository).mockResolvedValue({ id: 'repo-1', url: 'https://github.com/test/repo' } as any);
+    vi.mocked(api.createRepository).mockResolvedValue({ id: 'repo-1', url: 'https://github.com/test/repo' } as unknown as GitRepository);
 
     renderWithTheme(
       <BatchAddReposModal open={true} onClose={vi.fn()} dockId="dock1" onAdded={vi.fn()} />
@@ -262,7 +261,7 @@ describe('BatchAddReposModal - Concurrency', () => {
 describe('BatchAddReposModal - Status Transitions', () => {
   it('transitions status from pending to adding to success', async () => {
     const user = userEvent.setup();
-    let resolveCreate: ((value: any) => void) | null = null;
+    let resolveCreate: ((value: GitRepository) => void) | null = null;
 
     vi.mocked(api.createRepository).mockImplementation((_url: string) => {
       return new Promise((resolve) => {
