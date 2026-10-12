@@ -8,7 +8,7 @@
 ; ─────────────────────────────────────────────────────────────────────
 
 #ifndef Version
-  #define Version "0.11.0"
+  #define Version "0.11.1"
 #endif
 
 [Setup]
@@ -160,6 +160,34 @@ function WSACleanup(): Integer;
 function ws_htons(hostshort: Word): Word;
   external 'htons@ws2_32.dll stdcall delayload';
 
+function MultiByteToWideChar(CodePage: Cardinal; dwFlags: Cardinal; lpMultiByteStr: AnsiString; cbMultiByte: Integer; lpWideCharStr: String; cchWideChar: Integer): Integer;
+  external 'MultiByteToWideChar@kernel32.dll stdcall delayload';
+
+function LoadUtf8FileToString(const FileName: String): String;
+var
+  AnsiContent: AnsiString;
+  ContentBytes: AnsiString;
+  WideLen: Integer;
+begin
+  Result := '';
+  if not LoadStringFromFile(FileName, AnsiContent) then
+    Exit;
+  if Length(AnsiContent) = 0 then
+    Exit;
+  if (Length(AnsiContent) >= 3) and (Ord(AnsiContent[1]) = $EF) and (Ord(AnsiContent[2]) = $BB) and (Ord(AnsiContent[3]) = $BF) then
+    ContentBytes := Copy(AnsiContent, 4, Length(AnsiContent) - 3)
+  else
+    ContentBytes := AnsiContent;
+  if Length(ContentBytes) = 0 then
+    Exit;
+  WideLen := MultiByteToWideChar(65001, 0, ContentBytes, Length(ContentBytes), '', 0);
+  if WideLen > 0 then
+  begin
+    SetLength(Result, WideLen);
+    MultiByteToWideChar(65001, 0, ContentBytes, Length(ContentBytes), Result, WideLen);
+  end;
+end;
+
 function IsPortAvailable(Port: Word): Boolean;
 var
   WSAData: TWSAData;
@@ -216,7 +244,6 @@ end;
 procedure CurPageChanged(CurPageID: Integer);
 var
   ChangelogPath: String;
-  ChangelogText: AnsiString;
 begin
   WizardForm.Caption := ExpandConstant('{cm:WizardTitle}');
   if (ChangelogPage <> nil) and (CurPageID = ChangelogPage.ID) then
@@ -226,10 +253,7 @@ begin
     else
       ChangelogPath := ExpandConstant('{app}\CHANGELOG.md');
     if FileExists(ChangelogPath) then
-    begin
-      if LoadStringFromFile(ChangelogPath, ChangelogText) then
-        ChangelogMemo.Text := ChangelogText;
-    end;
+      ChangelogMemo.Text := LoadUtf8FileToString(ChangelogPath);
   end;
 end;
 
