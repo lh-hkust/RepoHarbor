@@ -1,4 +1,4 @@
-import { useCallback, useState, useEffect } from 'react';
+import { useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useDraggable, useDroppable, useDndContext } from '@dnd-kit/core';
 import { motion } from 'framer-motion';
@@ -95,31 +95,17 @@ export function DockBar({ docks, t }: DockBarProps) {
     id: 'dock-bar-drop-zone',
     data: { type: 'dock' as const },
   });
-  const [showPulse, setShowPulse] = useState(false);
-
-  useEffect(() => {
-    if (active) {
-      try {
-        const shown = localStorage.getItem('repoharbor:dockBarPromptShown');
-        if (!shown) {
-          setShowPulse(true);
-          const timer = setTimeout(() => {
-            setShowPulse(false);
-            localStorage.setItem('repoharbor:dockBarPromptShown', '1');
-          }, 2000);
-          return () => clearTimeout(timer);
-        }
-      } catch {
-        // localStorage may be unavailable
-      }
-    }
-  }, [active]);
 
   if (!isDesktop || docks.length === 0) return null;
 
   return (
     <Box
+      component={motion.div}
       ref={setDropZoneRef}
+      initial={{ y: 120, opacity: 0 }}
+      animate={{ y: 0, opacity: 1 }}
+      exit={{ y: 120, opacity: 0 }}
+      transition={{ type: 'spring', stiffness: 300, damping: 30 }}
       sx={{
         position: 'sticky',
         bottom: 0,
@@ -139,19 +125,27 @@ export function DockBar({ docks, t }: DockBarProps) {
         '@supports not (backdrop-filter: blur(20px))': {
           bgcolor: alpha(theme.palette.background.paper, 0.98),
         },
-        ...(showPulse && {
-          animation: 'dockbarPulse 0.8s ease-in-out infinite',
-          '@keyframes dockbarPulse': {
-            '0%, 100%': {
-              boxShadow: `0 0 0 0 ${alpha(theme.palette.primary.main, 0.4)}`,
-            },
-            '50%': {
-              boxShadow: `0 0 12px 4px ${alpha(theme.palette.primary.main, 0.6)}`,
-            },
-          },
-        }),
       }}
     >
+      <Typography
+        variant="caption"
+        sx={{
+          position: 'absolute',
+          top: -22,
+          left: '50%',
+          transform: 'translateX(-50%)',
+          bgcolor: alpha(theme.palette.primary.main, 0.12),
+          color: 'primary.main',
+          px: 1.5,
+          py: 0.25,
+          borderRadius: 3,
+          whiteSpace: 'nowrap',
+          fontWeight: 500,
+          pointerEvents: 'none',
+        }}
+      >
+        {t('dockBarDragHint')}
+      </Typography>
       {docks.map(d => (
         <DockBarItem
           key={d.id}

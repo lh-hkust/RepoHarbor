@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import { useSearchParams, Link as RouterLink, useNavigate } from 'react-router-dom';
-import { Box, Typography, Button, IconButton, Chip, Dialog, DialogTitle, DialogContent, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Drawer, Tabs, Tab, CircularProgress, FormControl, InputLabel, Select, MenuItem, TextField, Divider } from '@mui/material';
+import { Box, Typography, Button, IconButton, Chip, Dialog, DialogTitle, DialogContent, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Drawer, Tabs, Tab, CircularProgress, FormControl, InputLabel, Select, MenuItem, TextField, Divider, Link } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import AddOutlined from '@mui/icons-material/AddOutlined';
 import { useConfig } from '../context/ConfigContext';
@@ -776,7 +776,11 @@ selectedRepoIds={selectedRepoIds}
                             if (task.runtime_config_snapshot) {
                               try {
                                 const snapshot = JSON.parse(task.runtime_config_snapshot);
-                                itemType = snapshot.item_type ?? t('unknown');
+                                const rawType = snapshot.item_type;
+                                if (rawType === 'source') itemType = t('source');
+                                else if (rawType === 'release') itemType = t('releases');
+                                else if (rawType === 'mirror') itemType = t('mirror');
+                                else if (rawType) itemType = rawType;
                               } catch (e) {
                                 logger.warn('repository view: config snapshot parse failed:', task.id, e);
                               }

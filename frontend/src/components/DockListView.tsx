@@ -6,7 +6,7 @@ import { api } from '../api';
 import {
   Box, List, ListItem, ListItemText, ListItemIcon, IconButton, Tooltip,
   Switch, TextField, Button, Dialog, DialogTitle, DialogContent,
-  DialogContentText, DialogActions, Typography, Paper, LinearProgress, Alert,
+  Typography, Paper, LinearProgress, Alert,
 } from '@mui/material';
 import EditOutlined from '@mui/icons-material/EditOutlined';
 import DeleteOutlined from '@mui/icons-material/DeleteOutlined';

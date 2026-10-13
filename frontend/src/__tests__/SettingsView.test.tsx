@@ -147,8 +147,8 @@ async function setupDefaultMocks() {
   vi.mocked(api.reorderDocks).mockResolvedValue({ status: 'ok' });
   vi.mocked(api.listDocks).mockResolvedValue(mockDocks);
   vi.mocked(api.createDock).mockResolvedValue({ id: 'dock3', name: 'NewDock', root_path: '/repos/new', naming_strategy: '{owner}/{repo}/{type}', scheduler_enabled: false, created_at: '', default_proxy: null, default_sync_frequency: null });
-  vi.mocked(api.deleteDock).mockResolvedValue({ status: 'ok' });
-  vi.mocked(api.factoryReset).mockResolvedValue({ status: 'ok', backup_file: '/backup/backup.db', backup_path: '/backup' });
+  vi.mocked(api.deleteDock).mockResolvedValue({ status: 'ok', task_id: 'test-task-id' });
+  vi.mocked(api.factoryReset).mockResolvedValue({ status: 'accepted', task_id: 'test-task-id' });
   vi.mocked(api.getLogsStats).mockResolvedValue({ total: 100, by_status: { success: 80, failed: 10, running: 10 } });
   vi.mocked(api.gitCheck).mockResolvedValue({ available: true, version: '2.43.0' });
 }
@@ -752,7 +752,7 @@ describe('Factory reset UI flow', () => {
     await user.click(screen.getByRole('button', { name: 'factoryReset' }));
     await waitFor(() => expect(screen.getByText('factoryResetTitle')).toBeInTheDocument());
     await user.click(screen.getByRole('button', { name: 'confirm' }));
-    const input = screen.getByPlaceholderText('RESET');
+    const input = screen.getByPlaceholderText('factoryResetPlaceholder');
     await user.type(input, 'RESET');
     const buttons = screen.getAllByRole('button', { name: 'factoryReset' });
     const confirmButton = buttons[buttons.length - 1];

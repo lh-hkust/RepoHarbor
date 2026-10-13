@@ -6,7 +6,6 @@ import type { TranslationKey } from '../i18n';
 interface UseTaskSubscriptionParams {
   updateTaskProgress: (itemId: string, event: TaskEvent) => void;
   removeTaskProgress: (itemId: string) => void;
-  setActiveTask: (itemId: string, taskId: string) => void;
   removeActiveTask: (itemId: string) => void;
   eventSourceRefs: React.MutableRefObject<Map<string, () => void>>;
   unregisterActiveTask: (itemId: string) => void;
@@ -21,7 +20,6 @@ interface UseTaskSubscriptionParams {
 export function useTaskSubscription({
   updateTaskProgress,
   removeTaskProgress,
-  setActiveTask,
   removeActiveTask,
   eventSourceRefs,
   unregisterActiveTask,

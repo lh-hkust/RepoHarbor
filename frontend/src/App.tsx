@@ -3,6 +3,7 @@ import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { DndContext, DragOverlay, PointerSensor, useSensor, useSensors, pointerWithin } from '@dnd-kit/core';
 import type { DragStartEvent, DragEndEvent } from '@dnd-kit/core';
 import { snapCenterToCursor } from '@dnd-kit/modifiers';
+import { AnimatePresence } from 'framer-motion';
 import { Box, Dialog, DialogTitle, DialogContent, DialogActions, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Typography, IconButton, Snackbar, Alert, Button, useMediaQuery, useTheme, Chip, RadioGroup, Radio, FormControlLabel, Checkbox, FormControl } from '@mui/material';
 import { Close } from '@mui/icons-material';
 import { useConfig } from './context/ConfigContext';
@@ -181,6 +182,12 @@ function AppInner() {
       : [conflictMoveData.items[0]];
 
     if (conflictMoveMode === 'skip') {
+      window.dispatchEvent(new CustomEvent('repoharbor-toast', {
+        detail: {
+          message: t('conflictSkipSuccessToast').replace('{count}', String(itemsToProcess.length)),
+          type: 'info',
+        },
+      }));
       if (conflictApplyAll || conflictMoveData.items.length <= 1) {
         setConflictMoveData(null);
       } else {
@@ -275,7 +282,7 @@ function AppInner() {
       <Box sx={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden' }}>
         <ConnectionBanner state={connectionState} onRetry={() => window.location.reload()} />
         <Box sx={{ display: 'flex', flex: 1, overflow: 'hidden', minHeight: 0 }}>
-        <Sidebar hideDockList={useDockBar} />
+        <Sidebar />
         <Box component="main" sx={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minHeight: 0, paddingLeft: { xs: 7, md: 0 } }}>
           {pollingFailed && (
             <Alert severity="warning" sx={{ borderRadius: 0 }}>
@@ -301,9 +308,11 @@ function AppInner() {
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </Box>
-          {useDockBar && (
-            <DockBar docks={docks} t={t} />
-          )}
+          <AnimatePresence>
+            {useDockBar && activeDragItem?.type === 'repo' && (
+              <DockBar docks={docks} t={t} />
+            )}
+          </AnimatePresence>
         </Box>
         </Box>
         <DragOverlay modifiers={[snapCenterToCursor]} style={{ zIndex: 1400 }}>

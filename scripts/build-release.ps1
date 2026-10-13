@@ -236,7 +236,11 @@ if ($SkipBuild) {
     try {
         if ($usePnpm) {
             Write-Host "  Installing dependencies via pnpm (clean)..."
-            pnpm install --frozen-lockfile
+            if (Test-Path "pnpm-lock.yaml") {
+                pnpm install --frozen-lockfile
+            } else {
+                pnpm install
+            }
             if ($LASTEXITCODE -ne 0) {
                 Write-Host "  pnpm install failed (EBUSY symlink issue on Windows?), falling back to npm..." -ForegroundColor DarkYellow
                 Remove-Item node_modules -Recurse -Force -ErrorAction SilentlyContinue
@@ -336,38 +340,51 @@ Set-Content -Path "$pkgDir/start.bat" -Value $launcher -Encoding ASCII
 $userReadme = @"
 ========================================
   RepoHarbor v$Version
-  GitHub Repository Mirror Tool
+  Git Repository Mirror & Sync Tool
+  Git 仓库镜像与同步工具
 ========================================
 
-GETTING STARTED
----------------
+GETTING STARTED / 快速开始
+---------------------------
 
 1. Double-click start.bat to launch the server.
    (Or run: repoharbor-server.exe --port $Port)
+   双击 start.bat 启动服务器。
+   （或运行：repoharbor-server.exe --port $Port）
 
 2. Open http://localhost:$Port in your browser.
+   在浏览器中打开 http://localhost:$Port。
 
 3. Click "Add Dock" to create a local dock for mirroring.
+   点击"添加渡口"创建用于镜像的本地渡口。
 
 4. Click "Add Repository" and paste Git repository URLs.
+   点击"添加仓库"并粘贴 Git 仓库 URL。
 
 5. Click "Sync" on an item, review the preview, and confirm.
+   点击项目的"同步"，预览变更后确认。
 
-SYSTEM REQUIREMENTS
--------------------
-- Windows 10 or later (64-bit)
+SYSTEM REQUIREMENTS / 系统要求
+------------------------------
+- Windows 10 or later (64-bit) / Windows 10 或更高版本（64 位）
 - Git must be installed (https://git-scm.com/)
+  必须安装 Git（https://git-scm.com/）
   Private repositories require existing Git authentication.
+  私有仓库需要现有的 Git 身份验证。
 
-DATA LOCATION
--------------
+DATA LOCATION / 数据位置
+-----------------------
 - Database: %APPDATA%\repoharbor\repoharbor.db
+  数据库：%APPDATA%\repoharbor\repoharbor.db
 - Cache:    %APPDATA%\repoharbor\cache\
+  缓存：   %APPDATA%\repoharbor\cache\
 
-SUPPORT
--------
-- Documentation: https://github.com/nichuanfang/RepoHarbor
+SUPPORT / 支持
+--------------
+- Documentation: https://github.com/lh-hkust/RepoHarbor
+  文档：https://github.com/lh-hkust/RepoHarbor
 - License: MIT
+  许可证：MIT
 "@
 Set-Content -Path "$pkgDir/README.txt" -Value $userReadme -Encoding UTF8
 

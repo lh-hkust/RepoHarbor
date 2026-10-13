@@ -1,6 +1,26 @@
-# RepoHarbor
+<div align="center">
+
+# ⚓ RepoHarbor
+
+### Mirror GitHub repos, subdirectories & release assets to local folder trees
+
+**GitHub is the ocean of repositories. RepoHarbor is your local harbor.**
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Version](https://img.shields.io/badge/version-1.0.0-green.svg)](CHANGELOG.md)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey.svg)](#)
+[![Memory](https://img.shields.io/badge/memory-15--25MB%20RSS-orange.svg)](#)
+
+**v1.0.1** · MIT License · Rust (Axum) + React + TypeScript
+
+🏗️ Dock-based organization · 🔄 Mirror mode · ⏰ Scheduled sync · 🛡️ Anomaly detection
+💾 15-25MB RSS · 🌐 EN/ZH bilingual · 🧪 596 + 266 tests passing
 
 [中文文档](README.zh-CN.md)
+
+</div>
+
+---
 
 RepoHarbor is a cross-platform, low-memory tool for mirroring GitHub repositories, repository subdirectories, and GitHub Releases artifacts into local folder trees.
 

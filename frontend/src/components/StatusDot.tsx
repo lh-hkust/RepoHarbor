@@ -1,7 +1,12 @@
 import { StatusDot as SharedStatusDot } from './shared/StatusDot';
-import type { StatusDotStatus } from './shared/StatusDot';
+import type { StatusDotStatus, StatusDotSize } from './shared/StatusDot';
 
-export function StatusDot({ status }: { status: string | null | undefined }) {
+interface StatusDotProps {
+  status: string | null | undefined;
+  size?: StatusDotSize;
+}
+
+export function StatusDot({ status, size }: StatusDotProps) {
   const statusMap: Record<string, StatusDotStatus> = {
     success: 'synced',
     synced: 'synced',
@@ -14,5 +19,5 @@ export function StatusDot({ status }: { status: string | null | undefined }) {
     cancelled: 'idle',
     interrupted: 'idle',
   };
-  return <SharedStatusDot status={statusMap[status || ''] ?? 'idle'} />;
+  return <SharedStatusDot status={statusMap[status || ''] ?? 'idle'} size={size} />;
 }

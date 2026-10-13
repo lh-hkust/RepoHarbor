@@ -74,6 +74,7 @@ export function SyncItemListView({
   const [batchProgress, setBatchProgress] = useState<{ open: boolean; title: string; total: number; completed: number; failed: BatchFailedItem[]; showDetails: boolean }>({ open: false, title: '', total: 0, completed: 0, failed: [], showDetails: false });
   const [batchSnackbar, setBatchSnackbar] = useState(false);
   const [batchCancelDialog, setBatchCancelDialog] = useState(false);
+  const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
   const batchAbortRef = useRef(false);
   const batchActionRef = useRef<'pause' | 'resume' | null>(null);
 
@@ -135,6 +136,15 @@ export function SyncItemListView({
   }, [filteredItems]);
 
   const clearSelection = useCallback(() => setSelectedIds(new Set()), []);
+
+  const toggleExpand = useCallback((id: string) => {
+    setExpandedRows(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
 
   const handleBatchAction = useCallback(async () => {
     const action = confirmDialog.action;
@@ -398,8 +408,7 @@ export function SyncItemListView({
               targetDockId={targetDockId}
               moveMode={moveMode}
               moveMenuRef={moveMenuRef}
-              expanded={false}
-              expandable={false}
+              expanded={expandedRows.has(item.id)}
               moving={false}
               onSelect={onSelect}
               onSync={onSync}
@@ -410,7 +419,7 @@ export function SyncItemListView({
               onSetMoveMode={setMoveMode}
               onMoveItem={onMoveItem}
               onDelete={onDelete}
-              onToggleExpand={() => {}}
+              onToggleExpand={() => toggleExpand(item.id)}
             />
           </Box>
         </Box>

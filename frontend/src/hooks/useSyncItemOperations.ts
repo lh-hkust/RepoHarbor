@@ -1,6 +1,6 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { api, ApiRequestError } from '../api';
-import type { SyncItem, SyncItemState, TaskEvent, ChecksumMismatch, ChecksumAction, ReleaseSyncPreview, DockListItem, OperationProgressData, OperationCompletedData } from '../domain';
+import type { SyncItem, SyncItemState, TaskEvent, ChecksumMismatch, ChecksumAction, ReleaseSyncPreview, DockListItem, OperationProgressData, OperationCompletedData, SyncException } from '../domain';
 import type { TranslationKey } from '../i18n';
 import { useProgress } from '../context/ProgressContext';
 import { useTaskSubscription } from './useTaskSubscription';
@@ -46,7 +46,6 @@ export function useSyncItemOperations({
   const { startRestPolling, subscribeToTaskEvents, pollIntervalRef } = useTaskSubscription({
     updateTaskProgress,
     removeTaskProgress,
-    setActiveTask,
     removeActiveTask,
     eventSourceRefs,
     unregisterActiveTask,
@@ -82,6 +81,26 @@ export function useSyncItemOperations({
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);
   }, [showMoveMenu]);
+
+  const getExceptionMessage = useCallback((exception: SyncException): string => {
+    const kind = exception.kind;
+    let typeLabel: string;
+    switch (kind) {
+      case 'MassDeletion':
+        typeLabel = t('exceptionMassDeletion');
+        break;
+      case 'LicenseTypeChange':
+        typeLabel = t('exceptionLicenseTypeChange');
+        break;
+      case 'SourceUnavailable':
+        typeLabel = t('exceptionSourceUnavailable');
+        break;
+      default:
+        typeLabel = kind;
+    }
+    const desc = (typeof exception.description === 'string' ? exception.description : '') || (typeof exception.message === 'string' ? exception.message : '') || '';
+    return desc ? `${typeLabel}: ${desc}` : typeLabel;
+  }, [t]);
 
   const handleSync = useCallback(async (item: SyncItem) => {
     const refreshAll = async () => {
@@ -141,8 +160,9 @@ export function useSyncItemOperations({
           const preview = event.preview;
           const exceptions = preview?.exceptions;
           if (exceptions && Array.isArray(exceptions) && exceptions.length > 0) {
+            const exceptionDetails = exceptions.map(ex => getExceptionMessage(ex)).join('; ');
             setSyncPhases(prev => { const m = new Map(prev); m.delete(item.id); return m; });
-            onToast({ message: t('syncPaused'), type: 'error' });
+            onToast({ message: `${t('syncExceptionsDetected').replace('{count}', String(exceptions.length))} — ${exceptionDetails}`, type: 'error' });
             await refreshAll();
             return;
           }
@@ -184,7 +204,7 @@ export function useSyncItemOperations({
       }
       await refreshAll();
     }
-  }, [refreshFn, updateSyncItemState, onToast, t, registerActiveTask, unregisterActiveTask, setActiveTask, subscribeToTaskEvents, eventSourceRefs, startRestPolling, acquirePollSlot, releasePollSlot, setSyncPhases]);
+  }, [refreshFn, updateSyncItemState, onToast, t, getExceptionMessage, registerActiveTask, unregisterActiveTask, setActiveTask, subscribeToTaskEvents, eventSourceRefs, startRestPolling, acquirePollSlot, releasePollSlot, setSyncPhases]);
 
   const handleCancel = useCallback(async (itemId: string) => {
     const taskId = activeTaskIds.get(itemId);

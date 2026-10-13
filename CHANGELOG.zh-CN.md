@@ -7,6 +7,60 @@
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-10-12
+
+### 修复
+
+- DockCenterView：`handleAction`、`getExceptionMessage`、`startRestPolling` 包裹 `useCallback` 并补全依赖数组——消除 6 个 ESLint exhaustive-deps 警告与冗余重渲染
+- FolderPickerModal：`loadDir`/`loadDrives` 包裹 `useCallback` 并注明挂载一次意图——消除 ESLint 警告且不改变行为
+- SettingsView：恢复出厂设置输入框 placeholder 改用 `t('factoryResetPlaceholder')`，移除硬编码 `RESET`
+- Breadcrumbs：列表 key 从索引改为稳定的 `href ?? label`
+- AddSyncItemModal：列表 key 从索引改为稳定的 pattern/资产名
+
+## [1.0.0] - 2026-10-12
+
+### 新增
+
+- LICENSE 文件（MIT）
+- `.npmrc` 加入 `.gitignore`
+
+### 修复
+
+- 安装器 CHANGELOG.zh-CN.md 源路径从 `docs/roadmap/changelog.zh-CN.md` 修正为根目录 `CHANGELOG.zh-CN.md`
+- CHANGELOG 比较链接：`[Unreleased]` 指向 `v1.0.0...HEAD`，新增 `[1.0.0]` 链接
+- GitHub URL 统一为 `lh-hkust/RepoHarbor`（安装器、构建脚本、README.txt、SetupWizard）
+
+### 变更
+
+- 版本从 0.11.1 升级至 1.0.0 — 首个稳定版
+
+## [0.11.1] - 2026-10-12
+
+### 修复
+
+- `AddSyncItemModal` 中 OS 名称和架构标签改用 i18n（`osWindows`、`osLinux`、`osMacos`、`archX86`、`archX64`、`archArm64`）
+- `SyncItemListView` 展开/折叠按钮现已可用，具备正确的状态管理
+- `StatusDot` 包装组件现在向底层组件转发 `size` 属性
+- `SyncItemTableRow` 向 `RepoLabel` 传递 `platform` 属性
+- `clone` i18n 键英文值大小写修正
+- `RepositoryView` 通过 `t()` 本地化 `item_type` 值，不再直接展示原始值
+- `DockList` 传递 `allNames` 属性，确保拖拽排序时图标文本一致
+- `DockCenterView` 存储统计获取失败时增加重试机制（2 次重试，1 秒间隔）
+- `DockCenterView` 仓库列表为空时增加内联 `EmptyState` 提示
+- 冲突解决中 skip 操作增加 Toast 反馈
+- `BatchDeleteConfirmModal` 和 `BatchEditPropertiesModal` 使用 `AbortController` 在取消时中断进行中的请求
+- 批量操作中 `isDone` 竞态条件通过 `doneRef` 修复
+- Dock 单元格 overflow 策略统一（`ellipsis` + `nowrap` + `hidden`）
+- `build-release.ps1` 和 `build-release.sh` 便携版 README 改为中英双语
+- 构建脚本中 "GitHub" 术语修正为 "Git"
+- 后端 `settings.rs` 中 `notif_email_digest` 死代码已清理
+- `main.rs` 和 `scheduler_loop.rs` 中 `tracing` 格式化字符串改为结构化字段
+
+### 变更
+
+- `build-release.ps1` 和 `build-release.sh` 在使用 `--frozen-lockfile` 前检查 `pnpm-lock.yaml` 是否存在
+- `.npmrc` 中 pnpm 专属配置（`node-linker`、`verify-deps-before-run`）已移除，消除 npm 警告
+
 ## [0.11.0] - 2026-10-12
 
 ### 新增
@@ -516,7 +570,9 @@
 - 仓库设计文档和 Git 约定指南
 - OpenSpec 变更工作流
 
-[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/lh-hkust/RepoHarbor/compare/v0.11.1...v1.0.0
+[0.11.1]: https://github.com/lh-hkust/RepoHarbor/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/lh-hkust/RepoHarbor/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/lh-hkust/RepoHarbor/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/lh-hkust/RepoHarbor/compare/v0.8.0...v0.9.0

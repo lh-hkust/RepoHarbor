@@ -8,9 +8,10 @@ import StopOutlined from '@mui/icons-material/StopOutlined';
 import AddOutlined from '@mui/icons-material/AddOutlined';
 import SyncOutlined from '@mui/icons-material/SyncOutlined';
 import EditOutlined from '@mui/icons-material/EditOutlined';
+import FolderOffOutlined from '@mui/icons-material/FolderOffOutlined';
 import { useConfig } from '../context/ConfigContext';
 import { useNotifications } from '../context/NotificationContext';
-import { api, ApiRequestError } from '../api';
+import { api } from '../api';
 import { logger } from '../utils/logger';
 import { useSyncItemOperations } from '../hooks/useSyncItemOperations';
 import { PageHeader, EmptyState } from './shared';
@@ -120,14 +121,31 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
   }, [refreshDockSyncItems]);
   useEffect(() => {
     if (!dockId) return;
-    api.getStorageStats(dockId).then(stats => {
-      const dockStat = stats.docks.find(d => d.dock_id === dockId);
-      if (dockStat) setDockStorageStats(dockStat);
-      setDockStorageStatsError(false);
-    }).catch(e => {
-      logger.warn('dock-center-view: failed to fetch storage stats', { dockId, error: e });
-      setDockStorageStatsError(true);
-    });
+    let cancelled = false;
+    const MAX_RETRIES = 2;
+    const RETRY_DELAY_MS = 1000;
+
+    const fetchStorageStats = async (attempt: number) => {
+      try {
+        const stats = await api.getStorageStats(dockId);
+        if (cancelled) return;
+        const dockStat = stats.docks.find(d => d.dock_id === dockId);
+        if (dockStat) setDockStorageStats(dockStat);
+        setDockStorageStatsError(false);
+      } catch (e) {
+        if (cancelled) return;
+        if (attempt < MAX_RETRIES) {
+          logger.warn('dock-center-view: storage stats fetch failed, retrying', { dockId, attempt: attempt + 1, error: e });
+          setTimeout(() => fetchStorageStats(attempt + 1), RETRY_DELAY_MS);
+        } else {
+          logger.warn('dock-center-view: storage stats fetch failed after retries', { dockId, attempts: MAX_RETRIES + 1, error: e });
+          setDockStorageStatsError(true);
+        }
+      }
+    };
+
+    fetchStorageStats(0);
+    return () => { cancelled = true; };
   }, [dockId]);
 
   const formatLastRefresh = (date: Date | null): string => {
@@ -193,7 +211,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
     }
   };
 
-  const handleAction = async (action: 'sync' | 'stop' | 'pause' | 'resume' | 'delete', repo: RepositoryListItem) => {
+  const handleAction = useCallback(async (action: 'sync' | 'stop' | 'pause' | 'resume' | 'delete', repo: RepositoryListItem) => {
     switch (action) {
       case 'sync': {
         try {
@@ -288,7 +306,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
         setBatchDeleteRepos([repo]);
         break;
     }
-  };
+  }, [dockId, onToast, t, updateSyncItemState, ops.handleSync, ops.handleCancel, ops.activeTaskIds, refreshRepositories]);
 
   const handleMoveItem = useCallback(async (itemId: string) => {
     setMovingItemId(itemId);
@@ -678,6 +696,13 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
             <Skeleton variant="rectangular" width="100%" height={56} />
             <Skeleton variant="rectangular" width="100%" height={56} />
           </Box>
+        ) : dockRepos.length === 0 ? (
+          <EmptyState
+            illustration={<FolderOffOutlined sx={{ fontSize: 64, color: 'text.disabled' }} />}
+            title={t('noReposInDock')}
+            description={t('noReposInDockHint')}
+            action={<Button variant="contained" startIcon={<AddOutlined />} onClick={() => setShowBatchAddRepos(true)}>{t('batchAddRepos')}</Button>}
+          />
         ) : (
           <>
             {selectedRepoIds.length > 0 && (
@@ -913,12 +938,12 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
           onClose={() => setShowBatchEdit(false)}
           syncItemIds={selectedSyncItemIds}
           onApply={handleBatchEditApply}
-          onApplyItem={async (itemId, updates) => {
+          onApplyItem={async (itemId, updates, signal) => {
             const patch: ItemPatch = {};
             if (updates.frequency !== undefined) patch.sync_frequency = updates.frequency;
             if (updates.priority !== undefined) patch.priority = updates.priority;
             if (updates.proxy !== undefined) patch.proxy = updates.proxy;
-            await api.updateSyncItem(itemId, patch);
+            await api.updateSyncItem(itemId, patch, signal);
           }}
         />
       )}

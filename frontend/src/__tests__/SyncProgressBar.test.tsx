@@ -43,6 +43,8 @@ describe('SyncProgressBar', () => {
     const event: TaskEvent = {
       type: 'task_started',
       task_id: 't1',
+      dock_id: 'd1',
+      item_id: 'i1',
       phase: 'clone',
     };
     renderWithTheme(<SyncProgressBar event={event} />);
@@ -53,6 +55,8 @@ describe('SyncProgressBar', () => {
     const event: TaskEvent = {
       type: 'phase_change',
       task_id: 't1',
+      dock_id: 'd1',
+      item_id: 'i1',
       phase: 'compare',
       current: 0,
       total: 0,
@@ -65,6 +69,8 @@ describe('SyncProgressBar', () => {
     const event: TaskEvent = {
       type: 'clone_progress',
       task_id: 't1',
+      dock_id: 'd1',
+      item_id: 'i1',
       phase: 'clone',
       current: 50,
       total: 100,
@@ -77,6 +83,8 @@ describe('SyncProgressBar', () => {
     const event: TaskEvent = {
       type: 'task_completed',
       task_id: 't1',
+      dock_id: 'd1',
+      item_id: 'i1',
       phase: 'clone',
     };
     renderWithTheme(<SyncProgressBar event={event} />);

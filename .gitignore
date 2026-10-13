@@ -5,6 +5,7 @@ target/
 node_modules/
 dist/
 pnpm-lock.yaml
+.npmrc
 
 *.log
 *.csv
@@ -42,6 +43,7 @@ Thumbs.db
 .superpowers/
 .openspec/
 .agents/
+.monsoon/
 
 # Test data and logs
 .test-data/

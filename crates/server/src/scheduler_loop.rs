@@ -212,7 +212,7 @@ pub async fn scheduler_tick(state: &AppState) {
                 }
             }
             Err(e) => {
-                tracing::error!("scheduler: failed to find paused items: {}", e);
+                tracing::error!(error = %e, "scheduler: failed to find paused items");
             }
         }
     }
