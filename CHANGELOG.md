@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [1.0.1] - 2026-10-12
+## [1.0.1] - 2026-10-13
 
 ### Fixed
 
@@ -16,6 +16,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - SettingsView: factory reset input placeholder now uses `t('factoryResetPlaceholder')` instead of hardcoded `RESET`
 - Breadcrumbs: replace index-based list keys with stable `href ?? label` keys
 - AddSyncItemModal: replace index-based list keys with stable pattern/asset-name keys
+
+### Removed
+
+- Dead components never referenced by the app: `AdvancedFilterPanel`, `AnomalyDetailPanel`, `BatchSyncSummary`, `DiskUsageBar`
+
+### Changed
+
+- `.gitignore`: ignore `.monsoon/` (Monsoon flywheel agent-state directory)
 
 ## [1.0.0] - 2026-10-12
 
