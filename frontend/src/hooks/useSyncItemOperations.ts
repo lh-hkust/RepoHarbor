@@ -40,6 +40,9 @@ export function useSyncItemOperations({
     getEventSource,
     hasEventSource,
     pollIntervalRef,
+    setPollInterval,
+    removePollInterval,
+    getPollInterval,
     updateTaskProgress,
     removeTaskProgress,
     setActiveTask,
@@ -56,7 +59,9 @@ export function useSyncItemOperations({
     removeEventSource,
     getEventSource,
     hasEventSource,
-    pollIntervalRef,
+    setPollInterval,
+    removePollInterval,
+    getPollInterval,
     unregisterActiveTask,
     registerActiveTask,
     updateSyncItemState,
@@ -214,7 +219,7 @@ export function useSyncItemOperations({
       }
       await refreshAll();
     }
-  }, [refreshFn, updateSyncItemState, onToast, t, getExceptionMessage, registerActiveTask, unregisterActiveTask, subscribeToTaskEvents, startRestPolling, acquirePollSlot, releasePollSlot, setSyncPhases]);
+  }, [refreshFn, updateSyncItemState, onToast, t, getExceptionMessage, registerActiveTask, subscribeToTaskEvents, setActiveTask, setSyncPhases]);
 
   const handleCancel = useCallback(async (itemId: string) => {
     const taskId = activeTaskIds.get(itemId);
@@ -223,8 +228,8 @@ export function useSyncItemOperations({
       await api.cancelTask(taskId);
       getEventSource(itemId)?.();
       removeEventSource(itemId);
-      const iv = pollIntervalRef.current.get(itemId);
-      if (iv) { clearInterval(iv); pollIntervalRef.current.delete(itemId); if (releasePollSlot) releasePollSlot(); }
+      const iv = getPollInterval(itemId);
+      if (iv) { clearInterval(iv); removePollInterval(itemId); if (releasePollSlot) releasePollSlot(); }
       removeActiveTask(itemId);
       removeTaskProgress(itemId);
       unregisterActiveTask(itemId);
@@ -233,7 +238,7 @@ export function useSyncItemOperations({
     } catch (e) {
       onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
     }
-  }, [activeTaskIds, refreshFn, updateSyncItemState, onToast, t, unregisterActiveTask, releasePollSlot, pollIntervalRef]);
+  }, [activeTaskIds, getEventSource, removeEventSource, removeActiveTask, removeTaskProgress, refreshFn, updateSyncItemState, onToast, t, unregisterActiveTask, releasePollSlot, getPollInterval, removePollInterval]);
 
   const handleStopAll = useCallback(async () => {
     if (activeTaskIds.size === 0) {
@@ -248,8 +253,8 @@ export function useSyncItemOperations({
         await api.cancelTask(taskId);
         getEventSource(itemId)?.();
         removeEventSource(itemId);
-        const iv = pollIntervalRef.current.get(itemId);
-        if (iv) { clearInterval(iv); pollIntervalRef.current.delete(itemId); if (releasePollSlot) releasePollSlot(); }
+        const iv = getPollInterval(itemId);
+        if (iv) { clearInterval(iv); removePollInterval(itemId); if (releasePollSlot) releasePollSlot(); }
         removeActiveTask(itemId);
         unregisterActiveTask(itemId);
         removeTaskProgress(itemId);
@@ -262,7 +267,7 @@ export function useSyncItemOperations({
     }));
     await refreshFn();
     onToast({ message: t('stopAllResult').replace('{success}', String(successCount)).replace('{failed}', String(failedCount)), type: failedCount > 0 ? 'warning' : 'success' });
-  }, [activeTaskIds, unregisterActiveTask, releasePollSlot, updateSyncItemState, refreshFn, onToast, t, pollIntervalRef]);
+  }, [activeTaskIds, getEventSource, removeEventSource, removeActiveTask, removeTaskProgress, unregisterActiveTask, releasePollSlot, updateSyncItemState, refreshFn, onToast, t, getPollInterval, removePollInterval]);
 
   const handleDeleteSyncItem = useCallback(async (deleteFiles: boolean) => {
     if (!deleteItemId) return;
@@ -385,7 +390,7 @@ export function useSyncItemOperations({
     } catch (e) {
       onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
     }
-  }, [pendingMismatchItemId, refreshFn, updateSyncItemState, onToast, t, registerActiveTask, unregisterActiveTask, subscribeToTaskEvents, startRestPolling, acquirePollSlot, releasePollSlot]);
+  }, [pendingMismatchItemId, refreshFn, updateSyncItemState, onToast, t, registerActiveTask, setActiveTask, subscribeToTaskEvents]);
 
   const handleReleasePreviewConfirm = useCallback(async (previewId: string) => {
     const itemId = releasePreviewItemId;
@@ -418,7 +423,7 @@ export function useSyncItemOperations({
       onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
       await refreshFn();
     }
-  }, [releasePreviewItemId, refreshFn, updateSyncItemState, onToast, t, registerActiveTask, unregisterActiveTask, subscribeToTaskEvents, startRestPolling, acquirePollSlot, releasePollSlot]);
+  }, [releasePreviewItemId, refreshFn, updateSyncItemState, onToast, t, registerActiveTask, setActiveTask, subscribeToTaskEvents]);
 
   const handleReleasePreviewCancel = useCallback(() => {
     setReleasePreview(null);
@@ -461,6 +466,9 @@ export function useSyncItemOperations({
     getEventSource,
     removeEventSource,
     hasEventSource,
+    pollIntervalRef,
+    getPollInterval,
+    removePollInterval,
     startRestPolling,
     subscribeToTaskEventsTwoPhase,
     syncPhases,
@@ -493,6 +501,7 @@ export function useSyncItemOperations({
     updateMoveMode,
     clearChecksumMismatches,
     clearPendingMismatchItemId,
+    releasePollSlot,
     cleanupAllEventSources,
   };
 }

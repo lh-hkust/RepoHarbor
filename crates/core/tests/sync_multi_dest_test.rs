@@ -1,4 +1,4 @@
-use repoharbor_core::sync::apply_multi_destination;
+use repoharbor_core::sync::{apply_multi_destination, ProgressCallback};
 use std::fs;
 use std::path::PathBuf;
 
@@ -326,4 +326,59 @@ fn test_non_mirror_does_not_clean_empty_dirs() {
         dest.path().join("empty_dir").exists(),
         "non-mirror sync should not clean empty dirs"
     );
+}
+
+#[test]
+fn test_apply_multi_destination_with_progress_callback() {
+    let temp = tempfile::tempdir().unwrap();
+    let primary = temp.path().join("primary");
+    let secondary = temp.path().join("secondary");
+
+    std::fs::create_dir_all(&primary).unwrap();
+
+    for i in 0..250 {
+        std::fs::write(primary.join(format!("file_{:03}.txt", i)), b"content").unwrap();
+    }
+
+    let call_count = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let last_count = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+
+    let cc = call_count.clone();
+    let lc = last_count.clone();
+    let callback: ProgressCallback = Box::new(move |current: u64, total: u64| {
+        cc.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        lc.store(current, std::sync::atomic::Ordering::SeqCst);
+        assert!(total >= 250, "total should be >= 250, got {}", total);
+    });
+
+    let results = apply_multi_destination(
+        &primary,
+        &[(secondary.clone(), "copy".to_string())],
+        Some(&callback),
+    );
+
+    assert_eq!(results.len(), 1);
+    assert!(results[0].1.is_ok());
+
+    let calls = call_count.load(std::sync::atomic::Ordering::SeqCst);
+    assert!(
+        calls >= 2,
+        "callback should be called at least 2 times (throttled), got {}",
+        calls
+    );
+    assert!(
+        calls < 250,
+        "callback should be throttled (< 250 calls), got {}",
+        calls
+    );
+
+    let last = last_count.load(std::sync::atomic::Ordering::SeqCst);
+    assert!(
+        last >= 200,
+        "last count should be >= 200 (throttled), got {}",
+        last
+    );
+
+    assert!(secondary.exists());
+    assert_eq!(std::fs::read_dir(&secondary).unwrap().count(), 250);
 }

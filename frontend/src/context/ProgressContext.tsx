@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useRef, useCallback } from 'react';
-import type { ReactNode, MutableRefObject } from 'react';
+import type { ReactNode } from 'react';
 import type { TaskEvent } from '../domain';
 
 interface ProgressContextValue {
@@ -9,7 +9,10 @@ interface ProgressContextValue {
   removeEventSource: (itemId: string) => void;
   getEventSource: (itemId: string) => (() => void) | undefined;
   hasEventSource: (itemId: string) => boolean;
-  pollIntervalRef: MutableRefObject<Map<string, ReturnType<typeof setInterval>>>;
+  pollIntervalRef: React.MutableRefObject<Map<string, ReturnType<typeof setInterval>>>;
+  setPollInterval: (itemId: string, interval: ReturnType<typeof setInterval>) => void;
+  removePollInterval: (itemId: string) => void;
+  getPollInterval: (itemId: string) => ReturnType<typeof setInterval> | undefined;
   updateTaskProgress: (itemId: string, event: TaskEvent) => void;
   removeTaskProgress: (itemId: string) => void;
   setActiveTask: (itemId: string, taskId: string) => void;
@@ -65,6 +68,18 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
     return eventSourceRefs.current.has(itemId);
   }, []);
 
+  const setPollInterval = useCallback((itemId: string, interval: ReturnType<typeof setInterval>) => {
+    pollIntervalRef.current.set(itemId, interval);
+  }, []);
+
+  const removePollInterval = useCallback((itemId: string) => {
+    pollIntervalRef.current.delete(itemId);
+  }, []);
+
+  const getPollInterval = useCallback((itemId: string) => {
+    return pollIntervalRef.current.get(itemId);
+  }, []);
+
   const cleanupAllEventSources = useCallback(() => {
     eventSourceRefs.current.forEach(es => es());
     eventSourceRefs.current.clear();
@@ -84,6 +99,9 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
       getEventSource,
       hasEventSource,
       pollIntervalRef,
+      setPollInterval,
+      removePollInterval,
+      getPollInterval,
       updateTaskProgress,
       removeTaskProgress,
       setActiveTask,

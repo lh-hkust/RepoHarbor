@@ -90,6 +90,8 @@ vi.mock('../context/NotificationContext', () => ({
     unregisterActiveTask: vi.fn(),
     acquirePollSlot: vi.fn().mockReturnValue(true),
     releasePollSlot: vi.fn(),
+    onOperationProgress: vi.fn().mockReturnValue(() => () => {}),
+    onOperationCompleted: vi.fn().mockReturnValue(() => () => {}),
   }),
 }));
 
@@ -107,6 +109,9 @@ vi.mock('../context/ProgressContext', () => ({
     getEventSource: vi.fn().mockReturnValue(undefined),
     hasEventSource: vi.fn().mockReturnValue(false),
     pollIntervalRef: { current: new Map() },
+    setPollInterval: vi.fn(),
+    removePollInterval: vi.fn(),
+    getPollInterval: vi.fn().mockReturnValue(undefined),
     cleanupAllEventSources: vi.fn(),
   }),
 }));

@@ -12,7 +12,9 @@ interface UseTaskSubscriptionParams {
   removeEventSource: (itemId: string) => void;
   getEventSource: (itemId: string) => (() => void) | undefined;
   hasEventSource: (itemId: string) => boolean;
-  pollIntervalRef: React.MutableRefObject<Map<string, ReturnType<typeof setInterval>>>;
+  setPollInterval: (itemId: string, interval: ReturnType<typeof setInterval>) => void;
+  removePollInterval: (itemId: string) => void;
+  getPollInterval: (itemId: string) => ReturnType<typeof setInterval> | undefined;
   unregisterActiveTask: (itemId: string) => void;
   registerActiveTask: (itemId: string, taskId: string) => void;
   updateSyncItemState: (itemId: string, currentState: SyncItemState) => void;
@@ -32,7 +34,7 @@ export function useTaskSubscription({
   removeEventSource,
   getEventSource,
   hasEventSource,
-  pollIntervalRef,
+  setPollInterval, removePollInterval, getPollInterval,
   unregisterActiveTask,
   registerActiveTask,
   updateSyncItemState,
@@ -43,7 +45,7 @@ export function useTaskSubscription({
   releasePollSlot,
 }: UseTaskSubscriptionParams) {
   const startRestPolling = useCallback((itemId: string, taskId: string) => {
-    const existing = pollIntervalRef.current.get(itemId);
+    const existing = getPollInterval(itemId);
     if (existing) clearInterval(existing);
 
     if (acquirePollSlot && !acquirePollSlot()) {
@@ -59,7 +61,7 @@ export function useTaskSubscription({
       pollCount++;
       if (pollCount >= MAX_POLLS) {
         clearInterval(interval);
-        pollIntervalRef.current.delete(itemId);
+        removePollInterval(itemId);
         if (releasePollSlot) releasePollSlot();
         removeActiveTask(itemId);
         removeTaskProgress(itemId);
@@ -71,7 +73,7 @@ export function useTaskSubscription({
         const status = await api.getTaskStatus(taskId);
         if (TERMINAL_STATES.includes(status.state)) {
           clearInterval(interval);
-          pollIntervalRef.current.delete(itemId);
+          removePollInterval(itemId);
           if (releasePollSlot) releasePollSlot();
           removeActiveTask(itemId);
           removeTaskProgress(itemId);
@@ -87,7 +89,7 @@ export function useTaskSubscription({
         const msg = e instanceof Error ? e.message : String(e);
         if (msg.includes('404')) {
           clearInterval(interval);
-          pollIntervalRef.current.delete(itemId);
+          removePollInterval(itemId);
           if (releasePollSlot) releasePollSlot();
           removeActiveTask(itemId);
           removeTaskProgress(itemId);
@@ -96,8 +98,8 @@ export function useTaskSubscription({
         }
       }
     }, 3000);
-    pollIntervalRef.current.set(itemId, interval);
-  }, [acquirePollSlot, releasePollSlot, unregisterActiveTask, onToast, t, refreshFn, pollIntervalRef]);
+    setPollInterval(itemId, interval);
+  }, [acquirePollSlot, releasePollSlot, removeActiveTask, removeTaskProgress, unregisterActiveTask, onToast, t, refreshFn, setPollInterval, removePollInterval, getPollInterval]);
 
   const subscribeToTaskEvents = useCallback((
     itemId: string,
@@ -133,7 +135,7 @@ export function useTaskSubscription({
       }
     });
     setEventSource(itemId, es);
-  }, [acquirePollSlot, releasePollSlot, startRestPolling, updateSyncItemState, unregisterActiveTask, onToast, t]);
+  }, [updateTaskProgress, getEventSource, removeEventSource, removeActiveTask, removeTaskProgress, hasEventSource, setEventSource, acquirePollSlot, releasePollSlot, startRestPolling, updateSyncItemState, unregisterActiveTask, onToast, t]);
 
   const subscribeToTaskEventsTwoPhase = useCallback((
     itemId: string,
@@ -159,7 +161,12 @@ export function useTaskSubscription({
               registerActiveTask(itemId, execResult.task_id);
               subscribePhase(execResult.task_id, false);
             }).catch(() => {
+              removeActiveTask(itemId);
+              removeTaskProgress(itemId);
+              unregisterActiveTask(itemId);
+              updateSyncItemState(itemId, 'idle');
               onToast({ message: t('syncFailed'), type: 'error' });
+              if (refreshAll) refreshAll();
             });
           } else {
             onCompleted(event);
@@ -184,7 +191,7 @@ export function useTaskSubscription({
     };
 
     subscribePhase(previewTaskId, true);
-  }, [acquirePollSlot, releasePollSlot, startRestPolling, updateSyncItemState, unregisterActiveTask, onToast, t]);
+  }, [updateTaskProgress, getEventSource, removeEventSource, removeActiveTask, removeTaskProgress, hasEventSource, setEventSource, setActiveTask, registerActiveTask, acquirePollSlot, releasePollSlot, startRestPolling, updateSyncItemState, unregisterActiveTask, onToast, t]);
 
-  return { startRestPolling, subscribeToTaskEvents, subscribeToTaskEventsTwoPhase, pollIntervalRef };
+  return { startRestPolling, subscribeToTaskEvents, subscribeToTaskEventsTwoPhase };
 }

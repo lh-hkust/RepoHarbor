@@ -376,6 +376,29 @@ pub fn detect_exceptions(
     exceptions
 }
 
+fn count_files(path: &Path) -> u64 {
+    let mut count: u64 = 0;
+    if let Ok(entries) = std::fs::read_dir(path) {
+        for entry in entries.flatten() {
+            let entry_path = entry.path();
+            if entry_path.is_dir() {
+                count += count_files(&entry_path);
+            } else {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+/// Apply sync to secondary destinations with optional progress tracking.
+///
+/// This is infrastructure for multi-destination sync (e.g., copying to a backup location
+/// after primary sync completes). It is not yet wired into `execute_sync_phases` in
+/// `task_manager.rs`. The progress callback supports throttled reporting (every 100 files
+/// or 500ms) but currently passes `total=0` because `copy_dir_recursive_with_progress`
+/// only provides a running count, not a total.
+#[allow(dead_code)]
 pub fn apply_multi_destination(
     primary_dest: &Path,
     secondary_dests: &[(std::path::PathBuf, String)],
@@ -386,13 +409,14 @@ pub fn apply_multi_destination(
         let result = match mode.as_str() {
             "copy" => {
                 if let Some(cb) = progress {
+                    let total = count_files(primary_dest);
                     let mut last_count: u64 = 0;
                     let mut last_time = std::time::Instant::now();
                     copy_dir_recursive_with_progress(primary_dest, dest_path, move |count: u64| {
                         if count.saturating_sub(last_count) >= 100
                             || last_time.elapsed() >= std::time::Duration::from_millis(500)
                         {
-                            cb(count, 0);
+                            cb(count, total);
                             last_count = count;
                             last_time = std::time::Instant::now();
                         }
