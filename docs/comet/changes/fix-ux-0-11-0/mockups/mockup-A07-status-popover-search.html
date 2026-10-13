@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>A07 - StatusPopover 搜索过滤</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #fafafa; color: rgba(0,0,0,0.87); padding: 24px; }
+  h1 { font-size: 1.25rem; font-weight: 600; margin-bottom: 8px; }
+  .subtitle { color: #6b6b6b; font-size: 0.8125rem; margin-bottom: 24px; }
+  .row { display: flex; gap: 32px; flex-wrap: wrap; margin-bottom: 32px; }
+  .col { flex: 1; min-width: 360px; }
+  .label { font-size: 0.6875rem; font-weight: 500; text-transform: uppercase; letter-spacing: 0.04em; color: #9b9b9b; margin-bottom: 12px; }
+  .label.before { color: #e5484d; }
+  .label.after { color: #4cb782; }
+
+  /* Popover simulation */
+  .popover { width: 320px; background: #fff; border-radius: 6px; box-shadow: 0 8px 24px rgba(0,0,0,0.12); border: 1px solid #e4e4e7; overflow: hidden; }
+  .popover-header { padding: 12px 16px; border-bottom: 1px solid #e4e4e7; }
+  .popover-header h3 { font-size: 0.8125rem; font-weight: 600; }
+  .popover-search { padding: 8px 12px; border-bottom: 1px solid #f0f0f1; display: flex; align-items: center; gap: 8px; }
+  .popover-search input { border: none; outline: none; font-size: 0.8125rem; font-family: inherit; flex: 1; background: transparent; }
+  .popover-search .material-icons { font-size: 16px; color: #9b9b9b; }
+  .popover-body { padding: 12px 16px; max-height: 300px; overflow-y: auto; }
+  .popover-footer { padding: 8px 12px; border-top: 1px solid #e4e4e7; }
+  .popover-footer span { font-size: 0.8125rem; color: #6b6b6b; }
+
+  .item-row { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; }
+  .item-left { display: flex; gap: 8px; align-items: center; }
+  .chip { font-size: 0.6875rem; font-weight: 500; border-radius: 99px; padding: 2px 8px; border: 1px solid #e4e4e7; white-space: nowrap; }
+  .chip.source { color: #5e6ad2; border-color: rgba(94,106,210,0.3); background: rgba(94,106,210,0.08); }
+  .chip.release { color: #f5a623; border-color: rgba(245,166,35,0.3); background: rgba(245,166,35,0.08); }
+  .item-branch { font-size: 0.8125rem; }
+  .item-right { display: flex; gap: 4px; align-items: center; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .dot.success { background: #4cb782; }
+  .dot.failed { background: #e5484d; }
+  .dot.pending { background: #f5a623; }
+  .dot.never { background: #d4d4d8; }
+  .status-text { font-size: 0.75rem; color: #6b6b6b; }
+  .time-text { font-size: 0.75rem; color: #9b9b9b; }
+
+  .empty-result { padding: 24px 16px; text-align: center; }
+  .empty-result .material-icons { font-size: 32px; color: #d4d4d8; margin-bottom: 8px; }
+  .empty-result p { font-size: 0.8125rem; color: #9b9b9b; }
+
+  .annotation { font-size: 0.6875rem; color: #5e6ad2; background: rgba(94,106,210,0.08); border-radius: 4px; padding: 4px 8px; margin-top: 8px; display: inline-block; }
+  .annotation::before { content: "→ "; }
+
+  /* Before state */
+  .before-popover .popover-search { display: none; }
+  .before-popover .popover-body { padding-top: 12px; }
+
+  /* Highlight */
+  .highlight { background: rgba(245,166,35,0.12); border-radius: 4px; }
+</style>
+</head>
+<body>
+  <h1>A07: StatusPopover 搜索过滤</h1>
+  <p class="subtitle">当仓库有 100+ 同步项时，Popover 顶部添加搜索框进行过滤</p>
+
+  <div class="row">
+    <!-- Before -->
+    <div class="col">
+      <div class="label before">Before (当前) — 无搜索，100+ 项全部渲染</div>
+      <div class="popover before-popover">
+        <div class="popover-header">
+          <h3>同步历史</h3>
+        </div>
+        <div class="popover-body">
+          <div class="item-row">
+            <div class="item-left">
+              <span class="chip source">源码</span>
+              <span class="item-branch">main</span>
+            </div>
+            <div class="item-right">
+              <div class="dot success"></div>
+              <span class="status-text">成功</span>
+              <span class="time-text">10-09 14:32</span>
+            </div>
+          </div>
+          <div class="item-row">
+            <div class="item-left">
+              <span class="chip release">发布</span>
+              <span class="item-branch">v1.2.0</span>
+            </div>
+            <div class="item-right">
+              <div class="dot failed"></div>
+              <span class="status-text">失败</span>
+              <span class="time-text">10-09 12:15</span>
+            </div>
+          </div>
+          <div class="item-row">
+            <div class="item-left">
+              <span class="chip source">源码</span>
+              <span class="item-branch">develop</span>
+            </div>
+            <div class="item-right">
+              <div class="dot pending"></div>
+              <span class="status-text">等待</span>
+              <span class="time-text">10-09 10:00</span>
+            </div>
+          </div>
+          <div class="item-row">
+            <div class="item-left">
+              <span class="chip source">源码</span>
+              <span class="item-branch">feature/auth</span>
+            </div>
+            <div class="item-right">
+              <div class="dot never"></div>
+              <span class="status-text">未同步</span>
+              <span class="time-text">—</span>
+            </div>
+          </div>
+          <div class="item-row">
+            <div class="item-left">
+              <span class="chip release">发布</span>
+              <span class="item-branch">v1.1.0</span>
+            </div>
+            <div class="item-right">
+              <div class="dot success"></div>
+              <span class="status-text">成功</span>
+              <span class="time-text">10-08 16:20</span>
+            </div>
+          </div>
+          <div style="text-align:center; padding:8px; color:#9b9b9b; font-size:0.75rem;">... 还有 95 项</div>
+        </div>
+        <div class="popover-footer">
+          <span>100 项</span>
+        </div>
+      </div>
+      <div class="annotation">问题：100+ 项一次性渲染，无法快速定位特定同步项</div>
+    </div>
+
+    <!-- After: with search, showing filtered results -->
+    <div class="col">
+      <div class="label after">After (提议) — 搜索框过滤，输入"v1"后结果</div>
+      <div class="popover">
+        <div class="popover-header">
+          <h3>同步历史</h3>
+        </div>
+        <div class="popover-search">
+          <span class="material-icons">search</span>
+          <input type="text" placeholder="搜索分支名..." value="v1" readonly>
+        </div>
+        <div class="popover-body">
+          <div class="item-row">
+            <div class="item-left">
+              <span class="chip release">发布</span>
+              <span class="item-branch highlight">v1.2.0</span>
+            </div>
+            <div class="item-right">
+              <div class="dot failed"></div>
+              <span class="status-text">失败</span>
+              <span class="time-text">10-09 12:15</span>
+            </div>
+          </div>
+          <div class="item-row">
+            <div class="item-left">
+              <span class="chip release">发布</span>
+              <span class="item-branch highlight">v1.1.0</span>
+            </div>
+            <div class="item-right">
+              <div class="dot success"></div>
+              <span class="status-text">成功</span>
+              <span class="time-text">10-08 16:20</span>
+            </div>
+          </div>
+          <div class="item-row">
+            <div class="item-left">
+              <span class="chip release">发布</span>
+              <span class="item-branch highlight">v1.0.0</span>
+            </div>
+            <div class="item-right">
+              <div class="dot success"></div>
+              <span class="status-text">成功</span>
+              <span class="time-text">10-07 09:30</span>
+            </div>
+          </div>
+        </div>
+        <div class="popover-footer">
+          <span>3 / 100 项</span>
+        </div>
+      </div>
+      <div class="annotation">搜索框位于 Popover 顶部，实时过滤，底部显示匹配数/总数</div>
+    </div>
+  </div>
+
+  <div class="row">
+    <!-- After: empty search results -->
+    <div class="col">
+      <div class="label after">After (提议) — 搜索无匹配时显示"无匹配项"</div>
+      <div class="popover">
+        <div class="popover-header">
+          <h3>同步历史</h3>
+        </div>
+        <div class="popover-search">
+          <span class="material-icons">search</span>
+          <input type="text" placeholder="搜索分支名..." value="xyz" readonly>
+        </div>
+        <div class="popover-body">
+          <div class="empty-result">
+            <span class="material-icons">search_off</span>
+            <p>无匹配项</p>
+          </div>
+        </div>
+        <div class="popover-footer">
+          <span>0 / 100 项</span>
+        </div>
+      </div>
+      <div class="annotation">空结果使用 Material Icons + 简洁文案，不显示 footer 计数（0项时隐藏）</div>
+    </div>
+
+    <!-- After: full list without search -->
+    <div class="col">
+      <div class="label after">After (提议) — 搜索框为空时显示全部</div>
+      <div class="popover">
+        <div class="popover-header">
+          <h3>同步历史</h3>
+        </div>
+        <div class="popover-search">
+          <span class="material-icons">search</span>
+          <input type="text" placeholder="搜索分支名..." readonly>
+        </div>
+        <div class="popover-body">
+          <div class="item-row">
+            <div class="item-left">
+              <span class="chip source">源码</span>
+              <span class="item-branch">main</span>
+            </div>
+            <div class="item-right">
+              <div class="dot success"></div>
+              <span class="status-text">成功</span>
+              <span class="time-text">10-09 14:32</span>
+            </div>
+          </div>
+          <div class="item-row">
+            <div class="item-left">
+              <span class="chip release">发布</span>
+              <span class="item-branch">v1.2.0</span>
+            </div>
+            <div class="item-right">
+              <div class="dot failed"></div>
+              <span class="status-text">失败</span>
+              <span class="time-text">10-09 12:15</span>
+            </div>
+          </div>
+          <div class="item-row">
+            <div class="item-left">
+              <span class="chip source">源码</span>
+              <span class="item-branch">develop</span>
+            </div>
+            <div class="item-right">
+              <div class="dot pending"></div>
+              <span class="status-text">等待</span>
+              <span class="time-text">10-09 10:00</span>
+            </div>
+          </div>
+          <div class="item-row">
+            <div class="item-left">
+              <span class="chip source">源码</span>
+              <span class="item-branch">feature/auth</span>
+            </div>
+            <div class="item-right">
+              <div class="dot never"></div>
+              <span class="status-text">未同步</span>
+              <span class="time-text">—</span>
+            </div>
+          </div>
+          <div style="text-align:center; padding:8px; color:#9b9b9b; font-size:0.75rem;">... 还有 96 项</div>
+        </div>
+        <div class="popover-footer">
+          <span>100 项</span>
+        </div>
+      </div>
+      <div class="annotation">搜索框始终可见，空输入时显示全部项，不改变原有行为</div>
+    </div>
+  </div>
+
+  <div style="margin-top: 32px; padding: 16px; background: rgba(94,106,210,0.08); border-radius: 6px;">
+    <h3 style="font-size: 0.8125rem; font-weight: 600; margin-bottom: 8px; color: #5e6ad2;">设计决策说明</h3>
+    <ul style="font-size: 0.75rem; color: #6b6b6b; line-height: 1.6; padding-left: 16px;">
+      <li>使用 MUI <code>TextField</code> + <code>InputAdornment</code> 实现搜索框，与 RepoToolbar 风格一致</li>
+      <li>搜索维度：分支名 (branch) + 类型 (item_type)，与 SyncItemListView 搜索逻辑对齐</li>
+      <li>不使用虚拟列表：100-200 项的 DOM 渲染开销可接受，搜索过滤后通常 <20 项</li>
+      <li>Popover 宽度保持 320px，搜索框 padding 8px 12px 与内容区对齐</li>
+      <li>空结果使用 <code>search_off</code> 图标 + "无匹配项"文案，而非 EmptyState 组件（Popover 内空间有限）</li>
+      <li>Footer 计数格式改为 "N / M 项"，直观显示过滤比例</li>
+    </ul>
+  </div>
+</body>
+</html>

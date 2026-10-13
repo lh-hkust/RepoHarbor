@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>A48 - 配置导入预览表格</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+<style>
+  :root {
+    --primary: #5e6ad2;
+    --success: #4cb782;
+    --error: #e5484d;
+    --warning: #f5a623;
+    --info: #5e6ad2;
+    --bg: #ffffff;
+    --paper: #fafafa;
+    --surface1: #fafafa;
+    --surface2: #f4f4f5;
+    --surface3: #e8e8ea;
+    --text-primary: #1a1a1a;
+    --text-secondary: #6b6b6b;
+    --text-disabled: #9b9b9b;
+    --divider: #e4e4e7;
+    --border: #d4d4d8;
+    --radius: 6px;
+    --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    --font-mono: 'Geist Mono', 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: var(--font); background: var(--bg); color: var(--text-primary); padding: 24px; }
+  .page-title { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 8px; }
+  .page-desc { font-size: 0.875rem; color: var(--text-secondary); margin-bottom: 24px; }
+  .section-title { font-size: 1.125rem; font-weight: 600; margin-bottom: 16px; padding-bottom: 8px; border-bottom: 1px solid var(--divider); }
+  .comparison { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-bottom: 32px; }
+  @media (max-width: 1000px) { .comparison { grid-template-columns: 1fr; } }
+  .card { background: var(--paper); border: 1px solid var(--divider); border-radius: var(--radius); padding: 16px; }
+  .card-label { font-size: 0.6875rem; font-weight: 500; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-disabled); margin-bottom: 12px; }
+  
+  /* Dialog mockup */
+  .dialog { background: var(--bg); border: 1px solid var(--divider); border-radius: var(--radius); overflow: hidden; }
+  .dialog-header { padding: 16px 24px; border-bottom: 1px solid var(--divider); }
+  .dialog-title { font-size: 1rem; font-weight: 600; }
+  .dialog-body { padding: 16px 24px; }
+  .dialog-footer { padding: 8px 24px 16px; display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid var(--divider); }
+  
+  /* Before: raw JSON */
+  .json-preview {
+    background: var(--surface2);
+    border-radius: var(--radius);
+    padding: 12px;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    max-height: 400px;
+    overflow: auto;
+    line-height: 1.6;
+    white-space: pre-wrap;
+  }
+  .json-key { color: var(--primary); }
+  .json-value { color: var(--text-primary); }
+  .json-string { color: var(--success); }
+  
+  /* After: table */
+  .import-table { width: 100%; border-collapse: collapse; }
+  .import-table th { 
+    font-size: 0.6875rem; font-weight: 400; 
+    text-transform: uppercase; letter-spacing: 0.04em; 
+    color: var(--text-disabled); 
+    padding: 8px 12px; 
+    text-align: left;
+    border-bottom: 1px solid var(--divider);
+    background: var(--surface1);
+    position: sticky; top: 0;
+  }
+  .import-table td { 
+    font-size: 0.875rem; font-weight: 500; 
+    padding: 8px 12px; 
+    border-bottom: 1px solid var(--divider);
+  }
+  .import-table td.old-value { color: var(--text-secondary); }
+  .import-table td.new-value { color: var(--primary); font-weight: 600; }
+  .import-table td.masked { font-family: var(--font-mono); color: var(--text-disabled); }
+  
+  /* Tab group header */
+  .tab-group-header {
+    background: var(--surface2);
+    padding: 6px 12px;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-secondary);
+    border-bottom: 1px solid var(--divider);
+    border-top: 1px solid var(--divider);
+  }
+  
+  .table-scroll {
+    max-height: 350px;
+    overflow-y: auto;
+    border: 1px solid var(--divider);
+    border-radius: var(--radius);
+  }
+  
+  .change-count {
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+    margin-bottom: 12px;
+  }
+  .change-count strong { color: var(--primary); }
+  
+  .btn { 
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 4px 10px; 
+    border-radius: var(--radius); 
+    font-size: 0.75rem; font-weight: 500;
+    border: 1px solid transparent; 
+    cursor: pointer;
+    text-transform: none;
+  }
+  .btn-contained { background: var(--primary); color: #fff; }
+  .btn-outlined { border-color: var(--border); background: transparent; color: var(--primary); }
+  
+  .annotation { 
+    font-size: 0.6875rem; 
+    color: var(--text-disabled); 
+    margin-top: 8px;
+    font-style: italic;
+  }
+  .annotation::before { content: "→ "; }
+  
+  .sensitive-badge {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 99px;
+    font-size: 0.625rem;
+    font-weight: 500;
+    background: rgba(245, 166, 35, 0.12);
+    color: var(--warning);
+    margin-left: 4px;
+  }
+</style>
+</head>
+<body>
+  <div class="page-title">A48: 配置导入预览 — 表格形式</div>
+  <div class="page-desc">按 Tab 分组，设置名 | 旧值 | 新值，敏感信息脱敏，大量变更可滚动</div>
+  
+  <div class="section-title">对比：原始 JSON vs 表格预览</div>
+  <div class="comparison">
+    <!-- Before: raw JSON -->
+    <div class="card">
+      <div class="card-label">Before — 当前（原始 JSON）</div>
+      <div class="dialog">
+        <div class="dialog-header">
+          <div class="dialog-title">导入预览</div>
+        </div>
+        <div class="dialog-body">
+          <div class="change-count"><strong>12</strong> 项变更</div>
+          <div class="json-preview">{
+  <span class="json-key">"listen_port"</span>: <span class="json-value">8428</span>,
+  <span class="json-key">"db_path"</span>: <span class="json-string">"D:\\new\\path"</span>,
+  <span class="json-key">"llm_api_key"</span>: <span class="json-string">"sk-xxx...abc"</span>,
+  <span class="json-key">"llm_endpoint"</span>: <span class="json-string">"https://api.openai.com/v1"</span>,
+  <span class="json-key">"llm_model"</span>: <span class="json-string">"gpt-4"</span>,
+  <span class="json-key">"cache_ttl_days"</span>: <span class="json-value">14</span>,
+  <span class="json-key">"scheduler_interval_secs"</span>: <span class="json-value">120</span>,
+  <span class="json-key">"max_concurrent_syncs"</span>: <span class="json-value">4</span>,
+  <span class="json-key">"log_level"</span>: <span class="json-string">"debug"</span>,
+  <span class="json-key">"theme"</span>: <span class="json-string">"dark"</span>,
+  <span class="json-key">"language"</span>: <span class="json-string">"zh"</span>,
+  <span class="json-key">"font_size"</span>: <span class="json-string">"large"</span>
+}</div>
+        </div>
+        <div class="dialog-footer">
+          <button class="btn btn-outlined">取消</button>
+          <button class="btn btn-contained">确认导入</button>
+        </div>
+      </div>
+      <div class="annotation">非技术用户难以理解 JSON 格式</div>
+    </div>
+    
+    <!-- After: table -->
+    <div class="card">
+      <div class="card-label">After — 改进后（表格预览）</div>
+      <div class="dialog">
+        <div class="dialog-header">
+          <div class="dialog-title">导入预览</div>
+        </div>
+        <div class="dialog-body">
+          <div class="change-count"><strong>12</strong> 项变更</div>
+          <div class="table-scroll">
+            <table class="import-table">
+              <thead>
+                <tr>
+                  <th>设置名</th>
+                  <th>旧值</th>
+                  <th>新值</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td class="tab-group-header" colspan="3">通用</td></tr>
+                <tr>
+                  <td>主题</td>
+                  <td class="old-value">跟随系统</td>
+                  <td class="new-value">深色</td>
+                </tr>
+                <tr>
+                  <td>语言</td>
+                  <td class="old-value">English</td>
+                  <td class="new-value">中文</td>
+                </tr>
+                <tr>
+                  <td>字体大小</td>
+                  <td class="old-value">标准</td>
+                  <td class="new-value">大</td>
+                </tr>
+                
+                <tr><td class="tab-group-header" colspan="3">同步</td></tr>
+                <tr>
+                  <td>调度间隔（秒）</td>
+                  <td class="old-value">60</td>
+                  <td class="new-value">120</td>
+                </tr>
+                <tr>
+                  <td>缓存保留天数</td>
+                  <td class="old-value">7</td>
+                  <td class="new-value">14</td>
+                </tr>
+                <tr>
+                  <td>最大并发同步数</td>
+                  <td class="old-value">2</td>
+                  <td class="new-value">4</td>
+                </tr>
+                
+                <tr><td class="tab-group-header" colspan="3">高级</td></tr>
+                <tr>
+                  <td>监听端口</td>
+                  <td class="old-value">8427</td>
+                  <td class="new-value">8428</td>
+                </tr>
+                <tr>
+                  <td>数据路径</td>
+                  <td class="old-value">D:\old\path</td>
+                  <td class="new-value">D:\new\path</td>
+                </tr>
+                <tr>
+                  <td>LLM 端点</td>
+                  <td class="old-value">—</td>
+                  <td class="new-value">https://api.openai.com/v1</td>
+                </tr>
+                <tr>
+                  <td>LLM 模型</td>
+                  <td class="old-value">—</td>
+                  <td class="new-value">gpt-4</td>
+                </tr>
+                <tr>
+                  <td>LLM API Key <span class="sensitive-badge">敏感</span></td>
+                  <td class="old-value masked">******</td>
+                  <td class="new-value masked">******</td>
+                </tr>
+                <tr>
+                  <td>日志级别</td>
+                  <td class="old-value">info</td>
+                  <td class="new-value">debug</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="dialog-footer">
+          <button class="btn btn-outlined">取消</button>
+          <button class="btn btn-contained">确认导入</button>
+        </div>
+      </div>
+      <div class="annotation">表格形式 + Tab 分组 + 敏感信息脱敏</div>
+    </div>
+  </div>
+  
+  <div style="margin-top: 24px; padding: 16px; background: var(--surface2); border-radius: var(--radius);">
+    <div style="font-size: 0.8125rem; font-weight: 600; margin-bottom: 8px;">设计要点</div>
+    <ul style="font-size: 0.8125rem; color: var(--text-secondary); line-height: 1.8; padding-left: 20px;">
+      <li>表格列：设置名 | 旧值 | 新值，使用 MUI Table + TableHead + TableBody</li>
+      <li>按 Tab 分组：通用、同步、渡口、高级 — 使用 ListSubheader 风格的分组标题行</li>
+      <li>敏感字段（llm_api_key、webhook_url）显示为 ******，添加"敏感"标签</li>
+      <li>新值使用 primary 色高亮，旧值使用 text.secondary 弱化</li>
+      <li>表格区域 maxHeight + overflowY: auto，支持大量变更项滚动</li>
+      <li>表头 sticky 定位，滚动时始终可见</li>
+      <li>设置名使用 i18n 翻译，不显示原始 key</li>
+    </ul>
+  </div>
+</body>
+</html>

@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>A10 - DockBar 首次拖拽脉冲引导</title>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+<style>
+:root {
+  --primary: #5e6ad2;
+  --primary-light: rgba(94, 106, 210, 0.12);
+  --bg: #ffffff;
+  --paper: #fafafa;
+  --text: rgba(0,0,0,0.87);
+  --text-secondary: rgba(0,0,0,0.6);
+  --text-disabled: rgba(0,0,0,0.38);
+  --border: #e4e4e7;
+  --success: #4cb782;
+  --error: #e5484d;
+  --warning: #f5a623;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  padding: 24px;
+}
+.mockup-container { max-width: 900px; margin: 0 auto; }
+h2 { font-size: 1.25rem; font-weight: 600; margin-bottom: 16px; }
+.annotation {
+  background: #f0f0f1;
+  border-left: 3px solid var(--primary);
+  padding: 8px 12px;
+  border-radius: 4px;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+  margin: 12px 0 24px;
+  line-height: 1.5;
+}
+
+/* Simulated app content area */
+.app-area {
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  height: 400px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.app-content-placeholder {
+  color: var(--text-disabled);
+  font-size: 0.875rem;
+}
+
+/* DockBar */
+.dockbar {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 100px;
+  border-top: 1px solid var(--border);
+  background: rgba(250, 250, 250, 0.95);
+  backdrop-filter: blur(20px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 16px;
+  z-index: 1100;
+}
+
+/* Dock items */
+.dock-item {
+  width: 56px;
+  height: 56px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 1.25rem;
+  color: white;
+  cursor: pointer;
+  flex-shrink: 0;
+  position: relative;
+  transition: transform 0.2s ease;
+}
+
+/* Pulse animation on the drop zone / first item */
+@keyframes pulse-guide {
+  0% {
+    box-shadow: 0 0 0 0 rgba(94, 106, 210, 0.4);
+    transform: scale(1);
+  }
+  50% {
+    box-shadow: 0 0 0 12px rgba(94, 106, 210, 0.1);
+    transform: scale(1.05);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(94, 106, 210, 0);
+    transform: scale(1);
+  }
+}
+
+.pulse-target {
+  animation: pulse-guide 1.5s ease-in-out infinite;
+}
+
+/* Glow ring around dockbar */
+@keyframes glow-ring {
+  0%, 100% { box-shadow: 0 -2px 8px rgba(94, 106, 210, 0.15); }
+  50% { box-shadow: 0 -2px 20px rgba(94, 106, 210, 0.4); }
+}
+
+.dockbar.pulse-active {
+  animation: glow-ring 1.5s ease-in-out infinite;
+}
+
+/* Coachmark arrow */
+.coachmark-arrow {
+  position: absolute;
+  bottom: 110px;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  animation: bounce 1.5s ease-in-out infinite;
+}
+@keyframes bounce {
+  0%, 100% { transform: translateX(-50%) translateY(0); }
+  50% { transform: translateX(-50%) translateY(-8px); }
+}
+.coachmark-arrow .material-icons {
+  font-size: 32px;
+  color: var(--primary);
+}
+.coachmark-text {
+  font-size: 0.8125rem;
+  color: var(--primary);
+  font-weight: 500;
+  margin-top: 4px;
+}
+
+/* Color variants for dock icons */
+.dock-1 { background: linear-gradient(135deg, #5e6ad2, #6b78de); }
+.dock-2 { background: linear-gradient(135deg, #4cb782, #5cc992); }
+.dock-3 { background: linear-gradient(135deg, #e5484d, #f55a5f); }
+.dock-4 { background: linear-gradient(135deg, #f5a623, #ffb845); }
+
+/* Before state */
+.before-state .dockbar { opacity: 0; }
+.before-state .app-area::after {
+  content: 'DockBar 不可见（仅拖拽时显示）';
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--text-disabled);
+  font-size: 0.8125rem;
+}
+
+/* States comparison */
+.state-row { display: flex; gap: 24px; margin-top: 24px; }
+.state-col { flex: 1; }
+.state-label {
+  font-size: 0.75rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+  margin-bottom: 8px;
+}
+</style>
+</head>
+<body>
+<div class="mockup-container">
+  <h2>A10: DockBar 首次拖拽脉冲引导动画</h2>
+
+  <div class="annotation">
+    首次拖拽时显示脉冲引导动画，2秒后消失，localStorage 记录已展示状态。<br>
+    使用 framer-motion 实现脉冲效果，仅在 localStorage 中未记录 "dockBarPulseShown" 时触发。
+  </div>
+
+  <div class="state-row">
+    <!-- Before -->
+    <div class="state-col">
+      <div class="state-label">Before（当前）— DockBar 不可见</div>
+      <div class="app-area before-state">
+        <div class="app-content-placeholder">页面主内容区域</div>
+      </div>
+    </div>
+
+    <!-- After -->
+    <div class="state-col">
+      <div class="state-label">After（提议）— 首次拖拽时脉冲引导</div>
+      <div class="app-area">
+        <div class="app-content-placeholder">拖拽仓库中...</div>
+        <div class="coachmark-arrow">
+          <span class="material-icons">south</span>
+          <div class="coachmark-text">拖到此处切换渡口</div>
+        </div>
+        <div class="dockbar pulse-active">
+          <div class="dock-item dock-1 pulse-target">前</div>
+          <div class="dock-item dock-2 pulse-target">仓</div>
+          <div class="dock-item dock-3 pulse-target">镜</div>
+          <div class="dock-item dock-4 pulse-target">归</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="annotation" style="margin-top: 24px;">
+    <strong>设计要点：</strong><br>
+    1. 脉冲动画使用 framer-motion 的 animate + transition 实现，CSS @keyframes 仅用于此 mockup 演示<br>
+    2. 脉冲目标：整个 DockBar 区域 + 每个渡口方块同时脉冲<br>
+    3. 2秒后自动消失，通过 setTimeout 控制<br>
+    4. localStorage key: "dockBarPulseShown"，与现有 "dockBarPromptShown" 分开管理<br>
+    5. 脉冲不应阻塞拖拽操作 — 动画为视觉引导，不影响交互
+  </div>
+</div>
+</body>
+</html>
