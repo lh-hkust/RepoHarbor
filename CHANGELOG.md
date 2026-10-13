@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [1.0.1] - 2026-10-12
+## [1.0.1] - 2026-10-13
 
 ### Fixed
 
@@ -16,6 +16,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - SettingsView: factory reset input placeholder now uses `t('factoryResetPlaceholder')` instead of hardcoded `RESET`
 - Breadcrumbs: replace index-based list keys with stable `href ?? label` keys
 - AddSyncItemModal: replace index-based list keys with stable pattern/asset-name keys
+
+### Removed
+
+- Dead components never referenced by the app: `AdvancedFilterPanel`, `AnomalyDetailPanel`, `BatchSyncSummary`, `DiskUsageBar`
+
+### Changed
+
+- `.gitignore`: ignore `.monsoon/` (Monsoon flywheel agent-state directory)
 
 ## [1.0.0] - 2026-10-12
 
@@ -649,7 +657,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Repository design document and Git conventions guide
 - OpenSpec change workflow for core sync engine
 
-[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/lh-hkust/RepoHarbor/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/lh-hkust/RepoHarbor/compare/v0.11.1...v1.0.0
 [0.11.1]: https://github.com/lh-hkust/RepoHarbor/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/lh-hkust/RepoHarbor/compare/v0.10.0...v0.11.0

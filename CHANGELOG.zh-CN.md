@@ -7,7 +7,7 @@
 
 ## [Unreleased]
 
-## [1.0.1] - 2026-10-12
+## [1.0.1] - 2026-10-13
 
 ### 修复
 
@@ -16,6 +16,14 @@
 - SettingsView：恢复出厂设置输入框 placeholder 改用 `t('factoryResetPlaceholder')`，移除硬编码 `RESET`
 - Breadcrumbs：列表 key 从索引改为稳定的 `href ?? label`
 - AddSyncItemModal：列表 key 从索引改为稳定的 pattern/资产名
+
+### 移除
+
+- 从未被应用引用的死代码组件：`AdvancedFilterPanel`、`AnomalyDetailPanel`、`BatchSyncSummary`、`DiskUsageBar`
+
+### 变更
+
+- `.gitignore`：忽略 `.monsoon/`（Monsoon 飞轮 agent 状态目录）
 
 ## [1.0.0] - 2026-10-12
 
@@ -570,7 +578,8 @@
 - 仓库设计文档和 Git 约定指南
 - OpenSpec 变更工作流
 
-[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/lh-hkust/RepoHarbor/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/lh-hkust/RepoHarbor/compare/v0.11.1...v1.0.0
 [0.11.1]: https://github.com/lh-hkust/RepoHarbor/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/lh-hkust/RepoHarbor/compare/v0.10.0...v0.11.0
