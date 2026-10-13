@@ -233,7 +233,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   const operationCompletedCallbacks = useRef<Set<(data: OperationCompletedData) => void>>(new Set());
   const syncProgressCallbacks = useRef<Set<(data: SyncProgressEventData) => void>>(new Set());
 
-  const { updateTaskProgress, eventSourceRefs, isItemActive } = useProgress();
+  const { updateTaskProgress, hasEventSource, isItemActive } = useProgress();
 
   useEffect(() => {
     api.listNotifications({ limit: LOAD_LIMIT })
@@ -561,7 +561,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     const unsubscribe = onSyncProgress((data) => {
       if (!data.item_id) return;
       const itemId = data.item_id;
-      if (eventSourceRefs.current.has(itemId)) return;
+      if (hasEventSource(itemId)) return;
       if (isItemActive(itemId)) return;
       updateTaskProgress(itemId, {
         type: data.phase === 'clone' ? 'clone_progress' : 'phase_change',
@@ -574,7 +574,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       } as TaskEvent);
     });
     return unsubscribe;
-  }, [onSyncProgress, updateTaskProgress, eventSourceRefs, isItemActive]);
+  }, [onSyncProgress, updateTaskProgress, hasEventSource, isItemActive]);
 
   const { connectionState } = useSseReconnect(SSE_URL, handleSseMessage, SSE_EVENT_TYPES);
 

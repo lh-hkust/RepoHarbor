@@ -23,7 +23,7 @@ fn test_copy_mode_creates_files_in_destination() {
         (dest2.path().to_path_buf(), "copy".to_string()),
     ];
 
-    let results = apply_multi_destination(primary.path(), &secondary_dests);
+    let results = apply_multi_destination(primary.path(), &secondary_dests, None);
 
     assert_eq!(results.len(), 2);
     for (mode, result) in &results {
@@ -68,7 +68,7 @@ fn test_symlink_mode_creates_symlink_in_destination() {
     let secondary_dests: Vec<(PathBuf, String)> =
         vec![(dest.path().join("link_to_primary"), "symlink".to_string())];
 
-    let results = apply_multi_destination(primary.path(), &secondary_dests);
+    let results = apply_multi_destination(primary.path(), &secondary_dests, None);
 
     assert_eq!(results.len(), 1);
     let (mode, result) = &results[0];
@@ -98,7 +98,7 @@ fn test_copy_mode_overwrites_existing_destination() {
     let secondary_dests: Vec<(PathBuf, String)> =
         vec![(dest.path().to_path_buf(), "copy".to_string())];
 
-    let results = apply_multi_destination(primary.path(), &secondary_dests);
+    let results = apply_multi_destination(primary.path(), &secondary_dests, None);
 
     assert_eq!(results.len(), 1);
     assert!(results[0].1.is_ok());
@@ -116,7 +116,7 @@ fn test_empty_source_directory_copy_mode() {
     let secondary_dests: Vec<(PathBuf, String)> =
         vec![(dest.path().join("empty_copy"), "copy".to_string())];
 
-    let results = apply_multi_destination(primary.path(), &secondary_dests);
+    let results = apply_multi_destination(primary.path(), &secondary_dests, None);
 
     assert_eq!(results.len(), 1);
     assert!(results[0].1.is_ok());
@@ -134,7 +134,7 @@ fn test_unknown_mode_returns_ok_noop() {
     let secondary_dests: Vec<(PathBuf, String)> =
         vec![(dest.path().join("noop_dest"), "invalid_mode".to_string())];
 
-    let results = apply_multi_destination(primary.path(), &secondary_dests);
+    let results = apply_multi_destination(primary.path(), &secondary_dests, None);
 
     assert_eq!(results.len(), 1);
     let (mode, result) = &results[0];
@@ -150,7 +150,7 @@ fn test_empty_secondary_dests() {
     create_source_tree(primary.path());
 
     let secondary_dests: Vec<(PathBuf, String)> = vec![];
-    let results = apply_multi_destination(primary.path(), &secondary_dests);
+    let results = apply_multi_destination(primary.path(), &secondary_dests, None);
     assert!(results.is_empty());
 }
 
@@ -165,7 +165,7 @@ fn test_copy_preserves_file_contents() {
     let secondary_dests: Vec<(PathBuf, String)> =
         vec![(dest.path().to_path_buf(), "copy".to_string())];
 
-    let results = apply_multi_destination(primary.path(), &secondary_dests);
+    let results = apply_multi_destination(primary.path(), &secondary_dests, None);
     assert!(results[0].1.is_ok());
 
     let copied = fs::read_to_string(dest.path().join("data.bin")).unwrap();
@@ -193,7 +193,7 @@ fn test_multiple_destinations_mixed_modes() {
         ]
     };
 
-    let results = apply_multi_destination(primary.path(), &secondary_dests);
+    let results = apply_multi_destination(primary.path(), &secondary_dests, None);
 
     assert_eq!(results.len(), 2);
     assert_eq!(results[0].0, "copy");
@@ -217,11 +217,11 @@ fn test_symlink_overwrites_existing_symlink() {
     let link_path = dest.path().join("link");
     let secondary_dests: Vec<(PathBuf, String)> = vec![(link_path.clone(), "symlink".to_string())];
 
-    let results = apply_multi_destination(primary.path(), &secondary_dests);
+    let results = apply_multi_destination(primary.path(), &secondary_dests, None);
     assert!(results[0].1.is_ok());
     assert!(link_path.join("file1.txt").exists());
 
-    let results2 = apply_multi_destination(primary.path(), &secondary_dests);
+    let results2 = apply_multi_destination(primary.path(), &secondary_dests, None);
     assert!(results2[0].1.is_ok());
     assert!(link_path.join("file1.txt").exists());
 }

@@ -379,11 +379,28 @@ pub fn detect_exceptions(
 pub fn apply_multi_destination(
     primary_dest: &Path,
     secondary_dests: &[(std::path::PathBuf, String)],
+    progress: Option<&ProgressCallback>,
 ) -> Vec<(String, Result<(), SyncError>)> {
     let mut results = Vec::new();
     for (dest_path, mode) in secondary_dests {
         let result = match mode.as_str() {
-            "copy" => copy_dir_recursive(primary_dest, dest_path),
+            "copy" => {
+                if let Some(cb) = progress {
+                    let mut last_count: u64 = 0;
+                    let mut last_time = std::time::Instant::now();
+                    copy_dir_recursive_with_progress(primary_dest, dest_path, move |count: u64| {
+                        if count.saturating_sub(last_count) >= 100
+                            || last_time.elapsed() >= std::time::Duration::from_millis(500)
+                        {
+                            cb(count, 0);
+                            last_count = count;
+                            last_time = std::time::Instant::now();
+                        }
+                    })
+                } else {
+                    copy_dir_recursive(primary_dest, dest_path)
+                }
+            }
             "symlink" => create_symlink(primary_dest, dest_path),
             _ => Ok(()),
         };

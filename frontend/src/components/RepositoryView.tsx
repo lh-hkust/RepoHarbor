@@ -264,69 +264,17 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
           results.forEach((result, idx) => {
             const item = syncableItems[idx];
             updateSyncItemState(item.id, 'syncing');
-            ops.eventSourceRefs.current.get(item.id)?.();
             ops.setActiveTask(item.id, result.task_id);
             registerActiveTask(item.id, result.task_id);
-
-            const es = api.subscribeTaskEvents(result.task_id, (event) => {
-              if (event.type === 'task_started' || event.type === 'phase_change' || event.type === 'clone_progress') {
-                ops.updateTaskProgress(item.id, event);
-              } else if (event.type === 'task_completed') {
-                ops.eventSourceRefs.current.get(item.id)?.();
-                ops.eventSourceRefs.current.delete(item.id);
-                ops.removeActiveTask(item.id);
-                unregisterActiveTask(item.id);
-                ops.removeTaskProgress(item.id);
-
-                if (event.preview_id) {
-                  api.execute(event.preview_id).then(execResult => {
-                    ops.setActiveTask(item.id, execResult.task_id);
-                    registerActiveTask(item.id, execResult.task_id);
-                    const execEs = api.subscribeTaskEvents(execResult.task_id, (execEvent) => {
-                      if (execEvent.type === 'task_started' || execEvent.type === 'phase_change' || execEvent.type === 'clone_progress') {
-                        ops.updateTaskProgress(item.id, execEvent);
-                      } else if (execEvent.type === 'task_completed') {
-                        ops.eventSourceRefs.current.get(item.id)?.();
-                        ops.eventSourceRefs.current.delete(item.id);
-                        ops.removeActiveTask(item.id);
-                        unregisterActiveTask(item.id);
-                        refreshRepositories();
-                        if (selectedRepo) refreshSyncItems(selectedRepo);
-
-                        if (execEvent.error) {
-                          onToast({ message: `${t('syncFailed')}: ${execEvent.error}`, type: 'error' });
-                        } else {
-                          onToast({ message: t('syncCompleted'), type: 'success' });
-                        }
-                      }
-                    }, () => {
-                      if (!ops.eventSourceRefs.current.has(item.id)) return;
-                      ops.eventSourceRefs.current.get(item.id)?.();
-                      ops.eventSourceRefs.current.delete(item.id);
-                      ops.startRestPolling(item.id, execResult.task_id);
-                    });
-                    ops.eventSourceRefs.current.set(item.id, execEs);
-                  }).catch(() => {
-                    onToast({ message: t('syncFailed'), type: 'error' });
-                  });
-                } else {
-                  refreshRepositories();
-                  if (selectedRepo) refreshSyncItems(selectedRepo);
-                  
-                  if (event.error) {
-                    onToast({ message: `${t('syncFailed')}: ${event.error}`, type: 'error' });
-                  } else {
-                    onToast({ message: t('syncCompleted'), type: 'success' });
-                  }
-                }
+            ops.subscribeToTaskEventsTwoPhase(item.id, result.task_id, async (event) => {
+              await refreshRepositories();
+              if (selectedRepo) await refreshSyncItems(selectedRepo);
+              if (event.error) {
+                onToast({ message: `${t('syncFailed')}: ${event.error}`, type: 'error' });
+              } else {
+                onToast({ message: t('syncCompleted'), type: 'success' });
               }
-            }, () => {
-              if (!ops.eventSourceRefs.current.has(item.id)) return;
-              ops.eventSourceRefs.current.get(item.id)?.();
-              ops.eventSourceRefs.current.delete(item.id);
-              ops.startRestPolling(item.id, result.task_id);
             });
-            ops.eventSourceRefs.current.set(item.id, es);
           });
 
           onToast({ message: t('syncing'), type: 'success' });
@@ -354,8 +302,8 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
 
           await Promise.all(tasksToCancel.map(({ itemId, taskId }) =>
             api.cancelTask(taskId).then(() => {
-              ops.eventSourceRefs.current.get(itemId)?.();
-              ops.eventSourceRefs.current.delete(itemId);
+              ops.getEventSource(itemId)?.();
+              ops.removeEventSource(itemId);
               ops.removeActiveTask(itemId);
               unregisterActiveTask(itemId);
               ops.removeTaskProgress(itemId);

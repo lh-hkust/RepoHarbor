@@ -5,7 +5,11 @@ import type { TaskEvent } from '../domain';
 interface ProgressContextValue {
   taskProgress: Map<string, TaskEvent>;
   activeTaskIds: Map<string, string>;
-  eventSourceRefs: MutableRefObject<Map<string, () => void>>;
+  setEventSource: (itemId: string, cleanup: () => void) => void;
+  removeEventSource: (itemId: string) => void;
+  getEventSource: (itemId: string) => (() => void) | undefined;
+  hasEventSource: (itemId: string) => boolean;
+  pollIntervalRef: MutableRefObject<Map<string, ReturnType<typeof setInterval>>>;
   updateTaskProgress: (itemId: string, event: TaskEvent) => void;
   removeTaskProgress: (itemId: string) => void;
   setActiveTask: (itemId: string, taskId: string) => void;
@@ -21,6 +25,7 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
   const [activeTaskIds, setActiveTaskIds] = useState<Map<string, string>>(new Map());
   const eventSourceRefs = useRef<Map<string, () => void>>(new Map());
   const activeTaskIdsRef = useRef<Map<string, string>>(new Map());
+  const pollIntervalRef = useRef<Map<string, ReturnType<typeof setInterval>>>(new Map());
 
   const updateTaskProgress = useCallback((itemId: string, event: TaskEvent) => {
     setTaskProgress(prev => { const m = new Map(prev); m.set(itemId, event); return m; });
@@ -44,9 +49,27 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
     return activeTaskIdsRef.current.has(itemId);
   }, []);
 
+  const setEventSource = useCallback((itemId: string, cleanup: () => void) => {
+    eventSourceRefs.current.set(itemId, cleanup);
+  }, []);
+
+  const removeEventSource = useCallback((itemId: string) => {
+    eventSourceRefs.current.delete(itemId);
+  }, []);
+
+  const getEventSource = useCallback((itemId: string) => {
+    return eventSourceRefs.current.get(itemId);
+  }, []);
+
+  const hasEventSource = useCallback((itemId: string) => {
+    return eventSourceRefs.current.has(itemId);
+  }, []);
+
   const cleanupAllEventSources = useCallback(() => {
     eventSourceRefs.current.forEach(es => es());
     eventSourceRefs.current.clear();
+    pollIntervalRef.current.forEach(interval => clearInterval(interval));
+    pollIntervalRef.current.clear();
     activeTaskIdsRef.current.clear();
     setActiveTaskIds(new Map());
     setTaskProgress(new Map());
@@ -56,7 +79,11 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
     <ProgressContext.Provider value={{
       taskProgress,
       activeTaskIds,
-      eventSourceRefs,
+      setEventSource,
+      removeEventSource,
+      getEventSource,
+      hasEventSource,
+      pollIntervalRef,
       updateTaskProgress,
       removeTaskProgress,
       setActiveTask,
