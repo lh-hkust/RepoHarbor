@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>A33 - 设置页 Tab scrollable</title>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+<style>
+:root {
+  --primary: #5e6ad2;
+  --primary-light: rgba(94, 106, 210, 0.08);
+  --bg: #ffffff;
+  --paper: #fafafa;
+  --surface2: #f4f4f5;
+  --text: rgba(0,0,0,0.87);
+  --text-secondary: rgba(0,0,0,0.6);
+  --text-disabled: rgba(0,0,0,0.38);
+  --border: #e4e4e7;
+  --warning: #f5a623;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  padding: 24px;
+}
+.mockup-container { max-width: 900px; margin: 0 auto; }
+h2 { font-size: 1.25rem; font-weight: 600; margin-bottom: 16px; }
+.annotation {
+  background: var(--surface2);
+  border-left: 3px solid var(--primary);
+  padding: 8px 12px;
+  border-radius: 4px;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+  margin: 12px 0 24px;
+  line-height: 1.5;
+}
+
+.state-row { display: flex; gap: 24px; margin-top: 16px; }
+.state-col { flex: 1; min-width: 0; }
+.state-label {
+  font-size: 0.6875rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+  margin-bottom: 8px;
+}
+
+/* Settings container */
+.settings-card {
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+/* Page header */
+.settings-header {
+  padding: 16px 24px 8px;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+/* Search bar */
+.search-bar {
+  padding: 0 24px 8px;
+}
+.search-input {
+  width: 100%;
+  max-width: 400px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 0.8125rem;
+  background: var(--bg);
+  font-family: inherit;
+}
+.search-input::placeholder { color: var(--text-disabled); }
+
+/* Before: overflowX: auto */
+.tabs-container-before {
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  padding: 0 24px;
+}
+.tabs-row {
+  display: flex;
+  gap: 0;
+  min-width: max-content;
+}
+.tab-before {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 12px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  white-space: nowrap;
+  min-width: max-content;
+}
+.tab-before.active {
+  color: var(--primary);
+  border-bottom-color: var(--primary);
+}
+.tab-before .material-icons { font-size: 20px; }
+.tab-before .dirty-dot { color: var(--warning); font-size: 0.8em; }
+
+/* After: variant="scrollable" + scrollButtons="auto" */
+.tabs-container-after {
+  border-bottom: 1px solid var(--border);
+  padding: 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.scroll-btn {
+  background: transparent;
+  border: none;
+  padding: 8px;
+  cursor: pointer;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.scroll-btn:hover { background: var(--surface2); }
+.scroll-btn .material-icons { font-size: 20px; }
+
+.tabs-scroll-area {
+  flex: 1;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  display: flex;
+}
+.tabs-scroll-area::-webkit-scrollbar { height: 3px; }
+.tabs-scroll-area::-webkit-scrollbar-thumb { background: var(--border); border-radius: 99px; }
+
+.tab-after {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 12px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: color 0.15s ease;
+}
+.tab-after:hover { color: var(--text); }
+.tab-after.active {
+  color: var(--primary);
+  border-bottom-color: var(--primary);
+}
+.tab-after .material-icons { font-size: 20px; }
+.tab-after .dirty-dot { color: var(--warning); font-size: 0.8em; }
+
+/* Tab content */
+.tab-content {
+  padding: 24px;
+  min-height: 200px;
+}
+.tab-content-placeholder {
+  color: var(--text-disabled);
+  font-size: 0.875rem;
+}
+
+/* Narrow width simulation */
+.narrow { width: 400px; max-width: 100%; }
+
+/* Overflow indicator */
+.overflow-indicator {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 24px;
+  background: linear-gradient(to right, transparent, var(--paper));
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-right: 4px;
+}
+.overflow-indicator .material-icons {
+  font-size: 16px;
+  color: var(--text-secondary);
+}
+
+/* Before overflow note */
+.overflow-note {
+  font-size: 0.6875rem;
+  color: var(--warning);
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+</style>
+</head>
+<body>
+<div class="mockup-container">
+  <h2>A33: 设置页 Tab scrollable + scrollButtons="auto"</h2>
+
+  <div class="annotation">
+    设置页 Tab 使用 variant="scrollable" + scrollButtons="auto"，移除外层 Box 的 overflowX。<br>
+    在小屏下自动出现左右滚动按钮，不再需要外层 overflowX: auto。
+  </div>
+
+  <!-- Normal width comparison -->
+  <div class="state-row">
+    <!-- Before -->
+    <div class="state-col">
+      <div class="state-label">Before（当前）— overflowX: auto 外层 Box</div>
+      <div class="settings-card">
+        <div class="settings-header">设置</div>
+        <div class="search-bar">
+          <input class="search-input" placeholder="搜索设置..." />
+        </div>
+        <div class="tabs-container-before">
+          <div class="tabs-row">
+            <div class="tab-before active"><span class="material-icons">tune</span>通用</div>
+            <div class="tab-before"><span class="material-icons">folder</span>渡口<span class="dirty-dot">●</span></div>
+            <div class="tab-before"><span class="material-icons">sync</span>同步<span class="dirty-dot">●</span></div>
+            <div class="tab-before"><span class="material-icons">settings</span>高级</div>
+          </div>
+        </div>
+        <div class="tab-content">
+          <div class="tab-content-placeholder">设置内容区域...</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- After -->
+    <div class="state-col">
+      <div class="state-label">After（提议）— variant="scrollable" + scrollButtons="auto"</div>
+      <div class="settings-card">
+        <div class="settings-header">设置</div>
+        <div class="search-bar">
+          <input class="search-input" placeholder="搜索设置..." />
+        </div>
+        <div class="tabs-container-after">
+          <button class="scroll-btn" style="visibility: hidden;"><span class="material-icons">chevron_left</span></button>
+          <div class="tabs-scroll-area">
+            <div class="tab-after active"><span class="material-icons">tune</span>通用</div>
+            <div class="tab-after"><span class="material-icons">folder</span>渡口<span class="dirty-dot">●</span></div>
+            <div class="tab-after"><span class="material-icons">sync</span>同步<span class="dirty-dot">●</span></div>
+            <div class="tab-after"><span class="material-icons">settings</span>高级</div>
+          </div>
+          <button class="scroll-btn" style="visibility: hidden;"><span class="material-icons">chevron_right</span></button>
+        </div>
+        <div class="tab-content">
+          <div class="tab-content-placeholder">设置内容区域...</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Narrow width (400px) comparison -->
+  <div class="state-row" style="margin-top: 32px;">
+    <!-- Before narrow -->
+    <div class="state-col narrow">
+      <div class="state-label">Before — 400px 宽屏（overflowX: auto 外层）</div>
+      <div class="settings-card">
+        <div class="settings-header" style="font-size: 1rem;">设置</div>
+        <div class="search-bar">
+          <input class="search-input" placeholder="搜索设置..." style="font-size: 0.75rem;" />
+        </div>
+        <div class="tabs-container-before" style="position: relative;">
+          <div class="tabs-row">
+            <div class="tab-before active"><span class="material-icons">tune</span>通用</div>
+            <div class="tab-before"><span class="material-icons">folder</span>渡口<span class="dirty-dot">●</span></div>
+            <div class="tab-before"><span class="material-icons">sync</span>同步<span class="dirty-dot">●</span></div>
+            <div class="tab-before"><span class="material-icons">settings</span>高级</div>
+          </div>
+          <div class="overflow-indicator">
+            <span class="material-icons">chevron_right</span>
+          </div>
+        </div>
+        <div class="overflow-note">
+          <span class="material-icons" style="font-size: 14px;">warning</span>
+          外层 overflowX 导致内容被截断，滚动条样式不统一
+        </div>
+      </div>
+    </div>
+
+    <!-- After narrow -->
+    <div class="state-col narrow">
+      <div class="state-label">After — 400px 宽屏（scrollable + auto 按钮）</div>
+      <div class="settings-card">
+        <div class="settings-header" style="font-size: 1rem;">设置</div>
+        <div class="search-bar">
+          <input class="search-input" placeholder="搜索设置..." style="font-size: 0.75rem;" />
+        </div>
+        <div class="tabs-container-after">
+          <button class="scroll-btn" style="visibility: hidden;"><span class="material-icons">chevron_left</span></button>
+          <div class="tabs-scroll-area">
+            <div class="tab-after active"><span class="material-icons">tune</span>通用</div>
+            <div class="tab-after"><span class="material-icons">folder</span>渡口<span class="dirty-dot">●</span></div>
+            <div class="tab-after"><span class="material-icons">sync</span>同步<span class="dirty-dot">●</span></div>
+            <div class="tab-after"><span class="material-icons">settings</span>高级</div>
+          </div>
+          <button class="scroll-btn"><span class="material-icons">chevron_right</span></button>
+        </div>
+        <div style="font-size: 0.6875rem; color: var(--text-disabled); margin-top: 4px; display: flex; align-items: center; gap: 4px;">
+          <span class="material-icons" style="font-size: 14px; color: var(--success);">check_circle</span>
+          scrollButtons="auto" 自动显示右侧滚动按钮
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Simulated many tabs (future-proofing) -->
+  <div class="state-row" style="margin-top: 32px;">
+    <div class="state-col narrow">
+      <div class="state-label">After — 模拟更多 Tab（400px 宽屏）</div>
+      <div class="settings-card">
+        <div class="settings-header" style="font-size: 1rem;">设置</div>
+        <div class="search-bar">
+          <input class="search-input" placeholder="搜索设置..." style="font-size: 0.75rem;" />
+        </div>
+        <div class="tabs-container-after">
+          <button class="scroll-btn"><span class="material-icons">chevron_left</span></button>
+          <div class="tabs-scroll-area">
+            <div class="tab-after active"><span class="material-icons">tune</span>通用</div>
+            <div class="tab-after"><span class="material-icons">folder</span>渡口</div>
+            <div class="tab-after"><span class="material-icons">sync</span>同步</div>
+            <div class="tab-after"><span class="material-icons">code</span>仓库</div>
+            <div class="tab-after"><span class="material-icons">psychology</span>LLM</div>
+            <div class="tab-after"><span class="material-icons">description</span>日志</div>
+            <div class="tab-after"><span class="material-icons">notifications</span>通知</div>
+            <div class="tab-after"><span class="material-icons">advanced</span>高级</div>
+            <div class="tab-after"><span class="material-icons">info</span>关于</div>
+          </div>
+          <button class="scroll-btn"><span class="material-icons">chevron_right</span></button>
+        </div>
+        <div style="font-size: 0.6875rem; color: var(--text-disabled); margin-top: 4px; display: flex; align-items: center; gap: 4px;">
+          <span class="material-icons" style="font-size: 14px; color: var(--success);">check_circle</span>
+          左右滚动按钮自动出现，Tab 不溢出
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="annotation" style="margin-top: 24px;">
+    <strong>设计要点：</strong><br>
+    1. MUI Tabs: variant="scrollable" + scrollButtons="auto" + allowScrollButtonsMobile<br>
+    2. 移除外层 Box 的 sx={{ overflowX: 'auto' }}，仅保留 borderBottom + borderColor<br>
+    3. scrollButtons="auto" 在 Tab 宽度超出容器时自动显示左右滚动按钮<br>
+    4. 当前仅 4 个 Tab，但未来可能增加（LLM、日志、通知等），scrollable 可前向兼容<br>
+    5. Tab 的 icon + iconPosition="start" 保持不变<br>
+    6. dirty dot（未保存标记）不受影响
+  </div>
+</div>
+</body>
+</html>
