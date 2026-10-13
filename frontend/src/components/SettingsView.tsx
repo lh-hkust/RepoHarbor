@@ -2248,7 +2248,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 fullWidth
                 value={factoryResetInput}
                 onChange={e => setFactoryResetInput(e.target.value)}
-                placeholder="RESET"
+                placeholder={t('factoryResetPlaceholder')}
                 sx={{ mb: 2 }}
               />
               <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end' }}>

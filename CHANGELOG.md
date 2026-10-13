@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-10-12
+
+### Fixed
+
+- DockCenterView: wrap `handleAction`, `getExceptionMessage`, and `startRestPolling` in `useCallback` with complete dependency arrays — eliminates 6 ESLint exhaustive-deps warnings and redundant re-renders
+- FolderPickerModal: wrap `loadDir`/`loadDrives` in `useCallback` and document mount-once effect intent — fixes ESLint exhaustive-deps warnings without behavior change
+- SettingsView: factory reset input placeholder now uses `t('factoryResetPlaceholder')` instead of hardcoded `RESET`
+- Breadcrumbs: replace index-based list keys with stable `href ?? label` keys
+- AddSyncItemModal: replace index-based list keys with stable pattern/asset-name keys
+
 ## [1.0.0] - 2026-10-12
 
 ### Added

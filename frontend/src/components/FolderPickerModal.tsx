@@ -131,7 +131,7 @@ const [selecting, setSelecting] = useState(false);
     }
   };
 
-  const loadDir = async (p: string) => {
+  const loadDir = useCallback(async (p: string) => {
     const normalized = normalizePath(p);
     try {
       const e = await api.systemBrowse(normalized);
@@ -147,9 +147,11 @@ const [selecting, setSelecting] = useState(false);
       setDriveNotExist(!driveOk);
       setEntries([]);
     }
-  };
+    // canonicalizePath/checkDriveExists are module-level stable imports; safe to omit from deps.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  const loadDrives = async () => {
+  const loadDrives = useCallback(async () => {
     setDrivesLoading(true);
     setDrivesError(false);
     try {
@@ -160,12 +162,15 @@ const [selecting, setSelecting] = useState(false);
       setDrivesError(true);
     }
     setDrivesLoading(false);
-  };
+  }, []);
 
   useEffect(() => {
     loadDrives();
     loadDir(path);
-  }, []);
+    // Intentional: load once on mount using the initial path.
+    // Adding `path` would loop (loadDir -> setPath -> path change -> reload).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadDrives, loadDir]);
 
   const getPathSegments = (p: string): { label: string; path: string }[] => {
     const isWin = /^[A-Za-z]:[\\/]/.test(p);

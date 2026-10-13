@@ -7,6 +7,16 @@
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-10-12
+
+### 修复
+
+- DockCenterView：`handleAction`、`getExceptionMessage`、`startRestPolling` 包裹 `useCallback` 并补全依赖数组——消除 6 个 ESLint exhaustive-deps 警告与冗余重渲染
+- FolderPickerModal：`loadDir`/`loadDrives` 包裹 `useCallback` 并注明挂载一次意图——消除 ESLint 警告且不改变行为
+- SettingsView：恢复出厂设置输入框 placeholder 改用 `t('factoryResetPlaceholder')`，移除硬编码 `RESET`
+- Breadcrumbs：列表 key 从索引改为稳定的 `href ?? label`
+- AddSyncItemModal：列表 key 从索引改为稳定的 pattern/资产名
+
 ## [1.0.0] - 2026-10-12
 
 ### 新增

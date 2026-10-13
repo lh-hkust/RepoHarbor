@@ -43,6 +43,7 @@ Thumbs.db
 .superpowers/
 .openspec/
 .agents/
+.monsoon/
 
 # Test data and logs
 .test-data/

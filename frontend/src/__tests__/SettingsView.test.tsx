@@ -749,7 +749,7 @@ describe('Factory reset UI flow', () => {
     await user.click(screen.getByRole('button', { name: 'factoryReset' }));
     await waitFor(() => expect(screen.getByText('factoryResetTitle')).toBeInTheDocument());
     await user.click(screen.getByRole('button', { name: 'confirm' }));
-    const input = screen.getByPlaceholderText('RESET');
+    const input = screen.getByPlaceholderText('factoryResetPlaceholder');
     await user.type(input, 'RESET');
     const buttons = screen.getAllByRole('button', { name: 'factoryReset' });
     const confirmButton = buttons[buttons.length - 1];

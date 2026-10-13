@@ -687,9 +687,9 @@ export function AddSyncItemModal({
                 />
                 {sourceExcludePatterns.length > 0 && (
                   <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mt: 1 }}>
-                    {sourceExcludePatterns.map((pattern, i) => (
+                    {sourceExcludePatterns.map((pattern) => (
                       <Chip
-                        key={i}
+                        key={pattern}
                         label={pattern}
                         size="small"
                         onDelete={() => handleSourceExcludeDelete(pattern)}
@@ -742,8 +742,8 @@ export function AddSyncItemModal({
                             </TableRow>
                           </TableHead>
                           <TableBody>
-                            {classifyResult.assets.map((asset, i) => (
-                              <TableRow key={i}>
+                            {classifyResult.assets.map((asset) => (
+                              <TableRow key={asset.name}>
                                 <TableCell sx={{ wordBreak: 'break-all' }}>{asset.name}</TableCell>
                                 <TableCell align="center">{asset.os ?? t('autoDetectUnidentified')}</TableCell>
                                 <TableCell align="center">{asset.arch ?? t('autoDetectUnidentified')}</TableCell>
@@ -1173,8 +1173,8 @@ export function AddSyncItemModal({
               <FormField label={t('configPreviewDangerousFields')}>
                 <Box sx={{ p: 1, bgcolor: 'custom.surface2', borderRadius: 1 }}>
                   <Box component="ul" sx={{ m: 0, pl: 2 }}>
-                    {previewResult.dangerous_fields_changed.map((f, i) => (
-                      <Box component="li" key={i} sx={{ mb: 0.5 }}>
+                    {previewResult.dangerous_fields_changed.map((f) => (
+                      <Box component="li" key={f} sx={{ mb: 0.5 }}>
                         <Typography variant="body2">{f}</Typography>
                       </Box>
                     ))}

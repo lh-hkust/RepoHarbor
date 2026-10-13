@@ -163,7 +163,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
     return formatRelativeTime(date.toISOString(), t) || date.toLocaleTimeString();
   };
 
-  const startRestPolling = (itemId: string, taskId: string) => {
+  const startRestPolling = useCallback((itemId: string, taskId: string) => {
     const existing = pollIntervalRef.current.get(itemId);
     if (existing) clearInterval(existing);
 
@@ -219,7 +219,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
       }
     }, 3000);
     pollIntervalRef.current.set(itemId, interval);
-  };
+  }, [acquirePollSlot, onToast, t, releasePollSlot, unregisterActiveTask, refreshRepositories, refreshDockSyncItems]);
 
   useEffect(() => {
     if (!showMoveMenu) return;
@@ -291,7 +291,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
     }
   };
 
-  const handleAction = async (action: 'sync' | 'stop' | 'pause' | 'resume' | 'delete', repo: RepositoryListItem) => {
+  const handleAction = useCallback(async (action: 'sync' | 'stop' | 'pause' | 'resume' | 'delete', repo: RepositoryListItem) => {
     switch (action) {
       case 'sync': {
         try {
@@ -464,10 +464,10 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
         setBatchDeleteRepos([repo]);
         break;
     }
-  };
+  }, [dockId, onToast, t, updateSyncItemState, registerActiveTask, unregisterActiveTask, startRestPolling, refreshRepositories, refreshDockSyncItems, activeTaskIds, releasePollSlot]);
 
   // Fix 11: exception type to friendly message mapping
-  const getExceptionMessage = (exception: SyncException): string => {
+  const getExceptionMessage = useCallback((exception: SyncException): string => {
     const kind = exception.kind;
     let typeLabel: string;
     switch (kind) {
@@ -485,7 +485,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
     }
     const desc = (typeof exception.description === 'string' ? exception.description : '') || (typeof exception.message === 'string' ? exception.message : '') || '';
     return desc ? `${typeLabel}: ${desc}` : typeLabel;
-  };
+  }, [t]);
 
   const handleSync = useCallback(async (item: SyncItem) => {
     const refreshAll = async () => {
