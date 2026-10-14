@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- DockCenterView: include the whole `ops` object in 4 useCallback dependency arrays instead of individual members — eliminates 4 ESLint exhaustive-deps warnings without re-render behavior change
+- repoharbor.iss and README (EN/ZH) version aligned to 1.1.0 (were left at 1.0.1)
+
 ## [1.1.0] - 2026-10-14
 
 ### Added

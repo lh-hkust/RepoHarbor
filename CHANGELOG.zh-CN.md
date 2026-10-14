@@ -7,6 +7,11 @@
 
 ## [Unreleased]
 
+### 修复
+
+- DockCenterView：4 处 useCallback 依赖数组改为包含整个 `ops` 对象（替代拆分成员）——消除 4 个 ESLint exhaustive-deps 警告且不改变重渲染行为
+- repoharbor.iss 与 README（中/英）版本号对齐到 1.1.0（原遗留为 1.0.1）
+
 ## [1.1.0] - 2026-10-14
 
 ### 新增
