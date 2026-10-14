@@ -7,6 +7,32 @@
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-10-14
+
+### 新增
+
+- 实时同步进度感知：基于 SSE 的 `TaskStarted`、`PhaseChange`、`CloneProgress`、`TaskCompleted` 事件从后端流式推送到前端
+- `ProgressContext` 提供集中式进度状态管理，封装 `EventSource` 引用和轮询间隔生命周期
+- `SyncProgressBar` 组件，带动画步进器，显示每项同步阶段（排队 → 克隆 → 处理 → 完成）
+- 两阶段同步流程（`subscribeToTaskEventsTwoPhase`）：预览阶段发出 `CloneProgress`，执行阶段复用同一订阅，失败时自动清理状态
+- `apply_multi_destination` 中的 `ProgressCallback` 签名，带节流调用（每 100 个文件或 500ms）和通过 `count_files` 预计算的总数
+- 异步 API 转换：dock 迁移和文件操作返回 `202 Accepted` 并附带 `task_id`，配合 SSE 事件流
+- 存储快照和恢复出厂设置操作现在通过同一 SSE 机制报告进度
+- `useSyncItemOperations` hook 整合 SSE 订阅、REST 轮询回退和轮询槽守卫为单一可复用接口
+
+### 修复
+
+- RepositoryView：停止处理器现在清理轮询间隔并释放轮询槽——防止重复停止操作时的资源泄漏
+- useTaskSubscription：`subscribeToTaskEventsTwoPhase` 的 `.catch()` 现在在执行失败时执行完整状态清理——防止项目卡在"同步中"状态
+- ProgressContext：`pollIntervalRef` 完全封装为 `setPollInterval`/`removePollInterval`/`getPollInterval` 方法——与 `eventSourceRefs` 模式一致
+- useSyncItemOperations/useTaskSubscription：所有 `useCallback` 依赖数组补全——消除 8 个 ESLint exhaustive-deps 警告
+- sync.rs：`apply_multi_destination` 进度回调现在传递预计算的文件总数而非 0
+- sync.rs：`count_files` 使用不跟随符号链接的 `file_type()` 以匹配 `copy_dir_recursive_with_progress` 行为
+- sync.rs：`count_files` 通过 `tracing::warn!` 记录错误而非静默忽略
+- useTaskSubscription：错误路径中的 fire-and-forget `refreshAll()` 调用现在有 `.catch()` 日志——防止未处理的 Promise 拒绝
+- useSyncItemOperations：`setSyncPhase`/`clearSyncPhase` 辅助函数消除 12 处冗余的 `new Map(prev)` 内联克隆
+- RepositoryView 测试：添加缺失的 `onOperationProgress`/`onOperationCompleted` mock，防止未来同步测试中的 TypeError
+
 ## [1.0.1] - 2026-10-13
 
 ### 修复
@@ -586,6 +612,8 @@
 - OpenSpec 变更工作流
 
 [Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/lh-hkust/RepoHarbor/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/lh-hkust/RepoHarbor/compare/v0.11.1...v1.0.0
 [0.11.1]: https://github.com/lh-hkust/RepoHarbor/compare/v0.11.0...v0.11.1

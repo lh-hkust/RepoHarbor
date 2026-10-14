@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-10-14
+
+### Added
+
+- Real-time sync progress perception: SSE-based `TaskStarted`, `PhaseChange`, `CloneProgress`, and `TaskCompleted` events stream from backend to frontend via `EventSource`
+- `ProgressContext` providing centralized progress state management with encapsulated `EventSource` refs and poll interval lifecycle
+- `SyncProgressBar` component with animated stepper showing per-item sync phases (queued → cloning → processing → completed)
+- Two-phase sync flow (`subscribeToTaskEventsTwoPhase`): preview phase emits `CloneProgress`, execute phase reuses the same subscription with automatic state cleanup on failure
+- `ProgressCallback` signature in `apply_multi_destination` with throttled invocation (every 100 files or 500ms) and pre-counted total via `count_files`
+- Async API conversion: dock migration and file operations return `202 Accepted` with `task_id`, paired with SSE event stream
+- Storage snapshot and factory reset operations now report progress through the same SSE mechanism
+- `useSyncItemOperations` hook consolidating SSE subscription, REST polling fallback, and poll slot guard into a single reusable interface
+
+### Fixed
+
+- RepositoryView: stop handler now cleans up poll intervals and releases poll slots — prevents resource leak under repeated stop operations
+- useTaskSubscription: `subscribeToTaskEventsTwoPhase` `.catch()` now performs full state cleanup on execute failure — prevents items stuck in 'syncing' state
+- ProgressContext: `pollIntervalRef` fully encapsulated behind `setPollInterval`/`removePollInterval`/`getPollInterval` methods — consistent with `eventSourceRefs` pattern
+- useSyncItemOperations/useTaskSubscription: all `useCallback` dependency arrays made exhaustive — eliminates 8 ESLint exhaustive-deps warnings
+- sync.rs: `apply_multi_destination` progress callback now passes pre-counted total file count instead of 0
+- sync.rs: `count_files` uses non-symlink-following `file_type()` to match `copy_dir_recursive_with_progress` behavior
+- sync.rs: `count_files` logs errors via `tracing::warn!` instead of silently ignoring
+- useTaskSubscription: fire-and-forget `refreshAll()` calls in error paths now have `.catch()` logging — prevents unhandled promise rejections
+- useSyncItemOperations: `setSyncPhase`/`clearSyncPhase` helpers eliminate 12 redundant `new Map(prev)` inline clones
+- RepositoryView test: added missing `onOperationProgress`/`onOperationCompleted` mocks to prevent TypeError in future sync tests
+
 ## [1.0.1] - 2026-10-13
 
 ### Fixed
@@ -664,7 +690,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Repository design document and Git conventions guide
 - OpenSpec change workflow for core sync engine
 
-[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/lh-hkust/RepoHarbor/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/lh-hkust/RepoHarbor/compare/v0.11.1...v1.0.0
 [0.11.1]: https://github.com/lh-hkust/RepoHarbor/compare/v0.11.0...v0.11.1
