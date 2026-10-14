@@ -16,6 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - SettingsView: factory reset input placeholder now uses `t('factoryResetPlaceholder')` instead of hardcoded `RESET`
 - Breadcrumbs: replace index-based list keys with stable `href ?? label` keys
 - AddSyncItemModal: replace index-based list keys with stable pattern/asset-name keys
+- RepositoryView: stop handler now cleans up poll intervals and releases poll slots — prevents resource leak under repeated stop operations
+- useTaskSubscription: `subscribeToTaskEventsTwoPhase` `.catch()` now performs full state cleanup on execute failure — prevents items stuck in 'syncing' state
+- ProgressContext: `pollIntervalRef` fully encapsulated behind `setPollInterval`/`removePollInterval`/`getPollInterval` methods — consistent with `eventSourceRefs` pattern
+- useSyncItemOperations/useTaskSubscription: all `useCallback` dependency arrays made exhaustive — eliminates 8 ESLint exhaustive-deps warnings
+- sync.rs: `apply_multi_destination` progress callback now passes pre-counted total file count instead of 0
+- sync.rs: `count_files` uses non-symlink-following `file_type()` to match `copy_dir_recursive_with_progress` behavior
+- RepositoryView test: added missing `onOperationProgress`/`onOperationCompleted` mocks to prevent TypeError in future sync tests
 
 ### Removed
 

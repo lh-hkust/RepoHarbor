@@ -16,6 +16,13 @@
 - SettingsView：恢复出厂设置输入框 placeholder 改用 `t('factoryResetPlaceholder')`，移除硬编码 `RESET`
 - Breadcrumbs：列表 key 从索引改为稳定的 `href ?? label`
 - AddSyncItemModal：列表 key 从索引改为稳定的 pattern/资产名
+- RepositoryView：停止处理器现在清理轮询间隔并释放轮询槽——防止重复停止操作时的资源泄漏
+- useTaskSubscription：`subscribeToTaskEventsTwoPhase` 的 `.catch()` 现在在执行失败时执行完整状态清理——防止项目卡在"同步中"状态
+- ProgressContext：`pollIntervalRef` 完全封装为 `setPollInterval`/`removePollInterval`/`getPollInterval` 方法——与 `eventSourceRefs` 模式一致
+- useSyncItemOperations/useTaskSubscription：所有 `useCallback` 依赖数组补全——消除 8 个 ESLint exhaustive-deps 警告
+- sync.rs：`apply_multi_destination` 进度回调现在传递预计算的文件总数而非 0
+- sync.rs：`count_files` 使用不跟随符号链接的 `file_type()` 以匹配 `copy_dir_recursive_with_progress` 行为
+- RepositoryView 测试：添加缺失的 `onOperationProgress`/`onOperationCompleted` mock，防止未来同步测试中的 TypeError
 
 ### 移除
 

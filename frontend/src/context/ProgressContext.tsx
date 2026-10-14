@@ -9,7 +9,6 @@ interface ProgressContextValue {
   removeEventSource: (itemId: string) => void;
   getEventSource: (itemId: string) => (() => void) | undefined;
   hasEventSource: (itemId: string) => boolean;
-  pollIntervalRef: React.MutableRefObject<Map<string, ReturnType<typeof setInterval>>>;
   setPollInterval: (itemId: string, interval: ReturnType<typeof setInterval>) => void;
   removePollInterval: (itemId: string) => void;
   getPollInterval: (itemId: string) => ReturnType<typeof setInterval> | undefined;
@@ -98,7 +97,6 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
       removeEventSource,
       getEventSource,
       hasEventSource,
-      pollIntervalRef,
       setPollInterval,
       removePollInterval,
       getPollInterval,

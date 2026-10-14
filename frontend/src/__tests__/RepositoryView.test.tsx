@@ -108,7 +108,6 @@ vi.mock('../context/ProgressContext', () => ({
     removeEventSource: vi.fn(),
     getEventSource: vi.fn().mockReturnValue(undefined),
     hasEventSource: vi.fn().mockReturnValue(false),
-    pollIntervalRef: { current: new Map() },
     setPollInterval: vi.fn(),
     removePollInterval: vi.fn(),
     getPollInterval: vi.fn().mockReturnValue(undefined),

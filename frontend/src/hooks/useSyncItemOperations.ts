@@ -39,7 +39,6 @@ export function useSyncItemOperations({
     removeEventSource,
     getEventSource,
     hasEventSource,
-    pollIntervalRef,
     setPollInterval,
     removePollInterval,
     getPollInterval,
@@ -73,6 +72,15 @@ export function useSyncItemOperations({
   });
 
   const [syncPhases, setSyncPhases] = useState<Map<string, 'preview' | 'execute'>>(new Map());
+
+  const setSyncPhase = useCallback((itemId: string, phase: 'preview' | 'execute') => {
+    setSyncPhases(prev => { const m = new Map(prev); m.set(itemId, phase); return m; });
+  }, []);
+
+  const clearSyncPhase = useCallback((itemId: string) => {
+    setSyncPhases(prev => { const m = new Map(prev); m.delete(itemId); return m; });
+  }, []);
+
   const [showMoveMenu, setShowMoveMenu] = useState<string | null>(null);
   const [targetDockId, setTargetDockId] = useState('');
   const [moveMode, setMoveMode] = useState<'item-only' | 'with-files'>('item-only');
@@ -129,14 +137,14 @@ export function useSyncItemOperations({
     try {
       if (item.item_type === 'release') {
         onToast({ message: t('previewStarted'), type: 'info' });
-        setSyncPhases(prev => { const m = new Map(prev); m.set(item.id, 'preview'); return m; });
+        setSyncPhase(item.id, 'preview');
         const result = await api.previewReleaseSync(item.id);
         updateSyncItemState(item.id, 'syncing');
         setActiveTask(item.id, result.task_id);
         registerActiveTask(item.id, result.task_id);
         subscribeToTask(result.task_id, async (event) => {
           if (event.error) {
-            setSyncPhases(prev => { const m = new Map(prev); m.delete(item.id); return m; });
+            clearSyncPhase(item.id);
             onToast({ message: `${t('syncFailed')}: ${event.error}`, type: 'error' });
             await refreshAll();
             return;
@@ -147,18 +155,18 @@ export function useSyncItemOperations({
             setReleasePreviewId(event.preview_id);
             setReleasePreviewItemId(item.id);
           } else {
-            setSyncPhases(prev => { const m = new Map(prev); m.delete(item.id); return m; });
+            clearSyncPhase(item.id);
             await refreshAll();
             onToast({ message: t('syncCompleted'), type: 'success' });
           }
         });
       } else {
         onToast({ message: t('previewStarted'), type: 'info' });
-        setSyncPhases(prev => { const m = new Map(prev); m.set(item.id, 'preview'); return m; });
+        setSyncPhase(item.id, 'preview');
         const results = await api.preview([item.id]);
         const taskId = results[0]?.task_id;
         if (!taskId) {
-          setSyncPhases(prev => { const m = new Map(prev); m.delete(item.id); return m; });
+          clearSyncPhase(item.id);
           onToast({ message: t('syncFailed'), type: 'error' });
           return;
         }
@@ -167,7 +175,7 @@ export function useSyncItemOperations({
         registerActiveTask(item.id, taskId);
         subscribeToTask(taskId, async (event) => {
           if (event.error) {
-            setSyncPhases(prev => { const m = new Map(prev); m.delete(item.id); return m; });
+            clearSyncPhase(item.id);
             onToast({ message: `${t('syncFailed')}: ${event.error}`, type: 'error' });
             await refreshAll();
             return;
@@ -176,19 +184,19 @@ export function useSyncItemOperations({
           const exceptions = preview?.exceptions;
           if (exceptions && Array.isArray(exceptions) && exceptions.length > 0) {
             const exceptionDetails = exceptions.map(ex => getExceptionMessage(ex)).join('; ');
-            setSyncPhases(prev => { const m = new Map(prev); m.delete(item.id); return m; });
+            clearSyncPhase(item.id);
             onToast({ message: `${t('syncExceptionsDetected').replace('{count}', String(exceptions.length))} — ${exceptionDetails}`, type: 'error' });
             await refreshAll();
             return;
           }
           if (event.preview_id) {
             try {
-              setSyncPhases(prev => { const m = new Map(prev); m.set(item.id, 'execute'); return m; });
+              setSyncPhase(item.id, 'execute');
               const execResult = await api.execute(event.preview_id);
               setActiveTask(item.id, execResult.task_id);
               registerActiveTask(item.id, execResult.task_id);
               subscribeToTask(execResult.task_id, async (execEvent) => {
-                setSyncPhases(prev => { const m = new Map(prev); m.delete(item.id); return m; });
+                clearSyncPhase(item.id);
                 await refreshAll();
                 if (execEvent.error) {
                   onToast({ message: `${t('syncFailed')}: ${execEvent.error}`, type: 'error' });
@@ -197,12 +205,12 @@ export function useSyncItemOperations({
                 }
               });
             } catch (e) {
-              setSyncPhases(prev => { const m = new Map(prev); m.delete(item.id); return m; });
+              clearSyncPhase(item.id);
               onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
               await refreshAll();
             }
           } else {
-            setSyncPhases(prev => { const m = new Map(prev); m.delete(item.id); return m; });
+            clearSyncPhase(item.id);
             await refreshAll();
             onToast({ message: t('syncCompleted'), type: 'success' });
           }
@@ -210,7 +218,7 @@ export function useSyncItemOperations({
       }
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      setSyncPhases(prev => { const m = new Map(prev); m.delete(item.id); return m; });
+      clearSyncPhase(item.id);
       const isConflict = e instanceof ApiRequestError && e.errorCategory === 'conflict';
       if (isConflict || msg.includes('already running') || msg.includes('sync in progress')) {
         onToast({ message: t('syncInProgress'), type: 'error' });
@@ -219,7 +227,7 @@ export function useSyncItemOperations({
       }
       await refreshAll();
     }
-  }, [refreshFn, updateSyncItemState, onToast, t, getExceptionMessage, registerActiveTask, subscribeToTaskEvents, setActiveTask, setSyncPhases]);
+  }, [refreshFn, updateSyncItemState, onToast, t, getExceptionMessage, registerActiveTask, subscribeToTaskEvents, setActiveTask, setSyncPhase, clearSyncPhase]);
 
   const handleCancel = useCallback(async (itemId: string) => {
     const taskId = activeTaskIds.get(itemId);
@@ -466,12 +474,13 @@ export function useSyncItemOperations({
     getEventSource,
     removeEventSource,
     hasEventSource,
-    pollIntervalRef,
     getPollInterval,
     removePollInterval,
     startRestPolling,
     subscribeToTaskEventsTwoPhase,
     syncPhases,
+    setSyncPhase,
+    clearSyncPhase,
     showMoveMenu,
     targetDockId,
     moveMode,

@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import { api } from '../api';
 import type { TaskEvent, SyncItemState } from '../domain';
 import type { TranslationKey } from '../i18n';
+import { logger } from '../utils/logger';
 
 interface UseTaskSubscriptionParams {
   updateTaskProgress: (itemId: string, event: TaskEvent) => void;
@@ -131,7 +132,7 @@ export function useTaskSubscription({
         unregisterActiveTask(itemId);
         updateSyncItemState(itemId, 'idle');
         onToast({ message: t('syncFailed'), type: 'error' });
-        if (refreshAll) refreshAll();
+        if (refreshAll) void refreshAll().catch(e => logger.error('refreshAll failed:', e));
       }
     });
     setEventSource(itemId, es);
@@ -166,7 +167,7 @@ export function useTaskSubscription({
               unregisterActiveTask(itemId);
               updateSyncItemState(itemId, 'idle');
               onToast({ message: t('syncFailed'), type: 'error' });
-              if (refreshAll) refreshAll();
+              if (refreshAll) void refreshAll().catch(e => logger.error('refreshAll failed:', e));
             });
           } else {
             onCompleted(event);
@@ -184,7 +185,7 @@ export function useTaskSubscription({
           unregisterActiveTask(itemId);
           updateSyncItemState(itemId, 'idle');
           onToast({ message: t('syncFailed'), type: 'error' });
-          if (refreshAll) refreshAll();
+          if (refreshAll) void refreshAll().catch(e => logger.error('refreshAll failed:', e));
         }
       });
       setEventSource(itemId, es);

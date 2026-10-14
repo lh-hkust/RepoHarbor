@@ -378,14 +378,29 @@ pub fn detect_exceptions(
 
 fn count_files(path: &Path) -> u64 {
     let mut count: u64 = 0;
-    if let Ok(entries) = std::fs::read_dir(path) {
-        for entry in entries.flatten() {
-            let entry_path = entry.path();
-            if entry_path.is_dir() {
-                count += count_files(&entry_path);
-            } else {
-                count += 1;
+    match std::fs::read_dir(path) {
+        Ok(entries) => {
+            for entry in entries {
+                match entry {
+                    Ok(e) => match e.file_type() {
+                        Ok(ft) if ft.is_dir() => {
+                            count += count_files(&e.path());
+                        }
+                        Ok(_) => {
+                            count += 1;
+                        }
+                        Err(err) => {
+                            tracing::warn!(error = %err, path = %e.path().display(), "count_files: cannot determine file type");
+                        }
+                    },
+                    Err(e) => {
+                        tracing::warn!(error = %e, "count_files: read_dir entry error");
+                    }
+                }
             }
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, path = %path.display(), "count_files: cannot read directory");
         }
     }
     count
@@ -396,8 +411,7 @@ fn count_files(path: &Path) -> u64 {
 /// This is infrastructure for multi-destination sync (e.g., copying to a backup location
 /// after primary sync completes). It is not yet wired into `execute_sync_phases` in
 /// `task_manager.rs`. The progress callback supports throttled reporting (every 100 files
-/// or 500ms) but currently passes `total=0` because `copy_dir_recursive_with_progress`
-/// only provides a running count, not a total.
+/// or 500ms) with total file count pre-computed via `count_files`.
 #[allow(dead_code)]
 pub fn apply_multi_destination(
     primary_dest: &Path,
