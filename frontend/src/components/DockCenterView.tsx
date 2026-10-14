@@ -306,7 +306,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
         setBatchDeleteRepos([repo]);
         break;
     }
-  }, [dockId, onToast, t, updateSyncItemState, ops.handleSync, ops.handleCancel, ops.activeTaskIds, refreshRepositories]);
+  }, [dockId, onToast, t, updateSyncItemState, ops, refreshRepositories]);
 
   const handleMoveItem = useCallback(async (itemId: string) => {
     setMovingItemId(itemId);
@@ -315,7 +315,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
     } finally {
       setMovingItemId(null);
     }
-  }, [ops.handleMoveItem]);
+  }, [ops]);
 
   const handleSelectSyncItem = useCallback((id: string) => {
     setSelectedSyncItemIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
@@ -369,7 +369,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
     } finally {
       setStoppingAll(false);
     }
-  }, [ops.handleStopAll]);
+  }, [ops]);
 
   const handleBatchSyncRepos = useCallback(async () => {
     const repos = dockRepos.filter(r => selectedRepoIds.includes(r.id));
@@ -528,7 +528,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
       });
     });
     setSelectedSyncItemIds([]);
-  }, [sortedFilteredSyncItems, selectedSyncItemIds, ops.handleSync, t]);
+  }, [sortedFilteredSyncItems, selectedSyncItemIds, ops, t]);
 
   const handleBatchDeleteSyncItems = useCallback(async () => {
     // Fix 6: use BatchProgressDialog

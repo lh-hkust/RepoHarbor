@@ -11,7 +11,7 @@
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey.svg)](#)
 [![Memory](https://img.shields.io/badge/memory-15--25MB%20RSS-orange.svg)](#)
 
-**v1.0.1** · MIT License · Rust (Axum) + React + TypeScript
+**v1.1.0** · MIT License · Rust (Axum) + React + TypeScript
 
 🏗️ Dock-based organization · 🔄 Mirror mode · ⏰ Scheduled sync · 🛡️ Anomaly detection
 💾 15-25MB RSS · 🌐 EN/ZH bilingual · 🧪 596 + 266 tests passing

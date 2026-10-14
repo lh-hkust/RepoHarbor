@@ -11,7 +11,7 @@
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey.svg)](#)
 [![Memory](https://img.shields.io/badge/memory-15--25MB%20RSS-orange.svg)](#)
 
-**v1.0.1** · MIT 许可证 · Rust (Axum) + React + TypeScript
+**v1.1.0** · MIT 许可证 · Rust (Axum) + React + TypeScript
 
 🏗️ Dock 分组管理 · 🔄 镜像模式 · ⏰ 定时同步 · 🛡️ 异常检测
 💾 15-25MB 内存 · 🌐 中英双语 · 🧪 596 + 266 项测试全通过
