@@ -201,24 +201,36 @@ function AppInner() {
 
     const moveFiles = conflictMoveMode === 'overwrite';
 
-    try {
-      await Promise.allSettled(
-        itemsToProcess.map(item => api.moveSyncItem(item.itemId, item.dockId, moveFiles)),
-      );
-      await refresh();
+    // ER-09: allSettled never rejects — count real outcomes instead of
+    // reporting the request count as success.
+    const results = await Promise.allSettled(
+      itemsToProcess.map(item => api.moveSyncItem(item.itemId, item.dockId, moveFiles)),
+    );
+    const succeeded = results.filter(r => r.status === 'fulfilled').length;
+    const failed = results.length - succeeded;
+    await refresh();
+    if (failed > 0) {
+      window.dispatchEvent(new CustomEvent('repoharbor-toast', {
+        detail: {
+          message: t('batchCompletedPartial')
+            .replace('{success}', String(succeeded))
+            .replace('{failed}', String(failed)),
+          type: 'warning',
+        },
+      }));
+    } else {
       window.dispatchEvent(new CustomEvent('repoharbor-toast', {
         detail: {
           message: t('movedItemsToast')
-            .replace('{count}', String(itemsToProcess.length))
+            .replace('{count}', String(succeeded))
             .replace('{dockName}', conflictMoveData.items[0].dockName),
           type: 'success',
         },
       }));
-    } catch (err) {
-      logger.error('dnd: failed to move sync items after conflict:', err);
-      window.dispatchEvent(new CustomEvent('repoharbor-toast', {
-        detail: { message: t('moveFailedToast'), type: 'error' },
-      }));
+    }
+    const firstFailure = results.find(r => r.status === 'rejected');
+    if (firstFailure && firstFailure.status === 'rejected') {
+      logger.error('dnd: failed to move sync items after conflict:', firstFailure.reason);
     }
 
     if (conflictApplyAll || conflictMoveData.items.length <= 1) {

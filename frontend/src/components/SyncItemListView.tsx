@@ -1,5 +1,5 @@
-import { useState, useMemo, useCallback, useRef } from 'react';
-import { Box, Typography, Button, Checkbox, Toolbar, Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions, CircularProgress, TextField, Select, MenuItem, Collapse, Snackbar, Tooltip } from '@mui/material';
+import { useState, useMemo, useCallback } from 'react';
+import { Box, Typography, Button, Checkbox, Toolbar, CircularProgress, TextField, Select, MenuItem, Collapse, Snackbar, Tooltip } from '@mui/material';
 import PauseIcon from '@mui/icons-material/Pause';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import AddOutlined from '@mui/icons-material/AddOutlined';
@@ -9,11 +9,10 @@ import type { SyncItem, TaskEvent, DockListItem } from '../domain';
 import { normalizeItemType } from '../domain';
 import { SyncItemRow } from './SyncItemRow';
 import { BatchProgressDialog } from './BatchProgressDialog';
-import type { BatchFailedItem } from './BatchProgressDialog';
+import { useBatchOperations } from '../hooks/useBatchOperations';
 import { EmptyState } from './shared';
 import { SIZE_RANGES } from '../utils/format';
-import { logger } from '../utils/logger';
-import { createSyncItemLookup, sortSyncItems, syncItemMatchesSearch } from '../utils/syncItemFilter';
+import { createSyncItemLookup, getSyncItemBranchDisplayValue, sortSyncItems, syncItemMatchesSearch } from '../utils/syncItemFilter';
 
 interface SyncItemListViewProps {
   syncItems: SyncItem[];
@@ -21,6 +20,7 @@ interface SyncItemListViewProps {
   taskProgress: Map<string, TaskEvent>;
   onSync: (item: SyncItem) => void;
   onCancel: (itemId: string) => void;
+  onTogglePause: (item: SyncItem) => void;
   onEdit: (item: SyncItem) => void;
   onDelete: (itemId: string) => void;
   onSelect: (id: string) => void;
@@ -45,6 +45,7 @@ export function SyncItemListView({
   taskProgress,
   onSync,
   onCancel,
+  onTogglePause,
   onEdit,
   onDelete,
   onSelect,
@@ -70,15 +71,8 @@ export function SyncItemListView({
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [typeFilter, setTypeFilter] = useState<string>('all');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [batchLoading, setBatchLoading] = useState(false);
-  const [confirmDialog, setConfirmDialog] = useState<{ open: boolean; action: 'pause' | 'resume' | null }>({ open: false, action: null });
   const [showFilters, setShowFilters] = useState(false);
-  const [batchProgress, setBatchProgress] = useState<{ open: boolean; title: string; total: number; completed: number; failed: BatchFailedItem[]; showDetails: boolean }>({ open: false, title: '', total: 0, completed: 0, failed: [], showDetails: false });
-  const [batchSnackbar, setBatchSnackbar] = useState(false);
-  const [batchCancelDialog, setBatchCancelDialog] = useState(false);
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
-  const batchAbortRef = useRef(false);
-  const batchActionRef = useRef<'pause' | 'resume' | null>(null);
 
   const itemLookup = useMemo(
     () => createSyncItemLookup(repositories, docks),
@@ -139,110 +133,45 @@ export function SyncItemListView({
     });
   }, []);
 
-  const handleBatchAction = useCallback(async () => {
-    const action = confirmDialog.action;
-    if (!action) return;
-    setBatchLoading(true);
-    const ids = Array.from(selectedIds);
-    const paused = action === 'pause';
-    const title = paused ? t('syncItemPause') : t('syncItemResume');
-    batchAbortRef.current = false;
-    batchActionRef.current = paused ? 'pause' : 'resume';
-    setBatchSnackbar(true);
-    setBatchProgress({ open: false, title, total: ids.length, completed: 0, failed: [], showDetails: false });
+  // T4.6: shared batch runner replaces the duplicated inline handlers
+  // (same pattern as the management view and dock detail view).
+  const { batchProgress, batchRunning, runBatch, retryBatchFailed, closeBatchProgress } = useBatchOperations({ onToast, t });
 
-    const startTime = Date.now();
-    const upgradeTimer = setTimeout(() => {
-      setBatchSnackbar(false);
-      setBatchProgress(prev => ({ ...prev, open: true }));
-    }, 2000);
-    const detailsTimer = setTimeout(() => {
-      setBatchProgress(prev => ({ ...prev, showDetails: true }));
-    }, 10000);
+  const getSyncItemName = useCallback((item: SyncItem) => {
+    const repoName = itemLookup.getRepoFullName(item.repo_id);
+    const branch = getSyncItemBranchDisplayValue(item);
+    if (repoName && branch) return `${repoName} (${branch})`;
+    return repoName || branch || item.id;
+  }, [itemLookup]);
 
-    let completed = 0;
-    const failed: BatchFailedItem[] = [];
-
-    try {
-      const results = await Promise.allSettled(
-        ids.map(async (id) => {
-          if (batchAbortRef.current) throw new Error(t('batchProgressAborted'));
-          await api.updateSyncItem(id, { paused });
-        })
-      );
-      results.forEach((result, idx) => {
-        if (result.status === 'fulfilled') {
-          completed++;
-        } else {
-          const item = filteredItems.find(i => i.id === ids[idx]);
-          failed.push({
-            id: ids[idx],
-            name: item ? item.branch : ids[idx],
-            reason: result.reason instanceof Error ? result.reason.message : String(result.reason),
-          });
-        }
-      });
-      setBatchProgress(prev => ({ ...prev, completed, failed }));
-      clearTimeout(upgradeTimer);
-      clearTimeout(detailsTimer);
-
-      if (failed.length === 0) {
-        onToast({ message: `${ids.length} ${paused ? t('syncItemBatchPaused') : t('syncItemBatchResumed')}`, type: 'success' });
-        clearSelection();
-        onRefresh?.();
-        setBatchSnackbar(false);
-        setBatchProgress(prev => ({ ...prev, open: false }));
-      } else {
-        setBatchSnackbar(false);
-        setBatchProgress(prev => ({ ...prev, open: true, showDetails: Date.now() - startTime > 2000 }));
-      }
-    } catch (e) {
-      logger.error('sync item list: batch action failed:', e);
-      onToast({ message: t('syncItemBatchFailed'), type: 'error' });
-      clearTimeout(upgradeTimer);
-      clearTimeout(detailsTimer);
-      setBatchSnackbar(false);
-      setBatchProgress(prev => ({ ...prev, open: false }));
-    } finally {
-      setBatchLoading(false);
-      setConfirmDialog({ open: false, action: null });
-    }
-  }, [confirmDialog.action, selectedIds, onToast, onRefresh, clearSelection, t, filteredItems]);
-
-  const handleBatchRetry = useCallback(async () => {
-    const failedIds = batchProgress.failed.map(f => f.id);
-    if (failedIds.length === 0) return;
-    const paused = batchActionRef.current === 'pause';
-    setBatchProgress(prev => ({ ...prev, completed: 0, failed: [] }));
-
-    let retryCompleted = 0;
-    const retryFailed: BatchFailedItem[] = [];
-
-    const results = await Promise.allSettled(
-      failedIds.map(id => api.updateSyncItem(id, { paused }))
-    );
-    results.forEach((result, idx) => {
-      if (result.status === 'fulfilled') {
-        retryCompleted++;
-      } else {
-        const item = filteredItems.find(i => i.id === failedIds[idx]);
-        retryFailed.push({
-          id: failedIds[idx],
-          name: item ? item.branch : failedIds[idx],
-          reason: result.reason instanceof Error ? result.reason.message : String(result.reason),
-        });
-      }
+  // US-14: pause/resume are reversible — no confirmation dialog.
+  const handleBatchPause = useCallback(() => {
+    const entries = filteredItems.filter(item => selectedIds.has(item.id)).map(item => ({
+      id: item.id,
+      name: getSyncItemName(item),
+      run: async () => { await api.updateSyncItem(item.id, { paused: true }); },
+    }));
+    clearSelection();
+    return runBatch(t('syncItemPause'), entries, {
+      showDelayMs: 2000,
+      refresh: onRefresh,
+      successKey: 'syncItemBatchPausedToast',
     });
+  }, [filteredItems, selectedIds, getSyncItemName, clearSelection, runBatch, onRefresh, t]);
 
-    setBatchProgress(prev => ({ ...prev, completed: retryCompleted, failed: retryFailed }));
-
-    if (retryFailed.length === 0) {
-      onToast({ message: `${failedIds.length} ${paused ? t('syncItemBatchPaused') : t('syncItemBatchResumed')}`, type: 'success' });
-      clearSelection();
-      onRefresh?.();
-      setBatchProgress(prev => ({ ...prev, open: false }));
-    }
-  }, [batchProgress.failed, filteredItems, onToast, clearSelection, onRefresh, t]);
+  const handleBatchResume = useCallback(() => {
+    const entries = filteredItems.filter(item => selectedIds.has(item.id)).map(item => ({
+      id: item.id,
+      name: getSyncItemName(item),
+      run: async () => { await api.updateSyncItem(item.id, { paused: false }); },
+    }));
+    clearSelection();
+    return runBatch(t('syncItemResume'), entries, {
+      showDelayMs: 2000,
+      refresh: onRefresh,
+      successKey: 'syncItemBatchResumedToast',
+    });
+  }, [filteredItems, selectedIds, getSyncItemName, clearSelection, runBatch, onRefresh, t]);
 
   const allSelected = filteredItems.length > 0 && selectedIds.size === filteredItems.length;
   const someSelected = selectedIds.size > 0 && selectedIds.size < filteredItems.length;
@@ -355,21 +284,22 @@ export function SyncItemListView({
           <Typography variant="body2" sx={{ mr: 'auto' }}>
             {selectedIds.size} {t('syncItemSelected')}
           </Typography>
+          {/* US-14: reversible batch pause/resume runs without confirmation. */}
           <Button
             size="small"
             variant="outlined"
-            startIcon={batchLoading ? <CircularProgress size={16} /> : <PauseIcon />}
-            onClick={() => setConfirmDialog({ open: true, action: 'pause' })}
-            disabled={batchLoading}
+            startIcon={<PauseIcon />}
+            onClick={handleBatchPause}
+            disabled={batchRunning}
           >
             {t('syncItemPause')}
           </Button>
           <Button
             size="small"
             variant="outlined"
-            startIcon={batchLoading ? <CircularProgress size={16} /> : <PlayArrowIcon />}
-            onClick={() => setConfirmDialog({ open: true, action: 'resume' })}
-            disabled={batchLoading}
+            startIcon={<PlayArrowIcon />}
+            onClick={handleBatchResume}
+            disabled={batchRunning}
           >
             {t('syncItemResume')}
           </Button>
@@ -377,7 +307,7 @@ export function SyncItemListView({
             size="small"
             variant="text"
             onClick={clearSelection}
-            disabled={batchLoading}
+            disabled={batchRunning}
           >
             {t('syncItemClear')}
           </Button>
@@ -406,6 +336,7 @@ export function SyncItemListView({
               onSelect={onSelect}
               onSync={onSync}
               onCancel={onCancel}
+              onTogglePause={onTogglePause}
               onEdit={onEdit}
               onToggleMoveMenu={onToggleMoveMenu}
               onSetTargetDockId={setTargetDockId}
@@ -417,29 +348,9 @@ export function SyncItemListView({
           </Box>
         </Box>
       ))}
-      <Dialog open={confirmDialog.open} onClose={() => !batchLoading && setConfirmDialog({ open: false, action: null })}>
-        <DialogTitle>
-          {t('syncItemBatchConfirmTitle')}
-        </DialogTitle>
-        <DialogContent>
-          <DialogContentText>
-            {confirmDialog.action === 'pause'
-              ? t('batchConfirmPauseCount').replace('{count}', String(selectedIds.size))
-              : t('batchConfirmResumeCount').replace('{count}', String(selectedIds.size))}
-          </DialogContentText>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setConfirmDialog({ open: false, action: null })} disabled={batchLoading}>
-            {t('syncItemCancel')}
-          </Button>
-          <Button onClick={handleBatchAction} variant="contained" disabled={batchLoading} startIcon={batchLoading ? <CircularProgress size={16} /> : null}>
-            {confirmDialog.action === 'pause' ? t('syncItemPause') : t('syncItemResume')}
-          </Button>
-        </DialogActions>
-      </Dialog>
-
+      {/* Quick batches finish on the snackbar; slow ones upgrade to the dialog. */}
       <Snackbar
-        open={batchSnackbar}
+        open={batchRunning && !batchProgress.open}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
         message={
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -455,31 +366,9 @@ export function SyncItemListView({
         total={batchProgress.total}
         completed={batchProgress.completed}
         failed={batchProgress.failed}
-        showItemDetails={batchProgress.showDetails}
-        onRetry={handleBatchRetry}
-        onClose={() => setBatchProgress(prev => ({ ...prev, open: false }))}
-        onCancel={() => setBatchCancelDialog(true)}
+        onRetry={retryBatchFailed}
+        onClose={closeBatchProgress}
       />
-
-      <Dialog open={batchCancelDialog} onClose={() => setBatchCancelDialog(false)} maxWidth="xs" fullWidth>
-        <DialogTitle>{t('batchProgressCancelConfirmTitle')}</DialogTitle>
-        <DialogContent>
-          <DialogContentText>{t('batchProgressCancelConfirmMessage')}</DialogContentText>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setBatchCancelDialog(false)}>{t('syncItemCancel')}</Button>
-          <Button
-            variant="contained"
-            color="error"
-            onClick={() => {
-              batchAbortRef.current = true;
-              setBatchCancelDialog(false);
-            }}
-          >
-            {t('batchProgressCancel')}
-          </Button>
-        </DialogActions>
-      </Dialog>
     </>
   );
 }

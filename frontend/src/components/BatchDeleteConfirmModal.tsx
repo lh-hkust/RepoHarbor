@@ -17,6 +17,8 @@ import {
   TableCell,
   Chip,
   LinearProgress,
+  FormControlLabel,
+  Checkbox,
 } from '@mui/material';
 import { api } from '../api';
 import { useConfig } from '../context/ConfigContext';
@@ -39,17 +41,37 @@ interface ItemProgress {
   error: string | null;
 }
 
+/** Real outcome of the batch deletion, reported to the caller for toasts/refresh. */
+export interface BatchDeleteResult {
+  /** Repos actually deleted (or whose deletion task was submitted). */
+  succeeded: number;
+  /** Repos whose deletion failed. */
+  failed: number;
+  /** Repos skipped because of running tasks (never submitted). */
+  blocked: number;
+  /** Repos not processed because the user cancelled mid-run. */
+  cancelled: number;
+}
+
 interface BatchDeleteConfirmModalProps {
   open: boolean;
   onClose: () => void;
   repos: RepositoryListItem[];
-  onConfirm: () => void;
+  /**
+   * Called once after the internal deletion run settles. The modal performs
+   * the deletions itself (with the user's deleteFiles choice), so the caller
+   * must not re-issue deleteRepository calls — only summarize/refresh.
+   */
+  onConfirm: (result: BatchDeleteResult) => void | Promise<void>;
 }
 
 export function BatchDeleteConfirmModal({ open, onClose, repos, onConfirm }: BatchDeleteConfirmModalProps) {
   const { t } = useConfig();
   const [loading, setLoading] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  // UF-14: local files are only removed when the user opts in, matching the
+  // single-repo delete flow (RepoDeleteModal defaults to false).
+  const [deleteFiles, setDeleteFiles] = useState(false);
   const [entries, setEntries] = useState<RepoPreviewEntry[]>([]);
   const [progress, setProgress] = useState<Map<string, ItemProgress>>(new Map());
   const [cancelled, setCancelled] = useState(false);
@@ -155,53 +177,60 @@ export function BatchDeleteConfirmModal({ open, onClose, repos, onConfirm }: Bat
     });
     setProgress(initialProgress);
 
-    const results = await Promise.allSettled(
+    const outcomes = new Map<string, 'success' | 'failed' | 'cancelled'>();
+    await Promise.allSettled(
       deletableRepos.map(async (entry) => {
-        if (controller.signal.aborted) {
+        const mark = (status: ItemStatus, error: string | null, outcome: 'success' | 'failed' | 'cancelled') => {
           setProgress(prev => {
             const m = new Map(prev);
-            m.set(entry.repo.id, { status: 'cancelled', error: null });
+            m.set(entry.repo.id, { status, error });
             return m;
           });
+          outcomes.set(entry.repo.id, outcome);
+        };
+        if (controller.signal.aborted) {
+          mark('cancelled', null, 'cancelled');
           return;
         }
-        setProgress(prev => {
-          const m = new Map(prev);
-          m.set(entry.repo.id, { status: 'processing', error: null });
-          return m;
-        });
-        await api.deleteRepository(entry.repo.id, true, controller.signal);
-        setProgress(prev => {
-          const m = new Map(prev);
-          m.set(entry.repo.id, { status: 'success', error: null });
-          return m;
-        });
+        mark('processing', null, 'cancelled');
+        try {
+          await api.deleteRepository(entry.repo.id, deleteFiles, controller.signal);
+        } catch (err) {
+          if (controller.signal.aborted) {
+            mark('cancelled', null, 'cancelled');
+          } else {
+            const errorMsg = err instanceof Error ? err.message : String(err);
+            mark('failed', errorMsg, 'failed');
+            logger.error('batch delete: failed for repo:', entry.repo.id, errorMsg);
+          }
+          return;
+        }
+        mark('success', null, 'success');
       }),
     );
 
+    let succeededCount = 0;
     let failedCount = 0;
-    results.forEach((result, idx) => {
-      if (result.status === 'rejected') {
-        failedCount++;
-        const entry = deletableRepos[idx];
-        const errorMsg = result.reason?.message || String(result.reason);
-        setProgress(prev => {
-          const m = new Map(prev);
-          m.set(entry.repo.id, { status: 'failed', error: errorMsg });
-          return m;
-        });
-        logger.error('batch delete: failed for repo:', entry.repo.id, errorMsg);
-      }
+    let cancelledCount = 0;
+    outcomes.forEach(outcome => {
+      if (outcome === 'success') succeededCount++;
+      else if (outcome === 'failed') failedCount++;
+      else cancelledCount++;
     });
 
     doneRef.current = true;
 
-    await onConfirm();
+    await onConfirm({
+      succeeded: succeededCount,
+      failed: failedCount,
+      blocked: entries.length - deletableRepos.length,
+      cancelled: cancelledCount,
+    });
 
-    if (failedCount > 0 && !controller.signal.aborted) {
+    if (failedCount > 0) {
       logger.warn('batch delete: partial failure:', failedCount);
     }
-  }, [entries, onConfirm]);
+  }, [entries, onConfirm, deleteFiles]);
 
   const handleCancel = useCallback(() => {
     abortRef.current?.abort();
@@ -225,6 +254,7 @@ export function BatchDeleteConfirmModal({ open, onClose, repos, onConfirm }: Bat
     setProgress(new Map());
     setConfirming(false);
     setCancelled(false);
+    setDeleteFiles(false);
     onClose();
   }, [loading, confirming, isDone, cancelled, onClose]);
 
@@ -292,6 +322,26 @@ export function BatchDeleteConfirmModal({ open, onClose, repos, onConfirm }: Bat
                 <Alert severity="warning">
                   {t('batchDeleteBlockedWarning')
                     .replace('{count}', String(aggregated.blockedCount))}
+                </Alert>
+              )}
+
+              <FormControlLabel
+                sx={{ alignSelf: 'flex-start' }}
+                control={
+                  <Checkbox
+                    checked={deleteFiles}
+                    onChange={(e) => setDeleteFiles(e.target.checked)}
+                    size="small"
+                    color="error"
+                  />
+                }
+                label={t('alsoDeleteFiles')}
+              />
+              {deleteFiles && (
+                <Alert severity="error">
+                  {t('batchDeleteFilesWarning')
+                    .replace('{count}', String(aggregated.deletableCount))
+                    .replace('{size}', formatSize(aggregated.totalSize))}
                 </Alert>
               )}
 

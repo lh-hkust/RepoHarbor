@@ -96,6 +96,7 @@ function renderListView() {
       taskProgress={new Map()}
       onSync={vi.fn()}
       onCancel={vi.fn()}
+      onTogglePause={vi.fn()}
       onEdit={vi.fn()}
       onDelete={vi.fn()}
       onSelect={vi.fn()}

@@ -5,6 +5,8 @@ import useMediaQuery from '@mui/material/useMediaQuery';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ExpandLessIcon from '@mui/icons-material/ExpandLess';
+import PauseIcon from '@mui/icons-material/Pause';
+import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import type { SyncItem, TaskEvent, DockListItem } from '../domain';
 import { useConfig } from '../context/ConfigContext';
 import { InteractivePath } from './InteractivePath';
@@ -29,6 +31,8 @@ interface SyncItemRowProps {
   onSelect: (id: string) => void;
   onSync: (item: SyncItem) => void;
   onCancel: (itemId: string) => void;
+  /** US-14: one-click pause/resume, aligned with the repository row pattern. */
+  onTogglePause: (item: SyncItem) => void;
   onEdit: (item: SyncItem) => void;
   onToggleMoveMenu: (itemId: string) => void;
   onSetTargetDockId: (id: string) => void;
@@ -53,6 +57,7 @@ function SyncItemRowImpl({
   onSelect,
   onSync,
   onCancel,
+  onTogglePause,
   onEdit,
   onToggleMoveMenu,
   onSetTargetDockId,
@@ -129,6 +134,17 @@ function SyncItemRowImpl({
           <Button size="small" variant="contained" disabled={isBusy} onClick={e => { e.stopPropagation(); onSync(item); }}>
             {isBusy ? t('syncing') : t('syncNow')}
           </Button>
+          {/* US-14: one-click pause/resume, aligned with the repository row. */}
+          <Tooltip title={item.paused ? t('resumeSchedule') : t('pauseSchedule')}>
+            <IconButton
+              size="small"
+              disabled={isBusy}
+              aria-label={item.paused ? t('resumeSchedule') : t('pauseSchedule')}
+              onClick={e => { e.stopPropagation(); onTogglePause(item); }}
+            >
+              {item.paused ? <PlayArrowIcon /> : <PauseIcon />}
+            </IconButton>
+          </Tooltip>
           <Button size="small" variant="outlined" onClick={e => { e.stopPropagation(); onEdit(item); }}>
             {t('edit')}
           </Button>
@@ -146,6 +162,9 @@ function SyncItemRowImpl({
                 open={Boolean(overflowAnchor)}
                 onClose={handleOverflowClose}
               >
+                <MenuItem disabled={isBusy} onClick={() => { handleOverflowClose(); onTogglePause(item); }}>
+                  {item.paused ? t('resumeSchedule') : t('pauseSchedule')}
+                </MenuItem>
                 {isBusy && (
                   <MenuItem onClick={() => { handleOverflowClose(); onCancel(item.id); }}>
                     {t('cancel')}

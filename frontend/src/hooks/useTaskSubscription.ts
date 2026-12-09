@@ -26,6 +26,13 @@ interface UseTaskSubscriptionParams {
   releasePollSlot?: () => void;
 }
 
+/**
+ * Optional sink notified exactly once when REST-polling observes a terminal
+ * outcome for the task (or gives up tracking it). Lets batch callers count
+ * real completions when the SSE subscription died and polling took over.
+ */
+export type TaskTerminalSink = (ok: boolean, detail?: string) => void;
+
 export function useTaskSubscription({
   updateTaskProgress,
   removeTaskProgress,
@@ -45,12 +52,13 @@ export function useTaskSubscription({
   acquirePollSlot,
   releasePollSlot,
 }: UseTaskSubscriptionParams) {
-  const startRestPolling = useCallback((itemId: string, taskId: string) => {
+  const startRestPolling = useCallback((itemId: string, taskId: string, onTerminal?: TaskTerminalSink) => {
     const existing = getPollInterval(itemId);
     if (existing) clearInterval(existing);
 
     if (acquirePollSlot && !acquirePollSlot()) {
       onToast({ message: t('pollSlotExhausted'), type: 'warning' });
+      onTerminal?.(false, t('taskStatusTimeout'));
       return;
     }
 
@@ -68,6 +76,7 @@ export function useTaskSubscription({
         removeTaskProgress(itemId);
         unregisterActiveTask(itemId);
         onToast({ message: t('taskStatusTimeout'), type: 'error' });
+        onTerminal?.(false, t('taskStatusTimeout'));
         return;
       }
       try {
@@ -81,8 +90,10 @@ export function useTaskSubscription({
           unregisterActiveTask(itemId);
           await refreshFn();
           if (status.state === 'success') {
+            onTerminal?.(true);
             onToast({ message: t('syncCompleted'), type: 'success' });
           } else {
+            onTerminal?.(false, status.state);
             onToast({ message: `${t('syncFailed')}: ${status.state}`, type: 'error' });
           }
         }
@@ -96,6 +107,7 @@ export function useTaskSubscription({
           removeTaskProgress(itemId);
           unregisterActiveTask(itemId);
           onToast({ message: t('taskInterrupted'), type: 'error' });
+          onTerminal?.(false, t('taskInterrupted'));
         }
       }
     }, 3000);
@@ -107,6 +119,7 @@ export function useTaskSubscription({
     taskId: string,
     onCompleted: (event: TaskEvent) => void,
     refreshAll?: () => Promise<void>,
+    onTerminal?: TaskTerminalSink,
   ) => {
     getEventSource(itemId)?.();
     const es = api.subscribeTaskEvents(taskId, (event) => {
@@ -125,13 +138,14 @@ export function useTaskSubscription({
       getEventSource(itemId)?.();
       removeEventSource(itemId);
       if (acquirePollSlot && releasePollSlot) {
-        startRestPolling(itemId, taskId);
+        startRestPolling(itemId, taskId, onTerminal);
       } else {
         removeActiveTask(itemId);
         removeTaskProgress(itemId);
         unregisterActiveTask(itemId);
         updateSyncItemState(itemId, 'idle');
         onToast({ message: t('syncFailed'), type: 'error' });
+        onTerminal?.(false, t('syncFailed'));
         if (refreshAll) void refreshAll().catch(e => logger.error('refreshAll failed:', e));
       }
     });
@@ -143,6 +157,7 @@ export function useTaskSubscription({
     previewTaskId: string,
     onCompleted: (event: TaskEvent) => void,
     refreshAll?: () => Promise<void>,
+    onTerminal?: TaskTerminalSink,
   ) => {
     const subscribePhase = (taskId: string, isPreview: boolean) => {
       getEventSource(itemId)?.();
@@ -167,6 +182,7 @@ export function useTaskSubscription({
               unregisterActiveTask(itemId);
               updateSyncItemState(itemId, 'idle');
               onToast({ message: t('syncFailed'), type: 'error' });
+              onTerminal?.(false, t('syncFailed'));
               if (refreshAll) void refreshAll().catch(e => logger.error('refreshAll failed:', e));
             });
           } else {
@@ -178,13 +194,14 @@ export function useTaskSubscription({
         getEventSource(itemId)?.();
         removeEventSource(itemId);
         if (acquirePollSlot && releasePollSlot) {
-          startRestPolling(itemId, taskId);
+          startRestPolling(itemId, taskId, onTerminal);
         } else {
           removeActiveTask(itemId);
           removeTaskProgress(itemId);
           unregisterActiveTask(itemId);
           updateSyncItemState(itemId, 'idle');
           onToast({ message: t('syncFailed'), type: 'error' });
+          onTerminal?.(false, t('syncFailed'));
           if (refreshAll) void refreshAll().catch(e => logger.error('refreshAll failed:', e));
         }
       });

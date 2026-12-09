@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useCallback } from 'react';
+import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams, Link as RouterLink, useNavigate } from 'react-router-dom';
 import { Box, Typography, Button, IconButton, Chip, Dialog, DialogTitle, DialogContent, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Drawer, Tabs, Tab, CircularProgress, FormControl, InputLabel, Select, MenuItem, TextField, Divider, Link } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
@@ -11,6 +11,9 @@ import { normalizeItemType } from '../domain';
 import type { TranslationKey } from '../i18n';
 import { RepositoryModal } from './RepositoryModal';
 import { BatchAddReposModal } from './BatchAddReposModal';
+import { BatchToolbar } from './BatchToolbar';
+import { BatchDeleteConfirmModal, type BatchDeleteResult } from './BatchDeleteConfirmModal';
+import { BatchProgressDialog } from './BatchProgressDialog';
 import { AddSyncItemModal } from './AddSyncItemModal';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 import { ReleaseSyncPreviewModal } from './ReleaseSyncPreviewModal';
@@ -27,6 +30,7 @@ import { FileChangesCell } from './FileChangesCell';
 import { ErrorCell } from './ErrorCell';
 import { formatSize } from '../utils/format';
 import { useSyncItemOperations } from '../hooks/useSyncItemOperations';
+import { useBatchOperations } from '../hooks/useBatchOperations';
 import { logger } from '../utils/logger';
 import { RepoLabel } from './RepoLabel';
 
@@ -101,6 +105,11 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
     acquirePollSlot,
     releasePollSlot,
   });
+
+  // T4.5 (US-15): batch toolbar state for the global repositories page.
+  // Selection previously dead-ended with no actions at all.
+  const { batchProgress, runBatch, retryBatchFailed, closeBatchProgress } = useBatchOperations({ onToast, t });
+  const [batchDeleteRepos, setBatchDeleteRepos] = useState<RepositoryListItem[]>([]);
 
   useEffect(() => {
     if (!selectedRepo) {
@@ -349,6 +358,75 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
     }
   };
 
+  const refreshReposAndItems = useCallback(async () => {
+    await refreshRepositories();
+    await refreshAllSyncItems();
+  }, [refreshRepositories, refreshAllSyncItems]);
+
+  const selectedRepoObjs = useMemo(
+    () => sortedRepos.filter(r => selectedRepoIds.includes(r.id)),
+    [sortedRepos, selectedRepoIds],
+  );
+
+  // handleAction is intentionally unmemoized (its ops dependency changes
+  // every render); the ref keeps the latest copy without dep churn.
+  const handleActionRef = useRef(handleAction);
+  handleActionRef.current = handleAction;
+
+  const handleBatchSyncRepos = useCallback(() => {
+    // Parity with the per-row sync action: each repo's items get real
+    // terminal event subscriptions and per-item completion toasts.
+    setSelectedRepoIds([]);
+    selectedRepoObjs.forEach(repo => { void handleActionRef.current('sync', repo); });
+  }, [selectedRepoObjs]);
+
+  const handleBatchPauseRepos = useCallback(() => {
+    const entries = selectedRepoObjs.map(repo => ({
+      id: repo.id,
+      name: `${repo.owner}/${repo.repo}`,
+      run: async () => {
+        const items = await api.listSyncItems({ repo_id: repo.id });
+        await Promise.all(items.map(i => api.updateSyncItem(i.id, { paused: true })));
+      },
+    }));
+    setSelectedRepoIds([]);
+    return runBatch(t('batchPauseRepos'), entries, { refresh: refreshReposAndItems, successKey: 'paused' });
+  }, [selectedRepoObjs, runBatch, refreshReposAndItems, t]);
+
+  const handleBatchResumeRepos = useCallback(() => {
+    const entries = selectedRepoObjs.map(repo => ({
+      id: repo.id,
+      name: `${repo.owner}/${repo.repo}`,
+      run: async () => {
+        const items = await api.listSyncItems({ repo_id: repo.id });
+        await Promise.all(items.map(i => api.updateSyncItem(i.id, { paused: false })));
+      },
+    }));
+    setSelectedRepoIds([]);
+    return runBatch(t('batchResumeRepos'), entries, { refresh: refreshReposAndItems, successKey: 'resumeSchedule' });
+  }, [selectedRepoObjs, runBatch, refreshReposAndItems, t]);
+
+  const handleBatchDeleteRepos = useCallback(() => {
+    setBatchDeleteRepos(selectedRepoObjs);
+    setSelectedRepoIds([]);
+  }, [selectedRepoObjs]);
+
+  const handleBatchDeleteReposConfirm = useCallback(async (result: BatchDeleteResult) => {
+    // The modal stays open showing per-repo results until the user closes it.
+    await refreshReposAndItems();
+    if (result.succeeded === 0 && result.failed === 0) return;
+    if (result.failed > 0) {
+      onToast({
+        message: t('batchCompletedPartial')
+          .replace('{success}', String(result.succeeded))
+          .replace('{failed}', String(result.failed)),
+        type: 'warning',
+      });
+    } else {
+      onToast({ message: t('deleteRepoSuccess'), type: 'success' });
+    }
+  }, [refreshReposAndItems, onToast, t]);
+
   const selectedRepoObj = repositories.find(r => r.id === selectedRepo);
 
   const handleCloseDrawer = () => {
@@ -416,6 +494,19 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
         }}
       />
       <Box sx={{ p: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', position: 'relative', flex: 1 }}>
+        {/* T4.5 (US-15): selection finally leads somewhere. Remove-from-dock
+            needs a dock context, so it stays on the dock detail page. */}
+        {selectedRepoIds.length > 0 && (
+          <BatchToolbar
+            selectedCount={selectedRepoIds.length}
+            itemType="repo"
+            onClearSelection={() => setSelectedRepoIds([])}
+            onSyncRepos={handleBatchSyncRepos}
+            onPauseRepos={handleBatchPauseRepos}
+            onResumeRepos={handleBatchResumeRepos}
+            onDeleteRepos={handleBatchDeleteRepos}
+          />
+        )}
         <RepoTable
           repos={sortedRepos}
           sortBy={sortBy}
@@ -679,6 +770,7 @@ selectedRepoIds={selectedRepoIds}
                     taskProgress={ops.taskProgress}
                     onSync={ops.handleSync}
                     onCancel={ops.handleCancel}
+                    onTogglePause={ops.handleTogglePause}
                     onEdit={ops.handleEditSyncItem}
                     onDelete={ops.handleDeleteSyncItemClick}
                     onSelect={handleSelectSyncItem}
@@ -833,6 +925,23 @@ selectedRepoIds={selectedRepoIds}
           }}
         />
       )}
+      {batchDeleteRepos.length > 0 && (
+        <BatchDeleteConfirmModal
+          open={batchDeleteRepos.length > 0}
+          onClose={() => setBatchDeleteRepos([])}
+          repos={batchDeleteRepos}
+          onConfirm={handleBatchDeleteReposConfirm}
+        />
+      )}
+      <BatchProgressDialog
+        open={batchProgress.open}
+        title={batchProgress.title}
+        total={batchProgress.total}
+        completed={batchProgress.completed}
+        failed={batchProgress.failed}
+        onRetry={retryBatchFailed}
+        onClose={closeBatchProgress}
+      />
       {ops.checksumMismatches && (
         <Dialog open={!!ops.checksumMismatches} onClose={() => { ops.clearChecksumMismatches(); ops.clearPendingMismatchItemId(); }} maxWidth="sm" fullWidth>
           <DialogTitle>{t('checksumMismatch')}</DialogTitle>

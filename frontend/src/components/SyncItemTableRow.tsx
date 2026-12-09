@@ -1,6 +1,8 @@
 import { memo, useState } from 'react';
 import { TableRow, TableCell, Box, Typography, Button, Chip, Checkbox, Select, MenuItem, Tooltip, Popover, RadioGroup, Radio, FormControlLabel, IconButton, Menu } from '@mui/material';
 import MoreVert from '@mui/icons-material/MoreVert';
+import PauseIcon from '@mui/icons-material/Pause';
+import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import type { SyncItem, TaskEvent, DockListItem, RepositoryListItem } from '../domain';
 import { useConfig } from '../context/ConfigContext';
 import { useBackoffCountdown } from '../hooks/useBackoffCountdown';
@@ -24,6 +26,8 @@ interface SyncItemTableRowProps {
   onToggleSelect: (id: string) => void;
   onSync: (item: SyncItem) => void;
   onCancel: (itemId: string) => void;
+  /** US-14: one-click pause/resume, aligned with the repository row pattern. */
+  onTogglePause: (item: SyncItem) => void;
   onEdit: (item: SyncItem) => void;
   onToggleMoveMenu: (itemId: string) => void;
   onSetTargetDockId: (id: string) => void;
@@ -46,6 +50,7 @@ function SyncItemTableRowImpl({
   onToggleSelect,
   onSync,
   onCancel,
+  onTogglePause,
   onEdit,
   onToggleMoveMenu,
   onSetTargetDockId,
@@ -156,6 +161,17 @@ function SyncItemTableRowImpl({
           >
             {isBusy ? t('syncing') : t('syncNow')}
           </Button>
+          {/* US-14: one-click pause/resume, aligned with the repository row. */}
+          <Tooltip title={item.paused ? t('resumeSchedule') : t('pauseSchedule')}>
+            <IconButton
+              size="small"
+              disabled={isBusy}
+              aria-label={item.paused ? t('resumeSchedule') : t('pauseSchedule')}
+              onClick={(e) => { e.stopPropagation(); onTogglePause(item); }}
+            >
+              {item.paused ? <PlayArrowIcon /> : <PauseIcon />}
+            </IconButton>
+          </Tooltip>
           {isBusy && (
             <Button size="small" onClick={(e) => { e.stopPropagation(); onCancel(item.id); }}>
               {t('cancel')}
@@ -165,6 +181,9 @@ function SyncItemTableRowImpl({
             <MoreVert />
           </IconButton>
           <Menu anchorEl={menuAnchor} open={!!menuAnchor} onClose={handleMenuClose} onClick={(e) => e.stopPropagation()}>
+            <MenuItem disabled={isBusy} onClick={(e) => { handleMenuClose(); e.stopPropagation(); onTogglePause(item); }}>
+              {item.paused ? t('resumeSchedule') : t('pauseSchedule')}
+            </MenuItem>
             <MenuItem onClick={() => { handleMenuClose(); onEdit(item); }}>
               {t('edit')}
             </MenuItem>

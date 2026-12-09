@@ -140,8 +140,9 @@ const actionMap: Partial<Record<NotificationType, { labelKey: TranslationKey; ro
   sync_failed: { labelKey: 'notifActionViewDetails', route: '/tasks' },
   sync_partial: { labelKey: 'notifActionViewDetails', route: '/tasks' },
   auth_failed: { labelKey: 'notifActionCheckCredentials', route: '/settings' },
-  disk_warning: { labelKey: 'notifActionViewStorage', route: '/storage' },
-  quota_exceeded: { labelKey: 'notifActionViewStorage', route: '/storage' },
+  // ER-13: the storage statistics page lives at /storage-stats.
+  disk_warning: { labelKey: 'notifActionViewStorage', route: '/storage-stats' },
+  quota_exceeded: { labelKey: 'notifActionViewStorage', route: '/storage-stats' },
 };
 
 function isNotificationEnabled(type: NotificationType, settings: NotificationSettings): boolean {

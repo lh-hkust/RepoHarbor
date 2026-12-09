@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import { useParams, Link as RouterLink } from 'react-router-dom';
 import { Box, Typography, Button, TextField, InputAdornment, IconButton, Skeleton, Chip, CircularProgress, TableSortLabel, Select, MenuItem, FormControl, InputLabel, Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions, RadioGroup, FormControlLabel, Radio, Tooltip } from '@mui/material';
 import SearchOutlined from '@mui/icons-material/SearchOutlined';
@@ -14,6 +14,8 @@ import { useNotifications } from '../context/NotificationContext';
 import { api } from '../api';
 import { logger } from '../utils/logger';
 import { useSyncItemOperations } from '../hooks/useSyncItemOperations';
+import { useBatchOperations, createSyncBatchEntry } from '../hooks/useBatchOperations';
+import { createSyncItemLookup, getSyncItemBranchDisplayValue, sortSyncItems } from '../utils/syncItemFilter';
 import { PageHeader, EmptyState } from './shared';
 import { Breadcrumbs } from './Breadcrumbs';
 import { PageContainer } from './shared/PageContainer';
@@ -23,9 +25,9 @@ import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 import { AddSyncItemModal } from './AddSyncItemModal';
 import { BatchToolbar } from './BatchToolbar';
 import { BatchAddReposModal } from './BatchAddReposModal';
-import { BatchDeleteConfirmModal } from './BatchDeleteConfirmModal';
+import { BatchDeleteConfirmModal, type BatchDeleteResult } from './BatchDeleteConfirmModal';
 import { BatchEditPropertiesModal } from './BatchEditPropertiesModal';
-import { BatchProgressDialog, type BatchFailedItem } from './BatchProgressDialog';
+import { BatchProgressDialog } from './BatchProgressDialog';
 import { DockFormModal } from './DockFormModal';
 import { RepositoryModal } from './RepositoryModal';
 import { SIZE_RANGES, formatSize } from '../utils/format';
@@ -66,11 +68,6 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
 
   const [showRepoSelector, setShowRepoSelector] = useState(false);
   const [selectedRepoForSyncItem, setSelectedRepoForSyncItem] = useState<string | null>(null);
-
-  const [batchProgress, setBatchProgress] = useState<{ open: boolean; title: string; total: number; completed: number; failed: BatchFailedItem[] }>({
-    open: false, title: '', total: 0, completed: 0, failed: [],
-  });
-  const batchDeleteTaskIdsRef = useRef<Set<string>>(new Set());
 
   const [stoppingAll, setStoppingAll] = useState(false);
   const [confirmStopAllOpen, setConfirmStopAllOpen] = useState(false);
@@ -116,6 +113,21 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
     acquirePollSlot,
     releasePollSlot,
   });
+
+  const { batchProgress, runBatch, retryBatchFailed, closeBatchProgress } = useBatchOperations({ onToast, t });
+
+  const itemLookup = useMemo(
+    () => createSyncItemLookup(repositories, docks),
+    [repositories, docks],
+  );
+
+  /** Failure-list name for a sync item: repo full name with branch context. */
+  const getSyncItemName = useCallback((item: SyncItem) => {
+    const repoName = itemLookup.getRepoFullName(item.repo_id);
+    const branch = getSyncItemBranchDisplayValue(item);
+    if (repoName && branch) return `${repoName} (${branch})`;
+    return repoName || branch || item.id;
+  }, [itemLookup]);
 
   useEffect(() => {
     refreshDockSyncItems();
@@ -346,22 +358,15 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
 
   const sortedFilteredSyncItems = useMemo(() => {
     const range = SIZE_RANGES[syncSizeRangeIndex];
-    let result = dockSyncItems.filter(item => {
+    const filtered = dockSyncItems.filter(item => {
       if (range.min !== undefined && item.storage_size < range.min) return false;
       if (range.max !== undefined && item.storage_size >= range.max) return false;
       return true;
     });
-    result = [...result].sort((a, b) => {
-      let cmp: number;
-      if (syncSortBy === 'size') {
-        cmp = a.storage_size - b.storage_size;
-      } else {
-        cmp = a.branch.localeCompare(b.branch);
-      }
-      return syncSortOrder === 'asc' ? cmp : -cmp;
-    });
-    return result;
-  }, [dockSyncItems, syncSortBy, syncSortOrder, syncSizeRangeIndex]);
+    // T4.6: "sort by name" follows the shared semantics (repository full
+    // name, branch as tiebreaker) instead of comparing branches only.
+    return sortSyncItems(filtered, syncSortBy, syncSortOrder, itemLookup);
+  }, [dockSyncItems, syncSortBy, syncSortOrder, syncSizeRangeIndex, itemLookup]);
 
   const handleStopAll = useCallback(async () => {
     setStoppingAll(true);
@@ -390,207 +395,118 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
     setSelectedRepoIds([]);
   }, [dockRepos, selectedRepoIds, handleAction]);
 
-  const handleBatchRemoveFromDock = useCallback(async () => {
+  // ER-09: per-item result accounting — partial failures surface in the
+  // progress dialog failure list and the toast reports the real success count.
+  const handleBatchRemoveFromDock = useCallback(() => {
     if (!dockId) return;
-    try {
-      await Promise.allSettled(selectedRepoIds.map(repoId => api.removeRepoFromDock(dockId, repoId)));
-      setSelectedRepoIds([]);
-      await refreshRepositories();
-      onToast({ message: t('removeFromDockSuccess'), type: 'success' });
-    } catch (e) {
-      onToast({ message: `${t('removeFromDockFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
-    }
-  }, [dockId, selectedRepoIds, refreshRepositories, onToast, t]);
+    const repos = dockRepos.filter(r => selectedRepoIds.includes(r.id));
+    const entries = repos.map(repo => ({
+      id: repo.id,
+      name: `${repo.owner}/${repo.repo}`,
+      run: () => api.removeRepoFromDock(dockId, repo.id).then(() => undefined),
+    }));
+    setSelectedRepoIds([]);
+    return runBatch(t('batchRemoveFromDock'), entries, {
+      refresh: refreshFn,
+      successKey: 'removeFromDockSuccess',
+    });
+  }, [dockId, dockRepos, selectedRepoIds, runBatch, refreshFn, t]);
 
   const handleBatchDeleteRepos = useCallback(() => {
     const repos = dockRepos.filter(r => selectedRepoIds.includes(r.id));
     setBatchDeleteRepos(repos);
   }, [dockRepos, selectedRepoIds]);
 
-  const handleBatchDeleteReposConfirm = useCallback(async () => {
-    try {
-      const deletableRepos = batchDeleteRepos.filter(r => !r.has_active_tasks);
-      setBatchDeleteRepos([]);
-      setSelectedRepoIds([]);
-      const results = await Promise.allSettled(deletableRepos.map(repo => api.deleteRepository(repo.id, true)));
-      const taskIds: string[] = [];
-      let immediateFailures = 0;
-      for (const r of results) {
-        if (r.status === 'fulfilled' && r.value.task_id) {
-          taskIds.push(r.value.task_id);
-        } else if (r.status === 'rejected') {
-          immediateFailures++;
-        }
-      }
-      if (taskIds.length === 0) {
-        await refreshRepositories();
-        if (immediateFailures > 0) {
-          onToast({ message: `${t('deleteRepoFailed')}: ${immediateFailures}`, type: 'warning' });
-        } else {
-          onToast({ message: t('deleteRepoSuccess'), type: 'success' });
-        }
-        return;
-      }
-      batchDeleteTaskIdsRef.current = new Set(taskIds);
-      setBatchProgress({
-        open: true,
-        title: t('deleteRepository'),
-        total: taskIds.length,
-        completed: 0,
-        failed: immediateFailures > 0 ? [{ id: 'immediate', name: 'immediate', reason: String(immediateFailures) }] : [],
+  // UF-14: the confirm modal performs the deletions itself with the user's
+  // deleteFiles choice; this callback only summarizes the real outcome. The
+  // modal stays open so per-repo results (including failure details) remain
+  // readable until the user closes it.
+  const handleBatchDeleteReposConfirm = useCallback(async (result: BatchDeleteResult) => {
+    setSelectedRepoIds([]);
+    await refreshFn();
+    if (result.succeeded === 0 && result.failed === 0) return;
+    if (result.failed > 0) {
+      onToast({
+        message: t('batchCompletedPartial')
+          .replace('{success}', String(result.succeeded))
+          .replace('{failed}', String(result.failed)),
+        type: 'warning',
       });
-    } catch (e) {
-      onToast({ message: `${t('deleteRepoFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+    } else {
+      onToast({ message: t('deleteRepoSuccess'), type: 'success' });
     }
-  }, [batchDeleteRepos, refreshRepositories, onToast, t]);
+  }, [refreshFn, onToast, t]);
 
-  useEffect(() => {
-    if (!batchProgress.open) return;
-    if (batchDeleteTaskIdsRef.current.size === 0) return;
-    const unsubCompleted = onOperationCompleted((data) => {
-      if (!batchDeleteTaskIdsRef.current.has(data.task_id)) return;
-      batchDeleteTaskIdsRef.current.delete(data.task_id);
-      setBatchProgress(prev => {
-        const newCompleted = prev.completed + 1;
-        const newFailed = data.success ? prev.failed : [...prev.failed, { id: data.task_id, name: data.task_id, reason: 'Failed' }];
-        const allDone = batchDeleteTaskIdsRef.current.size === 0;
-        if (allDone) {
-          refreshRepositories();
-          onToast({
-            message: newFailed.length > 0 ? `${t('deleteRepoFailed')}: ${newFailed.length}` : t('deleteRepoSuccess'),
-            type: newFailed.length > 0 ? 'warning' : 'success',
-          });
-          return { ...prev, completed: newCompleted, failed: newFailed, open: false };
-        }
-        return { ...prev, completed: newCompleted, failed: newFailed };
-      });
-    });
-    return () => { unsubCompleted(); };
-  }, [batchProgress.open, onOperationCompleted, refreshRepositories, onToast, t]);
-
-  const handleBatchPauseSyncItems = useCallback(async () => {
-    // Fix 6: use BatchProgressDialog
-    const total = selectedSyncItemIds.length;
-    const failed: BatchFailedItem[] = [];
-    let completed = 0;
-    setBatchProgress({ open: true, title: t('batchPauseSyncItems'), total, completed, failed });
-    await Promise.allSettled(selectedSyncItemIds.map(async id => {
-      try {
-        await api.updateSyncItem(id, { paused: true });
-        updateSyncItemState(id, 'paused');
-        completed++;
-        setBatchProgress(prev => ({ ...prev, completed }));
-      } catch (e) {
-        const item = dockSyncItems.find(i => i.id === id);
-        failed.push({ id, name: item?.branch || id, reason: e instanceof Error ? e.message : String(e) });
-        setBatchProgress(prev => ({ ...prev, failed: [...failed] }));
-      }
+  const handleBatchPauseSyncItems = useCallback(() => {
+    const items = sortedFilteredSyncItems.filter(item => selectedSyncItemIds.includes(item.id));
+    const entries = items.map(item => ({
+      id: item.id,
+      name: getSyncItemName(item),
+      run: async () => {
+        await api.updateSyncItem(item.id, { paused: true });
+        updateSyncItemState(item.id, 'paused');
+      },
     }));
     setSelectedSyncItemIds([]);
-    await refreshDockSyncItems();
-  }, [selectedSyncItemIds, updateSyncItemState, t, dockSyncItems, refreshDockSyncItems]);
+    return runBatch(t('batchPauseSyncItems'), entries, { refresh: refreshDockSyncItems });
+  }, [sortedFilteredSyncItems, selectedSyncItemIds, updateSyncItemState, runBatch, refreshDockSyncItems, getSyncItemName, t]);
 
-  const handleBatchResumeSyncItems = useCallback(async () => {
-    // Fix 6: use BatchProgressDialog
-    const total = selectedSyncItemIds.length;
-    const failed: BatchFailedItem[] = [];
-    let completed = 0;
-    setBatchProgress({ open: true, title: t('batchResumeSyncItems'), total, completed, failed });
-    await Promise.allSettled(selectedSyncItemIds.map(async id => {
-      try {
-        await api.updateSyncItem(id, { paused: false });
-        updateSyncItemState(id, 'idle');
-        completed++;
-        setBatchProgress(prev => ({ ...prev, completed }));
-      } catch (e) {
-        const item = dockSyncItems.find(i => i.id === id);
-        failed.push({ id, name: item?.branch || id, reason: e instanceof Error ? e.message : String(e) });
-        setBatchProgress(prev => ({ ...prev, failed: [...failed] }));
-      }
+  const handleBatchResumeSyncItems = useCallback(() => {
+    const items = sortedFilteredSyncItems.filter(item => selectedSyncItemIds.includes(item.id));
+    const entries = items.map(item => ({
+      id: item.id,
+      name: getSyncItemName(item),
+      run: async () => {
+        await api.updateSyncItem(item.id, { paused: false });
+        updateSyncItemState(item.id, 'idle');
+      },
     }));
     setSelectedSyncItemIds([]);
-    await refreshDockSyncItems();
-  }, [selectedSyncItemIds, updateSyncItemState, t, dockSyncItems, refreshDockSyncItems]);
+    return runBatch(t('batchResumeSyncItems'), entries, { refresh: refreshDockSyncItems });
+  }, [sortedFilteredSyncItems, selectedSyncItemIds, updateSyncItemState, runBatch, refreshDockSyncItems, getSyncItemName, t]);
 
+  // FB-07 + ER-10: batch sync counts real task terminal states (submission
+  // is not completion) and sync failures enter the failed list.
   const handleBatchSyncSyncItems = useCallback(() => {
     const items = sortedFilteredSyncItems.filter(item => selectedSyncItemIds.includes(item.id));
-    const total = items.length;
-    const failed: BatchFailedItem[] = [];
-    let completed = 0;
-    setBatchProgress({ open: true, title: t('batchSyncItems'), total, completed, failed });
-    items.forEach(item => {
-      ops.handleSync(item).then(() => {
-        completed++;
-        setBatchProgress(prev => ({ ...prev, completed }));
-      }).catch((e: unknown) => {
-        failed.push({ id: item.id, name: item.branch || item.id, reason: e instanceof Error ? e.message : String(e) });
-        completed++;
-        setBatchProgress(prev => ({ ...prev, completed, failed: [...failed] }));
-      });
-    });
+    const entries = items.map(item => createSyncBatchEntry(item, ops.handleSync, getSyncItemName(item), t('syncFailed')));
     setSelectedSyncItemIds([]);
-  }, [sortedFilteredSyncItems, selectedSyncItemIds, ops, t]);
+    return runBatch(t('batchSyncItems'), entries, { refresh: refreshDockSyncItems });
+  }, [sortedFilteredSyncItems, selectedSyncItemIds, ops.handleSync, runBatch, refreshDockSyncItems, getSyncItemName, t]);
 
-  const handleBatchDeleteSyncItems = useCallback(async () => {
-    // Fix 6: use BatchProgressDialog
-    const total = selectedSyncItemIds.length;
-    const failed: BatchFailedItem[] = [];
-    let completed = 0;
-    setBatchProgress({ open: true, title: t('batchDeleteSyncItems'), total, completed, failed });
-    await Promise.allSettled(selectedSyncItemIds.map(async id => {
-      try {
-        await api.deleteSyncItem(id, false);
-        completed++;
-        setBatchProgress(prev => ({ ...prev, completed }));
-      } catch (e) {
-        const item = dockSyncItems.find(i => i.id === id);
-        failed.push({ id, name: item?.branch || id, reason: e instanceof Error ? e.message : String(e) });
-        setBatchProgress(prev => ({ ...prev, failed: [...failed] }));
-      }
+  const handleBatchDeleteSyncItems = useCallback(() => {
+    const items = sortedFilteredSyncItems.filter(item => selectedSyncItemIds.includes(item.id));
+    const entries = items.map(item => ({
+      id: item.id,
+      name: getSyncItemName(item),
+      run: () => api.deleteSyncItem(item.id, false).then(() => undefined),
     }));
     setSelectedSyncItemIds([]);
-    await refreshDockSyncItems();
-  }, [selectedSyncItemIds, refreshDockSyncItems, t, dockSyncItems]);
+    return runBatch(t('batchDeleteSyncItems'), entries, { refresh: refreshDockSyncItems });
+  }, [sortedFilteredSyncItems, selectedSyncItemIds, runBatch, refreshDockSyncItems, getSyncItemName, t]);
 
   // Fix 9: batch move sync items
-  const handleBatchMoveSyncItems = useCallback(async () => {
+  const handleBatchMoveSyncItems = useCallback(() => {
     if (!batchMoveTargetDockId) return;
-    const total = selectedSyncItemIds.length;
-    const failed: BatchFailedItem[] = [];
-    let completed = 0;
-    setBatchProgress({ open: true, title: t('batchMoveTitle'), total, completed, failed });
-    await Promise.allSettled(selectedSyncItemIds.map(async id => {
-      try {
-        await api.moveSyncItem(id, batchMoveTargetDockId, batchMoveMode === 'with-files');
-        completed++;
-        setBatchProgress(prev => ({ ...prev, completed }));
-      } catch (e) {
-        const item = dockSyncItems.find(i => i.id === id);
-        failed.push({ id, name: item?.branch || id, reason: e instanceof Error ? e.message : String(e) });
-        setBatchProgress(prev => ({ ...prev, failed: [...failed] }));
-      }
+    const items = sortedFilteredSyncItems.filter(item => selectedSyncItemIds.includes(item.id));
+    const entries = items.map(item => ({
+      id: item.id,
+      name: getSyncItemName(item),
+      run: () => api.moveSyncItem(item.id, batchMoveTargetDockId, batchMoveMode === 'with-files').then(() => undefined),
     }));
     setSelectedSyncItemIds([]);
     setShowBatchMoveSyncItems(false);
     setBatchMoveTargetDockId('');
-    await refreshDockSyncItems();
-  }, [selectedSyncItemIds, batchMoveTargetDockId, batchMoveMode, refreshDockSyncItems, t, dockSyncItems]);
+    return runBatch(t('batchMoveTitle'), entries, { refresh: refreshDockSyncItems });
+  }, [batchMoveTargetDockId, batchMoveMode, sortedFilteredSyncItems, selectedSyncItemIds, runBatch, refreshDockSyncItems, getSyncItemName, t]);
 
-  const handleBatchEditApply = useCallback(async (updates: Partial<{ frequency: string; priority: number; proxy: string }>) => {
-    try {
-      const patch: ItemPatch = {};
-      if (updates.frequency !== undefined) patch.sync_frequency = updates.frequency;
-      if (updates.priority !== undefined) patch.priority = updates.priority;
-      if (updates.proxy !== undefined) patch.proxy = updates.proxy;
-      await Promise.allSettled(selectedSyncItemIds.map(id => api.updateSyncItem(id, patch)));
-      setShowBatchEdit(false);
-      setSelectedSyncItemIds([]);
-      await refreshDockSyncItems();
-      onToast({ message: t('configChanged'), type: 'success' });
-    } catch (e) {
-      onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
-    }
-  }, [selectedSyncItemIds, refreshDockSyncItems, onToast, t]);
+  // The batch edit modal applies each item itself (onApplyItem with per-item
+  // progress and abort); this callback only finalizes selection and refresh.
+  const handleBatchEditApply = useCallback(async () => {
+    setShowBatchEdit(false);
+    setSelectedSyncItemIds([]);
+    await refreshDockSyncItems();
+  }, [refreshDockSyncItems]);
 
   if (!dockId || !dock) {
     return (
@@ -822,6 +738,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
                   onSelect={handleSelectSyncItem}
                   onSync={ops.handleSync}
                   onCancel={ops.handleCancel}
+                  onTogglePause={ops.handleTogglePause}
                   onEdit={ops.handleEditSyncItem}
                   onToggleMoveMenu={ops.handleToggleMoveMenu}
                   onSetTargetDockId={ops.updateTargetDockId}
@@ -948,15 +865,15 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
           }}
         />
       )}
-      {/* Fix 6: BatchProgressDialog for batch operations */}
+      {/* Fix 6: BatchProgressDialog for batch operations (real retry, ER-08) */}
       <BatchProgressDialog
         open={batchProgress.open}
         title={batchProgress.title}
         total={batchProgress.total}
         completed={batchProgress.completed}
         failed={batchProgress.failed}
-        onRetry={() => { setBatchProgress(prev => ({ ...prev, open: false })); }}
-        onClose={() => setBatchProgress(prev => ({ ...prev, open: false }))}
+        onRetry={retryBatchFailed}
+        onClose={closeBatchProgress}
       />
       {/* Fix 9: batch move sync items dialog */}
       {showBatchMoveSyncItems && (

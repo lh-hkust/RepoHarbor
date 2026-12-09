@@ -2,9 +2,26 @@ import { useState, useRef, useCallback, useEffect } from 'react';
 import { api, ApiRequestError } from '../api';
 import type { SyncItem, SyncItemState, TaskEvent, ChecksumMismatch, ChecksumAction, ReleaseSyncPreview, DockListItem, OperationProgressData, OperationCompletedData, SyncException } from '../domain';
 import type { TranslationKey } from '../i18n';
+import type { TaskTerminalSink } from './useTaskSubscription';
 import { useProgress } from '../context/ProgressContext';
 import { useTaskSubscription } from './useTaskSubscription';
 import { logger } from '../utils/logger';
+
+/**
+ * Terminal outcome of one handleSync invocation. Reported exactly once, when
+ * the sync flow reaches its definitive end (task completed, failed, blocked
+ * by exceptions, or handed over to the user via the release preview modal).
+ * Submission alone never reports a terminal outcome.
+ */
+export interface SyncTerminalOutcome {
+  ok: boolean;
+  /** Failure reason for batch failure lists / toasts. */
+  error?: string;
+  /** True when the flow handed control to the user (release preview modal). */
+  deferred?: boolean;
+}
+
+export type SyncTerminalSink = (outcome: SyncTerminalOutcome) => void;
 
 interface UseSyncItemOperationsParams {
   refreshFn: () => Promise<void>;
@@ -125,13 +142,25 @@ export function useSyncItemOperations({
     return desc ? `${typeLabel}: ${desc}` : typeLabel;
   }, [t]);
 
-  const handleSync = useCallback(async (item: SyncItem) => {
+  const handleSync = useCallback(async (item: SyncItem, onTerminal?: SyncTerminalSink) => {
     const refreshAll = async () => {
       await refreshFn();
     };
 
-    const subscribeToTask = (taskId: string, onCompleted: (event: TaskEvent) => void) => {
-      subscribeToTaskEvents(item.id, taskId, onCompleted, refreshAll);
+    // Terminal outcomes are reported exactly once per invocation so batch
+    // callers can count real completions instead of submissions (FB-07).
+    let settled = false;
+    const settle = (outcome: SyncTerminalOutcome) => {
+      if (settled) return;
+      settled = true;
+      onTerminal?.(outcome);
+    };
+    const settlePolling: TaskTerminalSink = (ok, detail) => {
+      settle(ok ? { ok: true } : { ok: false, error: detail });
+    };
+
+    const subscribeToTask = (taskId: string, onCompleted: (event: TaskEvent) => void, onTerminalSink?: TaskTerminalSink) => {
+      subscribeToTaskEvents(item.id, taskId, onCompleted, refreshAll, onTerminalSink);
     };
 
     try {
@@ -146,6 +175,7 @@ export function useSyncItemOperations({
           if (event.error) {
             clearSyncPhase(item.id);
             onToast({ message: `${t('syncFailed')}: ${event.error}`, type: 'error' });
+            settle({ ok: false, error: event.error });
             await refreshAll();
             return;
           }
@@ -154,12 +184,14 @@ export function useSyncItemOperations({
             setReleasePreview(preview);
             setReleasePreviewId(event.preview_id);
             setReleasePreviewItemId(item.id);
+            settle({ ok: true, deferred: true });
           } else {
             clearSyncPhase(item.id);
             await refreshAll();
             onToast({ message: t('syncCompleted'), type: 'success' });
+            settle({ ok: true });
           }
-        });
+        }, settlePolling);
       } else {
         onToast({ message: t('previewStarted'), type: 'info' });
         setSyncPhase(item.id, 'preview');
@@ -168,6 +200,7 @@ export function useSyncItemOperations({
         if (!taskId) {
           clearSyncPhase(item.id);
           onToast({ message: t('syncFailed'), type: 'error' });
+          settle({ ok: false, error: t('syncFailed') });
           return;
         }
         updateSyncItemState(item.id, 'syncing');
@@ -177,6 +210,7 @@ export function useSyncItemOperations({
           if (event.error) {
             clearSyncPhase(item.id);
             onToast({ message: `${t('syncFailed')}: ${event.error}`, type: 'error' });
+            settle({ ok: false, error: event.error });
             await refreshAll();
             return;
           }
@@ -186,6 +220,7 @@ export function useSyncItemOperations({
             const exceptionDetails = exceptions.map(ex => getExceptionMessage(ex)).join('; ');
             clearSyncPhase(item.id);
             onToast({ message: `${t('syncExceptionsDetected').replace('{count}', String(exceptions.length))} — ${exceptionDetails}`, type: 'error' });
+            settle({ ok: false, error: exceptionDetails });
             await refreshAll();
             return;
           }
@@ -200,25 +235,30 @@ export function useSyncItemOperations({
                 await refreshAll();
                 if (execEvent.error) {
                   onToast({ message: `${t('syncFailed')}: ${execEvent.error}`, type: 'error' });
+                  settle({ ok: false, error: execEvent.error });
                 } else {
                   onToast({ message: t('syncCompleted'), type: 'success' });
+                  settle({ ok: true });
                 }
-              });
+              }, settlePolling);
             } catch (e) {
               clearSyncPhase(item.id);
               onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+              settle({ ok: false, error: e instanceof Error ? e.message : String(e) });
               await refreshAll();
             }
           } else {
             clearSyncPhase(item.id);
             await refreshAll();
             onToast({ message: t('syncCompleted'), type: 'success' });
+            settle({ ok: true });
           }
-        });
+        }, settlePolling);
       }
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       clearSyncPhase(item.id);
+      settle({ ok: false, error: msg });
       const isConflict = e instanceof ApiRequestError && e.errorCategory === 'conflict';
       if (isConflict || msg.includes('already running') || msg.includes('sync in progress')) {
         onToast({ message: t('syncInProgress'), type: 'error' });
@@ -228,6 +268,18 @@ export function useSyncItemOperations({
       await refreshAll();
     }
   }, [refreshFn, updateSyncItemState, onToast, t, getExceptionMessage, registerActiveTask, subscribeToTaskEvents, setActiveTask, setSyncPhase, clearSyncPhase]);
+
+  const handleTogglePause = useCallback(async (item: SyncItem) => {
+    const next = !item.paused;
+    try {
+      await api.updateSyncItem(item.id, { paused: next });
+      updateSyncItemState(item.id, next ? 'paused' : 'idle');
+      onToast({ message: next ? t('paused') : t('resumeSchedule'), type: 'success' });
+      await refreshFn();
+    } catch (e) {
+      onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+    }
+  }, [updateSyncItemState, onToast, t, refreshFn]);
 
   const handleCancel = useCallback(async (itemId: string) => {
     const taskId = activeTaskIds.get(itemId);
@@ -494,6 +546,7 @@ export function useSyncItemOperations({
     moveMenuRef,
     handleSync,
     handleCancel,
+    handleTogglePause,
     handleStopAll,
     handleDeleteSyncItem,
     handleMoveItem,

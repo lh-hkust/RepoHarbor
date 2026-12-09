@@ -34,6 +34,7 @@ interface BatchProgressDialogProps {
   onRetry: () => void;
   onClose: () => void;
   onCancel?: () => void;
+  /** Show the per-item failure list (name + reason). Defaults to true. */
   showItemDetails?: boolean;
 }
 
@@ -46,7 +47,7 @@ export function BatchProgressDialog({
   onRetry,
   onClose,
   onCancel,
-  showItemDetails = false,
+  showItemDetails = true,
 }: BatchProgressDialogProps) {
   const { t } = useConfig();
 
