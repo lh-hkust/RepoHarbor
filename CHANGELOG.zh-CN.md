@@ -7,7 +7,13 @@
 
 ## [Unreleased]
 
+### 新增
+
+- 同步项创建/编辑弹窗重组为四步向导（基本信息 → 同步内容 → 执行策略 → 存储目标），字段按关联性归组、步骤标签可点击直达、Enter 推进、脏检测取消确认；创建时新增「手动」频率档（提交 `sync_frequency: null`）并预填所属渡口的默认频率
+
 ### 修复
+
+- 编辑模式锁定同步项类型（及仓库/渡口）并附解释提示——类型/仓库/渡口切换确认此前是静默假动作（`PATCH /api/sync-items` 从不应用这些字段）；创建模式的类型切换确认现在如实列出将重置的字段；目标路径表单在创建完成后立即可达（弹窗保持打开并显示完成横幅，而非直接关闭）
 
 - 同步频率语义：`POST /api/sync-items` 在请求省略 `sync_frequency`（缺失或空字符串）时回退使用所属 dock 的 `default_sync_frequency`，使已配置的渡口默认频率真正作用于新建项，而显式发送 `"sync_frequency": null` 将直接创建为手动项、不参与回退；`PATCH /api/sync-items/:id` 显式发送 `"sync_frequency": null`（或 `""`）现在会将频率清除为手动（此前与字段缺失无法区分、被静默忽略），且不会回退到 dock 默认值；支持的频率格式与 null=手动（不参与调度）语义已在 API 参考文档（中/英）中如实记录
 - 同步项类型词汇统一为 `source`/`release`：`POST /api/sync-items` 现在拒绝遗留的 `repo`（以及从未支持的 `wiki`/`gist`）取值，`add_repo_to_dock` 自动创建的默认项改为 `source`，配置导入将遗留 `repo` 项归一化为 `source`，幂等迁移 `m20261209_sync_item_type_source` 将存量 `repo` 行改写为 `source`——此前自动创建的项在编辑弹窗中类型显示为空，且手动创建 `source` 项返回 400

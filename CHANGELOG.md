@@ -7,7 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Sync item create/edit dialog restructured into a 4-step wizard (basic info → sync content → execution policy → storage target) with fields grouped by affinity, clickable stepper labels, Enter-to-advance, and dirty-check cancel confirmation; creating an item now offers a "manual" frequency option (submits `sync_frequency: null`) and pre-fills the dock's default frequency
+
 ### Fixed
+
+- Edit mode locks the sync item type (and repository/dock) with an explanatory hint — the type/repo/dock switch confirmations were silent no-ops because `PATCH /api/sync-items` never applied those fields; the create-mode type switch confirmation now truthfully lists the fields it resets; the destination form is reachable right after creation (the dialog stays open with a completion banner instead of closing)
 
 - Sync frequency semantics: `POST /api/sync-items` now falls back to the dock's `default_sync_frequency` when the request omits `sync_frequency` (absent or empty), so a configured dock default actually applies to new items, while an explicit `"sync_frequency": null` creates the item as manual without the fallback; `PATCH /api/sync-items/:id` with an explicit `"sync_frequency": null` (or `""`) now clears the schedule to manual instead of being silently ignored (previously indistinguishable from an absent field), and never re-applies the dock default; the accepted frequency formats and the null = manual (unscheduled) semantics are now documented in the API reference (EN/ZH)
 - Sync item type vocabulary unified to `source`/`release`: `POST /api/sync-items` now rejects legacy `repo` (and phantom `wiki`/`gist`) values, `add_repo_to_dock` auto-creates default items as `source`, config import normalizes legacy `repo` items to `source`, and the idempotent `m20261209_sync_item_type_source` migration rewrites existing `repo` rows — previously auto-created items showed an empty type in the edit dialog and manual `source` creation returned 400

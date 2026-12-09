@@ -5,25 +5,65 @@ import { renderWithTheme } from '../test-utils';
 import type { SyncItem, DockListItem, RepositoryListItem } from '../domain';
 
 function mockMatchMedia() {
-  vi.stubGlobal('matchMedia', vi.fn().mockImplementation((query: string) => ({
-    matches: false,
-    media: query,
-    onchange: null,
-    addListener: vi.fn(),
-    removeListener: vi.fn(),
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-    dispatchEvent: vi.fn(),
-  })));
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn().mockImplementation((query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })),
+  );
 }
 
 const mockDocks: DockListItem[] = [
-  { id: 'dock1', name: 'Default', root_path: '/repos/default', naming_strategy: '{owner}/{repo}/{type}', scheduler_enabled: false, created_at: '', total_size: 0, default_proxy: null, default_sync_frequency: null },
-  { id: 'dock2', name: 'Mirror', root_path: '/repos/mirror', naming_strategy: '{owner}/{repo}/{type}', scheduler_enabled: false, created_at: '', total_size: 0, default_proxy: null, default_sync_frequency: null },
+  {
+    id: 'dock1',
+    name: 'Default',
+    root_path: '/repos/default',
+    naming_strategy: '{owner}/{repo}/{type}',
+    scheduler_enabled: false,
+    created_at: '',
+    total_size: 0,
+    default_proxy: null,
+    default_sync_frequency: null,
+  },
+  {
+    id: 'dock2',
+    name: 'Mirror',
+    root_path: '/repos/mirror',
+    naming_strategy: '{owner}/{repo}/{type}',
+    scheduler_enabled: false,
+    created_at: '',
+    total_size: 0,
+    default_proxy: null,
+    default_sync_frequency: 'daily',
+  },
 ];
 
 const mockRepositories: RepositoryListItem[] = [
-  { id: 'repo1', url: 'https://github.com/test/repo', protocol: 'https', platform: 'github', owner: 'test', repo: 'repo', repo_created_at: null, repo_updated_at: null, created_at: '', total_size: 0, sync_item_count: 0, dock_names: [], aggregated_status: 'not_synced', has_dirty_items: false, all_paused: false, has_active_tasks: false },
+  {
+    id: 'repo1',
+    url: 'https://github.com/test/repo',
+    protocol: 'https',
+    platform: 'github',
+    owner: 'test',
+    repo: 'repo',
+    repo_created_at: null,
+    repo_updated_at: null,
+    created_at: '',
+    total_size: 0,
+    sync_item_count: 0,
+    dock_names: [],
+    aggregated_status: 'not_synced',
+    has_dirty_items: false,
+    all_paused: false,
+    has_active_tasks: false,
+  },
 ];
 
 const mockEditItem: SyncItem = {
@@ -63,7 +103,9 @@ vi.mock('../api', () => ({
     createSyncItem: vi.fn().mockResolvedValue({ id: 'item-1' }),
     updateSyncItem: vi.fn().mockResolvedValue({}),
     configPreviewSyncItem: vi.fn().mockResolvedValue({ has_impact: false }),
-    classifyReleases: vi.fn().mockResolvedValue({ assets: [], summary: { platforms: [], architectures: [] } }),
+    classifyReleases: vi
+      .fn()
+      .mockResolvedValue({ assets: [], summary: { platforms: [], architectures: [] } }),
     listDestinations: vi.fn().mockResolvedValue([]),
     createDestination: vi.fn().mockResolvedValue({}),
     updateDestination: vi.fn().mockResolvedValue({}),
@@ -71,23 +113,41 @@ vi.mock('../api', () => ({
   },
 }));
 
-vi.mock('../context/ConfigContext', () => ({
-  useConfig: () => ({
-    t: (key: string) => key,
-  }),
-}));
+vi.mock('../context/ConfigContext', () => {
+  // Keep t referentially stable across renders: effects depending on t
+  // (destination reload) must not refetch on every keystroke.
+  const t = (key: string) => key;
+  return {
+    useConfig: () => ({ t }),
+  };
+});
 
-vi.mock('../components/FolderPickerModal', () => ({
-  FolderPickerModal: () => null,
-}));
+// The real picker renders through a portal; the mock keeps that property so
+// Enter handling inside portal content can be regression-tested.
+vi.mock('../components/FolderPickerModal', async () => {
+  const { createPortal } = await import('react-dom');
+  const React = await import('react');
+  return {
+    FolderPickerModal: ({ onSelect }: { onSelect: (path: string) => void }) =>
+      createPortal(
+        React.createElement('input', {
+          'aria-label': 'folderPickerInput',
+          onKeyDown: (e: { key: string }) => {
+            if (e.key === 'Enter') onSelect('/picked/path');
+          },
+        }),
+        document.body,
+      ),
+  };
+});
 
 vi.mock('../components/BatchEditPropertiesModal', () => ({
   migrateOldFrequency: (oldKey: string) => {
     const mapping: Record<string, string> = {
       'every-hour': 'hourly',
       'every-6-hours': '6h',
-      'daily': 'daily',
-      'weekly': 'weekly',
+      daily: 'daily',
+      weekly: 'weekly',
     };
     return mapping[oldKey] || null;
   },
@@ -98,6 +158,7 @@ vi.mock('../components/BatchEditPropertiesModal', () => ({
 }));
 
 import { AddSyncItemModal } from '../components/AddSyncItemModal';
+import { api } from '../api';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -140,9 +201,17 @@ const defaultProps = () => ({
   onCreated: vi.fn().mockResolvedValue(undefined),
 });
 
+/** Frequency lives on step 2 (Execution Policy) of the 4-step wizard. */
 async function navigateToFrequencyStep(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: 'stepperNext' }));
   await user.click(screen.getByRole('button', { name: 'stepperNext' }));
+}
+
+/** The final submit action lives on the last step (Storage Target). */
+async function navigateToFinalStep(user: ReturnType<typeof userEvent.setup>) {
+  for (let i = 0; i < 3; i++) {
+    await user.click(screen.getByRole('button', { name: 'stepperNext' }));
+  }
 }
 
 describe('AddSyncItemModal', () => {
@@ -154,13 +223,35 @@ describe('AddSyncItemModal', () => {
     expect(screen.getByText('type')).toBeInTheDocument();
   });
 
+  it('renders the same four steps for source and release item types', async () => {
+    const user = userEvent.setup();
+    renderWithTheme(<AddSyncItemModal {...defaultProps()} />);
+    const labels = ['stepBasicInfo', 'stepSyncContent', 'stepExecution', 'stepStorageTarget'];
+    for (const label of labels) {
+      expect(screen.getByText(label)).toBeInTheDocument();
+    }
+    // Switch to release in create mode; the step set stays identical.
+    await selectOption(user, 'source', 'releases');
+    await user.click(screen.getByRole('button', { name: 'confirm' }));
+    for (const label of labels) {
+      expect(screen.getByText(label)).toBeInTheDocument();
+    }
+  });
+
   it('selecting a frequency preset hides custom input', async () => {
     const user = userEvent.setup();
     renderWithTheme(<AddSyncItemModal {...defaultProps()} />);
     await navigateToFrequencyStep(user);
+    // Docks without a default frequency preselect the manual option.
+    expect(
+      screen.queryByPlaceholderText('hourly, daily, weekly, 1d, 12h, 30m'),
+    ).not.toBeInTheDocument();
+    await selectOption(user, 'frequencyManual', 'frequencyCustom');
     expect(screen.getByPlaceholderText('hourly, daily, weekly, 1d, 12h, 30m')).toBeInTheDocument();
     await selectOption(user, 'frequencyCustom', 'frequencyEveryHour');
-    expect(screen.queryByPlaceholderText('hourly, daily, weekly, 1d, 12h, 30m')).not.toBeInTheDocument();
+    expect(
+      screen.queryByPlaceholderText('hourly, daily, weekly, 1d, 12h, 30m'),
+    ).not.toBeInTheDocument();
   });
 
   it.each(['1d', '12h', '30m', '1h30m', 'daily:9:00', 'weekly:1:9:00'])(
@@ -169,6 +260,7 @@ describe('AddSyncItemModal', () => {
       const user = userEvent.setup();
       renderWithTheme(<AddSyncItemModal {...defaultProps()} />);
       await navigateToFrequencyStep(user);
+      await selectOption(user, 'frequencyManual', 'frequencyCustom');
       const input = screen.getByPlaceholderText('hourly, daily, weekly, 1d, 12h, 30m');
       await user.type(input, freq);
       expect(screen.queryByText('syncFrequencyError')).not.toBeInTheDocument();
@@ -179,6 +271,7 @@ describe('AddSyncItemModal', () => {
     const user = userEvent.setup();
     renderWithTheme(<AddSyncItemModal {...defaultProps()} />);
     await navigateToFrequencyStep(user);
+    await selectOption(user, 'frequencyManual', 'frequencyCustom');
     const input = screen.getByPlaceholderText('hourly, daily, weekly, 1d, 12h, 30m');
     await user.type(input, 'invalid');
     expect(screen.getByText('syncFrequencyError')).toBeInTheDocument();
@@ -188,6 +281,7 @@ describe('AddSyncItemModal', () => {
     const user = userEvent.setup();
     renderWithTheme(<AddSyncItemModal {...defaultProps()} />);
     await navigateToFrequencyStep(user);
+    await selectOption(user, 'frequencyManual', 'frequencyCustom');
     const input = screen.getByPlaceholderText('hourly, daily, weekly, 1d, 12h, 30m');
     await user.type(input, '0h');
     expect(screen.getByText('syncFrequencyError')).toBeInTheDocument();
@@ -197,6 +291,7 @@ describe('AddSyncItemModal', () => {
     const user = userEvent.setup();
     renderWithTheme(<AddSyncItemModal {...defaultProps()} />);
     await navigateToFrequencyStep(user);
+    await selectOption(user, 'frequencyManual', 'frequencyCustom');
     const input = screen.getByPlaceholderText('hourly, daily, weekly, 1d, 12h, 30m');
     await user.type(input, 'HOURLY');
     expect(screen.queryByText('syncFrequencyError')).not.toBeInTheDocument();
@@ -204,89 +299,91 @@ describe('AddSyncItemModal', () => {
 
   it('form submission calls api.createSyncItem', async () => {
     const user = userEvent.setup();
-    const { api } = await import('../api');
     renderWithTheme(<AddSyncItemModal {...defaultProps()} />);
-    await navigateToFrequencyStep(user);
-    const freqInput = screen.getByPlaceholderText('hourly, daily, weekly, 1d, 12h, 30m');
-    await user.type(freqInput, '1d');
+    await navigateToFinalStep(user);
     await user.click(screen.getByRole('button', { name: 'add' }));
     await waitFor(() => {
       expect(api.createSyncItem).toHaveBeenCalledWith(
-        'repo1', 'dock1', 'source', 'main', undefined, undefined,
+        'repo1',
+        'dock1',
+        'source',
+        'main',
+        undefined,
+        undefined,
       );
     });
   });
 
-  it('edit mode loads existing item data', () => {
+  it('manual frequency submits an explicit null after creation', async () => {
+    const user = userEvent.setup();
+    const props = defaultProps();
+    renderWithTheme(<AddSyncItemModal {...props} />);
+    await navigateToFinalStep(user);
+    await user.click(screen.getByRole('button', { name: 'add' }));
+    await waitFor(() => {
+      expect(api.createSyncItem).toHaveBeenCalled();
+      expect(api.updateSyncItem).toHaveBeenCalledWith(
+        'item-1',
+        expect.objectContaining({ sync_frequency: null }),
+      );
+    });
+  });
+
+  it('prefills the frequency from the dock default when untouched', async () => {
+    const user = userEvent.setup();
+    renderWithTheme(<AddSyncItemModal {...defaultProps()} />);
+    await navigateToFrequencyStep(user);
+    // dock1 has no default: manual is preselected.
+    const selectDisplays = Array.from(document.querySelectorAll('.MuiSelect-select'));
+    const freqDisplay = selectDisplays.find((el) => el.textContent === 'frequencyManual');
+    expect(freqDisplay).toBeDefined();
+  });
+
+  it('prefills a preset when the dock defines a default frequency', async () => {
+    const user = userEvent.setup();
+    renderWithTheme(<AddSyncItemModal {...defaultProps()} defaultDockId="dock2" />);
+    await navigateToFrequencyStep(user);
+    const selectDisplays = Array.from(document.querySelectorAll('.MuiSelect-select'));
+    const freqDisplay = selectDisplays.find((el) => el.textContent === 'frequencyDaily');
+    expect(freqDisplay).toBeDefined();
+  });
+
+  it('edit mode loads existing item data', async () => {
+    const user = userEvent.setup();
     renderWithTheme(<AddSyncItemModal {...defaultProps()} editItem={mockEditItem} />);
     expect(screen.getByText('editSyncItemTitle')).toBeInTheDocument();
     expect(screen.getByDisplayValue('develop')).toBeInTheDocument();
+    // Subdirectory moved to the Sync Content step.
+    await user.click(screen.getByRole('button', { name: 'stepperNext' }));
     expect(screen.getByDisplayValue('src/')).toBeInTheDocument();
   });
 
-  it('edit mode maps legacy repo item_type to the source selection', () => {
+  it('edit mode maps legacy repo item_type to the source chip', () => {
     const legacyEditItem = {
       ...mockEditItem,
       item_type: 'repo' as unknown as SyncItem['item_type'],
     };
     renderWithTheme(<AddSyncItemModal {...defaultProps()} editItem={legacyEditItem} />);
+    // Type is a locked read-only chip in edit mode.
+    expect(screen.getByText('typeLockedHint')).toBeInTheDocument();
+    expect(screen.getByText('source')).toBeInTheDocument();
     const selectDisplays = Array.from(document.querySelectorAll('.MuiSelect-select'));
-    const typeDisplay = selectDisplays.find(el => el.textContent === 'source' || el.textContent === 'releases' || el.textContent === 'repo');
-    expect(typeDisplay).toBeDefined();
-    expect(typeDisplay!.textContent).toBe('source');
+    const typeDisplay = selectDisplays.find(
+      (el) =>
+        el.textContent === 'source' || el.textContent === 'releases' || el.textContent === 'repo',
+    );
+    expect(typeDisplay).toBeUndefined();
   });
 
-  it('changing type in edit mode asks for confirmation and applies the new type', async () => {
+  it('edit mode locks the type and patches never carry item_type', async () => {
     const user = userEvent.setup();
-    const { api } = await import('../api');
     renderWithTheme(<AddSyncItemModal {...defaultProps()} editItem={mockEditItem} />);
-
-    await selectOption(user, 'source', 'releases');
-    expect(screen.getByText('changeTypeConfirmTitle')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: 'confirm' }));
-    await waitFor(() => {
-      expect(screen.queryByText('changeTypeConfirmTitle')).not.toBeInTheDocument();
-    });
-
-    const selectDisplays = Array.from(document.querySelectorAll('.MuiSelect-select'));
-    const typeDisplay = selectDisplays.find(el => el.textContent === 'releases');
-    expect(typeDisplay).toBeDefined();
-
-    // Release items have one more step than source items; walk to the last
-    // step where the save action lives.
-    for (let i = 0; i < 3; i++) {
-      await user.click(screen.getByRole('button', { name: 'stepperNext' }));
-    }
-    await user.click(screen.getByRole('button', { name: 'save' }));
-    await waitFor(() => {
-      expect(api.updateSyncItem).toHaveBeenCalledWith(
-        'item-1',
-        expect.objectContaining({ item_type: 'release' }),
-      );
-    });
-  });
-
-  it('cancelling the type change dialog keeps the original type', async () => {
-    const user = userEvent.setup();
-    const { api } = await import('../api');
-    renderWithTheme(<AddSyncItemModal {...defaultProps()} editItem={mockEditItem} />);
-
-    await selectOption(user, 'source', 'releases');
-    expect(screen.getByText('changeTypeConfirmTitle')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: 'cancel' }));
-    await waitFor(() => {
-      expect(screen.queryByText('changeTypeConfirmTitle')).not.toBeInTheDocument();
-    });
-
-    const selectDisplays = Array.from(document.querySelectorAll('.MuiSelect-select'));
-    const typeDisplay = selectDisplays.find(el => el.textContent === 'source');
-    expect(typeDisplay).toBeDefined();
-
-    // Change only the frequency; the saved patch must not carry item_type.
+    // The type select has no switch entry in edit mode: only the chip remains.
+    expect(screen.getByText('typeLockedHint')).toBeInTheDocument();
+    // Edit the frequency only and save; the patch must not carry item_type.
     await navigateToFrequencyStep(user);
     await selectOption(user, 'frequencyDaily', 'frequencyEveryHour');
+    await user.click(screen.getByRole('button', { name: 'stepperNext' }));
     await user.click(screen.getByRole('button', { name: 'save' }));
     await waitFor(() => {
       expect(api.updateSyncItem).toHaveBeenCalledWith(
@@ -298,28 +395,71 @@ describe('AddSyncItemModal', () => {
     expect(patchArg.item_type).toBeUndefined();
   });
 
+  it('create mode type switch asks for confirmation and clears type-specific fields', async () => {
+    const user = userEvent.setup();
+    renderWithTheme(<AddSyncItemModal {...defaultProps()} />);
+    await user.click(screen.getByRole('button', { name: 'stepperNext' }));
+    const subInput = screen.getByPlaceholderText('src/');
+    await user.type(subInput, 'lib/');
+    await user.click(screen.getByRole('button', { name: 'stepperBack' }));
+    await selectOption(user, 'source', 'releases');
+    expect(screen.getByText('typeSwitchConfirmTitle')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'confirm' }));
+    await waitFor(() => {
+      expect(screen.queryByText('typeSwitchConfirmTitle')).not.toBeInTheDocument();
+    });
+    // The release branch has no subdirectory field; the stale value is cleared.
+    expect(screen.queryByPlaceholderText('src/')).not.toBeInTheDocument();
+    await selectOption(user, 'releases', 'source');
+    await user.click(screen.getByRole('button', { name: 'confirm' }));
+    await waitFor(() => {
+      expect(screen.queryByText('typeSwitchConfirmTitle')).not.toBeInTheDocument();
+    });
+    await user.click(screen.getByRole('button', { name: 'stepperNext' }));
+    expect((screen.getByPlaceholderText('src/') as HTMLInputElement).value).toBe('');
+  });
+
+  it('cancelling the create mode type switch keeps the original type', async () => {
+    const user = userEvent.setup();
+    renderWithTheme(<AddSyncItemModal {...defaultProps()} />);
+    await selectOption(user, 'source', 'releases');
+    expect(screen.getByText('typeSwitchConfirmTitle')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'cancel' }));
+    await waitFor(() => {
+      expect(screen.queryByText('typeSwitchConfirmTitle')).not.toBeInTheDocument();
+    });
+    const selectDisplays = Array.from(document.querySelectorAll('.MuiSelect-select'));
+    const typeDisplay = selectDisplays.find((el) => el.textContent === 'source');
+    expect(typeDisplay).toBeDefined();
+  });
+
   it('edit mode submission calls api.updateSyncItem', async () => {
     const user = userEvent.setup();
-    const { api } = await import('../api');
     renderWithTheme(<AddSyncItemModal {...defaultProps()} editItem={mockEditItem} />);
     await navigateToFrequencyStep(user);
     await selectOption(user, 'frequencyDaily', 'frequencyEveryHour');
+    await user.click(screen.getByRole('button', { name: 'stepperNext' }));
     await user.click(screen.getByRole('button', { name: 'save' }));
     await waitFor(() => {
-      expect(api.configPreviewSyncItem).toHaveBeenCalledWith('item-1', expect.objectContaining({ sync_frequency: 'hourly' }));
-      expect(api.updateSyncItem).toHaveBeenCalledWith('item-1', expect.objectContaining({ sync_frequency: 'hourly' }));
+      expect(api.configPreviewSyncItem).toHaveBeenCalledWith(
+        'item-1',
+        expect.objectContaining({ sync_frequency: 'hourly' }),
+      );
+      expect(api.updateSyncItem).toHaveBeenCalledWith(
+        'item-1',
+        expect.objectContaining({ sync_frequency: 'hourly' }),
+      );
     });
   });
 
   it('edit mode submission persists a custom frequency', async () => {
     const user = userEvent.setup();
-    const { api } = await import('../api');
     renderWithTheme(<AddSyncItemModal {...defaultProps()} editItem={mockEditItem} />);
     await navigateToFrequencyStep(user);
-    // Switch from the preset to a custom schedule and type a duration value.
     await selectOption(user, 'frequencyDaily', 'frequencyCustom');
     const input = screen.getByPlaceholderText('hourly, daily, weekly, 1d, 12h, 30m');
     await user.type(input, '6h');
+    await user.click(screen.getByRole('button', { name: 'stepperNext' }));
     await user.click(screen.getByRole('button', { name: 'save' }));
     await waitFor(() => {
       expect(api.updateSyncItem).toHaveBeenCalledWith(
@@ -330,11 +470,173 @@ describe('AddSyncItemModal', () => {
   });
 
   it('loads branches from API on mount', async () => {
-    const { api } = await import('../api');
     renderWithTheme(<AddSyncItemModal {...defaultProps()} />);
     await waitFor(() => {
       expect(api.listBranches).toHaveBeenCalledWith('repo1');
     });
     expect(screen.getByDisplayValue('main')).toBeInTheDocument();
+  });
+
+  it('stepper labels jump directly to completed steps in edit mode', async () => {
+    const user = userEvent.setup();
+    renderWithTheme(<AddSyncItemModal {...defaultProps()} editItem={mockEditItem} />);
+    await user.click(screen.getByRole('button', { name: 'stepperNext' }));
+    await user.click(screen.getByRole('button', { name: 'stepperNext' }));
+    // Jump straight back to the first step via the stepper label.
+    await user.click(screen.getByText('stepBasicInfo'));
+    expect(screen.getByDisplayValue('develop')).toBeInTheDocument();
+    // In edit mode, jumping forward to any step is allowed.
+    await user.click(screen.getByText('stepStorageTarget'));
+    expect(screen.getByText('primaryPathLabel')).toBeInTheDocument();
+  });
+
+  it('stepper forward jumps in create mode require valid earlier steps', async () => {
+    const user = userEvent.setup();
+    const props = { ...defaultProps(), repoId: undefined as string | undefined };
+    renderWithTheme(<AddSyncItemModal {...props} />);
+    await user.click(screen.getByText('stepStorageTarget'));
+    // Without a repo, step 0 is invalid so the jump is refused.
+    expect(screen.queryByText('primaryPathLabel')).not.toBeInTheDocument();
+  });
+
+  it('Enter in a single-line input advances to the next step', async () => {
+    const user = userEvent.setup();
+    renderWithTheme(<AddSyncItemModal {...defaultProps()} />);
+    await user.click(screen.getByRole('button', { name: 'stepperNext' }));
+    const subInput = screen.getByPlaceholderText('src/');
+    await user.type(subInput, 'lib/{Enter}');
+    await waitFor(() => {
+      expect(screen.getByText('syncFrequency')).toBeInTheDocument();
+    });
+  });
+
+  it('cancel closes directly when the form is clean', async () => {
+    const user = userEvent.setup();
+    const props = defaultProps();
+    renderWithTheme(<AddSyncItemModal {...props} />);
+    await user.click(screen.getByRole('button', { name: 'cancel' }));
+    expect(props.onClose).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('stepperCancelConfirmTitle')).not.toBeInTheDocument();
+  });
+
+  it('Esc on a clean form closes without confirmation', async () => {
+    const props = defaultProps();
+    renderWithTheme(<AddSyncItemModal {...props} />);
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape', code: 'Escape' });
+    await waitFor(() => {
+      expect(props.onClose).toHaveBeenCalledTimes(1);
+    });
+    expect(screen.queryByText('stepperCancelConfirmTitle')).not.toBeInTheDocument();
+  });
+
+  it('cancelling a dirty form asks for confirmation', async () => {
+    const user = userEvent.setup();
+    const props = defaultProps();
+    renderWithTheme(<AddSyncItemModal {...props} />);
+    await user.click(screen.getByRole('button', { name: 'stepperNext' }));
+    await user.type(screen.getByPlaceholderText('src/'), 'lib/');
+    await user.click(screen.getByRole('button', { name: 'cancel' }));
+    expect(screen.getByText('stepperCancelConfirmTitle')).toBeInTheDocument();
+    expect(props.onClose).not.toHaveBeenCalled();
+    // Cancelling the dialog keeps editing.
+    await user.click(screen.getByRole('button', { name: 'cancel' }));
+    await waitFor(() => {
+      expect(screen.queryByText('stepperCancelConfirmTitle')).not.toBeInTheDocument();
+    });
+    expect(props.onClose).not.toHaveBeenCalled();
+    // Confirming discards and closes.
+    await user.click(screen.getByRole('button', { name: 'cancel' }));
+    await user.click(screen.getByRole('button', { name: 'confirm' }));
+    await waitFor(() => {
+      expect(props.onClose).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('creation keeps the wizard open on the storage step with destination access', async () => {
+    const user = userEvent.setup();
+    const props = defaultProps();
+    renderWithTheme(<AddSyncItemModal {...props} />);
+    await navigateToFinalStep(user);
+    await user.click(screen.getByRole('button', { name: 'add' }));
+    await waitFor(() => {
+      // Success banner with the two exits (US-09).
+      expect(screen.getByText('createdConfigureDestinations')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'done' })).toBeInTheDocument();
+    });
+    // Destination section is unlocked after creation (no save-first hint).
+    expect(screen.queryByText('destinationSaveFirst')).not.toBeInTheDocument();
+    expect(api.listDestinations).toHaveBeenCalledWith('item-1');
+    expect(props.onClose).not.toHaveBeenCalled();
+    // Finishing from the banner closes the wizard.
+    await user.click(screen.getByRole('button', { name: 'done' }));
+    await waitFor(() => {
+      expect(props.onClose).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('destinations can be added right after creation', async () => {
+    const user = userEvent.setup();
+    const props = defaultProps();
+    renderWithTheme(<AddSyncItemModal {...props} />);
+    await navigateToFinalStep(user);
+    await user.click(screen.getByRole('button', { name: 'add' }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'done' })).toBeInTheDocument();
+    });
+    await user.click(screen.getByRole('button', { name: 'createdConfigureDestinations' }));
+    const nameInput = screen.getByLabelText('destinationName');
+    await user.type(nameInput, 'mirror-target');
+    // Enter in the destination name submits the destination form.
+    await user.type(nameInput, '{Enter}');
+    await waitFor(() => {
+      expect(api.createDestination).toHaveBeenCalledWith(
+        'item-1',
+        expect.objectContaining({ destination_name: 'mirror-target', mode: 'symlink' }),
+      );
+    });
+    // The wizard is still open after adding a destination.
+    expect(props.onClose).not.toHaveBeenCalled();
+  });
+
+  it('storage step shows a read-only primary path preview', async () => {
+    const user = userEvent.setup();
+    renderWithTheme(<AddSyncItemModal {...defaultProps()} />);
+    await navigateToFinalStep(user);
+    expect(screen.getByText('primaryPathLabel')).toBeInTheDocument();
+    expect(screen.getByText('/repos/default/test/repo/source')).toBeInTheDocument();
+  });
+
+  it('Enter in the destination folder-group input submits the destination, not the wizard', async () => {
+    const user = userEvent.setup();
+    const props = defaultProps();
+    renderWithTheme(<AddSyncItemModal {...props} editItem={mockEditItem} />);
+    await navigateToFinalStep(user);
+    await user.click(screen.getByRole('button', { name: 'destinationAdd' }));
+    await user.type(screen.getByLabelText('destinationName'), 'lab-target');
+    const groupInput = screen.getByLabelText('destinationFolderGroup');
+    await user.type(groupInput, 'group-a{Enter}');
+    await waitFor(() => {
+      expect(api.createDestination).toHaveBeenCalledWith(
+        'item-1',
+        expect.objectContaining({ destination_name: 'lab-target', folder_group: 'group-a' }),
+      );
+    });
+    // The wizard itself was neither submitted nor closed.
+    expect(api.updateSyncItem).not.toHaveBeenCalled();
+    expect(props.onClose).not.toHaveBeenCalled();
+  });
+
+  it('Enter inside the folder picker does not submit the wizard', async () => {
+    const user = userEvent.setup();
+    const props = defaultProps();
+    renderWithTheme(<AddSyncItemModal {...props} />);
+    await navigateToFinalStep(user);
+    await user.click(screen.getByRole('button', { name: 'selectFolder' }));
+    const pickerInput = screen.getByLabelText('folderPickerInput');
+    await user.type(pickerInput, '{Enter}');
+    // Selecting a folder applies the override without creating the item.
+    expect(screen.getByDisplayValue('/picked/path')).toBeInTheDocument();
+    expect(api.createSyncItem).not.toHaveBeenCalled();
+    expect(props.onClose).not.toHaveBeenCalled();
   });
 });
