@@ -357,8 +357,9 @@ export function DockListView() {
   if (docks.length === 0) {
     return (
       <PageContainer sx={{ py: 3 }}>
+        {/* VI-14: empty-state illustrations are 64 across the app. */}
         <EmptyState
-          icon={<InboxOutlined sx={{ fontSize: 48, color: 'text.disabled' }} />}
+          icon={<InboxOutlined sx={{ fontSize: 64, color: 'text.disabled' }} />}
           title={t('noDocksEmptyTitle')}
           description={t('noDocksEmptyDesc')}
           action={

@@ -64,4 +64,21 @@ describe('StatusCell', () => {
     renderWithTheme(<StatusCell status="unknown" />);
     expect(screen.getByText('Cancelled')).toBeInTheDocument();
   });
+
+  // VI-12: the chip color must follow the canonical status -> semantic
+  // color mapping (running=info, pending=warning, failed/interrupted=error,
+  // cancelled=neutral) instead of per-component palettes.
+  it.each([
+    ['success', 'MuiChip-colorSuccess'],
+    ['failed', 'MuiChip-colorError'],
+    ['interrupted', 'MuiChip-colorError'],
+    ['running', 'MuiChip-colorInfo'],
+    ['pending', 'MuiChip-colorWarning'],
+    ['cancelled', 'MuiChip-colorDefault'],
+  ])('maps status %s to chip color class %s (VI-12)', (status, colorClass) => {
+    const { container } = renderWithTheme(<StatusCell status={status} />);
+    const chip = container.querySelector('.MuiChip-root');
+    expect(chip).toBeTruthy();
+    expect(chip?.className.split(' ')).toContain(colorClass);
+  });
 });

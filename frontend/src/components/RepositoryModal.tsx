@@ -175,7 +175,7 @@ export function RepositoryModal({ onClose, onToast }: { onClose: () => void; onT
           <Box sx={{ mt: 2, color: 'error.main' }}>
             <Typography variant="body2" component="strong">{t('pathConflictDetected')}</Typography>
             <Typography variant="body2" sx={{ mt: 1 }}>{t('pathConflictHint')}</Typography>
-            <Typography component="code" variant="fontMono" sx={{ display: 'block', mt: 1, fontSize: '0.875rem' }}>
+            <Typography component="code" variant="fontMono" sx={{ display: 'block', mt: 1 }}>
               {pathConflictError}
             </Typography>
           </Box>

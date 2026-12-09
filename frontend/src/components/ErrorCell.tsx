@@ -5,7 +5,7 @@ import DialogTitle from '@mui/material/DialogTitle';
 import DialogContent from '@mui/material/DialogContent';
 import DialogActions from '@mui/material/DialogActions';
 import { Box, Typography, Button, Chip } from '@mui/material';
-import InfoIcon from '@mui/icons-material/Info';
+import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined'; // VI-14: outlined family
 import { useConfig } from '../context/ConfigContext';
 import { logger } from '../utils/logger';
 
@@ -33,7 +33,7 @@ export function ErrorCell({ message, category }: ErrorCellProps) {
           sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, cursor: isLong ? 'pointer' : 'default' }}
           onClick={() => isLong && setOpen(true)}
         >
-          <InfoIcon fontSize="small" />
+          <InfoOutlinedIcon fontSize="small" />
           <Typography variant="caption" color="text.secondary" sx={{ maxWidth: t => t.spacing(37.5), overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {message}
           </Typography>

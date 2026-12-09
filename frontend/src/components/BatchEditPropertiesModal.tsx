@@ -342,7 +342,9 @@ export function BatchEditPropertiesModal({
                   <TableBody>
                     {syncItemIds.map(id => (
                       <TableRow key={id}>
-                        <TableCell sx={{ wordBreak: 'break-all', fontFamily: 'monospace', fontSize: '0.75rem' }}>{id}</TableCell>
+                        {/* VI-15: mono via the fontMono token, not a raw
+                            'monospace' string. */}
+                        <TableCell sx={{ wordBreak: 'break-all', fontFamily: (theme) => theme.typography.fontMono.fontFamily, fontSize: '0.75rem' }}>{id}</TableCell>
                         <TableCell>{getStatusChip(id)}</TableCell>
                       </TableRow>
                     ))}

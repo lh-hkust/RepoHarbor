@@ -6,10 +6,11 @@ import {
 } from '@mui/material';
 import DoneAllIcon from '@mui/icons-material/DoneAll';
 import DeleteSweepIcon from '@mui/icons-material/DeleteSweep';
-import CheckCircleIcon from '@mui/icons-material/CheckCircle';
-import ErrorIcon from '@mui/icons-material/Error';
-import InfoIcon from '@mui/icons-material/Info';
-import WarningIcon from '@mui/icons-material/WarningAmber';
+// VI-14: severity icons use the outlined family app-wide.
+import CheckCircleOutlinedIcon from '@mui/icons-material/CheckCircleOutlined';
+import ErrorOutlinedIcon from '@mui/icons-material/ErrorOutlined';
+import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
+import WarningOutlinedIcon from '@mui/icons-material/WarningOutlined';
 import { useTheme } from '@mui/material/styles';
 import { useConfig } from '../context/ConfigContext';
 import { useNotifications } from '../context/NotificationContext';
@@ -41,11 +42,11 @@ const categoryLabelKey: Record<FilterCategory, 'notificationFilterSync' | 'notif
   release: 'notificationFilterRelease',
 };
 
-const severityIcon: Record<NotificationSeverity, typeof CheckCircleIcon> = {
-  success: CheckCircleIcon,
-  error: ErrorIcon,
-  info: InfoIcon,
-  warning: WarningIcon,
+const severityIcon: Record<NotificationSeverity, typeof CheckCircleOutlinedIcon> = {
+  success: CheckCircleOutlinedIcon,
+  error: ErrorOutlinedIcon,
+  info: InfoOutlinedIcon,
+  warning: WarningOutlinedIcon,
 };
 
 const allCategories: FilterCategory[] = ['sync', 'disk', 'auth', 'system', 'release'];
@@ -282,7 +283,8 @@ export function NotificationList({ showHeader = false, onNavigate }: Notificatio
           {groupConfig.map(group =>
             group.items.length > 0 ? (
               <Box key={group.key} sx={{ mb: 1 }}>
-                <ListSubheader sx={{ bgcolor: 'transparent', lineHeight: '32px', fontSize: '0.75rem', fontWeight: 600, color: 'text.disabled' }}>
+                {/* VI-13: date group labels are text, not disabled chrome. */}
+                <ListSubheader sx={{ bgcolor: 'transparent', lineHeight: '32px', fontSize: '0.75rem', fontWeight: 600, color: 'text.secondary' }}>
                   {group.label}
                 </ListSubheader>
                 {group.items.map(renderNotification)}

@@ -1,7 +1,7 @@
 import { Toolbar, Button, IconButton, Chip, Collapse, Box } from '@mui/material';
-import CloseIcon from '@mui/icons-material/Close';
+import CloseOutlinedIcon from '@mui/icons-material/CloseOutlined'; // VI-14: outlined family
 import DeleteIcon from '@mui/icons-material/Delete';
-import SyncIcon from '@mui/icons-material/Sync';
+import SyncOutlinedIcon from '@mui/icons-material/SyncOutlined'; // VI-14: outlined family
 import PauseIcon from '@mui/icons-material/Pause';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import RemoveCircleOutlineIcon from '@mui/icons-material/RemoveCircleOutline';
@@ -70,7 +70,7 @@ export function BatchToolbar({
         {itemType === 'repo' && (
           <>
             {onSyncRepos && (
-              <Button size="small" variant="outlined" startIcon={<SyncIcon />} onClick={onSyncRepos}>
+              <Button size="small" variant="outlined" startIcon={<SyncOutlinedIcon />} onClick={onSyncRepos}>
                 {t('batchSyncRepos')}
               </Button>
             )}
@@ -100,7 +100,7 @@ export function BatchToolbar({
         {itemType === 'syncItem' && (
           <>
             {onSyncSyncItems && (
-              <Button size="small" variant="outlined" startIcon={<SyncIcon />} onClick={onSyncSyncItems}>
+              <Button size="small" variant="outlined" startIcon={<SyncOutlinedIcon />} onClick={onSyncSyncItems}>
                 {t('batchSyncItems')}
               </Button>
             )}
@@ -130,7 +130,7 @@ export function BatchToolbar({
         <Box sx={{ flexGrow: 1 }} />
 
         <IconButton size="small" onClick={onClearSelection} aria-label={t('batchClearSelection')}>
-          <CloseIcon fontSize="small" />
+          <CloseOutlinedIcon fontSize="small" />
         </IconButton>
       </Toolbar>
     </Collapse>

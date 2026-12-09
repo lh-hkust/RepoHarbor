@@ -380,7 +380,8 @@ export function DockList({ docks, isCollapsed, onNavigate, onContextMenu, onKeba
     <Box sx={{ mt: 2 }}>
       {!isCollapsed && (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, px: 1 }}>
-          <Typography variant="overline" sx={{ color: 'text.disabled', flex: 1 }}>{t('docksSection')}</Typography>
+          {/* VI-13: overline section label uses secondary, not disabled. */}
+          <Typography variant="overline" sx={{ color: 'text.secondary', flex: 1 }}>{t('docksSection')}</Typography>
           <Tooltip title={t('dockConceptExplainer')}>
             <InfoOutlined sx={{ fontSize: 14, color: 'text.disabled' }} />
           </Tooltip>

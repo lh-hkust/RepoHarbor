@@ -41,10 +41,10 @@ declare module '@mui/material/styles' {
     };
   }
   interface TypographyVariants {
-    fontMono: { fontFamily: string };
+    fontMono: { fontFamily: string; fontSize: string };
   }
   interface TypographyVariantsOptions {
-    fontMono: { fontFamily: string };
+    fontMono: { fontFamily: string; fontSize: string };
   }
 }
 
@@ -140,14 +140,20 @@ export function createAppTheme(colorMode: ColorMode, fontSize: FontSize): Theme 
     typography: {
       fontFamily:
         "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif",
+      // VI-01: fontMono defaults to the body2 size so mono consumers do not
+      // hand-write fontSize overrides; denser code text (checksums) may still
+      // deviate explicitly.
       fontMono: {
         fontFamily: "'Geist Mono', 'JetBrains Mono', 'Fira Code', Consolas, monospace",
+        fontSize: '0.8125rem',
       },
       fontWeightLight: 400,
       fontWeightRegular: 400,
       fontWeightMedium: 500,
       fontWeightBold: 700,
-      h1: { fontSize: '1.5rem', fontWeight: 700, letterSpacing: '-0.02em' },
+      // VI-02: h1 is the single page-title size (PageHeader renders it
+      // directly, no per-page overrides).
+      h1: { fontSize: '2rem', fontWeight: 700, letterSpacing: '-0.02em' },
       h2: { fontSize: '1.25rem', fontWeight: 600, letterSpacing: '-0.02em' },
       h3: { fontSize: '1.125rem', fontWeight: 600, letterSpacing: '-0.01em' },
       h4: { fontSize: '1rem', fontWeight: 600 },
@@ -314,12 +320,15 @@ export function createAppTheme(colorMode: ColorMode, fontSize: FontSize): Theme 
             padding: 12,
             borderBottom: `1px solid ${isDark ? '#1a1a1d' : '#f0f0f1'}`,
           },
+          // VI-13: header color tracks text.secondary (>= 4.5:1 on both
+          // themes) and the size was bumped to the caption scale so column
+          // names stay readable in dark mode.
           head: {
-            fontSize: '0.6875rem',
-            fontWeight: 400,
+            fontSize: '0.75rem',
+            fontWeight: 500,
             textTransform: 'uppercase',
             letterSpacing: '0.04em',
-            color: isDark ? '#5e5e5e' : '#9b9b9b',
+            color: isDark ? '#9b9b9b' : '#6b6b6b',
             borderBottom: `1px solid ${isDark ? '#232327' : '#e4e4e7'}`,
           },
         },

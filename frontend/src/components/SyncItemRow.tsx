@@ -3,6 +3,7 @@ import { Box, Typography, Button, Chip, Select, MenuItem, Tooltip, Checkbox, Cir
 import { useTheme } from '@mui/material/styles';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import PauseIcon from '@mui/icons-material/Pause';
@@ -124,10 +125,13 @@ function SyncItemRowImpl({
             </IconButton>
           )}
           <Chip size="small" color={item.item_type === 'release' ? 'warning' : 'primary'} label={item.item_type === 'release' ? t('releases') : t('source')} />
+          {/* VI-12: priority is metadata, not a status — P1 uses the accent
+              (primary) family so red stays reserved for failures and
+              destructive actions. */}
           {item.priority > 0 && (
-            <Chip size="small" color={item.priority === 1 ? 'error' : item.priority === 2 ? 'warning' : item.priority === 3 ? 'info' : 'default'} label={`P${item.priority}`} />
+            <Chip size="small" color={item.priority === 1 ? 'primary' : item.priority === 2 ? 'warning' : item.priority === 3 ? 'info' : 'default'} label={`P${item.priority}`} />
           )}
-          {item.item_type === 'source' && <Typography component="span" variant="fontMono" sx={{ fontSize: '0.8125rem' }}>{item.branch}</Typography>}
+          {item.item_type === 'source' && <Typography component="span" variant="fontMono">{item.branch}</Typography>}
         </Box>
         {/* A22: Button container with flexWrap + overflow menu on narrow screens */}
         <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -174,7 +178,7 @@ function SyncItemRowImpl({
                   {moving && <CircularProgress size={16} sx={{ mr: 1 }} />}
                   {t('moveToDock')}
                 </MenuItem>
-                <MenuItem onClick={() => { handleOverflowClose(); onDelete(item.id); }}>
+                <MenuItem onClick={() => { handleOverflowClose(); onDelete(item.id); }} sx={{ color: 'error.main' }}>
                   {t('delete')}
                 </MenuItem>
               </Menu>
@@ -196,9 +200,20 @@ function SyncItemRowImpl({
               >
                 {t('moveToDock')}
               </Button>
-              <Button size="small" variant="contained" color="error" onClick={e => { e.stopPropagation(); onDelete(item.id); }}>
-                {t('delete')}
-              </Button>
+              {/* VI-07/IN-15: delete is an error-colored icon button (not a
+                  solid button) so the row keeps exactly one contained
+                  primary action (sync); the ConfirmDeleteModal still guards
+                  the actual deletion. */}
+              <Tooltip title={t('delete')}>
+                <IconButton
+                  size="small"
+                  color="error"
+                  aria-label={t('delete')}
+                  onClick={e => { e.stopPropagation(); onDelete(item.id); }}
+                >
+                  <DeleteOutlineIcon />
+                </IconButton>
+              </Tooltip>
             </>
           )}
         </Box>

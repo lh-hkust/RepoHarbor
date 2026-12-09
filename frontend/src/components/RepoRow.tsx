@@ -2,8 +2,8 @@ import { useState, useRef } from 'react';
 import { useParams, Link as RouterLink } from 'react-router-dom';
 import { useDraggable } from '@dnd-kit/core';
 import { TableRow, TableCell, Box, Typography, Chip, IconButton, Checkbox, Tooltip, Menu, MenuItem, LinearProgress, Link } from '@mui/material';
-import StopIcon from '@mui/icons-material/Stop';
-import SyncIcon from '@mui/icons-material/Sync';
+import StopOutlinedIcon from '@mui/icons-material/StopOutlined'; // VI-14: outlined family
+import SyncOutlinedIcon from '@mui/icons-material/SyncOutlined'; // VI-14: outlined family
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import PauseIcon from '@mui/icons-material/Pause';
 import DeleteOutline from '@mui/icons-material/DeleteOutline';
@@ -236,11 +236,11 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
           <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>
             {hasActiveTasks ? (
               <IconButton size="small" aria-label={t('stopAll')} onClick={(e) => { e.stopPropagation(); onAction('stop', repo); }}>
-                <StopIcon />
+                <StopOutlinedIcon />
               </IconButton>
             ) : (
               <IconButton size="small" aria-label={t('syncAll')} disabled={repo.sync_item_count === 0} onClick={(e) => { e.stopPropagation(); onAction('sync', repo); }}>
-                <SyncIcon />
+                <SyncOutlinedIcon />
               </IconButton>
             )}
             {isPaused ? (
@@ -299,7 +299,9 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
                   {t('removeFromDockAction')}
                 </MenuItem>
               )}
-              <MenuItem onClick={() => { setActionMenuAnchor(null); onAction('delete', repo); }}>
+              {/* VI-12/IN-15: red is reserved for the destructive delete-repo
+                  action; the reversible remove-from-dock items stay neutral. */}
+              <MenuItem onClick={() => { setActionMenuAnchor(null); onAction('delete', repo); }} sx={{ color: 'error.main' }}>
                 <DeleteOutline fontSize="small" sx={{ mr: 1 }} />
                 {t('deleteRepoAction')}
               </MenuItem>

@@ -215,7 +215,7 @@ export function Sidebar({ hideDockList = false }: { hideDockList?: boolean } = {
         { icon: <DashboardOutlined fontSize="small" />, label: t('navDashboard'), to: '/dashboard' },
         { icon: <FolderOutlined fontSize="small" />, label: t('navRepositories'), to: '/repositories', badge: { count: dirtyRepoCount, color: 'warning' as const, tooltip: t('sidebarDirtyBadgeTooltip').replace('{count}', String(dirtyRepoCount)) } },
         { icon: <SyncAltOutlined fontSize="small" />, label: t('navSyncConfigurations'), to: '/sync-items' },
-        { icon: <SyncOutlined fontSize="small" />, label: t('navTaskHistory'), to: '/tasks', badge: { count: runningTaskBadge, color: 'error' as const } },
+        { icon: <SyncOutlined fontSize="small" />, label: t('navTaskHistory'), to: '/tasks', badge: { count: runningTaskBadge, color: 'info' as const } },
       ],
     },
     {
@@ -238,7 +238,9 @@ export function Sidebar({ hideDockList = false }: { hideDockList?: boolean } = {
     },
   ];
 
-  const renderNavItem = (item: { icon: React.ReactNode; label: string; to: string; badge?: { count: number; color: 'error' | 'warning'; tooltip?: string } }) => {
+  // VI-12: the running-task badge uses the canonical running=info blue;
+  // red badges are reserved for unread notifications (attention) only.
+  const renderNavItem = (item: { icon: React.ReactNode; label: string; to: string; badge?: { count: number; color: 'error' | 'warning' | 'info'; tooltip?: string } }) => {
     const showBadge = item.badge && item.badge.count > 0;
     const badgeContent = showBadge ? (item.badge!.count > 99 ? '99+' : item.badge!.count) : 0;
     const iconWithBadge = showBadge ? (
@@ -278,7 +280,9 @@ export function Sidebar({ hideDockList = false }: { hideDockList?: boolean } = {
         {!isCollapsed && (
           <Box sx={{ display: 'flex', flexDirection: 'column' }}>
             <Typography variant="h6" sx={{ letterSpacing: '-0.02em' }}>{t('appName')}</Typography>
-            <Typography variant="caption" sx={{ color: 'text.disabled' }}>{t('appTagline')}</Typography>
+            {/* VI-13: secondary, not disabled — the tagline is real text and
+                must stay readable in dark mode. */}
+            <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('appTagline')}</Typography>
           </Box>
         )}
         {isMediumOnly && (
@@ -292,8 +296,9 @@ export function Sidebar({ hideDockList = false }: { hideDockList?: boolean } = {
         {navGroups.map((group, groupIdx) => (
           <Fragment key={group.label}>
             {groupIdx > 0 && <Divider sx={{ my: 0.5 }} />}
+            {/* VI-13: group labels are text, not disabled chrome. */}
             {!isCollapsed && (
-              <ListSubheader sx={{ bgcolor: 'transparent', lineHeight: '28px', fontSize: '0.6875rem', fontWeight: 500, color: 'text.disabled', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+              <ListSubheader sx={{ bgcolor: 'transparent', lineHeight: '28px', fontSize: '0.6875rem', fontWeight: 500, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                 {group.label}
               </ListSubheader>
             )}
@@ -388,7 +393,9 @@ export function Sidebar({ hideDockList = false }: { hideDockList?: boolean } = {
         </DialogContent>
         <DialogActions>
           <Button onClick={() => { setConfirmDisableOpen(false); }}>{t('cancel')}</Button>
-          <Button onClick={handleConfirmDisable} color="warning" variant="contained">{t('confirm')}</Button>
+          {/* VI-11: destructive confirm buttons are error contained app-wide
+              (matches DashboardView's disable-scheduler confirm). */}
+          <Button onClick={handleConfirmDisable} color="error" variant="contained">{t('confirm')}</Button>
         </DialogActions>
       </Dialog>
 

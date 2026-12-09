@@ -620,7 +620,8 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
       </Box>
 
       <Box sx={{ flex: 1, overflowY: 'auto', px: 2 }}>
-        <Typography variant="overline" sx={{ color: 'text.disabled', display: 'block', mb: 1 }}>
+        {/* VI-13: overline section labels use secondary, not disabled. */}
+        <Typography variant="overline" sx={{ color: 'text.secondary', display: 'block', mb: 1 }}>
           {t('navRepositories')} ({sortedRepos.length})
         </Typography>
 
@@ -671,7 +672,8 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
           </>
         )}
 
-        <Typography variant="overline" sx={{ color: 'text.disabled', display: 'block', mt: 3, mb: 1 }}>
+        {/* VI-13: overline section labels use secondary, not disabled. */}
+        <Typography variant="overline" sx={{ color: 'text.secondary', display: 'block', mt: 3, mb: 1 }}>
           {t('syncItemsLabel')} ({sortedFilteredSyncItems.length})
         </Typography>
 

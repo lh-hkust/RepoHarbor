@@ -260,3 +260,56 @@ describe('isValidColorValue', () => {
     expect(isValidColorValue('')).toBe(false);
   });
 });
+describe('Table head contrast (VI-13)', () => {
+  // WCAG 2.x relative luminance + contrast ratio
+  function channelLuminance(value: number): number {
+    const c = value / 255;
+    return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  }
+  function relativeLuminance(hex: string): number {
+    const r = parseInt(hex.slice(1, 3), 16);
+    const g = parseInt(hex.slice(3, 5), 16);
+    const b = parseInt(hex.slice(5, 7), 16);
+    return 0.2126 * channelLuminance(r) + 0.7152 * channelLuminance(g) + 0.0722 * channelLuminance(b);
+  }
+  function contrastRatio(a: string, b: string): number {
+    const la = relativeLuminance(a);
+    const lb = relativeLuminance(b);
+    const [lighter, darker] = la >= lb ? [la, lb] : [lb, la];
+    return (lighter + 0.05) / (darker + 0.05);
+  }
+
+  it('dark table head color meets WCAG AA (>= 4.5:1) on dark paper', () => {
+    const theme = createAppTheme('dark', 'base');
+    const head = (theme.components?.MuiTableCell?.styleOverrides as Record<string, Record<string, unknown>>)?.head;
+    expect(head?.color).toBe('#9b9b9b');
+    expect(contrastRatio(head?.color as string, '#0f0f10')).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('light table head color meets WCAG AA (>= 4.5:1) on light paper', () => {
+    const theme = createAppTheme('light', 'base');
+    const head = (theme.components?.MuiTableCell?.styleOverrides as Record<string, Record<string, unknown>>)?.head;
+    expect(head?.color).toBe('#6b6b6b');
+    expect(contrastRatio(head?.color as string, '#fafafa')).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('table head uses the caption scale with weight 500 (VI-13)', () => {
+    const theme = createAppTheme('dark', 'base');
+    const head = (theme.components?.MuiTableCell?.styleOverrides as Record<string, Record<string, unknown>>)?.head;
+    expect(head?.fontSize).toBe('0.75rem');
+    expect(head?.fontWeight).toBe(500);
+  });
+});
+
+describe('Typography token convergence (VI-01/VI-02)', () => {
+  it('h1 is the single page-title size (2rem, VI-02)', () => {
+    const theme = createAppTheme('dark', 'base');
+    expect(theme.typography.h1.fontSize).toBe('2rem');
+  });
+
+  it('fontMono carries a default fontSize so consumers need no override (VI-01)', () => {
+    const theme = createAppTheme('light', 'base');
+    expect(theme.typography.fontMono.fontFamily).toContain('Geist Mono');
+    expect(theme.typography.fontMono.fontSize).toBe('0.8125rem');
+  });
+});

@@ -9,10 +9,11 @@ import { Box, Card, CardContent, Typography, Button, Chip, LinearProgress, Circu
 import { EmptyState, StatusDot } from './shared';
 import { Breadcrumbs } from './Breadcrumbs';
 import { PageContainer } from './shared/PageContainer';
+import { PageHeader } from './shared/PageHeader';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import CameraAltIcon from '@mui/icons-material/CameraAlt';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
-import WarningIcon from '@mui/icons-material/Warning';
+import WarningOutlinedIcon from '@mui/icons-material/WarningOutlined'; // VI-14: outlined family
 import InsertDriveFileOutlined from '@mui/icons-material/InsertDriveFileOutlined';
 import DnsOutlined from '@mui/icons-material/DnsOutlined';
 import DescriptionOutlined from '@mui/icons-material/DescriptionOutlined';
@@ -119,7 +120,7 @@ function DockCard({
             <Typography variant="body2">
               {formatSize(dock.dock_path_size.total_size)}
               {dock.dock_path_size.total_size !== dock.sync_items_size.total && (
-                <Box component="span" title={t('storageSizeDiffHint')} sx={{ ml: 0.5, display: 'inline-flex', verticalAlign: 'middle' }}><WarningIcon sx={{ fontSize: 'small', color: 'warning.main' }} /></Box>
+                <Box component="span" title={t('storageSizeDiffHint')} sx={{ ml: 0.5, display: 'inline-flex', verticalAlign: 'middle' }}><WarningOutlinedIcon sx={{ fontSize: 'small', color: 'warning.main' }} /></Box>
               )}
             </Typography>
           </Box>
@@ -1394,38 +1395,41 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
 
   return (
     <PageContainer maxWidth={{ xs: '100%', sm: 720, md: 960, lg: 1200, xl: 1600 }}>
-      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
-        <Typography variant="h1">{t('storageStatsTitle')}</Typography>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-          <MuiTooltip title={t(dataSourceTooltip)}>
-            <Chip
-              label={t(dataSourceLabel)}
-              color={dataSourceChipColor}
-              variant={dataSource === 'empty' ? 'outlined' : 'filled'}
+      {/* VI-02: page title goes through PageHeader like every other page. */}
+      <PageHeader
+        title={t('storageStatsTitle')}
+        actions={
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <MuiTooltip title={t(dataSourceTooltip)}>
+              <Chip
+                label={t(dataSourceLabel)}
+                color={dataSourceChipColor}
+                variant={dataSource === 'empty' ? 'outlined' : 'filled'}
+                size="small"
+                sx={dataSource === 'empty' ? { borderStyle: 'dashed' } : undefined}
+              />
+            </MuiTooltip>
+            <Button
+              variant="outlined"
               size="small"
-              sx={dataSource === 'empty' ? { borderStyle: 'dashed' } : undefined}
-            />
-          </MuiTooltip>
-          <Button
-            variant="outlined"
-            size="small"
-            startIcon={refreshing ? <CircularProgress size={16} /> : <RefreshIcon />}
-            onClick={handleRefreshData}
-            disabled={refreshing}
-          >
-            {t('storageRefreshData')}
-          </Button>
-          <Button
-            variant="contained"
-            size="small"
-            startIcon={scanInProgress ? <CircularProgress size={16} /> : <CameraAltIcon />}
-            onClick={handleScan}
-            disabled={scanInProgress}
-          >
-            {scanInProgress ? t('storageScanInProgress') : t('storageScanDisk')}
-          </Button>
-        </Box>
-      </Box>
+              startIcon={refreshing ? <CircularProgress size={16} /> : <RefreshIcon />}
+              onClick={handleRefreshData}
+              disabled={refreshing}
+            >
+              {t('storageRefreshData')}
+            </Button>
+            <Button
+              variant="contained"
+              size="small"
+              startIcon={scanInProgress ? <CircularProgress size={16} /> : <CameraAltIcon />}
+              onClick={handleScan}
+              disabled={scanInProgress}
+            >
+              {scanInProgress ? t('storageScanInProgress') : t('storageScanDisk')}
+            </Button>
+          </Box>
+        }
+      />
 
       {scanInProgress && (
         <Box sx={{ mb: 2 }}>
@@ -1463,7 +1467,7 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
       )}
 
       {isStale && (
-        <Alert severity="warning" icon={<WarningIcon />} sx={{ mb: 2 }}>
+        <Alert severity="warning" icon={<WarningOutlinedIcon />} sx={{ mb: 2 }}>
           {t('storageSnapshotStaleWarning')}
         </Alert>
       )}

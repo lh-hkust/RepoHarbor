@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Dialog, DialogContent, DialogTitle, DialogActions, Typography, Box, TextField, Button, Stepper, Step, StepLabel, LinearProgress, Alert, Fade, IconButton, useTheme, Link, MenuItem, Select, InputLabel, FormControl, Card, CardContent, List, ListItem, ListItemButton, ListItemIcon, ListItemText, Collapse } from '@mui/material';
 import type { StepIconProps } from '@mui/material/StepIcon';
 import CheckIcon from '@mui/icons-material/Check';
-import CloseIcon from '@mui/icons-material/Close';
+import CloseOutlinedIcon from '@mui/icons-material/CloseOutlined'; // VI-14: outlined family
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import FolderOutlined from '@mui/icons-material/FolderOutlined';
 import SyncAltOutlined from '@mui/icons-material/SyncAltOutlined';
@@ -278,7 +278,7 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
       <Dialog open={true} onClose={(_, reason) => { if (reason === 'backdropClick') return; handleClose(); }} disableEscapeKeyDown={false} maxWidth="sm" fullWidth>
         <DialogTitle sx={{ display: 'flex', justifyContent: 'flex-end', pb: 0, pt: 1, pr: 1 }}>
           <IconButton size="small" onClick={handleClose} aria-label={t('wizardClose')}>
-            <CloseIcon />
+            <CloseOutlinedIcon />
           </IconButton>
         </DialogTitle>
         <DialogContent sx={{ p: 3, pt: 1 }}>
@@ -535,7 +535,7 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
                           {t('wizardErrorViewDetails')}
                         </Button>
                         <Collapse in={showErrorDetails}>
-                          <Typography variant="caption" component="div" sx={{ mt: 0.5, wordBreak: 'break-word', fontFamily: 'monospace', color: 'text.secondary' }}>
+                          <Typography variant="caption" component="div" sx={{ mt: 0.5, wordBreak: 'break-word', fontFamily: (theme) => theme.typography.fontMono.fontFamily, color: 'text.secondary' }}>
                             {errorDetails}
                           </Typography>
                         </Collapse>

@@ -454,7 +454,7 @@ function AppInner() {
               </RadioGroup>
             </FormControl>
             {conflictMoveMode === 'overwrite' && (
-              <Alert severity="error" sx={{ mt: 1, fontSize: '13px' }}>
+              <Alert severity="error" sx={{ mt: 1, fontSize: '0.75rem' }}>
                 {t('conflictOverwriteWarning')}
               </Alert>
             )}

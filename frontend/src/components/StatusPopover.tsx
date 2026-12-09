@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { Popper, Box, Typography, Chip, ClickAwayListener, Paper, TextField } from '@mui/material';
 import { api } from '../api';
 import { logger } from '../utils/logger';
+import { statusColorPath } from '../theme/statusColor';
 import type { SyncItem } from '../domain';
 import { normalizeItemType } from '../domain';
 import { useConfig } from '../context/ConfigContext';
@@ -83,8 +84,17 @@ export function StatusPopover({ repoId, anchorRef, onClose, initialItems, onItem
     </Box>
   );
 
-  const statusColor = (s: string | null) => s === 'success' ? 'success.main' : s === 'failed' ? 'error.main' : s === 'pending' ? 'warning.main' : 'text.disabled';
-  const statusText = (s: string | null) => s === 'success' ? t('statusSuccess') : s === 'failed' ? t('statusFailed') : s === 'pending' ? t('statusPending') : t('statusNever');
+  // Colors follow the canonical status -> semantic color mapping (VI-12);
+  // the text map mirrors it so color and vocabulary never disagree.
+  const statusColor = (s: string | null) => statusColorPath(s);
+  const statusText = (s: string | null) =>
+    s === 'success' || s === 'synced' ? t('statusSuccess')
+    : s === 'failed' ? t('statusFailed')
+    : s === 'running' || s === 'syncing' ? t('statusRunning')
+    : s === 'pending' || s === 'queued' ? t('statusPending')
+    : s === 'interrupted' ? t('statusInterrupted')
+    : s === 'cancelled' ? t('statusCancelled')
+    : t('statusNever');
   const typeText = (tp: string) => normalizeItemType(tp) === 'release' ? t('releases') : t('source');
 
   const formatTime = (iso: string | null) => {

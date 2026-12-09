@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Box, Chip, CircularProgress, Typography } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
-import CheckCircle from '@mui/icons-material/CheckCircle';
+import CheckCircleOutlinedIcon from '@mui/icons-material/CheckCircleOutlined'; // VI-14: outlined family
 import Pause from '@mui/icons-material/Pause';
 import type { SyncItem, TaskEvent } from '../domain';
 import { useConfig } from '../context/ConfigContext';
@@ -40,7 +40,7 @@ export function useSyncItemStateBadgeRender({ item, taskProgress, isBackoff, bac
         if (taskProgress.status === 'success') {
           return (
             <Box sx={{ display: 'flex', alignItems: 'center', gap: theme.spacing(0.5) }}>
-              <CheckCircle color="success" fontSize="small" />
+              <CheckCircleOutlinedIcon color="success" fontSize="small" />
               <SyncResultBadge event={taskProgress} fadeOutAfter={5000} />
             </Box>
           );
@@ -61,7 +61,7 @@ export function useSyncItemStateBadgeRender({ item, taskProgress, isBackoff, bac
               value={percent}
               thickness={4}
             />
-            <Typography variant="caption" sx={{ color: theme.palette.text.secondary, whiteSpace: 'nowrap' }}>
+            <Typography variant="caption" sx={{ color: 'info.main', whiteSpace: 'nowrap' }}>
               {backoffRemaining > 0
                 ? t('retryIn').replace('{seconds}', String(backoffRemaining))
                 : t('retrying')}

@@ -1,6 +1,7 @@
 import { memo, useState } from 'react';
 import { TableRow, TableCell, Box, Typography, Button, Chip, Checkbox, Select, MenuItem, Tooltip, Popover, RadioGroup, Radio, FormControlLabel, IconButton, Menu } from '@mui/material';
 import MoreVert from '@mui/icons-material/MoreVert';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import PauseIcon from '@mui/icons-material/Pause';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import type { SyncItem, TaskEvent, DockListItem, RepositoryListItem } from '../domain';
@@ -114,11 +115,14 @@ function SyncItemTableRowImpl({
 
       <TableCell>
         <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>
+          {/* VI-12: priority is metadata, not a status — P1 uses the accent
+              (primary) family so red stays reserved for failures and
+              destructive actions. */}
           {item.priority > 0 && (
-            <Chip size="small" color={item.priority === 1 ? 'error' : item.priority === 2 ? 'warning' : item.priority === 3 ? 'info' : 'default'} label={`P${item.priority}`} />
+            <Chip size="small" color={item.priority === 1 ? 'primary' : item.priority === 2 ? 'warning' : item.priority === 3 ? 'info' : 'default'} label={`P${item.priority}`} />
           )}
           {item.item_type === 'source' ? (
-            <Typography component="span" variant="fontMono" sx={{ fontSize: '0.8125rem' }}>{item.branch}</Typography>
+            <Typography component="span" variant="fontMono">{item.branch}</Typography>
           ) : (
             <Typography component="span" variant="body2">{t('releases')}</Typography>
           )}
@@ -181,6 +185,19 @@ function SyncItemTableRowImpl({
               {t('cancel')}
             </Button>
           )}
+          {/* VI-07/IN-15: same delete entry as the card row (SyncItemRow) —
+              an error-colored icon button that opens ConfirmDeleteModal, so
+              both row forms stay isomorphic. */}
+          <Tooltip title={t('delete')}>
+            <IconButton
+              size="small"
+              color="error"
+              aria-label={t('delete')}
+              onClick={(e) => { e.stopPropagation(); onDelete(item.id); }}
+            >
+              <DeleteOutlineIcon />
+            </IconButton>
+          </Tooltip>
           <IconButton size="small" onClick={(e) => { e.stopPropagation(); handleMenuOpen(e); }} aria-label={t('moreActions')}>
             <MoreVert />
           </IconButton>
@@ -193,9 +210,6 @@ function SyncItemTableRowImpl({
             </MenuItem>
             <MenuItem onClick={(e) => { handleMenuClose(); setMoveAnchor(e.currentTarget); onToggleMoveMenu(item.id); }}>
               {t('moveToDock')}
-            </MenuItem>
-            <MenuItem onClick={() => { handleMenuClose(); onDelete(item.id); }} sx={{ color: 'error.main' }}>
-              {t('delete')}
             </MenuItem>
           </Menu>
         </Box>
@@ -219,6 +233,9 @@ function SyncItemTableRowImpl({
                 {docks.filter(d => d.id !== item.dock_id).map(d => <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>)}
               </Select>
               <Button size="small" variant="contained" disabled={!targetDockId} onClick={() => onMoveItem(item.id)}>{t('move')}</Button>
+              {/* IN-15: align with the card row's move popover, which always
+                  offers an explicit cancel. */}
+              <Button size="small" onClick={() => onToggleMoveMenu(item.id)}>{t('cancel')}</Button>
             </Box>
           </Box>
         </Popover>

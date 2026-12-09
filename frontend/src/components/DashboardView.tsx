@@ -24,17 +24,7 @@ import { formatSize, platformDisplayName } from '../utils/format';
 import { formatRelativeTime } from '../utils/relativeTime';
 import { logger } from '../utils/logger';
 import { EmptyState } from './shared/EmptyState';
-import { StatusDot } from './shared/StatusDot';
-import type { StatusDotStatus } from './shared/StatusDot';
-
-const taskStatusMap: Record<string, StatusDotStatus> = {
-  success: 'synced',
-  failed: 'error',
-  running: 'syncing',
-  pending: 'pending',
-  cancelled: 'idle',
-  interrupted: 'error',
-};
+import { StatusDot } from './StatusDot';
 
 type HealthLevel = 'good' | 'warning' | 'critical';
 
@@ -521,7 +511,7 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
                     return (
                       <ListItem key={task.task_id} divider={idx < visibleTasks.length - 1} disablePadding>
                         <ListItemButton onClick={() => navigate(`/tasks?task_id=${task.task_id}`)} sx={{ py: 1, px: 0, alignItems: 'center', gap: 1 }}>
-                          <StatusDot status={taskStatusMap[task.status] ?? 'idle'} size="small" />
+                          <StatusDot status={task.status} size="small" />
                           <Typography variant="body2" sx={{ flex: '0 1 auto' }}>{task.repo_name}</Typography>
                           <Typography variant="caption" color="text.secondary">{taskStatusLabel[task.status] ?? task.status}</Typography>
                           {dockName && <Typography variant="caption" color="text.secondary">· {dockName}</Typography>}

@@ -23,7 +23,7 @@ import { useNotifications } from '../context/NotificationContext';
 import { api } from '../api';
 import type { DockEditPreview, DockUpdateResponse, AsyncOperationAccepted, OperationProgressData, MigrationSummary, MigrationError } from '../domain';
 import { formatSize } from '../utils/format';
-import WarningIcon from '@mui/icons-material/Warning';
+import WarningOutlinedIcon from '@mui/icons-material/WarningOutlined'; // VI-14: outlined family
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 
 interface Props {
@@ -116,7 +116,7 @@ export function DockEditPreviewModal({ preview, dockId, patch, onDone, onClose }
                t('operationInProgress')}
             </Typography>
             {progressData?.message && (
-              <Typography variant="caption" color="text.secondary" sx={{ fontFamily: 'monospace' }}>
+              <Typography variant="caption" color="text.secondary" sx={{ fontFamily: (theme) => theme.typography.fontMono.fontFamily }}>
                 {progressData.message}
               </Typography>
             )}
@@ -185,7 +185,7 @@ export function DockEditPreviewModal({ preview, dockId, patch, onDone, onClose }
       <DialogContent>
         {preview.has_running_tasks && (
           <Box sx={{ p: 1, px: 1.5, bgcolor: 'custom.warningSubtle', borderRadius: 1, mb: 1.5, border: 1, borderColor: 'warning.main' }}>
-            <Typography variant="body2" sx={{ color: 'warning.main', display: 'flex', alignItems: 'center', gap: 0.5 }}><WarningIcon fontSize="small" /> {t('runningTaskWarning')}</Typography>
+            <Typography variant="body2" sx={{ color: 'warning.main', display: 'flex', alignItems: 'center', gap: 0.5 }}><WarningOutlinedIcon fontSize="small" /> {t('runningTaskWarning')}</Typography>
           </Box>
         )}
 

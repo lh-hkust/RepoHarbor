@@ -9,12 +9,15 @@ interface StatusDotProps {
   color?: string;
 }
 
+// Dot colors follow the canonical status -> semantic color mapping (VI-12):
+// synced=success, syncing=info (blue), error=error, pending=warning,
+// idle=text.secondary (neutral, kept >= 3:1 on both themes per VI-13).
 const colorMap: Record<StatusDotStatus, string> = {
   synced: 'success.main',
-  syncing: 'primary.main',
+  syncing: 'info.main',
   error: 'error.main',
   pending: 'warning.main',
-  idle: 'text.disabled',
+  idle: 'text.secondary',
 };
 
 const sizeMap: Record<StatusDotSize, number> = {

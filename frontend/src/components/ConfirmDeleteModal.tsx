@@ -129,7 +129,9 @@ export function ConfirmDeleteModal({
                   control={<Checkbox checked={deleteFiles} onChange={e => setDeleteFiles(e.target.checked)} size="small" />}
                   label={t('alsoDeleteFiles')}
                 />
-                <Typography variant="body2" color="text.secondary" sx={{ ml: 4, fontSize: '0.75rem' }}>
+                {/* VI-01: caption variant instead of a hand-written
+                    fontSize override on body2. */}
+                <Typography variant="caption" color="text.secondary" sx={{ ml: 4 }}>
                   {t('deleteFilesWarning')}
                 </Typography>
               </Box>

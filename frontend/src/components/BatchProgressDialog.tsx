@@ -15,8 +15,8 @@ import {
   AlertTitle,
   CircularProgress,
 } from '@mui/material';
-import ErrorIcon from '@mui/icons-material/Error';
-import CheckCircle from '@mui/icons-material/CheckCircle';
+import ErrorOutlinedIcon from '@mui/icons-material/ErrorOutlined';
+import CheckCircleOutlinedIcon from '@mui/icons-material/CheckCircleOutlined';
 import { useConfig } from '../context/ConfigContext';
 
 export interface BatchFailedItem {
@@ -68,7 +68,7 @@ export function BatchProgressDialog({
             />
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.5 }}>
               {allDone ? (
-                <CheckCircle color="success" fontSize="small" />
+                <CheckCircleOutlinedIcon color="success" fontSize="small" />
               ) : (
                 <CircularProgress size={16} thickness={4} />
               )}
@@ -89,7 +89,7 @@ export function BatchProgressDialog({
               {failed.map((item) => (
                 <ListItem key={item.id} alignItems="flex-start">
                   <ListItemIcon sx={{ minWidth: 36 }}>
-                    <ErrorIcon color="error" fontSize="small" />
+                    <ErrorOutlinedIcon color="error" fontSize="small" />
                   </ListItemIcon>
                   <ListItemText
                     primary={item.name}

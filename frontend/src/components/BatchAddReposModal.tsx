@@ -487,7 +487,9 @@ export function BatchAddReposModal({ open, onClose, dockId, onAdded }: BatchAddR
       </DialogContent>
       <DialogActions>
         {adding && (
-          <Button onClick={handleCancel} color="error">
+          /* VI-11: aborting an in-progress batch is a destructive stop —
+             outlined error, not a plain red text button. */
+          <Button onClick={handleCancel} color="error" variant="outlined">
             {t('batchAddCancel')}
           </Button>
         )}
