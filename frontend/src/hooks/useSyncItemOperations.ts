@@ -6,6 +6,7 @@ import type { TaskTerminalSink } from './useTaskSubscription';
 import { useProgress } from '../context/ProgressContext';
 import { useTaskSubscription } from './useTaskSubscription';
 import { logger } from '../utils/logger';
+import { toastError } from '../utils/errorMapping';
 
 /**
  * Terminal outcome of one handleSync invocation. Reported exactly once, when
@@ -174,7 +175,7 @@ export function useSyncItemOperations({
         subscribeToTask(result.task_id, async (event) => {
           if (event.error) {
             clearSyncPhase(item.id);
-            onToast({ message: `${t('syncFailed')}: ${event.error}`, type: 'error' });
+            onToast(toastError(t, { message: event.error, errorCategory: event.category }, 'syncFailed'));
             settle({ ok: false, error: event.error });
             await refreshAll();
             return;
@@ -209,7 +210,7 @@ export function useSyncItemOperations({
         subscribeToTask(taskId, async (event) => {
           if (event.error) {
             clearSyncPhase(item.id);
-            onToast({ message: `${t('syncFailed')}: ${event.error}`, type: 'error' });
+            onToast(toastError(t, { message: event.error, errorCategory: event.category }, 'syncFailed'));
             settle({ ok: false, error: event.error });
             await refreshAll();
             return;
@@ -234,7 +235,7 @@ export function useSyncItemOperations({
                 clearSyncPhase(item.id);
                 await refreshAll();
                 if (execEvent.error) {
-                  onToast({ message: `${t('syncFailed')}: ${execEvent.error}`, type: 'error' });
+                  onToast(toastError(t, { message: execEvent.error, errorCategory: execEvent.category }, 'syncFailed'));
                   settle({ ok: false, error: execEvent.error });
                 } else {
                   onToast({ message: t('syncCompleted'), type: 'success' });
@@ -243,7 +244,7 @@ export function useSyncItemOperations({
               }, settlePolling);
             } catch (e) {
               clearSyncPhase(item.id);
-              onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+              onToast(toastError(t, e, 'syncFailed'));
               settle({ ok: false, error: e instanceof Error ? e.message : String(e) });
               await refreshAll();
             }
@@ -263,7 +264,7 @@ export function useSyncItemOperations({
       if (isConflict || msg.includes('already running') || msg.includes('sync in progress')) {
         onToast({ message: t('syncInProgress'), type: 'error' });
       } else {
-        onToast({ message: `${t('syncFailed')}: ${msg}`, type: 'error' });
+        onToast(toastError(t, e, 'syncFailed'));
       }
       await refreshAll();
     }
@@ -277,7 +278,7 @@ export function useSyncItemOperations({
       onToast({ message: next ? t('paused') : t('resumeSchedule'), type: 'success' });
       await refreshFn();
     } catch (e) {
-      onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      onToast(toastError(t, e, 'syncFailed'));
     }
   }, [updateSyncItemState, onToast, t, refreshFn]);
 
@@ -296,7 +297,7 @@ export function useSyncItemOperations({
       updateSyncItemState(itemId, 'idle');
       await refreshFn();
     } catch (e) {
-      onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      onToast(toastError(t, e, 'syncFailed'));
     }
   }, [activeTaskIds, getEventSource, removeEventSource, removeActiveTask, removeTaskProgress, refreshFn, updateSyncItemState, onToast, t, unregisterActiveTask, releasePollSlot, getPollInterval, removePollInterval]);
 
@@ -353,7 +354,7 @@ export function useSyncItemOperations({
             onToast({ message: t('repoDeleteItemSuccess'), type: 'success' });
           } else {
             const summary = data.summary as Record<string, unknown> | null;
-            onToast({ message: `${t('deleteFailed')}: ${summary?.error ?? ''}`, type: 'error' });
+            onToast(toastError(t, summary?.error, 'deleteFailed'));
           }
         });
       } else {
@@ -361,7 +362,7 @@ export function useSyncItemOperations({
         onToast({ message: t('repoDeleteItemSuccess'), type: 'success' });
       }
     } catch (e) {
-      onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      onToast(toastError(t, e, 'syncFailed'));
       setDeleteItemId(null);
     }
   }, [deleteItemId, refreshFn, onToast, t, onOperationProgress, onOperationCompleted]);
@@ -390,7 +391,7 @@ export function useSyncItemOperations({
             onToast({ message: t('moveSuccess'), type: 'success' });
           } else {
             const summary = data.summary as Record<string, unknown> | null;
-            onToast({ message: `${t('moveFailed')}: ${summary?.error ?? ''}`, type: 'error' });
+            onToast(toastError(t, summary?.error, 'moveFailed'));
           }
         });
       } else {
@@ -400,7 +401,7 @@ export function useSyncItemOperations({
         setTargetDockId('');
       }
     } catch (e) {
-      onToast({ message: `${t('moveFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      onToast(toastError(t, e, 'moveFailed'));
     }
   }, [targetDockId, moveMode, refreshFn, onToast, t, onOperationProgress, onOperationCompleted]);
 
@@ -442,13 +443,13 @@ export function useSyncItemOperations({
       subscribeToTaskEvents(itemId, result.task_id, (event) => {
         refreshAll();
         if (event.error) {
-          onToast({ message: `${t('syncFailed')}: ${event.error}`, type: 'error' });
+          onToast(toastError(t, { message: event.error, errorCategory: event.category }, 'syncFailed'));
         } else {
           onToast({ message: t('syncCompleted'), type: 'success' });
         }
       }, refreshAll);
     } catch (e) {
-      onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      onToast(toastError(t, e, 'syncFailed'));
     }
   }, [pendingMismatchItemId, refreshFn, updateSyncItemState, onToast, t, registerActiveTask, setActiveTask, subscribeToTaskEvents]);
 
@@ -474,13 +475,13 @@ export function useSyncItemOperations({
           return;
         }
         if (event.error) {
-          onToast({ message: `${t('syncFailed')}: ${event.error}`, type: 'error' });
+          onToast(toastError(t, { message: event.error, errorCategory: event.category }, 'syncFailed'));
         } else {
           onToast({ message: t('syncCompleted'), type: 'success' });
         }
       }, refreshAll);
     } catch (e) {
-      onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      onToast(toastError(t, e, 'syncFailed'));
       await refreshFn();
     }
   }, [releasePreviewItemId, refreshFn, updateSyncItemState, onToast, t, registerActiveTask, setActiveTask, subscribeToTaskEvents]);

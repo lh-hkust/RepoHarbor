@@ -17,6 +17,7 @@ import {
 import FolderOutlined from '@mui/icons-material/FolderOutlined';
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
+import { toastError } from '../utils/errorMapping';
 import { FolderPickerModal } from './FolderPickerModal';
 import { DockEditPreviewModal } from './DockEditPreviewModal';
 import { FormField } from './shared/FormField';
@@ -111,7 +112,7 @@ export function DockFormModal({ open, onClose, onCreated, editDock }: DockFormMo
     } catch (e) {
       logger.error('dock-form-modal: failed to create dock:', e);
       window.dispatchEvent(new CustomEvent('repoharbor-toast', {
-        detail: { message: e instanceof Error ? e.message : String(e), type: 'error' },
+        detail: toastError(t, e),
       }));
     } finally {
       setCreating(false);
@@ -139,7 +140,7 @@ export function DockFormModal({ open, onClose, onCreated, editDock }: DockFormMo
     } catch (e) {
       logger.error('dock-form-modal: failed to update dock:', e);
       window.dispatchEvent(new CustomEvent('repoharbor-toast', {
-        detail: { message: e instanceof Error ? e.message : String(e), type: 'error' },
+        detail: toastError(t, e),
       }));
     } finally {
       setCreating(false);
@@ -157,7 +158,7 @@ export function DockFormModal({ open, onClose, onCreated, editDock }: DockFormMo
           setEditPreview(preview);
         } catch (e) {
           window.dispatchEvent(new CustomEvent('repoharbor-toast', {
-            detail: { message: e instanceof Error ? e.message : String(e), type: 'error' },
+            detail: toastError(t, e),
           }));
         }
         setPreviewLoading(false);

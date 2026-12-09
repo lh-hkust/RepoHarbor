@@ -7,6 +7,7 @@ import { AnimatePresence } from 'framer-motion';
 import { Box, Dialog, DialogTitle, DialogContent, DialogActions, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Typography, IconButton, Snackbar, Alert, Button, useMediaQuery, useTheme, Chip, RadioGroup, Radio, FormControlLabel, Checkbox, FormControl } from '@mui/material';
 import { Close } from '@mui/icons-material';
 import { useConfig } from './context/ConfigContext';
+import { toastError } from './utils/errorMapping';
 import { NotificationProvider } from './context/NotificationContext';
 import { ProgressProvider, useProgress } from './context/ProgressContext';
 import { Sidebar } from './components/Sidebar';
@@ -169,7 +170,7 @@ function AppInner() {
         }
         logger.error('dnd: failed to move sync items:', err);
         window.dispatchEvent(new CustomEvent('repoharbor-toast', {
-          detail: { message: t('moveFailedToast'), type: 'error' },
+          detail: toastError(t, err, 'moveFailedToast'),
         }));
       }
     }
@@ -276,7 +277,7 @@ function AppInner() {
     const handleToast = (e: Event) => {
       const detail = (e as CustomEvent).detail;
       const message = detail.i18n ? t(detail.message) : detail.message;
-      addToast({ message, type: detail.type });
+      addToast({ message, type: detail.type, action: detail.action });
     };
     window.addEventListener('repoharbor-toast', handleToast);
     return () => window.removeEventListener('repoharbor-toast', handleToast);

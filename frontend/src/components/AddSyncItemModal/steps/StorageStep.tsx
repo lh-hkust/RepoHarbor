@@ -31,6 +31,7 @@ import type { DockListItem, Destination, NewDestination } from '../../../domain'
 import { FormField } from '../../shared/FormField';
 import { FolderPickerModal } from '../../FolderPickerModal';
 import { useConfig } from '../../../context/ConfigContext';
+import { toastError } from '../../../utils/errorMapping';
 
 export function StorageStep({
   itemId,
@@ -135,10 +136,7 @@ export function StorageStep({
       resetDestForm();
       onToast({ message: t('settingsSaved'), type: 'success' });
     } catch (e) {
-      onToast({
-        message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`,
-        type: 'error',
-      });
+      onToast(toastError(t, e, 'syncFailed'));
     } finally {
       setDestSubmitting(false);
     }
@@ -154,10 +152,7 @@ export function StorageStep({
       setDestDeleteTarget(null);
       onToast({ message: t('settingsSaved'), type: 'success' });
     } catch (e) {
-      onToast({
-        message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`,
-        type: 'error',
-      });
+      onToast(toastError(t, e, 'syncFailed'));
     } finally {
       setDestSubmitting(false);
     }

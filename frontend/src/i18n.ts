@@ -1631,6 +1631,22 @@ export const translations = {
     batchPartialFailure: '{count} item(s) failed',
     batchRetryFailed: 'Retry Failed',
     batchClose: 'Close',
+
+    // Error mapping (category-driven failure copy)
+    errorCategoryAuth: 'Authentication failed. Check the platform token in Settings.',
+    errorCategoryNetwork: 'Network error. Check the connection or proxy settings.',
+    errorCategoryNotFound: 'Not found. The target may have been deleted.',
+    errorCategoryTimeout: 'The operation timed out. Check the network or retry.',
+    errorCategoryQuota: 'Not enough disk space.',
+    errorCategoryValidation: 'Invalid request. Check the input fields.',
+    errorCategoryConflict: 'The operation conflicts with the current state.',
+    errorCategoryServer: 'Server or Git error.',
+    errorCategoryRateLimit: 'Rate limited by the platform. Please wait before retrying.',
+    errorCategoryRateLimitRetry: 'Rate limited by the platform. Retry in about {seconds} seconds.',
+    errorCategoryUnknown: 'Request failed.',
+    errorActionCheckToken: 'Check token',
+    errorDetailSuffix: ' ({detail})',
+    errorStartupLoadFailed: 'Startup data load failed',
   },
 
   zh: {
@@ -3263,6 +3279,22 @@ export const translations = {
     batchPartialFailure: '{count} 个项失败',
     batchRetryFailed: '重试失败项',
     batchClose: '关闭',
+
+    // Error mapping (category-driven failure copy)
+    errorCategoryAuth: '认证失败，请检查平台访问令牌。',
+    errorCategoryNetwork: '网络错误，请检查连接或代理设置。',
+    errorCategoryNotFound: '未找到目标，可能已被删除。',
+    errorCategoryTimeout: '操作超时，请检查网络或重试。',
+    errorCategoryQuota: '磁盘空间不足。',
+    errorCategoryValidation: '请求无效，请检查输入内容。',
+    errorCategoryConflict: '操作与当前状态冲突。',
+    errorCategoryServer: '服务器或 Git 错误。',
+    errorCategoryRateLimit: '平台限流中，请稍后重试。',
+    errorCategoryRateLimitRetry: '平台限流中，约 {seconds} 秒后重置，可稍后重试。',
+    errorCategoryUnknown: '请求失败。',
+    errorActionCheckToken: '检查令牌',
+    errorDetailSuffix: '（{detail}）',
+    errorStartupLoadFailed: '启动数据加载失败',
   },
 } as const;
 

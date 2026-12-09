@@ -1,0 +1,143 @@
+import { describe, it, expect } from 'vitest';
+import { translations } from '../i18n';
+import type { TranslationKey } from '../i18n';
+import { mapApiError, toastError, parseRetrySeconds } from '../utils/errorMapping';
+import { ApiRequestError } from '../api';
+
+const en = (key: TranslationKey) => translations.en[key] ?? key;
+const zh = (key: TranslationKey) => translations.zh[key] ?? key;
+
+describe('mapApiError', () => {
+  it('maps auth category to a localized message with a token-settings action', () => {
+    const mapping = mapApiError(en, new ApiRequestError('authentication failed: bad token', 'auth', 401));
+    expect(mapping.category).toBe('auth');
+    expect(mapping.type).toBe('error');
+    expect(mapping.message).toBe('Authentication failed. Check the platform token in Settings.');
+    expect(mapping.detail).toBe('authentication failed: bad token');
+    expect(mapping.action).toEqual({ label: 'Check token', route: '/settings/sync' });
+  });
+
+  it('maps rate_limit with reset seconds parsed from the HTTP-layer message', () => {
+    const err = new ApiRequestError(
+      'API rate limit exceeded, resets at 2027-01-01T00:00:00+00:00 (in 45 seconds)',
+      'rate_limit',
+      429,
+    );
+    const mapping = mapApiError(en, err);
+    expect(mapping.category).toBe('rate_limit');
+    expect(mapping.type).toBe('warning');
+    expect(mapping.retryAfter).toBe(45);
+    expect(mapping.message).toBe('Rate limited by the platform. Retry in about 45 seconds.');
+    expect(mapping.detail).toContain('resets at');
+  });
+
+  it('normalizes SSE/core category vocabulary (api_rate_limit, disk_space, git_error)', () => {
+    expect(mapApiError(en, { message: 'API rate limit exceeded, resets at 2099-01-01T00:00:00Z', category: 'api_rate_limit' }).category)
+      .toBe('rate_limit');
+    expect(mapApiError(en, { message: 'disk space insufficient: 2 GB required, 0 available', category: 'disk_space' }).category)
+      .toBe('quota');
+    expect(mapApiError(en, { message: 'git error: fatal: bad object', category: 'git_error' }).category)
+      .toBe('server');
+  });
+
+  it('computes rate-limit seconds from an RFC3339 reset timestamp', () => {
+    const resetAt = new Date(Date.now() + 90_000).toISOString();
+    const mapping = mapApiError(zh, { message: `API rate limit exceeded, resets at ${resetAt}`, category: 'api_rate_limit' });
+    expect(mapping.retryAfter).toBeGreaterThan(0);
+    expect(mapping.retryAfter).toBeLessThanOrEqual(90);
+    expect(mapping.message).toContain('秒后重置');
+  });
+
+  it('maps validation to warning and keeps the English technical string as detail (UF-19)', () => {
+    const mapping = mapApiError(zh, new ApiRequestError(
+      "Invalid value for field 'item_type': must be one of: repo, release, wiki, gist",
+      'validation',
+      400,
+    ));
+    expect(mapping.category).toBe('validation');
+    expect(mapping.type).toBe('warning');
+    expect(mapping.message).toBe('请求无效，请检查输入内容。');
+    expect(mapping.detail).toContain('item_type');
+  });
+
+  it('falls back to the unknown category when nothing matches', () => {
+    const mapping = mapApiError(en, new Error('a very novel failure'));
+    expect(mapping.category).toBe('unknown');
+    expect(mapping.type).toBe('error');
+    expect(mapping.message).toBe('Request failed.');
+    expect(mapping.detail).toBe('a very novel failure');
+    expect(mapping.action).toBeUndefined();
+  });
+
+  it('classifies plain text without a category: network, rate limit, not found', () => {
+    expect(mapApiError(en, new TypeError('Failed to fetch')).category).toBe('network');
+    expect(mapApiError(en, 'repository not found: rpamis/comet').category).toBe('not_found');
+    expect(mapApiError(en, 'HTTP 429 Too Many Requests').category).toBe('rate_limit');
+    expect(mapApiError(en, 'git error: the lock timeout').category).toBe('server');
+  });
+
+  it('classifies aborted requests as timeout', () => {
+    const abortErr = new DOMException('The operation was aborted', 'AbortError');
+    expect(mapApiError(en, abortErr).category).toBe('timeout');
+  });
+
+  it('falls back to the HTTP status code when text does not match', () => {
+    expect(mapApiError(en, { message: 'mysterious payload', status: 503 }).category).toBe('server');
+    expect(mapApiError(en, { message: 'Conflict', status: 409 }).category).toBe('conflict');
+    expect(mapApiError(en, { message: 'insufficient storage', status: 507 }).category).toBe('quota');
+  });
+
+  it('rate-limit messages without reset info fall back to the generic copy', () => {
+    const mapping = mapApiError(en, new ApiRequestError('API rate limit exceeded, reset time unknown', 'rate_limit', 429));
+    expect(mapping.retryAfter).toBeUndefined();
+    expect(mapping.message).toBe('Rate limited by the platform. Please wait before retrying.');
+  });
+});
+
+describe('toastError', () => {
+  it('composes context prefix, localized category message and detail suffix', () => {
+    const payload = toastError(en, new ApiRequestError('network error: connection refused', 'network', 502), 'syncFailed');
+    expect(payload.type).toBe('error');
+    expect(payload.message).toBe('Sync failed: Network error. Check the connection or proxy settings. (network error: connection refused)');
+  });
+
+  it('uses full-width parentheses for the detail suffix in Chinese', () => {
+    const payload = toastError(zh, new ApiRequestError('network error: connection refused', 'network', 502), 'syncFailed');
+    expect(payload.message).toBe('同步失败: 网络错误，请检查连接或代理设置。（network error: connection refused）');
+  });
+
+  it('omits the detail suffix when the raw message is empty', () => {
+    const payload = toastError(en, undefined, 'deleteFailed');
+    expect(payload.message).toBe('Delete failed: Request failed.');
+  });
+
+  it('keeps the auth action on the toast payload', () => {
+    const payload = toastError(en, new ApiRequestError('authentication failed: expired', 'auth', 401));
+    expect(payload.action).toEqual({ label: 'Check token', route: '/settings/sync' });
+    expect(payload.type).toBe('error');
+  });
+
+  it('rate limit toasts carry the retry hint', () => {
+    const payload = toastError(en, new ApiRequestError(
+      'API rate limit exceeded, resets at 2099-01-01T00:00:00+00:00 (in 30 seconds)',
+      'rate_limit',
+      429,
+    ));
+    expect(payload.type).toBe('warning');
+    expect(payload.message).toContain('Retry in about 30 seconds');
+  });
+});
+
+describe('parseRetrySeconds', () => {
+  it('matches parenthesized seconds, retry-after headers and reset timestamps', () => {
+    expect(parseRetrySeconds('API rate limit exceeded, resets at X (in 45 seconds)')).toBe(45);
+    expect(parseRetrySeconds('Retry-After: 120')).toBe(120);
+    const future = new Date(Date.now() + 30_000).toISOString();
+    expect(parseRetrySeconds(`resets at ${future}`)).toBeLessThanOrEqual(30);
+  });
+
+  it('returns undefined when no reset information exists', () => {
+    expect(parseRetrySeconds('API rate limit exceeded, reset time unknown')).toBeUndefined();
+    expect(parseRetrySeconds('')).toBeUndefined();
+  });
+});

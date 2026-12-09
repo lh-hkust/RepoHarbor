@@ -32,6 +32,7 @@ import { formatSize } from '../utils/format';
 import { useSyncItemOperations } from '../hooks/useSyncItemOperations';
 import { useBatchOperations } from '../hooks/useBatchOperations';
 import { logger } from '../utils/logger';
+import { toastError } from '../utils/errorMapping';
 import { RepoLabel } from './RepoLabel';
 
 function parseFrequencyDuration(freq: string): number | null {
@@ -280,7 +281,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
               await refreshRepositories();
               if (selectedRepo) await refreshSyncItems(selectedRepo);
               if (event.error) {
-                onToast({ message: `${t('syncFailed')}: ${event.error}`, type: 'error' });
+                onToast(toastError(t, { message: event.error, errorCategory: event.category }, 'syncFailed'));
               } else {
                 onToast({ message: t('syncCompleted'), type: 'success' });
               }
@@ -289,7 +290,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
 
           onToast({ message: t('syncing'), type: 'success' });
         } catch (e) {
-          onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+          onToast(toastError(t, e, 'syncFailed'));
         }
         break;
       }
@@ -327,7 +328,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
           
           onToast({ message: t('cancelSuccess'), type: 'success' });
         } catch (e) {
-          onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+          onToast(toastError(t, e, 'syncFailed'));
         }
         break;
       }
@@ -339,7 +340,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
           
           onToast({ message: t('paused'), type: 'success' });
         } catch (e) {
-          onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+          onToast(toastError(t, e, 'syncFailed'));
         }
         break;
       }
@@ -351,7 +352,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
           
           onToast({ message: t('resumeSchedule'), type: 'success' });
         } catch (e) {
-          onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+          onToast(toastError(t, e, 'syncFailed'));
         }
         break;
       }
@@ -456,7 +457,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
       if (selectedRepo) await refreshSyncItems(selectedRepo);
       onToast({ message: t('scheduleSaved'), type: 'success' });
     } catch (e) {
-      onToast({ message: `${t('scheduleSaveFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      onToast(toastError(t, e, 'scheduleSaveFailed'));
     } finally {
       setScheduleSaving(false);
     }

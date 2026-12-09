@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useConfig } from '../context/ConfigContext';
 import { useNotifications } from '../context/NotificationContext';
 import { api } from '../api';
+import { toastError } from '../utils/errorMapping';
 import {
   Box, List, ListItem, ListItemText, ListItemIcon, IconButton, Tooltip,
   Switch, TextField, Button, Dialog, DialogTitle, DialogContent,
@@ -240,12 +241,12 @@ export function DockListView() {
     } catch (e) {
       logger.error('dock-list-view: reorder failed:', e);
       window.dispatchEvent(new CustomEvent('repoharbor-toast', {
-        detail: { message: e instanceof Error ? e.message : String(e), type: 'error' },
+        detail: toastError(t, e),
       }));
     } finally {
       inFlightRef.current = false;
     }
-  }, [filteredDocks, refresh]);
+  }, [filteredDocks, refresh, t]);
 
   const handleToggleScheduler = useCallback(async (dock: DockListItem) => {
     setTogglingDockId(dock.id);

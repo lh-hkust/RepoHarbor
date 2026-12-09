@@ -2,6 +2,7 @@ import { createContext, useContext, useState, useEffect, useCallback, useMemo, u
 import type { ReactNode } from 'react';
 import { api } from '../api';
 import { logger } from '../utils/logger';
+import { dispatchErrorToast } from '../utils/errorMapping';
 import type { DockListItem, RepositoryListItem, SyncItem, SyncItemState, SyncTask, Settings, SchedulerStatus } from '../domain';
 import type { Lang, TranslationKey } from '../i18n';
 import { getTranslator } from '../i18n';
@@ -350,7 +351,14 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
   refreshRef.current = refresh;
 
   useEffect(() => {
-    refreshRef.current().catch(e => logger.error('config: initial refresh failed:', e));
+    // Startup failures previously degraded silently to empty data (ER-12);
+    // surface a localized error toast so the empty UI is explainable.
+    // Persistent banner/retry state is tracked separately (state visibility work).
+    refreshRef.current().catch(e => {
+      logger.error('config: initial refresh failed:', e);
+      dispatchErrorToast(t, e, 'errorStartupLoadFailed');
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const value = useMemo(() => ({

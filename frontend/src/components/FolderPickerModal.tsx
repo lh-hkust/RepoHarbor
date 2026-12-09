@@ -24,6 +24,7 @@ import {
 import ArrowUpwardOutlined from '@mui/icons-material/ArrowUpwardOutlined';
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
+import { toastError } from '../utils/errorMapping';
 import type { DirEntry } from '../domain';
 import { logger } from '../utils/logger';
 import { isWindowsPlatform } from '../utils/platform';
@@ -226,7 +227,7 @@ const [selecting, setSelecting] = useState(false);
       setCreating(false);
     } catch (e) {
       window.dispatchEvent(new CustomEvent('repoharbor-toast', {
-        detail: { message: e instanceof Error ? e.message : String(e), type: 'error' }
+        detail: toastError(t, e)
       }));
       setCreating(false);
     }

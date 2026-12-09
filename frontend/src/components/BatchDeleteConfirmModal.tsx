@@ -23,6 +23,7 @@ import {
 import { api } from '../api';
 import { useConfig } from '../context/ConfigContext';
 import { logger } from '../utils/logger';
+import { toastError } from '../utils/errorMapping';
 import { formatSize } from '../utils/format';
 import type { RepositoryListItem, DeletePreview } from '../domain';
 import { RepoLabel } from './RepoLabel';
@@ -200,7 +201,9 @@ export function BatchDeleteConfirmModal({ open, onClose, repos, onConfirm }: Bat
             mark('cancelled', null, 'cancelled');
           } else {
             const errorMsg = err instanceof Error ? err.message : String(err);
-            mark('failed', errorMsg, 'failed');
+            // Map to a localized category message while keeping the raw text
+            // as detail for the per-repo failure list (ER-11 readability).
+            mark('failed', toastError(t, err).message, 'failed');
             logger.error('batch delete: failed for repo:', entry.repo.id, errorMsg);
           }
           return;
@@ -230,7 +233,7 @@ export function BatchDeleteConfirmModal({ open, onClose, repos, onConfirm }: Bat
     if (failedCount > 0) {
       logger.warn('batch delete: partial failure:', failedCount);
     }
-  }, [entries, onConfirm, deleteFiles]);
+  }, [entries, onConfirm, deleteFiles, t]);
 
   const handleCancel = useCallback(() => {
     abortRef.current?.abort();

@@ -1,151 +1,260 @@
 import type { ToastType } from '../components/Toast';
+import type { TranslationKey } from '../i18n';
+
+/**
+ * Maps backend/transport errors to localized, category-driven toast payloads.
+ *
+ * Category vocabulary (two sources, both accepted here):
+ * - HTTP `error_category` from `ErrorResponse` (crates/server/src/routes/error.rs):
+ *   validation | conflict | not_found | auth | server | network | rate_limit | quota | timeout
+ * - SSE task events / core classifier (crates/core/src/error.rs `SyncError::category()`):
+ *   network | auth | not_found | git_error | api_rate_limit | disk_space | timeout | unknown
+ *
+ * The raw (usually English) error text is always preserved as `detail` so the
+ * original technical information stays reachable as secondary info (UF-19).
+ */
+
+export type TranslateFn = (key: TranslationKey) => string;
+
+export type ErrorCategory =
+  | 'auth'
+  | 'network'
+  | 'not_found'
+  | 'timeout'
+  | 'quota'
+  | 'validation'
+  | 'conflict'
+  | 'server'
+  | 'rate_limit'
+  | 'unknown';
 
 export interface ErrorMapping {
-  category: string;
+  category: ErrorCategory;
+  /** Localized user-facing message (no operation prefix, no raw detail). */
   message: string;
+  /** Original raw error text, kept as secondary detail. */
+  detail?: string;
   type: ToastType;
   action?: { label: string; route?: string };
+  /** Rate-limit reset wait in seconds, parsed from the error text when present. */
   retryAfter?: number;
 }
 
-function categoryToToastType(category: string): ToastType {
-  switch (category) {
-    case 'auth':
-    case 'not_found':
-    case 'server':
-    case 'network':
-    case 'timeout':
-    case 'storage':
-      return 'error';
-    case 'validation':
-    case 'conflict':
-    case 'rate_limit':
-    case 'quota':
-      return 'warning';
-    default:
-      return 'error';
-  }
+export interface ErrorToastPayload {
+  message: string;
+  type: 'error' | 'warning';
+  action?: { label: string; route?: string };
 }
 
-export function mapApiError(
-  status: number | undefined,
-  detail: string | undefined,
-  errorCategory?: string,
-): ErrorMapping {
-  if (errorCategory) {
-    const action = errorCategory === 'auth'
-      ? { label: 'Check credentials', route: '/settings/program' }
-      : undefined;
+/** Settings tab that hosts platform token configuration. */
+const AUTH_ACTION_ROUTE = '/settings/sync';
+
+const CATEGORY_ALIASES: Record<string, ErrorCategory> = {
+  auth: 'auth',
+  network: 'network',
+  not_found: 'not_found',
+  timeout: 'timeout',
+  quota: 'quota',
+  validation: 'validation',
+  conflict: 'conflict',
+  server: 'server',
+  rate_limit: 'rate_limit',
+  // SSE task event / core classifier vocabulary.
+  api_rate_limit: 'rate_limit',
+  disk_space: 'quota',
+  git_error: 'server',
+};
+
+const CATEGORY_MESSAGE_KEYS: Record<ErrorCategory, TranslationKey> = {
+  auth: 'errorCategoryAuth',
+  network: 'errorCategoryNetwork',
+  not_found: 'errorCategoryNotFound',
+  timeout: 'errorCategoryTimeout',
+  quota: 'errorCategoryQuota',
+  validation: 'errorCategoryValidation',
+  conflict: 'errorCategoryConflict',
+  server: 'errorCategoryServer',
+  rate_limit: 'errorCategoryRateLimit',
+  unknown: 'errorCategoryUnknown',
+};
+
+const CATEGORY_TOAST_TYPE: Record<ErrorCategory, ToastType> = {
+  auth: 'error',
+  network: 'error',
+  not_found: 'error',
+  timeout: 'error',
+  quota: 'error',
+  server: 'error',
+  unknown: 'error',
+  validation: 'warning',
+  conflict: 'warning',
+  rate_limit: 'warning',
+};
+
+interface NormalizedErrorInput {
+  message: string;
+  category?: string;
+  status?: number;
+  aborted?: boolean;
+}
+
+function normalizeErrorInput(error: unknown): NormalizedErrorInput {
+  if (error === null || error === undefined) return { message: '' };
+  if (typeof error === 'string') return { message: error };
+  if (error instanceof Error) {
+    const e = error as Error & { errorCategory?: string; status?: number };
     return {
-      category: errorCategory,
-      message: detail || `Request failed (${status ?? 'unknown'}).`,
-      type: categoryToToastType(errorCategory),
-      action,
+      message: e.message || e.name || String(error),
+      category: typeof e.errorCategory === 'string' ? e.errorCategory : undefined,
+      status: typeof e.status === 'number' ? e.status : undefined,
+      aborted: e.name === 'AbortError' || e.name === 'TimeoutError',
     };
   }
+  if (typeof error === 'object') {
+    const o = error as {
+      message?: unknown;
+      error?: unknown;
+      name?: unknown;
+      error_category?: unknown;
+      errorCategory?: unknown;
+      category?: unknown;
+      status?: unknown;
+    };
+    // DOMException (fetch aborts) is not an Error subclass in every runtime.
+    const name = typeof o.name === 'string' ? o.name : undefined;
+    const message = typeof o.message === 'string' && o.message
+      ? o.message
+      : (typeof o.error === 'string' ? o.error : (name ?? ''));
+    const category = [o.error_category, o.errorCategory, o.category].find(
+      (v): v is string => typeof v === 'string',
+    );
+    const status = typeof o.status === 'number' ? o.status : undefined;
+    return {
+      message,
+      category,
+      status,
+      aborted: name === 'AbortError' || name === 'TimeoutError',
+    };
+  }
+  return { message: String(error) };
+}
 
-  const detailLower = (detail || '').toLowerCase();
-
+/** Text-based fallback for errors without a category (task event strings, fetch failures). */
+function classifyText(text: string): ErrorCategory | undefined {
+  const lower = text.toLowerCase();
+  if (/(?:secondary )?rate limit|too many requests|\b429\b/.test(lower)) return 'rate_limit';
+  if (/authentication failed|not authorized|invalid username or token|\b401\b|\b403\b/.test(lower)) return 'auth';
+  if (/not found|\b404\b/.test(lower)) return 'not_found';
+  if (/disk space|no space left|disk full|insufficient storage/.test(lower)) return 'quota';
   if (
-    status === 504 ||
-    detailLower.includes('timeout') ||
-    detailLower.includes('timed out') ||
-    detailLower.includes('deadline exceeded')
+    /network error|connection refused|could not resolve host|failed to connect|connect tunnel|failed to fetch|load failed|econnrefused|socket hang up|connection timeout|operation timeout/.test(lower) &&
+    !/lock timeout|acquire timeout/.test(lower)
   ) {
-    return {
-      category: 'timeout',
-      message: 'The operation timed out. Please try again or check your network connection.',
-      type: 'error',
-      action: { label: 'Retry', route: undefined },
-    };
+    return 'network';
+  }
+  // SyncError::GitError renders as "git error: <stderr>".
+  if (/git error|^fatal:|^error: /.test(lower)) return 'server';
+  if (/timeout|timed out|deadline exceeded/.test(lower) && !/lock timeout|acquire timeout/.test(lower)) {
+    return 'timeout';
+  }
+  return undefined;
+}
+
+/** Status-code fallback when neither category nor text matched. */
+function classifyStatus(status: number | undefined): ErrorCategory | undefined {
+  if (status === undefined) return undefined;
+  if (status === 400 || status === 422) return 'validation';
+  if (status === 401 || status === 403) return 'auth';
+  if (status === 404) return 'not_found';
+  if (status === 409) return 'conflict';
+  if (status === 429) return 'rate_limit';
+  if (status === 504) return 'timeout';
+  if (status === 507) return 'quota';
+  if (status >= 500) return 'server';
+  return undefined;
+}
+
+/**
+ * Rate-limit reset seconds, best-effort from the raw error text.
+ * HTTP layer format: "API rate limit exceeded, resets at <rfc3339> (in N seconds)".
+ * Core Display format: "API rate limit exceeded, resets at <rfc3339>".
+ */
+export function parseRetrySeconds(text: string): number | undefined {
+  const paren = text.match(/\(\s*(?:in|after)\s+(\d+)\s*(?:s|sec|secs|seconds?)\s*\)/i);
+  if (paren) return parseInt(paren[1], 10);
+  const retry = text.match(/retry[^0-9]{0,20}?(\d+)(?:\s*(?:s|sec|seconds?))?/i);
+  if (retry) return parseInt(retry[1], 10);
+  const resetAt = text.match(/resets?\s+at\s+(\S+)/i);
+  if (resetAt) {
+    const ts = Date.parse(resetAt[1]);
+    if (!Number.isNaN(ts)) {
+      return Math.max(0, Math.ceil((ts - Date.now()) / 1000));
+    }
+  }
+  return undefined;
+}
+
+export function mapApiError(t: TranslateFn, error: unknown): ErrorMapping {
+  const input = normalizeErrorInput(error);
+  const raw = input.message.trim();
+  const detail = raw.length > 0 ? raw : undefined;
+
+  let category: ErrorCategory;
+  if (input.aborted) {
+    category = 'timeout';
+  } else if (input.category !== undefined && CATEGORY_ALIASES[input.category] !== undefined) {
+    category = CATEGORY_ALIASES[input.category];
+  } else {
+    category = classifyText(raw) ?? classifyStatus(input.status) ?? 'unknown';
   }
 
-  if (
-    detailLower.includes('authentication failed') ||
-    status === 401 ||
-    status === 403
-  ) {
-    return {
-      category: 'auth',
-      message: detail || 'Authentication failed. Check your token in Settings \u2192 Sync & Platforms.',
-      type: 'error',
-      action: { label: 'Check credentials', route: '/settings/program' },
-    };
+  let message = t(CATEGORY_MESSAGE_KEYS[category]);
+  let retryAfter: number | undefined;
+  if (category === 'rate_limit') {
+    const seconds = parseRetrySeconds(raw);
+    if (seconds !== undefined) {
+      retryAfter = seconds;
+      message = t('errorCategoryRateLimitRetry').replace('{seconds}', () => String(seconds));
+    }
   }
 
-  if (status === 429 || detailLower.includes('rate limit')) {
-    const platformMatch = detailLower.match(/(?:rate limit(?:ed)?(?:\s+by)?\s+|\bfrom\s+)([\w.-]+)/i);
-    const platform = platformMatch?.[1] || 'platform';
-    const secondsMatch = detailLower.match(/(?:retry\s*(?:after|in)\s*)(\d+)/i);
-    const retryAfter = secondsMatch ? parseInt(secondsMatch[1], 10) : undefined;
-    const message = `Rate limited by ${platform}. Retry after ${retryAfter ?? 60}s.`;
-    return {
-      category: 'rate_limit',
-      message: detail && !detailLower.includes('rate limit') ? detail : message,
-      type: 'warning',
-      retryAfter,
-    };
-  }
+  const action = category === 'auth'
+    ? { label: t('errorActionCheckToken'), route: AUTH_ACTION_ROUTE }
+    : undefined;
 
-  if (detailLower.includes('repository not found') || status === 404) {
-    return {
-      category: 'not_found',
-      message: detail || 'Repository not found. Please check the URL.',
-      type: 'error',
-    };
-  }
+  return {
+    category,
+    message,
+    detail,
+    type: CATEGORY_TOAST_TYPE[category],
+    action,
+    retryAfter,
+  };
+}
 
-  if (detailLower.includes('disk full') || detailLower.includes('no space left')) {
-    return {
-      category: 'storage',
-      message: 'Not enough disk space to complete the operation.',
-      type: 'error',
-    };
-  }
-
-  if (
-    detailLower.includes('network') ||
-    detailLower.includes('connection refused') ||
-    detailLower.includes('econnrefused')
-  ) {
-    return {
-      category: 'network',
-      message: 'Network error. Please check your connection.',
-      type: 'error',
-    };
-  }
-
-  if (status === 400 || status === 422) {
-    return {
-      category: 'validation',
-      message: detail || 'Invalid request. Please check your input.',
-      type: 'warning',
-    };
-  }
-  if (status === 409) {
-    return {
-      category: 'conflict',
-      message: detail || 'Operation conflicts with current state.',
-      type: 'warning',
-    };
-  }
-  if (status === 500 || status === 502 || status === 503) {
-    return {
-      category: 'server',
-      message: detail || 'Server error. Please try again later.',
-      type: 'error',
-    };
-  }
-  if (status === undefined) {
-    return {
-      category: 'network',
-      message: detail || 'Network error. Check your connection and try again.',
-      type: 'error',
-    };
+/**
+ * Builds the toast payload for a failed operation: localized category message,
+ * optional operation-context prefix (`context` i18n key) and the raw error text
+ * preserved as a parenthesized detail suffix.
+ */
+export function toastError(t: TranslateFn, error: unknown, context?: TranslationKey): ErrorToastPayload {
+  const mapping = mapApiError(t, error);
+  let message = mapping.message;
+  if (context) message = `${t(context)}: ${message}`;
+  const detail = mapping.detail;
+  if (detail) {
+    message += t('errorDetailSuffix').replace('{detail}', () => detail);
   }
   return {
-    category: 'unknown',
-    message: detail || `Request failed (${status}).`,
-    type: 'error',
+    message,
+    type: mapping.type === 'warning' ? 'warning' : 'error',
+    action: mapping.action,
   };
+}
+
+/** dispatchErrorToast emits the payload through the global toast event (used outside App's onToast tree). */
+export function dispatchErrorToast(t: TranslateFn, error: unknown, context?: TranslationKey): void {
+  window.dispatchEvent(new CustomEvent('repoharbor-toast', {
+    detail: toastError(t, error, context),
+  }));
 }

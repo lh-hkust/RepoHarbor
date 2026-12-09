@@ -7,6 +7,7 @@ import DialogContentText from '@mui/material/DialogContentText';
 import { Alert, Box, Button, Step, StepLabel, Stepper, Typography } from '@mui/material';
 import { useConfig } from '../../context/ConfigContext';
 import { api } from '../../api';
+import { toastError } from '../../utils/errorMapping';
 import type {
   ReleaseFilter,
   SyncItem,
@@ -511,10 +512,7 @@ export function AddSyncItemModal({
         await onCreated();
       }
     } catch (e) {
-      onToast({
-        message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`,
-        type: 'error',
-      });
+      onToast(toastError(t, e, 'syncFailed'));
     } finally {
       setSubmitting(false);
     }
@@ -533,10 +531,7 @@ export function AddSyncItemModal({
       onToast({ message: t('settingsSaved'), type: 'success' });
       onClose();
     } catch (e) {
-      onToast({
-        message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`,
-        type: 'error',
-      });
+      onToast(toastError(t, e, 'syncFailed'));
     } finally {
       setSubmitting(false);
     }

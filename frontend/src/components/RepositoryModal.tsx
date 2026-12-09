@@ -9,8 +9,9 @@ import { api } from '../api';
 import type { Dock } from '../domain';
 import { validateGitUrl, detectPlatform, isKnownPlatformHost } from '../utils/urlValidation';
 import { logger } from '../utils/logger';
+import { toastError } from '../utils/errorMapping';
 
-export function RepositoryModal({ onClose, onToast }: { onClose: () => void; onToast: (t: { message: string; type: 'success' | 'error' }) => void }) {
+export function RepositoryModal({ onClose, onToast }: { onClose: () => void; onToast: (t: { message: string; type: 'success' | 'error' | 'info' | 'warning' }) => void }) {
   const { t, refreshRepositories, docks } = useConfig();
   const [url, setUrl] = useState('');
   const [selectedDockId, setSelectedDockId] = useState('');
@@ -69,7 +70,7 @@ export function RepositoryModal({ onClose, onToast }: { onClose: () => void; onT
       setShowGitlabPrompt(false);
       onToast({ message: t('gitlabHostAdded'), type: 'success' });
     } catch (e) {
-      onToast({ message: `${t('gitlabHostAddFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      onToast(toastError(t, e, 'gitlabHostAddFailed'));
     }
     setAddingGitlabHost(false);
   };
@@ -104,7 +105,7 @@ export function RepositoryModal({ onClose, onToast }: { onClose: () => void; onT
       if (msg.includes('Path conflict')) {
         setPathConflictError(msg);
       } else {
-        onToast({ message: `${t('syncFailed')}: ${msg}`, type: 'error' });
+        onToast(toastError(t, e, 'syncFailed'));
       }
     }
   };

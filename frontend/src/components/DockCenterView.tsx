@@ -13,6 +13,7 @@ import { useConfig } from '../context/ConfigContext';
 import { useNotifications } from '../context/NotificationContext';
 import { api } from '../api';
 import { logger } from '../utils/logger';
+import { toastError } from '../utils/errorMapping';
 import { useSyncItemOperations } from '../hooks/useSyncItemOperations';
 import { useBatchOperations, createSyncBatchEntry } from '../hooks/useBatchOperations';
 import { createSyncItemLookup, getSyncItemBranchDisplayValue, sortSyncItems } from '../utils/syncItemFilter';
@@ -237,7 +238,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
           onToast({ message: t('repoActionImpact').replace('{count}', String(syncableItems.length)), type: 'info' });
           syncableItems.forEach(item => ops.handleSync(item));
         } catch (e) {
-          onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+          onToast(toastError(t, e, 'syncFailed'));
         }
         break;
       }
@@ -260,7 +261,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
           await refreshRepositories();
           onToast({ message: t('cancelSuccess'), type: 'success' });
         } catch (e) {
-          onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+          onToast(toastError(t, e, 'syncFailed'));
         }
         break;
       }
@@ -286,7 +287,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
           }
           await refreshRepositories();
         } catch (e) {
-          onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+          onToast(toastError(t, e, 'syncFailed'));
         }
         break;
       }
@@ -311,7 +312,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
           }
           await refreshRepositories();
         } catch (e) {
-          onToast({ message: `${t('syncFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+          onToast(toastError(t, e, 'syncFailed'));
         }
         break;
       }

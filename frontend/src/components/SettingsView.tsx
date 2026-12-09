@@ -22,6 +22,7 @@ import { EmptyState } from './shared/EmptyState';
 import { PageContainer } from './shared/PageContainer';
 import { detectPathOverlaps } from '../utils/pathOverlap';
 import { logger } from '../utils/logger';
+import { toastError } from '../utils/errorMapping';
 import { useSseReconnect } from '../hooks/useSseReconnect';
 
 type TabName = 'general' | 'sync' | 'docks' | 'advanced';
@@ -499,7 +500,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       savedPortRef.current = newPort;
       await startRestartFlow(newPort);
     } catch (e) {
-      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      onToast(toastError(t, e));
     }
     setSavingPort(false);
   };
@@ -512,7 +513,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       await api.updateSettings({ auto_start: newValue });
       onToast({ message: t('settingsSaved'), type: 'success' });
     } catch (e) {
-      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      onToast(toastError(t, e));
       setSettings({ ...settings, auto_start: !newValue });
     }
   };
@@ -525,7 +526,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       savedDbPathRef.current = settings.db_path;
       await startRestartFlow();
     } catch (e) {
-      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      onToast(toastError(t, e));
     }
     setSavingDataPath(false);
   };
@@ -597,7 +598,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       onToast({ message: t('settingsSaved'), type: 'success' });
       return true;
     } catch (e) {
-      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      onToast(toastError(t, e));
       return false;
     } finally {
       setSavingSync(false);
@@ -615,7 +616,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       const res = await api.cleanupLogs({ ...buildLogFilter(), dry_run: true });
       setLogPreviewResult(res.would_delete ?? 0);
     } catch (e) {
-      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      onToast(toastError(t, e));
     }
     setLogCleaningUp(false);
   };
@@ -628,7 +629,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       setLogPreviewResult(null);
       await refresh();
     } catch (e) {
-      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      onToast(toastError(t, e));
     }
     setLogCleaningUp(false);
   };
@@ -648,7 +649,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       onToast({ message: t('settingsSaved'), type: 'success' });
       return true;
     } catch (e) {
-      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      onToast(toastError(t, e));
       return false;
     } finally {
       setSavingLog(false);
@@ -679,7 +680,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       onToast({ message: t('settingsSaved'), type: 'success' });
       return true;
     } catch (e) {
-      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      onToast(toastError(t, e));
       return false;
     } finally {
       setSavingLLM(false);
@@ -763,7 +764,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       lastSavedColorsRef.current = customColors;
       return true;
     } catch (e) {
-      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      onToast(toastError(t, e));
       return false;
     }
   };
@@ -801,7 +802,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       const res = await api.cleanupLogs();
       onToast({ message: t('logCleanedUp').replace('{count}', String(res.deleted ?? 0)), type: 'success' });
     } catch (e) {
-      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      onToast(toastError(t, e));
     }
     setCleanupLoading(false);
   };
@@ -820,7 +821,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       onToast({ message: t('settingsSaved'), type: 'success' });
       return true;
     } catch (e) {
-      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      onToast(toastError(t, e));
       return false;
     } finally {
       setSavingPerformance(false);
@@ -840,7 +841,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       onToast({ message: t('settingsSaved'), type: 'success' });
       return true;
     } catch (e) {
-      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      onToast(toastError(t, e));
       return false;
     } finally {
       setSavingDockDefaults(false);
@@ -862,7 +863,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       setNewGitlabHost('');
       onToast({ message: t('gitlabHostAdded'), type: 'success' });
     } catch (e) {
-      onToast({ message: `${t('gitlabHostAddFailed')}: ${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      onToast(toastError(t, e, 'gitlabHostAddFailed'));
     }
     setSavingGitlab(false);
   };
@@ -875,7 +876,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       setGitlabInstances(updated);
       onToast({ message: t('gitlabHostRemoved'), type: 'success' });
     } catch (e) {
-      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      onToast(toastError(t, e));
     }
     setSavingGitlab(false);
   };
@@ -957,7 +958,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       URL.revokeObjectURL(url);
       onToast({ message: t('configExported'), type: 'success' });
     } catch (e) {
-      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      onToast(toastError(t, e));
     }
     setIsExporting(false);
   };
@@ -979,7 +980,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       const diff = await api.previewConfig(text);
       setImportPreview({ diff, json: text });
     } catch (err) {
-      onToast({ message: `${err instanceof Error ? err.message : String(err)}`, type: 'error' });
+      onToast(toastError(t, err));
     }
     setImportPreviewLoading(false);
     setIsImporting(false);
@@ -997,7 +998,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       setDirtyTabs(new Set());
       setUnsavedChanges(false);
     } catch (err) {
-      onToast({ message: `${err instanceof Error ? err.message : String(err)}`, type: 'error' });
+      onToast(toastError(t, err));
     }
     setImportPreview(null);
   };
@@ -1054,7 +1055,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         restartTimerRef.current = timer;
       };
     } catch (err) {
-      onToast({ message: `${err instanceof Error ? err.message : String(err)}`, type: 'error' });
+      onToast(toastError(t, err));
       setFactoryResetLoading(false);
       setFactoryResetProgress(0);
     }
@@ -1089,7 +1090,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       setDirtyTabs(new Set());
       setUnsavedChanges(false);
     } catch (e) {
-      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      onToast(toastError(t, e));
     }
     setResetDefaultsOpen(false);
   };
@@ -1130,7 +1131,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       onToast({ message: t('platformTokenSaved'), type: 'success' });
       fetchPlatformsAndQuotas();
     } catch (e) {
-      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      onToast(toastError(t, e));
     }
   };
 
@@ -1141,7 +1142,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       onToast({ message: t('platformTokenDeleted'), type: 'success' });
       fetchPlatformsAndQuotas();
     } catch (e) {
-      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      onToast(toastError(t, e));
     }
   };
 
@@ -1181,7 +1182,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       await api.setPlatformEnabled(platform, enabled);
     } catch (e) {
       setPlatforms(prevPlatforms);
-      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      onToast(toastError(t, e));
     }
   };
 
@@ -1194,7 +1195,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       );
     } catch (e) {
       setPlatforms(prevPlatforms);
-      onToast({ message: `${e instanceof Error ? e.message : String(e)}`, type: 'error' });
+      onToast(toastError(t, e));
     }
     setSelectedPlatforms(new Set());
   };
