@@ -30,6 +30,8 @@ import { BatchDeleteConfirmModal, type BatchDeleteResult } from './BatchDeleteCo
 import { BatchEditPropertiesModal } from './BatchEditPropertiesModal';
 import { BatchProgressDialog } from './BatchProgressDialog';
 import { DockFormModal } from './DockFormModal';
+import { ReleaseSyncPreviewModal } from './ReleaseSyncPreviewModal';
+import { SourceSyncConfirmModal } from './SourceSyncConfirmModal';
 import { RepositoryModal } from './RepositoryModal';
 import { SIZE_RANGES, formatSize } from '../utils/format';
 import { formatRelativeTime } from '../utils/relativeTime';
@@ -83,6 +85,8 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
   const [dockStorageStatsError, setDockStorageStatsError] = useState(false);
 
   const dock = docks.find(d => d.id === dockId);
+  /** ER-20: migration dead-state — backend rejects all dock updates. */
+  const dockMigrationFailed = dock?.migration_state === 'migration_failed';
 
   const refreshDockSyncItems = useCallback(async () => {
     if (!dockId) return;
@@ -236,7 +240,9 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
             return;
           }
           onToast({ message: t('repoActionImpact').replace('{count}', String(syncableItems.length)), type: 'info' });
-          syncableItems.forEach(item => ops.handleSync(item));
+          // IN-08: repo-level "sync all" behaves like a batch — no per-item
+          // confirmation dialogs.
+          syncableItems.forEach(item => ops.handleSync(item, undefined, { autoExecute: true }));
         } catch (e) {
           onToast(toastError(t, e, 'syncFailed'));
         }
@@ -538,9 +544,15 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
               <Button size="small" variant="outlined" component={RouterLink} to="/repositories">
                 {t('viewAllRepositoriesInDock')}
               </Button>
-              <Button size="small" variant="outlined" startIcon={<EditOutlined />} onClick={() => setEditDockOpen(true)}>
-                {t('editDockButton')}
-              </Button>
+              {/* ER-20: editing a migration_failed dock is rejected by the
+                  backend; disable the entry and say why instead. */}
+              <Tooltip title={dockMigrationFailed ? t('dockMigrationFailedEditDisabled') : ''}>
+                <span>
+                  <Button size="small" variant="outlined" startIcon={<EditOutlined />} onClick={() => setEditDockOpen(true)} disabled={dockMigrationFailed}>
+                    {t('editDockButton')}
+                  </Button>
+                </span>
+              </Tooltip>
               <Tooltip title={t('backToRepositories')}>
                 <IconButton component={RouterLink} to="/docks" aria-label={t('backToRepositories')}>
                   <ArrowBackOutlined />
@@ -571,6 +583,11 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
       </Box>
 
       <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', px: 2, py: 1 }}>
+        {dockMigrationFailed && (
+          <Tooltip title={t('dockMigrationFailedHint')}>
+            <Chip size="small" color="error" label={t('dockMigrationFailedBadge')} />
+          </Tooltip>
+        )}
         <Chip size="small" label={`${t('dockInfoNamingStrategy')}: ${dock.naming_strategy}`} />
         {dockStorageStats ? (
           <>
@@ -830,6 +847,25 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
           id={ops.deleteItemId}
           onConfirm={ops.handleDeleteSyncItem}
           onClose={() => ops.clearDeleteItem()}
+        />
+      )}
+      {ops.sourceConfirm && (
+        <SourceSyncConfirmModal
+          changes={ops.sourceConfirm.changes}
+          onConfirm={ops.handleSourceConfirmExecute}
+          onCancel={ops.handleSourceConfirmCancel}
+        />
+      )}
+      {/* Release preview confirmation for syncs launched from this view.
+          Previously the preview state was set but never rendered here, so a
+          release sync from the dock detail page stalled after preview with
+          no way to confirm (same gap class as IN-08). */}
+      {ops.releasePreview && ops.releasePreviewId && (
+        <ReleaseSyncPreviewModal
+          preview={ops.releasePreview}
+          previewId={ops.releasePreviewId}
+          onConfirm={ops.handleReleasePreviewConfirm}
+          onCancel={ops.handleReleasePreviewCancel}
         />
       )}
       {showBatchAddRepos && (

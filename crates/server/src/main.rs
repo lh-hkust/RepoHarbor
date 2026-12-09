@@ -515,10 +515,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let bridge_state = state.clone();
     tokio::spawn(async move {
+        let item_namer: Arc<dyn repoharbor_server::event_bridge::ItemNamer> =
+            Arc::new(repoharbor_server::event_bridge::DbItemNamer::new(
+                bridge_state.sync_item_repo.clone(),
+                bridge_state.git_repo.clone(),
+            ));
         repoharbor_server::event_bridge::run_event_bridge(
             bridge_state.task_manager.clone(),
             bridge_state.event_broadcaster.clone(),
             bridge_state.settings.clone(),
+            item_namer,
         )
         .await;
     });

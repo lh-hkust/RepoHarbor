@@ -1,6 +1,6 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { api, ApiRequestError } from '../api';
-import type { SyncItem, SyncItemState, TaskEvent, ChecksumMismatch, ChecksumAction, ReleaseSyncPreview, DockListItem, OperationProgressData, OperationCompletedData, SyncException } from '../domain';
+import type { SyncItem, SyncItemState, TaskEvent, ChecksumMismatch, ChecksumAction, ReleaseSyncPreview, DockListItem, OperationProgressData, OperationCompletedData, SyncException, PreviewChange } from '../domain';
 import type { TranslationKey } from '../i18n';
 import type { TaskTerminalSink } from './useTaskSubscription';
 import { useProgress } from '../context/ProgressContext';
@@ -23,6 +23,16 @@ export interface SyncTerminalOutcome {
 }
 
 export type SyncTerminalSink = (outcome: SyncTerminalOutcome) => void;
+
+/**
+ * Per-invocation options for handleSync.
+ * `autoExecute` skips the source-preview confirmation dialog (IN-08) so batch
+ * flows keep their single-batch-progress UX; single-row invocations default
+ * to the two-phase preview → confirm → execute contract like release sync.
+ */
+export interface HandleSyncOptions {
+  autoExecute?: boolean;
+}
 
 interface UseSyncItemOperationsParams {
   refreshFn: () => Promise<void>;
@@ -108,6 +118,16 @@ export function useSyncItemOperations({
   const [releasePreview, setReleasePreview] = useState<ReleaseSyncPreview | null>(null);
   const [releasePreviewId, setReleasePreviewId] = useState<string | null>(null);
   const [releasePreviewItemId, setReleasePreviewItemId] = useState<string | null>(null);
+  /**
+   * IN-08: source sync confirmation state. After a source preview completes,
+   * the detected changes wait here for the user to execute or cancel instead
+   * of being applied automatically.
+   */
+  const [sourceConfirm, setSourceConfirm] = useState<{
+    itemId: string;
+    previewId: string;
+    changes: PreviewChange[];
+  } | null>(null);
   const [deleteItemId, setDeleteItemId] = useState<string | null>(null);
   const [editSyncItem, setEditSyncItem] = useState<SyncItem | null>(null);
   const [operationProgress, setOperationProgress] = useState<OperationProgressData | null>(null);
@@ -143,7 +163,7 @@ export function useSyncItemOperations({
     return desc ? `${typeLabel}: ${desc}` : typeLabel;
   }, [t]);
 
-  const handleSync = useCallback(async (item: SyncItem, onTerminal?: SyncTerminalSink) => {
+  const handleSync = useCallback(async (item: SyncItem, onTerminal?: SyncTerminalSink, options?: HandleSyncOptions) => {
     const refreshAll = async () => {
       await refreshFn();
     };
@@ -162,6 +182,24 @@ export function useSyncItemOperations({
 
     const subscribeToTask = (taskId: string, onCompleted: (event: TaskEvent) => void, onTerminalSink?: TaskTerminalSink) => {
       subscribeToTaskEvents(item.id, taskId, onCompleted, refreshAll, onTerminalSink);
+    };
+
+    const executeSourcePreview = async (previewId: string) => {
+      setSyncPhase(item.id, 'execute');
+      const execResult = await api.execute(previewId);
+      setActiveTask(item.id, execResult.task_id);
+      registerActiveTask(item.id, execResult.task_id);
+      subscribeToTask(execResult.task_id, async (execEvent) => {
+        clearSyncPhase(item.id);
+        await refreshAll();
+        if (execEvent.error) {
+          onToast(toastError(t, { message: execEvent.error, errorCategory: execEvent.category }, 'syncFailed'));
+          settle({ ok: false, error: execEvent.error });
+        } else {
+          onToast({ message: t('syncCompleted'), type: 'success' });
+          settle({ ok: true });
+        }
+      }, settlePolling);
     };
 
     try {
@@ -227,21 +265,21 @@ export function useSyncItemOperations({
           }
           if (event.preview_id) {
             try {
-              setSyncPhase(item.id, 'execute');
-              const execResult = await api.execute(event.preview_id);
-              setActiveTask(item.id, execResult.task_id);
-              registerActiveTask(item.id, execResult.task_id);
-              subscribeToTask(execResult.task_id, async (execEvent) => {
+              if (options?.autoExecute) {
+                await executeSourcePreview(event.preview_id);
+              } else {
+                // IN-08: hand the preview over to the user — same two-phase
+                // contract as release sync. The preview task is finished, so
+                // drop the busy state while waiting for the decision.
                 clearSyncPhase(item.id);
-                await refreshAll();
-                if (execEvent.error) {
-                  onToast(toastError(t, { message: execEvent.error, errorCategory: execEvent.category }, 'syncFailed'));
-                  settle({ ok: false, error: execEvent.error });
-                } else {
-                  onToast({ message: t('syncCompleted'), type: 'success' });
-                  settle({ ok: true });
-                }
-              }, settlePolling);
+                updateSyncItemState(item.id, 'idle');
+                setSourceConfirm({
+                  itemId: item.id,
+                  previewId: event.preview_id,
+                  changes: preview?.changes ?? [],
+                });
+                settle({ ok: true, deferred: true });
+              }
             } catch (e) {
               clearSyncPhase(item.id);
               onToast(toastError(t, e, 'syncFailed'));
@@ -283,8 +321,24 @@ export function useSyncItemOperations({
   }, [updateSyncItemState, onToast, t, refreshFn]);
 
   const handleCancel = useCallback(async (itemId: string) => {
-    const taskId = activeTaskIds.get(itemId);
-    if (!taskId) return;
+    let taskId = activeTaskIds.get(itemId);
+    if (!taskId) {
+      // FB-10: after a page refresh (or for scheduler-initiated syncs) the
+      // in-memory task id is gone while the row still shows "syncing". Look
+      // the running task up instead of silently returning.
+      try {
+        const resp = await api.listTasksFiltered({ item_id: itemId, status: 'running', limit: 5 });
+        taskId = resp.tasks.find(task => task.sync_item_id === itemId)?.id;
+      } catch (e) {
+        logger.warn('ops: failed to look up running task for cancel:', e);
+      }
+      if (!taskId) {
+        onToast({ message: t('cancelNoRunningTaskToast'), type: 'info' });
+        return;
+      }
+      setActiveTask(itemId, taskId);
+      registerActiveTask(itemId, taskId);
+    }
     try {
       await api.cancelTask(taskId);
       getEventSource(itemId)?.();
@@ -299,7 +353,7 @@ export function useSyncItemOperations({
     } catch (e) {
       onToast(toastError(t, e, 'syncFailed'));
     }
-  }, [activeTaskIds, getEventSource, removeEventSource, removeActiveTask, removeTaskProgress, refreshFn, updateSyncItemState, onToast, t, unregisterActiveTask, releasePollSlot, getPollInterval, removePollInterval]);
+  }, [activeTaskIds, getEventSource, removeEventSource, removeActiveTask, removeTaskProgress, refreshFn, updateSyncItemState, onToast, t, unregisterActiveTask, registerActiveTask, setActiveTask, releasePollSlot, getPollInterval, removePollInterval]);
 
   const handleStopAll = useCallback(async () => {
     if (activeTaskIds.size === 0) {
@@ -493,6 +547,40 @@ export function useSyncItemOperations({
     refreshFn();
   }, [refreshFn]);
 
+  /** IN-08: user confirmed the source preview — execute it now. */
+  const handleSourceConfirmExecute = useCallback(async () => {
+    if (!sourceConfirm) return;
+    const { itemId, previewId } = sourceConfirm;
+    setSourceConfirm(null);
+    updateSyncItemState(itemId, 'syncing');
+    try {
+      setSyncPhase(itemId, 'execute');
+      const execResult = await api.execute(previewId);
+      setActiveTask(itemId, execResult.task_id);
+      registerActiveTask(itemId, execResult.task_id);
+      subscribeToTaskEvents(itemId, execResult.task_id, async (event) => {
+        clearSyncPhase(itemId);
+        await refreshFn();
+        if (event.error) {
+          onToast(toastError(t, { message: event.error, errorCategory: event.category }, 'syncFailed'));
+        } else {
+          onToast({ message: t('syncCompleted'), type: 'success' });
+        }
+      });
+    } catch (e) {
+      clearSyncPhase(itemId);
+      onToast(toastError(t, e, 'syncFailed'));
+      await refreshFn();
+    }
+  }, [sourceConfirm, updateSyncItemState, onToast, t, refreshFn, registerActiveTask, setActiveTask, subscribeToTaskEvents, setSyncPhase, clearSyncPhase]);
+
+  /** IN-08: user cancelled — nothing is applied, say so honestly. */
+  const handleSourceConfirmCancel = useCallback(() => {
+    setSourceConfirm(null);
+    onToast({ message: t('sourceSyncCancelledToast'), type: 'info' });
+    refreshFn();
+  }, [onToast, t, refreshFn]);
+
   const clearEditSyncItem = useCallback(() => {
     setEditSyncItem(null);
   }, []);
@@ -541,6 +629,7 @@ export function useSyncItemOperations({
     releasePreview,
     releasePreviewId,
     releasePreviewItemId,
+    sourceConfirm,
     deleteItemId,
     editSyncItem,
     operationProgress,
@@ -554,6 +643,8 @@ export function useSyncItemOperations({
     handleChecksumAction,
     handleReleasePreviewConfirm,
     handleReleasePreviewCancel,
+    handleSourceConfirmExecute,
+    handleSourceConfirmCancel,
     handleEditSyncItem,
     handleDeleteSyncItemClick,
     handleToggleMoveMenu,

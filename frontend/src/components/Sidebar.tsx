@@ -213,7 +213,7 @@ export function Sidebar({ hideDockList = false }: { hideDockList?: boolean } = {
       label: t('sidebarGroupCore'),
       items: [
         { icon: <DashboardOutlined fontSize="small" />, label: t('navDashboard'), to: '/dashboard' },
-        { icon: <FolderOutlined fontSize="small" />, label: t('navRepositories'), to: '/repositories', badge: { count: dirtyRepoCount, color: 'warning' as const } },
+        { icon: <FolderOutlined fontSize="small" />, label: t('navRepositories'), to: '/repositories', badge: { count: dirtyRepoCount, color: 'warning' as const, tooltip: t('sidebarDirtyBadgeTooltip').replace('{count}', String(dirtyRepoCount)) } },
         { icon: <SyncAltOutlined fontSize="small" />, label: t('navSyncConfigurations'), to: '/sync-items' },
         { icon: <SyncOutlined fontSize="small" />, label: t('navTaskHistory'), to: '/tasks', badge: { count: runningTaskBadge, color: 'error' as const } },
       ],
@@ -238,7 +238,7 @@ export function Sidebar({ hideDockList = false }: { hideDockList?: boolean } = {
     },
   ];
 
-  const renderNavItem = (item: { icon: React.ReactNode; label: string; to: string; badge?: { count: number; color: 'error' | 'warning' } }) => {
+  const renderNavItem = (item: { icon: React.ReactNode; label: string; to: string; badge?: { count: number; color: 'error' | 'warning'; tooltip?: string } }) => {
     const showBadge = item.badge && item.badge.count > 0;
     const badgeContent = showBadge ? (item.badge!.count > 99 ? '99+' : item.badge!.count) : 0;
     const iconWithBadge = showBadge ? (
@@ -246,18 +246,25 @@ export function Sidebar({ hideDockList = false }: { hideDockList?: boolean } = {
         {item.icon}
       </Badge>
     ) : item.icon;
+    // UF-10: explain what the warning badge counts; without it the yellow
+    // number on the Reposories entry is unattributable.
+    const badgeIcon = showBadge && item.badge!.tooltip ? (
+      <Tooltip title={item.badge!.tooltip} enterDelay={300}>
+        <Box component="span" sx={{ display: 'inline-flex', lineHeight: 0 }}>{iconWithBadge}</Box>
+      </Tooltip>
+    ) : iconWithBadge;
 
     return (
       <ListItem disablePadding>
         {isCollapsed ? (
           <Tooltip title={item.label} placement="right" enterDelay={300}>
             <ListItemButton component={NavLink} to={item.to} onClick={handleNavClick} sx={{ pl: 2 }}>
-              <ListItemIcon sx={{ minWidth: 32 }}>{iconWithBadge}</ListItemIcon>
+              <ListItemIcon sx={{ minWidth: 32 }}>{badgeIcon}</ListItemIcon>
             </ListItemButton>
           </Tooltip>
         ) : (
           <ListItemButton component={NavLink} to={item.to} onClick={handleNavClick} sx={{ pl: 2 }}>
-            <ListItemIcon sx={{ minWidth: 32 }}>{iconWithBadge}</ListItemIcon>
+            <ListItemIcon sx={{ minWidth: 32 }}>{badgeIcon}</ListItemIcon>
             <ListItemText primary={item.label} />
           </ListItemButton>
         )}

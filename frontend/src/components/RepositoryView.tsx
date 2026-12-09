@@ -17,6 +17,7 @@ import { BatchProgressDialog } from './BatchProgressDialog';
 import { AddSyncItemModal } from './AddSyncItemModal';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 import { ReleaseSyncPreviewModal } from './ReleaseSyncPreviewModal';
+import { SourceSyncConfirmModal } from './SourceSyncConfirmModal';
 import { RepoToolbar } from './RepoToolbar';
 import { RepoTable } from './RepoTable';
 import { RepoDeleteModal } from './RepoDeleteModal';
@@ -944,7 +945,10 @@ selectedRepoIds={selectedRepoIds}
         onClose={closeBatchProgress}
       />
       {ops.checksumMismatches && (
-        <Dialog open={!!ops.checksumMismatches} onClose={() => { ops.clearChecksumMismatches(); ops.clearPendingMismatchItemId(); }} maxWidth="sm" fullWidth>
+        // ER-06: no onClose — the dialog cannot be dismissed via ESC or
+        // backdrop click. The conflict must be resolved with one of the
+        // three actions or an explicit cancel.
+        <Dialog open={!!ops.checksumMismatches} maxWidth="sm" fullWidth>
           <DialogTitle>{t('checksumMismatch')}</DialogTitle>
           <DialogContent>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{t('checksumMismatchWarning')}</Typography>
@@ -980,7 +984,13 @@ selectedRepoIds={selectedRepoIds}
               </Button>
             </Box>
             <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
-              <Button onClick={() => { ops.clearChecksumMismatches(); ops.clearPendingMismatchItemId(); }}>{t('cancel')}</Button>
+              <Button onClick={() => {
+                // ER-06: explicit cancel — nothing was downloaded; say so
+                // instead of silently dropping the decision point.
+                ops.clearChecksumMismatches();
+                ops.clearPendingMismatchItemId();
+                onToast({ message: t('checksumConflictCancelledToast'), type: 'warning' });
+              }}>{t('cancel')}</Button>
             </Box>
           </DialogContent>
         </Dialog>
@@ -991,6 +1001,13 @@ selectedRepoIds={selectedRepoIds}
           previewId={ops.releasePreviewId}
           onConfirm={ops.handleReleasePreviewConfirm}
           onCancel={ops.handleReleasePreviewCancel}
+        />
+      )}
+      {ops.sourceConfirm && (
+        <SourceSyncConfirmModal
+          changes={ops.sourceConfirm.changes}
+          onConfirm={ops.handleSourceConfirmExecute}
+          onCancel={ops.handleSourceConfirmCancel}
         />
       )}
     </>

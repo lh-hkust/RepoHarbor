@@ -194,7 +194,12 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
             )}
             {isPaused && <Chip label={t('paused')} size="small" variant="outlined" />}
             {repo.has_dirty_items && (
-              <Chip label={t('configChanged')} size="small" color="warning" />
+              <Tooltip title={t('dirtyHint')}>
+                {/* UF-10/IN-13: same vocabulary as the sync-item row — the
+                    dirty state means leftover files on the old path, not a
+                    pending configuration change. */}
+                <Chip label={t('dirtyBadge')} size="small" color="warning" />
+              </Tooltip>
             )}
           </Box>
           {showStatusPopover && (

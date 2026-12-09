@@ -65,6 +65,10 @@ function SortableDockRow({
     id: dock.id,
   });
 
+  // ER-20: a dock whose migration (and its rollback) failed is a dead state
+  // — updates are rejected with a 409 until it is manually resolved.
+  const migrationFailed = dock.migration_state === 'migration_failed';
+
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
@@ -90,15 +94,17 @@ function SortableDockRow({
               <Switch
                 size="small"
                 checked={dock.scheduler_enabled}
-                disabled={!globalSchedulerEnabled || toggling}
+                disabled={!globalSchedulerEnabled || toggling || migrationFailed}
                 onChange={() => onToggleScheduler(dock)}
               />
             </span>
           </Tooltip>
-          <Tooltip title={t('editDockButton')}>
-            <IconButton size="small" onClick={() => onEdit(dock)}>
-              <EditOutlined fontSize="small" />
-            </IconButton>
+          <Tooltip title={migrationFailed ? t('dockMigrationFailedEditDisabled') : t('editDockButton')}>
+            <span>
+              <IconButton size="small" disabled={migrationFailed} onClick={() => onEdit(dock)}>
+                <EditOutlined fontSize="small" />
+              </IconButton>
+            </span>
           </Tooltip>
           <Tooltip title={t('deleteDock')}>
             <IconButton size="small" onClick={() => onDelete(dock.id)}>
@@ -148,6 +154,11 @@ function SortableDockRow({
             <Typography component="span" variant="body2" color="text.secondary">
               {dock.root_path}
             </Typography>
+            {migrationFailed && (
+              <Alert severity="error" sx={{ py: 0.5, mt: 0.5, fontSize: '0.75rem' }}>
+                {t('dockMigrationFailedBadge')}. {t('dockMigrationFailedHint')}
+              </Alert>
+            )}
             {pathOverlaps.map(overlap => (
               <Alert
                 key={overlap.dockId}

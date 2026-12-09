@@ -144,6 +144,16 @@ function AppInner() {
       try {
         const allItems = await api.listSyncItems({ repo_id: repoId });
         const itemsToMove = allItems.filter(item => item.dock_id !== dockId);
+        // IN-01: dragging a repo onto a dock only migrates the repo's sync
+        // items from other docks (config-only move). When there is nothing to
+        // migrate, report an honest no-op instead of a "moved 0 items"
+        // success toast.
+        if (itemsToMove.length === 0) {
+          window.dispatchEvent(new CustomEvent('repoharbor-toast', {
+            detail: { message: t('dragMovedNoneToast').replace('{dockName}', dockName), type: 'info' },
+          }));
+          return;
+        }
         await Promise.all(itemsToMove.map(item => api.moveSyncItem(item.id, dockId, false)));
         await refresh();
         window.dispatchEvent(new CustomEvent('repoharbor-toast', {

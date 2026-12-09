@@ -110,6 +110,10 @@ pub struct DockListItem {
     pub total_size: i64,
     pub group_name: Option<String>,
     pub sort_order: Option<i32>,
+    /// Dock migration lifecycle: None/idle normally, "migrating" during a
+    /// path move, "migration_failed" when the move and its rollback both
+    /// failed (ER-20: surfaced so the frontend can lock editing).
+    pub migration_state: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Box, Chip, CircularProgress, Typography } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import CheckCircle from '@mui/icons-material/CheckCircle';
+import Pause from '@mui/icons-material/Pause';
 import type { SyncItem, TaskEvent } from '../domain';
 import { useConfig } from '../context/ConfigContext';
 import { SyncProgressBar } from '../components/SyncProgressBar';
@@ -19,9 +20,21 @@ export function useSyncItemStateBadgeRender({ item, taskProgress, isBackoff, bac
   const { t } = useConfig();
   const theme = useTheme();
 
+  const pausedChip = (
+    <Chip
+      size="small"
+      icon={<Pause style={{ fontSize: '1rem' }} />}
+      label={t('paused')}
+      variant="outlined"
+      sx={{ color: 'text.secondary' }}
+    />
+  );
+
   switch (item.current_state) {
     case 'queued':
       return <Chip size="small" color="warning" label={t('statusPending')} />;
+    case 'paused':
+      return pausedChip;
     case 'syncing': {
       if (taskProgress?.type === 'task_completed') {
         if (taskProgress.status === 'success') {
@@ -72,6 +85,11 @@ export function useSyncItemStateBadgeRender({ item, taskProgress, isBackoff, bac
     case 'error':
       return <Chip size="small" color="error" label={t('syncPhaseFailed')} />;
     default:
+      // The backend's current_state is transient (idle/error/...); the paused
+      // flag is the durable marker. After a refresh, paused items surface
+      // here rather than through the 'paused' state value, which only the
+      // optimistic local toggle produces (IN-11).
+      if (item.paused) return pausedChip;
       return null;
   }
 }

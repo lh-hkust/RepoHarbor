@@ -55,6 +55,10 @@ impl EventBroadcaster {
                 "dock_id": dock_id,
                 "item_id": item_id,
                 "item_name": item_name,
+                // FB-17: human-readable summary so notification consumers can
+                // show a meaningful body without falling back to the event
+                // type name. Additive field — existing consumers are unaffected.
+                "message": format!("Sync started for {item_name}"),
             }),
         );
         let _ = self.sender.send(event);
@@ -74,6 +78,7 @@ impl EventBroadcaster {
                 "item_id": item_id,
                 "item_name": item_name,
                 "duration_secs": duration_secs,
+                "message": format!("Sync completed for {item_name} in {duration_secs:.1}s"),
             }),
         );
         let _ = self.sender.send(event);
@@ -86,6 +91,11 @@ impl EventBroadcaster {
         item_name: &str,
         error: &str,
     ) {
+        let detail = if error.is_empty() {
+            format!("Sync failed for {item_name}")
+        } else {
+            format!("Sync failed for {item_name}: {error}")
+        };
         let event = SystemEvent::new(
             "sync_failed",
             json!({
@@ -93,6 +103,7 @@ impl EventBroadcaster {
                 "item_id": item_id,
                 "item_name": item_name,
                 "error": error,
+                "message": detail,
             }),
         );
         let _ = self.sender.send(event);

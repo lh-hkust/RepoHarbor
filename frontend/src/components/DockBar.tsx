@@ -1,6 +1,5 @@
-import { useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useDraggable, useDroppable, useDndContext } from '@dnd-kit/core';
+import { useDroppable, useDndContext } from '@dnd-kit/core';
 import { motion } from 'framer-motion';
 import { Box, Tooltip, useMediaQuery, useTheme, Typography } from '@mui/material';
 import { alpha } from '@mui/material/styles';
@@ -22,19 +21,13 @@ function DockBarItem({ dock, docks, t, navigate, isDragActive }: {
   isDragActive: boolean;
 }) {
   const theme = useTheme();
-  const { attributes, listeners, setNodeRef: setDragRef, isDragging } = useDraggable({
-    id: `dock-drag-${dock.id}`,
-    data: { type: 'dock' as const, dockId: dock.id, dockName: dock.name, dockSize: dock.total_size },
-  });
+  // IN-01: dock icons are drop targets for repository drags only. The former
+  // useDraggable made the icon a drag source with no valid drop handler —
+  // a dead affordance, so it was removed.
   const { setNodeRef: setDropRef, isOver } = useDroppable({
     id: `dock-drop-bar-${dock.id}`,
     data: { type: 'dock' as const, dockId: dock.id },
   });
-
-  const setRefs = useCallback((node: HTMLElement | null) => {
-    setDragRef(node);
-    setDropRef(node);
-  }, [setDragRef, setDropRef]);
 
   const tooltipContent = (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.25 }}>
@@ -46,7 +39,7 @@ function DockBarItem({ dock, docks, t, navigate, isDragActive }: {
     </Box>
   );
 
-  const scale = isDragging ? 1.2 : (isDragActive && isOver) ? 1.25 : isOver ? 1.15 : 1;
+  const scale = (isDragActive && isOver) ? 1.25 : isOver ? 1.15 : 1;
 
   const snapGlow = isDragActive && isOver;
   const allNames = docks.map(d => d.name);
@@ -54,9 +47,7 @@ function DockBarItem({ dock, docks, t, navigate, isDragActive }: {
   return (
     <Tooltip title={tooltipContent} placement="top" enterDelay={200}>
       <motion.div
-        ref={setRefs}
-        {...attributes}
-        {...listeners}
+        ref={setDropRef}
         role="button"
         tabIndex={0}
         aria-label={dock.name}
@@ -74,9 +65,6 @@ function DockBarItem({ dock, docks, t, navigate, isDragActive }: {
           }),
           ...(snapGlow && {
             boxShadow: '0 0 12px 3px ' + alpha(theme.palette.primary.main, 0.6),
-          }),
-          ...(isDragging && {
-            opacity: 0.5,
           }),
         }}
       >

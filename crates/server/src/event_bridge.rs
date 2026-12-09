@@ -1,13 +1,79 @@
 use crate::event_broadcaster::EventBroadcaster;
 use repoharbor_core::models::Settings;
+use repoharbor_core::repository::{GitRepoRepository, SyncItemRepository};
 use repoharbor_core::task_manager::{TaskEvent, TaskManager};
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
+
+/// Resolves a sync item id into a human-readable name for notifications
+/// (FB-17). Abstracted as a trait so the bridge loop stays testable without
+/// full repository mocks.
+#[async_trait::async_trait]
+pub trait ItemNamer: Send + Sync {
+    async fn item_name(&self, item_id: &str) -> String;
+}
+
+/// DB-backed implementation. Builds "owner/repo (branch)" for source items
+/// and "owner/repo" otherwise — mirroring the frontend's sync-item display
+/// name — and falls back to the raw id when lookups fail.
+pub struct DbItemNamer {
+    item_repo: Arc<dyn SyncItemRepository>,
+    git_repo: Arc<dyn GitRepoRepository>,
+    cache: tokio::sync::Mutex<HashMap<String, String>>,
+}
+
+impl DbItemNamer {
+    pub fn new(
+        item_repo: Arc<dyn SyncItemRepository>,
+        git_repo: Arc<dyn GitRepoRepository>,
+    ) -> Self {
+        Self {
+            item_repo,
+            git_repo,
+            cache: tokio::sync::Mutex::new(HashMap::new()),
+        }
+    }
+}
+
+#[async_trait::async_trait]
+impl ItemNamer for DbItemNamer {
+    async fn item_name(&self, item_id: &str) -> String {
+        if let Some(cached) = self.cache.lock().await.get(item_id) {
+            return cached.clone();
+        }
+        let name = match self.item_repo.get(item_id).await {
+            Ok(Some(item)) => {
+                let repo_part = match self.git_repo.get(&item.repo_id).await {
+                    Ok(Some(repo)) => format!("{}/{}", repo.owner, repo.repo),
+                    _ => String::new(),
+                };
+                let show_branch = item.item_type == "source" && !item.branch.trim().is_empty();
+                match (repo_part.is_empty(), show_branch) {
+                    (false, true) => format!("{repo_part} ({})", item.branch.trim()),
+                    (false, false) => repo_part,
+                    (true, true) => item.branch.trim().to_string(),
+                    (true, false) => item_id.to_string(),
+                }
+            }
+            _ => item_id.to_string(),
+        };
+        // Only cache successful resolutions so a transient DB failure can be
+        // retried on the next event.
+        if name != item_id {
+            self.cache
+                .lock()
+                .await
+                .insert(item_id.to_string(), name.clone());
+        }
+        name
+    }
+}
 
 pub async fn run_event_bridge(
     task_manager: Arc<dyn TaskManager>,
     event_broadcaster: EventBroadcaster,
     settings: Arc<RwLock<Settings>>,
+    item_namer: Arc<dyn ItemNamer>,
 ) {
     let mut rx = task_manager.subscribe();
     let mut dock_counters: HashMap<String, (usize, usize, usize)> = HashMap::new();
@@ -101,10 +167,11 @@ pub async fn run_event_bridge(
                         if all_done {
                             if notif_sync_events != Some(false) {
                                 if failed == 0 {
+                                    let item_name = item_namer.item_name(item_id).await;
                                     event_broadcaster.broadcast_sync_completed(
                                         dock_id,
                                         item_id,
-                                        item_id,
+                                        &item_name,
                                         *duration_secs as f64,
                                     );
                                 } else if succeeded > 0 {
@@ -129,8 +196,9 @@ pub async fn run_event_bridge(
                                             event_broadcaster
                                                 .broadcast_sync_partial(dock_id, succeeded, failed);
                                         } else {
+                                            let item_name = item_namer.item_name(item_id).await;
                                             event_broadcaster.broadcast_sync_failed(
-                                                dock_id, item_id, item_id, err_msg,
+                                                dock_id, item_id, &item_name, err_msg,
                                             );
                                         }
                                     }
@@ -147,8 +215,9 @@ pub async fn run_event_bridge(
                                             event_broadcaster
                                                 .broadcast_sync_partial(dock_id, succeeded, failed);
                                         } else {
+                                            let item_name = item_namer.item_name(item_id).await;
                                             event_broadcaster.broadcast_sync_failed(
-                                                dock_id, item_id, item_id, err_msg,
+                                                dock_id, item_id, &item_name, err_msg,
                                             );
                                         }
                                     }
@@ -162,8 +231,9 @@ pub async fn run_event_bridge(
                                             event_broadcaster
                                                 .broadcast_sync_partial(dock_id, succeeded, failed);
                                         } else {
+                                            let item_name = item_namer.item_name(item_id).await;
                                             event_broadcaster.broadcast_sync_failed(
-                                                dock_id, item_id, item_id, err_msg,
+                                                dock_id, item_id, &item_name, err_msg,
                                             );
                                         }
                                     }
@@ -179,8 +249,10 @@ pub async fn run_event_bridge(
                                     event_broadcaster
                                         .broadcast_sync_partial(dock_id, succeeded, failed);
                                 } else {
-                                    event_broadcaster
-                                        .broadcast_sync_failed(dock_id, item_id, item_id, status);
+                                    let item_name = item_namer.item_name(item_id).await;
+                                    event_broadcaster.broadcast_sync_failed(
+                                        dock_id, item_id, &item_name, status,
+                                    );
                                 }
                             }
                             dock_counters.remove(dock_id);
@@ -201,7 +273,8 @@ pub async fn run_event_bridge(
                     entry.0 += 1;
                 }
                 if notif_sync_events != Some(false) {
-                    event_broadcaster.broadcast_sync_started(dock_id, item_id, item_id);
+                    let item_name = item_namer.item_name(item_id).await;
+                    event_broadcaster.broadcast_sync_started(dock_id, item_id, &item_name);
                 }
             }
         }
@@ -220,6 +293,20 @@ mod tests {
     struct MockTaskManager {
         sender: Arc<Mutex<Option<tokio::sync::broadcast::Sender<TaskEvent>>>>,
         task_info: Arc<Mutex<Option<RunningTaskInfo>>>,
+    }
+
+    /// Test double that maps ids to fixed display names.
+    struct FixedItemNamer;
+
+    #[async_trait]
+    impl ItemNamer for FixedItemNamer {
+        async fn item_name(&self, item_id: &str) -> String {
+            match item_id {
+                "item-1" => "octocat/hello-world (main)".to_string(),
+                "item-2" => "alibaba/fastjson".to_string(),
+                other => format!("repo-of-{other}"),
+            }
+        }
     }
 
     impl MockTaskManager {
@@ -321,7 +408,13 @@ mod tests {
         let task_manager: Arc<dyn TaskManager> = Arc::new(mock);
 
         let handle = tokio::spawn(async move {
-            run_event_bridge(task_manager, broadcaster, settings).await;
+            run_event_bridge(
+                task_manager,
+                broadcaster,
+                settings,
+                Arc::new(FixedItemNamer),
+            )
+            .await;
         });
 
         tokio::time::sleep(tokio::time::Duration::from_millis(50)).await;
@@ -347,7 +440,13 @@ mod tests {
 
         let task_manager: Arc<dyn TaskManager> = Arc::new(mock);
         let bridge_handle = tokio::spawn(async move {
-            run_event_bridge(task_manager, broadcaster, settings).await;
+            run_event_bridge(
+                task_manager,
+                broadcaster,
+                settings,
+                Arc::new(FixedItemNamer),
+            )
+            .await;
         });
 
         tokio::time::sleep(tokio::time::Duration::from_millis(50)).await;
@@ -394,7 +493,13 @@ mod tests {
         let task_manager: Arc<dyn TaskManager> = Arc::new(mock);
 
         let bridge_handle = tokio::spawn(async move {
-            run_event_bridge(task_manager, broadcaster, settings).await;
+            run_event_bridge(
+                task_manager,
+                broadcaster,
+                settings,
+                Arc::new(FixedItemNamer),
+            )
+            .await;
         });
 
         tokio::time::sleep(tokio::time::Duration::from_millis(50)).await;
@@ -419,6 +524,16 @@ mod tests {
         assert_eq!(event.event_type, "sync_started");
         assert_eq!(event.data["dock_id"], "dock-1");
         assert_eq!(event.data["item_id"], "item-1");
+        // FB-17: the notification title must be a real item name, not the id.
+        assert_eq!(event.data["item_name"], "octocat/hello-world (main)");
+        assert!(
+            event.data["message"]
+                .as_str()
+                .unwrap()
+                .contains("octocat/hello-world"),
+            "sync_started message should mention the item: {}",
+            event.data["message"]
+        );
 
         // 2. Send PhaseChange (clone, current=0) → broadcasts sync_progress
         {
@@ -496,6 +611,13 @@ mod tests {
         assert_eq!(event.event_type, "sync_completed");
         assert_eq!(event.data["dock_id"], "dock-1");
         assert_eq!(event.data["item_id"], "item-1");
+        // FB-17: completed notifications carry a readable name and summary.
+        assert_eq!(event.data["item_name"], "octocat/hello-world (main)");
+        assert!(
+            event.data["message"].as_str().unwrap().contains("42.0s"),
+            "sync_completed message should include the duration: {}",
+            event.data["message"]
+        );
 
         // Clean up
         {
@@ -518,7 +640,13 @@ mod tests {
         let task_manager: Arc<dyn TaskManager> = Arc::new(mock);
 
         let bridge_handle = tokio::spawn(async move {
-            run_event_bridge(task_manager, broadcaster, settings).await;
+            run_event_bridge(
+                task_manager,
+                broadcaster,
+                settings,
+                Arc::new(FixedItemNamer),
+            )
+            .await;
         });
 
         tokio::time::sleep(tokio::time::Duration::from_millis(50)).await;

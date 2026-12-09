@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import type { BatchFailedItem } from '../components/BatchProgressDialog';
 import type { TranslationKey } from '../i18n';
 import type { SyncItem } from '../domain';
-import type { SyncTerminalOutcome, SyncTerminalSink } from './useSyncItemOperations';
+import type { SyncTerminalOutcome, SyncTerminalSink, HandleSyncOptions } from './useSyncItemOperations';
 
 export type BatchToastFn = (toast: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void;
 export type TranslateFn = (key: TranslationKey) => string;
@@ -158,7 +158,7 @@ export function useBatchOperations({ onToast, t }: { onToast: BatchToastFn; t: T
  */
 export function createSyncBatchEntry(
   item: SyncItem,
-  handleSync: (item: SyncItem, onTerminal?: SyncTerminalSink) => void | Promise<void>,
+  handleSync: (item: SyncItem, onTerminal?: SyncTerminalSink, options?: HandleSyncOptions) => void | Promise<void>,
   name: string,
   fallbackReason: string,
 ): BatchRunEntry {
@@ -167,6 +167,8 @@ export function createSyncBatchEntry(
     name,
     run: () => new Promise<void>((resolve, reject) => {
       let settled = false;
+      // IN-08: batch flows skip the per-item source confirmation dialog —
+      // the batch progress dialog is the single confirmation surface.
       handleSync(item, (outcome: SyncTerminalOutcome) => {
         if (settled) return;
         settled = true;
@@ -175,7 +177,7 @@ export function createSyncBatchEntry(
         } else {
           reject(new Error(outcome.error || fallbackReason));
         }
-      });
+      }, { autoExecute: true });
     }),
   };
 }

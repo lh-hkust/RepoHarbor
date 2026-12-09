@@ -53,6 +53,8 @@ export interface DockListItem {
   total_size: number;
   group_name?: string | null;
   sort_order?: number;
+  /** Dock migration lifecycle; 'migration_failed' locks editing (ER-20). */
+  migration_state?: string | null;
 }
 
 export interface DockPatch {

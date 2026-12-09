@@ -184,6 +184,10 @@ pub async fn list_docks(
                 total_size,
                 group_name: dock.group_name,
                 sort_order: dock.sort_order,
+                // ER-20: expose the migration dead-state so the UI can
+                // warn and lock editing instead of failing with a 409 on
+                // the next update.
+                migration_state: dock.migration_state,
             }
         })
         .collect();

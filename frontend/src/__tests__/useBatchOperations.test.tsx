@@ -148,7 +148,8 @@ describe('createSyncBatchEntry', () => {
     await new Promise(r => setTimeout(r, 10));
 
     expect(settled).toBe(false);
-    expect(handleSync).toHaveBeenCalledWith(item, expect.any(Function));
+    // IN-08: batch entries opt out of the source confirmation dialog.
+    expect(handleSync).toHaveBeenCalledWith(item, expect.any(Function), { autoExecute: true });
   });
 
   it('resolves when the terminal outcome reports success', async () => {

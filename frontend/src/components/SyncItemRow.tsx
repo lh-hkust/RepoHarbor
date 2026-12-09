@@ -232,7 +232,11 @@ function SyncItemRowImpl({
           )
         )}
         {item.mirror && <Chip size="small" label={t('mirror')} />}
-        {item.dirty && <Chip size="small" color="warning" label={t('dirtyBadge')} />}
+        {item.dirty && (
+          <Tooltip title={t('dirtyHint')}>
+            <Chip size="small" color="warning" label={t('dirtyBadge')} />
+          </Tooltip>
+        )}
       </Box>
       {/* A25: Inline detail panel (expand/collapse) */}
       {expanded && (
