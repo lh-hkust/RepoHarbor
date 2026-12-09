@@ -21,6 +21,12 @@ import { PageHeader } from './shared/PageHeader';
 import { PageContainer } from './shared/PageContainer';
 import { SIZE_RANGES } from '../utils/format';
 import { logger } from '../utils/logger';
+import {
+  createSyncItemLookup,
+  sortSyncItems,
+  syncItemMatchesSearch,
+  type SyncItemSortBy,
+} from '../utils/syncItemFilter';
 import type { RepositoryListItem, DockListItem } from '../domain';
 import { normalizeItemType } from '../domain';
 
@@ -34,7 +40,7 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState('all');
-  const [syncSortBy, setSyncSortBy] = useState<'size' | 'name'>('size');
+  const [syncSortBy, setSyncSortBy] = useState<SyncItemSortBy>('size');
   const [syncSortOrder, setSyncSortOrder] = useState<'asc' | 'desc'>('desc');
   const [syncSizeRangeIndex, setSyncSizeRangeIndex] = useState(0);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -94,34 +100,25 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
     return m;
   }, [docks]);
 
+  const itemLookup = useMemo(
+    () => createSyncItemLookup(repoMap.values(), dockMap.values()),
+    [repoMap, dockMap],
+  );
+
   const filteredItems = useMemo(() => {
     const range = SIZE_RANGES[syncSizeRangeIndex];
-    let result = allSyncItems.filter(item => {
+    const result = allSyncItems.filter(item => {
       if (range.min !== undefined && item.storage_size < range.min) return false;
       if (range.max !== undefined && item.storage_size >= range.max) return false;
       if (filterRepoId && item.repo_id !== filterRepoId) return false;
       if (filterDockId && item.dock_id !== filterDockId) return false;
       if (statusFilter !== 'all' && item.last_status !== statusFilter) return false;
       if (typeFilter !== 'all' && normalizeItemType(item.item_type) !== typeFilter) return false;
-      if (searchQuery) {
-        const q = searchQuery.toLowerCase();
-        if (!item.branch.toLowerCase().includes(q) &&
-            !item.source_path.toLowerCase().includes(q) &&
-            !item.item_type.toLowerCase().includes(q)) return false;
-      }
+      if (!syncItemMatchesSearch(item, searchQuery, itemLookup)) return false;
       return true;
     });
-    result = [...result].sort((a, b) => {
-      let cmp: number;
-      if (syncSortBy === 'size') {
-        cmp = a.storage_size - b.storage_size;
-      } else {
-        cmp = a.branch.localeCompare(b.branch);
-      }
-      return syncSortOrder === 'asc' ? cmp : -cmp;
-    });
-    return result;
-  }, [allSyncItems, syncSizeRangeIndex, filterRepoId, filterDockId, statusFilter, typeFilter, searchQuery, syncSortBy, syncSortOrder]);
+    return sortSyncItems(result, syncSortBy, syncSortOrder, itemLookup);
+  }, [allSyncItems, syncSizeRangeIndex, filterRepoId, filterDockId, statusFilter, typeFilter, searchQuery, syncSortBy, syncSortOrder, itemLookup]);
 
   const toggleSelect = useCallback((id: string) => {
     setSelectedIds(prev => {
@@ -141,7 +138,7 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
 
   const clearSelection = useCallback(() => setSelectedIds(new Set()), []);
 
-  const handleSortChange = useCallback((column: 'size' | 'name') => {
+  const handleSortChange = useCallback((column: SyncItemSortBy) => {
     if (syncSortBy === column) {
       setSyncSortOrder(prev => prev === 'asc' ? 'desc' : 'asc');
     } else {
@@ -431,14 +428,22 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
                       onChange={toggleSelectAll}
                     />
                   </TableCell>
-                  <TableCell>{t('repository')}</TableCell>
-                  <TableCell>{t('dock')}</TableCell>
-                  <TableCell>{t('type')}</TableCell>
                   <TableCell sortDirection={syncSortBy === 'name' ? syncSortOrder : false}>
                     <TableSortLabel
                       active={syncSortBy === 'name'}
                       direction={syncSortBy === 'name' ? syncSortOrder : 'asc'}
                       onClick={() => handleSortChange('name')}
+                    >
+                      {t('repository')}
+                    </TableSortLabel>
+                  </TableCell>
+                  <TableCell>{t('dock')}</TableCell>
+                  <TableCell>{t('type')}</TableCell>
+                  <TableCell sortDirection={syncSortBy === 'branch' ? syncSortOrder : false}>
+                    <TableSortLabel
+                      active={syncSortBy === 'branch'}
+                      direction={syncSortBy === 'branch' ? syncSortOrder : 'asc'}
+                      onClick={() => handleSortChange('branch')}
                     >
                       {t('branch')}
                     </TableSortLabel>

@@ -13,6 +13,7 @@ import type { BatchFailedItem } from './BatchProgressDialog';
 import { EmptyState } from './shared';
 import { SIZE_RANGES } from '../utils/format';
 import { logger } from '../utils/logger';
+import { createSyncItemLookup, sortSyncItems, syncItemMatchesSearch } from '../utils/syncItemFilter';
 
 interface SyncItemListViewProps {
   syncItems: SyncItem[];
@@ -61,7 +62,7 @@ export function SyncItemListView({
   onRefresh,
   onAddSyncItem,
 }: SyncItemListViewProps) {
-  const { t } = useConfig();
+  const { t, repositories } = useConfig();
   const [syncSortBy, setSyncSortBy] = useState<'size' | 'name'>('size');
   const [syncSortOrder, setSyncSortOrder] = useState<'asc' | 'desc'>('desc');
   const [syncSizeRangeIndex, setSyncSizeRangeIndex] = useState(0);
@@ -79,24 +80,20 @@ export function SyncItemListView({
   const batchAbortRef = useRef(false);
   const batchActionRef = useRef<'pause' | 'resume' | null>(null);
 
+  const itemLookup = useMemo(
+    () => createSyncItemLookup(repositories, docks),
+    [repositories, docks],
+  );
+
   const sortedFilteredSyncItems = useMemo(() => {
     const range = SIZE_RANGES[syncSizeRangeIndex];
-    let result = syncItems.filter(item => {
+    const result = syncItems.filter(item => {
       if (range.min !== undefined && item.storage_size < range.min) return false;
       if (range.max !== undefined && item.storage_size >= range.max) return false;
       return true;
     });
-    result = [...result].sort((a, b) => {
-      let cmp: number;
-      if (syncSortBy === 'size') {
-        cmp = a.storage_size - b.storage_size;
-      } else {
-        cmp = a.branch.localeCompare(b.branch);
-      }
-      return syncSortOrder === 'asc' ? cmp : -cmp;
-    });
-    return result;
-  }, [syncItems, syncSortBy, syncSortOrder, syncSizeRangeIndex]);
+    return sortSyncItems(result, syncSortBy, syncSortOrder, itemLookup);
+  }, [syncItems, syncSortBy, syncSortOrder, syncSizeRangeIndex, itemLookup]);
 
   const filteredItems = useMemo(() => {
     let result = sortedFilteredSyncItems;
@@ -104,12 +101,7 @@ export function SyncItemListView({
       result = result.filter(item => item.last_status === 'failed');
     }
     if (searchQuery) {
-      const q = searchQuery.toLowerCase();
-      result = result.filter(item =>
-        item.branch.toLowerCase().includes(q) ||
-        item.source_path.toLowerCase().includes(q) ||
-        item.item_type.toLowerCase().includes(q)
-      );
+      result = result.filter(item => syncItemMatchesSearch(item, searchQuery, itemLookup));
     }
     if (statusFilter !== 'all') {
       result = result.filter(item => item.last_status === statusFilter);
@@ -118,7 +110,7 @@ export function SyncItemListView({
       result = result.filter(item => normalizeItemType(item.item_type) === typeFilter);
     }
     return result;
-  }, [sortedFilteredSyncItems, filter, searchQuery, statusFilter, typeFilter]);
+  }, [sortedFilteredSyncItems, filter, searchQuery, statusFilter, typeFilter, itemLookup]);
 
   const toggleSelect = useCallback((id: string) => {
     setSelectedIds(prev => {

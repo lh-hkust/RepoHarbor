@@ -1139,6 +1139,8 @@ export const translations = {
     emptyStateSyncItemsDesc: 'Sync items link repositories to docks and perform synchronization. Please add a repository first, then create a sync item.',
     emptyStateTasksTitle: 'No Tasks',
     emptyStateTasksDesc: 'Tasks are generated automatically during synchronization. Please add a repository and create a sync item, then run synchronization.',
+    emptyStateTasksFilteredTitle: 'No Matching Tasks',
+    emptyStateTasksFilteredDesc: 'No tasks match the current filters. Adjust the repository, dock, status or date filters to widen the search.',
     allSyncItemsLoadError: 'Failed to load sync items',
 
     // SSE reconnection
@@ -2754,6 +2756,8 @@ export const translations = {
     emptyStateSyncItemsDesc: '同步项是链接仓库到渡口并执行同步的配置。请先添加仓库，再创建同步项。',
     emptyStateTasksTitle: '暂无任务',
     emptyStateTasksDesc: '任务在同步时自动生成。请添加仓库并创建同步项后执行同步。',
+    emptyStateTasksFilteredTitle: '暂无匹配任务',
+    emptyStateTasksFilteredDesc: '当前筛选条件下没有任务记录，请调整仓库、渡口、状态或日期筛选条件后重试。',
     allSyncItemsLoadError: '加载同步项失败',
 
     // SSE 重连

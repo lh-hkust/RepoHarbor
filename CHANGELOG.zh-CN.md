@@ -13,6 +13,7 @@
 - 前端读取时将遗留 `repo` 项类型映射为 `source`（防未迁移数据库）；Size/Status 弹出层中的类型标签不再把遗留源码项误标为 Releases
 - DockCenterView：4 处 useCallback 依赖数组改为包含整个 `ops` 对象（替代拆分成员）——消除 4 个 ESLint exhaustive-deps 警告且不改变重渲染行为
 - repoharbor.iss 与 README（中/英）版本号对齐到 1.1.0（原遗留为 1.0.1）
+- 同步项搜索现可匹配仓库名（owner/repo，不区分大小写）、渡口名与归一化后的类型（共享 `syncItemFilter` 工具层）；管理表格的「名称」列头改为按仓库全名排序（此前实际按分支排序）、分支列按展示值排序（release 占位项并列保持相对顺序）；任务历史新增仓库/渡口筛选（后端参数此前已支持，仅前端未暴露）
 
 ## [1.1.0] - 2026-10-14
 

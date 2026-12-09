@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Frontend maps legacy `repo` item types to `source` on read as an unmigrated-database fallback; the type chip in Size/Status popovers no longer mislabels legacy source items as releases
 - DockCenterView: include the whole `ops` object in 4 useCallback dependency arrays instead of individual members — eliminates 4 ESLint exhaustive-deps warnings without re-render behavior change
 - repoharbor.iss and README (EN/ZH) version aligned to 1.1.0 (were left at 1.0.1)
+- Sync item search now matches repository names (owner/repo, case-insensitive), dock names, and normalized item types via a shared `syncItemFilter` utility; the "name" sort header on the management table now sorts by repository full name (was silently sorting branch), branch sorts by displayed value with release placeholders tied, and task history gains repository/dock filters (backend parameters already supported)
 
 ## [1.1.0] - 2026-10-14
 

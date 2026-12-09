@@ -58,12 +58,32 @@ vi.mock('react-router-dom', () => ({
 
 vi.mock('../context/ConfigContext', () => ({
   useConfig: () => ({
-    docks: [{ id: 'dock1', name: 'Dock One' }],
+    docks: [{ id: 'dock1', name: 'Dock One' }, { id: 'dock2', name: 'Dock Two' }],
+    repositories: [
+      {
+        id: 'r1', url: 'https://github.com/octocat/hello-world', protocol: 'https', platform: 'github',
+        owner: 'octocat', repo: 'hello-world', repo_created_at: null, repo_updated_at: null, created_at: '',
+        total_size: 1024, sync_item_count: 2, dock_names: ['Dock One'],
+        aggregated_status: 'synced', has_dirty_items: false, all_paused: false, has_active_tasks: false,
+      },
+      {
+        id: 'r2', url: 'https://github.com/alibaba/fastjson', protocol: 'https', platform: 'github',
+        owner: 'alibaba', repo: 'fastjson', repo_created_at: null, repo_updated_at: null, created_at: '',
+        total_size: 2048, sync_item_count: 1, dock_names: ['Dock Two'],
+        aggregated_status: 'synced', has_dirty_items: false, all_paused: false, has_active_tasks: false,
+      },
+    ],
     t: (key: string) => {
       const map: Record<string, string> = {
         taskHistory: 'Task History',
         allStatuses: 'All statuses',
         allErrorCategories: 'All error categories',
+        filterByRepo: 'Filter by repository',
+        filterByDock: 'Filter by dock',
+        allRepositories: 'All repositories',
+        allDocks: 'All Docks',
+        emptyStateTasksFilteredTitle: 'No Matching Tasks',
+        emptyStateTasksFilteredDesc: 'No tasks match the current filters.',
         noTasks: 'No sync tasks yet',
         prevPage: 'Previous',
         nextPage: 'Next',
@@ -183,5 +203,64 @@ describe('TaskHistoryView', () => {
   it('shows loading state initially', async () => {
     renderWithTheme(<TaskHistoryView />);
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Task History' })).toBeInTheDocument());
+  });
+
+  it('renders repository and dock filter dropdowns', async () => {
+    renderWithTheme(<TaskHistoryView />);
+    await waitFor(() => expect(screen.getByText('repo-0')).toBeInTheDocument());
+    // Filter selects have no accessible name in jsdom; they render in a fixed
+    // order: repository, dock, status, error category, task type.
+    const combos = screen.getAllByRole('combobox');
+    expect(combos.length).toBeGreaterThanOrEqual(5);
+    expect(combos[0]).toBeInTheDocument();
+    expect(combos[1]).toBeInTheDocument();
+  });
+
+  it('selecting a repository filter passes repo_id to listTasksFiltered', async () => {
+    const user = userEvent.setup();
+    const { api } = await import('../api');
+    renderWithTheme(<TaskHistoryView />);
+
+    await waitFor(() => expect(screen.getByText('repo-0')).toBeInTheDocument());
+    await user.click(screen.getAllByRole('combobox')[0]);
+    await user.click(await screen.findByRole('option', { name: 'octocat/hello-world' }));
+
+    await waitFor(() => {
+      expect(api.listTasksFiltered).toHaveBeenCalledWith(
+        expect.objectContaining({ repo_id: 'r1' }),
+      );
+    });
+  });
+
+  it('selecting a dock filter passes dock_id to listTasksFiltered', async () => {
+    const user = userEvent.setup();
+    const { api } = await import('../api');
+    renderWithTheme(<TaskHistoryView />);
+
+    await waitFor(() => expect(screen.getByText('repo-0')).toBeInTheDocument());
+    await user.click(screen.getAllByRole('combobox')[1]);
+    await user.click(await screen.findByRole('option', { name: 'Dock Two' }));
+
+    await waitFor(() => {
+      expect(api.listTasksFiltered).toHaveBeenCalledWith(
+        expect.objectContaining({ dock_id: 'dock2' }),
+      );
+    });
+  });
+
+  it('shows the filtered empty state when filters match no tasks', async () => {
+    const user = userEvent.setup();
+    const { api } = await import('../api');
+    renderWithTheme(<TaskHistoryView />);
+
+    await waitFor(() => expect(screen.getByText('repo-0')).toBeInTheDocument());
+    vi.mocked(api.listTasksFiltered).mockResolvedValueOnce({ tasks: [], total: 0, limit: 20, offset: 0 });
+
+    await user.click(screen.getAllByRole('combobox')[0]);
+    await user.click(await screen.findByRole('option', { name: 'alibaba/fastjson' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('No Matching Tasks')).toBeInTheDocument();
+    });
   });
 });

@@ -105,7 +105,7 @@ function getTaskTypeColor(type: string): 'primary' | 'secondary' {
 }
 
 export function TaskHistoryView() {
-  const { t, docks } = useConfig();
+  const { t, docks, repositories } = useConfig();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const taskId = searchParams.get('task_id');
@@ -114,6 +114,8 @@ export function TaskHistoryView() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState(searchParams.get('filter') ?? '');
+  const [repoFilter, setRepoFilter] = useState('');
+  const [dockFilter, setDockFilter] = useState('');
   const [errorCategoryFilter, setErrorCategoryFilter] = useState('');
   const [taskTypeFilter, setTaskTypeFilter] = useState('');
   const [dateFrom, setDateFrom] = useState('');
@@ -128,6 +130,8 @@ export function TaskHistoryView() {
     setError(null);
     try {
       const res = await api.listTasksFiltered({
+        repo_id: repoFilter || undefined,
+        dock_id: dockFilter || undefined,
         status: statusFilter || undefined,
         error_category: errorCategoryFilter || undefined,
         task_type: taskTypeFilter || undefined,
@@ -147,7 +151,7 @@ export function TaskHistoryView() {
       setTotal(0);
     }
     setLoading(false);
-  }, [statusFilter, errorCategoryFilter, taskTypeFilter, dateFrom, dateTo, sortBy, sortDir]);
+  }, [repoFilter, dockFilter, statusFilter, errorCategoryFilter, taskTypeFilter, dateFrom, dateTo, sortBy, sortDir]);
 
   useEffect(() => { loadTasks(0); }, [loadTasks]);
 
@@ -159,6 +163,10 @@ export function TaskHistoryView() {
       setSortDir('desc');
     }
   };
+
+  const hasActiveFilters = Boolean(
+    repoFilter || dockFilter || statusFilter || errorCategoryFilter || taskTypeFilter || dateFrom || dateTo,
+  );
 
   const totalPages = Math.ceil(total / limit);
   const currentPage = Math.floor(offset / limit) + 1;
@@ -182,6 +190,24 @@ export function TaskHistoryView() {
       />
 
       <Box sx={{ display: 'flex', gap: 1, mb: 2, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+        <FormControl size="small" sx={{ minWidth: 180 }}>
+          <InputLabel>{t('filterByRepo')}</InputLabel>
+          <Select label={t('filterByRepo')} value={repoFilter} onChange={(e) => setRepoFilter(e.target.value)}>
+            <MenuItem value="">{t('allRepositories')}</MenuItem>
+            {repositories.map(r => (
+              <MenuItem key={r.id} value={r.id}>{`${r.owner}/${r.repo}`}</MenuItem>
+            ))}
+          </Select>
+        </FormControl>
+        <FormControl size="small" sx={{ minWidth: 140 }}>
+          <InputLabel>{t('filterByDock')}</InputLabel>
+          <Select label={t('filterByDock')} value={dockFilter} onChange={(e) => setDockFilter(e.target.value)}>
+            <MenuItem value="">{t('allDocks')}</MenuItem>
+            {docks.map(d => (
+              <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>
+            ))}
+          </Select>
+        </FormControl>
         <FormControl size="small" sx={{ minWidth: 120 }}>
           <InputLabel>{t('status')}</InputLabel>
           <Select label={t('status')} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
@@ -225,12 +251,20 @@ export function TaskHistoryView() {
       {loading ? (
         <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><CircularProgress /></Box>
       ) : tasks.length === 0 ? (
-        <EmptyState
-          illustration={<HistoryOutlined sx={{ fontSize: 64, color: 'text.disabled' }} />}
-          title={t('emptyStateTasksTitle')}
-          description={t('emptyStateTasksDesc')}
-          action={<Button variant="contained" onClick={() => navigate('/repositories')}>{t('goToRepositories')}</Button>}
-        />
+        hasActiveFilters ? (
+          <EmptyState
+            illustration={<HistoryOutlined sx={{ fontSize: 64, color: 'text.disabled' }} />}
+            title={t('emptyStateTasksFilteredTitle')}
+            description={t('emptyStateTasksFilteredDesc')}
+          />
+        ) : (
+          <EmptyState
+            illustration={<HistoryOutlined sx={{ fontSize: 64, color: 'text.disabled' }} />}
+            title={t('emptyStateTasksTitle')}
+            description={t('emptyStateTasksDesc')}
+            action={<Button variant="contained" onClick={() => navigate('/repositories')}>{t('goToRepositories')}</Button>}
+          />
+        )
       ) : (
         <TableContainer sx={{ border: 1, borderColor: 'divider', borderRadius: 1 }}>
           <Table size="small" sx={{ '& .MuiTableCell-head': { fontWeight: 600 } }}>
