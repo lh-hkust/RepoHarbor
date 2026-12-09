@@ -362,7 +362,13 @@ impl SyncItemRepository for SyncItemRepo {
         let local_path_override = patch
             .local_path_override
             .unwrap_or(item.local_path_override);
-        let sync_frequency = patch.sync_frequency.or(item.sync_frequency);
+        // Patch semantics: an absent field (`None`) keeps the stored value;
+        // an explicit value (including `null` or an empty string) replaces
+        // it, with null/empty normalized to `None` = manual (unscheduled).
+        let sync_frequency = match patch.sync_frequency {
+            Some(new_frequency) => new_frequency.filter(|f| !f.is_empty()),
+            None => item.sync_frequency.clone(),
+        };
         let paused = patch.paused.unwrap_or(item.paused);
         let sync_timeout_seconds = patch
             .sync_timeout_seconds
@@ -1523,6 +1529,36 @@ mod tests {
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].id, created1.id);
         assert!(!items[0].paused);
+    }
+
+    #[tokio::test]
+    async fn test_list_with_frequency_excludes_manual_items() {
+        let db = setup_test_db().await;
+        let repo = SyncItemRepo::new(db.clone());
+
+        insert_test_dock(&db, "dock-1", "Dock One").await;
+
+        // Manual (null) frequency: never handed to the scheduler.
+        let created_manual = repo.create(make_new_item()).await.unwrap();
+
+        // Empty-string frequency: stored legacy form, still manual.
+        let mut item_empty = make_new_item();
+        item_empty.sync_frequency = Some(String::new());
+        let created_empty = repo.create(item_empty).await.unwrap();
+
+        let mut item_scheduled = make_new_item();
+        item_scheduled.sync_frequency = Some("1d".to_string());
+        let created_scheduled = repo.create(item_scheduled).await.unwrap();
+
+        let items = repo.list_with_frequency().await.unwrap();
+        assert_eq!(
+            items.len(),
+            1,
+            "only the non-empty frequency item is scheduled"
+        );
+        assert_eq!(items[0].id, created_scheduled.id);
+        assert_ne!(items[0].id, created_manual.id);
+        assert_ne!(items[0].id, created_empty.id);
     }
 
     #[test]

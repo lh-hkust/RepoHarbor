@@ -704,7 +704,7 @@ async fn test_non_dangerous_field_sync_frequency_no_dirty() {
     let (_dock, _repo, item) = setup_item(&db).await;
 
     let patch = ItemPatch {
-        sync_frequency: Some("hourly".to_string()),
+        sync_frequency: Some(Some("hourly".to_string())),
         ..Default::default()
     };
     let has_dangerous = patch.has_dangerous_fields();

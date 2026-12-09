@@ -234,7 +234,7 @@ async fn test_scheduler_e2e() {
         .update(
             &item_id,
             ItemPatch {
-                sync_frequency: Some("1d".to_string()),
+                sync_frequency: Some(Some("1d".to_string())),
                 ..Default::default()
             },
         )

@@ -838,7 +838,7 @@ pub struct ItemFilter {
     pub size_max: Option<i64>,
 }
 
-mod double_option {
+pub mod double_option {
     use serde::{Deserialize, Deserializer, Serializer};
     pub fn serialize<S, T>(value: &Option<Option<T>>, serializer: S) -> Result<S::Ok, S::Error>
     where
@@ -870,7 +870,12 @@ pub struct ItemPatch {
     pub release_filter: Option<Option<ReleaseFilter>>,
     #[serde(default, with = "double_option")]
     pub local_path_override: Option<Option<String>>,
-    pub sync_frequency: Option<String>,
+    /// Patch semantics: `None` (field absent) leaves the stored value
+    /// unchanged; `Some(None)` (explicit `null`) clears the frequency to
+    /// manual; `Some(Some(f))` sets it to `f` (an empty string is treated
+    /// the same as `null` by the repository layer).
+    #[serde(default, with = "double_option")]
+    pub sync_frequency: Option<Option<String>>,
     pub paused: Option<bool>,
     pub priority: Option<i32>,
     #[serde(default, with = "double_option")]

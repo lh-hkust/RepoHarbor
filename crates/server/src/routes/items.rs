@@ -20,9 +20,48 @@ pub struct CreateItemRequest {
     pub item_type: String,
     pub branch: Option<String>,
     pub source_path: Option<String>,
-    pub sync_frequency: Option<String>,
+    /// Creation semantics: a missing field falls back to the dock's
+    /// `default_sync_frequency`; an explicit `null` selects manual directly
+    /// (no fallback); an explicit value sets it.
+    #[serde(default, with = "repoharbor_core::models::double_option")]
+    pub sync_frequency: Option<Option<String>>,
     #[serde(default)]
     pub sync_timeout_seconds: Option<i64>,
+}
+
+/// Resolve the initial `sync_frequency` for a new sync item.
+///
+/// Precedence: an explicit non-empty request value wins; an explicit `null`
+/// selects manual (`None`, not scheduled) directly without a fallback; a
+/// missing field (or an empty-string value, treated as not provided) falls
+/// back to the dock's `default_sync_frequency`; if the dock has no default
+/// either, the item stays manual. An invalid dock default is ignored (the
+/// item stays manual) because the scheduler would silently skip an
+/// unparseable frequency anyway.
+fn resolve_initial_sync_frequency(
+    requested: Option<&Option<String>>,
+    dock_default: Option<&str>,
+    dock_id: &str,
+) -> Option<String> {
+    match requested {
+        // Explicit null: manual, without consulting the dock default.
+        Some(None) => None,
+        // Explicit non-empty value: used as-is.
+        Some(Some(freq)) if !freq.is_empty() => Some(freq.clone()),
+        // Absent (or empty string, treated as not provided): dock default.
+        _ => match dock_default.filter(|f| !f.is_empty()) {
+            Some(freq) if scheduler::parse_frequency(freq).is_some() => Some(freq.to_string()),
+            Some(freq) => {
+                tracing::warn!(
+                    dock_id = %dock_id,
+                    frequency = %freq,
+                    "items: ignoring invalid dock default_sync_frequency, item stays manual"
+                );
+                None
+            }
+            None => None,
+        },
+    }
 }
 
 pub async fn create_item(
@@ -98,13 +137,22 @@ pub async fn create_item(
         }
     };
     let source_path = req.source_path.unwrap_or_default();
-    if let Some(ref freq) = req.sync_frequency {
+    if let Some(Some(freq)) = &req.sync_frequency {
         if !freq.is_empty() && scheduler::parse_frequency(freq).is_none() {
             return Err(ApiError::BadRequest(format!(
                 "Invalid sync_frequency value: {freq}"
             )));
         }
     }
+    // A missing/empty request frequency falls back to the dock's
+    // default_sync_frequency at creation time; an explicit null selects
+    // manual directly. The resolved value is copied once; later changes to
+    // the dock default do not affect existing items.
+    let sync_frequency = resolve_initial_sync_frequency(
+        req.sync_frequency.as_ref(),
+        dock.default_sync_frequency.as_deref(),
+        &dock.id,
+    );
     let item = db
         .create(NewSyncItem {
             repo_id: req.repo_id,
@@ -117,7 +165,7 @@ pub async fn create_item(
             exclude_patterns: vec![],
             release_filter: None,
             local_path_override: None,
-            sync_frequency: req.sync_frequency,
+            sync_frequency,
             sync_timeout_seconds: req.sync_timeout_seconds,
             dirty: false,
             dirty_old_path: None,
@@ -218,7 +266,7 @@ pub async fn update_item(
         None
     };
 
-    if let Some(ref freq) = patch.sync_frequency {
+    if let Some(Some(freq)) = &patch.sync_frequency {
         if !freq.is_empty() && scheduler::parse_frequency(freq).is_none() {
             return Err(ApiError::BadRequest(format!(
                 "Invalid sync_frequency value: {freq}"
@@ -648,8 +696,10 @@ fn apply_patch(item: &SyncItem, patch: &ItemPatch) -> SyncItem {
     if let Some(ref filter_opt) = patch.release_filter {
         patched.release_filter = filter_opt.clone();
     }
-    if let Some(ref freq) = patch.sync_frequency {
-        patched.sync_frequency = Some(freq.clone());
+    if let Some(ref freq_opt) = patch.sync_frequency {
+        // Mirror the repository semantics: explicit null or empty string
+        // previews as manual (None), a value previews as the new frequency.
+        patched.sync_frequency = freq_opt.clone().filter(|f| !f.is_empty());
     }
     if let Some(ref proxy) = patch.proxy {
         patched.proxy = Some(proxy.clone());
@@ -909,7 +959,7 @@ mod tests {
         let repo = make_repo();
         let item = make_item();
         let patch = ItemPatch {
-            sync_frequency: Some("hourly".to_string()),
+            sync_frequency: Some(Some("hourly".to_string())),
             proxy: Some("http://proxy:8080".to_string()),
             ..Default::default()
         };
@@ -1048,7 +1098,7 @@ mod tests {
     #[test]
     fn test_has_dangerous_fields_sync_frequency_false() {
         let patch = ItemPatch {
-            sync_frequency: Some("hourly".to_string()),
+            sync_frequency: Some(Some("hourly".to_string())),
             ..Default::default()
         };
         assert!(!patch.has_dangerous_fields());

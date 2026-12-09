@@ -38,14 +38,32 @@ All endpoints are prefixed with `/api`. Responses are JSON. Errors return `{ "er
 
 | Method | Path | Description |
 |--------|------|-------------|
-| `POST` | `/api/sync-items` | Create a sync item (body: `{ "repo_id", "dock_id", "item_type", "branch", "source_path" }`). `item_type` must be `source` or `release`. When `branch` is omitted or empty, the repository's default branch is used as fallback. |
+| `POST` | `/api/sync-items` | Create a sync item (body: `{ "repo_id", "dock_id", "item_type", "branch", "source_path", "sync_frequency" }`). `item_type` must be `source` or `release`. When `branch` is omitted or empty, the repository's default branch is used as fallback. When `sync_frequency` is omitted (or empty), the dock's `default_sync_frequency` is applied as fallback; an explicit `null` creates the item as manual (see [Sync Frequency](#sync-frequency)). |
 | `GET` | `/api/sync-items` | List sync items (query: `?dock_id=&repo_id=&status=`). Response includes `last_commit_date` (repo-level `pushed_at`, null if unavailable) and `latest_release_date` (null if unavailable). |
 | `GET` | `/api/sync-items/:id` | Get sync item details |
-| `PATCH` | `/api/sync-items/:id` | Update a sync item (mirror, proxy, exclude_patterns, branch, release_filter, local_path_override, sync_frequency, paused) |
+| `PATCH` | `/api/sync-items/:id` | Update a sync item (mirror, proxy, exclude_patterns, branch, release_filter, local_path_override, sync_frequency, paused). Sending `"sync_frequency": null` (or `""`) clears the schedule to manual; omitting the field leaves the stored value unchanged. |
 | `DELETE` | `/api/sync-items/:id` | Delete a sync item |
 | `GET` | `/api/sync-items/:id/deletion-preview` | Preview the impact of deleting a sync item |
 | `POST` | `/api/sync-items/:id/move` | Move a sync item to another dock (body: `{ "target_dock_id", "move_files": bool }`) |
 | `POST` | `/api/sync-items/:id/config-preview` | Preview configuration changes for a sync item |
+
+### Sync Frequency
+
+`sync_frequency` drives the scheduler. Accepted formats (case-sensitive, surrounding whitespace is trimmed):
+
+- Named schedules: `hourly`, `daily`, `daily:HH:MM`, `weekly`, `weekly:D:HH:MM` — time-of-day and day-of-week are approximated as fixed intervals (1 day for `daily`, 7 days for `weekly`).
+- Duration strings combining `d`/`h`/`m` units, minimum 1 minute: `1d`, `12h`, `30m`, `1h30m`.
+
+Cron expressions are **not** supported.
+
+Semantics:
+
+- `null` means **manual**: the item is never submitted by the scheduler (an empty string is treated as manual too). Manual items still sync when triggered explicitly.
+- Creation (`POST /api/sync-items`): an explicit non-empty request value wins; an explicit `"sync_frequency": null` selects manual directly, explicitly opting out of the dock default; omitting the field (or sending `""`) falls back to the dock's `default_sync_frequency`, and if the dock has none the item is manual. The resolved value is copied once at creation; later changes to the dock default do not affect existing items. An invalid dock default is ignored, and the item stays manual.
+- Update (`PATCH /api/sync-items/:id`): an explicit `null` (or `""`) clears the frequency to manual — it does **not** re-apply the dock default; an absent `sync_frequency` field leaves the stored value unchanged.
+- Invalid non-empty values are rejected with `400` (`Invalid sync_frequency value: ...`) on both create and update.
+- A dock's `default_sync_frequency` is set via `POST`/`PATCH /api/docks` and is not validated at the dock level.
+- The scheduler additionally skips items that are paused, items whose dock has `scheduler_enabled: false`, and frequencies that fail to parse at scheduling time.
 
 ## Sync Tasks
 

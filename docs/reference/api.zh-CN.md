@@ -38,14 +38,32 @@
 
 | 方法 | 路径 | 说明 |
 |--------|------|-------------|
-| `POST` | `/api/sync-items` | 创建同步项（请求体：`{ "repo_id", "dock_id", "item_type", "branch", "source_path" }`）。`item_type` 必须为 `source` 或 `release`。当 `branch` 省略或为空时，自动使用仓库默认分支作为 fallback。 |
+| `POST` | `/api/sync-items` | 创建同步项（请求体：`{ "repo_id", "dock_id", "item_type", "branch", "source_path", "sync_frequency" }`）。`item_type` 必须为 `source` 或 `release`。当 `branch` 省略或为空时，自动使用仓库默认分支作为 fallback。当 `sync_frequency` 省略（或为空字符串）时，回退使用所属 dock 的 `default_sync_frequency`；显式发送 `null` 则直接创建为手动项（见[同步频率](#同步频率)）。 |
 | `GET` | `/api/sync-items` | 列出同步项（查询：`?dock_id=&repo_id=&status=`）。响应包含 `last_commit_date`（仓库级 `pushed_at`，不可用时为 null）和 `latest_release_date`（不可用时为 null）。 |
 | `GET` | `/api/sync-items/:id` | 获取同步项详情 |
-| `PATCH` | `/api/sync-items/:id` | 更新同步项（mirror, proxy, exclude_patterns, branch, release_filter, local_path_override, sync_frequency, paused） |
+| `PATCH` | `/api/sync-items/:id` | 更新同步项（mirror, proxy, exclude_patterns, branch, release_filter, local_path_override, sync_frequency, paused）。发送 `"sync_frequency": null`（或 `""`）将清除频率为手动；省略该字段则保持原值不变。 |
 | `DELETE` | `/api/sync-items/:id` | 删除同步项 |
 | `GET` | `/api/sync-items/:id/deletion-preview` | 预览删除同步项的影响 |
 | `POST` | `/api/sync-items/:id/move` | 将同步项移动到另一个 dock（请求体：`{ "target_dock_id", "move_files": bool }`） |
 | `POST` | `/api/sync-items/:id/config-preview` | 预览同步项的配置变更 |
+
+### 同步频率
+
+`sync_frequency` 驱动调度器。支持的格式（区分大小写，首尾空白会被去除）：
+
+- 命名档位：`hourly`、`daily`、`daily:HH:MM`、`weekly`、`weekly:D:HH:MM`——时刻与星期按固定间隔近似（`daily` 为 1 天，`weekly` 为 7 天）。
+- 时长字符串，可组合 `d`/`h`/`m` 单位，最小 1 分钟：`1d`、`12h`、`30m`、`1h30m`。
+
+**不支持** cron 表达式。
+
+语义：
+
+- `null` 表示**手动（不参与调度）**：调度器不会自动提交该项（空字符串同样视为手动）。手动项仍可通过显式触发同步。
+- 创建（`POST /api/sync-items`）：请求中的显式非空值优先；显式 `"sync_frequency": null` 直接选择手动，明确退出渡口默认回退；省略该字段（或发送 `""`）回退使用所属 dock 的 `default_sync_frequency`，dock 也未设置则为手动。解析结果在创建时一次性拷贝；此后修改 dock 默认频率不影响已存在的项。dock 默认频率无效时会被忽略，项保持手动。
+- 更新（`PATCH /api/sync-items/:id`）：显式 `null`（或 `""`）将频率清除为手动——**不会**回退到 dock 默认值；省略 `sync_frequency` 字段则保持存储值不变。
+- 创建与更新中非空的非法取值均返回 `400`（`Invalid sync_frequency value: ...`）。
+- dock 的 `default_sync_frequency` 通过 `POST`/`PATCH /api/docks` 设置，且在 dock 层不做格式校验。
+- 调度器还会跳过已暂停的项、所在 dock `scheduler_enabled: false` 的项，以及调度时无法解析的频率。
 
 ## 同步任务
 

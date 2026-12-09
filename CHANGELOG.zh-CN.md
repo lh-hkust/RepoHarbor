@@ -9,6 +9,7 @@
 
 ### 修复
 
+- 同步频率语义：`POST /api/sync-items` 在请求省略 `sync_frequency`（缺失或空字符串）时回退使用所属 dock 的 `default_sync_frequency`，使已配置的渡口默认频率真正作用于新建项，而显式发送 `"sync_frequency": null` 将直接创建为手动项、不参与回退；`PATCH /api/sync-items/:id` 显式发送 `"sync_frequency": null`（或 `""`）现在会将频率清除为手动（此前与字段缺失无法区分、被静默忽略），且不会回退到 dock 默认值；支持的频率格式与 null=手动（不参与调度）语义已在 API 参考文档（中/英）中如实记录
 - 同步项类型词汇统一为 `source`/`release`：`POST /api/sync-items` 现在拒绝遗留的 `repo`（以及从未支持的 `wiki`/`gist`）取值，`add_repo_to_dock` 自动创建的默认项改为 `source`，配置导入将遗留 `repo` 项归一化为 `source`，幂等迁移 `m20261209_sync_item_type_source` 将存量 `repo` 行改写为 `source`——此前自动创建的项在编辑弹窗中类型显示为空，且手动创建 `source` 项返回 400
 - 前端读取时将遗留 `repo` 项类型映射为 `source`（防未迁移数据库）；Size/Status 弹出层中的类型标签不再把遗留源码项误标为 Releases
 - DockCenterView：4 处 useCallback 依赖数组改为包含整个 `ops` 对象（替代拆分成员）——消除 4 个 ESLint exhaustive-deps 警告且不改变重渲染行为
