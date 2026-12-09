@@ -558,7 +558,7 @@ mod tests {
         for i in 0..4 {
             let event = tokio::time::timeout(tokio::time::Duration::from_secs(2), rx.recv())
                 .await
-                .expect(&format!("timed out waiting for event {}", i))
+                .unwrap_or_else(|_| panic!("timed out waiting for event {i}"))
                 .expect("broadcast channel closed");
             if i < 2 {
                 assert_eq!(event.event_type, "sync_started");

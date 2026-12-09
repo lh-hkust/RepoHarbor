@@ -38,7 +38,7 @@
 
 | 方法 | 路径 | 说明 |
 |--------|------|-------------|
-| `POST` | `/api/sync-items` | 创建同步项（请求体：`{ "repo_id", "dock_id", "item_type", "branch", "source_path" }`）。当 `branch` 省略或为空时，自动使用仓库默认分支作为 fallback。 |
+| `POST` | `/api/sync-items` | 创建同步项（请求体：`{ "repo_id", "dock_id", "item_type", "branch", "source_path" }`）。`item_type` 必须为 `source` 或 `release`。当 `branch` 省略或为空时，自动使用仓库默认分支作为 fallback。 |
 | `GET` | `/api/sync-items` | 列出同步项（查询：`?dock_id=&repo_id=&status=`）。响应包含 `last_commit_date`（仓库级 `pushed_at`，不可用时为 null）和 `latest_release_date`（不可用时为 null）。 |
 | `GET` | `/api/sync-items/:id` | 获取同步项详情 |
 | `PATCH` | `/api/sync-items/:id` | 更新同步项（mirror, proxy, exclude_patterns, branch, release_filter, local_path_override, sync_frequency, paused） |

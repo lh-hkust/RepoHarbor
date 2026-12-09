@@ -224,6 +224,80 @@ describe('AddSyncItemModal', () => {
     expect(screen.getByDisplayValue('src/')).toBeInTheDocument();
   });
 
+  it('edit mode maps legacy repo item_type to the source selection', () => {
+    const legacyEditItem = {
+      ...mockEditItem,
+      item_type: 'repo' as unknown as SyncItem['item_type'],
+    };
+    renderWithTheme(<AddSyncItemModal {...defaultProps()} editItem={legacyEditItem} />);
+    const selectDisplays = Array.from(document.querySelectorAll('.MuiSelect-select'));
+    const typeDisplay = selectDisplays.find(el => el.textContent === 'source' || el.textContent === 'releases' || el.textContent === 'repo');
+    expect(typeDisplay).toBeDefined();
+    expect(typeDisplay!.textContent).toBe('source');
+  });
+
+  it('changing type in edit mode asks for confirmation and applies the new type', async () => {
+    const user = userEvent.setup();
+    const { api } = await import('../api');
+    renderWithTheme(<AddSyncItemModal {...defaultProps()} editItem={mockEditItem} />);
+
+    await selectOption(user, 'source', 'releases');
+    expect(screen.getByText('changeTypeConfirmTitle')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'confirm' }));
+    await waitFor(() => {
+      expect(screen.queryByText('changeTypeConfirmTitle')).not.toBeInTheDocument();
+    });
+
+    const selectDisplays = Array.from(document.querySelectorAll('.MuiSelect-select'));
+    const typeDisplay = selectDisplays.find(el => el.textContent === 'releases');
+    expect(typeDisplay).toBeDefined();
+
+    // Release items have one more step than source items; walk to the last
+    // step where the save action lives.
+    for (let i = 0; i < 3; i++) {
+      await user.click(screen.getByRole('button', { name: 'stepperNext' }));
+    }
+    await user.click(screen.getByRole('button', { name: 'save' }));
+    await waitFor(() => {
+      expect(api.updateSyncItem).toHaveBeenCalledWith(
+        'item-1',
+        expect.objectContaining({ item_type: 'release' }),
+      );
+    });
+  });
+
+  it('cancelling the type change dialog keeps the original type', async () => {
+    const user = userEvent.setup();
+    const { api } = await import('../api');
+    renderWithTheme(<AddSyncItemModal {...defaultProps()} editItem={mockEditItem} />);
+
+    await selectOption(user, 'source', 'releases');
+    expect(screen.getByText('changeTypeConfirmTitle')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'cancel' }));
+    await waitFor(() => {
+      expect(screen.queryByText('changeTypeConfirmTitle')).not.toBeInTheDocument();
+    });
+
+    const selectDisplays = Array.from(document.querySelectorAll('.MuiSelect-select'));
+    const typeDisplay = selectDisplays.find(el => el.textContent === 'source');
+    expect(typeDisplay).toBeDefined();
+
+    // Change only the frequency; the saved patch must not carry item_type.
+    await navigateToFrequencyStep(user);
+    await selectOption(user, 'frequencyDaily', 'frequencyEveryHour');
+    await user.click(screen.getByRole('button', { name: 'save' }));
+    await waitFor(() => {
+      expect(api.updateSyncItem).toHaveBeenCalledWith(
+        'item-1',
+        expect.objectContaining({ sync_frequency: 'hourly' }),
+      );
+    });
+    const patchArg = (api.updateSyncItem as ReturnType<typeof vi.fn>).mock.calls[0][1];
+    expect(patchArg.item_type).toBeUndefined();
+  });
+
   it('edit mode submission calls api.updateSyncItem', async () => {
     const user = userEvent.setup();
     const { api } = await import('../api');
@@ -234,6 +308,24 @@ describe('AddSyncItemModal', () => {
     await waitFor(() => {
       expect(api.configPreviewSyncItem).toHaveBeenCalledWith('item-1', expect.objectContaining({ sync_frequency: 'hourly' }));
       expect(api.updateSyncItem).toHaveBeenCalledWith('item-1', expect.objectContaining({ sync_frequency: 'hourly' }));
+    });
+  });
+
+  it('edit mode submission persists a custom frequency', async () => {
+    const user = userEvent.setup();
+    const { api } = await import('../api');
+    renderWithTheme(<AddSyncItemModal {...defaultProps()} editItem={mockEditItem} />);
+    await navigateToFrequencyStep(user);
+    // Switch from the preset to a custom schedule and type a duration value.
+    await selectOption(user, 'frequencyDaily', 'frequencyCustom');
+    const input = screen.getByPlaceholderText('hourly, daily, weekly, 1d, 12h, 30m');
+    await user.type(input, '6h');
+    await user.click(screen.getByRole('button', { name: 'save' }));
+    await waitFor(() => {
+      expect(api.updateSyncItem).toHaveBeenCalledWith(
+        'item-1',
+        expect.objectContaining({ sync_frequency: '6h' }),
+      );
     });
   });
 

@@ -85,13 +85,23 @@ impl ConfigRepo {
                 });
                 let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
 
+                // Config files exported before the item-type vocabulary
+                // unification may still carry the legacy 'repo' value for
+                // source items; normalize it on import so the database keeps
+                // the canonical 'source' vocabulary.
+                let item_type = if item.item_type == "repo" {
+                    "source".to_string()
+                } else {
+                    item.item_type.clone()
+                };
+
                 let active = sync_item::ActiveModel {
                     id: Set(id.clone()),
                     source_url: Set(item.source_url.clone()),
                     repo_url: Set(item.repo_url.clone()),
                     branch: Set(item.branch.clone()),
                     source_path: Set(item.source_path.clone()),
-                    item_type: Set(item.item_type.clone()),
+                    item_type: Set(item_type),
                     mirror: Set(item.mirror),
                     proxy: Set(item.proxy.clone()),
                     exclude_patterns: Set(excludes),
@@ -1074,6 +1084,44 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(theme_setting.value, "light");
+    }
+
+    #[tokio::test]
+    async fn import_normalizes_legacy_repo_item_type() {
+        let db = setup_test_db().await;
+        let repo = ConfigRepo::new(db.clone());
+
+        let config = Config {
+            schema_version: 4,
+            settings: ConfigSettings::default(),
+            root_directories: vec![],
+            folder_groups: vec![],
+            items: vec![ConfigItem {
+                source_url: "https://example.com/repo.git".to_string(),
+                repo_url: "https://example.com/repo.git".to_string(),
+                branch: "main".to_string(),
+                source_path: String::new(),
+                item_type: "repo".to_string(),
+                mirror: false,
+                proxy: None,
+                exclude_patterns: vec![],
+                release_filter: None,
+                destinations: vec![],
+                schedule: None,
+            }],
+            llm: ConfigLlm::default(),
+            exported_at: None,
+        };
+
+        repo.import_config(&config, MergeMode::Full, &GroupPresence::all_true())
+            .await
+            .unwrap();
+
+        let item = sync_item::Entity::find().one(&db).await.unwrap().unwrap();
+        assert_eq!(
+            item.item_type, "source",
+            "importing a config with the legacy 'repo' item type must write 'source'"
+        );
     }
 
     #[tokio::test]

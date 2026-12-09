@@ -40,6 +40,7 @@ import ExpandMoreOutlined from '@mui/icons-material/ExpandMoreOutlined';
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
 import type { ReleaseFilter, SyncItem, ClassifyResponse, ConfigPreviewResult, BranchInfo, RepositoryListItem, DockListItem, ItemPatch, Destination, NewDestination } from '../domain';
+import { normalizeItemType } from '../domain';
 import { FormField } from './shared/FormField';
 import { FolderPickerModal } from './FolderPickerModal';
 import { migrateOldFrequency, migrateOldPriority } from './BatchEditPropertiesModal';
@@ -88,7 +89,7 @@ export function AddSyncItemModal({
   const { t } = useConfig();
   const isEdit = !!editItem;
   const [selectedRepoId, setSelectedRepoId] = useState<string | null>(repoId || null);
-  const [itemType, setItemType] = useState(editItem?.item_type || 'source');
+  const [itemType, setItemType] = useState<'source' | 'release'>(normalizeItemType(editItem?.item_type) ?? 'source');
   const [branch, setBranch] = useState(editItem?.branch || 'main');
   const [dockId, setDockId] = useState(editItem?.dock_id || defaultDockId || '');
   const [subdirectory, setSubdirectory] = useState(editItem?.source_path || '');
@@ -279,7 +280,7 @@ export function AddSyncItemModal({
     const patch: Partial<ItemPatch> = {};
     const freqValue = getFrequencyValue();
 
-    if (itemType !== (editItem?.item_type || 'source')) patch.item_type = itemType;
+    if (itemType !== normalizeItemType(editItem?.item_type)) patch.item_type = itemType;
     if (itemType === 'source') {
       if (branch !== (editItem?.branch || '')) patch.branch = branch;
       if (subdirectory !== (editItem?.source_path || '')) patch.source_path = subdirectory;

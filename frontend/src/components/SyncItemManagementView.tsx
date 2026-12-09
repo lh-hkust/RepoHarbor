@@ -22,6 +22,7 @@ import { PageContainer } from './shared/PageContainer';
 import { SIZE_RANGES } from '../utils/format';
 import { logger } from '../utils/logger';
 import type { RepositoryListItem, DockListItem } from '../domain';
+import { normalizeItemType } from '../domain';
 
 export function SyncItemManagementView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void }) {
   const { t, allSyncItems, allSyncItemsLoading, allSyncItemsError, refreshAllSyncItems, repositories, docks, updateSyncItemState, selectedRepo, setSelectedRepo, refreshSyncItems } = useConfig();
@@ -101,7 +102,7 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
       if (filterRepoId && item.repo_id !== filterRepoId) return false;
       if (filterDockId && item.dock_id !== filterDockId) return false;
       if (statusFilter !== 'all' && item.last_status !== statusFilter) return false;
-      if (typeFilter !== 'all' && item.item_type !== typeFilter) return false;
+      if (typeFilter !== 'all' && normalizeItemType(item.item_type) !== typeFilter) return false;
       if (searchQuery) {
         const q = searchQuery.toLowerCase();
         if (!item.branch.toLowerCase().includes(q) &&

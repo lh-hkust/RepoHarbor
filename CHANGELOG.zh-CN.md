@@ -9,6 +9,8 @@
 
 ### 修复
 
+- 同步项类型词汇统一为 `source`/`release`：`POST /api/sync-items` 现在拒绝遗留的 `repo`（以及从未支持的 `wiki`/`gist`）取值，`add_repo_to_dock` 自动创建的默认项改为 `source`，配置导入将遗留 `repo` 项归一化为 `source`，幂等迁移 `m20261209_sync_item_type_source` 将存量 `repo` 行改写为 `source`——此前自动创建的项在编辑弹窗中类型显示为空，且手动创建 `source` 项返回 400
+- 前端读取时将遗留 `repo` 项类型映射为 `source`（防未迁移数据库）；Size/Status 弹出层中的类型标签不再把遗留源码项误标为 Releases
 - DockCenterView：4 处 useCallback 依赖数组改为包含整个 `ops` 对象（替代拆分成员）——消除 4 个 ESLint exhaustive-deps 警告且不改变重渲染行为
 - repoharbor.iss 与 README（中/英）版本号对齐到 1.1.0（原遗留为 1.0.1）
 

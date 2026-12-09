@@ -118,6 +118,21 @@ export type SyncStatus = 'running' | 'success' | 'failed' | 'cancelled' | 'inter
 
 export type SyncItemState = SyncStatus | 'idle' | 'pending' | 'queued' | 'syncing' | 'error' | 'paused';
 
+export type SyncItemType = 'source' | 'release';
+
+/**
+ * Normalize a raw item_type value from the backend to the canonical
+ * frontend vocabulary. Databases that have not yet run the
+ * m20261209_sync_item_type_source migration still return the legacy
+ * 'repo' value for source items; unknown values stay null so callers
+ * can exclude them from syncable-item filters.
+ */
+export function normalizeItemType(raw: string | null | undefined): SyncItemType | null {
+  if (raw === 'release') return 'release';
+  if (raw === 'source' || raw === 'repo') return 'source';
+  return null;
+}
+
 export interface SyncItem {
   id: string; repo_id: string; dock_id: string; item_type: 'source' | 'release';
   branch: string; source_path: string; mirror: boolean;

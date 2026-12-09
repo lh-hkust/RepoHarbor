@@ -157,3 +157,65 @@ async fn test_dirty_column_defaults_to_zero() {
     let dirty: i64 = rows[0].try_get("", "dirty").unwrap();
     assert_eq!(dirty, 0, "dirty column should default to 0 (false)");
 }
+
+async fn item_type_of(db: &DatabaseConnection, id: &str) -> String {
+    let rows = db
+        .query_all_raw(sea_orm::Statement::from_string(
+            sea_orm::DatabaseBackend::Sqlite,
+            format!("SELECT item_type FROM sync_items WHERE id = '{id}'"),
+        ))
+        .await
+        .unwrap();
+    rows[0].try_get("", "item_type").unwrap()
+}
+
+#[tokio::test]
+async fn test_item_type_repo_rows_migrated_to_source() {
+    let db = setup_memory_db().await;
+    // Apply everything except the vocabulary migration: the first 19
+    // migrations end at m20260924_sync_item_timeout.
+    Migrator::up(&db, Some(19)).await.unwrap();
+
+    for (id, item_type) in [("legacy-repo", "repo"), ("legacy-release", "release")] {
+        db.execute_unprepared(&format!(
+            "INSERT INTO sync_items (id, source_url, repo_url, branch, source_path, item_type, mirror, exclude_patterns, current_state, created_at) VALUES ('{id}', '', '', 'main', '', '{item_type}', 0, '[]', 'idle', '2025-01-01 00:00:00')"
+        ))
+        .await
+        .unwrap();
+    }
+
+    Migrator::up(&db, None).await.unwrap();
+
+    assert_eq!(
+        item_type_of(&db, "legacy-repo").await,
+        "source",
+        "legacy 'repo' rows must be rewritten to 'source'"
+    );
+    assert_eq!(
+        item_type_of(&db, "legacy-release").await,
+        "release",
+        "'release' rows must be left untouched"
+    );
+}
+
+#[tokio::test]
+async fn test_item_type_migration_is_idempotent() {
+    let db = setup_memory_db().await;
+    Migrator::up(&db, Some(19)).await.unwrap();
+
+    db.execute_unprepared(
+        "INSERT INTO sync_items (id, source_url, repo_url, branch, source_path, item_type, mirror, exclude_patterns, current_state, created_at) VALUES ('legacy-repo', '', '', 'main', '', 'repo', 0, '[]', 'idle', '2025-01-01 00:00:00')",
+    )
+    .await
+    .unwrap();
+
+    Migrator::up(&db, None).await.unwrap();
+    // Applying the full chain again (or re-running the data UPDATE) must be
+    // a stable no-op, not an error or a value flip.
+    Migrator::up(&db, None).await.unwrap();
+    db.execute_unprepared("UPDATE sync_items SET item_type = 'source' WHERE item_type = 'repo'")
+        .await
+        .unwrap();
+
+    assert_eq!(item_type_of(&db, "legacy-repo").await, "source");
+}

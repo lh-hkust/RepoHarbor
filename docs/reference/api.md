@@ -38,7 +38,7 @@ All endpoints are prefixed with `/api`. Responses are JSON. Errors return `{ "er
 
 | Method | Path | Description |
 |--------|------|-------------|
-| `POST` | `/api/sync-items` | Create a sync item (body: `{ "repo_id", "dock_id", "item_type", "branch", "source_path" }`). When `branch` is omitted or empty, the repository's default branch is used as fallback. |
+| `POST` | `/api/sync-items` | Create a sync item (body: `{ "repo_id", "dock_id", "item_type", "branch", "source_path" }`). `item_type` must be `source` or `release`. When `branch` is omitted or empty, the repository's default branch is used as fallback. |
 | `GET` | `/api/sync-items` | List sync items (query: `?dock_id=&repo_id=&status=`). Response includes `last_commit_date` (repo-level `pushed_at`, null if unavailable) and `latest_release_date` (null if unavailable). |
 | `GET` | `/api/sync-items/:id` | Get sync item details |
 | `PATCH` | `/api/sync-items/:id` | Update a sync item (mirror, proxy, exclude_patterns, branch, release_filter, local_path_override, sync_frequency, paused) |

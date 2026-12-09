@@ -3,6 +3,7 @@ import { Popper, Box, Typography, Chip, ClickAwayListener, Paper, TextField } fr
 import { api } from '../api';
 import { logger } from '../utils/logger';
 import type { SyncItem } from '../domain';
+import { normalizeItemType } from '../domain';
 import { useConfig } from '../context/ConfigContext';
 
 const ITEM_HEIGHT = 40;
@@ -84,7 +85,7 @@ export function StatusPopover({ repoId, anchorRef, onClose, initialItems, onItem
 
   const statusColor = (s: string | null) => s === 'success' ? 'success.main' : s === 'failed' ? 'error.main' : s === 'pending' ? 'warning.main' : 'text.disabled';
   const statusText = (s: string | null) => s === 'success' ? t('statusSuccess') : s === 'failed' ? t('statusFailed') : s === 'pending' ? t('statusPending') : t('statusNever');
-  const typeText = (tp: string) => tp === 'source' ? t('source') : t('releases');
+  const typeText = (tp: string) => normalizeItemType(tp) === 'release' ? t('releases') : t('source');
 
   const formatTime = (iso: string | null) => {
     if (!iso) return t('notSynced');

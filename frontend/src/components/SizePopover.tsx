@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Popper, Box, Typography, Chip, ClickAwayListener, Paper, Skeleton } from '@mui/material';
 import { api } from '../api';
 import type { SyncItem } from '../domain';
+import { normalizeItemType } from '../domain';
 import { useConfig } from '../context/ConfigContext';
 import { formatSize } from '../utils/format';
 
@@ -35,7 +36,7 @@ export function SizePopover({ repoId, anchorRef, onClose, initialItems, onItemsL
   }, [repoId, onItemsLoaded, t]);
 
   const total = items?.reduce((sum, i) => sum + i.storage_size, 0) ?? 0;
-  const typeText = (tp: string) => tp === 'source' ? t('source') : t('releases');
+  const typeText = (tp: string) => normalizeItemType(tp) === 'release' ? t('releases') : t('source');
 
   return (
     <Popper

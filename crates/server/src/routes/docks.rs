@@ -1330,7 +1330,7 @@ pub async fn add_repo_to_dock(
             id: "__new__".to_string(),
             repo_id: req.repo_id.clone(),
             dock_id: dock_id.clone(),
-            item_type: "repo".to_string(),
+            item_type: "source".to_string(),
             branch: "main".to_string(),
             source_path: String::new(),
             mirror: false,
@@ -1370,7 +1370,14 @@ pub async fn add_repo_to_dock(
     }
 
     repo_db.add_to_dock(&dock_id, &req.repo_id).await?;
+    // The "repo" lookup is a fallback for databases that have not yet run
+    // the m20261209 item_type migration, so re-adding a repo cannot
+    // duplicate a legacy default item.
     if req.create_default_sync_items.unwrap_or(true)
+        && item_db
+            .find_by_repo_dock_type(&req.repo_id, &dock_id, "source")
+            .await?
+            .is_none()
         && item_db
             .find_by_repo_dock_type(&req.repo_id, &dock_id, "repo")
             .await?
@@ -1380,7 +1387,7 @@ pub async fn add_repo_to_dock(
             .create(NewSyncItem {
                 repo_id: req.repo_id.clone(),
                 dock_id: dock_id.clone(),
-                item_type: "repo".to_string(),
+                item_type: "source".to_string(),
                 branch: "main".to_string(),
                 source_path: String::new(),
                 mirror: false,

@@ -31,6 +31,7 @@ import { RepositoryModal } from './RepositoryModal';
 import { SIZE_RANGES, formatSize } from '../utils/format';
 import { formatRelativeTime } from '../utils/relativeTime';
 import type { SyncItem, RepositoryListItem, ItemPatch, DockStorageStats } from '../domain';
+import { normalizeItemType } from '../domain';
 
 const STATUS_PRIORITY: Record<string, number> = { synced: 0, partial: 1, failed: 2, not_synced: 3 };
 
@@ -216,7 +217,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
       case 'sync': {
         try {
           const items = await api.listSyncItems({ repo_id: repo.id, dock_id: dockId });
-          const syncableItems = items.filter(i => i.item_type === 'source' || i.item_type === 'release');
+          const syncableItems = items.filter(i => normalizeItemType(i.item_type) !== null);
           if (syncableItems.length === 0) {
             onToast({ message: t('noSyncItems'), type: 'info' });
             return;

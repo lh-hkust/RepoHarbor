@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Sync item type vocabulary unified to `source`/`release`: `POST /api/sync-items` now rejects legacy `repo` (and phantom `wiki`/`gist`) values, `add_repo_to_dock` auto-creates default items as `source`, config import normalizes legacy `repo` items to `source`, and the idempotent `m20261209_sync_item_type_source` migration rewrites existing `repo` rows — previously auto-created items showed an empty type in the edit dialog and manual `source` creation returned 400
+- Frontend maps legacy `repo` item types to `source` on read as an unmigrated-database fallback; the type chip in Size/Status popovers no longer mislabels legacy source items as releases
 - DockCenterView: include the whole `ops` object in 4 useCallback dependency arrays instead of individual members — eliminates 4 ESLint exhaustive-deps warnings without re-render behavior change
 - repoharbor.iss and README (EN/ZH) version aligned to 1.1.0 (were left at 1.0.1)
 

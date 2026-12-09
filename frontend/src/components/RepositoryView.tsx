@@ -7,6 +7,7 @@ import { useConfig } from '../context/ConfigContext';
 import { useNotifications } from '../context/NotificationContext';
 import { api } from '../api';
 import type { RepositoryListItem, RepositoryDetail, SyncTask } from '../domain';
+import { normalizeItemType } from '../domain';
 import type { TranslationKey } from '../i18n';
 import { RepositoryModal } from './RepositoryModal';
 import { BatchAddReposModal } from './BatchAddReposModal';
@@ -253,7 +254,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
       case 'sync': {
         try {
           const items = await api.listSyncItems({ repo_id: repo.id });
-          const syncableItems = items.filter(i => i.item_type === 'source' || i.item_type === 'release');
+          const syncableItems = items.filter(i => normalizeItemType(i.item_type) !== null);
           if (syncableItems.length === 0) {
             onToast({ message: t('noSyncItems'), type: 'info' });
             return;
@@ -726,11 +727,11 @@ selectedRepoIds={selectedRepoIds}
                             if (task.runtime_config_snapshot) {
                               try {
                                 const snapshot = JSON.parse(task.runtime_config_snapshot);
-                                const rawType = snapshot.item_type;
-                                if (rawType === 'source') itemType = t('source');
-                                else if (rawType === 'release') itemType = t('releases');
-                                else if (rawType === 'mirror') itemType = t('mirror');
-                                else if (rawType) itemType = rawType;
+                                const normalizedType = normalizeItemType(snapshot.item_type);
+                                if (normalizedType === 'source') itemType = t('source');
+                                else if (normalizedType === 'release') itemType = t('releases');
+                                else if (snapshot.item_type === 'mirror') itemType = t('mirror');
+                                else if (snapshot.item_type) itemType = snapshot.item_type;
                               } catch (e) {
                                 logger.warn('repository view: config snapshot parse failed:', task.id, e);
                               }

@@ -6,6 +6,7 @@ import AddOutlined from '@mui/icons-material/AddOutlined';
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
 import type { SyncItem, TaskEvent, DockListItem } from '../domain';
+import { normalizeItemType } from '../domain';
 import { SyncItemRow } from './SyncItemRow';
 import { BatchProgressDialog } from './BatchProgressDialog';
 import type { BatchFailedItem } from './BatchProgressDialog';
@@ -114,7 +115,7 @@ export function SyncItemListView({
       result = result.filter(item => item.last_status === statusFilter);
     }
     if (typeFilter !== 'all') {
-      result = result.filter(item => item.item_type === typeFilter);
+      result = result.filter(item => normalizeItemType(item.item_type) === typeFilter);
     }
     return result;
   }, [sortedFilteredSyncItems, filter, searchQuery, statusFilter, typeFilter]);

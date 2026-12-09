@@ -40,7 +40,7 @@ pub async fn create_item(
         ));
     }
 
-    let valid_item_types = ["repo", "release", "wiki", "gist"];
+    let valid_item_types = ["source", "release"];
     if !valid_item_types.contains(&req.item_type.as_str()) {
         return Err(ApiError::BadRequest(format!(
             "Invalid item_type: {}. Must be one of: {}",
