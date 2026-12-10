@@ -72,7 +72,7 @@
 |--------|------|-------------|
 | `GET` | `/api/sync-tasks` | 列出所有同步任务（可选：`?limit=20&offset=0` 分页） |
 | `GET` | `/api/sync-tasks?item_id=...` | 列出特定项的同步任务历史 |
-| `GET` | `/api/sync-tasks?status=...&error_category=...&date_from=...&date_to=...&sort=...&page=...&per_page=...` | 筛选/分页任务列表 |
+| `GET` | `/api/sync-tasks?status=...&error_category=...&task_type=...&date_from=...&date_to=...&sort=...&page=...&per_page=...` | 筛选/分页任务列表。`task_type` 接受 `sync`（非 release 项的任务，含无运行时快照的任务）、`migrate`（release 项），以及防御性的 `source`/`release`（item_type 词汇）。未知取值返回空列表（与状态筛选行为一致）。类型读取自任务的 `runtime_config_snapshot`（遗留 `repo` 快照按 `source` 归类） |
 | `POST` | `/api/logs/cleanup` | 按保留策略删除旧任务 |
 | `GET` | `/api/logs/stats` | 获取任务日志统计（总数、按状态、按失败类别） |
 

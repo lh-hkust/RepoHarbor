@@ -13,7 +13,32 @@ fn url_encode(s: &str) -> String {
         .collect()
 }
 
-pub struct GitHubPlatform;
+/// GitHub platform client.
+///
+/// `api_base_override` reroutes GitHub REST API calls (releases, repo info,
+/// branches, rate limit) to a self-hosted API root. Production code always
+/// constructs the default instance (`api_base_override: None`), which keeps
+/// the canonical `https://api.github.com`; the override exists so callers
+/// that already extract a non-canonical base URL from a repo URL (and
+/// tests driving the API against a local mock server) can inject one.
+#[derive(Debug, Default)]
+pub struct GitHubPlatform {
+    api_base_override: Option<String>,
+}
+
+impl GitHubPlatform {
+    pub fn with_base_url(base_url: Option<&str>) -> Self {
+        Self {
+            api_base_override: base_url.map(|s| s.trim_end_matches('/').to_string()),
+        }
+    }
+
+    fn api_base(&self) -> &str {
+        self.api_base_override
+            .as_deref()
+            .unwrap_or("https://api.github.com")
+    }
+}
 
 #[async_trait::async_trait]
 impl GitPlatform for GitHubPlatform {
@@ -32,7 +57,8 @@ impl GitPlatform for GitHubPlatform {
     ) -> Result<Vec<Release>, SyncError> {
         let client = build_client(proxy, timeout_seconds)?;
         let url = format!(
-            "https://api.github.com/repos/{}/{}/releases?per_page=100",
+            "{}/repos/{}/{}/releases?per_page=100",
+            self.api_base(),
             url_encode(owner),
             url_encode(repo)
         );
@@ -126,7 +152,8 @@ impl GitPlatform for GitHubPlatform {
     ) -> Result<RepoInfo, SyncError> {
         let client = build_client(proxy, timeout_seconds)?;
         let url = format!(
-            "https://api.github.com/repos/{}/{}",
+            "{}/repos/{}/{}",
+            self.api_base(),
             url_encode(owner),
             url_encode(repo)
         );
@@ -223,7 +250,8 @@ impl GitPlatform for GitHubPlatform {
     ) -> Result<BranchInfo, SyncError> {
         let client = build_client(proxy, None)?;
         let url = format!(
-            "https://api.github.com/repos/{}/{}/branches?per_page=100",
+            "{}/repos/{}/{}/branches?per_page=100",
+            self.api_base(),
             url_encode(owner),
             url_encode(repo)
         );
@@ -317,7 +345,7 @@ impl GitPlatform for GitHubPlatform {
         quota_tracker: &QuotaTracker,
     ) -> Result<crate::quota::QuotaStatus, reqwest::Error> {
         let resp = client
-            .head("https://api.github.com/rate_limit")
+            .head(format!("{}/rate_limit", self.api_base()))
             .header("User-Agent", "RepoHarbor")
             .send()
             .await?;
@@ -468,7 +496,7 @@ mod tests {
 
     #[test]
     fn test_parse_url_github() {
-        let platform = GitHubPlatform;
+        let platform = GitHubPlatform::default();
         assert_eq!(
             platform.parse_url("https://github.com/rust-lang/rust"),
             Some(("rust-lang".to_string(), "rust".to_string()))
@@ -477,7 +505,7 @@ mod tests {
 
     #[test]
     fn test_parse_url_with_dot_git() {
-        let platform = GitHubPlatform;
+        let platform = GitHubPlatform::default();
         assert_eq!(
             platform.parse_url("https://github.com/rust-lang/rust.git"),
             Some(("rust-lang".to_string(), "rust".to_string()))
@@ -486,13 +514,13 @@ mod tests {
 
     #[test]
     fn test_parse_url_invalid() {
-        let platform = GitHubPlatform;
+        let platform = GitHubPlatform::default();
         assert_eq!(platform.parse_url("https://gitlab.com/owner/repo"), None);
     }
 
     #[test]
     fn test_github_download_asset_accepts_token() {
-        let platform = GitHubPlatform;
+        let platform = GitHubPlatform::default();
         let _ = platform.authenticate(
             reqwest::Client::new().get("https://github.com"),
             "test-token",
@@ -501,7 +529,7 @@ mod tests {
 
     #[test]
     fn test_github_fetch_releases_trait_has_token_param() {
-        let platform = GitHubPlatform;
+        let platform = GitHubPlatform::default();
         let qt = QuotaTracker::new();
         drop(async move {
             platform

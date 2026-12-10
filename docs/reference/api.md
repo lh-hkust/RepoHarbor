@@ -72,7 +72,7 @@ Semantics:
 |--------|------|-------------|
 | `GET` | `/api/sync-tasks` | List all sync tasks (optional: `?limit=20&offset=0` for pagination) |
 | `GET` | `/api/sync-tasks?item_id=...` | List sync task history for a specific item |
-| `GET` | `/api/sync-tasks?status=...&error_category=...&date_from=...&date_to=...&sort=...&page=...&per_page=...` | Filter/paginate task list |
+| `GET` | `/api/sync-tasks?status=...&error_category=...&task_type=...&date_from=...&date_to=...&sort=...&page=...&per_page=...` | Filter/paginate task list. `task_type` accepts `sync` (tasks whose item is not a release item, including tasks without a runtime snapshot), `migrate` (release items), and defensively `source`/`release` (item_type vocabulary). Unknown values return an empty list, matching the status-filter behavior. The type is read from the task's `runtime_config_snapshot` (legacy `repo` snapshots count as `source`) |
 | `POST` | `/api/logs/cleanup` | Delete old tasks according to retention policy |
 | `GET` | `/api/logs/stats` | Get task log statistics (totals, by status, by failure category) |
 

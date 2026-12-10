@@ -98,6 +98,38 @@ fn build_runtime_config_snapshot(dock: &dock::Model, item: &sync_item::Model) ->
     serde_json::to_string(&snapshot).ok()
 }
 
+/// Builds the SQL condition selecting tasks whose runtime_config_snapshot
+/// item_type matches the requested task_type vocabulary.
+///
+/// The task's `runtime_config_snapshot` is the authoritative record of the
+/// item type at execution time (it survives item deletion), and it is the
+/// same source the frontend uses to derive the displayed type, so filtering
+/// on it keeps the filter results consistent with the UI.
+///
+/// Accepted values:
+/// - `sync`: snapshot item_type is not `release` (null-safe; missing
+///   snapshot or missing key counts as `sync`, matching the UI default)
+/// - `migrate` / `release`: snapshot item_type equals `release`
+/// - `source`: snapshot item_type equals `source` or the legacy `repo`
+///   value (kept for snapshots written before the m20261209 migration)
+/// - any other value matches nothing, mirroring the `status` filter which
+///   also returns an empty result for unknown values
+fn build_task_type_condition(task_type: &str) -> Condition {
+    match task_type {
+        "sync" => Condition::all().add(Expr::cust(
+            "json_extract(runtime_config_snapshot, '$.item_type') IS NOT 'release'",
+        )),
+        "migrate" | "release" => Condition::all().add(Expr::cust_with_values(
+            "json_extract(runtime_config_snapshot, '$.item_type') = ?",
+            ["release"],
+        )),
+        "source" => Condition::all().add(Expr::cust(
+            "json_extract(runtime_config_snapshot, '$.item_type') IN ('source', 'repo')",
+        )),
+        _ => Condition::all().add(Expr::cust("1 = 0")),
+    }
+}
+
 fn build_task_filter_condition(filter: &TaskFilter) -> Condition {
     let mut cond = Condition::all();
     if let Some(ref item_id) = filter.item_id {
@@ -108,6 +140,9 @@ fn build_task_filter_condition(filter: &TaskFilter) -> Condition {
     }
     if let Some(ref error_category) = filter.error_category {
         cond = cond.add(sync_task::Column::ErrorCategory.eq(error_category.clone()));
+    }
+    if let Some(ref task_type) = filter.task_type {
+        cond = cond.add(build_task_type_condition(task_type));
     }
     if let Some(ref date_from) = filter.date_from {
         cond = cond.add(sync_task::Column::StartedAt.gte(date_from.to_rfc3339()));

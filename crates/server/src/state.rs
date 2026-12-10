@@ -201,7 +201,9 @@ fn build_app_state(
     let platform_token_repo: Arc<dyn PlatformTokenRepository> =
         Arc::new(PlatformTokenRepo::new(db_conn.clone()));
     let mut registry = PlatformRegistry::new();
-    registry.register(Box::new(repoharbor_core::platform::github::GitHubPlatform));
+    registry.register(Box::new(
+        repoharbor_core::platform::github::GitHubPlatform::default(),
+    ));
     registry.register(Box::new(
         repoharbor_core::platform::gitlab::GitLabPlatform::new(),
     ));

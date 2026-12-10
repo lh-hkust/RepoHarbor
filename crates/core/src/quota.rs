@@ -418,7 +418,7 @@ mod tests {
         let pqt = PlatformQuotaTracker::new();
         let client = reqwest::Client::new();
         let mut registry = PlatformRegistry::new();
-        registry.register(Box::new(GitHubPlatform));
+        registry.register(Box::new(GitHubPlatform::default()));
         let _ = pqt.refresh_if_stale("github", &client, &registry).await;
     }
 
@@ -427,7 +427,7 @@ mod tests {
         use crate::platform::{github::GitHubPlatform, PlatformRegistry};
         let pqt = PlatformQuotaTracker::new();
         let mut registry = PlatformRegistry::new();
-        registry.register(Box::new(GitHubPlatform));
+        registry.register(Box::new(GitHubPlatform::default()));
 
         let client = reqwest::Client::new();
         let result = pqt.refresh_if_stale("github", &client, &registry).await;

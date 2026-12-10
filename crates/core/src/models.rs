@@ -182,6 +182,10 @@ pub struct TaskFilter {
     pub error_category: Option<String>,
     pub date_from: Option<DateTime<Utc>>,
     pub date_to: Option<DateTime<Utc>>,
+    /// Filter by the task's recorded item type. Accepts the UI vocabulary
+    /// ("sync" = non-release, "migrate" = release) and the raw item type
+    /// values ("source" with legacy "repo" compatibility, "release").
+    pub task_type: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

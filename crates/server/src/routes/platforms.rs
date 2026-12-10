@@ -203,7 +203,9 @@ mod tests {
     #[test]
     fn test_unknown_platform_returns_not_found() {
         let mut registry = repoharbor_core::platform::PlatformRegistry::new();
-        registry.register(Box::new(repoharbor_core::platform::github::GitHubPlatform));
+        registry.register(Box::new(
+            repoharbor_core::platform::github::GitHubPlatform::default(),
+        ));
         assert!(registry.get("bitbucket").is_none());
         assert!(registry.get("github").is_some());
     }
@@ -211,7 +213,9 @@ mod tests {
     #[test]
     fn test_get_quota_unknown_platform_returns_not_found() {
         let mut registry = repoharbor_core::platform::PlatformRegistry::new();
-        registry.register(Box::new(repoharbor_core::platform::github::GitHubPlatform));
+        registry.register(Box::new(
+            repoharbor_core::platform::github::GitHubPlatform::default(),
+        ));
         assert!(registry.get("unknown_platform").is_none());
     }
 }

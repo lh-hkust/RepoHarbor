@@ -161,7 +161,7 @@ fn build_state_from_conn(
     ));
 
     let mut registry = PlatformRegistry::new();
-    registry.register(Box::new(GitHubPlatform));
+    registry.register(Box::new(GitHubPlatform::default()));
     registry.register(Box::new(GitLabPlatform::new()));
     let platform_registry = Arc::new(registry);
 

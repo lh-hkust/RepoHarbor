@@ -133,7 +133,9 @@ mod tests {
         let cache_dir_path = PathBuf::from("/tmp/test_cache");
         let cache_dir = Arc::new(RwLock::new(cache_dir_path.clone()));
         let mut registry = PlatformRegistry::new();
-        registry.register(Box::new(repoharbor_core::platform::github::GitHubPlatform));
+        registry.register(Box::new(
+            repoharbor_core::platform::github::GitHubPlatform::default(),
+        ));
         registry.register(Box::new(
             repoharbor_core::platform::gitlab::GitLabPlatform::new(),
         ));

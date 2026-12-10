@@ -97,7 +97,7 @@ pub trait GitPlatform: Send + Sync {
 
 pub fn create_platform(platform: &str, base_url: Option<&str>) -> Option<Box<dyn GitPlatform>> {
     match platform {
-        "github" => Some(Box::new(github::GitHubPlatform)),
+        "github" => Some(Box::new(github::GitHubPlatform::with_base_url(base_url))),
         "gitlab" => Some(Box::new(
             base_url
                 .map(gitlab::GitLabPlatform::with_base_url)

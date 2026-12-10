@@ -376,7 +376,9 @@ mod tests {
     #[test]
     fn test_list_releases_passes_token() {
         let mut registry = repoharbor_core::platform::PlatformRegistry::new();
-        registry.register(Box::new(repoharbor_core::platform::github::GitHubPlatform));
+        registry.register(Box::new(
+            repoharbor_core::platform::github::GitHubPlatform::default(),
+        ));
         assert!(registry.get("github").is_some());
     }
 }

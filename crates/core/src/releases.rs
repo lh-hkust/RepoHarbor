@@ -47,7 +47,7 @@ pub async fn fetch_repo_size(
     proxy: Option<&str>,
     quota_tracker: QuotaTracker,
 ) -> Result<u64, SyncError> {
-    let platform = crate::platform::github::GitHubPlatform;
+    let platform = crate::platform::github::GitHubPlatform::default();
     let info = platform
         .fetch_repo_info(owner, repo, proxy, None, &quota_tracker, None)
         .await?;
@@ -77,7 +77,7 @@ pub async fn fetch_releases(
     proxy: Option<&str>,
     quota_tracker: QuotaTracker,
 ) -> Result<Vec<GitHubRelease>, SyncError> {
-    let platform = crate::platform::github::GitHubPlatform;
+    let platform = crate::platform::github::GitHubPlatform::default();
     platform
         .fetch_releases(owner, repo, proxy, None, &quota_tracker, None)
         .await

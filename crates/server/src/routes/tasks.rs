@@ -25,6 +25,7 @@ pub struct ListTasksQuery {
     pub repo_id: Option<String>,
     pub status: Option<String>,
     pub error_category: Option<String>,
+    pub task_type: Option<String>,
     pub date_from: Option<String>,
     pub date_to: Option<String>,
     pub sort_by: Option<String>,
@@ -46,6 +47,7 @@ pub async fn list_tasks(
         repo_id: q.repo_id,
         status: q.status,
         error_category: q.error_category,
+        task_type: q.task_type,
         date_from: q.date_from.and_then(|s| parse_date_input(&s)),
         date_to: q.date_to.and_then(|s| parse_date_input(&s)),
     };

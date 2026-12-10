@@ -130,32 +130,175 @@ async fn test_manual_source_sync_e2e() {
     assert_eq!(item.current_state, "error");
 }
 
+/// Spawns a local mock of the GitHub REST API used by the release sync
+/// pipeline:
+/// - `GET /repos/{owner}/{repo}/releases` returns one release with a single
+///   asset whose `browser_download_url` points back at this server
+/// - `GET /releases/download/{tag}/{asset}` serves the given bytes
+///
+/// Returns the server's base URL (e.g. `http://127.0.0.1:41235`). The
+/// release worker reaches this server because `create_platform("github",
+/// Some(base_url))` reroutes the GitHub API root, so the test exercises the
+/// real fetch -> filter -> download -> manifest chain without touching
+/// api.github.com.
+async fn spawn_github_release_mock(asset_bytes: Vec<u8>) -> String {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("failed to bind mock listener");
+    let addr = listener
+        .local_addr()
+        .expect("failed to read mock listener address");
+    let base = format!("http://{addr}");
+
+    let releases_json = serde_json::json!([{
+        "tag_name": "v1.0.0",
+        "name": "v1.0.0",
+        "assets": [{
+            "name": "artifact.bin",
+            "browser_download_url": format!("{base}/releases/download/v1.0.0/artifact.bin"),
+            "size": asset_bytes.len(),
+        }],
+        "published_at": "2026-12-01T00:00:00Z",
+    }]);
+
+    let app = axum::Router::new()
+        .route(
+            "/repos/:owner/:repo/releases",
+            axum::routing::get(move || {
+                let json = releases_json.clone();
+                async move { axum::Json(json) }
+            }),
+        )
+        .route(
+            "/releases/download/:tag/:asset",
+            axum::routing::get(move || {
+                let bytes = asset_bytes.clone();
+                async move { axum::body::Body::from(bytes) }
+            }),
+        );
+    tokio::spawn(async move {
+        if let Err(e) = axum::serve(listener, app).await {
+            panic!("mock github server failed: {e}");
+        }
+    });
+    base
+}
+
+/// reqwest clients honor HTTP(S)_PROXY/ALL_PROXY by default. Tests that talk
+/// to a loopback mock must never be routed through a corporate proxy, so
+/// make sure NO_PROXY covers loopback for this test process. Other tests in
+/// this binary do not use reqwest, so the process-wide adjustment is safe.
+fn ensure_no_proxy_covers_loopback() {
+    let loopback = "127.0.0.1,localhost,::1";
+    let current = std::env::var("NO_PROXY").unwrap_or_default();
+    if current.is_empty() {
+        std::env::set_var("NO_PROXY", loopback);
+    } else if !current.contains("127.0.0.1") {
+        std::env::set_var("NO_PROXY", format!("{current},{loopback}"));
+    }
+}
+
 #[tokio::test]
 async fn test_manual_release_sync_e2e() {
-    let state = setup_test_state(4).await;
-    let item_id = get_item_id(&state).await;
+    ensure_no_proxy_covers_loopback();
+
+    let state = common::setup_test_state().await;
+
+    // Local stand-in for api.github.com so the release pipeline (fetch
+    // releases, filter, download assets, write manifest) runs end-to-end
+    // without external network access.
+    let asset_bytes = b"repoharbor-e2e-release-asset-payload".to_vec();
+    let mock_base = spawn_github_release_mock(asset_bytes.clone()).await;
+
+    let dock_dir = tempfile::tempdir().expect("failed to create temp dock dir");
+    let dock = state
+        .dock_repo
+        .create(
+            "release-e2e-dock",
+            dock_dir.path().to_str().unwrap(),
+            "{owner}/{repo}/{type}",
+        )
+        .await
+        .unwrap();
+    // Host-based platform detection cannot recognize the mock host, so the
+    // repo is created with platform "unknown" and corrected explicitly; the
+    // release worker then derives api base = mock_base from the repo URL.
+    let repo = state
+        .git_repo
+        .create(&format!("{mock_base}/test/test.git"), &[])
+        .await
+        .unwrap();
+    state
+        .git_repo
+        .update_platform(&repo.id, "github")
+        .await
+        .unwrap();
+
+    let item = state
+        .sync_item_repo
+        .create(NewSyncItem {
+            repo_id: repo.id.clone(),
+            dock_id: dock.id.clone(),
+            item_type: "release".to_string(),
+            branch: String::new(),
+            source_path: String::new(),
+            mirror: false,
+            proxy: None,
+            exclude_patterns: vec![],
+            release_filter: None,
+            local_path_override: None,
+            sync_frequency: None,
+            dirty: false,
+            dirty_old_path: None,
+            sync_timeout_seconds: None,
+        })
+        .await
+        .unwrap();
 
     let mut rx = state.task_manager.subscribe();
     let task_id = state
         .task_manager
-        .submit_release(item_id.clone(), TaskSource::Manual, None, None)
+        .submit_release(item.id.clone(), TaskSource::Manual, None, None)
         .await
         .unwrap();
 
-    let event = wait_for_task_completed(&mut rx, &task_id, 10).await;
+    let event = wait_for_task_completed(&mut rx, &task_id, 30).await;
     match event {
         TaskEvent::TaskCompleted { status, .. } => {
-            assert_eq!(status, "failed", "task should fail (fake repo URL)");
+            assert_eq!(
+                status, "success",
+                "release sync against the local mock must succeed"
+            );
         }
         _ => unreachable!(),
     }
 
     let tasks = state
         .sync_task_repo
-        .list_by_item(&item_id, 1)
+        .list_by_item(&item.id, 1)
         .await
         .unwrap();
-    assert_eq!(tasks[0].status, "failed");
+    assert_eq!(tasks[0].status, "success");
+
+    // The asset must have been downloaded into the dock under the resolved
+    // release layout, byte-for-byte.
+    let dest_dir = dock_dir.path().join("test").join("test").join("releases");
+    let asset_path = dest_dir.join("v1.0.0").join("artifact.bin");
+    let downloaded = std::fs::read(&asset_path)
+        .unwrap_or_else(|e| panic!("asset not downloaded to {}: {}", asset_path.display(), e));
+    assert_eq!(downloaded, asset_bytes);
+
+    // Checksum protection is enabled by default, so the sync must leave a
+    // manifest recording the downloaded asset.
+    let manifest_path = dest_dir.join(".repoharbor-manifest.json");
+    let manifest: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(&manifest_path)
+            .unwrap_or_else(|e| panic!("manifest missing at {}: {}", manifest_path.display(), e)),
+    )
+    .unwrap();
+    let entry = &manifest["files"][0];
+    assert_eq!(entry["path"].as_str().unwrap(), "v1.0.0/artifact.bin");
+    assert_eq!(entry["size"].as_u64().unwrap(), asset_bytes.len() as u64);
 }
 
 #[tokio::test]
