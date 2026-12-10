@@ -116,7 +116,7 @@ export interface LogsStats {
   by_status: { success: number; failed: number; running: number };
 }
 
-export type SyncStatus = 'running' | 'success' | 'failed' | 'cancelled' | 'interrupted';
+export type SyncStatus = 'running' | 'success' | 'failed' | 'cancelled' | 'interrupted' | 'awaiting_confirmation' | 'partial';
 
 export type SyncItemState = SyncStatus | 'idle' | 'pending' | 'queued' | 'syncing' | 'error' | 'paused';
 
@@ -611,4 +611,7 @@ export interface TaskStatusResponse {
   phase: string | null;
   current: number | null;
   total: number | null;
+  /** Terminal failure/conflict detail from the task row (T9/ER-05). */
+  error_message: string | null;
+  error_category: string | null;
 }

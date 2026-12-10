@@ -76,6 +76,8 @@ Semantics:
 | `POST` | `/api/logs/cleanup` | Delete old tasks according to retention policy |
 | `GET` | `/api/logs/stats` | Get task log statistics (totals, by status, by failure category) |
 
+Task status values: `pending`, `running`, `success`, `failed`, `cancelled`, `interrupted`, plus `awaiting_confirmation` (a release sync finished with checksum conflicts and no user decision yet — the conflict reason is stored on the task's `error_message`/`error_category: "checksum_mismatch"`) and `partial` (a conflict resolved by keeping the local version of mismatched files). Note: a release sync that ends with unresolved conflicts still emits the SSE `task_completed` event with status `success` plus a `checksum_mismatches` payload (this drives the conflict dialog); the persisted task status returned by `GET /api/sync-tasks` and `GET /api/tasks/:id/status` is the source of truth.
+
 ## Scheduler
 
 | Method | Path | Description |
@@ -92,7 +94,8 @@ Sync operations are asynchronous. Preview and execute return HTTP 202 with a tas
 | `POST` | `/api/sync/preview` | Start a preview task (body: `{ "item_ids": ["..."] }`). Returns 202 with `[{ task_id, sync_item_id }]`. |
 | `POST` | `/api/sync/execute` | Start an execution task from preview results (body: `{ "preview_id": "..." }`, optional query: `?checksum_action=overwrite\|keep_existing\|skip_mismatched`). Returns 202 with `{ task_id, status }`. |
 | `POST` | `/api/releases/sync` | Start a Release sync task (body: `{ "item_id": "...", "checksum_action": "overwrite\|keep_existing\|skip_mismatched" }`). Returns 202 with `{ task_id, status }`. |
-| `POST` | `/api/tasks/:id/cancel` | Cancel a running task. Returns 200 with `{ status: "cancel_requested" }`. Returns 404 if the task doesn't exist or has already completed. |
+| `POST` | `/api/tasks/:id/cancel` | Cancel a running task (returns 200 with `{ status: "cancel_requested" }`), or terminally cancel a persisted `awaiting_confirmation` task — a checksum conflict decision point the user dismissed (returns 200 with `{ status: "cancelled" }`). Returns 404 if the task doesn't exist or is already in another terminal state. |
+| `GET` | `/api/tasks/:id/status` | Get one task's status: running tasks report phase/progress; terminal tasks report the persisted status plus `error_message`/`error_category` so polling clients can explain the outcome. |
 | `GET` | `/api/tasks/:id/events` | SSE event stream (`text/event-stream`). Pushes `phase_change` and `task_completed` events with a 30-second heartbeat. Returns 404 if the task doesn't exist. |
 | `GET` | `/api/events/stream` | Global SSE event stream (`text/event-stream`). Pushes all task events across all tasks. |
 

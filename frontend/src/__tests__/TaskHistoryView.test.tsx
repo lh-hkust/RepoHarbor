@@ -18,24 +18,44 @@ function mockMatchMedia() {
 }
 
 const { mockTasks } = vi.hoisted(() => ({
-  mockTasks: Array.from({ length: 3 }, (_, i) => ({
-    id: `task-${i}`,
-    sync_item_id: `item-${i}`,
-    dock_id: 'dock1',
-    status: i === 0 ? 'success' : i === 1 ? 'failed' : 'cancelled',
-    commit: `abc${i}`,
-    files_added: i * 10,
-    files_modified: i * 2,
-    files_deleted: i,
-    error_message: i === 1 ? 'Network timeout' : null,
-    error_category: i === 1 ? 'network' : null,
-    started_at: '2024-01-15T10:00:00Z',
-    finished_at: '2024-01-15T10:05:00Z',
-    created_at: '2024-01-15T10:00:00Z',
-    source: 'manual',
-    repo_name: `repo-${i}`,
-    runtime_config_snapshot: null,
-  })),
+  mockTasks: [
+    ...Array.from({ length: 3 }, (_, i) => ({
+      id: `task-${i}`,
+      sync_item_id: `item-${i}`,
+      dock_id: 'dock1',
+      status: i === 0 ? 'success' : i === 1 ? 'failed' : 'cancelled',
+      commit: `abc${i}`,
+      files_added: i * 10,
+      files_modified: i * 2,
+      files_deleted: i,
+      error_message: i === 1 ? 'Network timeout' : null,
+      error_category: i === 1 ? 'network' : null,
+      started_at: '2024-01-15T10:00:00Z',
+      finished_at: '2024-01-15T10:05:00Z',
+      created_at: '2024-01-15T10:00:00Z',
+      source: 'manual',
+      repo_name: `repo-${i}`,
+      runtime_config_snapshot: null,
+    })),
+    {
+      id: 'task-awaiting',
+      sync_item_id: 'item-awaiting',
+      dock_id: 'dock1',
+      status: 'awaiting_confirmation',
+      commit: null,
+      files_added: 0,
+      files_modified: 2,
+      files_deleted: 0,
+      error_message: 'checksum conflict: 2 file(s) differ from the manifest; waiting for user decision',
+      error_category: 'checksum_mismatch',
+      started_at: '2024-01-15T11:00:00Z',
+      finished_at: '2024-01-15T11:05:00Z',
+      created_at: '2024-01-15T11:00:00Z',
+      source: 'manual',
+      repo_name: 'repo-awaiting',
+      runtime_config_snapshot: null,
+    },
+  ],
 }));
 
 vi.mock('../api', () => ({
@@ -97,6 +117,8 @@ vi.mock('../context/ConfigContext', () => ({
         statusPending: 'Pending',
         statusCancelled: 'Cancelled',
         statusInterrupted: 'Interrupted',
+        statusAwaitingConfirmation: 'Awaiting Confirmation',
+        statusPartial: 'Partial',
         repoName: 'Repository',
         source: 'Source',
         fileChanges: 'File Changes',
@@ -148,6 +170,29 @@ describe('TaskHistoryView', () => {
   it('renders error category filter dropdown', async () => {
     renderWithTheme(<TaskHistoryView />);
     await waitFor(() => expect(screen.getAllByRole('combobox').length).toBeGreaterThanOrEqual(2));
+  });
+
+  // T9: the conflict decision states are filterable and rendered as their own
+  // badge, not folded into success.
+  it('status filter offers awaiting_confirmation and partial options', async () => {
+    const user = userEvent.setup();
+    renderWithTheme(<TaskHistoryView />);
+    await waitFor(() => expect(screen.getByText('repo-0')).toBeInTheDocument());
+
+    // Filter order: repository, dock, status.
+    const combos = screen.getAllByRole('combobox');
+    await user.click(combos[2]);
+    const optionTexts = (await screen.findAllByRole('option')).map((o) => o.textContent);
+    expect(optionTexts).toContain('Awaiting Confirmation');
+    expect(optionTexts).toContain('Partial');
+  });
+
+  it('renders awaiting_confirmation task with its own badge and conflict detail', async () => {
+    renderWithTheme(<TaskHistoryView />);
+    await waitFor(() => {
+      expect(screen.getByText('Awaiting Confirmation')).toBeInTheDocument();
+      expect(screen.getByText('repo-awaiting')).toBeInTheDocument();
+    });
   });
 
   it('renders pagination controls when total > limit', async () => {

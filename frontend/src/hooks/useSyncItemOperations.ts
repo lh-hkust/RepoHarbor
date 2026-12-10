@@ -115,6 +115,9 @@ export function useSyncItemOperations({
   const moveMenuRef = useRef<HTMLDivElement | null>(null);
   const [checksumMismatches, setChecksumMismatches] = useState<ChecksumMismatch[] | null>(null);
   const [pendingMismatchItemId, setPendingMismatchItemId] = useState<string | null>(null);
+  // T9: task id of the awaiting_confirmation conflict task, so an explicit
+  // dialog cancel can mark the persisted decision point as cancelled.
+  const [pendingMismatchTaskId, setPendingMismatchTaskId] = useState<string | null>(null);
   const [releasePreview, setReleasePreview] = useState<ReleaseSyncPreview | null>(null);
   const [releasePreviewId, setReleasePreviewId] = useState<string | null>(null);
   const [releasePreviewItemId, setReleasePreviewItemId] = useState<string | null>(null);
@@ -486,6 +489,7 @@ export function useSyncItemOperations({
     const itemId = pendingMismatchItemId;
     setChecksumMismatches(null);
     setPendingMismatchItemId(null);
+    setPendingMismatchTaskId(null);
     try {
       const result = await api.syncReleases(itemId, action);
       updateSyncItemState(itemId, 'syncing');
@@ -526,6 +530,7 @@ export function useSyncItemOperations({
         if (event.checksum_mismatches && event.checksum_mismatches.length > 0) {
           setChecksumMismatches(event.checksum_mismatches);
           setPendingMismatchItemId(itemId);
+          setPendingMismatchTaskId(result.task_id);
           return;
         }
         if (event.error) {
@@ -605,6 +610,28 @@ export function useSyncItemOperations({
     setPendingMismatchItemId(null);
   }, []);
 
+  /**
+   * T9: explicit cancel of the checksum conflict dialog. The persisted
+   * awaiting_confirmation task is marked cancelled through the backend
+   * cancel endpoint (falling back to the T5 honest toast when no task id is
+   * known), so the decision point no longer lingers as a fake success.
+   */
+  const cancelChecksumConflict = useCallback(async () => {
+    const taskId = pendingMismatchTaskId;
+    setChecksumMismatches(null);
+    setPendingMismatchItemId(null);
+    setPendingMismatchTaskId(null);
+    if (taskId) {
+      try {
+        await api.cancelTask(taskId);
+      } catch (e) {
+        onToast(toastError(t, e, 'checksumConflictCancelFailed'));
+        return;
+      }
+    }
+    onToast({ message: t('checksumConflictCancelledToast'), type: 'warning' });
+  }, [pendingMismatchTaskId, onToast, t]);
+
   return {
     taskProgress,
     updateTaskProgress,
@@ -655,6 +682,7 @@ export function useSyncItemOperations({
     updateMoveMode,
     clearChecksumMismatches,
     clearPendingMismatchItemId,
+    cancelChecksumConflict,
     releasePollSlot,
     cleanupAllEventSources,
   };

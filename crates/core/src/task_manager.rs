@@ -36,6 +36,164 @@ fn read_settings_poison_aware(
     })
 }
 
+/// Task status: a release sync finished with checksum conflicts and no user
+/// decision has been applied yet (ER-06 deep fix). The decision point is
+/// persisted in task history instead of being recorded as `success`.
+pub const TASK_STATUS_AWAITING_CONFIRMATION: &str = "awaiting_confirmation";
+
+/// Task status: a checksum conflict was resolved by keeping the local version
+/// of some files, so the item intentionally diverges from the remote.
+pub const TASK_STATUS_PARTIAL: &str = "partial";
+
+/// Error category recorded on conflict-state tasks (awaiting/partial) so the
+/// conflict reason is visible and filterable in task history.
+pub const ERROR_CATEGORY_CHECKSUM_MISMATCH: &str = "checksum_mismatch";
+
+/// Terminal outcome applied to an `awaiting_confirmation` task when the
+/// conflict is resolved.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConflictResolution {
+    pub status: &'static str,
+    pub error_message: Option<String>,
+    pub error_category: Option<&'static str>,
+}
+
+/// Decide the terminal outcome for a resolved checksum conflict:
+/// - keep-existing / skip-mismatched with files actually preserved ->
+///   `partial` (the item intentionally diverges from the remote),
+/// - anything else (overwrite, or nothing left to preserve) -> `success`.
+pub fn conflict_resolution(
+    action: Option<&ChecksumAction>,
+    preserved_mismatch_count: usize,
+) -> ConflictResolution {
+    let preserved = preserved_mismatch_count > 0
+        && matches!(
+            action,
+            Some(ChecksumAction::KeepExisting) | Some(ChecksumAction::SkipMismatched)
+        );
+    if preserved {
+        ConflictResolution {
+            status: TASK_STATUS_PARTIAL,
+            error_message: Some(format!(
+                "conflict resolved: kept local version for {} mismatched file(s)",
+                preserved_mismatch_count
+            )),
+            error_category: Some(ERROR_CATEGORY_CHECKSUM_MISMATCH),
+        }
+    } else {
+        ConflictResolution {
+            status: "success",
+            error_message: None,
+            error_category: None,
+        }
+    }
+}
+
+/// A release sync that finished with checksum mismatches and no explicit user
+/// action leaves the decision point pending: the task parks in
+/// `awaiting_confirmation` instead of `success`. An explicit action (or a
+/// scheduled-default policy applied by an action-bearing run) counts as a
+/// decision only when the run itself carried `checksum_action`.
+pub fn is_unresolved_checksum_conflict(
+    mismatch_count: usize,
+    checksum_action: Option<&ChecksumAction>,
+) -> bool {
+    mismatch_count > 0 && checksum_action.is_none()
+}
+
+/// Persist the terminal state of a finished release sync (T9, ER-06 deep
+/// fix). An unresolved checksum conflict parks the task in
+/// `awaiting_confirmation` — with the conflict reason recorded on the task —
+/// instead of `success`. A run that applied an explicit action (or finished
+/// clean) resolves every outstanding `awaiting_confirmation` task of the item
+/// according to the real outcome.
+pub async fn record_release_outcome(
+    task_repo: &dyn SyncTaskRepository,
+    task_id: &str,
+    item_id: &str,
+    result: &SyncResult,
+    checksum_action: Option<&ChecksumAction>,
+    finished_at: DateTime<Utc>,
+) -> Result<(), DbError> {
+    let mismatch_count = result.checksum_mismatches.len();
+    let unresolved = is_unresolved_checksum_conflict(mismatch_count, checksum_action);
+    let (status, error_message, error_category) = if unresolved {
+        (
+            TASK_STATUS_AWAITING_CONFIRMATION,
+            Some(format!(
+                "checksum conflict: {} file(s) differ from the manifest; waiting for user decision",
+                mismatch_count
+            )),
+            Some(ERROR_CATEGORY_CHECKSUM_MISMATCH),
+        )
+    } else {
+        ("success", None, None)
+    };
+    task_repo
+        .update_task_status(
+            task_id,
+            status,
+            Some(&finished_at.to_rfc3339()),
+            Some(result.files_added as i64),
+            Some(result.files_modified as i64),
+            Some(result.files_deleted as i64),
+            error_message.as_deref(),
+            error_category,
+            None,
+        )
+        .await?;
+    if unresolved {
+        // The decision point is parked on this task; conflicts parked on
+        // other awaiting tasks of the item stay open.
+        return Ok(());
+    }
+    let resolution = conflict_resolution(checksum_action, mismatch_count);
+    resolve_awaiting_tasks(task_repo, item_id, &resolution).await
+}
+
+/// Move every outstanding `awaiting_confirmation` task of the item to its
+/// resolved terminal status. Per-task update failures are logged and skipped
+/// so one bad row cannot block the others.
+pub async fn resolve_awaiting_tasks(
+    task_repo: &dyn SyncTaskRepository,
+    item_id: &str,
+    resolution: &ConflictResolution,
+) -> Result<(), DbError> {
+    let awaiting = task_repo.find_awaiting_by_item(item_id).await?;
+    for task in awaiting {
+        let finished_at = task.finished_at.map(|dt| dt.to_rfc3339());
+        if let Err(e) = task_repo
+            .update_task_status(
+                &task.id,
+                resolution.status,
+                finished_at.as_deref(),
+                None,
+                None,
+                None,
+                resolution.error_message.as_deref(),
+                resolution.error_category,
+                None,
+            )
+            .await
+        {
+            tracing::warn!(
+                error = %e,
+                task_id = %task.id,
+                item_id = %item_id,
+                "task_manager: failed to resolve awaiting task"
+            );
+            continue;
+        }
+        tracing::info!(
+            task_id = %task.id,
+            item_id = %item_id,
+            status = resolution.status,
+            "task_manager: resolved checksum conflict task"
+        );
+    }
+    Ok(())
+}
+
 /// Resolve disk space threshold in GB from settings, defaulting to 1.
 pub fn resolve_disk_threshold_gb(settings: &Settings) -> u64 {
     let val = settings.disk_space_threshold_gb;
@@ -404,6 +562,41 @@ impl InMemoryTaskManager {
         }
     }
 
+    /// Cancel a task that is not running: only a persisted
+    /// `awaiting_confirmation` task (a checksum conflict decision point) is
+    /// cancellable — it moves to `cancelled` instead of lingering as a fake
+    /// success record. Any other task keeps the "not found" semantics.
+    async fn cancel_awaiting_task(&self, task_id: &str) -> Result<(), TaskError> {
+        let task_db: &dyn SyncTaskRepository = &*self.task_repo;
+        let task = task_db
+            .get_by_id(task_id)
+            .await?
+            .ok_or_else(|| TaskError::NotFound(task_id.to_string()))?;
+        if task.status != TASK_STATUS_AWAITING_CONFIRMATION {
+            return Err(TaskError::NotFound(task_id.to_string()));
+        }
+        let finished_at = task.finished_at.map(|dt| dt.to_rfc3339());
+        task_db
+            .update_task_status(
+                task_id,
+                "cancelled",
+                finished_at.as_deref(),
+                None,
+                None,
+                None,
+                task.error_message.as_deref(),
+                task.error_category.as_deref(),
+                None,
+            )
+            .await?;
+        tracing::info!(
+            task_id = %task_id,
+            item_id = %task.sync_item_id,
+            "task_manager: cancelled awaiting confirmation task"
+        );
+        Ok(())
+    }
+
     #[tracing::instrument(skip(self, worker_kind), fields(item_id = %item_id))]
     async fn submit_task(
         &self,
@@ -601,20 +794,27 @@ impl TaskManager for InMemoryTaskManager {
     async fn cancel(&self, task_id: &str) -> Result<(), TaskError> {
         let cancel_token = {
             let running = self.running.lock().await;
-            let task = running
-                .get(task_id)
-                .ok_or_else(|| TaskError::NotFound(task_id.to_string()))?;
-            task.cancel_token.clone()
+            running.get(task_id).map(|t| t.cancel_token.clone())
         };
-        let task_db: &dyn SyncTaskRepository = &*self.task_repo;
-        if let Err(e) = task_db.set_cancel_requested(task_id).await {
-            tracing::warn!(
-                error = %e,
-                task_id = %task_id,
-                "task_manager: failed to set cancel requested in db"
-            );
+        match cancel_token {
+            Some(cancel_token) => {
+                let task_db: &dyn SyncTaskRepository = &*self.task_repo;
+                if let Err(e) = task_db.set_cancel_requested(task_id).await {
+                    tracing::warn!(
+                        error = %e,
+                        task_id = %task_id,
+                        "task_manager: failed to set cancel requested in db"
+                    );
+                }
+                cancel_token.cancel();
+            }
+            None => {
+                // Not running. A persisted awaiting_confirmation task (a
+                // checksum conflict decision point, ER-06) is still
+                // cancellable: the user explicitly dismissed the conflict.
+                self.cancel_awaiting_task(task_id).await?;
+            }
         }
-        cancel_token.cancel();
         Ok(())
     }
 
@@ -2251,24 +2451,19 @@ impl InMemoryTaskManagerRef {
         match &result {
             Ok(sync_result) => {
                 tracing::info!(task_id = %task_id, item_id = %item_id, duration_secs = duration, "task_manager: release completed");
-                let task_db: &dyn SyncTaskRepository = &*self.task_repo;
-                let item_db: &dyn SyncItemRepository = &*self.item_repo;
-                if let Err(e) = task_db
-                    .update_task_status(
-                        &task_id,
-                        "success",
-                        Some(&finished_at.to_rfc3339()),
-                        Some(sync_result.files_added as i64),
-                        Some(sync_result.files_modified as i64),
-                        Some(sync_result.files_deleted as i64),
-                        None,
-                        None,
-                        None,
-                    )
-                    .await
+                if let Err(e) = record_release_outcome(
+                    &*self.task_repo,
+                    &task_id,
+                    &item_id,
+                    sync_result,
+                    checksum_action.as_ref(),
+                    finished_at,
+                )
+                .await
                 {
                     tracing::warn!(error = %e, task_id = %task_id, "task_manager: failed to update task status after release sync");
                 }
+                let item_db: &dyn SyncItemRepository = &*self.item_repo;
                 if let Err(e) = item_db.update_current_state(&item_id, "idle").await {
                     tracing::warn!(error = %e, item_id = %item_id, "task_manager: failed to set item state to idle after release sync");
                 }
@@ -2276,6 +2471,10 @@ impl InMemoryTaskManagerRef {
                     task_id: task_id.clone(),
                     dock_id: dock_id.clone(),
                     item_id: item_id.clone(),
+                    // The SSE/notification layer keeps the legacy completion
+                    // status (success + checksum_mismatches payload drives the
+                    // conflict dialog); the persisted task status is the
+                    // honest source of truth (possibly awaiting_confirmation).
                     status: "success".to_string(),
                     duration_secs: duration,
                     files_added: Some(sync_result.files_added as u64),

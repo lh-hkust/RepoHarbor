@@ -6,7 +6,9 @@ use axum::{
     Json,
 };
 use repoharbor_core::models::SyncTask;
-use repoharbor_core::task_manager::{RunningTaskInfo, TaskError, TaskEvent};
+use repoharbor_core::task_manager::{
+    RunningTaskInfo, TaskError, TaskEvent, TASK_STATUS_AWAITING_CONFIRMATION,
+};
 use serde::Serialize;
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -21,6 +23,15 @@ pub async fn cancel_task(
     State(state): State<Arc<AppState>>,
     Path(task_id): Path<String>,
 ) -> Result<Json<CancelResponse>, ApiError> {
+    // A persisted awaiting_confirmation task is cancelled synchronously (the
+    // user dismissed a checksum conflict decision point, T9/ER-06) while a
+    // running task gets a cooperative cancel request. Pre-read only picks the
+    // honest response body; TaskManager::cancel owns the behavior.
+    let is_awaiting = state
+        .sync_task_repo
+        .get_by_id(&task_id)
+        .await?
+        .is_some_and(|t| t.status == TASK_STATUS_AWAITING_CONFIRMATION);
     state
         .task_manager
         .cancel(&task_id)
@@ -34,7 +45,11 @@ pub async fn cancel_task(
             TaskError::Conflict(m) => ApiError::Conflict(m),
         })?;
     Ok(Json(CancelResponse {
-        status: "cancel_requested".to_string(),
+        status: if is_awaiting {
+            "cancelled".to_string()
+        } else {
+            "cancel_requested".to_string()
+        },
     }))
 }
 
@@ -119,6 +134,10 @@ pub struct TaskStatusResponse {
     pub phase: Option<String>,
     pub current: Option<u64>,
     pub total: Option<u64>,
+    /// Terminal failure/conflict detail from the persisted task row, so the
+    /// REST polling fallback can show why a task ended (ER-05/T9).
+    pub error_message: Option<String>,
+    pub error_category: Option<String>,
 }
 
 impl TaskStatusResponse {
@@ -128,6 +147,8 @@ impl TaskStatusResponse {
             phase: info.phase.clone(),
             current: Some(info.current),
             total: Some(info.total),
+            error_message: None,
+            error_category: None,
         }
     }
 
@@ -137,6 +158,8 @@ impl TaskStatusResponse {
             phase: task.progress_phase.clone(),
             current: Some(task.progress_current as u64),
             total: Some(task.progress_total as u64),
+            error_message: task.error_message.clone(),
+            error_category: task.error_category.clone(),
         }
     }
 }

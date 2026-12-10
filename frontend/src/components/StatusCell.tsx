@@ -4,6 +4,8 @@ import CheckCircleOutlinedIcon from '@mui/icons-material/CheckCircleOutlined';
 import CancelIcon from '@mui/icons-material/Cancel';
 import ScheduleIcon from '@mui/icons-material/Schedule';
 import RemoveCircleIcon from '@mui/icons-material/RemoveCircle';
+import PendingActionsOutlinedIcon from '@mui/icons-material/PendingActionsOutlined';
+import RuleOutlinedIcon from '@mui/icons-material/RuleOutlined';
 import { useConfig } from '../context/ConfigContext';
 import { statusSemanticColor } from '../theme/statusColor';
 
@@ -20,6 +22,10 @@ export function StatusCell({ status }: StatusCellProps) {
     pending: { icon: <ScheduleIcon fontSize="small" />, label: t('statusPending') },
     cancelled: { icon: <RemoveCircleIcon fontSize="small" />, label: t('statusCancelled') },
     interrupted: { icon: <RemoveCircleIcon fontSize="small" />, label: t('statusInterrupted') },
+    // T9: a checksum conflict decision point parked on the task (warning
+    // orange), and a conflict resolved by keeping local files (partial).
+    awaiting_confirmation: { icon: <PendingActionsOutlinedIcon fontSize="small" />, label: t('statusAwaitingConfirmation') },
+    partial: { icon: <RuleOutlinedIcon fontSize="small" />, label: t('statusPartial') },
     unknown: { icon: <RemoveCircleIcon fontSize="small" />, label: t('statusCancelled') },
   };
   const cfg = config[status] || config.cancelled;

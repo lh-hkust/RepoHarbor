@@ -25,6 +25,15 @@ describe('statusSemanticColor (VI-12 canonical mapping)', () => {
     expect(statusSemanticColor('queued')).toBe('warning');
   });
 
+  // T9: open conflict decision points and intentionally-diverged outcomes
+  // are "needs attention" states (warning orange), not success/neutral.
+  it('maps awaiting_confirmation/partial to warning (T9 conflict states)', () => {
+    expect(statusSemanticColor('awaiting_confirmation')).toBe('warning');
+    expect(statusSemanticColor('partial')).toBe('warning');
+    expect(statusColorPath('awaiting_confirmation')).toBe('warning.main');
+    expect(statusColorPath('partial')).toBe('warning.main');
+  });
+
   it('maps paused/cancelled/idle/unknown to default', () => {
     expect(statusSemanticColor('paused')).toBe('default');
     expect(statusSemanticColor('cancelled')).toBe('default');

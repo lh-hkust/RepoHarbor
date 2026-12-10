@@ -17,7 +17,7 @@ import { SortableHeader } from './SortableHeader';
 import { ConfigSnapshotCell } from './ConfigSnapshotCell';
 import { logger } from '../utils/logger';
 
-const ERROR_CATEGORIES = ['', 'network', 'auth', 'not_found', 'git_error', 'api_rate_limit', 'disk_space', 'unknown'] as const;
+const ERROR_CATEGORIES = ['', 'network', 'auth', 'not_found', 'git_error', 'api_rate_limit', 'disk_space', 'checksum_mismatch', 'unknown'] as const;
 
 function escapeCsvValue(value: string): string {
   if (value.includes(',') || value.includes('"') || value.includes('\n')) {
@@ -216,6 +216,8 @@ export function TaskHistoryView() {
             <MenuItem value="failed">{t('statusFailed')}</MenuItem>
             <MenuItem value="running">{t('statusRunning')}</MenuItem>
             <MenuItem value="pending">{t('statusPending')}</MenuItem>
+            <MenuItem value="awaiting_confirmation">{t('statusAwaitingConfirmation')}</MenuItem>
+            <MenuItem value="partial">{t('statusPartial')}</MenuItem>
             <MenuItem value="cancelled">{t('statusCancelled')}</MenuItem>
             <MenuItem value="interrupted">{t('statusInterrupted')}</MenuItem>
           </Select>

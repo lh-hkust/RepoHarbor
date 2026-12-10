@@ -9,6 +9,10 @@
  *   - running / syncing           -> info     (blue, incl. composite
  *                                    in-progress states such as retrying)
  *   - pending / queued            -> warning  (orange)
+ *   - awaiting_confirmation /
+ *     partial                     -> warning  (orange; open decision points
+ *                                    and intentionally-diverged outcomes are
+ *                                    "needs attention" states, T9)
  *   - paused / cancelled / idle / unknown -> default (neutral gray)
  *
  * Consumers: StatusDot (wrapper), StatusCell, StatusPopover,
@@ -29,6 +33,8 @@ const STATUS_SEMANTIC_COLOR: Record<string, StatusSemanticColor> = {
   syncing: 'info',
   pending: 'warning',
   queued: 'warning',
+  awaiting_confirmation: 'warning',
+  partial: 'warning',
   paused: 'default',
   cancelled: 'default',
   idle: 'default',

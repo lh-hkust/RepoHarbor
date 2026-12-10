@@ -159,6 +159,9 @@ pub trait SyncTaskRepository: Send + Sync {
     async fn set_cancel_requested(&self, id: &str) -> Result<(), DbError>;
     async fn find_orphaned(&self) -> Result<Vec<SyncTask>, DbError>;
     async fn mark_interrupted(&self, ids: &[String]) -> Result<(), DbError>;
+    /// Outstanding `awaiting_confirmation` tasks of an item — checksum
+    /// conflict decision points waiting for the user (T9, ER-06).
+    async fn find_awaiting_by_item(&self, item_id: &str) -> Result<Vec<SyncTask>, DbError>;
     async fn delete_by_item(&self, item_id: &str) -> Result<u64, DbError>;
     async fn delete_by_dock(&self, dock_id: &str) -> Result<u64, DbError>;
     async fn count_by_item(&self, item_id: &str) -> Result<i64, DbError>;

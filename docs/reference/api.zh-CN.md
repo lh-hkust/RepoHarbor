@@ -76,6 +76,8 @@
 | `POST` | `/api/logs/cleanup` | 按保留策略删除旧任务 |
 | `GET` | `/api/logs/stats` | 获取任务日志统计（总数、按状态、按失败类别） |
 
+任务状态取值：`pending`、`running`、`success`、`failed`、`cancelled`、`interrupted`，另有 `awaiting_confirmation`（Release 同步以未决校验和冲突结束、尚无用户决策——冲突原因记录在任务的 `error_message`/`error_category: "checksum_mismatch"`）与 `partial`（冲突以保留不匹配文件的本地版本方式解决）。注意：以未决冲突结束的 Release 同步其 SSE `task_completed` 事件仍携带状态 `success` 和 `checksum_mismatches` 负载（用于驱动冲突对话框）；以 `GET /api/sync-tasks` 与 `GET /api/tasks/:id/status` 返回的持久化任务状态为准。
+
 ## 调度器
 
 | 方法 | 路径 | 说明 |
@@ -92,7 +94,8 @@
 | `POST` | `/api/sync/preview` | 启动预览任务（请求体：`{ "item_ids": ["..."] }`）。返回 202 及 `[{ task_id, sync_item_id }]`。 |
 | `POST` | `/api/sync/execute` | 从预览结果启动执行任务（请求体：`{ "preview_id": "..." }`，可选查询：`?checksum_action=overwrite\|keep_existing\|skip_mismatched`）。返回 202 及 `{ task_id, status }`。 |
 | `POST` | `/api/releases/sync` | 启动 Release 同步任务（请求体：`{ "item_id": "...", "checksum_action": "overwrite\|keep_existing\|skip_mismatched" }`）。返回 202 及 `{ task_id, status }`。 |
-| `POST` | `/api/tasks/:id/cancel` | 取消正在运行的任务。返回 200 及 `{ status: "cancel_requested" }`。如果任务不存在或已完成则返回 404。 |
+| `POST` | `/api/tasks/:id/cancel` | 取消正在运行的任务（返回 200 及 `{ status: "cancel_requested" }`），或终结性取消处于 `awaiting_confirmation` 的持久化任务——即用户显式放弃的校验和冲突决策点（返回 200 及 `{ status: "cancelled" }`）。任务不存在或已处于其他终态时返回 404。 |
+| `GET` | `/api/tasks/:id/status` | 获取单个任务状态：运行中报告阶段/进度；终态报告持久化状态及 `error_message`/`error_category`，便于轮询方解释任务结束原因。 |
 | `GET` | `/api/tasks/:id/events` | SSE 事件流（`text/event-stream`）。推送 `phase_change` 和 `task_completed` 事件，30 秒心跳。如果任务不存在返回 404。 |
 | `GET` | `/api/events/stream` | 全局 SSE 事件流（`text/event-stream`）。推送所有任务的事件。 |
 

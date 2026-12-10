@@ -539,11 +539,10 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
             </Box>
             <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
               <Button onClick={() => {
-                // ER-06: explicit cancel — nothing was downloaded; say so
-                // instead of silently dropping the decision point.
-                ops.clearChecksumMismatches();
-                ops.clearPendingMismatchItemId();
-                onToast({ message: t('checksumConflictCancelledToast'), type: 'warning' });
+                // ER-06: explicit cancel — the backend marks the persisted
+                // awaiting_confirmation task as cancelled (T9); the toast
+                // states plainly that no conflict action was chosen.
+                void ops.cancelChecksumConflict();
               }}>{t('cancel')}</Button>
             </Box>
           </DialogContent>

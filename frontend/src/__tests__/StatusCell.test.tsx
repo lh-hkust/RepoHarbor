@@ -41,6 +41,8 @@ vi.mock('../context/ConfigContext', () => ({
         statusFailed: 'Failed',
         statusRunning: 'Running',
         statusInterrupted: 'Interrupted',
+        statusAwaitingConfirmation: 'Awaiting Confirmation',
+        statusPartial: 'Partial',
       };
       return map[key] || key;
     },
@@ -65,6 +67,18 @@ describe('StatusCell', () => {
     expect(screen.getByText('Cancelled')).toBeInTheDocument();
   });
 
+  // T9: checksum conflict decision states get their own labels instead of
+  // masquerading as success/cancelled.
+  it('renders awaiting_confirmation label (T9 conflict state)', () => {
+    renderWithTheme(<StatusCell status="awaiting_confirmation" />);
+    expect(screen.getByText('Awaiting Confirmation')).toBeInTheDocument();
+  });
+
+  it('renders partial label (T9 resolved-with-kept-files state)', () => {
+    renderWithTheme(<StatusCell status="partial" />);
+    expect(screen.getByText('Partial')).toBeInTheDocument();
+  });
+
   // VI-12: the chip color must follow the canonical status -> semantic
   // color mapping (running=info, pending=warning, failed/interrupted=error,
   // cancelled=neutral) instead of per-component palettes.
@@ -75,6 +89,8 @@ describe('StatusCell', () => {
     ['running', 'MuiChip-colorInfo'],
     ['pending', 'MuiChip-colorWarning'],
     ['cancelled', 'MuiChip-colorDefault'],
+    ['awaiting_confirmation', 'MuiChip-colorWarning'],
+    ['partial', 'MuiChip-colorWarning'],
   ])('maps status %s to chip color class %s (VI-12)', (status, colorClass) => {
     const { container } = renderWithTheme(<StatusCell status={status} />);
     const chip = container.querySelector('.MuiChip-root');

@@ -64,7 +64,10 @@ export function useTaskSubscription({
 
     let pollCount = 0;
     const MAX_POLLS = 100;
-    const TERMINAL_STATES = ['success', 'failed', 'cancelled', 'interrupted'];
+    // T9: awaiting_confirmation (parked checksum conflict) and partial
+    // (conflict resolved by keeping local files) are terminal for tracking —
+    // the task is not running anymore, only its decision state persists.
+    const TERMINAL_STATES = ['success', 'failed', 'cancelled', 'interrupted', 'awaiting_confirmation', 'partial'];
 
     const interval = setInterval(async () => {
       pollCount++;
@@ -92,9 +95,15 @@ export function useTaskSubscription({
           if (status.state === 'success') {
             onTerminal?.(true);
             onToast({ message: t('syncCompleted'), type: 'success' });
-          } else {
+          } else if (status.state === 'awaiting_confirmation') {
             onTerminal?.(false, status.state);
-            onToast({ message: `${t('syncFailed')}: ${status.state}`, type: 'error' });
+            onToast({ message: status.error_message || t('statusAwaitingToast'), type: 'warning' });
+          } else if (status.state === 'partial') {
+            onTerminal?.(true);
+            onToast({ message: status.error_message || t('statusPartialToast'), type: 'info' });
+          } else {
+            onTerminal?.(false, status.error_message || status.state);
+            onToast({ message: `${t('syncFailed')}: ${status.error_message || status.state}`, type: 'error' });
           }
         }
       } catch (e: unknown) {

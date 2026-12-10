@@ -527,6 +527,19 @@ impl SyncTaskRepository for SyncTaskRepo {
         Ok(())
     }
 
+    async fn find_awaiting_by_item(&self, item_id: &str) -> Result<Vec<SyncTask>, DbError> {
+        let rows = sync_task::Entity::find()
+            .filter(sync_task::Column::SyncItemId.eq(item_id))
+            .filter(
+                sync_task::Column::Status
+                    .eq(crate::task_manager::TASK_STATUS_AWAITING_CONFIRMATION),
+            )
+            .order_by_desc(sync_task::Column::CreatedAt)
+            .all(&self.db)
+            .await?;
+        Ok(rows.into_iter().map(entity_to_sync_task).collect())
+    }
+
     async fn delete_by_item(&self, item_id: &str) -> Result<u64, DbError> {
         let result = sync_task::Entity::delete_many()
             .filter(sync_task::Column::SyncItemId.eq(item_id))
