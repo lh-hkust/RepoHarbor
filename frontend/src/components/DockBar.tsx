@@ -13,6 +13,23 @@ interface DockBarProps {
   t: (key: TranslationKey) => string;
 }
 
+/** The App-level active drag data relevant to dock-bar visibility. */
+export interface DockBarDragState {
+  type: 'repo' | 'dock';
+}
+
+/**
+ * The dock bar is visible while a repository drag is in progress (the drag
+ * usability baseline, independent of the preference) or whenever the
+ * persistent dock-bar preference is enabled.
+ */
+export function isDockBarVisible(input: {
+  useDockBar: boolean;
+  activeDragItem: DockBarDragState | null;
+}): boolean {
+  return input.activeDragItem?.type === 'repo' || input.useDockBar;
+}
+
 function DockBarItem({ dock, docks, t, navigate, isDragActive }: {
   dock: DockListItem;
   docks: DockListItem[];
@@ -79,6 +96,10 @@ export function DockBar({ docks, t }: DockBarProps) {
   const navigate = useNavigate();
   const isDesktop = useMediaQuery(theme.breakpoints.up('md'));
   const { active } = useDndContext();
+  // The drag hint is a drag-affordance cue: it only makes sense while a
+  // repository drag is actually in progress. When the bar is persistent
+  // (preference on, no drag), the icons stand on their own.
+  const isRepoDragActive = active?.data.current?.type === 'repo';
   const { setNodeRef: setDropZoneRef } = useDroppable({
     id: 'dock-bar-drop-zone',
     data: { type: 'dock' as const },
@@ -115,25 +136,27 @@ export function DockBar({ docks, t }: DockBarProps) {
         },
       }}
     >
-      <Typography
-        variant="caption"
-        sx={{
-          position: 'absolute',
-          top: -22,
-          left: '50%',
-          transform: 'translateX(-50%)',
-          bgcolor: alpha(theme.palette.primary.main, 0.12),
-          color: 'primary.main',
-          px: 1.5,
-          py: 0.25,
-          borderRadius: 3,
-          whiteSpace: 'nowrap',
-          fontWeight: 500,
-          pointerEvents: 'none',
-        }}
-      >
-        {t('dockBarDragHint')}
-      </Typography>
+      {isRepoDragActive && (
+        <Typography
+          variant="caption"
+          sx={{
+            position: 'absolute',
+            top: -22,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            bgcolor: alpha(theme.palette.primary.main, 0.12),
+            color: 'primary.main',
+            px: 1.5,
+            py: 0.25,
+            borderRadius: 3,
+            whiteSpace: 'nowrap',
+            fontWeight: 500,
+            pointerEvents: 'none',
+          }}
+        >
+          {t('dockBarDragHint')}
+        </Typography>
+      )}
       {docks.map(d => (
         <DockBarItem
           key={d.id}

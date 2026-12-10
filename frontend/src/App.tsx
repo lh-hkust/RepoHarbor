@@ -11,7 +11,7 @@ import { toastError } from './utils/errorMapping';
 import { NotificationProvider } from './context/NotificationContext';
 import { ProgressProvider, useProgress } from './context/ProgressContext';
 import { Sidebar } from './components/Sidebar';
-import { DockBar } from './components/DockBar';
+import { DockBar, isDockBarVisible } from './components/DockBar';
 import { RepositoryView } from './components/RepositoryView';
 import { SyncItemManagementView } from './components/SyncItemManagementView';
 import { DockCenterView } from './components/DockCenterView';
@@ -332,7 +332,7 @@ function AppInner() {
             </Routes>
           </Box>
           <AnimatePresence>
-            {useDockBar && activeDragItem?.type === 'repo' && (
+            {isDockBarVisible({ useDockBar, activeDragItem }) && (
               <DockBar docks={docks} t={t} />
             )}
           </AnimatePresence>
