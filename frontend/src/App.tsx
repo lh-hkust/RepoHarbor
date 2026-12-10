@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
-import { DndContext, DragOverlay, PointerSensor, useSensor, useSensors, pointerWithin } from '@dnd-kit/core';
+import { DndContext, DragOverlay, pointerWithin } from '@dnd-kit/core';
 import type { DragStartEvent, DragEndEvent } from '@dnd-kit/core';
 import { snapCenterToCursor } from '@dnd-kit/modifiers';
 import { AnimatePresence } from 'framer-motion';
@@ -8,6 +8,7 @@ import { Box, Dialog, DialogTitle, DialogContent, DialogActions, TableContainer,
 import { Close } from '@mui/icons-material';
 import { useConfig } from './context/ConfigContext';
 import { toastError } from './utils/errorMapping';
+import { useDragSensors } from './hooks/useDragSensors';
 import { NotificationProvider } from './context/NotificationContext';
 import { ProgressProvider, useProgress } from './context/ProgressContext';
 import { Sidebar } from './components/Sidebar';
@@ -112,9 +113,9 @@ function AppInner() {
   const toastId = useRef(0);
   const isLargeScreen = useMediaQuery(theme.breakpoints.up('lg'));
 
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
-  );
+  // Pointer drags activate after 8px; touch drags after a 250ms long-press
+  // (5px tolerance) so taps and scrolling keep working.
+  const sensors = useDragSensors();
 
   useKeyboardShortcuts(navigate);
 

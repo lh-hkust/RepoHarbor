@@ -1,0 +1,135 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { ThemeProvider } from '@mui/material/styles';
+import { createAppTheme } from '../theme/index';
+import { Sidebar } from '../components/Sidebar';
+import { translations } from '../i18n';
+import type { DockListItem } from '../domain';
+
+const testTheme = createAppTheme('light', 'base');
+
+const DOCKS: DockListItem[] = [
+  {
+    id: 'dock-1',
+    name: 'Alpha',
+    root_path: '/data/alpha',
+    naming_strategy: 'mirror',
+    default_proxy: null,
+    default_sync_frequency: null,
+    scheduler_enabled: true,
+    created_at: '2026-01-01T00:00:00Z',
+    total_size: 1024,
+  },
+  {
+    id: 'dock-2',
+    name: 'Beta',
+    root_path: '/data/beta',
+    naming_strategy: 'mirror',
+    default_proxy: null,
+    default_sync_frequency: null,
+    scheduler_enabled: false,
+    created_at: '2026-01-02T00:00:00Z',
+    total_size: 2048,
+  },
+];
+
+vi.mock('../api', () => ({
+  api: {
+    listTasksFiltered: vi.fn().mockResolvedValue({ tasks: [], total: 0 }),
+    toggleScheduler: vi.fn().mockResolvedValue({ enabled: true }),
+  },
+}));
+
+vi.mock('../context/ConfigContext', () => ({
+  useConfig: () => ({
+    t: (key: string) => key,
+    lang: 'en',
+    setLang: vi.fn(),
+    docks: DOCKS,
+    repositories: [],
+    refresh: vi.fn(),
+    schedulerStatus: { enabled: true },
+    refreshScheduler: vi.fn(),
+  }),
+}));
+
+vi.mock('../context/ColorModeContext', () => ({
+  useColorMode: () => ({ toggleColorMode: vi.fn(), colorMode: 'light' }),
+}));
+
+vi.mock('../context/NotificationContext', () => ({
+  useNotifications: () => ({ unreadCount: 0 }),
+}));
+
+function mockMatchMedia() {
+  // Desktop-ish: neither down('md') nor down('lg') match.
+  const matchMediaMock = vi.fn().mockImplementation((query: string) => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  }));
+  vi.stubGlobal('matchMedia', matchMediaMock);
+}
+
+function renderSidebar() {
+  return render(
+    <ThemeProvider theme={testTheme}>
+      <MemoryRouter initialEntries={['/dashboard']}>
+        <Sidebar />
+      </MemoryRouter>
+    </ThemeProvider>,
+  );
+}
+
+beforeEach(() => {
+  mockMatchMedia();
+});
+
+describe('Sidebar is pure navigation (T15.3)', () => {
+  it('does not render the dock list even when docks exist', () => {
+    renderSidebar();
+    expect(screen.queryByText('Alpha')).not.toBeInTheDocument();
+    expect(screen.queryByText('Beta')).not.toBeInTheDocument();
+  });
+
+  it('does not render the removed dock-list section header', () => {
+    renderSidebar();
+    expect(screen.queryByText('docksSection')).not.toBeInTheDocument();
+  });
+
+  it('keeps the pure Docks navigation entry', () => {
+    renderSidebar();
+    expect(screen.getByText('navDocks')).toBeInTheDocument();
+  });
+
+  it('keeps the other sidebar chrome (app name, scheduler status)', () => {
+    renderSidebar();
+    expect(screen.getByText('appName')).toBeInTheDocument();
+    expect(screen.getByText('schedulerStatus')).toBeInTheDocument();
+  });
+});
+
+describe('dock bar setting copy (T15.6)', () => {
+  it('rewords the useDockBar label for the new always-on-bottom behavior', () => {
+    expect(translations.en.useDockBar).toBe('Show bottom dock bar');
+    expect(translations.zh.useDockBar).toBe('显示底部渡口栏');
+  });
+
+  it('describes the new behavior in the hint (always visible + drag overlay)', () => {
+    expect(translations.en.dockBarSettingHint).toMatch(/bottom/i);
+    expect(translations.en.dockBarSettingHint).toMatch(/drag/i);
+    expect(translations.zh.dockBarSettingHint).toContain('常驻');
+    expect(translations.zh.dockBarSettingHint).toContain('拖拽');
+  });
+
+  it('removes the stale useSidebar key from both languages', () => {
+    expect(translations.en).not.toHaveProperty('useSidebar');
+    expect(translations.zh).not.toHaveProperty('useSidebar');
+  });
+});

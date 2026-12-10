@@ -1408,9 +1408,6 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   onChange={(_, checked) => setUseDockBar(checked)}
                   size="small"
                 />
-                <Typography variant="caption" color="text.secondary">
-                  {useDockBar ? t('useDockBar') : t('useSidebar')}
-                </Typography>
               </Box>
             </FormField>
           </Box>

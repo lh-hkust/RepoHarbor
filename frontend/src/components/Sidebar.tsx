@@ -1,4 +1,4 @@
-import { NavLink, useNavigate } from 'react-router-dom';
+import { NavLink } from 'react-router-dom';
 import { useConfig } from '../context/ConfigContext';
 import { useColorMode } from '../context/ColorModeContext';
 import { api } from '../api';
@@ -6,7 +6,7 @@ import {
   Drawer, List, ListItem, ListItemButton, ListItemIcon, ListItemText,
   IconButton, Tooltip, Box, Typography, Badge, Switch,
   Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions, Button,
-  Menu, MenuItem, Divider, Snackbar, Alert, useMediaQuery, useTheme, ListSubheader,
+  Divider, Snackbar, Alert, useMediaQuery, useTheme, ListSubheader,
 } from '@mui/material';
 import DashboardOutlined from '@mui/icons-material/DashboardOutlined';
 import StorageOutlined from '@mui/icons-material/StorageOutlined';
@@ -22,21 +22,17 @@ import ChevronLeft from '@mui/icons-material/ChevronLeft';
 import ChevronRight from '@mui/icons-material/ChevronRight';
 import LightModeOutlined from '@mui/icons-material/LightModeOutlined';
 import DarkModeOutlined from '@mui/icons-material/DarkModeOutlined';
-import EditOutlined from '@mui/icons-material/EditOutlined';
-import DeleteOutlined from '@mui/icons-material/DeleteOutlined';
-import { useState, useEffect, useRef, Fragment } from 'react';
+import { useState, useEffect, Fragment } from 'react';
 import { useNotifications } from '../context/NotificationContext';
 import { NotificationDrawer } from './NotificationDrawer';
-import { DockList } from './DockList';
 import { logger } from '../utils/logger';
 
 const DRAWER_WIDTH = 240;
 const COLLAPSED_WIDTH = 64;
 
-export function Sidebar({ hideDockList = false }: { hideDockList?: boolean } = {}) {
+export function Sidebar() {
   const theme = useTheme();
-  const navigate = useNavigate();
-  const { t, lang, setLang, docks, repositories, refresh, schedulerStatus, refreshScheduler } = useConfig();
+  const { t, lang, setLang, repositories, schedulerStatus, refreshScheduler } = useConfig();
   const { toggleColorMode, colorMode } = useColorMode();
   const { unreadCount } = useNotifications();
   const [notifOpen, setNotifOpen] = useState(false);
@@ -60,15 +56,9 @@ export function Sidebar({ hideDockList = false }: { hideDockList?: boolean } = {
   const [confirmDisableOpen, setConfirmDisableOpen] = useState(false);
   const [runningTaskCount, setRunningTaskCount] = useState(0);
   const [runningTaskBadge, setRunningTaskBadge] = useState(0);
-  const [contextMenu, setContextMenu] = useState<{ dockId: string; x: number; y: number } | null>(null);
-  const [deleteDockId, setDeleteDockId] = useState<string | null>(null);
-  const [undoToast, setUndoToast] = useState<{ open: boolean; message: string; undoData: { id: string; prevDockId: string }[] | null }>({
-    open: false, message: '', undoData: null,
-  });
   const [schedulerErrorToast, setSchedulerErrorToast] = useState<{ open: boolean; attemptedChecked: boolean }>({
     open: false, attemptedChecked: false,
   });
-  const undoDataRef = useRef<{ id: string; prevDockId: string }[] | null>(null);
 
   useEffect(() => {
     if (schedulerStatus) setSchedulerEnabled(schedulerStatus.enabled);
@@ -160,47 +150,6 @@ export function Sidebar({ hideDockList = false }: { hideDockList?: boolean } = {
     const { attemptedChecked } = schedulerErrorToast;
     setSchedulerErrorToast({ open: false, attemptedChecked: false });
     await handleToggleScheduler({} as React.ChangeEvent<HTMLInputElement>, attemptedChecked);
-  };
-
-  const handleUndoMove = async () => {
-    const data = undoDataRef.current;
-    if (!data) return;
-    setUndoToast(prev => ({ ...prev, open: false }));
-    try {
-      for (const item of data) {
-        await api.moveSyncItem(item.id, item.prevDockId, false);
-      }
-      await refresh();
-      window.dispatchEvent(new CustomEvent('repoharbor-toast', {
-        detail: { message: t('undo'), type: 'success' },
-      }));
-    } catch (err) {
-      logger.error('sidebar: failed to undo move:', err);
-    }
-    undoDataRef.current = null;
-  };
-
-  const handleContextMenu = (e: React.MouseEvent, dockId: string) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setContextMenu({ dockId, x: e.clientX, y: e.clientY });
-  };
-
-  const handleDeleteDock = async () => {
-    if (!deleteDockId) return;
-    try {
-      await api.deleteDock(deleteDockId);
-      await refresh();
-      window.dispatchEvent(new CustomEvent('repoharbor-toast', {
-        detail: { message: t('dockDeleted'), type: 'success' },
-      }));
-    } catch (err) {
-      logger.error('sidebar: failed to delete dock:', err);
-      window.dispatchEvent(new CustomEvent('repoharbor-toast', {
-        detail: { message: t('deleteFailed'), type: 'error' },
-      }));
-    }
-    setDeleteDockId(null);
   };
 
   const handleNavClick = () => { if (isSmallScreen) setMobileOpen(false); };
@@ -305,19 +254,6 @@ export function Sidebar({ hideDockList = false }: { hideDockList?: boolean } = {
             {group.items.map(renderNavItem)}
           </Fragment>
         ))}
-
-        {!hideDockList && (
-          <DockList
-            docks={docks}
-            isCollapsed={isCollapsed}
-            onNavigate={handleNavClick}
-            onContextMenu={handleContextMenu}
-            onKebabClick={handleContextMenu}
-            t={t}
-            navigate={navigate}
-            onRefresh={refresh}
-          />
-        )}
       </List>
 
       <Box sx={{ px: 1, py: 1, mt: 'auto', borderTop: 1, borderColor: 'custom.borderSubtle' }}>
@@ -398,60 +334,6 @@ export function Sidebar({ hideDockList = false }: { hideDockList?: boolean } = {
           <Button onClick={handleConfirmDisable} color="error" variant="contained">{t('confirm')}</Button>
         </DialogActions>
       </Dialog>
-
-      {/* §6 A33: Context menu */}
-      <Menu
-        open={!!contextMenu}
-        onClose={() => setContextMenu(null)}
-        anchorReference="anchorPosition"
-        anchorPosition={contextMenu ? { top: contextMenu.y, left: contextMenu.x } : undefined}
-      >
-        <MenuItem onClick={() => { if (contextMenu) navigate(`/docks/${contextMenu.dockId}`); setContextMenu(null); }}>
-          <ListItemIcon><EditOutlined fontSize="small" /></ListItemIcon>
-          <ListItemText>{t('editDock')}</ListItemText>
-        </MenuItem>
-        <MenuItem onClick={() => { if (contextMenu) setDeleteDockId(contextMenu.dockId); setContextMenu(null); }}>
-          <ListItemIcon><DeleteOutlined fontSize="small" /></ListItemIcon>
-          <ListItemText>{t('deleteDock')}</ListItemText>
-        </MenuItem>
-        <Divider />
-        <MenuItem onClick={() => { if (contextMenu) { handleToggleScheduler({} as React.ChangeEvent<HTMLInputElement>, !schedulerEnabled); } setContextMenu(null); }}>
-          <ListItemIcon><SyncOutlined fontSize="small" /></ListItemIcon>
-          <ListItemText>{t('toggleSchedulerMenu')}</ListItemText>
-        </MenuItem>
-      </Menu>
-
-      {/* Delete dock confirm */}
-      <Dialog open={!!deleteDockId} onClose={() => setDeleteDockId(null)} maxWidth="xs" fullWidth>
-        <DialogTitle>{t('deleteDock')}</DialogTitle>
-        <DialogContent>
-          <DialogContentText>{t('dockDeleteConfirmMessage')}</DialogContentText>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setDeleteDockId(null)}>{t('cancel')}</Button>
-          <Button onClick={handleDeleteDock} color="error" variant="contained">{t('delete')}</Button>
-        </DialogActions>
-      </Dialog>
-
-      {/* §3 A11: Undo toast */}
-      <Snackbar
-        open={undoToast.open}
-        autoHideDuration={6000}
-        onClose={() => setUndoToast(prev => ({ ...prev, open: false }))}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-      >
-        <Alert
-          severity="success"
-          onClose={() => setUndoToast(prev => ({ ...prev, open: false }))}
-          action={
-            <Button color="inherit" size="small" onClick={handleUndoMove}>
-              {t('undo')}
-            </Button>
-          }
-        >
-          {undoToast.message}
-        </Alert>
-      </Snackbar>
 
       {/* Scheduler error toast with retry */}
       <Snackbar

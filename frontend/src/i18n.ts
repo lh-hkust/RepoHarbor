@@ -346,11 +346,6 @@ export const translations = {
     fontSizeMedium: 'Medium',
     fontSizeLarge: 'Large',
 
-    // Issue 12: Drag and drop
-    dragRepoToDock: 'Drag repo to dock',
-    dropToDock: 'Drop to {name}',
-    docksSection: 'Docks',
-
     // Scheduler
     schedulerRunning: 'Scheduler Running',
     schedulerPaused: 'Scheduler Paused',
@@ -855,7 +850,6 @@ export const translations = {
     rateLimitRetry: 'Retry',
     rateLimitWaiting: 'Waiting ({seconds}s)',
 
-    dockGroupUngrouped: 'Ungrouped',
     dockGroupName: 'Group Name',
     dockGroupNameHint: 'Optional. Docks with the same group name will be displayed together.',
 
@@ -1328,7 +1322,6 @@ export const translations = {
     pollingRecovered: 'Task monitoring recovered',
 
     // WS-4 §1: Concept clarity
-    dockConceptExplainer: 'A dock is a container for sync repositories',
     noDocksEmptyTitle: 'No docks yet',
     noDocksEmptyDesc: 'Create a dock to start syncing repositories',
 
@@ -1341,10 +1334,8 @@ export const translations = {
     schedulerToggleFailed: 'Failed to toggle scheduler',
 
     // WS-4 §3: Drag and drop
-    undo: 'Undo',
     movedItemsToast: 'Moved {count} item(s) to {dockName}',
     moveFailedToast: 'Failed to move items',
-    dragDockHint: 'Drag docks to reorder',
     skipConflicts: 'Skip conflicts',
     overwriteConflicts: 'Overwrite',
     conflictDetected: 'Path conflict detected',
@@ -1357,14 +1348,6 @@ export const translations = {
     navDocks: 'Docks',
     searchDocks: 'Search docks...',
     toggleSchedulerMenu: 'Toggle Scheduler',
-    renameGroup: 'Rename',
-    groupNameInput: 'Group name',
-    moveUp: 'Move Up',
-    moveDown: 'Move Down',
-    renameGroupTitle: 'Rename Group',
-    renameGroupConfirm: 'Rename',
-    renameGroupCancel: 'Cancel',
-    groupOrderSaved: 'Group order saved',
     pathConflictMoveTitle: 'Path Conflict',
     pathConflictMoveMessage: 'A path conflict was detected when moving this item. Choose whether to also move local files.',
     moveWithFilesOption: 'Move item + local files',
@@ -1372,8 +1355,7 @@ export const translations = {
     conflictMoveCancel: 'Cancel',
 
     // WS-4 §7-§8: DockBar
-    useDockBar: 'Use DockBar',
-    useSidebar: 'Use Sidebar dock list',
+    useDockBar: 'Show bottom dock bar',
     tryDockBar: 'Try DockBar?',
     tryDockBarHint: 'Drag repositories directly onto docks',
     tryDockBarAction: 'Try',
@@ -1393,7 +1375,7 @@ export const translations = {
     conflictTargetDock: 'Target dock',
     conflictFilePath: 'File Path',
     conflictTargetPath: 'Target Dock Path',
-    dockBarSettingHint: 'Enable drag-and-drop to move repositories between docks. The dock bar appears at the bottom when dragging a repository.',
+    dockBarSettingHint: 'Keep the dock bar visible at the bottom of the screen. The dock bar always appears while dragging a repository, even when this setting is off.',
     dockTotalSize: 'Total size',
 
     // Fix-related i18n keys
@@ -2020,11 +2002,6 @@ export const translations = {
     fontSizeMedium: '中',
     fontSizeLarge: '大',
 
-    // Issue 12: Drag and drop
-    dragRepoToDock: '拖拽仓库到渡口',
-    dropToDock: '拖至 {name}',
-    docksSection: '渡口',
-
     // Scheduler
     schedulerRunning: '调度器运行中',
     schedulerPaused: '调度器已暂停',
@@ -2529,7 +2506,6 @@ export const translations = {
     rateLimitRetry: '重试',
     rateLimitWaiting: '等待中 ({seconds}s)',
 
-    dockGroupUngrouped: '未分组',
     dockGroupName: '分组名称',
     dockGroupNameHint: '可选。相同分组名称的渡口将显示在一起。',
 
@@ -3002,7 +2978,6 @@ export const translations = {
     pollingRecovered: '任务监控已恢复',
 
     // WS-4 §1: 概念清晰化
-    dockConceptExplainer: '渡口是同步仓库的容器',
     noDocksEmptyTitle: '暂无渡口',
     noDocksEmptyDesc: '创建渡口以开始同步仓库',
 
@@ -3015,10 +2990,8 @@ export const translations = {
     schedulerToggleFailed: '切换调度器失败',
 
     // WS-4 §3: 拖放交互
-    undo: '撤销',
     movedItemsToast: '已移动 {count} 个项到 {dockName}',
     moveFailedToast: '移动项失败',
-    dragDockHint: '拖拽渡口可重新排序',
     skipConflicts: '跳过冲突项',
     overwriteConflicts: '覆盖',
     conflictDetected: '检测到路径冲突',
@@ -3031,14 +3004,6 @@ export const translations = {
     navDocks: '渡口',
     searchDocks: '搜索渡口...',
     toggleSchedulerMenu: '切换调度器',
-    renameGroup: '重命名',
-    groupNameInput: '分组名称',
-    moveUp: '上移',
-    moveDown: '下移',
-    renameGroupTitle: '重命名分组',
-    renameGroupConfirm: '重命名',
-    renameGroupCancel: '取消',
-    groupOrderSaved: '分组顺序已保存',
     pathConflictMoveTitle: '路径冲突',
     pathConflictMoveMessage: '移动此项时检测到路径冲突。请选择是否同时移动本地文件。',
     moveWithFilesOption: '移动同步项 + 本地文件',
@@ -3046,8 +3011,7 @@ export const translations = {
     conflictMoveCancel: '取消',
 
     // WS-4 §7-§8: 渡口栏
-    useDockBar: '使用渡口栏',
-    useSidebar: '使用侧边栏渡口列表',
+    useDockBar: '显示底部渡口栏',
     tryDockBar: '试试渡口栏？',
     tryDockBarHint: '直接拖拽仓库到渡口',
     tryDockBarAction: '试试',
@@ -3067,7 +3031,7 @@ export const translations = {
     conflictTargetDock: '目标渡口',
     conflictFilePath: '文件路径',
     conflictTargetPath: '目标渡口路径',
-    dockBarSettingHint: '启用拖拽功能以在渡口间移动仓库。拖拽仓库时底部会显示渡口栏。',
+    dockBarSettingHint: '常驻显示屏幕底部的渡口栏。拖拽仓库时渡口栏始终会浮出，即使关闭此设置。',
     dockTotalSize: '总大小',
 
     // Fix 相关 i18n 键
