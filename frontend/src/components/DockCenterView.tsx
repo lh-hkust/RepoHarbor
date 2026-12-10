@@ -9,6 +9,7 @@ import AddOutlined from '@mui/icons-material/AddOutlined';
 import SyncOutlined from '@mui/icons-material/SyncOutlined';
 import EditOutlined from '@mui/icons-material/EditOutlined';
 import FolderOffOutlined from '@mui/icons-material/FolderOffOutlined';
+import HealingOutlined from '@mui/icons-material/HealingOutlined';
 import { useConfig } from '../context/ConfigContext';
 import { useNotifications } from '../context/NotificationContext';
 import { api } from '../api';
@@ -30,6 +31,7 @@ import { BatchDeleteConfirmModal, type BatchDeleteResult } from './BatchDeleteCo
 import { BatchEditPropertiesModal } from './BatchEditPropertiesModal';
 import { BatchProgressDialog } from './BatchProgressDialog';
 import { DockFormModal } from './DockFormModal';
+import { DockRecoverConfirmModal } from './DockRecoverConfirmModal';
 import { ReleaseSyncPreviewModal } from './ReleaseSyncPreviewModal';
 import { SourceSyncConfirmModal } from './SourceSyncConfirmModal';
 import { RepositoryModal } from './RepositoryModal';
@@ -42,7 +44,7 @@ const STATUS_PRIORITY: Record<string, number> = { synced: 0, partial: 1, failed:
 
 export function DockCenterView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void }) {
   const { dockId } = useParams<{ dockId: string }>();
-  const { t, docks, repositories, refreshRepositories, updateSyncItemState } = useConfig();
+  const { t, docks, repositories, refresh, refreshRepositories, updateSyncItemState } = useConfig();
   const { registerActiveTask, unregisterActiveTask, acquirePollSlot, releasePollSlot, onOperationProgress, onOperationCompleted } = useNotifications();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -76,6 +78,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
   const [confirmStopAllOpen, setConfirmStopAllOpen] = useState(false);
   const [confirmBatchDeleteOpen, setConfirmBatchDeleteOpen] = useState(false);
   const [confirmBatchMoveOpen, setConfirmBatchMoveOpen] = useState(false);
+  const [recoverConfirmOpen, setRecoverConfirmOpen] = useState(false);
 
   const [showBatchMoveSyncItems, setShowBatchMoveSyncItems] = useState(false);
   const [batchMoveTargetDockId, setBatchMoveTargetDockId] = useState('');
@@ -104,6 +107,24 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
     await refreshDockSyncItems();
     await refreshRepositories();
   }, [refreshDockSyncItems, refreshRepositories]);
+
+  /**
+   * ER-20 recovery: clear the migration_failed dead state via the backend
+   * endpoint, then refresh so the lock chips and buttons update. The dialog
+   * stays open on failure so the action can be retried or cancelled.
+   */
+  const handleRecoverDock = useCallback(async () => {
+    if (!dockId) return;
+    try {
+      await api.recoverDock(dockId);
+      setRecoverConfirmOpen(false);
+      await refresh();
+      onToast({ message: t('dockRecoverSuccessToast'), type: 'success' });
+    } catch (e) {
+      logger.error('dock-center-view: failed to recover dock:', e);
+      onToast(toastError(t, e, 'dockRecoverFailedToast'));
+    }
+  }, [dockId, refresh, onToast, t]);
 
   const ops = useSyncItemOperations({
     refreshFn,
@@ -582,10 +603,23 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
         />
       </Box>
 
-      <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', px: 2, py: 1 }}>
+      <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center', px: 2, py: 1 }}>
         {dockMigrationFailed && (
           <Tooltip title={t('dockMigrationFailedHint')}>
             <Chip size="small" color="error" label={t('dockMigrationFailedBadge')} />
+          </Tooltip>
+        )}
+        {/* ER-20 recovery entry next to the failure badge. */}
+        {dockMigrationFailed && (
+          <Tooltip title={t('dockRecoverTooltip')}>
+            <IconButton
+              size="small"
+              color="error"
+              aria-label={t('dockRecoverButton')}
+              onClick={() => setRecoverConfirmOpen(true)}
+            >
+              <HealingOutlined fontSize="small" />
+            </IconButton>
           </Tooltip>
         )}
         <Chip size="small" label={`${t('dockInfoNamingStrategy')}: ${dock.naming_strategy}`} />
@@ -956,6 +990,13 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
         onCreated={() => { setEditDockOpen(false); refreshDockSyncItems(); }}
         editDock={dock ?? null}
       />
+      {recoverConfirmOpen && (
+        <DockRecoverConfirmModal
+          dockName={dock.name}
+          onConfirm={handleRecoverDock}
+          onClose={() => setRecoverConfirmOpen(false)}
+        />
+      )}
       <Dialog open={confirmStopAllOpen} onClose={() => setConfirmStopAllOpen(false)} maxWidth="xs" fullWidth>
         <DialogTitle>{t('confirmStopAllTitle')}</DialogTitle>
         <DialogContent>

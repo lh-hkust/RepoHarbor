@@ -158,6 +158,10 @@ pub fn create_router(state: Arc<AppState>) -> Router {
             post(docks::dock_edit_preview).layer(small),
         )
         .route(
+            "/api/docks/:id/recover",
+            post(docks::recover_dock).layer(small),
+        )
+        .route(
             "/api/docks/:id/repositories",
             post(docks::add_repo_to_dock).layer(small),
         )

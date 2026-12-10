@@ -10,6 +10,7 @@ use repoharbor_core::paths;
 use repoharbor_core::repository::{
     DockRepository, GitRepoRepository, SyncItemRepository, SyncTaskRepository,
 };
+use repoharbor_core::scheduler;
 use serde::{Deserialize, Serialize};
 use std::path::{Component, PathBuf};
 use std::sync::Arc;
@@ -120,6 +121,17 @@ pub async fn create_dock(
     let naming = req
         .naming_strategy
         .unwrap_or_else(|| "{owner}/{repo}/{type}".to_string());
+
+    // T2/Note-3: fail fast on an unparseable dock default frequency instead
+    // of silently making every new item manual (items.rs already rejects the
+    // same value when set on an item).
+    if let Some(freq) = req.default_sync_frequency.as_deref() {
+        if !freq.is_empty() && scheduler::parse_frequency(freq).is_none() {
+            return Err(ApiError::BadRequest(format!(
+                "Invalid default_sync_frequency value: {freq}"
+            )));
+        }
+    }
 
     let warnings: Vec<String> = Vec::new();
 
@@ -255,6 +267,17 @@ pub async fn update_dock(
             return Err(ApiError::Conflict(
                 "Dock is currently migrating, please wait".into(),
             ));
+        }
+    }
+
+    // Same fail-fast rule as create_dock: an unparseable dock default would
+    // otherwise silently leave every new sync item manual. An explicit null
+    // (clear the default) and an empty string (treated as no default) pass.
+    if let Some(Some(freq)) = &patch.default_sync_frequency {
+        if !freq.is_empty() && scheduler::parse_frequency(freq).is_none() {
+            return Err(ApiError::BadRequest(format!(
+                "Invalid default_sync_frequency value: {freq}"
+            )));
         }
     }
 
@@ -803,6 +826,50 @@ pub async fn update_dock(
         axum::http::StatusCode::ACCEPTED,
         Json(serde_json::json!({"status": "accepted", "task_id": task_id})),
     ))
+}
+
+/// Clear the `migration_failed` dead state so a dock can be edited,
+/// scheduled and deleted again (ER-20 recovery path).
+///
+/// The dock migration lifecycle is `idle` -> `migrating` -> (`idle` |
+/// `migration_failed`). `migration_failed` is terminal: `update_dock`,
+/// `delete_dock` and `add_repo_to_dock` all reject it with 409, and nothing
+/// else in the system clears it. Recovery is deliberately minimal: it
+/// resets the marker to `idle` and keeps the stored configuration and the
+/// current file layout as-is. It does NOT retry the failed migration —
+/// after recovery, re-attempting the path/naming change goes through the
+/// normal edit flow (which recomputes move targets from the current
+/// layout), and leftover files on diverging paths must be resolved by hand.
+pub async fn recover_dock(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> Result<Json<Dock>, ApiError> {
+    let dock_repo = &*state.dock_repo;
+    let existing = DockRepository::get(dock_repo, &id)
+        .await?
+        .ok_or_else(|| ApiError::NotFound(format!("Dock {} not found", id)))?;
+
+    match existing.migration_state.as_deref() {
+        Some("migration_failed") => {}
+        Some("migrating") => {
+            return Err(ApiError::Conflict(
+                "Dock is currently migrating, please wait".into(),
+            ));
+        }
+        _ => {
+            return Err(ApiError::Conflict(
+                "Dock is not in migration_failed state, nothing to recover".into(),
+            ));
+        }
+    }
+
+    dock_repo.update_migration_state(&id, "idle").await?;
+    tracing::info!(dock_id = %id, "docks: recovered from migration_failed state");
+
+    let dock = DockRepository::get(dock_repo, &id)
+        .await?
+        .ok_or_else(|| ApiError::NotFound(format!("Dock {} not found", id)))?;
+    Ok(Json(dock))
 }
 
 #[derive(Clone, Copy)]

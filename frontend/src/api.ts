@@ -80,6 +80,8 @@ export const api = {
   updateDock: (id: string, patch: DockPatch) => req<DockUpdateResponse | AsyncOperationAccepted>(`/docks/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   dockEditPreview: (id: string, root_path?: string, naming_strategy?: string) =>
     req<DockEditPreview>(`/docks/${id}/edit-preview`, { method: 'POST', body: JSON.stringify({ root_path, naming_strategy }) }),
+  recoverDock: (id: string) =>
+    req<Dock>(`/docks/${id}/recover`, { method: 'POST' }),
   deleteDock: (id: string, deleteFiles?: boolean) =>
     req<AsyncOperationAccepted>(`/docks/${id}${deleteFiles ? '?delete_files=true' : ''}`, {
       method: 'DELETE',

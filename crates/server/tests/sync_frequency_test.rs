@@ -446,3 +446,159 @@ async fn test_changing_dock_default_does_not_retroactively_apply() {
         "items created after the dock default change must use the new default"
     );
 }
+
+// --- Dock write-side default frequency validation (T10, T2 Note-3) ---
+
+async fn create_dock_via_route(
+    state: &Arc<AppState>,
+    root_path: &str,
+    default_sync_frequency: serde_json::Value,
+) -> StatusCode {
+    let app = routes::create_router(state.clone());
+    let body = serde_json::json!({
+        "name": "validation-dock",
+        "root_path": root_path,
+        "default_sync_frequency": default_sync_frequency,
+    });
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/docks")
+        .header("content-type", "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let resp = app.oneshot(req).await.unwrap();
+    resp.status()
+}
+
+async fn patch_dock_frequency(
+    state: &Arc<AppState>,
+    dock_id: &str,
+    default_sync_frequency: serde_json::Value,
+) -> StatusCode {
+    let app = routes::create_router(state.clone());
+    let body = serde_json::json!({
+        "default_sync_frequency": default_sync_frequency,
+    });
+    let req = Request::builder()
+        .method("PATCH")
+        .uri(format!("/api/docks/{dock_id}"))
+        .header("content-type", "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let resp = app.oneshot(req).await.unwrap();
+    resp.status()
+}
+
+#[tokio::test]
+async fn test_create_dock_rejects_invalid_default_frequency() {
+    let state = common::setup_test_state().await;
+    let dir = tempfile::tempdir().unwrap();
+    let root_path = dir.path().to_str().unwrap();
+
+    let status = create_dock_via_route(&state, root_path, serde_json::json!("daliy")).await;
+    assert_eq!(
+        status,
+        StatusCode::BAD_REQUEST,
+        "an unparseable dock default must fail fast on create"
+    );
+
+    // No half-created dock is left behind by the rejected request.
+    let docks = state.dock_repo.list().await.unwrap();
+    assert!(
+        docks
+            .iter()
+            .all(|d| d.default_sync_frequency.as_deref() != Some("daliy")),
+        "the rejected dock must not persist"
+    );
+}
+
+#[tokio::test]
+async fn test_create_dock_accepts_named_and_duration_default_frequency() {
+    let state = common::setup_test_state().await;
+
+    let dir = tempfile::tempdir().unwrap();
+    let status = create_dock_via_route(
+        &state,
+        dir.path().to_str().unwrap(),
+        serde_json::json!("daily:09:30"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "named schedule must be accepted");
+
+    let dir2 = tempfile::tempdir().unwrap();
+    let status = create_dock_via_route(
+        &state,
+        dir2.path().to_str().unwrap(),
+        serde_json::json!("12h"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "duration format must be accepted");
+}
+
+#[tokio::test]
+async fn test_patch_dock_rejects_invalid_default_frequency_and_keeps_old_value() {
+    let state = common::setup_test_state().await;
+    let (dock_id, _repo_id, _dock_dir) = setup_dock_and_repo(&state).await;
+    set_dock_default_frequency(&state, &dock_id, Some("weekly")).await;
+
+    let status = patch_dock_frequency(&state, &dock_id, serde_json::json!("hourli")).await;
+    assert_eq!(
+        status,
+        StatusCode::BAD_REQUEST,
+        "an unparseable dock default must fail fast on update"
+    );
+
+    let dock = state.dock_repo.get(&dock_id).await.unwrap().unwrap();
+    assert_eq!(
+        dock.default_sync_frequency.as_deref(),
+        Some("weekly"),
+        "the rejected update must not change the stored default"
+    );
+}
+
+#[tokio::test]
+async fn test_patch_dock_accepts_named_and_duration_default_frequency() {
+    let state = common::setup_test_state().await;
+    let (dock_id, _repo_id, _dock_dir) = setup_dock_and_repo(&state).await;
+
+    let status = patch_dock_frequency(&state, &dock_id, serde_json::json!("weekly:1:09:00")).await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "named schedule must be accepted on update"
+    );
+
+    let status = patch_dock_frequency(&state, &dock_id, serde_json::json!("1h30m")).await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "duration format must be accepted on update"
+    );
+
+    let dock = state.dock_repo.get(&dock_id).await.unwrap().unwrap();
+    assert_eq!(
+        dock.default_sync_frequency.as_deref(),
+        Some("1h30m"),
+        "the last accepted update must be stored"
+    );
+}
+
+#[tokio::test]
+async fn test_patch_dock_clears_default_frequency_with_null() {
+    let state = common::setup_test_state().await;
+    let (dock_id, _repo_id, _dock_dir) = setup_dock_and_repo(&state).await;
+    set_dock_default_frequency(&state, &dock_id, Some("daily")).await;
+
+    let status = patch_dock_frequency(&state, &dock_id, serde_json::Value::Null).await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "clearing the dock default with an explicit null must be accepted"
+    );
+
+    let dock = state.dock_repo.get(&dock_id).await.unwrap().unwrap();
+    assert_eq!(
+        dock.default_sync_frequency, None,
+        "an explicit null must clear the stored default"
+    );
+}

@@ -20,6 +20,7 @@
 | `GET` | `/api/docks/:id/overlaps` | 检查与其他 dock 的路径重叠 |
 | `GET` | `/api/docks/:id/deletion-preview` | 预览删除 dock 的影响 |
 | `POST` | `/api/docks/:id/edit-preview` | 预览 dock 编辑变更（请求体：`{ "root_path": "...", "naming_strategy": "..." }`）。返回受影响项的旧/新路径、文件数、大小和截断标志。 |
+| `POST` | `/api/docks/:id/recover` | 清除 `migration_failed` 死状态，使该渡口可以重新编辑、调度和删除。仅当 `migration_state` 为 `migration_failed` 时有效：迁移中返回 `409`，其他状态的渡口返回 `409`（无可恢复内容），未知 id 返回 `404`。恢复保持已存储的路径/命名配置与当前文件布局不变，且**不会**重试失败的迁移；如需移动文件，请在恢复后重新执行路径变更。 |
 | `POST` | `/api/docks/:id/repositories` | 向 dock 添加仓库（请求体：`{ "repo_id": "...", "create_default_sync_items": true }`） |
 | `DELETE` | `/api/docks/:id/repositories/:repo_id` | 从 dock 移除仓库 |
 
@@ -62,7 +63,7 @@
 - 创建（`POST /api/sync-items`）：请求中的显式非空值优先；显式 `"sync_frequency": null` 直接选择手动，明确退出渡口默认回退；省略该字段（或发送 `""`）回退使用所属 dock 的 `default_sync_frequency`，dock 也未设置则为手动。解析结果在创建时一次性拷贝；此后修改 dock 默认频率不影响已存在的项。dock 默认频率无效时会被忽略，项保持手动。
 - 更新（`PATCH /api/sync-items/:id`）：显式 `null`（或 `""`）将频率清除为手动——**不会**回退到 dock 默认值；省略 `sync_frequency` 字段则保持存储值不变。
 - 创建与更新中非空的非法取值均返回 `400`（`Invalid sync_frequency value: ...`）。
-- dock 的 `default_sync_frequency` 通过 `POST`/`PATCH /api/docks` 设置，且在 dock 层不做格式校验。
+- dock 的 `default_sync_frequency` 通过 `POST`/`PATCH /api/docks` 设置，遵循同一套格式约束；非空的非法取值在创建与更新中均返回 `400`（`Invalid default_sync_frequency value: ...`）。显式 `null`（或空字符串）表示清除默认（=无默认）；省略该字段则保持存储值不变。
 - 调度器还会跳过已暂停的项、所在 dock `scheduler_enabled: false` 的项，以及调度时无法解析的频率。
 
 ## 同步任务

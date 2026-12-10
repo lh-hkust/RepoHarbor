@@ -16,6 +16,7 @@ import AddOutlined from '@mui/icons-material/AddOutlined';
 import InboxOutlined from '@mui/icons-material/InboxOutlined';
 import DragIndicator from '@mui/icons-material/DragIndicator';
 import SwapVert from '@mui/icons-material/SwapVert';
+import HealingOutlined from '@mui/icons-material/HealingOutlined';
 import {
   DndContext,
   closestCenter,
@@ -35,6 +36,7 @@ import { PageContainer } from './shared/PageContainer';
 import { DockFormModal } from './DockFormModal';
 import { DockIcon } from './DockIcon';
 import { DockDeleteConfirmModal } from './DockDeleteConfirmModal';
+import { DockRecoverConfirmModal } from './DockRecoverConfirmModal';
 import { logger } from '../utils/logger';
 import { formatSize } from '../utils/format';
 import { detectPathOverlaps, type PathOverlap } from '../utils/pathOverlap';
@@ -49,6 +51,7 @@ interface SortableDockRowProps {
   onDelete: (id: string) => void;
   onToggleScheduler: (dock: DockListItem) => void;
   onNavigate: (dockId: string) => void;
+  onRecover: (dock: DockListItem) => void;
   toggling: boolean;
   t: (key: TranslationKey) => string;
   showDragHandle: boolean;
@@ -58,7 +61,7 @@ interface SortableDockRowProps {
 
 function SortableDockRow({
   dock, repoCount, globalSchedulerEnabled,
-  onEdit, onDelete, onToggleScheduler, onNavigate,
+  onEdit, onDelete, onToggleScheduler, onNavigate, onRecover,
   toggling, t, showDragHandle, pathOverlaps, allNames,
 }: SortableDockRowProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -106,6 +109,19 @@ function SortableDockRow({
               </IconButton>
             </span>
           </Tooltip>
+          {/* ER-20 recovery: clear the migration_failed dead state. */}
+          {migrationFailed && (
+            <Tooltip title={t('dockRecoverTooltip')}>
+              <IconButton
+                size="small"
+                color="error"
+                aria-label={t('dockRecoverButton')}
+                onClick={() => onRecover(dock)}
+              >
+                <HealingOutlined fontSize="small" />
+              </IconButton>
+            </Tooltip>
+          )}
           <Tooltip title={t('deleteDock')}>
             <IconButton size="small" onClick={() => onDelete(dock.id)}>
               <DeleteOutlined fontSize="small" />
@@ -191,6 +207,7 @@ export function DockListView() {
   const [togglingDockId, setTogglingDockId] = useState<string | null>(null);
   const [dockFormOpen, setDockFormOpen] = useState(false);
   const [editDock, setEditDock] = useState<DockListItem | null>(null);
+  const [recoverDock, setRecoverDock] = useState<DockListItem | null>(null);
   const inFlightRef = useRef(false);
   const [deleteTaskId, setDeleteTaskId] = useState<string | null>(null);
   const [deleteProgress, setDeleteProgress] = useState<{ current: number; total: number; phase: string } | null>(null);
@@ -344,6 +361,24 @@ export function DockListView() {
     setDockFormOpen(true);
   };
 
+  const handleRecoverDock = async () => {
+    if (!recoverDock) return;
+    try {
+      await api.recoverDock(recoverDock.id);
+      await refresh();
+      setRecoverDock(null);
+      window.dispatchEvent(new CustomEvent('repoharbor-toast', {
+        detail: { message: t('dockRecoverSuccessToast'), type: 'success' },
+      }));
+    } catch (err) {
+      // Keep the dialog open so the recovery can be retried or cancelled.
+      logger.error('dock-list-view: failed to recover dock:', err);
+      window.dispatchEvent(new CustomEvent('repoharbor-toast', {
+        detail: toastError(t, err),
+      }));
+    }
+  };
+
   const handleAddDock = () => {
     setEditDock(null);
     setDockFormOpen(true);
@@ -410,6 +445,7 @@ export function DockListView() {
                   onDelete={(id) => setDeleteDockId(id)}
                   onToggleScheduler={handleToggleScheduler}
                   onNavigate={(dockId) => navigate(`/docks/${dockId}`)}
+                  onRecover={(dock) => setRecoverDock(dock)}
                   toggling={togglingDockId === d.id}
                   t={t}
                   showDragHandle={showDragHandle}
@@ -427,6 +463,14 @@ export function DockListView() {
           dockId={deleteDockId}
           onConfirm={handleDelete}
           onClose={() => setDeleteDockId(null)}
+        />
+      )}
+
+      {recoverDock && (
+        <DockRecoverConfirmModal
+          dockName={recoverDock.name}
+          onConfirm={handleRecoverDock}
+          onClose={() => setRecoverDock(null)}
         />
       )}
 

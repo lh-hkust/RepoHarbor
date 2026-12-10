@@ -1647,6 +1647,12 @@ export const translations = {
     dockMigrationFailedBadge: 'Migration failed — manual fix required',
     dockMigrationFailedHint: 'A previous dock path migration failed and its rollback also failed. This dock is locked; resolve the leftover files on the old path manually before editing it.',
     dockMigrationFailedEditDisabled: 'Editing is disabled until the migration failure is resolved',
+    dockRecoverButton: 'Recover',
+    dockRecoverTooltip: 'Clear the migration failure state and unlock this dock',
+    dockRecoverConfirmTitle: 'Recover dock',
+    dockRecoverConfirmBody: 'This clears the migration_failed marker so the dock can be edited, scheduled and deleted again. The stored path/naming settings and the current file layout are kept as-is, and the failed migration is not retried. If files were left on diverging paths, re-run the path change after recovery (it will move files again) or resolve them manually.',
+    dockRecoverSuccessToast: 'Dock recovered — editing and scheduling unlocked',
+    dockRecoverFailedToast: 'Failed to recover dock',
 
     // Error mapping (category-driven failure copy)
     errorCategoryAuth: 'Authentication failed. Check the platform token in Settings.',
@@ -3311,6 +3317,12 @@ export const translations = {
     dockMigrationFailedBadge: '迁移失败 — 需人工处理',
     dockMigrationFailedHint: '该渡口此前的一次路径迁移失败且自动回滚也未成功，渡口已被锁定。请先人工处理旧路径上的残留文件，再编辑该渡口。',
     dockMigrationFailedEditDisabled: '迁移失败解决前，编辑已禁用',
+    dockRecoverButton: '恢复',
+    dockRecoverTooltip: '清除迁移失败状态，解锁该渡口',
+    dockRecoverConfirmTitle: '恢复渡口',
+    dockRecoverConfirmBody: '这将清除 migration_failed 标记，使该渡口可以重新编辑、调度和删除。已存储的路径/命名设置与当前文件布局保持原样，且不会重试失败的迁移。若失败的迁移在路径上留下了残留文件，请在恢复后重新执行路径变更（会再次移动文件）或手动处理。',
+    dockRecoverSuccessToast: '渡口已恢复 — 编辑与调度已解锁',
+    dockRecoverFailedToast: '渡口恢复失败',
 
     // Error mapping (category-driven failure copy)
     errorCategoryAuth: '认证失败，请检查平台访问令牌。',

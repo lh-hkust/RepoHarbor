@@ -20,6 +20,7 @@ All endpoints are prefixed with `/api`. Responses are JSON. Errors return `{ "er
 | `GET` | `/api/docks/:id/overlaps` | Check for path overlaps with other docks |
 | `GET` | `/api/docks/:id/deletion-preview` | Preview the impact of deleting a dock |
 | `POST` | `/api/docks/:id/edit-preview` | Preview dock edit changes (body: `{ "root_path": "...", "naming_strategy": "..." }`). Returns affected items' old/new paths, file counts, sizes, and truncation flags. |
+| `POST` | `/api/docks/:id/recover` | Clear the `migration_failed` dead state so the dock can be edited, scheduled and deleted again. Only valid while `migration_state` is `migration_failed`: a migrating dock returns `409`, a dock in any other state returns `409` (nothing to recover), an unknown id returns `404`. Recovery keeps the stored path/naming configuration and the current file layout as-is and does **not** retry the failed migration; re-run the path change afterwards to move files again. |
 | `POST` | `/api/docks/:id/repositories` | Add a repository to a dock (body: `{ "repo_id": "...", "create_default_sync_items": true }`) |
 | `DELETE` | `/api/docks/:id/repositories/:repo_id` | Remove a repository from a dock |
 
@@ -62,7 +63,7 @@ Semantics:
 - Creation (`POST /api/sync-items`): an explicit non-empty request value wins; an explicit `"sync_frequency": null` selects manual directly, explicitly opting out of the dock default; omitting the field (or sending `""`) falls back to the dock's `default_sync_frequency`, and if the dock has none the item is manual. The resolved value is copied once at creation; later changes to the dock default do not affect existing items. An invalid dock default is ignored, and the item stays manual.
 - Update (`PATCH /api/sync-items/:id`): an explicit `null` (or `""`) clears the frequency to manual — it does **not** re-apply the dock default; an absent `sync_frequency` field leaves the stored value unchanged.
 - Invalid non-empty values are rejected with `400` (`Invalid sync_frequency value: ...`) on both create and update.
-- A dock's `default_sync_frequency` is set via `POST`/`PATCH /api/docks` and is not validated at the dock level.
+- A dock's `default_sync_frequency` is set via `POST`/`PATCH /api/docks` and follows the same accepted formats; an invalid non-empty value is rejected with `400` (`Invalid default_sync_frequency value: ...`) on both create and update. An explicit `null` (or an empty string) clears the default (= no default); omitting the field leaves the stored value unchanged.
 - The scheduler additionally skips items that are paused, items whose dock has `scheduler_enabled: false`, and frequencies that fail to parse at scheduling time.
 
 ## Sync Tasks
