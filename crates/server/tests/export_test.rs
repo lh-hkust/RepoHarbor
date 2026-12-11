@@ -473,6 +473,68 @@ async fn import_config_preview_returns_diff() {
 }
 
 #[tokio::test]
+async fn import_config_accepts_sync_items_landing_page() {
+    let state = common::setup_test_state_with_data().await;
+    let app = routes::create_router(state.clone());
+
+    let config_json = serde_json::json!({
+        "schemaVersion": 4,
+        "settings": {
+            "defaultLandingPage": "sync-items"
+        },
+        "rootDirectories": [],
+        "folderGroups": [],
+        "items": [],
+        "llm": {}
+    });
+
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/config/import")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({ "json": config_json.to_string() }).to_string(),
+        ))
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let config_json = serde_json::json!({
+        "schemaVersion": 4,
+        "settings": {
+            "defaultLandingPage": "nope"
+        },
+        "rootDirectories": [],
+        "folderGroups": [],
+        "items": [],
+        "llm": {}
+    });
+
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/config/import")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({ "json": config_json.to_string() }).to_string(),
+        ))
+        .unwrap();
+
+    let app = routes::create_router(state);
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let expected = "must be one of: dashboard, repositories, sync-items, tasks, docks, settings";
+    assert!(
+        json["error"].as_str().unwrap().contains(expected),
+        "error message should enumerate all six valid landing pages"
+    );
+}
+
+#[tokio::test]
 async fn preview_then_apply_flow() {
     let state = common::setup_test_state_with_data().await;
     std::fs::create_dir_all(&state.data_dir).unwrap();

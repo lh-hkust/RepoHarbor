@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams, Link as RouterLink, useNavigate } from 'react-router-dom';
-import { Box, Typography, Button, IconButton, Chip, Dialog, DialogTitle, DialogContent, DialogActions, Alert, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Drawer, Tabs, Tab, CircularProgress, FormControl, InputLabel, Select, MenuItem, TextField, Divider, Link } from '@mui/material';
+import { Box, Typography, Button, IconButton, Chip, Dialog, DialogTitle, DialogContent, DialogActions, Alert, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Drawer, Tabs, Tab, CircularProgress, FormControl, InputLabel, Select, MenuItem, TextField, Divider, Link, Tooltip } from '@mui/material';
 import CloseOutlinedIcon from '@mui/icons-material/CloseOutlined'; // VI-14: outlined family
 import AddOutlined from '@mui/icons-material/AddOutlined';
 import { useConfig } from '../context/ConfigContext';
@@ -651,7 +651,7 @@ selectedRepoIds={selectedRepoIds}
                 <Tabs value={activeTab} onChange={(_, v: number) => setActiveTab(v)} variant="fullWidth">
                   <Tab label={t('repoTabOverview')} />
                   <Tab label={t('repoTabSyncItems')} />
-                  <Tab label={t('repoTabTasks')} />
+                  <Tab label={<Tooltip title={t('navTaskHistory')} enterDelay={300}><span>{t('repoTabTasks')}</span></Tooltip>} />
                 </Tabs>
               </Box>
 

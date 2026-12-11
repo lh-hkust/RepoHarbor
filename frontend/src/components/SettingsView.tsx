@@ -1464,7 +1464,9 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               <Select size="small" value={settings.default_landing_page || 'dashboard'} onChange={e => handleInstantSave('default_landing_page', e.target.value)}>
                 <MenuItem value="dashboard">{t('navDashboard')}</MenuItem>
                 <MenuItem value="repositories">{t('navRepositories')}</MenuItem>
-                <MenuItem value="tasks">{t('navTasks')}</MenuItem>
+                <MenuItem value="sync-items">{t('navSyncItems')}</MenuItem>
+                <MenuItem value="tasks">{t('navTaskHistory')}</MenuItem>
+                <MenuItem value="docks">{t('navDocks')}</MenuItem>
                 <MenuItem value="settings">{t('navSettings')}</MenuItem>
               </Select>
             </FormField>

@@ -13,7 +13,7 @@ export const translations = {
     appShortcutDashboard: 'Go to Dashboard',
     appShortcutStorage: 'Go to Storage',
     appShortcutRepositories: 'Go to Repositories',
-    appShortcutTasks: 'Go to Tasks',
+    appShortcutTasks: 'Go to Task History',
     appShortcutSettings: 'Go to Settings',
     appShortcutHelp: 'Show shortcuts help',
     appShortcutCloseDialogs: 'Close dialogs',
@@ -22,7 +22,6 @@ export const translations = {
     // Nav
     navDashboard: 'Dashboard',
     navRepositories: 'Repositories',
-    navTasks: 'Sync Tasks',
     navSettings: 'Settings',
     navSyncItems: 'Sync Items',
     sidebarGroupCore: 'Core',
@@ -1522,7 +1521,6 @@ export const translations = {
     destinationDeleteConfirmMessage: 'Are you sure you want to delete this destination? This action cannot be undone.',
 
     moreActions: 'More Actions',
-    navSyncConfigurations: 'Sync Configurations',
     navTaskHistory: 'Task History',
     notificationClearConfirm: 'Clear All Notifications?',
     notificationClearConfirmDesc: 'This will permanently remove all notifications. This action cannot be undone.',
@@ -1720,10 +1718,10 @@ export const translations = {
     appKeyboardShortcuts: '键盘快捷键',
     appShortcut: '快捷键',
     appShortcutDescription: '描述',
-    appShortcutDashboard: '前往仪表盘',
+    appShortcutDashboard: '跳转到概览',
     appShortcutStorage: '前往存储统计',
     appShortcutRepositories: '前往仓库',
-    appShortcutTasks: '前往任务',
+    appShortcutTasks: '跳转到任务历史',
     appShortcutSettings: '前往设置',
     appShortcutHelp: '显示快捷键帮助',
     appShortcutCloseDialogs: '关闭对话框',
@@ -1732,7 +1730,6 @@ export const translations = {
     // Nav
     navDashboard: '概览',
     navRepositories: '仓库',
-    navTasks: '同步任务',
     navSettings: '设置',
     navSyncItems: '同步项',
     sidebarGroupCore: '核心',
@@ -3232,7 +3229,6 @@ export const translations = {
     destinationDeleteConfirmMessage: '确定要删除此目标路径吗？此操作不可撤销。',
 
     moreActions: '更多操作',
-    navSyncConfigurations: '同步配置',
     navTaskHistory: '任务历史',
     notificationClearConfirm: '清除所有通知？',
     notificationClearConfirmDesc: '这将永久删除所有通知。此操作无法撤销。',

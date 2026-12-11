@@ -333,3 +333,11 @@ describe('SyncItemManagementView dock_id deep-link (T18 / IN-30)', () => {
     ]);
   });
 });
+
+describe('T16 breadcrumb terminology', () => {
+  it('breadcrumb uses the navSyncItems label for the current page', () => {
+    renderManagementView();
+    expect(screen.getByText('navSyncItems')).toBeInTheDocument();
+    expect(screen.queryByText('navSyncConfigurations')).not.toBeInTheDocument();
+  });
+});

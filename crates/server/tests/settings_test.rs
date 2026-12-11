@@ -878,6 +878,47 @@ async fn update_settings_invalid_default_landing_page_returns_400() {
 }
 
 #[tokio::test]
+async fn update_settings_accepts_sync_items_landing_page() {
+    let state = common::setup_test_state().await;
+    let app = routes::create_router(state.clone());
+
+    let req = Request::builder()
+        .method("PUT")
+        .uri("/api/settings")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({"default_landing_page": "sync-items"}).to_string(),
+        ))
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let req = Request::builder()
+        .method("PUT")
+        .uri("/api/settings")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({"default_landing_page": "nope"}).to_string(),
+        ))
+        .unwrap();
+
+    let app = routes::create_router(state);
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["field"].as_str().unwrap(), "default_landing_page");
+    let expected = "must be one of: dashboard, repositories, sync-items, tasks, docks, settings";
+    assert!(
+        json["reason"].as_str().unwrap().contains(expected),
+        "reason should enumerate all six valid landing pages"
+    );
+}
+
+#[tokio::test]
 async fn auto_start_disable_calls_registry_disable() {
     let mock_autostart = Arc::new(MockAutostartManager::new());
     let state = common::setup_test_state_with_autostart(mock_autostart.clone()).await;

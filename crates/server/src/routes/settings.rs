@@ -285,11 +285,20 @@ pub async fn update_settings(
         }
     }
     if let Some(ref v) = body.default_landing_page {
-        let valid_pages = ["dashboard", "repositories", "tasks", "settings"];
+        let valid_pages = [
+            "dashboard",
+            "repositories",
+            "sync-items",
+            "tasks",
+            "docks",
+            "settings",
+        ];
         if !valid_pages.contains(&v.as_str()) {
             return Err(ApiError::BadRequestField {
                 field: "default_landing_page".to_string(),
-                reason: "must be one of: dashboard, repositories, tasks, settings".to_string(),
+                reason:
+                    "must be one of: dashboard, repositories, sync-items, tasks, docks, settings"
+                        .to_string(),
             });
         }
     }

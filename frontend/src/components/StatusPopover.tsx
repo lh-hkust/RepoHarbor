@@ -118,7 +118,7 @@ export function StatusPopover({ repoId, anchorRef, onClose, initialItems, onItem
       <ClickAwayListener onClickAway={onClose}>
         <Paper sx={{ width: 320 }} elevation={8} onClick={(e) => e.stopPropagation()}>
           <Box sx={{ p: 1.5, borderBottom: 1, borderColor: 'divider' }}>
-            <Typography variant="subtitle2">{t('syncHistory')}</Typography>
+            <Typography variant="subtitle2">{t('taskHistory')}</Typography>
           </Box>
           {showSearch && (
             <Box sx={{ px: 1.5, py: 1 }}>

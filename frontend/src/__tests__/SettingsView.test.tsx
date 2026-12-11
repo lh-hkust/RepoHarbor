@@ -1307,3 +1307,25 @@ describe('Dirty indicator not present on initial render', () => {
     expect(screen.queryAllByText('●')).toHaveLength(0);
   });
 });
+
+describe('T16 landing page selector terminology', () => {
+  it('offers all six landing pages with unified nav labels', async () => {
+    mockTab.value = 'general';
+    const user = userEvent.setup();
+    renderSettings();
+
+    await waitFor(() => expect(screen.getByText('settingsDefaultLandingPage')).toBeInTheDocument());
+
+    // The general tab renders its selects in a fixed order: theme, language,
+    // font size, landing page. The landing page selector is the last one.
+    const combos = screen.getAllByRole('combobox');
+    await user.click(combos[combos.length - 1]);
+
+    const options = await screen.findAllByRole('option');
+    expect(options).toHaveLength(6);
+    for (const label of ['navDashboard', 'navRepositories', 'navSyncItems', 'navTaskHistory', 'navDocks', 'navSettings']) {
+      expect(screen.getByRole('option', { name: label })).toBeInTheDocument();
+    }
+    expect(screen.queryByRole('option', { name: 'navTasks' })).not.toBeInTheDocument();
+  });
+});

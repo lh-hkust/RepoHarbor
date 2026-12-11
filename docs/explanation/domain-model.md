@@ -20,7 +20,7 @@ A resolved GitHub repository (owner/repo) that can be shared across multiple doc
 
 ### SyncItem
 
-A sync configuration that links a repository to a dock, including:
+A sync item that links a repository to a dock, including:
 
 - **Branch:** The Git branch to sync
 - **Mirror mode:** Whether to delete files in the destination that no longer exist in the source

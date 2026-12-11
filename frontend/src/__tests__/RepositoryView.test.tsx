@@ -38,10 +38,14 @@ const mockDocks = [
   { id: 'dock2', name: 'Mirror', root_path: '/repos/mirror', naming_strategy: '{owner}/{repo}/{type}', scheduler_enabled: false, created_at: '', total_size: 0, default_proxy: null, default_sync_frequency: null },
 ];
 
+let mockSelectedRepo: string | null = null;
+
 vi.mock('../api', () => ({
   api: {
     getSettings: vi.fn().mockResolvedValue({}),
+    getRepository: vi.fn().mockResolvedValue({}),
     listSyncItems: vi.fn().mockResolvedValue([]),
+    listTasksFiltered: vi.fn().mockResolvedValue({ tasks: [], total: 0 }),
     preview: vi.fn().mockResolvedValue([]),
     execute: vi.fn().mockResolvedValue({}),
     cancelTask: vi.fn().mockResolvedValue({}),
@@ -61,7 +65,7 @@ vi.mock('../context/ConfigContext', () => ({
     syncItems: [],
     syncTasks: [],
     docks: mockDocks,
-    selectedRepo: null,
+    selectedRepo: mockSelectedRepo,
     selectedSyncItem: null,
     setSelectedRepo: vi.fn(),
     setSelectedSyncItem: vi.fn(),
@@ -92,6 +96,7 @@ vi.mock('../context/NotificationContext', () => ({
     releasePollSlot: vi.fn(),
     onOperationProgress: vi.fn().mockReturnValue(() => () => {}),
     onOperationCompleted: vi.fn().mockReturnValue(() => () => {}),
+    onSyncEvent: vi.fn().mockReturnValue(() => () => {}),
   }),
 }));
 
@@ -208,5 +213,23 @@ describe('RepositoryView', () => {
     await waitFor(() => {
       expect(screen.getByText('noRepos')).toBeInTheDocument();
     });
+  });
+});
+
+describe('T16 repository drawer tasks tab terminology', () => {
+  it('tasks tab shows the Task History tooltip text with the short label kept', () => {
+    mockSelectedRepo = 'r1';
+    try {
+      renderWithTheme(<RepositoryView onToast={vi.fn()} />);
+
+      // The tooltip re-labels the tab's accessible name to 'Task History'
+      // (navTaskHistory) while the visible short label 'Tasks'
+      // (repoTabTasks) stays in the tab content.
+      const tasksTab = screen.getByRole('tab', { name: 'navTaskHistory' });
+      expect(tasksTab).toBeInTheDocument();
+      expect(tasksTab.textContent).toBe('repoTabTasks');
+    } finally {
+      mockSelectedRepo = null;
+    }
   });
 });

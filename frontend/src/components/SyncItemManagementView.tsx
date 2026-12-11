@@ -248,7 +248,7 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
 
   return (
     <PageContainer>
-      <Breadcrumbs items={[{ label: t('breadcrumbDashboard'), href: '/dashboard' }, { label: t('navSyncConfigurations') }]} sx={{ mb: 2 }} />
+      <Breadcrumbs items={[{ label: t('breadcrumbDashboard'), href: '/dashboard' }, { label: t('navSyncItems') }]} sx={{ mb: 2 }} />
       <PageHeader
         title={t('syncItemManagementTitle')}
         actions={

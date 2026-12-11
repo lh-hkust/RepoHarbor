@@ -12,8 +12,8 @@ import {
 import DashboardOutlined from '@mui/icons-material/DashboardOutlined';
 import StorageOutlined from '@mui/icons-material/StorageOutlined';
 import FolderOutlined from '@mui/icons-material/FolderOutlined';
-import SyncOutlined from '@mui/icons-material/SyncOutlined';
 import SyncAltOutlined from '@mui/icons-material/SyncAltOutlined';
+import HistoryOutlined from '@mui/icons-material/HistoryOutlined';
 import DockOutlined from '@mui/icons-material/DockOutlined';
 import SettingsOutlined from '@mui/icons-material/SettingsOutlined';
 import NotificationsOutlined from '@mui/icons-material/NotificationsOutlined';
@@ -173,8 +173,8 @@ export function Sidebar() {
       items: [
         { icon: <DashboardOutlined fontSize="small" />, label: t('navDashboard'), to: '/dashboard' },
         { icon: <FolderOutlined fontSize="small" />, label: t('navRepositories'), to: '/repositories', badge: { count: dirtyRepoCount, color: 'warning' as const, tooltip: t('sidebarDirtyBadgeTooltip').replace('{count}', String(dirtyRepoCount)) }, tour: 'nav-repositories' },
-        { icon: <SyncAltOutlined fontSize="small" />, label: t('navSyncConfigurations'), to: '/sync-items', tour: 'nav-sync-items' },
-        { icon: <SyncOutlined fontSize="small" />, label: t('navTaskHistory'), to: '/tasks', badge: { count: runningTaskBadge, color: 'info' as const }, tour: 'nav-tasks' },
+        { icon: <SyncAltOutlined fontSize="small" />, label: t('navSyncItems'), to: '/sync-items', tour: 'nav-sync-items' },
+        { icon: <HistoryOutlined fontSize="small" />, label: t('navTaskHistory'), to: '/tasks', badge: { count: runningTaskBadge, color: 'info' as const }, tour: 'nav-tasks' },
       ],
     },
     {

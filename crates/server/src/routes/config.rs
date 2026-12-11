@@ -585,10 +585,17 @@ fn validate_config_settings(config: &Config) -> Result<(), ApiError> {
         }
     }
     if let Some(ref v) = s.default_landing_page {
-        let valid_pages = ["dashboard", "repositories", "tasks", "settings"];
+        let valid_pages = [
+            "dashboard",
+            "repositories",
+            "sync-items",
+            "tasks",
+            "docks",
+            "settings",
+        ];
         if !valid_pages.contains(&v.as_str()) {
             return Err(ApiError::BadRequest(
-                "Default landing page must be one of: dashboard, repositories, tasks, settings"
+                "Default landing page must be one of: dashboard, repositories, sync-items, tasks, docks, settings"
                     .to_string(),
             ));
         }

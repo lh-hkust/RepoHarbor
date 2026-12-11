@@ -81,7 +81,7 @@ describe('StatusPopover search visibility', () => {
     renderPopover(items);
 
     await waitFor(() => {
-      expect(screen.getByText('syncHistory')).toBeInTheDocument();
+      expect(screen.getByText('taskHistory')).toBeInTheDocument();
     });
 
     expect(screen.queryByPlaceholderText('searchItems')).not.toBeInTheDocument();

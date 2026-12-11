@@ -127,7 +127,7 @@ describe('sidebar tour anchors (Wave C onboarding)', () => {
 
     expect(tourAnchor('navDocks')).toBe('nav-docks');
     expect(tourAnchor('navRepositories')).toBe('nav-repositories');
-    expect(tourAnchor('navSyncConfigurations')).toBe('nav-sync-items');
+    expect(tourAnchor('navSyncItems')).toBe('nav-sync-items');
     expect(tourAnchor('navTaskHistory')).toBe('nav-tasks');
   });
 
@@ -156,5 +156,51 @@ describe('dock bar setting copy (T15.6)', () => {
   it('removes the stale useSidebar key from both languages', () => {
     expect(translations.en).not.toHaveProperty('useSidebar');
     expect(translations.zh).not.toHaveProperty('useSidebar');
+  });
+});
+
+describe('T16 terminology unification', () => {
+  it('removes the dead navSyncConfigurations key from both languages', () => {
+    expect(translations.en).not.toHaveProperty('navSyncConfigurations');
+    expect(translations.zh).not.toHaveProperty('navSyncConfigurations');
+  });
+
+  it('removes the dead navTasks key from both languages', () => {
+    expect(translations.en).not.toHaveProperty('navTasks');
+    expect(translations.zh).not.toHaveProperty('navTasks');
+  });
+
+  it('keeps the unified entity names in both languages', () => {
+    expect(translations.en.navSyncItems).toBe('Sync Items');
+    expect(translations.zh.navSyncItems).toBe('同步项');
+    expect(translations.en.navTaskHistory).toBe('Task History');
+    expect(translations.zh.navTaskHistory).toBe('任务历史');
+  });
+
+  it('sidebar labels the sync-items entry with navSyncItems', () => {
+    renderSidebar();
+    expect(screen.getByText('navSyncItems')).toBeInTheDocument();
+    expect(screen.queryByText('navSyncConfigurations')).not.toBeInTheDocument();
+    expect(screen.queryByText('navTasks')).not.toBeInTheDocument();
+  });
+
+  it('sidebar labels the tasks entry with navTaskHistory', () => {
+    renderSidebar();
+    expect(screen.getByText('navTaskHistory')).toBeInTheDocument();
+  });
+
+  it('adjacent nav icons are distinct: task history uses a non-circular icon', () => {
+    renderSidebar();
+    const syncItemsIcon = screen.getByTestId('SyncAltOutlinedIcon');
+    const taskHistoryIcon = screen.getByTestId('HistoryOutlinedIcon');
+    expect(syncItemsIcon).not.toBe(taskHistoryIcon);
+    expect(screen.queryByTestId('SyncOutlinedIcon')).not.toBeInTheDocument();
+  });
+
+  it('shortcut help matches sidebar naming in both languages', () => {
+    expect(translations.en.appShortcutDashboard).toBe('Go to Dashboard');
+    expect(translations.zh.appShortcutDashboard).toBe('跳转到概览');
+    expect(translations.en.appShortcutTasks).toBe('Go to Task History');
+    expect(translations.zh.appShortcutTasks).toBe('跳转到任务历史');
   });
 });
