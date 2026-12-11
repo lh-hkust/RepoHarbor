@@ -17,6 +17,8 @@ interface ProgressContextValue {
   setActiveTask: (itemId: string, taskId: string) => void;
   removeActiveTask: (itemId: string) => void;
   isItemActive: (itemId: string) => boolean;
+  /** Task currently tracked for the item, read synchronously (no stale closure). */
+  getActiveTaskId: (itemId: string) => string | undefined;
   cleanupAllEventSources: () => void;
 }
 
@@ -49,6 +51,10 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
 
   const isItemActive = useCallback((itemId: string) => {
     return activeTaskIdsRef.current.has(itemId);
+  }, []);
+
+  const getActiveTaskId = useCallback((itemId: string) => {
+    return activeTaskIdsRef.current.get(itemId);
   }, []);
 
   const setEventSource = useCallback((itemId: string, cleanup: () => void) => {
@@ -105,6 +111,7 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
       setActiveTask,
       removeActiveTask,
       isItemActive,
+      getActiveTaskId,
       cleanupAllEventSources,
     }}>
       {children}

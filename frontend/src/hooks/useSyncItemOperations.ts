@@ -4,7 +4,7 @@ import type { SyncItem, SyncItemState, TaskEvent, ChecksumMismatch, ChecksumActi
 import type { TranslationKey } from '../i18n';
 import type { TaskTerminalSink } from './useTaskSubscription';
 import { useProgress } from '../context/ProgressContext';
-import { useTaskSubscription } from './useTaskSubscription';
+import { useTaskSubscription, cancelPollSlotWait } from './useTaskSubscription';
 import { logger } from '../utils/logger';
 import { toastError } from '../utils/errorMapping';
 
@@ -74,6 +74,7 @@ export function useSyncItemOperations({
     removeTaskProgress,
     setActiveTask,
     removeActiveTask,
+    getActiveTaskId,
     cleanupAllEventSources,
   } = useProgress();
 
@@ -97,6 +98,7 @@ export function useSyncItemOperations({
     refreshFn,
     acquirePollSlot,
     releasePollSlot,
+    getActiveTaskId,
   });
 
   const [syncPhases, setSyncPhases] = useState<Map<string, 'preview' | 'execute'>>(new Map());
@@ -346,6 +348,8 @@ export function useSyncItemOperations({
       await api.cancelTask(taskId);
       getEventSource(itemId)?.();
       removeEventSource(itemId);
+      // A task queued for a poll slot holds no interval: stop its waiter too.
+      cancelPollSlotWait(itemId);
       const iv = getPollInterval(itemId);
       if (iv) { clearInterval(iv); removePollInterval(itemId); if (releasePollSlot) releasePollSlot(); }
       removeActiveTask(itemId);
@@ -371,6 +375,8 @@ export function useSyncItemOperations({
         await api.cancelTask(taskId);
         getEventSource(itemId)?.();
         removeEventSource(itemId);
+        // A task queued for a poll slot holds no interval: stop its waiter too.
+        cancelPollSlotWait(itemId);
         const iv = getPollInterval(itemId);
         if (iv) { clearInterval(iv); removePollInterval(itemId); if (releasePollSlot) releasePollSlot(); }
         removeActiveTask(itemId);
@@ -684,6 +690,7 @@ export function useSyncItemOperations({
     clearPendingMismatchItemId,
     cancelChecksumConflict,
     releasePollSlot,
+    cancelPollSlotWait,
     cleanupAllEventSources,
   };
 }

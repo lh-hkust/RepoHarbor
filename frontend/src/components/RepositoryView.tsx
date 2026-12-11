@@ -377,6 +377,8 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
             api.cancelTask(taskId).then(() => {
               ops.getEventSource(itemId)?.();
               ops.removeEventSource(itemId);
+              // A task queued for a poll slot holds no interval: stop its waiter too.
+              ops.cancelPollSlotWait(itemId);
               const iv = ops.getPollInterval(itemId);
               if (iv) { clearInterval(iv); ops.removePollInterval(itemId); if (ops.releasePollSlot) ops.releasePollSlot(); }
               ops.removeActiveTask(itemId);

@@ -1,9 +1,22 @@
 import { useCallback } from 'react';
-import { api } from '../api';
-import type { TaskEvent, SyncItemState } from '../domain';
+import { api, isNotFoundError } from '../api';
+import type { TaskEvent, SyncItemState, TaskStatusResponse } from '../domain';
 import { TASK_TERMINAL_STATES } from '../domain';
 import type { TranslationKey } from '../i18n';
 import { logger } from '../utils/logger';
+
+/** Interval of the REST status poll that replaces a dead task event stream. */
+const POLL_INTERVAL_MS = 3000;
+/** ER-22: polling stops after this many status reads without a terminal state. */
+const MAX_POLLS = 100;
+/**
+ * ER-21: a task that finds every poll slot taken queues for one instead of
+ * pretending to poll. It retries this often and gives up after this many
+ * attempts, i.e. it waits for a slot for at most one minute.
+ */
+const SLOT_WAIT_RETRY_MS = 3000;
+const SLOT_WAIT_MAX_ATTEMPTS = 20;
+const TASK_HISTORY_ROUTE = '/tasks';
 
 interface UseTaskSubscriptionParams {
   updateTaskProgress: (itemId: string, event: TaskEvent) => void;
@@ -20,11 +33,20 @@ interface UseTaskSubscriptionParams {
   unregisterActiveTask: (itemId: string) => void;
   registerActiveTask: (itemId: string, taskId: string) => void;
   updateSyncItemState: (itemId: string, currentState: SyncItemState) => void;
-  onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void;
+  onToast: (t: {
+    message: string;
+    type: 'success' | 'info' | 'warning' | 'error';
+    action?: { label: string; route?: string };
+  }) => void;
   t: (key: TranslationKey) => string;
   refreshFn: () => Promise<void>;
   acquirePollSlot?: () => boolean;
   releasePollSlot?: () => void;
+  /**
+   * Task currently tracked for an item, if any. Lets a task queued for a poll
+   * slot notice that it was cancelled or replaced while it was waiting.
+   */
+  getActiveTaskId?: (itemId: string) => string | undefined;
 }
 
 /**
@@ -33,6 +55,25 @@ interface UseTaskSubscriptionParams {
  * real completions when the SSE subscription died and polling took over.
  */
 export type TaskTerminalSink = (ok: boolean, detail?: string) => void;
+
+/**
+ * ER-21: tasks waiting for a poll slot, by item (their cancel functions).
+ * Module-level on purpose: like a running poll, a queued task has to outlive
+ * the view that started it, because routes change while tasks keep running.
+ * The entries are deliberately not kept in the poll-interval registry: a
+ * waiter holds no slot, so the paths that clear a poller (cancel, stop all)
+ * must not clear it as one — they would release a slot that was never taken.
+ */
+const slotWaiters = new Map<string, () => void>();
+
+/**
+ * ER-21: stops a task queued for a poll slot right away. The cancel and
+ * stop-all paths call it, so a waiter never outlives the cancel it belongs to
+ * and can never take a slot for a task that was just cancelled.
+ */
+export function cancelPollSlotWait(itemId: string): void {
+  slotWaiters.get(itemId)?.();
+}
 
 export function useTaskSubscription({
   updateTaskProgress,
@@ -52,80 +93,132 @@ export function useTaskSubscription({
   refreshFn,
   acquirePollSlot,
   releasePollSlot,
+  getActiveTaskId,
 }: UseTaskSubscriptionParams) {
   const startRestPolling = useCallback((itemId: string, taskId: string, onTerminal?: TaskTerminalSink) => {
     const existing = getPollInterval(itemId);
     if (existing) clearInterval(existing);
+    slotWaiters.get(itemId)?.();
 
-    if (acquirePollSlot && !acquirePollSlot()) {
-      onToast({ message: t('pollSlotExhausted'), type: 'warning' });
-      onTerminal?.(false, t('taskStatusTimeout'));
-      return;
-    }
+    const stopFollowing = () => {
+      removeActiveTask(itemId);
+      removeTaskProgress(itemId);
+      unregisterActiveTask(itemId);
+      // Drop the "syncing" look at once; the refresh that follows then
+      // replaces it with whatever the service reports for the item.
+      updateSyncItemState(itemId, 'idle');
+    };
+    /**
+     * Runs the list refresh and always resolves: a failed refresh is logged
+     * with the entity ids and must not break the end of the tracking.
+     */
+    const refreshQuietly = async () => {
+      try {
+        await refreshFn();
+      } catch (e) {
+        logger.warn('task-subscription: refresh after polling ended failed', { task_id: taskId, item_id: itemId, error: e });
+      }
+    };
+    /** The outcome can no longer be observed from here: drop the tracking and say so. */
+    const giveUp = () => {
+      stopFollowing();
+      void refreshQuietly();
+      const message = t('pollTrackingStopped');
+      onToast({
+        message,
+        type: 'warning',
+        action: { label: t('pollTrackingStoppedAction'), route: `${TASK_HISTORY_ROUTE}?task_id=${encodeURIComponent(taskId)}` },
+      });
+      onTerminal?.(false, message);
+    };
+    const stopPolling = (interval: ReturnType<typeof setInterval>) => {
+      clearInterval(interval);
+      removePollInterval(itemId);
+      if (releasePollSlot) releasePollSlot();
+    };
 
-    let pollCount = 0;
-    const MAX_POLLS = 100;
-    // T17 (ER-35): same six-value terminal table as NotificationContext's
-    // poller recovery — shared via TASK_TERMINAL_STATES so the two sets can
-    // never drift apart again. awaiting_confirmation (parked checksum
-    // conflict) and partial (conflict resolved by keeping local files) are
-    // terminal for tracking — the task is not running anymore, only its
-    // decision state persists.
-    const TERMINAL_STATES = TASK_TERMINAL_STATES;
-
-    const interval = setInterval(async () => {
-      pollCount++;
-      if (pollCount >= MAX_POLLS) {
-        clearInterval(interval);
-        removePollInterval(itemId);
-        if (releasePollSlot) releasePollSlot();
+    /** Reads the task status until a terminal state; owns one poll slot. */
+    const pollStatus = (pollCount: number) => {
+      const interval = setInterval(async () => {
+        pollCount++;
+        if (pollCount >= MAX_POLLS) {
+          stopPolling(interval);
+          giveUp();
+          return;
+        }
+        let status: TaskStatusResponse;
+        try {
+          status = await api.getTaskStatus(taskId);
+        } catch (e) {
+          // Anything but "task not found" is a transient failure (network,
+          // 5xx during a restart): keep the slot and try again on the next tick.
+          if (!isNotFoundError(e)) return;
+          stopPolling(interval);
+          // ER-22: a task the service no longer knows has ended.
+          stopFollowing();
+          void refreshQuietly();
+          onToast({ message: t('taskInterrupted'), type: 'error' });
+          onTerminal?.(false, t('taskInterrupted'));
+          return;
+        }
+        // T17 (ER-35): the six-value terminal table shared with
+        // NotificationContext's poller recovery through TASK_TERMINAL_STATES.
+        // awaiting_confirmation and partial are terminal for tracking — the
+        // task is not running anymore, only its decision state persists.
+        if (!TASK_TERMINAL_STATES.includes(status.state)) return;
+        stopPolling(interval);
         removeActiveTask(itemId);
         removeTaskProgress(itemId);
         unregisterActiveTask(itemId);
-        onToast({ message: t('taskStatusTimeout'), type: 'error' });
-        onTerminal?.(false, t('taskStatusTimeout'));
-        return;
-      }
-      try {
-        const status = await api.getTaskStatus(taskId);
-        if (TERMINAL_STATES.includes(status.state)) {
-          clearInterval(interval);
-          removePollInterval(itemId);
-          if (releasePollSlot) releasePollSlot();
-          removeActiveTask(itemId);
-          removeTaskProgress(itemId);
-          unregisterActiveTask(itemId);
-          await refreshFn();
-          if (status.state === 'success') {
-            onTerminal?.(true);
-            onToast({ message: t('syncCompleted'), type: 'success' });
-          } else if (status.state === 'awaiting_confirmation') {
-            onTerminal?.(false, status.state);
-            onToast({ message: status.error_message || t('statusAwaitingToast'), type: 'warning' });
-          } else if (status.state === 'partial') {
-            onTerminal?.(true);
-            onToast({ message: status.error_message || t('statusPartialToast'), type: 'info' });
-          } else {
-            onTerminal?.(false, status.error_message || status.state);
-            onToast({ message: `${t('syncFailed')}: ${status.error_message || status.state}`, type: 'error' });
-          }
+        await refreshQuietly();
+        if (status.state === 'success') {
+          onTerminal?.(true);
+          onToast({ message: t('syncCompleted'), type: 'success' });
+        } else if (status.state === 'awaiting_confirmation') {
+          onTerminal?.(false, status.state);
+          onToast({ message: status.error_message || t('statusAwaitingToast'), type: 'warning' });
+        } else if (status.state === 'partial') {
+          onTerminal?.(true);
+          onToast({ message: status.error_message || t('statusPartialToast'), type: 'info' });
+        } else {
+          onTerminal?.(false, status.error_message || status.state);
+          onToast({ message: `${t('syncFailed')}: ${status.error_message || status.state}`, type: 'error' });
         }
-      } catch (e: unknown) {
-        const msg = e instanceof Error ? e.message : String(e);
-        if (msg.includes('404')) {
-          clearInterval(interval);
-          removePollInterval(itemId);
-          if (releasePollSlot) releasePollSlot();
-          removeActiveTask(itemId);
-          removeTaskProgress(itemId);
-          unregisterActiveTask(itemId);
-          onToast({ message: t('taskInterrupted'), type: 'error' });
-          onTerminal?.(false, t('taskInterrupted'));
+      }, POLL_INTERVAL_MS);
+      setPollInterval(itemId, interval);
+    };
+
+    if (acquirePollSlot && !acquirePollSlot()) {
+      // ER-21: every poll slot is taken. Queue for one instead of claiming a
+      // fallback that never starts, and give up honestly when none frees up.
+      const trackedAtStart = getActiveTaskId?.(itemId) === taskId;
+      let attempts = 0;
+      const timer = setInterval(() => {
+        if (trackedAtStart && getActiveTaskId?.(itemId) !== taskId) {
+          // Cancelled or replaced by another task while queued.
+          stopWaiting();
+          return;
         }
-      }
-    }, 3000);
-    setPollInterval(itemId, interval);
-  }, [acquirePollSlot, releasePollSlot, removeActiveTask, removeTaskProgress, unregisterActiveTask, onToast, t, refreshFn, setPollInterval, removePollInterval, getPollInterval]);
+        attempts++;
+        if (acquirePollSlot()) {
+          stopWaiting();
+          pollStatus(0);
+          return;
+        }
+        if (attempts >= SLOT_WAIT_MAX_ATTEMPTS) {
+          stopWaiting();
+          giveUp();
+        }
+      }, SLOT_WAIT_RETRY_MS);
+      const stopWaiting = () => {
+        clearInterval(timer);
+        if (slotWaiters.get(itemId) === stopWaiting) slotWaiters.delete(itemId);
+      };
+      slotWaiters.set(itemId, stopWaiting);
+      return;
+    }
+    pollStatus(0);
+  }, [acquirePollSlot, releasePollSlot, removeActiveTask, removeTaskProgress, unregisterActiveTask, updateSyncItemState, onToast, t, refreshFn, setPollInterval, removePollInterval, getPollInterval, getActiveTaskId]);
 
   const subscribeToTaskEvents = useCallback((
     itemId: string,

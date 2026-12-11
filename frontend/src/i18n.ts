@@ -1153,7 +1153,6 @@ export const translations = {
     serviceUnavailable: 'Service unavailable. Please check if the service is running.',
     servicePaused: 'Service is paused. Waiting for resume...',
     retryNow: 'Retry Now',
-    taskStatusTimeout: 'Task status query timed out. The service may have stopped.',
     taskInterrupted: 'Task was interrupted. The service may have restarted.',
 
     // Error boundary
@@ -1218,7 +1217,6 @@ export const translations = {
     refreshNow: 'Refresh',
     previewStarted: 'Preview started — waiting for results',
     syncExceptionsDetected: 'Sync paused: {count} exception(s) detected',
-    pollSlotExhausted: 'Connection limit reached — using fallback polling',
     batchAddRepos: 'Add Repos',
     stopAllTasks: 'Stop All',
     confirmStopAllTitle: 'Stop All Tasks',
@@ -1668,6 +1666,10 @@ export const translations = {
     storageNoPlatformDataHint: 'Storage by platform is calculated from sync items. It will appear here once sync items are added.',
     storageNoTopReposHint: 'The repository ranking is calculated from sync items. It will appear here once sync items are added.',
     storageNoSyncItemsHint: 'This dock has no sync items yet. Add sync items to see storage per repository.',
+    // Polling fallback (T19b / ER-21, ER-22): said when live tracking of a
+    // running task is given up and its outcome is only visible in task history.
+    pollTrackingStopped: 'Stopped tracking this task. Check Task History for its progress.',
+    pollTrackingStoppedAction: 'View Task History',
   },
 
   zh: {
@@ -2822,7 +2824,6 @@ export const translations = {
     serviceUnavailable: '服务不可用，请检查服务是否运行',
     servicePaused: '服务暂停中，等待恢复...',
     retryNow: '立即重试',
-    taskStatusTimeout: '任务状态获取超时，服务可能已停止',
     taskInterrupted: '任务被中断，服务可能已重启',
 
     // 错误边界
@@ -2887,7 +2888,6 @@ export const translations = {
     refreshNow: '刷新',
     previewStarted: '预览已启动 — 等待结果',
     syncExceptionsDetected: '同步已暂停：检测到 {count} 个异常',
-    pollSlotExhausted: '连接数已达上限 — 使用轮询回退',
     batchAddRepos: '批量添加仓库',
     stopAllTasks: '全部停止',
     confirmStopAllTitle: '停止所有任务',
@@ -3335,6 +3335,9 @@ export const translations = {
     storageNoPlatformDataHint: '平台分布由同步项统计得出，添加同步项后此处将显示各平台的存储占用。',
     storageNoTopReposHint: '仓库排名由同步项统计得出，添加同步项后此处将显示占用最高的仓库。',
     storageNoSyncItemsHint: '该渡口下暂无同步项，添加同步项后可查看各仓库的存储占用。',
+    // Polling fallback (T19b / ER-21, ER-22)
+    pollTrackingStopped: '已停止跟踪此任务，请到任务历史查看进度',
+    pollTrackingStoppedAction: '查看任务历史',
   },
 } as const;
 

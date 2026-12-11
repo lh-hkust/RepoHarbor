@@ -31,6 +31,15 @@ export class ApiRequestError extends Error {
   }
 }
 
+/**
+ * True when a request failed because its target does not exist. Keyed on the
+ * HTTP status code, never on the error text: an upstream "404" quoted inside
+ * another error message must not read as a missing resource.
+ */
+export function isNotFoundError(error: unknown): boolean {
+  return error instanceof ApiRequestError && error.status === 404;
+}
+
 const DEFAULT_TIMEOUT_MS = 30_000;
 
 async function req<T>(path: string, options?: RequestInit & { timeoutMs?: number }): Promise<T> {

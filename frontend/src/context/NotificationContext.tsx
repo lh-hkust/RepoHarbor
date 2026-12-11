@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import type { ReactNode } from 'react';
-import { api } from '../api';
+import { api, isNotFoundError } from '../api';
 import { getTranslator } from '../i18n';
 import type { Lang, TranslationKey } from '../i18n';
 import type { NotificationItem, OperationProgressData, OperationCompletedData, TaskPhase, TaskEvent } from '../domain';
@@ -96,6 +96,8 @@ const SSE_URL = '/api/events/stream';
 const LOAD_LIMIT = 50;
 const ACTIVE_TASKS_KEY = 'repoharbor:active-task-ids';
 const REST_POLL_INTERVAL_MS = 3000;
+/** ER-22: consecutive failed status reads a restored poll survives before it gives up. */
+const RESTORED_POLL_MAX_FAILURES = 3;
 // T17 (ER-35): the polling-recovery terminal table shares the six-value
 // task terminal set with useTaskSubscription via TASK_TERMINAL_STATES, so a
 // parked awaiting_confirmation/partial task cannot keep the restored
@@ -359,24 +361,12 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         }
         const taskIds = parsed.filter((id: unknown): id is string => typeof id === 'string');
         for (const taskId of taskIds) {
+          // ER-22: a network blip (or a 5xx while the service restarts) must
+          // not drop the task from tracking on the first failed read; only
+          // this many consecutive failures do. A 404 stops at once.
+          let consecutiveFailures = 0;
           const timer = setInterval(async () => {
-            try {
-              const status = await api.getTaskStatus(taskId);
-              if (TERMINAL_STATES.includes(status.state)) {
-                clearInterval(timer);
-                pollTimers.current.delete(taskId);
-                const entry = [...activeTaskIds.current.entries()].find(([, id]) => id === taskId);
-                if (entry) {
-                  activeTaskIds.current.delete(entry[0]);
-                }
-                persistActiveTasks();
-              }
-            } catch {
-              const now = Date.now();
-              if (now - lastPollFailTime.current >= 60000) {
-                lastPollFailTime.current = now;
-                setPollingFailed(true);
-              }
+            const stopPolling = () => {
               clearInterval(timer);
               pollTimers.current.delete(taskId);
               const entry = [...activeTaskIds.current.entries()].find(([, id]) => id === taskId);
@@ -384,6 +374,28 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
                 activeTaskIds.current.delete(entry[0]);
               }
               persistActiveTasks();
+            };
+            try {
+              const status = await api.getTaskStatus(taskId);
+              consecutiveFailures = 0;
+              if (TERMINAL_STATES.includes(status.state)) {
+                stopPolling();
+              }
+            } catch (e) {
+              if (isNotFoundError(e)) {
+                // The task is gone: polling itself is healthy, so this is not
+                // a polling failure and raises no banner.
+                stopPolling();
+                return;
+              }
+              consecutiveFailures++;
+              if (consecutiveFailures < RESTORED_POLL_MAX_FAILURES) return;
+              const now = Date.now();
+              if (now - lastPollFailTime.current >= 60000) {
+                lastPollFailTime.current = now;
+                setPollingFailed(true);
+              }
+              stopPolling();
             }
           }, REST_POLL_INTERVAL_MS);
           pollTimers.current.set(taskId, timer);
