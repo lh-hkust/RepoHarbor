@@ -13,6 +13,8 @@ import CloseOutlined from '@mui/icons-material/CloseOutlined';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import { PageContainer } from './shared/PageContainer';
 import { PageHeader } from './shared/PageHeader';
+import { SectionHeader } from './shared/SectionHeader';
+import { StatCard, StatCardGrid, STAT_CARD_MIN_HEIGHT } from './shared/StatCard';
 import RocketLaunchOutlined from '@mui/icons-material/RocketLaunchOutlined';
 import { PieChart, Pie, Cell, ResponsiveContainer, LineChart, Line } from 'recharts';
 import { api } from '../api';
@@ -224,9 +226,9 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
   };
 
   const statCards = [
-    { label: t('dashboardFailedLabel'), value: data.status_counts.failed, color: 'error.main' as const, path: '/repositories?filter=failed', icon: <ErrorOutlined sx={{ color: 'error.main', fontSize: 20 }} /> },
+    { label: t('dashboardFailedLabel'), value: data.status_counts.failed, color: 'error.main' as const, path: '/repositories?filter=failed', icon: <ErrorOutlined sx={{ fontSize: 20 }} /> },
     { label: t('dashboardTotalLabel'), value: data.status_counts.total, color: undefined, path: '/repositories', icon: <AssessmentOutlined sx={{ fontSize: 20 }} /> },
-    { label: t('dashboardSuccessLabel'), value: data.status_counts.success, color: 'success.main' as const, path: '/repositories?filter=success', icon: <CheckCircleOutlined sx={{ color: 'success.main', fontSize: 20 }} /> },
+    { label: t('dashboardSuccessLabel'), value: data.status_counts.success, color: 'success.main' as const, path: '/repositories?filter=success', icon: <CheckCircleOutlined sx={{ fontSize: 20 }} /> },
     { label: t('dashboardInProgressLabel'), value: data.status_counts.in_progress, color: undefined, path: '/tasks', icon: <SyncOutlined sx={{ color: 'info.main', fontSize: 20 }} /> },
   ];
 
@@ -304,7 +306,7 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
         <Card sx={{ mb: 3 }}>
           <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
-              <Typography variant="h2">{t('gettingStartedTitle')}</Typography>
+              <SectionHeader title={t('gettingStartedTitle')} mb={0} />
               <IconButton size="small" aria-label={t('close')} onClick={() => {
                 setChecklistDismissed(true);
                 try { localStorage.setItem('repoharbor:checklistDismissed', 'true'); } catch { /* ignore */ }
@@ -371,26 +373,32 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
               {t('gettingStartedFirstSync')}
             </Alert>
           )}
-          {/* Status cards row (2-7, 2-13, 2-17) */}
+          {/* Status cards row (2-7, 2-13, 2-17) — VI-19/20: shared StatCard paradigm */}
           <Box sx={{ display: 'flex', gap: 2, mb: 3, flexWrap: { xs: 'wrap', md: 'nowrap' } }}>
-            <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', flex: { xs: '1 1 100%', md: '1 1 auto' } }}>
+            {/* Same fixed-column grid as the storage stats page. Four cards, so
+                the counts divide four. Two columns up to md: beside the inline
+                health card, four would shrink below the label width once the
+                sidebar is expanded. */}
+            <StatCardGrid
+              columns={{ xs: 1, sm: 2, md: 2, lg: 4 }}
+              sx={{ flex: { xs: '1 1 100%', md: '1 1 auto' }, minWidth: 0 }}
+            >
               {statCards.map(card => (
-                <Card key={card.label} sx={{ minWidth: 120, flex: { xs: '1 1 100%', md: '1 1 150px' }, minHeight: 100, '&:hover': { boxShadow: 3 } }}>
-                  <CardActionArea onClick={() => navigate(card.path)}>
-                    <CardContent sx={{ p: 2, '&:last-child': { pb: 2 }, display: 'flex', alignItems: 'center', gap: 1 }}>
-                      {card.icon}
-                      <Box>
-                        <Typography variant="h3" color={card.color}>{card.value}</Typography>
-                        <Typography variant="body2" color="text.secondary">{card.label}</Typography>
-                      </Box>
-                    </CardContent>
-                  </CardActionArea>
-                </Card>
+                <StatCard
+                  key={card.label}
+                  icon={card.icon}
+                  label={card.label}
+                  value={card.value}
+                  color={card.color}
+                  onClick={() => navigate(card.path)}
+                />
               ))}
-            </Box>
+            </StatCardGrid>
             {/* Health card (2-7: good = inline, warning/critical = banner above) */}
             {healthLevel === 'good' && (
-              <Card sx={{ flex: { xs: '1 1 100%', md: '0 0 280px' }, minHeight: 100, '&:hover': { boxShadow: 3 } }}>
+              // VI-19: same row as the StatCards — shared minHeight token, no
+              // per-card hover shadow duplication (hover comes from MuiCard).
+              <Card sx={{ flex: { xs: '1 1 100%', md: '0 0 280px' }, minHeight: STAT_CARD_MIN_HEIGHT }}>
                 <Tooltip title={healthTooltipParts.join(' · ')}>
                   <CardActionArea onClick={() => navigate(healthConfig[healthLevel].path)} sx={{ height: '100%' }}>
                     <CardContent sx={{ p: 2, '&:last-child': { pb: 2 }, display: 'flex', alignItems: 'center', gap: 1.5, height: '100%' }}>
@@ -418,7 +426,7 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
           <Card sx={{ mb: 3, '&:hover': { boxShadow: 3 } }}>
             <CardActionArea onClick={() => navigate('/storage-stats')}>
               <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
-                <Typography variant="h2">{t('dashboardStorage')}</Typography>
+                <SectionHeader title={t('dashboardStorage')} mb={0} />
                 {data.storage_summary.total_size === 0 && !diskData ? (
                   <EmptyState title={t('dashboardNoStorage')} />
                 ) : (
@@ -500,7 +508,7 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
 
           {/* Recent tasks (2-8: after storage, 2-11: progressive disclosure, 2-12: no dedup, 2-16: dividers, 2-19: keyboard) */}
           <Box sx={{ mb: 3 }}>
-            <Typography variant="h2" sx={{ mb: 1 }}>{t('dashboardRecentTasks')}</Typography>
+            <SectionHeader title={t('dashboardRecentTasks')} />
             {recentTasks.length === 0 ? (
               <EmptyState title={t('dashboardNoTasks')} />
             ) : (

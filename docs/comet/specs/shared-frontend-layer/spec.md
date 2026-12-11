@@ -212,22 +212,18 @@ Tooltip 实现策略：
 
 ### §A7. storageCacheHint 显示
 
-`StorageStatsView.tsx` 缓存目录标签旁显示精简提示，完整说明放在 Tooltip 中：
+`StorageStatsView.tsx` 缓存目录卡片把完整说明作为常显文本显示，不依赖悬停（T20 改版，UF-29）：
 
 ```tsx
-<Typography variant="caption" color="text.secondary">
-  {t('storageCacheAutoClean')}
-  <Tooltip title={t('storageCacheHint')}>
-    <InfoOutlinedIcon fontSize="small" sx={{ ml: 0.5, color: 'text.disabled', verticalAlign: 'middle' }} />
-  </Tooltip>
+<SectionHeader title={t('storageCacheDir')} />
+<Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+  {t('storageCacheHint')}
 </Typography>
 ```
 
-新增 i18n key `storageCacheAutoClean`：
-- EN: "Auto-cleaned after sync"
-- ZH: "同步后自动清理"
-
-已有 i18n key `storageCacheHint` 作为 Tooltip 完整说明保留。
+- 「缓存大小」读数旁的说明图标同样使用 `storageCacheHint` 作为 Tooltip，图标颜色为 `text.secondary`（不再使用 `text.disabled`）。
+- 缓存磁盘统计缺失时，占位卡仍常显这段说明，并附 `storageCacheUnavailable`。
+- i18n key `storageCacheAutoClean`（EN "Auto-cleaned after sync" / ZH "同步后自动清理"）已随 T20 改版删除：精简提示不再需要，缓存概念只由 `storageCacheHint` 一处说明。
 
 ### §A8. 平台显示名
 
@@ -400,7 +396,6 @@ const label = statusLabels[task.status] ?? task.status;
 | `programDataTooltip` | Disk space used by the dock program files | 渡口程序自身文件占用空间 |
 | `sourceTooltip` | Original hosting platform of the repository | 仓库的原始托管平台 |
 | `releaseTooltip` | Release mirror or sync target of the repository | 仓库的发布镜像或同步目标 |
-| `storageCacheAutoClean` | Auto-cleaned after sync | 同步后自动清理 |
 | `needMoreData` | Need more data to display chart | 需要更多数据才能显示图表 |
 | `relativeTimeSeconds` | {count}s ago | {count}秒前 |
 | `relativeTimeMinutes` | {count}m ago | {count}分钟前 |
@@ -420,6 +415,8 @@ const label = statusLabels[task.status] ?? task.status;
 | `errorBoundaryReload` | Reload | 重新加载 |
 | `errorBoundaryGoHome` | Go to Dashboard | 返回首页 |
 | `errorBoundaryDetails` | Technical details | 技术详情 |
+
+注：`storageCacheAutoClean`（Auto-cleaned after sync / 同步后自动清理）已在 T20 改版中删除，缓存说明改为常显的 `storageCacheHint` 文本，见 §A7。
 
 ## Scenario: formatSize unified implementation
 
@@ -488,12 +485,12 @@ When user views any Chinese translation:
 - No "Dock" or "dock" appears in any Chinese translation value in i18n.ts
 - Keys include: dockDeleteConfirmTitle, dockDeleteConfirmMessage, dockDeleteOverlapWarning, dockDeleteEmpty, wizardInvalidName, wizardStepDock, wizardWelcomeHelp, wizardDockNameHelp, wizardDockPathHelp, storageNoDocksHint, storageDockPathSize, syncAll, pathOverlapDetail, dockGroupNameHint, dockNotFound
 
-## Scenario: storageCacheHint displayed with condensed inline text
+## Scenario: storageCacheHint displayed as always-visible text
 
 When user views cache size section in StorageStatsView:
-- Condensed "同步后自动清理" / "Auto-cleaned after sync" appears as caption below cache directory label
-- InfoOutlinedIcon next to condensed text opens Tooltip with full storageCacheHint explanation
-- Full text "Git 同步缓存——同步期间产生的临时克隆副本，同步完成后自动清理。" in Tooltip
+- Full text "Git 同步缓存——同步期间产生的临时克隆副本，同步完成后自动清理。" / "Git sync cache — temporary clones stored during repository synchronization. Auto-cleaned after sync completes." appears as plain body2 text in `text.secondary` below the cache directory heading, without hovering
+- InfoOutlinedIcon next to the cache size reading opens a Tooltip with the same storageCacheHint explanation; the icon is rendered in `text.secondary`, not `text.disabled`
+- When cache disk statistics are unavailable, the placeholder card still shows the explanation together with the "暂无缓存磁盘统计数据" / "Cache disk statistics are not available right now." note
 
 ## Scenario: Platform display names
 

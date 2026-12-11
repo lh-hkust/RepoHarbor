@@ -1,11 +1,19 @@
 export function formatSize(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  // VI-22: negative deltas (storage shrinkage) keep their sign and format the
+  // absolute magnitude through the regular unit ladder.
+  if (!Number.isFinite(bytes) || bytes === 0) return '0 B';
+  const sign = bytes < 0 ? '-' : '';
+  const abs = Math.abs(bytes);
   const k = 1024;
   const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
-  const i = Math.max(0, Math.min(Math.floor(Math.log(bytes) / Math.log(k)), units.length - 1));
-  if (i === 0) return `${Math.round(bytes)} B`;
-  const value = bytes / Math.pow(k, i);
-  return `${value.toFixed(1)} ${units[i]}`;
+  const i = Math.max(0, Math.min(Math.floor(Math.log(abs) / Math.log(k)), units.length - 1));
+  if (i === 0) {
+    const rounded = Math.round(abs);
+    // A sub-byte magnitude rounds to zero, so it must not keep a sign.
+    return rounded === 0 ? '0 B' : `${sign}${rounded} B`;
+  }
+  const value = abs / Math.pow(k, i);
+  return `${sign}${value.toFixed(1)} ${units[i]}`;
 }
 
 export function platformDisplayName(platform: string): string {

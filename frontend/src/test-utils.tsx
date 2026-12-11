@@ -7,7 +7,8 @@ import type { MockConfigData } from './__mocks__/config';
 import type { MockApi } from './__mocks__/api';
 import type { ReactElement } from 'react';
 
-const theme = createAppTheme('dark', 'base');
+/** The theme every test render uses; exported so assertions can read its tokens. */
+export const testTheme = createAppTheme('dark', 'base');
 
 export function renderWithTheme(
   ui: ReactElement,
@@ -15,7 +16,7 @@ export function renderWithTheme(
 ) {
   return render(ui, {
     wrapper: ({ children }) => (
-      <ThemeProvider theme={theme}>{children}</ThemeProvider>
+      <ThemeProvider theme={testTheme}>{children}</ThemeProvider>
     ),
     ...options,
   });
@@ -28,7 +29,7 @@ export function renderWithProviders(
   const { config, ...renderOptions } = options ?? {};
   return render(ui, {
     wrapper: ({ children }) => (
-      <ThemeProvider theme={theme}>
+      <ThemeProvider theme={testTheme}>
         <MockConfigProvider config={config}>
           {children}
         </MockConfigProvider>

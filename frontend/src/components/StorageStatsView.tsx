@@ -5,8 +5,8 @@ import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid,
   BarChart, Bar, ResponsiveContainer,
 } from 'recharts';
-import { Box, Card, CardContent, Typography, Button, Chip, LinearProgress, CircularProgress, Tabs, Tab, Select, MenuItem, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Alert, Tooltip as MuiTooltip } from '@mui/material';
-import { EmptyState, StatusDot } from './shared';
+import { Box, Card, CardContent, Typography, Button, Chip, LinearProgress, CircularProgress, Tabs, Tab, Select, MenuItem, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Alert, Tooltip as MuiTooltip, ToggleButton, ToggleButtonGroup } from '@mui/material';
+import { EmptyState, StatCard, StatCardGrid, SectionHeader, LegendDot } from './shared';
 import { Breadcrumbs } from './Breadcrumbs';
 import { PageContainer } from './shared/PageContainer';
 import { PageHeader } from './shared/PageHeader';
@@ -74,7 +74,7 @@ function StatIcon({ type }: { type: 'dock' | 'files' | 'size' | 'cache' | 'repos
     repos: <SourceOutlined />,
     sync: <SyncOutlined />,
   };
-  return <Box sx={{ color: 'text.secondary' }}>{icons[type]}</Box>;
+  return icons[type];
 }
 
 function DockCard({
@@ -92,8 +92,7 @@ function DockCard({
   const barColor = usedPercent > 90 ? 'error' : usedPercent > 75 ? 'warning' : 'primary';
 
   return (
-    <Card sx={{ cursor: onClick ? 'pointer' : 'default', '&:hover': { transform: 'translateY(-1px)' } }} onClick={onClick}>
-      <Box sx={{ height: 6, bgcolor: 'divider', borderRadius: '6px 6px 0 0' }} />
+    <Card sx={{ cursor: onClick ? 'pointer' : 'default' }} onClick={onClick}>
       <CardContent sx={{ p: 2 }}>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
           <MuiTooltip title={t('storageRoot')}>
@@ -116,7 +115,7 @@ function DockCard({
             <Typography variant="body2">{dock.dock_path_size.files_count.toLocaleString()}</Typography>
           </Box>
           <Box>
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>{t('storageDockPathSize')}<MuiTooltip title={t('storageDockPathSizeHint')}><InfoOutlinedIcon sx={{ fontSize: 12, color: 'text.disabled' }} /></MuiTooltip></Typography>
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>{t('storageDockPathSize')}<MuiTooltip title={t('storageDockPathSizeHint')}><InfoOutlinedIcon sx={{ fontSize: 12, color: 'text.secondary' }} /></MuiTooltip></Typography>
             <Typography variant="body2">
               {formatSize(dock.dock_path_size.total_size)}
               {dock.dock_path_size.total_size !== dock.sync_items_size.total && (
@@ -127,15 +126,15 @@ function DockCard({
         </Box>
         <Box sx={{ display: 'flex', gap: 2, mb: 1 }}>
           <Box>
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>{t('sourceSize')}<MuiTooltip title={t('sourceSizeHint')}><InfoOutlinedIcon sx={{ fontSize: 12, color: 'text.disabled' }} /></MuiTooltip></Typography>
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>{t('sourceSize')}<MuiTooltip title={t('sourceSizeHint')}><InfoOutlinedIcon sx={{ fontSize: 12, color: 'text.secondary' }} /></MuiTooltip></Typography>
             <Typography variant="body2">{formatSize(dock.sync_items_size.source_size)}</Typography>
           </Box>
           <Box>
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>{t('releaseSize')}<MuiTooltip title={t('releaseSizeHint')}><InfoOutlinedIcon sx={{ fontSize: 12, color: 'text.disabled' }} /></MuiTooltip></Typography>
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>{t('releaseSize')}<MuiTooltip title={t('releaseSizeHint')}><InfoOutlinedIcon sx={{ fontSize: 12, color: 'text.secondary' }} /></MuiTooltip></Typography>
             <Typography variant="body2">{formatSize(dock.sync_items_size.release_size)}</Typography>
           </Box>
           <Box>
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>{t('storageSyncItemsSize')}<MuiTooltip title={t('storageSyncItemsSizeHint')}><InfoOutlinedIcon sx={{ fontSize: 12, color: 'text.disabled' }} /></MuiTooltip></Typography>
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>{t('storageSyncItemsSize')}<MuiTooltip title={t('storageSyncItemsSizeHint')}><InfoOutlinedIcon sx={{ fontSize: 12, color: 'text.secondary' }} /></MuiTooltip></Typography>
             <Typography variant="body2">{formatSize(dock.sync_items_size.total)}</Typography>
           </Box>
         </Box>
@@ -143,7 +142,7 @@ function DockCard({
           <Box sx={{ mt: 1 }}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }}>
               <Typography variant="caption" color="text.secondary">{t('storageDiskUsage')}</Typography>
-              <Typography variant="caption" color={`${barColor}.main`}>{Math.round(usedPercent)}%</Typography>
+              <Typography variant="caption" color={`${barColor}.main`}>{usedPercent.toFixed(1)}%</Typography>
             </Box>
             <LinearProgress variant="determinate" value={usedPercent} color={barColor} sx={{ height: 8, borderRadius: 4 }} />
             <Box sx={{ display: 'flex', justifyContent: 'space-between', mt: 0.5 }}>
@@ -164,7 +163,7 @@ function OverviewTab({
   stats, overview, overviewError, onRetryOverview, diskUsage, t, theme,
   onDockClick, onRepoClick, platformData, platformError, onRetryPlatform,
   topRepos, topReposError, onRetryTopRepos, selectedPlatform, setSelectedPlatform,
-  lastCacheCleanup, cacheTtlDays,
+  lastCacheCleanup, cacheTtlDays, onCreateDock,
 }: {
   stats: StorageStats | null;
   overview: StorageOverview | null;
@@ -185,6 +184,8 @@ function OverviewTab({
   setSelectedPlatform: (platform: string | null) => void;
   lastCacheCleanup: string | null;
   cacheTtlDays: number | null;
+  /** UF-31: empty-docks state jumps straight to dock creation. */
+  onCreateDock: () => void;
 }) {
   const [showAllRepos, setShowAllRepos] = useState(false);
   const [showAllDocks, setShowAllDocks] = useState(false);
@@ -204,9 +205,6 @@ function OverviewTab({
   const programDataSize = overview?.program_data_size ?? 0;
   const programDataPercent = diskUsage && diskUsage.total_bytes > 0 && programDataSize > 0
     ? (programDataSize / diskUsage.total_bytes) * 100
-    : 0;
-  const cachePartitionPercent = diskUsage && diskUsage.total_bytes > 0 && stats.cache_size > 0
-    ? (stats.cache_size / diskUsage.total_bytes) * 100
     : 0;
 
   const pieData = diskUsage
@@ -259,10 +257,10 @@ function OverviewTab({
       </Box>
 
       <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, gap: 2, mb: 2, alignItems: 'flex-start' }}>
-        <Box sx={{ flex: { md: 2 }, minWidth: 0 }}>
+        <Box sx={{ flex: { md: 4 }, minWidth: 0 }}>
           <Card>
             <CardContent sx={{ p: 2 }}>
-              <Box sx={{ position: 'relative', display: 'flex', justifyContent: 'center' }} ref={donutRef} role="img" aria-label={t('storageUsed') + ': ' + Math.round(overallUsedPercent) + '%'}>
+              <Box sx={{ position: 'relative', display: 'flex', justifyContent: 'center' }} ref={donutRef} role="img" aria-label={t('storageUsed') + ': ' + overallUsedPercent.toFixed(1) + '%'}>
                 {pieData.length > 0 && donutWidth > 0 && (
                   <PieChart width={donutWidth} height={140}>
                     <Pie
@@ -286,123 +284,71 @@ function OverviewTab({
                   </PieChart>
                 )}
                 <Box sx={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', textAlign: 'center' }}>
-                  <Typography variant="h4" color={overallUsedPercent > 90 ? 'error.main' : overallUsedPercent > 75 ? 'warning.main' : 'primary.main'}>{Math.round(overallUsedPercent)}%</Typography>
+                  {/* VI-20: donut-center value uses the same h6 token as the dashboard donut. */}
+                  <Typography variant="h6" sx={{ fontVariantNumeric: 'tabular-nums' }} color={overallUsedPercent > 90 ? 'error.main' : overallUsedPercent > 75 ? 'warning.main' : 'primary.main'}>{overallUsedPercent.toFixed(1)}%</Typography>
                   <Typography variant="caption" color="text.secondary">{t('storageUsed')}</Typography>
                 </Box>
               </Box>
               <Box sx={{ mt: 1, display: 'flex', flexDirection: 'column', gap: 0.5 }}>
                 <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
                   <Typography variant="body2" color="text.secondary">{t('storageUsed')}</Typography>
-                  <Typography variant="body2">{diskUsage ? formatSize(diskUsage.used_bytes) : '—'}</Typography>
+                  <Typography variant="body2" sx={{ fontVariantNumeric: 'tabular-nums' }}>{diskUsage ? formatSize(diskUsage.used_bytes) : '—'}</Typography>
                 </Box>
                 <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
                   <Typography variant="body2" color="text.secondary">{t('storageAvailable')}</Typography>
-                  <Typography variant="body2">{diskUsage ? formatSize(diskUsage.available_bytes) : '—'}</Typography>
+                  <Typography variant="body2" sx={{ fontVariantNumeric: 'tabular-nums' }}>{diskUsage ? formatSize(diskUsage.available_bytes) : '—'}</Typography>
                 </Box>
                 <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
                   <Typography variant="body2" color="text.secondary">{t('diskUsageTotal')}</Typography>
-                  <Typography variant="body2">{diskUsage ? formatSize(diskUsage.total_bytes) : '—'}</Typography>
+                  <Typography variant="body2" sx={{ fontVariantNumeric: 'tabular-nums' }}>{diskUsage ? formatSize(diskUsage.total_bytes) : '—'}</Typography>
                 </Box>
               </Box>
             </CardContent>
           </Card>
         </Box>
 
-        <Box sx={{ flex: { md: 3 }, minWidth: 0 }}>
-          <Typography variant="h6" sx={{ mb: 1 }}>{t('storageKeyStats')}</Typography>
-          <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 1.5 }}>
-            <Card>
-              <CardContent sx={{ display: 'flex', gap: 1, alignItems: 'center', p: 2 }}>
-                <StatIcon type="dock" />
-                <Box>
-                  <Typography variant="caption" color="text.secondary">{t('storageTotalDocks')}</Typography>
-                  <Typography variant="h4">{stats.total_docks}</Typography>
-                </Box>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent sx={{ display: 'flex', gap: 1, alignItems: 'center', p: 2 }}>
-                <StatIcon type="repos" />
-                <Box>
-                  <Typography variant="caption" color="text.secondary">{t('storageTotalRepos')}</Typography>
-                  <Typography variant="h4">{overview?.total_repos ?? stats.total_repos}</Typography>
-                </Box>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent sx={{ display: 'flex', gap: 1, alignItems: 'center', p: 2 }}>
-                <StatIcon type="sync" />
-                <Box>
-                  <Typography variant="caption" color="text.secondary">{t('storageTotalSyncItems')}</Typography>
-                  <Typography variant="h4">{stats.total_sync_items}</Typography>
-                </Box>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent sx={{ display: 'flex', gap: 1, alignItems: 'center', p: 2 }}>
-                <StatIcon type="size" />
-                <Box>
-                  <Typography variant="caption" color="text.secondary">{t('storageTotalSize')}</Typography>
-                  <Typography variant="h4">{formatSize(stats.dock_path_size.total_size)}</Typography>
-                </Box>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent sx={{ display: 'flex', gap: 1, alignItems: 'center', p: 2 }}>
-                <StatIcon type="cache" />
-                <Box>
-                  <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>{t('storageCacheSize')}<MuiTooltip title={t('storageCacheHint')}><InfoOutlinedIcon sx={{ fontSize: 12, color: 'text.disabled' }} /></MuiTooltip></Typography>
-                  <Typography variant="h4">{formatSize(stats.cache_size)}</Typography>
-                </Box>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent sx={{ display: 'flex', gap: 1, alignItems: 'center', p: 2 }}>
-                <StatIcon type="size" />
-                <Box>
-                  <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>{t('storageProgramData')}<MuiTooltip title={t('storageProgramDataHint')}><InfoOutlinedIcon sx={{ fontSize: 12, color: 'text.disabled' }} /></MuiTooltip></Typography>
-                  <Typography variant="h4">{formatSize(overview?.program_data_size ?? 0)}</Typography>
-                </Box>
-              </CardContent>
-            </Card>
-          </Box>
+        <Box sx={{ flex: { md: 8 }, minWidth: 0 }}>
+          <SectionHeader title={t('storageKeyStats')} />
+          <StatCardGrid>
+            <StatCard icon={<StatIcon type="dock" />} label={t('storageTotalDocks')} value={stats.total_docks} />
+            <StatCard icon={<StatIcon type="repos" />} label={t('storageTotalRepos')} value={overview?.total_repos ?? stats.total_repos} />
+            <StatCard icon={<StatIcon type="sync" />} label={t('storageTotalSyncItems')} value={stats.total_sync_items} />
+            <StatCard icon={<StatIcon type="size" />} label={t('storageTotalSize')} value={formatSize(stats.dock_path_size.total_size)} />
+            <StatCard icon={<StatIcon type="cache" />} label={t('storageCacheSize')} value={formatSize(stats.cache_size)} labelTooltip={t('storageCacheHint')} />
+            <StatCard icon={<StatIcon type="size" />} label={t('storageProgramData')} value={formatSize(overview?.program_data_size ?? 0)} labelTooltip={t('storageProgramDataHint')} />
+          </StatCardGrid>
         </Box>
       </Box>
 
       <Box sx={{ display: 'flex', gap: 2, mb: 2 }}>
-        <Card sx={{ flex: 1, borderLeft: `3px solid ${theme.gridColor}` }}>
+        <Card sx={{ flex: 1, borderLeft: `3px solid ${theme.colors[0]}` }}>
           <CardContent sx={{ p: 2 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-              <Box component="span" sx={{ width: 8, height: 8, borderRadius: '50%', display: 'inline-block', bgcolor: theme.colors[0] }} />
-              <Typography variant="body2" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>{t('sourceSize')}<MuiTooltip title={t('sourceSizeHint')}><InfoOutlinedIcon sx={{ fontSize: 12, color: 'text.disabled' }} /></MuiTooltip></Typography>
+              <LegendDot color={theme.colors[0]} />
+              <Typography variant="body2" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>{t('sourceSize')}<MuiTooltip title={t('sourceSizeHint')}><InfoOutlinedIcon sx={{ fontSize: 12, color: 'text.secondary' }} /></MuiTooltip></Typography>
             </Box>
-            <Typography variant="h4">{formatSize(stats.sync_items_size.source_size)}</Typography>
+            <Typography variant="h3" sx={{ fontVariantNumeric: 'tabular-nums' }}>{formatSize(stats.sync_items_size.source_size)}</Typography>
             <Typography variant="caption" color="text.secondary">{t('storageSourceCount')}: {stats.sync_items_size.source_count}</Typography>
           </CardContent>
         </Card>
-        <Card sx={{ flex: 1, borderLeft: `3px solid ${theme.gridColor}` }}>
+        <Card sx={{ flex: 1, borderLeft: `3px solid ${theme.colors[1]}` }}>
           <CardContent sx={{ p: 2 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-              <Box component="span" sx={{ width: 8, height: 8, borderRadius: '50%', display: 'inline-block', bgcolor: theme.colors[1] }} />
-              <Typography variant="body2" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>{t('releaseSize')}<MuiTooltip title={t('releaseSizeHint')}><InfoOutlinedIcon sx={{ fontSize: 12, color: 'text.disabled' }} /></MuiTooltip></Typography>
+              <LegendDot color={theme.colors[1]} />
+              <Typography variant="body2" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>{t('releaseSize')}<MuiTooltip title={t('releaseSizeHint')}><InfoOutlinedIcon sx={{ fontSize: 12, color: 'text.secondary' }} /></MuiTooltip></Typography>
             </Box>
-            <Typography variant="h4">{formatSize(stats.sync_items_size.release_size)}</Typography>
+            <Typography variant="h3" sx={{ fontVariantNumeric: 'tabular-nums' }}>{formatSize(stats.sync_items_size.release_size)}</Typography>
             <Typography variant="caption" color="text.secondary">{t('storageReleaseCount')}: {stats.sync_items_size.release_count}</Typography>
           </CardContent>
         </Card>
       </Box>
 
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 2, mb: 2 }}>
-        {diskUsage?.cache && (
+        {diskUsage?.cache ? (
           <Card>
             <CardContent sx={{ p: 2 }}>
-              <Typography variant="h6" sx={{ mb: 1 }}>{t('storageCacheDir')}</Typography>
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', mb: 1 }}>
-                {t('storageCacheAutoClean')}
-                <MuiTooltip title={t('storageCacheHint')}>
-                  <InfoOutlinedIcon fontSize="small" sx={{ ml: 0.5, color: 'text.disabled' }} />
-                </MuiTooltip>
-              </Typography>
+              <SectionHeader title={t('storageCacheDir')} />
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{t('storageCacheHint')}</Typography>
               {overview?.cache_dir_path && (
                 <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 1 }}><InsertDriveFileOutlined sx={{ fontSize: 'small' }} /> {overview.cache_dir_path}</Typography>
               )}
@@ -410,7 +356,7 @@ function OverviewTab({
                 <Box component="span" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                   {t('lastCacheCleanup')}
                   <MuiTooltip title={cacheTtlDays ? `${t('settingsHelpCacheTtlDays')} (${cacheTtlDays}d)` : t('settingsHelpCacheTtlDays')}>
-                    <InfoOutlinedIcon sx={{ fontSize: 12, color: 'text.disabled' }} />
+                    <InfoOutlinedIcon sx={{ fontSize: 12, color: 'text.secondary' }} />
                   </MuiTooltip>
                 </Box>
                 <Typography component="span" variant="caption">
@@ -420,32 +366,27 @@ function OverviewTab({
               <Box sx={{ display: 'flex', gap: 2 }}>
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
                   <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>{t('storageCacheSize')}<MuiTooltip title={t('storageCacheHint')}><InfoOutlinedIcon sx={{ fontSize: 12, color: 'text.disabled' }} /></MuiTooltip></Typography>
-                    <Typography variant="body2">{formatSize(stats.cache_size)}</Typography>
+                    <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>{t('storageCacheSize')}<MuiTooltip title={t('storageCacheHint')}><InfoOutlinedIcon sx={{ fontSize: 12, color: 'text.secondary' }} /></MuiTooltip></Typography>
+                    <Typography variant="body2" sx={{ fontVariantNumeric: 'tabular-nums' }}>{formatSize(stats.cache_size)}</Typography>
                   </Box>
                   <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
                     <Typography variant="caption" color="text.secondary">{t('storageUsed')}</Typography>
-                    <Typography variant="body2">{formatSize(diskUsage.cache.used_bytes)}</Typography>
+                    <Typography variant="body2" sx={{ fontVariantNumeric: 'tabular-nums' }}>{formatSize(diskUsage.cache.used_bytes)}</Typography>
                   </Box>
                   <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
                     <Typography variant="caption" color="text.secondary">{t('storageAvailable')}</Typography>
-                    <Typography variant="body2">{formatSize(diskUsage.cache.available_bytes)}</Typography>
+                    <Typography variant="body2" sx={{ fontVariantNumeric: 'tabular-nums' }}>{formatSize(diskUsage.cache.available_bytes)}</Typography>
                   </Box>
                   <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
                     <Typography variant="caption" color="text.secondary">{t('diskUsageTotal')}</Typography>
-                    <Typography variant="body2">{formatSize(diskUsage.cache.total_bytes)}</Typography>
+                    <Typography variant="body2" sx={{ fontVariantNumeric: 'tabular-nums' }}>{formatSize(diskUsage.cache.total_bytes)}</Typography>
                   </Box>
                 </Box>
                 <Box sx={{ flex: 1 }}>
-                  {cachePartitionPercent > 0 && (
-                    <Typography variant="caption" color="text.secondary" sx={{ mb: 0.5, display: 'block' }}>
-                      {t('storageDiskUsage')}: {cachePartitionPercent.toFixed(1)}%
-                    </Typography>
-                  )}
                   <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }}>
-                    <Typography variant="caption" color="text.secondary">{t('storageDiskUsage')}</Typography>
+                    <Typography variant="caption" color="text.secondary">{t('storageCachePartitionUsage')}</Typography>
                     <Typography variant="caption" color={`${cacheBarColor}.main`}>
-                      {Math.round(cacheUsedPercent)}%
+                      {cacheUsedPercent.toFixed(1)}%
                     </Typography>
                   </Box>
                   <LinearProgress variant="determinate" value={cacheUsedPercent} color={cacheBarColor} sx={{ height: 8, borderRadius: 4 }} />
@@ -453,11 +394,21 @@ function OverviewTab({
               </Box>
             </CardContent>
           </Card>
+        ) : (
+          <Card>
+            <CardContent sx={{ p: 2 }}>
+              <SectionHeader title={t('storageCacheDir')} />
+              {/* UF-29: the concept explanation stays readable even without cache stats. */}
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{t('storageCacheHint')}</Typography>
+              <EmptyState compact title={t('storageNoData')} description={t('storageCacheUnavailable')} />
+            </CardContent>
+          </Card>
         )}
 
         <Card>
           <CardContent sx={{ p: 2 }}>
-            <Typography variant="h6" sx={{ mb: 1, display: 'flex', alignItems: 'center', gap: 0.5 }}>{t('storageProgramData')}<MuiTooltip title={t('storageProgramDataHint')}><InfoOutlinedIcon sx={{ fontSize: 14, color: 'text.disabled' }} /></MuiTooltip></Typography>
+            <SectionHeader title={t('storageProgramData')} />
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{t('storageProgramDataHint')}</Typography>
             {overview?.data_dir_path && (
               <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 1 }}><InsertDriveFileOutlined sx={{ fontSize: 'small' }} /> {overview.data_dir_path}</Typography>
             )}
@@ -465,31 +416,26 @@ function OverviewTab({
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
                 <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
                   <Typography variant="caption" color="text.secondary">{t('storageTotalSize')}</Typography>
-                  <Typography variant="body2">{formatSize(programDataSize)}</Typography>
+                  <Typography variant="body2" sx={{ fontVariantNumeric: 'tabular-nums' }}>{formatSize(programDataSize)}</Typography>
                 </Box>
                 <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
                   <Typography variant="caption" color="text.secondary">{t('storageUsed')}</Typography>
-                  <Typography variant="body2">{overview ? formatSize(overview.disk_used_bytes) : '—'}</Typography>
+                  <Typography variant="body2" sx={{ fontVariantNumeric: 'tabular-nums' }}>{overview ? formatSize(overview.disk_used_bytes) : '—'}</Typography>
                 </Box>
                 <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
                   <Typography variant="caption" color="text.secondary">{t('storageAvailable')}</Typography>
-                  <Typography variant="body2">{overview ? formatSize(overview.disk_available_bytes) : '—'}</Typography>
+                  <Typography variant="body2" sx={{ fontVariantNumeric: 'tabular-nums' }}>{overview ? formatSize(overview.disk_available_bytes) : '—'}</Typography>
                 </Box>
                 <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
                   <Typography variant="caption" color="text.secondary">{t('diskUsageTotal')}</Typography>
-                  <Typography variant="body2">{overview ? formatSize(overview.disk_total_bytes) : '—'}</Typography>
+                  <Typography variant="body2" sx={{ fontVariantNumeric: 'tabular-nums' }}>{overview ? formatSize(overview.disk_total_bytes) : '—'}</Typography>
                 </Box>
               </Box>
               <Box sx={{ flex: 1 }}>
-                {programDataPercent > 0 && (
-                  <Typography variant="caption" color="text.secondary" sx={{ mb: 0.5, display: 'block' }}>
-                    {t('storageDiskUsage')}: {programDataPercent.toFixed(1)}%
-                  </Typography>
-                )}
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }}>
-                  <Typography variant="caption" color="text.secondary">{t('storageDiskUsage')}</Typography>
+                  <Typography variant="caption" color="text.secondary">{t('storageProgramDiskShare')}</Typography>
                   <Typography variant="caption" color={`${programDataBarColor}.main`}>
-                    {Math.round(programDataPercent)}%
+                    {programDataPercent.toFixed(1)}%
                   </Typography>
                 </Box>
                 <LinearProgress variant="determinate" value={programDataPercent} color={programDataBarColor} sx={{ height: 8, borderRadius: 4, animation: programDataPercent > 90 ? 'pulse 2s ease-in-out infinite' : 'none' }} />
@@ -505,100 +451,112 @@ function OverviewTab({
           {t('storagePlatformLoadError')}
         </Alert>
       )}
-      {platformData.length > 0 && (
+      {/* VI-27: the "no data" placeholder is for a load that returned nothing.
+          A failed load keeps only the error alert and its retry above. */}
+      {!platformError && (
         <Box sx={{ mb: 2 }}>
-          <Typography variant="h6" sx={{ mb: 1 }}>{t('storagePlatformTitle')}</Typography>
-          <Box sx={{ width: '100%', overflow: 'hidden' }} ref={chartRef}>
-            {chartWidth > 0 && (
-              <BarChart width={chartWidth} height={Math.max(200, platformData.length * 50)} data={platformData} layout="vertical" margin={{ top: 10, right: 20, bottom: 10, left: 80 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke={theme.gridColor} horizontal={false} />
-                <XAxis
-                  type="number"
-                  stroke={theme.axisColor}
-                  tick={{ fill: theme.textColor, fontSize: 12 }}
-                  tickFormatter={(v: number) => formatSize(v)}
-                />
-                <YAxis
-                  type="category"
-                  dataKey="platform"
-                  stroke={theme.axisColor}
-                  tick={{ fill: theme.textColor, fontSize: 12 }}
-                  width={80}
-                />
-                <Tooltip
-                  contentStyle={getChartTooltipStyle(theme)}
-                  formatter={(value, name) => [formatSize(Number(Array.isArray(value) ? value[0] : value)), name ?? '']}
-                />
-                <Legend
-                  wrapperStyle={{ fontSize: 12, paddingTop: 8 }}
-                  formatter={(value) => <span style={{ color: theme.textColor }}>{value}</span>}
-                />
-                <Bar dataKey="source_size" name={t('sourceSize')} stackId="a" fill={theme.colors[0]} radius={[0, 6, 6, 0]} onClick={(data) => handlePlatformClick((data as { platform?: string }).platform ?? '')} cursor="pointer" />
-                <Bar dataKey="release_size" name={t('releaseSize')} stackId="a" fill={theme.colors[1]} radius={[0, 6, 6, 0]} onClick={(data) => handlePlatformClick((data as { platform?: string }).platform ?? '')} cursor="pointer" />
-              </BarChart>
-            )}
-          </Box>
-
-          <Box>
-            <Box sx={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr 1fr', gap: 1, pb: 1, borderBottom: 1, borderColor: 'divider' }}>
-              <Typography variant="caption">{t('storageTopRepoPlatform')}</Typography>
-              <Typography variant="caption">{t('storagePlatformTotalSize')}</Typography>
-              <Typography variant="caption">{t('storagePlatformSourceSize')}</Typography>
-              <Typography variant="caption">{t('storagePlatformReleaseSize')}</Typography>
-              <Typography variant="caption">{t('storagePlatformRepoCount')}</Typography>
-            </Box>
-            {platformData.map((item, i) => (
-              <Box
-                key={item.platform}
-                sx={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr 1fr', gap: 1, py: 1, cursor: 'pointer', '&:hover': { bgcolor: 'action.hover' }, ...(selectedPlatform === item.platform ? { bgcolor: 'action.selected' } : {}) }}
-                onClick={() => handlePlatformClick(item.platform)}
-              >
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                  <Box component="span" sx={{ width: 8, height: 8, borderRadius: '50%', display: 'inline-block', bgcolor: theme.colors[i % theme.colors.length] }} />
-                  <Typography variant="body2">{platformDisplayName(item.platform)}</Typography>
-                </Box>
-                <Typography variant="body2">{formatSize(item.total_size)}</Typography>
-                <Typography variant="body2">{formatSize(item.source_size)}</Typography>
-                <Typography variant="body2">{formatSize(item.release_size)}</Typography>
-                <Typography variant="body2">{item.repo_count}</Typography>
+          <SectionHeader title={t('storagePlatformTitle')} />
+          {platformData.length > 0 ? (
+            <>
+              <Box sx={{ width: '100%', overflow: 'hidden' }} ref={chartRef}>
+                {chartWidth > 0 && (
+                  <BarChart width={chartWidth} height={Math.max(200, platformData.length * 50)} data={platformData} layout="vertical" margin={{ top: 10, right: 20, bottom: 10, left: 80 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke={theme.gridColor} horizontal={false} />
+                    <XAxis
+                      type="number"
+                      stroke={theme.axisColor}
+                      tick={{ fill: theme.textColor, fontSize: 12 }}
+                      tickFormatter={(v: number) => formatSize(v)}
+                    />
+                    <YAxis
+                      type="category"
+                      dataKey="platform"
+                      stroke={theme.axisColor}
+                      tick={{ fill: theme.textColor, fontSize: 12 }}
+                      width={80}
+                    />
+                    <Tooltip
+                      contentStyle={getChartTooltipStyle(theme)}
+                      formatter={(value, name) => [formatSize(Number(Array.isArray(value) ? value[0] : value)), name ?? '']}
+                    />
+                    <Legend
+                      wrapperStyle={{ fontSize: 12, paddingTop: 8 }}
+                      formatter={(value) => <span style={{ color: theme.textColor }}>{value}</span>}
+                    />
+                    <Bar dataKey="source_size" name={t('sourceSize')} stackId="a" fill={theme.colors[0]} radius={[0, 6, 6, 0]} onClick={(data) => handlePlatformClick((data as { platform?: string }).platform ?? '')} cursor="pointer" />
+                    <Bar dataKey="release_size" name={t('releaseSize')} stackId="a" fill={theme.colors[1]} radius={[0, 6, 6, 0]} onClick={(data) => handlePlatformClick((data as { platform?: string }).platform ?? '')} cursor="pointer" />
+                  </BarChart>
+                )}
               </Box>
-            ))}
-          </Box>
 
-          {selectedPlatform && (
-            <Box sx={{ mt: 2 }}>
-              <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('storageTopRepos')} - {platformDisplayName(selectedPlatform)}</Typography>
-              {reposLoading ? (
-                <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><CircularProgress /></Box>
-              ) : platformRepos.length === 0 ? (
-                <EmptyState title={t('storageNoTopRepos')} />
-              ) : (
-                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-                  {platformRepos.map((repo, i) => (
-                    <Box key={`${repo.dock_id}-${repo.repo_owner}-${repo.repo_name}`} sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 1, borderRadius: 1, cursor: 'pointer', '&:hover': { bgcolor: 'action.hover' } }} role="button" tabIndex={0} onClick={() => onRepoClick(repo.repo_id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onRepoClick(repo.repo_id); } }}>
-                      <Typography variant="body2" color="text.secondary" sx={{ minWidth: 32 }}>#{i + 1}</Typography>
-                      <Box sx={{ flex: 1 }}>
-                        <Typography variant="body2">{repo.repo_owner}/{repo.repo_name}</Typography>
-                        <Box sx={{ display: 'flex', gap: 1 }}>
-                          <Typography variant="caption" color="text.secondary">{platformDisplayName(repo.platform)}</Typography>
-                          <Typography variant="caption" color="text.secondary">{repo.dock_name}</Typography>
-                        </Box>
-                      </Box>
-                      <Box sx={{ display: 'flex', gap: 2 }}>
-                        <Box>
-                          <Typography variant="caption" color="text.secondary">{t('size')}</Typography>
-                          <Typography variant="body2">{formatSize(repo.storage_size)}</Typography>
-                        </Box>
-                        <Box>
-                          <Typography variant="caption" color="text.secondary">{t('storageSyncItemsCount')}</Typography>
-                          <Typography variant="body2">{repo.sync_items_count}</Typography>
-                        </Box>
-                      </Box>
+              <Box>
+                <Box sx={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr 1fr', gap: 1, pb: 1, borderBottom: 1, borderColor: 'divider' }}>
+                  <Typography variant="caption" sx={{ fontWeight: 600 }}>{t('storageTopRepoPlatform')}</Typography>
+                  <Typography variant="caption" sx={{ fontWeight: 600 }}>{t('storagePlatformTotalSize')}</Typography>
+                  <Typography variant="caption" sx={{ fontWeight: 600 }}>{t('storagePlatformSourceSize')}</Typography>
+                  <Typography variant="caption" sx={{ fontWeight: 600 }}>{t('storagePlatformReleaseSize')}</Typography>
+                  <Typography variant="caption" sx={{ fontWeight: 600 }}>{t('storagePlatformRepoCount')}</Typography>
+                </Box>
+                {platformData.map((item, i) => (
+                  <Box
+                    key={item.platform}
+                    sx={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr 1fr', gap: 1, py: 1, cursor: 'pointer', '&:hover': { bgcolor: 'action.hover' }, ...(selectedPlatform === item.platform ? { bgcolor: 'action.selected' } : {}) }}
+                    onClick={() => handlePlatformClick(item.platform)}
+                  >
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                      <LegendDot color={theme.colors[i % theme.colors.length]} />
+                      <Typography variant="body2">{platformDisplayName(item.platform)}</Typography>
                     </Box>
-                  ))}
+                    <Typography variant="body2" sx={{ fontVariantNumeric: 'tabular-nums' }}>{formatSize(item.total_size)}</Typography>
+                    <Typography variant="body2" sx={{ fontVariantNumeric: 'tabular-nums' }}>{formatSize(item.source_size)}</Typography>
+                    <Typography variant="body2" sx={{ fontVariantNumeric: 'tabular-nums' }}>{formatSize(item.release_size)}</Typography>
+                    <Typography variant="body2" sx={{ fontVariantNumeric: 'tabular-nums' }}>{item.repo_count}</Typography>
+                  </Box>
+                ))}
+              </Box>
+
+              {selectedPlatform && (
+                <Box sx={{ mt: 2 }}>
+                  <SectionHeader title={`${t('storageTopRepos')} - ${platformDisplayName(selectedPlatform)}`} />
+                  {reposLoading ? (
+                    <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><CircularProgress /></Box>
+                  ) : platformRepos.length === 0 ? (
+                    <EmptyState compact title={t('storageNoTopRepos')} />
+                  ) : (
+                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+                      {platformRepos.map((repo, i) => (
+                        <Box key={`${repo.dock_id}-${repo.repo_owner}-${repo.repo_name}`} sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 1, borderRadius: 1, cursor: 'pointer', '&:hover': { bgcolor: 'action.hover' } }} role="button" tabIndex={0} onClick={() => onRepoClick(repo.repo_id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onRepoClick(repo.repo_id); } }}>
+                          <Typography variant="body2" color="text.secondary" sx={{ minWidth: 32 }}>#{i + 1}</Typography>
+                          <Box sx={{ flex: 1 }}>
+                            <Typography variant="body2">{repo.repo_owner}/{repo.repo_name}</Typography>
+                            <Box sx={{ display: 'flex', gap: 1 }}>
+                              <Typography variant="caption" color="text.secondary">{platformDisplayName(repo.platform)}</Typography>
+                              <Typography variant="caption" color="text.secondary">{repo.dock_name}</Typography>
+                            </Box>
+                          </Box>
+                          <Box sx={{ display: 'flex', gap: 2 }}>
+                            <Box>
+                              <Typography variant="caption" color="text.secondary">{t('size')}</Typography>
+                              <Typography variant="body2">{formatSize(repo.storage_size)}</Typography>
+                            </Box>
+                            <Box>
+                              <Typography variant="caption" color="text.secondary">{t('storageSyncItemsCount')}</Typography>
+                              <Typography variant="body2">{repo.sync_items_count}</Typography>
+                            </Box>
+                          </Box>
+                        </Box>
+                      ))}
+                    </Box>
+                  )}
                 </Box>
               )}
-            </Box>
+            </>
+          ) : (
+            <Card>
+              <CardContent sx={{ p: 2 }}>
+                <EmptyState compact title={t('storageNoPlatformData')} description={t('storageNoPlatformDataHint')} />
+              </CardContent>
+            </Card>
           )}
         </Box>
       )}
@@ -609,48 +567,56 @@ function OverviewTab({
           {t('storageTopReposLoadError')}
         </Alert>
       )}
-      {topRepos.length > 0 && (
+      {!topReposError && (
         <Box sx={{ mb: 2 }}>
-          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
-            <Typography variant="h6">{t('storageTopRepos')}</Typography>
-            {topRepos.length > 5 && (
+          <SectionHeader
+            title={t('storageTopRepos')}
+            action={topRepos.length > 5 && (
               <Button variant="outlined" size="small" onClick={() => setShowAllRepos(!showAllRepos)}>
                 {showAllRepos ? t('storageCollapseAll') : t('storageViewAll')}
               </Button>
             )}
-          </Box>
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-            {topReposToShow.map((repo, i) => (
-              <Box key={`${repo.dock_id}-${repo.repo_owner}-${repo.repo_name}`} sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 1, borderRadius: 1, cursor: 'pointer', '&:hover': { bgcolor: 'action.hover' } }} role="button" tabIndex={0} onClick={() => onRepoClick(repo.repo_id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onRepoClick(repo.repo_id); } }}>
-                <Typography variant="body2" color="text.secondary" sx={{ minWidth: 32 }}>#{i + 1}</Typography>
-                <Box sx={{ flex: 1 }}>
-                  <Typography variant="body2">{repo.repo_owner}/{repo.repo_name}</Typography>
-                  <Box sx={{ display: 'flex', gap: 1 }}>
-                    <Typography variant="caption" color="text.secondary">{platformDisplayName(repo.platform)}</Typography>
-                    <Typography variant="caption" color="text.secondary">{repo.dock_name}</Typography>
+          />
+          {topRepos.length > 0 ? (
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+              {topReposToShow.map((repo, i) => (
+                <Box key={`${repo.dock_id}-${repo.repo_owner}-${repo.repo_name}`} sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 1, borderRadius: 1, cursor: 'pointer', '&:hover': { bgcolor: 'action.hover' } }} role="button" tabIndex={0} onClick={() => onRepoClick(repo.repo_id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onRepoClick(repo.repo_id); } }}>
+                  <Typography variant="body2" color="text.secondary" sx={{ minWidth: 32 }}>#{i + 1}</Typography>
+                  <Box sx={{ flex: 1 }}>
+                    <Typography variant="body2">{repo.repo_owner}/{repo.repo_name}</Typography>
+                    <Box sx={{ display: 'flex', gap: 1 }}>
+                      <Typography variant="caption" color="text.secondary">{platformDisplayName(repo.platform)}</Typography>
+                      <Typography variant="caption" color="text.secondary">{repo.dock_name}</Typography>
+                    </Box>
+                  </Box>
+                  <Box sx={{ display: 'flex', gap: 2 }}>
+                    <Box>
+                      <Typography variant="caption" color="text.secondary">{t('size')}</Typography>
+                      <Typography variant="body2">{formatSize(repo.storage_size)}</Typography>
+                    </Box>
+                    <Box>
+                      <Typography variant="caption" color="text.secondary">{t('storageSyncItemsCount')}</Typography>
+                      <Typography variant="body2">{repo.sync_items_count}</Typography>
+                    </Box>
+                    <Box>
+                      <Typography variant="caption" color="text.secondary">{t('storageSourceCount')}</Typography>
+                      <Typography variant="body2">{repo.source_count}</Typography>
+                    </Box>
+                    <Box>
+                      <Typography variant="caption" color="text.secondary">{t('storageReleaseCount')}</Typography>
+                      <Typography variant="body2">{repo.release_count}</Typography>
+                    </Box>
                   </Box>
                 </Box>
-                <Box sx={{ display: 'flex', gap: 2 }}>
-                  <Box>
-                    <Typography variant="caption" color="text.secondary">{t('size')}</Typography>
-                    <Typography variant="body2">{formatSize(repo.storage_size)}</Typography>
-                  </Box>
-                  <Box>
-                    <Typography variant="caption" color="text.secondary">{t('storageSyncItemsCount')}</Typography>
-                    <Typography variant="body2">{repo.sync_items_count}</Typography>
-                  </Box>
-                  <Box>
-                    <Typography variant="caption" color="text.secondary">{t('storageSourceCount')}</Typography>
-                    <Typography variant="body2">{repo.source_count}</Typography>
-                  </Box>
-                  <Box>
-                    <Typography variant="caption" color="text.secondary">{t('storageReleaseCount')}</Typography>
-                    <Typography variant="body2">{repo.release_count}</Typography>
-                  </Box>
-                </Box>
-              </Box>
-            ))}
-          </Box>
+              ))}
+            </Box>
+          ) : (
+            <Card>
+              <CardContent sx={{ p: 2 }}>
+                <EmptyState compact title={t('storageNoTopRepos')} description={t('storageNoTopReposHint')} />
+              </CardContent>
+            </Card>
+          )}
         </Box>
       )}
 
@@ -659,17 +625,18 @@ function OverviewTab({
           icon={<DnsOutlined sx={{ fontSize: 48 }} />}
           title={t('storageNoDocks')}
           description={t('storageNoDocksHint')}
+          action={<Button variant="contained" onClick={onCreateDock}>{t('createDock')}</Button>}
         />
       ) : (
         <Box>
-          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
-            <Typography variant="h6">{t('docks')}</Typography>
-            {stats.docks.length > 5 && (
+          <SectionHeader
+            title={t('docks')}
+            action={stats.docks.length > 5 && (
               <Button variant="outlined" size="small" onClick={() => setShowAllDocks(!showAllDocks)}>
                 {showAllDocks ? t('storageCollapseAll') : t('storageExpandAll')}
               </Button>
             )}
-          </Box>
+          />
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
             {docksToShow.map((dock: DockStorageStats) => (
               <DockCard
@@ -768,50 +735,47 @@ function TrendTab({
   return (
     <>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2, flexWrap: 'wrap' }}>
-        <Box sx={{ display: 'flex', gap: 0.5 }}>
+        <ToggleButtonGroup
+          size="small"
+          exclusive
+          value={range === undefined ? 'all' : String(range)}
+          onChange={(_, value: string | null) => {
+            const match = ranges.find(r => (r.value === undefined ? 'all' : String(r.value)) === value);
+            if (match) setRange(match.value);
+          }}
+        >
           {ranges.map(r => (
-            <Button
-              key={r.label}
-              size="small"
-              variant={range === r.value ? 'contained' : 'outlined'}
-              onClick={() => setRange(r.value)}
-            >
-              {t(r.label)}
-            </Button>
+            <ToggleButton key={r.label} value={r.value === undefined ? 'all' : String(r.value)}>{t(r.label)}</ToggleButton>
           ))}
-        </Box>
-        <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>
+        </ToggleButtonGroup>
+        <ToggleButtonGroup
+          size="small"
+          exclusive
+          value={scope}
+          onChange={(_, value: string | null) => {
+            if (value === null) return;
+            setScope(value as TrendScope);
+            if (value === 'dock' && !selectedDockId && docks.length > 0) {
+              setSelectedDockId(docks[0].dock_id);
+            }
+          }}
+        >
           {scopeOptions.map(opt => (
-            <Button
-              key={opt.value}
-              size="small"
-              variant={scope === opt.value ? 'contained' : 'outlined'}
-              onClick={() => {
-                if (opt.disabled) return;
-                setScope(opt.value);
-                if (opt.value === 'dock' && !selectedDockId && docks.length > 0) {
-                  setSelectedDockId(docks[0].dock_id);
-                }
-              }}
-              disabled={opt.disabled}
-              sx={{ ...(opt.disabled ? { opacity: 0.4, cursor: 'not-allowed' } : {}) }}
-            >
-              {t(opt.label)}
-            </Button>
+            <ToggleButton key={opt.value} value={opt.value} disabled={opt.disabled}>{t(opt.label)}</ToggleButton>
           ))}
-          {scope === 'dock' && (
-            <Select
-              size="small"
-              value={selectedDockId ?? ''}
-              onChange={(e) => setSelectedDockId(e.target.value || undefined)}
-            >
-              <MenuItem value="">{t('storageTrendSelectDock')}</MenuItem>
-              {docks.map(d => (
-                <MenuItem key={d.dock_id} value={d.dock_id}>{d.dock_name}</MenuItem>
-              ))}
-            </Select>
-          )}
-        </Box>
+        </ToggleButtonGroup>
+        {scope === 'dock' && (
+          <Select
+            size="small"
+            value={selectedDockId ?? ''}
+            onChange={(e) => setSelectedDockId(e.target.value || undefined)}
+          >
+            <MenuItem value="">{t('storageTrendSelectDock')}</MenuItem>
+            {docks.map(d => (
+              <MenuItem key={d.dock_id} value={d.dock_id}>{d.dock_name}</MenuItem>
+            ))}
+          </Select>
+        )}
         <Button variant="outlined" size="small" startIcon={<RefreshIcon />} onClick={() => fetchTrend(range, scope === 'dock' ? selectedDockId : undefined)} disabled={refreshing}>
           {t('storageRefresh')}
         </Button>
@@ -825,15 +789,15 @@ function TrendTab({
       )}
 
       <Box sx={{ width: '100%', overflow: 'hidden' }}>
-        <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('storageTrendSizeTitle')}</Typography>
+        <SectionHeader title={t('storageTrendSizeTitle')} />
         {loading ? (
           <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><CircularProgress /></Box>
         ) : trendData.length < 2 ? (
-          <Box sx={{ height: 320, display: 'flex', alignItems: 'center', justifyContent: 'center', border: `1px dashed ${theme.axisColor}`, borderRadius: 1 }}>
+          <Box sx={{ height: 300, display: 'flex', alignItems: 'center', justifyContent: 'center', border: `1px dashed ${theme.axisColor}`, borderRadius: 1 }}>
             <Typography variant="body2" color="text.secondary">{t('needMoreData')}</Typography>
           </Box>
         ) : (
-          <ResponsiveContainer width="100%" height={320}>
+          <ResponsiveContainer width="100%" height={300}>
             <AreaChart data={trendData} margin={{ top: 10, right: 20, bottom: 10, left: 10 }}>
               <defs>
                 {sizeSeries.map(s => (
@@ -882,7 +846,7 @@ function TrendTab({
         <Box sx={{ display: 'flex', gap: 2, mt: 1, flexWrap: 'wrap' }}>
           {sizeSeries.map(s => (
             <Box key={s.key} sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-              <StatusDot size="large" color={s.color} />
+              <LegendDot color={s.color} />
               <Typography variant="caption">{s.label}</Typography>
             </Box>
           ))}
@@ -890,15 +854,15 @@ function TrendTab({
       </Box>
 
       <Box sx={{ width: '100%', overflow: 'hidden', mt: 2 }}>
-        <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('storageTrendCountTitle')}</Typography>
+        <SectionHeader title={t('storageTrendCountTitle')} />
         {loading ? (
           <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}><CircularProgress /></Box>
         ) : trendData.length < 2 ? (
-          <Box sx={{ height: 280, display: 'flex', alignItems: 'center', justifyContent: 'center', border: `1px dashed ${theme.axisColor}`, borderRadius: 1 }}>
+          <Box sx={{ height: 300, display: 'flex', alignItems: 'center', justifyContent: 'center', border: `1px dashed ${theme.axisColor}`, borderRadius: 1 }}>
             <Typography variant="body2" color="text.secondary">{t('needMoreData')}</Typography>
           </Box>
         ) : (
-          <ResponsiveContainer width="100%" height={280}>
+          <ResponsiveContainer width="100%" height={300}>
             <AreaChart data={trendData} margin={{ top: 10, right: 20, bottom: 10, left: 10 }}>
               <defs>
                 {countSeries.map(s => (
@@ -946,7 +910,7 @@ function TrendTab({
         <Box sx={{ display: 'flex', gap: 2, mt: 1, flexWrap: 'wrap' }}>
           {countSeries.map(s => (
             <Box key={s.key} sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-              <StatusDot size="large" color={s.color} />
+              <LegendDot color={s.color} />
               <Typography variant="caption">{s.label}</Typography>
             </Box>
           ))}
@@ -998,7 +962,7 @@ function TrendTab({
         const fullData = trendData;
         return (
           <Box sx={{ mt: 2 }}>
-            <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('storageTrendDailyDetail')}</Typography>
+            <SectionHeader title={t('storageTrendDailyDetail')} />
             <TableContainer>
               <Table size="small" sx={{ '& .MuiTableCell-head': { fontWeight: 600 } }}>
                 <TableHead>
@@ -1120,7 +1084,7 @@ function DockDrillDown({
           </Typography>
         </Box>
       ) : repos.length === 0 ? (
-        <EmptyState title={t('storageNoSyncItems')} />
+        <EmptyState title={t('storageNoSyncItems')} description={t('storageNoSyncItemsHint')} />
       ) : (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
           {repos
@@ -1522,6 +1486,7 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
             setSelectedPlatform={setSelectedPlatform}
             lastCacheCleanup={cacheSettings.lastCacheCleanup}
             cacheTtlDays={cacheSettings.cacheTtlDays}
+            onCreateDock={() => navigate('/docks')}
           />
         )
       )}

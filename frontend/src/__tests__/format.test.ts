@@ -55,9 +55,23 @@ describe('formatSize', () => {
     expect(formatSize(huge)).toMatch(/PB$/);
   });
 
-  it('formats negative numbers as 0 B', () => {
-    expect(formatSize(-1)).toBe('0 B');
-    expect(formatSize(-1024)).toBe('0 B');
+  it('formats negative numbers with sign and magnitude (VI-22)', () => {
+    expect(formatSize(-1)).toBe('-1 B');
+    expect(formatSize(-512)).toBe('-512 B');
+    expect(formatSize(-1024)).toBe('-1.0 KB');
+    expect(formatSize(-1536)).toBe('-1.5 KB');
+    expect(formatSize(-1048576)).toBe('-1.0 MB');
+    expect(formatSize(-5368709120)).toBe('-5.0 GB');
+    // VI-22 regression: storage shrinkage must not collapse to '0 B'.
+    expect(formatSize(-20971520)).toBe('-20.0 MB');
+  });
+
+  it('formats a sub-byte negative magnitude as 0 B, never -0 B (VI-22)', () => {
+    expect(formatSize(-0.49)).toBe('0 B');
+    expect(formatSize(-0.4)).toBe('0 B');
+    expect(formatSize(-0)).toBe('0 B');
+    // From half a byte the magnitude rounds up to one byte and keeps its sign.
+    expect(formatSize(-0.5)).toBe('-1 B');
   });
 
   it('formats NaN as 0 B', () => {

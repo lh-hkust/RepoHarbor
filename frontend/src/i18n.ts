@@ -1171,8 +1171,6 @@ export const translations = {
     // Relative time (seconds)
     relativeTimeSeconds: '{n} seconds ago',
 
-    // Cache auto-clean hint
-    storageCacheAutoClean: 'Auto-cleaned after sync (periodic cleanup scheduled)',
     // Single data point chart placeholder
     needMoreData: 'Need more data to display chart',
     wizardNamingStrategy: 'Naming strategy',
@@ -1660,6 +1658,16 @@ export const translations = {
     scheduleMixedFrequencies: '{count} sync items with differing frequencies',
     scheduleConfirmTitle: 'Apply schedule to all sync items',
     scheduleConfirmAppliesToAll: 'This schedule will be applied to all {count} sync items of this repository.',
+
+    // Storage stats card redesign (T20)
+    storageCachePartitionUsage: 'Cache Partition Usage',
+    storageProgramDiskShare: 'Disk Usage (of total disk)',
+    storageCacheUnavailable: 'Cache disk statistics are not available right now.',
+    // Empty-state explanations (VI-27/UF-31): all three breakdowns are
+    // aggregated from sync items, so "no data" means "no sync items yet".
+    storageNoPlatformDataHint: 'Storage by platform is calculated from sync items. It will appear here once sync items are added.',
+    storageNoTopReposHint: 'The repository ranking is calculated from sync items. It will appear here once sync items are added.',
+    storageNoSyncItemsHint: 'This dock has no sync items yet. Add sync items to see storage per repository.',
   },
 
   zh: {
@@ -2832,8 +2840,6 @@ export const translations = {
     // 相对时间（秒）
     relativeTimeSeconds: '{n} 秒前',
 
-    // 缓存自动清理提示
-    storageCacheAutoClean: '同步后自动清理（定期调度清理）',
     // 单数据点图表占位
     needMoreData: '需要更多数据才能显示图表',
     wizardNamingStrategy: '命名策略',
@@ -3321,6 +3327,14 @@ export const translations = {
     scheduleMixedFrequencies: '{count} 个同步项，频率不一',
     scheduleConfirmTitle: '将计划应用于全部同步项',
     scheduleConfirmAppliesToAll: '该计划将应用于此仓库的全部 {count} 个同步项。',
+
+    // Storage stats card redesign (T20)
+    storageCachePartitionUsage: '缓存分区占用',
+    storageProgramDiskShare: '磁盘使用率（占总盘）',
+    storageCacheUnavailable: '暂无缓存磁盘统计数据。',
+    storageNoPlatformDataHint: '平台分布由同步项统计得出，添加同步项后此处将显示各平台的存储占用。',
+    storageNoTopReposHint: '仓库排名由同步项统计得出，添加同步项后此处将显示占用最高的仓库。',
+    storageNoSyncItemsHint: '该渡口下暂无同步项，添加同步项后可查看各仓库的存储占用。',
   },
 } as const;
 

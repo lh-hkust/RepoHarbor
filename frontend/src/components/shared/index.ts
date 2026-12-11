@@ -4,3 +4,7 @@ export { EmptyState } from './EmptyState';
 export { PageHeader } from './PageHeader';
 export { FormField } from './FormField';
 export { PageContainer } from './PageContainer';
+export { StatCard, StatCardGrid, STAT_CARD_GRID_COLUMNS } from './StatCard';
+export type { StatCardProps, StatCardGridColumns } from './StatCard';
+export { SectionHeader } from './SectionHeader';
+export { LegendDot } from './LegendDot';
