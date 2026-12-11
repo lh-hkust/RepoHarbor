@@ -7,25 +7,34 @@ pub struct NotificationPersistenceService;
 
 impl NotificationPersistenceService {
     pub fn start(event_broadcaster: &EventBroadcaster, db_conn: sea_orm::DatabaseConnection) {
+        let event_broadcaster = event_broadcaster.clone();
+        crate::supervision::spawn_supervised(
+            crate::supervision::NOTIFICATION_PERSISTENCE,
+            move || Self::run(event_broadcaster.clone(), db_conn.clone()),
+        );
+    }
+
+    /// One run of the persistence loop. It returns when the event channel
+    /// is closed. A panic is handled by the supervision in [`Self::start`],
+    /// which logs it and calls this again with a fresh subscription.
+    async fn run(event_broadcaster: EventBroadcaster, db_conn: sea_orm::DatabaseConnection) {
         let mut rx = event_broadcaster.subscribe();
-        tokio::spawn(async move {
-            loop {
-                match rx.recv().await {
-                    Ok(event) => {
-                        if let Err(e) = persist_event(&db_conn, &event).await {
-                            tracing::warn!("Failed to persist notification: {}", e);
-                        }
-                    }
-                    Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => {
-                        tracing::warn!("Notification persistence lagged by {} events", n);
-                    }
-                    Err(tokio::sync::broadcast::error::RecvError::Closed) => {
-                        tracing::info!("Notification persistence receiver closed");
-                        break;
+        loop {
+            match rx.recv().await {
+                Ok(event) => {
+                    if let Err(e) = persist_event(&db_conn, &event).await {
+                        tracing::warn!("Failed to persist notification: {}", e);
                     }
                 }
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => {
+                    tracing::warn!("Notification persistence lagged by {} events", n);
+                }
+                Err(tokio::sync::broadcast::error::RecvError::Closed) => {
+                    tracing::info!("Notification persistence receiver closed");
+                    break;
+                }
             }
-        });
+        }
     }
 }
 

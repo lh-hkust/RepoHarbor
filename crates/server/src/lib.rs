@@ -9,6 +9,7 @@ pub mod routes;
 pub mod scheduler_loop;
 pub mod snapshot;
 pub mod state;
+pub mod supervision;
 pub mod tray;
 pub mod tray_i18n;
 pub mod webhook;

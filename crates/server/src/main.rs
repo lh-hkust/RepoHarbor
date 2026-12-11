@@ -155,10 +155,11 @@ fn check_single_instance() -> bool {
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     std::panic::set_hook(Box::new(|panic_info| {
         let backtrace = std::backtrace::Backtrace::force_capture();
+        let panic = repoharbor_core::utils::redact_credentials(&panic_info.to_string());
         if cfg!(debug_assertions) {
-            tracing::error!(panic = %panic_info, backtrace = %backtrace, "panic: handler invoked");
+            tracing::error!(panic = %panic, backtrace = %backtrace, "panic: handler invoked");
         } else {
-            tracing::error!(panic = %panic_info, "panic: handler invoked");
+            tracing::error!(panic = %panic, "panic: handler invoked");
         }
     }));
 
@@ -514,38 +515,53 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }));
 
     let bridge_state = state.clone();
-    tokio::spawn(async move {
-        let item_namer: Arc<dyn repoharbor_server::event_bridge::ItemNamer> =
-            Arc::new(repoharbor_server::event_bridge::DbItemNamer::new(
-                bridge_state.sync_item_repo.clone(),
-                bridge_state.git_repo.clone(),
-            ));
-        repoharbor_server::event_bridge::run_event_bridge(
-            bridge_state.task_manager.clone(),
-            bridge_state.event_broadcaster.clone(),
-            bridge_state.settings.clone(),
-            item_namer,
-        )
-        .await;
-    });
+    repoharbor_server::supervision::spawn_supervised(
+        repoharbor_server::supervision::EVENT_BRIDGE,
+        move || {
+            let bridge_state = bridge_state.clone();
+            async move {
+                let item_namer: Arc<dyn repoharbor_server::event_bridge::ItemNamer> =
+                    Arc::new(repoharbor_server::event_bridge::DbItemNamer::new(
+                        bridge_state.sync_item_repo.clone(),
+                        bridge_state.git_repo.clone(),
+                    ));
+                repoharbor_server::event_bridge::run_event_bridge(
+                    bridge_state.task_manager.clone(),
+                    bridge_state.event_broadcaster.clone(),
+                    bridge_state.settings.clone(),
+                    item_namer,
+                )
+                .await
+            }
+        },
+    );
 
     #[cfg(not(feature = "headless"))]
     {
         let tray_tx = tray_cmd_tx.clone();
-        let mut lang_event_rx = state.event_broadcaster.subscribe();
-        tokio::spawn(async move {
-            while let Ok(event) = lang_event_rx.recv().await {
-                if event.event_type == "settings_changed"
-                    && event.data.get("field").and_then(|v| v.as_str()) == Some("language")
-                {
-                    if let Some(new_value) = event.data.get("new_value").and_then(|v| v.as_str()) {
-                        let _ = tray_tx
-                            .send(TrayCommand::UpdateLanguage(new_value.to_string()))
-                            .await;
+        let lang_broadcaster = state.event_broadcaster.clone();
+        repoharbor_server::supervision::spawn_supervised(
+            repoharbor_server::supervision::TRAY_LANGUAGE_RELAY,
+            move || {
+                let tray_tx = tray_tx.clone();
+                let mut lang_event_rx = lang_broadcaster.subscribe();
+                async move {
+                    while let Ok(event) = lang_event_rx.recv().await {
+                        if event.event_type == "settings_changed"
+                            && event.data.get("field").and_then(|v| v.as_str()) == Some("language")
+                        {
+                            if let Some(new_value) =
+                                event.data.get("new_value").and_then(|v| v.as_str())
+                            {
+                                let _ = tray_tx
+                                    .send(TrayCommand::UpdateLanguage(new_value.to_string()))
+                                    .await;
+                            }
+                        }
                     }
                 }
-            }
-        });
+            },
+        );
     }
 
     loop {
