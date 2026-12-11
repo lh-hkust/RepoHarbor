@@ -615,3 +615,35 @@ export interface TaskStatusResponse {
   error_message: string | null;
   error_category: string | null;
 }
+
+/**
+ * T17 (H13/FB-26): terminal-state constants shared by every consumer of
+ * task/sync lifecycle events, so the polling recovery table, the task
+ * subscription poller and the global refresh bus cannot drift apart again
+ * (ER-35).
+ */
+export const TASK_TERMINAL_STATES: readonly string[] = [
+  'success',
+  'failed',
+  'cancelled',
+  'interrupted',
+  'awaiting_confirmation',
+  'partial',
+];
+
+/**
+ * Sync event types that mark a task as settled for UI-cache purposes. The
+ * backend currently emits the first three; `sync_awaiting`/`sync_cancelled`
+ * are accepted so the bus needs no frontend change once the terminal-event
+ * completion lands (T19).
+ */
+export const SYNC_TERMINAL_EVENT_TYPES: ReadonlySet<string> = new Set([
+  'sync_completed',
+  'sync_failed',
+  'sync_partial',
+  'sync_awaiting',
+  'sync_cancelled',
+]);
+
+/** Window-event name nudging the sidebar running-task badge to refetch. */
+export const RUNNING_BADGE_REFRESH_EVENT = 'repoharbor:refresh-running-badge';

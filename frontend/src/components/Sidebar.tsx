@@ -2,6 +2,7 @@ import { NavLink } from 'react-router-dom';
 import { useConfig } from '../context/ConfigContext';
 import { useColorMode } from '../context/ColorModeContext';
 import { api } from '../api';
+import { RUNNING_BADGE_REFRESH_EVENT } from '../domain';
 import {
   Drawer, List, ListItem, ListItemButton, ListItemIcon, ListItemText,
   IconButton, Tooltip, Box, Typography, Badge, Switch,
@@ -84,7 +85,16 @@ export function Sidebar() {
     };
     fetchBadgeData();
     const interval = setInterval(fetchBadgeData, 30000);
-    return () => { cancelled = true; clearInterval(interval); };
+    // T17 (FB-33/H13): the global terminal-state refresh bus (Notification
+    //Context) dispatches this event after a settled sync, so the badge
+    // drops within seconds instead of waiting for the 30s poll.
+    const onBadgeRefresh = () => { void fetchBadgeData(); };
+    window.addEventListener(RUNNING_BADGE_REFRESH_EVENT, onBadgeRefresh);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+      window.removeEventListener(RUNNING_BADGE_REFRESH_EVENT, onBadgeRefresh);
+    };
   }, []);
 
   const isSmallScreen = useMediaQuery(theme.breakpoints.down('md'));

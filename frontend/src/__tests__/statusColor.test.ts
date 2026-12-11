@@ -46,6 +46,13 @@ describe('statusSemanticColor (VI-12 canonical mapping)', () => {
     expect(statusSemanticColor(undefined)).toBe('default');
     expect(statusSemanticColor('nonsense-status')).toBe('default');
   });
+
+  // T17 (VI-31): repository aggregated_status not_synced has an explicit
+  // default entry so the drawer chip maps through a documented row.
+  it('maps the repository aggregated not_synced status to default explicitly (T17)', () => {
+    expect(statusSemanticColor('not_synced')).toBe('default');
+    expect(statusColorPath('not_synced')).toBe('text.secondary');
+  });
 });
 
 describe('statusColorPath (VI-12 palette paths)', () => {

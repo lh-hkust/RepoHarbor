@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, waitFor, act } from '@testing-library/react';
 import { NotificationProvider, useNotifications } from '../context/NotificationContext';
+import { MockConfigProvider } from '../__mocks__/config';
 
 vi.mock('../api', () => ({
   api: {
@@ -11,6 +12,8 @@ vi.mock('../api', () => ({
     markAllNotificationsRead: vi.fn().mockResolvedValue(undefined),
     deleteNotification: vi.fn().mockResolvedValue(undefined),
     deleteAllNotifications: vi.fn().mockResolvedValue(undefined),
+    listRepositories: vi.fn().mockResolvedValue([]),
+    listSyncItems: vi.fn().mockResolvedValue([]),
     getTaskStatus: vi.fn(),
     cancelTask: vi.fn(),
   },
@@ -49,10 +52,15 @@ function NotificationsProbe({ onNotifications }: { onNotifications: (n: unknown[
 }
 
 async function renderProvider(onNotifications: (n: unknown[]) => void) {
+  // T17: NotificationProvider's terminal refresh bus reads ConfigContext
+  // (refreshRepositories/refreshAllSyncItems), so it is wrapped with the
+  // mock config provider — mirroring the app's provider nesting.
   render(
-    <NotificationProvider>
-      <NotificationsProbe onNotifications={onNotifications} />
-    </NotificationProvider>,
+    <MockConfigProvider>
+      <NotificationProvider>
+        <NotificationsProbe onNotifications={onNotifications} />
+      </NotificationProvider>
+    </MockConfigProvider>,
   );
   // Flush the mount effects (initial notification list + settings fetch)
   // before driving SSE events, so they cannot race the event under test.

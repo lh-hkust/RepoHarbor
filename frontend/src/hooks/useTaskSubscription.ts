@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import { api } from '../api';
 import type { TaskEvent, SyncItemState } from '../domain';
+import { TASK_TERMINAL_STATES } from '../domain';
 import type { TranslationKey } from '../i18n';
 import { logger } from '../utils/logger';
 
@@ -64,10 +65,13 @@ export function useTaskSubscription({
 
     let pollCount = 0;
     const MAX_POLLS = 100;
-    // T9: awaiting_confirmation (parked checksum conflict) and partial
-    // (conflict resolved by keeping local files) are terminal for tracking —
-    // the task is not running anymore, only its decision state persists.
-    const TERMINAL_STATES = ['success', 'failed', 'cancelled', 'interrupted', 'awaiting_confirmation', 'partial'];
+    // T17 (ER-35): same six-value terminal table as NotificationContext's
+    // poller recovery — shared via TASK_TERMINAL_STATES so the two sets can
+    // never drift apart again. awaiting_confirmation (parked checksum
+    // conflict) and partial (conflict resolved by keeping local files) are
+    // terminal for tracking — the task is not running anymore, only its
+    // decision state persists.
+    const TERMINAL_STATES = TASK_TERMINAL_STATES;
 
     const interval = setInterval(async () => {
       pollCount++;

@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams, Link as RouterLink, useNavigate } from 'react-router-dom';
-import { Box, Typography, Button, IconButton, Chip, Dialog, DialogTitle, DialogContent, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Drawer, Tabs, Tab, CircularProgress, FormControl, InputLabel, Select, MenuItem, TextField, Divider, Link } from '@mui/material';
+import { Box, Typography, Button, IconButton, Chip, Dialog, DialogTitle, DialogContent, DialogActions, Alert, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Drawer, Tabs, Tab, CircularProgress, FormControl, InputLabel, Select, MenuItem, TextField, Divider, Link } from '@mui/material';
 import CloseOutlinedIcon from '@mui/icons-material/CloseOutlined'; // VI-14: outlined family
 import AddOutlined from '@mui/icons-material/AddOutlined';
 import { useConfig } from '../context/ConfigContext';
@@ -32,6 +32,8 @@ import { ErrorCell } from './ErrorCell';
 import { formatSize } from '../utils/format';
 import { useSyncItemOperations } from '../hooks/useSyncItemOperations';
 import { useBatchOperations } from '../hooks/useBatchOperations';
+import { SYNC_TERMINAL_EVENT_TYPES } from '../domain';
+import { RepositoryStatusChip } from './RepositoryStatusChip';
 import { logger } from '../utils/logger';
 import { toastError } from '../utils/errorMapping';
 import { RepoLabel } from './RepoLabel';
@@ -65,7 +67,7 @@ const STATUS_PRIORITY: Record<string, number> = { synced: 0, partial: 1, failed:
 
 export function RepositoryView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void }) {
   const { t, repositories, syncItems, selectedRepo, setSelectedRepo, selectedSyncItem, setSelectedSyncItem, refreshSyncItems, refreshAllSyncItems, refreshRepositories, updateSyncItemState, docks } = useConfig();
-  const { registerActiveTask, unregisterActiveTask, acquirePollSlot, releasePollSlot, onOperationProgress, onOperationCompleted } = useNotifications();
+  const { registerActiveTask, unregisterActiveTask, acquirePollSlot, releasePollSlot, onOperationProgress, onOperationCompleted, onSyncEvent } = useNotifications();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState(searchParams.get('search') ?? '');
@@ -81,11 +83,14 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
   const [activeTab, setActiveTab] = useState(0);
   const [taskHistory, setTaskHistory] = useState<SyncTask[]>([]);
   const [tasksLoading, setTasksLoading] = useState(false);
+  const [tasksError, setTasksError] = useState<string | null>(null);
+  const [tasksRetryTick, setTasksRetryTick] = useState(0);
   const [repoDetail, setRepoDetail] = useState<RepositoryDetail | null>(null);
   const [scheduleFrequency, setScheduleFrequency] = useState<string>('manual');
   const [scheduleTime, setScheduleTime] = useState<string>('');
   const [scheduleDayOfWeek, setScheduleDayOfWeek] = useState<string>('1');
   const [scheduleSaving, setScheduleSaving] = useState(false);
+  const [scheduleConfirmOpen, setScheduleConfirmOpen] = useState(false);
 
   const filter = searchParams.get('filter');
 
@@ -113,15 +118,24 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
   const { batchProgress, runBatch, retryBatchFailed, closeBatchProgress } = useBatchOperations({ onToast, t });
   const [batchDeleteRepos, setBatchDeleteRepos] = useState<RepositoryListItem[]>([]);
 
+  // T17 (FB-21 兜底): repositories is a startup-fetched cache in
+  // ConfigContext; refetch on mount so stale rows self-heal whenever the
+  // user routes into this view (cross-route recovery without F5).
+  useEffect(() => {
+    void refreshRepositories().catch(e => logger.error('repository: mount refetch failed:', e));
+  }, [refreshRepositories]);
+
   useEffect(() => {
     if (!selectedRepo) {
       setTaskHistory([]);
+      setTasksError(null);
       setActiveTab(0);
       setRepoDetail(null);
       return;
     }
     let cancelled = false;
     setTasksLoading(true);
+    setTasksError(null);
     api.listTasksFiltered({ repo_id: selectedRepo, limit: 20 })
       .then(res => {
         if (!cancelled) setTaskHistory(res.tasks);
@@ -129,6 +143,9 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
       .catch((e: unknown) => {
         if (!cancelled) {
           logger.error('repository: task history fetch failed:', e);
+          // ER-27: distinguish "load failed" (retryable) from "no tasks"
+          // instead of silently rendering the empty state.
+          setTasksError(e instanceof Error ? e.message : String(e));
           setTaskHistory([]);
         }
       })
@@ -146,15 +163,59 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
         }
       });
     return () => { cancelled = true; };
-  }, [selectedRepo]);
+  }, [selectedRepo, tasksRetryTick]);
 
+  // T17 (FB-22/US-34/UF-25): while the drawer is open, any terminal sync
+  // event re-pulls the drawer's task list (and the owning repo's items)
+  // so the tasks tab shows the finished task without closing/reopening.
+  // The NotificationContext refresh bus keeps `repositories` fresh in
+  // parallel, which flips the Overview chip (US-22).
   useEffect(() => {
-    if (!selectedRepo || syncItems.length === 0) {
+    if (!selectedRepo) return;
+    // Flipped by the cleanup when the drawer moves to another repository, so
+    // a response that lands late for the previous repository cannot
+    // overwrite the task list / detail of the one now open.
+    let stale = false;
+    const unsubscribe = onSyncEvent((eventType) => {
+      if (!SYNC_TERMINAL_EVENT_TYPES.has(eventType)) return;
+      api.listTasksFiltered({ repo_id: selectedRepo, limit: 20 })
+        .then(res => {
+          if (stale) return;
+          // A successful re-pull also clears an earlier load failure (ER-27):
+          // the retryable error state must not outlive the data it described.
+          setTasksError(null);
+          setTaskHistory(res.tasks);
+        })
+        .catch((e: unknown) => logger.error('repository: terminal task refetch failed:', e));
+      void refreshSyncItems(selectedRepo).catch(e => logger.error('repository: terminal item refetch failed:', e));
+      void api.getRepository(selectedRepo)
+        .then(detail => {
+          if (!stale) setRepoDetail(detail);
+        })
+        .catch((e: unknown) => logger.error('repository: terminal detail refetch failed:', e));
+    });
+    return () => {
+      stale = true;
+      unsubscribe();
+    };
+  }, [onSyncEvent, selectedRepo, refreshSyncItems]);
+
+  // The schedule editor is seeded once per selected repository, the first
+  // time that repository's items are available. A terminal sync event
+  // refreshes `syncItems` (a new array for the same repository): re-seeding
+  // on every refresh used to silently discard the user's unsaved edits.
+  const scheduleEditorSeededForRef = useRef<string | null>(null);
+  useEffect(() => {
+    const showsSelectedRepoItems = syncItems.length > 0 && syncItems.every(item => item.repo_id === selectedRepo);
+    if (!selectedRepo || !showsSelectedRepoItems) {
+      scheduleEditorSeededForRef.current = null;
       setScheduleFrequency('manual');
       setScheduleTime('');
       setScheduleDayOfWeek('1');
       return;
     }
+    if (scheduleEditorSeededForRef.current === selectedRepo) return;
+    scheduleEditorSeededForRef.current = selectedRepo;
     const firstItem = syncItems[0];
     const freq = firstItem?.sync_frequency;
     if (!freq || freq === 'manual') {
@@ -440,7 +501,18 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
     setSelectedSyncItem(id);
   }, [setSelectedSyncItem]);
 
-  const handleSaveSchedule = async () => {
+  // T17 (IN-26/US-33): the repo-level schedule editor writes the chosen
+  // frequency to EVERY sync item under the repository. Previously the save
+  // was a silent Promise.all overwriting N items. With more than one item
+  // the save now requires an explicit confirmation naming the blast radius.
+  const scheduleItemsCount = syncItems.length;
+  const frequenciesDiffer = useMemo(() => {
+    if (syncItems.length <= 1) return false;
+    const first = syncItems[0]?.sync_frequency ?? null;
+    return syncItems.some(item => (item.sync_frequency ?? null) !== first);
+  }, [syncItems]);
+
+  const performSaveSchedule = async () => {
     if (!selectedRepo || syncItems.length === 0) return;
     let freqValue: string | null = null;
     if (scheduleFrequency === 'manual') {
@@ -462,6 +534,19 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
     } finally {
       setScheduleSaving(false);
     }
+  };
+
+  const handleSaveSchedule = () => {
+    if (scheduleItemsCount > 1) {
+      setScheduleConfirmOpen(true);
+      return;
+    }
+    void performSaveSchedule();
+  };
+
+  const handleConfirmSaveSchedule = async () => {
+    setScheduleConfirmOpen(false);
+    await performSaveSchedule();
   };
 
   const getHasActiveTasks = (repoId: string) => {
@@ -615,7 +700,7 @@ selectedRepoIds={selectedRepoIds}
                     )}
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>{t('status')}</Typography>
-                      <Chip size="small" label={selectedRepoObj.aggregated_status} variant="outlined" />
+                      <RepositoryStatusChip status={selectedRepoObj.aggregated_status} />
                     </Box>
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>{t('totalSize')}</Typography>
@@ -643,15 +728,37 @@ selectedRepoIds={selectedRepoIds}
                         <Typography variant="body2" sx={{ wordBreak: 'break-word' }}>{repoDetail.description}</Typography>
                       </Box>
                     )}
-                    {taskHistory.length > 0 && (
-                      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>{t('lastSync')}</Typography>
-                        <Typography variant="body2">{new Date(taskHistory[0].started_at).toLocaleString()}</Typography>
-                      </Box>
-                    )}
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>{t('lastSync')}</Typography>
+                      <Typography variant="body2">
+                        {(() => {
+                          // T17 (IN-36): use the items' completion timestamps
+                          // (latest last_synced_at), not taskHistory[0].started_at
+                          // (task START). Empty means "not synced yet" — shown,
+                          // not hidden behind a conditional render.
+                          const lastSyncedTimes = syncItems
+                            .map(item => item.last_synced_at)
+                            .filter((v): v is string => Boolean(v))
+                            .map(v => new Date(v).getTime())
+                            .filter(ts => !Number.isNaN(ts));
+                          if (lastSyncedTimes.length === 0) return t('notSynced');
+                          return new Date(Math.max(...lastSyncedTimes)).toLocaleString();
+                        })()}
+                      </Typography>
+                    </Box>
                     <Divider sx={{ my: 1 }} />
                     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                      <Typography variant="subtitle2">{t('schedule')}</Typography>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                        <Typography variant="subtitle2">{t('schedule')}</Typography>
+                        {frequenciesDiffer && (
+                          <Chip
+                            size="small"
+                            color="warning"
+                            variant="outlined"
+                            label={t('scheduleMixedFrequencies').replace('{count}', String(scheduleItemsCount))}
+                          />
+                        )}
+                      </Box>
                       <FormControl size="small" fullWidth>
                         <InputLabel>{t('frequency')}</InputLabel>
                         <Select
@@ -797,6 +904,20 @@ selectedRepoIds={selectedRepoIds}
                     <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
                       <CircularProgress />
                     </Box>
+                  ) : tasksError ? (
+                    <EmptyState
+                      title={t('loadFailed')}
+                      description={tasksError}
+                      action={
+                        <Button
+                          variant="outlined"
+                          size="small"
+                          onClick={() => setTasksRetryTick(tick => tick + 1)}
+                        >
+                          {t('retry')}
+                        </Button>
+                      }
+                    />
                   ) : taskHistory.length === 0 ? (
                     <EmptyState title={t('noTasks')} description={t('noRecentTaskHistory')} />
                   ) : (
@@ -860,6 +981,21 @@ selectedRepoIds={selectedRepoIds}
         </Drawer>
       </Box>
       </PageContainer>
+
+      <Dialog open={scheduleConfirmOpen} onClose={() => setScheduleConfirmOpen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle>{t('scheduleConfirmTitle')}</DialogTitle>
+        <DialogContent>
+          <Alert severity="warning" sx={{ mt: 1 }}>
+            {t('scheduleConfirmAppliesToAll').replace('{count}', String(scheduleItemsCount))}
+          </Alert>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setScheduleConfirmOpen(false)}>{t('cancel')}</Button>
+          <Button variant="contained" color="primary" onClick={handleConfirmSaveSchedule}>
+            {t('confirm')}
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       {showRepoModal && <RepositoryModal onClose={() => setShowRepoModal(false)} onToast={onToast} />}
       {showBatchAddRepos && selectedDock && (

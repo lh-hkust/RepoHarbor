@@ -4,9 +4,12 @@ import { api } from '../api';
 import { getTranslator } from '../i18n';
 import type { Lang, TranslationKey } from '../i18n';
 import type { NotificationItem, OperationProgressData, OperationCompletedData, TaskPhase, TaskEvent } from '../domain';
+import { TASK_TERMINAL_STATES, SYNC_TERMINAL_EVENT_TYPES, RUNNING_BADGE_REFRESH_EVENT } from '../domain';
 import { useSseReconnect, type ConnectionState } from '../hooks/useSseReconnect';
 import { logger } from '../utils/logger';
+import { createTrailingThrottle, TERMINAL_REFRESH_WINDOW_MS } from '../utils/trailingThrottle';
 import { useProgress } from './ProgressContext';
+import { useConfig } from './ConfigContext';
 
 export type NotificationType =
   | 'sync_started'
@@ -93,10 +96,15 @@ const SSE_URL = '/api/events/stream';
 const LOAD_LIMIT = 50;
 const ACTIVE_TASKS_KEY = 'repoharbor:active-task-ids';
 const REST_POLL_INTERVAL_MS = 3000;
-const TERMINAL_STATES = ['success', 'failed', 'cancelled', 'interrupted'];
+// T17 (ER-35): the polling-recovery terminal table shares the six-value
+// task terminal set with useTaskSubscription via TASK_TERMINAL_STATES, so a
+// parked awaiting_confirmation/partial task cannot keep the restored
+// pollers spinning forever after a page reload.
+const TERMINAL_STATES = TASK_TERMINAL_STATES;
 
 const SSE_EVENT_TYPES: string[] = [
   'sync_started', 'sync_completed', 'sync_failed', 'sync_partial', 'sync_progress',
+  'sync_awaiting', 'sync_cancelled',
   'auth_failed', 'disk_warning', 'dock_created', 'dock_deleted',
   'quota_exceeded', 'release_found', 'release_updated', 'system_update', 'service_pausing',
   'operation_progress', 'operation_completed',
@@ -136,6 +144,39 @@ function detectLang(): Lang {
   return 'en';
 }
 
+/**
+ * T17 (FB-25): terminal-sync notifications land on /tasks pre-scoped to the
+ * task so the row is highlighted (TaskHistoryView task_id param), instead
+ * of a bare /tasks the user then has to hunt through. task_id comes from
+ * the SSE payload; fall back to a bare route when the event carries none.
+ */
+function buildActionRoute(base: string, taskId?: string): string {
+  if (taskId) return `${base}?task_id=${encodeURIComponent(taskId)}`;
+  return base;
+}
+
+/**
+ * FB-25: the event bridge does not put task_id on sync_failed/sync_partial
+ * payloads yet (only operation_* events carry it), so fall back to the
+ * item's most recent task. That is the task that has just settled, because
+ * the task row is written before the terminal event is broadcast.
+ * `sync_partial` is a dock-level summary without item_id and stays on the
+ * bare route; any lookup failure degrades to the bare route as well.
+ */
+async function resolveTerminalTaskId(eventData: Record<string, unknown>): Promise<string | undefined> {
+  const fromPayload = eventData.task_id;
+  if (typeof fromPayload === 'string' && fromPayload) return fromPayload;
+  const itemId = eventData.item_id;
+  if (typeof itemId !== 'string' || !itemId) return undefined;
+  try {
+    const tasks = await api.listSyncTasks(itemId, 1);
+    return tasks.find(task => task.sync_item_id === itemId)?.id ?? tasks[0]?.id;
+  } catch (e) {
+    logger.warn('notification: failed to resolve the task of a terminal sync event:', e);
+    return undefined;
+  }
+}
+
 const actionMap: Partial<Record<NotificationType, { labelKey: TranslationKey; route: string }>> = {
   sync_failed: { labelKey: 'notifActionViewDetails', route: '/tasks' },
   sync_partial: { labelKey: 'notifActionViewDetails', route: '/tasks' },
@@ -144,6 +185,9 @@ const actionMap: Partial<Record<NotificationType, { labelKey: TranslationKey; ro
   disk_warning: { labelKey: 'notifActionViewStorage', route: '/storage-stats' },
   quota_exceeded: { labelKey: 'notifActionViewStorage', route: '/storage-stats' },
 };
+
+/** Types whose action route should be task-scoped when a task_id is present. */
+const TASK_SCOPED_ACTION_TYPES = new Set<NotificationType>(['sync_failed', 'sync_partial']);
 
 function isNotificationEnabled(type: NotificationType, settings: NotificationSettings): boolean {
   switch (type) {
@@ -165,6 +209,31 @@ function isNotificationEnabled(type: NotificationType, settings: NotificationSet
 
 function getSeverity(type: NotificationType): NotificationSeverity {
   return severityMap[type] ?? 'info';
+}
+
+/**
+ * T17 (FB-28): the backend routes user-initiated cancellation through
+ * broadcast_sync_failed with the status word as the error text, so the raw
+ * error would otherwise surface as a red "Sync failed for item: cancelled".
+ * Detect those words and downgrade to an informational "Cancelled" notice.
+ */
+const CANCELLED_ERROR_WORDS = new Set(['cancelled', 'canceled', 'interrupted']);
+
+function isCancelledSyncFailed(type: NotificationType, errorText: string | null): boolean {
+  if (type !== 'sync_failed') return false;
+  const normalized = errorText?.trim().toLowerCase();
+  return normalized !== undefined && CANCELLED_ERROR_WORDS.has(normalized);
+}
+
+/**
+ * Same event in its persisted shape (rows stored before the backend half of
+ * FB-28 lands): severity "error" with the bridge's summary
+ * "Sync failed for {item}: cancelled" as the message.
+ */
+function isCancelledPersistedItem(item: NotificationItem): boolean {
+  if (item.event_type !== 'sync_failed') return false;
+  const message = item.message.trim().toLowerCase();
+  return [...CANCELLED_ERROR_WORDS].some(word => message === word || message.endsWith(`: ${word}`));
 }
 
 function loadSettingsFromStorage(): NotificationSettings {
@@ -198,14 +267,19 @@ const VALID_SEVERITIES = new Set<string>(['success', 'error', 'info', 'warning']
 function mapApiItem(item: NotificationItem): Notification | null {
   if (!VALID_NOTIFICATION_TYPES.has(item.event_type)) return null;
   if (!VALID_SEVERITIES.has(item.severity)) return null;
+  // T17 (FB-28): a cancellation persisted as a failure is downgraded on
+  // read, so a reloaded notification center shows the same informational
+  // "Cancelled" notice as the live stream instead of a red failure that
+  // raises the unread badge.
+  const cancelled = isCancelledPersistedItem(item);
   return {
     id: item.id,
     type: item.event_type as NotificationType,
-    severity: item.severity as NotificationSeverity,
+    severity: cancelled ? 'info' : item.severity as NotificationSeverity,
     title: item.title,
-    message: item.message,
+    message: cancelled ? getTranslator(detectLang())('notificationCancelled') : item.message,
     timestamp: item.timestamp,
-    read: item.read,
+    read: cancelled ? true : item.read,
     actionLabel: item.action_label ?? undefined,
     actionRoute: item.action_route ?? undefined,
   };
@@ -486,44 +560,26 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
           }));
         }
         const nType = event.type as NotificationType;
-        if (severityMap[nType]) {
-          if (!isNotificationEnabled(nType, notificationSettingsRef.current)) return;
-          const eventId = typeof eventData.id === 'string' ? eventData.id :
+        const isNotifiable = Boolean(severityMap[nType]);
+        const eventId = isNotifiable
+          ? (typeof eventData.id === 'string' ? eventData.id :
             typeof eventData.event_id === 'string' ? eventData.event_id :
-            `${event.type}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-          if (seenIds.current.has(eventId)) {
-            return;
-          }
-          seenIds.current.add(eventId);
-          const action = actionMap[nType];
-          const t = getTranslator(detectLang());
-          const severity = getSeverity(nType);
-          const title = typeof eventData.item_name === 'string' ? eventData.item_name :
-            typeof eventData.dock_name === 'string' ? eventData.dock_name :
-            typeof eventData.path === 'string' ? eventData.path :
-            typeof eventData.repository === 'string' ? eventData.repository :
-            t('notificationSourceSystem');
-          const message = typeof eventData.error === 'string' ? eventData.error :
-            typeof eventData.message === 'string' ? eventData.message :
-            nType;
-          setNotifications(prev =>
-            [{
-              id: eventId,
-              type: nType,
-              severity,
-              title,
-              message,
-              timestamp: new Date().toISOString(),
-              read: false,
-              actionLabel: action ? t(action.labelKey) : undefined,
-              actionRoute: action?.route,
-            }, ...prev]
-          );
+            `${event.type}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`)
+          : null;
+        if (eventId !== null && seenIds.current.has(eventId)) {
+          return;
         }
+        if (eventId !== null) seenIds.current.add(eventId);
         if (event.type === 'sync_progress') {
           syncProgressCallbacks.current.forEach(cb => cb(eventData as SyncProgressEventData));
         }
-        if (event.type === 'sync_completed' || event.type === 'sync_failed' || event.type === 'sync_partial') {
+        // T17 (H13/FB-26): every settled-sync event fans out to the global
+        // refresh bus (and the existing DashboardView / repository drawer
+        // listeners) BEFORE the notification mute switch is consulted —
+        // refreshing data must not depend on notification preferences. The
+        // set accepts sync_awaiting/sync_cancelled today so the backend
+        // adding them (T19) lights the bus up without a frontend change.
+        if (SYNC_TERMINAL_EVENT_TYPES.has(event.type)) {
           syncEventCallbacks.current.forEach(cb => cb(event.type as string));
         }
         if (event.type === 'operation_progress') {
@@ -531,6 +587,51 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         }
         if (event.type === 'operation_completed') {
           operationCompletedCallbacks.current.forEach(cb => cb(eventData as unknown as OperationCompletedData));
+        }
+        if (eventId === null || !isNotificationEnabled(nType, notificationSettingsRef.current)) return;
+
+        const action = actionMap[nType];
+        const t = getTranslator(detectLang());
+        // FB-28: user-cancelled syncs arrive as sync_failed whose error
+        // text is the bare status word; render those as informational
+        // "Cancelled" notices instead of red failures.
+        const cancelled = isCancelledSyncFailed(nType, typeof eventData.error === 'string' ? eventData.error : null);
+        const severity: NotificationSeverity = cancelled ? 'info' : getSeverity(nType);
+        const title = typeof eventData.item_name === 'string' ? eventData.item_name :
+          typeof eventData.dock_name === 'string' ? eventData.dock_name :
+          typeof eventData.path === 'string' ? eventData.path :
+          typeof eventData.repository === 'string' ? eventData.repository :
+          t('notificationSourceSystem');
+        const message = cancelled ? t('notificationCancelled') :
+          typeof eventData.error === 'string' ? eventData.error :
+          typeof eventData.message === 'string' ? eventData.message :
+          nType;
+        const actionLabel = action ? t(action.labelKey) : undefined;
+        const taskScoped = Boolean(action) && TASK_SCOPED_ACTION_TYPES.has(nType);
+        const pushNotification = (taskId?: string) => setNotifications(prev =>
+          [{
+            id: eventId,
+            type: nType,
+            severity,
+            title,
+            message,
+            timestamp: new Date().toISOString(),
+            // A cancellation is the outcome the user asked for: it is listed
+            // for the record but must not raise the red unread badge
+            // (FB-28: the bell's error count does not increase).
+            read: cancelled,
+            actionLabel,
+            // FB-25: terminal-sync actions carry the task_id so /tasks can
+            // pre-select and highlight the row the notification refers to.
+            actionRoute: action
+              ? buildActionRoute(action.route, taskScoped ? taskId : undefined)
+              : undefined,
+          }, ...prev]
+        );
+        if (taskScoped) {
+          void resolveTerminalTaskId(eventData).then(pushNotification);
+        } else {
+          pushNotification();
         }
       }
     } catch (e) {
@@ -578,6 +679,35 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   }, [onSyncProgress, updateTaskProgress, hasEventSource, isItemActive]);
 
   const { connectionState } = useSseReconnect(SSE_URL, handleSseMessage, SSE_EVENT_TYPES);
+
+  // T17 (H13/FB-26/ER-26): global terminal-state refresh bus. Any settled
+  // sync event (completed/failed/partial/awaiting/cancelled) coalesces in a
+  // trailing window and then refreshes the repositories list, the global
+  // sync-items list, and the sidebar running-task badge. Views consuming
+  // these context collections (repository rows, drawer, sync-items page,
+  // scheduler-triggered syncs) therefore converge without a page reload.
+  const { refreshRepositories, refreshAllSyncItems } = useConfig();
+  const refreshThrottle = useRef(createTrailingThrottle(TERMINAL_REFRESH_WINDOW_MS));
+  useEffect(() => {
+    // Capture the throttle instance for the cleanup: the ref's current
+    // value is stable here, but copying it keeps the cleanup immune to any
+    // future re-render churn of the ref holder.
+    const throttle = refreshThrottle.current;
+    const unsubscribe = onSyncEvent((eventType) => {
+      if (!SYNC_TERMINAL_EVENT_TYPES.has(eventType)) return;
+      throttle.schedule(() => {
+        void refreshRepositories().catch(e => logger.warn('notification: terminal refresh of repositories failed:', e));
+        // Background mode: the refresh must not swap a populated sync-items
+        // list for a loading spinner (flicker + lost scroll position).
+        void refreshAllSyncItems({ background: true }).catch(e => logger.warn('notification: terminal refresh of sync items failed:', e));
+        window.dispatchEvent(new CustomEvent(RUNNING_BADGE_REFRESH_EVENT));
+      });
+    });
+    return () => {
+      unsubscribe();
+      throttle.cancel();
+    };
+  }, [onSyncEvent, refreshRepositories, refreshAllSyncItems]);
 
   return (
     <NotificationContext.Provider value={{

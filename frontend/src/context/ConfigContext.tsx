@@ -39,7 +39,12 @@ export interface ConfigState {
   refresh: () => Promise<void>;
   refreshRepositories: () => Promise<void>;
   refreshSyncItems: (repoId?: string) => Promise<void>;
-  refreshAllSyncItems: () => Promise<void>;
+  /**
+   * `background: true` refreshes behind the scenes (terminal-state refresh
+   * bus): it neither toggles `allSyncItemsLoading` nor replaces an already
+   * populated list with an error, so the page in view stays stable.
+   */
+  refreshAllSyncItems: (options?: { background?: boolean }) => Promise<void>;
   refreshSyncTasks: (itemId: string) => Promise<void>;
   refreshScheduler: () => Promise<void>;
   updateSyncItemState: (itemId: string, currentState: SyncItemState) => void;
@@ -217,16 +222,30 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const refreshAllSyncItems = useCallback(async () => {
-    setAllSyncItemsLoading(true);
-    setAllSyncItemsError(null);
+  const refreshAllSyncItems = useCallback(async (options?: { background?: boolean }) => {
+    const background = options?.background === true;
+    // A background refresh (terminal-state refresh bus) must not flip the
+    // loading flag: views swap the populated list for a spinner while it is
+    // set, which made the sync-items page flicker and lose its scroll
+    // position after every settled sync.
+    if (!background) {
+      setAllSyncItemsLoading(true);
+      setAllSyncItemsError(null);
+    }
     try {
       const items = await api.listSyncItems();
       setAllSyncItems(items);
+      setAllSyncItemsError(null);
     } catch (e) {
-      setAllSyncItemsError(e instanceof Error ? e.message : String(e));
+      if (background) {
+        // Keep the data the user is looking at; a settled sync elsewhere
+        // must not blank the page because its refresh happened to fail.
+        logger.warn('config: background refresh of sync items failed:', e);
+      } else {
+        setAllSyncItemsError(e instanceof Error ? e.message : String(e));
+      }
     } finally {
-      setAllSyncItemsLoading(false);
+      if (!background) setAllSyncItemsLoading(false);
     }
   }, []);
 

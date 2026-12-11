@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Box, List, ListItem, ListItemAvatar, ListItemText, IconButton, Button,
   Chip, Dialog, DialogTitle, DialogContent, DialogActions, Typography,
@@ -119,9 +120,18 @@ export function NotificationList({ showHeader = false, onNavigate }: Notificatio
 
   const readCount = notifications.length - unreadCount;
 
+  const navigate = useNavigate();
+
   const handleAction = (n: Notification) => {
     if (!n.read) markAsRead(n.id);
-    if (n.actionRoute && onNavigate) onNavigate();
+    // T17 (FB-24): the action button actually routes to the notification's
+    // target (task detail, storage stats, settings) instead of no-op / just
+    // closing the drawer. `onNavigate` remains as the drawer-close hook so
+    // the bell drawer still dismisses itself after navigating.
+    if (n.actionRoute) {
+      navigate(n.actionRoute);
+      onNavigate?.();
+    }
   };
 
   const handleClearAll = () => {

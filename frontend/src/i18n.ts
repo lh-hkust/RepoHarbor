@@ -1655,6 +1655,11 @@ export const translations = {
     errorActionCheckToken: 'Check token',
     errorDetailSuffix: ' ({detail})',
     errorStartupLoadFailed: 'Startup data load failed',
+    // T17: status refresh bus + repository drawer schedule (appended at the section end)
+    notificationCancelled: 'Cancelled',
+    scheduleMixedFrequencies: '{count} sync items with differing frequencies',
+    scheduleConfirmTitle: 'Apply schedule to all sync items',
+    scheduleConfirmAppliesToAll: 'This schedule will be applied to all {count} sync items of this repository.',
   },
 
   zh: {
@@ -3311,6 +3316,11 @@ export const translations = {
     errorActionCheckToken: '检查令牌',
     errorDetailSuffix: '（{detail}）',
     errorStartupLoadFailed: '启动数据加载失败',
+    // T17: status refresh bus + repository drawer schedule (appended at the section end)
+    notificationCancelled: '已取消',
+    scheduleMixedFrequencies: '{count} 个同步项，频率不一',
+    scheduleConfirmTitle: '将计划应用于全部同步项',
+    scheduleConfirmAppliesToAll: '该计划将应用于此仓库的全部 {count} 个同步项。',
   },
 } as const;
 

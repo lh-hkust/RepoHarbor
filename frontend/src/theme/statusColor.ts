@@ -14,6 +14,7 @@
  *                                    and intentionally-diverged outcomes are
  *                                    "needs attention" states, T9)
  *   - paused / cancelled / idle / unknown -> default (neutral gray)
+ *   - not_synced (repo aggregated)       -> default (neutral gray)
  *
  * Consumers: StatusDot (wrapper), StatusCell, StatusPopover,
  * DashboardView recent-task dots, Sidebar running-task badge,
@@ -39,6 +40,10 @@ const STATUS_SEMANTIC_COLOR: Record<string, StatusSemanticColor> = {
   cancelled: 'default',
   idle: 'default',
   unknown: 'default',
+  // T17 (VI-31): explicit repository aggregated-status key so the drawer
+  // chip maps to a documented default rather than falling through the
+  // unknown-status fallback.
+  not_synced: 'default',
 };
 
 /** Resolve the semantic color for a raw backend status string. */
